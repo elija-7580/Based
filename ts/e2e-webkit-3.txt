@@ -1,61 +1,61 @@
-failure 66ced9783d24488b82d40e335f65263c8e2f193b
+success 9ce928b38711b7c169de281fa85fe8e89ee17120
+  ✓  299 [webkit] › e2e/mail.spec.ts:1815:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (light) (5.7s)
+  ✓  300 [webkit] › e2e/model-picker.spec.ts:49:1 › Quick picker keeps the draft, confirmation mode and favorites across model changes (6.6s)
+  ✓  301 [webkit] › e2e/mail.spec.ts:1815:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (dark) (5.6s)
+  ✓  302 [webkit] › e2e/model-picker.spec.ts:114:1 › Agent model is a dialog draft and leaves the chat unchanged (3.2s)
+  ✓  303 [webkit] › e2e/mail.spec.ts:1887:1 › Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den Text stehen und sendet ohne HTML (2.4s)
+  ✓  304 [webkit] › e2e/model-picker.spec.ts:127:1 › Manage models opens the chat settings from the picker (3.6s)
+  ✓  305 [webkit] › e2e/mail.spec.ts:1913:1 › Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der Seite, Esc führt zur Liste zurück (3.0s)
+  ✓  307 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · light (4.7s)
+  ✓  306 [webkit] › e2e/model-picker.spec.ts:136:1 › Subscription models come from the CLI; model and thinking level are separate choices (6.9s)
+  ✓  309 [webkit] › e2e/model-picker.spec.ts:206:1 › Models are grouped by provider; a connected provider lists all its models, others lead to setup (3.2s)
+  ✓  308 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · dark (4.8s)
+  ✓  310 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light (3.7s)
+  ✓  311 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · dark (3.4s)
+  ✓  312 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · light (4.4s)
+  ✓  313 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · dark (3.3s)
+  ✓  314 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light (4.4s)
+  ✓  315 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark (4.2s)
+  ✓  316 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · light (4.8s)
+  ✓  317 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · dark (3.8s)
+  ✓  318 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (2.3s)
+  ✓  319 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (2.7s)
+  ✓  320 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (2.8s)
+  ✓  321 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (2.4s)
+  ✓  322 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · library (1.6s)
+  ✓  323 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · hidden tab (1.8s)
+  ✓  324 [webkit] › e2e/morning.spec.ts:165:1 › Home shows the history limit after a weekend and opens Inbox (1.8s)
+  ✓  325 [webkit] › e2e/morning.spec.ts:180:1 › all four long recent names stay reachable by keyboard on a phone (1.5s)
 
-    Error: expect(locator).toContainText(expected) failed
 
-    Locator: getByTestId('connections-message')
-    Expected substring: "The server did not accept the token."
+  1) [webkit] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('form', { name: 'Create linked task' }).getByLabel('Task title')
+    Expected: "Contract draft v3"
     Timeout: 5000ms
     Error: element(s) not found
 
     Call log:
-      - Expect "toContainText" getByTestId('connections-message') with timeout 5000ms
-      - waiting for getByTestId('connections-message')
+      - Expect "toHaveValue" getByRole('form', { name: 'Create linked task' }).getByLabel('Task title') with timeout 5000ms
+      - waiting for getByRole('form', { name: 'Create linked task' }).getByLabel('Task title')
 
 
-      373 |     await d.getByRole("button", { name: "Connect", exact: true }).click();
-      374 |     await expect(d).toHaveCount(0, { timeout: 30_000 });
-    > 375 |     await expect(toast(page)).toContainText("The server did not accept the token.");
-          |                               ^
-      376 |     await expect(toast(page)).not.toContainText("It now works in");
-      377 |     const tool = page.getByTestId("connection").and(page.getByRole("listitem", { name: "Based itself", exact: true }));
-      378 |     await expect(tool).toHaveAttribute("data-state", "reconnect");
-        at /home/runner/work/Based/Based/apps/web/e2e/marktplatz-abnahme.spec.ts:375:31
+      156 |   await page.keyboard.press("t");
+      157 |   const task = page.getByRole("form", { name: "Create linked task" });
+    > 158 |   await expect(task.getByLabel("Task title")).toHaveValue("Contract draft v3");
+          |                                               ^
+      159 |   await task.getByLabel("Task title").fill("Review clause 7");
+      160 |   await page.keyboard.press("Enter");
+      161 |   await expect(page.getByRole("form", { name: "Task linked" })).toBeVisible({ timeout: 15_000 });
+        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:158:47
 
-    Error Context: test-results/marktplatz-abnahme-gegen-d-ff976-tze-danach-klar-wo-es-wirkt-webkit-retry1/error-context.md
+    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-webkit/error-context.md
 
-    Error Context: test-results/marktplatz-abnahme-gegen-d-ff976-tze-danach-klar-wo-es-wirkt-webkit-retry1/error-context.md
+    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-webkit/error-context.md
 
-  2) [webkit] › e2e/home-assign-approve.spec.ts:111:1 › a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden nichts 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('home-approval')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('home-approval') with timeout 5000ms
-      - waiting for getByTestId('home-approval')
-
-
-      124 |   await page.keyboard.press("d");
-      125 |   await page.keyboard.press("Escape");
-    > 126 |   await expect(approval(page)).toBeVisible();
-          |                                ^
-      127 |   // offener Dialog
-      128 |   await page.getByRole("button", { name: "More", exact: true }).click();
-      129 |   await page.getByRole("menuitem", { name: /Customize overview/ }).click();
-        at /home/runner/work/Based/Based/apps/web/e2e/home-assign-approve.spec.ts:126:32
-
-    Error Context: test-results/home-assign-approve-a-und--54e1d-m-Dialog-entscheiden-nichts-webkit/error-context.md
-
-  1 failed
-    [webkit] › e2e/marktplatz-abnahme.spec.ts:311:3 › gegen den echten Server mit nachgestelltem IMAP, SMTP und CalDAV › Kalenderkonto, Mailkonto und ein eigener MCP-Server: Fehler als Sätze, danach klar, wo es wirkt 
   1 flaky
-    [webkit] › e2e/home-assign-approve.spec.ts:111:1 › a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden nichts 
+    [webkit] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen 
   29 skipped
-  275 passed (17.7m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/5 --grep-invert @perf
+  283 passed (13.0m)

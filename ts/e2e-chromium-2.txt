@@ -1,61 +1,61 @@
-success 66ced9783d24488b82d40e335f65263c8e2f193b
-  ✓  323 [chromium] › e2e/idea-window.spec.ts:36:42 › Offline-Ideen überstehen den Neustart mit einer Ablage pro Original · Abbruch (10.8s)
-  ✓  327 [chromium] › e2e/image-block.spec.ts:128:1 › Importiertes Notion-Bild erscheint mit Caption und Breite (2.9s)
-  ✓  328 [chromium] › e2e/image-block.spec.ts:154:1 › Bild aus der Zwischenablage: Caption, Mitte, Größe, Vollbild; nach Neuladen und offline bleibt alles (4.5s)
-  ✓  329 [chromium] › e2e/image-block.spec.ts:234:1 › Bilddatei ablegen; Ausrichtung rechts und zurück nach links; Ersetzen und Herunterladen (3.0s)
-  -  330 [chromium] › e2e/image-block.spec.ts:270:1 › Bildschirmfotos: Bild-Block mit Leiste und Vollbild
-  ✓  326 [chromium] › e2e/home.spec.ts:505:3 › Screenshots Startseite (light) (20.2s)
-  ✓  331 [chromium] › e2e/inbox.spec.ts:51:3 › Notifications: Liste, lesen, erledigen mit Undo, Clear, Einstellungen (light) (6.5s)
-  ✓  333 [chromium] › e2e/inbox.spec.ts:161:3 › For you: Listen, Vorschlag als Dialog, verwerfen mit Undo, Routine einschalten (light) (5.4s)
-  ✓  334 [chromium] › e2e/inbox.spec.ts:51:3 › Notifications: Liste, lesen, erledigen mit Undo, Clear, Einstellungen (dark) (6.7s)
-  ✓  332 [chromium] › e2e/home.spec.ts:505:3 › Screenshots Startseite (dark) (16.1s)
-  ✓  335 [chromium] › e2e/inbox.spec.ts:161:3 › For you: Listen, Vorschlag als Dialog, verwerfen mit Undo, Routine einschalten (dark) (4.9s)
-  ✓  336 [chromium] › e2e/home.spec.ts:590:3 › Home: Notizen neben der Liste – neu anlegen, zuletzt geöffnet (light) (2.3s)
-  ✓  338 [chromium] › e2e/home.spec.ts:590:3 › Home: Notizen neben der Liste – neu anlegen, zuletzt geöffnet (dark) (2.8s)
-  ✓  337 [chromium] › e2e/inbox.spec.ts:235:1 › Eingang: eine Freigabe lässt sich mit A beantworten, ohne den Eingang zu verlassen (3.9s)
-  ✓  340 [chromium] › e2e/inbox.spec.ts:258:1 › Eingang: beide Bereiche über die Icon-Leiste und ⌘K erreichbar (2.8s)
-  ✓  339 [chromium] › e2e/home.spec.ts:633:1 › Home keeps the draft in the selected project across Meetings (4.1s)
-  ✓  342 [chromium] › e2e/inline-forms.spec.ts:23:3 › New agent: auf der Seite, Fokus im Formular, Esc schließt, passt in jede Größe (2.3s)
-  ✓  341 [chromium] › e2e/inbox.spec.ts:271:1 › Inbox → Suggestions: Vorschläge im Eingang verwerfen und zurückholen (3.1s)
-  ✓  343 [chromium] › e2e/inline-forms.spec.ts:23:3 › New event: auf der Seite, Fokus im Formular, Esc schließt, passt in jede Größe (2.8s)
-  ✓  344 [chromium] › e2e/inbox.spec.ts:315:1 › Notifications: ⌥↩ öffnet daneben, g-Tasten gehen auch aus der Liste (3.1s)
-  ✓  345 [chromium] › e2e/inline-forms.spec.ts:23:3 › New project: auf der Seite, Fokus im Formular, Esc schließt, passt in jede Größe (2.1s)
-  ✓  346 [chromium] › e2e/inbox.spec.ts:330:1 › Inbox reviews MCP details before a one-time decision, even after clearing alerts (3.5s)
-  ✓  347 [chromium] › e2e/inline-forms.spec.ts:23:3 › Customize overview: auf der Seite, Fokus im Formular, Esc schließt, passt in jede Größe (2.3s)
-  ✓  349 [chromium] › e2e/inline-forms.spec.ts:23:3 › Workflow: auf der Seite, Fokus im Formular, Esc schließt, passt in jede Größe (2.6s)
-  ✓  348 [chromium] › e2e/inbox.spec.ts:353:49 › Notifications: X wählt mehrere, E erledigt alle auf einmal, ein Undo holt alle zurück (Review 3, light) (3.9s)
-  ✓  350 [chromium] › e2e/inline-forms.spec.ts:44:1 › Umbenennen in der Zeile: Enter speichert, Esc verwirft (3.0s)
-  ✓  351 [chromium] › e2e/inbox.spec.ts:353:49 › Notifications: X wählt mehrere, E erledigt alle auf einmal, ein Undo holt alle zurück (Review 3, dark) (3.7s)
-  ✓  352 [chromium] › e2e/inline-forms.spec.ts:62:1 › Termin: Datum und Uhrzeit sind in jeder Fenstergröße ganz lesbar (2.5s)
-  ✓  353 [chromium] › e2e/inbox.spec.ts:389:1 › Notifications: aus der leeren Ansicht „Ideas“ führt 1 zurück zu allen, E und U gelten auch im schmalen Fenster (3.6s)
-  ✓  354 [chromium] › e2e/interop.spec.ts:61:1 › Volltextsuche findet Text aus dem Seiteninhalt, auch frisch geschriebenen @smoke (3.8s)
-  ✓  355 [chromium] › e2e/key-hints.spec.ts:14:1 › ⌘/Strg halten zeigt Plaketten, Loslassen blendet aus; ⌘/Strg+Taste lässt nichts aufblitzen (3.5s)
-  ✓  356 [chromium] › e2e/interop.spec.ts:89:1 › Import eines Notion-HTML-Exports (ZIP) legt die Seiten an (3.7s)
-  ✓  357 [chromium] › e2e/key-hints.spec.ts:46:3 › Screenshot Kürzel-Plaketten (light) (2.9s)
-  ✓  358 [chromium] › e2e/interop.spec.ts:114:1 › Import eines Obsidian-Vaults (ZIP): Ordner, Wikilinks als Erwähnungen, Bild (BSD-260) (3.9s)
-  ✓  359 [chromium] › e2e/key-hints.spec.ts:46:3 › Screenshot Kürzel-Plaketten (dark) (3.1s)
-  ✓  360 [chromium] › e2e/interop.spec.ts:145:1 › Import eines Logseq-Graphs (ZIP): Journale, Namensräume, Alias-Links, Block-Verweise (BSD-260 Teil 8) (3.4s)
-  ✓  361 [chromium] › e2e/key-hints.spec.ts:60:1 › List hints stay hidden unless pinned in Keyboard shortcuts (3.8s)
-  ✓  362 [chromium] › e2e/interop.spec.ts:172:1 › Import eines Bear-Exports (ZIP mit TextBundles): Seiten, Link, Hervorheben (BSD-260 Teil 9) (3.5s)
-  ✓  363 [chromium] › e2e/keyboard-everywhere.spec.ts:43:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke (3.0s)
-  ✓  365 [chromium] › e2e/keyboard-everywhere.spec.ts:118:1 › ⇧F10 öffnet das Menü am fokussierten Eintrag; nach Esc holt die nächste Pfeiltaste den Fokus zurück (2.3s)
-  ✓  364 [chromium] › e2e/interop.spec.ts:198:1 › Import von Apple-Notes-HTML (ZIP): Titel nicht doppelt, Liste und Text bleiben (BSD-260 Teil 10) (3.3s)
-  ✓  366 [chromium] › e2e/keyboard-everywhere.spec.ts:131:1 › Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück (2.4s)
-  ✓  367 [chromium] › e2e/interop.spec.ts:219:1 › Import eines Google-Docs-HTML-Exports (ZIP): Fett aus Klassen-CSS, Link ohne Google-Umleitung (BSD-260 Teil 11) (3.6s)
-  ✓  368 [chromium] › e2e/keyboard-everywhere.spec.ts:150:1 › Übersicht aller Kürzel: ⇧⌘/ öffnet, Suche filtert, Esc schließt; auch über ⌘K @smoke (3.3s)
-  ✓  369 [chromium] › e2e/interop.spec.ts:239:1 › Import eines Evernote-Notizbuchs (.enex) als Datenbank (BSD-260) (4.0s)
-  ✓  371 [chromium] › e2e/interop.spec.ts:259:1 › OPML: Gliederung importieren und als OPML wieder exportieren (BSD-260) (3.8s)
-  ✓  370 [chromium] › e2e/keyboard-everywhere.spec.ts:178:1 › ⌘ halten zeigt die Tasten der Stelle: überall, Seitenleiste, Text, Blöcke, Datenbank (6.4s)
-  ✓  373 [chromium] › e2e/keyboard-everywhere.spec.ts:203:1 › Editor: ⌘/ öffnet das Blockmenü, Pfeile und Enter wählen (2.7s)
-  ✓  372 [chromium] › e2e/interop.spec.ts:291:1 › Word-Dokument (.docx) importieren (BSD-260) (3.6s)
-  ✓  374 [chromium] › e2e/keyboard-everywhere.spec.ts:220:1 › Mac-Menü: ein Befehl aus dem Register läuft über dieselbe Taste (based:command) (3.3s)
-  ✓  375 [chromium] › e2e/interop.spec.ts:309:1 › JSON Lines importieren: Liste von Objekten wird Datenbank (BSD-260 Teil 7) (3.9s)
-  ✓  376 [chromium] › e2e/keyboard-everywhere.spec.ts:240:1 › Graph: ⌘ halten auf der Fläche zeigt die Graph-Tasten (3.6s)
-  ✓  377 [chromium] › e2e/interop.spec.ts:343:1 › Import aus Joplin (.jex): Notizbuch wird Seite, Link zwischen Notizen wird Erwähnung (BSD-563) (3.8s)
-  ✓  378 [chromium] › e2e/interop.spec.ts:368:1 › Import eines ChatGPT-Exports (ZIP): Unterhaltungen werden eine Datenbank (BSD-563) (2.5s)
-  ✓  379 [chromium] › e2e/interop.spec.ts:387:1 › Export: Markdown mit Frontmatter und JSON (BSD-260) (2.2s)
-  ✓  380 [chromium] › e2e/interop.spec.ts:406:1 › Export: Seite als Markdown, Workspace als Based-Archiv @smoke (3.4s)
-  ✓  381 [chromium] › e2e/interop.spec.ts:432:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (4.3s)
+success 9ce928b38711b7c169de281fa85fe8e89ee17120
+  ✓  363 [chromium] › e2e/key-hints.spec.ts:14:1 › ⌘/Strg halten zeigt Plaketten, Loslassen blendet aus; ⌘/Strg+Taste lässt nichts aufblitzen (3.2s)
+  ✓  364 [chromium] › e2e/interop.spec.ts:145:1 › Import eines Logseq-Graphs (ZIP): Journale, Namensräume, Alias-Links, Block-Verweise (BSD-260 Teil 8) (2.8s)
+  ✓  365 [chromium] › e2e/key-hints.spec.ts:46:3 › Screenshot Kürzel-Plaketten (light) (2.7s)
+  ✓  366 [chromium] › e2e/interop.spec.ts:172:1 › Import eines Bear-Exports (ZIP mit TextBundles): Seiten, Link, Hervorheben (BSD-260 Teil 9) (3.1s)
+  ✓  367 [chromium] › e2e/key-hints.spec.ts:46:3 › Screenshot Kürzel-Plaketten (dark) (2.8s)
+  ✓  368 [chromium] › e2e/interop.spec.ts:198:1 › Import von Apple-Notes-HTML (ZIP): Titel nicht doppelt, Liste und Text bleiben (BSD-260 Teil 10) (2.7s)
+  ✓  369 [chromium] › e2e/key-hints.spec.ts:60:1 › List hints stay hidden unless pinned in Keyboard shortcuts (3.2s)
+  ✓  370 [chromium] › e2e/interop.spec.ts:219:1 › Import eines Google-Docs-HTML-Exports (ZIP): Fett aus Klassen-CSS, Link ohne Google-Umleitung (BSD-260 Teil 11) (2.9s)
+  ✓  371 [chromium] › e2e/keyboard-everywhere.spec.ts:43:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke (2.5s)
+  ✓  373 [chromium] › e2e/keyboard-everywhere.spec.ts:118:1 › ⇧F10 öffnet das Menü am fokussierten Eintrag; nach Esc holt die nächste Pfeiltaste den Fokus zurück (1.7s)
+  ✓  372 [chromium] › e2e/interop.spec.ts:239:1 › Import eines Evernote-Notizbuchs (.enex) als Datenbank (BSD-260) (3.2s)
+  ✓  374 [chromium] › e2e/keyboard-everywhere.spec.ts:131:1 › Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück (1.8s)
+  ✓  376 [chromium] › e2e/keyboard-everywhere.spec.ts:150:1 › Übersicht aller Kürzel: ⇧⌘/ öffnet, Suche filtert, Esc schließt; auch über ⌘K @smoke (2.3s)
+  ✓  375 [chromium] › e2e/interop.spec.ts:259:1 › OPML: Gliederung importieren und als OPML wieder exportieren (BSD-260) (3.9s)
+  ✓  378 [chromium] › e2e/interop.spec.ts:291:1 › Word-Dokument (.docx) importieren (BSD-260) (4.0s)
+  ✓  377 [chromium] › e2e/keyboard-everywhere.spec.ts:178:1 › ⌘ halten zeigt die Tasten der Stelle: überall, Seitenleiste, Text, Blöcke, Datenbank (6.5s)
+  ✓  379 [chromium] › e2e/interop.spec.ts:309:1 › JSON Lines importieren: Liste von Objekten wird Datenbank (BSD-260 Teil 7) (3.2s)
+  ✓  380 [chromium] › e2e/keyboard-everywhere.spec.ts:203:1 › Editor: ⌘/ öffnet das Blockmenü, Pfeile und Enter wählen (2.1s)
+  ✓  381 [chromium] › e2e/interop.spec.ts:343:1 › Import aus Joplin (.jex): Notizbuch wird Seite, Link zwischen Notizen wird Erwähnung (BSD-563) (3.5s)
+  ✓  382 [chromium] › e2e/keyboard-everywhere.spec.ts:220:1 › Mac-Menü: ein Befehl aus dem Register läuft über dieselbe Taste (based:command) (2.9s)
+  ✓  383 [chromium] › e2e/interop.spec.ts:368:1 › Import eines ChatGPT-Exports (ZIP): Unterhaltungen werden eine Datenbank (BSD-563) (2.7s)
+  ✓  384 [chromium] › e2e/keyboard-everywhere.spec.ts:240:1 › Graph: ⌘ halten auf der Fläche zeigt die Graph-Tasten (3.4s)
+  ✓  385 [chromium] › e2e/interop.spec.ts:387:1 › Export: Markdown mit Frontmatter und JSON (BSD-260) (2.4s)
+  ✓  386 [chromium] › e2e/keyboard-select.spec.ts:41:1 › Einfache Tabelle: Tab, ⇧Tab, Pfeile, Enter, Tab am Ende legt eine Zeile an (2.4s)
+  ✓  387 [chromium] › e2e/interop.spec.ts:406:1 › Export: Seite als Markdown, Workspace als Based-Archiv @smoke (3.6s)
+  ✓  388 [chromium] › e2e/keyboard-select.spec.ts:79:1 › Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Einfügen, Leeren, Ziehen (3.0s)
+  ✓  390 [chromium] › e2e/keyboard-select.spec.ts:137:1 › @smoke Blockauswahl: Rechteck aus dem Seitenrand außerhalb der Textspalte, ⇧-Klick erweitert (2.5s)
+  ✓  389 [chromium] › e2e/interop.spec.ts:432:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (4.8s)
+  ✓  391 [chromium] › e2e/keyboard-select.spec.ts:174:1 › ⌫ ohne Textfeld im Fokus geht nicht zur vorigen Seite zurück (1.6s)
 
+
+  1) [chromium] › e2e/go-keys.spec.ts:59:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.panel[data-pane=right]').getByTestId('calendar-screen')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.panel[data-pane=right]').getByTestId('calendar-screen') with timeout 5000ms
+      - waiting for locator('.panel[data-pane=right]').getByTestId('calendar-screen')
+
+
+      75 |   await page.keyboard.press("g");
+      76 |   await page.keyboard.press("d");
+    > 77 |   await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
+         |                                                                                        ^
+      78 |   await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
+      79 |   await page.keyboard.press("s");
+      80 |   await page.keyboard.press("c");
+        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:77:88
+
+    Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/go-keys.spec.ts:59:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
   8 skipped
-  373 passed (14.6m)
+  381 passed (13.1m)

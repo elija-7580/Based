@@ -1,31 +1,31 @@
-success 66ced9783d24488b82d40e335f65263c8e2f193b
-  ✓  278 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 light (11.8s)
-  ✓  280 [webkit] › e2e/welcome.spec.ts:410:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (5.2s)
-  ✓  282 [webkit] › e2e/welcome.spec.ts:428:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (3.3s)
-  -  283 [webkit] › e2e/welcome.spec.ts:450:1 › Einstieg: Bildschirmfotos
-  ✓  281 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (13.2s)
-  ✓  284 [webkit] › e2e/welcome.spec.ts:501:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (6.5s)
-  ✓  286 [webkit] › e2e/welcome.spec.ts:540:1 › choosing an existing workspace starts no worker before credentials are checked (4.2s)
-  ✓  285 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (11.6s)
-  ✓  287 [webkit] › e2e/welcome.spec.ts:567:1 › First launch opens the workspace directly, with bottom navigation and project chat (7.4s)
-  ✓  289 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (4.2s)
-  ✓  290 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.6s)
-  ✓  291 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.8s)
-  ✓  288 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (12.3s)
-  -  293 [webkit] › e2e/voice.spec.ts:198:1 › Voice note survives the window closing before Stop
-  ✓  292 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (5.1s)
-  ✓  295 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.5s)
-  ✓  294 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (9.3s)
-  ✓  296 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.6s)
-  ✓  298 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.8s)
-  ✓  297 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (5.3s)
-  ✓  300 [webkit] › e2e/workspace-overview.spec.ts:60:1 › Personal Home and agent overview remain separate (4.0s)
-  ✓  299 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (6.5s)
-  ✓  301 [webkit] › e2e/workspace-overview.spec.ts:78:1 › People opens from More, and calls and meetings share the calendar header (5.8s)
-  ✓  302 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.4s)
-  ✓  303 [webkit] › e2e/workspace-overview.spec.ts:97:1 › The overview header fits a small laptop without a separate menu row (2.6s)
-  ✓  304 [webkit] › e2e/workspace-overview.spec.ts:109:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.8s)
-  ✓  305 [webkit] › e2e/workspace-overview.spec.ts:150:1 › A phone keeps the squad lead readable and the run accessible without hover (2.8s)
+success 9ce928b38711b7c169de281fa85fe8e89ee17120
+  ✓  282 [webkit] › e2e/welcome.spec.ts:360:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (7.7s)
+  ✓  284 [webkit] › e2e/welcome.spec.ts:410:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (4.8s)
+  ✓  285 [webkit] › e2e/welcome.spec.ts:428:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (3.5s)
+  -  286 [webkit] › e2e/welcome.spec.ts:450:1 › Einstieg: Bildschirmfotos
+  ✓  283 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (12.2s)
+  ✓  287 [webkit] › e2e/welcome.spec.ts:501:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (7.5s)
+  ✓  289 [webkit] › e2e/welcome.spec.ts:540:1 › choosing an existing workspace starts no worker before credentials are checked (3.2s)
+  ✓  288 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (11.7s)
+  ✓  290 [webkit] › e2e/welcome.spec.ts:567:1 › First launch opens the workspace directly, with bottom navigation and project chat (8.2s)
+  ✓  292 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.4s)
+  ✓  293 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (4.2s)
+  ✓  291 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (12.2s)
+  -  295 [webkit] › e2e/voice.spec.ts:198:1 › Voice note survives the window closing before Stop
+  ✓  294 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (4.3s)
+  ✓  297 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (5.1s)
+  ✓  296 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (9.8s)
+  ✓  298 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.7s)
+  ✓  299 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (4.9s)
+  ✓  300 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.8s)
+  ✓  302 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (3.2s)
+  ✓  301 [webkit] › e2e/workspace-overview.spec.ts:60:1 › Personal Home and agent overview remain separate (4.7s)
+  ✓  303 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (6.6s)
+  ✓  304 [webkit] › e2e/workspace-overview.spec.ts:78:1 › People opens from More, and calls and meetings share the calendar header (6.0s)
+  ✓  306 [webkit] › e2e/workspace-overview.spec.ts:97:1 › The overview header fits a small laptop without a separate menu row (3.8s)
+  ✓  305 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (5.0s)
+  ✓  307 [webkit] › e2e/workspace-overview.spec.ts:109:1 › Memory matching is opt-in and an unavailable model keeps text search usable (3.9s)
+  ✓  308 [webkit] › e2e/workspace-overview.spec.ts:150:1 › A phone keeps the squad lead readable and the run accessible without hover (2.9s)
 
 
   1) [webkit] › e2e/tasks-area.spec.ts:146:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln 
@@ -58,4 +58,4 @@ success 66ced9783d24488b82d40e335f65263c8e2f193b
   1 flaky
     [webkit] › e2e/tasks-area.spec.ts:146:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln 
   34 skipped
-  269 passed (15.4m)
+  272 passed (16.1m)

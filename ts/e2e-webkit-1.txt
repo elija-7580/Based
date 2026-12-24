@@ -1,61 +1,61 @@
-success 66ced9783d24488b82d40e335f65263c8e2f193b
-{"t":"2026-12-24T20:54:56.534Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-  ✓  272 [webkit] › e2e/chat.spec.ts:123:1 › Stop bricht ab; Nachricht während der Antwort wartet und folgt (5.7s)
-  ✓  271 [webkit] › e2e/chatgpt.spec.ts:78:1 › ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn (11.6s)
-  ✓  273 [webkit] › e2e/chat.spec.ts:145:1 › Fehler mit Retry (4.4s)
-(node:27327) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  275 [webkit] › e2e/chat.spec.ts:157:1 › Vollseite und zurück ins Panel (6.7s)
-  ✓  274 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (9.1s)
-  ✓  276 [webkit] › e2e/chat.spec.ts:175:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (7.5s)
-  -  278 [webkit] › e2e/chat.spec.ts:203:1 › Screenshots web-chat-*
-  ✓  277 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (10.0s)
-  ✓  280 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (5.3s)
-  ✓  281 [webkit] › e2e/clean-text.spec.ts:57:1 › Überdeckte Texte: verdeckt zählt nicht, sichtbar schon (237ms)
-  ✓  279 [webkit] › e2e/chat.spec.ts:246:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (11.5s)
-  ✓  282 [webkit] › e2e/clean-text.spec.ts:67:1 › Kalender um 6:04: die Uhrzeit-Marke überdeckt die Tageszeile nicht (2.9s)
-  ✓  283 [webkit] › e2e/chat.spec.ts:246:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (11.9s)
-  ✓  284 [webkit] › e2e/clean-text.spec.ts:77:1 › In keinem Bereich überdecken sich Texte: 1280 × 820, 900 × 600 und schmal (11.6s)
-  ✓  286 [webkit] › e2e/clean-text.spec.ts:93:1 › Köpfe, Spaltennamen und Erklärtexte lassen sich nicht markieren, Fehler und Eingaben schon (6.4s)
-  ✓  285 [webkit] › e2e/chat.spec.ts:323:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (7.2s)
-  ✓  287 [webkit] › e2e/clean-text.spec.ts:116:1 › Einstellungen: „Back“ führt nach mehreren Seiten dorthin, wo man war, ohne die Leiste des Workspace daneben (4.2s)
-  ✓  288 [webkit] › e2e/chat.spec.ts:323:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (7.7s)
-  ✓  289 [webkit] › e2e/clean-text.spec.ts:128:1 › Datumszelle: der Kalender steht sofort da, ein Klick oder die Tasten setzen den Tag (5.6s)
-(node:28550) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  291 [webkit] › e2e/coding.spec.ts:84:1 › ohne Server: ehrlicher Hinweis (2.4s)
-  ✓  290 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 900 · light (8.7s)
-  ✓  293 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 900 · dark (8.5s)
-  ✓  292 [webkit] › e2e/coding.spec.ts:89:1 › Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert (11.1s)
-  ✓  295 [webkit] › e2e/coding.spec.ts:127:1 › BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt (8.1s)
-  ✓  294 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1280 · light (9.9s)
-  ✓  296 [webkit] › e2e/coding.spec.ts:213:1 › BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt den Modus (9.5s)
-  ✓  297 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1280 · dark (10.1s)
-  ✓  298 [webkit] › e2e/coding.spec.ts:306:1 › BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster (7.8s)
-  ✓  299 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1728 · light (9.1s)
-  ✓  300 [webkit] › e2e/coding.spec.ts:364:1 › BSD-315: #coding auf dem Handy (390 × 844) (6.1s)
-  ✓  301 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 1728 · dark (9.9s)
-  ✓  302 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · light (6.2s)
-  ✓  304 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 900 › preserves the draft and never sends · dark (6.4s)
-  ✓  303 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 390 · light (8.5s)
-  ✓  305 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · light (5.9s)
-  ✓  306 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 390 · dark (9.5s)
-  ✓  307 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1280 › preserves the draft and never sends · dark (5.9s)
-  ✓  309 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · light (6.1s)
-  ✓  308 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 430 · light (8.7s)
-  ✓  310 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 1728 › preserves the draft and never sends · dark (5.8s)
-  ✓  311 [webkit] › e2e/chat.spec.ts:386:5 › Draft through setup · 430 · dark (8.6s)
-  ✓  312 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · light (5.9s)
-  ✓  313 [webkit] › e2e/chat.spec.ts:445:1 › model setup paths preserve a request and show one action on Home (4.8s)
-  ✓  314 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 390 › preserves the draft and never sends · dark (6.1s)
-  ✓  315 [webkit] › e2e/chat.spec.ts:467:1 › model setup paths return to the unsent assignment (3.5s)
-  ✓  316 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · light (3.9s)
-  ✓  317 [webkit] › e2e/compose-mention.spec.ts:57:44 › Mention from mail 430 › preserves the draft and never sends · dark (3.7s)
-  ✓  318 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · light (5.6s)
-  ✓  319 [webkit] › e2e/compose-mention.spec.ts:85:40 › a linked title in a comment opens the page without asking an agent · dark (5.4s)
-  ✓  320 [webkit] › e2e/compose-mention.spec.ts:117:1 › a submitted chat reference opens its target (3.0s)
-  ✓  321 [webkit] › e2e/compose-mention.spec.ts:130:1 › a request can reference all seven kinds through one picker (5.3s)
-  ✓  322 [webkit] › e2e/compose-mention.spec.ts:173:1 › reply mentions only include visible reference text in the fake outgoing message (3.5s)
+failure 9ce928b38711b7c169de281fa85fe8e89ee17120
+    Error: expect(locator).toHaveText(expected) failed
 
+    Locator:  getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
+    Expected: "+9 more"
+    Received: "+8 more"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ }) with timeout 5000ms
+      - waiting for getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
+        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" aria-label="Show all 11 tasks due Thursday 24 December 2026" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8…>…</button>
+           - unexpected value "+8 more"
+
+
+      85 |     await expect(today.getByTestId("calendar-due-task")).toHaveCount(3);
+      86 |     const more = today.getByRole("button", { name: /^Show all \d+ tasks due/ });
+    > 87 |     await expect(more).toHaveText("+9 more");
+         |                        ^
+      88 |     // Die Linie „jetzt“ liegt im sichtbaren Teil des Rasters, nicht unter dem Kopf.
+      89 |     const nowInView = () => screen.locator(".cal-scroll").evaluate((el) => {
+      90 |       const line = el.querySelector(".cal-now")?.getBoundingClientRect(), head = el.querySelector(".cal-grid-head")!.getBoundingClientRect(), box = el.getBoundingClientRect();
+        at /home/runner/work/Based/Based/apps/web/e2e/calendar-busycal-tasks.spec.ts:87:24
+
+    Error Context: test-results/calendar-busycal-tasks-Man-62bee-s-at-the-current-time-dark--webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveText(expected) failed
+
+    Locator:  getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
+    Expected: "+9 more"
+    Received: "+8 more"
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveText" getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ }) with timeout 5000ms
+      - waiting for getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
+        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" aria-label="Show all 11 tasks due Thursday 24 December 2026" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8…>…</button>
+           - unexpected value "+8 more"
+
+
+      85 |     await expect(today.getByTestId("calendar-due-task")).toHaveCount(3);
+      86 |     const more = today.getByRole("button", { name: /^Show all \d+ tasks due/ });
+    > 87 |     await expect(more).toHaveText("+9 more");
+         |                        ^
+      88 |     // Die Linie „jetzt“ liegt im sichtbaren Teil des Rasters, nicht unter dem Kopf.
+      89 |     const nowInView = () => screen.locator(".cal-scroll").evaluate((el) => {
+      90 |       const line = el.querySelector(".cal-now")?.getBoundingClientRect(), head = el.querySelector(".cal-grid-head")!.getBoundingClientRect(), box = el.getBoundingClientRect();
+        at /home/runner/work/Based/Based/apps/web/e2e/calendar-busycal-tasks.spec.ts:87:24
+
+    Error Context: test-results/calendar-busycal-tasks-Man-62bee-s-at-the-current-time-dark--webkit-retry1/error-context.md
+
+  2 failed
+    [webkit] › e2e/calendar-busycal-tasks.spec.ts:77:3 › Many overdue tasks: three on today, the rest behind one button, and the week opens at the current time (light) 
+    [webkit] › e2e/calendar-busycal-tasks.spec.ts:77:3 › Many overdue tasks: three on today, the rest behind one button, and the week opens at the current time (dark) 
   21 skipped
-  301 passed (18.6m)
+  312 passed (16.5m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=1/5 --grep-invert @perf
