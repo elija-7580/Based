@@ -10,7 +10,7 @@ import {
   addItem, conditionItem, countConditions, describeCondition, groupItem, isComplete, itemAt, newCondition, removeItem, replaceItem,
   scoped, setCombinator, topConditions, valueKind, EMPTY_FILTER,
 } from "./logic/filters.js";
-import { columnWidth, fillWidths, flatten, galleryColumns, hasStoredWidths, nextRowIndex } from "./logic/layout.js";
+import { columnWidth, fillWidths, flatten, galleryColumns, hasStoredWidths, nextRowIndex, taskWidths } from "./logic/layout.js";
 import { defaultIsAgentEdit, editText, fromInputValue, optionTone, parseNumberInput, rowStatus, parseTextInput, toInputValue, withDate } from "./logic/values.js";
 import { groupProperty, newRowValues } from "./layouts/shared.js";
 
@@ -141,6 +141,19 @@ describe("Layout-Logik", () => {
     expect(hasStoredWidths(view())).toBe(false);
     expect(hasStoredWidths(view({ properties: [{ id: "n", visible: true }] }))).toBe(false);
     expect(hasStoredWidths(view({ properties: [{ id: "n", visible: true, width: 120 }] }))).toBe(true);
+  });
+  it("Aufgabenliste: der Name bekommt den freien Platz, die übrigen Spalten geben zuerst nach", () => {
+    const grouped = [260, 160, 110, 120, 130];
+    expect(taskWidths(grouped, 880, 240)).toEqual([440, 120, 96, 112, 112]);
+    // zu schmal: der Name kürzt bis zur Untergrenze, danach rollt die Tabelle
+    expect(taskWidths(grouped, 500, 240)).toEqual([240, 120, 96, 112, 112]);
+    // breit: der Name wächst bis 560, dann bekommen die übrigen ihre angelegte Breite zurück
+    expect(taskWidths(grouped, 1040, 240)).toEqual([560, 140, 103, 116, 121]);
+    expect(taskWidths(grouped, 1300, 240)).toEqual([560, 160, 110, 120, 130]);
+    // mit Spalte „Status“
+    expect(taskWidths([260, 120, 160, 110, 120, 130], 880, 260)).toEqual([336, 104, 120, 96, 112, 112]);
+    // wer eine Spalte gezogen hat, behält seine Breiten
+    expect(taskWidths([300, 160, 110, 120, 130], 880, 240)).toBeUndefined();
   });
 });
 

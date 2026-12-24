@@ -129,6 +129,13 @@ test("Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit 
   await expect(page.getByRole("button", { name: "New page templates" })).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(page.getByRole("button", { name: "Group", exact: true })).toHaveText("Grouped by status");
   for (const size of SIZES) { await page.setViewportSize(size); expect(await overflows(page), `${size.width}`).toEqual([]); }
+  // Der Name bekommt den Platz, den leere Spalten nicht brauchen; Datum und Kopfzeilen bleiben ganz lesbar
+  await page.setViewportSize(SIZES[0]!);
+  const column = (name: string) => grid.getByRole("columnheader", { name });
+  await expect.poll(async () => (await box(column("Name"))).width).toBeGreaterThan(420);
+  await page.setViewportSize(SIZES[1]!);
+  await expect.poll(async () => { const due = await box(column("Due")), around = await box(grid); return due.x + due.width - around.x - around.width; }).toBeLessThanOrEqual(0);
+  await page.setViewportSize(SIZES[0]!);
   await shoot(page, "tasks", browserName);
 
   await page.keyboard.press("j");

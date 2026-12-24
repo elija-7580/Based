@@ -16,7 +16,7 @@ import { CellView } from "../cells/CellView.js";
 import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
 import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
-import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, type FlatItem } from "../logic/layout.js";
+import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, taskWidths, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } from "../ui.js";
@@ -324,11 +324,11 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     return () => ro.disconnect();
   }, []);
   const stored = hasStoredWidths(view);
-  const defaults = props.map((p) => columnWidth(view, db, p.id));
-  // Schmal kürzt zuerst der Name; sein Kreis nimmt den Platz der entfallenen Spalte „Status“ nur zum Teil ein.
-  if (noun?.[0] === "task" && !touchOnly() && room && props[status ? 1 : 2]?.type === "person" && defaults.join(",") === (status ? "260,160,110,120,130" : "260,120,160,110,120,130")) {
-    defaults[0] = status ? Math.min(560, Math.max(200, room - GUTTER - TAIL - 520)) : Math.min(260, Math.max(160, room - GUTTER - 280));
-  }
+  const saved = props.map((p) => columnWidth(view, db, p.id));
+  // Aufgaben: der Name bekommt den Platz, den die übrigen Spalten nicht brauchen. Ganz schmal bleibt neben ihm der
+  // Zuständige sichtbar; sein Kreis nimmt den Platz der entfallenen Spalte „Status“ nur zum Teil ein.
+  const defaults = (noun?.[0] === "task" && !touchOnly() && room && props[status ? 1 : 2]?.type === "person"
+    ? taskWidths(saved, room - GUTTER - TAIL, status ? 240 : Math.min(260, Math.max(160, room - GUTTER - 280))) : undefined) ?? saved;
   const baseKey = defaults.join(",");
   const filledWidths = useMemo(() => fillWidths(baseKey.split(",").map(Number), room - GUTTER - TAIL, stored), [baseKey, room, stored]);
   const widthKey = props.map((p, i) => liveWidths[p.id] ?? filledWidths[i]).join(",");
