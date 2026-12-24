@@ -309,7 +309,10 @@ html[data-phone] :is(.project-overview, [role="dialog"], dialog) :is(kbd,.keycap
 .project-page-entry { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); min-width: 0; }
 .project-page-entrytitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Dieselben Kanten wie die Spalte darüber */
-.project-page-dock { flex: none; padding: var(--space-2) max(var(--space-6), calc((100% - 46rem) / 2)) var(--space-4); }
+/* Der Rollbalken (--space-2 breit, styles.css) bekommt auf beiden Seiten festen Platz, damit die Spalte mittig bleibt
+   und das Eingabefeld darunter dieselben Kanten hat, ob die Seite rollt oder nicht (WebKit, 900 px). */
+html:not([data-phone]) .project-page-scroll { scrollbar-gutter: stable both-edges; }
+.project-page-dock { flex: none; padding: var(--space-2) max(calc(var(--space-6) + var(--space-2)), calc((100% - 46rem) / 2)) var(--space-4); }
 .project-page-closed { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin: 0; padding-block: var(--space-2); border-top: 1px solid var(--line); }
 html[data-phone] .project-page-scroll { padding: var(--space-4); }
 html[data-phone] .project-page-dock { padding: var(--space-2) var(--space-4) var(--space-3); }
