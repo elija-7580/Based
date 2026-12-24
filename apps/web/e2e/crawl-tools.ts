@@ -67,6 +67,9 @@ export async function probe(page: Page, scope: string, t: Target): Promise<"ok" 
       if (name !== t.name) continue;
       if (n++ === t.nth) {
         el.setAttribute("data-crawl-target", "");
+        // Halb unter einer klebenden Fußzeile (letzte Zeile einer Tabelle): erst hervorholen, wie es eine Hand tut.
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (hit && !el.contains(hit) && !hit.contains(el)) el.scrollIntoView({ block: "center" });
         return true;
       }
     }
@@ -170,8 +173,9 @@ export async function goHash(page: Page, hash: string) {
 /** Zurück in den Ausgangszustand: Offenes schließen, Screen wieder öffnen. */
 export async function reset(page: Page, hash: string) {
   for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
-  // Zeiger weg vom linken Rand (dort zeigt sich die ausgeblendete Seitenleiste schwebend) und von Tooltips.
-  await page.mouse.move(700, 780);
+  // Zeiger weg vom linken Rand (dort zeigt sich die ausgeblendete Seitenleiste schwebend) und von Tooltips, in die leere
+  // Mitte der Kopfzeile: über einer Listenzeile zeigte er deren Knöpfe, die ohne ihn gar nicht anklickbar sind.
+  await page.mouse.move(640, 20);
   await goHash(page, hash);
   // „Hide sidebar“ gehört zum Durchlauf – danach wieder einblenden.
   const show = page.getByTestId("sidebar-show");
