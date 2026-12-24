@@ -18,7 +18,7 @@ import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
-import { registerBookingRoutes } from "./booking-routes.js";
+import { bookingToolHost, registerBookingRoutes, type BookingApi } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
@@ -158,6 +158,8 @@ export interface App {
   mail: MailService;
   /** CalDAV-Konten (iCloud …) und ihre Werkzeuge. */
   caldav: CalDavAccounts;
+  /** Buchungslinks als Werkzeuge für Agenten und MCP-Clients (booking-routes.ts). */
+  bookingTools: ToolHost;
   /** Verbindungen, deren Anmeldung am Server liegt, als Werkzeuge. */
   connections: SharedConnectionTools;
   images: ImageIndex;
@@ -221,7 +223,10 @@ export function createApp(opts: AppOptions): App {
   const shared = opts.shared ?? new SharedAccounts(sharedAccountFiles(typeof opts.db === "string" ? opts.db : undefined));
   if (opts.mail !== false) shared.google = (input, signal) => mail.workspaceTool(input as Parameters<MailService["workspaceTool"]>[0], signal);
   const connections = new SharedConnectionTools(sync.store, shared);
-  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, ...(opts.caldav === false ? {} : { calendar: caldav.tools }), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections });
+  // Buchungslinks als Werkzeuge: die Routen (und damit `bookingApi`) entstehen weiter unten, die Agenten schon hier.
+  const booking: { api?: BookingApi } = {};
+  const bookingTools = bookingToolHost(() => booking.api, { ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
+  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: opts.caldav === false ? bookingTools : combineToolHosts(caldav.tools, bookingTools), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections });
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);
@@ -256,12 +261,14 @@ export function createApp(opts: AppOptions): App {
   // `mcpExtra` führt zugestimmte Rückfragen aus; die Liste für einen Client zeigt nur, was verbunden ist (`mcpTools`).
   const mailTools = opts.mail === false ? undefined : mailToolHost(mail);
   const calendarTools = opts.caldav === false ? undefined : caldav.tools;
-  const hostTools: ToolHost[] = [...(mailTools ? [mailTools] : []), ...(calendarTools ? [calendarTools] : [])];
+  const hostTools: ToolHost[] = [...(mailTools ? [mailTools] : []), ...(calendarTools ? [calendarTools] : []), bookingTools];
   const mcpExtra = hostTools.length ? combineToolHosts(...hostTools) : undefined;
   const mcpTools = async (): Promise<ToolHost | undefined> => {
     const on: ToolHost[] = [];
     if (mailTools && (await mail.accounts()).length) on.push(mailTools);
     if (calendarTools && caldav.accounts().length) on.push(calendarTools);
+    // Buchungslinks brauchen die öffentliche Adresse des Servers; ohne sie stünden Werkzeuge da, die nur scheitern.
+    if (booking.api?.list().configured) on.push(bookingTools);
     return on.length ? combineToolHosts(...on) : undefined;
   };
   // Emptying the trash has no explicit arguments. Bind approval to the actual set of trash entries as well.
@@ -482,7 +489,7 @@ export function createApp(opts: AppOptions): App {
   const brain: BrainIndex = new BrainIndex({ store: sync.store, pages, log, imageText: images.imageText, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, { ...opts.calendar, shared });
-  registerBookingRoutes(router, {
+  booking.api = registerBookingRoutes(router, {
     db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis,
     providers: opts.caldav === false ? undefined : {
       // Auch Google Calendar zählt für freie Zeiten; ein Konto, das gerade nicht zu lesen ist, hält die Buchung an.
@@ -777,7 +784,7 @@ export function createApp(opts: AppOptions): App {
     pages,
     brain,
     mail,
-    caldav, connections,
+    caldav, bookingTools, connections,
     images,
     share,
     scheduler,
