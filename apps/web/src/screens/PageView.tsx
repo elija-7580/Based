@@ -3,7 +3,8 @@
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
 import { PageAssignment } from "../components/PageAssignment.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
-import { BasedButton, BasedKeys, BasedPageHeader, BasedDetailPanel } from "@based/ui/astryx";
+import { BasedButton, BasedKeys, BasedPageHeader, BasedDetailPanel, SystemMenuSource } from "@based/ui/astryx";
+import type { MenuEntry } from "@based/ui/native";
 import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { jobs, type Job } from "../shell/workspaceJobs.js";
@@ -355,6 +356,31 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     );
   }
 
+  const pageMenu = (): PageMenuContent => ({
+    onHistory: () => { setMenu(undefined); setHistoryOpen(true); },
+    outline: store && page && !dbID && !board && !readOnly ? { hidden: isOutlineHidden(store, pageID), toggle: () => { setMenu(undefined); setOutlineHidden(store, pageID, !isOutlineHidden(store, pageID)); } } : undefined,
+    options: store && page && !storeReadOnly && !guestReadOnly ? { format, isDatabase: dbID !== undefined || board, isBoard: board, set: (patch) => setPageFormat(store, pageID, patch) } : undefined,
+    board: board && store && !readOnly ? { background: boardBackground(store, pageID), set: (bg) => setBoardBackground(store, pageID, bg) } : undefined,
+    actions: page && !trashed ? {
+      jobs: guest || readOnly || board ? [] : ["recall", "add_log"],
+      run: setJob,
+      assign: assign ? () => setAssignment(pageID) : undefined,
+      copyLink: () => void copyWithNote(linkOf({ type: "page", id: pageID })),
+      openWindow: phone ? undefined : () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
+      // Die Kopie öffnen: von der Seite aus wäre sonst nicht zu sehen, dass etwas geschehen ist.
+      duplicate: guestReadOnly ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
+      move: guestReadOnly ? undefined : () => setMoving(true),
+      favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
+      share: phone && !guest && featureVisible("sharing") ? () => setSharing(true) : undefined,
+      tree: phone ? () => document.querySelector<HTMLElement>("[data-testid=sidebar-show]")?.click() : undefined,
+      exportPage: () => setExporting(true),
+      find: () => setFind((f) => ({ focus: (f?.focus ?? 0) + 1, step: f?.step ?? { n: 0, delta: 1 } })),
+      stats: store && !dbID && !board ? pageTextStats(store, pageID) : undefined,
+      board,
+      trash: guestReadOnly ? undefined : () => { void client.command({ op: "trash", ids: [pageID] }); movedToTrash([pageID], pageID); onNavigate({ name: "home" }); },
+      edited,
+    } : undefined,
+  });
   return (
     <>
       <BasedPageHeader className="topbar page-topbar t-desc" title={title || "Untitled"}
@@ -413,10 +439,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             {/* 22. 11. 2026 (wie basednotes.app): Export und Papierkorb stehen nur noch im •••-Menü. */}
             {dbID && phone ? <BasedIconButton label="New row" testID="phone-new-row" icon={<Icon name="plus" size={24} />}
               onClick={() => document.querySelector<HTMLButtonElement>(".panel .dbui-split > .dbui-chip.primary")?.click()} /> : null}
-            <BasedIconButton label="Page menu" tooltip="More" menu={{ expanded: menu !== undefined }} icon={<Icon name="more" size={18} />} onClick={(el) => {
+            <SystemMenuSource entries={() => pageMenuEntries(pageMenu())}><BasedIconButton label="Page menu" tooltip="More" menu={{ expanded: menu !== undefined }} icon={<Icon name="more" size={18} />} onClick={(el) => {
               const r = el.getBoundingClientRect();
               setMenu(menu ? undefined : { top: r.bottom + 4, right: window.innerWidth - r.right });
-            }} />
+            }} /></SystemMenuSource>
           </>
         ) : splitMenu ? <span className="page-split">{splitMenu}</span> : null}
         </span>
@@ -425,29 +451,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         kind={board ? "whiteboard" : dbID ? "database" : "page"} close={closeAssignment} onNavigate={onNavigate} /> : null}
       {crumbMenu && outline ? <CrumbMenu menu={crumbMenu} outline={outline} titles={state.titles} current={pageID} onClose={() => setCrumbMenu(undefined)} onOpen={(id) => { setCrumbMenu(undefined); if (id === pageID && !board) focusTitle(); else onOpenPage(id); }} /> : null}
       {menu ? (
-        <PageMenu pos={menu} onClose={() => setMenu(undefined)} onHistory={() => { setMenu(undefined); setHistoryOpen(true); }}
-          outline={store && page && !dbID && !board && !readOnly ? { hidden: isOutlineHidden(store, pageID), toggle: () => { setMenu(undefined); setOutlineHidden(store, pageID, !isOutlineHidden(store, pageID)); } } : undefined}
-          options={store && page && !storeReadOnly && !guestReadOnly ? { format, isDatabase: dbID !== undefined || board, isBoard: board, set: (patch) => setPageFormat(store, pageID, patch) } : undefined}
-          board={board && store && !readOnly ? { background: boardBackground(store, pageID), set: (bg) => setBoardBackground(store, pageID, bg) } : undefined}
-          actions={page && !trashed ? {
-            jobs: guest || readOnly || board ? [] : ["recall", "add_log"],
-            run: setJob,
-            assign: assign ? () => setAssignment(pageID) : undefined,
-            copyLink: () => void copyWithNote(linkOf({ type: "page", id: pageID })),
-            openWindow: phone ? undefined : () => void openPageWindow(routeToHash({ name: "page", id: pageID }), title),
-            // Die Kopie öffnen: von der Seite aus wäre sonst nicht zu sehen, dass etwas geschehen ist.
-            duplicate: guestReadOnly ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
-            move: guestReadOnly ? undefined : () => setMoving(true),
-            favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
-            share: phone && !guest && featureVisible("sharing") ? () => setSharing(true) : undefined,
-            tree: phone ? () => document.querySelector<HTMLElement>("[data-testid=sidebar-show]")?.click() : undefined,
-            exportPage: () => setExporting(true),
-            find: () => setFind((f) => ({ focus: (f?.focus ?? 0) + 1, step: f?.step ?? { n: 0, delta: 1 } })),
-            stats: store && !dbID && !board ? pageTextStats(store, pageID) : undefined,
-            board,
-            trash: guestReadOnly ? undefined : () => { void client.command({ op: "trash", ids: [pageID] }); movedToTrash([pageID], pageID); onNavigate({ name: "home" }); },
-            edited,
-          } : undefined} />
+        <PageMenu pos={menu} onClose={() => setMenu(undefined)} {...pageMenu()} />
       ) : null}
       {sharing ? <SharePanel pageID={pageID} title={title} onNavigate={onNavigate} onClose={() => setSharing(false)} /> : null}
       {job && page && !guest && !readOnly ? <WorkspaceAction key={pageID} job={job} id={pageID} client={client} close={() => setJob(undefined)} onNavigate={onNavigate} /> : null}
@@ -725,9 +729,16 @@ function ChoiceRow({ label, items, checked, onPick, className }: {
   );
 }
 
-function PageMenu({ pos, onClose, onHistory, outline, options, actions, board }: { pos: { top: number; right: number }; onClose: () => void; onHistory: () => void; outline?: { hidden: boolean; toggle: () => void } | undefined; options?: PageOptionsMenu | undefined; actions?: PageActions | undefined; board?: BoardMenuOptions | undefined }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useMenuKeys(ref, onClose);
+interface PageMenuContent {
+  onHistory: () => void;
+  outline?: { hidden: boolean; toggle: () => void } | undefined;
+  options?: PageOptionsMenu | undefined;
+  actions?: PageActions | undefined;
+  board?: BoardMenuOptions | undefined;
+}
+
+/** Was man mit der Seite tun kann, in der Reihenfolge des Menüs. */
+function pageCommands(actions: PageActions | undefined) {
   const commands: { label: string; icon: IconName; run: () => void; keys?: string }[] = [];
   if (actions) {
     // Am Telefon steht „Share“ hier statt im Kopf, und die Seiten rundherum gibt es nur auf Wunsch.
@@ -747,6 +758,32 @@ function PageMenu({ pos, onClose, onHistory, outline, options, actions, board }:
     }
     commands.push({ label: "Export…", icon: "export", run: actions.exportPage });
   }
+  return commands;
+}
+
+/** Dasselbe Menü für die iPhone-App: dort öffnet es iOS (mobile/nativeBars.ts). */
+function pageMenuEntries({ onHistory, outline, options, actions, board }: PageMenuContent): MenuEntry[] {
+  const { format, set } = options ?? {};
+  const foot = [actions?.stats ? count(actions.stats.words, "word") : "", actions?.edited ?? ""].filter(Boolean).join(" · ");
+  return [
+    ...pageCommands(actions).map(({ label, icon, run }) => ({ label, icon, run })),
+    { separator: true },
+    { label: "Version history", icon: "restore", run: onHistory },
+    ...(outline ? [{ label: outline.hidden ? "Show outline" : "Hide outline", icon: "outline", run: outline.toggle }] : []),
+    ...(board ? [{ heading: "Background" }, ...BOARD_BACKGROUNDS.map((b) => ({ label: b.label, checked: board.background === b.id, run: () => board.set(b.id) }))] : []),
+    ...(options && !options.isDatabase ? [{ heading: "Font" }, ...FONTS.map((f) => ({ label: f.label, checked: format!.font === f.id, run: () => set!({ font: f.id }) }))] : []),
+    { separator: true },
+    ...(options && !options.isDatabase ? [{ label: "Small text", icon: "textSize", checked: format!.smallText, run: () => set!({ smallText: !format!.smallText }) }] : []),
+    ...(options ? [{ label: "Lock page", icon: "lock", checked: format!.locked, run: () => set!({ locked: !format!.locked }) }] : []),
+    ...(foot ? [{ heading: foot }] : [{ separator: true as const }]),
+    ...(actions?.trash ? [{ label: "Move to Trash", icon: "trash", danger: true, run: actions.trash }] : []),
+  ];
+}
+
+function PageMenu({ pos, onClose, onHistory, outline, options, actions, board }: PageMenuContent & { pos: { top: number; right: number }; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useMenuKeys(ref, onClose);
+  const commands = pageCommands(actions);
   return (
     <div ref={ref} role="menu" aria-label="Page menu" className="menu page-menu" style={{ top: pos.top, right: pos.right, maxHeight: `calc(100vh - ${pos.top}px - var(--space-2))` }}>
       {commands.map(command => (

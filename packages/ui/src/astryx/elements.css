@@ -318,9 +318,10 @@
 .based-ask { box-sizing: border-box; width: 100%; height: 3rem; padding: 0 var(--space-5) 0 1.125rem; border: 0; border-radius: var(--radius-pill); background: var(--phone-panel, var(--surface-card)); color: var(--phone-on-panel-quiet, var(--muted)); box-shadow: var(--phone-float, var(--shadow-panel)); font: inherit; font-size: 1rem; font-weight: var(--type-body-weight); text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .based-ask:active { background: var(--phone-panel-well, var(--hover)); }
 /* Zuletzt Geöffnetes (Vorbild Notion): oben ein ruhiger Streifen, das Zeichen sitzt auf seiner Kante. */
-.based-jump { position: relative; flex: none; display: flex; flex-direction: column; box-sizing: border-box; width: 8.75rem; height: 7rem; padding: 3.875rem var(--space-3) var(--space-2); overflow: hidden; border: 0; border-radius: .875rem; background: linear-gradient(var(--phone-panel-well, var(--selected)) 2.625rem, var(--surface-card) 2.625rem); box-shadow: var(--shadow-card, var(--shadow-panel)); color: var(--ink); font: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.based-menu-source { display: contents; }
+.based-jump { position: relative; flex: none; display: flex; flex-direction: column; box-sizing: border-box; width: 8.75rem; height: 5.75rem; padding: 2.625rem var(--space-3) var(--space-2); overflow: hidden; border: 0; border-radius: .875rem; background: var(--surface-card); box-shadow: var(--shadow-card, var(--shadow-panel)); color: var(--ink); font: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .based-jump:active { opacity: .7; }
-.based-jump-icon { position: absolute; inset-block-start: 1.75rem; inset-inline-start: var(--space-3); display: grid; place-items: center; width: 1.625rem; height: 1.625rem; --bg: var(--surface-card); }
+.based-jump-icon { position: absolute; inset-block-start: .75rem; inset-inline-start: var(--space-3); display: grid; place-items: center; width: 1.625rem; height: 1.625rem; --bg: var(--surface-card); }
 .based-jump-icon > * { font-size: 1.5rem; }
 .based-jump-icon svg { width: 1.5rem; height: 1.5rem; fill: var(--surface-card); }
 .based-jump-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; line-height: 1.25rem; font-weight: var(--type-label-weight); }

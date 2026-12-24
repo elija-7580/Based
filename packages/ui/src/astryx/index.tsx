@@ -15,6 +15,7 @@ import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { systemUI } from "../native/systemUI.js";
 import { SystemMenuButton } from "./systemMenu.js";
+export { SystemMenuButton, SystemMenuSource } from "./systemMenu.js";
 import { BasedHints } from "./hints.js";
 import { SearchGlyph } from "./mediaIcons.js";
 import { buttonVariant, dialogPurpose, fieldStatus, menuEntries, menuItems, type BasedButtonVariant, type BasedMenuItem } from "./variants.js";
@@ -217,7 +218,7 @@ const menuCap = (keys: string) => <span className="based-button-keys" aria-hidde
 export function BasedMenu(props: BasedMenuProps) {
   if (!systemUI()) return <DrawnMenu {...props} />;
   const { label, items, title, icon, variant = "secondary", size = "md" } = props;
-  return <SystemMenuButton label={label} entries={() => menuEntries(items)} variant={variant} size={size} {...(icon ? { icon } : {})}>
+  return <SystemMenuButton label={label} entries={() => menuEntries(items)} variant={variant} size={size} wide={!!title} {...(icon ? { icon } : {})}>
     {title ? <span className="based-menu-title">{title}</span> : null}
   </SystemMenuButton>;
 }

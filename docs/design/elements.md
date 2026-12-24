@@ -236,7 +236,7 @@ in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`
 5. **Fragen** (`phone/PhoneAsk.tsx`). Ein Blatt von unten über dem Schirm, auf dem man gerade ist; mit offener Tastatur
    sitzt es direkt darauf. Drei Vorschläge und das Feld. Danach ist die Frage der Titel des Blatts, darunter die Antwort,
    „Save as page“ und „Continue in chat“. Auf einer Seite fragt das Blatt zu dieser Seite.
-6. **Nachschauen.** „Jump back in“ zeigt zuletzt Geöffnetes als Karten zum Schieben (`BasedJumpCard`, Vorbild Notion).
+6. **Nachschauen.** „Jump back in“ zeigt zuletzt Geöffnetes als Karten zum Schieben (`BasedJumpCard`, Vorbild Notion, ohne leeres Titelbild).
    Search zeigt Recent, darunter alle Orte als Zeilen (`phone/places.ts`, `phone/navigation.ts`), Zeichen ohne Kachel. Es
    gibt kein „More“ in der Leiste.
 7. **Kopf und Umschalter.** Home: Zeichen und Name des Workspace, darunter das Datum. Bereiche: Name links (21 px), rechts
@@ -292,6 +292,32 @@ Bausteine (Abschnitt 4, nur Telefon): `BasedPhoneRow` (zweizeilige Zeile mit Zei
 `BasedAskField` (Feld über der Leiste, öffnet das Blatt), `BasedReviewCard` (Freigabe), `BasedJumpCard` (zuletzt Geöffnetes),
 `BasedRing` (Fortschritt als Ring), `BasedRecordingBar` (laufende Aufnahme: Punkt, Wort, Zeit, eine Aktion), alle aus
 `@based/ui/astryx` (`phone.tsx`).
+
+#### In der iPhone-App: Elemente von iOS (seit 24. 12. 2026)
+
+Elija, 24. 12. 2026, 21:26: „Kann man da nicht einfach die nativen Elemente nehmen?“ „Wie bei publit“. In der App (nicht im
+Browser am Handy) zeichnet deshalb iOS alles, was um den Inhalt liegt. Seiten, Listen, Datenbanken und Karten bleiben aus
+Based. Die Hülle ist `apps/mobile/ios/App/NativeBars.swift`, die Web-Seite davon `apps/web/src/mobile/nativeBars.ts`, der
+Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
+
+| Was | In der App | Im Browser |
+|---|---|---|
+| Leiste unten | `UITabBarController`: Zeichen mit Namen, Search als eigener Tab, Zahl am Eingang | Punkt 3 |
+| „Ask Based…“, Mikrofon, laufende Aufnahme | Zubehör der Leiste (`UITabAccessory`), auf jedem Schirm | Feld auf Home, runder Knopf |
+| Kopf | `UINavigationItem`: Zurück als Zeichen ohne Wort, Aktionen rechts | Punkt 7 |
+| Titel | 34 px im Inhalt; rollt er unter den Kopf, steht der Name klein in der Mitte | 21 px im Kopf |
+| Menüs, auch Filter und Ansichten | `UIMenu`, gewählt = Häkchen, Löschen rot | gezeichnetes Menü |
+| Rückfrage | `UIAlertController`, löschen = rot | `BasedConfirm` |
+
+- Bereiche bauen nichts Eigenes für die App: Sie zeichnen Kopf und Menü wie immer mit `BasedPageHeader`, `BasedMenu`,
+  `BasedPicker`, `showMenu` und `BasedConfirm`; die Hülle liest das ab. Ein Menü, das mehr zeigt als eine Liste, gibt mit
+  `SystemMenuSource` an, was iOS stattdessen zeigt.
+- Zeichen sind SF Symbols (`mobile/systemSymbols.ts`), in der Leiste gefüllt. Ein neues Zeichen in `icons.tsx` bekommt dort
+  seinen Partner.
+- Farbe der Leisten ist Tinte; Blau bleibt für „wartet auf dich“ und die eine Entscheidung.
+- Ein Blatt aus dem Web nimmt die Leisten weg (`data-bars-covered`), der Inhalt dahinter springt dabei nicht.
+- Durch Halten geöffnete Menüs an Zeilen bleiben gezeichnet: nur so zieht der Finger ohne abzusetzen zum Eintrag (Punkt 8).
+- In der Pille eines Pickers steht am Telefon nur der Wert (`brief`), der volle Name bleibt für VoiceOver.
 
 ## Warum es diese Datei gibt
 

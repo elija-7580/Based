@@ -51,7 +51,9 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
   const panel = doc.querySelector(".shell[data-phone] .panel");
   const home = panel?.querySelector(".phone-home-head");
   const add = (el: HTMLElement) => { const id = idOf(el); buttons.set(id, el); return id; };
-  const actions = [...panel?.querySelectorAll<HTMLElement>(HEAD_BUTTONS) ?? []].filter((el) => drawn(el) && !(asks && el.dataset.testid === "topbar-ai")).map((el): BarAction => {
+  // Eine offene Nachricht hat ihre Knöpfe bei sich; „New idea“ und „More“ gehören zur Liste.
+  const list = !panel?.querySelector(".inbox[data-open]");
+  const actions = [...list && panel?.querySelectorAll<HTMLElement>(HEAD_BUTTONS) || []].filter((el) => drawn(el) && !(asks && el.dataset.testid === "topbar-ai")).map((el): BarAction => {
     const icon = el.querySelector<SVGElement>("svg[data-icon]");
     const label = nameOf(el);
     const base = systemSymbol(icon?.dataset.icon, label);
@@ -62,10 +64,10 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
       ...((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" ? { disabled: true } : {}) };
   });
   // Erst der Schritt innerhalb des Bereichs (offene Nachricht, Abschnitt der Einstellungen), dann der Verlauf.
-  const back = [...panel?.querySelectorAll<HTMLButtonElement>(":is(.inbox-back, .settings-leave, [data-native-back]) button, .history-buttons button[aria-label=Back]") ?? []]
+  const back = [...panel?.querySelectorAll<HTMLButtonElement>(":is(.inbox-back, .settings-back, .settings-leave, [data-native-back]) button, .history-buttons button[aria-label=Back]") ?? []]
     .find((el) => (drawn(el)) && !el.disabled && el.getAttribute("aria-disabled") !== "true");
   // Der große Titel steht im Inhalt. Erst wenn er unter den Kopf gerollt ist, steht der Name oben.
-  const big = home?.querySelector("h1") ?? panel?.querySelector(".topbar .area-title") ?? panel?.querySelector(".title-input") ?? panel?.querySelector(".settings-leave strong, [data-native-title]");
+  const big = home?.querySelector("h1") ?? panel?.querySelector(".topbar .area-title") ?? panel?.querySelector(".title-input") ?? [...panel?.querySelectorAll(".settings-leave strong, .settings-title h1") ?? []].find(drawn);
   const small = home?.querySelector("small");
   const title = home ? text(big).slice(0, text(big).length - text(small).length) : text(big) || (big as HTMLTextAreaElement | null)?.value || text(panel?.querySelector(".topbar .crumb-current"));
   const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;

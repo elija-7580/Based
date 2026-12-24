@@ -19,6 +19,7 @@ import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
 import { barsPort, followBars } from "../mobile/nativeBars.js";
 import { systemSymbol } from "../mobile/systemSymbols.js";
+import { scrollBehavior } from "../shell/motion.js";
 import "./phone.css";
 import "./skin.css";
 import "./rows.css";
@@ -164,7 +165,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
   }));
   const barTab = useEffectEvent((id: string) => {
     // Wie in jeder iPhone-App: ein zweiter Tipp auf denselben Ort führt an seinen Anfang.
-    if (id === active) document.querySelector(".shell[data-phone] .panel")?.scrollTo({ top: 0, behavior: "smooth" });
+    if (id === active) document.querySelector(".shell[data-phone] .panel")?.scrollTo({ top: 0, behavior: scrollBehavior() });
     go(id as Area);
   });
   const barSpeak = useEffectEvent((kind: "voice" | "text") => {

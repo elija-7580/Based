@@ -37,6 +37,14 @@ pnpm --filter @based/mobile ios:archive
 
 `ios:archive` verwendet das zuvor gebaute Web-Frontend und erzeugt ein unsigniertes Gerätearchiv. `ios:source /absoluter/Pfad/Based-iOS.zip` verpackt das vollständige Xcode-Projekt einschließlich Frontend, Build-Skript und Anleitung. Für die Installation, die Kopplung mit dem Mac, das Teilen und die Watch siehe [Anleitung für den Geräteaufbau](../apps/mobile/ios/README.md).
 
+### Leiste, Kopf und Menüs im Simulator prüfen
+
+`apps/mobile/ios/ui-test.sh` baut die App mit `uitests.yml` (das normale Projekt plus UI-Tests, nie im Archiv), legt einen
+eigenen Simulator an, füllt ihn mit Beispielen (`UITests/seed.js`), tippt sich hell und dunkel durch die App und legt von
+jedem Schritt ein Bild ab (`$BASED_PHOTOS`). Ein offener Simulator bleibt unberührt. Ohne Mac: Workflow `mobile` mit
+`simulator: true` starten; Bilder und Protokoll liegen danach auf dem Branch `ci-logs` unter `branch-<name>/simulator`.
+Welche Elemente von iOS kommen, steht in `docs/design/elements.md`, „In der iPhone-App: Elemente von iOS“.
+
 ## Signatur und interne Verteilung
 
 | Ziel | Kennung |

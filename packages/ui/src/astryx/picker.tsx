@@ -19,18 +19,21 @@ export interface BasedPickerProps {
   defaultValue?: string;
   /** Text der Pille, solange der Standardwert gilt („No project“ statt „Project: None“). */
   emptyLabel?: string;
+  /** Nur der Wert in der Pille („Day“ statt „Calendar view: Day“), wo der Platz knapp ist. Der Name bleibt vollständig. */
+  brief?: boolean;
   testID?: string;
 }
 
-export function BasedPicker({ label, options, value, onChange, defaultValue, emptyLabel, testID }: BasedPickerProps) {
+export function BasedPicker({ label, options, value, onChange, defaultValue, emptyLabel, brief, testID }: BasedPickerProps) {
   const active = defaultValue !== undefined && value !== defaultValue;
   const text = emptyLabel && value === defaultValue ? emptyLabel : pickerText(label, options, value);
+  const shown = brief ? options.find((o) => o.id === value)?.label : undefined;
   return (
     <span className="based-picker" data-active={active ? "" : undefined} data-testid={testID}>
       {systemUI() ? <SystemMenuButton label={text} variant="secondary"
-        entries={() => options.map((o) => ({ label: o.label, checked: o.id === value, run: () => onChange(o.id), ...(o.description ? { hint: o.description } : {}) }))} />
+        entries={() => options.map((o) => ({ label: o.label, checked: o.id === value, run: () => onChange(o.id), ...(o.description ? { hint: o.description } : {}) }))}>{shown}</SystemMenuButton>
       : <DropdownMenu
-        button={{ label: text, variant: "secondary" }}
+        button={{ label: text, variant: "secondary", ...(shown ? { children: shown } : {}) }}
         items={options.map((o) => ({
           label: o.label,
           ...(o.description ? { description: o.description } : {}),
