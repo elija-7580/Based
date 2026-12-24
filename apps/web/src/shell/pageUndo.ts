@@ -33,6 +33,8 @@ export interface PageStep {
   reopen?: string | undefined;
   /** Nach dem Zurückholen (gelöschter Chat: ihn wieder öffnen; Kommentare: neu laden). */
   after?: (() => void) | undefined;
+  /** Der Schritt kam aus einem offenen Dialog (die Rückfrage vor dem Löschen), der danach erst noch zugeht. */
+  inDialog?: boolean | undefined;
   /** Zählt hoch, damit derselbe Hinweis bei erneutem Löschen neu startet. */
   seq: number;
 }
@@ -50,9 +52,10 @@ let undone: readonly PageStep[] = [];
 let seq = 0;
 const listeners = new Set<() => void>();
 const set = (next: readonly PageStep[]) => { steps = next; listeners.forEach((l) => l()); };
-const push = (s: Omit<PageStep, "seq" | "at">) => set([...steps, { ...s, at: Date.now(), seq: ++seq }].slice(-MAX_STEPS));
+const dialogOpen = () => typeof document !== "undefined" && document.querySelector("dialog[open]") !== null;
+const push = (s: Omit<PageStep, "seq" | "at" | "inDialog">) => set([...steps, { ...s, inDialog: dialogOpen(), at: Date.now(), seq: ++seq }].slice(-MAX_STEPS));
 /** Ein neuer Schritt: was davor zurückgenommen wurde, lässt sich danach nicht mehr wiederholen (wie überall am Mac). */
-const add = (s: Omit<PageStep, "seq" | "at">) => { undone = []; push(s); };
+const add = (s: Omit<PageStep, "seq" | "at" | "inDialog">) => { undone = []; push(s); };
 
 /** Seiten wurden in den Papierkorb gelegt (nachdem der Worker-Befehl abgeschickt ist). */
 export function movedToTrash(ids: readonly string[], reopen?: string, client?: StoreClient): void {
@@ -131,6 +134,12 @@ export const lastStep = (): PageStep | undefined => {
   return undefined;
 };
 
+/**
+ * Kam der Schritt eben erst aus der Rückfrage, die noch zugeht? Sie bleibt stehen, bis die nächste Fläche gezeichnet ist;
+ * ⌘Z meint dann schon den Schritt, dessen „Undo“ zu sehen ist, und ginge sonst verloren.
+ */
+export const fromClosingDialog = (step: PageStep | undefined, now = Date.now()): boolean => !!step?.inDialog && now - step.at < 1500;
+
 /** Den letzten Schritt herausnehmen, um ihn zurückzunehmen. */
 export function takeStep(): PageStep | undefined {
   const last = lastStep();
@@ -190,7 +199,7 @@ export async function redoStep(): Promise<PageStep | undefined> {
   let back: WayBack | void;
   // Gescheitert: ⇧⌘Z meint beim nächsten Mal wieder diesen, außer es kam inzwischen etwas Neues dazu.
   try { back = await step.redo(); } catch (e) { if (undone === before && mayRetry(step)) undone = [...before, step]; throw e; }
-  const { seq: _seq, at: _at, ...rest } = step;
+  const { seq: _seq, at: _at, inDialog: _inDialog, ...rest } = step;
   // Der Bereich zeigt beim Wiederholen keinen eigenen Hinweis: dann sagt ihn der gemeinsame.
   push({ ...rest, text: step.text ?? step.label, ...(back ? { undo: back } : {}) });
   return lastStep();

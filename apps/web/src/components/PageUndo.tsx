@@ -8,7 +8,7 @@ import { BasedButton, BasedToast } from "@based/ui/astryx";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { overlayOpen } from "../shell/areaKeys.js";
-import { lastStep, nextRedo, redoNext, subscribeSteps, undoKey, undoNext } from "../shell/pageUndo.js";
+import { fromClosingDialog, lastStep, nextRedo, redoNext, subscribeSteps, undoKey, undoNext } from "../shell/pageUndo.js";
 import type { StoreClient } from "../worker/client.js";
 
 const isText = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || t.matches("textarea, select, input:not([type=checkbox], [type=radio], [type=button])"));
@@ -68,8 +68,9 @@ export function PageUndo({ client, onOpenPage }: { client: StoreClient; onOpenPa
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = undoKey(e);
-      if (!k || e.defaultPrevented || isText(e.target) || ownUndo(e.target) || overlayOpen()) return;
+      if (!k || e.defaultPrevented || isText(e.target) || ownUndo(e.target)) return;
       const last = k === "undo" ? lastStep() : nextRedo();
+      if (overlayOpen() && !(k === "undo" && fromClosingDialog(last))) return;
       if (!(last || busy.current) || (last && databaseFirst(client, last.at, k))) return;
       e.preventDefault();
       // Vor den Hörern der Bereiche und Datenbanken: sonst nähmen zwei dieselbe Taste.

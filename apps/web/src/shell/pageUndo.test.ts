@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { afterEach, describe, expect, it } from "vitest";
 import type { StoreClient } from "../worker/client.js";
-import { chatDeleted, lastStep, nextRedo, redoStep, tookBack, undoKey, movedText, movedToTrash, offerUndo, runUndoable, runUndoableResult, redoNext, subscribeSteps, takeStep, trashedText, undoNext } from "./pageUndo.js";
+import { chatDeleted, fromClosingDialog, lastStep, nextRedo, redoStep, tookBack, undoKey, movedText, movedToTrash, offerUndo, runUndoable, runUndoableResult, redoNext, subscribeSteps, takeStep, trashedText, undoNext } from "./pageUndo.js";
 
 describe("Schritte an Seiten zurücknehmen", () => {
   it("merkt Löschungen, gibt sie einzeln zurück (letzte zuerst) und meldet Änderungen", () => {
@@ -90,6 +90,19 @@ describe("Schritte an Seiten zurücknehmen", () => {
     sent = true;
     expect(takeStep()?.undo).toEqual({ op: "restore", ids: ["a"] });
     expect(lastStep()).toBeUndefined();
+  });
+  it("Schritt aus der Rückfrage, die noch zugeht: ⌘Z gilt ihm; später oder ohne Rückfrage nicht", () => {
+    const had = (globalThis as { document?: unknown }).document;
+    const dialog = (open: boolean) => { (globalThis as { document?: unknown }).document = { querySelector: () => (open ? {} : null) }; };
+    try {
+      dialog(true);
+      movedToTrash(["a"]);
+      const at = lastStep()!.at;
+      expect([fromClosingDialog(lastStep(), at + 300), fromClosingDialog(lastStep(), at + 5000)]).toEqual([true, false]);
+      dialog(false);
+      movedToTrash(["b"]);
+      expect(fromClosingDialog(lastStep(), lastStep()!.at)).toBe(false);
+    } finally { (globalThis as { document?: unknown }).document = had; }
   });
   it("Tasten", () => {
     const e = { key: "z", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false };
