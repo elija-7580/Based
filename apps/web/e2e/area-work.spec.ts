@@ -137,7 +137,8 @@ test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprü
 
 test("Mailvorlage setzt nur im neuen Dialog Auftrag und Auslöser", async ({ page }) => {
   await open(page, "team");
-  await page.getByTestId("team-tab-routines").click();
+  // Im schmalen Fenster fehlt die Spalte des Bereichs: die Reiter stehen über dem Inhalt.
+  await page.getByTestId("team-tabs").getByRole("tab", { name: "Routines" }).click();
   await page.getByRole("button", { name: "New routine" }).click();
   const dialog = page.getByTestId("team-routine-form");
   await dialog.getByRole("button", { name: "Prepare mail triage" }).click();
