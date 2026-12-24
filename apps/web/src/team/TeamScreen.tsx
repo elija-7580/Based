@@ -300,8 +300,10 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
         <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} autoFocus required {...(error ? { error } : {})} onEnter={save} />
         <BasedField label="Role" value={role} onChange={setRole} onEnter={save} />
         <BasedTextArea label="Instructions" value={instructions} onChange={setInstructions} rows={5} />
+        <div className="agent-edit-model">
         <ModelPicker config={aiConfig()} testID="team-agent-model" fixed={{ value: model, id: SAME, label: "Task default",
           detail: "", scope: "This agent and its routines · After saving", onChange: setModel }} />
+        </div>
         <p className="t-desc">Applies to future runs, including routines run by this agent.</p>
         <fieldset className="team-members" data-testid="team-agent-skills">
           <legend className="t-meta">Skills</legend>

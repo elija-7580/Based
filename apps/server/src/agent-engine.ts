@@ -1,7 +1,7 @@
 // BSD-243 Teil 2: Modell für Läufe auf dem Server (Zeitpläne bei geschlossener App). Eingerichtet über
 // BASED_ANTHROPIC_API_KEY (+ optional BASED_AGENT_MODEL); Werkzeuge: die Workspace-Werkzeuge über den Server-Store.
 // MCP-Verbindungen laufen mit, sobald ihre Anmeldung am Server liegt (shared-accounts.ts, shared-tools.ts).
-import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, isComputeLevel, ModelEngine, OpenAIProvider, WorkspaceTools, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
+import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, ModelEngine, OpenAIProvider, planSessionChoice, WorkspaceTools, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
 import { AgentStore, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
@@ -286,8 +286,11 @@ export class ServerAgents {
       if ((choice.kind === "claude" || choice.kind === "chatgpt") && plan) {
         const backend = localPlanBackend(plan.coding, plan.host);
         // Ohne Schlüssel: jede Engine eine eigene Sitzung, die nach dem Lauf endet.
-        if (choice.kind === "claude") return planMemory(Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), ...via, policy: req.policy, plan: claudePlanAgent(backend) }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
-        return planMemory(Object.assign(new CodexChatEngine({ backend, level: req.forceLow ? "low" : isComputeLevel(choice.model) ? choice.model : "auto", sessions: new Map(), ...via, policy: req.policy }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
+        // „<modell>@<stufe>“: Modell und Denkstufe des Abos, wie die CLI sie nennt (packages/brain plan-models.ts).
+        // Am Budget (forceLow) gilt wie bisher das Modell der CLI mit niedriger Stufe.
+        const claude = choice.kind === "claude";
+        const wish = planSessionChoice(req.forceLow ? "low" : choice.model, !claude);
+        return planMemory(Object.assign(new CodexChatEngine({ backend, ...wish, sessions: new Map(), ...via, policy: req.policy, ...(claude ? { plan: claudePlanAgent(backend) } : {}) }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
       }
       const cli = plan ? this.cliAgents().find((a) => a.id === choice.kind) : undefined;
       if (cli && plan && !this.keyed().includes(choice.kind)) {

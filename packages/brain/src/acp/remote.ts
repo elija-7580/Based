@@ -8,6 +8,7 @@ import type { AgentStatus, DoctorTool } from "./doctor.js";
 import type { ChatGPTStatus } from "./chatgpt.js";
 import type { ClaudePlanStatus } from "./claude-plan.js";
 import type { ComputeLevel } from "../routing.js";
+import type { PlanModels } from "./plan-models.js";
 import type { FileMatch } from "./files.js";
 
 export class CodingAPIError extends Error {
@@ -58,8 +59,13 @@ export class CodingClient {
   }
 
   /** Neue Sitzung; schlägt der Start fehl, kommt die Sitzung mit `state: "failed"` und `error` zurück. */
-  create(input: { agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
+  create(input: { agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
     return this.request("POST", "/coding/sessions", input);
+  }
+
+  /** Modelle und Denkstufen, die ein Abo-Agent („codex“, „claude“) mit der Anmeldung dort anbietet. */
+  models(agent: string, refresh = false, signal?: AbortSignal): Promise<PlanModels> {
+    return this.request("GET", `/coding/models?agent=${encodeURIComponent(agent)}${refresh ? "&refresh=1" : ""}`, undefined, signal);
   }
 
   session(id: string): Promise<CodingSessionView> {

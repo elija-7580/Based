@@ -46,14 +46,22 @@
 
 <h2>The Mac app</h2>
 <p>Open <strong>Settings</strong>, then <strong>Sync &amp; server</strong>. Enter the address of your server in <strong>Server URL</strong> (<code>https://based.example.com</code>, or the <code>ts.net</code> name if you use Tailscale, with Tailscale running on this device) and the token from your <code>.env</code> in <strong>Token</strong>. Press <strong>Connect</strong>. The status line changes to "Synced" and your pages go up to the server.</p>
-<p>Do the same on the second device. It pulls the workspace down and from then on both stay in step. Each device keeps working offline and catches up when it is back online.</p>
-<p>Two things to know. Start with the device that has your real workspace, so the server gets that one first. And an empty second device brings its own "Welcome to Based" page, which you can delete.</p>
+<p>Start with the device that has your real workspace, so the server gets that one first.</p>
+
+<h2>Create an account</h2>
+<p>On the same page, choose <strong>Create account…</strong> and pick an email and a password with at least 12 characters. The account lives on your server only. Based shows eight recovery codes once. Save them: they are the way back in if you forget the password. Then choose <strong>Sign in…</strong> on this device too, so it uses its own key instead of the token.</p>
+<p>Lost the password and the codes? On the server, <code>docker compose run --rm based --account-reset</code> removes the account. Then run <code>docker compose restart based</code> and create a new one. Your pages stay.</p>
+
+<h2>Every other device</h2>
+<p>Install Based, open it and choose <strong>Open an existing workspace</strong> on the first screen. Enter the address of your server, then your email and password. The device pulls the workspace down and from then on all of them stay in step. Each one keeps working offline and catches up when it is back online.</p>
+<p>If you already chose <strong>Start on this device</strong>, sign in under <strong>Settings</strong>, <strong>Sync &amp; server</strong> instead. That device then brings its own "Welcome to Based" page, which you can delete.</p>
+<p>To add a device without typing the password, choose <strong>Pair…</strong> on a connected device and open the link on the new one. The link works once and for two minutes. The list under <strong>Devices</strong> shows every device; <strong>Revoke</strong> locks one out.</p>
 
 <h2>iPhone</h2>
-<p>The iPhone app has the same settings page and connects the same way. It is not on TestFlight yet, so today this only helps if you build the app yourself.</p>
+<p>The iPhone app connects the same way. It is not public yet, so today this only helps if you build the app yourself.</p>
 
 <h2>Real-time text</h2>
-<p>By default the last change to a paragraph wins. <strong>Real-time text (beta)</strong> on the same settings page merges edits to the same paragraph from two devices. It is off by default and still a beta.</p>
+<p>By default the last change to a paragraph wins. <strong>Real-time text (beta)</strong> in the <strong>Advanced</strong> tab of the same page merges edits to the same paragraph from two devices. It is off by default and still a beta.</p>
 
 <h2>Claude Code and other MCP clients</h2>
 <p>The server speaks MCP at <code>/mcp</code> (Streamable HTTP) with the same token. In Claude Code:</p>
@@ -63,7 +71,7 @@
 <p>The token gives full access. A read-only token for AI clients does not exist yet.</p>
 
 <h2>Without a server</h2>
-<p>If you only want AI clients on your own Mac to reach your workspace, you don't need any of this. In the Mac app, <strong>Settings → Sync &amp; server → Local server</strong> starts one inside the app, and <strong>Connect AI apps</strong> shows the address and token. It runs while the app is open.</p>
+<p>If you only want AI clients on your own Mac to reach your workspace, you don't need any of this. In the Mac app, <strong>Settings → Sync &amp; server → Local server</strong> starts one inside the app, and <strong>Settings → Connections → Based MCP</strong> shows the address and token. It runs while the app is open.</p>
 
 </main>
 <footer style="border-top: 1px solid var(--line); background: var(--canvas);">

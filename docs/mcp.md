@@ -31,7 +31,31 @@ itself, so no token lands in the client's config) – Claude Code `claude mcp ad
 Claude Desktop / Cursor `{"mcpServers": {"based": {"command": "<path>/based", "args": ["mcp"]}}}`. *Server* (Based
 Cloud or your own based-server): each client gets its own revokable token (`bdo_…`, same list as paired devices),
 shown once in the copied setup – Claude Code and Cursor over Streamable HTTP with an `Authorization` header, Claude
-Desktop via `based mcp` with `BASED_URL` / `BASED_TOKEN` in `env`. Not yet: read-only tokens (BSD-538), OAuth.
+Desktop via `based mcp` with `BASED_URL` / `BASED_TOKEN` in `env`. Not yet: read-only tokens (BSD-538).
+
+**Sign in from Claude (claude.ai, Claude Desktop, Claude on the phone, Claude Code; 24.12.2026):** these apps cannot
+send a fixed token, so a based-server that is reachable over HTTPS also speaks OAuth 2.1 as the MCP specification
+asks (`apps/server/src/mcp-oauth.ts`, test `apps/server/test/mcp-oauth.test.ts`). In Claude: Settings → Connectors →
+Add custom connector, URL `https://<your server>/mcp` (without `?tools=…`, the address must match exactly). Claude
+opens a page of your server; you sign in there with your Based account (`docs/server.md` „Based-Konto“) and press
+Allow. What happens:
+
+- `POST /mcp` without a valid token answers 401 with `WWW-Authenticate: Bearer resource_metadata="…"`; the documents
+  are `/.well-known/oauth-protected-resource[/mcp]` (RFC 9728) and `/.well-known/oauth-authorization-server` (RFC 8414).
+- The app registers itself at `POST /oauth/register` (RFC 7591, public client). Return addresses are fixed: Claude's
+  `https://claude.ai/api/mcp/auth_callback` (and the same on claude.com) and loopback on any port (Claude Code).
+  Anything else is refused, at registration and again at sign-in. Registering grants nothing.
+- `GET/POST /oauth/authorize` is the sign-in page: email and password of the Based account on every connection, the
+  same lock after wrong passwords as the account login, PKCE S256 required. Without an account the page says where
+  to create one; the main token is never accepted there.
+- `POST /oauth/token` gives an access token for one hour (`bdm_…`) and a refresh token (`bdr_…`, 90 days, replaced on
+  every use; an old one is honoured once more within a minute, for a lost answer, and ends the whole connection
+  when it shows up later). Only SHA-256 hashes are stored. `--account-reset`, recovering the account with a code
+  and „sign out other devices“ when changing the password remove these apps too.
+- The connection is an entry in the same list as the tokens above (named after the app, „Claude“, „Claude 2“ …):
+  only `POST /mcp`, the same approvals in the inbox for deleting, sending and other protected writes, commands can
+  be limited per app, and removing the entry (or disconnecting in Claude, `POST /oauth/revoke`) ends access at once.
+- Behind a proxy the server reads its address from `Host` and `X-Forwarded-Proto`; set `BASED_PUBLIC_URL` to fix it.
 
 Test: in Claude Desktop add the server (`based-server --stdio --db ~/Library/…/based.sqlite`, or the HTTP URL with
 token) and ask "Which projects are running and what needs me?".
