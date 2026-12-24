@@ -249,9 +249,12 @@ test("Eingang: eine Freigabe lässt sich mit A beantworten, ohne den Eingang zu 
   const preview = page.getByTestId("notifications-detail");
   await expect(preview.getByTestId("approval-details")).toContainText("Newsletter");
   await expect(preview.getByTestId("run-approval").getByRole("button", { name: /^Allow( A)?$/ })).toBeVisible();
+  // Neben der offenen Freigabe steht keine zweite Entscheidung; danach ist „Mark done“ wieder da.
+  await expect(preview.getByRole("button", { name: /^Mark done/ })).toHaveCount(0);
   await page.keyboard.press("a");
   await expect(row).toContainText("Main agent finished", { timeout: 15_000 });
   await expect(preview.getByTestId("run-approval")).toHaveCount(0);
+  await expect(preview.getByRole("button", { name: /^Mark done/ })).toBeVisible();
   await expect(page).toHaveURL(/#notifications$/);
 });
 

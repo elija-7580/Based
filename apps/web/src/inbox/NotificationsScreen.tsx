@@ -416,7 +416,8 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
           {data.captureFiling.reason ? " · " + data.captureFiling.reason : ""}
         </span> : null}
         {data?.kind === "capture" && data.captureFile && data.captureFiling?.status !== "pending" ? <FileCapture key={h.id} client={client} file={data.captureFile} suggestion={data.captureSuggestion} /> : null}
-        <BasedButton label="Mark done" keys="E" onClick={onDone} />
+        {/* Solange eine Freigabe offen ist, gibt es hier nur die eine Entscheidung (24.12.2026). */}
+        {pending ? null : <BasedButton label="Mark done" keys="E" onClick={onDone} />}
       </div>
       {unfiled ? <FilingHint /> : null}
       {row.items.length > 1 ? (
