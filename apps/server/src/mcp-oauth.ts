@@ -183,32 +183,36 @@ const PAGE_HEADERS = {
   "X-Content-Type-Options": "nosniff",
 };
 
+// Werte aus packages/design-tokens (Based Default, elements.md v13): weiße Fläche ohne Karte, Blau nur für die eine
+// Entscheidung, Knöpfe und Felder `md` (32 px) mit weicher Kante. Die Seite lädt nichts nach, deshalb stehen sie hier.
 const STYLE = `*{box-sizing:border-box}
-:root{color-scheme:light dark;--bg:#f1f1ee;--surface:white;--ink:#262622;--dim:#60605a;--line:#dfdfd9;--accent:#0a66f0;--bad:#b3261e}
-@media(prefers-color-scheme:dark){:root{--bg:#141414;--surface:#222220;--ink:#f6f6ef;--dim:#bebeb8;--line:#484843;--accent:#6ea8ff;--bad:#ff8a80}}
-body{margin:0;color:var(--ink);background:var(--bg);font:1rem/1.5 system-ui,-apple-system,sans-serif;padding:clamp(1rem,4vh,5rem) 1rem}
-main{max-width:26rem;margin:auto}
-header{display:flex;align-items:center;gap:.5rem;font-size:1.16rem;letter-spacing:-.03em;font-weight:650;margin-bottom:1rem}
-header svg{width:1.7rem;height:1.7rem}
-section{padding:clamp(1.25rem,5vw,2rem);background:var(--surface);border-radius:1.25rem}
-h1{margin:0 0 .35rem;font-size:1.4rem;line-height:1.25;letter-spacing:-.03em;overflow-wrap:anywhere}
-p,li{color:var(--dim);font-size:.9rem;overflow-wrap:anywhere}p{margin:.45rem 0 0}
-ul{margin:.6rem 0 0;padding-left:1.1rem}li+li{margin-top:.2rem}
+:root{color-scheme:light dark;--bg:#FFFFFF;--ink:#1D1D1F;--muted:#6E6E73;--line:#EBEBEF;--focus:#0A66F0;--button:#0A66F0;--danger:#B3261E;--edge:0 0 0 .5px rgba(0,0,0,.14),0 1px 2px rgba(0,0,0,.08)}
+@media(prefers-color-scheme:dark){:root{--bg:#1C1C1E;--ink:#F5F5F7;--muted:#A3A3AA;--line:#303033;--focus:#5CA3FF;--button:#1470F5;--danger:#F2867E;--edge:0 0 0 .5px rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.4)}}
+body{margin:0;color:var(--ink);background:var(--bg);font:400 14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+header{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-bottom:1px solid var(--line);font-weight:600}
+header svg{width:20px;height:20px}
+main{max-width:392px;margin:0 auto;padding:clamp(24px,9vh,96px) 16px 32px}
+h1{margin:0;font-size:20px;line-height:1.3;font-weight:650;letter-spacing:-.014em;overflow-wrap:anywhere}
+p{margin:8px 0 0;color:var(--muted);overflow-wrap:anywhere}
 strong{color:var(--ink);font-weight:600}
-label{display:block;margin-top:1rem;font-weight:600;font-size:.9rem}
-input,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:.6rem;background:var(--surface);display:block;width:100%;min-height:2.75rem;padding:.6rem .75rem}
-input{margin-top:.35rem;font-weight:400}
-.row{display:flex;gap:.5rem;margin-top:1.25rem}
-button{cursor:pointer;font-weight:600}
-button.go{background:var(--ink);color:var(--surface);border-color:var(--ink)}
-:focus-visible{outline:.15rem solid var(--accent);outline-offset:.12rem}
-.bad{color:var(--bad);font-weight:550;margin-top:1rem}`;
+ul{list-style:none;margin:24px 0 0;padding:0;border-top:1px solid var(--line)}
+li{padding:8px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.4;color:var(--muted)}
+label{display:block;margin:16px 0 4px;font-size:13px;font-weight:500}
+form{margin-top:8px}
+input,button{font:inherit;color:inherit;border:0;border-radius:9px;background:var(--bg);box-shadow:var(--edge);height:32px;padding:0 12px}
+input{display:block;width:100%}
+.row{display:flex;justify-content:flex-end;gap:8px;margin-top:24px}
+button{cursor:pointer;font-weight:500}
+button.go{background:var(--button);color:#fff;box-shadow:none}
+:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.bad{color:var(--danger);font-size:13px;margin-top:12px}
+@media(pointer:coarse){input,button{height:44px;font-size:16px}.row button{flex:1}}`;
 
 const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><path d="M29.5 14.5V65a20.5 20.5 0 1 0 20.5 -20.5H29.5" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="65" r="8" fill="#0A66F0"/></svg>`;
 
 const page = (title: string, inner: string, status = 200): RouteResult => ({
   status, headers: PAGE_HEADERS,
-  html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Based</title><style>${STYLE}</style></head><body><main><header>${LOGO}Based</header><section>${inner}</section></main></body></html>`,
+  html: `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escape(title)} · Based</title><style>${STYLE}</style></head><body><header>${LOGO}Based</header><main>${inner}</main></body></html>`,
 });
 
 const note = (title: string, text: string, status = 400) => page(title, `<h1>${escape(title)}</h1><p>${escape(text)}</p>`, status);
