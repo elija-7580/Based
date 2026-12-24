@@ -229,8 +229,10 @@
 .based-quick-line:hover { background: var(--surface-raised); }
 .based-quick-panel:has(input:focus) .based-quick-line[data-target] { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
 .based-quick-line [role="option"] { flex: 1; cursor: pointer; padding: var(--space-1) var(--space-2); }
-.based-quick-line [role="option"] span:first-of-type { flex: 1; }
-.based-quick-line [role="option"] span:last-of-type { color: var(--muted); max-width: 52%; font-weight: var(--type-ui-weight); }
+/* Der Name geht vor: er bleibt ganz lesbar (bis drei Viertel der Zeile), die Beschreibung dahinter wird gekürzt. */
+.based-quick-line:not([data-default]) [role="option"] span:first-of-type { flex: 1 0 auto; max-width: 75%; }
+.based-quick-line[data-default] [role="option"] span:first-of-type { flex: 1; }
+.based-quick-line [role="option"] span:last-of-type { color: var(--muted); max-width: 52%; min-width: 0; font-weight: var(--type-ui-weight); }
 .based-quick-line button { cursor: pointer; justify-content: center; width: var(--control-md); color: var(--muted); background: transparent; flex: none; }
 .based-quick-line button[aria-pressed="true"] { color: var(--ink); }
 .based-quick-line button[aria-pressed="true"] svg { fill: currentColor; }

@@ -64,8 +64,10 @@ function offsetAt(ms: number, tz: string): number {
  */
 export function zonedTime(y: number, mo: number, d: number, h: number, mi: number, tz: string): number {
   const wall = Date.UTC(y, mo, d, h, mi);
-  // Abstand kurz davor und kurz danach: verschieden nur rund um eine Umstellung
-  const cands = [...new Set([wall - offsetAt(wall - 3 * 3_600_000, tz), wall - offsetAt(wall + 3 * 3_600_000, tz)])];
+  // Abstand kurz davor und kurz danach: verschieden nur rund um eine Umstellung. Gesucht wird um den Zeitpunkt selbst;
+  // um die Wanduhrzeit in UTC gesucht, lag die Umstellung weit weg von Greenwich außerhalb (Kalifornien, Sydney).
+  const near = wall - offsetAt(wall, tz);
+  const cands = [...new Set([wall - offsetAt(near - 3 * 3_600_000, tz), wall - offsetAt(near + 3 * 3_600_000, tz)])];
   const hits = cands.filter((t) => { const z = zonedParts(t, tz); return z.h === h && z.mi === mi; });
   return hits.length ? Math.min(...hits) : Math.max(...cands);
 }

@@ -57,7 +57,13 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     if (!requested) return;
     setRecipient(requested.to === "auto" ? "auto" : recipientKey(requested.to));
     setError(undefined);
-    const frame = requestAnimationFrame(focus);
+    // Das Bild kann spät kommen (Safari unter Last): Wer inzwischen selbst weitergegangen ist, behält seinen Fokus.
+    // Sonst landet ein Enter auf „Set up a model“ im Textfeld und vergibt die Aufgabe.
+    const before = document.activeElement;
+    const frame = requestAnimationFrame(() => {
+      const now = document.activeElement;
+      if (now === before || !root.current?.contains(now)) focus();
+    });
     return () => cancelAnimationFrame(frame);
   }, [requested]);
 
