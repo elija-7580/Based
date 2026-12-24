@@ -303,7 +303,7 @@ test("Projektseite: Aufgaben des Projekts, zur Zeitachse im Bereich Tasks", asyn
   await page.goto(`/#project-${project.id}`);
   const tasks = page.getByTestId("project-tasks");
   await expect(tasks).toContainText("Write the launch post");
-  await expect(tasks).toContainText("1 open · 0 done");
+  await expect(page.getByTestId("project-progress")).toContainText("0 of 1 tasks done");
   // „Open timeline“ (Abschnitt Roadmap) öffnet Tasks, gefiltert auf das Projekt, im Gantt
   await page.getByTestId("project-roadmap").getByRole("button", { name: "Open timeline" }).click();
   await expect(tracker(page)).toBeVisible();

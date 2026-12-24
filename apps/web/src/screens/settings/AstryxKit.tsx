@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName } from "@based/ui/astryx";
+import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName } from "@based/ui/astryx";
 import { PriorityIcon, ProgressCircle, StatusCircle } from "@based/ui";
 import { lazy, Suspense, useState } from "react";
 import type { ChatPart } from "@based/brain";
@@ -106,6 +106,15 @@ export function AstryxKit() {
             <BasedCheck label="Researcher" description="finds and checks sources" checked={member} onChange={setMember} />
             <BasedCheck label="Writer" checked={false} onChange={() => undefined} disabled />
           </VStack>
+        </Card>
+      </VStack>
+
+      <VStack gap={2}>
+        <Heading level={2}>Page properties</Heading>
+        <Card>
+          <BasedPropertyRow label="Status"><BasedMenu label="Active" variant="ghost" items={[{ label: "Active", disabled: true }, { label: "Paused" }, { label: "Done" }]} /></BasedPropertyRow>
+          <BasedPropertyRow label="Progress"><span>3 of 8 tasks done</span></BasedPropertyRow>
+          <BasedPropertyRow label="Budget"><BasedEditableText label="Budget" value="" empty="No limit" onEdit={() => undefined} /></BasedPropertyRow>
         </Card>
       </VStack>
 
