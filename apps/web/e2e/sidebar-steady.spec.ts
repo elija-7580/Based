@@ -5,7 +5,9 @@
 // das Richtige immer zur gleichen Position, außer ich klappe etwas aus.“ Und: „warum es Private überhaupt geben soll,
 // wenn es eh eine Library gibt“. Die Leiste zeigt überall dieselben Bereiche an denselben Plätzen, darunter Favorites
 // und Recent; was ein Bereich selbst braucht, steht in seiner Spalte daneben. Der Seitenbaum ist eine Einstellung.
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+// Festes Profil: WebKit verliert die angelegten Seiten sonst beim Neuladen.
+import { test } from "./replay/fixture.js";
 
 type Client = { command(c: unknown): Promise<string> };
 const command = (page: Page, c: unknown) => page.evaluate((cmd) => (globalThis as unknown as { __based: { client: Client } }).__based.client.command(cmd), c);
