@@ -145,6 +145,11 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
   link“ in der App und gibt die Adresse einmal zurück; `booking_link_list`, `booking_link_delete`. Server-Agenten und
   MCP-Clients haben sie (`bookingToolHost`, apps/server/src/booking-routes.ts), der Chat in der App noch nicht.
   Verschickt wird mit `mail_send`, das immer fragt. `workspace_calendar_create_event`/`_update_event` kennen `remind` (Minuten, -1 = keine) und `remindDefault`.
+- **Seiten im Kalender** (24.12., Elija: „gewisse Seiten auch im Kalender“): unter „Calendars and display“ steht jede
+  Datenbank mit Datums-Spalte, die keine Aufgabenliste ist (`datedSources`, packages/brain/src/home/dated.ts). Eingeschaltet
+  (je Gerät, `calendarPageSources`, Standard: keine) stehen ihre Seiten am Tag: ohne Uhrzeit in der Ganztagszeile, mit
+  Bereich über alle Tage, mit Uhrzeit im Raster (eine Stunde, wenn kein Ende gesetzt ist). Sie belegen keine Zeit, lassen
+  sich im Kalender nicht verschieben, und ein Klick öffnet die Seite. Nichts wird dafür in Records geschrieben.
 - **Wochenenden** (Runde 5, BusyCal „Show Weekends“): `H` oder „Show weekends in the week“ unter „Calendars and
   display“ blendet Samstag und Sonntag in der Wochenansicht aus (je Gerät, `calendarWeekends`). Monat und Liste zeigen
   sie weiter.

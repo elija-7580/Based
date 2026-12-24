@@ -284,3 +284,45 @@ test("Mouse: drag across days in the grid and in the all-day row, stretch an eve
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-calendar-multi-day-light-${size.width}.png` });
   }
 });
+
+// Elija, 24.12.2026 (Anruf): „wenn man dann gewisse Seiten auch im Kalender sieht.“ Datenbanken mit Datum lassen sich
+// unter „Calendars and display“ einzeln einschalten; ihre Seiten stehen am Tag, ein Klick öffnet die Seite.
+for (const theme of ["light", "dark"] as const) {
+  test(`Pages with a date show in the calendar once their database is switched on (${theme})`, async ({ page, browserName }) => {
+    test.slow();
+    await page.addInitScript((t) => { localStorage.setItem("based.appearance", JSON.stringify({ theme: t })); localStorage.setItem("based.calendar.view", JSON.stringify("week")); }, theme);
+    await page.setViewportSize(SIZES[0]!);
+    const screen = await openCalendar(page);
+    await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "seedDatedPages" }));
+    // Aus: nichts steht im Kalender.
+    await expect(screen.locator(".cal-event")).toHaveCount(0);
+    await page.getByTestId("area-topbar").getByRole("button", { name: /More/ }).click();
+    await page.getByRole("menuitem", { name: /Calendars and display/ }).click();
+    const box = page.getByRole("checkbox", { name: /Journal/ });
+    await expect(box).not.toBeChecked();
+    await box.check();
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      expect(await noSideScroll(page)).toBe(true);
+      await box.scrollIntoViewIfNeeded();
+      await expect(box).toBeVisible();
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-calendar-pages-switch-${theme}-${size.width}.png` });
+    }
+    await page.setViewportSize(SIZES[0]!);
+    await page.getByRole("button", { name: "Done" }).click();
+    // Heute ganztägig, morgen mit Uhrzeit, der Bereich über zwei Tage.
+    await expect(screen.locator(".cal-whole .cal-event", { hasText: "Review of the year" })).toHaveCount(1);
+    await expect(screen.locator(".cal-hours .cal-event", { hasText: "Podcast recording" })).toHaveCount(1);
+    await expect(screen.locator(".cal-whole .cal-event", { hasText: "Retreat" })).toHaveCount(2);
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      expect(await noSideScroll(page)).toBe(true);
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-calendar-pages-${theme}-${size.width}.png` });
+    }
+    await page.setViewportSize(SIZES[0]!);
+    // Ein Klick öffnet die Seite, kein Termin-Formular.
+    await screen.locator(".cal-whole .cal-event", { hasText: "Review of the year" }).click();
+    await expect(page).toHaveURL(/#page-/);
+    await expect(page.getByText("Review of the year").first()).toBeVisible();
+  });
+}
