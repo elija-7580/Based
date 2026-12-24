@@ -641,7 +641,8 @@ test("Doppelklick auf eine Datei öffnet sie, ohne in der Vorschau ein Wort zu m
   await page.locator("[data-testid=drive-screen] input[type=file]").first().setInputFiles({ name: "words.txt", mimeType: "text/plain", buffer: Buffer.from("many words here ".repeat(4000)) });
   const row = page.locator("[data-drive-row]").filter({ hasText: "words" });
   await expect(row).toHaveCount(1);
-  await row.dblclick({ delay: 60 });
+  // Auf den Namen: die Mitte der Zeile liegt neben der Spalte des Bereichs auf „Kind“, das öffnet nichts.
+  await row.locator(".drive-open").dblclick({ delay: 60 });
   await expect(page.getByTestId("drive-text")).toBeVisible();
   expect(await page.evaluate(() => String(getSelection()).length)).toBe(0);
 });

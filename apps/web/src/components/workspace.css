@@ -36,16 +36,17 @@
 .sidebar-view .workspace-nav .rail-btn[aria-current="page"] { background: var(--selected); }
 .sidebar-view .workspace-nav .rail-btn[aria-current="page"] > svg { color: var(--accent); }
 .sidebar-view .workspace-nav .rail-btn[aria-current="page"] .rail-label { font-weight: var(--weight-heading); }
-/* Die gewählte Unterseite trägt die Fläche, der Bereich darüber nur Farbe und Gewicht. */
-.sidebar-view .workspace-nav[data-sub] .rail-btn[aria-current="page"]:not(:hover) { background: none; }
 .sidebar-view .rail-btn:focus-visible { outline-offset: calc(-1 * var(--space-half)); }
 .sidebar-view .workspace-nav .rail-btn .nav-icon-badge { position: static; min-width: 0; padding: 0; transform: none; background: none; color: var(--accent); font-size: var(--type-description-size); font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
 .sidebar-view .workspace-nav .rail-btn.nav-drop-before { box-shadow: inset 0 var(--space-half) 0 var(--focus-ring); }
 .sidebar-view .workspace-nav .rail-btn.nav-drop-after { box-shadow: inset 0 calc(-1 * var(--space-half)) 0 var(--focus-ring); }
 .area-sub-slot { flex: none; }
 .area-sidebar.area-sub { gap: 0; }
+/* Ein Bereich aus „More“ steht, solange er offen ist, auf dessen Platz; „More“ bleibt als Symbol daneben. */
+.sidebar-view .rail-more.rail-more-open { display: flex; align-items: center; gap: var(--space-half); }
+.sidebar-view .rail-more.rail-more-open > .rail-btn:first-child { flex: 1 1 0; min-width: 0; }
+.sidebar-view .rail-more.rail-more-open > [data-testid="rail-more"] { flex: none; width: var(--nav-row); justify-content: center; padding: 0; }
 .sidebar-view .nav-row { height: var(--nav-row); padding-inline: var(--space-3); gap: var(--space-3); border-radius: var(--radius-md); }
-.workspace-nav .area-sub .nav-row { padding-inline-start: calc(2 * var(--space-3) + var(--space-4) + var(--space-half)); }
 /* Fuß: Stand der Synchronisierung, daneben Papierkorb und Einstellungen als Symbole. */
 .sidebar-foot { display: flex; align-items: center; gap: var(--space-1); flex: none; margin-top: auto; padding-top: var(--space-1); }
 .sidebar-foot .synced-row { flex: 1 1 0; min-width: 0; }
@@ -58,7 +59,7 @@
 .sidebar-view .workspace-tools .rail-btn.nav-drop-before { box-shadow: inset var(--space-half) 0 var(--focus-ring); }
 .sidebar-view .workspace-tools .rail-btn.nav-drop-after { box-shadow: inset calc(-1 * var(--space-half)) 0 var(--focus-ring); }
 /* Seitenbaum: dieselbe Kante wie die Bereiche, die offene Seite in Grau (Blau ist nur, was auf dich wartet, und Knöpfe). */
-.sidebar-view .tree, .sidebar-view .area-slot { min-height: calc(3 * var(--space-6)); margin-top: var(--space-3); }
+.sidebar-view .tree { min-height: calc(3 * var(--space-6)); margin-top: var(--space-3); }
 .sidebar-view .tree-header { padding-inline-start: var(--space-3); }
 .sidebar-view .tree-row { --tree-gap: var(--space-2); }
 .sidebar-view .tree-row.active { background: var(--selected); color: var(--ink); font-weight: var(--weight-heading); }
@@ -124,9 +125,6 @@
 .chat-setup :is(p,h2) { margin: 0; text-align: left; }
 .chat-setup .ai-actions { flex-wrap: wrap; }
 
-.workspace-favorites { display: flex; flex: none; margin-top: var(--space-2); }
-.workspace-favorites .astryx-button { justify-content: flex-start; padding-inline: var(--space-3); }
-.workspace-favorites .based-menu-title { display: flex; align-items: center; gap: var(--space-3); }
 html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + var(--space-2)); }
 .sidebar-view .synced-row .synced:is([data-state="local"], [data-state="synced"]):not([data-assets]) .synced-text {
   position: static; width: auto; height: auto; clip: auto; color: var(--muted);

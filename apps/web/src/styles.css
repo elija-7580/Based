@@ -139,10 +139,18 @@ input::placeholder { color: var(--muted); }
    eigene Zeile darüber, die zugleich Zugfläche fürs Fenster ist. */
 [data-shell="desktop"][data-sidebar="rail"] .main:not(:has(> .tabbar)) { padding-top: var(--titlebar-row); }
 [data-shell="desktop"][data-sidebar="rail"]:not(:has(.main > .tabbar)) .titlebar-drag-top { height: var(--titlebar-row); }
-/* Leiste eines Bereichs (shell/areaSidebar.tsx) an der Stelle des Seitenbaums: Abschnitte mit Überschrift, darunter
-   Zeilen wie im Baum (BasedNavRow). */
-.area-slot { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: var(--space-2) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); }
-.area-slot[hidden] { display: none; }
+/* Spalte eines Bereichs (shell/areaSidebar.tsx, AreaColumn) zwischen Hauptleiste und Fläche: oben seine Unterseiten,
+   darunter Abschnitte mit Überschrift und Zeilen wie im Baum (BasedNavRow). Die Hauptleiste selbst bleibt in jedem
+   Bereich gleich (Elija 24.12.2026). Mit eingeklappter Hauptleiste übernimmt der Umschalter im Kopf des Bereichs. */
+.area-column { --nav-row: var(--control-md); flex: none; box-sizing: border-box; width: calc(var(--sidebar-width) - var(--space-5)); height: 100%; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-3) var(--space-2); overflow-y: auto; background: var(--bg); border-inline-end: 1px solid var(--line); }
+.area-column[hidden], :root[data-sidebar] .area-column { display: none; }
+@media (max-width: 69.99rem) { .area-column { display: none; } }
+[data-shell="desktop"]:not([data-fullscreen]) .area-column { padding-top: calc(var(--space-7) + var(--space-3)); }
+.area-column .nav-row { height: var(--nav-row); padding-inline: var(--space-3); gap: var(--space-3); border-radius: var(--radius-md); }
+.area-slot:empty, .area-sub-slot:empty, .area-family-slot:empty { display: none; }
+.area-family-slot { flex: none; }
+/* Reiter eines Bereichs über dem Inhalt, wenn seine Spalte fehlt (schmales Fenster, Leiste eingeklappt). */
+.area-strip { display: block; overflow-x: auto; margin-bottom: var(--space-4); }
 /* Formular in der Seitenleiste (Teamspace): bündig mit den Abschnittsnamen darunter. */
 .sidebar .based-form { flex: none; padding: var(--space-3) var(--space-2) var(--space-2); }
 .sidebar .based-form [role="group"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--control-md), 1fr)); }
@@ -809,7 +817,9 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 
 /* BSD-164: Tauri-Hülle „Based Next“ (data-shell="desktop", siehe desktop.ts). Die macOS-Titelleiste liegt im
    Overlay-Stil über der Seite: Platz für die Ampel-Knöpfe über der Seitenleiste, Zugflächen fürs Fenster. */
-[data-shell="desktop"] .sidebar { padding-top: var(--space-7); }
+[data-shell="desktop"]:not([data-fullscreen]) .sidebar { padding-top: var(--space-7); }
+/* Vollbild: keine Ampel-Knöpfe, kein leerer Streifen über der Leiste (desktop.ts, trackFullscreen). */
+[data-shell="desktop"][data-fullscreen] .titlebar-drag-sidebar { height: 0; }
 .titlebar-drag { position: fixed; top: 0; left: 0; z-index: 30; -webkit-user-select: none; user-select: none; }
 .titlebar-drag-sidebar { width: var(--sidebar-current, var(--shell-sidebar)); height: var(--space-7); }
 .titlebar-drag-top { right: 0; height: var(--space-3); }
@@ -1267,7 +1277,7 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
   overflow-wrap: anywhere;
 }
 /* Reserve space between the area links and sync. The rail remains usable. */
-:root:not([data-sidebar]) .shell:not([data-phone]):has(.panel :is([data-testid="mail-toast"], [data-testid="drive-toast"])) .sidebar .area-slot {
+:root:not([data-sidebar]) .shell:not([data-phone]):has(.panel :is([data-testid="mail-toast"], [data-testid="drive-toast"])) .sidebar .tree {
   margin-bottom: calc(var(--space-8) + var(--space-7));
 }
 

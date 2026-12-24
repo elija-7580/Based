@@ -49,10 +49,14 @@ const accountMenu = (page: Page) => page.getByTestId("mail-account-menu").getByR
 /** Leiste des Bereichs in der Seitenleiste der Hülle und eine ihrer Zeilen. */
 const side = (page: Page) => page.getByTestId("area-sidebar");
 const sideRow = (page: Page, id: string) => side(page).getByTestId(id);
-/** Eine Ansicht wählen: Zeile in der Leiste, ohne Leiste der Reiter. */
+/** Eine Ansicht wählen: Zeile in der Spalte des Bereichs, ohne sie der Reiter oder der Eintrag unter „More“. */
 const openView = async (page: Page, name: string) => {
   await expect.poll(async () => (await side(page).isVisible()) || (await page.getByTestId("mail-views").isVisible())).toBe(true);
-  await ((await side(page).isVisible()) ? sideRow(page, `mail-view-${name.toLowerCase()}`) : tab(page, name)).click();
+  if (await side(page).isVisible()) { await sideRow(page, `mail-view-${name.toLowerCase()}`).click(); return; }
+  if (await tab(page, name).count()) { await tab(page, name).click(); return; }
+  // schmales Fenster: die selteneren Postfächer stehen hinter „More“
+  await page.getByTestId("mail-more").getByRole("button").click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
 };
 /** Konto wählen, hinzufügen, einstellen: Zeile in der Leiste, ohne Leiste ein Eintrag im Konto-Menü. */
 const pickAccount = async (page: Page, item: string | RegExp) => {
@@ -322,10 +326,10 @@ test("Mail: eigene Leiste in der Seitenleiste – Konten, Ansichten, Zahlen, Kon
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });
   await expect(rows(page).first()).toBeVisible();
-  // Mail zeigt seine Leiste an der Stelle des Seitenbaums; in der Fläche stehen weder Reiter noch Konto-Pille
+  // Mail zeigt seine Spalte neben der Leiste, die Leiste bleibt, wie sie ist; in der Fläche stehen weder Reiter noch Konto-Pille
   await expect(side(page)).toBeVisible();
   await expect(side(page)).toHaveAttribute("aria-label", "Mail");
-  await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
+  await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
   await expect(page.getByTestId("mail-views")).toHaveCount(0);
   await expect(page.getByTestId("mail-account-menu")).toHaveCount(0);
   await expect(page.getByTestId("mail-more")).toHaveCount(0);
@@ -873,9 +877,9 @@ test("Mail im kleinsten Fenster: die Lesefläche ersetzt die Liste, nichts läuf
   await expect(rows(page).first()).toBeVisible();
   await expect(pane(page)).toHaveCount(0);
   expect(await noSideScroll(page)).toBe(true);
-  // Auch hier steht die Leiste des Bereichs neben der Icon-Leiste; die Fläche hat keine Reiter
-  await expect(side(page)).toBeVisible();
-  await expect(page.getByTestId("mail-views")).toHaveCount(0);
+  // Für die Spalte des Bereichs ist hier kein Platz: die Postfächer stehen als Reiter im Kopf, die Leiste bleibt, wie sie ist
+  await expect(side(page)).toBeHidden();
+  await expect(page.getByTestId("mail-views")).toBeVisible();
   await openView(page, "Archive");
   await expect(rows(page).first()).toContainText("Old invoice");
   await openView(page, "Inbox");
@@ -907,14 +911,13 @@ test("Mail im kleinsten Fenster: die Lesefläche ersetzt die Liste, nichts läuf
   await expect.poll(() => tabNames(page)).toEqual(["Inbox", "Flagged", "Drafts"]);
   const bar = await page.locator(".mail-bar > span").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top }; }));
   for (let i = 1; i < bar.length; i++) { expect(bar[i]!.left).toBeGreaterThanOrEqual(bar[i - 1]!.right - 1); expect(Math.abs(bar[i]!.top - bar[0]!.top)).toBeLessThanOrEqual(4); }
-  await page.getByTestId("mail-more").getByRole("button").click();
-  await page.getByRole("menuitem", { name: "Archive" }).click();
+  await openView(page, "Archive");
   await expect(rows(page).first()).toContainText("Old invoice");
   await expect(page.getByTestId("mail-more").getByRole("button")).toHaveText("Archive");
   await openView(page, "Inbox");
   await expect(row(page, "Offsite planning")).toBeVisible();
   await page.setViewportSize({ width: 900, height: 600 });
-  await expect(side(page)).toBeVisible();
+  await expect(side(page)).toBeHidden();
 
   // Dialoge passen ins Fenster: die Aktionszeile ist ohne Rollen erreichbar, die Felder rollen
   await pickAccount(page, "Add account");
@@ -1100,7 +1103,8 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
 
 test("Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer Kante, nichts verschiebt sich", async ({ page }) => {
   await page.addInitScript(() => { if (window === window.top) localStorage.setItem("based.showAreaKeys", "true"); });
-  await page.setViewportSize({ width: 1280, height: 820 });
+  // breit genug, dass neben der Spalte des Bereichs der Absender seine volle Breite hat
+  await page.setViewportSize({ width: 1728, height: 1000 });
   await start(page, { accounts: 2 });
   await expect(rows(page).first()).toBeVisible();
   // Die VirtualList tauscht beim Verkleinern Zeilen aus. Im selben DOM-Durchlauf
