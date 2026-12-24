@@ -4,7 +4,7 @@
 // Zwei Geräte schieben ohne Verbindung zwei Seiten ineinander. Vorher waren danach beide Seiten samt Inhalt überall
 // unsichtbar, und wer durch sie lief (`subtree`), kam nicht mehr heraus: App und Server blieben stehen.
 import { describe, expect, it } from "vitest";
-import { addRow, buildOutline, createDatabase, createPage, movePages, RECOVERED_BLOCKS_PAGE_ID, subtree, trashedPages, type WorkspaceStore } from "@based/core";
+import { addRow, buildOutline, createDatabase, createPage, cyclicBlocks, movePages, RECOVERED_BLOCKS_PAGE_ID, subtree, trashedPages, type WorkspaceStore } from "@based/core";
 import { openWorkspace, SyncClient } from "../src/index.js";
 import { openNodeDatabase } from "../src/drivers/node.js";
 import { FakeServer } from "./fake-server.js";
@@ -52,12 +52,10 @@ describe.each([{ lazy: false }, { lazy: true }])("ineinander geschobene Seiten (
     movePages(b.store, [db.blockID], { kind: "page", id: q });
     await settle(a, b);
     for (const d of [a, b]) {
-      const { nodes } = buildOutline(d.store);
-      expect(nodes[p]).toBeTruthy();
-      expect(nodes[q]).toBeTruthy();
+      // Welche der drei Seiten nach oben kommt, hängt an der kleinsten ID; erreichbar sind danach alle.
+      expect([p, q, db.blockID].filter((id) => d.store.blocks.get(id)!.parent === "w")).toEqual([[p, q, db.blockID].sort()[0]]);
       expect(d.store.blocks.get(row)!.parent).toBe("d:" + db.databaseID);
-      expect(d.store.blocks.get(p)!.parent).toBe("w");
-      expect(d.store.blocks.get(db.blockID)!.parent).toBe("b:" + q);
+      for (const id of [p, q, row]) expect(cyclicBlocks(d.store, [id])).toEqual([]);
     }
     expect(shape(b.store)).toBe(shape(a.store));
   });
