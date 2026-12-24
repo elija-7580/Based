@@ -6,16 +6,32 @@ import { activeMeetings } from "../shell/storage.js";
 import { holdMeeting, RECORDING_KEPT, RECORDING_LOST, recoverMeetings, restoreTracks, settleInterrupted } from "./interrupted.js";
 import type { RecoveredTrack } from "../capture/recordingJournal.js";
 
-/** Web Locks über „Tabs“ hinweg, ohne Warteschlange. */
+/** Web Locks über „Tabs“ hinweg, mit Warteschlange wie im Browser. */
 function fakeLocks() {
-  const held = new Set<string>();
-  const request = async (name: string, a: unknown, b?: unknown) => {
-    const fn = (b ?? a) as (lock: unknown) => unknown;
-    if (held.has(name)) return fn(null);
-    held.add(name);
-    try { return await fn({ name }); } finally { held.delete(name); }
+  const held = new Map<string, () => void>(), queue: { name: string; go: () => void }[] = [];
+  const free = (name: string) => {
+    held.delete(name);
+    const next = queue.findIndex((q) => q.name === name);
+    if (next >= 0) queue.splice(next, 1)[0]!.go();
   };
-  return { request, held } as unknown as Pick<LockManager, "request"> & { held: Set<string> };
+  const request = (name: string, a: unknown, b?: unknown) => new Promise((resolve, reject) => {
+    const fn = (b ?? a) as (lock: unknown) => unknown;
+    const { signal } = (b ? a : {}) as { signal?: AbortSignal };
+    const go = () => {
+      held.set(name, () => free(name));
+      void Promise.resolve(fn({ name })).then(resolve, reject).finally(() => free(name));
+    };
+    if (!held.has(name)) return go();
+    const waiting = { name, go };
+    queue.push(waiting);
+    signal?.addEventListener("abort", () => {
+      const at = queue.indexOf(waiting);
+      if (at >= 0) { queue.splice(at, 1); reject(new Error("AbortError")); }
+    });
+  });
+  /** Der Browser hat die alte Seite abgeräumt. */
+  const drop = () => { for (const name of [...held.keys()]) free(name); };
+  return { request, drop } as unknown as Pick<LockManager, "request"> & { drop: () => void };
 }
 
 beforeEach(() => {
@@ -30,13 +46,27 @@ describe("Unterbrochene Aufnahme", () => {
     holdMeeting(a, locks);
     const done = holdMeeting(b, locks);
     const heal = vi.fn(async () => undefined);
-    await recoverMeetings(heal, locks);
+    await recoverMeetings(heal, locks, [], 5);
     expect(heal).not.toHaveBeenCalled(); // beide laufen noch
     done();
     expect(activeMeetings.get()).toEqual([a]);
-    locks.held.clear(); // Tab neu geladen
+    locks.drop(); // Tab neu geladen
     await recoverMeetings(heal, locks);
     await recoverMeetings(heal, locks);
+    expect(heal.mock.calls).toEqual([[a]]);
+    expect(activeMeetings.get()).toEqual([]);
+  });
+
+  it("hängt die Sperre der alten Seite beim Start noch nach, wird darauf gewartet statt bis zum nächsten Start", async () => {
+    const locks = fakeLocks();
+    const a = { page: "p", meeting: "a" };
+    holdMeeting(a, locks);
+    const heal = vi.fn(async () => undefined);
+    const recovering = recoverMeetings(heal, locks);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(heal).not.toHaveBeenCalled();
+    locks.drop();
+    await recovering;
     expect(heal.mock.calls).toEqual([[a]]);
     expect(activeMeetings.get()).toEqual([]);
   });
