@@ -81,3 +81,29 @@ test("automatic routing in Mail stays inline and keeps instructions on a disconn
   await expect(form).toHaveCount(0);
   await expect(reader).toBeVisible();
 });
+
+// 24.12.2026: Das Textfeld bekam den Fokus erst im nächsten Bild. In WebKit unter Last lag das über 100 ms später und
+// nahm ihn dem Knopf wieder weg: Enter vergab dann die Aufgabe, statt die Modell-Einstellungen zu öffnen.
+test("ein spätes Bild nimmt dem Formular den Fokus nicht mehr weg", async ({ page }) => {
+  await page.goto("/#team");
+  await expect(page.getByTestId("team-no-model")).toBeVisible();
+  const form = page.getByTestId("team-assignment");
+  await page.evaluate(() => {
+    const w = window as unknown as { frames_: FrameRequestCallback[]; real_: typeof requestAnimationFrame };
+    w.frames_ = [];
+    w.real_ = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (cb) => w.frames_.push(cb);
+  });
+  const lateFrame = () => page.evaluate(() => {
+    const w = window as unknown as { frames_: FrameRequestCallback[]; real_: typeof requestAnimationFrame };
+    window.requestAnimationFrame = w.real_;
+    for (const cb of w.frames_) cb(performance.now());
+  });
+  await page.keyboard.press("a");
+  const setup = form.getByRole("button", { name: "Set up a model" });
+  await setup.focus();
+  await lateFrame();
+  await expect(setup).toBeFocused();
+  await setup.press("Enter");
+  await expect(page.getByTestId("assignment-settings").getByTestId("ai-settings")).toBeVisible();
+});

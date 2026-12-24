@@ -75,8 +75,8 @@ describe("Beta-Gate: Einstellungen", () => {
       expect(settingsPageVisible(id, "beta"), id).toBe(false);
       expect(settingsPageVisible(id, "dev"), id).toBe(true);
     }
-    for (const id of ["appearance", "editor", "meetings", "import", "sync", "ai-apps", "updates", "diagnostics", "about"]) expect(settingsPageVisible(id, "beta"), id).toBe(true);
-    expect(BETA_HIDDEN_SETTINGS.size).toBe(7);
+    for (const id of ["appearance", "sidebar", "editor", "meetings", "import", "sync", "ai-apps", "updates", "diagnostics", "about"]) expect(settingsPageVisible(id, "beta"), id).toBe(true);
+    expect(BETA_HIDDEN_SETTINGS.size).toBe(11);
   });
 
   it("BSD-460: „Not yet“-Seiten ohne eigene Einstellungen fehlen auf beta, in dev bleiben sie", () => {
@@ -85,7 +85,7 @@ describe("Beta-Gate: Einstellungen", () => {
       expect(settingsPageVisible(id, "dev"), id).toBe(true);
     }
     const beta = SETTINGS_PAGES.filter((p) => settingsPageVisible(p.id, "beta")).map((p) => p.id);
-    expect(beta).toEqual(["sync", "workspace", "import", "appearance", "editor", "meetings", "language", "account", "ai-apps", "updates", "diagnostics", "billing", "about"]);
+    expect(beta).toEqual(["sync", "sync-advanced", "workspace", "import", "appearance", "sidebar", "editor", "meetings", "language", "account", "ai-apps", "updates", "diagnostics", "billing", "about"]);
     expect(SETTINGS_PAGES.filter((p) => settingsPageVisible(p.id, "dev")).length).toBe(SETTINGS_PAGES.length);
   });
 });

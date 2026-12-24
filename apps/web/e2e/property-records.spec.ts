@@ -50,6 +50,7 @@ async function run(page: Page) {
   // Einstellungen → Sync & server → Convert…
   await page.keyboard.press("ControlOrMeta+,");
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
+  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Advanced" }).click();
   await page.getByRole("button", { name: "Convert…" }).click();
   await Promise.all([page.waitForEvent("load"), page.getByRole("button", { name: "Convert and reload" }).click()]);
   await ready(page);
@@ -77,6 +78,7 @@ async function run(page: Page) {
   // in den Einstellungen steht der neue Zustand, der Knopf ist weg
   await page.keyboard.press("ControlOrMeta+,");
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server" }).click();
+  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Advanced" }).click();
   await expect(page.getByTestId("property-records-status")).toHaveText("Synced one by one");
   await expect(page.getByRole("button", { name: "Convert…" })).toHaveCount(0);
 }
