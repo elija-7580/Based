@@ -10,5 +10,6 @@ export * from "./doctor.js";
 export * from "./remote.js";
 export * from "./chatgpt.js";
 export * from "./claude-plan.js";
+export * from "./plan-models.js";
 export * from "./files.js";
 export * from "./terminal.js";
