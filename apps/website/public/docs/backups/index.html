@@ -74,7 +74,21 @@ cd deploy &amp;&amp; docker compose up -d --build</code></pre>
 <p>Your data stays in its volume. The file format only grows, and an update never rewrites your whole workspace. There are no version numbers or release notes for the server yet. You get whatever is on <code>main</code>, so take a backup before you update.</p>
 
 <h2>Move to another machine</h2>
-<p>Stop the server, copy the volume <code>deploy_based-data</code> to the new machine, start it there with the same <code>.env</code>. Never run two servers on the same data at once.</p>
+<p>On the old machine, stop the server and pack its data:</p>
+<pre><code>cd Based/deploy
+docker compose stop
+docker run --rm -v deploy_based-data:/data -v "$PWD":/out alpine \
+  tar czf /out/based-move.tgz -C /data .</code></pre>
+<p>Copy <code>based-move.tgz</code> and <code>.env</code> into <code>Based/deploy</code> on the new machine, then:</p>
+<pre><code>docker volume create deploy_based-data
+docker run --rm -v deploy_based-data:/data -v "$PWD":/in alpine \
+  tar xzf /in/based-move.tgz -C /data
+docker compose up -d --build</code></pre>
+<p>With Tailscale, end the start line with <code>based backup</code> as in the install guide. If the address stays the same, your devices carry on by themselves. If it changes, update <code>BASED_DOMAIN</code> and connect each device to the new address. Your account and mail accounts move along. The archive holds everything, passwords included, so delete it afterwards. Never run two servers on the same data at once.</p>
+
+<h2>Remove Based</h2>
+<p>From a Mac: first export what you want to keep (<strong>Settings</strong>, <strong>Import</strong>, <strong>Export workspace…</strong>; a Based archive keeps everything). If you use the local server, turn it off. Before you delete anything, import that archive once on another device or in the browser, so you know it is complete. Then quit Based and move the app to the Trash. Your workspace stays on the Mac, so it is still there if you install Based again. To delete it for good, also remove its folder in <code>~/Library/WebKit</code> and in <code>~/Library/Application Support</code>. The folder is called <code>com.friedrich-ulrich.based.next</code> for Based Next and <code>com.friedrich-ulrich.based.beta</code> for Based Notes Beta. They are two apps with separate data, so remove only the one you mean. Backups in <code>~/Documents/Based Backups</code> are ordinary files; keep or delete them.</p>
+<p>From a server: <code>docker compose down</code> stops it and keeps the data. <code>docker compose down -v</code> also deletes the workspace and the backups, and there is no way back.</p>
 
 <h2>Settings</h2>
 <p>All of them go into <code>deploy/.env</code>.</p>
