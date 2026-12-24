@@ -385,10 +385,10 @@ export class AgentRunner {
           // Abnahme Runde 2 (A3): Wer fremden Text gelesen hat (Mail, GitHub, Kalender), fragt vor jedem Abruf im Web. Sonst
           // könnte ein Modell, das einer Anweisung in der Mail folgt, Inhalte in einer Adresse nach außen tragen.
           if (FOREIGN_READS.has(call.name)) readForeign = true;
-          else if (readForeign && WEB_READS.has(call.name)) return "ask";
           const target = targetPage(call.arguments);
           const paths = target && this.o.pathOf ? await Promise.resolve(this.o.pathOf(target)).catch(() => []) : undefined;
           const verdict = perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
+          if (verdict !== "deny" && readForeign && WEB_READS.has(call.name)) return "ask";
           // A delegated or project-scoped job must not silently confer the main agent's future rights.
           if (verdict !== "deny" && (call.name === "update_schedule" || (call.name === "create_schedule" &&
             (run.data.agentID !== MAIN_AGENT_ID || run.data.projectID || verdict !== "allow")))) return "ask";

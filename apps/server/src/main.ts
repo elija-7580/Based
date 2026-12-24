@@ -224,7 +224,7 @@ export function mergeAgents(defaults: readonly AgentDefinition[], extra: unknown
 }
 
 /** Coding-Agenten (Standard plus `--coding-agents`); Prozesse über `@based/brain/acp-node`. */
-function codingSessions(opts: Options, log: Logger, self: (connections?: ChatConnections) => AcpMcpServer[] = () => []): CodingSessions {
+function codingSessions(opts: Options, log: Logger, self: (connections?: ChatConnections, sessionID?: string) => AcpMcpServer[] = () => []): CodingSessions {
   // Weitere CLIs (Copilot, Cursor, Goose …) stehen nur in der Liste, solange ihr Befehl im PATH liegt.
   const extra = new Set(CLI_AGENTS.map((a) => a.id));
   const base = [...DEFAULT_AGENTS.filter((a) => !extra.has(a.id)), ...CLI_AGENTS.map(({ signIn: _s, ...a }) => a)];
@@ -243,6 +243,13 @@ function codingSessions(opts: Options, log: Logger, self: (connections?: ChatCon
     connect: (agent, cwd, roots, permissions) =>
       spawnAgent(agent, { cwd, allowedRoots: roots, permissions, approvedEnv: opts.codingEnv[agent.id] ?? [], onLog: (l) => log.debug("coding agent stderr", { agent: agent.id, bytes: l.length }) }),
   });
+}
+
+/** /mcp dieses Servers für eine eigene Sitzung: welche Verbindungen sie sieht und welche Sitzung ruft (Schwärzen). */
+export function chatMcpAddress(base: string, connections?: ChatConnections, sessionID?: string): string {
+  const q = new URLSearchParams(connections === "chat" ? { connections } : connections ? { run: connections.run } : {});
+  if (sessionID) q.set("session", sessionID);
+  return `${base}/mcp${q.size > 0 ? `?${q}` : ""}`;
 }
 
 /** Adresse, unter der der Server sich selbst erreicht (Wildcard → Loopback). */
@@ -377,7 +384,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   }
   const bound: { port?: number } = {};
   const token = opts.token;
-  const selfMcp = (c?: ChatConnections): AcpMcpServer[] => (bound.port ? [{ name: "based", url: `http://${selfHost(opts.host)}:${bound.port}/mcp${c === "chat" ? "?connections=chat" : c ? `?run=${encodeURIComponent(c.run)}` : ""}`, headers: { Authorization: `Bearer ${token}` } }] : []);
+  const selfMcp = (c?: ChatConnections, session?: string): AcpMcpServer[] => (bound.port ? [{ name: "based", url: chatMcpAddress(`http://${selfHost(opts.host)}:${bound.port}`, c, session), headers: { Authorization: `Bearer ${token}` } }] : []);
   const coding = opts.codingRoots.length > 0 ? codingSessions(opts, log, selfMcp) : undefined;
   const codingHost = { home: homedir(), env: process.env, approvedEnv: opts.codingEnv };
   // Outside the desktop sidecar, only an explicit private host file can grant background access.
