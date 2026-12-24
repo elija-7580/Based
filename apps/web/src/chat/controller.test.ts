@@ -68,6 +68,20 @@ describe("ChatController", () => {
     expect(c.getState().events.filter((e) => e.type === "userMessage").map((e) => (e as { about?: unknown }).about)).toEqual([about, about]);
   });
 
+  it("scheitert die Vorbereitung (Schwärzen), geht nichts ans Modell, und Retry schickt die Nachricht", async () => {
+    const { c, idle } = setup([[{ text: "Hello." }]]);
+    let broken = true, asked = 0;
+    c.hooks = { prepare: async () => { if (broken) throw new Error("Worker stopped"); asked += 1; return {}; } };
+    c.send("private");
+    await idle();
+    expect(c.getState().events.map((e) => e.type)).toEqual(["userMessage", "failed"]);
+    expect(c.getState().events.at(-1)).toMatchObject({ message: "Based couldn't prepare this message, so nothing was sent. Worker stopped" });
+    broken = false;
+    await c.retry();
+    await idle();
+    expect([asked, c.answerText(1)]).toEqual([1, "Hello."]);
+  });
+
   it("Retry gilt auch, solange der gescheiterte Versuch noch gespeichert wird", async () => {
     const { c, idle } = setup([[{ fail: "overloaded" }], [{ text: "Here you go." }]]);
     let retried: Promise<void> | undefined;

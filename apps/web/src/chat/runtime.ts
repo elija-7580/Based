@@ -119,8 +119,10 @@ export function chatController(client: StoreClient): ChatController {
       ...brain,
       about: () => viewContextAbout(),
       prepare: async (text, ctx) => {
-        computer = undefined;
-        await Promise.all([chatPrivateTools(client).then(host => { privateActions = host; }), connectedTools(client, "chat").then(host => { stations = host; }), computerTools(client, { chat: true }).then((tools) => { computer = tools; }).catch(() => undefined), kDriveStatus().then((s) => { allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
+        computer = privateActions = stations = undefined;
+        allowKDrive = false;
+        // Fällt eine Verbindung aus, fehlen nur ihre Werkzeuge. Skills und Schwärzen (brain.prepare) laufen immer.
+        await Promise.allSettled([chatPrivateTools(client).then(host => { privateActions = host; }), connectedTools(client, "chat").then(host => { stations = host; }), computerTools(client, { chat: true }).then((tools) => { computer = tools; }), kDriveStatus().then((s) => { allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
         const prep = (await brain.prepare?.(text, ctx)) ?? {};
         // Was gerade offen oder ausgewählt ist (chat/viewContext.ts), gehört zu dieser Nachricht.
         const view = ctx.about && (ctx.about.prompt ?? pastViewPrompt(ctx.about));

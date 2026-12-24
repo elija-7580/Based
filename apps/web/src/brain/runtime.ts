@@ -244,7 +244,7 @@ export class BrainChat {
         const now = chips.map((c) => c.id);
         this.settings.addCorrection({ query: text, added: now.filter((id) => !auto.includes(id)), removed: auto.filter((id) => !now.includes(id)), at: Date.now() });
       }
-      const full = chips.length > 0 ? await this.client.skillsByID(chips.map((c) => c.id)) : [];
+      const full = chips.length > 0 ? await this.client.skillsByID(chips.map((c) => c.id)).catch(() => []) : [];
       const ordered = chips.map((c) => full.find((f) => f.id === c.id)).filter((x) => x !== undefined);
       system = skillsPrompt(ordered, routing?.candidates ?? []);
       if (chips.length > 0) events.push({ type: "skills", skills: chips, ...(st.edited ? { corrected: true } : {}) } satisfies SkillsEvent);

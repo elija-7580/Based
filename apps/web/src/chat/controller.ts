@@ -982,14 +982,15 @@ export class ChatController {
     try {
       prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reach(text), ...(this.planAgent(text) ? { planAgent: true } : {}), signal, ...(req.about ? { about: req.about } : {}) });
     } catch (e) {
-      turn.push({ type: "notice", text: "Skills and privacy checks were skipped: " + message(e) });
+      // Ohne die Vorbereitung ginge der Text womöglich ungeschwärzt nach außen.
+      turn.push({ type: "failed", message: "Based couldn't prepare this message, so nothing was sent. " + message(e) });
     }
     if (prep?.events?.length) {
       turn.push(...prep.events);
       show();
     }
     let engine: ChatEngine | undefined, choice: ModelChoice | undefined;
-    try {
+    if (!turn.some((e) => e.type === "failed")) try {
       const picked = await this.engine({ tools, policy, chatID: id }, prep, undefined, text, slot);
       engine = picked?.engine;
       choice = picked?.choice;
