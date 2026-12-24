@@ -12,6 +12,7 @@ import {
   type MeetingTrack, type WorkspaceStore,
 } from "@based/core";
 import { BasedButton, BasedConfirm, BasedInlineName, BasedMenu, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
+import { namedView, useViewDetail } from "../chat/viewContext.js";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { chatWrite, loadChatRuntime } from "../chat/load.js";
 import { meetingHost } from "../editorSlot.js";
@@ -110,6 +111,7 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
   const hs = useSyncExternalStore(host ? host.subscribe : noop, () => host?.getState());
   const info = meetingInfo(store, id);
   const title = plainText(store.blocks.get(id)?.text) || "Call";
+  useViewDetail("call", `call:${id}`, namedView("Call", title), `The user has the recorded call ${namedView("", title).trim()} open (meeting id: ${id}). Read it with read_meeting; part=transcript reads what was said.`);
   const tracks = info?.tracks ?? NO_TRACKS;
   const total = totalSeconds(tracks, info?.duration);
   const startMs = info?.startedAt !== undefined ? info.startedAt * 1000 + SWIFT_EPOCH_MS : undefined;

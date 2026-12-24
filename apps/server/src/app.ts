@@ -36,7 +36,7 @@ import { runScope, scopeRefusal, SharedConnectionTools } from "./shared-tools.js
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
 import { MailRoutines } from "./mail/routines.js";
-import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
+import { createMailService, mailImageLoader, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import { registerModelStream } from "./model-stream.js";
 import { resolveServerModel, type ServerAgents, type ServerProviderStatus } from "./agent-engine.js";
@@ -561,7 +561,7 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Mail (docs/mail.md)
   if (opts.mail !== false) {
-    registerMailRoutes(router, mail, contactsSync, opts.caldav !== false);
+    registerMailRoutes(router, mail, contactsSync, opts.caldav !== false, mailImageLoader(opts.mail?.imageGet));
     registerMailTasks(router, mail, sync.store);
     // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
     mail.bindRoutines(new MailRoutines(mail.store.db, scheduler, log));
