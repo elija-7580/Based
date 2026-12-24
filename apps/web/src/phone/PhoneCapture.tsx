@@ -8,6 +8,7 @@ import { editorClient } from "../editorSlot.js";
 import { Icon } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
 import { saveCapture } from "../inbox/capture.js";
+import { mirrorRecording } from "../mobile/nativeRecording.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { forgetVoice, recoverVoice, stageVoice } from "./recovery.js";
 import { filing, waiting } from "./filing.js";
@@ -86,6 +87,9 @@ function RecordingBar({ session, onStop }: { session: Recording; onStop: () => v
     const timer = setInterval(() => setNow({ seconds: Math.floor(session.elapsed()), paused: session.paused() }), 250);
     return () => clearInterval(timer);
   }, [session]);
+  // On the iPhone the same three parts stand on the Lock Screen while Based is hidden; its Stop ends up here.
+  const stopFromPhone = useEffectEvent(onStop);
+  useEffect(() => mirrorRecording(session, () => stopFromPhone()), [session]);
   return <BasedRecordingBar testID="phone-recording" label={now.paused ? "Paused" : "Recording"} tone={now.paused ? "quiet" : "live"}
     time={Math.floor(now.seconds / 60) + ":" + String(now.seconds % 60).padStart(2, "0")}
     action={<BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={onStop} />} />;

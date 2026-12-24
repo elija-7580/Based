@@ -58,13 +58,24 @@ final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
     private let worker = DispatchQueue(label: "based.delivery", qos: .userInitiated)
     private var link: String?
     private var lastSelection: TimeInterval = 0
+    private let recording = RecordingStatus()
     weak var webView: WKWebView?
     var enabled = false
 
     override init() {
         super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(notify), name: WatchReceiver.received, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(stopRecording), name: StopRecordingIntent.stopped, object: nil)
     }
+
+    /// Stop on the Lock Screen. The web app stops, saves the note and reports "ended", which removes the activity.
+    @objc private func stopRecording() {
+        guard enabled else { recording.end(); return }
+        webView?.evaluateJavaScript("window.dispatchEvent(new Event('based:recording-stop'))")
+    }
+
+    /// The page was loaded again or its process ended: no recording can be running in it.
+    func pageReset() { recording.end() }
 
     @objc func notify() {
         guard enabled else { return }
@@ -92,6 +103,11 @@ final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
                 lastSelection = now
                 UISelectionFeedbackGenerator().selectionChanged()
             }
+            reply(true, nil)
+            return
+        }
+        if op == "recording" {
+            recording.report(state: body["state"] as? String ?? "", seconds: (body["seconds"] as? NSNumber)?.intValue ?? 0)
             reply(true, nil)
             return
         }
