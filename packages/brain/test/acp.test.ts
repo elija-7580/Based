@@ -148,6 +148,16 @@ describe("Sitzung als ChatEngine", () => {
     expect(ev2[0]).toMatchObject({ sessionID: "s1" });
   });
 
+  it("Text vor und nach einem Schritt bleibt getrennt: zwei Teile im Verlauf, zwei Absätze im Ergebnis", async () => {
+    const a = await start();
+    const engine = new AcpEngine({ agent: fakeAgent, connect: async () => a.client, cwd: "/w", inbox: new PermissionInbox() });
+    const ev = await collect(engine, "steps");
+    expect(ev[ev.length - 1]).toMatchObject({ type: "result", text: "I check the inbox.\n\nTask created." });
+    const b = new ChatTurnBuilder();
+    for (const e of ev) b.apply(e);
+    expect(b.parts.map((p) => p.kind === "text" ? p.text : p.toolName)).toEqual(["I check the inbox.", "based: mail_list", "Task created."]);
+  });
+
   it("Modus setzen meldet den neuen Modus", async () => {
     const a = await start();
     const engine = new AcpEngine({ agent: fakeAgent, connect: async () => a.client, cwd: "/w", inbox: new PermissionInbox() });

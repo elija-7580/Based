@@ -18,6 +18,7 @@ import { Connected } from "../components/Connected.js";
 import { isGuest } from "../shell/guest.js";
 import { VirtualList } from "@based/ui";
 import { BasedButton, BasedConfirm, BasedInlineForm, BasedEmpty, BasedField, BasedIconButton, BasedHints, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { namedView, useViewDetail } from "../chat/viewContext.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext, type CSSProperties } from "react";
 import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { Icon, type IconName } from "../icons.js";
@@ -959,6 +960,10 @@ function Reader({ client, s, store, act, covered }: { /** Ein Anhang steht davor
     task: (title: string) => store.taskFromThread(thread.accountId, thread.id, title),
     taskTitle: thread.subject.trim().replace(/^((re|aw|fwd?|wg):\s*)+/i, ""),
   } : undefined), [store, thread?.accountId, thread?.id, thread?.subject]);
+  // Der Chat nennt die offene Mail beim Betreff („Looking at“), nicht nur „Mail conversation“.
+  const openSubject = summary?.subject.trim() || "(no subject)";
+  useViewDetail("mail", summary && s.openId ? `mail:${summary.id}` : undefined, namedView("Mail", openSubject),
+    `The user has the mail conversation ${namedView("", openSubject).trim()} open (thread: ${summary?.id}). Find and read it with mail_list and mail_read. Never send mail without asking.`);
   const id = s.openId;
   if (!id) return null;
   const subject = summary?.subject.trim() || "(no subject)";
