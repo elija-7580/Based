@@ -14,6 +14,15 @@ trap 'xcrun simctl shutdown "$device" 2>/dev/null || true; xcrun simctl delete "
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b >/dev/null
 xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
-TEST_RUNNER_BASED_PHOTOS=$photos xcodebuild test -project Based.xcodeproj -scheme BasedUITests \
-  -destination "id=$device" -derivedDataPath "$PWD/.build/ui" -parallel-testing-enabled NO \
-  CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
+run() {
+  xcodebuild "$1" -project Based.xcodeproj -scheme BasedUITests -destination "id=$device" \
+    -derivedDataPath "$PWD/.build/ui" -parallel-testing-enabled NO \
+    CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
+}
+run build-for-testing
+status=0
+for look in light dark; do
+  xcrun simctl ui "$device" appearance "$look"
+  TEST_RUNNER_BASED_LOOK=$look TEST_RUNNER_BASED_PHOTOS=$photos run test-without-building || status=1
+done
+exit "$status"

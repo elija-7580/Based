@@ -22,7 +22,7 @@ struct BarsState: Decodable, Equatable {
     let ask: String?
     let speak: String?
     let recording: Recording?
-    let dark: Bool
+    let look: String
 }
 
 struct BarsMenuItem: Decodable {
@@ -190,7 +190,6 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate {
     func show(_ next: BarsState) {
         let old = state
         state = next
-        if old?.dark != next.dark { overrideUserInterfaceStyle = next.dark ? .dark : .light }
         if old?.tabs.map(\.id) != next.tabs.map(\.id) { buildTabs(next) }
         select(next.tab)
         if #available(iOS 18, *) {
@@ -406,7 +405,11 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         }
         switch op {
         case "bars":
-            if let state = BarsController.decode(BarsState.self, body["state"]), !state.tabs.isEmpty { install().show(state) } else { remove() }
+            if let state = BarsController.decode(BarsState.self, body["state"]), !state.tabs.isEmpty {
+                // On the root, so the status bar, alerts and menus follow a look chosen in Settings. Otherwise iOS decides.
+                host?.overrideUserInterfaceStyle = state.look == "dark" ? .dark : state.look == "light" ? .light : .unspecified
+                install().show(state)
+            } else { remove() }
             reply(true, nil)
         case "menu":
             guard let items = BarsController.decode([BarsMenuItem].self, body["items"]),

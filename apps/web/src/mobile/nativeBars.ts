@@ -7,13 +7,15 @@
 // drückt den Knopf, den man dort antippt. Bereiche brauchen deshalb nichts Eigenes für das iPhone.
 // Regeln: docs/design/elements.md, „Telefon“.
 import { pickEntry, setSystemUI, systemItems, systemMenuOf, type MenuEntry, type SystemMenuItem } from "@based/ui/native";
+import { appearanceStore, type Appearance } from "../appearance.js";
 import { systemSymbol } from "./systemSymbols.js";
 
+type Theme = Appearance["theme"];
 export interface BarTab { id: string; label: string; symbol: string; badge?: number }
 export interface BarAction { id: string; label: string; symbol?: string; menu?: boolean; on?: boolean; disabled?: boolean }
 export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean }
 export interface BarRecording { label: string; time?: string; action?: string; live: boolean }
-export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; recording?: BarRecording; dark: boolean }
+export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme }
 export interface BarHandlers { tab(id: string): void; ask(): void; speak(kind: "voice" | "text"): void; create(): readonly MenuEntry[] }
 
 interface Port { postMessage(message: unknown): Promise<unknown> }
@@ -103,7 +105,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
       root.toggleAttribute("data-bars-covered", head.covered);
     }
     const recording = readRecording();
-    const state: BarState = { ...now, ...head, ...(recording ? { recording } : {}), dark: root.dataset.theme === "dark" };
+    const state: BarState = { ...now, ...head, ...(recording ? { recording } : {}), look: appearanceStore.get().theme };
     const next = JSON.stringify(state);
     if (next === sent) return;
     sent = next;

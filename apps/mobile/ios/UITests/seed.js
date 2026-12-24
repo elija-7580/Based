@@ -12,7 +12,11 @@
   };
   if (localStorage.getItem("based-ui-test")) { ready(); return; }
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-  while (!document.querySelector("[data-testid=based-root][data-ready]") || !window.__based) await wait(100);
+  while (!document.querySelector("[data-testid=based-root][data-ready]") || !window.__based) {
+    // Erster Start auf einem frischen Gerät: die Frage nach dem Anfang.
+    [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Start on this device")?.click();
+    await wait(200);
+  }
   localStorage.setItem("based-ui-test", "1");
   const c = window.__based.client, o = {};
     const day = new Date(); day.setHours(0, 0, 0, 0); const at = (n) => (new Date(day.getFullYear(), day.getMonth(), day.getDate() + n).getTime() - 978307200000) / 1000;

@@ -7,12 +7,10 @@ import XCTest
 /// picture in $BASED_PHOTOS, so a change can be looked at in light and dark (ios/ui-test.sh).
 final class BasedUITests: XCTestCase {
     private var app: XCUIApplication!
-    private var look = "light"
+    /// ui-test.sh runs the test once per appearance.
+    private let look = ProcessInfo.processInfo.environment["BASED_LOOK"] ?? "light"
 
     override func setUp() { continueAfterFailure = true }
-
-    func testLight() throws { try walk("light", .light) }
-    func testDark() throws { try walk("dark", .dark) }
 
     private func launch() throws {
         app = XCUIApplication()
@@ -20,6 +18,7 @@ final class BasedUITests: XCTestCase {
         app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try String(contentsOf: seed, encoding: .utf8)
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5), "No tab bar")
         pause(1.5)
     }
 
@@ -44,9 +43,7 @@ final class BasedUITests: XCTestCase {
         press(app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch, words, line: line)
     }
 
-    private func walk(_ name: String, _ appearance: XCUIDevice.Appearance) throws {
-        look = name
-        XCUIDevice.shared.appearance = appearance
+    func testWalk() throws {
         try launch()
         photo("01-home")
         XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
