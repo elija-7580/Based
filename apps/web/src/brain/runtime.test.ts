@@ -117,6 +117,33 @@ describe("Agent Brain in the chat", () => {
     expect(engines[1]!.requests[0]!.prompt).toBe("Call +49 30 1234567 again");
   });
 
+  it("summarizing and research follow the same redaction as a message", async () => {
+    const { c, brain, settings, idle, saved } = setup();
+    const mail = "anna@example.org";
+    const prompts: string[] = [];
+    c.write = async (_system, prompt) => { prompts.push(prompt); return `About <EMAIL_1>`; };
+    send(brain, c, "Write to " + mail);
+    await idle();
+    settings.update((s) => ({ ...s, redact: { ...s.redact, enabled: false, check: false } }));
+    await c.compact();
+    expect(prompts.at(-1)).toContain(mail);
+    settings.update((s) => ({ ...s, redact: { ...s.redact, enabled: true } }));
+    send(brain, c, "And again " + mail);
+    await idle();
+    settings.update((s) => ({ ...s, redact: { ...s.redact, enabled: false } }));
+    // Einmal geschwärzt: beim Zusammenfassen geht es auch ohne den Schalter nicht im Klartext raus.
+    await c.compact();
+    expect(prompts.at(-1)).toContain("<EMAIL_1>");
+    expect(prompts.at(-1)).not.toContain(mail);
+    expect(saved().at(-1)).toMatchObject({ type: "compacted", summary: "About " + mail });
+    brain.setRedactOnce(true);
+    brain.captureSend("/research " + mail);
+    expect(await (await c.maskedWrite({ text: "/research " + mail }))("", mail, new AbortController().signal)).toBe("About " + mail);
+    expect(prompts.at(-1)).toBe("<EMAIL_1>");
+    await (await c.maskedWrite({ text: "/research " + mail }))("", mail, new AbortController().signal);
+    expect(prompts.at(-1)).toBe(mail);
+  });
+
   it("memory suggestions are only saved after confirmation", async () => {
     const { brainHost, c, brain, settings, idle, saved } = setup();
     settings.update((s) => ({ ...s, memories: { suggest: true } }));

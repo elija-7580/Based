@@ -78,6 +78,7 @@ export class BrainChat {
       prepare: (text, ctx) => this.prepare(text, ctx),
       after: (turn, ctx) => this.after(turn, ctx.complete),
       tools: () => this.tools(),
+      mask: (o) => this.mask(o),
     };
     void this.refreshNames();
   }
@@ -184,7 +185,26 @@ export class BrainChat {
 
   async comparisonMask() {
     const s = this.settings.getState().redact;
-    if (!s.check && !s.enabled && !this.state.redactOnce) return undefined;
+    return s.check || s.enabled || this.state.redactOnce ? this.newMask() : undefined;
+  }
+
+  /**
+   * Für Aufrufe neben dem Turn. Eine Recherche folgt der Wahl für ihre Nachricht; beim Zusammenfassen geht der ganze
+   * Verlauf noch einmal raus, deshalb schwärzt es auch, wenn der Mensch darin schon einmal geschwärzt hat.
+   */
+  private async mask(o: { text?: string; redacted?: boolean }) {
+    const s = this.settings.getState().redact;
+    const on = s.enabled || (o.text !== undefined ? this.takeSent(o.text)?.redactOnce : s.check || o.redacted);
+    return on ? this.newMask() : undefined;
+  }
+
+  private takeSent(text: string) {
+    const i = this.sent.findIndex((x) => x.text === text.trim());
+    return i >= 0 ? this.sent.splice(i, 1)[0] : undefined;
+  }
+
+  private async newMask() {
+    const s = this.settings.getState().redact;
     await this.refreshNames();
     const mask = new Redactor();
     mask.configure({ names: [...this.names, ...s.names], kinds: new Set(s.kinds) });
@@ -202,8 +222,7 @@ export class BrainChat {
 
   private async prepare(text: string, ctx: TurnContext): Promise<TurnPrep> {
     const s = this.settings.getState();
-    const i = this.sent.findIndex((x) => x.text === text.trim());
-    const st = i >= 0 ? this.sent.splice(i, 1)[0]! : { text, routing: undefined, chips: [] as SkillChip[], edited: false, redactOnce: false };
+    const st = this.takeSent(text) ?? { text, routing: undefined, chips: [] as SkillChip[], edited: false, redactOnce: false };
     const prep: TurnPrep = {};
     const events: StoredChatEvent[] = [];
     let system = "";

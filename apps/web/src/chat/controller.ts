@@ -188,12 +188,20 @@ export interface TurnContext {
   about?: TurnAbout;
 }
 
+/** Private Angaben durch Platzhalter ersetzen und in der Antwort zurücktauschen. */
+export interface TextMask {
+  redact(text: string): { text: string };
+  restore(text: string): string;
+}
+
 export interface TurnHooks {
   /** Was gerade offen ist, im Augenblick des Sendens. */
   about?: () => TurnAbout | undefined;
   prepare?: (text: string, ctx: TurnContext) => Promise<TurnPrep | undefined>;
   /** Nach dem Turn (gespeichert): weitere Ereignisse, die angehängt werden (Memory-Vorschläge). */
   after?: (turn: readonly StoredChatEvent[], ctx: { chatID: string; complete: (system: string, prompt: string) => Promise<string> }) => Promise<StoredChatEvent[] | undefined>;
+  /** Schwärzt, was neben dem Turn an ein Modell außer Haus geht: `text` einer Recherche oder der Verlauf (`redacted`: darin wurde schon geschwärzt). */
+  mask?: (o: { text?: string; redacted?: boolean }) => Promise<TextMask | undefined>;
   /** Zusätzliche Werkzeuge (Agent Brain). */
   tools?: () => ToolHost | undefined;
 }
@@ -597,7 +605,8 @@ export class ChatController {
     return this.hold(slot, async () => {
       this.patch(slot, { compacting: true });
       try {
-        const summary = (await this.write(COMPACT_SYSTEM, prompt, new AbortController().signal)).trim();
+        const write = await this.maskedWrite({ redacted: events.some((e) => e.type === "redaction") });
+        const summary = (await write(COMPACT_SYSTEM, prompt, new AbortController().signal)).trim();
         if (!summary) throw new Error("The model returned an empty summary.");
         // Stünde die Marke hinter einer neueren Nachricht, vergäße das Modell diese.
         if (slot.queue.isBusy || this.stored.get(id) !== before) throw new Error("The chat went on while Based was summarizing it. Try again.");
@@ -775,6 +784,15 @@ export class ChatController {
     return this.oneShot(engine, system, prompt, signal, onText);
   }
 
+  /** `write` für Inhalte des Chats: geht es nach außen, gilt dieselbe Schwärzung wie im Turn. */
+  async maskedWrite(o: { text?: string; redacted?: boolean }): Promise<(system: string, prompt: string, signal: AbortSignal, opts?: { maxTokens?: number }) => Promise<string>> {
+    const mask = this.reach() === "external" ? await this.hooks.mask?.(o) : undefined;
+    return async (system, prompt, signal, opts) => {
+      const text = await this.write(system, mask ? mask.redact(prompt).text : prompt, signal, opts);
+      return mask ? mask.restore(text) : text;
+    };
+  }
+
   /** Ein Turn ohne Werkzeuge; Text der letzten Antwort (Fehler als Ausnahme). */
   private async oneShot(engine: ChatEngine, system: string, prompt: string, signal: AbortSignal, onText?: (soFar: string) => void): Promise<string> {
     let text = "";
@@ -900,7 +918,8 @@ export class ChatController {
       if (typeof web === "string") turn.push({ type: "failed", message: web });
       else if (!this.canWrite()) turn.push({ type: "failed", message: this.modelHint() });
       else {
-        for await (const e of runResearch({ question, web, signal, write: (sys, p, sig) => this.write(sys, p, sig, { maxTokens: 8192 }) })) {
+        const write = await this.maskedWrite({ text });
+        for await (const e of runResearch({ question, web, signal, write: (sys, p, sig) => write(sys, p, sig, { maxTokens: 8192 }) })) {
           turn.push(e);
           show();
           scheduleSave();
