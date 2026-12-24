@@ -77,11 +77,11 @@ export async function probe(page: Page, scope: string, t: Target): Promise<"ok" 
   }, [scope, CLICKABLE, t] as const);
   if (!found) return "missing";
   const target = page.locator("[data-crawl-target]");
-  await target.hover({ timeout: 500 }).catch(async () => {
-    // Knöpfe, die erst beim Überfahren ihrer Zeile Klicks annehmen (Datenbank): den Zeiger hinbewegen wie eine Hand.
-    const box = await target.boundingBox().catch(() => null);
-    if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
-  });
+  // Den Zeiger hinbewegen wie eine Hand: Knöpfe einer Tabellenzeile nehmen Klicks erst an, wenn er über der Zeile steht.
+  // `hover` allein wartet darauf vergeblich und verschiebt dabei die Liste.
+  const box = await target.boundingBox().catch(() => null);
+  if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+  await target.hover({ timeout: 500 }).catch(() => undefined);
   // Die App rendert weiter, während Playwright auf einen stabilen Treffer wartet.
   // Nach dem Lernfenster bis zum Zeigerdruck weder neue Störquellen noch Treffer zählen.
   const observation = await page.evaluateHandle(() => {
