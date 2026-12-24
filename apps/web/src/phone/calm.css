@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+/* Ruhige Fassung fürs Telefon (Elija, 24.12.2026: Desktop-Vorschau „voll aufgeräumt und gut gemacht“, das Telefon
+   „mag ich prinzipiell nicht“). Dieselbe Sprache wie am Rechner (elements.md, v13): eine weiße Fläche, Abstand trennt
+   Abschnitte, eine eingerückte Linie trennt Zeilen; Kraft kommt aus Schrift und vollen Kreisen, nicht aus Karten und
+   Schatten; Blau nur für „wartet auf dich“, „neu“ und die eine Entscheidung. Steht nach skin.css und hebt dessen
+   Karten, Kapseln und getönten Grund auf. Nur Tokens. */
+html[data-phone] .shell[data-phone] {
+  --phone-ground: var(--bg);
+  --phone-lead: var(--space-6);
+  --phone-inset: calc(var(--phone-gutter) + var(--phone-lead) + var(--space-3));
+  --phone-row: calc(var(--space-8) + var(--space-1));
+  --phone-row-compact: calc(var(--space-7) + var(--space-2));
+}
+html[data-phone] .shell[data-phone]:has(.panel > .home),
+html[data-phone] .shell[data-phone] .panel:has(> .home),
+html[data-phone] .shell[data-phone]:has(.panel > .home) .topbar { background: var(--bg); }
+
+/* Leiste: fest am unteren Rand, volle Breite, eine Linie darüber; Orte mit Namen, gewählt = volle Tinte. */
+html[data-phone] .phone-dock { width: 100%; align-self: stretch; gap: 0; padding: 0 0 env(safe-area-inset-bottom); background: var(--bg); border-block-start: 1px solid var(--line); }
+html[data-phone] .phone-dock .phone-bar { gap: 0; }
+html[data-phone] .shell[data-phone] .phone-tabs { padding: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-phone] .shell[data-phone] .phone-tabs .nav-row { min-height: calc(var(--space-7) + var(--space-2)); gap: var(--space-half); border-radius: 0; color: var(--muted); background: none; }
+html[data-phone] .shell[data-phone] .phone-tabs .nav-row:is([aria-current], :active) { color: var(--ink); background: none; }
+html[data-phone] .shell[data-phone] .phone-tabs .nav-row[aria-current] svg { color: var(--ink); --bg: inherit; }
+html[data-phone] .shell[data-phone] .phone-tabs .nav-row-count { background: var(--accent); color: var(--button-ink); }
+html[data-phone] .phone-dock .phone-create { display: none; }
+html[data-phone] .phone-dock .phone-speak { flex: 0 0 20%; display: grid; place-items: center; }
+html[data-phone] .phone-dock .phone-speak button { width: var(--phone-hit); height: var(--phone-hit); border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); }
+
+/* Start: kein Kopf der Hülle, die Seite trägt Datum, Suche und Plus selbst. */
+html[data-phone] .shell[data-route="home"]:has(.phone-home) .area-topbar { display: none; }
+html[data-phone] .shell[data-phone] .home:has(.phone-home) { padding-block-start: env(safe-area-inset-top); }
+.phone-head { display: flex; align-items: center; gap: var(--space-1); min-height: calc(var(--space-8) - var(--space-1)); margin-inline-end: calc(-1 * var(--space-2)); }
+.phone-head h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.75rem; line-height: 1.15; font-weight: var(--type-title-weight); letter-spacing: -0.02em; color: var(--ink); }
+.phone-head button { flex: none; width: var(--phone-hit); height: var(--phone-hit); color: var(--ink); }
+html[data-phone] .phone-home .phone-start { gap: 0; margin-block-start: var(--space-4); }
+html[data-phone] .phone-home .phone-start > h2 { min-height: var(--phone-hit); font-size: var(--type-heading-size); font-weight: var(--type-heading-weight); letter-spacing: -0.01em; }
+html[data-phone] .phone-home .phone-rows { padding: 0; margin-inline: calc(-1 * var(--phone-gutter)); border-radius: 0; background: none; box-shadow: none; }
+html[data-phone] .phone-home .based-phone-row { position: relative; min-height: var(--phone-row); padding: var(--space-2) var(--phone-gutter); border: 0; border-radius: 0; }
+html[data-phone] .phone-home .phone-rows[data-compact] .based-phone-row { min-height: var(--phone-row-compact); }
+html[data-phone] .phone-home .phone-rows > :not(:last-child)::after { content: ""; position: absolute; inset-inline: var(--phone-inset) 0; inset-block-end: 0; border-block-end: 1px solid var(--line); }
+html[data-phone] .phone-home .phone-decision { position: relative; }
+html[data-phone] .phone-home .phone-decision .based-phone-row::after { content: none; }
+.phone-slot { display: grid; place-items: center; width: var(--phone-lead); min-height: var(--space-5); color: var(--ink); }
+html[data-phone] .phone-home .based-phone-row-lead { min-width: 0; color: var(--ink); }
+html[data-phone] .phone-home .based-phone-row-title { font-size: 1.0625rem; font-weight: 600; color: var(--ink); }
+html[data-phone] .phone-home .phone-decision .based-phone-row-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+html[data-phone] .phone-home .based-phone-row .t-desc { font-size: var(--type-ui-size); font-weight: var(--type-ui-weight); color: var(--muted); }
+html[data-phone] .phone-home .based-phone-row-end { font-size: var(--type-ui-size); font-weight: var(--type-ui-weight); color: var(--muted); }
+html[data-phone] .phone-home .based-phone-row-end[data-tone="needs"] { color: var(--accent); font-weight: 600; }
+html[data-phone] .phone-home .based-phone-row-end[data-tone="danger"] { color: var(--danger); }
+html[data-phone] .phone-home .phone-rows[data-quiet] .based-phone-row-title { font-weight: var(--type-ui-weight); color: var(--muted); }
+html[data-phone] .phone-home .phone-rows[data-quiet] .phone-slot { color: var(--muted); }
+html[data-phone] .phone-home svg path { stroke-width: revert-layer; }
+/* Die Entscheidung steht in der Zeile: Deny links, Allow rechts, gleich breit, ein Daumen hoch. */
+.phone-decide { display: flex; gap: var(--space-2); padding: 0 var(--phone-gutter) var(--space-3) var(--phone-inset); }
+html[data-phone] .shell[data-phone] .phone-home .phone-decide .astryx-button { flex: 1; min-height: var(--phone-hit); border-radius: var(--radius-md); font-size: 1rem; font-weight: 600; }
+
+/* Ask Based am Start: eine Zeile auf derselben Fläche direkt über der Leiste; erst beim Antippen kommen die Werkzeuge. */
+html[data-phone] .shell[data-phone] .home[data-section="pages"] .home-bottom { margin: var(--space-4) calc(-1 * var(--phone-gutter)) 0; padding: 0; background: var(--bg); border-block-start: 1px solid var(--line); }
+html[data-phone] .shell[data-phone] .home[data-section="pages"] .composer,
+html[data-phone] .shell[data-phone] .home[data-section="pages"] .composer-field { border-radius: 0; background: var(--bg); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; border: 0; }
+html[data-phone] .shell[data-phone] .home[data-section="pages"] .composer-field { padding-inline: var(--phone-gutter); }
+html[data-phone] .shell[data-phone] .home[data-section="pages"] .composer-input { min-height: var(--phone-row-compact); font-size: 1.0625rem; font-weight: var(--type-ui-weight); }
+html[data-phone] .shell[data-phone] .home[data-section="pages"] .composer:not(:focus-within):not(:has([aria-expanded="true"])):has(.composer-input:placeholder-shown) .composer-bar { display: none; }
+html[data-phone] .shell[data-phone] .home:has(.phone-home) { padding-block-end: 0; }
+
+/* Orte in der Leiste tragen ihren Namen (v13: eine beschriftete Leiste). */
+html[data-phone] .shell[data-phone] .phone-tabs { height: auto; gap: 0; }
+html[data-phone] .shell[data-phone] .phone-tabs .nav-row { height: auto; padding: var(--space-1) 0 var(--space-half); }
+html[data-phone] .shell[data-phone] .phone-tabs .nav-row-label { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+html[data-phone] .shell[data-phone] .phone-tabs .nav-row-count { top: 0; box-shadow: 0 0 0 var(--space-half) var(--bg); }
+
+/* Kopf (Elija, 24.12.: „nicht für mobile ausgelegt … viel zu viel Desktop“): kein Vor, Zurück nur auf Unterseiten;
+   Wurzelseiten tragen ihren Namen groß links. */
+html[data-phone] .shell[data-phone] .history-buttons [aria-label="Forward"] { display: none; }
+html[data-phone] .shell[data-phone]:not([data-route="page"], [data-route="project"], [data-route="agent"], [data-route="call"], [data-route="customer"]) .history-buttons { display: none; }
+html[data-phone] .shell[data-phone]:not([data-route="page"], [data-route="project"], [data-route="agent"], [data-route="call"], [data-route="customer"]) .area-topbar { min-height: calc(var(--space-8) - var(--space-1)); padding-inline: var(--phone-gutter) var(--space-2); }
+html[data-phone] .shell[data-phone]:not([data-route="page"], [data-route="project"], [data-route="agent"], [data-route="call"], [data-route="customer"]) .area-topbar :is(.area-title, .crumb-current) { font-size: 1.75rem; line-height: 1.15; font-weight: var(--type-title-weight); letter-spacing: -0.02em; }
+
+/* „More“ (Elija, 24.12.: „mega unübersichtlich“): eine Seite statt eines Blatts, eine Spalte, Zeilen mit Linie. */
+html[data-phone] dialog[data-testid="phone-menu"] { inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border-radius: 0; box-shadow: none; background: var(--bg); }
+html[data-phone] dialog[data-testid="phone-menu"] .phone-group { margin-block-start: var(--space-4); }
+html[data-phone] dialog[data-testid="phone-menu"] .phone-group > div { grid-template-columns: minmax(0, 1fr); gap: 0; border-radius: 0; background: none; }
+html[data-phone] dialog[data-testid="phone-menu"] .phone-group h2 { margin: 0; min-height: var(--space-6); display: flex; align-items: center; font-size: var(--type-heading-size); font-weight: var(--type-heading-weight); color: var(--ink); }
+html[data-phone] dialog[data-testid="phone-menu"] :is(.phone-group, .phone-menu-search) .nav-row { position: relative; min-height: var(--phone-row-compact, calc(var(--space-7) + var(--space-2))); padding-inline: 0; gap: var(--space-3); border-radius: 0; background: none; font-size: 1.0625rem; font-weight: 600; color: var(--ink); }
+html[data-phone] dialog[data-testid="phone-menu"] .phone-group .nav-row[aria-current] { color: var(--accent); }
+html[data-phone] dialog[data-testid="phone-menu"] .nav-row-icon { width: var(--space-6); display: grid; place-items: center; color: inherit; }
+html[data-phone] dialog[data-testid="phone-menu"] .phone-group .nav-row:not(:last-child)::after { content: ""; position: absolute; inset-inline: calc(var(--space-6) + var(--space-3)) calc(-1 * var(--space-5)); inset-block-end: 0; border-block-end: 1px solid var(--line); }
+html[data-phone] dialog[data-testid="phone-menu"] .phone-menu-search .t-meta { display: none; }
+html[data-phone] dialog[data-testid="phone-menu"] .astryx-heading { font-size: 1.75rem; font-weight: var(--type-title-weight); letter-spacing: -0.02em; }
+html[data-phone] dialog[data-testid="phone-menu"] .phone-guide { margin-block-start: var(--space-4); }
+html[data-phone] dialog[data-testid="phone-menu"] .phone-guide > summary { display: flex; align-items: center; min-height: var(--phone-row-compact, calc(var(--space-7) + var(--space-2))); font-size: 1.0625rem; font-weight: var(--type-ui-weight); color: var(--muted); }
+html[data-phone] dialog[data-testid="phone-menu"] .phone-shortcut { margin-block-start: var(--space-4); }
+html[data-phone] .phone-dock :is(.phone-speak, .phone-capture) button { width: var(--phone-hit); height: var(--phone-hit); border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); box-shadow: none; }

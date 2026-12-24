@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { unreadCount } from "@based/brain/inbox";
 import { BasedDialog, BasedIconButton, BasedNavRow, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
@@ -10,12 +10,14 @@ import { PhoneWriting } from "./PhoneWriting.js";
 import { routeIcon, routeTitle } from "../components/TabBar.js";
 import { PhoneCapture } from "./PhoneCapture.js";
 import { QUICK_NOTE } from "./PhoneQuickActions.js";
+import { PHONE_CREATE, PHONE_SEARCH } from "./PhoneStart.js";
 import { currentArea, phoneNavigation, type Area } from "./navigation.js";
 import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
 import "./phone.css";
 import "./skin.css";
 import "./rows.css";
+import "./calm.css";
 
 interface PhoneBarProps {
   writable?: boolean;
@@ -138,6 +140,15 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
   const unread = useMemo(() => unreadCount(notifications ?? []), [notifications]);
   const windows = useSyncExternalStore(history.subscribe, () => history.tabs);
   useEffect(() => setOpen(false), [route]);
+  // Der Kopf einer Wurzelseite (Suche, Plus) ruft die Hülle über Ereignisse; die Leiste selbst trägt nur Orte und das Mikrofon.
+  const head = useRef({ onSearch, onCreate });
+  head.current = { onSearch, onCreate };
+  useEffect(() => {
+    const search = () => head.current.onSearch(), create = () => head.current.onCreate?.();
+    window.addEventListener(PHONE_SEARCH, search);
+    window.addEventListener(PHONE_CREATE, create);
+    return () => { window.removeEventListener(PHONE_SEARCH, search); window.removeEventListener(PHONE_CREATE, create); };
+  }, []);
 
   function go(id: Area) {
     setOpen(false);
@@ -194,27 +205,7 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
               <BasedNavRow label="Search" testID="phone-menu-search" icon={<Icon name="search" size={20} />} onClick={() => go("search")} />
               <span className="t-meta">{gestures ? "Swipe up from any tab" : "Find pages across your workspace"}</span>
             </div>
-            <details className="phone-guide">
-              <summary>Gestures</summary>
-              <BasedSwitcher label="Swipe shortcuts" fill value={gestures ? "on" : "off"}
-                items={[{ id: "on", label: "On" }, { id: "off", label: "Off" }]}
-                onChange={value => {
-                  setGestures(value === "on");
-                  try { localStorage.setItem("based.phone.gestures", value); } catch { /* Session only. */ }
-                }} />
-              <dl>
-                <dt>Find a page</dt><dd>Swipe up from any tab or pull down at the top of a page.</dd>
-                {quickNote && <><dt>Quick note</dt><dd>Swipe up from the plus button.</dd></>}
-                <dt>Switch tabs</dt><dd>Slide along the bar. Lift on the tab you want.</dd>
-                <dt>Home</dt><dd>Swipe sideways between Pages, Agenda and Ask.</dd>
-                <dt>History</dt><dd>Swipe in from the left edge to go back, or from the right to go forward.</dd>
-                <dt>Rows</dt><dd>Swipe left to finish or clear a row: complete a task, archive mail, mark a notification done. Swipe right for its date, for unread mail, or to open it.</dd>
-                <dt>Touch and hold</dt><dd>Opens the menu of a row, card or link. In lists, on boards and at a to-do’s checkbox, keep holding and drag to move it.</dd>
-                {writable && <><dt>Writing</dt><dd>Swipe left on the toolbar for formatting. Swipe right for block tools. Swipe down to hide the keyboard.</dd></>}
-              </dl>
-              <p className="t-meta">Slide back to where you started to cancel.</p>
-            </details>
-            {more.map(group => (
+            {[...more].sort((x, y) => Number(x.title === "Manage") - Number(y.title === "Manage")).map(group => (
               <section className="phone-group" key={group.title}>
                 {group.title !== "Manage" ? <h2>{group.title}</h2> : null}
                 <div>{group.items.map(row)}
@@ -240,6 +231,26 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
                 ))}</div>
               </section>
             ) : null}
+            <details className="phone-guide">
+              <summary>Gestures</summary>
+              <BasedSwitcher label="Swipe shortcuts" fill value={gestures ? "on" : "off"}
+                items={[{ id: "on", label: "On" }, { id: "off", label: "Off" }]}
+                onChange={value => {
+                  setGestures(value === "on");
+                  try { localStorage.setItem("based.phone.gestures", value); } catch { /* Session only. */ }
+                }} />
+              <dl>
+                <dt>Find a page</dt><dd>Swipe up from any tab or pull down at the top of a page.</dd>
+                {quickNote && <><dt>Quick note</dt><dd>Swipe up from the plus button.</dd></>}
+                <dt>Switch tabs</dt><dd>Slide along the bar. Lift on the tab you want.</dd>
+                <dt>Home</dt><dd>Swipe sideways between Pages, Agenda and Ask.</dd>
+                <dt>History</dt><dd>Swipe in from the left edge to go back, or from the right to go forward.</dd>
+                <dt>Rows</dt><dd>Swipe left to finish or clear a row: complete a task, archive mail, mark a notification done. Swipe right for its date, for unread mail, or to open it.</dd>
+                <dt>Touch and hold</dt><dd>Opens the menu of a row, card or link. In lists, on boards and at a to-do’s checkbox, keep holding and drag to move it.</dd>
+                {writable && <><dt>Writing</dt><dd>Swipe left on the toolbar for formatting. Swipe right for block tools. Swipe down to hide the keyboard.</dd></>}
+              </dl>
+              <p className="t-meta">Slide back to where you started to cancel.</p>
+            </details>
           </BasedDialog>
         ) : null}
       </footer>

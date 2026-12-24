@@ -61,7 +61,6 @@ import "../home/home.css";
 import "../home/command.css";
 import "../home/today.css";
 import "../home/overview.css";
-import { PhoneQuickActions } from "../phone/PhoneQuickActions.js";
 import { PhoneStart } from "../phone/PhoneStart.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Icon } from "../icons.js";
@@ -849,23 +848,23 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Rechts am Rechner: Termine und die Arbeitsliste
   const dayColumn = (
     <div className="home-main">
-      {phone && greet}
-        {phone && !selected && (
+      {phone && section !== "pages" && !selected && (
           <BasedSwitcher fill label="Home sections" testID="phone-sections" value={section}
             items={[
-              { id: "pages", label: "Start" },
+              { id: "pages", label: "Home" },
               { id: "agenda", label: today.items.length ? "Agenda · " + (today.items.length > 99 ? "99+" : today.items.length) : "Agenda" },
               { id: "ask", label: "Ask" },
             ]}
             onChange={value => { setSection(value); setFocusDay(undefined); }} />
         )}
         {phone && state.ready && section === "pages" && !selected && <>
-          {commandVisible("notifications") && !isGuest() && state.status.state !== "readonly" && <PhoneQuickActions />}
-          <PhoneStart now={now} snap={prefs.projects ? snap : undefined} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
+          <PhoneStart date={brief.date} now={now} snap={prefs.projects ? snap : undefined} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
             onAgenda={() => { setSection("agenda"); setFocusDay(undefined); }}
+            onCustomize={openLayout}
             onStart={!resume && !isGuest() && state.status.state !== "readonly" ? onNewPage : undefined}
+            onDecide={state.status.state === "readonly" ? undefined : (item, allow) => { if (item.needs?.kind === "approval") approve(item.needs, allow ? "allow" : "no"); }}
             onItem={(item) => {
               if (item.group !== "needs") { open(item); return; }
               if (item.kind === "approval" && isRequest(item.runID)) open(item);
@@ -966,7 +965,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       onClose={message => { editEvent(undefined); if (message) void calendar.refresh(true); }} /> : null}
   </aside>;
   return (
-    <div className="home" data-testid="home" ref={homeRef} data-selected={selected ? "" : undefined}
+    <div className="home" data-testid="home" ref={homeRef} data-section={phone ? section : undefined} data-selected={selected ? "" : undefined}
       onFocusCapture={(e) => mark(e.target)} onPointerDownCapture={(e) => mark(e.target)}>
      <div className="home-inner">
       {headActions}
