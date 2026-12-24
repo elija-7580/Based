@@ -260,3 +260,33 @@ describe.each([
     expect(server.store.blocks.get("deleted-after-backup")).toBeUndefined();
   });
 });
+
+describe("ein vom Server abgelehnter Eintrag", () => {
+  it("hält den übrigen Abgleich nicht auf und geht hinaus, sobald er gültig ist", async () => {
+    const server = new FakeServer();
+    // Wie der echte Server (apps/server/src/sync.ts, decodePush): ein ungültiger Record macht den ganzen Push ungültig.
+    const strict: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/sync/v2/push" && typeof init?.body === "string") {
+        const i = (JSON.parse(init.body) as { records: { data: { sk?: unknown } }[] }).records.findIndex((r) => "sk" in r.data && typeof r.data.sk !== "string");
+        if (i >= 0) return new Response(JSON.stringify({ error: `bad push: record ${i} is invalid` }), { status: 400 });
+      }
+      return server.fetch(input, init);
+    };
+    const a = { ...openWorkspace(openNodeDatabase(), { node: "A" }) }, b = openWorkspace(openNodeDatabase(), { node: "B" });
+    const log: string[] = [];
+    const ca = new SyncClient(a.store, a.persistence, { baseURL: "https://based.test", token: server.token, fetch: strict, pageSize: 5, log: (_l, m) => void log.push(m) });
+    const cb = new SyncClient(b.store, b.persistence, { baseURL: "https://based.test", token: server.token, fetch: strict });
+    for (let i = 0; i < 12; i++) createPage(a.store, `p${i}`);
+    for (const id of ["p3", "p4", "p9"]) a.store.transact("broken", (tx) => tx.update(id, (x) => { (x as unknown as { sk: number }).sk = 7; }));
+    for (let i = 0; i < 2; i++) await ca.syncOnce();
+    await cb.syncOnce();
+    expect([...b.store.blocks.keys()].sort()).toEqual(Array.from({ length: 12 }, (_, i) => `p${i}`).filter((id) => !["p3", "p4", "p9"].includes(id)).sort());
+    expect(log.some((m) => /refused/.test(m))).toBe(true);
+    a.store.transact("fixed", (tx) => { for (const id of ["p3", "p4", "p9"]) tx.update(id, (x) => { x.sk = "a1"; }); });
+    await ca.syncOnce();
+    await cb.syncOnce();
+    expect(b.store.blocks.size).toBe(12);
+    expect(snapshot(b.store)).toEqual(snapshot(a.store));
+  });
+});

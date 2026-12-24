@@ -543,6 +543,34 @@ export class SyncClient {
     }
     alive();
 
+    /**
+     * Wie `push`, aber ein einzelner Eintrag, den der Server als ungültig ablehnt, hält den Rest nicht auf. Der Server
+     * weist dann das ganze Paket ab (400 „bad push: record 6 is invalid“); vorher scheiterte daran jede weitere Runde,
+     * und das Gerät glich nie wieder etwas ab. Gibt die Schlüssel zurück, die nicht hinausgingen.
+     */
+    const pushValid = async (records: WireRecord[], deletions: WireDeletion[]): Promise<RecordKeyString[]> => {
+      const refused: RecordKeyString[] = [];
+      while (records.length > 0 || deletions.length > 0) {
+        try {
+          await push(records, deletions);
+          break;
+        } catch (e) {
+          const named = e instanceof SyncHTTPError && e.status === 400 ? /bad push: (record|deletion) (\d+) /.exec(e.message) : null;
+          const list = named?.[1] === "record" ? records : deletions, index = Number(named?.[2]);
+          if (!named || index >= list.length) throw e;
+          if (named[1] === "deletion") deletions = deletions.filter((_, i) => i !== index);
+          else {
+            // Gleich alle, die auch diese Version nicht gelten lässt: sonst eine Anfrage je Eintrag.
+            const bad = new Set(records.filter((r, i) => i === index || !safeParseRecord(r).ok));
+            for (const r of bad) refused.push(keyOf(r.kind, r.data.id));
+            records = records.filter((r) => !bad.has(r));
+          }
+        }
+      }
+      if (refused.length > 0) log?.("warning", `Sync: the server refused ${refused.length} change${refused.length === 1 ? "" : "s"} as invalid; everything else was synced`);
+      return refused;
+    };
+
     /** Ein Push samt Antwort. `sent`: Stempel der gesendeten Records (Löschungen: `undefined`). */
     const push = async (records: WireRecord[], deletions: WireDeletion[]) => {
       type PushReply = { newer?: unknown; deleted?: unknown; seq?: number; boot?: unknown; rejected?: unknown; restamped?: unknown };
@@ -601,9 +629,10 @@ export class SyncClient {
         if (r) ready.push(r);
         else keep.push(key);
       }
-      for (let i = 0; i < ready.length; i += this.pageSize) await push(ready.slice(i, i + this.pageSize), []);
+      for (let i = 0; i < ready.length; i += this.pageSize) keep.push(...(await pushValid(ready.slice(i, i + this.pageSize), [])));
       if (keep.length !== waiting.length) this.saveDeferred(keep);
-      if (ready.length > 0) log?.("info", `Sync: pushed ${ready.length} change${ready.length === 1 ? "" : "s"} that could not be read earlier`);
+      const late = waiting.length - keep.length;
+      if (ready.length > 0 && late > 0) log?.("info", `Sync: pushed ${late} change${late === 1 ? "" : "s"} that could not be sent earlier`);
     }
     const pushAll = this.persistence.metaInt(PUSH_ALL_KEY);
     for (;;) {
@@ -628,7 +657,7 @@ export class SyncClient {
         }
       }
       if (unread.length > 0) log?.("warning", `Sync: ${unread.length} undecodable records not pushed`);
-      if (records.length > 0 || deletions.length > 0) await push(records, deletions);
+      if (records.length > 0 || deletions.length > 0) unread.push(...(await pushValid(records, deletions)));
       // Der Cursor geht an den unlesbaren Einträgen vorbei (sie dürfen den Rest nicht aufhalten); damit sie nicht für
       // immer liegen bleiben, werden ihre Schlüssel gemerkt, bevor der Cursor weiterrückt.
       if (unread.length > 0) this.saveDeferred([...this.deferredKeys(), ...unread]);
