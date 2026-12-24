@@ -67,6 +67,9 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
   /** A booking holds its time only while its event still occupies it. When the host deletes or moves the event, or
    * marks it free, the time is offered again. Bookings from before the `event` column keep their time. */
   function claims(id: string, offer: Offer) {
+    // „pending“ steht nur zwischen zwei Schreibschritten ohne await in /reserve. Wer es hier liest, sieht den Rest eines
+    // abgebrochenen Prozesses: kein Termin, keine Bestätigung. Die Zeile darf einen Einmal-Link nicht sperren.
+    db.run("DELETE FROM booking_claims WHERE link=? AND receipt=?", [id, "pending"]);
     const rows = db.all("SELECT start,receipt,event FROM booking_claims WHERE link=?", [id]);
     if (!rows.some((row) => typeof row.event === "string" && row.event)) return rows;
     const events = workspaceEvents(store, span(offer));
@@ -101,7 +104,8 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
       const { fromMs, toMs } = span(offer);
       entry = { at: now(), busy: external(offer, { startMs: fromMs, endMs: toMs }) };
       shown.set(id, entry);
-      entry.busy.catch(() => { if (shown.get(id) === entry) shown.delete(id); });
+      // Auch ein gescheiterter Versuch bleibt die halbe Minute gemerkt, sonst fragt jeder Aufruf den Anbieter neu.
+      entry.busy.catch(() => {});
     }
     return entry.busy;
   }
