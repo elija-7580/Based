@@ -1,300 +1,300 @@
-    t =    47.35s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    47.35s             Checking existence of `"Examples ready" Image`
-    t =    47.41s             Capturing element debug description
-    t =    48.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    48.33s             Checking existence of `"Examples ready" Image`
-    t =    48.36s             Capturing element debug description
-    t =    49.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    49.37s             Checking existence of `"Examples ready" Image`
-    t =    49.41s             Capturing element debug description
-    t =    50.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    50.33s             Checking existence of `"Examples ready" Image`
-    t =    50.37s             Capturing element debug description
-    t =    51.41s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    51.42s             Checking existence of `"Examples ready" Image`
-    t =    51.48s             Capturing element debug description
-    t =    52.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    52.33s             Checking existence of `"Examples ready" Image`
-    t =    52.36s             Capturing element debug description
-    t =    53.38s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    53.38s             Checking existence of `"Examples ready" Image`
-    t =    53.43s             Capturing element debug description
-    t =    54.36s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    54.36s             Checking existence of `"Examples ready" Image`
-    t =    54.40s             Capturing element debug description
-    t =    55.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    55.33s             Checking existence of `"Examples ready" Image`
-    t =    55.37s             Capturing element debug description
-    t =    56.41s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    56.41s             Checking existence of `"Examples ready" Image`
-    t =    56.46s             Capturing element debug description
-    t =    57.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    57.34s             Checking existence of `"Examples ready" Image`
-    t =    57.38s             Capturing element debug description
-    t =    58.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    58.33s             Checking existence of `"Examples ready" Image`
-    t =    58.37s             Capturing element debug description
-    t =    59.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    59.33s             Checking existence of `"Examples ready" Image`
-    t =    59.38s             Capturing element debug description
-    t =    60.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    60.33s             Checking existence of `"Examples ready" Image`
-    t =    60.36s             Capturing element debug description
-    t =    61.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    61.33s             Checking existence of `"Examples ready" Image`
-    t =    61.37s             Capturing element debug description
-    t =    62.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    62.33s             Checking existence of `"Examples ready" Image`
-    t =    62.36s             Capturing element debug description
-    t =    63.41s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    63.41s             Checking existence of `"Examples ready" Image`
-    t =    63.58s             Capturing element debug description
-    t =    64.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    64.37s             Checking existence of `"Examples ready" Image`
-    t =    64.42s             Capturing element debug description
-    t =    65.35s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    65.35s             Checking existence of `"Examples ready" Image`
-    t =    65.38s             Capturing element debug description
-    t =    66.40s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    66.40s             Checking existence of `"Examples ready" Image`
-    t =    66.43s             Capturing element debug description
-    t =    67.36s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    67.36s             Checking existence of `"Examples ready" Image`
-    t =    67.39s             Capturing element debug description
-    t =    68.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    68.33s             Checking existence of `"Examples ready" Image`
-    t =    68.37s             Capturing element debug description
-    t =    69.39s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    69.39s             Checking existence of `"Examples ready" Image`
-    t =    69.43s             Capturing element debug description
-    t =    70.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    70.38s             Checking existence of `"Examples ready" Image`
-    t =    70.42s             Capturing element debug description
-    t =    71.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    71.37s             Checking existence of `"Examples ready" Image`
-    t =    71.39s             Capturing element debug description
-    t =    72.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    72.33s             Checking existence of `"Examples ready" Image`
-    t =    72.36s             Capturing element debug description
-    t =    73.40s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    73.40s             Checking existence of `"Examples ready" Image`
-    t =    73.42s             Capturing element debug description
-    t =    74.36s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    74.36s             Checking existence of `"Examples ready" Image`
-    t =    74.38s             Capturing element debug description
-    t =    75.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    75.33s             Checking existence of `"Examples ready" Image`
-    t =    75.37s             Capturing element debug description
-    t =    76.41s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    76.41s             Checking existence of `"Examples ready" Image`
-    t =    76.45s             Capturing element debug description
-    t =    77.39s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    77.39s             Checking existence of `"Examples ready" Image`
-    t =    77.43s             Capturing element debug description
-    t =    78.34s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    78.34s             Checking existence of `"Examples ready" Image`
-    t =    78.38s             Capturing element debug description
-    t =    79.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    79.37s             Checking existence of `"Examples ready" Image`
-    t =    79.39s             Capturing element debug description
-    t =    80.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    80.33s             Checking existence of `"Examples ready" Image`
-    t =    80.36s             Capturing element debug description
-    t =    81.40s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    81.40s             Checking existence of `"Examples ready" Image`
-    t =    81.45s             Capturing element debug description
-    t =    82.38s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    82.38s             Checking existence of `"Examples ready" Image`
-    t =    82.42s             Capturing element debug description
-    t =    83.36s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    83.37s             Checking existence of `"Examples ready" Image`
-    t =    83.41s             Capturing element debug description
-    t =    84.34s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    84.34s             Checking existence of `"Examples ready" Image`
-    t =    84.38s             Capturing element debug description
-    t =    85.34s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    85.34s             Checking existence of `"Examples ready" Image`
-    t =    85.36s             Capturing element debug description
-    t =    86.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    86.33s             Checking existence of `"Examples ready" Image`
-    t =    86.42s             Capturing element debug description
-    t =    87.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    87.37s             Checking existence of `"Examples ready" Image`
-    t =    87.41s             Capturing element debug description
-    t =    88.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    88.34s             Checking existence of `"Examples ready" Image`
-    t =    88.37s             Capturing element debug description
-    t =    89.34s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    89.34s             Checking existence of `"Examples ready" Image`
-    t =    89.36s             Capturing element debug description
-    t =    90.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    90.37s             Checking existence of `"Examples ready" Image`
-    t =    90.41s             Capturing element debug description
-    t =    91.36s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    91.36s             Checking existence of `"Examples ready" Image`
-    t =    91.38s             Capturing element debug description
-    t =    92.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    92.33s             Checking existence of `"Examples ready" Image`
-    t =    92.36s             Capturing element debug description
-    t =    93.39s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    93.39s             Checking existence of `"Examples ready" Image`
-    t =    93.42s             Capturing element debug description
-    t =    94.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    94.37s             Checking existence of `"Examples ready" Image`
-    t =    94.45s             Capturing element debug description
-    t =    95.38s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    95.38s             Checking existence of `"Examples ready" Image`
-    t =    95.45s             Capturing element debug description
-    t =    96.39s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    96.39s             Checking existence of `"Examples ready" Image`
-    t =    96.42s             Capturing element debug description
-    t =    97.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    97.37s             Checking existence of `"Examples ready" Image`
-    t =    97.44s             Capturing element debug description
-    t =    98.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    98.33s             Checking existence of `"Examples ready" Image`
-    t =    98.37s             Capturing element debug description
-    t =    99.41s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    99.41s             Checking existence of `"Examples ready" Image`
-    t =    99.45s             Capturing element debug description
-    t =   100.38s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   100.38s             Checking existence of `"Examples ready" Image`
-    t =   100.42s             Capturing element debug description
-    t =   101.34s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   101.34s             Checking existence of `"Examples ready" Image`
-    t =   101.38s             Capturing element debug description
-    t =   102.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   102.33s             Checking existence of `"Examples ready" Image`
-    t =   102.37s             Capturing element debug description
-    t =   103.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   103.33s             Checking existence of `"Examples ready" Image`
-    t =   103.37s             Capturing element debug description
-    t =   104.40s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   104.40s             Checking existence of `"Examples ready" Image`
-    t =   104.45s             Capturing element debug description
-    t =   105.40s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   105.41s             Checking existence of `"Examples ready" Image`
-    t =   105.44s             Capturing element debug description
-    t =   106.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   106.37s             Checking existence of `"Examples ready" Image`
-    t =   106.40s             Capturing element debug description
-    t =   107.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   107.33s             Checking existence of `"Examples ready" Image`
-    t =   107.35s             Capturing element debug description
-    t =   108.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   108.37s             Checking existence of `"Examples ready" Image`
-    t =   108.42s             Capturing element debug description
-    t =   109.34s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   109.34s             Checking existence of `"Examples ready" Image`
-    t =   109.39s             Capturing element debug description
-    t =   110.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   110.33s             Checking existence of `"Examples ready" Image`
-    t =   110.37s             Capturing element debug description
-    t =   111.42s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   111.42s             Checking existence of `"Examples ready" Image`
-    t =   111.46s             Capturing element debug description
-    t =   112.39s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   112.39s             Checking existence of `"Examples ready" Image`
-    t =   112.43s             Capturing element debug description
-    t =   113.35s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   113.36s             Checking existence of `"Examples ready" Image`
-    t =   113.40s             Capturing element debug description
-    t =   114.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   114.33s             Checking existence of `"Examples ready" Image`
-    t =   114.41s             Capturing element debug description
-    t =   115.34s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   115.34s             Checking existence of `"Examples ready" Image`
-    t =   115.43s             Capturing element debug description
-    t =   116.38s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   116.38s             Checking existence of `"Examples ready" Image`
-    t =   116.53s             Capturing element debug description
-    t =   117.35s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   117.35s             Checking existence of `"Examples ready" Image`
-    t =   117.39s             Capturing element debug description
-    t =   118.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   118.33s             Checking existence of `"Examples ready" Image`
-    t =   118.36s             Capturing element debug description
-    t =   119.38s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   119.38s             Checking existence of `"Examples ready" Image`
-    t =   119.41s             Capturing element debug description
-    t =   120.34s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   120.34s             Checking existence of `"Examples ready" Image`
-    t =   120.39s             Capturing element debug description
-    t =   121.35s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   121.35s             Checking existence of `"Examples ready" Image`
-    t =   121.40s             Capturing element debug description
-    t =   122.35s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   122.35s             Checking existence of `"Examples ready" Image`
-    t =   122.39s             Capturing element debug description
-    t =   123.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   123.33s             Checking existence of `"Examples ready" Image`
-    t =   123.39s             Capturing element debug description
-    t =   124.34s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   124.34s             Checking existence of `"Examples ready" Image`
-    t =   124.38s             Capturing element debug description
-    t =   125.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   125.33s             Checking existence of `"Examples ready" Image`
-    t =   125.48s             Capturing element debug description
-    t =   126.34s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   126.34s             Checking existence of `"Examples ready" Image`
-    t =   126.38s             Capturing element debug description
-    t =   127.34s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   127.34s             Checking existence of `"Examples ready" Image`
-    t =   127.39s             Capturing element debug description
-    t =   128.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   128.34s             Checking existence of `"Examples ready" Image`
-    t =   128.39s             Capturing element debug description
-    t =   129.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   129.33s             Checking existence of `"Examples ready" Image`
-    t =   129.39s             Capturing element debug description
-    t =   130.36s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   130.37s             Checking existence of `"Examples ready" Image`
-    t =   130.53s             Capturing element debug description
-    t =   131.37s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   131.37s             Checking existence of `"Examples ready" Image`
-    t =   131.49s             Capturing element debug description
-    t =   132.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   132.34s             Checking existence of `"Examples ready" Image`
-    t =   132.48s             Capturing element debug description
-    t =   133.33s         Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =   133.33s             Checking existence of `"Examples ready" Image`
-    t =   133.49s             Capturing element debug description
-    t =   133.49s         Checking existence of `"Examples ready" Image`
-    t =   133.61s     Collecting debug information to assist test failure triage
-    t =   133.61s         Requesting snapshot of accessibility hierarchy for app with pid 19328
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:22: error: -[BasedUITests.BasedUITests testLight] : XCTAssertTrue failed - The examples did not load
-    t =   135.72s     Find the "Home" Button
-    t =   136.85s         Find the "Home" Button (retry 1)
-    t =   138.04s         Find the "Home" Button (retry 2)
-    t =   138.14s         Collecting debug information to assist test failure triage
-    t =   138.14s             Requesting snapshot of accessibility hierarchy for app with pid 19328
-    t =   138.19s         Requesting snapshot of accessibility hierarchy for app with pid 19328
-    t =   138.26s         Find: Descendants matching type TabBar
-    t =   138.26s         Requesting snapshot of accessibility hierarchy for app with pid 19328
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:52: error: -[BasedUITests.BasedUITests testLight] : Failed to get matching snapshot: No matches found for Descendants matching type TabBar from input {(
-    Application, pid: 19328, label: 'Based'
+    t =   151.52s Tap "Inbox" Button
+    t =   151.52s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   151.53s     Find the "Inbox" Button
+    t =   152.09s     Check for interrupting elements affecting "Inbox" Button
+    t =   152.20s     Synthesize event
+    t =   152.68s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   155.83s Waiting 8.0s for StaticText (First Match) to exist
+    t =   156.84s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   156.84s         Checking existence of `StaticText (First Match)`
+    t =   157.22s         Capturing element debug description
+    t =   157.85s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   157.85s         Checking existence of `StaticText (First Match)`
+    t =   158.04s         Capturing element debug description
+    t =   158.87s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   158.87s         Checking existence of `StaticText (First Match)`
+    t =   159.09s         Capturing element debug description
+    t =   159.84s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   159.84s         Checking existence of `StaticText (First Match)`
+    t =   160.09s         Capturing element debug description
+    t =   160.85s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   160.86s         Checking existence of `StaticText (First Match)`
+    t =   161.04s         Capturing element debug description
+    t =   161.85s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   161.85s         Checking existence of `StaticText (First Match)`
+    t =   162.04s         Capturing element debug description
+    t =   162.88s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   162.89s         Checking existence of `StaticText (First Match)`
+    t =   163.07s         Capturing element debug description
+    t =   163.84s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   163.84s         Checking existence of `StaticText (First Match)`
+    t =   164.02s         Capturing element debug description
+    t =   164.03s     Checking existence of `StaticText (First Match)`
+    t =   164.21s Collecting debug information to assist test failure triage
+    t =   164.21s     Requesting snapshot of accessibility hierarchy for app with pid 14060
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:62: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Send the issue to 240 readers
+    t =   169.30s Waiting 8.0s for "native-back" Button to exist
+    t =   170.33s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   170.33s         Checking existence of `"native-back" Button`
+    t =   170.54s         Capturing element debug description
+    t =   171.38s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   171.38s         Checking existence of `"native-back" Button`
+    t =   171.61s         Capturing element debug description
+    t =   172.35s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   172.35s         Checking existence of `"native-back" Button`
+    t =   172.61s         Capturing element debug description
+    t =   173.35s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   173.35s         Checking existence of `"native-back" Button`
+    t =   173.70s         Capturing element debug description
+    t =   174.30s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   174.30s         Checking existence of `"native-back" Button`
+    t =   174.58s         Capturing element debug description
+    t =   175.30s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   175.30s         Checking existence of `"native-back" Button`
+    t =   175.49s         Capturing element debug description
+    t =   176.30s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   176.30s         Checking existence of `"native-back" Button`
+    t =   176.51s         Capturing element debug description
+    t =   177.30s     Checking existence of `"native-back" Button`
+    t =   177.70s Collecting debug information to assist test failure triage
+    t =   177.70s     Requesting snapshot of accessibility hierarchy for app with pid 14060
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:64: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
+    t =   177.85s Checking existence of `"native-back" Button`
+    t =   177.92s Waiting 8.0s for "Tasks" Button to exist
+    t =   178.95s     Checking `Expect predicate `existsNoRetry == 1` for object "Tasks" Button`
+    t =   178.95s         Checking existence of `"Tasks" Button`
+    t =   179.03s Tap "Tasks" Button
+    t =   179.03s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   179.04s     Find the "Tasks" Button
+    t =   179.08s     Check for interrupting elements affecting "Tasks" Button
+    t =   179.56s     Synthesize event
+    t =   180.35s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   183.33s Waiting 8.0s for "Home" Button to exist
+    t =   184.36s     Checking `Expect predicate `existsNoRetry == 1` for object "Home" Button`
+    t =   184.37s         Checking existence of `"Home" Button`
+    t =   184.44s Tap "Home" Button
+    t =   184.44s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   184.44s     Find the "Home" Button
+    t =   184.50s     Check for interrupting elements affecting "Home" Button
+    t =   184.61s     Synthesize event
+    t =   185.11s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   187.75s Waiting 8.0s for StaticText (First Match) to exist
+    t =   188.81s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   188.81s         Checking existence of `StaticText (First Match)`
+    t =   189.07s         Capturing element debug description
+    t =   189.81s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   189.81s         Checking existence of `StaticText (First Match)`
+    t =   190.11s         Capturing element debug description
+    t =   190.80s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   190.80s         Checking existence of `StaticText (First Match)`
+    t =   191.04s         Capturing element debug description
+    t =   191.76s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   191.76s         Checking existence of `StaticText (First Match)`
+    t =   192.04s         Capturing element debug description
+    t =   192.76s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   192.76s         Checking existence of `StaticText (First Match)`
+    t =   192.94s         Capturing element debug description
+    t =   193.77s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   193.78s         Checking existence of `StaticText (First Match)`
+    t =   194.04s         Capturing element debug description
+    t =   194.80s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   194.81s         Checking existence of `StaticText (First Match)`
+    t =   194.96s         Capturing element debug description
+    t =   195.76s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   195.77s         Checking existence of `StaticText (First Match)`
+    t =   196.07s         Capturing element debug description
+    t =   196.07s     Checking existence of `StaticText (First Match)`
+    t =   196.90s Collecting debug information to assist test failure triage
+    t =   196.90s     Requesting snapshot of accessibility hierarchy for app with pid 14060
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:71: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Content plan
+    t =   197.34s Waiting 8.0s for "native-back" Button to exist
+    t =   198.36s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   198.36s         Checking existence of `"native-back" Button`
+    t =   199.32s         Capturing element debug description
+    t =   199.42s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   199.42s         Checking existence of `"native-back" Button`
+    t =   199.87s         Capturing element debug description
+    t =   200.38s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   200.38s         Checking existence of `"native-back" Button`
+    t =   200.81s         Capturing element debug description
+    t =   201.44s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   201.44s         Checking existence of `"native-back" Button`
+    t =   201.90s         Capturing element debug description
+    t =   202.42s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   202.43s         Checking existence of `"native-back" Button`
+    t =   202.98s         Capturing element debug description
+    t =   203.37s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   203.37s         Checking existence of `"native-back" Button`
+    t =   203.68s         Capturing element debug description
+    t =   204.41s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   204.41s         Checking existence of `"native-back" Button`
+    t =   204.68s         Capturing element debug description
+    t =   205.34s     Checking existence of `"native-back" Button`
+    t =   205.64s Collecting debug information to assist test failure triage
+    t =   205.64s     Requesting snapshot of accessibility hierarchy for app with pid 14060
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:73: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
+    t =   205.78s Waiting 8.0s for StaticText (First Match) to exist
+    t =   206.82s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   206.82s         Checking existence of `StaticText (First Match)`
+    t =   208.58s         Capturing element debug description
+    t =   208.78s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   208.78s         Checking existence of `StaticText (First Match)`
+    t =   211.10s         Capturing element debug description
+    t =   211.82s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   211.82s         Checking existence of `StaticText (First Match)`
+    t =   213.17s         Capturing element debug description
+    t =   213.78s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =   213.78s         Checking existence of `StaticText (First Match)`
+    t =   214.10s         Capturing element debug description
+    t =   214.10s     Checking existence of `StaticText (First Match)`
+    t =   216.97s Collecting debug information to assist test failure triage
+    t =   216.97s     Requesting snapshot of accessibility hierarchy for app with pid 14060
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:74: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Launch plan
+    t =   217.44s Waiting 8.0s for "native-back" Button to exist
+    t =   218.49s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   218.49s         Checking existence of `"native-back" Button`
+    t =   219.60s         Capturing element debug description
+    t =   220.51s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   220.51s         Checking existence of `"native-back" Button`
+    t =   220.79s         Capturing element debug description
+    t =   221.50s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   221.50s         Checking existence of `"native-back" Button`
+    t =   221.71s         Capturing element debug description
+    t =   222.45s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   222.45s         Checking existence of `"native-back" Button`
+    t =   222.73s         Capturing element debug description
+    t =   223.46s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   223.46s         Checking existence of `"native-back" Button`
+    t =   223.76s         Capturing element debug description
+    t =   224.50s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   224.50s         Checking existence of `"native-back" Button`
+    t =   224.76s         Capturing element debug description
+    t =   225.45s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   225.46s         Checking existence of `"native-back" Button`
+    t =   225.75s         Capturing element debug description
+    t =   225.76s     Checking existence of `"native-back" Button`
+    t =   226.04s Collecting debug information to assist test failure triage
+    t =   226.04s     Requesting snapshot of accessibility hierarchy for app with pid 14060
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:76: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
+    t =   226.18s Waiting 8.0s for "native-ask" Button to exist
+    t =   227.22s     Checking `Expect predicate `existsNoRetry == 1` for object "native-ask" Button`
+    t =   227.22s         Checking existence of `"native-ask" Button`
+    t =   227.34s Tap "native-ask" Button
+    t =   227.34s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   227.34s     Find the "native-ask" Button
+    t =   227.48s     Check for interrupting elements affecting "native-ask" Button
+    t =   228.21s     Synthesize event
+    t =   229.24s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   231.22s Find the TabBar (First Match)
+    t =   239.19s     Find the TabBar (First Match) (retry 1)
+    t =   240.31s     Find the TabBar (First Match) (retry 2)
+    t =   240.44s Waiting 8.0s for "Close" Button to exist
+    t =   241.45s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
+    t =   241.45s         Checking existence of `"Close" Button`
+    t =   241.58s Tap "Close" Button
+    t =   241.58s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   241.58s     Find the "Close" Button
+    t =   241.68s     Check for interrupting elements affecting "Close" Button
+    t =   241.76s     Synthesize event
+    t =   242.37s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   245.75s Waiting 8.0s for "Search" Button to exist
+    t =   246.80s     Checking `Expect predicate `existsNoRetry == 1` for object "Search" Button`
+    t =   246.80s         Checking existence of `"Search" Button`
+    t =   246.86s Tap "Search" Button
+    t =   246.86s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   246.87s     Find the "Search" Button
+    t =   246.90s     Check for interrupting elements affecting "Search" Button
+    t =   246.99s     Synthesize event
+    t =   247.42s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   249.74s Waiting 8.0s for "Close" Button to exist
+    t =   250.77s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
+    t =   250.77s         Checking existence of `"Close" Button`
+    t =   251.06s         Capturing element debug description
+    t =   251.77s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
+    t =   251.77s         Checking existence of `"Close" Button`
+    t =   252.07s         Capturing element debug description
+    t =   252.80s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
+    t =   252.80s         Checking existence of `"Close" Button`
+    t =   252.97s         Capturing element debug description
+    t =   253.77s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
+    t =   253.77s         Checking existence of `"Close" Button`
+    t =   254.07s         Capturing element debug description
+    t =   254.80s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
+    t =   254.81s         Checking existence of `"Close" Button`
+    t =   255.02s         Capturing element debug description
+    t =   255.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
+    t =   255.76s         Checking existence of `"Close" Button`
+    t =   256.09s         Capturing element debug description
+    t =   256.77s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
+    t =   256.77s         Checking existence of `"Close" Button`
+    t =   257.22s         Capturing element debug description
+    t =   257.75s     Checking existence of `"Close" Button`
+    t =   258.08s Collecting debug information to assist test failure triage
+    t =   258.08s     Requesting snapshot of accessibility hierarchy for app with pid 14060
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:85: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Close
+    t =   258.30s Find the "Home" Button
+    t =   259.42s     Find the "Home" Button (retry 1)
+    t =   260.55s     Find the "Home" Button (retry 2)
+    t =   260.65s     Collecting debug information to assist test failure triage
+    t =   260.65s         Requesting snapshot of accessibility hierarchy for app with pid 14060
+    t =   260.78s     Requesting snapshot of accessibility hierarchy for app with pid 14060
+    t =   260.90s     Find: Descendants matching type TabBar
+    t =   260.90s     Requesting snapshot of accessibility hierarchy for app with pid 14060
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:86: error: -[BasedUITests.BasedUITests testWalk] : Failed to get matching snapshot: No matches found for Descendants matching type TabBar from input {(
+    Application, pid: 14060, label: 'Based'
 )}
-    t =   138.37s Tear Down
-Test Case '-[BasedUITests.BasedUITests testLight]' failed (138.792 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-24 21:06:08.051.
-	 Executed 2 tests, with 4 failures (0 unexpected) in 346.586 (346.589) seconds
-Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:06:08.051.
-	 Executed 2 tests, with 4 failures (0 unexpected) in 346.586 (346.590) seconds
-Test Suite 'All tests' failed at 2026-12-24 21:06:08.052.
-	 Executed 2 tests, with 4 failures (0 unexpected) in 346.586 (346.592) seconds
-2026-12-24 21:07:20.425 xcodebuild[4333:17802] [MT] IDETestOperationsObserverDebug: 512.606 elapsed -- Testing started completed.
-2026-12-24 21:07:20.425 xcodebuild[4333:17802] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
-2026-12-24 21:07:20.425 xcodebuild[4333:17802] [MT] IDETestOperationsObserverDebug: 512.606 sec, +512.606 sec -- end
+Possibly caused by runtime issues:
+Automation type mismatch: computed Button from legacy attributes vs Key from modern attribute. Input attributes and values: {
+    "XC_kAXXCAttributeAutomationType" = 20;
+    "XC_kAXXCAttributeElementBaseType" = UIAccessibilityElement;
+    "XC_kAXXCAttributeElementType" = UIAccessibilityElementKBKey;
+    "XC_kAXXCAttributeTraits" = 8589934649;
+}
+Automation type mismatch: computed Button from legacy attributes vs Key from modern attribute. Input attributes and values: {
+    "XC_kAXXCAttributeAutomationType" = 20;
+    "XC_kAXXCAttributeElementBaseType" = UIAccessibilityElement;
+    "XC_kAXXCAttributeElementType" = UIAccessibilityElementKBKey;
+    "XC_kAXXCAttributeTraits" = 8589934641;
+}
+See test report attachments for more detail.
+    t =   261.04s Tear Down
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (261.640 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-24 21:25:51.447.
+	 Executed 1 test, with 10 failures (0 unexpected) in 261.640 (261.642) seconds
+Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:25:51.448.
+	 Executed 1 test, with 10 failures (0 unexpected) in 261.640 (261.643) seconds
+Test Suite 'All tests' failed at 2026-12-24 21:25:51.448.
+	 Executed 1 test, with 10 failures (0 unexpected) in 261.640 (261.645) seconds
+2026-12-24 21:26:59.102 xcodebuild[10904:36583] [MT] IDETestOperationsObserverDebug: 423.274 elapsed -- Testing started completed.
+2026-12-24 21:26:59.102 xcodebuild[10904:36583] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-24 21:26:59.102 xcodebuild[10904:36583] [MT] IDETestOperationsObserverDebug: 423.274 sec, +423.274 sec -- end
 
 Test session results, code coverage, and logs:
-	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.24_20-54-51-+0000.xcresult
+	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.24_21-19-50-+0000.xcresult
 
 Failing tests:
-	BasedUITests.testDark()
-	BasedUITests.testDark()
-	BasedUITests.testLight()
-	BasedUITests.testLight()
+	BasedUITests.testWalk()
+	BasedUITests.testWalk()
+	BasedUITests.testWalk()
+	BasedUITests.testWalk()
+	BasedUITests.testWalk()
+	BasedUITests.testWalk()
+	BasedUITests.testWalk()
+	BasedUITests.testWalk()
+	BasedUITests.testWalk()
+	BasedUITests.testWalk()
 
-** TEST FAILED **
+** TEST EXECUTE FAILED **
 
 Testing started
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project Based.xcodeproj -scheme BasedUITests -destination id=7E8AAE04-6AC4-4EA5-8A34-AD05C7014E65 -derivedDataPath /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
+
+Build settings from command line:
+    CODE_SIGN_IDENTITY = -
+    CODE_SIGNING_REQUIRED = NO
+    COMPILER_INDEX_STORE_ENABLE = NO
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:7E8AAE04-6AC4-4EA5-8A34-AD05C7014E65, OS:26.5, name:Based UI }
+{ platform:iOS Simulator, arch:x86_64, id:7E8AAE04-6AC4-4EA5-8A34-AD05C7014E65, OS:26.5, name:Based UI }

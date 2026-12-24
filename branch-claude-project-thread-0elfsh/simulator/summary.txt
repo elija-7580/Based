@@ -1,12 +1,17 @@
-Test Case '-[BasedUITests.BasedUITests testDark]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:22: error: -[BasedUITests.BasedUITests testDark] : XCTAssertTrue failed - The examples did not load
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:52: error: -[BasedUITests.BasedUITests testDark] : Failed to get matching snapshot: No matches found for Descendants matching type TabBar from input {(
-Test Case '-[BasedUITests.BasedUITests testDark]' failed (207.794 seconds).
-Test Case '-[BasedUITests.BasedUITests testLight]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:22: error: -[BasedUITests.BasedUITests testLight] : XCTAssertTrue failed - The examples did not load
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:52: error: -[BasedUITests.BasedUITests testLight] : Failed to get matching snapshot: No matches found for Descendants matching type TabBar from input {(
-Test Case '-[BasedUITests.BasedUITests testLight]' failed (138.792 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-24 21:06:08.051.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:06:08.051.
-Test Suite 'All tests' failed at 2026-12-24 21:06:08.052.
-** TEST FAILED **
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:55: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-Create
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:56: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The menu of iOS did not open
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:62: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Send the issue to 240 readers
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:64: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:71: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Content plan
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:73: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:74: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Launch plan
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:76: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:85: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Close
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:86: error: -[BasedUITests.BasedUITests testWalk] : Failed to get matching snapshot: No matches found for Descendants matching type TabBar from input {(
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (261.640 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-24 21:25:51.447.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:25:51.448.
+Test Suite 'All tests' failed at 2026-12-24 21:25:51.448.
+** TEST EXECUTE FAILED **
