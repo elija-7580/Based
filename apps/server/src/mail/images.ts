@@ -14,14 +14,20 @@ export const MAIL_IMAGE_BYTES = 2 * 1024 * 1024;
 export const MAIL_IMAGE_TOTAL = 12 * 1024 * 1024;
 const KEEP_MS = 60 * 60 * 1000;
 const KEEP_COUNT = 200;
+/** Der Speicher zählt Bytes, nicht nur Einträge. */
+const KEEP_BYTES = 64 * 1024 * 1024;
+/** So viele Bilder holt der Server gleichzeitig. */
+const AT_ONCE = 6;
 /** Kein SVG: es kann Skripte und Verweise tragen. */
 const TYPES = /^image\/(png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
 
 export interface LoadedMailImage { url: string; type?: string; data?: string }
-type Get = (url: string, o?: { signal?: AbortSignal }) => Promise<{ status: number; contentType: string; body: Buffer }>;
+type Get = (url: string, o?: { signal?: AbortSignal }) => Promise<{ url?: string; status: number; contentType: string; body: Buffer }>;
 
 export function mailImageLoader(get: Get = guardedGet, now: () => number = Date.now) {
   const kept = new Map<string, { at: number; type: string; body: Buffer }>();
+  let keptBytes = 0;
+  const forget = (key: string) => { const old = kept.get(key); if (old) { keptBytes -= old.body.length; kept.delete(key); } };
   async function one(url: string, signal?: AbortSignal): Promise<{ type: string; body: Buffer } | undefined> {
     let u: URL;
     try { u = new URL(url); } catch { return undefined; }
@@ -31,11 +37,14 @@ export function mailImageLoader(get: Get = guardedGet, now: () => number = Date.
     try {
       const res = await get(u.href, signal ? { signal } : {});
       const type = res.contentType.split(";")[0]!.trim().toLowerCase();
+      // Auch nach Umleitungen muss die Adresse https sein.
+      if (res.url !== undefined && !/^https:/i.test(res.url)) return undefined;
       if (res.status !== 200 || !TYPES.test(type) || res.body.length === 0 || res.body.length > MAIL_IMAGE_BYTES) return undefined;
       const entry = { at: now(), type, body: res.body };
-      kept.delete(u.href);
+      forget(u.href);
       kept.set(u.href, entry);
-      while (kept.size > KEEP_COUNT) kept.delete(kept.keys().next().value!);
+      keptBytes += entry.body.length;
+      while (kept.size > KEEP_COUNT || keptBytes > KEEP_BYTES) forget(kept.keys().next().value!);
       return entry;
     } catch (e) {
       if (e instanceof WebError || e instanceof Error) return undefined;
@@ -45,7 +54,17 @@ export function mailImageLoader(get: Get = guardedGet, now: () => number = Date.
   /** Jede Adresse steht in der Antwort; ohne `data`, wenn das Bild nicht geladen werden konnte oder zu groß ist. */
   return async function load(urls: readonly string[], signal?: AbortSignal): Promise<LoadedMailImage[]> {
     const unique = [...new Set(urls)].slice(0, MAIL_IMAGE_COUNT);
-    const got = await Promise.all(unique.map((url) => one(url, signal)));
+    const got: Awaited<ReturnType<typeof one>>[] = new Array(unique.length);
+    let next = 0;
+    let loaded = 0;
+    // Wenige zugleich, und nichts mehr, sobald die Antwort voll ist.
+    await Promise.all(Array.from({ length: Math.min(AT_ONCE, unique.length) }, async () => {
+      while (next < unique.length && loaded < MAIL_IMAGE_TOTAL) {
+        const i = next++;
+        got[i] = await one(unique[i]!, signal);
+        loaded += got[i]?.body.length ?? 0;
+      }
+    }));
     let total = 0;
     return unique.map((url, i) => {
       const g = got[i];

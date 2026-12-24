@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { MailMessage } from "@based/brain/mail";
 import { printDocument } from "./print.js";
-import { FRAME_MESSAGE, frameNonce, imageDataUrl, isTracker, remoteImageUrls, dateGroup, fileSize, groupByDate, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
+import { FRAME_MESSAGE, INLINE_CHARS, frameNonce, imageDataUrl, isTracker, remoteImageUrls, dateGroup, fileSize, groupByDate, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 
 const frame = { images: false, ink: "black", muted: "gray", bg: "white", line: "silver", font: "system-ui", dark: false };
 
@@ -74,6 +74,11 @@ describe("Mail anzeigen", () => {
     expect(doc).toContain("data-blocked-src='https://n.example/open.gif'");
     expect(doc).toContain("data-blocked-src=\"https://n.example/b.png\"");
     expect(doc).not.toContain("javascript:");
+    // Dasselbe große Bild hundertmal: das Dokument wächst nicht über die Grenze
+    const big = "data:image/png;base64," + "A".repeat(Math.floor(INLINE_CHARS / 2.5));
+    const many = mailDocument("<img src=\"https://n.example/big.png\">".repeat(100), { ...frame, inline: { "https://n.example/big.png": big } });
+    expect(many.split(big)).toHaveLength(3);
+    expect(many.length).toBeLessThan(INLINE_CHARS + 100_000);
   });
 
   it("mit Zufallswert läuft nur das eine Skript der App; Skripte der Mail bleiben gesperrt, ein falscher Wert lässt keines zu", () => {

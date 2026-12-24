@@ -118,11 +118,11 @@ export const FRAME_MESSAGE = "based-mail-frame";
 // Tasten außerhalb von Eingabefeldern (J, K, E … gelten auch nach einem Klick in den Mailtext). Es liest nichts aus
 // der Mail aus und der Rahmen hat einen fremden Ursprung: an die App und ihre Daten kommt er nicht.
 const FRAME_SCRIPT = `(function(){var P=parent,T="${FRAME_MESSAGE}";`
-  + `function h(){var b=document.body;if(b)P.postMessage({source:T,type:"height",height:Math.max(b.offsetHeight,b.scrollHeight)},"*")}`
+  + `function h(e){var b=document.body;if(b)P.postMessage({source:T,type:"height",height:Math.max(b.offsetHeight,b.scrollHeight),settled:!!(e&&e.type==="load")},"*")}`
   + `function k(e){var t=e.target;if(t&&t.closest&&t.closest("input,textarea,select,[contenteditable]"))return;`
   + `P.postMessage({source:T,type:e.type,key:e.key,code:e.code,shiftKey:e.shiftKey,altKey:e.altKey,ctrlKey:e.ctrlKey,metaKey:e.metaKey,repeat:e.repeat},"*")}`
   + `addEventListener("keydown",k,true);addEventListener("keyup",k,true);addEventListener("load",h,true);addEventListener("resize",h);`
-  + `addEventListener("DOMContentLoaded",function(){h();if(window.ResizeObserver)new ResizeObserver(h).observe(document.body)})})()`;
+  + `addEventListener("DOMContentLoaded",function(){h();if(window.ResizeObserver)new ResizeObserver(function(){h()}).observe(document.body)})})()`;
 
 export const escapeHTML = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c]!);
 /** Bilder aus dem Netz verlieren ihre Adresse; der Alt-Text bleibt. */
@@ -158,12 +158,17 @@ export function remoteImageUrls(html: string): string[] {
 export function imageDataUrl(type: string | undefined, data: string | undefined): string | undefined {
   return type && data && /^image\/[a-z0-9.+-]+$/.test(type) && /^[A-Za-z0-9+/]+=*$/.test(data) ? `data:${type};base64,${data}` : undefined;
 }
+/** So viele Zeichen an `data:`-Adressen stehen höchstens in einem Dokument (etwa 18 MiB Bilder). */
+export const INLINE_CHARS = 24 * 1024 * 1024;
 /** Setzt geholte Bilder ein; alle anderen Bilder aus dem Netz verlieren ihre Adresse wie bei `withoutRemoteImages`. */
 export function withInlineImages(html: string, inline: Readonly<Record<string, string>>): string {
+  // Dasselbe Bild kann hundertfach in einer Mail stehen: das Dokument wächst trotzdem nicht über diese Grenze.
+  let room = INLINE_CHARS;
   return withoutRemoteImages(html.replace(IMG_TAG, (tag) => {
     const src = attr(tag, "src");
     const data = src && !isTracker(tag) && Object.hasOwn(inline, src) ? inline[src] : undefined;
-    if (!data || !/^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+=*$/.test(data)) return tag;
+    if (!data || data.length > room || !/^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+=*$/.test(data)) return tag;
+    room -= data.length;
     return tag.replace(/\ssrcset\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/\ssrc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, ` src="${data}"`);
   }));
 }

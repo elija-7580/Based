@@ -66,7 +66,8 @@ export type MailImageMode = "auto" | "ask";
 const IMAGE_MODE_KEY = "based.mail.images";
 /** So viele Adressen nimmt der Server je Aufruf (`MAIL_IMAGE_COUNT`). */
 const IMAGE_BATCH = 40;
-const IMAGE_KEEP = 12;
+/** Zeichen aller `data:`-Adressen einer Nachricht zusammen (etwa 12 MiB Bilder). */
+const IMAGE_CHARS = 16 * 1024 * 1024;
 function readImageMode(): MailImageMode {
   try { return globalThis.localStorage?.getItem(IMAGE_MODE_KEY) === "ask" ? "ask" : "auto"; } catch { return "auto"; }
 }
@@ -723,6 +724,9 @@ export class MailStore {
     if (!this.api) return;
     const run = ++this.openRun;
     const keep = this.state.open?.id === id ? this.state.open : undefined;
+    // Geholte Bilder gelten für die offene Unterhaltung: beim Wechsel verfallen sie, innerhalb bleibt jede Nachricht stehen
+    // (nichts wird verdrängt und sofort neu geholt).
+    if (!keep && this.state.fetched.size) this.set({ fetched: new Map() });
     this.set({ openId: id, cursor: id, preview: undefined, open: keep, openLoading: !keep, openError: undefined, composing: this.state.drafts[id] ? id : undefined, sendError: undefined });
     try {
       const thread = await this.api.thread(id);
@@ -759,20 +763,26 @@ export class MailStore {
     this.fetching.add(messageId);
     try {
       const found: Record<string, string> = {};
-      for (let i = 0; i < urls.length; i += IMAGE_BATCH) {
-        for (const img of await api.images(urls.slice(i, i + IMAGE_BATCH))) {
-          const data = imageDataUrl(img.type, img.data);
-          if (data) found[img.url] = data;
+      let size = 0;
+      try {
+        for (let i = 0; i < urls.length; i += IMAGE_BATCH) {
+          for (const img of await api.images(urls.slice(i, i + IMAGE_BATCH))) {
+            const data = imageDataUrl(img.type, img.data);
+            if (!data || size + data.length > IMAGE_CHARS) continue;
+            size += data.length;
+            found[img.url] = data;
+          }
         }
+      } catch (e) {
+        // Nur ein älterer Server ohne die Route (404) schaltet den Weg ab; dann steht der Hinweis mit „Load images“ wieder
+        // da. Jeder andere Fehler (kein Netz, Server kurz weg) lässt den Schutz stehen: was fehlt, bleibt Alt-Text, und
+        // beim nächsten Öffnen der Unterhaltung wird neu geholt. Das Gerät lädt deshalb nie still direkt beim Absender.
+        if (e instanceof MailError && e.status === 404) { if (api === this.api) this.set({ imageProxy: false }); return; }
       }
       if (api !== this.api) return;
-      // Höchstens die Bilder der zuletzt gelesenen Nachrichten bleiben im Speicher.
-      const fetched = new Map([...this.state.fetched].slice(-(IMAGE_KEEP - 1)));
+      const fetched = new Map(this.state.fetched);
       fetched.set(messageId, found);
       this.set({ fetched });
-    } catch {
-      // Älterer Server (404) oder kein Netz: der Hinweis mit „Load images“ steht wieder da.
-      if (api === this.api) this.set({ imageProxy: false });
     } finally {
       this.fetching.delete(messageId);
     }

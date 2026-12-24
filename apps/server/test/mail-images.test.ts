@@ -41,6 +41,9 @@ describe("Bilder einer Mail über den Server", () => {
     expect(out.filter((i) => i.data)).toEqual([{ url: "https://n.example/a.png", type: "image/png", data: PNG.toString("base64") }]);
     // http, Zugangsdaten und Unsinn gehen gar nicht erst ins Netz
     expect(asked.some((u) => u.startsWith("http://") || u.includes("user:pw") || u === "not a url")).toBe(false);
+    // Eine Umleitung von https auf http zählt nicht
+    const hop = mailImageLoader(async () => ({ url: "http://n.example/a.png", status: 200, contentType: "image/png", body: PNG }));
+    expect(await hop(["https://n.example/a.png"])).toEqual([{ url: "https://n.example/a.png" }]);
     const before = asked.length;
     await load(["https://n.example/a.png"]);
     expect(asked).toHaveLength(before);

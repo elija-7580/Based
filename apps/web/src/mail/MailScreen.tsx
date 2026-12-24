@@ -603,16 +603,30 @@ function MoveMenu({ s, store, rows }: { s: MailState; store: MailStore; rows: Ma
  * (CSP mit Zufallswert je Dokument); es meldet Höhe und Tasten. In WebKit feuern Hörer der App in einem Rahmen ohne
  * `allow-scripts` nicht (gemessen 24.12.2026), deshalb dieser Weg statt `allow-same-origin`.
  */
+const FRAME_MAX = 60_000;
+const FRAME_GROW_STEPS = 6;
 function MailFrame({ title, html, options }: { title: string; html: string; options: Omit<MailDocumentOptions, "nonce"> }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number>();
   const doc = useMemo(() => mailDocument(html, { ...options, nonce: frameNonce() }), [html, options]);
+  const grown = useRef({ height: 0, steps: 0 });
+  useEffect(() => { grown.current = { height: 0, steps: 0 }; }, [doc]);
   useEffect(() => {
     const heard = (e: MessageEvent) => {
       const frame = ref.current;
-      const d = e.data as { source?: unknown; type?: unknown; height?: unknown; key?: unknown; code?: unknown; shiftKey?: unknown; altKey?: unknown; ctrlKey?: unknown; metaKey?: unknown; repeat?: unknown } | null;
+      const d = e.data as { source?: unknown; type?: unknown; height?: unknown; settled?: unknown; key?: unknown; code?: unknown; shiftKey?: unknown; altKey?: unknown; ctrlKey?: unknown; metaKey?: unknown; repeat?: unknown } | null;
       if (!frame || e.source !== frame.contentWindow || !d || d.source !== FRAME_MESSAGE) return;
-      if (d.type === "height" && typeof d.height === "number" && d.height > 0) setHeight(Math.min(Math.ceil(d.height), 200_000));
+      if (d.type === "height" && typeof d.height === "number" && d.height > 0) {
+        // Höhen in vh hängen an der Höhe des Rahmens: jede Antwort macht den Inhalt wieder höher. Nach einigen Schritten
+        // in Folge, die nur wachsen, bleibt die Höhe deshalb stehen; ein geladenes Bild oder eine neue Breite zählt neu.
+        const next = Math.min(Math.ceil(d.height), FRAME_MAX);
+        const now = grown.current;
+        if (next === now.height) return;
+        if (d.settled === true || next < now.height) now.steps = 0;
+        else if (now.height && ++now.steps > FRAME_GROW_STEPS) return;
+        now.height = next;
+        setHeight(next);
+      }
       // Dieselbe Taste noch einmal an der Stelle des Rahmens: dort hört die Lesefläche wie bei jedem anderen Element.
       else if ((d.type === "keydown" || d.type === "keyup") && typeof d.key === "string") frame.dispatchEvent(new KeyboardEvent(d.type, {
         key: d.key, code: typeof d.code === "string" ? d.code : "", shiftKey: d.shiftKey === true, altKey: d.altKey === true, ctrlKey: d.ctrlKey === true, metaKey: d.metaKey === true, repeat: d.repeat === true, bubbles: true, cancelable: true,
@@ -1043,7 +1057,8 @@ function Message({ m, startOpen, self, images: allowed, inline, auto, proxy, fra
   // über den Server. Nur mit einem älteren Server lädt der Rahmen sie nach „Load images“ direkt.
   const viaServer = proxy && !!m.remoteImages && !!m.html && (auto || allowed);
   const images = allowed && !proxy;
-  useEffect(() => { if (viaServer && !inline && m.html) void store.fetchImages(m.id, m.html); }, [viaServer, inline, m.id, m.html, store]);
+  // Nur für aufgeklappte Nachrichten, und je Nachricht einmal: `fetchImages` merkt sich auch ein leeres Ergebnis.
+  useEffect(() => { if (open && viaServer && !inline && m.html) void store.fetchImages(m.id, m.html); }, [open, viaServer, inline, m.id, m.html, store]);
   const shown = useMemo(() => ({ images, inline, ...frame }), [images, inline, frame]);
   const doc = !!m.html && original;
   const files = m.attachments.filter((a) => !a.inline);

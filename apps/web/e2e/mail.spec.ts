@@ -1325,6 +1325,27 @@ test("Mail: Bilder laden von selbst über den Based-Server, das Gerät fragt nie
   expect(errors).toEqual([]);
 });
 
+test("Mail: Höhen in vh lassen den Rahmen nicht endlos wachsen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2 });
+  await expect(rows(page).first()).toBeVisible();
+  // Newsletter mit Höhe in vh: jede gemeldete Höhe machte den Inhalt wieder höher
+  await page.evaluate(() => {
+    const api = (window as unknown as { __based: { mailApi: { thread(id: string): Promise<{ messages: { html?: string }[] }> } } }).__based.mailApi;
+    const thread = api.thread.bind(api);
+    api.thread = async (id) => { const t = await thread(id); for (const m of t.messages) if (m.html) m.html = `<div style="height:110vh;padding:20px">${m.html}</div>`; return t; };
+  });
+  await row(page, "The Weekly Brief").click();
+  const frame = pane(page).getByTestId("mail-frame");
+  await expect(frame).toHaveAttribute("data-fit", "");
+  const height = async () => Math.round((await frame.boundingBox())!.height);
+  await page.waitForTimeout(1500);
+  const settled = await height();
+  expect(settled).toBeLessThan(4000);
+  await page.waitForTimeout(700);
+  expect(await height()).toBe(settled);
+});
+
 test("Mail: nach einem Klick in den Text einer HTML-Mail gelten die Tasten der Lesefläche weiter", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });
