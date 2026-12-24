@@ -33,10 +33,9 @@ async function shoot(page: Page, name: string, browserName: string) {
 }
 
 test("Voller Workspace: Home, Eingabefeld auf einer Kante mit dem Inhalt und ohne Technik-Zeile", async ({ page, browserName }) => {
+  // „Show agent details“ bringt keine zweite Zeile ins Feld. Vor dem Füllen gesetzt: WebKit behält Daten beim Neuladen nur mit festem Profil
+  await page.addInitScript(() => localStorage.setItem("based.appearance", JSON.stringify({ agentDetails: true })));
   await full(page);
-  // „Show agent details“ bringt keine zweite Zeile ins Feld
-  await page.evaluate(() => { const a = JSON.parse(localStorage.getItem("based.appearance") ?? "{}"); localStorage.setItem("based.appearance", JSON.stringify({ ...a, agentDetails: true })); });
-  await page.reload();
   const dock = page.locator(".home-dock .composer-field"), projects = page.locator(".home-section-head").last();
   await expect(projects).toBeVisible();
   await expect(page.locator(".home-dock .details")).toHaveCount(0);
