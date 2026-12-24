@@ -9,7 +9,7 @@
 import { copyFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { addRow, canonicalStringify, createDatabase, keyOf, StoreReadOnlyError, type WireRecord, type WorkspaceStore } from "@based/core";
 import { openWorkspace, PULLED_KEY, PUSHED_KEY, SyncClient, type SqlDatabase, type SqlitePersistence, type SyncClientOptions } from "../src/index.js";
 import { openNodeDatabase } from "../src/drivers/node.js";
@@ -288,5 +288,52 @@ describe("ein vom Server abgelehnter Eintrag", () => {
     await cb.syncOnce();
     expect(b.store.blocks.size).toBe(12);
     expect(snapshot(b.store)).toEqual(snapshot(a.store));
+  });
+
+  // Zweite Meinung zu PR 376 (24.12.2026): 300 abgelehnte Einträge waren 300 Anfragen und 12 MB in jeder Runde.
+  it("viele abgelehnte: einmal klein gesucht, danach nicht in jeder Runde wieder; ein neuer Serverstart versucht es sofort", async () => {
+    const server = new FakeServer();
+    let old = true, boot = "one", pushes = 0, bytes = 0;
+    const strict: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/sync/v2/push" && typeof init?.body === "string") {
+        pushes++;
+        bytes += init.body.length;
+        const i = (JSON.parse(init.body) as { records: { data: { id: string } }[] }).records.findIndex((r) => r.data.id.startsWith("new"));
+        if (old && i >= 0) return new Response(JSON.stringify({ error: `bad push: record ${i} is invalid` }), { status: 400 });
+      }
+      const reply = await server.fetch(input, init);
+      if (url.pathname !== "/sync/v2/info") return reply;
+      return new Response(JSON.stringify({ ...(await reply.json() as object), boot }), { status: reply.status });
+    };
+    const a = openWorkspace(openNodeDatabase(), { node: "A" });
+    const log: string[] = [];
+    const ca = new SyncClient(a.store, a.persistence, { baseURL: "https://based.test", token: server.token, fetch: strict, log: (_l, m) => void log.push(m) });
+    const round = async () => { pushes = 0; bytes = 0; await ca.syncOnce(); return pushes; };
+    for (let i = 0; i < 300; i++) createPage(a.store, `new${i}`);
+    // Zwei Runden suchen (höchstens 200 Ablehnungen je Runde), jede mit kleinen Paketen.
+    expect(await round()).toBeLessThanOrEqual(201);
+    expect(bytes).toBeLessThan(3_000_000);
+    expect(await round()).toBeLessThanOrEqual(201);
+    expect(await round()).toBe(0);
+    createPage(a.store, "ok");
+    expect(await round()).toBe(1);
+    expect(server.store.blocks.has("ok")).toBe(true);
+    expect(server.store.blocks.size).toBe(1);
+    // Ohne Neustart ein neuer Versuch nach einer Stunde, der nächste erst nach zwei weiteren.
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 61 * 60_000);
+    try {
+      expect(await round()).toBeGreaterThan(0);
+      await round();
+      clock.mockReturnValue(now + 130 * 60_000);
+      expect(await round()).toBe(0);
+    } finally { clock.mockRestore(); }
+    // Der Server wurde aktualisiert und neu gestartet: alles geht gesammelt hinaus.
+    old = false;
+    boot = "two";
+    expect(await round()).toBeLessThanOrEqual(2);
+    expect(server.store.blocks.size).toBe(301);
+    expect(snapshot(server.store)).toEqual(snapshot(a.store));
   });
 });

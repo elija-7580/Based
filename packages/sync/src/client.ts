@@ -264,6 +264,15 @@ function mergeRanges(ranges: SkippedRange[]): SkippedRange[] {
 
 /** Höchstens so viele Schlüssel merkt sich `PUSH_DEFERRED_KEY` (darüber bleibt der Cursor vor dem Batch). */
 const PUSH_DEFERRED_MAX = 10_000;
+/** Nennt der Server einen ungültigen Eintrag, geht der Rest der Seite in so kleinen Paketen hinaus: jede weitere Ablehnung wiederholt nur noch diese. */
+const PUSH_SEARCH_SIZE = 32;
+/** So viele Ablehnungen sucht eine Runde höchstens einzeln heraus; der Rest der Seite wartet auf die nächste. */
+const PUSH_REFUSALS_PER_ROUND = 200;
+/** Einen abgelehnten Eintrag unverändert noch einmal schicken: nach einer Stunde, dann in doppelten Abständen bis zu einem Tag. */
+const PUSH_REFUSED_RETRY_MS = 60 * 60_000;
+const PUSH_REFUSED_RETRY_MAX_MS = 24 * 60 * 60_000;
+/** Die Ablehnung eines einzelnen Eintrags (apps/server/src/sync.ts, `decodePush`). */
+const BAD_PUSH = /bad push: (record|deletion) (\d+) /;
 
 export function decodeDeletions(list: unknown, log?: SyncLog): { keys: RecordKeyString[]; stamps: Map<RecordKeyString, Stamp> } {
   const keys: RecordKeyString[] = [];
@@ -358,6 +367,12 @@ export class SyncClient {
   private roundAbort: AbortController | undefined;
   /** Der geschuldete Voll-Pull (`FULL_PULL_OWED_KEY`) wurde in dieser Sitzung schon versucht. */
   private owedTried = false;
+  /**
+   * Vom Server als ungültig abgelehnt: bei welcher Änderung, bei welchem Serverstart, wann und wie oft. Bis sich davon
+   * etwas ändert oder die Wartezeit um ist, geht der Eintrag nicht noch einmal hinaus (ein älterer Server lehnt ihn
+   * sonst in jeder Runde wieder ab, mit einer Anfrage je Eintrag).
+   */
+  private refused = new Map<RecordKeyString, { seq: number | undefined; boot: string | undefined; at: number; tries: number }>();
   /** Der ganze Workspace wurde in dieser Sitzung schon auf ineinander geschobene Seiten geprüft. */
   private cyclesChecked = false;
   /** Wann diese Sitzung die gemerkten Pull-Bereiche (`PULL_SKIPPED_KEY`) zuletzt noch einmal gelesen hat. */
@@ -548,27 +563,54 @@ export class SyncClient {
      * weist dann das ganze Paket ab (400 „bad push: record 6 is invalid“); vorher scheiterte daran jede weitere Runde,
      * und das Gerät glich nie wieder etwas ab. Gibt die Schlüssel zurück, die nicht hinausgingen.
      */
+    let budget = PUSH_REFUSALS_PER_ROUND;
     const pushValid = async (records: WireRecord[], deletions: WireDeletion[]): Promise<RecordKeyString[]> => {
-      const refused: RecordKeyString[] = [];
+      const kept: RecordKeyString[] = [];
+      let refused = 0, size = Infinity;
       while (records.length > 0 || deletions.length > 0) {
+        // Löschungen erst mit dem letzten Paket: was aus einem gelöschten Block herausgezogen wurde, ist dann schon da.
+        const part = records.slice(0, size), rest = records.slice(part.length), gone = rest.length > 0 ? [] : deletions;
         try {
-          await push(records, deletions);
-          break;
+          await push(part, gone);
+          if (rest.length === 0) break;
+          records = rest;
         } catch (e) {
-          const named = e instanceof SyncHTTPError && e.status === 400 ? /bad push: (record|deletion) (\d+) /.exec(e.message) : null;
-          const list = named?.[1] === "record" ? records : deletions, index = Number(named?.[2]);
+          const named = e instanceof SyncHTTPError && e.status === 400 ? BAD_PUSH.exec(e.message) : null;
+          const list = named?.[1] === "record" ? part : gone, index = Number(named?.[2]);
           if (!named || index >= list.length) throw e;
-          if (named[1] === "deletion") deletions = deletions.filter((_, i) => i !== index);
-          else {
-            // Gleich alle, die auch diese Version nicht gelten lässt: sonst eine Anfrage je Eintrag.
-            const bad = new Set(records.filter((r, i) => i === index || !safeParseRecord(r).ok));
-            for (const r of bad) refused.push(keyOf(r.kind, r.data.id));
-            records = records.filter((r) => !bad.has(r));
+          if (named[1] === "deletion") {
+            deletions = deletions.filter((_, i) => i !== index);
+            // Die Records dieses Pakets sind gültig: der Server prüft sie zuerst.
+            continue;
+          }
+          // Gleich alle, die auch diese Version nicht gelten lässt: sonst eine Anfrage je Eintrag.
+          const bad = new Set(records.filter((r, i) => i === index || !safeParseRecord(r).ok));
+          for (const r of bad) {
+            const key = keyOf(r.kind, r.data.id);
+            kept.push(key);
+            this.refused.set(key, { seq: this.persistence.change(key)?.seq, boot: this.boot, at: Date.now(), tries: (this.refused.get(key)?.tries ?? 0) + 1 });
+          }
+          refused += bad.size;
+          records = records.filter((r) => !bad.has(r));
+          size = PUSH_SEARCH_SIZE;
+          if (--budget <= 0) {
+            kept.push(...records.map((r) => keyOf(r.kind, r.data.id)));
+            records = [];
           }
         }
       }
-      if (refused.length > 0) log?.("warning", `Sync: the server refused ${refused.length} change${refused.length === 1 ? "" : "s"} as invalid; everything else was synced`);
-      return refused;
+      if (refused > 0) log?.("warning", `Sync: the server refused ${refused} change${refused === 1 ? "" : "s"} as invalid; everything else was synced`);
+      return kept;
+    };
+    /** Der Eintrag wurde genau so schon abgelehnt, und es ist noch zu früh für einen weiteren Versuch. */
+    const stillRefused = (key: RecordKeyString, seq: number) => {
+      const r = this.refused.get(key);
+      if (!r) return false;
+      if (r.seq !== seq) {
+        this.refused.delete(key);
+        return false;
+      }
+      return r.boot === this.boot && Date.now() - r.at < Math.min(PUSH_REFUSED_RETRY_MS * 2 ** (r.tries - 1), PUSH_REFUSED_RETRY_MAX_MS);
     };
 
     /** Ein Push samt Antwort. `sent`: Stempel der gesendeten Records (Löschungen: `undefined`). */
@@ -583,7 +625,7 @@ export class SyncClient {
       } catch (e) {
         // Etwas zwischen Gerät und Server (Proxy) nimmt den komprimierten Körper nicht an: einmal unkomprimiert
         // wiederholen und für diese Sitzung dabei bleiben – sonst scheitert jede Runde gleich.
-        if (!(caps.gzip && !this.gzipRefused && e instanceof SyncHTTPError && (e.status === 400 || e.status === 415))) throw e;
+        if (!(caps.gzip && !this.gzipRefused && e instanceof SyncHTTPError && (e.status === 415 || (e.status === 400 && !BAD_PUSH.test(e.message))))) throw e;
         this.gzipRefused = true;
         log?.("warning", `Sync: compressed push was refused (HTTP ${e.status}); sending uncompressed`);
         reply = await this.request<PushReply>("POST", "sync/v2/push" + (this.boot ? "?boot=1" : ""), { records, deletions }, signal, false, epoch);
@@ -625,6 +667,10 @@ export class SyncClient {
         // Erledigt sich von selbst: kein Eintrag mehr, vom Server ersetzt (nicht lokal), gelöscht (ging als Löschung
         // hinaus) oder neu geändert (liegt hinter dem Cursor und kommt unten an die Reihe).
         if (!e || !e.local || e.deleted || e.seq > pushed) continue;
+        if (stillRefused(key, e.seq)) {
+          keep.push(key);
+          continue;
+        }
         const r = this.store.record(key);
         if (r) ready.push(r);
         else keep.push(key);
