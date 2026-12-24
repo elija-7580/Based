@@ -56,8 +56,8 @@ async function server(o: { claude?: boolean; codex?: "chatgpt" | "none"; env?: R
   });
   const codingHost = host(o);
   const now = Date.now();
-  const make = (store: WorkspaceStore, hasAdmins?: () => boolean) => new ServerAgents(store, { env: o.env ?? {}, coding, codingHost, hasAdmins });
-  const app = await startApp({ nowMillis: () => now, scheduleEvery: false, coding, codingHost, selfAccess, agentEngine: (store, ctx) => make(store, ctx.hasAdmins).engine(), agentModels: (store) => make(store) });
+  const make = (store: WorkspaceStore) => new ServerAgents(store, { env: o.env ?? {}, coding, codingHost });
+  const app = await startApp({ nowMillis: () => now, scheduleEvery: false, coding, codingHost, selfAccess, agentEngine: (store) => make(store).engine(), agentModels: make });
   apps.push(app);
   at.url = app.url;
   return { app, now, coding };
@@ -216,22 +216,6 @@ describe("Agenten auf dem Server mit Abo", () => {
     for (const path of ["/members/v1", "/server/info", "/devices", "/contacts/v1/phone", "/coding/sessions"]) expect((await fetch(app.url + path, { headers: { Authorization: authorization } })).status, path).toBe(401);
     coding.close(view.id);
     expect(await list(url)).toBe(401);
-  });
-
-  it("mit einem Admin laufen Hintergrund-Agenten nicht über ein Abo; ohne ihn wieder", async () => {
-    const { app, now, coding } = await server({ claude: true, codex: "none" });
-    const code = (await post(`${app.url}/members/v1/invites`, { login: "ada@example.org", role: "admin" })).body!.code as string;
-    expect((await post(`${app.url}/members/v1/join`, { code, password: "four calm words here" })).status).toBe(201);
-    schedule(app, now, "44444444-4444-4444-8444-444444444447", "hello");
-    await app.scheduler.cycle();
-    await waitFor(() => runsOf(app).some((r) => r.data.status === "failed"));
-    expect(JSON.stringify(runsOf(app)[0]!.data)).toContain("while this server has admins");
-    expect(coding.list()).toEqual([]);
-    const id = ((await get(`${app.url}/members/v1`)).body!.members as { id: string }[])[0]!.id;
-    expect((await fetch(`${app.url}/members/v1/accounts/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${TOKEN}` } })).status).toBe(200);
-    schedule(app, now, "44444444-4444-4444-8444-444444444448", "hello");
-    await app.scheduler.cycle();
-    await waitFor(() => runsOf(app).some((r) => r.data.status === "done"));
   });
 
   it("nur ChatGPT angemeldet: Codex übernimmt als Standard; Zustand nennt beide Abos und alle Key-Anbieter", async () => {

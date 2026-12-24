@@ -123,7 +123,7 @@ export interface AppOptions extends SyncServiceOptions {
   github?: GitHubConfig | undefined;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
   /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
-  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined; hasAdmins?: (() => boolean) | undefined }) => AgentRunnerOptions["engine"]) | undefined;
+  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined }) => AgentRunnerOptions["engine"]) | undefined;
   /** Zugang der eigenen Agenten-Sitzungen zu /mcp (self-access.ts); ohne: keiner. */
   selfAccess?: SelfAccess | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
@@ -235,7 +235,7 @@ export function createApp(opts: AppOptions): App {
   // Buchungslinks als Werkzeuge: die Routen (und damit `bookingApi`) entstehen weiter unten, die Agenten schon hier.
   const booking: { api?: BookingApi } = {};
   const bookingTools = bookingToolHost(() => booking.api, { ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
-  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: opts.caldav === false ? bookingTools : combineToolHosts(caldav.tools, bookingTools), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections, hasAdmins: () => members.list().some((m) => m.role === "admin") });
+  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: opts.caldav === false ? bookingTools : combineToolHosts(caldav.tools, bookingTools), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections });
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);

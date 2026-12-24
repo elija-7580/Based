@@ -117,11 +117,6 @@ export interface ServerAgentConfig {
   connections?: SharedConnectionTools | undefined;
   /** GitHub (github.ts): Issue lesen; kommentieren, Labels setzen und schließen brauchen eine Freigabe. */
   github?: ToolHost | undefined;
-  /**
-   * Hat der Server Admins (members.ts)? Dann laufen Hintergrund-Agenten nicht über die CLI eines Abos: sie führt Befehle
-   * am Server aus, und ein Admin schreibt Aufträge und erlaubt Rückfragen. API-Schlüssel haben keine Shell und laufen weiter.
-   */
-  hasAdmins?: (() => boolean) | undefined;
 }
 
 const keyOf = (env: ServerAgentConfig["env"], id: string) => (env[`BASED_${id.toUpperCase()}_API_KEY`] ?? "").trim();
@@ -149,8 +144,6 @@ export function resolveServerModel(providers: readonly ServerProviderStatus[]) {
     "Check the model on the server and start the server with --coding-root.";
   return { ready: false, fix } as const;
 }
-
-export const PLAN_OFF_WITH_ADMINS = "Background agents can't use a subscription while this server has admins, because its command line tool could open the server to them. Choose a model with an API key, or remove the admins.";
 
 /** Anbieter und Engines des Servers: wer eingerichtet ist, wer Standard ist, welche Engine ein Lauf bekommt. */
 export class ServerAgents {
@@ -287,7 +280,6 @@ export class ServerAgents {
       const choice = asked && this.usable(asked.kind) ? asked : await this.defaultChoice();
       if (!choice || !this.usable(choice.kind)) return undefined;
       const plan = this.plan;
-      if (this.c.hasAdmins?.() && !this.keyed().includes(choice.kind)) throw new Error(PLAN_OFF_WITH_ADMINS);
       // Nur ein Lauf mit Kennung bekommt Verbindungen. Sortieren von Mails und Ähnliches arbeitet auf fremdem Text
       // und läuft ohne sie.
       const via = req.runID ? { connections: { run: req.runID } } : {};

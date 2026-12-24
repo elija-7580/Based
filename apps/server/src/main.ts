@@ -407,7 +407,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     BASED_PYTHON_DIR: process.env.BASED_PYTHON_DIR ?? (opts.db !== ":memory:" ? resolve(opts.db + ".python") : undefined),
   };
   const shared = new SharedAccounts(sharedAccountFiles(opts.db));
-  const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost, github?: ToolHost, connections?: SharedConnectionTools, hasAdmins?: () => boolean) => new ServerAgents(store, { hasAdmins, env: agentEnv, coding, codingHost, mail, calendar, web, github, cloudRoots, shared, connections });
+  const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost, github?: ToolHost, connections?: SharedConnectionTools) => new ServerAgents(store, { env: agentEnv, coding, codingHost, mail, calendar, web, github, cloudRoots, shared, connections });
   const dummy = undefined as unknown as WorkspaceStore; // `configured` braucht den Store nicht
   const app = createApp({ selfAccess, agentPinnedOnly, shared, ...(agentDeviceID ? { agentDeviceID } : {}), token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS, opts.webURL),
     log,
@@ -415,7 +415,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     ...(opts.shareURL ? { shareURL: opts.shareURL } : {}),
     ...(opts.publicURL ? { publicURL: opts.publicURL } : {}),
     // BSD-243 Teil 2: mit Modellzugang (Abo-Anmeldung einer CLI oder API-Key) führt der Server Läufe selbst aus.
-    ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined; hasAdmins?: (() => boolean) | undefined }) => serverAgents(store, ctx.mail, ctx.calendar, ctx.web, ctx.github, ctx.connections, ctx.hasAdmins).engine() } : {}),
+    ...(serverAgents(dummy).configured ? { agentEngine: (store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined }) => serverAgents(store, ctx.mail, ctx.calendar, ctx.web, ctx.github, ctx.connections).engine() } : {}),
     projectModel: serverAgents(dummy).projectModel(), github: githubOptions(process.env),
     agentModels: (store) => serverAgents(store),
     // Abo-Verbrauch der angemeldeten CLIs (Vorbild Orca): nur Prozente und Zeiten, nie ein Token
