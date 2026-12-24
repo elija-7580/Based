@@ -30,7 +30,7 @@ describe("Agents → Runs: Board", () => {
   });
   it("shows approvals, running work and blocked steps separately, excluding finished runs and chat", () => {
     const [review, working, queue] = liveActivity(s, NOW);
-    expect(review.items.map((c) => [c.kind === "task" ? c.taskID : c.runID, c.preview])).toEqual([["wait", "Wants to send mail"]]);
+    expect(review.items.map((c) => [c.kind === "task" ? c.taskID : c.runID, c.preview])).toEqual([["wait", "Wants to send an email"]]);
     expect(working.items.map((c) => c.kind === "task" ? c.taskID : c.runID)).toEqual(["run-old", "run-new"]);
     expect(queue.items.map((c) => c.state)).toEqual(["Waits for earlier steps"]);
   });
@@ -75,7 +75,7 @@ describe("Agents → Runs: Board", () => {
 
   it("Karte: Zustand, Vorschau des letzten Stands, Herkunft, Kosten", () => {
     const by = (id: string) => cols.flatMap((c) => c.cards).find((c) => c.runID === id)!;
-    expect(by("wait")).toMatchObject({ state: "Needs you · 5 min", preview: "Wants to send mail", agent: "Main agent" });
+    expect(by("wait")).toMatchObject({ state: "Needs you · 5 min", preview: "Wants to send an email", agent: "Main agent" });
     expect(by("run-new")).toMatchObject({ state: "Working · 3 min", preview: "Find three sources", agent: "Researcher", origin: "Squad Launch" });
     expect(by("queued").state).toBe("Waits for earlier steps");
     // Auftrag = Titel: keine doppelte Zeile

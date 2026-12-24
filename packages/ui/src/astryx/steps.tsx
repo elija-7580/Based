@@ -50,7 +50,7 @@ export function BasedWorkRow({ title, detail, mark, status, state, progress, peo
     {toggle ? <button type="button" className="based-work-toggle" aria-expanded={toggle.open} aria-label={`${toggle.open ? "Hide" : "Show"} steps of ${title}`} onClick={toggle.onToggle}>{toggle.icon}</button> : null}
     <button type="button" className="based-work-main" onClick={onClick} {...(child ? {} : { "aria-pressed": !!selected })}
       aria-label={[title, status, progress?.total ? `${progress.done} of ${progress.total} steps done` : "", people.join(", ")].filter(Boolean).join(", ")}>
-      <span className="based-work-name">{mark}<span className="based-work-title" data-tip={title}>{title}</span>{detail ? <span className="t-desc">{detail}</span> : null}</span>
+      <span className="based-work-name">{mark}<span className="based-fit"><span className="based-work-title" data-tip={title}>{title}</span>{detail ? <span className="t-desc">{detail}</span> : null}</span></span>
       <span className="based-work-status">{status}</span>
       <span className="based-work-progress">{progress?.total ? <><span>{progress.done} of {progress.total}</span></> : null}</span>
       <BasedFaces names={people} />

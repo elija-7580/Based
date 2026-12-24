@@ -19,7 +19,7 @@ test("⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; �
   // Board (BSD-264), Sprachnotiz, der Aufgaben-Tracker und die vier Startvorlagen (BSD-436)
   const options = palette.getByRole("option");
   await expect(options).toHaveCount(23);
-  await expect(options.nth(4)).toContainText("Save to Inbox");
+  await expect(options.nth(4)).toContainText("New idea");
   await expect(palette.getByRole("option", { name: /New event/ })).toHaveCount(1);
   await page.keyboard.type("datab");
   await expect(palette.getByRole("option")).toHaveCount(1);
