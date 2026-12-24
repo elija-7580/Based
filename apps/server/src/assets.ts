@@ -58,8 +58,8 @@ export class AssetStore {
     return join(this.dir, hash.slice(0, 2), hash);
   }
 
-  private partial(hash: string) {
-    return join(this.dir, "partial", `${hash}.part`);
+  private partial(hash: string, own = "") {
+    return join(this.dir, "partial", `${hash}${own && `.${createHash("sha256").update(own).digest("hex").slice(0, 16)}`}.part`);
   }
 
   private sizeOf(path: string): number | undefined {
@@ -76,6 +76,11 @@ export class AssetStore {
     return { complete: false, received: this.sizeOf(this.partial(hash)) ?? 0 };
   }
 
+  /** Wie weit der Upload dieses Gastes ist – ohne Auskunft, ob es die Datei schon gibt (siehe `write`, `own`). */
+  ownStatus(hash: string, own: string): AssetStatus {
+    return { complete: false, received: this.sizeOf(this.partial(hash, own)) ?? 0 };
+  }
+
   /** Pfad und Größe eines fertigen Blobs. */
   locate(hash: string): { path: string; size: number } | undefined {
     const path = this.final(hash);
@@ -87,14 +92,16 @@ export class AssetStore {
    * Ein Stück anhängen. `offset` muss der bisher empfangenen Länge entsprechen (sonst 409 mit `received`);
    * `offset = 0` beginnt neu. Mit dem letzten Stück wird der Hash geprüft (422 bei Abweichung, der Teil-Upload
    * wird verworfen). Schon vorhandene Blobs: sofort `complete` (idempotent, Deduplizierung).
+   * `own`: Upload eines Gastes. Er hat seinen eigenen Teil-Upload und muss auch eine vorhandene Datei ganz schicken;
+   * `complete` heißt dann, dass er ihren Inhalt hat und nicht nur ihren Hash kennt.
    */
-  write(hash: string, offset: number, total: number, chunk: Buffer): Promise<AssetStatus> {
+  write(hash: string, offset: number, total: number, chunk: Buffer, own?: string): Promise<AssetStatus> {
     const run = async (): Promise<AssetStatus> => {
-      const done = this.status(hash);
+      const done = own === undefined ? this.status(hash) : this.ownStatus(hash, own);
       if (done.complete) return done;
       if (total > this.maxBytes) throw new AssetError(413, "asset too large", { limit: this.maxBytes });
       if (offset + chunk.length > total) throw new AssetError(400, "chunk exceeds total");
-      const part = this.partial(hash);
+      const part = this.partial(hash, own);
       if (offset === 0) writeFileSync(part, chunk);
       else {
         if (offset !== done.received) throw new AssetError(409, "offset does not match", { received: done.received });
