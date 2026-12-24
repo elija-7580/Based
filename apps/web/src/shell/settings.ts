@@ -46,20 +46,30 @@ export const SETTINGS_GROUPS: readonly { id: SettingsGroup; title: string }[] = 
 ];
 
 export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
+  // Elijá, 24.12.2026: Status, Geräte und der eigene Rechner zuerst; Seltenes und dieses Gerät sind Reiter daneben.
+  // „This computer“ bleibt auf der Seite: das Koppeln eines Geräts (#prefs-pair) und die Sicherungen führen dorthin.
   { id: "sync", group: "workspace", title: "Sync & server", summary: "Connect a device, manage server access and check sync.", missing: [] },
+  { id: "sync-advanced", under: "sync", group: "workspace", title: "Advanced", summary: "Beta features and how this workspace is stored. You rarely need these.", missing: [] },
   { id: "connections", group: "workspace", title: "Connections", summary: "Connect mail, calendars and tools to this workspace.", ai: "missing", missing: ["MCP connections", "Connected accounts", "Tool permissions"] },
-  { id: "agents", group: "workspace", title: "Agents & AI", summary: "Choose models and manage your main agent, skills and memories.", ai: "missing", missing: ["API keys for AI providers", "Agents and the main agent", "Permissions", "Skills", "Sandbox cleanup"] },
+  // Elijá, 24.12.2026 („manche Sachen in den Einstellungen sehr unübersichtlich“): Agents & AI war eine einzige lange
+  // Seite mit acht Abschnitten. Jetzt Reiter wie bei Preferences: Models · Agents · Skills · Privacy · Memories.
+  { id: "agents", navTitle: "Agents & AI", group: "workspace", title: "Models", summary: "Choose the models Based uses and what it may do alone.", ai: "missing", missing: ["API keys for AI providers", "Permissions", "Sandbox cleanup"] },
+  { id: "agent-work", under: "agents", group: "workspace", title: "Agents", summary: "Rules and budget for the main agent, and work that runs in the background.", ai: "page", missing: ["Agents and the main agent"] },
+  { id: "agent-skills", under: "agents", group: "workspace", title: "Skills", summary: "Instructions agents pick up when a task fits.", missing: ["Skills"] },
+  { id: "agent-privacy", under: "agents", group: "workspace", title: "Privacy", summary: "What Based hides before anything goes to an AI provider.", ai: "page", missing: [] },
+  { id: "agent-memories", under: "agents", group: "workspace", title: "Memories", summary: "What agents remember about you and your work.", missing: [] },
   { id: "notifications", group: "workspace", title: "Notifications", summary: "Choose when Based alerts you to decisions and updates.", missing: ["Push notifications", "Agent approvals in the Inbox", "Email digests"] },
   { id: "workspace", group: "workspace", title: "General", summary: "Check workspace storage and manage your data.", missing: ["Workspace icon", "Clear undo history", "Reset workspace"] },
   { id: "people", group: "workspace", title: "People", summary: "Members and guests of this workspace.", missing: ["Members", "Invitations", "Guests"] },
   { id: "teamspaces", group: "workspace", title: "Teamspaces", summary: "Shared areas of the workspace.", missing: ["Default teamspace", "Who may create teamspaces"] },
   { id: "security", group: "workspace", title: "Security", summary: "Access to the app and to your data.", missing: ["App lock (Face ID / Touch ID)", "Export and guest rules", "Agent approval rules"] },
   { id: "import", group: "workspace", title: "Import", summary: "Bring in Notion, Markdown or CSV files, or export a copy.", missing: [] },
-  { id: "appearance", navTitle: "Preferences", group: "app", title: "Appearance", summary: AI_OPTION ? "Theme, font, density and which areas show in the sidebar. Changes apply right away." : "Theme, font and density. Changes apply right away.", missing: [] },
-  { id: "editor", under: "appearance", group: "app", title: "Home & pages", summary: "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
+  { id: "appearance", navTitle: "Preferences", group: "app", title: "Appearance", summary: "Theme, font and density. Changes apply right away.", missing: [] },
+  { id: "sidebar", under: "appearance", group: "app", title: "Sidebar", summary: "Which areas show in the sidebar, and how large it is.", missing: [] },
+  { id: "editor", under: "appearance", group: "app", title: "Home & pages", summary: AI_OPTION ? "What opens first, what Home shows, and how new pages start." : "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
   { id: "meetings", under: "appearance", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
   { id: "language", under: "appearance", group: "app", title: "Language & region", summary: "Choose the first day of the week.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },
-  { id: "account", group: "system", title: "This device", summary: "Check local storage, installation and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
+  { id: "account", under: "sync", group: "system", title: "This device", summary: "Check local storage, installation and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
   { id: "ai-apps", under: "connections", group: "system", title: "Connect AI apps", summary: "Use Based from Claude Code, Claude Desktop, Cursor and other MCP apps.", missing: [] },
   { id: "updates", under: "about", group: "system", title: "Updates", summary: "How this copy of Based stays current.", missing: [] },
   { id: "diagnostics", under: "about", group: "system", title: "Diagnostics", summary: "Check sync, troubleshoot errors or send a report.", missing: ["Logs", "Hang reports", "Layout audit"] },

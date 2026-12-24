@@ -317,7 +317,7 @@ function ConnectAIAppsDialogContent({ open, onClose, onOpenSync, initialTarget }
 
 function AIAppsSection({ navigate, client }: SettingsSectionProps) {
   const [open, setOpen] = useState(false);
-  const rules = settingsPageVisible("agents");
+  const rules = settingsPageVisible("agent-work");
   const ls = localServer();
   const local = useSyncExternalStore(ls.subscribe, ls.getState);
   return (
@@ -329,7 +329,7 @@ function AIAppsSection({ navigate, client }: SettingsSectionProps) {
       {local.status === "running" && local.url ? <LocalMcpAddress url={local.url} /> : null}
       <IdeaFiling client={client} />
       <SemanticSearchSetup onOpenSync={() => navigate({ name: "settings", page: "sync" })} />
-      {rules ? <Row label="Permission rules"><BasedButton label="Open Agents & AI" variant="ghost" onClick={() => navigate({ name: "settings", page: "agents" })} /></Row> : null}
+      {rules ? <Row label="Permission rules"><BasedButton label="Open Agents & AI" variant="ghost" onClick={() => navigate({ name: "settings", page: "agent-work" })} /></Row> : null}
       {open ? <ConnectAIAppsDialog open onClose={() => setOpen(false)} onOpenSync={() => { setOpen(false); navigate({ name: "settings", page: "sync" }); }} /> : null}
     </Group>
   );

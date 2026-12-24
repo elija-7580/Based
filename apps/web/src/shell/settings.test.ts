@@ -4,8 +4,8 @@ import { DEFAULT_SETTINGS_PAGE, listedSettingsPages, resolveSettingsPage, search
 describe("Einstellungen: Modell", () => {
   it("drei Gruppen: App, Workspace, System; IDs eindeutig, jede Seite in einer Gruppe", () => {
     expect(SETTINGS_GROUPS.map((g) => g.title)).toEqual(["Workspace", "App", "System"]);
-    expect(SETTINGS_PAGES.filter((p) => p.group === "app").map((p) => p.title)).toEqual(["Appearance", "Home & pages", "Meeting notes", "Language & region", "About"]);
-    expect(SETTINGS_PAGES.filter((p) => p.group === "workspace")).toHaveLength(9);
+    expect(SETTINGS_PAGES.filter((p) => p.group === "app").map((p) => p.title)).toEqual(["Appearance", "Sidebar", "Home & pages", "Meeting notes", "Language & region", "About"]);
+    expect(SETTINGS_PAGES.filter((p) => p.group === "workspace")).toHaveLength(14);
     expect(SETTINGS_PAGES.filter((p) => p.group === "system").map((p) => p.title)).toEqual(["This device", "Connect AI apps", "Updates", "Diagnostics", "Billing"]);
     expect(new Set(SETTINGS_PAGES.map((p) => p.id)).size).toBe(SETTINGS_PAGES.length);
     for (const p of SETTINGS_PAGES) expect(SETTINGS_GROUPS.some((g) => g.id === p.group), p.id).toBe(true);
@@ -25,11 +25,13 @@ describe("Einstellungen: Modell", () => {
     const nav = settingsNavigation(SETTINGS_PAGES).flatMap((g) => g.pages.map((p) => p.navTitle ?? p.title));
     expect(nav).toEqual(["Sync & server", "Connections", "Agents & AI", "Notifications", "General", "People", "Teamspaces", "Security", "Import", "Preferences", "About"]);
     const tabs = (id: string) => settingsTabs(resolveSettingsPage(id), SETTINGS_PAGES).map((p) => p.id);
-    expect(tabs("appearance")).toEqual(["appearance", "editor", "meetings", "language"]);
+    expect(tabs("appearance")).toEqual(["appearance", "sidebar", "editor", "meetings", "language"]);
+    // Elijá, 24.12.2026 („unübersichtlich“): Agents & AI ist keine lange Seite mehr, sondern fünf Reiter
+    expect(tabs("agents")).toEqual(["agents", "agent-work", "agent-skills", "agent-privacy", "agent-memories"]);
     expect(tabs("language")).toEqual(tabs("appearance"));
     expect(tabs("ai-apps")).toEqual(["connections", "ai-apps"]);
     expect(tabs("diagnostics")).toEqual(["about", "updates", "diagnostics", "billing"]);
-    expect(tabs("sync")).toEqual([]);
+    expect(tabs("sync")).toEqual(["sync", "sync-advanced", "account"]);
     expect(settingsHome(resolveSettingsPage("updates"), SETTINGS_PAGES).id).toBe("about");
     // Fehlt die Seite darüber (ohne Abschnitte nicht gelistet), steht der Reiter wieder selbst in der Leiste.
     const lone = SETTINGS_PAGES.filter((p) => p.id !== "about");
@@ -133,7 +135,7 @@ describe("Einstellungen: AI-Schalter", () => {
     expect(r.sectionsFor("agents", { ai: false }).map((s) => s.id)).toEqual(["switch"]);
     expect(r.sectionsFor("agents").map((s) => s.id)).toEqual(["switch", "models"]);
     expect(r.missingFor("agents", { ai: false })).toEqual([]);
-    expect(r.missingFor("agents")).toContain("Skills");
+    expect(r.missingFor("agent-skills")).toContain("Skills");
   });
 });
 
