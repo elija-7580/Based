@@ -833,16 +833,15 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const waitingShown = [composerView, selected?.needs?.kind === "task" ? selected.needs.card : undefined]
     .some(card => card?.phase === "received" && card.waiting === "no model set up");
   const planner = (
-    <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
+    <PlannerControls ready={ui.ready} details={showDetails} client={client} snap={snap} projectID={projectID} setProject={setProject} onSaving={setSavingModel} onError={setError} setup={onNavigate}
       hideNotice={!phone || waitingShown} />
   );
   const dock = (
     <div className="home-dock">
               {cardSlot}
-              <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
+              <Composer client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
                 placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
-                {...(phone ? {} : { modelPicker: planner, notice: waitingShown ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })}
-                details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
+                {...(phone ? {} : { modelPicker: planner, notice: waitingShown ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })} />
               {phone && planner}
             </div>
   );
