@@ -160,7 +160,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
         throw new Error("Inbox hasn’t confirmed the note yet.");
       }
       if (item.text) { unsent.acknowledge(JSON.stringify(item)); setNote(textDraft("")); }
-      if (item.file) await forgetVoice(item);
+      if (item.file) await forgetVoice(item).catch(() => {});
       show("saved");
     } catch (e) {
       const reason = e instanceof Error ? e.message : "Couldn’t save this note.";
@@ -192,7 +192,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       if (page !== derivedID("capture-page-v1", item.source, item.id)) {
         throw new Error("Inbox hasn’t confirmed the note yet.");
       }
-      await forgetVoice(item);
+      // The note is in Inbox. A failed cleanup of the device copy must not read as "not saved".
+      await forgetVoice(item).catch(() => {});
       setVoice(undefined);
       setFiled(true);
     } catch (e) {
