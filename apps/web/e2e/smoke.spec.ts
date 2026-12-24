@@ -55,10 +55,13 @@ test("Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute", { tag: "@
   await expect(html).not.toHaveAttribute("data-calm", /.*/);
 });
 
-test("Show agent details blendet Planer und Laufzeit auf Home ein", { tag: "@smoke" }, async ({ page }) => {
-  await expect(page.getByText(/^planner /)).toHaveCount(0);
+// Bis 24. 12. 2026 stand mit dem Schalter „planner auto · ready“ im Eingabefeld; der Modellknopf sagt es jetzt selbst.
+test("Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile", { tag: "@smoke" }, async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("switch", { name: "Show agent details" }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
-  await expect(page.getByText(/^planner auto · /)).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Show agent details" })).toHaveCount(0);
+  await expect(page.locator(".home-dock .composer-field")).toBeVisible();
+  await expect(page.getByTestId("home-planner")).toBeVisible();
+  await expect(page.getByText(/^planner /)).toHaveCount(0);
 });

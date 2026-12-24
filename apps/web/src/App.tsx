@@ -712,7 +712,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
           create={state.status.state === "readonly" ? undefined : commands} />
       ) : null}
-      <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} onSaved={openPage} />
+      <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} recover={!phone} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={assignmentError ?? state.notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
       <PromptHost />

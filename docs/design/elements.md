@@ -40,8 +40,9 @@ Titel noch Pfad. Detailseiten (Person, Lauf, Projekt) tragen ihren Namen als `h1
 höchstens **eine** Zeile mit Umschalter, Filter und Suche.
 
 **5 · Knöpfe.** Weiß mit weicher Kante (`shadow-control`), Radius `radius-control`, keine graue Pille. Anlegen („New …“,
-„Compose“) und „Assign task“ sind `secondary`. `primary` (Blau) trägt nur die eine Entscheidung: „Allow“, „Send“, der
-Abschluss eines Dialogs; sie steht rechts, die Absage links daneben. Selten Gebrauchtes ist `ghost` oder steht im Menü.
+„Compose“) und „Assign task“ sind `secondary`; einzige Ausnahme ist „New“ in der Werkzeugzeile einer Datenbank als ganzer
+Seite, die sonst keinen Knopf in der Kopfzeile hat. `primary` (Blau) trägt nur die eine Entscheidung: „Allow“, „Send“,
+der Abschluss eines Dialogs; sie steht rechts, die Absage links daneben. Wer nur weiterführt („Open run“), ist nie blau. Selten Gebrauchtes ist `ghost` oder steht im Menü.
 Die Taste steht im Knopf als ruhiger Buchstabe ohne Kappe, nie als Zeile am Ende einer Liste. Kein Knopf schwebt allein
 im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitts.
 
@@ -57,8 +58,10 @@ ein bis drei Balken, „Urgent“ ein volles Feld mit „!“), jede andere Ausw
 kleinem Farbpunkt. Die aktive Ansicht trägt eine Unterlinie. **Aufgaben** („All tasks“) stehen nach Status gruppiert:
 zuerst, was auf dich wartet, dann was läuft, was offen ist, zuletzt Fertiges mit leisem Namen; leere Gruppen fehlen.
 „New“ steht einmal, am Ende der offenen. Der
-Gruppenkopf ist Kreis, Name (`heading`) und Anzahl, davor im Rand der Pfeil, beim Überfahren „+“ für eine Aufgabe mit
-diesem Status. Die Spalte „Status“ entfällt, dafür steht der Kreis vor dem Namen: ein Klick oder **S** öffnet sein Menü.
+Gruppenkopf ist Kreis, Name (`heading`) und Anzahl; beim Überfahren kommen davor im Rand der Pfeil und „+“ für eine
+Aufgabe mit diesem Status, bei geschlossener Gruppe steht der Pfeil immer da. Der Knopf zur Gruppe sagt, wonach
+gruppiert ist („Grouped by status“). Beim Öffnen ist die erste Zeile nur leise getönt (`data-rest`): Zellrahmen und
+Werkzeuge kommen mit der ersten Taste oder dem ersten Klick. Die Spalte „Status“ entfällt, dafür steht der Kreis vor dem Namen: ein Klick oder **S** öffnet sein Menü.
 Die Gruppen sind nur Anzeige (`taskListGroup`), eine eigene Wahl unter „Group“ geht vor. Test: `e2e/tasks-area.spec.ts`.
 
 Die übrigen Ansichten (seit 23. 12. 2026, Test `e2e/database-look.spec.ts`):
@@ -193,13 +196,18 @@ nichts läuft in einem Chat zum Scrollen auf.
   `BasedApprovalText` (Titel, darunter „Writer wants to create page“). Eine Freigabe wird in der Zeile beantwortet
   (Deny D, Allow A), alles andere trägt einen Knopf dorthin („Answer“, „Review“, „Review in Inbox“). Klick auf die Zeile
   öffnet die Einzelheiten. Drei stehen gleich da, der Rest hinter „N more“. Wartet nichts, fehlt der Abschnitt.
+  Ist die Mitte schmal (≤ 26rem), stehen Titel und Wunsch ungekürzt da und die Knöpfe darunter.
 - **Projects** (`home/WorkStage.tsx`): Überschrift, rechts `BasedSwitcher` „Overview“ und „Timeline“ und, solange eine
   Anfrage offen ist, ihr Text. Der Satz zum Stand steht am Rechner nur noch für Vorleser da.
 - **Agenda** rechts: heute ist ein voller blauer Kreis, Überfälliges trägt sein Datum in `ink` und kräftig statt rot,
-  Aufgaben haben den offenen Kreis. Was links steht (Needs you, laufende Schritte), steht hier nicht ein zweites Mal. Was
+  Aufgaben haben den offenen Kreis. Was links steht (Needs you, laufende Schritte), steht hier nicht ein zweites Mal. In der schmalen
+  Spalte gehört die Zeile bei Aufgaben dem Titel, die Quelle („Content plan“) steht erst in der Vorschau. Was
   die Liste zeigt (All, Agents, Tasks), wählt man in „Customize overview“.
-- **Eingabe** am Fuß: eine runde Zeile (`shadow-float`): Text, @, „No project“, Modell, Diktat, runder Sendeknopf. Ein
-  Hinweis zum Modell steht im Feld darüber (`notice`). In schmalen Fenstern rücken die Knöpfe in eine zweite Zeile.
+- **Eingabe** am Fuß: eine runde Zeile so breit wie der Inhalt darüber: Text, @, „No project“, Modell, Diktat, runder
+  Sendeknopf. Das Modell steht mit seinem kurzen Namen da („Auto“, „ChatGPT“, beim Namen gewählt „GPT A“; mit
+  „Show agent details“ auch die Denkstufe oder ihre Pille), alles Weitere im Menü. Keine Technik-Zeile daneben. Ein
+  Hinweis zum Modell steht im Feld darüber (`notice`). In schmalen Fenstern rücken die Knöpfe in eine zweite Zeile. Die Spalte
+  darüber rollt als Ganzes unter dem Feld durch, ihre Laufleiste liegt im Seitenrand und verschiebt den Inhalt nicht.
 - **Projektbaum** `BasedWorkRow`: Projekt, darunter eingerückt höchstens vier Schritte. Spalten Status, Progress, Agents,
   Activity. Offen steht, wo etwas passiert. Klick auf ein Projekt wählt es für das Eingabefeld, der Pfeil am Zeilenende
   öffnet seine Seite, Klick auf einen Schritt öffnet ihn auf der Bühne.
@@ -276,6 +284,8 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    Mikrofon weg, steht „Paused“ mit grauem Punkt, und die Aufnahme geht weiter, sobald es zurück ist. Verstecken oder
    Sperren beendet sie nicht. Ein Dialog erscheint nur, wenn etwas nicht gesichert werden konnte („Retry“,
    „Download a copy“); war dabei ein anderes Blatt offen, wartet die Kapsel mit „Voice note not saved“ und „Review“.
+   In der iPhone-App stehen dieselben drei Teile (Zustand, Zeit, „Stop“) als Live Activity am Sperrbildschirm und
+   in der Dynamic Island, gezeichnet vom System (`apps/mobile/ios/Activity`); die Kapsel bleibt die Quelle.
 
 Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
 (zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring),
@@ -406,7 +416,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Vorschau-Spalte** | `.home-side` (Startseite) | Fläche `surface-soft`, Radius `radius-xl`, Innenabstand `space-4`, rollt selbst. Kopf: Art in `meta`, rechts die Aktionen als Buttons `md` (Erledigen mit Tastenkappe „E“, „Open“, Schließen als Icon-Button mit Tooltip „Close preview (Esc)“); Titel `section`; darunter Aktionen des Eintrags und der Seiteninhalt auf `bg`, Radius `radius-lg`, nur zum Lesen. Ohne Auswahl: Composer unten, darüber Satz, Woche, Notizen |
 | **Terminzeile** | `.home-agenda-row` (Startseite → Calendar) | Uhrzeit in `data`, Titel in `ink` (gekürzt), Ort und Kalender in `meta`; Vergangenes in `muted`. Fläche `surface-soft`, Radius `radius-xl`. Nicht anklickbar |
 | **Verbindungszeile** | `.conn-row` (Connections, seit 11. 12. 2026) | Listenzeile auf `surface-raised` (`.group`/`.row`): Kachel 40 mit Icon 20, Name in `label` (gekürzt, ganz im Tooltip), darunter Ziel und Stand in `description`. Rechts der Zustand: Punkt 8 + Wort in `description` – `synced` „Connected“, `muted` „Paused“, `danger` „Not connected“; die Farbe steht nie ohne das Wort. Braucht die Verbindung einen Blick, steht daneben ein sekundärer Button („Reconnect“). Alles Weitere im Menü „Manage“ (Ghost), Entfernen abgesetzt und mit Rückfrage. Im schmalen Fenster rutschen Zustand und Bedienung gemeinsam unter den Namen, rechtsbündig. Hinzufügen: dieselbe Zeile mit „Connect“ (sekundär), das Formular öffnet als Dialog |
-| **Eingangszeile** | `.inbox-row` (Notifications, seit 11. 12. 2026; seit 14. 12. eine **Listenzeile**) | Seit 22. 12. 2026 nach Linear (Wunsch von Elijá), am Rechner und am Handy gleich: Zeile einer Auswahlliste (`listbox`), `BasedListRow` mit `lines={2}`. Punkt = ungelesen, links Anfangsbuchstabe des Agenten oder der Person (`BasedFaces`, 24), sonst Icon 16 der Art. Oben worum es geht (Titel `ui`, ungelesen 600), darunter was passiert ist in `description` („Writer finished · Three phases …“), rechts „+N“ (frühere Einträge aufklappen, `ghost`) und die Zeit in `meta`. Gewählt: Fläche `selected` und der Fokusrahmen der Liste. „Mark done“ (Icon-Knopf) erscheint an der Stelle der Zeit. Ein Klick wählt, Doppelklick oder ↵ öffnet; den ganzen Text zeigt die Vorschau Ansichten im Umschalter: All, Needs you (mit Anzahl), Ideas, Suggestions (Tasten 1–4); unter All der Filter „Unread only“ und nach Art. Eine Freigabe steht mit A und D in der Vorschau (`RunApproval`) |
+| **Eingangszeile** | `.inbox-row` (Notifications, seit 11. 12. 2026; seit 14. 12. eine **Listenzeile**) | Seit 22. 12. 2026 nach Linear (Wunsch von Elijá), am Rechner und am Handy gleich: Zeile einer Auswahlliste (`listbox`), `BasedListRow` mit `lines={2}`. Punkt = ungelesen, links Anfangsbuchstabe des Agenten oder der Person (`BasedFaces`, 24), sonst Icon 16 der Art; hat die Meldung einen Stand (wartet auf dich, gescheitert, fällig), steht dort der Kreis (`inboxCircle`). Oben worum es geht (Titel `ui`, ungelesen 600), darunter was passiert ist in `description` („Writer finished · Three phases …“), rechts „+N“ (frühere Einträge aufklappen, `ghost`) und die Zeit in `meta`. Gewählt: nur die Fläche, kein Rahmen. In der Vorschau stehen alle Knöpfe in einer Reihe („Retry run“, „Open run“, „Mark done“); blau ist nur eine Entscheidung. „Mark done“ (Icon-Knopf) erscheint an der Stelle der Zeit. Ein Klick wählt, Doppelklick oder ↵ öffnet; den ganzen Text zeigt die Vorschau Ansichten im Umschalter: All, Needs you (mit Anzahl), Ideas, Suggestions (Tasten 1–4); unter All der Filter „Unread only“ und nach Art. Eine Freigabe steht mit A und D in der Vorschau (`RunApproval`) |
 | **Datenbank am Handy** | `DatabaseView phone` (`packages/database-ui`, seit 22. 12. 2026) | Wunsch von Elijá: „datenbanken wie bei notion“. Eine ganzseitige Tabelle steht im Handy-Layout als Liste: Zeile mindestens 56 hoch, oben Icon und Name, darunter die ersten zwei Felder mit Wert, Haarlinie dazwischen; die ganze Zeile öffnet die Seite. Die Ansicht steht als `BasedButton` mit Pfeil links (`ViewPill`); ihr Menü zeigt alle Ansichten, „Show as table“ oder „Show as list“ (je Gerät gemerkt, die gemeinsame Ansicht ändert sich nicht) und „Add view“. „New“ am Ende der Liste schreibt Name für Name weiter, solange nichts filtert, sortiert oder gruppiert |
 | **Vorschläge im Eingang** | `SuggestionQueue` (`apps/web/src/inbox/ForYouScreen.tsx`, Inbox → „Suggestions“, seit 13. 12. 2026, Codex-Review F21) | Letzte Wahl im Umschalter „Show“ (nur mit KI, Taste 4). Dieselben Zeilen `SuggestionRow` wie in For you (Liste „Today“), dieselben Tasten (J/K, ↵ öffnet den Vorschlag als Dialog, E, D, U) und dieselbe Meldung mit Undo; der Filter ist dabei ausgeblendet. Die Liste scrollt, die Tastenleiste bleibt darunter stehen |
 | **Vorschlagszeile** | `.foryou-row` in `.group` (For you, seit 11. 12. 2026) | Zeile einer Gruppe wie in den Einstellungen: Icon-Kachel, Titel `ui` 600, eine Zeile `description`, rechts Wartezeit in `meta` und „Dismiss“ (Icon-Knopf). Die ganze Zeile öffnet den Dialog. Läuft: Kachel pulsiert (vorhandene Einblendung, keine neue). Erledigt oder verworfen: gedimmt, rechts „Undo“ |
@@ -420,7 +430,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Gespeicherte Suche in Mail** | `SavedSearch` (`apps/web/src/mail/SavedSearch.tsx`, seit 22. 12. 2026) | Zeile über der Liste: `description` und ein Knopf („Save search“ `secondary`, „Edit“ `ghost`). Anlegen und Ändern an derselben Stelle zwischen zwei Haarlinien: zwei Felder, `BasedPicker` „New mail: …“, zwei Häkchen, Knöpfe rechts, „Delete“ links |
 | **Einladung in einer Mail** | `InviteNote` (`apps/web/src/mail/Invite.tsx`, seit 22. 12. 2026) | Zwischen zwei Haarlinien über dem Text der Nachricht, keine Kachel: Titel in `label`, Zeit in Textgröße, darunter Ort, Einladender und Stand in `description`. Darunter „Accept“ (`primary`), „Maybe“ und „Decline“ (`secondary`); nach der Antwort nur noch `ghost`-Knöpfe („Change answer“, „Show in calendar“) |
 | **Mehrfachauswahl Mail** | `.mail-picked` (Mail-Liste, seit 13. 12. 2026) | X, ⌘-Klick, ⇧-Klick (bis hier) und ⌘A wählen Unterhaltungen (Fläche `selected`, feiner Rahmen `ink-2`). Statt der Tastenleiste steht dann „N selected“ mit Archive (E), Trash (#), Mark read/unread (U), Flag (L) und Clear (Esc); E, #, U, L wirken auf alle, ein Hinweis mit einem „Undo“ für alle. Gleiche Regeln wie das Lauf-Board |
-| **Tabellenzeile** | `TableLayout` (`packages/database-ui/src/layouts/Table.tsx`, seit 14. 12. 2026) | Zeile `md` (32, vorher 36), Kopf und Fuß ebenso; Zellinhalt `ui`, Chips `sm`. Rechts bleiben 64 px frei für „+“ im Kopf und die Werkzeuge, damit sie keinen Wert verdecken (seit 22. 12. 2026). Spalten zieht man am Kopf an ihren Platz (Linie `focus-ring` an der Kante, der Name bleibt vorn), ohne Maus „Move left“/„Move right“ im Spaltenmenü. „Filter“ dort legt die Bedingung an und öffnet sie gleich. Eine neue Zeile bleibt sichtbar, auch wenn der Filter sie noch nicht zeigt, bis sie ihn einmal erfüllt, der Filter sich ändert oder die Seite neu lädt. Am Handy sind Reiter und Werkzeuge 44 hoch, Filter und Sort stehen als Symbol, alles in einer Zeile. Werkzeuge der Zeile rechts im sichtbaren Bereich (klebt am Rand, auch wenn die Spalten seitlich rollen): „Duplicate“ (⌘D) und „Delete“ (⌘⌫, danach „Deleted N pages“ mit „Undo“) als Icon-Knöpfe `sm` auf einer Pille `bg` mit `shadow-control`; blenden beim Überfahren und in der Zeile mit der aktiven Zelle ein (120 ms), nicht beim Bearbeiten oder Wählen eines Bereichs, auf Touch nie. Gewählte Zeilen zählen mit. Menü bleibt am Griff links (⇧F10). Die Tastenleiste darunter nennt Pfeile, Enter, Space, ⌘D, ⌘⌫, ⇧F10. KI-Spalte, die neue Zeilen selbst füllt: hinter dem Spaltennamen „Auto“ in `meta`/`muted` |
+| **Tabellenzeile** | `TableLayout` (`packages/database-ui/src/layouts/Table.tsx`, seit 14. 12. 2026) | Zeile `md` (32, vorher 36), Kopf und Fuß ebenso; Zellinhalt `ui`, Chips `sm`. Rechts bleiben 64 px frei für „+“ im Kopf und die Werkzeuge, damit sie keinen Wert verdecken (seit 22. 12. 2026). In der Aufgabenliste bekommt der Name den freien Platz (bis 560); die übrigen Spalten geben zuerst nach, bis auf die Breite, die ihr Inhalt braucht. Wer eine Spalte zieht, behält seine Breiten. Spalten zieht man am Kopf an ihren Platz (Linie `focus-ring` an der Kante, der Name bleibt vorn), ohne Maus „Move left“/„Move right“ im Spaltenmenü. „Filter“ dort legt die Bedingung an und öffnet sie gleich. Eine neue Zeile bleibt sichtbar, auch wenn der Filter sie noch nicht zeigt, bis sie ihn einmal erfüllt, der Filter sich ändert oder die Seite neu lädt. Am Handy sind Reiter und Werkzeuge 44 hoch, Filter und Sort stehen als Symbol, alles in einer Zeile. Werkzeuge der Zeile rechts im sichtbaren Bereich (klebt am Rand, auch wenn die Spalten seitlich rollen): „Duplicate“ (⌘D) und „Delete“ (⌘⌫, danach „Deleted N pages“ mit „Undo“) als Icon-Knöpfe `sm` auf einer Pille `bg` mit `shadow-control`; blenden beim Überfahren und in der Zeile mit der aktiven Zelle ein (120 ms), nicht beim Bearbeiten oder Wählen eines Bereichs, auf Touch nie. Gewählte Zeilen zählen mit. Menü bleibt am Griff links (⇧F10). Die Tastenleiste darunter nennt Pfeile, Enter, Space, ⌘D, ⌘⌫, ⇧F10. KI-Spalte, die neue Zeilen selbst füllt: hinter dem Spaltennamen „Auto“ in `meta`/`muted` |
 | **Listenzeile der Datenbank** | `ListLayout` (`packages/database-ui/src/layouts/List.tsx`, Werkzeuge seit 15. 12. 2026) | Zeile `md` (32), ganzseitig mit Haarlinie (seit 22. 12. 2026), Felder ab 28rem untereinander wie Spalten, unter 40rem nur die ersten zwei (der Name geht vor). Am Ende der Zeile vor dem Menü dieselben Werkzeuge wie in der Tabelle: „Duplicate“ (⌘D) und „Delete“ (⌘⌫, danach „Deleted 1 page“ mit „Undo“) als Icon-Knöpfe `sm`; blenden beim Überfahren und mit Fokus in der Zeile ein (120 ms), auf Touch und gesperrt nie. Die Tasten gelten, solange der Fokus auf dem Namen steht; nach dem Löschen steht er auf der Nachbarzeile. Die Tastenleiste nennt Pfeile, Enter, ⌘D, ⌘⌫, ⇧F10 |
 | **Ziehen in Liste und Galerie** | `useRowDrag` (`packages/database-ui/src/layouts/rowDrag.ts`, seit 13. 12. 2026) | Zeilen und Karten ziehen wie im Board: Ziel als 1-px-Linie `ink-2` vor oder hinter der Zeile (Galerie links oder rechts), am Gruppenkopf Fläche `selected`. Gruppe wechseln setzt den Wert, ohne Sortierung auch die Stelle; ein Undo-Schritt. Felder einer Listenzeile öffnen per Klick oder Enter den Zelleneditor der Tabelle, ohne die Seite zu öffnen |
 | **Nachrichtenaktionen im Chat** | `UserActions`, `AnswerActions`, `VariantNav` (`apps/web/src/chat/ChatMessages.tsx`, seit 14. 12. 2026; Vorbild Odysseus) | Unter jeder Nachricht eine Zeile Icon-Buttons (`ghost`, `md`, Icon 16, Tooltip mit Name): Nutzer „Copy“, „Edit“; Antwort „Copy“, „Regenerate“, „Read aloud“ (nur mit Sprachausgabe), „More“ (Menü: Shorter, Simpler · Save as page, Save as skill… · Fork from here). Blendet beim Überfahren und mit Fokus in 120 ms ein und hält ihren Platz; an der letzten Antwort und auf Touch immer sichtbar. Hat eine Antwort frühere Fassungen, steht über dem Text „‹ 2 / 3 ›“ (Zahl in `data`) und wie sie entstand in `meta`. Über dem Feld: „Editing a message …“ als Fläche `surface-raised`, Radius `radius-lg`, mit „Cancel“ (Kappe Esc); ↑ im leeren Feld bearbeitet die letzte Nachricht. Slash-Befehle („/“) als Auswahlliste im Aussehen des Menüs direkt über dem Feld, Fokus bleibt im Feld (↑↓, Tab, Esc; Fuß mit Kappen). /compact setzt eine Marke `surface-soft` „Earlier messages summarized · N turns“, aufklappbar. Skills stehen im Slash-Menü nach den Befehlen mit der Marke „Skill“ (`meta`) und werden als Chip auf die nächste Nachricht gelegt. Deep Research (/research): über der Frage „Deep research“ in `meta` mit Icon 12; die Schritte sind die gewohnten Werkzeug-Karten (Plan research, Search the web, Read web page, Take notes), der Bericht endet mit „Sources“. „Save as skill“ ist ein `BasedDialog` mit Name, „When to use it“ und Instructions (seit 14. 12. 2026, Etappe 2) |
@@ -674,6 +684,27 @@ zeigt den Namen und darunter in `description` die Adresse; ↑/↓ bewegen die W
 Semikolon, Einfügen und Verlassen des Feldes machen aus gültigem Text einen Eintrag, ungültiger Text bleibt stehen und wird
 beim Absenden am Feld gemeldet. Rücktaste im leeren Feld nimmt den letzten Eintrag weg. Gleicher Eintrag im Design-Kit
 unter „Form fields“.
+
+### Eigenschaften einer Seite und Projekt als Seite (24.12.2026)
+
+Elija 24.12.2026 zur Projektseite: „eher auch wieder wie so 'ne Seite … die man bearbeiten kann“, das Eingabefeld „wie bei
+Overview“. Ein Ding mit eigenem Screen (Projekt) ist eine Seite in **einer Spalte** (höchstens 46rem, eine linke Kante für
+Titel, Eigenschaften, Text und Zeilen), keine Seitenspalte, keine Kennzahlen-Leiste.
+
+- **Titel und Untertitel** sind Text, der beim Anklicken an seiner Stelle zum Feld wird: `BasedEditableText` zeigt, 
+  `BasedInlineName` schreibt. Enter und Verlassen speichern, Escape verwirft. Leer steht gedämpft die Aktion („Add a goal“).
+- **Eigenschaften** stehen als `BasedPropertyRow` darunter: Höhe `md`, links gedämpft der Name, rechts der Wert, keine
+  Fläche, keine Kante. Eine Auswahl ist `BasedMenu` in `ghost` mit dem Wert als Beschriftung, ein Betrag oder Text
+  `BasedEditableText`. Geändert wird in der Zeile, nie in einem Fenster. Seltenes bleibt unter „More“.
+- **Wie weit** ist eine Aussage in der Zeile „Progress“ mit `ProgressCircle` davor („3 of 8 tasks done · Beta 12 Jan, on track“).
+- **Abschnitte** (Now, Tasks, Milestones, Connected, Activity) sind Überschrift `t-section` plus Zeilen mit `StatusCircle`.
+  Ein leerer Abschnitt erklärt sich nicht in einem Absatz: er fehlt oder zeigt nur seine eine Aktion („Add milestone“, „Link…“).
+- **Der Text** der Seite steht eingebettet zum Schreiben da; gibt es noch keine Seite, steht „Write something…“, und die Seite
+  entsteht erst mit dem ersten Schreiben.
+- **Das Eingabefeld** an den Hauptagenten steht unten fest (außerhalb des rollenden Inhalts), in der Form von Home und mit
+  den Kanten der Spalte. Ist das Ding geschlossen, steht dort ein Satz und „Reopen“.
+
+Gleicher Eintrag im Design-Kit unter „Page properties“.
 
 ### Suchbare Auswahl mit Favoriten
 

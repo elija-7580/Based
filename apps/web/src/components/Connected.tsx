@@ -71,15 +71,17 @@ export interface ConnectedProps {
    * verbundene Aufgabe an und gibt ihre Kennung zurück; `taskTitle` ist der Vorschlag für ihren Titel.
    */
   via?: { link(targetID: string): Promise<{ ok: true; existed: boolean } | { ok: false; error: string }>; task(title: string): Promise<string>; taskTitle?: string | undefined } | undefined;
+  /** Lässt Einträge weg, die der Bereich schon an anderer Stelle zeigt (Projektseite: Läufe, eigene Aufgaben). */
+  hide?: ((item: ConnectedItem) => boolean) | undefined;
   /** Zählt hoch, wenn ein Knopf außerhalb „Link…“ (`link`) oder „New task“ (`task`) auslöst. */
   ask?: { link: number; task: number } | undefined;
 }
 
 export const Connected = guarded("Connected", ConnectedContent);
-function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false, via, ask }: ConnectedProps) {
+function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false, via, ask, hide }: ConnectedProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const active = useContext(ActivePane);
-  const [items, setItems] = useState<ConnectedItem[]>();
+  const [loadedItems, setItems] = useState<ConnectedItem[]>();
   const [addingTask, setAddingTask] = useState(false);
   const [picking, setPicking] = useState(false);
   const [toast, setToast] = useState<{ text: string; undo?: () => void }>();
@@ -126,7 +128,8 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
     refresh();
   };
   if (failed) return <LoadProblem what="connections" retry={retry} />;
-  if (!items) return null;
+  if (!loadedItems) return null;
+  const items = hide ? loadedItems.filter((c) => !hide(c)) : loadedItems;
   if (items.length === 0 && (postsOnly || (!empty && readOnly))) return null;
   return (
     <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected">
@@ -136,7 +139,7 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
         {!postsOnly && !readOnly && <BasedMenu label="Link options" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[{ label: "Create linked task…", description: "A new task that points back here", onSelect: () => setAddingTask(true) }]} />}
       </div>
       {addingTask && <LinkedTask inline key={id} id={id} client={client} close={() => setAddingTask(false)} {...(via ? { create: via.task, suggest: via.taskTitle } : {})} />}
-      {items.length === 0 ? <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p> : groupConnected(items).map((g) => (
+      {items.length === 0 ? (empty === "" ? null : <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p>) : groupConnected(items).map((g) => (
         <div key={g.type} className="connected-group" role="group" aria-label={g.label}>
           <h3 className="t-meta backlinks-head">{g.label}</h3>
           <ul className="backlinks-list">
@@ -164,7 +167,7 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
         </div>
       ))}
       {picking ? (
-        <ObjectPicker types={via ? domain.LINKABLE.filter(t => t !== "mail") : domain.LINKABLE} client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...items.map((c) => c.id)]} testID="connected-link-dialog"
+        <ObjectPicker types={via ? domain.LINKABLE.filter(t => t !== "mail") : domain.LINKABLE} client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...loadedItems.map((c) => c.id)]} testID="connected-link-dialog"
           onClose={() => setPicking(false)}
           onPick={async (o) => {
             const r = via ? await via.link(o.id).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "Couldn’t link. Try again." })) : await client.linkObjects(id, o.id);
