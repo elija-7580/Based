@@ -34,7 +34,8 @@
 .artifact-panel pre { padding: var(--space-3); overflow: auto; user-select: text; }
 .artifact-panel code { font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .artifact-panel p { margin: 0; overflow-wrap: anywhere; }
-@container chat-body (max-width: 54rem) {
+/* 50rem: neben Leiste und Spalte des Bereichs bleiben bei 1280 px rund 51rem, dort stehen Chat und Artefakt noch nebeneinander. */
+@container chat-body (max-width: 50rem) {
   .chat-main:has(+ .artifact-panel), .chat-side:has(~ .artifact-panel) { display: none; }
   .artifact-panel { flex: 1; margin-inline: var(--space-2); }
 }
