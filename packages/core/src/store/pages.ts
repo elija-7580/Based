@@ -76,11 +76,14 @@ export function topmost(store: WorkspaceStore, ids: readonly string[]): string[]
 export function subtree(store: WorkspaceStore, id: string, includeRows = true): string[] {
   const out: string[] = [];
   const stack = [id];
+  // Zwischen dem Eintreffen eines Kreises (zwei Geräte schieben Seiten ineinander) und `breakCycles` endet der Weg hier.
+  const seen = new Set<string>([id]);
   while (stack.length) {
     const cur = stack.pop()!;
     let kids = [...store.children("b:" + cur)];
     const db = store.blocks.get(cur)?.props?.databaseID;
     if (includeRows && db && store.databases.get(db)?.blockID === cur) kids = kids.concat(store.children("d:" + db));
+    kids = kids.filter((k) => !seen.has(k) && !!seen.add(k));
     // BSD-435: keine Spread-Aufrufe – bei 100 000 Datenbankzeilen sprengt `push(...kids)` in Chromium den Stack.
     for (const k of kids) out.push(k);
     for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]!);

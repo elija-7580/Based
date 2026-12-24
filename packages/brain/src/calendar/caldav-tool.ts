@@ -13,6 +13,7 @@ import type { ToolHost, ToolResult } from "../engine.js";
 import type { ToolSpec } from "../messages.js";
 import { CalDavError, type CalDavClient, eventICS, hasGuests, isRecurring, replaceEvent, uidOf, type CalDavCalendar, type CalDavObject, type EventDraft } from "./caldav.js";
 import { deviceZone, eventsInWindow, fromWall, wallAt, type CalendarEvent } from "./ics.js";
+import { calendarLine, untrustedCalendar } from "./untrusted.js";
 
 export interface CalDavAccountInfo {
   id: string; name: string; user: string; server: string;
@@ -247,7 +248,7 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
             for (const e of eventsInWindow(obj.ics, { fromMs: from, toMs: to, ...(zone ? { zone } : {}) })) {
               if (q && !`${e.title} ${e.location ?? ""}`.toLowerCase().includes(q)) continue;
               const guests = (e.people ?? []).filter((p) => !p.organizer).map((p) => p.email);
-              rows.push({ e, line: `- ${label(e, zone)}: ${e.title}${e.location ? ` (${e.location})` : ""} [${cal.name}]${repeats ? " (repeats)" : ""}${e.free ? " (free)" : ""}${guests.length ? ` guests: ${guests.join(", ")}` : ""} id: ${obj.url}` });
+              rows.push({ e, line: `- ${label(e, zone)}: ${calendarLine(e.title)}${e.location ? ` (${calendarLine(e.location)})` : ""} [${cal.name}]${repeats ? " (repeats)" : ""}${e.free ? " (free)" : ""}${guests.length ? ` guests: ${guests.join(", ")}` : ""} id: ${obj.url}` });
             }
           }
         }
@@ -255,7 +256,7 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
         rows.sort((x, y) => x.e.startMs - y.e.startMs);
         const lines = rows.slice(0, FIND_MAX_LINES).map((r) => r.line);
         if (rows.length > FIND_MAX_LINES) lines.push(`- … ${rows.length - FIND_MAX_LINES} more; narrow the range.`);
-        return ok(lines.join("\n"));
+        return ok(untrustedCalendar(lines.join("\n")));
       }
       case CALDAV_CREATE_TOOL: {
         const cal = await pick(str(a.calendar), true);

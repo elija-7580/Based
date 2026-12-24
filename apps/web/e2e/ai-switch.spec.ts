@@ -68,10 +68,15 @@ test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories
   await page.goto("/#prefs-agents");
   const settingsNav = page.getByRole("navigation", { name: "Settings pages" });
   await expect(page.getByTestId("settings-section-ai-switch")).toBeVisible();
+  // Ohne AI bleiben drei Reiter: der Schalter, Skills und Memories; Agents und Privacy gibt es nur mit AI.
+  const tabs = page.getByTestId("settings-tabs");
+  await expect(tabs.getByRole("radio")).toHaveText(["Models", "Skills", "Memories"]);
+  await tabs.getByRole("radio", { name: "Skills" }).click();
   await expect(page.getByTestId("settings-section-brain-skills")).toBeVisible();
+  await tabs.getByRole("radio", { name: "Memories" }).click();
   await expect(page.getByTestId("settings-section-brain-memories")).toBeVisible();
+  await tabs.getByRole("radio", { name: "Models" }).click();
   await expect(page.getByTestId("settings-section-ai-providers")).toHaveCount(0);
-  await expect(page.getByTestId("settings-section-main-agent")).toHaveCount(0);
   await expect(page.getByTestId("settings-missing")).toHaveCount(0);
 
   // Einschalten: Modelle, Connections und Chat erscheinen; bleibt nach Neuladen

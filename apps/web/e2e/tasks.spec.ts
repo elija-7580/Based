@@ -119,7 +119,7 @@ test("Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neulad
 test("Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag", async ({ page }) => {
   test.setTimeout(90_000);
   await open(page);
-  await page.goto("/#prefs-agents");
+  await page.goto("/#prefs-agent-work");
   const s = page.getByTestId("agent-settings");
   await expect(s).toBeVisible();
   await s.getByRole("spinbutton", { name: "Monthly budget" }).fill("5");

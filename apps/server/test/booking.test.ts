@@ -197,3 +197,53 @@ it("shows connected calendars on the public page without asking the provider on 
   expect(down.status).toBe(503);
   expect(down.data().error).toBe("Calendar availability could not be verified. Please try again later.");
 });
+
+// Elija, 24.12.2026: der Agent soll Scheduling-Links anlegen und ausschicken können.
+it("lets an agent create, list and remove a scheduling link from working hours, skipping busy times and weekends", async () => {
+  const { call } = fixture();
+  const tools = app.bookingTools;
+  expect(tools.specs.map((s) => s.name)).toEqual(["booking_link_list", "booking_link_create", "booking_link_delete"]);
+  expect(tools.isWrite("booking_link_list")).toBe(false);
+  expect(tools.isWrite("booking_link_create")).toBe(true);
+  // Montag 11.1.2027, 10:00 bis 10:30 in Wien ist belegt.
+  const busy = Date.UTC(2027, 0, 11, 9);
+  changeWorkspaceEvent(app.sync.store, { kind: "create", fields: { title: "Standup", startMs: busy, endMs: busy + 1800000, allDay: false } });
+  // Samstag 9.1. bis Montag 11.1., 09:00 bis 11:00, je 30 Minuten: das Wochenende fällt weg, am Montag bleiben drei von vier.
+  const made = await tools.call("booking_link_create", { title: "Intro call", from: "2027-01-09", to: "2027-01-11", dayStart: "09:00", dayEnd: "11:00", zone: "Europe/Vienna" });
+  expect(made.isError).toBe(false);
+  const link = JSON.parse(made.text);
+  expect(link.url).toMatch(/^https:\/\/share\.example\/share\/v1\/booking#[\w-]{43}$/);
+  expect(link.slotsOffered).toBe(3);
+  const shown = (await call("POST", path + "/slots", { secret: new URL(link.url).hash.slice(1) }, "public")).data();
+  expect(shown.slots.map((s: { startMs: number }) => s.startMs)).toEqual([Date.UTC(2027, 0, 11, 8), Date.UTC(2027, 0, 11, 8, 30), Date.UTC(2027, 0, 11, 9, 30)]);
+
+  // Zweite Meinung zu PR 364: 256 Zeiten gelten erst nach dem Abzug belegter Zeiten, und der Agent erfährt, wo der Link endet.
+  // 4.1. bis 5.3.2027, 16 Zeiten je Werktag: die ersten 16 Werktage (bis 25.1.) sind belegt, angeboten wird ab 26.1.
+  changeWorkspaceEvent(app.sync.store, { kind: "create", fields: { title: "Away", startMs: Date.UTC(2027, 0, 4, 6), endMs: Date.UTC(2027, 0, 25, 20), allDay: false } });
+  const long = JSON.parse((await tools.call("booking_link_create", { title: "Long range", from: "2027-01-04", to: "2027-03-05", zone: "Europe/Vienna" })).text);
+  expect(long).toMatchObject({ slotsOffered: 256, truncated: true, timesLeftOut: 208, lastSlot: new Date(Date.UTC(2027, 1, 16, 15, 30)).toISOString() });
+  expect(long.note).toContain("2027-03-05");
+  expect(long.note).toContain("booked twice");
+  expect((await tools.call("booking_link_delete", { id: long.id })).isError).toBe(false);
+
+  const listed = JSON.parse((await tools.call("booking_link_list", {})).text);
+  expect(listed.links).toEqual([expect.objectContaining({ id: link.id, title: "Intro call", bookings: 0, singleUse: true })]);
+  // Die Adresse steht nur beim Anlegen da.
+  expect(JSON.stringify(listed)).not.toContain(new URL(link.url).hash.slice(1));
+
+  for (const bad of [{ title: "x", from: "2027-01-11", to: "2027-01-09" }, { title: "x", from: "2027-01-11", to: "2027-01-11", zone: "Mars/Olympus" },
+    { title: "x", from: "2027-01-11", to: "2027-01-11", dayStart: "9", dayEnd: "17:00" }, { title: "x", from: "2027-01-09", to: "2027-01-10" }])
+    expect((await tools.call("booking_link_create", bad)).isError).toBe(true);
+
+  expect((await tools.call("booking_link_delete", { id: link.id })).isError).toBe(false);
+  expect((await tools.call("booking_link_delete", { id: link.id })).isError).toBe(true);
+  expect(JSON.parse((await tools.call("booking_link_list", {})).text).links).toEqual([]);
+});
+
+it("tells the agent when the server has no public address for scheduling links", async () => {
+  fixture("");
+  const made = await app.bookingTools.call("booking_link_create", { title: "Intro", from: "2027-01-11", to: "2027-01-11" });
+  expect(made.isError).toBe(true);
+  expect(made.text).toContain("BASED_SHARE_URL");
+  expect(JSON.parse((await app.bookingTools.call("booking_link_list", {})).text).configured).toBe(false);
+});

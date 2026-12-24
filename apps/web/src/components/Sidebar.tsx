@@ -726,7 +726,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       <div className="sidebar-view" onMouseEnter={railOnly ? peekOpen : undefined} onMouseLeave={railOnly ? peekClose : undefined}>
       <div className="workspace-head">
         {guest ? <span className="t-label guest-workspace" data-testid="guest-workspace" title={guestWorkspaceName()}>{guestWorkspaceName() ?? "Shared pages"}</span> :
-          <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} customize={() => { requestSettingsSection("areas"); onNavigate({ name: "settings", page: "appearance" }); }} />}
+          <WorkspaceMenu name={outline?.workspaceName.trim() || "Workspace"} route={route} navigate={onNavigate} customize={() => { requestSettingsSection("areas"); onNavigate({ name: "settings", page: "sidebar" }); }} />}
         {guest || !navPrefs.hidden.includes("search") ? <HeadAction id="search" className="icon-btn ghost sidebar-search" title={`Search (${keyLabel("k")})`} onClick={onQuickFind}><Icon name="search" size={16} /></HeadAction> : null}
         {/* sichtbarer Knopf zum Ausblenden – das Kürzel allein findet niemand (und ⌘\ gibt es nicht auf jeder Tastatur) */}
         <button type="button" className="sidebar-hide icon-btn ghost" data-testid="sidebar-hide"
