@@ -670,6 +670,14 @@ Die Pille zeigt die aktive Wahl und ihre Kostenquelle. Im Menü bleibt der Fokus
 Escape schließt und gibt den Fokus zurück. Das Häkchen und die ausgewählte Fläche bleiben bis zur Übernahme stehen.
 Der Stern oder Alt+Eingabe sortiert die Wahl unter Favorites ein, ohne sie zu aktivieren. Ein Abschnitt enthält jeden Eintrag höchstens einmal.
 Die Gruppe über der Liste benennt den Geltungsbereich. In der Chat-Eingabe öffnet Mod+Shift+M das Menü.
+In der Modellwahl ist jeder Abschnitt ein Anbieter, in fester Reihenfolge (Abos, dann Anbieter mit Schlüssel, dann lokale
+und eigene Server); Favoriten stehen darüber. Anbieter ohne Zugang stehen am Ende unter „Not connected“ mit dem Schritt,
+der fehlt („Add an API key…“), und führen zu den Einstellungen. Eine Liste, die erst auf Wunsch geholt wird (Modelle
+eines Anbieters), lädt beim Öffnen des Menüs (`onOpen`), nie im Hintergrund.
+In einer Zeile geht der Name vor: er bleibt bis zu drei Vierteln der Breite ganz lesbar, die Beschreibung dahinter wird gekürzt.
+Hat die Wahl eine zweite, abhängige Einstellung (Denkstufe eines Abo-Modells), steht sie als eigene Auswahlpille
+(`BasedPicker`, „Thinking: High“) direkt rechts daneben und erscheint nur, wenn es etwas zu wählen gibt. Wird die
+Leiste eng, kürzt zuerst der Modellname, dann zeigt der Freigabe-Modus seine Kurzfassung; die Denkstufe bleibt lesbar.
 
 ### Schritte im Chat (24.12.2026)
 

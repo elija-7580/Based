@@ -2,6 +2,7 @@
 // Daten (getestet in welcomeTourSteps.test.ts), die Darstellung liegt in WelcomeTour.tsx. Texte englisch und kurz, ohne
 // Gedankenstriche. Kein Wort über AI: auf beta gibt es sie nicht, und der Einstieg ist für Tester.
 import type { IconName } from "../icons.js";
+import { CHANNEL, type Channel } from "../shell/beta.js";
 import type { TourStepID } from "../shell/firstRun.js";
 
 export interface TourEnv {
@@ -45,7 +46,25 @@ export function skipTarget(env: TourEnv): TourStepID | undefined {
   return env.revisit ? undefined : "start";
 }
 
-export function tourStepText(step: Exclude<TourStepID, "start">, env: TourEnv): TourStepText {
+/**
+ * Was „In this beta“ und „Not yet“ sagen. Teilen, Mail, Kalender und Sync über den eigenen Server gibt es nur im vollen
+ * Build; die Tester-Beta (Kanal „beta“) blendet sie aus (shell/beta.ts).
+ */
+function scope(env: TourEnv, channel: Channel): { now: string; notYet: string } {
+  const pages = ["Pages", "databases", "import from Notion and other apps", "export", env.mac ? "tabs and windows" : "tabs", ...(env.meetings ? ["meeting notes"] : [])];
+  if (channel === "beta") return {
+    now: `${list(pages)}.`,
+    notYet: env.mac
+      ? "The iPhone app and sharing. Sync between your Macs works only through an iCloud Drive folder for now."
+      : "The iPhone app and sharing.",
+  };
+  return {
+    now: `${list([...pages, "tasks", "a calendar"])}. With your own Based server also mail, sharing and sync between devices.`,
+    notYet: "A Based cloud. To use Based on several devices, you run the server yourself.",
+  };
+}
+
+export function tourStepText(step: Exclude<TourStepID, "start">, env: TourEnv, channel: Channel = CHANNEL): TourStepText {
   const place = env.mac ? "this Mac" : "this device";
   switch (step) {
     case "welcome":
@@ -83,10 +102,8 @@ export function tourStepText(step: Exclude<TourStepID, "start">, env: TourEnv): 
         title: "This is a beta",
         lead: "Most of Based is here and some things are still missing. Keep a copy of anything you can’t afford to lose.",
         points: [
-          { icon: "check", title: "In this beta", text: `${list(["Pages", "databases", "import from Notion and other apps", "export", env.mac ? "tabs and windows" : "tabs", ...(env.meetings ? ["meeting notes"] : [])])}.` },
-          { icon: "close", title: "Not yet", text: env.mac
-            ? "The iPhone app and sharing. Sync between your Macs works only through an iCloud Drive folder for now."
-            : "The iPhone app and sharing." },
+          { icon: "check", title: "In this beta", text: scope(env, channel).now },
+          { icon: "close", title: "Not yet", text: scope(env, channel).notYet },
           { icon: "inbox", title: "Tell us what breaks", keys: "Mod+Shift+B", text: env.mac
             ? "Help → Report a Problem sends it to us in one click, or write to hello@basednotes.app."
             : "This sends a report to us in one click, or write to hello@basednotes.app." },

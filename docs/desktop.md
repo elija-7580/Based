@@ -18,16 +18,26 @@ ADR 0011). Sie läuft **neben** der Swift-App „Based“: eigener Name, eigene 
 
 ## Erstes Öffnen
 
-Die App ist **ad hoc signiert** (kein Apple Developer Team, keine Notarisierung). macOS lässt sie deshalb beim ersten
-Start nicht einfach durch:
+Die App aus der CI ist mit **Developer ID signiert und von Apple notarisiert** (geprüft am 24.12.2026 an Based Next
+0.1.527: Zertifikat „Developer ID Application“, Notarisierungs-Ticket liegt in der App). Sie öffnet sich ohne Warnung.
+
+Nur ein selbst gebautes oder ohne die Apple-Secrets entstandenes Paket ist **ad hoc signiert**. Dann lässt macOS den
+ersten Start nicht einfach durch:
 
 - **macOS 13/14:** im Finder unter Programme **Rechtsklick (oder ctrl-Klick) auf „Based Next“ → Öffnen → Öffnen**.
-- **macOS 15 (Sequoia) und neuer:** der Rechtsklick-Weg wurde von Apple entfernt. Einmal doppelklicken (Meldung
-  wegklicken), dann **Systemeinstellungen → Datenschutz & Sicherheit → ganz unten „Dennoch öffnen“** und bestätigen.
-- Alternative für alle Versionen im Terminal:
-  `xattr -dr com.apple.quarantine "/Applications/Based Next.app"`
+- **macOS 15 (Sequoia) und neuer:** einmal doppelklicken (Meldung wegklicken), dann **Systemeinstellungen →
+  Datenschutz & Sicherheit → ganz unten „Dennoch öffnen“** und bestätigen.
 
-Danach startet die App normal. Updates (unten) brauchen diesen Schritt nicht noch einmal.
+## Entfernen und umziehen
+
+- App in den Papierkorb: der Workspace bleibt liegen und ist nach einer Neuinstallation wieder da. Endgültig weg ist er
+  erst ohne `~/Library/WebKit/com.friedrich-ulrich.based.next` und
+  `~/Library/Application Support/com.friedrich-ulrich.based.next`. „Based Notes Beta“ hat eigene Ordner mit der Endung
+  `based.beta` statt `based.next`: nur die der gemeinten App löschen, vorher das Archiv einmal woanders
+  importieren. Backups liegen in `~/Documents/Based Backups`.
+- Neuer Mac: am einfachsten über einen Based-Server („Open an existing workspace“). Ohne Server: Settings → Import →
+  Export workspace… → Based archive, am neuen Mac importieren.
+- „Based Notes Beta“ und „Based Next“ haben getrennte Daten; der Weg dazwischen ist dasselbe Archiv.
 
 ## Updates
 

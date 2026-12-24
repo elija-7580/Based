@@ -271,7 +271,10 @@ gesetzt ist **oder** Coding-Sitzungen eingeschaltet sind (`--coding-root`, im Do
 | `ollama`, `compatible` | `BASED_OLLAMA_URL` bzw. `BASED_COMPATIBLE_URL` (+ `BASED_COMPATIBLE_API_KEY`) |
 
 Welcher Anbieter: das Modell des Laufs (`claude/auto`, `chatgpt/high`, `openai/<modell>` …), wenn dieser Anbieter
-eingerichtet ist; sonst der Standard: `BASED_AGENT_MODEL=<anbieter>/<modell>` bzw. `BASED_AGENT_PROVIDER`, sonst der
+eingerichtet ist. Bei einem Abo steht hinter dem Schrägstrich `auto` (Modell und Denkstufe der CLI), `low`/`high`
+(Modell der CLI, Denkstufe), `<modell>`, `<modell>@<stufe>` oder `auto@<stufe>`; Modelle und Stufen nennt die CLI
+selbst (`GET /coding/models`). Bietet die Anmeldung die Wahl nicht mehr an, läuft die Sitzung mit dem Standard der CLI
+und sagt das im Verlauf. Ohne eingerichteten Anbieter gilt der Standard: `BASED_AGENT_MODEL=<anbieter>/<modell>` bzw. `BASED_AGENT_PROVIDER`, sonst der
 Anthropic-Key, sonst ein anderer Key (braucht `BASED_AGENT_MODEL`), sonst die erste angemeldete CLI (Claude vor
 ChatGPT). `BASED_AGENT_LOW_MODEL` gilt für Agenten über 80 % Budget.
 
@@ -403,7 +406,12 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
 | POST | `/account/v1/recovery-codes` | verwaltend | `{current}` → 201 `{recoveryCodes}`; alte Codes verfallen |
 | POST | `/account/v1/token-access` | verwaltend | `{current, remote}`; Abschalten nur von einem angemeldeten Gerät |
 
-Noch nicht gebaut: Passkeys als zweiter Weg, OAuth 2.1 für MCP-Clients, Anmeldung im `based`-Werkzeug (es nimmt
+MCP-Clients wie claude.ai melden sich seit dem 24.12.2026 mit diesem Konto an (OAuth 2.1, `mcp-oauth.ts`,
+docs/mcp.md „Sign in from Claude“): öffentlich sind dafür `/.well-known/oauth-protected-resource[/mcp]`,
+`/.well-known/oauth-authorization-server`, `POST /oauth/register`, `GET/POST /oauth/authorize`, `POST /oauth/token`
+und `POST /oauth/revoke`. Der Zugang steht als MCP-App in der Geräteliste und ist dort einzeln widerrufbar.
+
+Noch nicht gebaut: Passkeys als zweiter Weg, Anmeldung im `based`-Werkzeug (es nimmt
 weiter ein Geräte-Token), mehrere Konten.
 
 ## Betrieb und Härtung (BSD-75)
@@ -457,7 +465,8 @@ Kommandozeile eines Agenten werden abgelehnt. Eigene oder geänderte Agenten: `-
 | Route | Zweck |
 |---|---|
 | `GET /coding/agents` | eingeschaltete Agenten |
-| `GET/POST /coding/sessions` | Sitzungen; anlegen mit `{agent, cwd, mode?, resume?, handoffFrom?}` (`handoffFrom` = Agentenwechsel, das Transkript der alten Sitzung geht mit) |
+| `GET/POST /coding/sessions` | Sitzungen; anlegen mit `{agent, cwd, mode?, resume?, handoffFrom?, model?, thinking?}` (`handoffFrom` = Agentenwechsel, das Transkript der alten Sitzung geht mit; `model`/`thinking` = Wahl aus `GET /coding/models`) |
+| `GET /coding/models?agent=<id>[&refresh=1]` | Modelle und Denkstufen, die die angemeldete CLI anbietet: `{agent, models: [{id, name, description?, efforts?: [{id, name}], effort?}], current, at}`. Der Server startet dafür eine kurze Sitzung ohne Prompt und merkt sich das Ergebnis 30 Minuten; meldet die CLI keine Auswahl, ist die Liste leer |
 | `GET /coding/sessions/:id/events?since=N&wait=ms` | ChatEvents ab N, Long-Poll bis 25 s |
 | `POST /coding/sessions/:id/prompt` `{prompt}` | Turn starten (202; läuft schon einer: 409) |
 | `POST /coding/sessions/:id/mode` `{mode}` | ask · askEdits · free · plan |
