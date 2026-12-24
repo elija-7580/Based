@@ -36,6 +36,7 @@ function server(opts: { db?: string; nowMillis?: () => number } = {}) {
       end(value?: Buffer) { body = value?.toString() ?? ""; },
     });
     await app.router.handle(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Antworten vieler Routen, im Test frei gelesen
     let json: any;
     try { json = body ? JSON.parse(body) : undefined; } catch { json = undefined; }
     return { status, json };
