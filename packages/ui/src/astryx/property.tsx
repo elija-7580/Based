@@ -30,7 +30,7 @@ export function BasedEditableText({ label, value, empty, onEdit, testID }: {
 }) {
   if (!onEdit) return <span className="based-editable" data-empty={value ? undefined : ""} data-testid={testID}>{value || empty}</span>;
   return (
-    <span className="based-editable" role="button" tabIndex={0} aria-label={`${label}: ${value || empty || ""}. Edit`} data-empty={value ? undefined : ""} data-testid={testID}
+    <span className="based-editable" role="button" tabIndex={0} aria-description={`Edit ${label.toLowerCase()}`} data-empty={value ? undefined : ""} data-testid={testID}
       onClick={onEdit} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onEdit(); } }}>
       {value || empty}
     </span>
