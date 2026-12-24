@@ -357,6 +357,7 @@ test("About: „Show licenses“ zeigt die Lizenztexte der eingebauten Pakete", 
       await page.emulateMedia({ colorScheme: theme });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(dialog.getByRole("button", { name: "Close" }).last()).toBeInViewport();
+      if (process.env.BASED_SCREENSHOTS) await page.waitForTimeout(300); // Farbwechsel abwarten
       if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-licenses-${theme}-${width}.png` });
     }
   }
