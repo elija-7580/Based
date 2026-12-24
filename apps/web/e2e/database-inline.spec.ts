@@ -170,3 +170,31 @@ test("Inline-Liste: Titel ausblenden, keine Tabellenlinien", async ({ page, brow
   await page.keyboard.press("Escape");
   await expect(db.getByRole("textbox", { name: "Database title" })).toBeVisible();
 });
+
+// 24.12.2026 (Elijá, Mac-App): beim Überfahren zeigten alle Zeilen einer Tabelle zugleich Kästchen, Griff, „Open“ und
+// Werkzeuge. Die Werkzeuge hängen an der einen Zeile unter dem Zeiger (`data-hot`), nie an mehreren.
+test("nur die Zeile unter dem Zeiger zeigt Kästchen, Griff, „Open“ und Werkzeuge", async ({ page }) => {
+  await ready(page);
+  const { db } = await setup(page);
+  const rows = db.locator(".dbui-vrow[data-row-id]");
+  await expect(rows).toHaveCount(3);
+  const shown = () => rows.evaluateAll((els) => els.map((row) => {
+    const style = (q: string) => { const el = row.querySelector(q); return el ? getComputedStyle(el) : undefined; };
+    return [style(".dbui-row-check")?.opacity === "1", style(".dbui-row-handle")?.opacity === "1", style(".dbui-open-btn")?.display !== "none", style(".dbui-row-tools-in")?.opacity === "1"].filter(Boolean).length;
+  }));
+  await page.mouse.move(5, 5);
+  await expect.poll(shown).toEqual([0, 0, 0]);
+  // Von Zeile zu Zeile: die vorige gibt alles wieder ab.
+  for (const [i, want] of [[0, [4, 0, 0]], [1, [0, 4, 0]], [2, [0, 0, 4]], [1, [0, 4, 0]]] as const) {
+    await rows.nth(i).hover();
+    await expect(db.locator(".dbui-vrow[data-hot]")).toHaveCount(1);
+    await expect.poll(shown).toEqual(want);
+  }
+  // Auch das Kästchen im Rand links gehört zur Zeile.
+  await rows.nth(0).locator(".dbui-row-check").hover();
+  await expect(rows.nth(0)).toHaveAttribute("data-hot", "");
+  // Zeiger aus der Tabelle: keine Zeile zeigt mehr etwas (die mit der aktiven Zelle behielte nur ihre Werkzeuge).
+  await page.mouse.move(5, 5);
+  await expect(db.locator(".dbui-vrow[data-hot]")).toHaveCount(0);
+  await expect.poll(shown).toEqual([0, 0, 0]);
+});
