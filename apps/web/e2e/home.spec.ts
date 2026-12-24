@@ -124,7 +124,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await call(page, "useAgentScript", [{ wait: 300 }, { tool: "create_page", input: { title: "Sync engines compared", markdown: "Automerge, Yjs, Loro." } }, { text: "Compared three sync engines." }]);
   await send(page, "Research open-source sync engines for Publit project");
   const asking = group(page, "needs").getByTestId("home-row").filter({ hasText: "sync engines" });
-  await expect(asking).toContainText("Main agent wants to create page", { timeout: 10_000 });
+  await expect(asking).toContainText("Main agent wants to create a page", { timeout: 10_000 });
   await expect(asking).toHaveAttribute("data-kind", "approval");
   // was auf einen wartet, steht nicht zusätzlich unter „Running“
   await expect(group(page, "running")).toHaveCount(0);

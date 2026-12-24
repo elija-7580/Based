@@ -312,7 +312,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
       </button>}
       {!inline && supportsGrouping(view.type) && (
         <button type="button" className={"dbui-chip dbui-group-tool" + (gp ? "" : " ghost")} aria-label="Group" {...toolKey("G", gp ? "Group by " + gp.name : "Group")} onClick={(e) => setGroup(e.currentTarget)}>
-          <Icon name="group" size={14} /><span className="dbui-chip-label">{view.groupBy && gp ? gp.name : "Group"}</span>
+          <Icon name="group" size={14} /><span className="dbui-chip-label">{gp ? `Grouped by ${gp.type === "status" && gp.name === "Status" ? "status" : gp.name}` : "Group"}</span>
         </button>
       )}
       {group && <Popover anchor={group} onClose={() => setGroup(null)} className="dbui-view-settings" label="Grouping">

@@ -10,7 +10,9 @@ export default defineConfig({
   // In der CI laufen zwei Browser auf geteilten Kernen: ein Test, der beim ersten Mal an der Last scheitert, bekommt
   // einen zweiten Versuch und steht dann als „flaky“ im Protokoll. Zweimal rot bleibt rot.
   retries: process.env.CI ? 1 : 0,
-  use: { baseURL: `http://localhost:${port}` },
+  use: {
+    baseURL: `http://localhost:${port}`,
+  },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
@@ -20,7 +22,10 @@ export default defineConfig({
     url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
     // AI-Schalter: die bestehenden Specs testen die AI-Flächen mit AI an; e2e/ai-switch.spec.ts prüft „aus“.
-    env: { BASED_AI_DEFAULT: "on" },
+    // Seitenleiste (Elija 24.12.2026): ohne eigene Wahl zeigt sie nur Favorites und Recent. Die bestehenden Specs
+    // bedienen den Seitenbaum (anlegen, ziehen, umbenennen) und leeren oft den localStorage, deshalb ist der Baum im
+    // Test-Build der Standard; e2e/sidebar-steady.spec.ts schaltet ihn aus und prüft die Leiste, wie sie ausgeliefert wird.
+    env: { BASED_AI_DEFAULT: "on", BASED_PAGE_TREE_DEFAULT: "on" },
     timeout: 120_000,
   },
 });

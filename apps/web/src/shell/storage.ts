@@ -3,6 +3,7 @@
 // nur für diese Sitzung. Ausnahme: Sync-Server und Token liegen verschlüsselt in IndexedDB (secrets.ts).
 import type { SyncConfig } from "../worker/protocol.js";
 import { indexedDBKV, memoryKV, SecretStore } from "./secrets.js";
+import { familyNavPrefs } from "./sidebarNav.js";
 
 function storage(): Storage | undefined {
   try {
@@ -379,9 +380,11 @@ export const watchInboxLedger = {
  */
 const navPrefListeners = new Set<() => void>();
 export const sidebarNavPrefs = {
-  get: (): unknown => read<unknown>("based.sidebar.nav", undefined),
+  // Seit sieben Bereichen (24.12.2026) unter neuem Schlüssel; der alte Stand wird beim Lesen einmal übernommen
+  // (familyNavPrefs: was jetzt zu einem Bereich gehört, ist nicht mehr oben angeheftet) und bleibt unverändert liegen.
+  get: (): unknown => read<unknown>("based.sidebar.nav.v2", undefined) ?? familyNavPrefs(read<unknown>("based.sidebar.nav", undefined)),
   set: (v: unknown) => {
-    write("based.sidebar.nav", v);
+    write("based.sidebar.nav.v2", v);
     navPrefListeners.forEach((f) => f());
   },
   subscribe: (f: () => void) => {

@@ -59,8 +59,10 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix }: Props
     };
     setFailed(false);
     window.addEventListener("message", receive);
-    const report = '<script>{const report=()=>parent.postMessage("based:artifact-error","*");' +
-      'addEventListener("error",report,{once:true});addEventListener("unhandledrejection",report,{once:true})}</script>';
+    // Die Meldung „ResizeObserver loop …“ ist ein Hinweis des Browsers zum Layout, kein Fehler im Skript der Datei.
+    const report = '<script>{let sent=false;const report=e=>{if(sent||/ResizeObserver loop/.test(e&&e.message||""))return;' +
+      'sent=true;parent.postMessage("based:artifact-error","*")};' +
+      'addEventListener("error",report);addEventListener("unhandledrejection",report)}</script>';
     el.srcdoc = htmlPreviewDoc(report + init + inputs + source, htmlThemeAt(el));
     return () => { active = false; window.removeEventListener("message", receive); };
   }, [source, counts, initial, data, slot]);

@@ -5,6 +5,7 @@
 // wohin eine Zeile führt, welche Taste was tut, und die Auswahl nach „erledigt“. Die Daten selbst kommen aus
 // @based/brain (inbox/).
 import { dateBucket, type InboxCategory, type InboxRow, type NotificationTarget, type SuggestionAbout, type SuggestionData } from "@based/brain";
+import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import type { Route } from "../shell/router.js";
 
@@ -41,7 +42,7 @@ export function targetLabel(t: NotificationTarget | SuggestionAbout | undefined)
   switch (t?.type) {
     case "run": return "Open run";
     case "task": return "Open task";
-    case "row": return "Open row";
+    case "row": return "Open page";
     case "page": return "Open page";
     case "event": return "Open calendar";
     case "routine": return "Open routines";
@@ -58,6 +59,16 @@ export function categoryIcon(c: InboxCategory): IconName {
     case "calendar": return "calendar";
     case "comments": return "comments";
     default: return "agent";
+  }
+}
+
+/** Kreis vor einer Zeile, wo der Stand mehr sagt als das Gesicht: wartet auf dich, gescheitert, noch offen (elements.md v13, Punkt 3). */
+export function inboxCircle(kind: string): CircleState | undefined {
+  switch (kind) {
+    case "needsYou": case "taskQuestion": return "needs";
+    case "runFailed": case "routineFailed": return "failed";
+    case "due": return "open";
+    default: return undefined;
   }
 }
 
@@ -147,7 +158,7 @@ export function selectionAfterDone(keys: readonly string[], gone: string): strin
 
 /** Zwei Zeilen je Eintrag: oben worum es geht, darunter was passiert ist („Main agent finished · Three phases …“). */
 export function inboxText(h: { title: string; subject?: string; body?: string; kind?: string; actor?: { name: string } }): { title: string; detail?: string } {
-  // „Writer wants to create page“ statt „Writer needs your approval · Wants to create page“
+  // „Writer wants to create a page“ statt „Writer needs your approval · Wants to create a page“
   if (h.kind === "needsYou" && h.subject && h.actor && h.body?.startsWith("Wants to ")) return { title: h.subject, detail: `${h.actor.name} w${h.body.slice(1)}` };
   const detail = [h.subject ? h.title : undefined, h.body].filter(Boolean).join(" · ");
   return { title: h.subject ?? h.title, ...(detail ? { detail } : {}) };

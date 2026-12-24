@@ -93,7 +93,7 @@ function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) 
       {featureVisible("agentMarks") || ai ? (
         <Group>
           {featureVisible("agentMarks") ? toggle("calm", "Calm mode", "Agent marks turn grey — on with Focus") : null}
-          {ai ? toggle("agentDetails", "Show agent details", "Models, run times and permissions on Home") : null}
+          {ai ? toggle("agentDetails", "Show agent details", "Thinking level on Home, every step and run time in chat") : null}
         </Group>
       ) : null}
     </VStack>

@@ -12,8 +12,9 @@ async function ready(page: Page) {
 const nav = (page: Page) => page.getByRole("navigation", { name: "Workspace" });
 // Elija 11.12.2026 (Aufbau wie Macro): oben steht eine Icon-Leiste mit einem Knopf je Bereich; der Name ist das Label.
 const topNames = (page: Page) => nav(page).getByTestId("rail").locator(":scope > .rail-btn:not(.rail-create,.rail-show,[aria-label=Search])").evaluateAll((bs) => bs.map((b) => (b.getAttribute("aria-label") ?? "").split(",")[0]!));
-// Elijá 22.12.2026: eine beschriftete Leiste mit neun Bereichen; Seltenes steht unter „More“.
-const ALL = ["Home", "Inbox", "Tasks", "Projects", "Calendar", "Mail", "Chat", "Agents", "Library"];
+// Elijá 24.12.2026 („Sieben Bereiche“): eine beschriftete Leiste mit sieben Bereichen. Was dazugehört (Projects, Chat,
+// Meetings, People, Drive, Graph), steht in der Spalte des Bereichs; „More“ gibt es nur ohne Platz für die Spalte.
+const ALL = ["Home", "Inbox", "Tasks", "Calendar", "Mail", "Agents", "Library"];
 
 test("Leiste: eine beschriftete Zeile je Bereich; unten Trash und Settings; Graph und Coding bleiben über More und ⌘K erreichbar", { tag: "@smoke" }, async ({ page }) => {
   await ready(page);
@@ -22,9 +23,9 @@ test("Leiste: eine beschriftete Zeile je Bereich; unten Trash und Settings; Grap
   await expect(nav(page).getByTestId("sync-status")).toBeVisible();
   await expect(tools.getByRole("button")).toHaveCount(2);
   await expect(nav(page).getByRole("button", { name: "Coding" })).toHaveCount(0);
-  // Graph steht nicht in der Leiste, sondern unter „More“.
+  // Graph steht nicht in der Leiste, sondern in der Spalte der Library; „More“ gibt es hier nicht.
   await expect(nav(page).getByTestId("rail").getByRole("button", { name: "Graph" })).toHaveCount(0);
-  await expect(nav(page).getByTestId("rail-more")).toBeVisible();
+  await expect(nav(page).getByTestId("rail-more")).toHaveCount(0);
   // Jeder Bereich zeigt seinen Namen, nichts ist gekürzt; der Seitenbaum steht darunter in derselben Leiste.
   expect(await nav(page).getByTestId("rail").locator(".rail-label").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent))).toEqual([]);
   const rail = (await nav(page).getByTestId("rail").boundingBox())!;
@@ -61,7 +62,15 @@ test("Leiste: eine beschriftete Zeile je Bereich; unten Trash und Settings; Grap
   await expect(editor).toBeHidden();
   await expect(grid).toBeVisible();
 
-  // Graph aus „More“, und zurück zur Library
+  // Graph aus der Spalte der Library, und zurück; Chat und Projects stehen bei Agents und Tasks
+  await nav(page).getByRole("button", { name: "Agents", exact: true }).click();
+  await page.getByTestId("family-chat").click();
+  await expect(page).toHaveURL(/#chat/);
+  await expect(nav(page).getByRole("button", { name: "Agents", exact: true })).toHaveAttribute("aria-current", "page");
+  await nav(page).getByRole("button", { name: "Tasks", exact: true }).click();
+  await page.getByTestId("family-projects").click();
+  await expect(page).toHaveURL(/#team-projects/);
+  await expect(nav(page).getByRole("button", { name: "Tasks", exact: true })).toHaveAttribute("aria-current", "page");
   await nav(page).getByRole("button", { name: "Library" }).click();
   await expect(page.getByTestId("library")).toBeVisible();
   await openMoreArea(page, "graph");
@@ -126,8 +135,8 @@ for (const theme of ["light", "dark"] as const) {
       // Nach dem Größenwechsel faltet die Leiste neu (ein Zeichnen später): erst warten, bis nichts mehr hinausragt.
       await expect.poll(async () => { const b = (await rail.boundingBox())!; return b.y + b.height; }, `${width}`).toBeLessThanOrEqual(height);
       const boxes = await rail.getByRole("button").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { name: e.getAttribute("aria-label"), named: e.classList.contains("rail-named"), x: r.x, y: r.y, w: r.width, h: r.height }; }));
-      // alle Bereiche und „More“; im niedrigen Fenster rollen sie, statt zu verschwinden
-      expect(boxes.length).toBe(ALL.length + 1);
+      // alle Bereiche; „More“ nur im schmalen Fenster, wo die Spalte des Bereichs keinen Platz hat
+      expect(boxes.length).toBe(ALL.length + (width < 1120 ? 1 : 0));
       expect(await topNames(page)).toEqual(ALL);
       for (const [i, b] of boxes.entries()) {
         expect(b.w).toBeGreaterThanOrEqual(32);
@@ -177,7 +186,7 @@ test("Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach N
   await drag(item("Calendar"), item("Home"), (b) => ({ x: b.width / 2, y: 4 }));
   await expect.poll(top).toEqual(["Calendar", ...ALL.filter(n => n !== "Calendar")]);
   await drag(tools.getByRole("button", { name: /^Trash/ }), item("Home"), (b) => ({ x: b.width / 2, y: b.height - 4 }));
-  await expect.poll(top).toEqual(["Calendar", "Home", "Trash", "Inbox", "Tasks", "Projects", "Mail", "Chat", "Agents", "Library"]);
+  await expect.poll(top).toEqual(["Calendar", "Home", "Trash", "Inbox", "Tasks", "Mail", "Agents", "Library"]);
   await expect.poll(footer).toEqual(["Settings"]);
   // am Fuß stehen die Werkzeuge nebeneinander: linker Rand = davor
   await drag(item("Calendar"), tools.getByRole("button", { name: "Settings" }), (b) => ({ x: 4, y: b.height / 2 }));
@@ -186,7 +195,7 @@ test("Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach N
       await page.reload();
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     }
-    await expect.poll(top).toEqual(["Home", "Trash", "Inbox", "Tasks", "Projects", "Mail", "Chat", "Agents", "Library"]);
+    await expect.poll(top).toEqual(["Home", "Trash", "Inbox", "Tasks", "Mail", "Agents", "Library"]);
     await expect.poll(footer).toEqual(["Calendar", "Settings"]);
     await tools.getByRole("button", { name: "Calendar" }).click();
     await expect(page.getByTestId("calendar-screen")).toBeVisible();
@@ -224,7 +233,7 @@ for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }]) 
 test("A personalized rail still compacts and can be unpinned across reload", async ({ page }) => {
   await ready(page);
   await page.setViewportSize({ width: 900, height: 600 });
-  await page.evaluate(() => localStorage.setItem("based.sidebar.nav", JSON.stringify({
+  await page.evaluate(() => localStorage.setItem("based.sidebar.nav.v2", JSON.stringify({
     order: ["notifications", "home", "library", "customers", "tasks", "team", "mail", "calendar"],
   })));
   await page.reload();
@@ -232,13 +241,13 @@ test("A personalized rail still compacts and can be unpinned across reload", asy
   await expect(page.getByTestId("rail-more")).toBeVisible();
   await page.setViewportSize({ width: 900, height: 740 });
   const rail = page.getByTestId("rail");
-  await expect.poll(() => topNames(page)).toEqual(["Inbox", "Home", "Library", "People", "Tasks", "Agents", "Mail", "Calendar", "Projects", "Chat"]);
+  await expect.poll(() => topNames(page)).toEqual(["Inbox", "Home", "Library", "People", "Tasks", "Agents", "Mail", "Calendar"]);
   await expect(rail.locator(".rail-named")).toHaveCount(0);
   const compact = await rail.getByRole("button").evaluateAll(items => items.map(el => {
     const rect = el.getBoundingClientRect();
     return { width: rect.width, height: rect.height, top: rect.top, bottom: rect.bottom };
   }));
-  expect(compact.length).toBeGreaterThanOrEqual(10);
+  expect(compact.length).toBeGreaterThanOrEqual(9);
   for (const [index, button] of compact.entries()) {
     expect(Math.round(button.width)).toBe(36);
     expect(Math.round(button.height)).toBeGreaterThanOrEqual(32);
@@ -252,7 +261,7 @@ test("A personalized rail still compacts and can be unpinned across reload", asy
   await people.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Unpin from top" }).click();
   await page.reload();
-  const original = ["Inbox", "Home", "Library", "Tasks", "Agents", "Mail", "Calendar", "Projects", "Chat"];
+  const original = ["Inbox", "Home", "Library", "Tasks", "Agents", "Mail", "Calendar"];
   await expect.poll(() => topNames(page)).toEqual(original);
   await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
   await expect(rail.locator(".rail-named")).toHaveCount(0);

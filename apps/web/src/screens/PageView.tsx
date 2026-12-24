@@ -406,15 +406,20 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             {ai ? (
               <BasedIconButton label="AI chat" tooltip="AI chat (⌘J)" pressed={chatOpen} testID="topbar-ai" icon={<Icon name="chat" size={18} filled={chatOpen} />} onClick={toggleChatPanel} />
             ) : null}
-            {/* Geteilte Ansicht direkt vor „More“, wie im Kopf jedes Bereichs (22.12.2026). */}
-            {splitMenu ? <span className="page-split">{splitMenu}</span> : null}
+          </>
+        ) : null}
+        {/* Geteilte Ansicht direkt vor „More“, wie im Kopf jedes Bereichs (22.12.2026). Eine Stelle, ob die Seite schon
+            geladen ist oder nicht: sonst wird der Knopf beim Laden neu gebaut und ein gerade geöffnetes Menü geht zu. */}
+        {splitMenu ? <span className="page-split">{splitMenu}</span> : null}
+        {page && !trashed ? (
+          <>
             {/* 22. 11. 2026 (wie basednotes.app): Export und Papierkorb stehen nur noch im •••-Menü. */}
             <BasedIconButton label="Page menu" tooltip="More" menu={{ expanded: menu !== undefined }} icon={<Icon name="more" size={18} />} onClick={(el) => {
               const r = el.getBoundingClientRect();
               setMenu(menu ? undefined : { top: r.bottom + 4, right: window.innerWidth - r.right });
             }} />
           </>
-        ) : splitMenu ? <span className="page-split">{splitMenu}</span> : null}
+        ) : null}
       </BasedPageHeader>
       {assigning ? <PageAssignment key={pageID} client={client} pageID={pageID} title={title} snap={state.agents}
         kind={board ? "whiteboard" : dbID ? "database" : "page"} close={closeAssignment} onNavigate={onNavigate} /> : null}

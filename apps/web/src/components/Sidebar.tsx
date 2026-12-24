@@ -10,7 +10,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { requestSettingsSection } from "../shell/quickCommands.js";
 import { useLayoutOptions, updateLayout } from "../shell/layoutOptions.js";
 import "./workspace.css";
-import { BasedIconButton, BasedMenu, BasedNavRow } from "@based/ui/astryx";
+import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { commandVisible as navCommandVisible, featureVisible } from "../shell/beta.js";
 import "./teamspaces.css";
 import { Icon, type IconName } from "../icons.js";
@@ -22,12 +22,12 @@ import { SYNC_LABEL, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "./ImportExport.js";
-import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
+import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, RECENT_ROWS, rowIndexOf, steadyRecent, type SidebarRow } from "../shell/sidebarModel.js";
 import { mailUnread } from "../mail/alerts.js";
 import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
-import { collapsedSections, expandedPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
-import { cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, navRoute, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
-import { areaSlot, useAreaSidebarFilled, useAreaSubFilled } from "../shell/areaSidebar.js";
+import { collapsedSections, expandedPages, recentPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
+import { AreaFamily, useAreaColumnRoom, useAreaSubFilled } from "../shell/areaSidebar.js";
+import { AREA_FAMILY, areaParent, cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, navRoute, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
 import { meetingHost } from "../editorSlot.js";
@@ -107,8 +107,6 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const activeID = route.name === "page" ? route.id : undefined;
 
   // Breite ziehen (gemerkt), ⌘\ blendet die Seitenleiste aus und wieder ein.
-  const areaFilled = useAreaSidebarFilled();
-  const subFilled = useAreaSubFilled();
   const [width, setWidth] = useState(sidebarSize.width);
   const [hidden, setHidden] = useState(sidebarSize.hidden);
   // BSD-203: eingeklappt → Zeiger an den linken Rand (oder über „Show sidebar“) zeigt sie schwebend (Hover-Peek).
@@ -224,7 +222,12 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     [outline, activeID, expanded, dismissed],
   );
 
-  const rows = useMemo(() => (outline ? flattenSidebar(outline, unfolded, collapsed, { guest: isGuest() }) : []), [outline, unfolded, collapsed]);
+  // Elija 24.12.2026: ohne Seitenbaum (Einstellungen → Sidebar) zeigt die Leiste Favorites und Recent. Im Papierkorb
+  // Liegendes zählt nicht mit, deshalb etwas mehr Vorrat als Zeilen.
+  const pageTree = useLayoutOptions().pageTree;
+  const [recent, setRecent] = useState<string[]>(() => recentPages.get().map((r) => r.id).slice(0, RECENT_ROWS * 2));
+  useEffect(() => recentPages.subscribe((list) => setRecent((shown) => steadyRecent(shown, list.map((r) => r.id), RECENT_ROWS * 2))), []);
+  const rows = useMemo(() => (outline ? flattenSidebar(outline, unfolded, collapsed, { guest: isGuest(), ...(pageTree ? {} : { recent }) }) : []), [outline, unfolded, collapsed, pageTree, recent]);
   const pageRowIDs = useMemo(() => rows.flatMap((r) => (r.kind === "page" && !r.key.startsWith("fav/") ? [r.id] : [])), [rows]);
   const pick = useCallback((id: string, mode: "toggle" | "range") => {
     setPicked((prev) => {
@@ -496,19 +499,41 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "foryou" }) },
     notifications: { id: "notifications", name: "Inbox", icon: "bell", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
-  const layout = navLayout(navPrefs, { advanced, ai, workspace: !railOnly });
+  const columnRoom = useAreaColumnRoom();
+  const subFilled = useAreaSubFilled();
+  // Sieben Bereiche (Elija 24.12.2026): was zu einem Bereich gehört, steht in seiner Spalte daneben. Nur wo für die
+  // Spalte kein Platz ist (Icon-Leiste, schmales Fenster) und für Gäste führt weiter „More“ dorthin.
+  const familyMode = !rail && !guest && columnRoom;
+  // Home ist die frei gewählte Seite, „Today“ (früher Overview) steht daneben: unter dem einen Eintrag Home, in dessen Spalte.
+  const todayBeside = familyMode && AI_OPTION && ai && !!homePage;
+  if (todayBeside && route.name === "home") entries.home.active = true;
+  const baseLayout = navLayout(navPrefs, { advanced, ai, workspace: !railOnly });
+  // Ohne Seitenbaum ist die Library der Weg zu allen Seiten: sie steht dann immer bei den Bereichen, auch wenn sie
+  // früher ausgeblendet oder in den Fuß gezogen wurde.
+  const layout = options.pageTree || guest || baseLayout.top.includes("library") || !navAvailable("library", { advanced, ai })
+    ? baseLayout : { top: [...baseLayout.top, "library" as const], footer: baseLayout.footer.filter((id) => id !== "library") };
   const direct = (id: NavID) => layout.top.includes(id) || layout.footer.includes(id);
   // „More“: die selteneren Bereiche. Offen steht der Bereich, in dem man ist, sichtbar über „More“; so ist immer markiert,
   // wo man ist. Meetings steht für Calls (und auf Kanälen ohne Calls für die Meeting-Notizen).
   const listed = (id: NavID) => navAvailable(id, { advanced, ai }) && !direct(id) && !navPrefs.hidden.includes(id);
+  const meetings: NavEntry | undefined = (navCommandVisible("calls") ? listed("calls") : featureVisible("meetings"))
+    ? { ...entries.calls, name: "Meetings", active: entries.calls.active || route.name === "meetings", go: () => onNavigate({ name: "meetings" }) } : undefined;
+  // Mit Spalte steht unter „More“ nur, wessen Bereich selbst nicht in der Leiste steht (ausgeblendet, auf diesem Kanal nicht da).
+  const orphan = (id: NavID) => !familyMode || !direct(areaParent(id));
   const secondary: NavEntry[] = [
-    ...((navCommandVisible("calls") ? listed("calls") : featureVisible("meetings")) ? [{ ...entries.calls, name: "Meetings", active: entries.calls.active || route.name === "meetings", go: () => onNavigate({ name: "meetings" }) }] : []),
-    ...(["customers", "drive", "graph", "connections", "coding"] as const).filter(listed).map((id) => entries[id]),
+    ...(["projects", "chat"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
+    ...(meetings && orphan("calls") ? [meetings] : []),
+    ...(["customers", "drive", "graph", "connections", "coding"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
   ];
+  // Familie des offenen Bereichs für seine Spalte: der Bereich selbst (wenn er keine eigenen Unterseiten zeigt) und was dazugehört.
+  const openChild = AREA_FAMILY.flatMap((f) => f.children).map((id) => (id === "calls" && meetings ? meetings : entries[id])).find((n) => n.active);
+  const openTop = openChild ? areaParent(openChild.id) : layout.top.find((id) => entries[id].active);
+  const familyOf = familyMode ? AREA_FAMILY.find((f) => f.parent === openTop) : undefined;
+  const familyRows = (familyOf?.own ? [] : familyOf?.children ?? []).flatMap((id) => (id === "calls" ? (meetings ? [meetings] : []) : listed(id) ? [entries[id]] : []));
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
-    ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"], ["projects", "team"],
-    ["calls", "calendar"], ["foryou", "notifications"], ["chat", "home"], ["connections", "settings"],
+    ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"], ["projects", "tasks"],
+    ["calls", "calendar"], ["foryou", "notifications"], ["chat", "team"], ["connections", "settings"],
   ] as const) {
     if (entries[child].active && !direct(child) && (rail || !secondary.some((n) => n.id === child))) entries[parent].active = true;
   }
@@ -669,8 +694,11 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Bereiche der offenen Leiste; ein seltenerer Bereich steht nur da, solange er offen ist. Ist er der einzige (Beta: nur
   // Meetings), steht er immer da: ein „More“ mit einem Eintrag wäre ein Umweg.
   const shownArea = (n: NavEntry) => !rail && (n.active || secondary.length === 1);
-  const areaRows = [...layout.top.map((id) => entries[id]), ...secondary.filter(shownArea)];
-  const openArea = areaRows.findIndex((n) => n.active);
+  // Elija 24.12.2026 („immer zur gleichen Position, außer ich klappe etwas aus“): Ein seltenerer Bereich bekommt, solange
+  // er offen ist, keine zusätzliche Zeile mehr (alles darunter rutschte eine Zeile tiefer). Er steht auf dem Platz von
+  // „More“, das daneben als Symbol bleibt. Gibt es nur einen, steht er wie bisher immer da.
+  const openMore = secondary.length > 1 ? secondary.find(shownArea) : undefined;
+  const areaRows = [...layout.top.map((id) => entries[id]), ...secondary.filter((n) => shownArea(n) && n !== openMore)];
   const MORE_TEST: Partial<Record<NavID, string>> = { calls: "sidebar-meetings", customers: "sidebar-people", drive: "sidebar-drive", graph: "sidebar-graph" };
   const inMore = [...fold.more.map((id) => entries[id]), ...secondary.filter((n) => !shownArea(n))];
   const toggleMore = (el: HTMLElement) => { const r = el.getBoundingClientRect(); setMoreAt((m) => (m ? undefined : { x: r.right + 4, y: r.top })); };
@@ -690,19 +718,15 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         <div className="rail-tools" role="group" aria-label="Workspace tools">{layout.footer.map((id) => railButton(entries[id], "footer"))}</div>
       </div>
   ) : (
-      <div className="workspace-nav" role="group" aria-label="Areas" data-testid="rail" ref={railRef} data-sub={subFilled || undefined}>
-        {areaRows.map((n, i) => (
-          <Fragment key={n.name}>
-            {railButton(n, "top")}
-            {/* Unterseiten des offenen Bereichs (shell/areaSidebar.tsx), eingerückt unter ihm */}
-            {i === openArea ? <div className="area-sub-slot" ref={areaSlot.setSub} /> : null}
-          </Fragment>
+      <div className="workspace-nav" role="group" aria-label="Areas" data-testid="rail" ref={railRef}>
+        {areaRows.map((n) => (
+          <Fragment key={n.name}>{railButton(n, "top")}</Fragment>
         ))}
-        {openArea < 0 ? <div className="area-sub-slot" ref={areaSlot.setSub} /> : null}
         {inMore.length ? (
-          <span className="rail-more">
+          <span className={"rail-more" + (openMore ? " rail-more-open" : "")}>
+            {openMore ? railButton(openMore, "top") : null}
             <HeadAction id="more" className="icon-btn ghost nav-icon rail-btn" title="More areas" testID="rail-more" expanded={moreAt !== undefined} onClick={toggleMore}>
-              <Icon name="more" size={18} /><span className="rail-label">More</span><Icon name="right" size={14} />
+              {openMore ? <Icon name="more" size={18} /> : <><Icon name="more" size={18} /><span className="rail-label">More</span><Icon name="right" size={14} /></>}
             </HeadAction>
           </span>
         ) : null}
@@ -741,26 +765,31 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       {!guest && options.create ? <HeadAction id="create" className="sidebar-create" size={options.actions} title="Create (C)" testID={railOnly ? "sidebar-create" : "rail-create"} onClick={onCreate}>
         <Icon name="plus" size={16} />Create
       </HeadAction> : null}
-      {AI_OPTION && !guest && (!ai || homePage) ? <BasedNavRow label={TODAY_NAME} current={ai && route.name === "home"} icon={<Icon name="agent" size={16} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" /> : null}
+      {AI_OPTION && !guest && (!ai || homePage) && !todayBeside ? <BasedNavRow label={TODAY_NAME} current={ai && route.name === "home"} icon={<Icon name="board" size={16} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" /> : null}
       <RecordingPill onOpenPage={onOpenPage} />
       {!rail && !guest && navigation}
-      {rail ? <div className="area-sub-slot" ref={areaSlot.setSub} /> : null}
-      {/* Leiste des Bereichs (shell/areaSidebar.tsx); ohne eigene Leiste steht hier der Seitenbaum. */}
-      {areaFilled && !!outline?.favorites.length && !isGuest() &&
-        <div className="workspace-favorites">
-          <BasedMenu label="Favorites" title={<><Icon name="star" size={16} /> Favorites</>} variant="ghost"
-            items={outline.favorites.filter(id => outline.nodes[id]).map(id => ({
-              label: titles.get(id)?.trim() || "Untitled", onSelect: () => onOpenPage(id),
-            }))} />
-        </div>}
-      <div className="area-slot" ref={areaSlot.set} hidden={!areaFilled} />
+      {todayBeside && entries.home.active ? (
+        <AreaFamily label="Home">
+          <BasedNavRow label="Home" icon={<Icon name="home" size={16} />} current={route.name !== "home"} onClick={entries.home.go} testID="family-home" />
+          <BasedNavRow label={TODAY_NAME} icon={<Icon name="board" size={16} />} current={route.name === "home"} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" />
+        </AreaFamily>
+      ) : null}
+      {familyOf && (familyRows.length || (familyOf.own && openChild)) ? (
+        <AreaFamily label={entries[familyOf.parent].name}>
+          {subFilled ? null : <BasedNavRow label={familyOf.label} icon={<Icon name={entries[familyOf.parent].icon} size={16} />} current={!openChild} onClick={entries[familyOf.parent].go} testID={"family-" + familyOf.parent} />}
+          {/* Neben Unterseiten ohne Zeichen (Reiter von Tasks und Agents) stehen auch diese Zeilen ohne. */}
+          {familyRows.map((n) => <BasedNavRow key={n.id} label={n.name} {...(subFilled ? {} : { icon: <Icon name={n.icon} size={16} /> })} current={n.active} onClick={n.go} testID={"family-" + n.id} />)}
+        </AreaFamily>
+      ) : null}
+      {/* Elija 24.12.2026: Die Leiste bleibt in jedem Bereich gleich. Was ein Bereich selbst braucht (Unterseiten,
+          Postfächer, Ordner), steht in seiner eigenen Spalte daneben (shell/areaSidebar.tsx, AreaColumn). */}
       {editTeamspace ? (
         <TeamspaceDialog key={editTeamspace.id ?? "new"} client={client} teamspace={editTeamspace} onClose={() => setEditTeamspace(undefined)} onSaved={() => {
           // neuer Teamspace ist sichtbar: „Teamspaces“ aufklappen
           if (collapsed.has("teamspaces")) toggleSection("teamspaces");
         }} />
       ) : null}
-      {areaFilled ? null : <VirtualList
+      <VirtualList
         className="tree"
         role="tree"
         aria-label="Pages"
@@ -770,7 +799,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         rowKey={(i) => rows[i]!.key}
         renderRow={renderRow}
         revealIndex={reveal}
-      />}
+      />
       {/* Gast-Tab: statt der Bereiche des Besitzers nur der Weg hinaus in den eigenen Workspace – und der Papierkorb,
           sobald der Gast selbst etwas gelöscht hat (Runde 3): der Server lässt ihm genau das, er holt es dort zurück.
           An älteren Servern verschwindet Gelöschtes nach dem nächsten Sync; dort bleibt die Zeile weg, sie blitzte nur
