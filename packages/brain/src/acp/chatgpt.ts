@@ -147,6 +147,12 @@ const START_WAIT_MS = 45_000;
 
 const sessionMode = (m: PermissionMode | undefined): string => m ?? "askEdits";
 
+/** Erfüllt sich mit `false`, sobald `signal` abbricht. */
+const aborted = (signal: AbortSignal) => new Promise<false>((done) => {
+  if (signal.aborted) done(false);
+  else signal.addEventListener("abort", () => done(false), { once: true });
+});
+
 /** Erste Option einer Art (`allow_once`, sonst irgendein allow; Ablehnen analog). */
 function optionFor(item: InboxItem, allow: boolean): string | undefined {
   const want = allow ? ["allow_once", "allow_always"] : ["reject_once", "reject_always"];
@@ -212,8 +218,9 @@ export class CodexChatEngine implements ChatEngine {
     for (const [k, id] of [...this.o.sessions]) {
       if (this.o.sessions.size <= keep) return;
       if (id === current) continue;
-      const view = await b.session(id).catch(() => undefined);
-      if (view?.state === "running" || view?.state === "starting") continue;
+      // Ohne Auskunft bleibt sie offen: sie könnte gerade antworten. Nur eine unbekannte (404) ist sicher weg.
+      const state = await b.session(id).then((v) => v.state, (e: unknown) => ((e as { status?: unknown } | undefined)?.status === 404 ? "closed" : "unknown"));
+      if (state === "running" || state === "starting" || state === "unknown") continue;
       // Während der Abfrage kann der Chat eine neue Sitzung bekommen haben.
       if (this.o.sessions.get(k) !== id) continue;
       this.o.sessions.delete(k);
@@ -300,7 +307,9 @@ export class CodexChatEngine implements ChatEngine {
         handled.add(item.id);
         const approve = this.o.policy?.approve;
         const call = { id: item.toolCallId, name: item.title, arguments: { kind: item.kind, ...(item.argument ? { argument: item.argument } : {}), detail: item.detail } };
-        const ok = approve ? await approve(call) : false;
+        // Endet der Turn vorher (Server neu gestartet, Sitzung weg), wartet niemand mehr auf die Antwort.
+        const ok = approve ? await Promise.race([approve(call, signal), aborted(signal)]) : false;
+        if (signal.aborted) return;
         if (ok && !READ_ONLY_KINDS.has(item.kind)) await this.o.policy?.beforeWrite?.({ ...call, name: "CLI " + item.kind });
         if (signal.aborted) return;
         // Eine Antwort, die im Funkloch verloren ginge, ließe den Agenten für immer warten.

@@ -339,7 +339,11 @@ export class AiConfig {
   resetSessions(chatID: string) {
     // The chosen turn was saved outside any ongoing CLI session. Rebuild from history next time.
     for (const key of this.codexSessions.keys()) {
-      if (key.startsWith(chatID + "\n") || key.startsWith("claude\n" + chatID + "\n")) this.codexSessions.delete(key);
+      if (!key.startsWith(chatID + "\n") && !key.startsWith("claude\n" + chatID + "\n")) continue;
+      const id = this.codexSessions.get(key)!;
+      this.codexSessions.delete(key);
+      // Sonst bliebe sie am Server offen und zählte gegen dessen Obergrenze.
+      void this.codingClient()?.close(id).catch(() => undefined);
     }
   }
 

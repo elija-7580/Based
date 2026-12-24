@@ -370,6 +370,129 @@ describe("Mehrere Chats gleichzeitig (24.12.2026)", () => {
   });
 });
 
+describe("Chatwechsel, während in den Chat geschrieben wird", () => {
+  const types = (events: readonly StoredChatEvent[]) => events.map((e) => e.type === "userMessage" ? (e as { text: string }).text : e.type);
+  /** Zwei Chats „A“ und „B“, A ist offen. */
+  async function two(turns: ScriptStep[][] = [[{ text: "A1" }], [{ text: "B1" }], [{ text: "A2" }]]) {
+    const s = setup(turns);
+    s.c.send("chat A");
+    await s.idle();
+    const a = s.c.getState().chatID!;
+    s.c.newChat();
+    s.c.send("chat B");
+    await s.idle();
+    const b = s.c.getState().chatID!;
+    await s.c.open(a);
+    const before = structuredClone(s.host.chats.load(b));
+    return { ...s, a, b, before };
+  }
+  const slow = (backend: ChatBackend) => {
+    const load = backend.chatLoad;
+    backend.chatLoad = async (id) => { await new Promise((r) => setTimeout(r, 20)); return load(id); };
+  };
+
+  it("eine bearbeitete Nachricht geht in ihren eigenen Chat", async () => {
+    const { c, host, backend, a, b, before } = await two();
+    c.edit(1);
+    slow(backend);
+    c.send("edited A");
+    await c.open(b);
+    await until(() => types(host.chats.load(a)).join(" ").match(/^edited A .*result/) !== null);
+    expect(types(host.chats.load(a)).filter((t) => t.includes("A"))).toEqual(["edited A"]);
+    expect(host.chats.load(b)).toEqual(before);
+    expect(types(c.getState().events)[0]).toBe("chat B");
+  });
+
+  it("Regenerate schreibt die Antwort auch nach dem Wechsel neu, statt den Chat leer zu lassen", async () => {
+    const { c, host, backend, a, b, before } = await two();
+    slow(backend);
+    const done = c.rewrite(1, "again");
+    await c.open(b);
+    await done;
+    await until(() => host.chats.load(a).some((e) => e.type === "text" && (e as { text: string }).text === "A2"));
+    expect(host.chats.load(b)).toEqual(before);
+  });
+
+  it("wer beim Bearbeiten weg und wieder zurück wechselt, sieht die neue Fassung genau einmal", async () => {
+    const { c, host, backend, a, b, idle } = await two();
+    c.edit(1);
+    slow(backend);
+    c.send("edited A");
+    void c.open(b);
+    await c.open(a);
+    await until(() => types(c.getState().events).join(" ").match(/^edited A .*result/) !== null);
+    await idle();
+    expect(types(c.getState().events).filter((t) => t.includes("A"))).toEqual(["edited A"]);
+    expect(types(host.chats.load(a)).filter((t) => t.includes("A"))).toEqual(["edited A"]);
+  });
+
+  it("die Zusammenfassung bleibt in ihrem Chat, und eine Nachricht dazwischen geht dem Modell nicht verloren", async () => {
+    const { c, host, a, b, before, idle } = await two();
+    c.write = async () => { await new Promise((r) => setTimeout(r, 30)); return "Summary of A"; };
+    const done = c.compact();
+    expect(c.getState().compacting).toBe(true);
+    await c.open(b);
+    expect(c.getState().compacting).toBe(false);
+    expect(await done).toBe(1);
+    expect(host.chats.load(a).at(-1)).toMatchObject({ type: "compacted", summary: "Summary of A" });
+    expect(host.chats.load(b)).toEqual(before);
+    const again = c.compact();
+    c.send("meanwhile");
+    await expect(again).rejects.toThrow("The chat went on");
+    await idle();
+    expect(host.chats.load(b).some((e) => e.type === "compacted")).toBe(false);
+  });
+
+  it("ein ausgeführter Plan steht in dem Chat, in dem er entstand", async () => {
+    const { c, host, backend, a, b, before } = await two();
+    const tool = backend.chatTool;
+    backend.chatTool = async (name, input) => { await new Promise((r) => setTimeout(r, 30)); return tool(name, input); };
+    const inner = c as unknown as { slot: object; patch(slot: object, p: object): void };
+    inner.patch(inner.slot, { plan: { chatID: a, steps: [{ name: "create_page", arguments: { title: "From plan A" } }] } });
+    const done = c.runPlan();
+    await new Promise((r) => setTimeout(r, 5));
+    await c.open(b);
+    await done;
+    expect(host.chats.load(a).some((e) => e.type === "notice")).toBe(true);
+    expect(host.chats.load(b)).toEqual(before);
+  });
+});
+
+describe("Modell und Sitzung eines Chats", () => {
+  type Choice = { kind: string; model: string; ref: string };
+  const config = (rest: object) => ({
+    subscribe: () => () => undefined, getState: () => ({ loaded: true, settings: { permission: "askEdits" } }), serverModel: () => undefined,
+    needsApproval: () => false, resetSessions: () => undefined, ...rest,
+  }) as unknown as AiConfig;
+
+  it("der Titel kommt vom Modell, das geantwortet hat: eine lokal beantwortete Frage geht nicht nach außen", async () => {
+    const { backend } = setup([[]]);
+    const local: Choice = { kind: "openai", model: "local", ref: "local" }, external: Choice = { kind: "openai", model: "external", ref: "external" };
+    const asked: string[] = [];
+    backend.chatRename = async () => undefined as never;
+    const c = new ChatController({ backend, saveEveryMs: 1, config: config({
+      activeModel: () => external, modelFor: () => ({ choice: local }), isLocal: (m: Choice) => m === local,
+      engine: async () => new ScriptedEngine({ script: [{ text: "The answer." }] }),
+      provider: async (m: Choice) => ({ stream: async () => { asked.push(m.model); return { message: { content: "A title" } }; } }),
+    }) });
+    c.send("a private question");
+    await until(() => asked.length > 0);
+    expect(asked).toEqual(["local"]);
+  });
+
+  it("nach dem Bearbeiten beginnt die Sitzung eines Abo-Modells neu, sonst kennt es die verworfene Nachricht noch", async () => {
+    const { c, idle, backend } = setup([[{ text: "One." }], [{ text: "Two." }]]);
+    const reset: string[] = [];
+    (c as unknown as { o: object }).o = { backend, saveEveryMs: 1, config: config({ resetSessions: (id: string) => reset.push(id) }) };
+    c.send("a secret");
+    await idle();
+    c.edit(1);
+    c.send("hello instead");
+    await until(() => c.answerText(1) === "Two.");
+    expect(reset).toEqual([c.getState().chatID]);
+  });
+});
+
 describe("cleanTitle", () => {
   it("nimmt eine Zeile ohne Anführungszeichen und Vorsatz, Unbrauchbares nicht", () => {
     expect(cleanTitle("Title: „Offene Aufgaben im Projekt Garten“.\nmore")).toBe("Offene Aufgaben im Projekt Garten");
