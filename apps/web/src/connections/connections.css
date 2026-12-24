@@ -129,3 +129,11 @@
 /* Einrichtungs-Prompt: Knopf und ein Satz daneben, bricht unter den Knopf, wenn es eng wird. */
 .conn-setup-prompt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; }
 .conn-setup-prompt > span { flex: 1 1 calc(var(--space-8) * 4); min-width: 0; }
+
+/* Geführte Einrichtung (SetupDialog): die Liste ist eine Flex-Spalte in einem Fenster mit begrenzter Höhe. Ohne
+   „flex: none“ schrumpften die Zeilen unter ihren Text, und die Sätze liefen in den nächsten Namen. Jetzt behält jede
+   Zeile ihre Höhe, Name und Satz stehen untereinander, und die Liste rollt, wenn das Fenster zu niedrig ist. */
+.setup-options { margin: 0; list-style: none; overflow-y: auto; min-height: 0; }
+.setup-options > .row { flex: none; }
+.setup-options .setup-description { display: grid; min-width: 0; }
+.setup-options .setup-description > * { overflow-wrap: anywhere; }

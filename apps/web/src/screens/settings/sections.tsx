@@ -109,12 +109,12 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const [url, setURL] = useState(saved?.url ?? "");
   const [token, setToken] = useState("");
   const connected = !!saved;
-  const [collab, setCollab] = useState(saved?.collab === true);
+  // Echtzeit-Text schaltet der Reiter „Advanced“; eine neue Verbindung übernimmt, was gespeichert ist.
+  const collab = saved?.collab === true;
   useEffect(() => {
-    if (saved) { setURL(saved.url); setCollab(!!saved.collab); }
+    if (saved) setURL(saved.url);
     setToken("");
   }, [saved]);
-  const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [error, setError] = useState<string | undefined>();
   const pairing = usePairing();
   const [review, setReview] = useState(false);
@@ -208,17 +208,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         await client.setSync(undefined);
       }
     } catch (error) {
-      setCollab(syncConfig.get()?.collab === true);
       setError(input === "local" ? "Could not connect to the local server. Check its status below." : checking && error instanceof Error ? error.message : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
     } finally { setSaving(false); }
-  };
-  // BSD-220: Echtzeit-Text (Beta). Gilt für Seiten, die danach geöffnet werden.
-  const changeCollab = (on: boolean) => {
-    setCollab(on);
-    const cur = syncConfig.get();
-    if (!cur) return;
-    const next = { url: cur.url, token: cur.token, ...(on ? { collab: true } : {}) };
-    void apply(next);
   };
   const connect = (confirmed = false) => {
     if (connected || saving) return;
@@ -253,7 +244,6 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     const config = collab ? { ...r.config, collab: true } : r.config;
     void apply(config);
   };
-  const [convert, setConvert] = useState(false);
   // ADR 0017 A3: im Browser sagen, ob der Speicher vor dem Aufräumen des Browsers geschützt ist (nicht in der Mac-App).
   const keepState = useSyncExternalStore(browserKeep.subscribe, browserKeep.get);
   const keep = !isTauri() && status.persistent ? keepRow(keepState, connected) : undefined;
@@ -329,6 +319,35 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         {ownLocal ? null : <WebDevices key={saved.url + saved.token} server={saved} />}
       </> : null}
       {keep ? <Row label="Browser storage" hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
+    </Group>
+  );
+}
+
+/**
+ * Elijá, 24.12.2026 („Sync & server ist irgendwie auch sehr weird von der UI her“): was man selten anfasst, steht nicht
+ * mehr zwischen Status und Geräten, sondern auf dem Reiter „Advanced“: Echtzeit-Text, Spalten einzeln speichern, Fast start.
+ */
+function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
+  const status = state.status;
+  const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
+  const connected = !!saved;
+  const [collab, setCollab] = useState(saved?.collab === true);
+  useEffect(() => { setCollab(saved?.collab === true); }, [saved]);
+  const [saving, setSaving] = useState(false);
+  const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
+  const [convert, setConvert] = useState(false);
+  // BSD-220: Echtzeit-Text (Beta). Gilt für Seiten, die danach geöffnet werden.
+  const changeCollab = (on: boolean) => {
+    const cur = syncConfig.get();
+    if (!cur || saving) return;
+    setCollab(on);
+    setSaving(true);
+    void connectSync(client, { url: cur.url, token: cur.token, ...(on ? { collab: true } : {}) })
+      .catch(() => setCollab(syncConfig.get()?.collab === true))
+      .finally(() => setSaving(false));
+  };
+  return (
+    <Group>
       {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description={connected ? "Merge simultaneous edits to a paragraph across devices. Applies to pages you open next." : "Merges simultaneous edits to a paragraph across devices. Connect a server first."}
         value={connected && collab} isDisabled={saving || !connected} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
       <Row label="Database columns" hint={status.propertyRecords
@@ -729,11 +748,11 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "appearance", page: "appearance", title: "Appearance", order: 10, component: AppearanceSection,
     keywords: ["Theme", "Dark mode", "Light mode", "Font", "Typeface", "Style", "Density", "Compact", ...(marks ? ["Marker color", "Calm mode"] : [])] });
   // Auf beta (ohne AI-Schalter) bleibt die Seite unverändert: dort gibt es diesen Abschnitt nicht.
-  registerSettingsSection({ id: "areas", page: "appearance", title: "Areas", order: 30, component: AreasSection,
+  registerSettingsSection({ id: "areas", page: "sidebar", title: "Areas", order: 30, component: AreasSection,
     // Nur Bereiche, die es in diesem Kanal gibt (auf beta findet die Suche keine Agenten oder People).
     keywords: ["Sidebar", "Show in sidebar", "Hide", ...areaNames(false)],
     aiKeywords: AI_OPTION ? areaNames(true).filter((n) => !areaNames(false).includes(n)) : [] });
-  if (AI_OPTION) registerSettingsSection({ id: "overview-layout", page: "appearance", ai: true, title: "Overview", order: 40,
+  if (AI_OPTION) registerSettingsSection({ id: "overview-layout", page: "editor", ai: true, title: "Overview", order: 15,
     component: () => <Group><LayoutOptionsPanel area="overview" /></Group>, keywords: ["Briefing", "Calendar", "Work progress", "Home"] });
   registerSettingsSection({ id: "start-page", page: "editor", title: "Home", order: 10, component: StartPageSection, keywords: ["Home page", "Start page"] });
   registerSettingsSection({ id: "writing", page: "editor", title: "New pages", order: 20, component: WritingSection,
@@ -744,8 +763,10 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "workspace", page: "workspace", title: "Workspace", order: 10, component: WorkspaceSection, provides: ["Workspace icon"],
     keywords: ["Workspace name", "Rename workspace", "Workspace icon", "Export all content", "Trash", "Empty trash"] });
   registerSettingsSection({ id: "import-export", page: "import", title: "Import & export", order: 10, component: ImportSection, keywords: ["Import from Notion", "Markdown", "Export", "ZIP"] });
+  registerSettingsSection({ id: "sync-advanced", page: "sync-advanced", title: "Advanced", order: 10, component: SyncAdvancedSection,
+    keywords: ["Database columns", "Convert", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
   registerSettingsSection({ id: "sync-server", page: "sync", title: "Based server", order: 10, component: SyncSection,
-    keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", "Login", "Sign in with email", "Password", "Pairing link", "Server address", "Token", "Sync status", "Storage", "Database columns", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
+    keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", "Login", "Sign in with email", "Password", "Pairing link", "Server address", "Token", "Sync status", "Storage"] });
   registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 10, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", "After the beta", "Paid plans"] });
   registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 20, component: SupportSection,
     keywords: ["Sponsor Based", "Donate", "Donation", "Give once", "GitHub Sponsors", "Support"] });
@@ -759,7 +780,7 @@ export function registerBuiltinSettings() {
   if (AI_OPTION) registerSettingsSection({ id: "ai-switch", page: "agents", title: "AI", order: 5, component: AiSwitchSection, keywords: ["AI features", "Turn AI off"] });
   // BSD-159: Anbieter, Schlüssel, Modelle und Freigaben aus dem Chat-Bereich.
   registerSettingsSection({ id: "capture-triage", page: "notifications", title: "Inbox captures", order: 20, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
-  registerSettingsSection({ id: "background-work", page: "agents", title: "Background work", order: 12, ai: true, component: BackgroundWork, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
+  registerSettingsSection({ id: "background-work", page: "agent-work", title: "Background work", order: 30, ai: true, component: (p: SettingsSectionProps) => <Group><BackgroundWork {...p} /></Group>, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
   registerSettingsSection({ id: "ai-providers", page: "agents", title: "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
   registerSettingsSection({ id: "about", page: "about", title: "About", order: 10, component: AboutSection, keywords: ["License", "Source code", "Fonts", "Icons", "Open source"] });
 }
