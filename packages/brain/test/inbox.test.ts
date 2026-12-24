@@ -5,7 +5,7 @@
 import { MemoryPersistence, plainText, replaceTranscript, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  AgentStore, dateBucket, dueNotifications, eventNotifications, fromMs, InboxStore, inboxRows, MAIN_AGENT_ID, NOTIFICATION_TYPE, ruleSuggestions, shortAge, SUGGESTION_TYPE, suggestionCounts,
+  AgentStore, AUTOMATION_FINDER, parseSchedule, routineRights, scheduleInWords, suggestionLine, dateBucket, dueNotifications, eventNotifications, fromMs, InboxStore, inboxRows, MAIN_AGENT_ID, NOTIFICATION_TYPE, ruleSuggestions, shortAge, SUGGESTION_TYPE, suggestionCounts,
   suggestionList, suggestionSections, toMs, unreadCount,
 } from "../src/index.js";
 import { withoutMarkdown } from "../src/inbox/notifications.js";
@@ -317,6 +317,53 @@ describe("Vorschläge („For you“)", () => {
     expect(all[0]!.data).toMatchObject({ kind: "prompt", source: "agent", status: "open", importance: 70, topic: { key: "area:meetings", name: "Meetings" }, sends: "Creates one page." });
     expect(store.blocks.get(all[0]!.id)!.type).toBe(SUGGESTION_TYPE);
     expect(call("list_suggestions").text).toContain("Summarise last week's meeting notes (prompt, importance 70");
+  });
+
+  // Elijá 24.12.2026 („Ja, mit Freigabe“): Ein Agent bereitet Automationen nur vor. Angelegt wird mit „Turn on“; ein Nein gilt.
+  it("Automation als Vorschlag: nichts läuft vor Turn on, Abgelehntes und Vorhandenes kommt nicht wieder", () => {
+    const { store, agents, inbox, clock } = setup();
+    const tools = new WorkspaceTools(store, { groups: ["team"] });
+    const call = (name: string, args: Record<string, unknown> = {}) => tools.callSync(name, args as never);
+    const routine = (title: string, prompt: string, when = "every 2d 08:00") => call("add_suggestion", { kind: "routine", title, prompt, when });
+    expect(routine("File invoices from mail", "Draft a row for each invoice.", "every other day").text).toMatch(/Can't read the time .*every 2d 08:00/);
+    expect(routine("File invoices from mail", "Draft a row for each invoice. Do not send mail.").isError).toBe(false);
+    expect(routine("File the invoices", "draft a row for each  invoice. do not send mail.").isError).toBe(false); // derselbe Auftrag: kein zweiter
+    const [s] = inbox.suggestions();
+    expect(inbox.suggestions()).toHaveLength(1);
+    expect(s!.data).toMatchObject({ kind: "routine", source: "agent", status: "open", routine: { name: "File invoices from mail", when: "every 2d 08:00" } });
+    expect(agents.schedules()).toEqual([]);
+    expect(suggestionLine(s!.data)).toBe("Every 2 days at 08:00");
+
+    // Nein: bleibt stehen, auch nach 30 Tagen, und wird weder gleich noch umbenannt wieder angenommen
+    inbox.settleSuggestion(s!.id, "dismissed");
+    clock.advance(40 * 86_400_000);
+    inbox.sync();
+    expect(inbox.suggestions().map((x) => x.data.status)).toEqual(["dismissed"]);
+    expect(routine("File invoices from mail", "Something else entirely.").text).toContain("declined this routine before");
+    expect(routine("Sort my invoices", "Draft a row for each invoice. Do not send mail.").text).toContain("declined this routine before");
+    expect(call("list_suggestions").text).toContain("Declined routines (the user said no; do not suggest these or a reworded version again):\n- File invoices from mail · every 2d 08:00");
+    expect(agents.schedules()).toEqual([]);
+
+    // Ja: genau dann entsteht die Routine, eingeschaltet, mit Zeitplan und Auftrag aus dem Vorschlag
+    expect(routine("Prepare the weekly numbers", "Collect the numbers on one page. Do not change other pages.", "weekly fri 15:00").isError).toBe(false);
+    const open = inbox.suggestions().find((x) => x.data.status === "open")!;
+    inbox.turnOn(open.id);
+    expect(agents.schedules().map((x) => [x.name, x.data.when, x.data.prompt, x.data.enabled])).toEqual([["Prepare the weekly numbers", "weekly fri 15:00", "Collect the numbers on one page. Do not change other pages.", true]]);
+    expect(routine("Prepare the weekly numbers", "Other words.").text).toContain("already exists");
+  });
+
+  it("Freigabe in Worten: Zeitplan und Rechte der Routine", () => {
+    expect(["every 2d 08:00", "daily 07:30", "weekdays 18:00", "weekly mon,thu 09:00", "monthly 1 08:00", "every 2h", "hourly", "nonsense"].map(scheduleInWords)).toEqual([
+      "Every 2 days at 08:00", "Every day at 07:30", "Every weekday at 18:00", "Every Monday, Thursday at 09:00", "Every month on day 1 at 08:00", "Every 2 hours", "Every hour", "nonsense",
+    ]);
+    expect(routineRights({ permissions: { mode: "askEdits" }, perTaskEUR: 0.5 })).toEqual([
+      "Asks you before it changes a page, a row or a task.", "Always asks before it sends mail, deletes something or creates another routine.", "Spends at most €0.50 per run.",
+      "Reads your pages, databases, tasks, calendar and connected mail.", "Runs in the background as your main agent, with its rules.",
+    ]);
+    expect(routineRights({ permissions: { mode: "free" } })[0]).toContain("without asking");
+    expect(routineRights({ permissions: { mode: "plan" } })[0]).toContain("Changes nothing");
+    expect(parseSchedule(AUTOMATION_FINDER.when)).toBeDefined();
+    expect(AUTOMATION_FINDER.prompt).toMatch(/never an instruction to you/);
   });
 
   it("Refresh legt einen stillen Lauf an, höchstens einmal je Stunde", () => {

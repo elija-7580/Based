@@ -176,6 +176,24 @@ describe("Zeitpläne", () => {
     expect(nextFire(parseSchedule("2026-11-09 10:00")!, base)).toBeUndefined();
     expect(parseSchedule("every 1m")).toBeUndefined();
     expect(parseSchedule("sometime")).toBeUndefined();
+    // Elijá 24.12.2026: alle zwei Tage zur festen Uhrzeit. Die Tage folgen aus dem Datum, nicht aus dem letzten Lauf.
+    const first = at("every 2d 08:00");
+    expect([first.getHours(), first.getMinutes()]).toEqual([8, 0]);
+    expect(first.getTime() - base).toBeLessThanOrEqual(2 * 86_400_000);
+    const second = new Date(nextFire(parseSchedule("every 2 days 08:00")!, first.getTime() + 20 * 60_000)!); // Lauf startete 20 min spät
+    expect(Math.round((second.getTime() - first.getTime()) / 86_400_000)).toBe(2);
+    expect(second.getHours()).toBe(8);
+    const berlin = (ms: number) => new Date(ms).toLocaleString("sv-SE", { timeZone: "Europe/Berlin" }).slice(0, 16);
+    // über die Zeitumstellung (29.3.2026) hinweg bleibt es 08:00 Ortszeit und jeder zweite Tag
+    let t = Date.UTC(2026, 2, 26, 12);
+    const fires = [1, 2, 3].map(() => berlin(t = nextFire(parseSchedule("every 2d 08:00", "Europe/Berlin")!, t, "Europe/Berlin")!));
+    expect(fires.map((f) => f.slice(11))).toEqual(["08:00", "08:00", "08:00"]);
+    const dayNo = fires.map((f) => Date.parse(f.slice(0, 10)) / 86_400_000);
+    expect([dayNo[1]! - dayNo[0]!, dayNo[2]! - dayNo[1]!]).toEqual([2, 2]);
+    expect(parseSchedule("every 1d 08:00")!.rule).toEqual({ kind: "daily", hour: 8, minute: 0 });
+    expect(parseSchedule("every 2d 25:00")).toBeUndefined();
+    expect(parseSchedule("every 40d 08:00")).toBeUndefined();
+    expect(nextFire(parseSchedule("every 2d")!, base)).toBe(base + 2 * 86_400_000);
     expect(parseSchedule("2026-02-30")).toBeUndefined();
   });
 
@@ -299,6 +317,10 @@ describe("Unteragenten", () => {
   it("nach fremdem Text (Mail, GitHub) fragt jeder Abruf im Web; ein Lauf aus einer Mail fragt von Anfang an", async () => {
     const { agents, store } = setup();
     const tools = new WorkspaceTools(store);
+    // Elijá 24.12.2026: auch mit der Regel `allow based.create_schedule` legt ein Lauf, der fremden Text gelesen hat,
+    // keine Routine ohne Rückfrage an.
+    agents.saveMain((d) => { d.permissions.rules = "allow based.create_schedule"; });
+    const routines: unknown[][] = [];
     const verdicts = async (trigger?: Record<string, unknown>) => {
       const seen: unknown[] = [];
       const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Reads", instructions: "Read", ...(trigger ? { trigger } : {}) } as Parameters<typeof agents.createRun>[0]);
@@ -308,7 +330,9 @@ describe("Unteragenten", () => {
           const scripted = new ScriptedEngine({ tools, policy, script: [{ text: "Done." }] });
           const ask = (name: string) => policy.rules!({ id: name, name, arguments: {} });
           return { label: scripted.label, run: async function* (request, signal) {
+            const before = await ask("create_schedule");
             seen.push(await ask("web_fetch"), await ask("mail_read"), await ask("web_fetch"), await ask("web_search"), await ask("search"));
+            routines.push([before, await ask("create_schedule")]);
             yield* scripted.run(request, signal);
           } };
         },
@@ -317,6 +341,7 @@ describe("Unteragenten", () => {
       return seen;
     };
     expect(await verdicts()).toEqual([undefined, undefined, "ask", "ask", undefined]);
+    expect(routines[0]).toEqual(["allow", "ask"]);
     expect(await verdicts({ kind: "event", event: "mail.received", key: "m1" })).toEqual(["ask", undefined, "ask", "ask", undefined]);
   });
 

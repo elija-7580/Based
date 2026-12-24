@@ -231,6 +231,62 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+// Elijá, 24. 12. 2026 („Ja, mit Freigabe“): Eine Automation, die ein Agent gefunden hat, entsteht erst mit „Turn on“. Der
+// Dialog ist die Freigabe: Zeitplan in Worten, der ganze Auftrag, die Rechte. Verwerfen merkt sich das Nein.
+for (const theme of ["light", "dark"] as const) {
+  test(`For you: gefundene Automation zeigt Zeitplan, Auftrag und Rechte, läuft erst nach Turn on (${theme})`, async ({ page, browserName }) => {
+    await open(page, "foryou", theme);
+    const suggest = (title: string, prompt: string) => page.evaluate(async ([title, prompt]) => {
+      type Client = { chatTool: (name: string, input: unknown) => Promise<{ text: string; isError: boolean }> };
+      const c = (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client;
+      return c.chatTool("add_suggestion", { kind: "routine", title, when: "every 2d 08:00", prompt, summary: "Seen four times in the last two weeks: the same three steps after each client call." });
+    }, [title, prompt] as const);
+    const prompt = "After each client call, collect the open points from the meeting notes on the page “Client follow-ups” under a heading with today's date. Read the notes of the last two days. Do not send mail and do not change any other page.";
+    expect((await suggest("Collect open points after client calls", prompt)).isError).toBe(false);
+    const screen = page.getByTestId("foryou-screen");
+    const row = screen.locator(".foryou-row", { hasText: "Collect open points after client calls" });
+    await expect(row).toContainText("Every 2 days at 08:00");
+    await row.click();
+    const dialog = page.getByTestId("foryou-dialog");
+    await expect(dialog).toContainText("It starts only if you turn it on.");
+    await expect(dialog.getByTestId("foryou-routine-schedule")).toContainText("Every 2 days at 08:00");
+    await expect(dialog.getByTestId("foryou-routine-prompt")).toContainText(prompt);
+    await expect(dialog.getByTestId("foryou-routine-rights")).toContainText("Asks you before it changes a page, a row or a task.");
+    await expect(dialog.getByTestId("foryou-routine-rights")).toContainText("Always asks before it sends mail");
+    await expect(dialog.getByTestId("foryou-routine-origin")).toContainText("Read it before you turn it on");
+    if (shots(browserName)) {
+      await dialog.evaluate((el) => Promise.all(el.ownerDocument.getAnimations().map((a) => a.finished.catch(() => undefined))));
+      for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+        await page.setViewportSize(size);
+        await page.screenshot({ path: `../../docs/design/screens/web-foryou-automation-${theme}-${size.width}.png` });
+      }
+      await page.setViewportSize({ width: 1280, height: 820 });
+    }
+    const schedules = () => page.evaluate(async () => {
+      type Client = { agents: (a: unknown) => Promise<{ schedules: { name: string; data: { when: string; enabled: boolean } }[] }> };
+      const c = (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client;
+      return (await c.agents({ op: "snapshot" })).schedules.map((s) => [s.name, s.data.when, s.data.enabled]);
+    });
+    expect(await schedules()).toEqual([]);
+
+    // Nein: kommt nicht wieder, auch nicht unter anderem Namen
+    await dialog.getByRole("button", { name: "Dismiss" }).click();
+    await expect(page.getByTestId("foryou-toast")).toContainText("It won't be suggested again.");
+    await page.reload();
+    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+    await page.waitForFunction(() => "__basedTasks" in globalThis);
+    expect((await suggest("Sum up client calls", prompt)).text).toContain("declined this routine before");
+    expect(await schedules()).toEqual([]);
+
+    // Ja: die Routine entsteht mit genau diesem Zeitplan
+    expect((await suggest("Tidy the reading list every two days", "Move finished items on the page “Reading list” under “Done”. Do not change any other page.")).isError).toBe(false);
+    await page.getByTestId("foryou-screen").locator(".foryou-row", { hasText: "Tidy the reading list" }).click();
+    await page.getByTestId("foryou-dialog").getByRole("button", { name: "Turn on" }).click();
+    await expect(page.getByTestId("foryou-toast")).toContainText("Routine turned on");
+    expect(await schedules()).toEqual([["Tidy the reading list every two days", "every 2d 08:00", true]]);
+  });
+}
+
 // Elijá, 22. 12. 2026: Eingang wie bei Linear – zwei Zeilen je Eintrag, Freigabe direkt beantworten
 test("Eingang: eine Freigabe lässt sich mit A beantworten, ohne den Eingang zu verlassen", async ({ page }) => {
   await open(page, "notifications", "light");

@@ -19,9 +19,10 @@ import {
   type InboxCategory, type NotificationData, type NotificationDraft,
 } from "./notifications.js";
 import {
-  isStandingRule, isWaiting, REFRESH_EVERY_MS, ruleSuggestions, SUGGESTION_BRIEF, SUGGESTION_SUMMARY_MAX, SUGGESTION_TITLE_MAX, SUGGESTION_TYPE, SUGGESTIONS_NEW_PER_HOUR, SUGGESTIONS_OPEN_MAX, UNDO_WITHIN_MS,
+  declinedRoutine, isStandingRule, isWaiting, sameRoutine, REFRESH_EVERY_MS, ruleSuggestions, SUGGESTION_BRIEF, SUGGESTION_SUMMARY_MAX, SUGGESTION_TITLE_MAX, SUGGESTION_TYPE, SUGGESTIONS_NEW_PER_HOUR, SUGGESTIONS_OPEN_MAX, UNDO_WITHIN_MS,
   type RuleInput, type SuggestionAbout, type SuggestionData, type SuggestionDraft,
 } from "./suggestions.js";
+import { parseSchedule, scheduleTooOften } from "../agents/schedule.js";
 
 export const INBOX_PREFS_TYPE = "inboxPrefs";
 
@@ -92,6 +93,8 @@ export const PING_DEDUP_MS = 10 * 60_000;
 const SNAPSHOT_DONE_MS = 24 * 3_600_000;
 const SNAPSHOT_MAX = 300;
 const SWEEP_MAX = 50;
+/** So viele abgelehnte Automationen merkt sich der Workspace (die jüngsten). */
+export const DECLINED_ROUTINES_KEPT = 200;
 
 const one = (s: string, max: number) => {
   const t = s.replace(/\s+/g, " ").trim();
@@ -236,7 +239,10 @@ export class InboxStore {
       else if (run.data.status === "done") settle.push({ id: s.id, status: "done", ...(run.data.result ? { report: one(run.data.result, SUGGESTION_SUMMARY_MAX) } : {}) });
       else if (run.data.status === "failed") settle.push({ id: s.id, status: "failed" });
     }
-    const oldS = suggestions.filter((s) => !isWaiting(s.data) && toMs(s.data.stateChangedAt) < now - NOTIFICATION_RETENTION_MS).slice(0, SWEEP_MAX);
+    // Abgelehnte Automationen bleiben stehen: sie sind das Gedächtnis dafür, dass sie nicht noch einmal vorgeschlagen werden.
+    const declinedKept = new Set(suggestions.filter((s) => s.data.kind === "routine" && s.data.status === "dismissed" && s.data.source === "agent")
+      .sort((a, b) => b.data.stateChangedAt - a.data.stateChangedAt).slice(0, DECLINED_ROUTINES_KEPT).map((s) => s.id));
+    const oldS = suggestions.filter((s) => !isWaiting(s.data) && !declinedKept.has(s.id) && toMs(s.data.stateChangedAt) < now - NOTIFICATION_RETENTION_MS).slice(0, SWEEP_MAX);
 
     if (create.length + resolve.length + oldN.length + sCreate.length + sResolve.length + settle.length + oldS.length === 0) return { created: [] };
     this.store.transact("Inbox", (tx) => {
@@ -355,6 +361,14 @@ export class InboxStore {
     if (all.filter((s) => s.data.source === "agent" && toMs(s.data.createdAt) > now - 3_600_000).length >= SUGGESTIONS_NEW_PER_HOUR) throw new Error("Enough new suggestions for this hour. Nothing added.");
     if (input.kind === "prompt" && !input.prompt?.trim()) throw new Error("A prompt suggestion needs the instructions for the agent (prompt).");
     if (input.kind === "routine" && (!input.prompt?.trim() || !input.when?.trim())) throw new Error("A routine suggestion needs when and prompt.");
+    if (input.kind === "routine") {
+      const when = input.when!.trim(), r = { name: title, when, prompt: input.prompt!.trim() };
+      if (!parseSchedule(when)) throw new Error(`Can't read the time “${when}”.${scheduleTooOften(when)} Use for example “daily 07:30”, “weekdays 18:00”, “weekly mon,thu 09:00”, “monthly 1 08:00” or “every 2d 08:00”.`);
+      if (declinedRoutine(all, r)) throw new Error("The user declined this routine before. It is not suggested again.");
+      if (this.agents.schedules().some((x) => sameRoutine({ name: x.name, prompt: x.data.prompt }, r))) throw new Error("This routine already exists. Nothing added.");
+      const open = all.find((s) => isWaiting(s.data) && s.data.kind === "routine" && !!s.data.routine && sameRoutine(s.data.routine, r));
+      if (open) return open;
+    }
     const about = (input.about ?? []).slice(0, 5);
     for (const a of about) if ((a.type === "page" || a.type === "row") && !this.store.blocks.has(a.id)) throw new Error(`No page or row with id ${a.id}.`);
     const topic = input.topic?.trim();

@@ -208,7 +208,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
             {form.start === "other" ? <p className="t-desc routine-text">This routine starts on an event from a newer version of Based. You can change everything else here; what starts it stays as it is.</p> : null}
             {form.start === "row.changed" && !form.databaseID ? <p className="t-desc routine-text">It starts when any value or the title of a row changes. Choose a database to watch one property.</p> : null}
             {form.start === "schedule" ? (
-              <BasedField label="When" value={form.when} onChange={(v) => set({ when: v })} placeholder="daily 07:00" hint="For example daily 07:00, weekdays 18:00, weekly mon,thu 09:00, every 2h. Local time." required {...err("when")} onEnter={save} />
+              <BasedField label="When" value={form.when} onChange={(v) => set({ when: v })} placeholder="daily 07:00" hint="For example daily 07:00, weekdays 18:00, weekly mon,thu 09:00, every 2d 08:00, every 2h. Local time." required {...err("when")} onEnter={save} />
             ) : null}
             {form.start === "row.changed" && form.propertyID && becomes.kind === "text" ? (
               <BasedField label="Becomes" value={form.equals} onChange={(v) => set({ equals: v })} placeholder="Optional. Empty: every change of this property counts" onEnter={save} />

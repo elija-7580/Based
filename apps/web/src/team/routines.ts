@@ -6,7 +6,7 @@
 // vorhandene Record `agentSchedule`; sie startet nach der Uhr (`when`) oder bei einem Ereignis (`trigger`, siehe
 // packages/brain/src/agents/routines.ts). Hier entsteht keine neue Form.
 import {
-  scheduleActivity, agentName, causeOf, DEFAULT_LEAD_MINUTES, describeTrigger, formatFire, isKnownEvent, MAIL_EVENT, MAIN_AGENT_ID, MAX_LEAD_MINUTES, parseSchedule, ROUTINE_CONDITION_MAX, toMs, triggerOf,
+  AUTOMATION_FINDER, scheduleActivity, agentName, causeOf, DEFAULT_LEAD_MINUTES, describeTrigger, formatFire, isKnownEvent, MAIL_EVENT, MAIN_AGENT_ID, MAX_LEAD_MINUTES, parseSchedule, ROUTINE_CONDITION_MAX, toMs, triggerOf,
   type AgentSnapshot, type Rec, type RoutineEvent, type RoutineTrigger, type RunData, type RunStatus, type ScheduleData,
 } from "@based/brain";
 import { relative } from "../shell/format.js";
@@ -40,6 +40,9 @@ export const driveReview: RoutinePreset = {
 /** Vorlagen: ein Klick legt den Zeitplan an, alles bleibt danach änderbar. */
 export const ROUTINE_PRESETS: readonly RoutinePreset[] = [
   driveReview,
+  // Elijá 24.12.2026: Automationen selbst finden lassen. Die Routine bereitet nur vor; jede gefundene Automation wartet
+  // in „For you“ und entsteht erst mit „Turn on“.
+  { ...AUTOMATION_FINDER },
   {
     id: "morning", name: "Morning briefing", when: "daily 07:00", resultPage: true, description: "Every day at 07:00: today's meetings, what is due, mail that needs you and what waits for you, on one page.",
     prompt: "Prepare my morning briefing. 1) Call overview for what is overdue, due today, waiting for me and unread. 2) Read today's events with calendar_events (if no calendar is connected, say so in one line). 3) If mail_list is available, list the unread mail and pick what needs an answer today; never send or move mail. 4) Write the briefing under a heading with today's date, with short sections: Today (meetings with times), Due (overdue first), Mail (only if there is mail that needs me), Waiting for me, and Prepare (what I should look at before each meeting). Keep it under 250 words. Do not change any other page.",
@@ -253,7 +256,7 @@ export function formTrigger(f: RoutineForm): RoutineTrigger | undefined {
 /** Grund, warum die Eingabe nicht als Routine taugt (am ersten betroffenen Feld), oder nichts. */
 export function routineProblem(f: RoutineForm): { field: RoutineField; message: string } | undefined {
   if (!f.name.trim()) return { field: "name", message: "Give the routine a name." };
-  if (f.start === "schedule" && !parseSchedule(f.when)) return { field: "when", message: "Use for example “daily 07:00”, “weekdays 18:00”, “weekly mon,thu 09:00”, “every 2h” or “monthly 1 08:00”." };
+  if (f.start === "schedule" && !parseSchedule(f.when)) return { field: "when", message: "Use for example “daily 07:00”, “weekdays 18:00”, “weekly mon,thu 09:00”, “every 2d 08:00”, “every 2h” or “monthly 1 08:00”." };
   if (f.start === "calendar.event" && leadOf(f.leadMinutes) === undefined) return { field: "leadMinutes", message: `Use a whole number of minutes between 0 and ${MAX_LEAD_MINUTES}.` };
   if (f.condition.trim().length > ROUTINE_CONDITION_MAX) return { field: "condition", message: `Keep the condition under ${ROUTINE_CONDITION_MAX} characters.` };
   if (!f.prompt.trim()) return { field: "prompt", message: "Say what the agent should do." };

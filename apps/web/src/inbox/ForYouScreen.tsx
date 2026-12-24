@@ -11,8 +11,8 @@ import { ModelState } from "../components/ModelState.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import {
-  primaryAction, REFRESH_EVERY_MS, SUGGESTION_LISTS, suggestionCounts, suggestionLine, suggestionList, suggestionSections, suggestionTopics, toMs, waitingAge,
-  type Rec, type SuggestionData, type SuggestionList, type SuggestionView,
+  deviceTimeZone, primaryAction, REFRESH_EVERY_MS, routineRights, scheduleInWords, SUGGESTION_LISTS, suggestionCounts, suggestionLine, suggestionList, suggestionSections, suggestionTopics, toMs, waitingAge,
+  type AgentData, type Rec, type SuggestionData, type SuggestionList, type SuggestionView,
 } from "@based/brain";
 import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
@@ -158,7 +158,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
         </div>
       </div>
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} testID="foryou-toast" {...(toast?.action ? { action: <BasedButton label={toast.action.label} variant="ghost" onClick={toast.action.run} /> } : {})}>{toast?.text}</BasedToast>
-      {opened ? <Detail s={opened} modelReady={ui.ready} onClose={() => setOpenID(undefined)} onPrimary={() => primary(opened)} onSettle={(as) => settle(opened, as)}
+      {opened ? <Detail s={opened} main={snap?.main} modelReady={ui.ready} onClose={() => setOpenID(undefined)} onPrimary={() => primary(opened)} onSettle={(as) => settle(opened, as)}
         onStop={() => { setOpenID(undefined); act(() => client.agents({ op: "suggestionStop", id: opened.id })); }} onNavigate={(r) => { setOpenID(undefined); onNavigate(r); }} /> : null}
     </div>
   );
@@ -184,7 +184,7 @@ export function useSuggestionActions(client: StoreClient, onNavigate: (r: Route)
     hold(s.id);
     lastSettled.current = s.id;
     setOpenID(undefined);
-    act(() => client.agents({ op: "suggestionSettle", id: s.id, as }), () => setToast({ text: as === "done" ? "Marked done" : "Dismissed", action: { label: "Undo", run: () => undo(s.id) } }));
+    act(() => client.agents({ op: "suggestionSettle", id: s.id, as }), () => setToast({ text: as === "done" ? "Marked done" : s.data.kind === "routine" && s.data.source === "agent" ? "Dismissed. It won't be suggested again." : "Dismissed", action: { label: "Undo", run: () => undo(s.id) } }));
   };
   const primary = (s: Rec<SuggestionData>) => {
     const d = s.data;
@@ -278,20 +278,20 @@ export function SuggestionQueue({ client, state, onNavigate }: { client: StoreCl
       )}
       <AreaKeys testID="inbox-suggestions-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "D", label: "dismiss" }, { keys: "U", label: "undo" }]} />
       <BasedToast open={!!toast} onClose={() => setToast(undefined)} testID="inbox-suggestions-toast" {...(toast?.action ? { action: <BasedButton label={toast.action.label} variant="ghost" onClick={toast.action.run} /> } : {})}>{toast?.text}</BasedToast>
-      {opened ? <Detail s={opened} modelReady={ui.ready} onClose={() => setOpenID(undefined)} onPrimary={() => primary(opened)} onSettle={(as) => settle(opened, as)}
+      {opened ? <Detail s={opened} main={snap?.main} modelReady={ui.ready} onClose={() => setOpenID(undefined)} onPrimary={() => primary(opened)} onSettle={(as) => settle(opened, as)}
         onStop={() => { setOpenID(undefined); act(() => client.agents({ op: "suggestionStop", id: opened.id })); }} onNavigate={(r) => { setOpenID(undefined); onNavigate(r); }} /> : null}
     </div>
   );
 }
 
-function Detail({ s, modelReady, onClose, onPrimary, onSettle, onStop, onNavigate }: { s: Rec<SuggestionData>; modelReady: boolean; onClose: () => void; onPrimary: () => void; onSettle: (as: "done" | "dismissed") => void; onStop: () => void; onNavigate: (r: Route) => void }) {
+function Detail({ s, main, modelReady, onClose, onPrimary, onSettle, onStop, onNavigate }: { s: Rec<SuggestionData>; main: AgentData | undefined; modelReady: boolean; onClose: () => void; onPrimary: () => void; onSettle: (as: "done" | "dismissed") => void; onStop: () => void; onNavigate: (r: Route) => void }) {
   const d = s.data;
   const waiting = d.status === "open" || d.status === "failed";
   const running = d.status === "running";
   const about = d.about ?? [];
-  const subtitle = d.kind === "routine" ? "A routine you can turn on" : d.kind === "prompt" ? "An agent can do this for you" : d.action === "reply" ? "Waiting for your answer" : "Something for you to look at";
+  const subtitle = d.kind === "routine" ? (d.source === "agent" ? "An agent prepared this routine. It starts only if you turn it on." : "A routine you can turn on") : d.kind === "prompt" ? "An agent can do this for you" : d.action === "reply" ? "Waiting for your answer" : "Something for you to look at";
   return (
-    <BasedDialog open onClose={onClose} title={d.title} subtitle={subtitle} width={560} testID="foryou-dialog"
+    <BasedDialog open onClose={onClose} title={d.title} subtitle={subtitle} width={d.kind === "routine" ? 640 : 560} testID="foryou-dialog"
       actions={(
         <span className="foryou-dialog-actions">
           {waiting ? <BasedButton label="Dismiss" variant="ghost" onClick={() => onSettle("dismissed")} /> : null}
@@ -315,10 +315,25 @@ function Detail({ s, modelReady, onClose, onPrimary, onSettle, onStop, onNavigat
           </section>
         ) : null}
         {d.kind === "routine" && d.routine ? (
-          <section>
-            <h3 className="t-meta">Runs {d.routine.when}</h3>
-            <p className="t-desc foryou-prompt">{d.routine.prompt}</p>
-          </section>
+          // Elijá 24.12.2026 („Ja, mit Freigabe“): Dieser Dialog ist die Freigabe. Er zeigt Zeitplan, den ganzen Auftrag
+          // und die Rechte, bevor „Turn on“ die Routine anlegt.
+          <>
+            <section className="foryou-part" data-testid="foryou-routine-schedule">
+              <h3 className="t-meta">Schedule</h3>
+              <p>{[scheduleInWords(d.routine.when), deviceTimeZone()].filter(Boolean).join(" · ")}</p>
+            </section>
+            {waiting ? (
+              <section className="foryou-part" data-testid="foryou-routine-rights">
+                <h3 className="t-meta">What it may do</h3>
+                <ul className="foryou-rights">{routineRights(main ?? {}).map((line) => <li key={line}>{line}</li>)}</ul>
+              </section>
+            ) : null}
+            <section className="foryou-part" data-testid="foryou-routine-prompt">
+              <h3 className="t-meta">Instructions</h3>
+              {waiting && d.source === "agent" ? <p className="t-desc" data-testid="foryou-routine-origin">Written by an agent from your workspace, mail and calendar. Read it before you turn it on.</p> : null}
+              <p className="foryou-instructions">{d.routine.prompt}</p>
+            </section>
+          </>
         ) : null}
         {about.length ? (
           <section>
