@@ -1,0 +1,12 @@
+Test Case '-[BasedUITests.BasedUITests testDark]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:22: error: -[BasedUITests.BasedUITests testDark] : XCTAssertTrue failed - The examples did not load
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:52: error: -[BasedUITests.BasedUITests testDark] : Failed to get matching snapshot: No matches found for Descendants matching type TabBar from input {(
+Test Case '-[BasedUITests.BasedUITests testDark]' failed (207.794 seconds).
+Test Case '-[BasedUITests.BasedUITests testLight]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:22: error: -[BasedUITests.BasedUITests testLight] : XCTAssertTrue failed - The examples did not load
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:52: error: -[BasedUITests.BasedUITests testLight] : Failed to get matching snapshot: No matches found for Descendants matching type TabBar from input {(
+Test Case '-[BasedUITests.BasedUITests testLight]' failed (138.792 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-24 21:06:08.051.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:06:08.051.
+Test Suite 'All tests' failed at 2026-12-24 21:06:08.052.
+** TEST FAILED **
