@@ -93,3 +93,7 @@
 /* Lizenztexte (About): lange Zeilen brechen um, es scrollt der Dialog. */
 .licenses-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--type-meta-size); line-height: 1.6; color: var(--ink-2); -webkit-user-select: text; user-select: text; }
 .licenses-text:focus-visible { outline: none; }
+
+/* 24. 12. 2026: fünf Reiter (Preferences, Agents & AI) sind bei 900 px in Safari breiter als die Seite. Die Leiste
+   rollt dann in sich, statt die Seite seitlich rollen zu lassen. */
+.settings-tabs { display: block; max-width: 100%; overflow-x: auto; scrollbar-width: none; }

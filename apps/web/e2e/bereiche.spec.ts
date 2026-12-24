@@ -31,6 +31,9 @@ test("Schalter je Bereich: Mail aus- und wieder einblenden, Leiste folgt sofort"
   const settings = async () => {
     await nav(page).getByRole("button", { name: "Settings", exact: true }).click();
     await expect(nav(page)).toBeHidden();
+    // 24.12.2026: die Bereiche der Seitenleiste stehen auf dem Reiter „Sidebar“ unter Preferences.
+    await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Preferences", exact: true }).click();
+    await page.getByTestId("settings-tabs").getByRole("radio", { name: "Sidebar" }).click();
   };
   const back = () => page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back", exact: true }).click();
   await settings();
