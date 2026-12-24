@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { clipboardData, isMobileShell, isTauri, updatePrompt, upToDateText } from "./desktop.js";
+import { clipboardData, isMobileShell, isTauri, trackFullscreen, updatePrompt, upToDateText } from "./desktop.js";
 
 describe("desktop (BSD-164)", () => {
+  it("Vollbild: die Wurzel trägt data-fullscreen, solange die Webview den Bildschirm füllt (Elija 24.12.2026)", () => {
+    const root = { dataset: {} as Record<string, string> } as unknown as HTMLElement;
+    let resize = () => {};
+    const win = { innerHeight: 944, screen: { height: 982 } as Screen, addEventListener: (_: string, f: () => void) => { resize = f; } } as unknown as Window;
+    trackFullscreen(root, win);
+    expect("fullscreen" in root.dataset).toBe(false);
+    (win as { innerHeight: number }).innerHeight = 982;
+    resize();
+    expect(root.dataset.fullscreen).toBe("");
+    (win as { innerHeight: number }).innerHeight = 944;
+    resize();
+    expect("fullscreen" in root.dataset).toBe(false);
+  });
   it("erkennt die Tauri-Hülle an __TAURI_INTERNALS__", () => {
     expect(isTauri({})).toBe(false);
     expect(isTauri({ __TAURI_INTERNALS__: {} })).toBe(true);

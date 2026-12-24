@@ -745,7 +745,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       {!guest && options.create ? <HeadAction id="create" className="sidebar-create" size={options.actions} title="Create (C)" testID={railOnly ? "sidebar-create" : "rail-create"} onClick={onCreate}>
         <Icon name="plus" size={16} />Create
       </HeadAction> : null}
-      {AI_OPTION && !guest && (!ai || homePage) ? <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="agent" size={16} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" /> : null}
+      {AI_OPTION && !guest && (!ai || homePage) ? <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="board" size={16} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" /> : null}
       <RecordingPill onOpenPage={onOpenPage} />
       {!rail && !guest && navigation}
       {/* Elija 24.12.2026: Die Leiste bleibt in jedem Bereich gleich. Was ein Bereich selbst braucht (Unterseiten,
