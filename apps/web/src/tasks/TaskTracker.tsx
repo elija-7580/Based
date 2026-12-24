@@ -289,7 +289,11 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
     const t = setTimeout(() => {
       const a = document.activeElement;
       // Am Telefon gibt es keine Tasten: dort bliebe nur ein Rahmen um die erste Aufgabe.
-      if (body.current && idleFocus(a) && !document.documentElement.hasAttribute("data-phone")) focusView(body.current);
+      if (body.current && idleFocus(a) && !document.documentElement.hasAttribute("data-phone")) {
+        focusView(body.current);
+        // Niemand hat eine Taste gedrückt: die Zeile ist nur leise getönt, Rahmen und Werkzeuge kommen mit der ersten.
+        document.activeElement?.toggleAttribute("data-rest", body.current.contains(document.activeElement));
+      }
     }, 0);
     return () => clearTimeout(t);
   }, [shown, paneActive]);

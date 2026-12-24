@@ -32,6 +32,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(overdue).toHaveAttribute("data-overdue", "true");
     await expect(rent).toHaveCount(1);
     await expect(rent).not.toHaveAttribute("data-overdue", "true");
+    // Derselbe runde Abhak-Kreis wie überall; überfällig färbt den Kreis, nicht den Titel (24.12.2026).
+    const mark = await overdue.evaluate((el) => {
+      const ring = getComputedStyle(el.querySelector(".astryx-checkbox-indicator")!), label = getComputedStyle(el.querySelector("label")!);
+      return { round: parseFloat(ring.borderTopLeftRadius) >= parseFloat(ring.width) / 2, ring: ring.borderTopColor, label: label.color };
+    });
+    expect(mark.round).toBe(true);
+    expect(mark.label).not.toBe(mark.ring);
+    expect(mark.label).toBe(await rent.evaluate((el) => getComputedStyle(el.querySelector("label")!).color));
     // Erledigtes steht nicht im Kalender.
     await expect(tasks.filter({ hasText: "Call the dentist" })).toHaveCount(0);
     for (const size of SIZES) {
@@ -61,6 +69,7 @@ for (const theme of ["light", "dark"] as const) {
     await shot(page, browserName, `due-tasks-month-${theme}-1280`);
     await page.keyboard.press("l");
     await expect(screen.getByTestId("calendar-agenda").getByTestId("calendar-due-task").filter({ hasText: "File the tax return" })).toBeVisible();
+    await expect(screen.getByTestId("calendar-agenda").getByTestId("calendar-due-task").filter({ hasText: "File the tax return" }).locator(".cal-due-date")).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/);
 
     // Abschaltbar unter „Calendars and display“.
     await page.getByTestId("area-topbar").getByRole("button", { name: /More/ }).click();

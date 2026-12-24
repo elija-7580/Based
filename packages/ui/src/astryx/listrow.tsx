@@ -67,7 +67,7 @@ export function BasedListRow({
       <span className="based-row-line">
         {unread !== undefined ? <span className="based-row-dot" aria-hidden="true" /> : null}
         {icon ? <span className="based-row-icon" data-tone={iconTone} aria-hidden="true">{icon}</span> : null}
-        {lines === 2 ? <span className="based-row-text">{head}{desc}</span> : <>{head}{desc ?? <span className="based-row-fill" />}</>}
+        {lines === 2 ? <span className="based-row-text">{head}{desc}</span> : <span className="based-fit">{head}{desc}</span>}
         {state && <span className="based-row-info t-desc" title={state}>{state}</span>}
         {owner && <span className="based-row-info t-desc" title={owner}>{owner}</span>}
         {extra ? <span className="based-row-extra">{extra}</span> : null}

@@ -85,7 +85,7 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Act
       {approvals.map(a => {
         const owner = runs.find(r => r.id === a.runID && r.data.agentID === n.id && r.data.kind !== "request");
         return owner && <Decision key={JSON.stringify([a.runID, a.callID])} id={owner.id}
-          title={owner.data.title + " · " + (a.name === "remember" ? approvalText(a.name, a.input) : a.name)}
+          title={owner.data.title + " · " + approvalText(a.name, a.input)}
           input={a.name === "remember" && memoryFacts(a.input).length ? memoryFacts(a.input).join("\n") : JSON.stringify(a.input, null, 2)}
           answer={async ok => decide(a.runID, a.callID, ok)} />;
       })}

@@ -610,7 +610,9 @@ const FRAME_GROW_STEPS = 6;
 function MailFrame({ title, html, options }: { title: string; html: string; options: Omit<MailDocumentOptions, "nonce"> }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number>();
-  const doc = useMemo(() => mailDocument(html, { ...options, nonce: frameNonce() }), [html, options]);
+  // Jedes Dokument bekommt einen eigenen Rahmen (`key`): Kommt ein neues `srcdoc`, solange das vorige noch lädt (die Bilder
+  // sind sofort da), bleibt Chromium sonst beim alten stehen, und die Mail zeigt keine Bilder (24.12.2026).
+  const { nonce, doc } = useMemo(() => { const nonce = frameNonce(); return { nonce, doc: mailDocument(html, { ...options, nonce }) }; }, [html, options]);
   const grown = useRef({ height: 0, steps: 0, width: 0 });
   useEffect(() => { grown.current = { height: 0, steps: 0, width: 0 }; }, [doc]);
   useEffect(() => {
@@ -640,7 +642,7 @@ function MailFrame({ title, html, options }: { title: string; html: string; opti
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
   }, []);
-  return <iframe ref={ref} className="mail-frame" data-testid="mail-frame" data-fit={height ? "" : undefined} title={title} style={height ? { height } : undefined}
+  return <iframe key={nonce} ref={ref} className="mail-frame" data-testid="mail-frame" data-fit={height ? "" : undefined} title={title} style={height ? { height } : undefined}
     sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={doc} />;
 }
 
@@ -912,7 +914,7 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
               rechts an der Stelle der Mail, wo Platz für ihre Namen ist. */}
           {pickedRows.length && !split ? <PickedBar s={s} store={store} act={act} rows={pickedRows} /> : null}
           <div className="mail-rows-wrap" onMouseLeave={() => setHover(undefined)}>
-            <VirtualList className="mail-rows" role="grid" data-list-keys="open done select" data-arrow-nav="off" aria-label={`${label}, ${s.threads.length} conversations`} count={items.length} rowHeight={height} rowKey={(i) => { const it = items[i]!; return it.kind === "group" ? `group-${it.label}` : it.thread.id; }}
+            <VirtualList className="mail-rows" role="grid" data-list-keys="open done select" data-arrow-nav="off" aria-label={`${label}, ${s.threads.length} conversations`} count={items.length} rowHeight={height} trimTop={split && items[0]?.kind === "group" ? height - tokenPx("--control-md", 32) : 0} rowKey={(i) => { const it = items[i]!; return it.kind === "group" ? `group-${it.label}` : it.thread.id; }}
               revealIndex={cursorAt} onRangeChange={onRange} renderRow={item} />
           </div>
           <footer className="mail-foot">

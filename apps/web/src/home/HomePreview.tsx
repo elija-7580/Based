@@ -8,6 +8,7 @@ import { IssueReview } from "./IssueReview.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import type { AgentSnapshot } from "@based/brain";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
+import { approvalSentence } from "@based/brain/home";
 import { BasedApproval, BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { BlockView } from "../components/BlockView.js";
@@ -151,7 +152,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
           {h.reviewInInbox ? null : <ApprovalDetails input={h.approvalInput} />}
           <div className="home-preview-actions" data-testid="home-approval">
             {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} />
-              : <BasedApproval key={n.callID} always={!!h.canRemember} text={`${n.title} wants to use ${n.tool.replace(/_/g, " ")}.`}
+              : <BasedApproval key={n.callID} always={!!h.canRemember} text={approvalSentence(n.title, n.tool, n.args)}
                 onAnswer={(c) => h.onApprove(n, c === "deny" ? "no" : c)} />}
           </div>
         </BasedEmbed>
