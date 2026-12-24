@@ -521,6 +521,55 @@ export class ShareService {
     return { user, token, pageID: l.pageID };
   }
 
+  // MARK: Mitglieder (members.ts): ein Nutzer mit Konto statt mit einer einzelnen Einladung
+
+  /** Nutzer ohne Token und ohne Freigabe: sieht nichts, bis ihm jemand eine Seite freigibt. */
+  createUser(name: string): ShareUser {
+    const user: ShareUser = { id: secureToken("", 9), name: name.trim().slice(0, 80) || "Member", createdAt: this.now, tokenHashes: [] };
+    this.state.users.push(user);
+    this.save();
+    return user;
+  }
+
+  /** Weiteres Geräte-Token für einen bestehenden Nutzer (eine Anmeldung); gibt es nur hier, einmal. */
+  issueUserToken(userID: string): string | undefined {
+    const user = this.state.users.find((u) => u.id === userID);
+    if (!user) return undefined;
+    const token = secureToken("bdu_", 32);
+    user.tokenHashes.push(sha256(token));
+    user.lastSeen = this.now;
+    this.save();
+    return token;
+  }
+
+  /** Tokens eines Nutzers widerrufen: genau eines (`only`, Abmelden), alle außer einem (`except`) oder alle. Freigaben bleiben. */
+  dropUserTokens(userID: string, which: { only?: string | undefined; except?: string | undefined } = {}): number {
+    const user = this.state.users.find((u) => u.id === userID);
+    if (!user) return 0;
+    const before = user.tokenHashes.length;
+    const only = which.only === undefined ? undefined : sha256(which.only);
+    const except = which.except === undefined ? undefined : sha256(which.except);
+    user.tokenHashes = user.tokenHashes.filter((t) => (only !== undefined ? t !== only : t === except));
+    this.save();
+    return before - user.tokenHashes.length;
+  }
+
+  renameUser(userID: string, name: string) {
+    const user = this.state.users.find((u) => u.id === userID);
+    if (!user) return;
+    user.name = name.trim().slice(0, 80) || user.name;
+    this.save();
+  }
+
+  /** Nutzer samt Tokens und Freigaben entfernen. */
+  deleteUser(userID: string): boolean {
+    const before = this.state.users.length;
+    this.state.users = this.state.users.filter((u) => u.id !== userID);
+    this.state.grants = this.state.grants.filter((g) => g.userID !== userID);
+    this.save();
+    return this.state.users.length < before;
+  }
+
   setGrant(userID: string, pageID: string, role: ShareRole | null, by: SharePrincipal) {
     if (!this.state.users.some((u) => u.id === userID)) throw new ShareError(404, "Not found.");
     const mine = this.rolePage(by, pageID);

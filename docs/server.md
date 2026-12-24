@@ -404,7 +404,52 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
 | POST | `/account/v1/token-access` | verwaltend | `{current, remote}`; Abschalten nur von einem angemeldeten Gerät |
 
 Noch nicht gebaut: Passkeys als zweiter Weg, OAuth 2.1 für MCP-Clients, Anmeldung im `based`-Werkzeug (es nimmt
-weiter ein Geräte-Token), mehrere Konten.
+weiter ein Geräte-Token).
+
+## Mitglieder: mehrere Konten je Server (24.12.2026)
+
+Neben dem Konto des Besitzers gibt es Konten für weitere Personen, jedes mit eigener E-Mail und eigenem Passwort.
+Code: `apps/server/src/members.ts`, Tests: `apps/server/test/members.test.ts`. Das Konto des Besitzers
+(`owner_account`) bleibt, wie es ist; die neuen Konten liegen in eigenen Tabellen derselben Server-Datenbank
+(`member_accounts`, `member_codes`, `member_devices`). Ein Server von vorher verhält sich unverändert, ein älterer
+Server lässt die Tabellen liegen.
+
+| Rolle | Darf | Token |
+| --- | --- | --- |
+| Besitzer | alles, dazu sein eigenes Konto (Passwort, Codes, Haupt-Token) | Haupt-Token oder `bdo_…` |
+| `admin` | arbeitet im ganzen Arbeitsbereich wie der Besitzer (auch Mail, Agenten, MCP), verwaltet Mitglieder, Geräte und Kopplung; nicht das Konto des Besitzers, nicht die eigene Rolle | `bdo_…` |
+| `member` | sieht und ändert nur, was über Teilen freigegeben ist (Rollen je Seite, `docs/sharing.md`); zu Beginn nichts. Erreicht weder Agenten noch Mail noch MCP | `bdu_…` |
+
+- **Einladen:** `POST /members/v1/invites` gibt einen Einmal-Code (`bdi_…`, 7 Tage). Der Server verschickt keine
+  Mail: wer verwaltet, gibt den Code weiter. Mit `POST /members/v1/join` setzt die Person ihr Passwort und ist
+  angemeldet. Ein neuer Code für dieselbe Adresse ersetzt den alten.
+- **Anmelden:** dieselbe Route wie beim Besitzer, `POST /account/v1/login`. Die Antwort trägt zusätzlich `role`
+  (`owner`, `admin`, `member`). Je Versuch läuft genau eine Passwortprüfung, egal wem die Adresse gehört.
+- **Seiten freigeben:** ein Mitglied ist ein Nutzer des Teilens (`shareUser` in der Liste); Freigaben wie bisher über
+  `POST /share/v1/grants`. Anders als ein eingeladener Gast kann es sich auf mehreren Geräten anmelden und sein
+  Passwort ändern.
+- **Rolle ändern, entfernen, Passwort vergessen:** Rollenwechsel und Entfernen beenden alle Anmeldungen der Person;
+  Entfernen löscht auch ihre Freigaben. Ein vergessenes Passwort setzt ein Einmal-Code zurück
+  (`POST /members/v1/accounts/:id/reset`, einlösen wieder mit `/members/v1/join`).
+- **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse; zusätzlich 30 Fehlversuche in
+  10 Minuten über alle Mitglieder-Konten.
+- `--account-reset` betrifft nur das Konto des Besitzers. `GET /server/info` meldet `capabilities.members: 1`.
+
+| Methode | Pfad | Zugriff | Zweck |
+| --- | --- | --- | --- |
+| GET | `/members/v1` | verwaltend | `{owner, members[], invites[]}`; je Mitglied `id, login, name, role, signedIn`, bei `member` auch `shareUser, pages` |
+| POST | `/members/v1/invites` | verwaltend | `{login, role, name?}` → 201 `{id, code, expiresAt}`; 409 bei vergebener Adresse |
+| DELETE | `/members/v1/invites/:id` | verwaltend | Code zurückziehen |
+| POST | `/members/v1/accounts/:id/role` | verwaltend | `{role}` → `{signedOut}`; nicht für sich selbst |
+| POST | `/members/v1/accounts/:id/reset` | verwaltend | → 201 `{code}` zum Zurücksetzen des Passworts |
+| DELETE | `/members/v1/accounts/:id` | verwaltend | entfernt Konto, Anmeldungen und Freigaben; nicht für sich selbst |
+| POST | `/members/v1/join` | öffentlich | `{code, password, name?, device?}` → 201 `{token, role, login, name}`; der Code gilt einmal |
+| GET | `/members/v1/me` | jede Anmeldung | `{role, login?, name?, manage}`; Gäste über einen Link: `role: "guest"` |
+| POST | `/members/v1/me/password` | Mitglied, Admin | `{current, password, signOutOthers?}` → `{signedOut}` |
+| POST | `/members/v1/me/logout` | Mitglied, Admin | meldet dieses Gerät ab |
+
+Noch nicht gebaut: eigene Mail-, Kalender- und Agenten-Bereiche je Mitglied (ein Mitglied arbeitet heute nur an
+freigegebenen Seiten), zweiter Faktor, Anmeldung über den Firmen-Login (OIDC), Oberfläche in den Einstellungen.
 
 ## Betrieb und Härtung (BSD-75)
 

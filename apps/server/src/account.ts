@@ -176,12 +176,16 @@ const deviceName = (value: unknown) => (typeof value === "string" && value.trim(
 
 /**
  * Wer Geräte, Kopplung und MCP-Zugänge verwalten darf: das Haupt-Token oder ein über das Konto angemeldetes Gerät.
- * Ein nur gekoppeltes Gerät (Handy per QR-Code) weiterhin nicht.
+ * Ein nur gekoppeltes Gerät (Handy per QR-Code) weiterhin nicht. `adminDevice`: Gerät eines Admins (members.ts).
  */
-export const canManage = (account: OwnerAccount) => (caller: Caller<unknown> | undefined): boolean =>
-  caller?.kind === "owner" && (caller.device === undefined || account.isSession(caller.device));
+export const canManage = (account: OwnerAccount, adminDevice?: (device: string) => boolean) => (caller: Caller<unknown> | undefined): boolean =>
+  caller?.kind === "owner" && (caller.device === undefined || account.isSession(caller.device) || adminDevice?.(caller.device) === true);
 
-export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now) {
+/** Weitere Konten (members.ts): gehört die Adresse einem Mitglied, meldet `login` es an. */
+export interface OtherAccounts { has(login: string | undefined): boolean; login(req: IncomingMessage, login: string, password: string, name: unknown): RouteResult }
+
+export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now, others?: OtherAccounts) {
+  // Das Konto des Besitzers selbst (Passwort, Codes, Haupt-Token) verwaltet nur er, kein Admin.
   const manage = canManage(account);
   // Fehlversuche über alle Adressen hinweg (nur im Speicher; nach einem Neustart beginnt die Zählung neu).
   let failed: number[] = [];
@@ -198,7 +202,7 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const r = devices.add(deviceName(name));
     account.markSession(r.device.id);
     router.config.log.info("account sign-in", { device: r.device.id });
-    return noStore({ device: r.device, token: r.token }, 201);
+    return noStore({ device: r.device, token: r.token, role: "owner" }, 201);
   };
   const small = { bodyLimit: 4096 };
   const open = { access: "public" as const, bodyLimit: 4096 };
@@ -225,6 +229,8 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const login = normalizeLogin(v.login);
     if (typeof v.password !== "string" || !v.password) return error("Email and password required", 400);
     const password = v.password;
+    // Genau eine Passwortprüfung je Versuch, egal wem die Adresse gehört.
+    if (login && login !== account.state().login && others?.has(login)) return others.login(req, login, password, v.name);
     const found = attempt(req, `login\n${login ?? ""}\n${password}`, "/account/v1/login", () => account.verify(login, password));
     if (!found.ok) return denied(found, "Wrong email or password");
     return signIn(v.name);

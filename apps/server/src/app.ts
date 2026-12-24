@@ -44,6 +44,7 @@ import { registerCloudFolders, type CloudSource } from "./cloud-folders.js";
 import { registerPairing } from "./pairing.js";
 import { OwnerDevices } from "./devices.js";
 import { OwnerAccount, canManage, isLoopbackRequest, registerAccount } from "./account.js";
+import { MemberAccounts, registerMembers } from "./members.js";
 import { Backups, unreachableMessage } from "./backups.js";
 import { FolderSyncService } from "./folder-sync.js";
 import { registerSandboxRoutes } from "./sandbox-routes.js";
@@ -592,20 +593,23 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/server/info", () => json({
     build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
     protocol: sync.protocol,
-    capabilities: { account: 1, pairing: 1, mcpTokens: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
+    capabilities: { account: 1, members: 1, pairing: 1, mcpTokens: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
   }));
   // Verwalten (Geräte, Kopplung, MCP-Zugänge): Haupt-Token oder ein über das Konto angemeldetes Gerät.
-  const mainOnly = canManage(account);
+  // Weitere Konten (members.ts): ein Admin verwaltet wie ein angemeldetes Gerät des Besitzers.
+  const members = new MemberAccounts(db, opts.nowMillis);
+  const mainOnly = canManage(account, (device) => members.isAdminDevice(device));
   registerSharedAccounts(router, shared, sync.store, mainOnly);
   registerPairing(router, devices, opts.nowMillis, mainOnly);
-  registerAccount(router, account, devices, opts.nowMillis);
+  const otherAccounts = registerMembers(router, { members, account, devices, share, manage: mainOnly, ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
+  registerAccount(router, account, devices, opts.nowMillis, otherAccounts);
   registerCloudFolders(router, assets, opts.cloudRoots);
 
   // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token oder einem angemeldeten Gerät, nicht mit einem
   // nur gekoppelten Gerät.
   router.add("GET", "/devices", ({ caller }) => {
     const signedIn = new Set(account.sessions());
-    return json({ devices: devices.list().map((d) => (signedIn.has(d.id) ? { ...d, signedIn: true } : d)), current: caller?.kind === "owner" ? caller.device : undefined });
+    return json({ devices: devices.list().map((d) => { const m = members.byDevice(d.id); return m ? { ...d, signedIn: true, member: m.login } : signedIn.has(d.id) ? { ...d, signedIn: true } : d; }), current: caller?.kind === "owner" ? caller.device : undefined });
   });
   const catalog = () => mcpInventory(pages, assets, mcpExtra);
   const availability = async () => new Set(mcpInventory(pages, assets, await mcpTools()).map(c => c.name));
