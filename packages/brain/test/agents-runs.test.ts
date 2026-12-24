@@ -296,10 +296,10 @@ describe("Unteragenten", () => {
   });
 
   // Abnahme Runde 2 (22. 12. 2026), Fund aus der Mail-Kette: `web_fetch` lief nach gelesener Mail ohne Rückfrage.
-  it("nach fremdem Text (Mail, GitHub) fragt jeder Abruf im Web; ein Lauf aus einer Mail fragt von Anfang an", async () => {
+  it("nach fremdem Text (Mail, GitHub, Kalender) fragt jeder Abruf im Web; ein Lauf aus einer Mail fragt von Anfang an", async () => {
     const { agents, store } = setup();
     const tools = new WorkspaceTools(store);
-    const verdicts = async (trigger?: Record<string, unknown>) => {
+    const verdicts = async (trigger?: Record<string, unknown>, read = "mail_read") => {
       const seen: unknown[] = [];
       const run = agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title: "Reads", instructions: "Read", ...(trigger ? { trigger } : {}) } as Parameters<typeof agents.createRun>[0]);
       const runner = new AgentRunner({
@@ -308,7 +308,7 @@ describe("Unteragenten", () => {
           const scripted = new ScriptedEngine({ tools, policy, script: [{ text: "Done." }] });
           const ask = (name: string) => policy.rules!({ id: name, name, arguments: {} });
           return { label: scripted.label, run: async function* (request, signal) {
-            seen.push(await ask("web_fetch"), await ask("mail_read"), await ask("web_fetch"), await ask("web_search"), await ask("search"));
+            seen.push(await ask("web_fetch"), await ask(read), await ask("web_fetch"), await ask("web_search"), await ask("search"));
             yield* scripted.run(request, signal);
           } };
         },
@@ -317,6 +317,10 @@ describe("Unteragenten", () => {
       return seen;
     };
     expect(await verdicts()).toEqual([undefined, undefined, "ask", "ask", undefined]);
+    // 24.12.2026: Einladungen landen ohne Zutun im Kalender, Titel und Ort schreibt der Absender.
+    expect(await verdicts(undefined, "calendar_events")).toEqual([undefined, undefined, "ask", "ask", undefined]);
+    expect(await verdicts(undefined, "calendar_find")).toEqual([undefined, undefined, "ask", "ask", undefined]);
+    expect(await verdicts({ kind: "event", event: "calendar.event", key: "c1" })).toEqual(["ask", undefined, "ask", "ask", undefined]);
     expect(await verdicts({ kind: "event", event: "mail.received", key: "m1" })).toEqual(["ask", undefined, "ask", "ask", undefined]);
   });
 

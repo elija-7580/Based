@@ -221,3 +221,37 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
     });
   }
 }
+
+// 24.12.2026: Das Fach für ungesicherte Aufnahmen hält den Ton jetzt als Bytes. Was eine frühere Version als Datei
+// hineingelegt hat, muss nach dem Update trotzdem wiederkommen, abspielbar auch nach dem Sichern.
+test("Ungesicherte Aufnahme einer früheren Version kommt nach dem Update zurück", async ({ browserName, baseURL }) => {
+  const context = await (browserName === "webkit" ? webkit : chromium).launchPersistentContext("", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(devices);
+    await page.goto("/#home");
+    await expect(page.getByTestId("phone-text")).toBeVisible();
+    await page.evaluate(async () => {
+      const recorder = new MediaRecorder(await navigator.mediaDevices.getUserMedia({ audio: true }));
+      const data = await new Promise<Blob>(resolve => { recorder.ondataavailable = e => resolve(e.data); recorder.start(); recorder.stop(); });
+      const device = JSON.parse(localStorage.getItem("based.device")!) as string;
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open("based-phone-voice-v1", 1);
+        req.onupgradeneeded = () => req.result.createObjectStore("kv");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const tx = db.transaction("kv", "readwrite");
+      tx.objectStore("kv").put({ id: crypto.randomUUID(), source: "inbox", at: Date.now(), duration: 1.5, file: new File([data], "Voice note.wav", { type: "audio/wav" }) }, device);
+      await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
+      db.close();
+    });
+    await page.reload();
+    const dialog = page.getByTestId("phone-note");
+    await expect(dialog).toContainText("recording was recovered");
+    await dialog.getByRole("button", { name: "Retry", exact: true }).tap();
+    await expect(dialog).toContainText("Saved on this device");
+    await dialog.getByRole("button", { name: "Play", exact: true }).tap();
+    await expect.poll(() => dialog.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(0);
+  } finally { await context.close(); }
+});

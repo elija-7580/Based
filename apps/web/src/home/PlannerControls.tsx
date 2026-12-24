@@ -20,7 +20,7 @@ export function PlannerControls({ client, snap, projectID, setProject, hideProje
   const choices = config.models().filter((m) => m.usable);
   const fallback = config.taskModel();
   const projects = (snap?.projects ?? []).filter((p) => p.data.status === "active");
-  const selected = choices.find((m) => m.ref === snap?.main.model || m.model === snap?.main.model);
+  const selected = snap?.main.model ? config.taskModel(snap.main.model) : undefined;
   const save = async (v: string) => {
     if (saving || !snap) return;
     setSaving(true);

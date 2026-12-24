@@ -30,7 +30,9 @@ import type { NewRun, RunPatch } from "./store.js";
 const isMemories = (a: Pick<RunApproval, "callID" | "name">) => a.name === "remember" && a.callID.startsWith(MEMORIES_CALL);
 
 /** Werkzeuge, die fremden Text in den Lauf holen, und Abrufe im Web, die danach eine Freigabe brauchen. */
-const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue"]);
+const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue", "calendar_events", "calendar_find"]);
+/** Anlässe, deren Titel schon fremder Text ist: der Lauf fragt von Anfang an. */
+const FOREIGN_EVENTS: ReadonlySet<unknown> = new Set([MAIL_EVENT, "calendar.event"]);
 const WEB_READS = new Set(["web_fetch", "web_search"]);
 
 /** Ereignisse, die ihre Uhrzeit bekommen (keine Teilstücke). */
@@ -373,14 +375,14 @@ export class AgentRunner {
       let uncertain = false;
       /** Der eine Aufruf, der mit der erlaubten Eingabe läuft. */
       let approvedCallID: string | undefined;
-      let readForeign = (run.data.trigger as { event?: unknown } | undefined)?.event === MAIL_EVENT
+      let readForeign = FOREIGN_EVENTS.has((run.data.trigger as { event?: unknown } | undefined)?.event)
         || prior.some((e) => e.type === "toolUse" && typeof e.name === "string" && FOREIGN_READS.has(e.name));
       const policy: ToolPolicy = {
         // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
         mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
         rules: async (call) => {
           if (run.data.scheduleID && reviewDenied(run.data.instructions, call.name, call.arguments)) return "deny";
-          // Abnahme Runde 2 (A3): Wer fremden Text gelesen hat (Mail, GitHub), fragt vor jedem Abruf im Web. Sonst
+          // Abnahme Runde 2 (A3): Wer fremden Text gelesen hat (Mail, GitHub, Kalender), fragt vor jedem Abruf im Web. Sonst
           // könnte ein Modell, das einer Anweisung in der Mail folgt, Inhalte in einer Adresse nach außen tragen.
           if (FOREIGN_READS.has(call.name)) readForeign = true;
           else if (readForeign && WEB_READS.has(call.name)) return "ask";

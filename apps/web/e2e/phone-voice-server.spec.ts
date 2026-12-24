@@ -228,6 +228,27 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
     } finally { await close(); }
   });
 
+  // 24.12.2026: Der Browser gibt die Sperre der alten Seite manchmal erst nach dem Start der neuen frei. Dann fehlte die
+  // Aufnahme bis zum übernächsten Start. Hier übernimmt ein zweiter Tab die Sperre und hält sie noch zwei Sekunden.
+  test("die alte Seite hängt beim nächsten Start noch nach: die Aufnahme kommt trotzdem", async ({ playwright, baseURL }) => {
+    test.setTimeout(90_000);
+    const { context, page, close } = await open(playwright, baseURL!);
+    try {
+      const other = await context.newPage();
+      await other.goto("/favicon.svg");
+      await page.bringToFront();
+      await page.getByTestId("phone-voice").tap();
+      await expect(page.getByTestId("phone-recording").getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
+      await page.waitForTimeout(2200);
+      await other.evaluate(async () => {
+        const name = (await navigator.locks.query()).held!.map(l => l.name!).find(n => n.startsWith("based-recording:"))!;
+        void navigator.locks.request(name, () => new Promise(r => setTimeout(r, 2_000)));
+      });
+      await page.reload();
+      await expect(page.getByTestId("phone-note").getByRole("alert")).toContainText("An unsent recording was recovered", { timeout: 15_000 });
+    } finally { await close(); }
+  });
+
   // Elija, 24.12.2026: „das recording blockt alles, das soll wenn als background activity sein die dann
   // transkribiert und in die inbox kommt“. Während der Aufnahme bleibt Based bedienbar, Verstecken beendet sie nicht.
   test("Aufnahme läuft nebenher: Ort wechseln, Notiz tippen, App verstecken; danach Text und Eingang von selbst", async ({ playwright, baseURL }) => {
