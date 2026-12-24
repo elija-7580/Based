@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Everything on the site that reacts and is not the demo window: menus, waitlist, the scenes, the pickers.
+// Everything on the site that reacts and is neither the demo window nor paper: menus, waitlist, the scenes, the pickers.
 import { story, plan, PLAN_END, flow, FLOW_SAYS, meeting } from "../demo/scenes.mjs";
 import { MINIS } from "../demo/minis.mjs";
 import { morph, calm } from "./morph.mjs";
 import { mountAll } from "./demo.mjs";
+import { papers } from "./paper.mjs";
 
 const $$ = (q, r = document) => [...r.querySelectorAll(q)];
 const typing = (el) => el instanceof HTMLElement && (el.matches("input:not([type=radio], [type=checkbox], [type=range]), textarea, select") || el.isContentEditable);
@@ -107,7 +108,7 @@ function minis() {
   }
 }
 
-/* "What do you use today?": tick the tools, read where each of them lands. */
+/* "What do you use today?": cross out the tools, read where each of them lands. */
 function stacks() {
   for (const el of $$("[data-stack]")) {
     const show = () => {
@@ -168,4 +169,4 @@ function filters() {
 
 export function start() { menus(); keyCaps(); page(); }
 /** Everything inside <main>; the preview calls it again after changing the page. */
-export function page() { waitlist(); mountAll(); stories(); plans(); flows(); meetings(); minis(); stacks(); bills(); keyboards(); filters(); }
+export function page() { papers(); waitlist(); mountAll(); stories(); plans(); flows(); meetings(); minis(); stacks(); bills(); keyboards(); filters(); }

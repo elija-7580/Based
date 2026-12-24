@@ -1,23 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { cols, demo, join, sec, shot, split, status } from "../lib/html.mjs";
+//
+// The home page tells one thing: your software sends you on errands. Each section is a paper from that office.
+import { demo, join, sec, table } from "../lib/html.mjs";
+import { NAME, PRICE } from "../lib/facts.mjs";
+import { contract, crossout, fineprint, invoice, lift, slip } from "../lib/paper.mjs";
+import { fix, ring } from "../lib/pen.mjs";
 import { story, flow, FLOW_SAYS } from "../demo/scenes.mjs";
-
-/** Tool, what of it lands where in Based, page. Used on the home page and on /compare/. */
-export const STACK = [
-  ["notion", "Notion", "Pages, databases, relations and views, imported from your export or over the API.", "/compare/notion/", true],
-  ["linear", "Linear", "Tasks with status, priority and projects. GitHub issues stay in step, with their pull requests and checks.", "/compare/linear/", true],
-  ["macro", "Macro", "The one-place idea: mail, tasks, files, calls and contacts next to each other, on your own server.", "/compare/macro/"],
-  ["superhuman", "Superhuman", "Mail from the keyboard: J, K, E. With any IMAP account, and agents that draft and then ask.", "/compare/superhuman/", true],
-  ["busycal", "BusyCal", "Calendar with entry by sentence, calendar sets and one key for every view.", "/compare/busycal/"],
-  ["things", "Things", "A calm list for today, and a task that can also go to an agent.", "/compare/things/"],
-  ["multica", "Multica", "Agents as teammates: assign a task, build squads, watch the runs on a board.", "/compare/multica/"],
-  ["plane", "Plane", "Projects with a board, a Gantt chart and milestones on your own machine.", "/compare/plane/"],
-  ["appflowy", "AppFlowy", "Self-hosted pages and databases, with AI where you type.", "/compare/appflowy/"],
-  ["anytype", "Anytype", "Every device holds everything and works offline. Objects link to each other.", "/compare/anytype/"],
-  ["obsidian", "Obsidian", "Your vault comes over with links and folders, and a graph shows what belongs together.", "/compare/obsidian/"],
-];
-export const stack = () => `<div class="stk" data-stack><fieldset class="opts"><legend class="opts-l">I use</legend>${STACK.map(([id, n, , , on]) => `<label class="opt"><input type="checkbox" value="${id}"${on ? " checked" : ""}>${n}</label>`).join("")}</fieldset><div class="stk-l">${STACK.map(([id, n, t, h, on]) => `<div data-lands="${id}"${on ? "" : " hidden"}><strong>${n}</strong><p>${t}</p><a href="${h}">Compare</a></div>`).join("")}<p class="stk-n" data-stack-none hidden>Pick at least one and I will show you where it goes.</p></div></div>`;
 
 const STEPS = [
   ["A mail comes in.", "Priya wants the final offer by Thursday. The mail sits in the same app as your tasks, so nothing has to be copied over."],
@@ -36,31 +25,49 @@ export const STATUS = [
   ["Web app", "Runs in the browser from your own server.", "done", "Private beta"],
   ["Server", "Docker, tested with Tailscale. Agents, mail and sync run here.", "done", "Private beta"],
   ["iPhone and Apple Watch", "Ideas by voice, inbox and approvals.", "working", "Internal testing"],
-  ["Hosted version", "For people who don't want to run a server.", "open", "Planned"],
   ["Windows, Linux and Android apps", "The web app runs there today.", "open", "Planned"],
 ];
 
+const COMPLAINTS = [
+  ["You carry things from one app to the next.", `Mail, tasks, calendar, notes, files and contacts share one database. A mail becomes a task with one key, and the link back stays. <a href="/workspace/">How the parts connect</a>`],
+  ["The AI only knows what you paste into it.", `Agents read the mail, pages, files and calendars you let them read, on their own. You choose the areas for each one. <a href="/agents/">What agents can do</a>`],
+  ["It did something, and you found out later.", `Sending a mail always waits for you. Each run keeps the list of its steps, and you can take back what an agent changed. <a href="/guides/ai-email-approval/">How approval works</a>`],
+  ["Your clients' papers sit on somebody else's server.", `Based runs on a machine of yours, a small VPS or a box under the desk. What leaves it stands on one page. <a href="/security/">What leaves your server</a>`],
+  ["You pay for AI twice.", `Connect the Claude or ChatGPT subscription you have, an API key or a model on your own machine. Based sells no credits. <a href="/pricing/">What it costs</a>`],
+  ["One day they shut it down.", `The code is public under the AGPL, and the export contains everything. Your copy runs without me. <a href="/self-hosting/">How to host it</a>`],
+];
+
+const FINE = [
+  ["One person builds this.", "I'm Elija, in Vienna. There is no support desk. You write to me, and I answer."],
+  ["It is a private beta.", "Things break. Keep a second copy of whatever you can't lose."],
+  ["One server, one account.", "Other people come in as guests, on the pages you share with them. Guests reach neither your agents nor your mail."],
+  ["No company login.", "Single sign-on, a second factor and an audit export don't exist yet."],
+  ["Microsoft 365 is missing.", "Outlook mail works only where IMAP with a password is still allowed."],
+  ["Mac and browser first.", "iPhone and Apple Watch are in internal testing. On Windows, Linux and Android you use the web app."],
+];
+
 const FAQ = [
-  ["What is Based?", "A workspace that keeps tasks, mail, calendar, notes, databases and files in one app, with AI agents that work in it. It is open source and runs on your own server and your own devices."],
+  ["What is Based Notes?", "Based Notes, Based for short, is an open source workspace that keeps mail, calendar, tasks, notes, databases, files and contacts in one app, with AI agents that work in it. It runs on your own server and your own devices."],
   ["Do I need AI to use it?", "No. Notes, databases, tasks, mail and calendar work without a model. You connect one when you want agents."],
-  ["Which models can the agents use?", "Your Claude or ChatGPT subscription through the provider's own command line tool, API keys from Anthropic, OpenAI, Gemini, Mistral, xAI, DeepSeek, Groq and OpenRouter, or a model on your own machine with Ollama."],
+  ["Which models can the agents use?", "For yourself, your Claude or ChatGPT subscription through the provider's own command line tool. API keys from Anthropic, OpenAI, Gemini, Mistral, xAI, DeepSeek, Groq and OpenRouter work too, and so does a model on your own machine with Ollama."],
+  ["Can a team use it?", "A small one, with limits. The server has one account, and other people work as guests on shared pages. Agents and mail belong to the owner. Accounts for several people are planned."],
   ["Can I bring my Notion workspace?", `Yes. Pages, databases, relations, views and formulas come over from the export ZIP or through the Notion API. The details are on <a href="/leaving-notion/">Leaving Notion</a>.`],
-  ["What does it cost?", `Nothing during the beta. Pricing for a hosted version is coming soon, the <a href="/pricing/">pricing page</a> says what I know today.`],
+  ["Is there a hosted version?", PRICE.hosted],
+  ["What does it cost?", `${PRICE.line} The <a href="/pricing/">pricing page</a> says what I know today.`],
 ];
 
 export const home = {
   path: "/", name: "Based", date: "2026-12-24",
-  title: "Based: open source workspace where agents ask first",
-  description: "Tasks, mail, calendar, notes and databases in one open source app on your own server. AI agents do the work and ask before they send or delete.",
-  faq: FAQ, end: "Get in when the beta opens.",
-  body: `<div class="wrap hero"><h1><span>Agents do the work.</span> <span>You say yes or no.</span></h1><div><p class="lead">Based is one open source app for tasks, mail, calendar, notes and databases, with AI agents that work in it. It runs on your own server, imports your Notion workspace and uses the Claude or ChatGPT subscription you already have.</p>${join({ id: "waitlist" })}</div></div>
-<div class="wide">${demo("home")}<p class="cap">A small copy you can use, with made-up data. Hold ⌘ to see the keys, press Allow, type "Buy milk tomorrow" in the field at the bottom, or open Tasks and drag a card on the board.</p></div>
-<section class="band" style="margin-top:84px"><div class="wrap"><div class="head"><h2>One email, start to finish.</h2><p>The same thing moves from mail to task to agent and back. You don't carry it between apps.</p></div>${storyScene()}</div></section>
-${sec("What do you use today?", "Based takes ideas from products I like. Tick yours and see where each one goes.", stack())}
-${sec("One table. Look at it the way you need it.", `Ten views on the same rows: table, board, timeline, gallery, chart, calendar, list, form, map and dashboard. <a href="/databases/">More on databases</a>`, `<div class="wide" style="width:100%">${demo("database", { bare: true, short: true, label: "Database demo with five views, sample data" })}</div>`)}
-${split("Your week, next to your work.", ["Google, iCloud, Fastmail, Infomaniak and any CalDAV calendar in one week view. Tasks with a date show up in it too.", "Type \"Lunch with Joe Wednesday 12:30 at Cafe Blue\" and the event is there. English and German."], shot("calendar", "Week view of the Based calendar with meetings and tasks", { crop: true }), { link: ["/calendar/", "How the calendar works"] })}
-${split("See what your agents are doing.", ["Every run sits on a board: needs you, working, done, failed. Open one and read each step, the result and what it wants to do next.", "Agents can form squads with a lead, follow a plan with dependencies and run on a schedule."], shot("runs", "Board with agent runs sorted by needs you, working, done and failed", { crop: true }), { flip: true, link: ["/agents/", "How agents work"] })}
-${sec("It runs on your server. You choose what leaves it.", `Switch the parts on and off and see where your data goes. <a href="/self-hosting/">How to host it</a>`, flowScene())}
-${sec("Where it stands", "Based is built by one person, in the open. This is the honest list for December 2026.", status(STATUS) + `<p class="cap">What comes next is on the <a href="/roadmap/">roadmap</a>.</p>`)}
-${sec("Free during the beta. Pricing is coming soon.", "Running it on your own server stays free under the AGPL.", cols([["Private beta", "Everything, at no cost, while I invite people in small groups.", "/beta/"], ["Self-hosted", "The code is on GitHub. Install it, change it, keep it.", "/self-hosting/"], ["Hosted by me", "For everyone who doesn't want a server. Price not set yet.", "/pricing/"]]))}`,
+  title: "Based Notes: open source workspace, agents ask first",
+  description: "Mail, calendar, tasks, notes and databases in one open source app on your own server. AI agents run the errands between them and ask before they send.",
+  faq: FAQ,
+  body: `<section class="desk hero-d"><div class="wrap hero"><div class="hero-t"><h1><span>Your software</span> <span>has ${fix("you", "agents")}</span> <span>running errands.</span></h1><p class="lead">${NAME.full} is an open source workspace that runs on your own server. Mail, calendar, tasks, notes, files and databases live in one app, and AI agents do the running between them. No mail goes out until you sign it off.</p>${join({ id: "waitlist", blue: false })}</div>${slip()}</div></section>
+<section class="band"><div class="wrap num"><p class="num-n" aria-hidden="true">${ring("1,200")}</p><div><h2><span class="sr">1,200 </span>times a day, an office worker switches windows.</h2><p>Nearly 1,200, to be fair. A study counted it for 137 people at three Fortune 500 companies, and finding their way back in cost them just under four hours a week. The apps are good. Nobody is hired to walk between them, so you do it.</p><p class="cap"><a href="https://www.physicianleaders.org/articles/how-much-time-and-energy-do-we-waste-toggling-between-applications" rel="noopener">Murty, Dadlani and Das, Harvard Business Review, 2022</a></p></div></div></section>
+${sec("Complaints, and what becomes of them", "", table(["The complaint", "What Based does about it"], COMPLAINTS, { cls: "comp" }))}
+<section class="band"><div class="wrap"><div class="head"><h2>One office. Go in and touch things.</h2><p>A small copy of the app with made-up data. Allow a request, open Mail, type "Buy milk tomorrow" in the field at the bottom, or drag a card in Tasks.</p></div></div><div class="wide">${demo("home")}</div></section>
+${lift()}
+${contract()}
+${sec("What do you use today? Cross it out.", `Then read where its work goes. Each comparison also says when the other app is the better choice.`, crossout())}
+${sec("Free for you. Companies pay for help.", PRICE.company, `<div class="inv-w">${invoice()}<div><p>${PRICE.app} What you do pay for is your own server, if you want one, and your own model account, if you want agents.</p><a class="more" href="/pricing/">Pricing, and what your apps cost today</a></div></div>`)}
+${sec("The fine print, in large print", "", fineprint(FINE) + `<p class="cap">What comes next is on the <a href="/roadmap/">roadmap</a>.</p>`)}`,
 };

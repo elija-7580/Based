@@ -16,18 +16,20 @@ import { createHash } from "node:crypto";
 import { stripTypeScriptTypes } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SITE, document, frame, main } from "../src/next/lib/html.mjs";
+import { FONTS, SITE, document, frame, main } from "../src/next/lib/html.mjs";
 import { home } from "../src/next/pages/home.mjs";
 import { product } from "../src/next/pages/product.mjs";
 import { compare } from "../src/next/pages/compare.mjs";
+import { guides } from "../src/next/pages/guides.mjs";
 import { more } from "../src/next/pages/more.mjs";
+import { NAME } from "../src/next/lib/facts.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NEXT = join(ROOT, "src", "next");
 /** The sentence parser is the app's own file, so the website and the app read a sentence the same way. */
 const QUICK_ENTRY = join(ROOT, "..", "web", "src", "calendar", "quickEntry.ts");
 
-export const PAGES = [home, ...product, ...compare, ...more];
+export const PAGES = [home, ...product, ...compare, ...guides, ...more];
 export const outFile = (p) => p.path.endsWith("/") ? p.path.slice(1) + "index.html" : p.path.slice(1);
 export const ogName = (p) => p.path === "/" ? "home" : p.path.replace(/^\/|\/$/g, "").replace(/\W/g, "-");
 const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 10);
@@ -35,9 +37,9 @@ const read = (f) => readFileSync(join(NEXT, f), "utf8");
 
 export const quickEntry = () => stripTypeScriptTypes(readFileSync(QUICK_ENTRY, "utf8"));
 
-/** One script from the modules: each becomes a function that returns its exports. No bundler needed for nine files. */
+/** One script from the modules: each becomes a function that returns its exports. No bundler needed for ten files. */
 export function bundle() {
-  const mods = [["world", read("demo/world.mjs")], ["views", read("demo/views.mjs")], ["act", read("demo/act.mjs")], ["scenes", read("demo/scenes.mjs")], ["minis", read("demo/minis.mjs")], ["quick-entry", quickEntry()], ["morph", read("client/morph.mjs")], ["demo", read("client/demo.mjs")], ["site", read("client/site.mjs")]];
+  const mods = [["world", read("demo/world.mjs")], ["views", read("demo/views.mjs")], ["act", read("demo/act.mjs")], ["scenes", read("demo/scenes.mjs")], ["minis", read("demo/minis.mjs")], ["quick-entry", quickEntry()], ["morph", read("client/morph.mjs")], ["demo", read("client/demo.mjs")], ["paper", read("client/paper.mjs")], ["site", read("client/site.mjs")]];
   const out = mods.map(([name, src]) => {
     const names = [];
     const body = src
@@ -52,7 +54,7 @@ export function bundle() {
 
 const xml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const sitemap = () => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.filter((p) => p.index !== false).map((p) => `<url><loc>${xml(SITE + p.path)}</loc><lastmod>${p.date}</lastmod></url>`).join("\n")}\n</urlset>\n`;
-const llms = () => `# Based\n\n> ${home.description}\n\nPrivate beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://github.com/elija-7580/Based\n\n${[["Product", [home, ...product]], ["Comparisons", compare], ["More", more.filter((p) => p.index !== false)]].map(([h, l]) => `## ${h}\n\n${l.map((p) => `- [${p.title}](${SITE}${p.path}): ${p.description}`).join("\n")}`).join("\n\n")}\n`;
+const llms = () => `# ${NAME.full}\n\n> ${home.description}\n\nPrivate beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://github.com/elija-7580/Based\n\n${[["Product", [home, ...product]], ["Comparisons", compare], ["Guides", guides], ["More", more.filter((p) => p.index !== false)]].map(([h, l]) => `## ${h}\n\n${l.map((p) => `- [${p.title}](${SITE}${p.path}): ${p.description}`).join("\n")}`).join("\n\n")}\n`;
 
 function put(dir, file, data) { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), data); }
 
@@ -66,15 +68,28 @@ function pictures(out) {
   return (html) => html.replace(/\/shots\/[\w-]+\.webp/g, (m) => map.get(m) ?? (() => { throw new Error(`picture missing: ${m}`); })());
 }
 
+/** Same for the two fonts. `css` gets the new names, and so does the preload in the head of each page. */
+function fonts(out) {
+  let css = read("site.css");
+  for (const [k, name] of Object.entries(FONTS)) {
+    const data = readFileSync(join(NEXT, name)), to = `/assets/${k}.${hash(data)}.woff2`;
+    put(out, to.slice(1), data); css = css.replace(`url("${name}")`, `url("${to}")`); FILES[name] = to;
+  }
+  for (const f of ["display-OFL.txt", "pen-OFL.txt"]) put(out, `assets/${f}`, readFileSync(join(NEXT, "fonts", f)));
+  return css;
+}
+const FILES = {};
+const named = (html) => Object.entries(FILES).reduce((h, [a, b]) => h.replaceAll(a, b), html);
+
 export function build(out) {
   rmSync(out, { recursive: true, force: true });
-  const css = read("site.css"), js = `${bundle()}M.site.start();\n`;
+  const css = fonts(out), js = `${bundle()}M.site.start();\n`;
   const cssPath = `/assets/site.${hash(css)}.css`, jsPath = `/assets/site.${hash(js)}.js`;
   put(out, cssPath.slice(1), css); put(out, jsPath.slice(1), js);
   const pics = pictures(out);
   for (const p of PAGES) {
     const og = `/og/${ogName(p)}.jpg`;
-    put(out, outFile(p), pics(document(p, { css: cssPath, js: jsPath, og: existsSync(join(NEXT, og)) ? og : "/og.png" })));
+    put(out, outFile(p), pics(named(document(p, { css: cssPath, js: jsPath, og: existsSync(join(NEXT, og)) ? og : "/og.png" }))));
   }
   if (existsSync(join(NEXT, "og"))) cpSync(join(NEXT, "og"), join(out, "og"), { recursive: true });
   put(out, "sitemap.xml", sitemap()); put(out, "llms.txt", llms());
@@ -95,7 +110,8 @@ export function preview(out) {
     // One file per picture is enough here: the large one.
     return `${a}="${v.split(", ").at(-1).replace(/^\/assets\//, "assets/")}"`;
   });
-  put(out, "site.css", read("site.css"));
+  // The fonts go into the stylesheet, so the preview has one file less to find.
+  put(out, "site.css", Object.values(FONTS).reduce((c, f) => c.replace(`url("${f}")`, `url("data:font/woff2;base64,${readFileSync(join(NEXT, f)).toString("base64")}")`), read("site.css")));
   put(out, "site.js", `${bundle()}
 const view = document.getElementById("main"), pages = new Map([...document.querySelectorAll("template[data-page]")].map((t) => [t.dataset.page, t]));
 function show() { const t = pages.get(location.hash.slice(1)) ?? pages.get("home"); view.replaceChildren(t.content.cloneNode(true)); document.title = t.dataset.title; for (const d of document.querySelectorAll(".top details")) d.open = false; scrollTo(0, 0); }

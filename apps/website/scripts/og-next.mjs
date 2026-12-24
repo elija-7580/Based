@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { FONTS } from "../src/next/lib/html.mjs";
 import { PAGES, ogName } from "./build-next.mjs";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -19,21 +20,25 @@ const mark = data("based-mark.svg", "image/svg+xml");
 /** The app picture of the page: its own first one, otherwise the one that fits. */
 const FITS = { tasks: "tasks-board", databases: "database", notes: "page", mail: "mail", calendar: "calendar", meetings: "call", agents: "runs", drive: "project", integrations: "home", "compare-notion": "database", "compare-linear": "tasks", "compare-macro": "home", "compare-multica": "runs", "compare-plane": "tasks-gantt", "compare-appflowy": "board", "compare-anytype": "graph", "compare-obsidian": "page", "compare-superhuman": "mail", "compare-busycal": "calendar", "compare-things": "tasks", "leaving-notion": "database", workspace: "home", home: "home", crm: "person" };
 
+/** The stylesheet of the site with its fonts inside, so a headline looks here like on its page, pen marks included. */
+const css = Object.values(FONTS).reduce((c, f) => c.replace(`url("${f}")`, `url("${data(f, "font/woff2")}")`), readFileSync(join(NEXT, "site.css"), "utf8"));
+
 const html = (p) => {
-  const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(p.body)[1].replace(/<br>|<\/span>\s*<span[^>]*>/g, " ").replace(/<[^>]+>/g, "").trim(), pic = FITS[ogName(p)];
-  return `<!doctype html><meta charset="utf-8"><style>*{margin:0;box-sizing:border-box}body{position:relative;width:1200px;height:630px;overflow:hidden;background:#fff;color:#1D1D1F;font-family:-apple-system,"SF Pro Display",Inter,"Helvetica Neue",Arial,sans-serif}
-.b{position:absolute;left:72px;top:60px;display:flex;align-items:center;gap:14px;font-size:34px;font-weight:700;letter-spacing:-.03em}.b img{height:42px}
-h1{position:absolute;left:72px;top:${pic ? 142 : 230}px;width:1040px;font-size:${h1.length > (pic ? 22 : 34) ? 66 : 80}px;line-height:1.04;font-weight:700;letter-spacing:-.036em;text-wrap:balance}
-p{position:absolute;left:72px;bottom:64px;width:940px;font-size:28px;line-height:1.4;color:#4A4A50}
-.w{position:absolute;left:72px;top:326px;width:1056px;border-radius:18px;box-shadow:0 0 0 1px rgba(0,0,0,.14),0 12px 40px rgba(0,0,0,.12)}</style>
-<div class="b"><img src="${mark}" alt="">based</div><h1>${h1}</h1>${pic ? `<img class="w" src="${data(`shots/${pic}-light-1360.webp`, "image/webp")}" alt="">` : `<p>${p.description}</p>`}`;
+  const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/.exec(p.body)[1], pic = FITS[ogName(p)];
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><style>${css}
+body{position:relative;width:1200px;height:630px;overflow:hidden;background:var(--desk)}
+.b{position:absolute;left:64px;top:50px;display:flex;align-items:center;gap:12px;font-size:32px;font-weight:700;letter-spacing:-.03em}.b img{height:40px}
+h1{position:absolute;left:64px;top:${pic ? 122 : 158}px;width:1080px;font-size:${pic ? 64 : 72}px;line-height:1.06}h1 .pk:has(.pen-ring){margin-inline-start:.14em}
+.lead{position:absolute;left:64px;bottom:64px;width:900px;font-size:28px;line-height:1.4}
+.w{position:absolute;left:96px;top:346px;width:1040px;border-radius:14px;transform:rotate(-1.1deg);box-shadow:0 0 0 1px rgba(0,0,0,.1),0 18px 50px rgba(20,22,40,.2)}</style>
+<div class="b"><img src="${mark}" alt="">based</div><h1>${h1}</h1>${pic ? `<img class="w" src="${data(`shots/${pic}-light-1360.webp`, "image/webp")}" alt="">` : `<p class="lead">${p.description}</p>`}`;
 };
 
 mkdirSync(join(NEXT, "og"), { recursive: true });
-const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
+const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: "reduce" });
 let n = 0;
 for (const p of PAGES.filter((x) => x.index !== false)) {
-  await page.setContent(html(p)); await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode())));
+  await page.setContent(html(p)); await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode())]));
   await page.screenshot({ path: join(NEXT, "og", `${ogName(p)}.jpg`), type: "jpeg", quality: 84 }); n++;
 }
 await browser.close();

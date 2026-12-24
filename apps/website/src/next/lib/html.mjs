@@ -6,6 +6,7 @@
 import { world } from "../demo/world.mjs";
 import { MINIS } from "../demo/minis.mjs";
 import { app, circle, esc } from "../demo/views.mjs";
+import { NAME, PRICE } from "./facts.mjs";
 
 export { circle, esc };
 export const SITE = "https://basednotes.app";
@@ -14,6 +15,8 @@ export const SPONSORS = "https://github.com/sponsors/elija-7580";
 /** Word for word what server/waitlist.mjs stores with an address. */
 export const CONSENT = "We only use your email to tell you when the beta opens. Unsubscribe any time.";
 
+/** Fonts of the page, with their hash filled in by build-next.mjs. */
+export const FONTS = { display: "/fonts/display.woff2", pen: "/fonts/pen.woff2" };
 export const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M29.5 14.5V65a20.5 20.5 0 1 0 20.5 -20.5H29.5" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="65" r="8" fill="var(--button)"/></svg>`;
 
 /** Every page in the menus, with the line that stands under its name. */
@@ -29,6 +32,7 @@ export const NAV = {
   ],
   Resources: [
     ["Start", [["/import/", "Import your data", "Notion, Obsidian and 15 more"], ["/leaving-notion/", "Leaving Notion", "How the move works, step by step"], ["/self-hosting/", "Self-hosting", "Docker on your own server"], ["/docs/", "Docs", "Install, connect, back up"]]],
+    ["Guides", [["/guides/too-many-apps/", "Too many apps", "Count your errands, then merge"], ["/guides/ai-email-approval/", "AI that asks before it sends", "Three ways to set it up"], ["/guides/local-ai/", "Local AI for mail and notes", "With Ollama on your machine"], ["/guides/self-hosted-notion-alternatives/", "Self-hosted Notion alternatives", "Six of them, with licences"], ["/guides/open-source-workspaces/", "Open source workspaces", "Mail, tasks and docs in one"]]],
     ["About", [["/security/", "Security", "What leaves your server"], ["/keyboard/", "Keyboard", "Every shortcut on one page"], ["/roadmap/", "Roadmap", "What works, what comes next"], ["/inspirations/", "Inspirations", "The products I learned from"], ["/manifesto/", "Manifesto", "Why I build this"], ["/faq/", "Questions", "Short answers"]]],
   ],
 };
@@ -37,6 +41,7 @@ const FOOT = [
   ["Under the hood", [["/self-hosting/", "Self-hosting"], ["/security/", "Security"], ["/mcp/", "MCP server"], ["/integrations/", "Integrations"], ["/keyboard/", "Keyboard"], ["/import/", "Import"], ["/docs/", "Docs"], ["/docs/install/", "Install the server"], ["/docs/backups/", "Backups and updates"]]],
   ["Compare", [["/compare/", "All comparisons"], ["/compare/notion/", "Notion"], ["/compare/macro/", "Macro"], ["/compare/linear/", "Linear"], ["/compare/multica/", "Multica"], ["/compare/plane/", "Plane"], ["/compare/appflowy/", "AppFlowy"], ["/compare/anytype/", "Anytype"]]],
   ["More to compare", [["/compare/obsidian/", "Obsidian"], ["/compare/superhuman/", "Superhuman Mail"], ["/compare/busycal/", "BusyCal"], ["/compare/things/", "Things"], ["/leaving-notion/", "Leaving Notion"], ["/inspirations/", "Inspirations"]]],
+  ["Guides", [["/guides/", "All guides"], ["/guides/too-many-apps/", "Too many apps"], ["/guides/ai-email-approval/", "AI that asks before it sends"], ["/guides/local-ai/", "Local AI for mail and notes"], ["/guides/self-hosted-notion-alternatives/", "Self-hosted Notion alternatives"], ["/guides/open-source-workspaces/", "Open source workspaces"]]],
   ["Based", [["/beta/", "Private beta"], ["/pricing/", "Pricing"], ["/roadmap/", "Roadmap"], ["/manifesto/", "Manifesto"], ["/faq/", "Questions"], [GITHUB, "GitHub"], [SPONSORS, "Sponsor Based"], ["/privacy/", "Privacy"], ["/imprint/", "Imprint"]]],
 ];
 
@@ -51,13 +56,13 @@ const header = () => `<header class="top"><div class="wrap top-in">
 </div></header>`;
 
 const footer = () => `<footer class="foot"><div class="wrap"><div class="foot-c">${FOOT.map(([h, l]) => `<section><h2>${h}</h2><ul>${l.map((x) => `<li>${link(x)}</li>`).join("")}</ul></section>`).join("")}</div>
-<div class="foot-b"><p>Based is made in Vienna by Elija Friedrich-Ulrich. Open source under the AGPL-3.0. Product names on this site belong to their owners; Based is not affiliated with any of them.</p><p><a href="mailto:hello@basednotes.app">hello@basednotes.app</a></p></div></div></footer>`;
+<div class="foot-b"><p>${NAME.full} is made in Vienna by Elija Friedrich-Ulrich. Open source under the AGPL-3.0. Product names on this site belong to their owners; Based is not affiliated with any of them.</p><p><a href="mailto:hello@basednotes.app">hello@basednotes.app</a></p></div></div></footer>`;
 
 /** Waitlist form. `blue`: the one blue button of a page. */
 export const join = ({ blue = true, id = "" } = {}) => `<form class="join" data-waitlist${id ? ` id="${id}"` : ""} novalidate><label class="sr" for="email-${id || "a"}">Email</label><input type="email" id="email-${id || "a"}" name="email" placeholder="you@example.com" autocomplete="email" required><input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><button class="btn big${blue ? " primary" : ""}" type="submit">Join the waitlist</button><p class="note" aria-live="polite">${CONSENT}</p></form>`;
 
-/** The closing band of every page. */
-const end = (h = "Try it when the beta opens.") => `<section class="end"><div class="wrap split"><div><h2>${h}</h2></div>${join({ blue: false, id: "end" })}</div></section>`;
+/** The closing band of every page: the one place that waits for the reader, so it is blue. */
+const end = (h = "Sign here.") => `<section class="end"><div class="wrap"><h2>${h}</h2><div><p class="end-p">Based is in a private beta. You get one mail when it opens for you.</p>${join({ blue: false, id: "end" })}</div></div></section>`;
 
 /** App picture (sample data), light and dark, two sizes. `crop`: part of the window, readable in a narrow column. */
 export function shot(name, alt, { crop, x = -18.8, y = 0, eager, sizes, cap } = {}) {
@@ -82,23 +87,23 @@ export const sec = (h2, p, inner = "", { cls = "", id = "" } = {}) => `<section 
 export const split = (h2, text, media, { flip, link: l } = {}) => `<section class="band"><div class="wrap split${flip ? " flip" : ""}"><div class="copy"><h2>${h2}</h2>${[].concat(text).map((t) => `<p>${t}</p>`).join("")}${l ? `<a class="more" href="${l[0]}">${l[1]}</a>` : ""}</div>${media}</div></section>`;
 export const cols = (items, two) => `<div class="cols${two ? " two" : ""}">${items.map(([h, p, href]) => `<div><h3>${href ? `<a href="${href}">${h}</a>` : h}</h3><p>${p}</p></div>`).join("")}</div>`;
 export const lines = (rows) => `<dl class="lines">${rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl>`;
-export const table = (head, rows, { caption, cmp } = {}) => `<div class="scroll"><table class="tbl${cmp ? " cmp" : ""}">${caption ? `<caption>${caption}</caption>` : ""}<thead><tr>${head.map((h) => `<th scope="col">${h || `<span class="sr">Topic</span>`}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${r[0]}</th>${r.slice(1).map((c, i) => `<td data-h="${esc(head[i + 1])}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+export const table = (head, rows, { caption, cmp, cls } = {}) => `<div class="scroll"><table class="tbl${cmp || cls ? " cmp" : ""}${cls ? ` ${cls}` : ""}">${caption ? `<caption>${caption}</caption>` : ""}<thead><tr>${head.map((h) => `<th scope="col">${h || `<span class="sr">Topic</span>`}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${r[0]}</th>${r.slice(1).map((c, i) => `<td data-h="${esc(head[i + 1])}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 /** What works today, with the same circle the app uses. */
 export const status = (rows) => { const W = { done: "Works", working: "In testing", open: "Planned", stopped: "Not planned" }; return `<dl class="lines st-l">${rows.map(([a, b, s, w]) => `<div><dt>${a}</dt><dd>${b}</dd><dd class="st-w2">${circle(s)}${w ?? W[s]}</dd></div>`).join("")}</dl>`; };
 export const faq = (list) => `<section class="band"><div class="wrap"><div class="head"><h2>Questions</h2></div><div class="faq">${list.map(([q, a]) => `<details><summary><h3>${q}</h3></summary><div>${a.startsWith("<") ? a : `<p>${a}</p>`}</div></details>`).join("")}</div></div></section>`;
 export const next = (list) => `<section class="band"><div class="wrap"><div class="head"><h2>Keep reading</h2></div>${cols(list.map(([href, h, p]) => [h, p, href]))}</div></section>`;
-/** Page opening: headline left, lead and buttons right. */
-export const open = (h1, lead, { btns = [["/beta/", "Join the waitlist", true]], one } = {}) => `<div class="wrap page-h${one ? " one" : ""}"><h1>${h1}</h1><div><p class="lead">${lead}</p>${btns.length ? `<div class="btns" style="margin-top:22px">${btns.map(([h, t, b]) => `<a class="btn big${b ? " primary" : ""}" href="${h}">${t}</a>`).join("")}</div>` : ""}</div></div>`;
+/** Page opening: the headline over the whole width, below it what the page answers. `side`: a paper next to the text. */
+export const open = (h1, lead, { btns = [["/beta/", "Join the waitlist", true]], side = "", by = "" } = {}) => `<div class="desk desk-h"><div class="wrap page-h${side ? " with" : ""}"><h1>${h1}</h1><div><p class="lead">${lead}</p>${by ? `<p class="by">${by}</p>` : ""}${btns.length ? `<div class="btns">${btns.map(([h, t, b]) => `<a class="btn big${b ? " primary" : ""}" href="${h}">${t}</a>`).join("")}</div>` : ""}</div>${side}</div></div>`;
 export const stage = (inner) => `<section class="band flush"><div class="wide">${inner}</div></section>`;
 
 const strip = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').trim();
 export const text = strip;
-const ORG = { "@type": "Organization", "@id": `${SITE}/#org`, name: "Based", url: `${SITE}/`, logo: `${SITE}/mark.svg`, email: "hello@basednotes.app", sameAs: [GITHUB], founder: { "@type": "Person", name: "Elija Friedrich-Ulrich" }, address: { "@type": "PostalAddress", addressLocality: "Vienna", addressCountry: "AT" } };
+const ORG = { "@type": "Organization", "@id": `${SITE}/#org`, name: NAME.full, url: `${SITE}/`, logo: `${SITE}/mark.svg`, email: "hello@basednotes.app", sameAs: [GITHUB], founder: { "@type": "Person", name: "Elija Friedrich-Ulrich" }, address: { "@type": "PostalAddress", addressLocality: "Vienna", addressCountry: "AT" } };
 
 function structured(p) {
   const url = SITE + p.path, g = [];
-  g.push(ORG, { "@type": "WebSite", "@id": `${SITE}/#site`, url: `${SITE}/`, name: "Based", publisher: { "@id": `${SITE}/#org` }, inLanguage: "en" });
-  if (p.path === "/" || p.app) g.push({ "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: "Based", alternateName: "Based Notes", url: `${SITE}/`, applicationCategory: "BusinessApplication", operatingSystem: "macOS 13 or later, Web, Docker", offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free during the private beta" }, license: "https://www.gnu.org/licenses/agpl-3.0.html", author: { "@id": `${SITE}/#org` }, description: p.path === "/" ? p.description : undefined });
+  g.push(ORG, { "@type": "WebSite", "@id": `${SITE}/#site`, url: `${SITE}/`, name: NAME.full, alternateName: NAME.short, publisher: { "@id": `${SITE}/#org` }, inLanguage: "en" });
+  if (p.path === "/" || p.app) g.push({ "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: NAME.full, alternateName: NAME.short, url: `${SITE}/`, applicationCategory: "BusinessApplication", operatingSystem: "macOS 13 or later, Web, Docker", offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: PRICE.line }, license: "https://www.gnu.org/licenses/agpl-3.0.html", author: { "@id": `${SITE}/#org` }, description: p.path === "/" ? p.description : undefined });
   g.push({ "@type": p.path === "/faq/" ? "FAQPage" : p.article ? "TechArticle" : "WebPage", "@id": url, url, name: p.title, headline: p.article ? p.title : undefined, description: p.description, inLanguage: "en", dateModified: p.date, isPartOf: { "@id": `${SITE}/#site` }, ...(p.path === "/faq/" ? { mainEntity: questions(p.faq) } : {}) });
   if (p.crumbs) g.push({ "@type": "BreadcrumbList", itemListElement: [["/", "Based"], ...p.crumbs, [p.path, p.name]].map(([h, n], i) => ({ "@type": "ListItem", position: i + 1, name: n, item: SITE + h })) });
   if (p.faq && p.path !== "/faq/") g.push({ "@type": "FAQPage", mainEntity: questions(p.faq) });
@@ -106,10 +111,12 @@ function structured(p) {
 }
 const questions = (l) => l.map(([q, a]) => ({ "@type": "Question", name: strip(q), acceptedAnswer: { "@type": "Answer", text: strip(a) } }));
 
-const crumbs = (p) => p.crumbs ? `<nav class="crumb wrap" aria-label="Breadcrumb"><ol>${[["/", "Based"], ...p.crumbs].map(([h, n]) => `<li><a href="${h}">${n}</a></li>`).join("")}<li aria-current="page">${p.name}</li></ol></nav>` : "";
+const day = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+/** The line under the header, like on a letterhead: where this page is filed and from when it is. */
+const letterhead = (p) => p.path === "/" ? "" : `<div class="desk"><div class="wrap crumb"><nav aria-label="Breadcrumb"><ol>${[["/", "Based"], ...(p.crumbs ?? [])].map(([h, n]) => `<li><a href="${h}">${n}</a></li>`).join("")}<li aria-current="page">${p.name}</li></ol></nav>${p.index === false ? "" : `<p>As of <time datetime="${p.date}">${day(p.date)}</time></p>`}</div></div>`;
 
 /** What stands inside <main>. */
-export const main = (p) => `${crumbs(p)}${p.body}${p.faq && p.path !== "/faq/" ? faq(p.faq) : ""}${p.next ? next(p.next) : ""}${p.end === false ? "" : end(p.end)}`;
+export const main = (p) => `${letterhead(p)}${p.body}${p.faq && p.path !== "/faq/" ? faq(p.faq) : ""}${p.next ? next(p.next) : ""}${p.end === false ? "" : end(p.end)}`;
 
 export function document(p, { css, js, og }) {
   const url = SITE + p.path;
@@ -123,11 +130,12 @@ export function document(p, { css, js, og }) {
 ${p.index === false ? `<meta name="robots" content="noindex">` : `<link rel="canonical" href="${url}">`}
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1C1C1E" media="(prefers-color-scheme: dark)">
-<meta property="og:type" content="website"><meta property="og:site_name" content="Based"><meta property="og:url" content="${url}">
+<meta name="theme-color" content="#19191B" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website"><meta property="og:site_name" content="${NAME.full}"><meta property="og:url" content="${url}">
 <meta property="og:title" content="${esc(p.title)}"><meta property="og:description" content="${esc(p.description)}">
 <meta property="og:image" content="${SITE}${og}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(p.title)}"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="${FONTS.display}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${css}">
 <script type="module" src="${js}"></script>
 ${structured(p)}

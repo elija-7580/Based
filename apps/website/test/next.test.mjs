@@ -96,6 +96,38 @@ test("The new texts keep to the writing rules", () => {
   assert.deepEqual(bad, []);
 });
 
+test("Name and price say the same on every page, and nothing is promised that was not decided", () => {
+  const own = pages.filter((p) => !/^\/(docs|imprint|privacy|download)\//.test(p.path)), said = (p) => text(p.html.slice(p.html.indexOf("<main"), p.html.indexOf("</main>")));
+  assert.deepEqual(own.filter((p) => /1,000 users|Based Cloud|hosted (version|plan) is (coming|planned)/i.test(said(p))).map((p) => p.path), []);
+  const price = said(pages.find((p) => p.path === "/pricing/"));
+  assert.match(price, /free for everyone/); assert.match(price, /Support for companies Coming soon/); assert.match(price, /Company licence Coming soon/);
+  each((p) => p.html.includes('"offers"') && !/"price":"0"/.test(p.html) ? "the data for search engines names another price" : null);
+});
+
+test("What the site says about approvals is true in the code", () => {
+  const code = readFileSync(new URL("../../../packages/brain/src/agents/permissions.ts", import.meta.url), "utf8"), must = /const MUST_ASK[\s\S]*?\]\]\);/.exec(code)[0];
+  for (const tool of ["mail_send", "calendar_invite", "github_comment"]) assert.ok(must.includes(`"${tool}"`), `${tool} can run without a question, so the contract on the home page is wrong`);
+});
+
+test("The pen never replaces the printed words", () => {
+  const h1 = (path) => text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(pages.find((p) => p.path === path).html)[1]).replace(/ (?=[.,])/g, "");
+  assert.equal(h1("/"), "Your software has you running errands.");
+  assert.equal(h1("/self-hosting/"), "Your office is on someone else's computer.");
+  each((p) => attrs(p.html, /<i class="hand" data-pen="[^"]+"([^>]*)>/g).map((x) => x.includes('aria-hidden="true"') ? null : "a correction is read out twice"));
+});
+
+test("Guides name their sources, and other apps come before Based", () => {
+  const guides = pages.filter((p) => /^\/guides\/.+/.test(p.path)); assert.equal(guides.length, 5);
+  for (const g of guides) assert.ok(attrs(/<ul class="src">([\s\S]*?)<\/ul>/.exec(g.html)[1], /href="(https:[^"]+)"/g).length >= 2, g.path);
+  const rows = attrs(guides.find((p) => p.path.includes("notion")).html, /<th scope="row">([^<]+)<\/th>/g);
+  assert.equal(rows.indexOf("Based"), 5);
+});
+
+test("Both fonts come with their licence", () => {
+  const files = readdirSync(join(OUT, "assets"));
+  for (const f of ["display", "pen"]) { assert.ok(files.some((x) => new RegExp(`^${f}\\.\\w+\\.woff2$`).test(x)), f); assert.match(readFileSync(join(OUT, "assets", `${f}-OFL.txt`), "utf8"), /SIL OPEN FONT LICENSE/i); }
+});
+
 test("The script is one valid file without imports, also in the preview", () => {
   const js = readdirSync(join(OUT, "assets")).find((f) => f.endsWith(".js"));
   for (const src of [bundle(), readFileSync(join(OUT, "assets", js), "utf8")]) { assert.doesNotMatch(src, /^\s*(import|export)\s/m); new vm.Script(src); }

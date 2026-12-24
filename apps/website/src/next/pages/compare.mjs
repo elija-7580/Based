@@ -4,11 +4,12 @@
 // Comparison pages. Facts about other products come from their own pages (listed under `sources`), looked up on the
 // day in CHECKED. If something can't be found there, it isn't on the page. No partnership, no invented numbers.
 import { cols, demo, open, sec, table } from "../lib/html.mjs";
-import { stack } from "./home.mjs";
+import { PRICE } from "../lib/facts.mjs";
+import { crossout } from "../lib/paper.mjs";
 
 export const CHECKED = "24 December 2026";
 const D = "2026-12-24";
-const OURS = { price: "Free during the beta. Self-hosting stays free, a hosted version is coming soon without a price yet.", host: "Your own server with Docker. Nothing else is offered yet.", offline: "Every device holds the whole workspace: all rows, views and formulas.", licence: "AGPL-3.0, the whole app.", agents: "Agents on your server that work on mail, tasks, pages and calendar, and ask before they send or delete.", ai: "Your Claude or ChatGPT subscription, an API key or a local model. Based sells no credits.", maturity: "A private beta by one person. Expect rough edges." };
+const OURS = { price: PRICE.line, host: "Your own server with Docker. There is no hosted version.", offline: "Every device holds the whole workspace: all rows, views and formulas.", licence: "AGPL-3.0, the whole app.", agents: "Agents on your server that work on mail, tasks, pages and calendar, and ask before they send or delete.", ai: "Your Claude or ChatGPT subscription, an API key or a local model. Based sells no credits.", maturity: "A private beta by one person. Expect rough edges." };
 
 const C = [
   {
@@ -37,8 +38,9 @@ const C = [
     description: "Macro and Based both put mail, tasks, docs and agents in one open source app. Compare hosting, mail accounts, prices and maturity, with sources.",
     h1: "Based and Macro", lead: "Macro is the closest relative on this list. Both put mail, tasks, documents, files and agents into one app under the AGPL. Macro is a company with a finished cloud product, Based is a smaller project that starts from your own server.",
     rows: [
-      ["Hosting", "Macro's cloud. Self-hosting is possible under the AGPL, with commercial plans for companies.", OURS.host],
-      ["Mail accounts", "Google and Microsoft.", "Gmail, iCloud, Fastmail, Infomaniak and any IMAP account. No modern Microsoft sign-in."],
+      ["Hosting", "Macro's cloud. You can host it yourself for personal use, evaluation and internal teams. Production use in a company needs a commercial plan.", OURS.host],
+      ["Mail accounts", "Google. Microsoft is listed on the mail page, and as coming soon with IMAP on the pricing page.", "Gmail, iCloud, Fastmail, Infomaniak and any IMAP account. No modern Microsoft sign-in."],
+      ["Company needs", "Single sign-on, a signed data processing agreement and hybrid hosting in the Business plan.", "None of these yet. One server has one account and guests."],
       ["Calendar", "Google and Microsoft.", "Google, iCloud, Fastmail, Infomaniak and any CalDAV calendar."],
       ["Modules", "Mail, chat, tasks, docs, databases, calendar, CRM, calls, canvas, sheets, forms, drive, automations.", "Mail, tasks, docs, databases, calendar, CRM, meetings, whiteboard, forms, drive, agents, routines."],
       ["Team chat", "Yes.", "Chat with agents. No channels for people."],
@@ -46,7 +48,7 @@ const C = [
       ["Models", "Part of the plans.", OURS.ai],
       ["Source code", "AGPL-3.0, open since May 2026.", OURS.licence],
       ["Price", "Free with limits, Pro $40 per seat and month, Business $80 with yearly billing, Max $200 with yearly billing.", OURS.price]],
-    them: ["You want a finished product with support", "Your company runs on Microsoft 365", "Your team needs channels for people in the same app"],
+    them: ["You want a finished product with support", "Your company needs single sign-on and a contract today", "Your team needs channels for people in the same app"],
     us: ["You use iCloud, Fastmail or your own mail provider", "You want to run it yourself from the first day", "You want to use the AI subscription you already have"],
     took: "The structure: one sidebar for every area, and mail, tasks, files, calls and contacts as equal parts of one workspace. I read the open code to understand it and rebuilt the structure.",
     move: "There is no importer for Macro. Tasks and tables come over as CSV, documents as Markdown or Word, and mail stays with your provider anyway.",
@@ -249,7 +251,7 @@ export const compare = [
     path: "/compare/", name: "Compare", date: D, title: "Based compared with Notion, Macro, Linear and others",
     description: "Eleven honest comparisons: Notion, Macro, Linear, Multica, Plane, AppFlowy, Anytype, Obsidian, Superhuman, BusyCal and Things, with sources.",
     body: open("Based next to the apps you know.", "Based took something from each of these. Every page says where the other one is better and links to where the facts come from.") +
-      sec("What do you use today?", "Tick it and see where it would go.", stack()) +
+      sec("What do you use today?", "Cross it out and read where its work would go.", crossout()) +
       sec("All comparisons", `Facts checked on ${CHECKED}.`, `<ul class="big-list">${C.map((c) => `<li><strong>${c.name}</strong><p>${c.description.split(". ")[0]}.</p><a href="/compare/${c.id}/">Based and ${c.name}</a></li>`).join("")}</ul>`),
     faq: [["Are you affiliated with any of these products?", "No. The names belong to their owners, and nobody paid for or approved these pages."], ["Something is wrong or out of date. What now?", `Write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a> with a link and I will correct it.`]],
     next: [["/inspirations/", "Inspirations", "What I learned from whom."], ["/import/", "Import", "How to bring your data."], ["/pricing/", "Pricing", "What the tools cost together."]],
