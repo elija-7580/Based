@@ -223,6 +223,7 @@ it("lets an agent create, list and remove a scheduling link from working hours, 
   const long = JSON.parse((await tools.call("booking_link_create", { title: "Long range", from: "2027-01-04", to: "2027-03-05", zone: "Europe/Vienna" })).text);
   expect(long).toMatchObject({ slotsOffered: 256, truncated: true, timesLeftOut: 208, lastSlot: new Date(Date.UTC(2027, 1, 16, 15, 30)).toISOString() });
   expect(long.note).toContain("2027-03-05");
+  expect(long.note).toContain("booked twice");
   expect((await tools.call("booking_link_delete", { id: long.id })).isError).toBe(false);
 
   const listed = JSON.parse((await tools.call("booking_link_list", {})).text);

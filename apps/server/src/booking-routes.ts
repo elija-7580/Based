@@ -328,7 +328,7 @@ export function bookingToolHost(api: () => BookingApi | undefined, opts: { now?:
       return ok({ id: made.id, url: made.url, title: a.title, zone, slotsOffered: made.count, lastSlot: iso(made.expiresMs!), singleUse: a.singleUse !== false,
         ...(made.left ? { truncated: true, timesLeftOut: made.left } : {}),
         note: "The address is shown only now. Times that were busy have been left out."
-          + (made.left ? ` A link holds at most 256 times, so it ends at lastSlot and not at ${String(a.to)}. Tell the user, or create a second link for the rest.` : "") });
+          + (made.left ? ` A link holds at most 256 times, so it ends at lastSlot and not at ${String(a.to)}. Tell the user. ${a.singleUse !== false ? "Do not add a second single-use link for the same meeting, it could be booked twice: choose a shorter range or longer slots instead." : "A second link can cover the rest."}` : "") });
     },
   };
 }
