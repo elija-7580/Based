@@ -49,7 +49,8 @@ test("Home and Chat both expose model search and setup", async ({ page }) => {
   await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
   await page.goto("/#chat");
   await expect(page.getByTestId("chat-setup").getByRole("button", { name: "Ollama" })).toBeVisible();
-  await expect(page.getByTestId("rail").getByRole("button", { name: "Chat", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("rail").getByRole("button", { name: "Agents", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("family-chat")).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("rail").getByRole("button", { name: "Home", exact: true })).not.toHaveAttribute("aria-current", "page");
   await page.getByTestId("chat-model").getByRole("button").click();
   await expect(picker.getByRole("combobox")).toBeFocused();
@@ -80,7 +81,7 @@ test("People opens from More, and calls and meetings share the calendar header",
   await rail.getByRole("button", { name: "Library" }).click();
   await openMoreArea(page, "people");
   await expect(page.getByTestId("customers-screen")).toBeVisible();
-  await expect(rail.getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("family-customers")).toHaveAttribute("aria-current", "page");
   await rail.getByRole("button", { name: "Library" }).click();
   await expect(page.getByTestId("library")).toBeVisible();
   await rail.getByRole("button", { name: "Calendar" }).click();

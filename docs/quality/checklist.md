@@ -93,3 +93,11 @@ interfaces feel better“) stehen im Entwicklungslog unter „Recherche und Plan
 Alles hinter „Labs“ (Sandbox, Coding-Konsole, Meeting-Notizen) bekommt nur die Abschnitte 5 und 7. Tiefe für
 die Kernflächen in dieser Reihenfolge: Editor, Datenbanken, Seitenleiste und ⌘K, Home, erster Start und
 Import, Einstellungen.
+
+## Automatischer Durchlauf (seit 24. 12. 2026)
+
+`apps/web/e2e/sweep.spec.ts` geht jeden Bereich mit vollem Workspace durch: vier Größen, jeder sichtbare Knopf wird
+geklickt, auch in dem, was aufgeht, darf nichts übereinanderliegen oder ohne „…“ abgeschnitten sein, und kein Knopf darf
+ohne Wirkung bleiben. Ein neuer Bereich kommt in die Liste `AREAS`. Bilder (hell, dunkel, nach jedem Klick) zum Ansehen:
+`BASED_SWEEP_DIR=<ordner>`; einzelner Bereich: `--grep "Durchlauf Tasks"`. Das ersetzt nicht das Ansehen: ob etwas gut
+aussieht und zusammenpasst, merkt der Durchlauf nicht.

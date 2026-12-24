@@ -384,6 +384,19 @@ describe("Slash-Befehle, @Dateien, Modi (BSD-313)", () => {
     coding.closeAll();
   });
 
+  it("beendete Sitzungen bleiben eine Weile lesbar, die ältesten gibt der Server frei, offene nie", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "acp-ended-")));
+    const coding = new CodingSessions({ agents: () => [fakeAgent], roots: [root], keepEnded: 2, connect: (agent, cwd, roots, permissions) => start({ cwd, allowedRoots: roots, permissions }) });
+    const open = await coding.create({ agentId: "fake", cwd: root });
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) ids.push((await coding.create({ agentId: "fake", cwd: root })).id);
+    // Es zählt, wann eine Sitzung endete, nicht wann sie begann.
+    for (const id of [ids[1]!, ids[2]!, ids[3]!, ids[0]!]) coding.close(id);
+    expect(coding.list().map((s) => s.id)).toEqual([open.id, ids[0], ids[3]]);
+    expect(coding.get(open.id)?.state).toBe("idle");
+    coding.closeAll();
+  });
+
   it("BSD-411: Sitzung in einer Sandbox – „Work freely“ lässt Shell-Befehle ohne Frage laufen, ohne Sandbox fragt es", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "acp-411-")));
     for (const sandboxed of [true, false]) {

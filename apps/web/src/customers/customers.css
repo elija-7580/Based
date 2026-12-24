@@ -85,3 +85,9 @@ a.cust-node:hover { background: var(--selected); }
 .phone-sync-name .t-meta { color: var(--muted); }
 .phone-sync-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); flex: none; max-width: 100%; }
 .phone-steps { margin: 0; padding-inline-start: var(--space-5); list-style: decimal; display: flex; flex-direction: column; gap: var(--space-1); }
+/* Neben Leiste und Spalte des Bereichs bleiben der Personenseite bei 1280 px rund 51rem: die Aktionen rücken zusammen
+   und der Rand wird schmaler, damit sie in einer Zeile bleiben (elements.md, Punkt 12). */
+@media (max-width: 90rem) {
+  .cust-actions { gap: var(--space-1); }
+  .area-topbar ~ .content[data-testid="customer-screen"] { padding-inline: var(--space-5); }
+}

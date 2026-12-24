@@ -117,6 +117,42 @@ describe("Agent Brain in the chat", () => {
     expect(engines[1]!.requests[0]!.prompt).toBe("Call +49 30 1234567 again");
   });
 
+  it("a plan agent gets placeholders, and the chat says once that its tools read pages unredacted", async () => {
+    const { c, settings } = setup();
+    const notices = async (chatID: string, planAgent: boolean) => (await c.hooks.prepare!("Hi", { chatID, reach: "external", planAgent, signal: new AbortController().signal }))?.events?.filter((e) => e.type === "notice").length;
+    expect(await notices("a", true)).toBe(0);
+    settings.update((s) => ({ ...s, redact: { ...s.redact, enabled: true } }));
+    expect(await notices("a", false)).toBe(0);
+    expect([await notices("a", true), await notices("a", true), await notices("b", true)]).toEqual([1, 0, 1]);
+  });
+
+  it("summarizing and research follow the same redaction as a message", async () => {
+    const { c, brain, settings, idle, saved } = setup();
+    const mail = "anna@example.org";
+    const prompts: string[] = [];
+    c.write = async (_system, prompt) => { prompts.push(prompt); return `About <EMAIL_1>`; };
+    send(brain, c, "Write to " + mail);
+    await idle();
+    settings.update((s) => ({ ...s, redact: { ...s.redact, enabled: false, check: false } }));
+    await c.compact();
+    expect(prompts.at(-1)).toContain(mail);
+    settings.update((s) => ({ ...s, redact: { ...s.redact, enabled: true } }));
+    send(brain, c, "And again " + mail);
+    await idle();
+    settings.update((s) => ({ ...s, redact: { ...s.redact, enabled: false } }));
+    // Einmal geschwärzt: beim Zusammenfassen geht es auch ohne den Schalter nicht im Klartext raus.
+    await c.compact();
+    expect(prompts.at(-1)).toContain("<EMAIL_1>");
+    expect(prompts.at(-1)).not.toContain(mail);
+    expect(saved().at(-1)).toMatchObject({ type: "compacted", summary: "About " + mail });
+    brain.setRedactOnce(true);
+    brain.captureSend("/research " + mail);
+    expect(await (await c.maskedWrite({ text: "/research " + mail }))("", mail, new AbortController().signal)).toBe("About " + mail);
+    expect(prompts.at(-1)).toBe("<EMAIL_1>");
+    await (await c.maskedWrite({ text: "/research " + mail }))("", mail, new AbortController().signal);
+    expect(prompts.at(-1)).toBe(mail);
+  });
+
   it("memory suggestions are only saved after confirmation", async () => {
     const { brainHost, c, brain, settings, idle, saved } = setup();
     settings.update((s) => ({ ...s, memories: { suggest: true } }));
