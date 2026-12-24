@@ -173,9 +173,9 @@ export async function goHash(page: Page, hash: string) {
 /** Zurück in den Ausgangszustand: Offenes schließen, Screen wieder öffnen. */
 export async function reset(page: Page, hash: string) {
   for (let i = 0; i < 3; i++) await page.keyboard.press("Escape");
-  // Zeiger weg vom linken Rand (dort zeigt sich die ausgeblendete Seitenleiste schwebend) und von Tooltips, in die leere
-  // Mitte der Kopfzeile: über einer Listenzeile zeigte er deren Knöpfe, die ohne ihn gar nicht anklickbar sind.
-  await page.mouse.move(640, 20);
+  // Zeiger weg vom linken Rand (dort zeigt sich die ausgeblendete Seitenleiste schwebend) und von Tooltips, an den oberen
+  // Rand der Kopfzeile: über einer Listenzeile zeigte er deren Knöpfe, die ohne ihn gar nicht anklickbar sind.
+  await page.mouse.move(640, 4);
   await goHash(page, hash);
   // „Hide sidebar“ gehört zum Durchlauf – danach wieder einblenden.
   const show = page.getByTestId("sidebar-show");

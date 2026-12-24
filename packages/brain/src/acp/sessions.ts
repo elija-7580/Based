@@ -76,6 +76,8 @@ export interface CodingSessionsOptions {
   maxSessions?: number;
   /** So lange gilt eine gelesene Modellliste (Standard 30 min). */
   modelsTtlMs?: number;
+  /** So viele beendete Sitzungen bleiben mit ihrem Verlauf lesbar (Standard 20); ältere gibt der Server frei. */
+  keepEnded?: number;
 }
 
 /** Nach so vielen Modellen fragt die Abfrage nicht mehr je Modell nach den Denkstufen. */
@@ -100,6 +102,8 @@ class Session {
   /** Platzhalter aus geschwärzten Nachrichten dieser Sitzung (redact/session.ts). */
   readonly placeholders = new Set<string>();
   waiters: Waiter[] = [];
+  /** Reihenfolge des Beendens. */
+  ended = 0;
   /** Verlauf früherer Agenten (Agentenwechsel), geht beim ersten Prompt als Transkript mit. */
   handoffHistory: ChatMessage[] = [];
   constructor(
@@ -123,6 +127,7 @@ export class CodingSessions {
   readonly onClosed = new Set<(id: string) => void>();
   private readonly sessions = new Map<string, Session>();
   private counter = 0;
+  private endings = 0;
   /** Je Prozess anders: nach einem Neustart darf eine alte Kennung nie die Sitzung eines anderen Chats treffen. */
   private readonly boot = Math.random().toString(36).slice(2, 8);
   private inboxVer = 0;
@@ -173,6 +178,7 @@ export class CodingSessions {
     if (input.handoffFrom !== undefined && !from) throw new CodingError("handoff session not found", 404);
     const mode = (input.mode !== undefined ? parseMode(input.mode) : undefined) ?? "askEdits";
     const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id);
+    this.release();
     this.sessions.set(s.id, s);
     const permissions = () => this.permissionsFor(s);
     if (from) s.handoffHistory = [...from.handoffHistory, ...historyFromEvents(from.events)];
@@ -357,6 +363,15 @@ export class CodingSessions {
     s.state = "closed";
     s.wake();
     for (const fn of this.onClosed) fn(id);
+    this.release();
+  }
+
+  /** Jeder Chat hinterlässt Sitzungen mit allen Ereignissen; ohne Grenze wüchse der Server bis zum Neustart. */
+  private release(): void {
+    const ended = [...this.sessions.values()].filter((s) => s.state === "closed" || s.state === "failed");
+    for (const s of ended) s.ended ||= ++this.endings;
+    ended.sort((a, b) => a.ended - b.ended);
+    for (const s of ended.slice(0, Math.max(0, ended.length - (this.o.keepEnded ?? 20)))) this.sessions.delete(s.id);
   }
 
   closeAll(): void {
