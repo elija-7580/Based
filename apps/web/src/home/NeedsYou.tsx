@@ -18,7 +18,7 @@ export interface NeedsYouProps {
   writable: boolean;
   /** Freigaben, die nur der Eingang beantworten kann (Anfragen von außen). */
   inInbox: (item: HomeItem) => boolean;
-  /** Name des Agenten, der wartet („Writer wants to create page“ statt „Wants to create page“). */
+  /** Name des Agenten, der wartet („Writer wants to create a page“ statt „Wants to create a page“). */
   agentName: (item: HomeItem) => string | undefined;
   onSelect: (key: string) => void;
   onOpen: (item: HomeItem) => void;

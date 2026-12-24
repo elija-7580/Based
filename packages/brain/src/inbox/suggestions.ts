@@ -13,6 +13,7 @@ import type { DueItem } from "../home/due.js";
 import { toMs, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
 import { parseSchedule } from "../agents/schedule.js";
 import { Permissions } from "../agents/permissions.js";
+import { approvalText } from "../agents/approvalText.js";
 import { needsUser } from "../agents/task.js";
 import type { TaskSource } from "./notifications.js";
 
@@ -138,7 +139,7 @@ export function ruleSuggestions(input: RuleInput, nowMs: number): SuggestionDraf
     if (d.status === "needsYou") {
       out.push(sug(["run-needs", r.id, d.approval?.callID ?? ""], {
         kind: "entity", source: "rules", action: "reply", importance: 90,
-        title: short(`${who} is waiting for your approval`, SUGGESTION_TITLE_MAX), summary: d.approval?.name ? `${title} · wants to use ${d.approval.name}` : title,
+        title: short(`${who} is waiting for your approval`, SUGGESTION_TITLE_MAX), summary: d.approval?.name ? `${title} · w${approvalText(d.approval.name, d.approval.arguments).slice(1)}` : title,
         about: [d.taskID ? { type: "task", id: d.taskID, title } : { type: "run", id: r.id, title }],
       }));
     } else if (d.status === "failed" && d.kind === "subagent" && d.instructions && toMs(d.endedAt ?? r.updatedAt) > nowMs - 48 * 3_600_000) {

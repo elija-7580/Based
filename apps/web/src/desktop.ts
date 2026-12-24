@@ -45,6 +45,21 @@ export function applyDesktopShell(root: HTMLElement = document.documentElement) 
     strip.setAttribute("aria-hidden", "true");
     document.body.appendChild(strip);
   }
+  trackFullscreen(root);
+}
+
+/**
+ * Vollbild am Mac (Elija 24.12.2026: „oben links ein leerer Space“): dort gibt es keine Ampel-Knöpfe, also braucht die
+ * Leiste den Platz darüber nicht. Im Vollbild füllt die Webview den Bildschirm ganz; jedes andere Fenster ist um
+ * Menü- und Titelleiste niedriger. `data-fullscreen` an der Wurzel, die Abstände stehen in styles.css.
+ */
+export function trackFullscreen(root: HTMLElement, win: Pick<Window, "innerHeight" | "screen" | "addEventListener"> = window) {
+  const read = () => {
+    if (win.innerHeight >= win.screen.height) root.dataset.fullscreen = "";
+    else delete root.dataset.fullscreen;
+  };
+  read();
+  win.addEventListener("resize", read);
 }
 
 let checking = false;

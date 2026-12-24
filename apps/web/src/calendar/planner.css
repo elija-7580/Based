@@ -221,12 +221,16 @@
 .cal-quick-preview { display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-1) var(--space-3); min-height:var(--type-ui-line,1.25rem); }
 .cal-quick-preview strong { color:var(--ink); font-weight:var(--weight-medium,500); }
 
-/* Fällige Aufgaben am Tag (BusyCal: Tasks im Kalender). Häkchen aus dem Element-System, Überfälliges in der Warnfarbe der Schrift. */
+/* Fällige Aufgaben am Tag (BusyCal: Tasks im Kalender). Häkchen aus dem Element-System. */
 .cal-due { display:grid; gap:0; min-width:0; flex:none; cursor:default; }
 .cal-due-task { display:flex; align-items:center; gap:var(--space-1); min-width:0; }
 .cal-due-task > :first-child { flex:1; min-width:0; overflow:hidden; }
 .cal-due-task label, .cal-due-task .t-desc { overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-.cal-due-task[data-overdue] label, .cal-due-task[data-overdue] .t-desc { color:var(--danger); }
+/* Derselbe runde Abhak-Kreis wie in Agenda, Tasks und Datenbank. Überfälliges: nur Kreis und Datum rot, der Titel bleibt
+   lesbar (24. 12. 2026: 31 überfällige Titel in Rot färbten die ganze Liste). */
+.cal-due-task .astryx-checkbox-indicator { width:var(--space-4); height:var(--space-4); border-radius:var(--radius-pill); }
+.cal-due-task[data-overdue] .astryx-checkbox-indicator { border-color:var(--danger); }
+.cal-due-task > .cal-due-date { flex:none; color:var(--danger); font-variant-numeric:tabular-nums; }
 .cal-due-task > button { flex:none; }
 .cal-date .cal-due-task label, .cal-whole .cal-due-task label { -webkit-line-clamp:1; }
 /* Mehr Aufgaben, als in die Zeile passen: ein Knopf zeigt alle in der Liste. */

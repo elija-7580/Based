@@ -129,6 +129,8 @@ test("Tasks: Fälligkeit mit zweistelligem Tag tippen; der Gantt zeigt die Aufga
 });
 
 test("Tasks: Abhängigkeit im Gantt ziehen und über das Menü der wartenden Aufgabe wieder lösen", async ({ page }) => {
+  // Breit genug, dass neben Leiste und Spalte des Bereichs beide Balken auf der Zeitachse Platz haben.
+  await page.setViewportSize({ width: 1440, height: 900 });
   await openTasks(page);
   await addTask(page, "Design the page");
   await addTask(page, "Build the page");
