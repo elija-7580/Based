@@ -550,3 +550,29 @@ Neue Nachricht, Konto, Signatur und der Name eines Ordners stehen als `BasedInli
 (`.mail-fill` in `MailScreen.tsx`, die Liste ist solange `hidden`). Esc oder „Cancel“ führt zur Liste zurück, ⌘↵ sendet
 bzw. speichert. Fenster bleiben die Rückfragen (Ordner löschen, Entwurf verwerfen) und die Auswahl für „@“; Esc in so
 einem Fenster schließt nur dieses, nicht das Formular darunter. „New task“ im Bereich „Connected“ steht dort als Zeile.
+
+## Auswahl, Lesefläche und Bilder (24. 12. 2026)
+
+Rückmeldung von Elijá aus dem Test der Mac-App 0.1.526.
+
+- **Auswahl:** Jede Zeile zeigt beim Überfahren ein Kästchen (16 px) an der Stelle des Punkts für Ungelesenes; gewählte
+  Zeilen tragen eine ruhige Fläche in der Farbe der Auswahl, keinen Rahmen. Die Aktionen stehen über der Liste
+  (`PickedBar`, elements.md „Zeilen“), nie im Fuß. Steht die Liste neben der Lesefläche, nennt der Kopf die Anzahl und
+  die Aktionen stehen rechts an der Stelle der Mail (wie in Apple Mail); die Liste verschiebt sich dabei nicht.
+- **Volle Höhe:** Eine HTML-Mail steht in voller Höhe, es rollt nur die Lesefläche (`MailFrame`). Der Rahmen bleibt
+  abgeschottet (fremder Ursprung, kein `allow-same-origin`). Er führt genau ein Skript der App aus, freigegeben über
+  einen Zufallswert je Dokument in der CSP (`frameNonce`); Skripte und `on…`-Attribute der Mail bleiben gesperrt. Das
+  Skript meldet die Höhe und Tasten außerhalb von Eingabefeldern, die App prüft den Absender der Meldung. So gelten
+  J, K, E, ⌘Z usw. auch nach einem Klick in den Mailtext. `allow-scripts` und `allow-same-origin` nie zusammen setzen.
+  (In WebKit feuern Hörer der App in einem Rahmen ohne `allow-scripts` nicht, deshalb nicht der Weg über `allow-same-origin`.)
+- **Bilder über den Server** (Elijá, 24. 12. 2026: „ja das halt als funktion einbauen“): Bilder einer Mail laden von
+  selbst, aber nie vom Gerät aus. Die App sammelt die https-Adressen der Bilder (`remoteImageUrls`), der Based-Server
+  holt sie (`POST /mail/v1/images`, `apps/server/src/mail/images.ts`: nur https, keine privaten Netze, nur Bildtypen
+  ohne SVG, 2 MiB je Bild, eine Stunde gemerkt) und die App setzt sie als `data:` ins Dokument. Die CSP des Rahmens
+  bleibt bei `img-src data:`. Der Absender sieht so nur den Server, keine Adresse und kein Gerät, und es gehen keine
+  Cookies mit. Zählpixel (Bilder, die sich als höchstens 2 px groß oder unsichtbar ausweisen) werden gar nicht geholt.
+  Grenze: Wer ein normal großes Bild mit eigener Adresse je Empfänger einbettet, sieht weiter, dass und wann der Server
+  es geholt hat. Abschalten: More → „Ask before loading images“ (je Gerät, `localStorage based.mail.images`); dann steht
+  der Hinweis mit „Load images“ da, der ebenfalls über den Server lädt. Mit einem älteren Server ohne die Route bleibt
+  es beim Hinweis, und „Load images“ lädt wie bisher direkt.
+- **Reihenfolge:** Unter der Mail steht „Reply“ vor „Forward“ und „Move to“.

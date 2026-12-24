@@ -89,12 +89,14 @@ function decoded(res: IncomingMessage): NodeJS.ReadableStream {
 }
 
 /** Eine Adresse holen: geschützt, mit Weiterleitungen, gedeckelt. */
-export async function guardedGet(url: string, o: { allowPrivate?: boolean; signal?: AbortSignal } = {}): Promise<Raw> {
+/** `httpsOnly`: jede Adresse der Kette muss https sein, auch jede Umleitung (geprüft vor dem Sprung). */
+export async function guardedGet(url: string, o: { allowPrivate?: boolean; signal?: AbortSignal; httpsOnly?: boolean } = {}): Promise<Raw> {
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     let u: URL;
     try { u = new URL(current); } catch { throw new WebError("That is not a valid web address.", 400); }
     if (u.protocol !== "https:" && u.protocol !== "http:") throw new WebError("Only http and https addresses can be read.", 400);
+    if (o.httpsOnly && u.protocol !== "https:") throw new WebError("Only https addresses are read here.", 400);
     if (u.username || u.password) throw new WebError("Addresses with a user name or password are not read.", 400);
     const host = u.hostname.replace(/^\[|\]$/g, "");
     if (!o.allowPrivate && (isIP(host) ? isPrivateAddress(host) : /(^|\.)(localhost|local|internal|ts\.net|home\.arpa)$/i.test(host))) throw new WebError("This address is in a private network; Based only reads public web pages.", 400);

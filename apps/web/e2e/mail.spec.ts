@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page, type Locator } from "@playwright/test";
+import { areaMore } from "./area-more.js";
 import { installMailFake, SIGNATURE_HTML, SIGNATURE_LOGO, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
 
 // Bereich „Mail“ (Elija 11.12.2026): Posteingang lesen, Unterhaltung öffnen, antworten, archivieren – mit Maus und
@@ -14,10 +15,10 @@ const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { widt
 const MOD = "ControlOrMeta";
 
 /** `side: false`: die Seitenleiste ist ausgeblendet (wie nach ⌘\) – Mail zeigt dann Reiter und Konto-Menü statt der eigenen Leiste. */
-async function start(page: Page, opts: MailFakeOptions | undefined, o: { theme?: Theme; hash?: string; side?: false } = {}) {
+async function start(page: Page, opts: MailFakeOptions | undefined, o: { theme?: Theme; hash?: string; side?: false; layout?: "split" } = {}) {
   // Diese Datei prüft die Liste über die ganze Fläche („Show list only“). Die Spalte neben der Lesefläche, seit
   // 22.12.2026 der Standard in breiten Fenstern, prüft mail-apple.spec.ts.
-  await page.addInitScript(() => { try { localStorage.setItem("based.mail.layout", "list"); } catch { /* Rahmen */ } });
+  await page.addInitScript((l) => { try { localStorage.setItem("based.mail.layout", l); } catch { /* Rahmen */ } }, o.layout ?? "list");
   if (o.side === false) await page.addInitScript(() => { try { localStorage.setItem("based.sidebarHidden", "1"); } catch { /* Rahmen */ } });
   // try: das Skript läuft auch im abgeschotteten Rahmen einer HTML-Mail, dort gibt es kein localStorage.
   if (o.theme) await page.addInitScript((t) => { try { localStorage.setItem("based.appearance", JSON.stringify({ theme: t })); } catch { /* Rahmen */ } }, o.theme);
@@ -536,15 +537,22 @@ test("Mail: HTML nur im abgeschotteten Rahmen, Bilder erst nach Erlaubnis, Zitat
   await row(page, "The Weekly Brief").click();
   const frame = reader.getByTestId("mail-frame");
   await expect(frame).toBeVisible();
-  expect(await frame.getAttribute("sandbox")).toBe("allow-popups allow-popups-to-escape-sandbox");
+  expect(await frame.getAttribute("sandbox")).toBe("allow-scripts allow-popups allow-popups-to-escape-sandbox");
   const doc = (await frame.getAttribute("srcdoc"))!;
-  expect(doc).toContain("content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\"");
+  // Skripte der Mail bleiben gesperrt: es läuft nur das eine Skript der App mit dem Zufallswert dieses Dokuments
+  expect(doc).toMatch(/content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'nonce-[0-9a-f]{32}'"/);
+  expect(doc.match(/<script\b/g)).toHaveLength(1);
   expect(doc).toContain("<base target=\"_blank\">");
   await expect(page.frameLocator("[data-testid=mail-frame]").getByRole("heading", { name: "Five ideas for calmer mornings" })).toBeVisible();
+  // Die Mail steht in voller Höhe: es rollt nur die Lesefläche, nie die Mail in sich (Elijá, 24.12.2026)
+  await expect(frame).toHaveAttribute("data-fit", "");
+  await expect.poll(() => page.frameLocator("[data-testid=mail-frame]").locator("html").evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
+  // … und nicht höher als ihr Inhalt
+  expect(await page.frameLocator("[data-testid=mail-frame]").locator("body").evaluate((e) => innerHeight - (e as HTMLElement).offsetHeight)).toBeLessThanOrEqual(1);
   // Ein Newsletter mit 560 px fester Breite passt in die schmalere Lesefläche, ohne seitlich zu rollen
   expect(await page.frameLocator("[data-testid=mail-frame]").locator("html").evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   const banner = reader.getByTestId("mail-images-banner");
-  await expect(banner).toContainText("Images are hidden to protect your privacy.");
+  await expect(banner).toContainText("Images from the web are not loaded");
   await page.waitForTimeout(300);
   expect(requests).toEqual([]);
   // „Load images“: nur für diese Nachricht, nur https
@@ -1276,6 +1284,153 @@ test("Mail-Liste: Werkzeuge an der Zeile – archivieren, löschen, gelesen, mar
   await page.keyboard.press("Enter");
   await expect(row(page, "Contract draft v3")).toHaveCount(0);
   await expect(pane(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("Mail: Bilder laden von selbst über den Based-Server, das Gerät fragt nie beim Absender an; abschaltbar unter More", async ({ page }) => {
+  const errors = watchConsole(page);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const requests: string[] = [];
+  page.on("request", (r) => { if (/weeklybrief\.example/.test(r.url())) requests.push(r.url()); });
+  await start(page, { accounts: 2, imageProxy: true });
+  await row(page, "The Weekly Brief").click();
+  const reader = pane(page);
+  const frame = reader.getByTestId("mail-frame");
+  const inside = page.frameLocator("[data-testid=mail-frame]");
+  // Die Bilder stehen ohne Rückfrage da, als Daten vom Server; der Hinweis entfällt
+  await expect(inside.getByAltText("The Weekly Brief")).toHaveAttribute("src", /^data:image\/gif;base64,/);
+  await expect(reader.getByTestId("mail-images-banner")).toHaveCount(0);
+  expect(await frame.getAttribute("srcdoc")).toContain("img-src data:;");
+  // Das Zählpixel wurde nicht geholt, auch nicht über den Server
+  const asked = (await calls(page, "images")).flatMap((a) => a[0] as string[]);
+  expect(asked).toEqual(["https://weeklybrief.example/head.png", "https://weeklybrief.example/photo.jpg"]);
+  expect(await frame.getAttribute("srcdoc")).toContain("data-blocked-src=\"https://weeklybrief.example/open.gif?u=8841\"");
+  await page.waitForTimeout(300);
+  expect(requests).toEqual([]);
+  // Abschalten: der Hinweis steht wieder da, „Load images“ holt sie weiter über den Server
+  await back(page);
+  await areaMore(page, /Ask before loading images/);
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await row(page, "The Weekly Brief").click();
+  const banner = reader.getByTestId("mail-images-banner");
+  await expect(banner).toContainText("Images from the web are not loaded");
+  expect(await calls(page, "images")).toEqual([]);
+  await banner.getByRole("button", { name: "Load images" }).click();
+  await expect(inside.getByAltText("A desk by a window")).toHaveAttribute("src", /^data:image\/gif;base64,/);
+  await expect(banner).toHaveCount(0);
+  expect(requests).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("Mail: hinter einem langen Betreff bleibt kein Stummel vom Textanfang stehen", async ({ page }) => {
+  for (const width of [1280, 900, 700]) {
+    await page.setViewportSize({ width, height: 820 });
+    await start(page, { accounts: 2 });
+    await expect(rows(page).first()).toBeVisible();
+    const stubs = await page.locator(".mail-row-snippet").evaluateAll((all) => all.flatMap((el) => {
+      const box = el.getBoundingClientRect(), line = el.parentElement!.getBoundingClientRect();
+      const shown = box.width > 0 && box.top < line.bottom - 1;
+      return shown && box.width < 70 && el.textContent ? [`${el.textContent.slice(0, 20)}: ${Math.round(box.width)}`] : [];
+    }));
+    expect(stubs, `${width} px`).toEqual([]);
+    // Der Betreff bleibt auf seiner Zeile sichtbar
+    await expect(row(page, "The Weekly Brief").locator(".mail-row-subject")).toBeVisible();
+  }
+});
+
+test("Mail: Höhen in vh lassen den Rahmen nicht endlos wachsen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2 });
+  await expect(rows(page).first()).toBeVisible();
+  // Newsletter mit Höhe in vh: jede gemeldete Höhe machte den Inhalt wieder höher
+  await page.evaluate(() => {
+    const api = (window as unknown as { __based: { mailApi: { thread(id: string): Promise<{ messages: { html?: string }[] }> } } }).__based.mailApi;
+    const thread = api.thread.bind(api);
+    api.thread = async (id) => { const t = await thread(id); for (const m of t.messages) if (m.html) m.html = `<div style="height:110vh;padding:20px">${m.html}</div>`; return t; };
+  });
+  await row(page, "The Weekly Brief").click();
+  const frame = pane(page).getByTestId("mail-frame");
+  await expect(frame).toHaveAttribute("data-fit", "");
+  const height = async () => Math.round((await frame.boundingBox())!.height);
+  await page.waitForTimeout(1500);
+  const settled = await height();
+  expect(settled).toBeLessThan(4000);
+  await page.waitForTimeout(700);
+  expect(await height()).toBe(settled);
+});
+
+test("Mail: nach einem Klick in den Text einer HTML-Mail gelten die Tasten der Lesefläche weiter", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2 });
+  await row(page, "The Weekly Brief").click();
+  await page.frameLocator("[data-testid=mail-frame]").getByRole("heading", { name: "Five ideas for calmer mornings" }).click();
+  await page.keyboard.press("Escape");
+  await expect(pane(page)).toHaveCount(0);
+  await expect(row(page, "The Weekly Brief")).toBeVisible();
+});
+
+test("Mail-Liste: die Auswahl steht über der Liste, als Kästchen und ruhige Fläche ohne Rahmen je Zeile", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2 });
+  await rows(page).nth(0).click({ modifiers: ["ControlOrMeta"] });
+  await rows(page).nth(1).click({ modifiers: ["ControlOrMeta"] });
+  const bar = page.getByTestId("mail-picked");
+  // elements.md, Ordnung der Knöpfe: Aktionen einer Auswahl stehen über der Liste, nie darunter; eine Zeile, nichts umgebrochen
+  const [barBox, first] = [await bar.boundingBox(), await rows(page).first().boundingBox()];
+  expect(barBox!.y + barBox!.height).toBeLessThanOrEqual(first!.y);
+  expect(barBox!.height).toBeLessThanOrEqual(48);
+  // im kleinen Fenster: oben Anzahl und „Clear“, darunter alle Aktionen in einer Zeile
+  await page.setViewportSize({ width: 900, height: 600 });
+  await expect.poll(async () => (await bar.boundingBox())!.height).toBeLessThanOrEqual(80);
+  const ys = async (name: string | RegExp) => Math.round((await bar.getByRole("button", { name }).boundingBox())!.y);
+  expect(await ys("Archive")).toBe(await ys(/Export/));
+  expect(await ys("Clear")).toBeLessThan(await ys("Archive"));
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await expect(page.locator(".mail-foot [data-testid=mail-picked]")).toHaveCount(0);
+  expect(await rows(page).first().evaluate((e) => getComputedStyle(e).boxShadow)).toBe("none");
+  await expect(rows(page).first().locator(".mail-check[data-on]")).toBeVisible();
+  await expect(rows(page).nth(2).locator(".mail-check[data-on]")).toHaveCount(0);
+});
+
+for (const theme of ["light", "dark"] as const) test(`Mail neben der Lesefläche: die Auswahl steht rechts an der Stelle der Mail, die Liste verschiebt sich nicht (${theme})`, async ({ page, browserName }) => {
+  const errors = watchConsole(page);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2 }, { theme, layout: "split" });
+  await expect(rows(page).first()).toBeVisible();
+  const top = (await rows(page).first().boundingBox())!.y;
+  await rows(page).nth(0).click({ modifiers: ["ControlOrMeta"] });
+  await rows(page).nth(2).click({ modifiers: ["Shift"] });
+  const side = page.getByTestId("mail-reader-picked");
+  await expect(side).toContainText("3 conversations selected");
+  await expect(page.getByTestId("mail-picked-count")).toHaveText("3 selected");
+  expect((await rows(page).first().boundingBox())!.y).toBe(top);
+  // Die Aktionen stehen rechts von der Liste, keine in ihrem Fuß
+  const [bar, list] = [await side.getByTestId("mail-picked").boundingBox(), await page.locator(".mail-rows").boundingBox()];
+  expect(bar!.x).toBeGreaterThanOrEqual(list!.x + list!.width);
+  await expect(page.locator(".mail-list [data-testid=mail-picked]")).toHaveCount(0);
+  await page.mouse.move(1, 1);
+  const axe = await new AxeBuilder({ page }).include("[data-testid=mail-screen]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${v.id} – ${n.target.join(" ")}`))).toEqual([]);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") for (const size of [SIZES[0], SIZES[2]]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `../../docs/design/screens/web-mail-split-picked-${theme}-${size.width}.png` });
+  }
+  await page.setViewportSize({ width: 1280, height: 820 });
+  // Archivieren gilt für alle drei; danach steht rechts wieder der leere Platz der Lesefläche
+  await side.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByTestId("mail-toast")).toContainText("Archived 3 conversations");
+  await expect(side).toHaveCount(0);
+  // Bei offener Mail: ⌘-Klick auf eine zweite Zeile zeigt die Auswahl, Esc leert sie und die Mail steht wieder da
+  await rows(page).nth(0).click();
+  await expect(pane(page)).toBeVisible();
+  await rows(page).nth(1).click({ modifiers: ["ControlOrMeta"] });
+  await expect(side).toBeVisible();
+  await expect(pane(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(side).toHaveCount(0);
+  await expect(pane(page)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

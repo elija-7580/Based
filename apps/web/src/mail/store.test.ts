@@ -697,3 +697,54 @@ describe("Angefangene Mails bleiben auf dem Gerät", () => {
     store.dispose();
   });
 });
+
+describe("Bilder über den Server", () => {
+  const img = (n: number) => `<img src="https://n.example/${n}.png" width="200">`;
+  const answer = (urls: readonly string[]) => urls.map((url) => ({ url, type: "image/png", data: "AAAA" }));
+
+  it("holt je Nachricht einmal, auch bei vielen Nachrichten in einer Unterhaltung (nichts wird verdrängt und neu geholt)", async () => {
+    const f = fake();
+    let asked = 0;
+    const store = await ready({ ...f, api: { ...f.api, images: async (urls) => { asked++; return answer(urls); } } });
+    for (let round = 0; round < 3; round++) for (let i = 0; i < 20; i++) await store.fetchImages(`m${i}`, img(i));
+    expect(asked).toBe(20);
+    expect(store.getState().fetched.size).toBe(20);
+    expect(store.getState().fetched.get("m3")).toEqual({ "https://n.example/3.png": "data:image/png;base64,AAAA" });
+    store.dispose();
+  });
+
+  it("die Grenze gilt für die ganze Unterhaltung, und Nachrichten holen nacheinander", async () => {
+    const f = fake();
+    let running = 0, most = 0, asked = 0;
+    const big = "A".repeat(12 * 1024 * 1024);
+    const store = await ready({ ...f, api: { ...f.api, images: async (urls) => {
+      asked++; most = Math.max(most, ++running);
+      await tick(2);
+      running--;
+      return urls.map((url) => ({ url, type: "image/png", data: big }));
+    } } });
+    await Promise.all(Array.from({ length: 6 }, (_, i) => store.fetchImages(`m${i}`, img(i))));
+    expect(most).toBe(1);
+    // Zwei Bilder passen, weitere nicht mehr (kleinere hätten noch Platz); jede Nachricht gilt danach als versucht
+    expect(asked).toBe(6);
+    for (let i = 0; i < 6; i++) await store.fetchImages(`m${i}`, img(i));
+    expect(asked).toBe(6);
+    expect([...store.getState().fetched.values()].map((got) => Object.keys(got).length)).toEqual([1, 1, 0, 0, 0, 0]);
+    store.dispose();
+  });
+
+  it("ein Netzfehler lässt den Schutz stehen; nur ein Server ohne die Route (404) schaltet den Weg ab", async () => {
+    const f = fake();
+    let fail: Error | undefined = new Error("network");
+    const store = await ready({ ...f, api: { ...f.api, images: async (urls) => { if (fail) throw fail; return answer(urls); } } });
+    await store.fetchImages("m1", img(1));
+    expect(store.canFetchImages()).toBe(true);
+    // Die Nachricht gilt als versucht: Alt-Text statt eines stillen direkten Ladens
+    expect(store.getState().fetched.get("m1")).toEqual({});
+    fail = new MailError("Your Based server is too old for mail.", 404);
+    await store.fetchImages("m2", img(2));
+    expect(store.canFetchImages()).toBe(false);
+    expect(store.getState().fetched.has("m2")).toBe(false);
+    store.dispose();
+  });
+});

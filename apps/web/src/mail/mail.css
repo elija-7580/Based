@@ -72,7 +72,22 @@
 .mail-row:hover { background: var(--surface-raised); }
 .mail-row[data-cursor] { background: var(--selected); }
 /* Mehrfachauswahl: gewählte Zeilen tragen die Auswahlfarbe und einen feinen Rahmen (der Zeiger allein hat keinen). */
-.mail-row[data-picked] { background: var(--selected); box-shadow: inset 0 0 0 1px var(--ink-2); }
+/* Gewählt: ruhige Fläche in der Farbe der Auswahl und ein gefülltes Kästchen, kein Rahmen um jede Zeile. */
+.mail-row[data-picked] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.mail-check { display: grid; place-items: center; width: 1rem; height: 1rem; border: 1px solid var(--muted); border-radius: var(--radius-xs); color: var(--bg); }
+.mail-check[data-on] { border-color: var(--accent); background: var(--accent); }
+.mail-row-select .astryx-button { background: none; }
+.mail-reader-picked { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); }
+.mail-picked-group { display: contents; }
+/* Schmale Liste: oben Anzahl und „Clear“, darunter die Aktionen in einer Zeile (ohne Tastenkappen, die stehen in der Übersicht). */
+@container mail (max-width: 52rem) {
+  .mail-picked:not([data-pane]) .keycaps { display: none; }
+  .mail-picked:not([data-pane]) .mail-picked-text { order: -2; flex: 1 0 calc(100% - 6rem); }
+  .mail-picked:not([data-pane]) .mail-picked-clear { order: -1; }
+}
+.mail-picked-clear { display: flex; }
+.mail-picked[data-pane] { width: auto; flex-direction: column; }
+.mail-picked[data-pane] .mail-picked-group { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-2); }
 .mail-picked { display: flex; align-items: center; gap: var(--space-2); margin: 0; min-width: 0; flex-wrap: wrap; }
 .mail-picked-text { margin-right: auto; }
 .mail-row-skeleton, .mail-row-skeleton:hover { background: transparent; margin-bottom: var(--space-half); }
@@ -82,8 +97,12 @@
 .mail-row-names, .mail-row-subject, .mail-row-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .mail-row-count { flex: none; font-variant-numeric: tabular-nums; }
 .mail-row-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding-right: var(--space-3); }
-.mail-row-subject { flex: 0 1 auto; color: var(--ink); }
-.mail-row-snippet { flex: 1 1 0; color: var(--muted); }
+/* Betreff und Textanfang teilen sich eine Zeile; bleibt dem Textanfang zu wenig Platz, fällt er ganz weg statt als Stummel
+   („V.“) stehen zu bleiben: er bricht in die zweite Zeile um, und die ist abgeschnitten. */
+.mail-row-text { flex: 1 1 0; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); min-width: 0; height: 1lh; overflow: hidden; }
+.mail-row-text > * { line-height: inherit; }
+.mail-row-subject { flex: 0 1 auto; max-width: 100%; color: var(--ink); }
+.mail-row-snippet { flex: 1 1 5rem; color: var(--muted); }
 .mail-row[data-unread] :is(.mail-row-names, .mail-row-subject) { color: var(--ink); font-weight: var(--weight-heading); }
 .mail-row-glyph { flex: none; display: inline-flex; color: var(--muted); }
 .mail-row-glyph[data-glyph="flag"] { color: var(--ink); }
@@ -176,7 +195,8 @@
 .mail-text a { color: var(--ink); text-decoration: underline; text-underline-offset: 0.15em; }
 .mail-quote-toggle { display: flex; margin: var(--space-2) 0 0 calc(var(--space-3) * -1); white-space: normal; }
 .mail-quote { margin: var(--space-2) 0 0; padding-left: var(--space-3); border-left: 1px solid var(--line); color: var(--muted); }
-.mail-frame { display: block; width: 100%; height: min(60vh, 36rem); min-height: 8rem; border: 0; border-radius: var(--radius-md); background: var(--bg); resize: vertical; overflow: auto; }
+/* Die Mail steht in voller Höhe (MailFrame misst sie): es rollt nur die Lesefläche, nie die Mail in sich. */
+.mail-frame { display: block; width: 100%; height: min(60vh, 36rem); min-height: 4rem; border: 0; border-radius: var(--radius-md); background: var(--bg); }
 .mail-message-foot, .mail-form-redirect { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .mail-message-view { margin-left: auto; display: flex; margin-right: calc(var(--space-2) * -1); }
 /* Einladung: Titel und Zeit zuerst, dann ruhig der Rest, darunter die Antwort */
@@ -341,6 +361,7 @@
 .mail[data-layout="split"] .mail-row-from { grid-area: sender; }
 .mail[data-layout="split"] .mail-row-end { grid-area: time; }
 .mail[data-layout="split"] .mail-row-line { grid-area: line; display: grid; grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) auto auto; align-items: center; align-self: stretch; gap: 0 var(--space-2); padding-right: 0; }
+.mail[data-layout="split"] .mail-row-text { display: contents; }
 .mail[data-layout="split"] .mail-row-subject { grid-area: 1 / 1; }
 .mail[data-layout="split"] .mail-row-snippet { display: block; grid-area: 2 / 1 / 3 / -1; }
 .mail[data-layout="split"] .mail-row .mail-row-actions { display: none; }
