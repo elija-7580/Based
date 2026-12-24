@@ -194,6 +194,8 @@ export interface EngineOptions {
   /** Chat des Menschen: eine Sitzung über das Abo bekommt die Verbindungen, die am Server liegen. */
   connections?: boolean | undefined;
   fetch?: typeof globalThis.fetch | undefined;
+  /** Der Server ist mitten in der Antwort weg (`true`) oder wieder da (`false`). */
+  onReconnect?: ((waiting: boolean) => void) | undefined;
   wrapProvider?: ((p: AIProvider) => AIProvider) | undefined;
 }
 
@@ -394,7 +396,11 @@ export class AiConfig {
   resetSessions(chatID: string) {
     // The chosen turn was saved outside any ongoing CLI session. Rebuild from history next time.
     for (const key of this.codexSessions.keys()) {
-      if (key.startsWith(chatID + "\n") || key.startsWith("claude\n" + chatID + "\n")) this.codexSessions.delete(key);
+      if (!key.startsWith(chatID + "\n") && !key.startsWith("claude\n" + chatID + "\n")) continue;
+      const id = this.codexSessions.get(key)!;
+      this.codexSessions.delete(key);
+      // Sonst bliebe sie am Server offen und zählte gegen dessen Obergrenze.
+      void this.codingClient()?.close(id).catch(() => undefined);
     }
   }
 
@@ -829,14 +835,14 @@ export class AiConfig {
     if (choice.kind === "chatgpt") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("ChatGPT runs through Codex on your based-server. Connect one in Settings → Sync & server.");
-      return new CodexChatEngine({ backend, ...planSessionChoice(choice.model, true), sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system, ...(o.connections ? { connections: "chat" } : {}) });
+      return new CodexChatEngine({ backend, ...planSessionChoice(choice.model, true), sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system, onReconnect: o.onReconnect, ...(o.connections ? { connections: "chat" } : {}) });
     }
     if (choice.kind === "claude") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("Your Claude plan runs through Claude Code in the Based app on your Mac or on a based-server. Connect one in Settings → Sync & server.");
-      return new CodexChatEngine({ backend, ...planSessionChoice(choice.model, false), sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}) });
+      return new CodexChatEngine({ backend, ...planSessionChoice(choice.model, false), sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, onReconnect: o.onReconnect, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}) });
     }
-    let provider = await this.provider(choice, o.fetch);
+    let provider = await this.provider(choice, o.fetch, o.onReconnect);
     if (o.wrapProvider) provider = o.wrapProvider(provider);
     return new ModelEngine({
       provider, model: choice.model,
@@ -846,13 +852,13 @@ export class AiConfig {
   }
 
   /** Anbieter für ein Modell bauen (liest dafür den Schlüssel aus der Ablage). */
-  async provider(choice: ModelChoice, fetch?: typeof globalThis.fetch): Promise<AIProvider> {
+  async provider(choice: ModelChoice, fetch?: typeof globalThis.fetch, onReconnect?: (waiting: boolean) => void): Promise<AIProvider> {
     if (choice.kind === "chatgpt") throw new Error("ChatGPT runs as a Codex session, not as an API provider.");
     if (choice.kind === "claude") throw new Error("Your Claude plan runs as a Claude Code session, not as an API provider.");
     if (choice.source === "server") {
       const server = this.server();
       if (!server || (this.serverDefault()?.ref !== choice.ref && !this.isShared(choice.ref))) throw new Error("Server connection changed. Try again.");
-      return serverProvider(server, choice.ref, fetch);
+      return serverProvider(server, choice.ref, fetch, onReconnect);
     }
     const p = this.state.settings.providers[choice.kind];
     const key = (await this.key(choice.kind)) ?? "";

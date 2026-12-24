@@ -10,7 +10,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } fr
 import { z } from "zod";
 import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
-import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
+import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
@@ -34,6 +34,7 @@ export const INSTRUCTIONS = `Based is a Notion-like workspace (pages, blocks, da
 - Deleting moves pages to the Trash (\`trash_page\`, restorable with \`restore_page\`). \`delete_forever\`, \`empty_trash\` and sharing ask the user in Based's inbox first; you get a request id, not a result.
 - Agent runs: \`list_runs\`, \`get_run\`; \`inbox\` shows what needs the user (\`resolve_inbox\` answers an approval, only if the user allowed it); \`ask_main_agent\` hands Based's main agent a task; \`list_team\` shows agents and squads, \`assign_task\` gives one of them a task; bigger work as a graph of steps with dependencies: \`create_plan\`, \`start_plan\`, \`read_plan\`; to track your own work in Based, register it with \`create_run\` (\`external: true\`) and report with \`update_run\`; Drive: \`drive_list\`, \`drive_read\` (text and PDF pages), \`drive_write_text\` (Markdown/text files), \`drive_create_folder\`, \`drive_rename\`, \`drive_move\`, \`drive_star\`, \`drive_trash\`/\`drive_restore\`, \`drive_add_file\` (a ref from upload_file), \`drive_delete_forever\` asks the user; \`overview\` gathers what is due, waiting, unread and recently finished in one call; \`notify_user\` sends the user a notification, \`add_suggestion\` puts a suggestion on their “For you” list (\`list_suggestions\` first); projects: \`list_projects\`, \`get_project\`, \`create_project\`, \`update_project_status\`.
 - Databases: \`list_databases\`, \`database_schema\`, \`query_database\`; write rows with \`add_row\` / \`update_row\` (properties by name, plain text values).
+- Tasks are rows in a task tracker database. For “what is done?” or “what is open?” in a project call \`get_project\` through \`run_tool\` (tasks with their state, and the tracker to add to); \`overview\` shows what is due across everything. To make a task, \`add_row\` in that tracker. Look a database or tool up once: do not call \`list_databases\` or \`more_tools\` again for something you already have.
 - Customers (people, companies, deals): \`crm_search\` finds them (format=json and offset for contact fields and pagination), \`crm_get\` reads one as a card with relationships, deals and timeline, \`crm_summary\` gives the sales numbers and what needs attention; write with \`crm_save\`, \`crm_link\`, \`crm_deal\`, \`crm_merge\`. \`person_context\` prepares a meeting. Use \`crm_save\` with id and contacted_today only for an actual interaction.
 - Schema and views: \`create_database\`, \`update_database\`, \`list_views\`, \`create_view\`, \`update_view\`, \`delete_view\`.
 - Writing tools and calendar reads follow the user's permission rules in Based; a refused call says why – don't retry it, tell the user.
@@ -152,6 +153,8 @@ export interface McpServerOptions {
    * (`runApprovedHostRequests` in app.ts).
    */
   extra?: ToolHost | undefined;
+  /** Platzhalter der aufrufenden Abo-Sitzung: Aufrufe damit werden abgelehnt (redact/session.ts). */
+  placeholders?: (() => ReadonlySet<string>) | undefined;
   /** Weitere Verbote für `extra` (Regeln des Agenten und Projekts, für die ein Lauf arbeitet). */
   refuse?: ((name: string, write: boolean) => string | undefined) | undefined;
 }
@@ -230,6 +233,8 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
     const { name: called, input: args } = unwrap(req.params.name, (req.params.arguments ?? {}) as JSONValue);
     const name = fullNames.get(called) ?? called;
     if (!allowed(name)) return fail("This command is not enabled for this MCP client.");
+    const hidden = opts.placeholders && placeholderRefusal(args, opts.placeholders());
+    if (hidden) return fail(hidden);
     if (name === "remember" && args && typeof args === "object" && "saved_by" in args) {
       return fail("The active Based run supplies the memory author. Omit saved_by.");
     }

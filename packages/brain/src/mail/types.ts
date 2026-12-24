@@ -368,6 +368,7 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *   POST   /mail/v1/messages/:id/invite {answer?, eventId?} → {invite}  (`eventId: null` löst den Termin)
  *   POST   /mail/v1/messages/:id/redirect {to} → {ok: true}  (die Mail unverändert weiterreichen)
  *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true}           (`to`: Rolle oder IMAP-Pfad)
+ *   POST   /mail/v1/images                {urls}       → {images}             (Bilder einer Mail über den Server; ohne `data` = nicht geladen)
  *   POST   /mail/v1/messages/:id/unsubscribe          → {unsubscribe}        (bittet die Liste; 409, wenn es nur eine Seite gibt)
  *   POST   /mail/v1/threads/marks       {ids, remind?, muted?} → {ok: true}  (`remind`: {at, kind} oder null)
  *   GET    /mail/v1/senders                          → {senders}            (VIP, blockiert, Bilder erlaubt)
@@ -380,6 +381,9 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *   POST   /mail/v1/drafts              MailSendInput → {ok: true}           (legt den Entwurf im Ordner Drafts ab)
  *   GET    /mail/v1/wait?after=&timeout= → MailChanges                       (Long-Poll, 1…55 s, Standard 25)
  */
+/** Ein über den Server geholtes Bild (`MailApi.images`). */
+export interface MailImage { url: string; type?: string | undefined; data?: string | undefined }
+
 export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   /** Only the owner UI calls these endpoints. No delivery queue agent tools. */
   delivery?: import("./delivery.js").MailDeliveryApi;
@@ -411,6 +415,11 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   searches?(): Promise<MailSavedSearch[]>;
   saveSearch?(input: MailSavedInput): Promise<MailSavedSearch>;
   deleteSearch?(id: string): Promise<void>;
+  /**
+   * Bilder einer Mail über den Based-Server holen: das Gerät fragt nie selbst beim Absender an. Jede Adresse steht in
+   * der Antwort, ohne `data` (Base64), wenn sie nicht geladen werden konnte. Kein Werkzeug für Agenten. Fehlt bei älteren Servern.
+   */
+  images?(urls: readonly string[]): Promise<MailImage[]>;
   /** Die Liste einer Nachricht abbestellen – nur auf Knopfdruck des Menschen, kein Werkzeug für Agenten. */
   unsubscribe?(messageId: string): Promise<MailUnsubscribe>;
   /** Auf eine Termineinladung antworten: eine Mail an den Einladenden. */

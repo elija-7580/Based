@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { meetingInfo, meetingTranscript, plainText, replaceTranscript, VOICE_NOTES_PAGE_ID } from "@based/core";
 import { saveQuickCapture } from "@based/brain";
 import { audioContainer, findFfmpeg } from "../src/transcribe.js";
-import { auth, get, startApp } from "./helpers.js";
+import { auth, get, post, startApp } from "./helpers.js";
 
 const ffmpeg = findFfmpeg(process.env.PATH);
 
@@ -83,6 +83,32 @@ describe.skipIf(!ffmpeg)("voice notes get their text on the server", () => {
       expect(calls[1]).toBeGreaterThan(92000);
     } finally { await app.close(); }
   }, 30000);
+
+  it("gives a guest no transcript of a file they only know the hash of", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-voice-guest-"));
+    const { bin, model } = fakeWhisper(dir);
+    const own = tone(dir, "own.webm", 2, ["-c:a", "libopus"]);
+    const foreign = tone(dir, "foreign.webm", 3, ["-c:a", "libopus"]);
+    const app = await startApp({ db: join(dir, "workspace.sqlite"), whisper: { bin, model, ffmpeg: ffmpeg! }, scheduleEvery: 3600000, voiceGraceMs: 0 });
+    try {
+      const store = app.sync.store;
+      const put = (file: typeof own, headers: Record<string, string>) => fetch(app.url + "/sync/v2/asset/" + file.hash, { method: "PUT", headers, body: file.data });
+      await put(foreign, auth);
+      const shared = app.pages.create({ title: "Shared", markdown: "Hi" });
+      const link = (await post(app.url + "/share/v1/links", { pageID: shared, kind: "access", role: "edit" }, auth)).body as { secret: string };
+      const guest = { Authorization: `Bearer ${link.secret}` };
+      const sample = saveQuickCapture(store, { id: "sample", source: "inbox", at: Date.now(), duration: 2, asset: { id: "HASH", name: "Voice note.webm", size: 1, mime: "audio/webm" } });
+      const block = JSON.stringify(store.blocks.get(store.children("b:" + sample)[0]!));
+      const note = (id: string, hash: string) => ({ kind: "block", data: { ...JSON.parse(block.replaceAll("HASH", hash)), id, parent: "b:" + shared, stamp: { millis: Date.now(), counter: 0, node: "guest" } } });
+      expect((await post(app.url + "/sync/v2/push", { records: [note("theirs", own.hash), note("spied", foreign.hash)], deletions: [] }, guest)).status).toBe(200);
+      expect((await put(own, guest)).status).toBe(200);
+      await vi.waitFor(() => expect(meetingTranscript(store, "theirs")).toHaveLength(1), { timeout: 10000 });
+      expect(meetingTranscript(store, "spied")).toEqual([]);
+      // Schickt der Gast die Datei selbst, bekommt er auch ihren Text.
+      expect((await put(foreign, guest)).status).toBe(200);
+      await vi.waitFor(() => expect(meetingTranscript(store, "spied")).toHaveLength(1), { timeout: 10000 });
+    } finally { await app.close(); }
+  });
 
   it("decodes a long recording in pieces of five minutes and counts the times from its start", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-voice-long-"));

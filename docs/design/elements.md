@@ -128,7 +128,8 @@ Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf j
    „Open …“, „Edit …“. Drei Punkte am Ende, wenn noch etwas auszufüllen ist, außer am Textknopf im Kopf. Menschen heißen
    „Person“, nie „Contact“ oder „Customer“; der Dialog heißt wie der Knopf, der ihn öffnet.
 6. **Zeilen:** Klick öffnet, ⋯ am Zeilenende zeigt Weiteres. Aktionen einer Auswahl stehen rechts in der Leiste über der
-   Liste, nie darunter.
+   Liste, nie darunter. Gewählte Zeilen zeigen ein gefülltes Kästchen (16 px) und eine ruhige Fläche, keinen Rahmen
+   je Zeile; steht die Liste neben einer Lesefläche, stehen die Aktionen dort (Mail, 24. 12. 2026).
 7. **Datenbank:** links die Ansichten, rechts immer Anzahl · Filter · Sort · Group · Suche · Einstellungen · „New“. Filter,
    Sort und Group öffnen dieselbe Liste der Felder (`PropertyPicker`): ein Klick aufs Feld setzt die Regel. Der aktive
    Reiter, Rechtsklick auf einen Reiter und der Knopf „View settings“ öffnen dasselbe Blatt. Neue Listen, Boards und
@@ -572,6 +573,12 @@ In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass ne
   Mailtext und Antwort) öffnet ein direkt getipptes @ am Wortanfang denselben ObjectPicker wie der Knopf in Home.
   Die Auswahl nutzt das Objektverzeichnis aus dem Editor. Enter setzt am Cursor ein, Esc lässt das @ stehen.
   Adressen, eingefügter Text und laufende Zeicheneingabe per IME lösen keine Auswahl aus.
+- Seit 24. 12. 2026 (Elijá: „dann öffnet sich so eine Seite“) gilt im Eingabefeld von Home und Chat
+  (`components/Composer.tsx`): kein Dialog. Das @ öffnet eine kleine Liste direkt über dem Feld
+  (`useComposeMention(…, "inline")`, Klassen `.mention-list` und `.mention-row`, Einblendung „Menü/Popover“). Der
+  Fokus bleibt im Text, was nach dem @ steht, filtert, ↑/↓ wählt, Eingabe oder Tab fügt ein, Esc schließt und lässt
+  den Text stehen. Der Knopf „@“ schreibt das Zeichen und öffnet dieselbe Liste. Kommentar, Auftrag und Mailtext
+  öffnen bis zur Umstellung weiter den ObjectPicker; neue Klartextfelder nehmen die Liste.
 - Ein Titel in einem gesendeten Kommentar oder Chatbeitrag ist ein BasedObjectLink mit internem Sprungziel,
   im Mailentwurf folgt er dem Textfeld. Linear zeigt das Ziel im Satz, Notion lässt es an Ort und Stelle wählen.
   Klick und Enter führen über dieselbe Route. Das erspart Kopieren und Suchen. Unterstreichung und Umbruch ohne
@@ -682,4 +689,41 @@ eines Anbieters), lädt beim Öffnen des Menüs (`onOpen`), nie im Hintergrund.
 In einer Zeile geht der Name vor: er bleibt bis zu drei Vierteln der Breite ganz lesbar, die Beschreibung dahinter wird gekürzt.
 Hat die Wahl eine zweite, abhängige Einstellung (Denkstufe eines Abo-Modells), steht sie als eigene Auswahlpille
 (`BasedPicker`, „Thinking: High“) direkt rechts daneben und erscheint nur, wenn es etwas zu wählen gibt. Wird die
-Leiste eng, kürzt zuerst der Modellname, dann zeigt der Freigabe-Modus nur sein Zeichen; die Denkstufe bleibt lesbar.
+Leiste eng, kürzt zuerst der Modellname, dann zeigt der Freigabe-Modus seine Kurzfassung; die Denkstufe bleibt lesbar.
+Im schmalen Panel stehen Modell und Denkstufe in einer eigenen Zeile über den übrigen Knöpfen.
+
+### Schritte im Chat (24.12.2026)
+
+Was ein Agent in einer Antwort tut, steht als Liste aus Zeilen, nicht als Karten (`StepRow` in `chat/ChatMessages.tsx`, Namen und
+Zusammenfassen in `chat/steps.ts`). Eine Zeile ist `md` hoch und einzeilig: `StatusCircle` für den Stand, der Name in Klartext
+(„Read mail“, „Run command“, nie der Werkzeugname oder „execute“), dahinter gedämpft das Ziel, das am Ende kürzt und ganz im
+Hinweis steht. Gleiche lesende Schritte hintereinander sind eine Zeile mit „3 times“; derselbe Schritt, der am selben Ziel
+mehrmals scheitert, ebenso. Schreibende Schritte bleiben einzeln, weil jeder sein „Undo“ hat. Gescheitert zeigt der rote Kreis
+und das Wort „Failed“. Einzelheiten (Eingabe, Ausgabe, Fehlertext) klappen am Pfeil rechts auf; lange Befehle rollen dort in
+ihrem Block, die Zeile selbst wird nie breiter als der Chat. Eine Freigabe liegt flach an ihrer Zeile (`BasedApproval`).
+Ist die Antwort fertig, fasst „N steps“ die erledigten lesenden Schritte zusammen.
+Hat ein Schritt eine Seite, Zeile oder Datenbank angelegt, steht an seiner Zeile „Open“ vor „Undo“. Der Fehlertext eines
+Schritts zeigt höchstens drei Zeilen, der Rest klappt auf. Hat eine Freigabe keine Vorschau, steht dort der Befehl oder die
+Angabe des Agenten im Wortlaut. HTML und SVG in einer Antwort erscheinen als Standbild (ohne Skripte, `ArtifactThumb`), ein
+Klick öffnet die Vorschau.
+
+### Unterbrochen und gescheitert (24.12.2026)
+
+Im Verlauf gibt es höchstens ein „Retry“: an der letzten Antwort. Frühere gescheiterte Antworten sind eine gedämpfte Zeile
+„This answer failed.“. Ist der Server mitten in der Antwort weg, heißt der Stand „Waiting for your server“ und die Antwort läuft
+danach weiter; hat er neu gestartet, steht „The answer was interrupted“ mit „Retry“, und der schon gezeigte Text bleibt. Eine
+Antwort ohne Ende (App geschlossen) zeigt „This answer didn’t finish“. Arbeitet ein anderer Chat weiter, trägt seine Zeile im
+Verlauf den Statuskreis mit „Working…“ oder „Needs approval“; eine wartende Freigabe dort meldet eine Zeile über dem Feld.
+
+### Chat als Fläche (24.12.2026)
+
+Das Chat-Panel ist eine volle Fläche bis zum Fensterrand mit einer Linie zur Hauptspalte, keine Karte. Sein Kopf ist so hoch
+wie die Kopfzeile daneben, die Linien treffen sich. Im Kopf: Titel, Verlauf, neu, „More“, „Open full size“ (zurück:
+„Open as side panel“, Taste Shift+Mod+J) und Schließen. Der Griff für die Breite liegt auf der Linie und zeigt sich erst unter
+dem Zeiger. Direkt über dem Eingabefeld steht eine Zeile: links „Looking at“ mit Art und Namen des Geöffneten
+(„Mail “Betreff”“, `useViewDetail` in `chat/viewContext.ts`), ohne Aktionen daneben. „Schedule“ ist ein Symbol in der Werkzeugzeile neben „@“. Das Eingabefeld hat einen Rahmen wie auf Home;
+Modell und Erlaubnis sind Knöpfe ohne eigene Fläche, Senden ist der eine gefüllte runde Knopf, Stop sein leeres Gegenstück.
+Im schmalen Panel steht die Erlaubnis als kurzes Wort neben dem Schild („Ask first“), nie nur als Symbol. Unter einer
+Nachricht steht „About Mail “Betreff”“, wenn etwas Bestimmtes offen war und es sich gegenüber der Nachricht davor geändert hat;
+der Klick führt dorthin. „Jump to latest“ ist ein runder Symbol-Knopf am rechten Rand der Lesespalte; eine eigene neue Nachricht
+holt den Verlauf von selbst ans Ende. Der Verbrauch in Tokens steht im Menü „More“, nicht am Feld.

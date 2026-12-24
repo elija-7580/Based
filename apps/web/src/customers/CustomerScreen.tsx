@@ -14,6 +14,7 @@ import { LoadFailure } from "../shell/useSnapshot.js";
 import { RHYTHMS } from "@based/brain/crm/types";
 import { BasedButton, BasedConfirm, BasedField, BasedMenu, BasedPicker, BasedSwitcher, BasedTextArea, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
 import { flushSync } from "react-dom";
+import { namedView, useViewDetail } from "../chat/viewContext.js";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDetailKeys, useListKeys } from "../shell/areaKeys.js";
 import { useScreenKeys } from "../shell/screenKeys.js";
@@ -61,6 +62,9 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   const { data, failed: overviewFailed, reload: reloadOverview } = useOverview(client, state);
   const [recordFailed, setRecordFailed] = useState(false);
   const [detail, setDetail] = useState<RecordDetail | null>();
+  const openName = detail ? (detail.kind === "company" ? companyLabel(detail.company) : personLabel(detail.person)) : undefined;
+  useViewDetail("customer", openName ? `customer:${recordID}` : undefined, namedView(detail?.kind === "company" ? "Company" : "Person", openName),
+    `The user has the ${detail?.kind === "company" ? "company" : "person"} ${namedView("", openName).trim()} open (id: ${recordID}). Read it with crm_get.`);
   const [tick, setTick] = useState(0);
   const revision = useObjectRevision(client);
   const [tab, setTabState] = useState<Tab>(tabID ?? "overview");

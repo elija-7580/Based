@@ -93,11 +93,9 @@ test("Ein angefangener Text zieht vom Chat-Panel auf die Vollseite und zurück m
   await start(page);
   await page.keyboard.press("ControlOrMeta+j");
   await page.getByTestId("chat-panel").getByLabel("Ask Based").fill("Half a thought");
-  await page.getByTestId("chat-panel").getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Open as page" }).click();
+  await page.getByTestId("chat-panel").getByRole("button", { name: "Open full size" }).click();
   await expect(page.getByTestId("chat-page").getByLabel("Ask Based")).toHaveValue("Half a thought");
-  await page.getByTestId("chat-page").getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Open as side panel" }).click();
+  await page.getByTestId("chat-page").getByRole("button", { name: "Open as side panel" }).click();
   await expect(page.getByTestId("chat-panel").getByLabel("Ask Based")).toHaveValue("Half a thought");
 });
 

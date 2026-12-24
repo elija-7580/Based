@@ -16,6 +16,7 @@ import { withCodexEffort } from "./chatgpt.js";
 import type { ComputeLevel } from "../routing.js";
 import { PermissionInbox, type InboxItem } from "./inbox.js";
 import type { PlanEffort, PlanModel, PlanModels } from "./plan-models.js";
+import { placeholdersIn } from "../redact/session.js";
 
 export type CodingSessionState = "starting" | "idle" | "running" | "failed" | "closed";
 
@@ -67,7 +68,7 @@ export interface CodingSessionsOptions {
   roots: readonly string[];
   mcpServers?: () => readonly AcpMcpServer[];
   /** BSD-257: MCP-Server für Chat-Sitzungen (z. B. die Werkzeuge des Workspaces über /mcp). */
-  chatMcpServers?: (connections?: ChatConnections) => readonly AcpMcpServer[];
+  chatMcpServers?: (connections?: ChatConnections, sessionID?: string) => readonly AcpMcpServer[];
   /** Globale Regeln (Text wie in den Einstellungen). */
   rules?: () => string | undefined;
   now?: () => number;
@@ -96,6 +97,8 @@ class Session {
   engine: AcpEngine | undefined;
   agentProcess: ConnectedAgent | undefined;
   turn: AbortController | undefined;
+  /** Platzhalter aus geschwärzten Nachrichten dieser Sitzung (redact/session.ts). */
+  readonly placeholders = new Set<string>();
   waiters: Waiter[] = [];
   /** Verlauf früherer Agenten (Agentenwechsel), geht beim ersten Prompt als Transkript mit. */
   handoffHistory: ChatMessage[] = [];
@@ -120,6 +123,8 @@ export class CodingSessions {
   readonly onClosed = new Set<(id: string) => void>();
   private readonly sessions = new Map<string, Session>();
   private counter = 0;
+  /** Je Prozess anders: nach einem Neustart darf eine alte Kennung nie die Sitzung eines anderen Chats treffen. */
+  private readonly boot = Math.random().toString(36).slice(2, 8);
   private inboxVer = 0;
   private inboxWaiters: Waiter[] = [];
   private readonly modelLists = new Map<string, { at: number; list: Promise<PlanModels> }>();
@@ -167,7 +172,7 @@ export class CodingSessions {
     const from = input.handoffFrom !== undefined ? this.sessions.get(input.handoffFrom) : undefined;
     if (input.handoffFrom !== undefined && !from) throw new CodingError("handoff session not found", 404);
     const mode = (input.mode !== undefined ? parseMode(input.mode) : undefined) ?? "askEdits";
-    const s = new Session(`cs-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id);
+    const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id);
     this.sessions.set(s.id, s);
     const permissions = () => this.permissionsFor(s);
     if (from) s.handoffHistory = [...from.handoffHistory, ...historyFromEvents(from.events)];
@@ -180,7 +185,7 @@ export class CodingSessions {
         agent,
         connect: async () => proc.client,
         cwd,
-        mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" ? this.o.chatMcpServers?.(input.connections) ?? [] : [])],
+        mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" ? this.o.chatMcpServers?.(input.connections, s.id) ?? [] : [])],
         resumeSessionId: input.resume,
         inbox: this.inbox,
         permissions,
@@ -318,6 +323,7 @@ export class CodingSessions {
     const history = [...s.handoffHistory, ...historyFromEvents(s.events)];
     const ctl = new AbortController();
     s.turn = ctl;
+    for (const p of placeholdersIn(text)) s.placeholders.add(p);
     s.state = "running";
     const push = (e: StoredChatEvent) => { s.events.push(e); s.wake(); };
     push({ type: "userMessage", text: links.length > 0 ? `${text}\n\n${links.map((l) => "@" + l.name).join(" ")}` : text, at: (this.o.now ?? Date.now)() });
@@ -331,6 +337,11 @@ export class CodingSessions {
         s.wake();
       }
     })();
+  }
+
+  /** Platzhalter, die diese Sitzung statt echter Angaben kennt; leer ohne Schwärzen. */
+  placeholders(id: string): ReadonlySet<string> {
+    return this.sessions.get(id)?.placeholders ?? new Set();
   }
 
   cancel(id: string): void {

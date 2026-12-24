@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { parseKey, StoreReadOnlyError, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
+import { keyOf, parseKey, StoreReadOnlyError, trashPages, trashedPages, type WorkspaceStore } from "@based/core";
 import { type SqlDatabase } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { ASSET_CHUNK_LIMIT, ASSET_HASH, AssetError, AssetStore, assetHashesIn, parseRange, referencedAssets } from "./assets.js";
@@ -36,7 +36,7 @@ import { runScope, scopeRefusal, SharedConnectionTools } from "./shared-tools.js
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
 import { MailRoutines } from "./mail/routines.js";
-import { createMailService, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
+import { createMailService, mailImageLoader, registerMailRoutes, type MailAppOptions, type MailService } from "./mail/index.js";
 import { registerCodingRoutes, type CodingHost } from "./coding-routes.js";
 import { registerModelStream } from "./model-stream.js";
 import { resolveServerModel, type ServerAgents, type ServerProviderStatus } from "./agent-engine.js";
@@ -427,8 +427,19 @@ export function createApp(opts: AppOptions): App {
     const p = principalOf(caller);
     return p.kind === "owner" || share.roots(p).some((r) => r.role === "edit" || r.role === "full");
   };
+  /** Gast, der die Datei (noch) nicht lesen darf und ihren Inhalt nicht nachgewiesen hat: Kennung seines eigenen Uploads. */
+  const ownUpload = (caller: Parameters<typeof principalOf>[0], hash: string) => {
+    const who = ShareService.who(principalOf(caller));
+    return who === undefined || guestMayRead(caller, hash) || share.assets.proven(who, hash) ? undefined : who;
+  };
   router.add("GET", "/sync/v2/asset/:hash/status", ({ params, caller }) =>
-    assetReply(() => (guestMayWrite(caller) ? json(assets.status(assetHash(params))) : error("forbidden", 403))), { access: "shared" });
+    assetReply(() => {
+      const hash = assetHash(params);
+      if (!guestMayWrite(caller) && !guestMayRead(caller, hash)) return error("forbidden", 403);
+      // Ob es eine fremde Datei gibt, erfährt der Gast nicht: für ihn ist sie noch nicht da, er schickt sie ganz.
+      const own = ownUpload(caller, hash);
+      return json(own === undefined ? assets.status(hash) : assets.ownStatus(hash, own));
+    }), { access: "shared" });
   router.add("HEAD", "/sync/v2/asset/:hash", ({ params, caller }) =>
     assetReply(() => {
       const hash = assetHash(params);
@@ -446,7 +457,9 @@ export function createApp(opts: AppOptions): App {
         const hash = assetHash(params);
         const offset = intParam(url, "offset", 0);
         const total = intParam(url, "total", offset + body.length);
-        const status = await assets.write(hash, offset, total, body);
+        const own = ownUpload(caller, hash);
+        const status = await assets.write(hash, offset, total, body, own);
+        if (status.complete && own !== undefined) share.assets.prove(own, hash);
         if (status.complete) { log.info("asset stored", { bytes: status.received }); ideas.onAsset(hash); voiceTranscripts.onAsset(hash); }
         return json(status, status.complete ? 200 : 202);
       }),
@@ -520,7 +533,7 @@ export function createApp(opts: AppOptions): App {
 
   // MARK: Mail (docs/mail.md)
   if (opts.mail !== false) {
-    registerMailRoutes(router, mail, contactsSync, opts.caldav !== false);
+    registerMailRoutes(router, mail, contactsSync, opts.caldav !== false, mailImageLoader(opts.mail?.imageGet));
     registerMailTasks(router, mail, sync.store);
     // Routinen mit Auslöser „neue Mail“ (packages/brain/src/agents/routines.ts): je passender Routine ein wartender Lauf.
     mail.bindRoutines(new MailRoutines(mail.store.db, scheduler, log));
@@ -549,7 +562,7 @@ export function createApp(opts: AppOptions): App {
     onError: () => log.warning("Could not write the idea receipt. Check server storage and retry.") });
   // Sprachnotizen bekommen Text und Titel am Server, auch ohne geöffnete App (ffmpeg + whisper.cpp).
   const voiceTranscripts = registerVoiceTranscripts({
-    assets, transcribe, store: sync.store, db, log, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
+    assets, unproven: (meeting, asset) => share.assets.unproven(keyOf("block", meeting), asset), transcribe, store: sync.store, db, log, background: !opts.agentPinnedOnly && opts.scheduleEvery !== false,
     ...(opts.voiceGraceMs !== undefined ? { graceMs: opts.voiceGraceMs } : {}),
   });
   const captureTriage = registerCaptureTriage(router, {
@@ -722,6 +735,8 @@ export function createApp(opts: AppOptions): App {
       // Verbindungen nur für Sitzungen, die dieser Server selbst startet: ein Lauf oder ein Chat des Besitzers.
       const run = caller?.kind === "owner" && !caller.device ? url.searchParams.get("run") : null;
       const chat = caller?.kind === "owner" && !caller.device && url.searchParams.get("connections") === "chat";
+      // Schwärzen kann nur die App. Läufe des Servers selbst (`run`) bekommen nie geschwärzten Text.
+      const session = !run && caller?.kind === "owner" && !caller.device ? url.searchParams.get("session") : null;
       const scope = run ? () => runScope(sync.store, run) : chat ? () => ({}) : undefined;
       const [own, linked] = await Promise.all([mcpTools(), scope ? connections.host(scope) : undefined]);
       const extra = own && linked ? combineToolHosts(own, linked) : own ?? linked;
@@ -731,6 +746,7 @@ export function createApp(opts: AppOptions): App {
       const server = createMcpServer(pages, {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
         refuse: (name, write) => scope && name.startsWith("mcp__") ? scopeRefusal(scope(), name, write) : undefined,
+        ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
         registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
