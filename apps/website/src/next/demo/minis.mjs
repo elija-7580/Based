@@ -18,7 +18,7 @@ const rollup = {
   draw: (s) => {
     const l = s.on.map((i) => INVOICES[i]), sum = l.reduce((a, x) => a + x[2], 0), open = l.filter((x) => !x[3]).reduce((a, x) => a + x[2], 0);
     return `${bar("Harbour Café", "Client")}<dl class="mi-f"><div><dt>Invoices <em>relation</em></dt><dd class="mi-rel">${l.map((x) => `<span class="tag" data-f="iv:${x[0]}">${x[0]}</span>`).join("") || "<em>Empty</em>"}</dd></div><div><dt>Total <em>rollup, sum</em></dt><dd>${eur(sum)}</dd></div><div><dt>Last invoice <em>rollup, latest date</em></dt><dd>${l.at(-1)?.[4] ?? "<em>Empty</em>"}</dd></div><div><dt>Still open <em>formula</em></dt><dd>${eur(open)}</dd></div></dl>
-    <div data-h="4" class="mi-g">Invoices</div>${INVOICES.map((x, i) => `<div class="mi-r">${tick(`Link invoice ${x[0]}, ${x[1]}`, `link:${i}`, s.on.includes(i))}<strong>${x[0]}</strong><span class="mi-grow">${x[1]}</span><span class="mi-w">${circle(x[3] ? "done" : "open")}${x[3] ? "Paid" : "Sent"}</span><span class="num">${eur(x[2])}</span></div>`).join("")}`;
+    <div data-lv="4" class="mi-g">Invoices</div>${INVOICES.map((x, i) => `<div class="mi-r">${tick(`Link invoice ${x[0]}, ${x[1]}`, `link:${i}`, s.on.includes(i))}<strong>${x[0]}</strong><span class="mi-grow">${x[1]}</span><span class="mi-w">${circle(x[3] ? "done" : "open")}${x[3] ? "Paid" : "Sent"}</span><span class="num">${eur(x[2])}</span></div>`).join("")}`;
   },
 };
 
@@ -44,7 +44,7 @@ const history = {
   draw: (s) => {
     const now = s.list[0].doc, at = s.list[s.v], other = (t) => s.v > 0 && !now.includes(t), n = at.doc.filter(other).length;
     const says = s.v ? (n ? `${n} ${n === 1 ? "block differs" : "blocks differ"} from now.` : "All of this is still on the page.") : at.from ? `The version from ${at.from} is back.` : "This is the page as it is.";
-    return `<div class="mi-hi"><div class="mi-doc"><div data-h="4">Launch plan</div>${at.doc.map((t) => `<p data-f="h:${esc(t)}"${other(t) ? " data-diff" : ""}>${esc(t)}</p>`).join("")}</div>
+    return `<div class="mi-hi"><div class="mi-doc"><div data-lv="4">Launch plan</div>${at.doc.map((t) => `<p data-f="h:${esc(t)}"${other(t) ? " data-diff" : ""}>${esc(t)}</p>`).join("")}</div>
     <div class="mi-v" role="listbox" aria-label="Versions">${s.list.map((x, i) => `<button type="button" role="option" aria-selected="${s.v === i}" data-mini-do="see:${i}" data-k="see:${i}"><strong>${i ? x.at : "Now"}</strong><span>${words(x.doc)} words${x.why ? `, ${x.why}` : ""}</span></button>`).join("")}</div></div>
     <div class="mi-b"><p>${says}</p>${s.was ? btn("Undo", "undo") : btn("Restore", "restore", { off: !s.v })}</div>`;
   },

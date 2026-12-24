@@ -53,11 +53,11 @@ export function plan(t) {
 export function flow(o) {
   const line = (on, label) => `<div class="fl-l" data-on="${on}"><i></i><span>${label}</span></div>`;
   const cloud = o.model === "cloud", local = o.model === "local";
-  return `<div class="fl"><section class="fl-b"><div data-h="4">Your devices</div><p>Mac, browser, iPhone</p><small>Each one holds the whole workspace and works offline.</small></section>
+  return `<div class="fl"><section class="fl-b"><div data-lv="4">Your devices</div><p>Mac, browser, iPhone</p><small>Each one holds the whole workspace and works offline.</small></section>
   ${line(true, "Sync, inside your own network")}
-  <section class="fl-b srv"><div data-h="4">Your server</div><p>${icon("server")}Based in Docker</p><p>${icon("table")}One database file, files, backups</p><p data-f="ol" data-off="${!local}">${icon("agents")}${local ? "Ollama answers here" : "Room for Ollama"}</p></section>
-  <div class="fl-r">${line(cloud, cloud ? "The text of a request" : "Nothing goes to a model outside")}<section class="fl-b" data-off="${!cloud}"><div data-h="4">Model provider</div><p>${cloud ? "Claude, ChatGPT or an API key" : "Not connected"}</p></section>
-  ${line(o.mail, o.mail ? "Your mail and calendar accounts" : "No accounts connected")}<section class="fl-b" data-off="${!o.mail}"><div data-h="4">Mail and calendar</div><p>${o.mail ? "IMAP, SMTP, CalDAV" : "Not connected"}</p></section></div></div>`;
+  <section class="fl-b srv"><div data-lv="4">Your server</div><p>${icon("server")}Based in Docker</p><p>${icon("table")}One database file, files, backups</p><p data-f="ol" data-off="${!local}">${icon("agents")}${local ? "Ollama answers here" : "Room for Ollama"}</p></section>
+  <div class="fl-r">${line(cloud, cloud ? "The text of a request" : "Nothing goes to a model outside")}<section class="fl-b" data-off="${!cloud}"><div data-lv="4">Model provider</div><p>${cloud ? "Claude, ChatGPT or an API key" : "Not connected"}</p></section>
+  ${line(o.mail, o.mail ? "Your mail and calendar accounts" : "No accounts connected")}<section class="fl-b" data-off="${!o.mail}"><div data-lv="4">Mail and calendar</div><p>${o.mail ? "IMAP, SMTP, CalDAV" : "Not connected"}</p></section></div></div>`;
 }
 export const FLOW_SAYS = (o) => `${{ none: "No model is connected. Notes, tasks, mail and calendar work without one.", cloud: "Agents run on your server and send the text of a request to the provider you chose, under your own account.", local: "Agents run on your server and the model does too. No text goes to a model provider." }[o.model]} ${o.mail ? "Your server talks to your mail and calendar provider directly." : "Mail and calendar stay off until you add an account."}`;
 
@@ -74,5 +74,5 @@ export function meeting(m) {
   const on = TALK.reduce((a, l, i) => (m.t >= l[0] ? i : a), -1);
   return `<div class="mt"><div class="mt-p"><button type="button" class="ab" data-meet="play">${m.playing ? "Pause" : "Play"}</button><div class="mt-bar" data-meet-bar><i style="width:${(m.t / 66) * 100}%"></i>${TALK.map((l) => `<b style="left:${(l[0] / 66) * 100}%"></b>`).join("")}</div><time>${talkTime(m.t)} / 1:06</time></div>
   <ol class="mt-l">${TALK.map(([t, who, text], i) => `<li data-on="${i === on}"><button type="button" class="mt-t" data-meet="seek:${t}">[${talkTime(t)}]</button><div><strong>${who}</strong><p>${esc(text)}</p></div>${m.tasks.includes(i) ? `<span class="mt-k">Task added</span>` : `<button type="button" class="ab" data-meet="task:${i}">Make a task</button>`}</li>`).join("")}</ol>
-  <div class="mt-s"><div data-h="4">Tasks from this call</div>${m.tasks.length ? m.tasks.map((i) => `<p data-f="mt:${i}">${circle("open")}<span>${esc(TALK[i][2].split(". ")[0].replace(/\.$/, ""))}</span><em>[${talkTime(TALK[i][0])}]</em></p>`).join("") : `<p class="a-none">None yet. Pick a line.</p>`}</div></div>`;
+  <div class="mt-s"><div data-lv="4">Tasks from this call</div>${m.tasks.length ? m.tasks.map((i) => `<p data-f="mt:${i}">${circle("open")}<span>${esc(TALK[i][2].split(". ")[0].replace(/\.$/, ""))}</span><em>[${talkTime(TALK[i][0])}]</em></p>`).join("") : `<p class="a-none">None yet. Pick a line.</p>`}</div></div>`;
 }
