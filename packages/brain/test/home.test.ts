@@ -458,6 +458,17 @@ describe("BSD-278: Startseite – Ring ohne Doppelkarte, fällige Aufgaben, Erle
         values: { last: { date: { _0: { start: fromMs(NOW + hour), includeTime: true } } } } as never } });
     }, { undoable: false });
     expect(dueItems(store, from, to).map((d) => d.title)).toEqual(["Water plants"]);
+
+    // 24.12.2026: Ein Status ohne Erledigt-Gruppe lässt sich nicht abhaken – so eine Liste ist keine Aufgabenliste.
+    const journal = mk("Journal", [{ id: "day", name: "Date", type: "date" }]);
+    const plain = structuredClone(journal);
+    const stage = plain.properties.find((p) => p.type === "status")!;
+    stage.statusGroups = [{ id: "g1", name: "Draft", optionIDs: stage.options!.map((o) => o.id) }] as never;
+    store.transact("schema2", (tx) => tx.put({ kind: "database", data: plain }), { undoable: false });
+    store.transact("rows3", (tx) => tx.put({ kind: "block", data: { id: "entry", type: "page", parent: "d:" + journal.id, sk: k2[0]!, text: "Review of the year", createdAt: 0, updatedAt: 0,
+      values: { day: { date: { _0: { start: fromMs(NOW + hour), includeTime: true } } } } as never } }), { undoable: false });
+    expect(doneValue(store.databases.get(journal.id)!)).toBeUndefined();
+    expect(dueItems(store, from, to).map((d) => d.title)).toEqual(["Water plants"]);
   });
 });
 

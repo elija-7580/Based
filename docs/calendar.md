@@ -107,7 +107,7 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
   „Calendars and display“ → „Show tasks on their due date“ (Gerät, `calendarDueTasks`). Rechnung: `dayTasks.ts`.
 - **Kalender-Sets** (BusyCals Smart Filter, Runde 2): ab zwei Kalendern steht in der Leiste der Abschnitt „Sets“.
   „Save selection as set“ öffnet ein Namensfeld in der Leiste (kein Fenster), Enter speichert die gerade gezeigte
-  Auswahl. Die Tasten `1`–`9` schalten auf ein Set, `0` zeigt alle Kalender. Höchstens neun, je Gerät (`calendarSets`);
+  Auswahl. `Alt+1`–`Alt+9` schalten auf ein Set, `Alt+0` zeigt alle Kalender (bis Runde 4 ohne Alt; die Ziffern allein gehören jetzt den Ansichten). Höchstens neun, je Gerät (`calendarSets`);
   gespeichert sind nur der Name und die abgeleiteten Schlüssel der ausgeblendeten Kalender.
 - **Erinnerungen** (BusyCals Standard-Alarm, Runde 2): „Remind me before events“ unter „Calendars and display“ (aus,
   zum Beginn, 5 bis 60 Minuten vorher; je Gerät, Standard aus). Gilt für alle Termine mit Uhrzeit in sichtbaren
@@ -129,6 +129,16 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
 - **Anzeige** (Runde 3): die Kalenderfläche bekommt keinen Fokusrahmen (sie nimmt den Fokus nur für die Tasten), die
   Tagesansicht tönt ihre eine Spalte nicht, die Liste nennt den Kalender nur, wenn es mehrere gibt. Quick Entry liest
   zwei Zahlen direkt nach dem Datum als Uhrzeit („tomorrow 12-1“), sonst weiter nicht („Room 2-3“).
+- **Ansichten und Größe mit Tasten** (Runde 5, BusyCal ⌘1–5 und ⌘⌥+ / ⌘⌥−): `1` bis `5` schalten auf Tag, Woche, Monat,
+  Jahr, Liste (neben `D W M Y L`; ohne ⌘, weil ⌘1–9 im Browser die Tabs wechselt). `+` und `-` zeigen in der Woche
+  einen Tag mehr oder weniger (2 bis 14), im Monat eine Woche mehr oder weniger (1 bis 12).
+- **Aufgaben in der Ganztagszeile** (24.12., Elijas Bild aus 0.1.526): höchstens drei je Tag, einzeilig; darunter
+  führt „+9 more“ in die Liste mit allen. Die Zeile rollt nicht einzeln. Im Kalender und auf Home stehen nur Zeilen
+  aus Datenbanken, die sich erledigen lassen (Checkbox oder Status mit Erledigt-Gruppe, `doneValue`); vorher standen
+  auch andere mit Kästchen da, und das Abhaken meldete „This list has no status or checkbox“.
+- **Wochenenden** (Runde 5, BusyCal „Show Weekends“): `H` oder „Show weekends in the week“ unter „Calendars and
+  display“ blendet Samstag und Sonntag in der Wochenansicht aus (je Gerät, `calendarWeekends`). Monat und Liste zeigen
+  sie weiter.
 
 Noch nicht gebaut (Reihenfolge): Erinnerung je Termin in verbundenen Kalendern (VALARM), Wochenenden ausblenden
 und Arbeitszeiten, Vorschläge aus früheren Terminen, Mehrfachauswahl, Tags, Reisezeit, Quick Entry für Aufgaben,
