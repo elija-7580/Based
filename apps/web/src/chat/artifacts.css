@@ -2,9 +2,11 @@
    SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 
 .artifact-link {
-  display: flex; align-items: center; gap: var(--space-1); margin-block: var(--space-2);
-  padding: var(--space-2); border-radius: var(--radius-lg); background: var(--surface-raised);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-block: var(--space-2);
+  padding: var(--space-1); border-radius: var(--radius-lg); background: var(--surface-card); box-shadow: inset 0 0 0 1px var(--line);
 }
+.artifact-thumb { flex: 1 0 100%; height: calc(var(--space-8) * 4); overflow: hidden; border-radius: var(--radius-md); background: var(--bg); cursor: pointer; }
+.artifact-thumb iframe { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
 .artifact-link .backlink {
   flex: 1; min-width: 0; margin: 0; min-height: var(--control-md); font-size: var(--type-ui-size);
 }

@@ -1,7 +1,7 @@
 // BSD-223: Fake-ACP-Agent für Tests (stdio, zeilenweises JSON-RPC). Verhalten nach Prompt-Text:
 // "hello" → Text in zwei Stücken + Verbrauch; "edit <pfad>" → Tool-Call, Freigabe, fs/write, Diff;
 // "read <pfad>" → fs/read; "wait" → wartet auf session/cancel; "plan" → Plan; "env" → meldet Umgebungsnamen;
-// "mcp" → Namen der MCP-Server der Sitzung; "args" → eigene Startargumente; nach session/new meldet er drei
+// "mcp" → Namen der MCP-Server der Sitzung; "mcp-call <Werkzeug> <JSON>" → ruft es über /mcp auf; "args" → eigene Startargumente; nach session/new meldet er drei
 // Slash-Befehle (BSD-313);
 // Startargument "--models" → Modell und Denkstufe als ACP `configOptions` (Denkstufen je Modell verschieden),
 // "--legacy-models" → nur die ältere Form `models` mit session/set_model; Prompt "config" → aktuelle Wahl;
@@ -125,12 +125,36 @@ async function prompt(p) {
     await new Promise((resolve) => { s.onCancel = resolve; });
     return { stopReason: "cancelled" };
   }
+  if (t === "slow") {
+    // Antwort in zwei Teilen mit Pause: dazwischen reißt im Test die Verbindung ab.
+    text(sid, "First half.");
+    await new Promise((r) => setTimeout(r, 6000));
+    text(sid, " Second half.");
+    return { stopReason: "end_turn" };
+  }
+  if (t === "steps") {
+    // Zwischenmeldung, ein Schritt, dann das Ergebnis: zwei Absätze, nicht ein Satz.
+    text(sid, "I check the inbox.");
+    update(sid, { sessionUpdate: "tool_call", toolCallId: "c1", title: "based: mail_list", kind: "execute", status: "completed" });
+    text(sid, "Task created.");
+    return { stopReason: "end_turn" };
+  }
   if (t === "plan") {
     update(sid, { sessionUpdate: "plan", entries: [{ content: "Look", status: "completed", priority: "high" }, { content: "Fix", status: "pending", priority: "high" }] });
     return { stopReason: "end_turn" };
   }
   if (t === "mcp") {
     text(sid, JSON.stringify((s.mcp ?? []).map((m) => m.name)));
+    return { stopReason: "end_turn" };
+  }
+  if (t.startsWith("mcp-call ")) {
+    // „mcp-call <Werkzeug> <JSON>“: ruft das Werkzeug über den ersten MCP-Server der Sitzung auf, wie eine echte CLI
+    const [, name, args] = /^mcp-call (\S+) ([\s\S]*)$/.exec(t);
+    const mcp = s.mcp[0];
+    const headers = Object.fromEntries((mcp.headers ?? []).map((h) => [h.name, h.value]));
+    const r = await fetch(mcp.url, { method: "POST", headers: { ...headers, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(args) } }) });
+    text(sid, (await r.json()).result.content.map((c) => c.text).join(""));
     return { stopReason: "end_turn" };
   }
   if (t === "args") {
