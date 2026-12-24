@@ -280,6 +280,38 @@ test("Buchungslink von Anfang bis Ende: freie Zeiten, Fremder bucht, doppelte Bu
   await owner.close();
 });
 
+test("Der Chat legt einen Buchungslink an, erst nach Freigabe und in der Zeitzone des Geräts", async ({ browser, baseURL, browserName }) => {
+  const context = await ownerContext(browser, baseURL!, browserName);
+  const page = await context.newPage();
+  await connect(page);
+  const p = parts(at(3, 12), ZONE);
+  const date = `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+  const links = async () => ((await (await api(page, "/calendar/v1/booking-links", undefined, "GET")).json()) as { links: { id: string; title: string }[] }).links.filter((l) => l.title === "Chat intro");
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  await page.evaluate((input) => (globalThis as unknown as { __basedChat: { useScript(s: unknown): void } }).__basedChat.useScript([{ tool: "booking_link_create", input }, { text: "Your link is ready." }]),
+    { title: "Chat intro", from: date, to: date, dayStart: "20:00", dayEnd: "21:00", weekends: true });
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+j" : "Control+j");
+  const panel = page.getByTestId("chat-panel");
+  await panel.getByLabel("Ask Based").fill("Make a scheduling link");
+  await panel.getByLabel("Ask Based").press("Enter");
+  const card = panel.getByTestId("tool-card");
+  await expect(card).toHaveAttribute("data-status", "waiting");
+  await expect(card).toContainText("Create scheduling link");
+  expect(await links()).toHaveLength(0);
+  const answered = page.waitForResponse((r) => r.url().endsWith("/calendar/v1/booking-links/tool"));
+  await card.getByRole("button", { name: /^Allow/ }).first().click();
+  const made = (await (await answered).json()) as { text: string; isError: boolean };
+  expect(made.isError, made.text).toBe(false);
+  await expect(panel.getByText("Your link is ready.")).toBeVisible();
+  expect(await links()).toHaveLength(1);
+  const guest = await guestContext(browser, ZONE);
+  const visit = await openLink(guest, (JSON.parse(made.text) as { url: string }).url);
+  expect((await times(visit)).map((label) => label.replace(/\s/g, " "))).toEqual([expect.stringContaining("8:00"), expect.stringContaining("8:30")]);
+  await api(page, "/calendar/v1/booking-links/" + (await links())[0]!.id, undefined, "DELETE");
+  await guest.close();
+  await context.close();
+});
+
 test("Ohne öffentliche Adresse des Servers sagt der Dialog in einem Satz, was fehlt, und kopiert weiter die Zeiten", async ({ browser, baseURL, browserName }) => {
   test.setTimeout(120_000);
   const plain = await startStack(baseURL!, false);
