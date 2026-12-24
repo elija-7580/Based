@@ -17,7 +17,7 @@ export interface MemberCode { id: string; code: string; expiresAt: number }
 
 export const ROLE_LABEL: Record<MemberRole, string> = { admin: "Admin", member: "Member" };
 export const ROLE_HINT: Record<MemberRole, string> = {
-  admin: "Works in the whole workspace like you and manages members.",
+  admin: "Works in the whole workspace like you and manages members. Background agents then need an API key.",
   member: "Sees only the pages you share with them.",
 };
 

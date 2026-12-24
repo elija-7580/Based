@@ -45,6 +45,7 @@ import { registerCloudFolders, type CloudSource } from "./cloud-folders.js";
 import { registerPairing } from "./pairing.js";
 import { OwnerDevices } from "./devices.js";
 import { OwnerAccount, canManage, isLoopbackRequest, registerAccount } from "./account.js";
+import type { SelfAccess } from "./self-access.js";
 import { MemberAccounts, memberOf, ownerOnlyRoute, registerMembers } from "./members.js";
 import { AuditLog, registerAudit, SERVER_ACTOR, type AuditActor } from "./audit.js";
 import { Backups, unreachableMessage } from "./backups.js";
@@ -122,7 +123,9 @@ export interface AppOptions extends SyncServiceOptions {
   github?: GitHubConfig | undefined;
   /** BSD-243 Teil 2: Modell für Läufe auf dem Server (ohne: Läufe warten auf eine offene App). */
   /** `ctx.mail`: die Mail dieses Servers für die Werkzeuge der Läufe (fehlt mit `mail: false`). */
-  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined }) => AgentRunnerOptions["engine"]) | undefined;
+  agentEngine?: ((store: WorkspaceStore, ctx: { mail?: MailApi | undefined; calendar?: ToolHost | undefined; web?: ToolHost | undefined; github?: ToolHost | undefined; connections?: SharedConnectionTools | undefined; hasAdmins?: (() => boolean) | undefined }) => AgentRunnerOptions["engine"]) | undefined;
+  /** Zugang der eigenen Agenten-Sitzungen zu /mcp (self-access.ts); ohne: keiner. */
+  selfAccess?: SelfAccess | undefined;
   /** Zustand der Anbieter für `GET /agents/v1/providers`. */
   agentModels?: (store: WorkspaceStore) => ServerAgents;
   agentProviders?: ((store: WorkspaceStore) => () => Promise<ServerProviderStatus[]>) | undefined;
@@ -232,7 +235,7 @@ export function createApp(opts: AppOptions): App {
   // Buchungslinks als Werkzeuge: die Routen (und damit `bookingApi`) entstehen weiter unten, die Agenten schon hier.
   const booking: { api?: BookingApi } = {};
   const bookingTools = bookingToolHost(() => booking.api, { ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
-  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: opts.caldav === false ? bookingTools : combineToolHosts(caldav.tools, bookingTools), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections });
+  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: opts.caldav === false ? bookingTools : combineToolHosts(caldav.tools, bookingTools), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections, hasAdmins: () => members.list().some((m) => m.role === "admin") });
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);
@@ -267,7 +270,7 @@ export function createApp(opts: AppOptions): App {
     return account.isSession(caller.device) ? { kind: "owner", id: "owner", label: account.state().login ?? "Owner" } : { kind: "device", id: caller.device, label: devices.name(caller.device) ?? "Device" };
   };
   const ownerToken = (t: string) => (account.tokenRemote() && tokenEquals(t, opts.token)) || devices.check(t) !== undefined;
-  const router = new Router({ refuse: (caller, method, path) => (ownerOnlyRoute(method, path) && caller.kind === "owner" && members.byDevice(caller.device) ? "Only the owner can do this on this server" : undefined), within: (caller, run) => audit.within(() => actorOf(caller), run), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
+  const router = new Router({ refuse: (caller, method, path) => (ownerOnlyRoute(method, path) && caller.kind === "owner" && members.byDevice(caller.device) ? "Only the owner can do this on this server" : undefined), within: (caller, run) => audit.within(() => actorOf(caller), run), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, selfMcp: (t, req) => opts.selfAccess?.accepts(t, req) === true, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
     challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;

@@ -115,6 +115,7 @@ export interface RouterConfig {
   /** Geteilte Principals aus einem Token (Geräte-Token `bdu_…`, Link-Geheimnis `bdl_…`); ohne: nur der Owner. */
   sharedPrincipal?: ((token: string) => unknown) | undefined;
   /** BSD-315: Geräte-Token des Besitzers (`bdo_…`) → Geräte-ID; gilt wie der Besitzer. */
+  selfMcp?: ((token: string, req: IncomingMessage) => boolean) | undefined;
   mcpClient?: ((token: string) => string | undefined) | undefined;
   ownerDevice?: ((token: string) => string | undefined) | undefined;
   /** Gilt das Haupt-Token für diese Anfrage? Ohne: immer. Mit Based-Konto lässt es sich von außen abschalten (account.ts). */
@@ -226,6 +227,8 @@ export class Router {
   private identify(req: IncomingMessage, token: string, route: Route): Caller<unknown> | undefined {
     if (tokenEquals(token, this.config.token)) return this.config.mainToken && !this.config.mainToken(req) ? undefined : { kind: "owner" };
     if (route.access === "public") return undefined;
+    // Agenten-Sitzung dieses Servers (self-access.ts): nur sein eigenes /mcp.
+    if (token.startsWith("bds_")) return route.path === "/mcp" && route.method === "POST" && this.config.selfMcp?.(token, req) ? { kind: "owner" } : undefined;
     if (token.startsWith("bdm_")) {
       const device = this.config.mcpClient?.(token);
       return device ? { kind: "mcp", device } : undefined;
