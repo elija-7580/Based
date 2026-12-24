@@ -15,10 +15,10 @@ test("⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; �
   await page.keyboard.press("ControlOrMeta+n");
   const palette = page.getByTestId("new-palette");
   await expect(palette).toBeVisible();
-  // Seite, AI-Chat, Meeting, Datenbank, die fünf Objektarten (Task, Person, Company, Event, File; 13.12.2026), Import,
+  // Seite, AI-Chat, Meeting, Datenbank, die Objektarten (Task, Person, Company, Event, File; 13.12.2026; Project seit 24.12.2026), Import,
   // Board (BSD-264), Sprachnotiz, der Aufgaben-Tracker und die vier Startvorlagen (BSD-436)
   const options = palette.getByRole("option");
-  await expect(options).toHaveCount(22);
+  await expect(options).toHaveCount(23);
   await expect(options.nth(4)).toContainText("Save to Inbox");
   await expect(palette.getByRole("option", { name: /New event/ })).toHaveCount(1);
   await page.keyboard.type("datab");
