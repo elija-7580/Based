@@ -15,6 +15,8 @@ const call = <T,>(page: Page, method: string, q: unknown) =>
 
 async function open(page: Page, hash: string, o: { mail?: boolean; theme?: string } = {}) {
   await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), o.theme ?? "light");
+  // Fotos mit den Zeichen des Macs (⌘, ⌫), dort benutzt Elijá die App.
+  if (process.env.BASED_SCREENSHOTS === "1") await page.addInitScript(() => Object.defineProperty(navigator, "platform", { get: () => "MacIntel" }));
   if (o.mail) await page.addInitScript(installMailFake, { accounts: 1 as const });
   await page.setViewportSize(SIZES[0]!);
   await page.goto("/#" + hash);

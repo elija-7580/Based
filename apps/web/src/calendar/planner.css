@@ -228,6 +228,8 @@
 .cal-due-task label, .cal-due-task .t-desc { overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .cal-due-task[data-overdue] label, .cal-due-task[data-overdue] .t-desc { color:var(--danger); }
 .cal-due-task > button { flex:none; }
-.cal-date .cal-due-task label { -webkit-line-clamp:1; }
+.cal-date .cal-due-task label, .cal-whole .cal-due-task label { -webkit-line-clamp:1; }
+/* Mehr Aufgaben, als in die Zeile passen: ein Knopf zeigt alle in der Liste. */
+.cal-due > button { justify-self:start; }
 .cal-list .cal-due { padding-block:var(--space-1); }
 .cal-set-name { display:grid; gap:var(--space-1); padding:var(--space-1) var(--space-2); }
