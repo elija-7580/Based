@@ -278,7 +278,7 @@ function payloadKey(type: string, value: object) {
   return key;
 }
 
-const FIELD: Record<string, string> = { [DEVICE_TYPE]: "device", calendarEvent: "calendarEvent", [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection", notification: "notification", suggestion: "suggestion", inboxPrefs: "prefs", taskComment: "comment", pageComment: "pageComment", agentPlan: "plan", personNote: "note", peopleSource: "source", objectLink: "link" };
+const FIELD: Record<string, string> = { [DEVICE_TYPE]: "device", calendarEvent: "calendarEvent", [RUN_TYPE]: "run", [PROJECT_TYPE]: "project", [AGENT_TYPE]: "agent", [SCHEDULE_TYPE]: "schedule", [SQUAD_TYPE]: "squad", agentTask: "task", [CONNECTION_TYPE]: "connection", notification: "notification", suggestion: "suggestion", inboxPrefs: "prefs", taskComment: "comment", pageComment: "pageComment", agentPlan: "plan", agentPolicy: "policy", personNote: "note", peopleSource: "source", objectLink: "link" };
 
 /** Daten aus einem Block lesen (Feld je Typ). */
 export function dataOf<T>(b: Block | undefined, type: string): T | undefined {

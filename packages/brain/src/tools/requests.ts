@@ -8,6 +8,8 @@ import { canonicalEqual, makeRecordID, type Author, type JSONValue, type Workspa
 import { AgentStore } from "../agents/store.js";
 import { AGENT_TYPE, defaultMainAgent, getRecord, MAIN_AGENT_ID, RUN_TYPE, toMs } from "../agents/records.js";
 import type { AgentData, Rec, RunData } from "../agents/records.js";
+import { companyAsksBeforeChanges, companyVerdict, ruleName } from "../agents/companyPolicy.js";
+import { mainArgument } from "../agents/permissions.js";
 import { ToolError } from "./base.js";
 import type { ToolHost } from "../engine.js";
 
@@ -18,7 +20,7 @@ export const REQUEST_KIND = "request" as const;
  * Inbox sind (etwa beim Ändern von Skills). Endgültiges Löschen fragt immer.
  */
 export function agentsWorkFreely(store: WorkspaceStore): boolean {
-  return (getRecord<AgentData>(store, AGENT_TYPE, MAIN_AGENT_ID)?.data ?? defaultMainAgent()).permissions?.mode === "free";
+  return !companyAsksBeforeChanges() && (getRecord<AgentData>(store, AGENT_TYPE, MAIN_AGENT_ID)?.data ?? defaultMainAgent()).permissions?.mode === "free";
 }
 
 function canonical(input: unknown) {
@@ -79,7 +81,9 @@ export function resolveToolRequest(store: WorkspaceStore, runID: string, ok: boo
 
 function finish(store: WorkspaceStore, runID: string, d: RunData, a: { name: string; arguments: unknown }, run: Run): string {
   const by = d.requestedBy as Author | undefined;
-  const out = run(a.name, a.arguments as JSONValue, by ?? { kind: "agent", name: d.agentID });
+  // Seit der Frage kann der Besitzer das Werkzeug für alle gesperrt haben: dann hilft auch die Zustimmung nicht.
+  const barred = companyVerdict({ tool: ruleName(a.name), argument: mainArgument(a.arguments as JSONValue) }, true);
+  const out = barred?.effect === "deny" ? { text: `Not allowed on this server (${barred.reason}).`, isError: true } : run(a.name, a.arguments as JSONValue, by ?? { kind: "agent", name: d.agentID });
   new AgentStore(store).updateRun(runID, { status: out.isError ? "failed" : "done", result: out.text, approval: null, lease: null, resume: null } as Parameters<AgentStore["updateRun"]>[1]);
   return out.text;
 }

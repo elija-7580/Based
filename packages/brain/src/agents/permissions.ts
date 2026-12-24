@@ -9,6 +9,7 @@
 // Abschnitte. Vorrang bleibt deny > ask > allow (sicher zuerst); unter Treffern gleicher Wirkung nennt der Grund die
 // spezifischste Regel. Modus `plan`: nur lesen, Schreiben wird als Planschritt gesammelt (engine.ts).
 import type { PermissionMode } from "../engine.js";
+import { companyAsksBeforeChanges, companyVerdict } from "./companyPolicy.js";
 import { isPageLike, pageAncestors, sectionOf, titleOf, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export type PermissionEffect = "allow" | "ask" | "deny";
@@ -30,6 +31,8 @@ export interface PermissionCall {
   sandboxed?: boolean | undefined;
   /** BSD-245: Pfade der Zielseite (siehe `pagePathCandidates`); ohne: Pfad-Regeln greifen nicht. */
   paths?: readonly string[] | undefined;
+  /** Weitere Namen desselben Aufrufs; nur die Regeln für alle (companyPolicy.ts) prüfen sie. */
+  names?: readonly string[] | undefined;
 }
 
 export const PATH_PREFIX = "path:";
@@ -237,11 +240,26 @@ export function ruleMatches(r: PermissionRule, call: PermissionCall): boolean {
   return globMatch(r.pattern, call.argument);
 }
 
+const STRENGTH: Record<PermissionEffect, number> = { allow: 0, ask: 1, deny: 2 };
+/** Das strengere Urteil; bei Gleichstand das persönliche. */
+function stricter(own: PermissionVerdict | undefined, company: PermissionVerdict | undefined): PermissionVerdict | undefined {
+  return company && (!own || STRENGTH[company.effect] > STRENGTH[own.effect]) ? company : own;
+}
+
 /** Wie genau eine Regel ist (für den Grund): feste Zeichen im Muster, dann im Werkzeugnamen. */
 const specificity = (r: PermissionRule) => (r.pattern ?? "").replace(/[*?]/g, "").length * 1000 + r.tool.replace(/[*?]/g, "").length;
 
+/**
+ * Persönliche Berechtigungen. Die Regeln des Besitzers für alle (companyPolicy.ts) sind in jedem Urteil schon
+ * enthalten, deshalb gelten sie an jeder Stelle, die hier fragt. Sie können ein Urteil nur verschärfen.
+ */
 export class Permissions {
-  constructor(readonly mode: PermissionMode = "askEdits", readonly rules: readonly PermissionRule[] = []) {}
+  constructor(private readonly ownMode: PermissionMode = "askEdits", readonly rules: readonly PermissionRule[] = []) {}
+
+  /** Der geltende Modus: „Work freely“ gibt es nicht, solange für alle „vor Änderungen fragen“ gilt. */
+  get mode(): PermissionMode {
+    return this.ownMode === "free" && companyAsksBeforeChanges() ? "askEdits" : this.ownMode;
+  }
 
   static from(text: string, mode: PermissionMode = "askEdits"): Permissions {
     const l = parseLayer(text);
@@ -252,11 +270,19 @@ export class Permissions {
   layered(text: string | undefined): Permissions {
     if (!text?.trim()) return this;
     const l = parseLayer(text);
-    return new Permissions(l.mode ?? this.mode, [...this.rules, ...l.rules]);
+    return new Permissions(l.mode ?? this.ownMode, [...this.rules, ...l.rules]);
   }
 
-  /** Nur was die Regeln sagen (`undefined`: keine Regel greift). */
-  ruleVerdict(call: PermissionCall): PermissionVerdict | undefined {
+  /**
+   * Nur was die Regeln sagen (`undefined`: keine Regel greift). `write: false` nur, wenn der Aufruf sicher nichts
+   * ändert oder danach noch einmal geprüft wird (`executeTool`); sonst zählt er für „vor Änderungen fragen“.
+   */
+  ruleVerdict(call: PermissionCall, write = true): PermissionVerdict | undefined {
+    return stricter(this.ownRules(call), companyVerdict(call, write));
+  }
+
+  /** Nur die persönlichen Regeln, ohne die für alle (für Stellen, die beide getrennt behandeln: mcp.ts). */
+  ownRules(call: PermissionCall): PermissionVerdict | undefined {
     const hits = this.rules.filter((r) => ruleMatches(r, call));
     for (const e of ["deny", "ask", "allow"] as const) {
       const same = hits.filter((h) => h.effect === e);
@@ -272,7 +298,12 @@ export class Permissions {
 
   /** Urteil für einen Werkzeugaufruf: Regeln, sonst Modus (`write` = ändert etwas). */
   decide(call: PermissionCall, write: boolean): PermissionVerdict {
-    const r = this.ruleVerdict(call);
+    const own = this.ownDecision(call, write);
+    return stricter(own, companyVerdict(call, write)) ?? own;
+  }
+
+  private ownDecision(call: PermissionCall, write: boolean): PermissionVerdict {
+    const r = this.ownRules(call);
     if (r) return r;
     const must = mustAsk(call.tool);
     if (must && this.mode !== "plan") return { effect: "ask", reason: `always asks (${must})` };

@@ -9,6 +9,7 @@ export * from "./routines.js";
 export * from "./records.js";
 export * from "./budget.js";
 export * from "./permissions.js";
+export * from "./companyPolicy.js";
 export * from "./executor.js";
 export * from "./planner.js";
 export * from "./squads.js";

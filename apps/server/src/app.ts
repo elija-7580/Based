@@ -45,6 +45,7 @@ import { registerCloudFolders, type CloudSource } from "./cloud-folders.js";
 import { registerPairing } from "./pairing.js";
 import { OwnerDevices } from "./devices.js";
 import { OwnerAccount, canManage, isLoopbackRequest, registerAccount } from "./account.js";
+import { registerAgentPolicy } from "./agent-policy.js";
 import { MemberAccounts, registerMembers } from "./members.js";
 import { Backups, unreachableMessage } from "./backups.js";
 import { FolderSyncService } from "./folder-sync.js";
@@ -619,7 +620,7 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/server/info", () => json({
     build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
     protocol: sync.protocol,
-    capabilities: { account: 1, members: 1, pairing: 1, mcpTokens: 1, mcpOAuth: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
+    capabilities: { account: 1, agentPolicy: 1, members: 1, pairing: 1, mcpTokens: 1, mcpOAuth: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
   }));
   // Verwalten (Geräte, Kopplung, MCP-Zugänge): Haupt-Token oder ein über das Konto angemeldetes Gerät.
   // Weitere Konten (members.ts): ein Admin verwaltet wie ein angemeldetes Gerät des Besitzers.
@@ -628,7 +629,10 @@ export function createApp(opts: AppOptions): App {
   registerSharedAccounts(router, shared, sync.store, mainOnly);
   registerPairing(router, devices, opts.nowMillis, mainOnly, (device, by) => members.adopt(by, device));
   const otherAccounts = registerMembers(router, { members, account, devices, share, manage: mainOnly, ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
-  const { attempt } = registerAccount(router, account, devices, opts.nowMillis, grants, otherAccounts);
+  const { attempt, withPassword } = registerAccount(router, account, devices, opts.nowMillis, grants, otherAccounts);
+  registerAgentPolicy(router, sync.agentPolicy, account, withPassword);
+  // Offene Sitzungen von Claude Code und Codex liefen noch mit den alten Regeln: beenden, die nächste startet mit den neuen.
+  sync.agentPolicy.onChange.add(() => opts.coding?.closeAll());
   registerMcpOAuth(router, { account, grants, attempt, publicURL: opts.publicURL });
   registerCloudFolders(router, assets, opts.cloudRoots);
 

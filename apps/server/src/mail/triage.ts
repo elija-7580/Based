@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { z } from "zod";
 import { WORKSPACE_TASKS_DATABASE_ID, addRow, ensureWorkspaceTasks, isTrashed, type WorkspaceStore } from "@based/core";
-import { writeScope, AgentStore, ModelEngine, causeOf, routineInstructions, RUN_TYPE, updateRecord, type AgentRunnerOptions, type Rec, type RunData } from "@based/brain";
+import { companyVerdict, ruleName, writeScope, AgentStore, ModelEngine, causeOf, routineInstructions, RUN_TYPE, updateRecord, type AgentRunnerOptions, type Rec, type RunData } from "@based/brain";
 import { REVIEW_MAX } from "@based/brain/mail";
 import { linkMailTask } from "./tasks.js";
 import { appointment, reviewAppointment } from "./appointment.js";
@@ -74,6 +74,9 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
       const rule = await req.policy.rules?.({ name, id: name, arguments: { account, message: source } });
       if (req.policy.mode === "plan" || (rule !== "allow" && (rule || req.policy.mode !== "free")))
         throw new Error("The mail routine needs permission to read mail, save drafts and add tasks.");
+      // Entwurf und Aufgabe entstehen hier ohne Rückfrage; das geht nicht, wenn der Besitzer sie für alle verlangt.
+      const company = companyVerdict({ tool: ruleName(name) }, name !== "mail_read");
+      if (company) throw new Error(`The mail routine can't work on this server (${company.reason}).`);
     }
     const saved = row.answer ? String(row.answer) : "";
     const taskID = typeof run.data.mailTaskID === "string" ? run.data.mailTaskID : undefined;

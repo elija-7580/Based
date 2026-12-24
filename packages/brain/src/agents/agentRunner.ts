@@ -5,6 +5,7 @@
 // Berechtigungen: Modus + Regeln des Agenten, geschichtet mit dem Projekt; fragepflichtige Aufrufe warten als
 // „Needs you“ am Run, bis jemand an der Karte erlaubt oder ablehnt.
 // Zeitpläne: in der App, solange sie offen ist; auf dem Server (BSD-243) mit eigenem Runner, wenn dort ein Modell eingerichtet ist.
+import { companyVerdict } from "./companyPolicy.js";
 import { canonicalEqual } from "@based/core";
 import type { ChatEngine, ToolPolicy } from "../engine.js";
 import { runTurn } from "../engine.js";
@@ -387,13 +388,15 @@ export class AgentRunner {
           if (FOREIGN_READS.has(call.name)) readForeign = true;
           const target = targetPage(call.arguments);
           const paths = target && this.o.pathOf ? await Promise.resolve(this.o.pathOf(target)).catch(() => []) : undefined;
-          const verdict = perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
+          const asked = { tool: "based." + call.name, argument: mainArgument(call.arguments), paths };
+          // `write: false`: ob der Aufruf etwas ändert, weiß erst `executeTool` und prüft die Regeln für alle dort noch einmal.
+          const verdict = perms.ruleVerdict(asked, false)?.effect;
           if (verdict !== "deny" && readForeign && WEB_READS.has(call.name)) return "ask";
           // A delegated or project-scoped job must not silently confer the main agent's future rights.
           if (verdict !== "deny" && (call.name === "update_schedule" || (call.name === "create_schedule" &&
             (run.data.agentID !== MAIN_AGENT_ID || run.data.projectID || verdict !== "allow")))) return "ask";
           if (verdict !== "deny" && call.name === "append_markdown" && typeof routineTarget === "string" && routineTarget
-            && (call.arguments as { id?: unknown } | null)?.id === routineTarget) return "allow";
+            && (call.arguments as { id?: unknown } | null)?.id === routineTarget) return companyVerdict(asked, false)?.effect ?? "allow";
           // Auch bei zwischenzeitlich gelockerten Regeln bleibt die Freigabe genau einmal gültig.
           if (verdict !== "deny" && preApproved?.server && call.name === preApproved.name) return "ask";
           return verdict;

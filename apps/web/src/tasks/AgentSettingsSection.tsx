@@ -15,6 +15,7 @@ import { budgetLevel, formatEUR, formatFire, parseLayer, toMs, type AgentData, t
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
+import { CompanyRulesGroup } from "./CompanyRulesGroup.js";
 import { scheduleHint, useServerRuns } from "./serverRuns.js";
 import { Group, Row } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
@@ -22,7 +23,7 @@ import { BasedSwitcher } from "@based/ui/astryx";
 
 const SAME = "same";
 
-export function AgentSettingsSection({ client, state }: SettingsSectionProps) {
+export function AgentSettingsSection({ client, state, navigate }: SettingsSectionProps) {
   const snap = state.agents;
   // BSD-243 Teil 3b: laufen Zeitpläne auch bei geschlossener App (Server mit Modellzugang)?
   const serverRuns = useServerRuns();
@@ -66,12 +67,14 @@ export function AgentSettingsSection({ client, state }: SettingsSectionProps) {
             options={[{ value: SAME, label: "Same as chat" }, ...models.map((m) => ({ value: m.ref, label: m.ref }))]}
             onChange={(v) => void (v === SAME ? save({}, ["model"]) : save({ model: v }))} />
         </Row>
-        <Row label="What the main agent may do alone" hint={PERMISSIONS.find((p) => p.mode === main.permissions.mode)?.desc}>
+        <Row label="What the main agent may do alone" hint={main.permissions.mode === "free" && snap.company?.askBeforeChanges ? "A rule for everyone asks before every change, so this works like “Ask before edits” here." : PERMISSIONS.find((p) => p.mode === main.permissions.mode)?.desc}>
           <BasedSwitcher label="What the main agent may do alone" value={main.permissions.mode} onChange={(v) => void save({ mode: v as PermissionMode })}
             items={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name }))} />
         </Row>
         {state.status.state !== "readonly" && <MainWriteTargets key={JSON.stringify(main.writeScope) ?? "default"} client={client} initial={main.writeScope} />}
       </Group>
+
+      <CompanyRulesGroup synced={snap.company} openSync={() => navigate({ name: "settings", page: "sync" })} />
 
       <Group>
         <TextArea label="Rules" width="100%" rows={4} value={rules} onChange={setRules}
@@ -139,6 +142,6 @@ let registered = false;
 export function registerAgentSettings() {
   if (registered) return;
   registered = true;
-  registerSettingsSection({ id: "main-agent", page: "agent-work", title: "Main agent", order: 20, ai: true, component: AgentSettingsSection, provides: ["Agents and the main agent"], keywords: ["Planner model", "Budget", "Schedules"] });
+  registerSettingsSection({ id: "main-agent", page: "agent-work", title: "Main agent", order: 20, ai: true, component: AgentSettingsSection, provides: ["Agents and the main agent"], keywords: ["Planner model", "Budget", "Schedules", "Rules for everyone", "Company rules"] });
 }
 registerAgentSettings();

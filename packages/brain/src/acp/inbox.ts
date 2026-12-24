@@ -3,6 +3,7 @@
 // Inbox ist geräteneutral: Einträge sind reine Daten, `resolve` kommt von irgendeinem Gerät (lokal oder über den
 // Server); bis dahin wartet der Agent. Abbruch der Sitzung räumt ihre offenen Fragen ab.
 import type { JSONValue } from "@based/core";
+import { companyLimitsCli, companyVerdict } from "../agents/companyPolicy.js";
 import { Permissions, type PermissionCall } from "../agents/permissions.js";
 
 /** ACP-Werkzeugarten (`ToolKind`). */
@@ -71,6 +72,20 @@ export function toolCallArgument(toolCall: JSONValue | undefined): string | unde
 
 export type AutoDecision = { effect: "allow" | "deny"; optionId: string | undefined; reason: string } | { effect: "ask"; reason: string };
 
+function permissionCall(req: AcpPermissionRequest, opts: { sandboxed?: boolean } = {}): PermissionCall {
+  // Werkzeuge einer Verbindung melden sich mit der Art „other“; ihr Name steht im Titel.
+  const name = /^mcp__[\w-]+/.exec(req.title)?.[0];
+  return { tool: ruleToolName(req.kind), argument: req.argument, ...(name ? { names: [name] } : {}), ...(req.kind === "execute" && opts.sandboxed ? { sandboxed: true } : {}) };
+}
+
+/** Fragt hier eine Regel für alle, gilt die Antwort nur für diesen Aufruf: kein „immer erlauben“. */
+export function askedOnce(req: AcpPermissionRequest): AcpPermissionRequest {
+  const limited = companyVerdict(permissionCall(req), !READ_ONLY_KINDS.has(req.kind)) !== undefined
+    // Ende des Plans: „immer“ schaltet die CLI in einen Modus, der nicht mehr fragt.
+    || (req.kind === "switch_mode" && companyLimitsCli());
+  return limited ? { ...req, options: req.options.filter((o) => o.kind !== "allow_always") } : req;
+}
+
 /**
  * Was die Berechtigungen ohne Rückfrage entscheiden. Bei „allow“/„deny“ wird die passende Option gewählt
  * (einmalig bevorzugt, „always“ nur, wenn es keine einmalige gibt) – fehlt eine passende, wird gefragt bzw.
@@ -79,7 +94,7 @@ export type AutoDecision = { effect: "allow" | "deny"; optionId: string | undefi
 export function autoDecide(req: AcpPermissionRequest, permissions: Permissions, opts: { sandboxed?: boolean } = {}): AutoDecision {
   // BSD-411: Shell-Befehle einer Sitzung in einer Sandbox (Container) zählen als „sandboxed“ – nur dann darf ein Modus
   // sie ohne Rückfrage erlauben (Swift `PermissionCall.acp(…, sandboxed:)`); ohne Sandbox fragt „Work freely“ (BSD-403).
-  const call: PermissionCall = { tool: ruleToolName(req.kind), argument: req.argument, ...(req.kind === "execute" && opts.sandboxed ? { sandboxed: true } : {}) };
+  const call = permissionCall(req, opts);
   const verdict = permissions.decide(call, !READ_ONLY_KINDS.has(req.kind));
   if (verdict.effect === "ask") return { effect: "ask", reason: verdict.reason };
   const prefer = verdict.effect === "allow" ? ["allow_once", "allow_always"] : ["reject_once", "reject_always"];

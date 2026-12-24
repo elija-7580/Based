@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Regeln für alle Agenten (brain agents/companyPolicy.ts) am Server. Die Wahrheit steht in einer eigenen Tabelle, die
+// kein Werkzeug und kein Sync-Push erreicht; geändert wird sie nur über `POST /agents/v1/policy` mit dem Passwort des
+// Besitzers. Ein Record im Workspace trägt sie in die Apps. Weicht er ab (gelöscht, Backup zurückgespielt), schreibt
+// der Server ihn neu.
+import {
+  addCompanyPolicySource, checkCompanyPolicy, COMPANY_POLICY_ID, COMPANY_POLICY_TYPE, companyPolicyRecord, dataOf, limitsAnything, putRecord, removeRecord,
+  type CompanyPolicy, type CompanyPolicyData,
+} from "@based/brain";
+import { canonicalEqual, keyOf, type RecordKeyString, type WireRecord, type WorkspaceStore } from "@based/core";
+import type { SqlDatabase } from "@based/sync";
+import type { OwnerAccount } from "./account.js";
+import { canManage } from "./account.js";
+import { error, type Caller, type RouteResult, type Router } from "./router.js";
+
+export const POLICY_KEY: RecordKeyString = keyOf("block", COMPANY_POLICY_ID);
+
+export class AgentPolicy {
+  /** Wird nach jeder Änderung gerufen (z. B. offene Sitzungen von Claude Code und Codex beenden). */
+  readonly onChange = new Set<() => void>();
+  private row: CompanyPolicyData | undefined;
+  private readonly stop: (() => void)[] = [];
+  private closed = false;
+
+  constructor(private readonly db: SqlDatabase, private readonly store: WorkspaceStore, private readonly nowMillis: () => number = Date.now) {
+    try { db.exec("CREATE TABLE IF NOT EXISTS agent_policy (id INTEGER PRIMARY KEY CHECK (id = 1), policy TEXT NOT NULL, updated REAL NOT NULL)"); } catch { /* schreibgeschützte Datei: es gilt der Record */ }
+    this.row = this.read();
+    if (!this.row) this.adopt(companyPolicyRecord(store));
+    this.stop.push(
+      addCompanyPolicySource(() => this.current()),
+      store.observe((c) => { if ([...c.keys].includes(POLICY_KEY)) queueMicrotask(() => this.settle()); }),
+    );
+    this.settle();
+  }
+
+  close() {
+    this.closed = true;
+    for (const s of this.stop.splice(0)) s();
+  }
+
+  /** Was hier gilt; `undefined`: es wurde nie etwas gesetzt. */
+  current(): CompanyPolicyData | undefined { return this.row ?? companyPolicyRecord(this.store); }
+
+  set(policy: CompanyPolicy): CompanyPolicyData {
+    // Immer neuer als die alte Fassung, auch wenn die Uhr zurückgestellt wurde.
+    return this.save({ ...policy, updatedAt: Math.max(this.nowMillis(), (this.row?.updatedAt ?? 0) + 1) });
+  }
+
+  /**
+   * Filtert einen Sync-Push: Geräte können die Regeln weder ändern noch löschen. Gibt die Schlüssel zurück, deren
+   * Server-Fassung das Gerät übernehmen soll. `trusted`: ein anderer eigener Server (peer-sync.ts), dessen neuere
+   * Fassung gilt. Kennt dieser Server noch keine Regeln (neu aufgesetzt), übernimmt er die des Geräts: strenger geht immer.
+   */
+  guard(p: { records: WireRecord[]; deletions: RecordKeyString[] }, trusted: boolean): RecordKeyString[] {
+    const mine = (r: WireRecord) => r.kind === "block" && r.data.id === COMPANY_POLICY_ID;
+    const sent = p.records.find(mine);
+    if (!sent && !p.deletions.includes(POLICY_KEY)) return [];
+    if (sent?.kind === "block" && (trusted || !this.row)) this.adopt(dataOf<CompanyPolicyData>(sent.data, COMPANY_POLICY_TYPE));
+    p.records = p.records.filter((r) => !mine(r));
+    p.deletions = p.deletions.filter((k) => k !== POLICY_KEY);
+    this.settle();
+    return [POLICY_KEY];
+  }
+
+  private read(): CompanyPolicyData | undefined {
+    try {
+      const r = this.db.all("SELECT policy, updated FROM agent_policy WHERE id = 1")[0];
+      return r ? { ...(JSON.parse(String(r.policy)) as CompanyPolicy), updatedAt: Number(r.updated) } : undefined;
+    } catch { return undefined; }
+  }
+
+  private save(data: CompanyPolicyData): CompanyPolicyData {
+    const { updatedAt, ...policy } = data;
+    this.db.run("INSERT OR REPLACE INTO agent_policy(id, policy, updated) VALUES(1, ?, ?)", [JSON.stringify(policy), updatedAt]);
+    this.row = data;
+    this.settle();
+    for (const fn of this.onChange) fn();
+    return data;
+  }
+
+  private adopt(data: CompanyPolicyData | undefined) {
+    if (!data || typeof data.updatedAt !== "number" || data.updatedAt <= (this.row?.updatedAt ?? -1)) return;
+    const { updatedAt, ...rest } = data;
+    const checked = checkCompanyPolicy(rest);
+    if (!checked.ok) return;
+    try { this.save({ ...checked.policy, updatedAt: Math.min(updatedAt, this.nowMillis()) }); } catch { /* schreibgeschützt */ }
+  }
+
+  /** Record und Tabelle abgleichen. */
+  private settle() {
+    if (!this.row || this.closed || this.store.isReadOnly) return;
+    const row = this.row;
+    const shown = companyPolicyRecord(this.store);
+    if (shown && canonicalEqual(shown, row)) return;
+    this.store.transact("Agent rules", (tx) => {
+      if (this.store.blocks.has(COMPANY_POLICY_ID)) removeRecord(tx, COMPANY_POLICY_ID);
+      putRecord(this.store, tx, COMPANY_POLICY_TYPE, COMPANY_POLICY_ID, "Rules for all agents", row);
+    }, { undoable: false });
+  }
+}
+
+const noStore = (value: unknown): RouteResult => ({ status: 200, json: value, headers: { "Cache-Control": "no-store" } });
+
+export function registerAgentPolicy(router: Router, policy: AgentPolicy, account: OwnerAccount, withPassword: (req: Parameters<Parameters<Router["add"]>[2]>[0]["req"], caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string) => RouteResult | undefined) {
+  // Nur der Besitzer: das Haupt-Token oder ein Gerät, das mit seinem Konto angemeldet ist. Ein Admin sieht die Regeln.
+  const owner = canManage(account);
+  const view = (caller: Caller<unknown> | undefined) => {
+    const now = policy.current();
+    const { updatedAt, ...rules } = now ?? { v: 1 as const, updatedAt: undefined };
+    return noStore({ policy: rules, active: limitsAnything(now), ...(updatedAt === undefined ? {} : { updatedAt }), canChange: owner(caller), hasAccount: account.state().configured });
+  };
+  router.add("GET", "/agents/v1/policy", ({ caller }) => view(caller));
+  router.add("POST", "/agents/v1/policy", ({ req, caller, body }) => {
+    if (!owner(caller)) return error("Only the owner of this server can change the rules for all agents", 403);
+    let v: Record<string, unknown>;
+    try { v = (JSON.parse(body.toString("utf8")) as Record<string, unknown> | null) ?? {}; } catch { return error("invalid request", 400); }
+    const checked = checkCompanyPolicy(v.policy);
+    if (!checked.ok) return error(checked.error, 400);
+    // Mit Passwort: das Haupt-Token kennt auch ein Agent, den dieser Server selbst startet.
+    const refused = withPassword(req, caller, v, "/agents/v1/policy");
+    if (refused) return refused;
+    policy.set(checked.policy);
+    router.config.log.info("rules for all agents changed", { areas: Object.keys(checked.policy.groups ?? {}).length, askBeforeChanges: checked.policy.askBeforeChanges === true });
+    return view(caller);
+  }, { bodyLimit: 64 * 1024 });
+}

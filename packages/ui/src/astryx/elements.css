@@ -159,7 +159,7 @@
   .based-form .astryx-field:not(.form-stacked *) .astryx-field-label { grid-column: 1; grid-row: 1; min-height: var(--control-md); }
   /* Der erklärende Satz folgt dem Feld, damit Beschriftung und Feld auf einer Höhe stehen. */
   .based-form .astryx-field:not(.form-stacked *) > :has(> .astryx-field-label) > :not(.astryx-field-label) { order: 1; }
-  :is(.based-form, .agent-edit-fields, .plan-step-edit):has(> .astryx-field) > :not(.based-form-head, .based-dialog-footer, .astryx-field, .agent-edit-fields, .plan-step-edit, legend) { margin-inline-start: calc(var(--form-label) + var(--space-4)); max-width: calc(100% - var(--form-label) - var(--space-4)); }
+  :is(.based-form, .agent-edit-fields, .plan-step-edit):has(> .astryx-field) > :not(.based-form-head, .based-dialog-footer, .astryx-field, .agent-edit-fields, .plan-step-edit, .form-wide, legend) { margin-inline-start: calc(var(--form-label) + var(--space-4)); max-width: calc(100% - var(--form-label) - var(--space-4)); }
   .based-form:has(> .agent-edit-fields > .astryx-field) > .agent-designer { margin-inline-start: calc(var(--form-label) + var(--space-4)); }
   .based-form:has(> .astryx-field) > button[data-variant="ghost"] { margin-inline-start: calc(var(--form-label) + var(--space-4) + var(--form-pull)); }
 }

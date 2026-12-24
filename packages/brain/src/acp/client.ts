@@ -221,8 +221,8 @@ export class AcpClient {
     if (first && !this.loadSessionSupported) await this.peer.request("authenticate", { methodId: first }).catch(() => undefined);
   }
 
-  async newSession(cwd: string, mcpServers: readonly AcpMcpServer[] = []): Promise<string> {
-    const r = obj(await this.peer.request("session/new", { cwd, mcpServers: mcpServers.map(mcpServerJSON) })) ?? {};
+  async newSession(cwd: string, mcpServers: readonly AcpMcpServer[] = [], meta?: Record<string, JSONValue>): Promise<string> {
+    const r = obj(await this.peer.request("session/new", { cwd, mcpServers: mcpServers.map(mcpServerJSON), ...(meta ? { _meta: meta } : {}) })) ?? {};
     const id = s(r.sessionId);
     if (!id) throw RpcError.internal("session/new returned no sessionId");
     this.sessionId = id;
@@ -231,8 +231,8 @@ export class AcpClient {
     return id;
   }
 
-  async loadSession(id: string, cwd: string, mcpServers: readonly AcpMcpServer[] = []): Promise<void> {
-    const r = obj(await this.peer.request("session/load", { sessionId: id, cwd, mcpServers: mcpServers.map(mcpServerJSON) }));
+  async loadSession(id: string, cwd: string, mcpServers: readonly AcpMcpServer[] = [], meta?: Record<string, JSONValue>): Promise<void> {
+    const r = obj(await this.peer.request("session/load", { sessionId: id, cwd, mcpServers: mcpServers.map(mcpServerJSON), ...(meta ? { _meta: meta } : {}) }));
     this.sessionId = id;
     this.readModes(r?.modes);
     this.readConfig(r);

@@ -11,6 +11,7 @@ import { Permissions, parseMode } from "../agents/permissions.js";
 import type { PermissionMode } from "../engine.js";
 import { pathWithin, normalizePath, type AcpMcpServer, type AgentDefinition } from "./agents.js";
 import type { AcpClient, AcpCommand } from "./client.js";
+import { askingModes, cliRefusal, companyAgent, companySessionMeta } from "./company.js";
 import { AcpEngine } from "./engine.js";
 import { withCodexEffort } from "./chatgpt.js";
 import type { ComputeLevel } from "../routing.js";
@@ -160,8 +161,10 @@ export class CodingSessions {
     const found = this.agents().find((a) => a.id === input.agentId);
     // BSD-257: Denkstufe (Low/Auto/High) als Codex-Konfig-Override; andere Agenten bleiben gleich.
     // Eine ausdrückliche Wahl (Modell oder Stufe) setzt die Sitzung selbst; der Override gilt nur für die alte Form.
-    const agent = found ? withCodexEffort(found, input.model || input.thinking ? undefined : input.effort) : undefined;
+    const agent = found ? companyAgent(withCodexEffort(found, input.model || input.thinking ? undefined : input.effort)) : undefined;
     if (!agent) throw new CodingError(`unknown or disabled agent: ${input.agentId}`, 400);
+    const refused = cliRefusal(agent);
+    if (refused) throw new CodingError(refused, 403);
     if (!input.cwd.startsWith("/")) throw new CodingError("cwd must be an absolute path", 400);
     const cwd = normalizePath(input.cwd);
     if (!this.o.roots.some((r) => pathWithin(r, cwd))) throw new CodingError("cwd is outside the allowed folders", 403);
@@ -178,19 +181,25 @@ export class CodingSessions {
       const proc = await this.o.connect(agent, cwd, [cwd], permissions);
       s.agentProcess = proc;
       // BSD-313: Befehle und Modus kommen auch außerhalb eines Turns; wartende Geräte (Long-Poll) erfahren davon.
-      proc.client.onStateChange = () => s.wake();
+      proc.client.onStateChange = () => {
+        s.wake();
+        // Wechselt die CLI von selbst in einen Modus, der nicht fragt: zurück, sonst endet die Sitzung.
+        if (s.state !== "starting") void this.requireAsking(s, proc.client).catch(() => { if (s.state !== "closed") this.close(s.id); });
+      };
       s.engine = new AcpEngine({
         agent,
         connect: async () => proc.client,
         cwd,
         mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" ? this.o.chatMcpServers?.(input.connections, s.id) ?? [] : [])],
         resumeSessionId: input.resume,
+        sessionMeta: companySessionMeta(agent.id),
         inbox: this.inbox,
         permissions,
         handoffFrom: from?.agent.name,
         sandboxed: proc.sandboxed === true,
       });
       await s.engine.ensureSession();
+      await this.requireAsking(s, proc.client);
       await this.choose(s, proc.client, input.model, input.thinking);
       s.state = "idle";
     } catch (e) {
@@ -200,6 +209,17 @@ export class CodingSessions {
     }
     s.wake();
     return this.view(s);
+  }
+
+  /** Betreffen Regeln für alle diese CLI, muss sie in einem Modus laufen, in dem sie vor Änderungen fragt. */
+  private async requireAsking(s: Session, client: AcpClient): Promise<void> {
+    const modes = askingModes(s.agent.id);
+    if (!modes || (client.currentMode !== undefined && modes.includes(client.currentMode))) return;
+    // Ältere Adapter melden keine Modi; dort gilt, was beim Start mitging.
+    if (client.availableModes.length === 0) return;
+    const mode = modes.find((m) => client.availableModes.some((a) => a.id === m));
+    if (!mode) throw new Error(`${s.agent.name} has no mode that asks before changes, which the rules for all agents on this server require.`);
+    await client.setMode(mode);
   }
 
   /**
@@ -294,6 +314,7 @@ export class CodingSessions {
     const client = s.agentProcess?.client;
     if (!client || s.state === "closed" || s.state === "failed") throw new CodingError(`session is ${s.state}`, 409);
     if (!client.availableModes.some((m) => m.id === modeId)) throw new CodingError(`unknown mode: ${modeId}`, 400);
+    if (askingModes(s.agent.id)?.includes(modeId) === false) throw new CodingError("The rules for all agents on this server don't allow this mode: it would skip the questions before changes.", 403);
     await client.setMode(modeId);
     return this.view(s);
   }

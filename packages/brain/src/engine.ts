@@ -7,7 +7,8 @@ import { compactionChanged, compactionNotice, ContextBudget } from "./context.js
 import type { ChatEvent } from "./events.js";
 import { AbortError, isAbort, isTruncated, type AIProvider, type AIResponse, type ChatMessage, type ToolCall, type ToolSpec } from "./messages.js";
 import { estimateCost } from "./pricing.js";
-import { alwaysAsks, mustAsk } from "./agents/permissions.js";
+import { alwaysAsks, mustAsk, mainArgument } from "./agents/permissions.js";
+import { companyVerdict, ruleName } from "./agents/companyPolicy.js";
 import { unwrap } from "./tools/gateway.js";
 
 // MARK: Schnittstellen
@@ -140,6 +141,9 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   if (!known) return { text: `Unknown tool ${call.name}`, isError: true };
   const verdict = await policy.rules?.(call);
   if (verdict === "deny") return { text: "A permission rule blocks this action.", isError: true };
+  // Regeln des Besitzers für alle (agents/companyPolicy.ts): sie gelten hier zuletzt, egal was Modus und Regeln erlauben.
+  const company = companyVerdict({ tool: ruleName(call.name), argument: mainArgument(call.arguments) }, host.isWrite(call.name));
+  if (company?.effect === "deny") return { text: `Not allowed on this server (${company.reason}).`, isError: true };
   if (policy.mode === "plan" && host.isWrite(call.name)) {
     policy.onPlanned?.(call);
     return { text: PLANNED_RESULT, isError: false };
@@ -148,7 +152,7 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   // in „Work freely“ nur mit ausdrücklicher allow-Regel ohne Rückfrage.
   const always = verdict === undefined && policy.mode === "free" && host.isWrite(call.name) && alwaysAsks({ tool: call.name }) !== undefined;
   // Mail senden fragt in jedem Modus, auch wenn eine Regel „allow“ sagt (`mustAsk`).
-  const needsAsk = always || mustAsk(call.name) !== undefined || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name))));
+  const needsAsk = always || company !== undefined || mustAsk(call.name) !== undefined || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name))));
   if (needsAsk) {
     const held = policy.hold?.(call);
     if (held !== undefined) return { text: held, isError: false };

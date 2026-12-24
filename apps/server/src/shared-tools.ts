@@ -41,7 +41,7 @@ export function runScope(store: WorkspaceStore, runID: string): (ConnectionScope
 export function scopeRefusal(scope: ConnectionScope | undefined, tool: string, write: boolean): string | undefined {
   if (!scope) return "This run has ended.";
   for (const rules of [scope.agent?.permissions?.rules, scope.project?.permissions]) {
-    const effect = rules ? Permissions.from(rules).ruleVerdict({ tool })?.effect : undefined;
+    const effect = rules ? Permissions.from(rules).ruleVerdict({ tool }, write)?.effect : undefined;
     if (effect === "deny" || (effect === "ask" && !write)) return "Not allowed by the permission rules in Based.";
   }
   return undefined;

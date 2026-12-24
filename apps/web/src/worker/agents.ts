@@ -9,7 +9,7 @@ import { pendingReviews } from "../inbox/approval.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -64,6 +64,8 @@ export type AgentAction =
    */
   | { op: "answerRequest"; id: string; ok: boolean }
   | { op: "main" }
+  /** Regeln des Besitzers für alle Agenten (brain agents/companyPolicy.ts); `null`: keine. */
+  | { op: "company" }
   | { op: "saveMain"; expectedScope?: AgentWriteScope | null; patch: Partial<AgentData> & { rules?: string; mode?: AgentData["permissions"]["mode"] }; clear?: (keyof AgentData)[] }
   /** Squads (11.12.2026): eigene Agenten, Squads und Aufgaben an sie. */
   | { op: "createAgent"; input: AgentInput }
@@ -167,10 +169,13 @@ export class AgentHost {
   /** Routinen mit Auslösern: hört auf Änderungen, die in diesem Worker entstehen. */
   readonly routines: RoutineWatcher;
   private syncTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Regeln für alle gelten auch für das, was dieser Worker selbst ausführt (Aufträge, Freigaben). */
+  private readonly rulesOff: () => void;
 
   /** `autoSync`: der Eingang gleicht sich nach Änderungen an Läufen und Aufträgen von selbst ab (im Store-Worker an). */
   constructor(private readonly store: WorkspaceStore, private readonly tools: () => Promise<WorkspaceTools> = () => import("@based/brain/tools").then((m) => new m.WorkspaceTools(store, { groups: ["pages"] })), private readonly opts: { autoSync?: boolean } = {}) {
     this.agents = new AgentStore(store);
+    this.rulesOff = addCompanyPolicySource(() => companyPolicyRecord(store));
     const file: unknown = store.persistence;
     this.routines = new RoutineWatcher(store, () => this.agents.schedules(), hasMeta(file) ? { journal: routineJournal(file) } : {});
     this.inbox = new InboxStore(store, this.agents);
@@ -200,6 +205,7 @@ export class AgentHost {
   dispose() {
     if (this.syncTimer !== undefined) clearTimeout(this.syncTimer);
     this.syncTimer = undefined;
+    this.rulesOff();
   }
 
   private primed<T>(out: T): T {
@@ -328,6 +334,7 @@ export class AgentHost {
       case "resolveRequest": return this.tools().then((t) => this.checked(() => t.resolveRequest(a.id, a.ok)));
       case "answerRequest": return this.checked(() => answerToolRequest(this.store, a.id, a.ok));
       case "main": return s.main();
+      case "company": return companyPolicyRecord(this.store) ?? null;
       case "saveMain": return this.checked(() => s.saveMain((d) => {
         if (a.expectedScope !== undefined && JSON.stringify(d.writeScope ?? null) !== JSON.stringify(a.expectedScope))
           throw new Error("Write targets changed. Review the current targets first.");

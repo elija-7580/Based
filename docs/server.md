@@ -468,6 +468,38 @@ Server lässt die Tabellen liegen.
 Noch nicht gebaut: eigene Mail-, Kalender- und Agenten-Bereiche je Mitglied (ein Mitglied arbeitet heute nur an
 freigegebenen Seiten), zweiter Faktor, Anmeldung über den Firmen-Login (OIDC), Oberfläche in den Einstellungen.
 
+## Regeln für alle Agenten (24.12.2026)
+
+Der Besitzer legt fest, was Agenten auf seinem Server dürfen. Das gilt für alle, auch wenn jemand für sich mehr erlaubt.
+Regeln schränken nur ein: es gilt immer das Strengere aus persönlicher Einstellung und Regel für alle. Ohne gesetzte
+Regeln bleibt alles, wie es war. Code: `packages/brain/src/agents/companyPolicy.ts` (Urteil),
+`apps/server/src/agent-policy.ts` (Speicher, Routen), `packages/brain/src/acp/company.ts` (Abo-Agenten).
+Bedienung: Settings → Agents & AI → Agents → „Rules for everyone“.
+
+| Teil | Bedeutung |
+| --- | --- |
+| `askBeforeChanges` | vor jeder Änderung fragen, auch bei „Work freely“ |
+| `groups` | je Bereich `ask` oder `deny`: `mail`, `calendar`, `github`, `connections`, `web`, `code`, `files`, `share`, `delete`, `automation` |
+| `rules` | Zeilen wie in den persönlichen Regeln, nur `ask` und `deny` |
+
+- **Lesen:** `GET /agents/v1/policy` (Besitzer und Admins). **Ändern:** `POST /agents/v1/policy` mit
+  `{ policy, current }`; `current` ist das Passwort des Besitzer-Kontos. Nur Haupt-Token oder ein Gerät, das mit dem
+  Konto des Besitzers angemeldet ist; Admins, Mitglieder, MCP-Zugänge und gekoppelte Geräte bekommen 403. Das Passwort ist nötig,
+  weil auch Agenten, die der Server startet, sein Token kennen. Ein Server ohne Konto kann keine Regeln setzen (409).
+- **Speicher:** Die Wahrheit steht in der Tabelle `agent_policy`. Der Record `agentPolicy` trägt sie per Sync in die Apps;
+  ändert ihn ein Gerät, verwirft der Server das und schickt seine Fassung zurück. Unter verbundenen Servern gilt die neuere.
+- **Wo sie gelten:** Chat, Aufträge, Hintergrund-Läufe, Routinen, MCP, Mail-Sortierung, Ideen-Ablage und Abo-Agenten.
+  Eine Änderung gilt sofort, auch für laufende Agenten; offene Sitzungen von Claude Code und Codex enden dabei.
+- **MCP:** Verbotenes antwortet „Not allowed on this server“. Änderungen, die Zustimmung brauchen, landen als Anfrage im
+  Eingang. Lesende Werkzeuge, die Zustimmung bräuchten, werden abgelehnt, weil dort niemand antworten kann.
+- **Abo-Agenten:** Claude Code und Codex bekommen die Regeln beim Start. Andere CLIs startet der Server nicht, solange Regeln
+  ihre eigene Arbeit (Web, Befehle, Dateien, Verbindungen, Änderungen allgemein) einschränken.
+
+Grenzen: Chat und Läufe in der App prüft die App selbst; ein umgebautes Programm mit vollem Besitzer- oder Admin-Zugang hält das
+nicht auf. Wer eine Konsole auf dem Server hat, kann die Datenbank ändern. Codex kann in seiner Sandbox weiter lesende
+Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich nicht entfernen. Terminals, die ein Mensch
+öffnet, sind nicht betroffen.
+
 ## Betrieb und Härtung (BSD-75)
 
 - Long-Poll (`/sync/v2/wait`, `/coding/…`) ist ereignisgesteuert: jede gespeicherte Änderung weckt die Wartenden,

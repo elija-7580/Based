@@ -312,5 +312,5 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     router.config.log.info("main token remote access", { remote: v.remote });
     return noStore({ ok: true, tokenRemote: v.remote });
   }, small);
-  return { attempt };
+  return { attempt, withPassword };
 }

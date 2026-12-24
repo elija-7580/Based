@@ -106,7 +106,8 @@ Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor e
 2. **Mehrere Angaben** stehen als `BasedInlineForm` auf der Seite: Anlegen und Bearbeiten anstelle der Liste, Einzelnes zu
    einem Objekt unter dessen Kopf, Termine in der Spalte neben dem Kalender. Dahinter Liegendes bleibt eingehängt (`.form-behind`).
    Ab 34 rem Breite steht der Name links neben dem Feld. Hat eine Zeile mehrere Felder (Datum und Uhrzeit), bekommt das
-   Formular `form-stacked`: dort steht jeder Name in jeder Breite über seinem Feld.
+   Formular `form-stacked`: dort steht jeder Name in jeder Breite über seinem Feld. Zeilen mit eigenem Namen und eigener
+   Bedienung (`Row`) stehen in `.form-wide` und nehmen die ganze Breite.
 3. **Einstellungen einer Ansicht** stehen in der Ansicht oder in Settings, nie an beiden Orten.
 4. **Ein Fenster** bleibt für: Löschen und anderes Unumkehrbares (`BasedConfirm`), Freigaben nach außen, Anmeldung und Codes,
    Wechsel des Servers und die Suche nach einem Ziel (⌘K, Verschieben).

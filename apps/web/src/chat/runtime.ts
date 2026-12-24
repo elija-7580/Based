@@ -1,6 +1,6 @@
 // BSD-159: der eine ChatController der App und der Haken für Tests/E2E (`globalThis.__basedChat`): eine
 // ScriptedEngine statt eines echten Anbieters einsetzen – deterministisch, ohne Netz.
-import { chatTitleFrom, combineToolHosts, MAIN_AGENT_ID, mainArgument, Permissions, ScriptedEngine, targetPage, type AgentData, type ChatEvent, type ScriptStep, type StoredChatEvent } from "@based/brain";
+import { chatTitleFrom, combineToolHosts, companyPolicies, MAIN_AGENT_ID, mainArgument, Permissions, ScriptedEngine, targetPage, type AgentData, type ChatEvent, type ScriptStep, type StoredChatEvent } from "@based/brain";
 import type { StoreClient } from "../worker/client.js";
 import { aiConfig } from "./aiConfig.js";
 import { BrainClient } from "../brain/client.js";
@@ -11,6 +11,7 @@ import { aiEnabled } from "../shell/ai.js";
 import { ChatController } from "./controller.js";
 import { calendarStore } from "../calendar/store.js";
 import { mailStore } from "../mail/store.js";
+import { loadCompanyRules, webBlocked } from "../tasks/companyRules.js";
 import { mcpRuntime } from "./mcp.js";
 import { openChatPanel } from "./panel.js";
 import { viewContextPrompt } from "./viewContext.js";
@@ -78,20 +79,24 @@ export function chatController(client: StoreClient): ChatController {
       backend: client, config: aiConfig(),
       // Deep Research (nach Odysseus): das Web erreicht der Based-Server (chat/web.ts).
       web: async () => {
+        await loadCompanyRules(client);
+        const barred = webBlocked();
+        if (barred) return barred;
         await loadWebAccess();
         return webApiNow() ?? (await loadWebAccess(true)).reason ?? "Web search isn't available.";
       },
       onTurnEnd: (t) => void recordChatRun(client, t).catch(() => undefined),
       // BSD-245: die globalen Regeln (Einstellungen → Main agent) gelten auch im Chat, mit Pfad-Regeln.
       rules: async () => {
-        const main = await client.agents<AgentData>({ op: "main" });
-        if (!main.permissions.rules.trim()) return undefined;
+        const [main] = await Promise.all([client.agents<AgentData>({ op: "main" }), loadCompanyRules(client)]);
+        if (!main.permissions.rules.trim() && companyPolicies().length === 0) return undefined;
         const perms = Permissions.from(main.permissions.rules, main.permissions.mode);
         return async (call) => {
           const target = targetPage(call.arguments);
           const paths = target ? await client.chatPagePaths(target).catch(() => null) : undefined;
           if (paths === null) return "deny";
-          return perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
+          // „Vor jeder Änderung fragen“ prüft der Turn selbst (engine.ts), hier ist nicht bekannt, ob der Aufruf schreibt.
+          return perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths }, false)?.effect;
         };
       },
     });

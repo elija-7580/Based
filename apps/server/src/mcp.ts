@@ -10,7 +10,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } fr
 import { z } from "zod";
 import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
-import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
+import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyPolicies, companyVerdict, createToolRequest, ruleName, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
@@ -73,7 +73,30 @@ function projectsForOption(store: WorkspaceStore, databaseID: string, optionID: 
   return index.ids.get(JSON.stringify([databaseID, optionID])) ?? [];
 }
 
+/** Regeln des Besitzers für alle (brain companyPolicy.ts) zu diesem Aufruf, mit allen Seiten, die er berührt. */
+function companyRule(store: WorkspaceStore, tool: string, input: Record<string, unknown>, ids: readonly string[], write: boolean) {
+  // Ohne gesetzte Regeln nichts nachschlagen.
+  if (!companyPolicies().length) return undefined;
+  return companyVerdict({ tool: ruleName(tool), argument: mainArgument(input), paths: ids.flatMap((id) => pagePathCandidates(store, id)) }, write);
+}
+
+/** Seiten, die ein Aufruf nennt: Ziel, `ids`, einzelne Zeilen, beim Leeren der ganze Papierkorb. */
+function touched(store: WorkspaceStore, tool: string, input: Record<string, unknown>): string[] {
+  const target = targetPage(input);
+  const rows = Array.isArray(input.rows) ? input.rows.flatMap((r) => (r && typeof r === "object" ? [targetPage(r as Record<string, unknown>)] : [])) : [];
+  return [...(tool === "empty_trash" ? trashedPages(store).map((b) => b.id) : Array.isArray(input.ids) ? input.ids : []), target, ...rows]
+    .filter((id): id is string => typeof id === "string");
+}
+
+const asObject = (args: unknown) => (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
+
+/**
+ * Von den Regeln für alle zählt hier nur die Sperre. Verlangen sie eine Rückfrage, legt `createMcpServer` sie in den
+ * Eingang, oder die Zustimmung liegt schon vor (Ausführung einer Freigabe).
+ */
 export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknown, canAsk = false): string | undefined {
+  const barred = companyRule(store, tool, asObject(args), touched(store, tool, asObject(args)), true);
+  if (barred?.effect === "deny") return `Not allowed on this server (${barred.reason}).`;
   const main = getRecord<AgentData>(store, AGENT_TYPE, MAIN_AGENT_ID)?.data ?? defaultMainAgent();
   const rules = main.permissions?.rules ?? "";
   const input = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
@@ -110,13 +133,13 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
   }
   for (const projectID of projects) {
     const project = getRecord<ProjectData>(store, PROJECT_TYPE, projectID);
-    const local = Permissions.from(project?.data.permissions ?? "").ruleVerdict(context);
+    const local = Permissions.from(project?.data.permissions ?? "").ownRules(context);
     if (local?.effect === "deny" || (local?.effect === "ask" && !protectedWrite(tool, input) && tool !== "update_project")) {
       return "Not allowed by the project rules in Based.";
     }
   }
   if (!rules.trim()) return undefined;
-  const v = Permissions.from(rules, main.permissions.mode).ruleVerdict(context);
+  const v = Permissions.from(rules, main.permissions.mode).ownRules(context);
   if (v?.effect === "deny") return `Not allowed by the permission rules in Based (${v.reason}).`;
   if (v?.effect === "ask" && !canAsk && !protectedWrite(tool, input) && tool !== "update_project" && tool !== "create_schedule" && tool !== "update_schedule" && tool !== "workspace_calendar_delete_event") return `This needs the user's approval in Based (${v.reason}). MCP clients can't ask for it – do it from Based, or change the rule in Settings → Agents & AI.`;
   return undefined;
@@ -238,6 +261,12 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
       return fail("The active Based run supplies the memory author. Omit saved_by.");
     }
     // Mail und Kalender des Servers: Regeln wie oben; Senden, Einladen, Löschen nur nach Zustimmung im Eingang.
+    const def = tools.def(name);
+    const write = extra && isExtra(name) ? extra.isWrite(name) || mustAsk(name) !== undefined : def?.write === true;
+    const company = companyRule(pages.store, name, asObject(args), touched(pages.store, name, asObject(args)), write);
+    if (company?.effect === "deny") return fail(`Not allowed on this server (${company.reason}).`);
+    // Lesen kann über MCP niemand bestätigen: die Rückfrage im Eingang führt nur Änderungen aus.
+    if (company && !write) return fail(`This needs the user's approval in Based (${company.reason}). MCP clients can't ask for it.`);
     if (extra && isExtra(name)) {
       const refused = opts.refuse?.(name, extra.isWrite(name)) ?? mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
       if (refused) return fail(refused);
@@ -252,7 +281,6 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
       }
     }
     // Jedes schreibende Werkzeug prüft vorher die Regeln (BSD-221 Teil 3e) – neue Werkzeuge automatisch.
-    const def = tools.def(name);
     if (def) {
       const refused = mcpRuleRefusal(pages.store, name, args);
       if (refused) return fail(refused);
@@ -260,12 +288,15 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
       if (!args || typeof args !== "object" || Array.isArray(args)) return fail("Expected an object.");
       const raw = args as Record<string, JSONValue>;
       const register = (input: unknown) => opts.registerEffect ? (id: string) => opts.registerEffect!(id, name, input) : undefined;
-      if (def.write && (def.ask || protectedWrite(name, raw)) && raw.dry_run !== true && raw.dry_run !== "true") {
+      if (def.write && (company || def.ask || protectedWrite(name, raw)) && raw.dry_run !== true && raw.dry_run !== "true") {
         try {
           const { dry_run: _dry, ...rest } = raw;
           const input = checkArgs(def, rest);
           const question = def.ask?.(input);
-          if (question || protectedWrite(name, input)) {
+          // Routinen und Projekte legen ihre Rückfrage weiter unten selbst an, mit der geprüften Zuordnung.
+          const queue = company && !["create_schedule", "update_schedule", "update_project"].includes(name);
+          if (queue && def.wait) return fail(`This needs the user's approval in Based (${company.reason}). Do it from Based.`);
+          if (question || protectedWrite(name, input) || queue) {
             if (name === "update_database") {
               const validation = tools.callSync(name, { ...input, dry_run: true });
               if (validation.isError) return fail(validation.text);
@@ -364,12 +395,14 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
     "page",
     new ResourceTemplate(`${PAGE_URI}{id}`, {
       list: () => ({
-        resources: pages.allPages(500).map((id) => ({ uri: PAGE_URI + id, name: pages.title(id), mimeType: "text/markdown" })),
+        resources: pages.allPages(500).filter((id) => !companyRule(pages.store, "read_page", { id }, [id], false)).map((id) => ({ uri: PAGE_URI + id, name: pages.title(id), mimeType: "text/markdown" })),
       }),
     }),
     { title: "Based page", mimeType: "text/markdown" },
     (uri, vars) => {
       const id = String(Array.isArray(vars.id) ? vars.id[0] : vars.id);
+      const barred = companyRule(pages.store, "read_page", { id }, [id], false);
+      if (barred) throw new Error(`Not allowed on this server (${barred.reason}).`);
       return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: pages.read(id) }] };
     },
   );

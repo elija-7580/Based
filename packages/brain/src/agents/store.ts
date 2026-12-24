@@ -1,6 +1,7 @@
 // BSD-195/196/160: alle Agenten-Records eines Workspaces auf dem WorkspaceStore (im Web: im Store-Worker). Jede
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
+import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdict, type CompanyPolicyData } from "./companyPolicy.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
 import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
@@ -54,6 +55,8 @@ export interface AgentSnapshot {
   squads?: Rec<SquadData>[];
   /** Agenten-Graph (11.12.2026): Pläne (Entwürfe und gestartete). Fehlt bei älteren Ständen. */
   plans?: Rec<AgentPlanData>[];
+  /** Regeln des Besitzers für alle Agenten (companyPolicy.ts); fehlt ohne gesetzte Regeln und bei älteren Ständen. */
+  company?: CompanyPolicyData;
   /** Eingang (11.12.2026, inbox/store.ts): offene und zuletzt erledigte Benachrichtigungen, Vorschläge für „For you“, Einstellungen. Setzt der Host dazu. */
   notifications?: Rec<NotificationData>[];
   suggestions?: Rec<SuggestionData>[];
@@ -481,10 +484,13 @@ export class AgentStore {
       this.store.transact("Task", (tx) => updateRecord<TaskData>(tx, TASK_TYPE, id, (d) => { d.targets = targets; }), { undoable: false });
       t = this.task(id);
     }
+    // Zwischen Vorschlag und Zustimmung kann der Besitzer eine Aktion für alle gesperrt haben.
+    const decisions = { ...t.data.decisions };
+    for (const a of plan.actions) if (companyVerdict({ tool: "based." + a.type }, false)?.effect === "deny") decisions[a.id] = "deny";
     let result;
     try {
       result = executePlan(this.store, {
-        taskID: id, input: t.data.input, plan, decisions: t.data.decisions ?? {}, targets: t.data.targets!, runID: t.data.runID,
+        taskID: id, input: t.data.input, plan, decisions, targets: t.data.targets!, runID: t.data.runID,
         confirmed: confirmed || t.data.confirmed === true, nowMs: this.nowMs(), plans: this,
       });
     } catch (e) {
@@ -1108,7 +1114,7 @@ export class AgentStore {
       if (!m.title.trim()) return false;
       const paths = pagePathCandidates(this.store, m.id);
       return !["based.recall", "based.about_me", "based.read_page"].some(tool => {
-        const verdict = permissions.ruleVerdict({ tool, paths, argument: m.id });
+        const verdict = permissions.ruleVerdict({ tool, paths, argument: m.id }, false);
         return verdict && verdict.effect !== "allow";
       });
     });
@@ -1402,8 +1408,9 @@ export class AgentStore {
     const linked = new Set(tasks.flatMap(({ data }) =>
       data.state === "delegated" || data.state === "question" ? [data.runID, ...(data.delegatedRunIDs ?? [])] : [],
     ));
+    const company = companyPolicyRecord(this.store);
     const visible = runs.filter((r, i) => i < TASK_LIMIT || r.data.status === "needsYou" || linked.has(r.id));
-    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans() };
+    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}) };
   }
 }
 
@@ -1427,4 +1434,4 @@ export function eventRunsLastHour(runs: readonly Rec<RunData>[], nowMs: number):
 export const ROUTINE_MAX_EVENT_RUNS_PER_HOUR = 60;
 
 /** Gehört ein Block-Typ zu den Agenten-Records? (für das Beobachten von Änderungen) */
-export const AGENT_RECORD_TYPES: ReadonlySet<string> = new Set([TASK_TYPE, RUN_TYPE, DEVICE_TYPE, PROJECT_TYPE, AGENT_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, "taskComment", PLAN_TYPE]);
+export const AGENT_RECORD_TYPES: ReadonlySet<string> = new Set([TASK_TYPE, RUN_TYPE, DEVICE_TYPE, PROJECT_TYPE, AGENT_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, "taskComment", PLAN_TYPE, COMPANY_POLICY_TYPE]);
