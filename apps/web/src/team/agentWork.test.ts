@@ -33,7 +33,7 @@ describe("Agents: Aufgaben in Gruppen", () => {
   it("hinter dem Titel steht nur, was die Gruppe nicht schon sagt", () => {
     const all = agentWork(snap, NOW).flatMap((g) => g.items);
     expect(Object.fromEntries(all.map((x) => [x.id, [x.tone, x.note]]))).toMatchObject({
-      wait: ["danger", "Wants to send mail"], "task:q": ["danger", "Which day?"], runs: ["active", ""], step: ["queued", "Waits for earlier steps"], failed: ["failed", "Failed"], done: ["done", ""],
+      wait: ["danger", "Wants to send an email"], "task:q": ["danger", "Which day?"], runs: ["active", ""], step: ["queued", "Waits for earlier steps"], failed: ["failed", "Failed"], done: ["done", ""],
     });
   });
   it("Zeitspalte", () => {

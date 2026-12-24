@@ -241,7 +241,7 @@ test("Eingang: eine Freigabe lässt sich mit A beantworten, ohne den Eingang zu 
     await t.runtime.client.agents({ op: "assign", to: { agentID: "00000000-0000-4000-8000-0000000a6e17" }, task: "Write the newsletter" });
   });
   const row = page.getByTestId("notifications-list").getByRole("option", { name: /Write the newsletter/ });
-  await expect(row).toContainText("Main agent wants to create page", { timeout: 15_000 });
+  await expect(row).toContainText("Main agent wants to create a page", { timeout: 15_000 });
   // oben die Aufgabe, darunter was passiert ist
   const [title, detail] = await Promise.all([row.locator(".based-row-title").boundingBox(), row.locator(".based-row-desc").boundingBox()]);
   expect(detail!.y).toBeGreaterThanOrEqual(title!.y + title!.height - 2);
