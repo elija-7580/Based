@@ -647,6 +647,9 @@ In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass ne
   Fokus bleibt im Text, was nach dem @ steht, filtert, ↑/↓ wählt, Eingabe oder Tab fügt ein, Esc schließt und lässt
   den Text stehen. Der Knopf „@“ schreibt das Zeichen und öffnet dieselbe Liste. Kommentar, Auftrag und Mailtext
   öffnen bis zur Umstellung weiter den ObjectPicker; neue Klartextfelder nehmen die Liste.
+- Im selben Eingabefeld steht eine Erwähnung als „@Titel“, nie als Link mit Adresse. Entwurf und gesendete Nachricht
+  behalten den Link (`shownMentions`, `editShownMentions` in `shell/composeMention.ts`). Löschen in einer Erwähnung nimmt
+  sie ganz weg, Hineinschreiben macht gewöhnlichen Text daraus.
 - Ein Titel in einem gesendeten Kommentar oder Chatbeitrag ist ein BasedObjectLink mit internem Sprungziel,
   im Mailentwurf folgt er dem Textfeld. Linear zeigt das Ziel im Satz, Notion lässt es an Ort und Stelle wählen.
   Klick und Enter führen über dieselbe Route. Das erspart Kopieren und Suchen. Unterstreichung und Umbruch ohne
