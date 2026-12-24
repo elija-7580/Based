@@ -22,7 +22,7 @@ const pick = <T,>(xs: readonly T[]): T | undefined => xs[Math.floor(rnd() * xs.l
 const journal = (line: object) => appendFileSync(join(dir, "journal.jsonl"), JSON.stringify({ by: name, at: Date.now(), ...line }) + "\n");
 
 /** Netz mit Störungen: Anfrage kommt nie an, oder der Server bearbeitet sie und die Antwort geht verloren. */
-let faults = true;
+let faults = false;
 const flaky: typeof fetch = async (input, init) => {
   const dice = faults ? rnd() : 1;
   if (dice < 0.05) throw new TypeError("fetch failed (test: request lost)");
@@ -84,7 +84,7 @@ let timer: ReturnType<typeof setInterval> | undefined;
 process.on("message", (m: { cmd: string }) => {
   void (async () => {
     if (m.cmd === "seed") { createDatabase(store, { parent: "w", title: "Shared" }); await client.syncOnce(); process.send!({ done: "seed" }); }
-    if (m.cmd === "write") { client.start({ intervalMs: 700, waitTimeoutSeconds: 5, pushDelayMs: 50 }); timer = setInterval(step, 8); process.send!({ done: "write" }); }
+    if (m.cmd === "write") { faults = true; client.start({ intervalMs: 700, waitTimeoutSeconds: 5, pushDelayMs: 50 }); timer = setInterval(step, 8); process.send!({ done: "write" }); }
     if (m.cmd === "calm") {
       clearInterval(timer); faults = false; client.stop();
       await new Promise((r) => setTimeout(r, 100));
