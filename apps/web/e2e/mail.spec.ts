@@ -299,7 +299,7 @@ test("Mail mit der Tastatur: j/k, Enter, u, e, ⌘Z, /, Esc – der Fokus bleibt
   await expect(page.getByTestId("mail-compose-dialog")).toBeHidden();
   await expect(page.getByTestId("new-palette")).toHaveCount(0);
 
-  // Die Hülle gilt auch in der Liste: g l springt in die Library. Dort heißen c und / wieder Create und Suche.
+  // Die Hülle gilt auch in der Liste: g l springt in die Library. Dort heißt c wieder Create, / sucht in der Library.
   await page.keyboard.press("j");
   await expect.poll(() => focusedThread(page)).toBeTruthy();
   await page.keyboard.press("g");
@@ -312,7 +312,7 @@ test("Mail mit der Tastatur: j/k, Enter, u, e, ⌘Z, /, Esc – der Fokus bleibt
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("new-palette")).toHaveCount(0);
   await page.keyboard.press("/");
-  await expect(page.getByLabel("Search pages")).toBeVisible();
+  await expect(page.getByRole("searchbox", { name: "Search the library" })).toBeFocused();
   expect(errors).toEqual([]);
 });
 
@@ -1010,18 +1010,18 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   await expect(page.getByTestId("mail-views")).toHaveCount(0);
   await expect(page.getByTestId("mail-account-menu")).toHaveCount(0);
   for (const h of await side(page).getByRole("button").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBe(32);
-  // Eine Kante: Titel, Gruppenüberschrift, Absender und Tastenhinweise beginnen an derselben Stelle
+  // Eine Kante: Titel, Gruppenüberschrift, und Absender beginnen an derselben Stelle
   const edge = (await box(".mail-head-title h2")).x;
-  for (const sel of [".mail-group .t-meta", ".mail-row-names", ".mail-hints"]) expect(Math.abs((await box(sel)).x - edge)).toBeLessThanOrEqual(1);
+  for (const sel of [".mail-group .t-meta", ".mail-row-names"]) expect(Math.abs((await box(sel)).x - edge)).toBeLessThanOrEqual(1);
   // Der Punkt „ungelesen“ steht mittig neben dem Absender, in seiner eigenen Spalte links davon
   const dot = await box(".mail-row[data-unread] .mail-row-dot"), from = await box(".mail-row[data-unread] .mail-row-names");
   expect(Math.abs(dot.y + dot.height / 2 - (from.y + from.height / 2))).toBeLessThanOrEqual(2);
   expect(dot.x + dot.width).toBeLessThanOrEqual(from.x);
   // Zeit in Tabellenziffern
   expect(await page.locator(".mail-row-time").first().evaluate((e) => getComputedStyle(e).fontVariantNumeric)).toContain("tabular-nums");
-  // Tastenhinweise unter der Liste, als Tastenkappen
-  await expect(page.getByTestId("mail-hints")).toHaveText(/J\s*K\s*to move.*(?:Enter|↩)\s*to open.*E\s*archive.*C\s*compose/);
-  expect(await page.getByTestId("mail-hints").locator(".keycap").count()).toBe(6);
+  // Tastenhinweise am Fuß der Fläche, als Tastenkappen (Halten von ⌘: e2e/action-keys.spec.ts)
+  await expect(page.getByTestId("mail-keys")).toHaveText(/J\s*K\s*move.*(?:Enter|↩)\s*open.*E\s*archive.*N\s*compose/);
+  expect(await page.getByTestId("mail-keys").locator(".keycap").count()).toBe(7);
 
   await row(page, "Offsite planning").click();
   const reader = page.getByTestId("mail-reader");
@@ -1032,7 +1032,7 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   // „Details“ ist nie gekürzt, die Empfängerzeile nutzt den Platz bis dorthin
   expect(await reader.getByRole("button", { name: "Details" }).evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   // Icon-Knöpfe: Name, Tooltip mit Kürzel, mindestens 24 px
-  for (const [id, tip] of [["mail-archive", "Archive (E)"], ["mail-trash", "Move to Trash (#)"], ["mail-unread", "Mark as unread (U)"], ["mail-flag", "Flag (L)"]] as const) {
+  for (const [id, tip] of [["mail-archive", "Archive (E)"], ["mail-trash", "Move to Trash (⌫)"], ["mail-unread", "Mark as unread (U)"], ["mail-flag", "Flag (L)"]] as const) {
     const b = page.getByTestId(id);
     expect((await b.boundingBox())!.width).toBeGreaterThanOrEqual(24);
     expect(await b.getAttribute("aria-label")).toBeTruthy();
@@ -1042,7 +1042,7 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   await page.mouse.move(1, 1);
 
   // Antwort: „Cc/Bcc“ steht auf der Höhe des Feldes „To“, nicht der Beschriftung
-  await page.keyboard.press("a");
+  await page.keyboard.press("Shift+r");
   const composer = page.getByTestId("mail-composer");
   await expect(composer).toHaveAttribute("data-mode", "replyAll");
   await expect(composer.getByRole("group", { name: "To", exact: true })).toContainText(/Tomás Ortega.*Mara Lindqvist.*Lena Hoffmann/);
@@ -1057,7 +1057,7 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
     document.body.append(probe);
     const ink = getComputedStyle(probe).color;
     probe.remove();
-    return els.filter((e) => e.checkVisibility({ visibilityProperty: true }) && getComputedStyle(e).backgroundColor === ink).map((e) => e.textContent?.trim());
+    return els.filter((e) => e.checkVisibility({ visibilityProperty: true }) && getComputedStyle(e).backgroundColor === ink).map((e) => (e as HTMLElement).innerText.trim());
   });
   expect(await primaries()).toEqual(["Send"]);
   // Schreiben als Blatt: eine Fläche, „To“ und „Subject“ als Zeilen mit leiser Beschriftung davor, ohne eigene Fläche und ohne Rahmen
@@ -1087,7 +1087,7 @@ test("Mail: Feinschliff – Kanten, Höhen, Klickflächen, Tastenkürzel in der 
   await expect(overview.getByText("Next or previous conversation")).toHaveCount(0);
   await expect(overview.getByText("Next or previous row").first()).toBeVisible();
   await expect(overview.getByText("Reply, reply all, forward")).toBeVisible();
-  await expect(overview.getByText("Move to Trash")).toBeVisible();
+  await expect(overview.getByText("Move to Trash", { exact: true })).toBeVisible();
 });
 
 test("Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer Kante, nichts verschiebt sich", async ({ page }) => {
@@ -1156,18 +1156,16 @@ test("Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer K
   await page.keyboard.press("u");
   await expect(first).toHaveAttribute("data-unread", "");
 
-  // Tastenhinweise: im kleinsten Fenster noch da, darunter und in einer leeren Liste nicht
-  await expect(page.getByTestId("mail-hints")).toBeVisible();
+  // Tastenhinweise: in jeder Breite da, in einer leeren Liste nur Schreiben und Suchen
+  await expect(page.getByTestId("mail-keys")).toBeVisible();
   await page.setViewportSize({ width: 900, height: 600 });
-  await expect(page.getByTestId("mail-hints")).toBeVisible();
+  await expect(page.getByTestId("mail-keys")).toBeVisible();
   // … dort bleibt die Zeile einzeilig, der Absender wird schmaler
   const narrow = await geometry();
   expect(narrow.length).toBeGreaterThan(10);
   for (const b of narrow) expect(b.height, b.id).toBe(40);
   expect(narrow[0]!.subject - narrow[0]!.names).toBeLessThan(before[0]!.subject - before[0]!.names);
   // (die Hülle hält 900 px ein; schmaler wird der Bereich erst mit einer breiteren Seitenleiste – hier nachgestellt)
-  await screen(page).evaluate((e) => { e.style.maxWidth = "35rem"; });
-  await expect(page.getByTestId("mail-hints")).toBeHidden();
   await screen(page).evaluate((e) => { e.style.maxWidth = "30rem"; });
   await expect(rows(page).first().locator(".mail-row-snippet")).toBeHidden();
   const compact = await geometry();
@@ -1181,7 +1179,7 @@ test("Mail-Liste: eine Zeile je Unterhaltung – gleiche Höhe, Zeit auf einer K
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.getByRole("searchbox", { name: "Search mail" }).fill("no such mail anywhere");
   await expect(page.getByTestId("mail-list-empty")).toContainText("No matches");
-  await expect(page.getByTestId("mail-hints")).toHaveCount(0);
+  await expect(page.getByTestId("mail-keys")).not.toContainText("archive");
 });
 
 test("Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat", async ({ page }) => {
@@ -1234,7 +1232,7 @@ test("Mail-Liste: Werkzeuge an der Zeile – archivieren, löschen, gelesen, mar
   const tools = contract.getByTestId("mail-row-actions");
   await expect(tools.getByRole("button")).toHaveCount(4);
   // Name und Tooltip mit Taste
-  for (const [id, name, tip] of [["mail-row-archive", "Archive", "Archive (E)"], ["mail-row-trash", "Move to Trash", "Move to Trash (#)"], ["mail-row-unread", "Mark as unread", "Mark as unread (U)"], ["mail-row-flag", "Remove flag", "Remove flag (L)"]] as const) {
+  for (const [id, name, tip] of [["mail-row-archive", "Archive", "Archive (E)"], ["mail-row-trash", "Move to Trash", "Move to Trash (⌫)"], ["mail-row-unread", "Mark as unread", "Mark as unread (U)"], ["mail-row-flag", "Remove flag", "Remove flag (L)"]] as const) {
     const b = contract.getByTestId(id);
     await expect(b).toHaveAttribute("aria-label", name);
     await b.hover();
@@ -1294,12 +1292,12 @@ test("Mail-Liste: Mehrfachauswahl – x, ⌘-Klick, ⇧-Klick; Sammelaktionen mi
   await page.keyboard.press("j");
   await page.keyboard.press("x");
   await expect(picked).toContainText("2 selected");
-  await expect(page.getByTestId("mail-hints")).toHaveCount(0);
+  await expect(page.getByTestId("mail-keys")).toHaveCount(0);
   await expect(pane(page)).toHaveCount(0);
   // Esc leert die Auswahl, die Hinweise stehen wieder (mit „X select“)
   await page.keyboard.press("Escape");
   await expect(picked).toHaveCount(0);
-  await expect(page.getByTestId("mail-hints")).toContainText("select");
+  await expect(page.getByTestId("mail-keys")).toContainText("select");
   // ⌘-Klick und ⇧-Klick: auswählen statt öffnen
   await rows(page).nth(0).click({ modifiers: ["ControlOrMeta"] });
   await rows(page).nth(2).click({ modifiers: ["Shift"] });
@@ -1436,7 +1434,7 @@ test("Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platz
   await expect(empty.locator("svg")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Compose" })).toBeVisible();
   await expect(sideRow(page, "mail-view-inbox")).toHaveAttribute("aria-current", "page");
-  await expect(page.getByTestId("mail-hints")).toHaveCount(0);
+  await expect(page.getByTestId("mail-keys")).not.toContainText("archive");
   const e = (await empty.locator(".t-label").boundingBox())!, l = (await page.getByTestId("mail-list").boundingBox())!;
   expect(Math.abs(e.x + e.width / 2 - (l.x + l.width / 2))).toBeLessThanOrEqual(16);
   await page.getByTestId("mail-filter").getByText("Unread").click();

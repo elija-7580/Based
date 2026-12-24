@@ -813,7 +813,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           onTrash={() => {
             const ids = [...picked];
             trashPages(ids);
-            movedToTrash(ids, activeID && ids.includes(activeID) ? activeID : undefined);
+            movedToTrash(ids, activeID && ids.includes(activeID) ? activeID : undefined, client);
             clearPicked();
             if (activeID && ids.includes(activeID)) onNavigate({ name: "home" });
           }}
@@ -846,7 +846,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           onQuickMove={(section) => void runUndoable(client, { op: "moveToSection", ids: [menu.id], section }, movedText(1, outline?.sections.find((x) => x.id === section)?.name ?? "Private"))}
           onTrash={() => {
             trashPages([menu.id]);
-            movedToTrash([menu.id], activeID === menu.id ? menu.id : undefined);
+            movedToTrash([menu.id], activeID === menu.id ? menu.id : undefined, client);
             if (activeID === menu.id) onNavigate({ name: "home" });
           }}
         />

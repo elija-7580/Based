@@ -1256,6 +1256,12 @@ export class WorkspaceStore {
     return this.undoStack[this.undoStack.length - 1]?.seq;
   }
 
+  /** Wann der nächste Schritt entstand, den `undo` bzw. `redo` nähme (Uhr des Stores). */
+  stepTime(kind: "undo" | "redo"): number | undefined {
+    const stack = kind === "undo" ? this.undoStack : this.redoStack;
+    return stack[stack.length - 1]?.time;
+  }
+
   /**
    * Genau einen Schritt zurücknehmen, egal wo er im Stapel liegt (Agent nimmt seinen letzten Aufruf zurück; der Mensch
    * klickt „Undo“ an einer Agenten-Aktion). Wie `undo`: zurückgedreht wird nur, was noch so ist, wie der Schritt es

@@ -7,6 +7,7 @@
 // Karten sind dieselben Bausteine wie dort (team.css), gerechnet in ./issues.ts. Nichts hier schreibt ohne einen Klick
 // nach GitHub: Schließen geht nur über IssueReview mit eigener Bestätigung.
 import type { AgentSnapshot, Assignee } from "@based/brain";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { StatusCircle, type CircleState } from "@based/ui";
 import { BasedButton, BasedField, BasedMenu, BasedPicker, BasedSheet, BasedFaces } from "@based/ui/astryx";
 import { useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -90,7 +91,6 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
     if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.shiftKey) return;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") { e.preventDefault(); search.current?.focus(); search.current?.select(); return; }
       const o = live.current;
       if (e.repeat || e.metaKey || e.ctrlKey || ownsPlainKeys(e.target) || o.sheet || !o.selected || e.isComposing) return;
       // Nach einem Klick in die Leiste steht der Fokus noch dort: H/J/K/L holen ihn aufs Board (dort bewegt onBoardKey).
@@ -121,7 +121,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
         {repos.length > 1 ? <BasedPicker label="Repository" options={[{ id: ALL, label: "All repositories" }, ...repos.map((r) => ({ id: r, label: r }))]} value={shownRepo} onChange={setRepo} defaultValue={ALL} testID="issues-repo" /> : null}
         {selected ? <span className="runs-selected" data-testid="issues-selected">
           <span className="t-desc runs-selected-text">#{selected.number}</span>
-          {canAssign(selected) ? <span ref={assign}><BasedMenu label="Assign" keys="A" align="end" items={assignItems(selected)} /></span> : null}
+          {canAssign(selected) ? <span ref={assign}><BasedMenu label="Assign" keys={ACTION_KEYS.assign} align="end" items={assignItems(selected)} /></span> : null}
           <BasedButton label="Open on GitHub" variant="ghost" keys="O" onClick={() => github(selected)} />
         </span> : null}
       </div>
@@ -156,7 +156,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
           {detail.column === "new" || detail.column === "working" ? null : <IssueReview key={detail.taskID} titled={false} task={detailTask} writable={writable} />}
         </span> : null}
       </BasedSheet>
-      <AreaKeys testID="issues-keys" hints={[{ keys: "H / J / K / L", label: "move" }, { keys: "Enter", label: "open" }, ...(canAssign(selected) ? [{ keys: "A", label: "assign" }] : []), { keys: "O", label: "open on GitHub" }, { keys: "Mod+F", label: "search" }]} />
+      <AreaKeys testID="issues-keys" hints={[{ keys: "H / J / K / L", label: "move" }, { keys: "Enter", label: "open" }, ...(canAssign(selected) ? [{ keys: ACTION_KEYS.assign, label: "assign" }] : []), { keys: "O", label: "open on GitHub" }, { keys: ACTION_KEYS.search, label: "search" }]} />
     </section>
   );
 }

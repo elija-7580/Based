@@ -10,7 +10,9 @@
 // Bereich) wählt ein beliebiges Ding über dieselbe Suche wie @ und verbindet es in beide Richtungen (Record
 // `objectLink`); von Hand Verbundenes hat „Unlink“. Was aus den Records kommt (Projekt am Lauf, Relation einer Zeile),
 // ändert man weiter dort, wo es steht.
+import { offerUndo } from "../shell/pageUndo.js";
 import { LinkedTask } from "./LinkedTask.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { setJump } from "../calls/jump.js";
 import { readDeadline } from "../shell/readDeadline.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
@@ -119,10 +121,18 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
   }, [ask, readOnly]);
   const closeToast = useCallback(() => setToast(undefined), []);
   const changeFailed = () => { setToast({ text: "Couldn’t change the link. Check the connection and try again." }); refresh(); };
+  // ⌘Z gilt auch noch, wenn der Hinweis weg ist (shell/pageUndo.ts).
+  const say = (text: string, undo: () => Promise<boolean>, redo: () => Promise<boolean>) => {
+    const change = async (run: () => Promise<boolean>) => {
+      if (!await run().catch(() => false)) { changeFailed(); throw new Error("The link did not change."); }
+      refresh();
+    };
+    setToast({ text, undo: offerUndo(undefined, () => { setToast(undefined); return change(undo); }, { label: text, redo: () => change(redo) }) });
+  };
   const unlink = async (c: ConnectedItem) => {
-    const token = await client.unlinkWithUndo(id, c.id).catch(() => undefined);
+    let token = await client.unlinkWithUndo(id, c.id).catch(() => undefined);
     if (!token) return changeFailed();
-    setToast({ text: `Unlinked ${c.title}`, undo: () => void client.undoUnlink(token).then(ok => ok ? refresh() : changeFailed(), changeFailed) });
+    say(`Unlinked ${c.title}`, () => client.undoUnlink(token!), async () => !!(token = await client.unlinkWithUndo(id, c.id)));
     refresh();
   };
   if (failed) return <LoadProblem what="connections" retry={retry} />;
@@ -170,12 +180,13 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
             const r = via ? await via.link(o.id).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "Couldn’t link. Try again." })) : await client.linkObjects(id, o.id);
             setPicking(false);
             if (!r.ok) { setToast({ text: via ? r.error : r.error === "not-linkable" ? "This can't be linked." : "That item is gone." }); return; }
-            setToast(r.existed ? { text: `Already linked to ${o.title}` } : { text: `Linked ${o.title}`, undo: () => void client.unlinkObjects(id, o.id).then(ok => ok ? refresh() : changeFailed(), changeFailed) });
+            if (r.existed) setToast({ text: `Already linked to ${o.title}` });
+            else say(`Linked ${o.title}`, () => client.unlinkObjects(id, o.id), async () => (via ? await via.link(o.id) : await client.linkObjects(id, o.id)).ok);
             refresh();
           }} />
       ) : null}
       <BasedToast open={!!toast} onClose={closeToast} testID="connected-toast"
-        {...(toast?.undo ? { action: <BasedButton label="Undo" variant="ghost" onClick={() => { toast.undo?.(); setToast(undefined); }} /> } : {})}>
+        {...(toast?.undo ? { action: <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => { toast.undo?.(); setToast(undefined); }} /> } : {})}>
         {toast?.text}
       </BasedToast>
     </section>

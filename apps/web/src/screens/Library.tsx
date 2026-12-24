@@ -197,7 +197,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   const allFavorite = n > 0 && items !== undefined && ids.every((id) => items.find((i) => i.id === id)?.favorite);
   // Kein Nachfragen (docs/quality/checklist.md: nur endgültiges Löschen fragt): der Hinweis „Moved to Trash · Undo“
   // und ⌘Z holen die Seiten zurück (components/PageUndo.tsx).
-  const trash = () => run(`Moved ${things(n)} to Trash.`, async () => { await client.command({ op: "trash", ids }); movedToTrash(ids); }, false, `Moving ${things(n)} to Trash…`);
+  const trash = () => run(`Moved ${things(n)} to Trash.`, async () => { await client.command({ op: "trash", ids }); movedToTrash(ids, undefined, client); }, false, `Moving ${things(n)} to Trash…`);
 
   const typeItems: DropdownMenuOption[] = TYPE_FILTERS.map((t) => ({ id: t.id, label: t.label, icon: type === t.id ? check : none, onClick: () => setType(t.id) }));
   if (types.length) typeItems.push({ type: "divider" }, ...types.map(t => ({

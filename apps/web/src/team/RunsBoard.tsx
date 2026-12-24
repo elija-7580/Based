@@ -7,6 +7,7 @@
 // Marker-Strich. Oben Suche (⌘F) und Agent-Filter. Das Board ist ein Tab-Stopp: H/L wechseln die Spalte, J/K die
 // Karte, Enter öffnet den Lauf, R startet einen gescheiterten neu, ⇧⌫ hält einen offenen an. Gerechnet in ./board.ts.
 import { circleOf, StatusCircle } from "@based/ui";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import type { AgentSnapshot } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
@@ -109,7 +110,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
   const agentLabel = agents.find((a) => a.id === agentID)?.name ?? "agent";
   const toggleMute = () => { if (agentID !== ALL) act(() => client.agents({ op: "inboxMuteAgent", agentID, muted: !muted })); };
 
-  // ⌘F sucht (wie Orcas Feed-Filter); im Suchfeld führen Esc und ↓ zurück aufs Board
+  // „/“ und ⌘F suchen (shell/actionKeys.ts, wie Orcas Feed-Filter); im Suchfeld führen Esc und ↓ zurück aufs Board
   const keyState = { selected, retry, stop, toggleMute, filtered: agentID !== ALL, bulk, picking: picked.size > 0, retryAll, stopAll, togglePick, clearPicks: () => setPicked(new Set()), toBoard: () => { const s = at ?? boardStart(sizes); if (s) focusCard(s); return !!s; } };
   const ref = useRef(keyState);
   ref.current = keyState;
@@ -119,7 +120,6 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
     if (!paneActive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey) return;
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); search.current?.focus(); search.current?.select(); return; }
       if (e.repeat || e.metaKey || e.ctrlKey || ownsPlainKeys(e.target)) return;
       const o = ref.current;
       // Nach einem Klick in die Leiste steht der Fokus noch dort: H/J/K/L holen ihn aufs Board (dort bewegt onBoardKey).
@@ -236,7 +236,7 @@ export function RunsBoard({ client, snap, now, onNavigate, onAssign, tabKeys }: 
       <AreaKeys testID="team-keys" hints={[
         { keys: "H / J / K / L", label: "move" }, { keys: "Enter", label: "open" }, { keys: "X", label: "select" },
         ...(picked.size ? [] : selected && canRetry(selected) ? [{ keys: "R", label: "retry" }] : selected && canStop(selected) ? [{ keys: "Shift+Backspace", label: "stop" }] : []),
-        { keys: "Mod+F", label: "search" }, { keys: tabKeys, label: "switch tab" },
+        { keys: ACTION_KEYS.search, label: "search" }, { keys: tabKeys, label: "switch tab" },
       ].slice(0, 6)} />
     </section>
   );

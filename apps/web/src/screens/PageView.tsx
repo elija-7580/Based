@@ -435,7 +435,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             find: () => setFind((f) => ({ focus: (f?.focus ?? 0) + 1, step: f?.step ?? { n: 0, delta: 1 } })),
             stats: store && !dbID && !board ? pageTextStats(store, pageID) : undefined,
             board,
-            trash: guestReadOnly ? undefined : () => { void client.command({ op: "trash", ids: [pageID] }); movedToTrash([pageID], pageID); onNavigate({ name: "home" }); },
+            trash: guestReadOnly ? undefined : () => { void client.command({ op: "trash", ids: [pageID] }); movedToTrash([pageID], pageID, client); onNavigate({ name: "home" }); },
             edited,
           } : undefined} />
       ) : null}

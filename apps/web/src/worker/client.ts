@@ -716,6 +716,13 @@ export class StoreClient {
     }));
   }
 
+  /** Wann (ms) der Schritt entstand, den eine offene Seite als Nächstes zurücknähme bzw. wiederholte. */
+  pageStepAt(kind: "undo" | "redo"): number | undefined {
+    const at = [...this.replicas.values()].flatMap((r) => r.store.stepTime(kind) ?? []);
+    // Uhr des Stores: Sekunden seit 2001
+    return at.length ? ((kind === "undo" ? Math.max(...at) : Math.min(...at)) + 978_307_200) * 1000 : undefined;
+  }
+
   /** @internal */
   _release(r: PageReplica) {
     if (this.replicas.get(r.pageID) !== r) return;

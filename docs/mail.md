@@ -290,8 +290,8 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
   „More“ (dort auch die übrigen Ordner).
 - **Tasten:** die gemeinsamen Listen-Tasten der Hülle (`listKeyAction`, `shell/listKeys.ts`): J/K und ↓/↑, Home/End,
   Enter öffnet, E archiviert, Esc zurück. Eigene Tasten (Register `shell/keymap.ts`, Bereich „Mail“): O öffnen,
-  \# / ⌫ Papierkorb, U gelesen/ungelesen, L markieren, R / A / F antworten, allen antworten, weiterleiten, ⌘Z
-  zurücknehmen, ⌘↵ senden. `C` und `/` gehören sonst der Hülle (Create, Suche); in Mail schreibt `C` eine neue
+  ⌫ / \# Papierkorb, U gelesen/ungelesen, L markieren, R / ⇧R / F antworten, allen antworten, weiterleiten, A einem
+  Agenten zuweisen, T Aufgabe daraus, ⌘Z / ⇧⌘Z zurücknehmen und wiederholen, ⌘↵ senden. `C` und `/` gehören sonst der Hülle (Create, Suche); in Mail schreibt `C` eine neue
   Nachricht und `/` führt ins Suchfeld der Mail – die Hülle hat dafür keinen eigenen Haken, Mail verbraucht die Taste
   (`preventDefault`), dann schweigt die Hülle. `G …` und `S …` der Hülle gelten auch in der Liste. `X` nimmt die
   Zeile in die Mehrfachauswahl. `N` (steht am Knopf „Compose“) schreibt wie `C` eine neue Nachricht. Die Tasten gelten
@@ -328,9 +328,9 @@ Leiste in der Seitenleiste der Hülle (`<AreaSidebar>`, `shell/areaSidebar.tsx`)
 - **Text zuerst:** Gezeigt wird der Textteil; das HTML der Mail steht hinter „Show original formatting“ (zuerst nur,
   wenn der Text unbrauchbar ist). HTML läuft immer in einem `iframe` mit `sandbox` ohne Skripte und ohne Netz (CSP);
   Bilder aus dem Netz lädt erst „Load images“, je Nachricht, oder „Always for this sender“, je Absender.
-- **Tasten:** `j`/`k` oder Pfeile, `Enter`/`o` öffnen, `e` archivieren, `#` Papierkorb, `u` ungelesen, `l` markieren,
-  `h` erinnern, `m` stumm, `!` Junk, `r` antworten, `a` allen antworten, `f` weiterleiten, `c` neue Mail, `/` suchen, `Esc` zurück, `⌘Z` nimmt
-  Archivieren und Papierkorb zurück, `⌘Enter` sendet. Sie stehen in der Übersicht der Tastenkürzel.
+- **Tasten:** `j`/`k` oder Pfeile, `Enter`/`o` öffnen, `e` archivieren, `⌫` Papierkorb, `u` ungelesen, `l` markieren,
+  `h` erinnern, `m` stumm, `!` Junk, `r` antworten, `⇧R` allen antworten, `a` zuweisen, `f` weiterleiten, `c` neue Mail, `/` suchen, `Esc` zurück, `⌘Z` nimmt
+  die letzte Aktion zurück (auch Senden, solange die Mail wartet), `⇧⌘Z` wiederholt sie, `⌘Enter` sendet. Sie stehen in der Übersicht der Tastenkürzel.
 - **Mac-App:** Mail läuft über den lokalen Server; ist er aus, bietet der Bereich an, ihn einzuschalten.
 - **Browser:** braucht einen verbundenen Based-Server (Einstellungen → Sync & server).
 

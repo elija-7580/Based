@@ -871,11 +871,11 @@ test("Leerzustand: Trash zeigt die Icon-Kachel, Kalender und Agents sind sofort 
 
 // Tastenkürzel sichtbar an der Hauptaktion (docs/design/elements.md „Button“, `keys`): die Kappe steht im Knopf,
 // der Name des Knopfs bleibt das Label, und die Taste tut dasselbe wie der Klick.
-test("Hauptaktion zeigt ihr Tastenkürzel: „Assign task“ mit Kappe N, N öffnet dasselbe Formular", async ({ page }) => {
+test("Hauptaktion trägt ihr Tastenkürzel: „Assign task“ mit N, N öffnet dasselbe Formular", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/#team");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  const button = page.getByRole("button", { name: "Assign task N", exact: true });
+  const button = page.locator(".area-topbar").getByRole("button", { name: "Assign task", exact: true });
   await expect(button).toBeVisible();
   await expect(button.locator(".keycap")).toHaveText("N");
   expect((await button.boundingBox())!.height).toBe(32);
@@ -1395,8 +1395,8 @@ test("Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 bene
   await expect(tracker.locator("[role=grid][data-editing]")).toHaveCount(0);
   await page.keyboard.press("j");
   await expect(tracker.locator("[role=grid]")).toBeFocused();
-  // Ein Buchstabe ohne Befehl (A, Q) öffnete das Feld und ersetzte den Namen
-  await page.keyboard.press("a");
+  // Ein Buchstabe ohne Befehl (B, Q) öffnete das Feld und ersetzte den Namen
+  await page.keyboard.press("b");
   await page.keyboard.press("q");
   await expect(tracker.locator("[role=grid][data-editing]")).toHaveCount(0);
   await expect(row).toBeVisible();

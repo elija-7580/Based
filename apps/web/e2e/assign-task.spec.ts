@@ -88,8 +88,8 @@ test("Long task titles leave both link actions inside the run panel", async ({ p
   }
 });
 
-// Codex-Review F22: Ziel, Stand und Budget eines Projekts direkt in der Projektseite ändern (Taste E)
-test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeichert", async ({ page }) => {
+// Codex-Review F22: Ziel, Stand und Budget eines Projekts direkt in der Projektseite ändern (F2 wie überall)
+test("Projekt bearbeiten: F2 öffnet den Dialog, Ziel und Stand werden gespeichert", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const p = await agents<{ id: string }>(page, { op: "createProject", name: "Spring launch" });
@@ -98,7 +98,7 @@ test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeicher
   await expect(detail.getByRole("heading", { name: "Spring launch", exact: true })).toBeVisible();
   await expect(detail.getByText("No goal set", { exact: true })).toBeVisible();
   await expect(detail.getByText("Active", { exact: true })).toBeVisible();
-  await page.keyboard.press("e");
+  await page.keyboard.press("F2");
   const dialog = page.getByTestId("project-edit-dialog");
   await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
   await dialog.getByRole("textbox", { name: "Goal" }).fill("Ship the beta to 50 testers");
@@ -119,7 +119,7 @@ test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeicher
   await expect(detail.getByText("Paused", { exact: true })).toBeVisible();
   await expect(detail.getByText("Ship the beta to 50 testers", { exact: true })).toBeVisible();
   await expect(detail.getByText("No goal set", { exact: true })).toHaveCount(0);
-  await page.keyboard.press("e");
+  await page.keyboard.press("F2");
   await expect(dialog.getByRole("textbox", { name: "Goal" })).toHaveValue("Ship the beta to 50 testers");
   await expect(dialog.getByRole("radio", { name: "Paused" })).toBeChecked();
   await expect(dialog.getByRole("textbox", { name: /Budget/ })).toHaveValue("0");

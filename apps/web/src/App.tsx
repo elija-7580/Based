@@ -59,6 +59,7 @@ import { Icon, type IconName } from "./icons.js";
 import { sectionKey, STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
 import { jumpAvailable } from "./shell/jumpKeys.js";
 import { installGoKeys, type GoAction } from "./shell/goKeys.js";
+import { installActionKeys, openAreaSearch } from "./shell/actionKeys.js";
 import { installNewTabIntent, wantsNewTab, wantsSplit } from "./shell/newTabIntent.js";
 import { cycleRegion, toggleSidebarFocus } from "./shell/regions.js";
 import { FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell/shortcuts.js";
@@ -310,6 +311,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   const swipeHint = useRef<HTMLDivElement>(null);
   // BSD-270: ⌘ (Strg) lange halten blendet die Kürzel-Plaketten ein
   useEffect(() => installKeyHints(window), []);
+  useEffect(() => installActionKeys(window), []);
   // Tastatur überall: Pfeiltasten zwischen Bedienelementen, Seitenleiste als Liste, ⇧F10 (shell/arrowNav.ts);
   // Befehle aus dem Mac-Menü laufen über dieselben Tasten (shell/commands.ts).
   useEffect(() => installArrowNav(window), []);
@@ -468,8 +470,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       // BSD-310: ⌘W in der Desktop-App ans Menü durchlassen (kein preventDefault), sonst kommt „Close Tab“ nie an.
       if (menuOwnsShortcut(a, isTauri())) return;
       if (a.kind === "find" || a.kind === "findStep") {
-        // BSD-206: nur auf Seiten; die Seite hört selbst zu (PageView). Sonst bleibt ⌘F beim Browser.
-        if (history.route.name !== "page") return;
+        // BSD-206: auf Seiten hört die Seite selbst zu (PageView); in einem Bereich ist es seine Suche, wie „/“.
+        if (history.route.name !== "page") { if (a.kind === "find" && !e.defaultPrevented && openAreaSearch()) e.preventDefault(); return; }
         const ev = new CustomEvent(FIND_EVENT, { detail: a, cancelable: true });
         if (!window.dispatchEvent(ev)) e.preventDefault();
         return;
@@ -568,7 +570,7 @@ export function App({ client, history }: { client: StoreClient; history: History
 
   goKeys.current = (a) => {
     if (a.kind === "create") { if (guestAllowsCommand("create")) { setQuickFind(false); setPalette("keyboard"); } }
-    else if (a.kind === "search") setQuickFind(true);
+    else if (a.kind === "search") { if (!openAreaSearch()) setQuickFind(true); }
     else if (a.kind === "shortcuts") setSheet(true);
     else if (a.kind === "closeSplit") history.closeSplit();
     else if (a.kind === "otherPane") { const sp = history.split; if (sp) { const to = sp.active === "left" ? "right" : "left"; history.activate(sp[to].id); document.querySelector<HTMLElement>(`.panel[data-pane=${to}]`)?.focus(); } }

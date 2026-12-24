@@ -83,7 +83,7 @@ export type AssetGetResult =
   | { ok: true; bytes: ArrayBuffer }
   | { ok: false; code: string; message: string };
 
-export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" | "crm" | "call" | "calendar" }>;
+export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "call" | "calendar" | "agents" | "completeDue" | "completeTodo" | "todoToTask" }>;
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
@@ -136,6 +136,11 @@ export type Command =
   | { op: "call"; q: Extract<import("./calls.js").CallsQuery, { op: "delete" }> }
   /** Termin des Based-Kalenders löschen oder verschieben (auch eine Serie oder einen Termin daraus) mit Schrittkennung. */
   | { op: "calendar"; change: import("@based/brain/calendar").EventChange }
+  /** Löschen von Agenten, Squads, Plänen, Routinen, Kommentaren und Meilensteinen als Befehl, damit ⌘Z es zurückholt (24.12.2026). */
+  | { op: "agents"; q: import("./agents.js").AgentRemoval }
+  /** Aufgabe oder Kästchen abhaken, Kästchen zur Aufgabe machen: wie die gleichnamigen Anfragen, mit Schrittkennung. */
+  | { op: "completeDue"; rowID: string }
+  | { op: "completeTodo" | "todoToTask"; blockID: string }
   /** Befehl ausführen und seine Schrittkennung mitgeben; `undoStep` nimmt genau diesen Schritt zurück (shell/pageUndo.ts). */
   | { op: "undoable"; command: UndoableCommand }
   | { op: "undoStep"; step: string }

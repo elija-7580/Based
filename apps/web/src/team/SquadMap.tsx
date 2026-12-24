@@ -7,6 +7,7 @@
 // Klick auf „Open“ in einer Kachel öffnet den Lauf, an dem der Agent sitzt (oder seine letzte Übergabe). Zeigt Agenten, nicht
 // Läufe: der Graph aus Läufen und Abhängigkeiten gehört zur Projekt-Ebene. Verhalten nach Vorbild Multica, ohne Code.
 import { circleOf, StatusCircle } from "@based/ui";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { ChangePreview } from "../components/ChangePreview.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { pendingReviews } from "../inbox/approval.js";
@@ -41,16 +42,16 @@ function Decision({ id, title, input, preview, answer }: {
   };
   return <section data-squad-approval="" aria-label="Approval needed" data-object={objectAttr("run", id)}
     onKeyDown={e => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing || !["a", "d"].includes(e.key)) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.nativeEvent.isComposing || ![ACTION_KEYS.allow, ACTION_KEYS.deny].some((k) => k.toLowerCase() === e.key)) return;
       e.preventDefault();
       e.stopPropagation();
-      submit(e.key === "a");
+      submit(e.key === ACTION_KEYS.allow.toLowerCase());
     }}>
     <strong>{title}</strong>
     <pre tabIndex={0} aria-label="Request details">{input}</pre>
     <ChangePreview text={preview} />
-    <BasedButton label="Allow" keys="A" disabled={busy} onClick={() => submit(true)} />
-    <BasedButton label="Deny" keys="D" variant="ghost" disabled={busy} onClick={() => submit(false)} />
+    <BasedButton label="Allow" keys={ACTION_KEYS.allow} disabled={busy} onClick={() => submit(true)} />
+    <BasedButton label="Deny" keys={ACTION_KEYS.deny} variant="ghost" disabled={busy} onClick={() => submit(false)} />
     {error && <p role="alert">Could not confirm. Check the latest request in Inbox.</p>}
   </section>;
 }

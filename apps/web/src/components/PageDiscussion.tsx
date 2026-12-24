@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { runUndoable } from "../shell/pageUndo.js";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { AnchoredThread } from "@based/editor";
 import { ShareAPI, shareErrorMessage, type CommentAnchor, type PageComment } from "@based/sync";
@@ -159,7 +160,8 @@ function Discussion({ client, pageID, title, request, known, text, api, close }:
     if (failed) setError(failed);
   };
   const change = (id: string, to: Change, done: () => void = () => undefined) => run(async () => {
-    if (!isGuest()) await client.agents({ op: "changePageComment", pageID, id, change: to });
+    const q = { op: "changePageComment" as const, pageID, id, change: to };
+    if (!isGuest()) await ("body" in to ? client.agents(q) : runUndoable(client, { op: "agents", q }, "remove" in to ? "Comment deleted" : to.resolved ? "Comment resolved" : "Comment reopened", () => void load()));
     else if (api) await api.changePageComment(pageID, id, to);
   }, done);
   const post = () => {
@@ -258,7 +260,7 @@ function Discussion({ client, pageID, title, request, known, text, api, close }:
     </BasedDialog>
     {mention.dialog}{editMention.dialog}
     <BasedConfirm open={!!removing} onClose={() => setRemoving(undefined)} title={removingReplies ? "Delete this thread?" : "Delete this comment?"}
-      description={removingReplies ? `The comment and ${removingReplies === 1 ? "its reply" : `its ${removingReplies} replies`} are deleted for everyone. This can't be undone.` : "It is deleted for everyone. This can't be undone."}
+      description={removingReplies ? `The comment and ${removingReplies === 1 ? "its reply" : `its ${removingReplies} replies`} are deleted for everyone.${isGuest() ? " This can't be undone." : " You can undo this."}` : `It is deleted for everyone.${isGuest() ? " This can't be undone." : " You can undo this."}`}
       actionLabel="Delete" busy={busy} onConfirm={async () => {
         if (!removing) return;
         await change(removing.id, { remove: true }, () => { if (reply?.id === removing.id) setReply(undefined); if (editing?.id === removing.id) setEditing(undefined); });

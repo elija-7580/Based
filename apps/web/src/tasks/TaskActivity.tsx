@@ -4,6 +4,7 @@
 // Kommentare und Verlauf unter einer Aufgabe (Elija 11.12.2026, Multica-Abgleich Schritt 5): im Peek und auf der ganzen
 // Seite einer Zeile des Aufgaben-Trackers. Der Verlauf mischt Kommentare und Läufe nach Zeit; @Agent im Kommentar gibt
 // dem Agenten einen Lauf, seine Antwort erscheint als Kommentar. Gerechnet wird im Worker (brain agents/taskComments.ts).
+import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { AssignSource } from "../components/AssignSource.js";
 import type { ActivityItem } from "@based/brain";
@@ -87,7 +88,7 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
     if (busy) return;
     setBusy(true);
     setError(undefined);
-    c.agents({ op: "changeTaskComment", id, ...(body === undefined ? {} : { body }) })
+    (body === undefined ? runUndoable(c, { op: "agents", q: { op: "changeTaskComment", id } }, "Comment deleted", load) : c.agents({ op: "changeTaskComment", id, body }))
       .then(() => { setEditing(undefined); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
   const send = () => post(commentBody(draft), true);
@@ -128,7 +129,7 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
         </ol>
       ) : <p className="t-meta">No comments yet. Mention an agent with @ to hand it this task.</p>}
       <BasedConfirm open={!!removing} onClose={() => setRemoving(undefined)} title="Delete this comment?" actionLabel="Delete"
-        description="Runs it started and their answers stay. This can't be undone." onConfirm={() => { if (removing) change(removing); }} />
+        description="Runs it started and their answers stay. You can undo this." onConfirm={() => { if (removing) change(removing); }} />
       {!readOnly && mention.dialog}
       {readOnly ? null : (
         <form ref={composer} className="task-activity-compose" onInput={mention.onInput} onSubmit={(e) => { e.preventDefault(); send(); }}

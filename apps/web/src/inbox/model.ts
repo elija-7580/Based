@@ -86,16 +86,16 @@ export type InboxKey =
   | { do: "view"; view: InboxView }
   | { do: "clearSelection" };
 
-/** Tasten der Liste (wie Macro): j/k und Pfeile wandern, Enter öffnet, e erledigt, ⌘Z/u nimmt zurück, l/→ und h/← klappen einen Stapel, 1–4 schalten All/Needs you/Ideas/Suggestions. */
+/** Tasten der Liste (wie Macro): j/k und Pfeile wandern, Enter öffnet, e erledigt, z nimmt zurück (⌘Z überall: shell/pageUndo.ts), l/→ und h/← klappen einen Stapel, 1–4 schalten All/Needs you/Ideas/Suggestions. */
 export function inboxKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }): InboxKey | undefined {
   if (e.altKey) return e.key === "Enter" && !e.metaKey && !e.ctrlKey ? { do: "open", beside: true } : undefined;
-  if (e.metaKey || e.ctrlKey) return e.key.toLowerCase() === "z" && !e.shiftKey ? { do: "undo" } : undefined;
+  if (e.metaKey || e.ctrlKey) return undefined;
   switch (e.key) {
     case "j": case "ArrowDown": return { do: "move", by: 1 };
     case "k": case "ArrowUp": return { do: "move", by: -1 };
     case "Enter": return { do: "open" };
     case "e": return { do: "done" };
-    case "u": return { do: "undo" };
+    case "z": return { do: "undo" };
     case "l": case "ArrowRight": return { do: "expand", open: true };
     case "h": case "ArrowLeft": return { do: "expand", open: false };
     case "1": return { do: "view", view: "all" };
@@ -113,13 +113,13 @@ export type ForYouKey = { do: "move"; by: 1 | -1 } | { do: "done" } | { do: "dis
 /** Tasten in „For you“ – dieselben wie in Notifications, dazu D = verwerfen (X bleibt der Mehrfachauswahl vorbehalten), R = auffrischen, 1–4 = Listen. ↵ gehört der Zeile. */
 export function forYouKey(e: { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }): ForYouKey | undefined {
   if (e.altKey) return undefined;
-  if (e.metaKey || e.ctrlKey) return e.key.toLowerCase() === "z" && !e.shiftKey ? { do: "undo" } : undefined;
+  if (e.metaKey || e.ctrlKey) return undefined;
   switch (e.key) {
     case "j": case "ArrowDown": return { do: "move", by: 1 };
     case "k": case "ArrowUp": return { do: "move", by: -1 };
     case "e": return { do: "done" };
     case "d": return { do: "dismiss" };
-    case "u": return { do: "undo" };
+    case "z": return { do: "undo" };
     case "r": return { do: "refresh" };
     case "1": return { do: "list", list: "today" };
     case "2": return { do: "list", list: "toDo" };

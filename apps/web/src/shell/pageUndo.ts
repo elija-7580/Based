@@ -6,64 +6,111 @@
 // (eine Seite rutscht beim Ziehen leicht in eine andere) und ⌘Z geht mehrere Schritte zurück, den letzten zuerst.
 // Personen, Firmen, Aufnahmen und Dateien benutzen dieselbe Liste: ⌘Z nimmt sonst das Falsche zurück (eine früher
 // gelöschte Seite statt der eben gelöschten Datei) oder tut nichts, obwohl die Rückfrage „You can undo this“ sagt.
+//
+// Elijá 24.12.2026 („überall Command Z ist zurück“): die eine Liste für die ganze App. Was ein Bereich löscht, archiviert,
+// erledigt, verschiebt oder zuweist, meldet er hier an; ⌘Z (components/PageUndo.tsx) nimmt den jüngsten Schritt zurück,
+// auch wenn der Hinweis schon weg ist oder ein anderer Bereich offen steht, ⇧⌘Z wiederholt ihn. Im Text bleibt ⌘Z beim
+// Text, Seiten und Datenbanken behalten ihr eigenes Undo für alles, was jünger ist als der letzte Schritt hier.
 import type { EventChange } from "@based/brain/calendar";
 import type { StoreClient } from "../worker/client.js";
 import type { UndoableCommand } from "../worker/protocol.js";
 
+export type WayBack = { op: "restore"; ids: string[] } | { op: "undoStep"; step: string } | (() => Promise<unknown>);
+
 export interface PageStep {
   /** Satz im Hinweis; ohne ihn bleibt der Schritt still und nur ⌘Z nimmt ihn zurück (Umsortieren, Umbenennen). */
   text?: string | undefined;
-  undo: { op: "restore"; ids: string[] } | { op: "undoStep"; step: string } | (() => Promise<unknown>);
+  /** Was geschah, wenn der Bereich seinen eigenen Hinweis zeigt: steht nach einem späten ⌘Z hinter „Undone“. */
+  label?: string | undefined;
+  undo: WayBack;
+  /** Dasselbe noch einmal tun (⇧⌘Z). Antwort: der neue Weg zurück, falls er sich geändert hat. */
+  redo?: (() => Promise<WayBack | void>) | undefined;
+  /** `false`: der Schritt lässt sich nicht mehr zurücknehmen (die Mail ist inzwischen gesendet). */
+  valid?: (() => boolean) | undefined;
+  /** Zeitpunkt in ms: ein jüngerer Schritt in der offenen Datenbank geht vor. */
+  at: number;
   /** Diese Seite war offen und wird nach dem Zurückholen wieder geöffnet. */
   reopen?: string | undefined;
-  /** Nach dem Zurückholen (gelöschter Chat: ihn wieder öffnen). */
+  /** Nach dem Zurückholen (gelöschter Chat: ihn wieder öffnen; Kommentare: neu laden). */
   after?: (() => void) | undefined;
   /** Zählt hoch, damit derselbe Hinweis bei erneutem Löschen neu startet. */
   seq: number;
 }
 
+/** ⌘Z → undo, ⇧⌘Z oder Strg+Y → redo (Strg statt ⌘ außerhalb von Apple). */
+export function undoKey(e: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): "undo" | "redo" | undefined {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey) return undefined;
+  const k = e.key.toLowerCase();
+  return k === "z" ? (e.shiftKey ? "redo" : "undo") : k === "y" && e.ctrlKey && !e.shiftKey ? "redo" : undefined;
+}
+
 const MAX_STEPS = 20;
 let steps: readonly PageStep[] = [];
+let undone: readonly PageStep[] = [];
 let seq = 0;
 const listeners = new Set<() => void>();
 const set = (next: readonly PageStep[]) => { steps = next; listeners.forEach((l) => l()); };
-const add = (s: Omit<PageStep, "seq">) => set([...steps, { ...s, seq: ++seq }].slice(-MAX_STEPS));
+const push = (s: Omit<PageStep, "seq" | "at">) => set([...steps, { ...s, at: Date.now(), seq: ++seq }].slice(-MAX_STEPS));
+/** Ein neuer Schritt: was davor zurückgenommen wurde, lässt sich danach nicht mehr wiederholen (wie überall am Mac). */
+const add = (s: Omit<PageStep, "seq" | "at">) => { undone = []; push(s); };
 
 /** Seiten wurden in den Papierkorb gelegt (nachdem der Worker-Befehl abgeschickt ist). */
-export function movedToTrash(ids: readonly string[], reopen?: string): void {
-  if (ids.length) add({ text: trashedText(ids.length), undo: { op: "restore", ids: [...ids] }, reopen });
+export function movedToTrash(ids: readonly string[], reopen?: string, client?: StoreClient): void {
+  if (ids.length) add({ text: trashedText(ids.length), undo: { op: "restore", ids: [...ids] }, reopen,
+    ...(client ? { redo: async () => { await client.command({ op: "trash", ids: [...ids] }); } } : {}) });
 }
 
 /** Ein Chat wurde gelöscht (Chats kommen nicht in den Papierkorb): `step` holt ihn zurück. */
-export function chatDeleted(step: string, after?: () => void): void {
-  add({ text: "Chat deleted", undo: { op: "undoStep", step }, after });
+export function chatDeleted(step: string, after?: () => void, again?: () => Promise<string | undefined>): void {
+  add({ text: "Chat deleted", undo: { op: "undoStep", step }, after, ...(again ? { redo: async () => wayBack(await again()) } : {}) });
+}
+
+export interface UndoOptions extends Pick<PageStep, "label" | "valid"> {
+  /** ⇧⌘Z; ohne das lässt sich der Schritt nur zurücknehmen. */
+  redo?: (() => Promise<unknown>) | undefined;
 }
 
 /**
- * Eine Änderung, die ihr Bereich selbst zurücknimmt (Drive schreibt ohne Undo-Schritte im Store). Antwort: genau diesen
- * Schritt zurücknehmen, einmal – für einen eigenen Hinweis mit „Undo“; dann ohne `text`.
+ * Eine Änderung, die ihr Bereich selbst zurücknimmt (Drive, Mail, Eingang schreiben ohne Undo-Schritte im Store).
+ * Antwort: genau diesen Schritt zurücknehmen, einmal – für einen eigenen Hinweis mit „Undo“; dann ohne `text`, mit `label`.
  */
-export function offerUndo(text: string | undefined, undo: () => Promise<unknown>): () => void {
-  add({ text, undo });
+export function offerUndo(text: string | undefined, undo: () => Promise<unknown>, { label, valid, redo }: UndoOptions = {}): () => Promise<void> {
+  add({ text, undo, label, valid, redo: redo && (async () => { await redo(); }) });
   const mine = seq;
-  return () => {
-    if (!steps.some((s) => s.seq === mine)) return;
+  return async () => {
+    const step = steps.find((s) => s.seq === mine);
+    if (!step) return;
     set(steps.filter((s) => s.seq !== mine));
-    void undo().catch(() => undefined);
+    await undo().then(() => tookBack(step), () => undefined);
   };
 }
 
-/** Befehl ausführen und merken, wie er zurückgeht. `false`: es gab nichts zu tun (Seite in sich selbst). */
-export async function runUndoable(client: StoreClient, command: UndoableCommand, text?: string): Promise<boolean> {
+const wayBack = (step: string | undefined): WayBack | undefined => (step ? { op: "undoStep", step } : undefined);
+
+/** Schritt eines Befehls im Store merken; ⇧⌘Z führt denselben Befehl noch einmal aus. */
+function addCommand(client: StoreClient, command: UndoableCommand, step: string, text: string | undefined, after?: () => void) {
+  add({ text, undo: { op: "undoStep", step }, after, redo: async () => {
+    const again = await client.command<{ step?: string } | undefined>({ op: "undoable", command });
+    const back = wayBack(again?.step);
+    if (!back) throw new Error("Nothing to redo.");
+    after?.();
+    return back;
+  } });
+}
+
+/** Befehl ausführen und merken, wie er zurückgeht. `false`: es gab nichts zu tun (Seite in sich selbst). `after`: nach ⌘Z und ⇧⌘Z (neu laden). */
+export async function runUndoable(client: StoreClient, command: UndoableCommand, text?: string, after?: () => void): Promise<boolean> {
   const done = await client.command<{ ok: boolean; step?: string }>({ op: "undoable", command });
-  if (done.step) add({ text, undo: { op: "undoStep", step: done.step } });
+  if (done.step) addCommand(client, command, done.step, text, after);
+  // Ein älteres Based-Fenster führt den Store und kennt den Befehl nicht: auf dem alten Weg löschen, ohne ⌘Z.
+  else if (command.op === "agents") await client.agents(command.q);
   return done.ok;
 }
 
 /** Wie `runUndoable`, mit dem Ergebnis des Befehls; der Satz im Hinweis entsteht daraus. `undoable: false`: es gab nichts zu tun, kein Hinweis. */
 export async function runUndoableResult<T>(client: StoreClient, command: UndoableCommand, text: (value: T) => string): Promise<{ value: T; undoable: boolean }> {
   const done = await client.command<{ value: T; step?: string }>({ op: "undoable", command });
-  if (done.step) add({ text: text(done.value), undo: { op: "undoStep", step: done.step } });
+  if (done.step) addCommand(client, command, done.step, text(done.value));
   return { value: done.value, undoable: !!done.step };
 }
 
@@ -72,19 +119,42 @@ export async function runUndoableResult<T>(client: StoreClient, command: Undoabl
  * das den Befehl nicht kennt (wie `receiptWrites` in worker/client.ts): dann ist nichts geschehen.
  */
 export async function changeEventUndoable(client: StoreClient, change: EventChange, text: string): Promise<void> {
-  const done = await client.command<{ step?: string } | undefined>({ op: "undoable", command: { op: "calendar", change } });
+  const command: UndoableCommand = { op: "calendar", change };
+  const done = await client.command<{ step?: string } | undefined>({ op: "undoable", command });
   if (!done?.step) throw new Error("An older Based window is managing this workspace. Save your work, close the other Based windows and reload.");
-  add({ text, undo: { op: "undoStep", step: done.step } });
+  addCommand(client, command, done.step, text);
 }
 
-/** Der letzte Schritt (noch nicht zurückgenommen), sonst `undefined`. */
-export const lastStep = (): PageStep | undefined => steps[steps.length - 1];
+/** Der letzte Schritt (noch nicht zurückgenommen), sonst `undefined`. Was inzwischen nicht mehr geht, zählt nicht. */
+export const lastStep = (): PageStep | undefined => {
+  for (let i = steps.length - 1; i >= 0; i--) if (steps[i]!.valid?.() ?? true) return steps[i];
+  return undefined;
+};
 
 /** Den letzten Schritt herausnehmen, um ihn zurückzunehmen. */
 export function takeStep(): PageStep | undefined {
   const last = lastStep();
-  if (last) set(steps.slice(0, -1));
+  if (last) set(steps.slice(0, steps.indexOf(last)));
   return last;
+}
+
+/** Zurückgenommen: ab jetzt lässt er sich wiederholen. */
+export function tookBack(step: PageStep): void {
+  if (step.redo) undone = [...undone, step].slice(-MAX_STEPS);
+}
+
+export const nextRedo = (): PageStep | undefined => undone[undone.length - 1];
+
+/** Den zuletzt zurückgenommenen Schritt noch einmal tun. Antwort: der Schritt, oder nichts, wenn es keinen gibt. */
+export async function redoStep(): Promise<PageStep | undefined> {
+  const step = nextRedo();
+  if (!step?.redo) return undefined;
+  undone = undone.slice(0, -1);
+  const back = await step.redo();
+  const { seq: _seq, at: _at, ...rest } = step;
+  // Der Bereich zeigt beim Wiederholen keinen eigenen Hinweis: dann sagt ihn der gemeinsame.
+  push({ ...rest, text: step.text ?? step.label, ...(back ? { undo: back } : {}) });
+  return lastStep();
 }
 
 export function subscribeSteps(l: () => void): () => void {

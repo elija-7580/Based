@@ -14,15 +14,15 @@ test("Mail zeigt nur die Tasten des aktuellen Schritts und √∂ffnet nach E die n√
   await page.addInitScript(() => { if (window === window.top) localStorage.setItem("based.showAreaKeys", "true"); });
   await page.addInitScript(installMailFake, { accounts: 2 as const });
   await open(page, "mail");
-  const list = page.getByTestId("mail-hints");
-  const reader = page.getByTestId("mail-keys");
+  const list = page.getByTestId("mail-keys").filter({ hasText: "archive" });
+  const reader = page.getByTestId("mail-keys").filter({ hasText: "back" });
   await expect(list).toBeVisible();
-  await expect(reader).toBeHidden();
+  await expect(reader).toHaveCount(0);
   const next = await page.getByTestId("mail-row").nth(1).locator(".mail-row-subject").innerText();
   await page.getByTestId("mail-row").first().click();
   await expect(reader).toContainText("back");
   await expect(reader).not.toContainText("open");
-  await expect(list).toBeHidden();
+  await expect(list).toHaveCount(0);
   await expect(page).toHaveURL(/#mail\//);
   const before = page.url();
   await page.keyboard.press("e");
@@ -37,7 +37,7 @@ test("Mail zeigt nur die Tasten des aktuellen Schritts und √∂ffnet nach E die n√
   expect(side.y + side.height).toBeLessThanOrEqual(toast.y);
   await page.keyboard.press("Escape");
   await expect(list).toBeVisible();
-  await expect(reader).toBeHidden();
+  await expect(reader).toHaveCount(0);
 });
 
 // Seit 22.12.2026 (v13) steht der Status als Kreis vor dem Namen; die Zust√§ndigkeit folgt direkt auf den Namen.

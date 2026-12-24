@@ -5,6 +5,7 @@
 // an Ort und Stelle tun kann: eine fällige Zeile lesen und abhaken, einem Agenten antworten oder etwas erlauben,
 // einen Lauf anhalten, ein Ergebnis öffnen. Ohne Auswahl steht hier der Composer (Home.tsx).
 import { IssueReview } from "./IssueReview.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import type { AgentSnapshot } from "@based/brain";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
 import { BasedApproval, BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
@@ -56,7 +57,7 @@ function PagePreview({ client, pageID, onOpenPage }: { client: StoreClient; page
 }
 
 /** Taste, die in der Vorschau einer Aufgabe das Menü „Assign“ öffnet (shell/keymap.ts, `home.assign`). */
-export const ASSIGN_KEY = "W";
+export const ASSIGN_KEY = ACTION_KEYS.assign;
 
 /** Zuweisen in der Vorschau (Abnahme B4, 22.12.2026): wer an der Aufgabe arbeitet und wem man sie geben kann. */
 export interface PreviewAssign {
@@ -122,12 +123,12 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
           {h.onRetry && <BasedButton label={h.retrying ? "Retrying…" : "Retry"} keys="R" disabled={!!h.retrying} onClick={h.onRetry} />}
           {item.canDone ? (
             <span className="home-preview-done">
-              <BasedButton label={item.kind === "due" ? "Mark done" : "Done"} icon={<Icon name="check" size={16} />} keys="E" onClick={() => h.onDone(item)} />
+              <BasedButton label={item.kind === "due" ? "Mark done" : "Done"} icon={<Icon name="check" size={16} />} keys={ACTION_KEYS.done} onClick={() => h.onDone(item)} />
             </span>
           ) : null}
           {item.canDone && h.onSnooze ? <BasedButton label="Snooze 1h" variant="ghost" keys="H" onClick={() => h.onSnooze?.(item)} /> : null}
           {openable ? <BasedButton label={mail ? "Review replies" : item.pageID ? "Open" : "Details"} variant="ghost" onClick={() => h.onOpen(item)} /> : null}
-          <BasedIconButton label="Close preview" tooltip="Close preview (Esc)" icon={<Icon name="close" size={20} />} onClick={h.onClose} testID="home-preview-close" />
+          <BasedIconButton label="Close preview" tooltip="Close preview (Esc)" keys="Esc" icon={<Icon name="close" size={20} />} onClick={h.onClose} testID="home-preview-close" />
         </span>
       </header>
       <h2 tabIndex={-1} className="t-section home-preview-title">{item.title}</h2>
@@ -188,7 +189,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
         </div>
       ) : null}
       {item.kind === "finished" && item.card?.canUndo && item.taskID ? (
-        <div className="home-preview-actions"><BasedButton label="Undo" icon={<Icon name="restore" size={16} />} onClick={() => h.onUndoTask(item.taskID!)} /></div>
+        <div className="home-preview-actions"><BasedButton label="Undo" keys={ACTION_KEYS.undo} icon={<Icon name="restore" size={16} />} onClick={() => h.onUndoTask(item.taskID!)} /></div>
       ) : null}
       {item.pageID ? <PagePreview client={client} pageID={item.pageID} onOpenPage={(id) => h.onOpen({ ...item, pageID: id })} /> : null}
     </section>

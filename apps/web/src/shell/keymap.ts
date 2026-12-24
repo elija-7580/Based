@@ -4,9 +4,11 @@
 //
 // Schreibweise der Tasten: packages/ui/src/keys.ts („Mod“ = ⌘ auf Apple, Strg sonst; mehrere mit „ / “;
 // „Arrows“ = alle vier Pfeiltasten, „0–9“ = Ziffernbereich – nur für die Anzeige).
+// Gemeinsame Handlungen (`action`) nehmen ihre Taste aus packages/ui/src/actionKeys.ts, der einen Stelle dafür.
 // Die Tasten selbst verarbeiten weiterhin die Stellen, an denen sie gelten (shortcuts.ts für die App, der
 // Block-Editor, die Datenbank-Tabelle, die Seitenleiste). Wer dort eine Taste ändert, ändert sie auch hier.
 
+import { ACTION_KEYS, type ActionID } from "@based/ui";
 import { TABS as TEAM_TABS } from "../team/tabs.js";
 
 export type KeyScope = "global" | "sidebar" | "editor" | "blocks" | "database" | "cards" | "dates" | "table" | "menu" | "list" | "graph" | "area" | "chatSearch" | "squadApproval";
@@ -17,6 +19,8 @@ export interface KeyEntry {
   label: string;
   keys: string;
   scope: KeyScope;
+  /** Gemeinsame Handlung (packages/ui/src/actionKeys.ts): dann kommt die Taste von dort und heißt überall dasselbe. */
+  action?: ActionID;
   /** Überschrift in der Übersicht. */
   group: string;
   /** Nur mit `scope: "area"`: der Bereich, in dem die Taste gilt (z. B. „Mail“). Tasten dürfen sich zwischen Bereichen
@@ -34,7 +38,14 @@ export interface KeyEntry {
   hud?: boolean;
 }
 
-const G = "General", NAV = "Navigation", TABS = "Tabs", GO = "Go to", SPLIT = "Split view", LISTS = "Lists";
+const G = "General", ACT = "Same everywhere", NAV = "Navigation", TABS = "Tabs", GO = "Go to", SPLIT = "Split view", LISTS = "Lists";
+
+/** Freigabe: Y, mit Umschalt für immer. */
+const ALLOW = `${ACTION_KEYS.allow} / ${ACTION_KEYS.allowAlways}`;
+
+/** Eine gemeinsame Handlung in einem Bereich: die Taste kommt aus der gemeinsamen Belegung, nur der Text ist seiner. */
+const on = (id: string, action: ActionID, label: string, area: string, more?: Pick<KeyEntry, "ai" | "hud">): KeyEntry =>
+  ({ id, action, label, keys: action === "search" ? `${ACTION_KEYS.search} / Mod+F` : ACTION_KEYS[action], scope: "area", area, group: area, ...more });
 
 export const KEYMAP: readonly KeyEntry[] = [
   // MARK: überall
@@ -50,6 +61,18 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "linkObject", label: "Link the open row, person, file or call to something (Connected)", keys: "Mod+Alt+L", scope: "global", group: G },
   { id: "share", label: "Share this page (invite, copy link, publish)", keys: "Mod+Alt+S", scope: "global", group: G },
 
+  // Dieselbe Handlung, überall dieselbe Taste (24.12.2026). Was davon ein Bereich kann, steht dort mit eigenem Text.
+  { id: "action.undo", action: "undo", label: "Take back the last action, in every area", keys: "Mod+Z", scope: "global", group: ACT },
+  { id: "action.redo", label: "Do it again", keys: "Mod+Shift+Z", scope: "global", group: ACT },
+  { id: "action.undoHint", action: "undo", label: "Press “Undo” in the message at the bottom", keys: ACTION_KEYS.undo, scope: "global", group: ACT },
+  { id: "action.create", action: "create", label: "New task, person, event, message … (the main button of the area)", keys: ACTION_KEYS.create, scope: "global", group: ACT },
+  { id: "action.done", action: "done", label: "Mark done or archive", keys: ACTION_KEYS.done, scope: "global", group: ACT },
+  { id: "action.assign", action: "assign", label: "Assign to an agent, squad or person", keys: ACTION_KEYS.assign, scope: "global", group: ACT, ai: true },
+  { id: "action.edit", action: "edit", label: "Rename or edit", keys: ACTION_KEYS.edit, scope: "global", group: ACT },
+  { id: "action.remove", action: "remove", label: "Delete or move to Trash", keys: ACTION_KEYS.remove, scope: "global", group: ACT },
+  { id: "action.more", action: "more", label: "More actions", keys: ACTION_KEYS.more, scope: "global", group: ACT },
+  { id: "action.ask", action: "ask", label: "Ask Based", keys: ACTION_KEYS.ask, scope: "global", group: ACT, ai: true },
+
   { id: "back", label: "Back", keys: "Mod+[", scope: "global", group: NAV, menu: "Go", menuSeparator: true },
   { id: "forward", label: "Forward", keys: "Mod+]", scope: "global", group: NAV, menu: "Go" },
   { id: "openParent", label: "Open the parent page", keys: "Mod+Shift+U", scope: "global", group: NAV, menu: "Go", menuLabel: "Parent Page" },
@@ -61,7 +84,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "activate", label: "Press the focused button", keys: "Enter / Space", scope: "global", group: NAV },
   { id: "tabStop", label: "Next or previous field", keys: "Tab / Shift+Tab", scope: "global", group: NAV },
   { id: "contextMenu", label: "Open the menu of the focused item", keys: "Shift+F10", scope: "global", group: NAV },
-  { id: "find", label: "Find on this page", keys: "Mod+F", scope: "global", group: NAV, menu: "Edit", menuSeparator: true, menuLabel: "Find…" },
+  { id: "find", label: "Find on this page, or search this area", keys: "Mod+F", scope: "global", group: NAV, menu: "Edit", menuSeparator: true, menuLabel: "Find…" },
   { id: "findNext", label: "Next match", keys: "Mod+G", scope: "global", group: NAV, menu: "Edit", menuLabel: "Find Next" },
   { id: "findPrevious", label: "Previous match", keys: "Mod+Shift+G", scope: "global", group: NAV, menu: "Edit", menuLabel: "Find Previous" },
 
@@ -73,7 +96,7 @@ export const KEYMAP: readonly KeyEntry[] = [
 
   // MARK: Hülle ohne Maus (shell/goKeys.ts) – einfache Tasten, wenn kein Textfeld den Fokus hat. „G H“ = erst G, dann H.
   { id: "go.create", label: "Create", keys: "C", scope: "global", group: GO },
-  { id: "go.search", label: "Search", keys: "/", scope: "global", group: GO },
+  { id: "go.search", action: "search", label: "Search this area (without a search field: everything)", keys: ACTION_KEYS.search, scope: "global", group: GO },
   { id: "go.shortcuts", label: "Keyboard shortcuts", keys: "?", scope: "global", group: GO },
   { id: "go.home", label: "Home", keys: "G H", scope: "global", group: GO },
   { id: "go.chat", label: "Chat", keys: "G C", scope: "global", group: GO, ai: true },
@@ -101,11 +124,11 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "list.ends", label: "First or last row", keys: "Home / End", scope: "list", group: LISTS },
   { id: "list.open", label: "Open", keys: "Enter", scope: "list", group: LISTS, hud: true },
   { id: "list.beside", label: "Open beside", keys: "Alt+Enter", scope: "list", group: LISTS, hud: true },
-  { id: "list.done", label: "Mark done", keys: "E", scope: "list", group: LISTS, hud: true },
-  { id: "list.select", label: "Select", keys: "X", scope: "list", group: LISTS, hud: true },
+  { id: "list.done", action: "done", label: "Mark done or archive", keys: ACTION_KEYS.done, scope: "list", group: LISTS, hud: true },
+  { id: "list.select", action: "select", label: "Select", keys: ACTION_KEYS.select, scope: "list", group: LISTS, hud: true },
   { id: "list.clear", label: "Clear the selection", keys: "Escape", scope: "list", group: LISTS, hud: true },
   // Bereich Calendar (calendar/CalendarScreen.tsx): Termine in Kalendern mit Schreibrecht (iCloud, CalDAV)
-  { id: "calendar.new", label: "New event", keys: "N", scope: "area", area: "Calendar", group: "Calendar" },
+  on("calendar.new", "create", "New event", "Calendar"),
   { id: "calendar.move", label: "Next or previous event", keys: "J / K / ArrowDown / ArrowUp", scope: "area", area: "Calendar", group: "Calendar" },
   { id: "calendar.edit", label: "Open the selected event", keys: "Enter", scope: "area", area: "Calendar", group: "Calendar", hud: true },
   { id: "calendar.ends", label: "First or last visible event", keys: "Home / End", scope: "area", area: "Calendar", group: "Calendar" },
@@ -113,33 +136,34 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "calendar.nudge", label: "Move the selected event by 15 minutes or one day, then Enter to save or Escape to cancel", keys: "Shift+ArrowUp / Shift+ArrowDown / Shift+ArrowLeft / Shift+ArrowRight", scope: "area", area: "Calendar", group: "Calendar" },
   { id: "calendar.week", label: "Previous or next period", keys: "[ / ] / ArrowLeft / ArrowRight / PageUp / PageDown", scope: "area", area: "Calendar", group: "Calendar", hud: true },
   { id: "calendar.views", label: "Day, week, month, year or list", keys: "D / W / M / Y / L", scope: "area", area: "Calendar", group: "Calendar" },
-  { id: "calendar.find", label: "Search these dates", keys: "F", scope: "area", area: "Calendar", group: "Calendar" },
-  { id: "calendar.quick", label: "Quick entry: type an event as a sentence, or a date to go there", keys: "Q", scope: "area", area: "Calendar", group: "Calendar", hud: true },
+  on("calendar.find", "search", "Search these dates", "Calendar", { hud: true }),
+  on("calendar.quick", "idea", "Quick entry: type an event as a sentence, or a date to go there", "Calendar", { hud: true }),
   { id: "calendar.duplicate", label: "Duplicate the selected event", keys: "Mod+D", scope: "area", area: "Calendar", group: "Calendar" },
   { id: "calendar.step", label: "Week: one day back or forward. Month: one week", keys: "Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight", scope: "area", area: "Calendar", group: "Calendar" },
   { id: "calendar.sets", label: "Switch to a saved calendar set, 0 shows all calendars", keys: "1–9 / 0", scope: "area", area: "Calendar", group: "Calendar" },
-  { id: "calendar.delete", label: "Delete the selected event (Based: with undo; connected calendars: opens it to confirm)", keys: "Backspace / Delete", scope: "area", area: "Calendar", group: "Calendar" },
+  { ...on("calendar.delete", "remove", "Delete the selected event (Based: with undo; connected calendars: opens it to confirm)", "Calendar"), keys: "Backspace / Delete" },
   { id: "calendar.today", label: "Go to today", keys: "T", scope: "area", area: "Calendar", group: "Calendar", hud: true },
   // Bereich Tasks (tasks/TaskTracker.tsx): gilt im Tracker, solange kein Feld bearbeitet wird
   { id: "tasks.move", label: "Next or previous task", keys: "J / K", scope: "area", area: "Tasks", group: "Tasks", ai: true },
-  { id: "tasks.new", label: "New task", keys: "N", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  on("tasks.new", "create", "New task", "Tasks", { ai: true, hud: true }),
   { id: "tasks.open", label: "Open the task (on its name), or change the cell", keys: "Enter", scope: "area", area: "Tasks", group: "Tasks", ai: true },
-  { id: "tasks.rename", label: "Rename the task, or change the cell", keys: "F2", scope: "area", area: "Tasks", group: "Tasks", ai: true },
-  { id: "tasks.status", label: "Change the status", keys: "S", scope: "area", area: "Tasks", group: "Tasks", ai: true },
-  { id: "tasks.done", label: "Mark as completed", keys: "E", scope: "area", area: "Tasks", group: "Tasks", ai: true },
-  { id: "tasks.select", label: "Select the task (Shift: up to the last selected)", keys: "X", scope: "area", area: "Tasks", group: "Tasks", ai: true },
+  on("tasks.rename", "edit", "Rename the task, or change the cell", "Tasks", { ai: true, hud: true }),
+  on("tasks.assign", "assign", "Assign the task (or GitHub issue) to an agent, squad or person", "Tasks", { ai: true, hud: true }),
+  on("tasks.search", "search", "Search the tasks", "Tasks", { ai: true }),
+  { id: "tasks.status", label: "Change the status", keys: "S", scope: "area", area: "Tasks", group: "Tasks", ai: true, hud: true },
+  on("tasks.done", "done", "Mark as completed", "Tasks", { ai: true, hud: true }),
+  on("tasks.select", "select", "Select the task (Shift: up to the last selected)", "Tasks", { ai: true }),
   { id: "tasks.cells", label: "Move between cells or cards", keys: "Arrows", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.views", label: "Switch view: list, board, Gantt …", keys: "1–9", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.workflow", label: "Workflow: who works on a task in which status", keys: "W", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.issues.move", label: "GitHub issues: next column", keys: "H / L", scope: "area", area: "Tasks", group: "Tasks", ai: true },
-  { id: "tasks.issues.assign", label: "GitHub issues: assign to an agent", keys: "A", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.issues.github", label: "GitHub issues: open on GitHub", keys: "O", scope: "area", area: "Tasks", group: "Tasks", ai: true },
   { id: "tasks.close", label: "Close the task", keys: "Escape", scope: "area", area: "Tasks", group: "Tasks", ai: true },
 
   // MARK: Bereich Connections (apps/web/src/connections) – j/k, Enter und Esc stehen unter „Lists“
   { id: "connections.pause", label: "Pause or resume the selected connection", keys: "P", scope: "area", area: "Connections", group: "Connections" },
   { id: "connections.reconnect", label: "Reconnect or update the selected connection", keys: "R", scope: "area", area: "Connections", group: "Connections" },
-  { id: "connections.remove", label: "Remove the selected connection", keys: "Backspace", scope: "area", area: "Connections", group: "Connections" },
+  on("connections.remove", "remove", "Remove the selected connection", "Connections"),
 
   // MARK: Seitenleiste
   { id: "sidebar.move", label: "Up and down through everything", keys: "ArrowUp / ArrowDown", scope: "sidebar", group: "Sidebar", hud: true },
@@ -148,7 +172,6 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "sidebar.collapse", label: "Collapse, or go to the parent", keys: "ArrowLeft", scope: "sidebar", group: "Sidebar", hud: true },
   { id: "sidebar.ends", label: "First or last entry", keys: "Home / End", scope: "sidebar", group: "Sidebar" },
   { id: "sidebar.menu", label: "Page menu (rename, move, delete)", keys: "Shift+F10", scope: "sidebar", group: "Sidebar", hud: true },
-  { id: "sidebar.undo", label: "Take back moving, renaming or deleting a page", keys: "Mod+Z", scope: "sidebar", group: "Sidebar" },
   { id: "sidebar.pick", label: "Select several pages", keys: "Shift+Space", scope: "sidebar", group: "Sidebar" },
   { id: "sidebar.leave", label: "Back to the page", keys: "Escape", scope: "sidebar", group: "Sidebar", hud: true },
 
@@ -217,13 +240,13 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "dates.menu", label: "Row menu", keys: "Shift+F10", scope: "dates", group: "Database calendar and timeline", hud: true },
 
   // MARK: Home (die gemeinsamen Listentasten stehen unter „Lists“)
-  { id: "home.undo", label: "Undo mark done", keys: "Z", scope: "area", area: "Home", group: "Home" },
-  { id: "home.allow", label: "Allow what an agent asks (Shift: always)", keys: "A / Shift+A", scope: "area", area: "Home", group: "Home" },
-  { id: "home.deny", label: "Deny what an agent asks", keys: "D", scope: "area", area: "Home", group: "Home" },
-  { id: "home.assign", label: "Assign the selected task to an agent or squad", keys: "W", scope: "area", area: "Home", group: "Home", ai: true },
-  { id: "approval.allow", label: "Allow the oldest request on screen (Shift: always)", keys: "A / Shift+A", scope: "global", group: G, ai: true },
-  { id: "approval.deny", label: "Deny the oldest request on screen", keys: "D", scope: "global", group: G, ai: true },
-  { id: "home.ask", label: "Tell Based what to do (Esc: back to the list)", keys: "I", scope: "area", area: "Home", group: "Home" },
+  on("home.undo", "undo", "Take back mark done", "Home"),
+  { ...on("home.allow", "allow", "Allow what an agent asks (Shift: always)", "Home"), keys: ALLOW },
+  on("home.deny", "deny", "Deny what an agent asks", "Home"),
+  on("home.assign", "assign", "Assign the selected task to an agent or squad", "Home", { ai: true }),
+  { id: "approval.allow", action: "allow", label: "Allow the oldest request on screen (Shift: always)", keys: ALLOW, scope: "global", group: ACT, ai: true },
+  { id: "approval.deny", action: "deny", label: "Deny the oldest request on screen", keys: ACTION_KEYS.deny, scope: "global", group: ACT, ai: true },
+  on("home.ask", "ask", "Tell Based what to do (Esc: back to the list)", "Home"),
 
   // MARK: einfache Tabelle im Text
   { id: "table.tab", label: "Next or previous cell (adds a row at the end)", keys: "Tab / Shift+Tab", scope: "table", group: "Simple table", hud: true },
@@ -234,7 +257,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   // MARK: Bereich Mail (apps/web/src/mail/MailScreen.tsx) – j/k, Pfeile, Enter, e (archivieren) und Esc stehen unter „Lists“.
   // In Mail heißen c und / „neue Nachricht“ und „Mail durchsuchen“ (statt Create und Suche der Hülle).
   { id: "mail.openKey", label: "Open the conversation", keys: "O", scope: "area", area: "Mail", group: "Mail" },
-  { id: "mail.trash", label: "Move to Trash", keys: "# / Backspace", scope: "area", area: "Mail", group: "Mail", hud: true },
+  { ...on("mail.trash", "remove", "Move to Trash", "Mail", { hud: true }), keys: "Backspace / #" },
   { id: "mail.unread", label: "Mark as read or unread", keys: "U", scope: "area", area: "Mail", group: "Mail", hud: true },
   { id: "mail.flag", label: "Flag", keys: "L", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.flagColor", label: "Choose a flag color", keys: "Shift+L", scope: "area", area: "Mail", group: "Mail" },
@@ -243,12 +266,14 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "mail.mute", label: "Mute or unmute the conversation", keys: "M", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.junk", label: "Move to Junk or back", keys: "!", scope: "area", area: "Mail", group: "Mail" },
   { id: "mail.preview", label: "Look at an attachment and back", keys: "Space", scope: "area", area: "Mail", group: "Mail" },
-  { id: "mail.reply", label: "Reply, reply all, forward", keys: "R / A / F", scope: "area", area: "Mail", group: "Mail", hud: true },
-  { id: "mail.compose", label: "New message", keys: "C / N", scope: "area", area: "Mail", group: "Mail" },
+  { id: "mail.reply", label: "Reply, reply all, forward", keys: "R / Shift+R / F", scope: "area", area: "Mail", group: "Mail", hud: true },
+  on("mail.assign", "assign", "Assign the conversation as a task", "Mail", { ai: true, hud: true }),
+  { id: "mail.task", label: "New task from the conversation", keys: "T", scope: "area", area: "Mail", group: "Mail" },
+  { ...on("mail.compose", "create", "New message", "Mail"), keys: "N / C" },
   { id: "mail.send", label: "Send", keys: "Mod+Enter", scope: "area", area: "Mail", group: "Mail" },
-  { id: "mail.search", label: "Search mail", keys: "/", scope: "area", area: "Mail", group: "Mail" },
-  { id: "mail.undo", label: "Undo archive or trash", keys: "Mod+Z", scope: "area", area: "Mail", group: "Mail" },
-  { id: "mail.selectAll", label: "Select all loaded conversations (then E, #, U, L act on all)", keys: "Mod+A", scope: "area", area: "Mail", group: "Mail" },
+  on("mail.search", "search", "Search mail", "Mail", { hud: true }),
+  on("mail.undo", "undo", "Take back the last action (archive, trash, move, send)", "Mail"),
+  on("mail.selectAll", "selectAll", "Select all loaded conversations (then E, Backspace, U, L act on all)", "Mail"),
 
   // MARK: Graph (screens/Graph.tsx, Fläche mit Fokus; Codex-Review F24)
   { id: "graph.move", label: "Move to the nearest page", keys: "Arrows", scope: "graph", group: "Graph", hud: true },
@@ -264,13 +289,13 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "menu.close", label: "Close", keys: "Escape", scope: "menu", group: "Menus and dialogs", hud: true },
   { id: "chat.searchOpen", label: "Chat search: open first result", keys: "Enter", scope: "area", area: "Chat search", group: "Chat search", ai: true, hud: true },
   { id: "chat.searchMove", label: "Chat search: focus results", keys: "ArrowDown", scope: "area", area: "Chat search", group: "Chat search", ai: true, hud: true },
-  { id: "squad.approve", label: "Allow focused squad request", keys: "A", scope: "area", area: "Squad approval", group: "Squad approval", ai: true, hud: true },
-  { id: "squad.deny", label: "Deny focused squad request", keys: "D", scope: "area", area: "Squad approval", group: "Squad approval", ai: true, hud: true },
+  on("squad.approve", "allow", "Allow focused squad request", "Squad approval", { ai: true, hud: true }),
+  on("squad.deny", "deny", "Deny focused squad request", "Squad approval", { ai: true, hud: true }),
   // MARK: Bereich Agents (team/keys.ts); j/k und Enter stehen unter „Lists“
-  { id: "team.new", label: "Assign a task, or new squad, routine or plan", keys: "N", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  on("team.new", "create", "New squad, routine, plan or task", "Agents", { ai: true, hud: true }),
   { id: "team.run", label: "Run the routine now; on a failed run: retry", keys: "R", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.pause", label: "Pause or resume the routine", keys: "P", scope: "area", area: "Agents", group: "Agents", ai: true },
-  { id: "team.assign", label: "Assign a task", keys: "A", scope: "area", area: "Agents", group: "Agents", ai: true },
+  on("team.assign", "assign", "Assign a task", "Agents", { ai: true, hud: true }),
   { id: "team.period", label: "Analytics: next period", keys: "T", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.metric", label: "Analytics: runs, cost, tokens or run time; Runs: mute the chosen agent", keys: "M", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.watch", label: "Open what the agent is working on", keys: "W", scope: "area", area: "Agents", group: "Agents", ai: true },
@@ -282,28 +307,28 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "team.planStart", label: "Plans: start the plan", keys: "Mod+Enter", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
   { id: "team.planCancel", label: "Plans: cancel the running plan; on a run: stop it", keys: "Shift+Backspace", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.planRetry", label: "Plans: retry failed steps", keys: "Shift+R", scope: "area", area: "Agents", group: "Agents", ai: true },
-  { id: "team.planEdit", label: "Plans: edit the steps", keys: "E", scope: "area", area: "Agents", group: "Agents", ai: true, hud: true },
+  on("team.planEdit", "edit", "Plans: edit the steps", "Agents", { ai: true, hud: true }),
   { id: "team.planBudget", label: "Plans: set or raise the budget", keys: "B", scope: "area", area: "Agents", group: "Agents", ai: true },
   { id: "team.planDelete", label: "Plans: delete a draft or finished plan", keys: "Mod+Backspace", scope: "area", area: "Agents", group: "Agents", ai: true },
   // Läufe (team/RunsBoard.tsx, team/AgentsView.tsx, home/AgentDetail.tsx)
   { id: "team.follow", label: "On a finished run: write a follow-up", keys: "F", scope: "area", area: "Agents", group: "Agents", ai: true },
-  { id: "team.select", label: "Runs: select", keys: "X", scope: "area", area: "Agents", group: "Agents", ai: true },
-  { id: "team.search", label: "Runs: search", keys: "Mod+F", scope: "area", area: "Agents", group: "Agents", ai: true },
+  on("team.select", "select", "Runs: select", "Agents", { ai: true }),
+  on("team.search", "search", "Search runs, agents or memories", "Agents", { ai: true }),
   // Eingang: eigene Tasten der Bereiche (die gemeinsamen Listen-Tasten stehen unter „list“)
-  { id: "notifications.undo", label: "Undo mark done", keys: "U", scope: "area", area: "Notifications", group: "Notifications" },
+  on("notifications.undo", "undo", "Take back mark done", "Notifications"),
   { id: "notifications.stack", label: "Show or hide earlier notifications", keys: "L / H", scope: "area", area: "Notifications", group: "Notifications" },
   { id: "notifications.all", label: "Show all", keys: "1", scope: "area", area: "Notifications", group: "Notifications" },
   { id: "notifications.unread", label: "Show unread", keys: "2", scope: "area", area: "Notifications", group: "Notifications" },
   { id: "foryou.dismiss", label: "Dismiss", keys: "D", scope: "area", area: "For you", group: "For you", ai: true },
-  { id: "foryou.undo", label: "Undo", keys: "U", scope: "area", area: "For you", group: "For you", ai: true },
+  on("foryou.undo", "undo", "Take back the last action", "For you", { ai: true }),
   { id: "foryou.refresh", label: "Refresh suggestions", keys: "R", scope: "area", area: "For you", group: "For you", ai: true },
   { id: "foryou.lists", label: "Today, To do, Suggestions, Done", keys: "1 / 2 / 3 / 4", scope: "area", area: "For you", group: "For you", ai: true },
   // MARK: Projekt (home/ProjectDetail.tsx; Audit A12)
-  { id: "project.edit", label: "Edit the project", keys: "E", scope: "area", area: "Project", group: "Project", hud: true },
+  on("project.edit", "edit", "Edit the project", "Project", { hud: true }),
   // MARK: Calls (shell/areaKeys.ts)
   { id: "calls.move", label: "Next or previous recording; on a recording: paragraph of the transcript", keys: "J / K", scope: "area", area: "Calls", group: "Calls", hud: true },
   { id: "calls.open", label: "Open the recording; in a transcript: play from this paragraph", keys: "Enter", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.search", label: "Search names and transcripts", keys: "F / Mod+F", scope: "area", area: "Calls", group: "Calls", hud: true },
+  on("calls.search", "search", "Search names and transcripts", "Calls", { hud: true }),
   { id: "calls.lists", label: "All, meetings, voice notes; on a recording: summary, transcript", keys: "1 / 2 / 3", scope: "area", area: "Calls", group: "Calls", hud: true },
   { id: "calls.back", label: "Back to all calls", keys: "Escape", scope: "area", area: "Calls", group: "Calls" },
   { id: "calls.play", label: "Play or pause", keys: "Space", scope: "area", area: "Calls", group: "Calls", hud: true },
@@ -312,44 +337,47 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "calls.record", label: "Start or stop recording", keys: "R", scope: "area", area: "Calls", group: "Calls" },
   { id: "calls.task", label: "Make a task from the paragraph", keys: "T", scope: "area", area: "Calls", group: "Calls" },
   { id: "calls.notes", label: "Open the notes page", keys: "O", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.ask", label: "Ask Based about the recording", keys: "I", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.more", label: "More actions", keys: ".", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.rename", label: "Rename the recording", keys: "F2", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.delete", label: "Delete the recording (asks first)", keys: "Backspace", scope: "area", area: "Calls", group: "Calls" },
+  on("calls.ask", "ask", "Ask Based about the recording", "Calls"),
+  on("calls.more", "more", "More actions", "Calls"),
+  on("calls.rename", "edit", "Rename the recording", "Calls"),
+  on("calls.delete", "remove", "Delete the recording (asks first)", "Calls"),
   // MARK: People (customers/, shell/screenKeys.ts)
-  { id: "people.new", label: "New person, company, deal or pipeline; on a page: add a relationship or person", keys: "N", scope: "area", area: "People", group: "People", hud: true },
+  on("people.new", "create", "New person, company, deal or pipeline; on a page: add a relationship or person", "People", { hud: true }),
   { id: "people.move", label: "Next or previous row", keys: "J / K", scope: "area", area: "People", group: "People" },
   { id: "people.open", label: "Open the row", keys: "Enter", scope: "area", area: "People", group: "People" },
-  { id: "people.search", label: "Search the list", keys: "F / Mod+F", scope: "area", area: "People", group: "People", hud: true },
+  on("people.search", "search", "Search the list", "People", { hud: true }),
   { id: "people.lists", label: "People, companies, follow-ups, pipelines; on a page: its tabs", keys: "1 / 2 / 3 / 4 / 5", scope: "area", area: "People", group: "People", hud: true },
   { id: "people.mail", label: "Write an email", keys: "M", scope: "area", area: "People", group: "People", hud: true },
   { id: "people.call", label: "Call", keys: "T", scope: "area", area: "People", group: "People" },
   { id: "people.log", label: "Log contact: you were in touch today", keys: "L", scope: "area", area: "People", group: "People" },
   { id: "people.pipeline", label: "Add to a pipeline", keys: "P", scope: "area", area: "People", group: "People" },
-  { id: "people.assign", label: "Assign to an agent", keys: "A", scope: "area", area: "People", group: "People" },
-  { id: "people.ask", label: "Ask Based about the person or company", keys: "I", scope: "area", area: "People", group: "People" },
-  { id: "people.archive", label: "Archive, or bring back from the archive", keys: "E", scope: "area", area: "People", group: "People", hud: true },
-  { id: "people.more", label: "More actions", keys: ".", scope: "area", area: "People", group: "People" },
-  { id: "people.rename", label: "Edit the name", keys: "F2", scope: "area", area: "People", group: "People" },
+  on("people.assign", "assign", "Assign to an agent", "People"),
+  on("people.ask", "ask", "Ask Based about the person or company", "People"),
+  on("people.archive", "done", "Archive, or bring back from the archive", "People", { hud: true }),
+  on("people.more", "more", "More actions", "People"),
+  on("people.rename", "edit", "Edit the name", "People"),
   { id: "people.save", label: "Save changes", keys: "Mod+Enter", scope: "area", area: "People", group: "People" },
-  { id: "people.delete", label: "Delete (asks first)", keys: "Backspace", scope: "area", area: "People", group: "People" },
+  on("people.delete", "remove", "Delete (asks first)", "People"),
   { id: "people.back", label: "Back to the list", keys: "Escape", scope: "area", area: "People", group: "People" },
   // MARK: Drive (apps/web/src/drive) – j/k, Enter, e, x, Esc stehen unter „Lists“
   { id: "drive.newFolder", label: "New folder", keys: "Shift+N", scope: "area", area: "Drive", group: "Drive" },
-  { id: "drive.upload", label: "Upload files", keys: "N / U", scope: "area", area: "Drive", group: "Drive" },
-  { id: "drive.find", label: "Search in Drive", keys: "F", scope: "area", area: "Drive", group: "Drive" },
+  on("drive.upload", "create", "Upload files", "Drive", { hud: true }),
+  on("drive.find", "search", "Search in Drive", "Drive", { hud: true }),
   { id: "drive.views", label: "My Drive, Recent, Starred, Trash", keys: "1–4", scope: "area", area: "Drive", group: "Drive" },
   { id: "drive.up", label: "Up to the parent folder", keys: "H", scope: "area", area: "Drive", group: "Drive" },
-  { id: "drive.rename", label: "Rename (in Trash: restore)", keys: "R / F2", scope: "area", area: "Drive", group: "Drive" },
+  on("drive.rename", "edit", "Rename", "Drive", { hud: true }),
+  { id: "drive.restore", label: "In Trash: restore", keys: "R", scope: "area", area: "Drive", group: "Drive" },
+  on("drive.trash", "remove", "Move to Trash; in Trash: delete forever (asks first)", "Drive", { hud: true }),
+  { id: "drive.connected", label: "On a file: show or hide what is connected", keys: "L", scope: "area", area: "Drive", group: "Drive" },
   { id: "drive.move", label: "Move to a folder", keys: "M", scope: "area", area: "Drive", group: "Drive" },
   { id: "drive.star", label: "Star", keys: "B", scope: "area", area: "Drive", group: "Drive" },
   { id: "drive.download", label: "Download", keys: "D", scope: "area", area: "Drive", group: "Drive" },
-  { id: "drive.actions", label: "Actions for the item", keys: ".", scope: "area", area: "Drive", group: "Drive" },
+  on("drive.actions", "more", "Actions for the item", "Drive", { hud: true }),
   { id: "drive.nextFile", label: "Next or previous file", keys: "ArrowRight / ArrowLeft", scope: "area", area: "Drive", group: "Drive" },
 ];
 
 /** Reihenfolge der Abschnitte in der Übersicht. */
-export const KEY_GROUPS: readonly string[] = [G, NAV, GO, SPLIT, LISTS, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Database cards", "Database calendar and timeline", "Simple table", "Graph", "Menus and dialogs"];
+export const KEY_GROUPS: readonly string[] = [G, ACT, NAV, GO, SPLIT, LISTS, TABS, "Sidebar", "Writing", "Selected blocks", "Database table", "Database cards", "Database calendar and timeline", "Simple table", "Graph", "Menus and dialogs"];
 
 export const visibleEntries = (opts: { ai: boolean }): KeyEntry[] => KEYMAP.filter((e) => opts.ai || !e.ai);
 
@@ -470,8 +498,8 @@ export const firstCombo = (e: KeyEntry) => e.keys.split(" / ")[0]!;
 
 // Selection controls on multi-select lists. Keep this extension separate while the list registry is in flight.
 (KEYMAP as KeyEntry[]).push(
-  { id: "list.allVisible", label: "Select visible rows", keys: "Mod+A", scope: "list", group: LISTS },
-  { id: "list.range", label: "Select through this row", keys: "Shift+X", scope: "list", group: LISTS },
+  { id: "list.allVisible", action: "selectAll", label: "Select visible rows", keys: ACTION_KEYS.selectAll, scope: "list", group: LISTS },
+  { id: "list.range", action: "selectRange", label: "Select through this row", keys: ACTION_KEYS.selectRange, scope: "list", group: LISTS },
 );
 
 // Voice notes share one command across the app and the Mac shell.
@@ -510,7 +538,7 @@ for (const [id, label, keys] of [
 }
 (KEYMAP as KeyEntry[]).push({ id: "captureIdea", label: "Capture an idea on Mac", keys: "Mod+Alt+Shift+I", scope: "global", group: G });
 (KEYMAP as KeyEntry[]).push(
-  { id: "home.idea", label: "Save an idea to Inbox", keys: "Q", scope: "area", area: "Home", group: "Home" },
+  on("home.idea", "idea", "Save an idea to Inbox", "Home"),
   { id: "home.snooze", label: "Snooze for one hour", keys: "H", scope: "area", area: "Home", group: "Home" },
 );
 (KEYMAP as KeyEntry[]).push(

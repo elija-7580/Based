@@ -33,7 +33,9 @@ describe("Liste der Benachrichtigungen", () => {
     expect(inboxKey({ key: "j" })).toEqual({ do: "move", by: 1 });
     expect(inboxKey({ key: "ArrowUp" })).toEqual({ do: "move", by: -1 });
     expect(inboxKey({ key: "e" })).toEqual({ do: "done" });
-    expect(inboxKey({ key: "z", metaKey: true })).toEqual({ do: "undo" });
+    expect(inboxKey({ key: "z" })).toEqual({ do: "undo" });
+    // ⌘Z gehört der ganzen App (shell/pageUndo.ts)
+    expect(inboxKey({ key: "z", metaKey: true })).toBeUndefined();
     expect(inboxKey({ key: "z", metaKey: true, shiftKey: true })).toBeUndefined();
     expect(inboxKey({ key: "e", metaKey: true })).toBeUndefined();
     expect(inboxKey({ key: "2" })).toEqual({ do: "view", view: "needsYou" });
@@ -68,8 +70,8 @@ describe("Liste der Benachrichtigungen", () => {
     expect(forYouKey({ key: "k" })).toEqual({ do: "move", by: -1 });
     expect(forYouKey({ key: "e" })).toEqual({ do: "done" });
     expect(forYouKey({ key: "d" })).toEqual({ do: "dismiss" });
-    expect(forYouKey({ key: "u" })).toEqual({ do: "undo" });
-    expect(forYouKey({ key: "z", metaKey: true })).toEqual({ do: "undo" });
+    expect(forYouKey({ key: "z" })).toEqual({ do: "undo" });
+    expect(forYouKey({ key: "z", metaKey: true })).toBeUndefined();
     expect(forYouKey({ key: "3" })).toEqual({ do: "list", list: "suggestions" });
     expect(forYouKey({ key: "j", altKey: true })).toBeUndefined();
     expect(forYouKey({ key: "Enter" })).toBeUndefined();

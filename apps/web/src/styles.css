@@ -280,7 +280,12 @@ input::placeholder { color: var(--muted); }
    Stelle und auf der Titelkante. Bei langem Inhalt bleibt sie stehen (sticky), der Inhalt rollt darunter weg. */
 .panel > .area-keys { position: sticky; bottom: 0; z-index: 1; flex: none; margin-top: auto; padding: var(--space-2) var(--space-6); background: var(--bg); border-top: 1px solid var(--line); }
 .panel > .area-keys:empty,
-:root:not([data-pin-area-keys]) :is(.panel > .area-keys, .mail-hints) { display: none; }
+:root:not([data-pin-area-keys], [data-show-keys]) .panel > .area-keys,
+:root:not([data-pin-area-keys]) .panel[data-pane]:not([data-active]) > .area-keys { display: none; }
+/* Nicht angeheftet erscheint sie, solange ⌘ gehalten wird (24.12.2026): schwebend am Fuß, ohne Platz zu nehmen, damit
+   beim Drücken und Loslassen nichts springt. */
+:root[data-show-keys]:not([data-pin-area-keys]) .panel > .area-keys { height: 0; padding: 0; border: 0; }
+:root[data-show-keys]:not([data-pin-area-keys]) .panel > .area-keys > .based-hints { position: absolute; inset-inline: 0; bottom: 0; padding: var(--space-2) var(--space-6); background: var(--bg); border-top: 1px solid var(--line); }
 /* Geteilte Ansicht (Aufbau wie Macro, 11.12.2026): zwei Flächen nebeneinander, je ein Tab mit eigenem Verlauf. Ohne
    Teilung zählt die Hülle nicht (display: contents), die eine Fläche liegt wie bisher direkt in .main. Die aktive
    Hälfte trägt den Schatten des Panels, die andere nur eine Linie. Wird es zu eng, bleibt nur die aktive Hälfte. */
@@ -1235,7 +1240,7 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 }
 
 /* Leave the keys and the next message readable while Undo is still available. */
-:root[data-pin-area-keys] .shell:not([data-phone]) .panel:has(> .area-keys:not(:empty), .mail-hints) .based-toast {
+:root[data-pin-area-keys] .shell:not([data-phone]) .panel:has(> .area-keys:not(:empty)) .based-toast {
   bottom: calc(var(--space-8) + var(--space-5));
 }
 :root:not([data-sidebar]) .shell:not([data-phone]) .panel .based-toast:is([data-testid="mail-toast"], [data-testid="drive-toast"]) {

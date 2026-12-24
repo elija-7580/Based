@@ -6,7 +6,9 @@
 // Routine übernehmen, Done) und die Themen, rechts die Zeilen nach Wichtigkeit. Ein Klick öffnet den Vorschlag als
 // Dialog; erst dort wird etwas gestartet („Run“ ist die Zustimmung). Erledigtes und Verworfenes bleibt bis zum
 // Verlassen an seinem Platz stehen, mit Undo. Daten: Records `suggestion` (@based/brain inbox/).
+import { offerUndo } from "../shell/pageUndo.js";
 import { AreaActions } from "../shell/AreaActions.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { ModelState } from "../components/ModelState.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -81,7 +83,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
     })();
   };
 
-  // Tasten wie in Notifications: J/K wandern (der Fokus ist die Auswahl), ↵ öffnet, E erledigt, D verwirft, U holt zurück.
+  // Tasten wie in Notifications: J/K wandern (der Fokus ist die Auswahl), ↵ öffnet, E erledigt, D verwirft, Z holt zurück.
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
     if (el.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu]")) return;
@@ -101,7 +103,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
       }
       case "done": if (waiting && focused.data.kind !== "routine") settle(focused, "done"); else return; break;
       case "dismiss": if (waiting) settle(focused, "dismissed"); else return; break;
-      case "undo": if (lastSettled.current) { undo(lastSettled.current); lastSettled.current = undefined; } else return; break;
+      case "undo": if (lastSettled.current) undo(lastSettled.current.id); else return; break;
       case "list": setTopic(undefined); setList(k.list); break;
       case "refresh": if (snap && !refreshing) refresh(); else return; break;
       case "leave": if (at >= 0) rootRef.current?.focus({ preventScroll: true }); else return; break;
@@ -157,12 +159,15 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
           </div>
         </div>
       </div>
-      <BasedToast open={!!toast} onClose={() => setToast(undefined)} testID="foryou-toast" {...(toast?.action ? { action: <BasedButton label={toast.action.label} variant="ghost" onClick={toast.action.run} /> } : {})}>{toast?.text}</BasedToast>
+      {rows.length ? <AreaKeys testID="foryou-keys" hints={KEY_LINE} /> : null}
+      <BasedToast open={!!toast} onClose={() => setToast(undefined)} testID="foryou-toast" {...(toast?.action ? { action: <BasedButton label={toast.action.label} {...(toast.action.label === "Undo" ? { keys: ACTION_KEYS.undo } : {})} variant="ghost" onClick={toast.action.run} /> } : {})}>{toast?.text}</BasedToast>
       {opened ? <Detail s={opened} modelReady={ui.ready} onClose={() => setOpenID(undefined)} onPrimary={() => primary(opened)} onSettle={(as) => settle(opened, as)}
         onStop={() => { setOpenID(undefined); act(() => client.agents({ op: "suggestionStop", id: opened.id })); }} onNavigate={(r) => { setOpenID(undefined); onNavigate(r); }} /> : null}
     </div>
   );
 }
+
+const KEY_LINE = [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.done, label: "done" }, { keys: "D", label: "dismiss" }, { keys: ACTION_KEYS.undo, label: "undo" }];
 
 type Toast = { text: string; action?: { label: string; run: () => void } };
 
@@ -175,16 +180,25 @@ export function useSuggestionActions(client: StoreClient, onNavigate: (r: Route)
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
   const [openID, setOpenID] = useState<string>();
   const [toast, setToast] = useState<Toast>();
-  /** Zuletzt erledigt oder verworfen: das holt U zurück. */
-  const lastSettled = useRef<string | undefined>(undefined);
+  /** Zuletzt erledigt oder verworfen: das holt Z zurück. */
+  const lastSettled = useRef<{ id: string; back: () => void } | undefined>(undefined);
   const act = (run: () => Promise<unknown>, after?: () => void) => void run().then(() => after?.()).catch((e: unknown) => setToast({ text: message(e) }));
   const hold = (id: string) => setHeld((h) => new Set([...h, id]));
-  const undo = (id: string) => act(() => client.agents({ op: "suggestionUndo", id }), () => setToast(undefined));
+  const takeBack = async (id: string) => { await client.agents({ op: "suggestionUndo", id }); setToast(undefined); };
+  /** Der zuletzt erledigte Vorschlag geht über die gemeinsame Liste zurück, sonst nähme ⌘Z ihn ein zweites Mal zurück. */
+  const undo = (id: string) => {
+    if (lastSettled.current?.id === id) { lastSettled.current.back(); lastSettled.current = undefined; }
+    else act(() => takeBack(id));
+  };
   const settle = (s: Rec<SuggestionData> | SuggestionView, as: "done" | "dismissed") => {
     hold(s.id);
-    lastSettled.current = s.id;
     setOpenID(undefined);
-    act(() => client.agents({ op: "suggestionSettle", id: s.id, as }), () => setToast({ text: as === "done" ? "Marked done" : "Dismissed", action: { label: "Undo", run: () => undo(s.id) } }));
+    const text = as === "done" ? "Marked done" : "Dismissed";
+    const run = () => client.agents({ op: "suggestionSettle", id: s.id, as });
+    const job = run();
+    // Sofort anmelden, nicht erst mit der Antwort: Z oder ⌘Z direkt danach geht so nicht verloren.
+    lastSettled.current = { id: s.id, back: offerUndo(undefined, async () => { await job.catch(() => undefined); await takeBack(s.id); }, { label: text, redo: run }) };
+    act(() => job, () => setToast({ text, action: { label: "Undo", run: () => undo(s.id) } }));
   };
   const primary = (s: Rec<SuggestionData>) => {
     const d = s.data;
@@ -226,7 +240,7 @@ export function SuggestionRow({ s, now, onOpen, onUndo, onDismiss }: { s: Sugges
 
 /**
  * Codex-Review F21: die Vorschläge von heute direkt im Eingang (Inbox → Suggestions), mit denselben Tasten wie in
- * For you: J/K, Enter öffnet, E erledigt, D verwirft, U holt zurück. Kein Wechsel in eine andere Liste.
+ * For you: J/K, Enter öffnet, E erledigt, D verwirft, Z holt zurück. Kein Wechsel in eine andere Liste.
  */
 export function SuggestionQueue({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
   const snap = state.agents;
@@ -258,7 +272,7 @@ export function SuggestionQueue({ client, state, onNavigate }: { client: StoreCl
       }
       case "done": if (waiting && focused.data.kind !== "routine") settle(focused, "done"); else return; break;
       case "dismiss": if (waiting) settle(focused, "dismissed"); else return; break;
-      case "undo": if (lastSettled.current) { undo(lastSettled.current); lastSettled.current = undefined; } else return; break;
+      case "undo": if (lastSettled.current) undo(lastSettled.current.id); else return; break;
     }
     e.preventDefault();
     e.stopPropagation();
@@ -276,8 +290,8 @@ export function SuggestionQueue({ client, state, onNavigate }: { client: StoreCl
           {rows.map((s) => <SuggestionRow key={s.id} s={s} now={now} onOpen={() => setOpenID(s.id)} onUndo={() => undo(s.id)} onDismiss={() => settle(s, "dismissed")} />)}
         </ul>
       )}
-      <AreaKeys testID="inbox-suggestions-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "D", label: "dismiss" }, { keys: "U", label: "undo" }]} />
-      <BasedToast open={!!toast} onClose={() => setToast(undefined)} testID="inbox-suggestions-toast" {...(toast?.action ? { action: <BasedButton label={toast.action.label} variant="ghost" onClick={toast.action.run} /> } : {})}>{toast?.text}</BasedToast>
+      <AreaKeys testID="inbox-suggestions-keys" hints={KEY_LINE} />
+      <BasedToast open={!!toast} onClose={() => setToast(undefined)} testID="inbox-suggestions-toast" {...(toast?.action ? { action: <BasedButton label={toast.action.label} {...(toast.action.label === "Undo" ? { keys: ACTION_KEYS.undo } : {})} variant="ghost" onClick={toast.action.run} /> } : {})}>{toast?.text}</BasedToast>
       {opened ? <Detail s={opened} modelReady={ui.ready} onClose={() => setOpenID(undefined)} onPrimary={() => primary(opened)} onSettle={(as) => settle(opened, as)}
         onStop={() => { setOpenID(undefined); act(() => client.agents({ op: "suggestionStop", id: opened.id })); }} onNavigate={(r) => { setOpenID(undefined); onNavigate(r); }} /> : null}
     </div>

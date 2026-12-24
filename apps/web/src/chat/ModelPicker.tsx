@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useState, useSyncExternalStore } from "react";
-import { BasedButton, BasedConfirm, BasedKeys, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import type { AiConfig } from "./aiConfig.js";
 import { currentChoice, modelChoices, modelText, type ModelRow } from "./modelChoices.js";
@@ -69,7 +69,7 @@ export function ModelPicker({ config, fixed, testID, label = "Model", fallback, 
             : row.choice?.kind === "chatgpt" ? "chat" : row.choice?.kind === "claude" ? "terminal" : !row.choice ? "agent" : row.api ? "link" : "model"} />,
         };
       })} onFavorite={ref => config.toggleFavorite(ref)} onChange={pick}
-      footer={setup && <><BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={setup.open} />{!fixed && <BasedKeys keys="Mod+Shift+M" />}</>} />
+      footer={setup && <BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={setup.open} />} />
     {pending && <BasedConfirm open danger={false} title="Allow separate charges?"
       description={pending.label + " · " + pending.detail + ". This may incur charges outside your subscription. " + scope + "."}
       actionLabel="Use this option" onClose={() => setPending(undefined)} onConfirm={() => {

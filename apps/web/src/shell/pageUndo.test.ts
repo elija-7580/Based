@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { StoreClient } from "../worker/client.js";
-import { chatDeleted, lastStep, movedText, movedToTrash, offerUndo, runUndoable, runUndoableResult, subscribeSteps, takeStep, trashedText } from "./pageUndo.js";
+import { chatDeleted, lastStep, nextRedo, redoStep, tookBack, undoKey, movedText, movedToTrash, offerUndo, runUndoable, runUndoableResult, subscribeSteps, takeStep, trashedText } from "./pageUndo.js";
 
 describe("Schritte an Seiten zurücknehmen", () => {
   it("merkt Löschungen, gibt sie einzeln zurück (letzte zuerst) und meldet Änderungen", () => {
@@ -56,5 +56,46 @@ describe("Schritte an Seiten zurücknehmen", () => {
     expect(trashedText(1)).toBe("Moved to Trash");
     expect(trashedText(3)).toBe("Moved 3 pages to Trash");
     expect(movedText(1, "Private")).toBe("Moved to Private");
+  });
+  it("⇧⌘Z wiederholt den Befehl; der neue Schritt lässt sich wieder zurücknehmen, eine neue Aktion beendet das Wiederholen", async () => {
+    let n = 0;
+    const sent: unknown[] = [];
+    const client = { command: async (c: unknown) => { sent.push(c); return { ok: true, step: "h:" + (n += 1) }; } } as unknown as StoreClient;
+    await runUndoable(client, { op: "deleteTeamspace", id: "t" }, "Deleted");
+    tookBack(takeStep()!);
+    expect(nextRedo()?.text).toBe("Deleted");
+    await redoStep();
+    expect(sent).toEqual([1, 2].map(() => ({ op: "undoable", command: { op: "deleteTeamspace", id: "t" } })));
+    expect(lastStep()).toMatchObject({ text: "Deleted", undo: { op: "undoStep", step: "h:2" } });
+    expect(nextRedo()).toBeUndefined();
+    tookBack(takeStep()!);
+    movedToTrash(["x"]);
+    expect(nextRedo()).toBeUndefined();
+    takeStep();
+  });
+  it("Bereich mit eigenem Hinweis: Undo am Hinweis zählt auch für ⇧⌘Z, danach sagt der gemeinsame Hinweis, was geschah", async () => {
+    let redone = 0;
+    const back = offerUndo(undefined, async () => undefined, { label: "Archived", redo: async () => { redone += 1; } });
+    expect(lastStep()?.text).toBeUndefined();
+    await back();
+    await redoStep();
+    expect(redone).toBe(1);
+    expect(takeStep()?.text).toBe("Archived");
+  });
+  it("was nicht mehr geht (Mail ist gesendet), überspringt ⌘Z", () => {
+    let sent = false;
+    movedToTrash(["a"]);
+    offerUndo(undefined, async () => undefined, { label: "Send", valid: () => !sent });
+    expect(lastStep()?.label).toBe("Send");
+    sent = true;
+    expect(takeStep()?.undo).toEqual({ op: "restore", ids: ["a"] });
+    expect(lastStep()).toBeUndefined();
+  });
+  it("Tasten", () => {
+    const e = { key: "z", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false };
+    expect(undoKey(e)).toBe("undo");
+    expect(undoKey({ ...e, key: "Z", shiftKey: true })).toBe("redo");
+    expect(undoKey({ ...e, metaKey: false, ctrlKey: true, key: "y" })).toBe("redo");
+    expect(undoKey({ ...e, metaKey: false })).toBeUndefined();
   });
 });

@@ -430,7 +430,7 @@ test("Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papi
   await expect(page.getByTestId("drive-count")).toHaveText("3 items");
 
   // f sucht, ↓ geht in die Liste, Enter öffnet, Esc führt zurück
-  await page.keyboard.press("f");
+  await page.keyboard.press("/");
   await expect(page.getByLabel("Search Drive")).toBeFocused();
   await page.keyboard.type("notes");
   await expect(page.getByTestId("drive-count")).toHaveText("1 item");
@@ -454,7 +454,7 @@ test("Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papi
   await page.keyboard.press("j");
   await page.keyboard.press("j");
   await expect.poll(focused).toBe("notes.txt");
-  await page.keyboard.press("e");
+  await page.keyboard.press("Backspace");
   await expect(row(page, "notes.txt")).toHaveCount(0);
   await page.keyboard.press("4");
   await expect(row(page, "notes.txt")).toBeVisible();
@@ -554,7 +554,7 @@ test("Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums", asy
   await expect(page.getByTestId("drive-nav-starred")).toHaveAttribute("aria-current", "page");
   await expect(row(page, "notes.txt")).toBeVisible();
   await row(page, "notes.txt").locator("a.drive-open").focus();
-  await page.keyboard.press("e");
+  await page.keyboard.press("Backspace");
   await expect(page.getByTestId("drive-nav-trash")).toContainText("1");
   await page.getByTestId("drive-nav-trash").click();
   await expect(row(page, "notes.txt")).toBeVisible();
@@ -569,7 +569,7 @@ test("Drive: Suche im Inhalt findet Text in PDFs mit Seite und öffnet dort", as
   await open(page);
   await upload(page, "pdf", "txt", "png");
   await expect(page.getByTestId("drive-count")).toHaveText("3 items");
-  await page.keyboard.press("f");
+  await page.keyboard.press("/");
   await page.keyboard.type("second");
   const hits = page.getByTestId("drive-content");
   await expect(page.getByTestId("drive-content-count")).toHaveText("2 matches in 2 documents");

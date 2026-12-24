@@ -6,7 +6,7 @@
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
-import { runUndoable, takeStep } from "../shell/pageUndo.js";
+import { lastStep, redoStep, runUndoable, takeStep, tookBack } from "../shell/pageUndo.js";
 import { StoreClient } from "./client.js";
 import type { CustomersOverview } from "./customers.js";
 import { StoreHost } from "./host.js";
@@ -94,5 +94,23 @@ describe("People und Meetings: zurücknehmen", () => {
     const b = await client.customers<{ id: string }>({ op: "createContact", name: "Ben", email: "ben@gmail.com" });
     await client.customers({ op: "link", fromID: a.id, toID: b.id, type: "Knows" });
     expect((await client.search("Knows"))?.hits.map((h) => h.title)).not.toContain("Untitled");
+  });
+});
+
+describe("Agents: löschen lässt sich zurücknehmen und wiederholen (⌘Z, ⇧⌘Z)", () => {
+  it("Agent löschen", async () => {
+    const client = await setup();
+    const { id } = await client.agents<{ id: string }>({ op: "createAgent", input: { name: "Writer", instructions: "Write." } });
+    const has = async () => (await client.agents<{ agents: { id: string }[] }>({ op: "snapshot" })).agents.some((a) => a.id === id);
+    expect(await has()).toBe(true);
+    await runUndoable(client, { op: "agents", q: { op: "deleteAgent", id } }, "Agent deleted");
+    expect(await has()).toBe(false);
+    tookBack(lastStep()!);
+    await undoLast(client);
+    expect(await has()).toBe(true);
+    await redoStep();
+    expect(await has()).toBe(false);
+    await undoLast(client);
+    expect(await has()).toBe(true);
   });
 });

@@ -85,12 +85,12 @@ const FOCUS: Record<string, (page: Page) => Promise<unknown>> = {
 };
 
 for (const [where, focus] of Object.entries(FOCUS)) {
-  test(`A erlaubt die gezeigte Freigabe, Fokus ${where}`, async ({ page }) => {
+  test(`Y erlaubt die gezeigte Freigabe, Fokus ${where}`, async ({ page }) => {
     await openHome(page);
     await waitingApproval(page);
     await focus(page);
     await expect(approval(page)).toBeVisible();
-    await page.keyboard.press("a");
+    await page.keyboard.press("y");
     await allowed(page);
   });
 }
@@ -120,7 +120,7 @@ test("a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden
   // offenes Menü
   await page.getByRole("button", { name: "More", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /Customize overview/ })).toBeVisible();
-  await page.keyboard.press("a");
+  await page.keyboard.press("y");
   await page.keyboard.press("d");
   await page.keyboard.press("Escape");
   await expect(approval(page)).toBeVisible();
@@ -129,7 +129,7 @@ test("a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden
   await page.getByRole("menuitem", { name: /Customize overview/ }).click();
   const dialog = page.getByRole("form", { name: "Customize overview" });
   await expect(dialog).toBeVisible();
-  await page.keyboard.press("a");
+  await page.keyboard.press("y");
   await page.keyboard.press("d");
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(approval(page)).toBeVisible();
@@ -143,7 +143,7 @@ test("a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden
   await expect(group(page, "needs")).toHaveCount(0, { timeout: 10_000 });
 });
 
-test("Zwei Freigaben warten: A gilt der gezeigten, die andere wartet weiter", async ({ page }) => {
+test("Zwei Freigaben warten: Y gilt der gezeigten, die andere wartet weiter", async ({ page }) => {
   await openHome(page);
   await waitingApproval(page);
   await page.keyboard.press("Escape");
@@ -158,8 +158,8 @@ test("Zwei Freigaben warten: A gilt der gezeigten, die andere wartet weiter", as
   await expect(preview(page).getByTestId("approval-details")).toContainText("Calendar APIs compared");
   await expect(field(page)).not.toBeFocused();
   // Doppelt gedrückt: das zweite A trifft nicht die andere Freigabe, die danach unter „Needs you“ steht.
-  await page.keyboard.press("a");
-  await page.keyboard.press("a");
+  await page.keyboard.press("y");
+  await page.keyboard.press("y");
   await expect(page.getByRole("navigation").getByText("Calendar APIs compared")).toBeVisible({ timeout: 15_000 });
   await expect(needs(page, "sync engines")).toBeVisible();
   await expect(group(page, "needs").getByTestId("home-row")).toHaveCount(1);
@@ -168,7 +168,7 @@ test("Zwei Freigaben warten: A gilt der gezeigten, die andere wartet weiter", as
   // Sie steht mit Deny D und Allow A in der Zeile; ein neues A gilt ihr.
   await expect(needs(page, "sync engines").getByRole("button", { name: /^Allow/ })).toBeVisible();
   await expect(field(page)).not.toBeFocused();
-  await page.keyboard.press("a");
+  await page.keyboard.press("y");
   await expect(page.getByRole("navigation").getByText("Sync engines compared")).toBeVisible({ timeout: 15_000 });
   // Danach warten nur noch die Ergebnisse auf einen Blick, keine Freigabe
   await expect(group(page, "needs").getByRole("button", { name: /^Allow/ })).toHaveCount(0);
@@ -210,8 +210,8 @@ test("Assign in der Vorschau mit der Maus: Agent wählen, der Lauf steht gewähl
   await expect(preview(page)).toHaveAttribute("data-kind", "due");
   await expect(preview(page).getByTestId("home-preview-assignee")).toHaveCount(0);
   // Die Taste steht am Knopf selbst
-  await expect(assignButton(page)).toHaveText(/Assign\s*W/);
-  await expect(page.getByTestId("home-keys")).toContainText(/W\s*assign/);
+  await expect(assignButton(page)).toHaveText(/Assign\s*A/);
+  await expect(page.getByTestId("home-keys")).toContainText(/A\s*assign/);
   await assignButton(page).click();
   await expect(page.getByRole("menuitem")).toHaveText([/^Main agent/, /^Researcher/, /^Editorial\s*Squad/]);
   await page.getByRole("menuitem", { name: /^Researcher/ }).click();
@@ -238,7 +238,7 @@ test("Assign in der Vorschau mit der Maus: Agent wählen, der Lauf steht gewähl
   await page.keyboard.press("Escape");
 });
 
-test("Assign mit der Taste W, aus jedem Fokus außer beim Schreiben; Unassign beendet den Lauf", async ({ page }) => {
+test("Assign mit der Taste A, aus jedem Fokus außer beim Schreiben; Unassign beendet den Lauf", async ({ page }) => {
   const [rowID] = await addTasks(page, "Draft the launch post");
   await openHome(page);
   await hook(page, "useAgentScript", [{ wait: 20_000 }, { text: "Done." }]);
@@ -251,13 +251,13 @@ test("Assign mit der Taste W, aus jedem Fokus außer beim Schreiben; Unassign be
   await field(page).fill("");
   // Fokus auf einem anderen Knopf der Vorschau: W öffnet das Menü, Pfeile und Enter wählen
   await preview(page).getByRole("button", { name: /^Mark done/ }).focus();
-  await page.keyboard.press("w");
+  await page.keyboard.press("a");
   await expect(page.getByRole("menuitem", { name: /^Main agent/ })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Unassign" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menuitem")).toHaveCount(0);
   await page.getByTestId("home-list").focus();
-  await page.keyboard.press("w");
+  await page.keyboard.press("a");
   await expect(page.getByRole("menuitem", { name: /^Main agent/ })).toBeVisible();
   // Erst wenn der Fokus im Menü steht, gehören ihm die Tasten (WebKit braucht dafür ein Bild länger).
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest("[role=menu]"))).toBe(true);
@@ -269,7 +269,7 @@ test("Assign mit der Taste W, aus jedem Fokus außer beim Schreiben; Unassign be
   await expect.poll(async () => (await taskRuns(page, rowID!)).map((r) => r.data.status)).toEqual(["running"]);
   expect((await assignees(page, rowID!)).assignees).toEqual(["agent:00000000-0000-4000-8000-0000000a6e17"]);
   // Unassign: das Feld ist leer, der Lauf endet
-  await page.keyboard.press("w");
+  await page.keyboard.press("a");
   await page.getByRole("menuitem", { name: "Unassign" }).click();
   await expect(toast(page)).toContainText("Unassigned");
   expect((await assignees(page, rowID!)).assignees).toEqual([]);
@@ -288,6 +288,6 @@ test("Ein Kästchen aus einer Seite und eine Zeile außerhalb des Trackers haben
   await due.click();
   await expect(preview(page).getByRole("button", { name: /^Mark done/ })).toBeVisible();
   await expect(preview(page).getByTestId("home-preview-assign")).toHaveCount(0);
-  await page.keyboard.press("w");
+  await page.keyboard.press("a");
   await expect(page.getByRole("menu")).toHaveCount(0);
 });

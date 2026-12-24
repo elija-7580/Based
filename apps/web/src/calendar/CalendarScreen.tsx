@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { connectIntent } from "../connections/intent.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
@@ -377,8 +378,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       if(mode) go(day,mode);
       else if(k==="0" && !e.shiftKey) hiddenCalendarIDs.set([]);
       else if(/^[1-9]$/.test(k) && !e.shiftKey && sets[+k-1]) hiddenCalendarIDs.set([...sets[+k-1]!.hidden]);
-      else if(k==="f") {setQuick(false);setSearch(true);}
-      else if(k==="q" && canWrite) {setSearch(false);setQuery("");setQuick(true);}
+            else if(k==="q" && canWrite) {setSearch(false);setQuery("");setQuick(true);}
       else if((k==="j" || k==="k") && visible.length && view!=="year"){
         stepEvent(k==="j"?1:-1);
       } else if (k === "enter" && current && onGrid) {
@@ -419,7 +419,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const unit=view==="list"?"week":view==="week"&&daysShown?daysShown+" days":view==="month"&&weeksShown?(weeksShown===1?"week":weeksShown+" weeks"):view;
   const title=titleFor(view,day,from,to,weeksShown);
   return <div className="content cal-planner" data-testid="calendar-screen">
-    <AreaKeys testID="calendar-keys" hints={[{keys:"D W M Y L",label:"view"},{keys:"F",label:"find"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},...(canWrite?[{keys:"Q",label:"quick entry"}]:[]),...(canNudge?[{keys:"Mod+D",label:"duplicate"}]:[]),...(view==="week"||view==="month"?[{keys:"Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight",label:view==="week"?"one day":"one week"}]:[]),...(sets.length?[{keys:"1–9",label:"set"}]:[]),{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
+    <AreaKeys testID="calendar-keys" hints={[{keys:"D / W / M / Y / L",label:"view"},{keys:ACTION_KEYS.search,label:"search"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},...(canWrite?[{keys:"Q",label:"quick entry"}]:[]),...(canNudge?[{keys:"Mod+D",label:"duplicate"}]:[]),...(view==="week"||view==="month"?[{keys:"Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight",label:view==="week"?"one day":"one week"}]:[]),...(sets.length?[{keys:"1–9",label:"set"}]:[]),{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
     <AreaSidebar label="Calendar">
       <MiniMonth day={day} first={first} now={now} onSelect={d=>go(d,view==="year" || view==="month"?"day":view)} />
         <AreaSection label="Calendars">
@@ -472,8 +472,8 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       <div className="cal-toolbar cal-controls">
         <BasedSwitcher label="Calendar view" value={view} items={modes} onChange={v=>go(day,v as View)} />
         <div className="cal-actions">
-          {canWrite?<BasedIconButton label="Quick entry" tooltip="Quick entry (Q)" icon={<Icon name="edit" size={16}/>} pressed={quick} testID="calendar-quick-toggle" onClick={()=>{setQuick(!quick);setSearch(false);setQuery("");}} />:null}
-          <BasedIconButton label="Search events" tooltip="Search events (F)" icon={<Icon name="search" size={16}/>} pressed={search} onClick={()=>{setSearch(!search);setQuery("");setQuick(false);}} />
+          {canWrite?<BasedIconButton label="Quick entry" tooltip="Quick entry (Q)" keys="Q" icon={<Icon name="edit" size={16}/>} pressed={quick} testID="calendar-quick-toggle" onClick={()=>{setQuick(!quick);setSearch(false);setQuery("");}} />:null}
+          <span data-area-search=""><BasedIconButton label="Search events" tooltip="Search events (/)" keys={ACTION_KEYS.search} icon={<Icon name="search" size={16}/>} pressed={search} onClick={()=>{setSearch(!search);setQuery("");setQuick(false);}} /></span>
           {hasLocal?<BasedIconButton label="Schedule a task" icon={<Icon name="tasks" size={16}/>} pressed={showTasks} onClick={()=>setShowTasks(!showTasks)} />:null}
         </div>
       </div>
@@ -557,6 +557,6 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       </section>}
     </div>
     <BasedToast open={notice!==undefined} onClose={()=>{showToast(undefined);setUndo(undefined);}} testID="calendar-toast"
-      action={undo && notice==="Task done."?<BasedButton label="Undo" variant="ghost" onClick={()=>reopen(undo)} />:undefined}>{notice??""}</BasedToast>
+      action={undo && notice==="Task done."?<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={()=>reopen(undo)} />:undefined}>{notice??""}</BasedToast>
   </div>;
 }

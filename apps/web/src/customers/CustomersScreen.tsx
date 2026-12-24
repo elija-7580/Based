@@ -6,12 +6,12 @@
 // Pipeline das Board der Datenbank-Ansicht und „Sales“: Prognose je Pipeline, Deals, die einen Schritt brauchen, und
 // Personen, bei denen es Zeit für einen Kontakt ist – alles gerechnet, nichts davon gespeichert.
 import { LibraryTabs } from "../components/LibraryTabs.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
 import type { WorkspaceStore } from "@based/core";
 import { BasedButton, BasedEmpty, BasedPicker, BasedSwitcher, BasedField, BasedToast } from "@based/ui/astryx";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
-import { ActivePane } from "../shell/areaSidebar.js";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
@@ -245,7 +245,6 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const now = useNow(60_000);
   const fileRef = useRef<HTMLInputElement>(null);
   const importing = useRef<"companies" | "contacts">("companies");
-  const searchRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   // j/k und Pfeile wandern durch die Zeilen, Enter öffnet (shell/areaKeys.ts). Vorschläge aus dem Kalender sind
   // Zeilen mit ihrem Knopf „Add“; auf dem Board einer Pipeline führt j zur Karte, die Pfeile gehören dort dem Board.
@@ -255,22 +254,6 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const setSort = (s: Sort) => { keptSort = s; setSortState(s); };
   const go = (list: ListName, pipelineID?: string) => onNavigate({ name: "customers", ...(viewFor(list, pipelineID) ? { view: viewFor(list, pipelineID)! } : {}) });
   useEffect(() => { setShown(PAGE); }, [at.list, query, archived, sort]);
-
-  // ⌘F / Strg-F: ins Suchfeld der Liste.
-  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
-  const paneActive = useContext(ActivePane);
-  useEffect(() => {
-    if (!paneActive) return;
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && searchRef.current) {
-        e.preventDefault();
-        searchRef.current.focus();
-        searchRef.current.select();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [paneActive]);
 
   const companies = useMemo(() => (data ? sortCompanies(filterCompanies(data.companies, { query, archived }), sort) : []), [data, query, archived, sort]);
   const people = useMemo(() => (data ? sortPeople(filterPeople(data.people, { query, archived }), sort) : []), [data, query, archived, sort]);
@@ -342,9 +325,8 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     await writeMailTo(to, () => onNavigate({ name: "mail" }));
   };
   useScreenKeys(rootRef, {
-    F: () => { searchRef.current?.focus(); searchRef.current?.select(); },
     ...Object.fromEntries(LISTS.map((l, i) => [String(i + 1), () => go(l.id)])),
-    E: () => void archive(),
+    [ACTION_KEYS.done]: () => void archive(),
     M: () => void mail(),
   });
 
@@ -435,7 +417,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   return (
     <div className="content" data-testid="customers-screen" data-loaded={data ? "" : undefined} ref={rootRef} data-arrow-nav="off">
       <AreaKeys testID="people-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
-        ...(at.list === "people" || at.list === "companies" ? [{ keys: "E", label: archived ? "restore" : "archive" }, { keys: "M", label: "email" }, { keys: "F", label: "search" }] : []),
+        ...(at.list === "people" || at.list === "companies" ? [{ keys: ACTION_KEYS.done, label: archived ? "restore" : "archive" }, { keys: "M", label: "email" }, { keys: ACTION_KEYS.search, label: "search" }] : []),
         { keys: "1–4", label: "people, companies, follow-ups, pipelines" }]} />
       <CustomersSidebar data={data} titles={state.titles} list={at.list} pipelineID={pipeline?.id} followUps={followUps} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
@@ -480,7 +462,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
               <BasedPicker label="Show" options={[...VISIBILITY]} value={archived ? "archived" : "visible"} defaultValue="visible" onChange={(v) => setArchived(v === "archived")} testID="customers-visibility" />
               <span className="cust-search">
                 <BasedField label={at.list === "people" ? "Search people" : "Search companies"} labelHidden type="search" value={query} onChange={setQuery}
-                  placeholder={at.list === "people" ? "Search people" : "Search companies"} inputRef={searchRef} />
+                  placeholder={at.list === "people" ? "Search people" : "Search companies"} />
               </span>
             </>
           )}

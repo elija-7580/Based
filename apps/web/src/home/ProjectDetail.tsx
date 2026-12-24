@@ -4,6 +4,7 @@
 // Hauptagenten mit Projekt-Bezug (die Eingabe wird mit „For <Projekt>:“ eingeleitet – der Kern kennt noch keinen
 // Projekt-Kontext beim Senden).
 import { guarded } from "../shell/ViewBoundary.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { toMs, type domain } from "@based/brain";
@@ -45,11 +46,11 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const ask = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const active = useContext(ActivePane);
-  // E bearbeitet das Projekt (Codex-Review F22) – nicht aus einem Eingabefeld, nur im aktiven Bereich
+  // F2 bearbeitet das Projekt (Codex-Review F22) – nicht aus einem Eingabefeld, nur im aktiven Bereich
   useEffect(() => {
     if (!active || !writable) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "e" || ownsPlainKeys(e.target)) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key !== ACTION_KEYS.edit || ownsPlainKeys(e.target)) return;
       e.preventDefault();
       setEditing(true);
     };
@@ -118,7 +119,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
           </span>
           <AreaActions main={canAssign ? { label: "Assign task", icon: null, onClick: () => ask.current?.querySelector("textarea")?.focus() } : undefined}
             more={[
-              ...(writable ? [{ label: "Edit project…", description: "Goal, budget and permissions (E)", onSelect: () => setEditing(true) }] : []),
+              ...(writable ? [{ label: "Edit project…", description: "Goal, budget and permissions", keys: ACTION_KEYS.edit, onSelect: () => setEditing(true) }] : []),
               { label: "Open chat", description: "Everything about this project so far", onSelect: () => onNavigate({ name: "chat", projectID: p.id }) },
               ...(p.data.pageID && state.titles.has(p.data.pageID) ? [{ label: "Open project page", onSelect: () => onOpenPage(p.data.pageID!) }] : []),
             ]} />

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { lastStep, takeStep } from "../shell/pageUndo.js";
 import { MailError, type MailAccount, type MailApi, type MailChanges, type MailEvent, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { describe, expect, it } from "vitest";
 import type { DraftKeeper, KeptDraft } from "./draftKeeper.js";
@@ -213,6 +214,29 @@ describe("MailStore", () => {
     expect(f.folderOf("t2")).toBe("INBOX");
     expect(store.getState().threads.map((t) => t.id)).toEqual(["t1", "t2", "t3", "t4", "t5"]);
     expect(store.getState().toast).toMatchObject({ text: "Moved back" });
+  });
+
+  it("⌘Z gleich nach E wartet auf den Server und legt dann zurück; ⇧⌘Z verschiebt noch einmal", async () => {
+    const f = fake();
+    const store = await ready(f);
+    f.hold("move");
+    const done = store.archive("t2");
+    const step = takeStep()!;
+    expect(step.label).toBe("Archived");
+    const back = (step.undo as () => Promise<void>)();
+    f.release("move");
+    await Promise.all([done, back]);
+    expect(f.folderOf("t2")).toBe("INBOX");
+    await step.redo!();
+    expect(f.folderOf("t2")).toBe("Archive");
+  });
+
+  it("scheitert das Verschieben, nimmt ⌘Z nicht stattdessen etwas anderes davon zurück", async () => {
+    const f = fake();
+    const store = await ready(f);
+    f.failing.set("move", new MailError("The folder is read-only.", 403));
+    await store.trash("t1");
+    expect(lastStep()?.label).not.toBe("Moved to Trash");
   });
 
   it("lehnt der Server das Verschieben ab, steht die Unterhaltung wieder in der Liste", async () => {

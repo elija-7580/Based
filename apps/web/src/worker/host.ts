@@ -314,9 +314,7 @@ export class StoreHost {
         case "openTodos": reply(this.todoIndex().list(this.store)); break;
         case "completeTodo": reply(checkTodo(this.store, msg.blockID)); break;
         case "todoToTask": {
-          const made = todoToTask(this.store, msg.blockID);
-          if (!made.ok) throw new Error(made.message);
-          reply(made.rowID);
+          reply(this.command({ op: "todoToTask", blockID: msg.blockID }));
           break;
         }
         case "meetings": reply(this.meetings()); break;
@@ -669,11 +667,22 @@ export class StoreHost {
       case "crm": return customersRequest(store, c.q);
       case "call": return callsRequest(store, c.q) !== undefined;
       case "calendar": return changeWorkspaceEvent(store, c.change);
+      case "agents": {
+        this.agents.remove(c.q);
+        return true;
+      }
+      case "completeDue": return this.completeDue(c.rowID);
+      case "completeTodo": return checkTodo(store, c.blockID);
+      case "todoToTask": {
+        const made = todoToTask(store, c.blockID);
+        if (!made.ok) throw new Error(made.message);
+        return made.rowID;
+      }
       case "undoable": {
         const before = store.lastUndoStep;
         const value = this.command(c.command);
         const step = store.lastUndoStep;
-        return { ok: value !== false, ...(typeof value === "object" ? { value } : {}), ...(step !== undefined && step !== before ? { step: `${this.stepScope}:${step}` } : {}) };
+        return { ok: value !== false, ...(typeof value === "object" || typeof value === "string" ? { value } : {}), ...(step !== undefined && step !== before ? { step: `${this.stepScope}:${step}` } : {}) };
       }
       case "undoStep": {
         // Schrittnummern zählen je Worker: übernimmt ein anderer Tab, darf dieselbe Nummer dort nichts Fremdes treffen.

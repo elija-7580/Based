@@ -1,6 +1,7 @@
 // BSD-160: Einstellungen des Hauptagenten auf der Seite „Agents & AI“ – Planer-Modell, Budget (€ pro Monat, Grenze
 // pro Auftrag ohne Rückfrage, Kurs USD→€), Berechtigungen (Modus + Regeln wie Claude Code), gelernte Korrekturen,
 // Projekte und Zeitpläne. Gespeichert als Record im Workspace (synct), nicht im Browser.
+import { runUndoable } from "../shell/pageUndo.js";
 import { MainWriteTargets } from "../team/WriteTargets.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { Button } from "@astryxdesign/core/Button";
@@ -125,7 +126,7 @@ export function AgentSettingsSection({ client, state }: SettingsSectionProps) {
           <Row key={s.id} label={s.name} hint={`${s.data.when}${s.data.nextAt !== undefined ? ` · next ${formatFire(toMs(s.data.nextAt), Date.now())}` : " · no next time"}`}>
             <HStack gap={2} vAlign="center">
               <Switch label="On" isLabelHidden value={s.data.enabled} onChange={(on) => void client.agents({ op: "updateSchedule", id: s.id, patch: { enabled: on } })} />
-              <Button variant="ghost" label="Delete" onClick={() => void client.agents({ op: "deleteSchedule", id: s.id })} />
+              <Button variant="ghost" label="Delete" onClick={() => void runUndoable(client, { op: "agents", q: { op: "deleteSchedule", id: s.id } }, `Removed ${s.name}`)} />
             </HStack>
           </Row>
         ))}

@@ -610,7 +610,7 @@ export class AgentStore {
       // seine Routinen laufen beim Hauptagenten weiter
       for (const r of routines) updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, r.id, (d) => { d.agentID = MAIN_AGENT_ID; });
       removeRecord(tx, id);
-    }, { undoable: false });
+    });
   }
 
   squads(): Rec<SquadData>[] {
@@ -650,7 +650,7 @@ export class AgentStore {
   }
 
   deleteSquad(id: string) {
-    this.store.transact("Remove squad", (tx) => removeRecord(tx, id), { undoable: false });
+    this.store.transact("Remove squad", (tx) => removeRecord(tx, id));
   }
 
   /**
@@ -945,7 +945,7 @@ export class AgentStore {
   deletePlan(id: string) {
     const p = this.plan(id);
     if (p && p.data.status === "started") this.cancelPlan(id);
-    this.store.transact("Remove plan", (tx) => removeRecord(tx, id), { undoable: false });
+    this.store.transact("Remove plan", (tx) => removeRecord(tx, id));
   }
 
   /**
@@ -1381,7 +1381,7 @@ export class AgentStore {
   }
 
   deleteSchedule(id: string) {
-    this.store.transact("Delete schedule", (tx) => removeRecord(tx, id), { undoable: false });
+    this.store.transact("Delete schedule", (tx) => removeRecord(tx, id));
   }
 
   /**
