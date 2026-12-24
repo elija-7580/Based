@@ -102,6 +102,12 @@ server stays the reference until it is switched off.
   it or deletes it comes back in `rejected`. A page that leaves the Trash is sent to guests like a page that moved
   into their area (`share_moves`), so it is back without a reload. All holders of one anonymous link are one
   principal and share that Trash. `/share/v1/me` says `ownTrash: true` on servers that do this.
+- **Files (24 Dec 2026):** a guest reads a file when a record they can read names it, but knowing a file's SHA-256 is
+  not enough: a reference that a guest adds counts only if the guest could already read the file, or has uploaded its
+  whole content (`share-assets.ts`; tables `share_asset_unproven`, `share_asset_proofs`). Until then the record is kept
+  and the file answers `404` for every guest, link and published page, and a voice note gets no transcript. For such a
+  file `status` reports an upload of the guest's own that has just begun, whether or not the server has the file, so
+  the app uploads it. References from before this rule, and everything the owner writes, count as they are.
 - **Publish:** `/p/<id>[/<page>]` is rendered with the core HTML exporter (`exportHTMLPage`, `offline: true`) and the
   token stylesheet from `@based/design-tokens/export-css` — no scripts, no fonts or scripts from other servers.
   CSP `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; frame-src 'self'; …`.

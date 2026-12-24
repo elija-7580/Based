@@ -144,6 +144,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        inbox.pageReset()
         progress.stopAnimating()
         browser.isHidden = false
     }
@@ -157,6 +158,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        inbox.pageReset()
         if inbox.enabled { webView.reload() }
     }
 

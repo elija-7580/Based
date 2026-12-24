@@ -10,6 +10,7 @@ import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
 import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { whenText, type ReminderChoice } from "./remind.js";
+import { imageDataUrl, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
@@ -61,6 +62,16 @@ export type MailboxDialog =
   | { mode: "new"; accountId: string }
   | { mode: "rename" | "delete"; accountId: string; path: string; name: string; total: number };
 
+export type MailImageMode = "auto" | "ask";
+const IMAGE_MODE_KEY = "based.mail.images";
+/** So viele Adressen nimmt der Server je Aufruf (`MAIL_IMAGE_COUNT`). */
+const IMAGE_BATCH = 40;
+/** Zeichen aller `data:`-Adressen einer Unterhaltung zusammen (etwa 24 MiB Bilder). */
+const IMAGE_CHARS = 32 * 1024 * 1024;
+function readImageMode(): MailImageMode {
+  try { return globalThis.localStorage?.getItem(IMAGE_MODE_KEY) === "ask" ? "ask" : "auto"; } catch { return "auto"; }
+}
+
 export interface MailState {
   availability: MailAvailability;
   /** Mac-App: der lokale Server ist aus und lässt sich hier einschalten. */
@@ -94,6 +105,12 @@ export interface MailState {
   openError?: string | undefined;
   /** Nachrichten, deren Bilder aus dem Netz geladen werden dürfen. */
   images: ReadonlySet<string>;
+  /** Über den Server geholte Bilder je Nachricht (Adresse → `data:`-Adresse). */
+  fetched: ReadonlyMap<string, Readonly<Record<string, string>>>;
+  /** `auto`: Bilder laden von selbst über den Based-Server; `ask`: erst auf Knopfdruck. Je Gerät. */
+  imageMode: MailImageMode;
+  /** `false`, sobald der Server die Bilder nicht holen konnte (älterer Server). */
+  imageProxy?: boolean | undefined;
   /** VIP, blockierte Absender und solche, deren Bilder immer geladen werden. */
   senders: readonly MailSender[];
   /** Gespeicherte Suchen; fehlt, solange der Server keine kennt. */
@@ -192,7 +209,7 @@ export class MailStore {
   private state: MailState = {
     availability: "loading", localOff: false, serverStarting: false, accounts: [], folders: [],
     selection: { view: "inbox", unreadOnly: false, q: "" }, threads: [], more: false, offline: false, listLoading: false, loadingMore: false,
-    openLoading: false, images: new Set(), senders: [], drafts: {}, sending: false, pending: 0,
+    openLoading: false, images: new Set(), fetched: new Map(), imageMode: readImageMode(), senders: [], drafts: {}, sending: false, pending: 0,
   };
   private listeners = new Set<() => void>();
   private eventListeners = new Set<(e: MailEvent | MailReminderEvent) => void>();
@@ -398,7 +415,7 @@ export class MailStore {
       this.openRun++; this.listRun++;
       this.serverThreads = []; this.overlay.clear(); this.undoAction = undefined;
       clearTimeout(this.searchTimer);
-      this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), senders: [], saved: undefined, savedForm: undefined, preview: undefined,
+      this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), fetched: new Map(), imageProxy: undefined, senders: [], saved: undefined, savedForm: undefined, preview: undefined,
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
         open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined,
         composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined });
@@ -707,6 +724,9 @@ export class MailStore {
     if (!this.api) return;
     const run = ++this.openRun;
     const keep = this.state.open?.id === id ? this.state.open : undefined;
+    // Geholte Bilder gelten für die offene Unterhaltung: beim Wechsel verfallen sie, innerhalb bleibt jede Nachricht stehen
+    // (nichts wird verdrängt und sofort neu geholt).
+    if (!keep && this.state.fetched.size) this.set({ fetched: new Map() });
     this.set({ openId: id, cursor: id, preview: undefined, open: keep, openLoading: !keep, openError: undefined, composing: this.state.drafts[id] ? id : undefined, sendError: undefined });
     try {
       const thread = await this.api.thread(id);
@@ -725,6 +745,58 @@ export class MailStore {
   }
 
   allowImages(messageId: string) { this.set({ images: new Set([...this.state.images, messageId]) }); }
+
+  /** Der Server kann Bilder holen (`MailApi.images`); ein älterer Server kann es nicht, dann bleibt es beim Hinweis. */
+  canFetchImages(): boolean { return !!this.api?.images && this.state.imageProxy !== false; }
+  setImageMode(mode: MailImageMode) {
+    try { globalThis.localStorage?.setItem(IMAGE_MODE_KEY, mode); } catch { /* gilt bis zum Neuladen */ }
+    this.set({ imageMode: mode });
+  }
+  /**
+   * Bilder einer Nachricht über den Based-Server holen: das Gerät fragt nie beim Absender an, Zählpixel werden gar
+   * nicht geholt. Was nicht lädt, bleibt als Alt-Text stehen.
+   */
+  async fetchImages(messageId: string, html: string): Promise<void> {
+    const api = this.api;
+    if (!api?.images || this.state.fetched.has(messageId) || this.fetching.has(messageId)) return;
+    const urls = remoteImageUrls(html);
+    this.fetching.add(messageId);
+    // Eine Nachricht nach der anderen: viele aufgeklappte Mails lösen am Server nicht alle zugleich Abrufe aus.
+    const before = this.imageQueue;
+    let done!: () => void;
+    this.imageQueue = new Promise<void>((r) => { done = r; });
+    await before;
+    try {
+      const found: Record<string, string> = {};
+      // Die Grenze gilt für die ganze Unterhaltung; ist sie erreicht, bleibt der Rest Alt-Text (Eintrag „schon versucht“).
+      let size = 0;
+      for (const got of this.state.fetched.values()) for (const data of Object.values(got)) size += data.length;
+      try {
+        for (let i = 0; i < urls.length && size < IMAGE_CHARS && api === this.api; i += IMAGE_BATCH) {
+          for (const img of await api.images(urls.slice(i, i + IMAGE_BATCH))) {
+            const data = imageDataUrl(img.type, img.data);
+            if (!data || size + data.length > IMAGE_CHARS) continue;
+            size += data.length;
+            found[img.url] = data;
+          }
+        }
+      } catch (e) {
+        // Nur ein älterer Server ohne die Route (404) schaltet den Weg ab; dann steht der Hinweis mit „Load images“ wieder
+        // da. Jeder andere Fehler (kein Netz, Server kurz weg) lässt den Schutz stehen: was fehlt, bleibt Alt-Text, und
+        // beim nächsten Öffnen der Unterhaltung wird neu geholt. Das Gerät lädt deshalb nie still direkt beim Absender.
+        if (e instanceof MailError && e.status === 404) { if (api === this.api) this.set({ imageProxy: false }); return; }
+      }
+      if (api !== this.api) return;
+      const fetched = new Map(this.state.fetched);
+      fetched.set(messageId, found);
+      this.set({ fetched });
+    } finally {
+      this.fetching.delete(messageId);
+      done();
+    }
+  }
+  private readonly fetching = new Set<string>();
+  private imageQueue: Promise<void> = Promise.resolve();
 
   // MARK: Gespeicherte Suchen
 

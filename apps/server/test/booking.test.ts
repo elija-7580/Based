@@ -171,6 +171,17 @@ it("keeps bookings made before events were remembered", async () => {
   expect((await slots(link.secret)).data().slots).toEqual([next]);
 });
 
+// Stirbt der Server zwischen den zwei Schreibschritten einer Buchung, bleibt „pending“ ohne Termin stehen.
+it("does not let a claim left behind by a crashed booking block a single-use link", async () => {
+  const { create, reserve, slots, call } = fixture();
+  const link = await create();
+  app.sync.db.run("INSERT INTO booking_claims(link,start,receipt) VALUES(?,?,?)", [link.id, startMs, "pending"]);
+  expect((await slots(link.secret)).data().slots).toEqual([slot, next]);
+  expect((await call("GET", root)).data().links[0].bookings).toBe(0);
+  expect((await reserve(link.secret)).status).toBe(201);
+  expect(workspaceEvents(app.sync.store)).toHaveLength(1);
+});
+
 it("shows connected calendars on the public page without asking the provider on every visit", async () => {
   const { create, reserve, slots, advance } = fixture();
   vi.spyOn(app.caldav, "accounts").mockReturnValue([{ id: "cal", user: "test", server: "https://dav.example", name: "Cal" }]);
@@ -196,6 +207,14 @@ it("shows connected calendars on the public page without asking the provider on 
   const down = await slots(link.secret);
   expect(down.status).toBe(503);
   expect(down.data().error).toBe("Calendar availability could not be verified. Please try again later.");
+  // Auch bei einem Ausfall gilt die halbe Minute: weitere Aufrufe fragen den Anbieter nicht neu.
+  const asked = events.mock.calls.length;
+  expect((await slots(link.secret)).status).toBe(503);
+  expect(events).toHaveBeenCalledTimes(asked);
+  advance(31000);
+  events.mockResolvedValue({ calendars, events: [] });
+  expect((await slots(link.secret)).status).toBe(200);
+  expect(events).toHaveBeenCalledTimes(asked + 1);
 });
 
 // Elija, 24.12.2026: der Agent soll Scheduling-Links anlegen und ausschicken können.

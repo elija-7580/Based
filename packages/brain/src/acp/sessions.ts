@@ -15,6 +15,8 @@ import { AcpEngine } from "./engine.js";
 import { withCodexEffort } from "./chatgpt.js";
 import type { ComputeLevel } from "../routing.js";
 import { PermissionInbox, type InboxItem } from "./inbox.js";
+import type { PlanEffort, PlanModel, PlanModels } from "./plan-models.js";
+import { placeholdersIn } from "../redact/session.js";
 
 export type CodingSessionState = "starting" | "idle" | "running" | "failed" | "closed";
 
@@ -43,6 +45,9 @@ export interface CodingSessionView {
   handoffFrom: string | undefined;
   /** BSD-411: läuft in einer Sandbox (Shell-Befehle „sandboxed“). */
   sandboxed: boolean;
+  /** Modell und Denkstufe, mit denen die Sitzung läuft, wie der Agent sie meldet. */
+  model?: string;
+  thinking?: string;
 }
 
 export interface ConnectedAgent {
@@ -63,13 +68,19 @@ export interface CodingSessionsOptions {
   roots: readonly string[];
   mcpServers?: () => readonly AcpMcpServer[];
   /** BSD-257: MCP-Server für Chat-Sitzungen (z. B. die Werkzeuge des Workspaces über /mcp). */
-  chatMcpServers?: (connections?: ChatConnections) => readonly AcpMcpServer[];
+  chatMcpServers?: (connections?: ChatConnections, sessionID?: string) => readonly AcpMcpServer[];
   /** Globale Regeln (Text wie in den Einstellungen). */
   rules?: () => string | undefined;
   now?: () => number;
   /** Höchstens so viele offene Sitzungen (Standard 8). */
   maxSessions?: number;
+  /** So lange gilt eine gelesene Modellliste (Standard 30 min). */
+  modelsTtlMs?: number;
 }
+
+/** Nach so vielen Modellen fragt die Abfrage nicht mehr je Modell nach den Denkstufen. */
+const MODEL_PROBE_LIMIT = 16;
+const MODEL_PROBE_MS = 30_000;
 
 export class CodingError extends Error {
   constructor(message: string, readonly status: number) {
@@ -86,6 +97,8 @@ class Session {
   engine: AcpEngine | undefined;
   agentProcess: ConnectedAgent | undefined;
   turn: AbortController | undefined;
+  /** Platzhalter aus geschwärzten Nachrichten dieser Sitzung (redact/session.ts). */
+  readonly placeholders = new Set<string>();
   waiters: Waiter[] = [];
   /** Verlauf früherer Agenten (Agentenwechsel), geht beim ersten Prompt als Transkript mit. */
   handoffHistory: ChatMessage[] = [];
@@ -110,8 +123,11 @@ export class CodingSessions {
   readonly onClosed = new Set<(id: string) => void>();
   private readonly sessions = new Map<string, Session>();
   private counter = 0;
+  /** Je Prozess anders: nach einem Neustart darf eine alte Kennung nie die Sitzung eines anderen Chats treffen. */
+  private readonly boot = Math.random().toString(36).slice(2, 8);
   private inboxVer = 0;
   private inboxWaiters: Waiter[] = [];
+  private readonly modelLists = new Map<string, { at: number; list: Promise<PlanModels> }>();
 
   constructor(private readonly o: CodingSessionsOptions) {
     this.inbox = new PermissionInbox(o.now);
@@ -142,10 +158,11 @@ export class CodingSessions {
   }
 
   /** Sitzung anlegen und Agenten starten. `handoffFrom`: Verlauf dieser Sitzung geht an den neuen Agenten. */
-  async create(input: { agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
+  async create(input: { agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
     const found = this.agents().find((a) => a.id === input.agentId);
     // BSD-257: Denkstufe (Low/Auto/High) als Codex-Konfig-Override; andere Agenten bleiben gleich.
-    const agent = found ? withCodexEffort(found, input.effort) : undefined;
+    // Eine ausdrückliche Wahl (Modell oder Stufe) setzt die Sitzung selbst; der Override gilt nur für die alte Form.
+    const agent = found ? withCodexEffort(found, input.model || input.thinking ? undefined : input.effort) : undefined;
     if (!agent) throw new CodingError(`unknown or disabled agent: ${input.agentId}`, 400);
     if (!input.cwd.startsWith("/")) throw new CodingError("cwd must be an absolute path", 400);
     const cwd = normalizePath(input.cwd);
@@ -155,7 +172,7 @@ export class CodingSessions {
     const from = input.handoffFrom !== undefined ? this.sessions.get(input.handoffFrom) : undefined;
     if (input.handoffFrom !== undefined && !from) throw new CodingError("handoff session not found", 404);
     const mode = (input.mode !== undefined ? parseMode(input.mode) : undefined) ?? "askEdits";
-    const s = new Session(`cs-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id);
+    const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id);
     this.sessions.set(s.id, s);
     const permissions = () => this.permissionsFor(s);
     if (from) s.handoffHistory = [...from.handoffHistory, ...historyFromEvents(from.events)];
@@ -168,7 +185,7 @@ export class CodingSessions {
         agent,
         connect: async () => proc.client,
         cwd,
-        mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" ? this.o.chatMcpServers?.(input.connections) ?? [] : [])],
+        mcpServers: [...(this.o.mcpServers?.() ?? []), ...(input.purpose === "chat" ? this.o.chatMcpServers?.(input.connections, s.id) ?? [] : [])],
         resumeSessionId: input.resume,
         inbox: this.inbox,
         permissions,
@@ -176,6 +193,7 @@ export class CodingSessions {
         sandboxed: proc.sandboxed === true,
       });
       await s.engine.ensureSession();
+      await this.choose(s, proc.client, input.model, input.thinking);
       s.state = "idle";
     } catch (e) {
       s.state = "failed";
@@ -184,6 +202,84 @@ export class CodingSessions {
     }
     s.wake();
     return this.view(s);
+  }
+
+  /**
+   * Gewähltes Modell und Denkstufe in der Sitzung setzen. Nimmt die CLI die Wahl nicht (Modell entfallen, Stufe passt
+   * nicht zum Modell), läuft die Sitzung mit ihrem Standard weiter und sagt das im Verlauf, statt zu scheitern.
+   */
+  private async choose(s: Session, client: AcpClient, model: string | undefined, thinking: string | undefined): Promise<void> {
+    const note = (text: string) => { s.events.push({ type: "notice", text }); };
+    const set = async (category: string, value: string, what: string) => {
+      const ok = await client.setConfigOption(category, value).catch(() => false);
+      if (!ok) note(`${s.agent.name} does not offer the ${what} “${value}” with this sign-in. Using its default.`);
+      return ok;
+    };
+    if (model) await set("model", model, "model");
+    if (thinking) await set("thought_level", thinking, "thinking level");
+    if (model || thinking) this.remember(s.agent.id, client);
+  }
+
+  /** Denkstufen des gerade gesetzten Modells in die gelesene Liste übernehmen. */
+  private remember(agentId: string, client: AcpClient): void {
+    const model = client.configOption("model")?.current;
+    const efforts = effortsOf(client);
+    const cached = this.modelLists.get(agentId);
+    if (!model || !efforts || !cached) return;
+    cached.list = cached.list.then((list) => ({ ...list, models: list.models.map((m) => (m.id === model ? { ...m, ...efforts } : m)) }));
+  }
+
+  /**
+   * Modelle und Denkstufen, die der Agent mit der Anmeldung dieses Rechners anbietet. Dafür startet eine kurze Sitzung
+   * ohne Prompt (kostet nichts vom Abo), liest die Auswahl und fragt je Modell die Denkstufen ab; die Wahl gilt nur in
+   * dieser Sitzung und endet mit ihr. Das Ergebnis gilt eine halbe Stunde. Meldet der Agent nichts: leere Liste.
+   */
+  models(agentId: string, refresh = false): Promise<PlanModels> {
+    const now = (this.o.now ?? Date.now)();
+    const cached = this.modelLists.get(agentId);
+    if (cached && !refresh && now - cached.at < (this.o.modelsTtlMs ?? 30 * 60_000)) return cached.list;
+    const list = this.probeModels(agentId, now);
+    const entry = { at: now, list };
+    this.modelLists.set(agentId, entry);
+    // Eine gescheiterte oder leere Abfrage nicht behalten: der nächste Aufruf versucht es neu.
+    const drop = () => { if (this.modelLists.get(agentId) === entry) this.modelLists.delete(agentId); };
+    list.then((l) => { if (l.models.length === 0) drop(); }, drop);
+    return list;
+  }
+
+  private async probeModels(agentId: string, at: number): Promise<PlanModels> {
+    const agent = this.agents().find((a) => a.id === agentId);
+    const cwd = this.o.roots[0];
+    if (!agent) throw new CodingError(`unknown or disabled agent: ${agentId}`, 400);
+    if (!cwd) throw new CodingError("no folder for agent sessions", 409);
+    const proc = await this.o.connect(agent, cwd, [cwd], () => Permissions.from(this.o.rules?.() ?? "", "ask"));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const read = async (): Promise<PlanModels> => {
+        const client = proc.client;
+        await client.newSession(cwd, []);
+        const option = client.configOption("model");
+        if (!option) return { agent: agentId, models: [], current: undefined, at };
+        const current = option.current || undefined;
+        const models: PlanModel[] = option.options.map((o) => ({ id: o.value, name: o.name, ...(o.description ? { description: o.description } : {}) }));
+        const fill = (id: string | undefined) => {
+          const m = models.find((x) => x.id === id);
+          const efforts = effortsOf(client);
+          if (m && efforts) Object.assign(m, efforts);
+        };
+        fill(current);
+        // Denkstufen hängen am Modell: der Reihe nach umschalten und ablesen, zuletzt zurück auf den Standard.
+        for (const m of models.slice(0, MODEL_PROBE_LIMIT)) {
+          if (m.id === current || proc.client.peer.closed) continue;
+          if (await client.setConfigOption("model", m.id).catch(() => false)) fill(m.id);
+        }
+        return { agent: agentId, models, current, at };
+      };
+      return await Promise.race([read(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new CodingError(`${agent.name} did not answer in time`, 504)), MODEL_PROBE_MS); })]);
+    } finally {
+      clearTimeout(timer);
+      proc.stop();
+    }
   }
 
   setMode(id: string, mode: string): CodingSessionView {
@@ -227,6 +323,7 @@ export class CodingSessions {
     const history = [...s.handoffHistory, ...historyFromEvents(s.events)];
     const ctl = new AbortController();
     s.turn = ctl;
+    for (const p of placeholdersIn(text)) s.placeholders.add(p);
     s.state = "running";
     const push = (e: StoredChatEvent) => { s.events.push(e); s.wake(); };
     push({ type: "userMessage", text: links.length > 0 ? `${text}\n\n${links.map((l) => "@" + l.name).join(" ")}` : text, at: (this.o.now ?? Date.now)() });
@@ -240,6 +337,11 @@ export class CodingSessions {
         s.wake();
       }
     })();
+  }
+
+  /** Platzhalter, die diese Sitzung statt echter Angaben kennt; leer ohne Schwärzen. */
+  placeholders(id: string): ReadonlySet<string> {
+    return this.sessions.get(id)?.placeholders ?? new Set();
   }
 
   cancel(id: string): void {
@@ -321,6 +423,20 @@ export class CodingSessions {
       error: s.error,
       handoffFrom: s.handoffFrom,
       sandboxed: s.agentProcess?.sandboxed === true,
+      ...configView(s.agentProcess?.client),
     };
   }
+}
+
+/** Denkstufen der Sitzung in ihrem jetzigen Modell. */
+function effortsOf(client: AcpClient): { efforts: PlanEffort[]; effort?: string } | undefined {
+  const o = client.configOption("thought_level");
+  if (!o) return undefined;
+  return { efforts: o.options.map((e) => ({ id: e.value, name: e.name, ...(e.description ? { description: e.description } : {}) })), ...(o.current ? { effort: o.current } : {}) };
+}
+
+function configView(client: AcpClient | undefined): { model?: string; thinking?: string } {
+  const model = client?.configOption("model")?.current;
+  const thinking = client?.configOption("thought_level")?.current;
+  return { ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) };
 }

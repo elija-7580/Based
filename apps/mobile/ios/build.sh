@@ -14,7 +14,7 @@ xcodebuild -project Based.xcodeproj -scheme Based -configuration Release \
   -destination 'generic/platform=iOS' -derivedDataPath "$PWD/.build" \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO build
 app="$PWD/.build/Build/Products/Release-iphoneos/Based.app"
-for path in Based dist/index.html PlugIns/BasedShare.appex/BasedShare Watch/BasedWatch.app/BasedWatch \
+for path in Based dist/index.html PlugIns/BasedShare.appex/BasedShare PlugIns/BasedActivity.appex/BasedActivity Watch/BasedWatch.app/BasedWatch \
             Watch/BasedWatch.app/PlugIns/BasedWatchComplication.appex/BasedWatchComplication; do
   test -s "$app/$path" || { echo "Missing $path" >&2; exit 1; }
 done

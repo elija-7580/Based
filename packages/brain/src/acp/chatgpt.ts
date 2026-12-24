@@ -8,6 +8,7 @@ import { EventChannel, type ChatEngine, type ChatRequest, type PermissionMode, t
 import type { ChatEvent, StoredChatEvent } from "../events.js";
 import { isTerminal } from "../events.js";
 import { AbortError } from "../messages.js";
+import { SERVER_RESTARTED, waitForServer, isUnreachable } from "../reconnect.js";
 import type { ComputeLevel } from "../routing.js";
 import type { AgentDefinition } from "./agents.js";
 import { handoffTranscript } from "./engine.js";
@@ -89,7 +90,7 @@ export function chatgptStatus(input: { agentEnabled: boolean; path: string | und
 /** Was die Engine vom Server braucht (erfüllt `CodingClient`). */
 export interface CodexChatBackend {
   chatgpt(): Promise<ChatGPTStatus>;
-  create(input: { agent: string; cwd: string; mode?: string; effort?: ComputeLevel; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView>;
+  create(input: { agent: string; cwd: string; mode?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView>;
   session(id: string): Promise<CodingSessionView>;
   prompt(id: string, prompt: string): Promise<void>;
   events(id: string, since: number, waitMs?: number, signal?: AbortSignal): Promise<{ events: StoredChatEvent[]; next: number; state: CodingSessionState }>;
@@ -102,6 +103,10 @@ export interface CodexChatBackend {
 export interface CodexChatEngineOptions {
   backend: CodexChatBackend;
   level: ComputeLevel;
+  /** Bestimmtes Modell des Abos, wie die CLI es nennt; ohne: ihr Standard. */
+  model?: string | undefined;
+  /** Bestimmte Denkstufe, wie die CLI sie nennt; ohne: `level` bzw. die des Modells. */
+  thinking?: string | undefined;
   /** Zuordnung Chat → Server-Sitzung (je Stufe), damit Folge-Turns dieselbe Codex-Sitzung nutzen. */
   sessions: Map<string, string>;
   /** Schlüssel des Chats (z. B. Chat-ID); ohne: jede Engine eine neue Sitzung. */
@@ -115,6 +120,10 @@ export interface CodexChatEngineOptions {
   keepSessions?: number;
   /** Welche Verbindungen des Servers die Sitzung bekommt; ohne: keine. */
   connections?: ChatConnections | undefined;
+  /** Der Server ist gerade weg (`true`) oder wieder da (`false`); die Antwort wartet solange. */
+  onReconnect?: ((waiting: boolean) => void) | undefined;
+  /** Wartezeiten zwischen den Versuchen, bis der Server wieder da ist (Tests). */
+  reconnect?: { delays?: readonly number[]; giveUpMs?: number } | undefined;
   /** Anderer Abo-Agent statt Codex (Claude-Abo über Claude Code): woher der Status kommt und wie er heißt. */
   plan?: PlanAgent | undefined;
 }
@@ -137,7 +146,16 @@ export interface PlanStatus {
   cwd: string | undefined;
 }
 
+/** So lange wartet eine neue Nachricht auf einen Server, der gerade neu startet; danach steht der Fehler da. */
+const START_WAIT_MS = 45_000;
+
 const sessionMode = (m: PermissionMode | undefined): string => m ?? "askEdits";
+
+/** Erfüllt sich mit `false`, sobald `signal` abbricht. */
+const aborted = (signal: AbortSignal) => new Promise<false>((done) => {
+  if (signal.aborted) done(false);
+  else signal.addEventListener("abort", () => done(false), { once: true });
+});
 
 /** Erste Option einer Art (`allow_once`, sonst irgendein allow; Ablehnen analog). */
 function optionFor(item: InboxItem, allow: boolean): string | undefined {
@@ -156,7 +174,9 @@ function optionFor(item: InboxItem, allow: boolean): string | undefined {
 export class CodexChatEngine implements ChatEngine {
   constructor(private readonly o: CodexChatEngineOptions) {}
 
-  get label(): string { return this.o.plan?.label ?? `ChatGPT (Codex, ${this.o.level})`; }
+  private get choice(): string { return [this.o.model, this.o.thinking ?? (this.o.model ? undefined : this.o.level)].filter(Boolean).join(", "); }
+
+  get label(): string { return this.o.plan ? this.o.plan.label + (this.o.model ? ` · ${this.choice}` : "") : `ChatGPT (Codex, ${this.choice})`; }
 
   private get agentName(): string { return this.o.plan?.name ?? "Codex"; }
 
@@ -167,7 +187,8 @@ export class CodexChatEngine implements ChatEngine {
   }
 
   private cacheKey(): string | undefined {
-    return this.o.key !== undefined ? `${this.o.key}\n${this.o.level}` : undefined;
+    // Je Chat und Wahl eine Sitzung: ein anderes Modell beginnt eine neue (mit Transkript).
+    return this.o.key !== undefined ? `${this.o.key}\n${this.o.model || this.o.thinking ? `${this.o.model ?? ""}@${this.o.thinking ?? ""}` : this.o.level}` : undefined;
   }
 
   /** Bestehende Sitzung des Chats (noch nutzbar) oder neue; `fresh` = der Agent kennt den Verlauf noch nicht. */
@@ -176,25 +197,42 @@ export class CodexChatEngine implements ChatEngine {
     const key = this.cacheKey();
     const known = key !== undefined ? this.o.sessions.get(key) : undefined;
     if (known) {
-      const view = await b.session(known).catch(() => undefined);
+      const view = await this.reach(() => b.session(known), signal, START_WAIT_MS).catch((e: unknown) => { if (signal.aborted || isUnreachable(e)) throw e; return undefined; });
       if (view && (view.state === "idle" || view.state === "running")) return { view, fresh: false };
       this.o.sessions.delete(key!);
     }
-    const status: PlanStatus = this.o.plan ? await this.o.plan.status() : await b.chatgpt();
+    const status: PlanStatus = await this.reach<PlanStatus>(() => this.o.plan ? this.o.plan.status() : b.chatgpt(), signal, START_WAIT_MS);
     if (!status.ready || !status.cwd) throw new Error(status.summary + (status.fix ? ` (${status.fix})` : ""));
     if (signal.aborted) throw new AbortError();
-    const view = await b.create({ agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.beforeWrite && this.o.policy.mode === "free" ? "askEdits" : this.o.policy?.mode), effort: this.o.level, purpose: "chat", ...(this.o.connections ? { connections: this.o.connections } : {}) });
+    const view = await b.create({ agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.beforeWrite && this.o.policy.mode === "free" ? "askEdits" : this.o.policy?.mode), effort: this.o.level, ...(this.o.model ? { model: this.o.model } : {}), ...(this.o.thinking ? { thinking: this.o.thinking } : {}), purpose: "chat", ...(this.o.connections ? { connections: this.o.connections } : {}) });
     if (view.state === "failed") throw new Error(`${this.agentName} could not start: ${view.error ?? "unknown error"}`);
     if (key !== undefined) {
       this.o.sessions.set(key, view.id);
-      const keep = this.o.keepSessions ?? 2;
-      for (const [k, id] of [...this.o.sessions]) {
-        if (this.o.sessions.size <= keep) break;
-        this.o.sessions.delete(k);
-        void b.close(id).catch(() => undefined);
-      }
+      void this.prune(view.id);
     }
     return { view, fresh: true };
+  }
+
+  /** Eine Abfrage, die einen kurzen Ausfall des Servers (Neustart, Funkloch) übersteht. Nur für Aufrufe ohne Wirkung. */
+  private reach<T>(ask: () => Promise<T>, signal: AbortSignal, giveUpMs?: number): Promise<T> {
+    return waitForServer(ask, { signal, onWaiting: this.o.onReconnect, ...(giveUpMs === undefined ? {} : { giveUpMs }), ...this.o.reconnect });
+  }
+
+  /** Ältere Sitzungen beenden, aber nie eine, in der gerade eine Antwort läuft (mehrere Chats arbeiten zugleich). */
+  private async prune(current: string): Promise<void> {
+    const b = this.o.backend;
+    const keep = this.o.keepSessions ?? 2;
+    for (const [k, id] of [...this.o.sessions]) {
+      if (this.o.sessions.size <= keep) return;
+      if (id === current) continue;
+      // Ohne Auskunft bleibt sie offen: sie könnte gerade antworten. Nur eine unbekannte (404) ist sicher weg.
+      const state = await b.session(id).then((v) => v.state, (e: unknown) => ((e as { status?: unknown } | undefined)?.status === 404 ? "closed" : "unknown"));
+      if (state === "running" || state === "starting" || state === "unknown") continue;
+      // Während der Abfrage kann der Chat eine neue Sitzung bekommen haben.
+      if (this.o.sessions.get(k) !== id) continue;
+      this.o.sessions.delete(k);
+      void b.close(id).catch(() => undefined);
+    }
   }
 
   private async turn(request: ChatRequest, signal: AbortSignal, emit: (e: ChatEvent) => void): Promise<void> {
@@ -206,7 +244,8 @@ export class CodexChatEngine implements ChatEngine {
     if (system) parts.push(`# Instructions\n\n${system}`);
     if (fresh && (request.history?.length ?? 0) > 0) parts.push(handoffTranscript(request.history!, "Based"));
     parts.push(request.prompt);
-    let since = view.eventCount;
+    // Eine neue Sitzung kann schon einen Hinweis tragen (Modell nicht angenommen): von vorn lesen.
+    let since = fresh ? 0 : view.eventCount;
     await b.prompt(view.id, parts.join("\n\n"));
 
     const stop = new AbortController();
@@ -216,7 +255,14 @@ export class CodexChatEngine implements ChatEngine {
     try {
       for (;;) {
         if (signal.aborted) throw new AbortError();
-        const r = await b.events(view.id, since, this.o.waitMs ?? 20_000, stop.signal);
+        let r: Awaited<ReturnType<CodexChatBackend["events"]>>;
+        try {
+          r = await this.reach(() => b.events(view.id, since, this.o.waitMs ?? 20_000, stop.signal), stop.signal);
+        } catch (e) {
+          // Der Server ist wieder da, kennt die Sitzung aber nicht mehr: er wurde neu gestartet.
+          if ((e as { status?: unknown }).status === 404) { this.forget(view.id); throw new Error(SERVER_RESTARTED); }
+          throw e;
+        }
         since = r.next;
         let ended = false;
         for (const e of r.events) {
@@ -226,7 +272,9 @@ export class CodexChatEngine implements ChatEngine {
         }
         if (ended) return;
         if (r.state !== "running" && r.events.length === 0) {
-          if (r.state === "failed" || r.state === "closed") throw new Error(`The ${this.agentName} session ended.`);
+          if (r.state === "failed" || r.state === "closed") this.forget(view.id);
+          if (r.state === "closed" && !signal.aborted) throw new Error(SERVER_RESTARTED);
+          if (r.state === "failed") throw new Error(`The ${this.agentName} session ended.`);
           return;
         }
       }
@@ -240,6 +288,10 @@ export class CodexChatEngine implements ChatEngine {
       // Ohne Chat-Schlüssel (Einzelaufruf): Sitzung gleich wieder beenden.
       if (this.cacheKey() === undefined) await b.close(view.id).catch(() => undefined);
     }
+  }
+
+  private forget(id: string) {
+    for (const [k, v] of this.o.sessions) if (v === id) this.o.sessions.delete(k);
   }
 
   /** Offene Freigaben genau dieser Sitzung an die Chat-Karte geben, bis der Turn endet. */
@@ -263,10 +315,13 @@ export class CodexChatEngine implements ChatEngine {
         handled.add(item.id);
         const approve = this.o.policy?.approve;
         const call = { id: item.toolCallId, name: item.title, arguments: { kind: item.kind, ...(item.argument ? { argument: item.argument } : {}), detail: item.detail } };
-        const ok = approve ? await approve(call) : false;
+        // Endet der Turn vorher (Server neu gestartet, Sitzung weg), wartet niemand mehr auf die Antwort.
+        const ok = approve ? await Promise.race([approve(call, signal), aborted(signal)]) : false;
+        if (signal.aborted) return;
         if (ok && !READ_ONLY_KINDS.has(item.kind)) await this.o.policy?.beforeWrite?.({ ...call, name: "CLI " + item.kind });
         if (signal.aborted) return;
-        await b.answer(item.id, optionFor(item, ok)).catch(() => undefined);
+        // Eine Antwort, die im Funkloch verloren ginge, ließe den Agenten für immer warten.
+        await this.reach(() => b.answer(item.id, optionFor(item, ok)), signal).catch(() => undefined);
       }
     }
   }

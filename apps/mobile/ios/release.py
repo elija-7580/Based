@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-"""Build and verify the four components of Based. Upload only with the testflight action."""
+"""Build and verify the components of Based (app, share, activity, watch app and complication). Upload only with the testflight action."""
 import argparse
 import datetime
 import hashlib
@@ -23,6 +23,8 @@ BUNDLES = {
     "PlugIns/BasedShare.appex": ".share",
     WATCH: ".watchkitapp",
     WATCH + "/PlugIns/BasedWatchComplication.appex": ".watchkitapp.widget",
+    # Live Activity of a running voice note. Last, so the profile numbers of the other targets stay as they were.
+    "PlugIns/BasedActivity.appex": ".activity",
 }
 
 
@@ -99,10 +101,10 @@ def verify(app, version, dist, team=None, distribution=False):
         if folder in (".", WATCH):
             check((path / "Assets.car").is_file(), f"Missing compiled assets in {folder}.")
             check(info.get("NSMicrophoneUsageDescription"), f"Missing microphone declaration in {folder}.")
+            check((path / "PrivacyInfo.xcprivacy").exists(), f"Missing privacy manifest in {folder}.")
         if folder == WATCH:
             check(info.get("WKCompanionAppBundleIdentifier") == ROOT_ID and info.get("WKApplication"),
                   "Watch companion identifier mismatch.")
-            check((path / "PrivacyInfo.xcprivacy").exists(), "Missing Watch privacy manifest.")
         if suffix in ("", ".share"):
             check(info.get("BasedAppGroup") == GROUP, f"Wrong App Group in {folder}.")
         if not team:
@@ -140,7 +142,7 @@ def verify(app, version, dist, team=None, distribution=False):
                   and not profile.get("ProvisionsAllDevices") and allowed.get("beta-reports-active"),
                   f"Missing App Store provisioning for {folder}.")
     check(web_manifest(app / "dist") == web_manifest(dist), "Bundled files do not match the reviewed web build.")
-    print(f"Verified all four bundles for Based 0.1.0 ({version}).")
+    print(f"Verified all {len(BUNDLES)} bundles for Based 0.1.0 ({version}).")
 
 
 def manual_signing(profiles, identity, scratch):
@@ -215,9 +217,9 @@ def build(action, output):
                                       ("doesn't support", "Provisioning profile does not support a required capability."),
                                       ("No signing certificate", "Distribution identity not found in the runner keychain."),
                                       ("No profiles for", "An explicit profile is missing."),
-                                      ("requires a provisioning profile", "Missing profile assignment for one of the four targets."),
+                                      ("requires a provisioning profile", "Missing profile assignment for one of the targets."),
                                       ("invalid entitlements", "Check distribution entitlements."),
-                                      ("profile", "Check profiles, the App Group and all four identifiers."),
+                                      ("profile", "Check profiles, the App Group and all identifiers."),
                                       ("designated Requirement", "Check the distribution identity and certificate name encoding."),
                                       ("duplicate", "Choose a new BASED_IOS_BUILD.")]:
                     if keyword in detail:

@@ -1,8 +1,10 @@
 // BSD-223: Fake-ACP-Agent für Tests (stdio, zeilenweises JSON-RPC). Verhalten nach Prompt-Text:
 // "hello" → Text in zwei Stücken + Verbrauch; "edit <pfad>" → Tool-Call, Freigabe, fs/write, Diff;
 // "read <pfad>" → fs/read; "wait" → wartet auf session/cancel; "plan" → Plan; "env" → meldet Umgebungsnamen;
-// "mcp" → Namen der MCP-Server der Sitzung; "args" → eigene Startargumente; nach session/new meldet er drei
+// "mcp" → Namen der MCP-Server der Sitzung; "mcp-call <Werkzeug> <JSON>" → ruft es über /mcp auf; "args" → eigene Startargumente; nach session/new meldet er drei
 // Slash-Befehle (BSD-313);
+// Startargument "--models" → Modell und Denkstufe als ACP `configOptions` (Denkstufen je Modell verschieden),
+// "--legacy-models" → nur die ältere Form `models` mit session/set_model; Prompt "config" → aktuelle Wahl;
 // {"idea": "…"} (Ideen ausarbeiten, apps/server/test/chain-ideas.test.ts) → ein Vorschlag als Text, bei „[slow]“ in
 // der Idee erst nach 4 s;
 // sonst: wiederholt die empfangenen Prompt-Blöcke als JSON.
@@ -15,6 +17,30 @@ const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }
 const request = (method, params) => new Promise((resolve, reject) => { const id = ++nextId; pending.set(id, { resolve, reject }); send({ id, method, params }); });
 const update = (sessionId, u) => send({ method: "session/update", params: { sessionId, update: u } });
 const text = (sessionId, t) => update(sessionId, { sessionUpdate: "agent_message_chunk", content: { type: "text", text: t } });
+
+const MODELS = [
+  { value: "gpt-fake", name: "GPT Fake", description: "Best for most tasks" },
+  { value: "gpt-fake-mini", name: "GPT Fake mini", description: "Fast" },
+  { value: "gpt-fake-pro", name: "GPT Fake Pro" },
+];
+const EFFORTS = { "gpt-fake": ["low", "medium", "high"], "gpt-fake-mini": ["low", "medium"], "gpt-fake-pro": ["medium", "high", "xhigh"] };
+const withModels = process.argv.includes("--models");
+const legacyModels = process.argv.includes("--legacy-models");
+function configOptions(s) {
+  const efforts = EFFORTS[s.model];
+  if (!efforts.includes(s.effort)) s.effort = "medium";
+  return [
+    { id: "mode", name: "Mode", category: "mode", type: "select", currentValue: "default", options: [{ value: "default", name: "Default" }] },
+    { id: "model", name: "Model", category: "model", type: "select", currentValue: s.model, options: [{ group: "main", name: "Main", options: MODELS.slice(0, 2) }, { group: "more", name: "More", options: MODELS.slice(2) }] },
+    { id: "reasoning_effort", name: "Reasoning", category: "thought_level", type: "select", currentValue: s.effort, options: efforts.map((e) => ({ value: e, name: e[0].toUpperCase() + e.slice(1) })) },
+  ];
+}
+function sessionExtras(s) {
+  s.model = "gpt-fake"; s.effort = "medium";
+  if (withModels) return { configOptions: configOptions(s) };
+  if (legacyModels) return { models: { currentModelId: s.model, availableModels: MODELS.map((m) => ({ modelId: m.value, name: m.name, description: m.description })) } };
+  return {};
+}
 
 async function prompt(p) {
   const sid = p.sessionId;
@@ -43,6 +69,7 @@ async function prompt(p) {
     text(sid, tag.slice(7) + ">Weekly reviews are on Tuesday.</" + tag + ">");
     return { stopReason: "end_turn" };
   }
+  if (t === "config") { text(sid, s.model + "@" + s.effort); return { stopReason: "end_turn" }; }
   if (t === "hello") {
     update(sid, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "thinking…" } });
     text(sid, "Hi ");
@@ -98,12 +125,36 @@ async function prompt(p) {
     await new Promise((resolve) => { s.onCancel = resolve; });
     return { stopReason: "cancelled" };
   }
+  if (t === "slow") {
+    // Antwort in zwei Teilen mit Pause: dazwischen reißt im Test die Verbindung ab.
+    text(sid, "First half.");
+    await new Promise((r) => setTimeout(r, 6000));
+    text(sid, " Second half.");
+    return { stopReason: "end_turn" };
+  }
+  if (t === "steps") {
+    // Zwischenmeldung, ein Schritt, dann das Ergebnis: zwei Absätze, nicht ein Satz.
+    text(sid, "I check the inbox.");
+    update(sid, { sessionUpdate: "tool_call", toolCallId: "c1", title: "based: mail_list", kind: "execute", status: "completed" });
+    text(sid, "Task created.");
+    return { stopReason: "end_turn" };
+  }
   if (t === "plan") {
     update(sid, { sessionUpdate: "plan", entries: [{ content: "Look", status: "completed", priority: "high" }, { content: "Fix", status: "pending", priority: "high" }] });
     return { stopReason: "end_turn" };
   }
   if (t === "mcp") {
     text(sid, JSON.stringify((s.mcp ?? []).map((m) => m.name)));
+    return { stopReason: "end_turn" };
+  }
+  if (t.startsWith("mcp-call ")) {
+    // „mcp-call <Werkzeug> <JSON>“: ruft das Werkzeug über den ersten MCP-Server der Sitzung auf, wie eine echte CLI
+    const [, name, args] = /^mcp-call (\S+) ([\s\S]*)$/.exec(t);
+    const mcp = s.mcp[0];
+    const headers = Object.fromEntries((mcp.headers ?? []).map((h) => [h.name, h.value]));
+    const r = await fetch(mcp.url, { method: "POST", headers: { ...headers, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(args) } }) });
+    text(sid, (await r.json()).result.content.map((c) => c.text).join(""));
     return { stopReason: "end_turn" };
   }
   if (t === "args") {
@@ -130,7 +181,7 @@ async function handle(m) {
         { name: "init", description: "Create an AGENTS.md for this folder" },
         { name: "compact", description: "Summarize the conversation", input: { hint: "what to keep" } },
       ] }), 20);
-      return { sessionId: id, modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }, { id: "acceptEdits", name: "Accept edits" }, { id: "plan", name: "Plan" }] } };
+      return { sessionId: id, ...sessionExtras(sessions.get(id)), modes: { currentModeId: "default", availableModes: [{ id: "default", name: "Default" }, { id: "acceptEdits", name: "Accept edits" }, { id: "plan", name: "Plan" }] } };
     }
     case "session/load": {
       sessions.set(m.params.sessionId, { cwd: m.params.cwd });
@@ -138,6 +189,20 @@ async function handle(m) {
       return null;
     }
     case "session/set_mode": update(m.params.sessionId, { sessionUpdate: "current_mode_update", currentModeId: m.params.modeId }); return null;
+    case "session/set_config_option": {
+      const s = sessions.get(m.params.sessionId);
+      if (!withModels || !s) throw Object.assign(new Error("Method not found: " + m.method), { code: -32601 });
+      if (m.params.configId === "model") { if (!EFFORTS[m.params.value]) throw new Error("unknown model"); s.model = m.params.value; }
+      else if (m.params.configId === "reasoning_effort") { if (!EFFORTS[s.model].includes(m.params.value)) throw new Error("unknown effort"); s.effort = m.params.value; }
+      else throw new Error("unknown option");
+      return { configOptions: configOptions(s) };
+    }
+    case "session/set_model": {
+      const s = sessions.get(m.params.sessionId);
+      if (!legacyModels || !s || !EFFORTS[m.params.modelId]) throw new Error("unknown model");
+      s.model = m.params.modelId;
+      return null;
+    }
     case "session/prompt": return prompt(m.params);
     default: throw Object.assign(new Error("Method not found: " + m.method), { code: -32601 });
   }

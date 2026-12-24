@@ -322,6 +322,9 @@ describe("Unteragenten", () => {
     expect(await verdicts(undefined, "calendar_find")).toEqual([undefined, undefined, "ask", "ask", undefined]);
     expect(await verdicts({ kind: "event", event: "calendar.event", key: "c1" })).toEqual(["ask", undefined, "ask", "ask", undefined]);
     expect(await verdicts({ kind: "event", event: "mail.received", key: "m1" })).toEqual(["ask", undefined, "ask", "ask", undefined]);
+    // Ein Verbot bleibt ein Verbot, eine Erlaubnis wird zur Frage.
+    agents.saveMain((d) => { d.permissions = { ...d.permissions, rules: "deny based.web_fetch\nallow based.web_search" }; });
+    expect(await verdicts()).toEqual(["deny", undefined, "deny", "ask", undefined]);
   });
 
   // Abnahme Runde 2 (22. 12. 2026): `remember` fragte mit „Ask before edits“ je Merksatz. Jetzt eine Freigabe am Ende.
