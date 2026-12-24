@@ -1,7 +1,7 @@
 // BSD-223: Fake-ACP-Agent für Tests (stdio, zeilenweises JSON-RPC). Verhalten nach Prompt-Text:
 // "hello" → Text in zwei Stücken + Verbrauch; "edit <pfad>" → Tool-Call, Freigabe, fs/write, Diff;
 // "read <pfad>" → fs/read; "wait" → wartet auf session/cancel; "plan" → Plan; "env" → meldet Umgebungsnamen;
-// "mcp" → Namen der MCP-Server der Sitzung; "args" → eigene Startargumente; nach session/new meldet er drei
+// "mcp" → Namen der MCP-Server der Sitzung; "mcp-call <Werkzeug> <JSON>" → ruft es über /mcp auf; "args" → eigene Startargumente; nach session/new meldet er drei
 // Slash-Befehle (BSD-313);
 // Startargument "--models" → Modell und Denkstufe als ACP `configOptions` (Denkstufen je Modell verschieden),
 // "--legacy-models" → nur die ältere Form `models` mit session/set_model; Prompt "config" → aktuelle Wahl;
@@ -145,6 +145,16 @@ async function prompt(p) {
   }
   if (t === "mcp") {
     text(sid, JSON.stringify((s.mcp ?? []).map((m) => m.name)));
+    return { stopReason: "end_turn" };
+  }
+  if (t.startsWith("mcp-call ")) {
+    // „mcp-call <Werkzeug> <JSON>“: ruft das Werkzeug über den ersten MCP-Server der Sitzung auf, wie eine echte CLI
+    const [, name, args] = /^mcp-call (\S+) ([\s\S]*)$/.exec(t);
+    const mcp = s.mcp[0];
+    const headers = Object.fromEntries((mcp.headers ?? []).map((h) => [h.name, h.value]));
+    const r = await fetch(mcp.url, { method: "POST", headers: { ...headers, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: JSON.parse(args) } }) });
+    text(sid, (await r.json()).result.content.map((c) => c.text).join(""));
     return { stopReason: "end_turn" };
   }
   if (t === "args") {

@@ -10,7 +10,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } fr
 import { z } from "zod";
 import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
-import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
+import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
@@ -153,6 +153,8 @@ export interface McpServerOptions {
    * (`runApprovedHostRequests` in app.ts).
    */
   extra?: ToolHost | undefined;
+  /** Platzhalter der aufrufenden Abo-Sitzung: Aufrufe damit werden abgelehnt (redact/session.ts). */
+  placeholders?: (() => ReadonlySet<string>) | undefined;
   /** Weitere Verbote für `extra` (Regeln des Agenten und Projekts, für die ein Lauf arbeitet). */
   refuse?: ((name: string, write: boolean) => string | undefined) | undefined;
 }
@@ -231,6 +233,8 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
     const { name: called, input: args } = unwrap(req.params.name, (req.params.arguments ?? {}) as JSONValue);
     const name = fullNames.get(called) ?? called;
     if (!allowed(name)) return fail("This command is not enabled for this MCP client.");
+    const hidden = opts.placeholders && placeholderRefusal(args, opts.placeholders());
+    if (hidden) return fail(hidden);
     if (name === "remember" && args && typeof args === "object" && "saved_by" in args) {
       return fail("The active Based run supplies the memory author. Omit saved_by.");
     }

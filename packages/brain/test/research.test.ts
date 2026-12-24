@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatEvent } from "../src/events.js";
 import {
-  ddgTarget, firstJSON, htmlToText, linkCitations, parseDuckDuckGoHTML, parseSearchJSON, queriesFrom, runResearch, sameSource, webToolHost,
+  ddgTarget, firstJSON, htmlToText, linkCitations, parseDuckDuckGoHTML, parseSearchJSON, queriesFrom, runResearch, sameSource, splitEvidence, webToolHost,
   type WebApi,
 } from "../src/research/index.js";
 
@@ -63,6 +63,10 @@ describe("Deep Research", () => {
   it("Hilfen: JSON finden, Anfragen, gleiche Quellen, Zitate verlinken", () => {
     expect(firstJSON("Sure:\n```json\n{\"a\":1}\n```")).toEqual({ a: 1 });
     expect(queriesFrom("1. first\n2. second\n- first", 3)).toEqual(["first", "second"]);
+    expect(queriesFrom(`{"parts":["p"],"searches":["a"," a ","b"]}`, 3)).toEqual(["a", "b"]);
+    expect(splitEvidence("Alpha [1]\n\nNEXT: done")).toEqual({ sheet: "Alpha [1]", done: true, gap: "done" });
+    expect(splitEvidence("Alpha [1]\n**NEXT:** the price in 2026")).toEqual({ sheet: "Alpha [1]", done: false, gap: "the price in 2026" });
+    expect(splitEvidence("Alpha [1]")).toEqual({ sheet: "Alpha [1]", done: false, gap: "" });
     expect(sameSource("https://www.x.org/a/?utm_source=t#top")).toBe(sameSource("https://x.org/a"));
     const linked = linkCitations("Fact [1]. Both [1, 2]. Unknown [9]. Link [x](y).", [{ n: 1, url: "https://a", title: "A" }, { n: 2, url: "https://b", title: "B [beta]" }]);
     expect(linked).toContain("Fact [[1]](https://a).");
@@ -76,10 +80,8 @@ describe("Deep Research", () => {
     const prompts: string[] = [];
     const write = async (_s: string, p: string) => {
       prompts.push(p);
-      if (p.includes("make a plan")) return `{"sub_questions":["What is alpha?","What is beta?"],"success_criteria":"Both numbers"}`;
-      if (p.includes("web search queries")) return `["alpha value","beta value"]`;
-      if (p.includes("evolving research notes")) return "Alpha is 42 [1]. Beta is 7 [2].";
-      if (p.includes("well enough")) return "YES - covered";
+      if (p.includes("Split this into the parts")) return `{"parts":["What is alpha?","What is beta?"],"searches":["alpha value","beta value"]}`;
+      if (p.includes("evidence sheet up to date")) return "Alpha is 42 [1]. Beta is 7 [2].\n\nNEXT: done";
       return "Alpha is 42 [1] and beta 7 [2].\n\n## Conclusion\nDone.";
     };
     const events: ChatEvent[] = [];
@@ -96,13 +98,35 @@ describe("Deep Research", () => {
     expect(result.text).toContain("Alpha is 42 [[1]](https://a.org/1)");
     // Die nicht lesbare Seite zählt mit ihrem Ausschnitt als Quelle 2.
     expect(result.text).toContain("2. [Title 2](https://b.org/2)");
-    expect(prompts.find((p) => p.includes("evolving research notes"))).toContain("[2] Title 2");
-    expect(prompts.some((p) => p.includes("well enough"))).toBe(true);
+    expect(prompts.find((p) => p.includes("evidence sheet up to date"))).toContain("[2] Title 2");
+    expect(prompts).toHaveLength(3); // Plan, Belegblatt, Bericht: nichts fehlte, also keine zweite Runde
+  });
+
+  it("Fehlt noch etwas, sucht die nächste Runde genau danach", async () => {
+    const pages = [{ title: "One", url: "https://a.org/1", snippet: "" }, { title: "Two", url: "https://b.org/2", snippet: "" }];
+    const searched: string[] = [], prompts: string[] = [];
+    const w: WebApi = {
+      search: async (q) => { searched.push(q); return [pages[searched.length - 1]!]; },
+      fetch: async (url) => ({ url, title: url, text: `Text of ${url}` }),
+    };
+    const write = async (_s: string, p: string) => {
+      prompts.push(p);
+      if (p.includes("Split this into the parts")) return `{"parts":["Price"],"searches":["price"]}`;
+      if (p.includes("new searches")) return `["price 2026","price"]`;
+      if (p.includes("evidence sheet up to date")) return p.includes("[2]") ? "Old 5 [1]. New 6 [2].\nNEXT: done" : "Old 5 [1].\nNEXT: the price in 2026";
+      return "It costs 6 [2].";
+    };
+    const out: ChatEvent[] = [];
+    for await (const e of runResearch({ question: "Price?", web: w, write, signal: new AbortController().signal })) out.push(e);
+    expect(searched).toEqual(["price", "price 2026"]);
+    expect(prompts.find((p) => p.includes("new searches"))).toContain("the price in 2026");
+    expect(out.some((e) => e.type === "toolResult" && e.output.includes("Still missing: the price in 2026"))).toBe(true);
+    expect(out.at(-1)).toMatchObject({ type: "result", isError: false });
   });
 
   it("Ohne Quellen kein erfundener Bericht; Abbruch endet als gestoppt", async () => {
     const empty: WebApi = { search: async () => [], fetch: async () => { throw new Error("no"); } };
-    const write = async (_s: string, p: string) => (p.includes("queries") ? `["q"]` : "{}");
+    const write = async (_s: string, p: string) => (p.includes("searches") ? `{"parts":["Q"],"searches":["q"]}` : "{}");
     const out: ChatEvent[] = [];
     for await (const e of runResearch({ question: "Q", web: empty, write, signal: new AbortController().signal, rounds: 1 })) out.push(e);
     expect(out.at(-1)).toMatchObject({ type: "result", isError: true });
