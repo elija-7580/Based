@@ -130,11 +130,16 @@ test("Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit 
   await expect(page.getByRole("button", { name: "Group", exact: true })).toHaveText("Grouped by status");
   for (const size of SIZES) { await page.setViewportSize(size); expect(await overflows(page), `${size.width}`).toEqual([]); }
   // Der Name bekommt den Platz, den leere Spalten nicht brauchen; Datum und Kopfzeilen bleiben ganz lesbar
-  await page.setViewportSize(SIZES[0]!);
+  await page.setViewportSize(SIZES[2]!);
   const column = (name: string) => grid.getByRole("columnheader", { name });
   await expect.poll(async () => (await box(column("Name"))).width).toBeGreaterThan(420);
+  // Neben der Spalte des Bereichs (24.12.2026) ist bei 1280 kein Platz übrig: dann kürzt der Name, die anderen Spalten bleiben ganz sichtbar
+  const cut = async (name: string) => { const col = await box(column(name)), around = await box(grid); return col.x + col.width - around.x - around.width; };
+  await page.setViewportSize(SIZES[0]!);
+  await expect.poll(async () => (await box(column("Name"))).width).toBeGreaterThanOrEqual(240);
+  await expect.poll(() => cut("Project")).toBeLessThanOrEqual(0);
   await page.setViewportSize(SIZES[1]!);
-  await expect.poll(async () => { const due = await box(column("Due")), around = await box(grid); return due.x + due.width - around.x - around.width; }).toBeLessThanOrEqual(0);
+  await expect.poll(() => cut("Due")).toBeLessThanOrEqual(0);
   await page.setViewportSize(SIZES[0]!);
   await shoot(page, "tasks", browserName);
 

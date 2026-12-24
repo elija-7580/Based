@@ -1112,6 +1112,12 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 @container topbar (max-width: 30rem) {
   .area-actions > .area-count { display: none; }
 }
+/* 900 px mit Seitenleiste: stehen auch die Reiter des Bereichs in der Zeile, weicht die Anzahl, nicht der Titel
+   (sonst „T…“ über den Aufgaben und ein abgeschnittenes „Calend“ über den Anrufen). */
+@container topbar (max-width: 44rem) {
+  .topbar:has(.time-navigation, [role="radiogroup"]) :is(.area-count, [data-head-count]) { display: none; }
+  .topbar:has(.time-navigation) .crumb:has(> .crumb-link) { display: none; }
+}
 .area-actions:empty, .area-more:empty { display: none; }
 .area-actions:not(:empty) + .area-split { margin-inline-start: 0; }
 /* Die Fläche nimmt den Fokus nur auf, wenn das fokussierte Element verschwand (arrowNav, Review 3 H05). Sie ist kein
