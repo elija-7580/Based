@@ -1,61 +1,61 @@
-success e31cfdcc38eefac98676fed9abadfe241eac2ded
-(node:23445) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  249 [webkit] › e2e/mail.spec.ts:1227:1 › Mail-Liste: Werkzeuge an der Zeile – archivieren, löschen, gelesen, markieren, ohne zu öffnen (5.7s)
-  ✓  250 [webkit] › e2e/mail.spec.ts:1284:1 › Mail-Liste: Mehrfachauswahl – x, ⌘-Klick, ⇧-Klick; Sammelaktionen mit einem Undo, Esc leert (3.1s)
-  ✓  248 [webkit] › e2e/mcp-rights.spec.ts:71:1 › MCP client needs a separate personal decision for each deletion (8.2s)
-  ✓  251 [webkit] › e2e/mail.spec.ts:1329:1 › Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; „Back“ stellt Rollposition und Zeile wieder her (5.6s)
-  ✓  253 [webkit] › e2e/mail.spec.ts:1416:1 › Mail: Adresse mit Unterhaltung öffnet sie direkt; Esc führt in die Liste (2.3s)
-  ✓  252 [webkit] › e2e/mcp.spec.ts:43:1 › eigener MCP-Server: einrichten, verbinden, Werkzeug im Chat mit Freigabe (8.0s)
-  ✓  255 [webkit] › e2e/meeting-follow-up.spec.ts:6:1 › Calendar notes prioritize the page and attendees without starting a recording (2.6s)
-  ✓  254 [webkit] › e2e/mail.spec.ts:1429:1 › Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platzhalter in Zeilenform (4.9s)
-  ✓  256 [webkit] › e2e/meeting-follow-up.spec.ts:32:3 › Meeting task returns to the original passage from a contact (light) (5.5s)
-  ✓  258 [webkit] › e2e/meeting-follow-up.spec.ts:32:3 › Meeting task returns to the original passage from a contact (dark) (5.4s)
-  ✓  257 [webkit] › e2e/mail.spec.ts:1472:3 › axe: Mail ohne Verstöße (light) (15.1s)
-  ✓  259 [webkit] › e2e/meeting.spec.ts:110:1 › /meet legt einen Meeting-Block an; Titel und Notizen bleiben nach dem Neuladen (6.2s)
-  -  261 [webkit] › e2e/meeting.spec.ts:135:1 › Aufnahme → Notiz mit Zeitstempel → Stop → Transkript → Zusammenfassung mit Zitat → Sprung; Neuladen
-  -  262 [webkit] › e2e/meeting.spec.ts:237:1 › Feedback 14. 11.: auf Akku nur aufnehmen – Transkript wartet, kommt am Strom bzw. mit „Transcribe now“
-  -  263 [webkit] › e2e/meeting.spec.ts:278:1 › Feedback 17. 11.: ohne Transkription aufnehmen, später einrichten → „Transcribe recording“ holt das Transkript nach
-  ✓  264 [webkit] › e2e/meeting.spec.ts:309:1 › Feedback 17. 11.: Einstellungen nennen den fehlenden Schritt für die Transkription (2.5s)
-  ✓  265 [webkit] › e2e/meeting.spec.ts:329:1 › Elija 17.11.: Einstellungen – Modell wählen, laden mit Fortschritt, bereit, anderes Modell, entfernen (6.0s)
-  ✓  260 [webkit] › e2e/mail.spec.ts:1472:3 › axe: Mail ohne Verstöße (dark) (16.7s)
-  -  267 [webkit] › e2e/mail.spec.ts:1592:1 › Fotos: Mail in allen Zuständen, hell und dunkel, drei Größen
-  ✓  268 [webkit] › e2e/mail.spec.ts:1600:1 › Reply review keeps the edited text and waits for individual confirmation (3.3s)
-  ✓  266 [webkit] › e2e/meeting.spec.ts:419:1 › BSD-281: Meeting-Notizen stehen unter Calendar → Calls, nicht als Library-Reiter (4.6s)
-  ✓  269 [webkit] › e2e/mail.spec.ts:1614:1 › Home opens pending mail review in place and removes its cue after dismissal (3.2s)
-  ✓  270 [webkit] › e2e/meeting.spec.ts:434:1 › ⌘N → Meeting notes: Block-Editor, Notizen per Klick und Tastatur, Pfeile bleiben in den Notizen (4.8s)
-  ✓  271 [webkit] › e2e/mail.spec.ts:1629:1 › adding a local attachment waits for Save draft, then .eml exports an original message (3.8s)
-  -  272 [webkit] › e2e/meeting.spec.ts:479:1 › ⌘N → Record a voice note: neue Notiz, Aufnahme läuft sofort, nach dem Stop abspielbar
-  ✓  273 [webkit] › e2e/mail.spec.ts:1646:1 › j während ein Ordner lädt: nach dem Laden steht der Zeiger auf der ersten Zeile, der Fokus verlässt die Leiste (3.2s)
-  -  274 [webkit] › e2e/meeting.spec.ts:492:1 › Seite während der Aufnahme löschen: das Mikrofon geht aus, das Gesagte bleibt auf der Seite
-  -  276 [webkit] › e2e/meeting.spec.ts:519:1 › Neuladen während der Aufnahme: Based fragt nach, danach ist der Ton bis dahin da und die Notizen bleiben
-  ✓  275 [webkit] › e2e/mail.spec.ts:1660:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (light) (6.7s)
-  ✓  278 [webkit] › e2e/mail.spec.ts:1660:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (dark) (5.4s)
-  ✓  279 [webkit] › e2e/mail.spec.ts:1732:1 › Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den Text stehen und sendet ohne HTML (2.0s)
-  ✓  280 [webkit] › e2e/mail.spec.ts:1758:1 › Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der Seite, Esc führt zur Liste zurück (2.4s)
-  ✓  277 [webkit] › e2e/meeting.spec.ts:555:1 › Mitschnitt mit Mikrofon und Systemton: alle Spuren kommen nach dem Start in den Block und spielen über die Naht hinweg (15.9s)
-  ✓  281 [webkit] › e2e/mention-everywhere.spec.ts:61:3 › Textzelle: @ wählt Seite und Aufgabe, die Zelle verlinkt, das Ziel nennt die Zeile (1280, light) (4.0s)
-  ✓  283 [webkit] › e2e/mention-everywhere.spec.ts:165:3 › Seitenkommentar: @ wählt Seite und Aufgabe, der Kommentar verlinkt, das Ziel nennt die Seite (1280, light) (5.7s)
-  ✓  282 [webkit] › e2e/model-picker.spec.ts:35:1 › Quick picker keeps the draft, confirmation mode and favorites across model changes (7.3s)
-  ✓  285 [webkit] › e2e/model-picker.spec.ts:100:1 › Agent model is a dialog draft and leaves the chat unchanged (3.6s)
-  ✓  284 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · light (5.5s)
-  ✓  286 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · dark (3.5s)
-  ✓  287 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light (4.0s)
-  ✓  288 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · dark (3.7s)
-  ✓  289 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · light (4.2s)
-  ✓  290 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · dark (3.9s)
-  ✓  291 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light (5.2s)
-  ✓  292 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark (4.6s)
-  ✓  293 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · light (5.2s)
-  ✓  294 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · dark (4.8s)
-  ✓  295 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (3.0s)
-  ✓  296 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (2.6s)
-  ✓  297 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (3.0s)
-  ✓  298 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (2.9s)
-  ✓  299 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · library (2.3s)
-  ✓  300 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · hidden tab (1.9s)
-  ✓  301 [webkit] › e2e/morning.spec.ts:165:1 › Home shows the history limit after a weekend and opens Inbox (1.9s)
-  ✓  302 [webkit] › e2e/morning.spec.ts:180:1 › all four long recent names stay reachable by keyboard on a phone (1.8s)
+failure 66ced9783d24488b82d40e335f65263c8e2f193b
 
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('connections-message')
+    Expected substring: "The server did not accept the token."
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByTestId('connections-message') with timeout 5000ms
+      - waiting for getByTestId('connections-message')
+
+
+      373 |     await d.getByRole("button", { name: "Connect", exact: true }).click();
+      374 |     await expect(d).toHaveCount(0, { timeout: 30_000 });
+    > 375 |     await expect(toast(page)).toContainText("The server did not accept the token.");
+          |                               ^
+      376 |     await expect(toast(page)).not.toContainText("It now works in");
+      377 |     const tool = page.getByTestId("connection").and(page.getByRole("listitem", { name: "Based itself", exact: true }));
+      378 |     await expect(tool).toHaveAttribute("data-state", "reconnect");
+        at /home/runner/work/Based/Based/apps/web/e2e/marktplatz-abnahme.spec.ts:375:31
+
+    Error Context: test-results/marktplatz-abnahme-gegen-d-ff976-tze-danach-klar-wo-es-wirkt-webkit-retry1/error-context.md
+
+    Error Context: test-results/marktplatz-abnahme-gegen-d-ff976-tze-danach-klar-wo-es-wirkt-webkit-retry1/error-context.md
+
+  2) [webkit] › e2e/home-assign-approve.spec.ts:111:1 › a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden nichts 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('home-approval')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('home-approval') with timeout 5000ms
+      - waiting for getByTestId('home-approval')
+
+
+      124 |   await page.keyboard.press("d");
+      125 |   await page.keyboard.press("Escape");
+    > 126 |   await expect(approval(page)).toBeVisible();
+          |                                ^
+      127 |   // offener Dialog
+      128 |   await page.getByRole("button", { name: "More", exact: true }).click();
+      129 |   await page.getByRole("menuitem", { name: /Customize overview/ }).click();
+        at /home/runner/work/Based/Based/apps/web/e2e/home-assign-approve.spec.ts:126:32
+
+    Error Context: test-results/home-assign-approve-a-und--54e1d-m-Dialog-entscheiden-nichts-webkit/error-context.md
+
+  1 failed
+    [webkit] › e2e/marktplatz-abnahme.spec.ts:311:3 › gegen den echten Server mit nachgestelltem IMAP, SMTP und CalDAV › Kalenderkonto, Mailkonto und ein eigener MCP-Server: Fehler als Sätze, danach klar, wo es wirkt 
+  1 flaky
+    [webkit] › e2e/home-assign-approve.spec.ts:111:1 › a und d im Eingabefeld, hinter einem Menü und in einem Dialog entscheiden nichts 
   29 skipped
-  273 passed (13.3m)
+  275 passed (17.7m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=3/5 --grep-invert @perf
