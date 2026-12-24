@@ -942,8 +942,6 @@ export class ChatController {
       rules,
       onPlanned: plan.record,
     };
-    const tools = this.toolHost();
-    await this.catalog?.catch(() => undefined);
     let prep: TurnPrep | undefined;
     try {
       prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reach(text), signal, ...(req.about ? { about: req.about } : {}) });
@@ -954,6 +952,10 @@ export class ChatController {
       turn.push(...prep.events);
       show();
     }
+    // Erst nach `prepare`: dort werden Web, verbundene Apps, Ordner und Buchungslinks geladen. Davor gebaut, fehlten sie
+    // in der ersten Nachricht nach dem Start, und später galt immer der Stand der Nachricht davor.
+    const tools = this.toolHost();
+    await this.catalog?.catch(() => undefined);
     let engine: ChatEngine | undefined, choice: ModelChoice | undefined;
     try {
       const picked = await this.engine({ tools, policy, chatID: id }, prep, undefined, text, slot);

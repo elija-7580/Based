@@ -68,6 +68,21 @@ describe("ChatController", () => {
     expect(c.getState().events.filter((e) => e.type === "userMessage").map((e) => (e as { about?: unknown }).about)).toEqual([about, about]);
   });
 
+  it("Werkzeuge, die erst beim Senden geladen werden, hat schon die erste Nachricht", async () => {
+    const { c, idle } = setup([[{ tool: "late_lookup", input: {} }, { text: "Done." }]]);
+    let loaded = false;
+    c.hooks = {
+      prepare: async () => { await new Promise((r) => setTimeout(r, 5)); loaded = true; return undefined; },
+      tools: () => (loaded ? {
+        specs: [{ name: "late_lookup", description: "x", inputSchema: { type: "object" } }], isWrite: () => false,
+        call: async () => ({ text: "found", isError: false }),
+      } : undefined),
+    };
+    c.send("look it up");
+    await idle();
+    expect(c.getState().events.find((e) => e.type === "toolResult")).toMatchObject({ output: "found", isError: false });
+  });
+
   it("Retry gilt auch, solange der gescheiterte Versuch noch gespeichert wird", async () => {
     const { c, idle } = setup([[{ fail: "overloaded" }], [{ text: "Here you go." }]]);
     let retried: Promise<void> | undefined;
