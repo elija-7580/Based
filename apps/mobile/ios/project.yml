@@ -20,6 +20,7 @@ targets:
     platform: iOS
     sources:
       - App
+      - Recording
       - path: Migration
         buildPhase: resources
       - Shared
@@ -29,6 +30,8 @@ targets:
         buildPhase: resources
     dependencies:
       - target: BasedShare
+        embed: true
+      - target: BasedActivity
         embed: true
       - target: BasedWatch
         embed: true
@@ -68,6 +71,8 @@ targets:
         # Eine laufende Sprachnotiz geht weiter, wenn Based im Hintergrund liegt oder das iPhone gesperrt wird
         # (Elija, 24.12.2026). Ohne diesen Eintrag nimmt iOS der WebView das Mikrofon beim Verlassen der App weg.
         UIBackgroundModes: [audio]
+        # Die laufende Aufnahme steht mit Zeit und Stop am Sperrbildschirm und in der Dynamic Island (BasedActivity).
+        NSSupportsLiveActivities: true
         NSSpeechRecognitionUsageDescription: Dictate a message when you tap the microphone in Based.
         NSCameraUsageDescription: Scan the pairing code on your Mac or take a photo to attach.
         NSPhotoLibraryUsageDescription: Attach a photo you select to your workspace.
@@ -103,6 +108,25 @@ targets:
               NSExtensionActivationSupportsImageWithMaxCount: 8
               NSExtensionActivationSupportsText: true
               NSExtensionActivationSupportsWebURLWithMaxCount: 1
+  # Zeichnet die Live Activity der laufenden Sprachnotiz. Braucht weder App Group noch eigene Rechte.
+  BasedActivity:
+    type: app-extension
+    platform: iOS
+    sources: [Activity, Recording]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BASED_BUNDLE_ID).activity
+        TARGETED_DEVICE_FAMILY: "1,2"
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: Activity/Info.plist
+      properties:
+        CFBundleDisplayName: Based
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
 schemes:
   Based:
     build:
