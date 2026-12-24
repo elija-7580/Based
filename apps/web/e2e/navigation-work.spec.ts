@@ -192,7 +192,7 @@ test("Ideenablage lädt das Sprachmodell nur nach Bestätigung", async ({ page }
   await page.getByLabel("Token", { exact: true }).fill("token-for-test");
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-settings-status")).toContainText(/synced/i);
-  await page.goto("/#prefs-ai-apps");
+  await page.goto("/#prefs-agents");
   await page.getByRole("button", { name: "Set up filing" }).click();
   const dialog = page.getByTestId("idea-filing");
   await expect(dialog.getByRole("button", { name: "Turn on rule" })).toBeDisabled();

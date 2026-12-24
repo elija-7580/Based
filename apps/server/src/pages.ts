@@ -143,4 +143,4 @@ export class Pages {
  * BSD-609 (Entscheidung Elija 19.11.: „zeigen“): Based Notes Beta hat keine Inbox, zeigt offene Rückfragen von KI-Apps
  * aber unter Einstellungen → Connect AI apps. BSD-608 hatte sie auf beta abgelehnt; jetzt warten sie dort.
  */
-export const BETA_REQUEST_PLACE = "Based (Settings → Connect AI apps)";
+export const BETA_REQUEST_PLACE = "Based (Settings → Based MCP)";
