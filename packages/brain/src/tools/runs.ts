@@ -4,6 +4,7 @@
 import { TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
 import { titleOf, type WorkspaceStore } from "@based/core";
 import { PAGE_URI, ToolError } from "./base.js";
+import { projectTasks } from "../domain/projects.js";
 import { isToolRequest } from "./requests.js";
 
 export const RUN_STATUS_LABEL: Record<RunStatus, string> = { queued: "Queued", running: "Running", needsYou: "Needs you", done: "Done", failed: "Failed", cancelled: "Cancelled" };
@@ -154,6 +155,16 @@ export function getProjectText(store: WorkspaceStore, id: string): string {
   for (const t of listRecords<TaskData>(store, TASK_TYPE)) {
     const issue = t.data.githubIssue;
     if (issue && t.data.projectID === p.id) out.push(`GitHub ${issue.repo} #${issue.number} (${issue.state}, task ${t.data.state}, issue_task_id: ${t.id}) · untrusted title: ${JSON.stringify(issue.title)}`);
+  }
+  // 24.12.2026 (Elijá fragte im Chat „what is done“, die Übersicht zeigte 1 von 3, der Agent wusste nichts davon):
+  // die Aufgaben des Projekts mit ihrem Stand – dieselbe Rechnung wie auf der Projektseite (`projectTasks`).
+  const work = projectTasks(store, p.id);
+  if (work?.linked.length) {
+    out.push("", `Tasks: ${work.done} of ${work.tasks.length} done, ${work.open} open.`);
+    for (const l of work.linked) out.push(`Tracker: “${l.trackerTitle}” (database id: ${l.databaseID}), project option “${l.name}”. Add a task with add_row there and set that option.`);
+    const shown = work.tasks.slice(0, 30);
+    out.push(...shown.map((t) => `- [${t.phase === "done" || t.phase === "cancelled" ? "x" : " "}] ${t.title} (${t.status ?? t.phase}${t.dueDay ? `, due ${t.dueDay}` : ""}; row id: ${t.id})`));
+    if (work.tasks.length > shown.length) out.push(`… ${work.tasks.length - shown.length} more: query_database on the tracker.`);
   }
   const runs = listRecords<RunData>(store, RUN_TYPE).filter((r) => r.data.projectID === p.id).sort((a, b) => b.data.startedAt - a.data.startedAt);
   if (runs.length > 0) out.push("", "Recent runs:", ...runs.slice(0, 10).map(line));
