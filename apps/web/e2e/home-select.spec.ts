@@ -149,8 +149,7 @@ test("Home: die Seite in der Vorschau lässt sich bearbeiten, und ihre Gliederun
 test("Home: „Show on Home“ im Menü einer Datenbank schaltet ihre fälligen Zeilen ab und wieder an", async ({ page }) => {
   await openHome(page);
   const blockID = await command(page, { op: "seedDueTasks" });
-  await openHome(page);
-  // WebKit holt die fälligen Zeilen nach dem Anlegen später als Chromium (wie in home.spec.ts)
+  // Kein zweites `goto("/#home")`: dieselbe Adresse lädt in WebKit neu, und ohne festes Profil ist der Workspace dann leer.
   await expect(page.getByTestId("home-row").filter({ hasText: "File the tax return" })).toBeVisible({ timeout: 10_000 });
   await page.goto(`/#page-${blockID}`);
   await page.getByRole("button", { name: "Page menu", exact: true }).click();
