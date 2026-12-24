@@ -33,7 +33,7 @@ import { PhoneSearchButton } from "./phone/PhoneSearch.js";
 import { PhoneBar } from "./phone/PhoneBar.js";
 import { usePhoneLayout } from "./phone/usePhoneLayout.js";
 import { Sidebar } from "./components/Sidebar.js";
-import { ActivePane } from "./shell/areaSidebar.js";
+import { ActivePane, AreaColumn } from "./shell/areaSidebar.js";
 import { KEY_AREA } from "./shell/keymap.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
@@ -545,7 +545,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     { id: "database", title: "New database", icon: "database", keywords: "table board", run: () => void newDatabase() },
     // Jede Objektart, nicht nur Seiten (Elijá, 13.12.2026): der Bereich öffnet und legt dort an (shell/createIntent.ts).
     // Nach den festen Ziffern 1–4, damit sie bleiben.
-    ...(inboxOn ? [{ id: "capture", title: "Save to Inbox", icon: "inbox", keywords: "file photo idea record clipboard capture screenshot link", run: () => { holdTyping(); setCaptureOpen(true); } } satisfies PaletteCommand] : []),
+    ...(inboxOn ? [{ id: "capture", title: "New idea", icon: "inbox", keywords: "save to inbox file photo idea record clipboard capture screenshot link", run: () => { holdTyping(); setCaptureOpen(true); } } satisfies PaletteCommand] : []),
     ...createCommands(ai, (r, kind) => { if (kind !== "file") holdTyping(); navigate(r); requestCreate(kind); }),
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
@@ -674,6 +674,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   return (
     <div className="shell" data-settings={route.name === "settings" && !tourOpen ? "" : undefined} data-phone={phone ? "" : undefined} data-testid="based-root" data-ready={state.ready ? "" : undefined}>
       {!phone || route.name === "page" ? <Sidebar split={!!split} client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette("button"); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} /> : null}
+      {!phone ? <AreaColumn /> : null}
       <main className="main" {...dockHandlers(history)}>
         {!phone ? <TabBar history={history} titles={state.titles} /> : null}
         {state.ready && state.agents && state.agents.workspaceEvents === undefined ?

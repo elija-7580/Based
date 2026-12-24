@@ -11,7 +11,7 @@ import { WELCOME_GUIDES } from "./welcomeGuides.js";
 const LINES: readonly (readonly [type: string, text: string])[] = [
   ["text", "This is your workspace. Everything you write is saved on this device; connect a sync server in Settings to use it on other devices too."],
   ["heading2", "Start here"],
-  ["todo", "Create a page with + next to Private in the sidebar"],
+  ["todo", "Create a page with Create at the top of the sidebar"],
   ["todo", "Press ⌘K (Ctrl+K) to find any page"],
   ["todo", "Drag pages in the sidebar to reorder or nest them"],
   ["todo", "Pages you delete wait in the Trash"],

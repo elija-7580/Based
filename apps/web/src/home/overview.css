@@ -102,7 +102,7 @@ html:not([data-phone]) .home {
    Eingabefeld am Fuß, rechts der Tag. */
 html:not([data-phone]) .home {
   padding: 0;
-  .home-inner { display: grid; max-width: none; grid-template-columns: minmax(0, 1fr) 19rem; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; }
+  .home-inner { display: grid; max-width: none; grid-template-rows: auto minmax(0, 1fr) auto; gap: 0; }
   .home-top { grid-column: 1; min-width: 0; padding: var(--space-5) var(--space-6) 0; border-block-end: 1px solid var(--line); }
   .home-top > :last-child:not(.home-greet) { margin: var(--space-3) 0 0 calc(-1 * var(--space-3)); }
   .home-greet { gap: var(--space-half); }
@@ -146,6 +146,7 @@ html:not([data-phone]) .home {
   .home-needs .based-approval, .home-needs .based-approval-actions { flex-wrap: nowrap; }
   .home-needs .based-approval { min-height: var(--space-8); }
   .home-needs .based-approval-text { flex-basis: 0; }
+  .home-needs { container: needs / inline-size; }
   .home-needs-more { display: block; margin-inline-start: var(--space-4); }
   .home-agenda-head nav .astryx-button { color: var(--muted); }
   .home-group-label > span:first-child { color: var(--ink); font-weight: var(--weight-heading); }
@@ -154,6 +155,13 @@ html:not([data-phone]) .home {
   .home-dock .composer-input { flex: 1 1 14rem; width: auto; min-width: 0; padding: calc((var(--control-md) - 1lh) / 2) 0; }
   .home-dock .composer-bar { display: contents; }
   .home-dock .composer-bar > .home-planner { display: contents; }
+  /* Eine Kante mit dem, was darüber steht: so breit wie „Projects“; über einem geöffneten Eintrag so breit wie dieser. */
+  .home-bottom > * { max-width: none; }
+  &[data-selected] .home-bottom > * { max-width: 46rem; }
+  /* Die Spalte rollt als Ganzes, ihr Balken liegt im Seitenrand. Der Inhalt behält die Breite der Spalte, ob der Balken
+     Platz nimmt oder nicht; sonst rückt er in Safari bei vollem Home gegen das Eingabefeld ein. */
+  .home-inner { --home-day: 19rem; --home-edge: var(--space-6); grid-template-columns: minmax(0, 1fr) var(--home-day); }
+  .home-idle { flex: 1 0 auto; box-sizing: border-box; width: calc(100cqw - var(--home-day) - 2 * var(--home-edge)); overflow: visible; }
   .home-dock .composer-field > .based-inline-status { flex: 1 0 100%; }
   .home-dock .home-planner > * { flex: 0 1 auto; min-width: 0; }
   .home-dock .home-planner .based-quick-trigger, .home-dock .home-planner .based-picker .astryx-button { min-width: 0; border-color: transparent; background: none; box-shadow: none; color: var(--muted); }
@@ -162,6 +170,22 @@ html:not([data-phone]) .home {
 /* Die Vorschau eines Eintrags liest sich wie jedes andere Geöffnete: eine Spalte, großer Titel. */
 html:not([data-phone]) .home .home-preview { max-width: 44rem; width: 100%; margin-inline: auto; gap: var(--space-4); }
 html:not([data-phone]) .home .home-preview-title { font-size: var(--type-greeting-size); line-height: 1.25; letter-spacing: var(--type-heading-tracking); text-wrap: balance; }
+/* Schmale Mitte: niemand erlaubt etwas, das er nicht lesen kann. Titel und Wunsch behalten die ganze Breite, die Antwort
+   steht darunter, bündig mit dem Text. */
+@container needs (max-width: 26rem) {
+  html:not([data-phone]) .home .home-needs .based-approval { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  html:not([data-phone]) .home .home-needs .based-approval-text + * { grid-column: 2; justify-self: start; }
+  html:not([data-phone]) .home .home-needs :is(.based-approval-title, .based-approval-detail) { white-space: normal; }
+}
+/* Schmale Agenda: bei Aufgaben bekommt der Titel den Platz; woher sie kommen, liest der Vorleser weiter und zeigt die
+   Vorschau. Bei allem anderen („Failed · …“) bleibt vom zweiten Text immer das erste Wort lesbar. */
+html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
+@container agenda (max-width: 26rem) {
+  html:not([data-phone]) .home .home-list .based-fit { flex-wrap: nowrap; }
+  html:not([data-phone]) .home .home-list .based-row-desc { flex: 1 0 4rem; }
+  html:not([data-phone]) .home .home-list [data-kind="due"] .based-row-title { flex-grow: 1; }
+  html:not([data-phone]) .home .home-list [data-kind="due"] .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
 @container home (max-width: 60rem) {
   /* Schmal: die Suche steht ohnehin in der Leiste. */
   html:not([data-phone]) .home .home-search { display: none; }
@@ -173,7 +197,7 @@ html:not([data-phone]) .home .home-preview-title { font-size: var(--type-greetin
   html:not([data-phone]) .home .composer-bar > :first-child { margin-inline-start: calc(-1 * var(--space-2)); }
   html:not([data-phone]) .home .home-notes-row { gap: var(--space-1); .astryx-button span:has(> svg:only-child) { display: none; } }
   html:not([data-phone]) .home .work-views [role="radio"] { padding-inline: var(--space-2); }
-  html:not([data-phone]) .home .home-inner { grid-template-columns: minmax(0, 1fr) 16rem; }
+  html:not([data-phone]) .home .home-inner { --home-day: 16rem; --home-edge: var(--space-4); }
   html:not([data-phone]) .home :is(.home-top, .home-side, .home-bottom) { padding-inline: var(--space-4); }
   html:not([data-phone]) .home .home-main { padding-inline: var(--space-3) var(--space-2); }
 }
@@ -182,6 +206,7 @@ html:not([data-phone]) .home .home-preview-title { font-size: var(--type-greetin
   html:not([data-phone]) .home .home-inner { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: max-content; align-content: start; overflow-y: auto; }
   html:not([data-phone]) .home :is(.home-side, .home-main, .home-bottom) { grid-column: 1; grid-row: auto; }
   html:not([data-phone]) .home .home-side { padding-block-end: var(--space-4); }
+  html:not([data-phone]) .home .home-idle { width: auto; }
   html:not([data-phone]) .home .home-main { order: 1; border: 0; border-top: 1px solid var(--line); padding: var(--space-3) var(--space-4) 0; }
   html:not([data-phone]) .home :is(.home-main, .home-main > .home-list, .home-side, .home-idle) { overflow: visible; flex: none; }
   html:not([data-phone]) .home .home-bottom { order: 2; position: sticky; bottom: 0; }

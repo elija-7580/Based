@@ -348,7 +348,8 @@ test("Team: Runtimes zeigt, wo Agenten laufen können", async ({ page }) => {
 test("Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
   await open(page);
-  await page.getByTestId("team-tab-squads").click();
+  // Im schmalen Fenster fehlt die Spalte des Bereichs: die Reiter stehen über dem Inhalt.
+  await page.getByTestId("team-tabs").getByRole("tab", { name: "Squads" }).click();
   await page.getByTestId("team-squads-empty").getByRole("button", { name: /^New squad/ }).click();
   const section = page.getByTestId("team-squad-editor");
   await expect(page.getByRole("dialog")).toHaveCount(0);

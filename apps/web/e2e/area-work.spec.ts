@@ -33,7 +33,7 @@ test("Mail zeigt nur die Tasten des aktuellen Schritts und öffnet nach E die n�
   const toast = (await feedback.boundingBox())!;
   expect(toast.y + toast.height).toBeLessThan((await reader.boundingBox())!.y);
   expect(toast.x + toast.width).toBeLessThan((await page.getByTestId("mail-reader").boundingBox())!.x);
-  const side = (await page.locator(".sidebar .area-slot:visible").first().boundingBox())!;
+  const side = (await page.locator(".sidebar .tree:visible").first().boundingBox())!;
   expect(side.y + side.height).toBeLessThanOrEqual(toast.y);
   await page.keyboard.press("Escape");
   await expect(list).toBeVisible();
@@ -140,7 +140,8 @@ test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprü
 
 test("Mailvorlage setzt nur im neuen Dialog Auftrag und Auslöser", async ({ page }) => {
   await open(page, "team");
-  await page.getByTestId("team-tab-routines").click();
+  // Im schmalen Fenster fehlt die Spalte des Bereichs: die Reiter stehen über dem Inhalt.
+  await page.getByTestId("team-tabs").getByRole("tab", { name: "Routines" }).click();
   await page.getByRole("button", { name: "New routine" }).click();
   const dialog = page.getByTestId("team-routine-form");
   await dialog.getByRole("button", { name: "Prepare mail triage" }).click();

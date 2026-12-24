@@ -10,6 +10,8 @@ export interface VirtualListProps {
   rowKey: (index: number) => string;
   renderRow: (index: number, style: CSSProperties) => ReactNode;
   overscan?: number;
+  /** So viel vom oberen Rand der ersten Zeile fällt weg (px): eine niedrige Überschrift lässt sonst eine Lücke. */
+  trimTop?: number;
   className?: string;
   /** Zeile, die sichtbar sein soll (z. B. die aktive Seite). */
   revealIndex?: number;
@@ -19,7 +21,7 @@ export interface VirtualListProps {
   onRangeChange?: (r: WindowRange) => void;
 }
 
-export function VirtualList({ count, rowHeight, rowKey, renderRow, overscan = 8, className, revealIndex, onRangeChange, ...aria }: VirtualListProps) {
+export function VirtualList({ count, rowHeight, rowKey, renderRow, overscan = 8, trimTop = 0, className, revealIndex, onRangeChange, ...aria }: VirtualListProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [range, setRange] = useState<WindowRange>(() => windowRange(count, rowHeight, 0, 800, overscan));
   const rangeRef = useRef(range);
@@ -27,12 +29,12 @@ export function VirtualList({ count, rowHeight, rowKey, renderRow, overscan = 8,
   const update = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    const next = windowRange(count, rowHeight, el.scrollTop, el.clientHeight || 800, overscan);
+    const next = windowRange(count, rowHeight, el.scrollTop + trimTop, el.clientHeight || 800, overscan);
     if (!sameRange(next, rangeRef.current)) {
       rangeRef.current = next;
       setRange(next);
     }
-  }, [count, rowHeight, overscan]);
+  }, [count, rowHeight, overscan, trimTop]);
 
   useLayoutEffect(update, [update]);
   useEffect(() => {
@@ -50,17 +52,17 @@ export function VirtualList({ count, rowHeight, rowKey, renderRow, overscan = 8,
   useEffect(() => {
     const el = ref.current;
     if (!el || revealIndex === undefined || revealIndex < 0) return;
-    const top = scrollToReveal(revealIndex, rowHeight, el.scrollTop, el.clientHeight);
+    const top = Math.max(0, scrollToReveal(revealIndex, rowHeight, el.scrollTop + trimTop, el.clientHeight) - trimTop);
     if (top !== el.scrollTop) el.scrollTop = top;
-  }, [revealIndex, rowHeight]);
+  }, [revealIndex, rowHeight, trimTop]);
 
   const rows: ReactNode[] = [];
   for (let i = range.start; i < Math.min(range.end, count); i++) {
-    rows.push(<div key={rowKey(i)} style={{ position: "absolute", top: 0, left: 0, right: 0, height: rowHeight, transform: `translateY(${i * rowHeight}px)` }}>{renderRow(i, { height: rowHeight })}</div>);
+    rows.push(<div key={rowKey(i)} style={{ position: "absolute", top: 0, left: 0, right: 0, height: rowHeight, transform: `translateY(${i * rowHeight - trimTop}px)` }}>{renderRow(i, { height: rowHeight })}</div>);
   }
   return (
     <div ref={ref} className={className} style={{ overflowY: "auto", position: "relative", contain: "strict" }} {...aria}>
-      <div style={{ height: count * rowHeight, position: "relative" }}>{rows}</div>
+      <div style={{ height: Math.max(0, count * rowHeight - trimTop), position: "relative" }}>{rows}</div>
     </div>
   );
 }

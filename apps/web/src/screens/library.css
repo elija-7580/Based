@@ -5,8 +5,8 @@
 .lib-toolbar { flex: none; }
 /* Zeile 2 nach docs/design/elements.md: links der Umschalter, rechts das Suchfeld; die Filter stehen in der Zeile darunter. */
 .lib-switch { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-.lib-switch > .lib-toolbar { flex: 1 1 20rem; width: auto; min-width: 0; }
-.lib-search { flex: 0 1 17.5rem; }
+.lib-switch > .lib-toolbar { flex: 1 1 41rem; width: auto; min-width: 0; }
+.lib-search { flex: 1 1 11rem; max-width: 17.5rem; }
 .lib-toolbar > .astryx-section { padding-inline: 0; }
 .lib-toolbar [role="toolbar"] > * { margin-inline: 0; }
 /* Schmale Fenster: Filter brechen um statt über die Fläche hinauszuragen (sonst schob sich die Fläche seitlich, 14.11.). */

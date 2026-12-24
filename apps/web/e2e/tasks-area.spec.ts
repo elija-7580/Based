@@ -238,8 +238,9 @@ for (const theme of ["light", "dark"] as const) {
       await page.mouse.up();
       await expect(tracker.locator(".dbui-tl-bar").filter({ hasText: title })).toBeVisible();
     };
-    await place("Design the page", 260);
-    await place("Build the page", 520);
+    // Die Spalte des Bereichs steht seit 24.12.2026 neben der Leiste: Ziele im sichtbaren Teil der Achse wählen.
+    await place("Design the page", Math.round(box.width * 0.4));
+    await place("Build the page", Math.round(box.width * 0.8));
     await expect(page.getByTestId("timeline-links")).toHaveCount(0);
     // In der Aufgabe: Blocked by → Design
     await tracker.locator(".dbui-tl-bar").filter({ hasText: "Build the page" }).click();
