@@ -339,12 +339,14 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
   await area.getByRole("button", { name: "Sales", exact: true }).click();
   await expect(page.getByTestId("customers-pipeline")).toBeVisible();
   await expect(area.getByRole("button", { name: "Sales", exact: true })).toHaveAttribute("aria-current", "page");
-  // People steht unter „More“ und zeigt sich offen als eigene Zeile; nach rechts geht es direkt zu den Orten des Bereichs.
-  const people = page.getByTestId("rail").getByRole("button", { name: "People", exact: true }).first();
+  // People gehört zur Library: sie ist in der Leiste markiert; nach rechts geht es direkt zu den Orten des Bereichs.
+  const people = page.getByTestId("rail").getByRole("button", { name: "Library", exact: true }).first();
   await expect(people).toHaveAttribute("aria-current", /./);
   await people.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(area.getByRole("button", { name: "Sales", exact: true })).toBeFocused();
+  // → landet in der Spalte des Bereichs auf dem offenen Ort (People); von dort geht es mit ↓ weiter zu seinen Listen.
+  await expect(page.getByTestId("family-customers")).toBeFocused();
+  await area.getByRole("button", { name: "Sales", exact: true }).focus();
   await page.keyboard.press("ArrowUp");
   await expect(area.getByRole("button", { name: "New pipeline" })).toBeFocused();
   await page.keyboard.press("ArrowUp");

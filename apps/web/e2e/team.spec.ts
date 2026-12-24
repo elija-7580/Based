@@ -16,9 +16,6 @@ async function open(page: Page) {
   await page.waitForFunction(() => "__basedTasks" in globalThis);
 }
 
-/** Arbeitsgröße der Tests: breit genug, dass neben Leiste und Spalte des Bereichs alle drei Spalten von Agents stehen (ab 60rem Inhalt). */
-const WIDE = { width: 1440, height: 900 };
-
 async function shots(page: Page, name: string, theme: string, browserName: string) {
   if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
@@ -27,7 +24,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `../../docs/design/screens/web-team-${name}-${theme}-${size.width}.png` });
   }
-  await page.setViewportSize(WIDE);
+  await page.setViewportSize({ width: 1280, height: 820 });
 }
 
 /** Nichts läuft waagrecht über, in keiner der drei Größen; Zeilen bleiben in ihrer Liste. */
@@ -42,14 +39,14 @@ async function fits(page: Page) {
     }).length);
     expect(bad).toBe(0);
   }
-  await page.setViewportSize(WIDE);
+  await page.setViewportSize({ width: 1280, height: 820 });
 }
 
 for (const theme of ["light", "dark"] as const) {
   test(`Team: Agenten, Squad, Aufgaben zuweisen (${theme})`, async ({ page, browserName }) => {
     test.setTimeout(90_000);
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await page.setViewportSize(WIDE);
+    await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
 
     // frischer Workspace: nur der Hauptagent, kein Modell → Hinweis; die Seitenleiste führt hierher
@@ -169,7 +166,7 @@ const tab = (page: Page, name: string) => page.getByTestId(`team-tab-${name.toLo
 for (const theme of ["light", "dark"] as const) {
   test(`Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await page.setViewportSize(WIDE);
+    await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
     await tab(page, "Routines").click();
     const routines = page.getByTestId("team-routines");
@@ -249,7 +246,7 @@ for (const theme of ["light", "dark"] as const) {
         expect(b.x + b.width).toBeLessThanOrEqual(col.x + col.width + 1);
       }
     }
-    await page.setViewportSize(WIDE);
+    await page.setViewportSize({ width: 1280, height: 820 });
     // Aktivität als Kalender (26 Wochen), der Lauf von heute ist die dunkelste Zelle; Rangliste mit Balken
     await expect(page.getByTestId("team-heat").locator(".team-heat-week")).toHaveCount(26);
     await expect(page.getByTestId("team-heat").locator('.team-heat-cell[data-level="4"]')).toHaveCount(1);
@@ -274,7 +271,7 @@ for (const theme of ["light", "dark"] as const) {
 for (const theme of ["light", "dark"] as const) {
   test(`Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await page.setViewportSize(WIDE);
+    await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
     const agents = page.getByTestId("team-agents");
     const main = agents.getByRole("listitem", { name: "Main agent" });
@@ -309,7 +306,7 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 test("Team: ⌘K gibt einem Agenten eine Aufgabe", async ({ page }) => {
-  await page.setViewportSize(WIDE);
+  await page.setViewportSize({ width: 1280, height: 820 });
   await open(page);
   await page.goto("/#home");
   await page.keyboard.press("ControlOrMeta+k");
@@ -323,7 +320,7 @@ test("Team: ⌘K gibt einem Agenten eine Aufgabe", async ({ page }) => {
 });
 
 test("Team: Agent mit festen Skills und Verbindungen", async ({ page }) => {
-  await page.setViewportSize(WIDE);
+  await page.setViewportSize({ width: 1280, height: 820 });
   await open(page);
   await page.getByRole("button", { name: "New agent" }).click();
   const dialog = page.getByTestId("team-agent-form");
@@ -336,7 +333,7 @@ test("Team: Agent mit festen Skills und Verbindungen", async ({ page }) => {
 });
 
 test("Team: Runtimes zeigt, wo Agenten laufen können", async ({ page }) => {
-  await page.setViewportSize(WIDE);
+  await page.setViewportSize({ width: 1280, height: 820 });
   await open(page);
   await page.keyboard.press("6");
   await expect(page.getByTestId("team-tab-runtimes")).toHaveAttribute("aria-current", /page|true/);
