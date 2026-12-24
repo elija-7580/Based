@@ -5,12 +5,15 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SignJWT, type JWTPayload } from "jose";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { COMPANY_CODE_TRIES, COMPANY_FLOW_MS, confirmedAddress, issuerProblem } from "../src/company-login.js";
 import { silentLogger } from "../src/log.js";
 import { fakeOidc, type FakePerson } from "./fake-oidc.js";
 import { TOKEN } from "./helpers.js";
+
+// Jede Anmeldung prüft ein echtes Passwort (scrypt, absichtlich langsam): auf einem ausgelasteten Rechner reichen 5 s nicht.
+vi.setConfig({ testTimeout: 30_000 });
 
 const OWNER = "owner@example.org", PASSWORD = "correct horse battery", DAY = 86_400_000;
 const LENA: FakePerson = { sub: "u-lena", name: "Lena Test", email: "Lena@firma.example", email_verified: true };

@@ -4,11 +4,14 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { silentLogger } from "../src/log.js";
 import { base32, CODE_FAILURE_LIMIT, CODE_FAILURE_WINDOW_MS, totp, TWO_FACTOR_SETUP_MS } from "../src/two-factor.js";
 import { TOKEN } from "./helpers.js";
+
+// Jede Anmeldung prüft ein echtes Passwort (scrypt, absichtlich langsam): auf einem ausgelasteten Rechner reichen 5 s nicht.
+vi.setConfig({ testTimeout: 30_000 });
 
 const OWNER = "owner@example.org", MEMBER = "lena@example.org";
 const PASSWORD = "correct horse battery";

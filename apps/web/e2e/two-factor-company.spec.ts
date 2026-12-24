@@ -27,7 +27,7 @@ test.describe.configure({ mode: "serial" });
 test.use({ actionTimeout: 15_000 });
 
 test.beforeAll(async ({ browserName }) => {
-  const port = 20_000 + webPort + 1700 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 2900 + (browserName === "webkit" ? 100 : 0); // eigener Port: 1700 teilen sich schon andere Specs
   serverURL = `http://127.0.0.1:${port}`;
   idp = await fakeOidc();
   idp.people = [
