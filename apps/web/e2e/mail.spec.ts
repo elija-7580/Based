@@ -1370,6 +1370,23 @@ test("Mail: nach einem Klick in den Text einer HTML-Mail gelten die Tasten der L
   await expect(row(page, "The Weekly Brief")).toBeVisible();
 });
 
+test("Mail: ⌘ halten zeigt die Tasten auch nach einem Klick in den Text einer HTML-Mail", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2 });
+  await row(page, "The Weekly Brief").click();
+  await page.frameLocator("[data-testid=mail-frame]").getByRole("heading", { name: "Five ideas for calmer mornings" }).click();
+  const apple = await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform) || /Mac OS X|iPhone|iPad/.test(navigator.userAgent));
+  const key = apple ? "Meta" : "Control";
+  const cap = pane(page).locator("[data-mail-compose=reply] .keycap").first();
+  await expect(cap).toBeHidden();
+  await page.keyboard.down(key);
+  await expect(page.locator(":root[data-show-keys]")).toHaveCount(1);
+  await expect(cap).toBeVisible();
+  await page.keyboard.up(key);
+  await expect(page.locator(":root[data-show-keys]")).toHaveCount(0);
+  await expect(cap).toBeHidden();
+});
+
 test("Mail-Liste: die Auswahl steht über der Liste, als Kästchen und ruhige Fläche ohne Rahmen je Zeile", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 2 });
