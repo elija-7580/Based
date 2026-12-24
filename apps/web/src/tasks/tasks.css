@@ -16,8 +16,9 @@
 .tasks-screen .page { padding-block-start: var(--space-6); }
 [data-density="compact"] .tasks-screen .page { padding-block-start: var(--space-4); }
 /* „New task“ steht im Kopf; in der Werkzeugzeile bleibt nur das Menü mit Vorlagen (21.12.2026). */
-.tasks-screen .dbui-split > [aria-label="New page templates"] { border-radius: var(--radius-control); box-shadow: none; }
-.tasks-screen .dbui-split > :first-child:not(:only-child) { display: none; }
+.tasks-screen .dbui-root .dbui-split > [aria-label="New page templates"] { border-radius: var(--radius-control); background: none; color: var(--muted); box-shadow: none; }
+.tasks-screen .dbui-root .dbui-split > [aria-label="New page templates"]:hover { background: var(--surface-raised); color: var(--ink); }
+.tasks-screen .dbui-root .dbui-split > :first-child:not(:only-child) { display: none; }
 .tasks-requests { max-width: var(--page-measure); min-width: 0; }
 .tasks-trashed { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
 .tasks-trashed p { margin: 0; }
