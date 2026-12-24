@@ -455,7 +455,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             sets.length<9 ? <BasedNavRow label="Save selection as set" icon={<Icon name="plus" size={16} />} onClick={()=>setNaming("")} testID="calendar-set-save" /> : null}
         </AreaSection> : null}
         {commandVisible("calls") ? <AreaSection label="Meetings">
-          <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} />
+          <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} testID="calendar-nav-meetings" />
           <BasedNavRow label="Calls" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "calls" })} />
           <BasedNavRow label="Voice notes" icon={<Icon name="mic" size={16} />} onClick={() => onNavigate({ name: "calls", voice: true })} />
         </AreaSection> : null}

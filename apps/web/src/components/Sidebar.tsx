@@ -25,7 +25,8 @@ import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, REC
 import { mailUnread } from "../mail/alerts.js";
 import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, recentPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
-import { cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, navRoute, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
+import { AreaFamily, useAreaColumnRoom, useAreaSubFilled } from "../shell/areaSidebar.js";
+import { AREA_FAMILY, areaParent, cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, navRoute, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
 import { meetingHost } from "../editorSlot.js";
@@ -497,6 +498,14 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "foryou" }) },
     notifications: { id: "notifications", name: "Inbox", icon: "bell", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
+  const columnRoom = useAreaColumnRoom();
+  const subFilled = useAreaSubFilled();
+  // Sieben Bereiche (Elija 24.12.2026): was zu einem Bereich gehört, steht in seiner Spalte daneben. Nur wo für die
+  // Spalte kein Platz ist (Icon-Leiste, schmales Fenster) und für Gäste führt weiter „More“ dorthin.
+  const familyMode = !rail && !guest && columnRoom;
+  // Home ist die frei gewählte Seite, „Today“ (früher Overview) steht daneben: unter dem einen Eintrag Home, in dessen Spalte.
+  const todayBeside = familyMode && AI_OPTION && ai && !!homePage;
+  if (todayBeside && route.name === "home") entries.home.active = true;
   const baseLayout = navLayout(navPrefs, { advanced, ai, workspace: !railOnly });
   // Ohne Seitenbaum ist die Library der Weg zu allen Seiten: sie steht dann immer bei den Bereichen, auch wenn sie
   // früher ausgeblendet oder in den Fuß gezogen wurde.
@@ -506,14 +515,24 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // „More“: die selteneren Bereiche. Offen steht der Bereich, in dem man ist, sichtbar über „More“; so ist immer markiert,
   // wo man ist. Meetings steht für Calls (und auf Kanälen ohne Calls für die Meeting-Notizen).
   const listed = (id: NavID) => navAvailable(id, { advanced, ai }) && !direct(id) && !navPrefs.hidden.includes(id);
+  const meetings: NavEntry | undefined = (navCommandVisible("calls") ? listed("calls") : featureVisible("meetings"))
+    ? { ...entries.calls, name: "Meetings", active: entries.calls.active || route.name === "meetings", go: () => onNavigate({ name: "meetings" }) } : undefined;
+  // Mit Spalte steht unter „More“ nur, wessen Bereich selbst nicht in der Leiste steht (ausgeblendet, auf diesem Kanal nicht da).
+  const orphan = (id: NavID) => !familyMode || !direct(areaParent(id));
   const secondary: NavEntry[] = [
-    ...((navCommandVisible("calls") ? listed("calls") : featureVisible("meetings")) ? [{ ...entries.calls, name: "Meetings", active: entries.calls.active || route.name === "meetings", go: () => onNavigate({ name: "meetings" }) }] : []),
-    ...(["customers", "drive", "graph", "connections", "coding"] as const).filter(listed).map((id) => entries[id]),
+    ...(["projects", "chat"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
+    ...(meetings && orphan("calls") ? [meetings] : []),
+    ...(["customers", "drive", "graph", "connections", "coding"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
   ];
+  // Familie des offenen Bereichs für seine Spalte: der Bereich selbst (wenn er keine eigenen Unterseiten zeigt) und was dazugehört.
+  const openChild = AREA_FAMILY.flatMap((f) => f.children).map((id) => (id === "calls" && meetings ? meetings : entries[id])).find((n) => n.active);
+  const openTop = openChild ? areaParent(openChild.id) : layout.top.find((id) => entries[id].active);
+  const familyOf = familyMode ? AREA_FAMILY.find((f) => f.parent === openTop) : undefined;
+  const familyRows = (familyOf?.own ? [] : familyOf?.children ?? []).flatMap((id) => (id === "calls" ? (meetings ? [meetings] : []) : listed(id) ? [entries[id]] : []));
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
-    ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"], ["projects", "team"],
-    ["calls", "calendar"], ["foryou", "notifications"], ["chat", "home"], ["connections", "settings"],
+    ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"], ["projects", "tasks"],
+    ["calls", "calendar"], ["foryou", "notifications"], ["chat", "team"], ["connections", "settings"],
   ] as const) {
     if (entries[child].active && !direct(child) && (rail || !secondary.some((n) => n.id === child))) entries[parent].active = true;
   }
@@ -745,9 +764,22 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       {!guest && options.create ? <HeadAction id="create" className="sidebar-create" size={options.actions} title="Create (C)" testID={railOnly ? "sidebar-create" : "rail-create"} onClick={onCreate}>
         <Icon name="plus" size={16} />Create
       </HeadAction> : null}
-      {AI_OPTION && !guest && (!ai || homePage) ? <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="board" size={16} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" /> : null}
+      {AI_OPTION && !guest && (!ai || homePage) && !todayBeside ? <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="board" size={16} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" /> : null}
       <RecordingPill onOpenPage={onOpenPage} />
       {!rail && !guest && navigation}
+      {todayBeside && entries.home.active ? (
+        <AreaFamily label="Home">
+          <BasedNavRow label="Home" icon={<Icon name="home" size={16} />} current={route.name !== "home"} onClick={entries.home.go} testID="family-home" />
+          <BasedNavRow label="Today" icon={<Icon name="board" size={16} />} current={route.name === "home"} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" />
+        </AreaFamily>
+      ) : null}
+      {familyOf && (familyRows.length || (familyOf.own && openChild)) ? (
+        <AreaFamily label={entries[familyOf.parent].name}>
+          {subFilled ? null : <BasedNavRow label={familyOf.label} icon={<Icon name={entries[familyOf.parent].icon} size={16} />} current={!openChild} onClick={entries[familyOf.parent].go} testID={"family-" + familyOf.parent} />}
+          {/* Neben Unterseiten ohne Zeichen (Reiter von Tasks und Agents) stehen auch diese Zeilen ohne. */}
+          {familyRows.map((n) => <BasedNavRow key={n.id} label={n.name} {...(subFilled ? {} : { icon: <Icon name={n.icon} size={16} /> })} current={n.active} onClick={n.go} testID={"family-" + n.id} />)}
+        </AreaFamily>
+      ) : null}
       {/* Elija 24.12.2026: Die Leiste bleibt in jedem Bereich gleich. Was ein Bereich selbst braucht (Unterseiten,
           Postfächer, Ordner), steht in seiner eigenen Spalte daneben (shell/areaSidebar.tsx, AreaColumn). */}
       {editTeamspace ? (

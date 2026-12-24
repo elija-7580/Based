@@ -113,7 +113,7 @@ test("Aufbau: eine Leiste je Bereich, Icon-Leiste zeigt den Ort, kein Ziel doppe
 test("Aufbau: People an eigener Position, Drive unter More, ein Seitenkopf für alle", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("based.ai", "true");
-    localStorage.setItem("based.sidebar.nav", JSON.stringify({ order: ["notifications", "home", "library", "customers", "tasks", "team", "mail", "calendar"] }));
+    localStorage.setItem("based.sidebar.nav.v2", JSON.stringify({ order: ["notifications", "home", "library", "customers", "tasks", "team", "mail", "calendar"] }));
   });
   await page.setViewportSize(SIZES[0]!);
   await ready(page, "#library");
@@ -121,10 +121,12 @@ test("Aufbau: People an eigener Position, Drive unter More, ein Seitenkopf für 
   const head = page.getByTestId("area-topbar");
   await expect(head.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/^\s*Library\s*$/);
   await expect(page.getByTestId("library").getByRole("button", { name: "Customers" })).toHaveCount(0);
-  // Drive aus „More“ steht als eigene Zeile da, solange es offen ist
+  // Drive gehört zur Library: es steht in ihrer Spalte, in der Leiste bleibt Library markiert
   await openMoreArea(page, "drive");
   await expect(page).toHaveURL(/#drive/);
-  await expect(rail.getByRole("button", { name: "Drive" })).toHaveAttribute("aria-current", "page");
+  await expect(rail.getByRole("button", { name: "Drive" })).toHaveCount(0);
+  await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("family-drive")).toHaveAttribute("aria-current", "page");
   await rail.getByRole("button", { name: "Library" }).click();
   await expect(page).toHaveURL(/#library$/);
   // People: eigener Eintrag, öffnet mit den Personen
@@ -153,7 +155,7 @@ test("Aufbau: People an eigener Position, Drive unter More, ein Seitenkopf für 
   // Zwei Kanten: Bereiche ohne eigene Spalte beginnen an der Leiste, Bereiche mit Spalte (seit 24.12.2026) um deren
   // Breite weiter rechts. Innerhalb jeder Gruppe steht der Pfad an derselben Stelle.
   expect(new Set(xs).size, xs.join(", ")).toBeLessThanOrEqual(2);
-  expect(xs[1], "Library und Seite").toBe(xs[xs.length - 1]);
+  expect(xs[xs.length - 2], "Trash und Seite").toBe(xs[xs.length - 1]);
   // Document titles follow their reading column instead of the management screens.
   const grid = page.locator("article.page > .page-grid");
   const box = (await grid.boundingBox())!;

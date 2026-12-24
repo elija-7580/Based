@@ -95,8 +95,9 @@ test("Jeder Eintrag bleibt in jedem Bereich an seinem Platz", async ({ page }) =
   await ready(page, "#home");
   await expect(page.getByTestId("rail").getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
   const home = await places(page);
-  expect(Object.keys(home)).toContain("More");
-  for (const hash of ["#notifications", "#foryou", "#tasks", "#team", "#calendar", "#mail", "#chat", "#library", "#customers", "#drive", "#calls", "#graph"]) {
+  // Sieben Bereiche, kein „More“: was dazugehört, steht in der Spalte daneben
+  expect(Object.keys(home).slice(0, 8)).toEqual(["Create", "Home", "Inbox", "Tasks", "Calendar", "Mail", "Agents", "Library"]);
+  for (const hash of ["#notifications", "#foryou", "#tasks", "#team", "#team-projects", "#calendar", "#mail", "#chat", "#library", "#customers", "#drive", "#calls", "#graph"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
     await expect(page.locator(".panel h1, .panel [role=heading]").first()).toBeVisible();
     await expect.poll(() => places(page), { message: `Plätze der Leiste in ${hash}` }).toEqual(home);

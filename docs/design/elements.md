@@ -87,8 +87,12 @@ sind auf Apple-Systemen Glas: `glass-fill` deckt 60 %, dahinter Unschärfe; die 
 ausgewählte Blöcke hintereinander bilden einen Kasten. Tests: `e2e/marquee.spec.ts`, `e2e/page-work.spec.ts`.
 
 **12 · Eine beschriftete Leiste mit festen Plätzen.** Links steht eine einzige Leiste (`sidebar`, der einzige getönte
-Streifen) mit neun Bereichen in Worten: Home, Inbox, Tasks, Projects, Calendar, Mail, Chat, Agents, Library. Meetings,
-People, Drive, Graph und Connections stehen unter „More“. Darunter Favorites und Recent, ganz unten Stand des Syncs,
+Streifen) mit sieben Bereichen in Worten: Home, Inbox, Tasks, Calendar, Mail, Agents, Library (Elija, 24. 12. 2026:
+„schauen, ob man welche zusammenlegen kann“). Was zu einem Bereich gehört, steht als Zeile in dessen Spalte daneben
+(`AreaFamily`, Liste `AREA_FAMILY` in `shell/sidebarNav.ts`): Projects bei Tasks, Chat bei Agents, Meetings bei
+Calendar, People, Drive und Graph bei Library, „Today“ neben der eigenen Seite bei Home; die Leiste markiert dabei den
+Bereich. „More“ gibt es nur noch, wo die Spalte fehlt (Fenster unter 70rem, eingeklappte Leiste) oder der Bereich
+ausgeblendet ist. Selbst Angeheftetes bleibt möglich. Darunter Favorites und Recent, ganz unten Stand des Syncs,
 Papierkorb, Einstellungen. Eingeklappt (⌘\) bleibt eine schmale Spalte nur mit Symbolen.
 Seit 24. 12. 2026 (Elija: „dass ich immer aufs Gleiche hinklicken kann und … das Richtige immer zur gleichen Position
 erwische, außer ich klappe etwas aus“) gilt: **Kein Eintrag der Leiste verschiebt sich von selbst.** Die Leiste sieht in

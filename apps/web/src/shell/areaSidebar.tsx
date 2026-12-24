@@ -29,7 +29,22 @@ export const ActivePane = createContext(true);
 const AREA_COLUMN_QUERY = "(min-width: 70rem)";
 const roomForColumn = () => typeof window === "undefined" || window.matchMedia(AREA_COLUMN_QUERY).matches;
 
+/** Hat das Fenster Platz für die Spalte des Bereichs? Sonst zeigt die Leiste „More“ (components/Sidebar.tsx). */
+export function useAreaColumnRoom(): boolean {
+  const [room, setRoom] = useState(roomForColumn);
+  useEffect(() => {
+    const mq = window.matchMedia(AREA_COLUMN_QUERY);
+    const read = () => setRoom(mq.matches);
+    read();
+    mq.addEventListener("change", read);
+    return () => mq.removeEventListener("change", read);
+  }, []);
+  return room;
+}
+
 let slot: HTMLElement | null = null;
+let familySlot: HTMLElement | null = null;
+let family = 0;
 let subSlot: HTMLElement | null = null;
 let filled = 0;
 let subs = 0;
@@ -42,6 +57,9 @@ export const areaSlot = {
   set(el: HTMLElement | null) { if (slot !== el) { slot = el; emit(); } },
   /** Platz der Unterseiten: unter dem offenen Bereich in der Leiste. */
   setSub(el: HTMLElement | null) { if (subSlot !== el) { subSlot = el; emit(); } },
+  /** Platz der Familie des Bereichs (Tasks und Projects, Agents und Chat …), zwischen Unterseiten und Sammlungen. */
+  setFamily(el: HTMLElement | null) { if (familySlot !== el) { familySlot = el; emit(); } },
+  familyElement: () => familySlot,
   subscribe,
   filled: () => filled > 0,
   subFilled: () => subs > 0,
@@ -82,6 +100,20 @@ export function AreaSidebar({ label, sub, children }: { label: string; sub?: Rea
   );
 }
 
+/**
+ * Was zum offenen Bereich gehört (Elija 24.12.2026, „Sieben Bereiche“): Zeilen in der Spalte des Bereichs, von der
+ * Leiste gefüllt (components/Sidebar.tsx kennt Namen, Zeichen und was es auf diesem Kanal gibt).
+ */
+export function AreaFamily({ label, children }: { label: string; children: ReactNode }) {
+  const el = useSyncExternalStore(subscribe, areaSlot.familyElement, () => null);
+  useEffect(() => {
+    family += 1;
+    emit();
+    return () => { family -= 1; emit(); };
+  }, []);
+  return el ? createPortal(<div className="area-sidebar area-family" role="group" aria-label={label} data-testid="area-family">{children}</div>, el) : null;
+}
+
 // Regel (13.12.2026, „die UI ist so weird aufgebaut“): Die Leiste des Bereichs zeigt die Orte (Listen, Ordner,
 // Reiter). Steht sie da, wiederholt der Inhalt dieselben Ziele nicht noch einmal als Umschalter im Kopf – ist sie
 // eingeklappt (⌘\, schmales Fenster), übernimmt der Umschalter im Kopf. Bereiche fragen das mit diesem Haken ab.
@@ -112,10 +144,11 @@ export function useAreaSidebarShown(): boolean {
  * aus, und der Umschalter im Kopf des Bereichs übernimmt (`useAreaSidebarShown`).
  */
 export function AreaColumn() {
-  const shown = useSyncExternalStore(subscribe, () => filled > 0 || subs > 0, () => false);
+  const shown = useSyncExternalStore(subscribe, () => filled > 0 || subs > 0 || family > 0, () => false);
   return (
     <aside className="area-column" hidden={!shown} data-testid="area-column">
       <div className="area-sub-slot" ref={areaSlot.setSub} />
+      <div className="area-family-slot" ref={areaSlot.setFamily} />
       <div className="area-slot" ref={areaSlot.set} />
     </aside>
   );
