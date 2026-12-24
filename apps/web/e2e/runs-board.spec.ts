@@ -76,7 +76,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(board).toBeVisible();
     const col = (id: string) => page.getByTestId(`team-runs-${id}`);
     await expect(col("needsYou").locator(".runs-card")).toHaveCount(1);
-    await expect(col("needsYou")).toContainText("Wants to trash page");
+    await expect(col("needsYou")).toContainText("Wants to move a page to the Trash");
     await expect(col("working").locator(".runs-card")).toHaveCount(2);
     await expect(col("working").locator(".runs-card").first()).toHaveAttribute("data-status", "running");
     await expect(col("done")).toContainText("Done · just now");

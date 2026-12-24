@@ -43,7 +43,7 @@ export function CaptureDialog({ client, initial, onClose }: {
     if (input.files?.[0]) { setFile(input.files[0]); setError(""); }
     input.value = "";
   };
-  return <BasedDialog open form busy={busy} onSubmit={submit} title="Save to Inbox" onClose={() => onClose()} actions={<>
+  return <BasedDialog open form busy={busy} onSubmit={submit} title="New idea" onClose={() => onClose()} actions={<>
     <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => onClose()} />
     <BasedButton label="Save to Inbox" variant="primary" keys="Mod+Enter" disabled={!file && !text.trim()} busy={busy} onClick={submit} />
   </>}>
