@@ -1,17 +1,18 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:55: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-Create
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:56: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The menu of iOS did not open
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:62: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Send the issue to 240 readers
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:64: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:71: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Content plan
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:73: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:74: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Launch plan
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:76: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:85: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Close
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:86: error: -[BasedUITests.BasedUITests testWalk] : Failed to get matching snapshot: No matches found for Descendants matching type TabBar from input {(
-Test Case '-[BasedUITests.BasedUITests testWalk]' failed (261.640 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-24 21:25:51.447.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:25:51.448.
-Test Suite 'All tests' failed at 2026-12-24 21:25:51.448.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:56: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-Create
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:57: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The menu of iOS did not open
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:43: error: -[BasedUITests.BasedUITests testWalk] : Invalid key path label.length specified in predicate format string (XCTElementQueryInvalidPredicate)
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (102.492 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-24 21:50:38.644.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:50:38.644.
+Test Suite 'All tests' failed at 2026-12-24 21:50:38.645.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:49: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:43: error: -[BasedUITests.BasedUITests testWalk] : Invalid key path label.length specified in predicate format string (XCTElementQueryInvalidPredicate)
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (40.487 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-24 21:52:46.082.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:52:46.083.
+Test Suite 'All tests' failed at 2026-12-24 21:52:46.083.
 ** TEST EXECUTE FAILED **

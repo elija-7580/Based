@@ -1,285 +1,194 @@
-    t =   151.52s Tap "Inbox" Button
-    t =   151.52s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   151.53s     Find the "Inbox" Button
-    t =   152.09s     Check for interrupting elements affecting "Inbox" Button
-    t =   152.20s     Synthesize event
-    t =   152.68s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   155.83s Waiting 8.0s for StaticText (First Match) to exist
-    t =   156.84s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   156.84s         Checking existence of `StaticText (First Match)`
-    t =   157.22s         Capturing element debug description
-    t =   157.85s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   157.85s         Checking existence of `StaticText (First Match)`
-    t =   158.04s         Capturing element debug description
-    t =   158.87s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   158.87s         Checking existence of `StaticText (First Match)`
-    t =   159.09s         Capturing element debug description
-    t =   159.84s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   159.84s         Checking existence of `StaticText (First Match)`
-    t =   160.09s         Capturing element debug description
-    t =   160.85s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   160.86s         Checking existence of `StaticText (First Match)`
-    t =   161.04s         Capturing element debug description
-    t =   161.85s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   161.85s         Checking existence of `StaticText (First Match)`
-    t =   162.04s         Capturing element debug description
-    t =   162.88s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   162.89s         Checking existence of `StaticText (First Match)`
-    t =   163.07s         Capturing element debug description
-    t =   163.84s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   163.84s         Checking existence of `StaticText (First Match)`
-    t =   164.02s         Capturing element debug description
-    t =   164.03s     Checking existence of `StaticText (First Match)`
-    t =   164.21s Collecting debug information to assist test failure triage
-    t =   164.21s     Requesting snapshot of accessibility hierarchy for app with pid 14060
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:62: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Send the issue to 240 readers
-    t =   169.30s Waiting 8.0s for "native-back" Button to exist
-    t =   170.33s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   170.33s         Checking existence of `"native-back" Button`
-    t =   170.54s         Capturing element debug description
-    t =   171.38s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   171.38s         Checking existence of `"native-back" Button`
-    t =   171.61s         Capturing element debug description
-    t =   172.35s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   172.35s         Checking existence of `"native-back" Button`
-    t =   172.61s         Capturing element debug description
-    t =   173.35s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   173.35s         Checking existence of `"native-back" Button`
-    t =   173.70s         Capturing element debug description
-    t =   174.30s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   174.30s         Checking existence of `"native-back" Button`
-    t =   174.58s         Capturing element debug description
-    t =   175.30s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   175.30s         Checking existence of `"native-back" Button`
-    t =   175.49s         Capturing element debug description
-    t =   176.30s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   176.30s         Checking existence of `"native-back" Button`
-    t =   176.51s         Capturing element debug description
-    t =   177.30s     Checking existence of `"native-back" Button`
-    t =   177.70s Collecting debug information to assist test failure triage
-    t =   177.70s     Requesting snapshot of accessibility hierarchy for app with pid 14060
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:64: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
-    t =   177.85s Checking existence of `"native-back" Button`
-    t =   177.92s Waiting 8.0s for "Tasks" Button to exist
-    t =   178.95s     Checking `Expect predicate `existsNoRetry == 1` for object "Tasks" Button`
-    t =   178.95s         Checking existence of `"Tasks" Button`
-    t =   179.03s Tap "Tasks" Button
-    t =   179.03s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   179.04s     Find the "Tasks" Button
-    t =   179.08s     Check for interrupting elements affecting "Tasks" Button
-    t =   179.56s     Synthesize event
-    t =   180.35s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   183.33s Waiting 8.0s for "Home" Button to exist
-    t =   184.36s     Checking `Expect predicate `existsNoRetry == 1` for object "Home" Button`
-    t =   184.37s         Checking existence of `"Home" Button`
-    t =   184.44s Tap "Home" Button
-    t =   184.44s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   184.44s     Find the "Home" Button
-    t =   184.50s     Check for interrupting elements affecting "Home" Button
-    t =   184.61s     Synthesize event
-    t =   185.11s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   187.75s Waiting 8.0s for StaticText (First Match) to exist
-    t =   188.81s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   188.81s         Checking existence of `StaticText (First Match)`
-    t =   189.07s         Capturing element debug description
-    t =   189.81s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   189.81s         Checking existence of `StaticText (First Match)`
-    t =   190.11s         Capturing element debug description
-    t =   190.80s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   190.80s         Checking existence of `StaticText (First Match)`
-    t =   191.04s         Capturing element debug description
-    t =   191.76s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   191.76s         Checking existence of `StaticText (First Match)`
-    t =   192.04s         Capturing element debug description
-    t =   192.76s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   192.76s         Checking existence of `StaticText (First Match)`
-    t =   192.94s         Capturing element debug description
-    t =   193.77s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   193.78s         Checking existence of `StaticText (First Match)`
-    t =   194.04s         Capturing element debug description
-    t =   194.80s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   194.81s         Checking existence of `StaticText (First Match)`
-    t =   194.96s         Capturing element debug description
-    t =   195.76s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   195.77s         Checking existence of `StaticText (First Match)`
-    t =   196.07s         Capturing element debug description
-    t =   196.07s     Checking existence of `StaticText (First Match)`
-    t =   196.90s Collecting debug information to assist test failure triage
-    t =   196.90s     Requesting snapshot of accessibility hierarchy for app with pid 14060
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:71: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Content plan
-    t =   197.34s Waiting 8.0s for "native-back" Button to exist
-    t =   198.36s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   198.36s         Checking existence of `"native-back" Button`
-    t =   199.32s         Capturing element debug description
-    t =   199.42s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   199.42s         Checking existence of `"native-back" Button`
-    t =   199.87s         Capturing element debug description
-    t =   200.38s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   200.38s         Checking existence of `"native-back" Button`
-    t =   200.81s         Capturing element debug description
-    t =   201.44s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   201.44s         Checking existence of `"native-back" Button`
-    t =   201.90s         Capturing element debug description
-    t =   202.42s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   202.43s         Checking existence of `"native-back" Button`
-    t =   202.98s         Capturing element debug description
-    t =   203.37s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   203.37s         Checking existence of `"native-back" Button`
-    t =   203.68s         Capturing element debug description
-    t =   204.41s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   204.41s         Checking existence of `"native-back" Button`
-    t =   204.68s         Capturing element debug description
-    t =   205.34s     Checking existence of `"native-back" Button`
-    t =   205.64s Collecting debug information to assist test failure triage
-    t =   205.64s     Requesting snapshot of accessibility hierarchy for app with pid 14060
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:73: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
-    t =   205.78s Waiting 8.0s for StaticText (First Match) to exist
-    t =   206.82s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   206.82s         Checking existence of `StaticText (First Match)`
-    t =   208.58s         Capturing element debug description
-    t =   208.78s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   208.78s         Checking existence of `StaticText (First Match)`
-    t =   211.10s         Capturing element debug description
-    t =   211.82s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   211.82s         Checking existence of `StaticText (First Match)`
-    t =   213.17s         Capturing element debug description
-    t =   213.78s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
-    t =   213.78s         Checking existence of `StaticText (First Match)`
-    t =   214.10s         Capturing element debug description
-    t =   214.10s     Checking existence of `StaticText (First Match)`
-    t =   216.97s Collecting debug information to assist test failure triage
-    t =   216.97s     Requesting snapshot of accessibility hierarchy for app with pid 14060
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:74: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Launch plan
-    t =   217.44s Waiting 8.0s for "native-back" Button to exist
-    t =   218.49s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   218.49s         Checking existence of `"native-back" Button`
-    t =   219.60s         Capturing element debug description
-    t =   220.51s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   220.51s         Checking existence of `"native-back" Button`
-    t =   220.79s         Capturing element debug description
-    t =   221.50s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   221.50s         Checking existence of `"native-back" Button`
-    t =   221.71s         Capturing element debug description
-    t =   222.45s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   222.45s         Checking existence of `"native-back" Button`
-    t =   222.73s         Capturing element debug description
-    t =   223.46s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   223.46s         Checking existence of `"native-back" Button`
-    t =   223.76s         Capturing element debug description
-    t =   224.50s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   224.50s         Checking existence of `"native-back" Button`
-    t =   224.76s         Capturing element debug description
-    t =   225.45s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   225.46s         Checking existence of `"native-back" Button`
-    t =   225.75s         Capturing element debug description
-    t =   225.76s     Checking existence of `"native-back" Button`
-    t =   226.04s Collecting debug information to assist test failure triage
-    t =   226.04s     Requesting snapshot of accessibility hierarchy for app with pid 14060
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:76: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-back
-    t =   226.18s Waiting 8.0s for "native-ask" Button to exist
-    t =   227.22s     Checking `Expect predicate `existsNoRetry == 1` for object "native-ask" Button`
-    t =   227.22s         Checking existence of `"native-ask" Button`
-    t =   227.34s Tap "native-ask" Button
-    t =   227.34s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   227.34s     Find the "native-ask" Button
-    t =   227.48s     Check for interrupting elements affecting "native-ask" Button
-    t =   228.21s     Synthesize event
-    t =   229.24s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   231.22s Find the TabBar (First Match)
-    t =   239.19s     Find the TabBar (First Match) (retry 1)
-    t =   240.31s     Find the TabBar (First Match) (retry 2)
-    t =   240.44s Waiting 8.0s for "Close" Button to exist
-    t =   241.45s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
-    t =   241.45s         Checking existence of `"Close" Button`
-    t =   241.58s Tap "Close" Button
-    t =   241.58s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   241.58s     Find the "Close" Button
-    t =   241.68s     Check for interrupting elements affecting "Close" Button
-    t =   241.76s     Synthesize event
-    t =   242.37s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   245.75s Waiting 8.0s for "Search" Button to exist
-    t =   246.80s     Checking `Expect predicate `existsNoRetry == 1` for object "Search" Button`
-    t =   246.80s         Checking existence of `"Search" Button`
-    t =   246.86s Tap "Search" Button
-    t =   246.86s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   246.87s     Find the "Search" Button
-    t =   246.90s     Check for interrupting elements affecting "Search" Button
-    t =   246.99s     Synthesize event
-    t =   247.42s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   249.74s Waiting 8.0s for "Close" Button to exist
-    t =   250.77s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
-    t =   250.77s         Checking existence of `"Close" Button`
-    t =   251.06s         Capturing element debug description
-    t =   251.77s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
-    t =   251.77s         Checking existence of `"Close" Button`
-    t =   252.07s         Capturing element debug description
-    t =   252.80s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
-    t =   252.80s         Checking existence of `"Close" Button`
-    t =   252.97s         Capturing element debug description
-    t =   253.77s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
-    t =   253.77s         Checking existence of `"Close" Button`
-    t =   254.07s         Capturing element debug description
-    t =   254.80s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
-    t =   254.81s         Checking existence of `"Close" Button`
-    t =   255.02s         Capturing element debug description
-    t =   255.76s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
-    t =   255.76s         Checking existence of `"Close" Button`
-    t =   256.09s         Capturing element debug description
-    t =   256.77s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
-    t =   256.77s         Checking existence of `"Close" Button`
-    t =   257.22s         Capturing element debug description
-    t =   257.75s     Checking existence of `"Close" Button`
-    t =   258.08s Collecting debug information to assist test failure triage
-    t =   258.08s     Requesting snapshot of accessibility hierarchy for app with pid 14060
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:85: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Close
-    t =   258.30s Find the "Home" Button
-    t =   259.42s     Find the "Home" Button (retry 1)
-    t =   260.55s     Find the "Home" Button (retry 2)
-    t =   260.65s     Collecting debug information to assist test failure triage
-    t =   260.65s         Requesting snapshot of accessibility hierarchy for app with pid 14060
-    t =   260.78s     Requesting snapshot of accessibility hierarchy for app with pid 14060
-    t =   260.90s     Find: Descendants matching type TabBar
-    t =   260.90s     Requesting snapshot of accessibility hierarchy for app with pid 14060
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:86: error: -[BasedUITests.BasedUITests testWalk] : Failed to get matching snapshot: No matches found for Descendants matching type TabBar from input {(
-    Application, pid: 14060, label: 'Based'
-)}
-Possibly caused by runtime issues:
-Automation type mismatch: computed Button from legacy attributes vs Key from modern attribute. Input attributes and values: {
-    "XC_kAXXCAttributeAutomationType" = 20;
-    "XC_kAXXCAttributeElementBaseType" = UIAccessibilityElement;
-    "XC_kAXXCAttributeElementType" = UIAccessibilityElementKBKey;
-    "XC_kAXXCAttributeTraits" = 8589934649;
-}
-Automation type mismatch: computed Button from legacy attributes vs Key from modern attribute. Input attributes and values: {
-    "XC_kAXXCAttributeAutomationType" = 20;
-    "XC_kAXXCAttributeElementBaseType" = UIAccessibilityElement;
-    "XC_kAXXCAttributeElementType" = UIAccessibilityElementKBKey;
-    "XC_kAXXCAttributeTraits" = 8589934641;
-}
-See test report attachments for more detail.
-    t =   261.04s Tear Down
-Test Case '-[BasedUITests.BasedUITests testWalk]' failed (261.640 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-24 21:25:51.447.
-	 Executed 1 test, with 10 failures (0 unexpected) in 261.640 (261.642) seconds
-Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:25:51.448.
-	 Executed 1 test, with 10 failures (0 unexpected) in 261.640 (261.643) seconds
-Test Suite 'All tests' failed at 2026-12-24 21:25:51.448.
-	 Executed 1 test, with 10 failures (0 unexpected) in 261.640 (261.645) seconds
-2026-12-24 21:26:59.102 xcodebuild[10904:36583] [MT] IDETestOperationsObserverDebug: 423.274 elapsed -- Testing started completed.
-2026-12-24 21:26:59.102 xcodebuild[10904:36583] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
-2026-12-24 21:26:59.102 xcodebuild[10904:36583] [MT] IDETestOperationsObserverDebug: 423.274 sec, +423.274 sec -- end
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/XCTest.framework /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/Frameworks
+
+Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/Frameworks/XCTAutomationSupport.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework (in target 'BasedUITests' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/PrivateFrameworks/XCTAutomationSupport.framework /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/Frameworks
+
+Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/Frameworks/Testing.framework /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework (in target 'BasedUITests' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -exclude Headers -exclude PrivateHeaders -exclude Modules -exclude \*.tbd -resolve-src-symlinks /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/Testing.framework /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/Frameworks
+
+CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest (in target 'BasedUITests' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest
+
+CodeSign /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app (in target 'BasedUITests' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --timestamp\=none --generate-entitlement-der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app
+/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app: replacing existing signature
+
+RegisterExecutionPolicyException /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest (in target 'BasedUITests' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    builtin-RegisterExecutionPolicyException /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest
+
+Touch /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest (in target 'BasedUITests' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    /usr/bin/touch -c /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedUITests-Runner.app/PlugIns/BasedUITests.xctest
+
+** TEST BUILD SUCCEEDED **
+
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project Based.xcodeproj -scheme BasedUITests -destination id=A71790BE-62DD-4B49-A934-35B8BFF46151 -derivedDataPath /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
+
+Build settings from command line:
+    CODE_SIGN_IDENTITY = -
+    CODE_SIGNING_REQUIRED = NO
+    COMPILER_INDEX_STORE_ENABLE = NO
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:A71790BE-62DD-4B49-A934-35B8BFF46151, OS:26.5, name:Based UI }
+{ platform:iOS Simulator, arch:x86_64, id:A71790BE-62DD-4B49-A934-35B8BFF46151, OS:26.5, name:Based UI }
+2026-12-24 21:48:49.498111+0000 BasedUITests-Runner[12046:40326] [Default] Running tests...
+objc[12046]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x103338310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x1033e0398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2026-12-24 21:48:56.149.
+Test Suite 'BasedUITests.xctest' started at 2026-12-24 21:48:56.149.
+Test Suite 'BasedUITests' started at 2026-12-24 21:48:56.149.
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+    t =     0.00s Start Test at 2026-12-24 21:48:56.151
+    t =     1.87s Set Up
+    t =     1.88s Open com.friedrich-ulrich.based.next
+    t =     1.88s     Launch com.friedrich-ulrich.based.next
+2026-12-24 21:48:58.911 xcodebuild[10798:37025] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-24 21:48:58.911 xcodebuild[10798:37025] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    18.19s         Setting up automation session
+    t =    20.32s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    22.26s Waiting 120.0s for "Examples ready" Image to exist
+    t =    23.30s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    23.31s         Checking existence of `"Examples ready" Image`
+    t =    23.72s         Capturing element debug description
+    t =    24.26s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    24.26s         Checking existence of `"Examples ready" Image`
+    t =    24.51s         Capturing element debug description
+    t =    25.34s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    25.34s         Checking existence of `"Examples ready" Image`
+    t =    25.38s         Capturing element debug description
+    t =    26.32s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    26.32s         Checking existence of `"Examples ready" Image`
+    t =    26.34s         Capturing element debug description
+    t =    27.30s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    27.30s         Checking existence of `"Examples ready" Image`
+    t =    27.69s         Capturing element debug description
+    t =    28.27s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    28.27s         Checking existence of `"Examples ready" Image`
+    t =    30.63s         Capturing element debug description
+    t =    31.34s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    31.34s         Checking existence of `"Examples ready" Image`
+    t =    31.91s         Capturing element debug description
+    t =    32.34s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    32.34s         Checking existence of `"Examples ready" Image`
+    t =    32.72s         Capturing element debug description
+    t =    33.26s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    33.26s         Checking existence of `"Examples ready" Image`
+    t =    33.36s Waiting 5.0s for TabBar (First Match) to exist
+    t =    34.37s     Checking `Expect predicate `existsNoRetry == 1` for object TabBar (First Match)`
+    t =    34.38s         Checking existence of `TabBar (First Match)`
+    t =    53.86s Find the "Home" Button
+    t =    54.01s Swipe up WebView (First Match)
+    t =    54.01s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    54.02s     Find the WebView (First Match)
+    t =    54.09s     Check for interrupting elements affecting WebView
+    t =    54.27s     Synthesize event
+    t =    54.98s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    56.83s Waiting 8.0s for "Home" Button to exist
+    t =    57.88s     Checking `Expect predicate `existsNoRetry == 1` for object "Home" Button`
+    t =    57.88s         Checking existence of `"Home" Button`
+    t =    57.94s Tap "Home" Button
+    t =    57.94s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    57.95s     Find the "Home" Button
+    t =    57.99s     Check for interrupting elements affecting "Home" Button
+    t =    58.05s     Synthesize event
+    t =    58.36s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    60.96s Waiting 8.0s for "native-Create" Button to exist
+    t =    61.98s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Create" Button`
+    t =    61.98s         Checking existence of `"native-Create" Button`
+    t =    62.12s         Capturing element debug description
+    t =    63.05s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Create" Button`
+    t =    63.05s         Checking existence of `"native-Create" Button`
+    t =    63.19s         Capturing element debug description
+    t =    63.97s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Create" Button`
+    t =    63.97s         Checking existence of `"native-Create" Button`
+    t =    64.22s         Capturing element debug description
+    t =    65.04s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Create" Button`
+    t =    65.04s         Checking existence of `"native-Create" Button`
+    t =    65.25s         Capturing element debug description
+    t =    65.98s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Create" Button`
+    t =    65.98s         Checking existence of `"native-Create" Button`
+    t =    66.11s         Capturing element debug description
+    t =    67.04s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Create" Button`
+    t =    67.04s         Checking existence of `"native-Create" Button`
+    t =    67.14s         Capturing element debug description
+    t =    67.98s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Create" Button`
+    t =    67.98s         Checking existence of `"native-Create" Button`
+    t =    68.07s         Capturing element debug description
+    t =    68.96s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Create" Button`
+    t =    68.96s         Checking existence of `"native-Create" Button`
+    t =    69.06s         Capturing element debug description
+    t =    69.06s     Checking existence of `"native-Create" Button`
+    t =    69.15s Collecting debug information to assist test failure triage
+    t =    69.15s     Requesting snapshot of accessibility hierarchy for app with pid 12869
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:56: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-Create
+    t =    69.66s Waiting 5.0s for "Quick note" Button to exist
+    t =    70.68s     Checking `Expect predicate `existsNoRetry == 1` for object "Quick note" Button`
+    t =    70.68s         Checking existence of `"Quick note" Button`
+    t =    70.73s         Capturing element debug description
+    t =    71.67s     Checking `Expect predicate `existsNoRetry == 1` for object "Quick note" Button`
+    t =    71.67s         Checking existence of `"Quick note" Button`
+    t =    71.72s         Capturing element debug description
+    t =    72.74s     Checking `Expect predicate `existsNoRetry == 1` for object "Quick note" Button`
+    t =    72.75s         Checking existence of `"Quick note" Button`
+    t =    72.80s         Capturing element debug description
+    t =    73.67s     Checking `Expect predicate `existsNoRetry == 1` for object "Quick note" Button`
+    t =    73.67s         Checking existence of `"Quick note" Button`
+    t =    73.74s         Capturing element debug description
+    t =    74.67s     Checking `Expect predicate `existsNoRetry == 1` for object "Quick note" Button`
+    t =    74.67s         Checking existence of `"Quick note" Button`
+    t =    74.73s         Capturing element debug description
+    t =    74.73s     Checking existence of `"Quick note" Button`
+    t =    74.78s Collecting debug information to assist test failure triage
+    t =    74.78s     Requesting snapshot of accessibility hierarchy for app with pid 12869
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:57: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The menu of iOS did not open
+    t =    75.13s Tap Target Application 'com.friedrich-ulrich.based.next'[0.10, 0.60]
+    t =    75.13s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    75.13s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    75.18s     Check for interrupting elements affecting "Based" Application
+    t =    75.23s     Synthesize event
+    t =    75.23s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    75.26s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    75.29s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    75.64s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    91.28s Waiting 8.0s for "Inbox" Button to exist
+    t =    92.34s     Checking `Expect predicate `existsNoRetry == 1` for object "Inbox" Button`
+    t =    92.36s         Checking existence of `"Inbox" Button`
+    t =    94.17s Tap "Inbox" Button
+    t =    94.18s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    94.18s     Find the "Inbox" Button
+    t =    94.54s     Check for interrupting elements affecting "Inbox" Button
+    t =    94.83s     Synthesize event
+    t =    95.31s     Wait for com.friedrich-ulrich.based.next to idle
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:43: error: -[BasedUITests.BasedUITests testWalk] : Invalid key path label.length specified in predicate format string (XCTElementQueryInvalidPredicate)
+    t =    98.56s Tear Down
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (102.492 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-24 21:50:38.644.
+	 Executed 1 test, with 3 failures (1 unexpected) in 102.492 (102.495) seconds
+Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:50:38.644.
+	 Executed 1 test, with 3 failures (1 unexpected) in 102.492 (102.495) seconds
+Test Suite 'All tests' failed at 2026-12-24 21:50:38.645.
+	 Executed 1 test, with 3 failures (1 unexpected) in 102.492 (102.496) seconds
+2026-12-24 21:51:32.542 xcodebuild[10798:37025] [MT] IDETestOperationsObserverDebug: 185.535 elapsed -- Testing started completed.
+2026-12-24 21:51:32.543 xcodebuild[10798:37025] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-24 21:51:32.543 xcodebuild[10798:37025] [MT] IDETestOperationsObserverDebug: 185.535 sec, +185.535 sec -- end
 
 Test session results, code coverage, and logs:
-	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.24_21-19-50-+0000.xcresult
+	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.24_21-48-17-+0000.xcresult
 
 Failing tests:
-	BasedUITests.testWalk()
-	BasedUITests.testWalk()
-	BasedUITests.testWalk()
-	BasedUITests.testWalk()
-	BasedUITests.testWalk()
-	BasedUITests.testWalk()
-	BasedUITests.testWalk()
 	BasedUITests.testWalk()
 	BasedUITests.testWalk()
 	BasedUITests.testWalk()
@@ -288,7 +197,7 @@ Failing tests:
 
 Testing started
 Command line invocation:
-    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project Based.xcodeproj -scheme BasedUITests -destination id=7E8AAE04-6AC4-4EA5-8A34-AD05C7014E65 -derivedDataPath /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project Based.xcodeproj -scheme BasedUITests -destination id=A71790BE-62DD-4B49-A934-35B8BFF46151 -derivedDataPath /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
 
 Build settings from command line:
     CODE_SIGN_IDENTITY = -
@@ -296,5 +205,96 @@ Build settings from command line:
     COMPILER_INDEX_STORE_ENABLE = NO
 
 --- xcodebuild: WARNING: Using the first of multiple matching destinations:
-{ platform:iOS Simulator, arch:arm64, id:7E8AAE04-6AC4-4EA5-8A34-AD05C7014E65, OS:26.5, name:Based UI }
-{ platform:iOS Simulator, arch:x86_64, id:7E8AAE04-6AC4-4EA5-8A34-AD05C7014E65, OS:26.5, name:Based UI }
+{ platform:iOS Simulator, arch:arm64, id:A71790BE-62DD-4B49-A934-35B8BFF46151, OS:26.5, name:Based UI }
+{ platform:iOS Simulator, arch:x86_64, id:A71790BE-62DD-4B49-A934-35B8BFF46151, OS:26.5, name:Based UI }
+2026-12-24 21:52:02.473262+0000 BasedUITests-Runner[19261:60748] [Default] Running tests...
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2026-12-24 21:52:05.577.
+Test Suite 'BasedUITests.xctest' started at 2026-12-24 21:52:05.579.
+Test Suite 'BasedUITests' started at 2026-12-24 21:52:05.579.
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+    t =     0.01s Start Test at 2026-12-24 21:52:05.594
+    t =     0.24s Set Up
+    t =     0.25s Open com.friedrich-ulrich.based.next
+    t =     0.25s     Launch com.friedrich-ulrich.based.next
+2026-12-24 21:52:06.724 xcodebuild[18512:58642] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-24 21:52:06.724 xcodebuild[18512:58642] [MT] IDELaunchParametersSnapshot: no debugger version
+objc[19261]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x10616c310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x1060d0398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     6.22s         Setting up automation session
+    t =    10.98s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    14.97s Waiting 120.0s for "Examples ready" Image to exist
+    t =    16.01s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    16.01s         Checking existence of `"Examples ready" Image`
+    t =    16.75s Waiting 5.0s for TabBar (First Match) to exist
+    t =    17.77s     Checking `Expect predicate `existsNoRetry == 1` for object TabBar (First Match)`
+    t =    17.78s         Checking existence of `TabBar (First Match)`
+    t =    19.99s Find the "Home" Button
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:49: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed
+    t =    20.27s Swipe up WebView (First Match)
+    t =    20.27s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    20.27s     Find the WebView (First Match)
+    t =    20.41s     Check for interrupting elements affecting WebView
+    t =    20.50s     Synthesize event
+    t =    21.12s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    22.20s Waiting 8.0s for "Home" Button to exist
+    t =    23.24s     Checking `Expect predicate `existsNoRetry == 1` for object "Home" Button`
+    t =    23.25s         Checking existence of `"Home" Button`
+    t =    23.30s Tap "Home" Button
+    t =    23.30s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    23.30s     Find the "Home" Button
+    t =    23.36s     Check for interrupting elements affecting "Home" Button
+    t =    23.43s     Synthesize event
+    t =    23.89s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    26.51s Waiting 8.0s for "native-Create" Button to exist
+    t =    27.54s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Create" Button`
+    t =    27.55s         Checking existence of `"native-Create" Button`
+    t =    27.59s Tap "native-Create" Button
+    t =    27.59s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    27.60s     Find the "native-Create" Button
+    t =    27.65s     Check for interrupting elements affecting "native-Create" Button
+    t =    27.71s     Synthesize event
+    t =    28.04s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    31.40s Waiting 5.0s for "Quick note" Button to exist
+    t =    32.41s     Checking `Expect predicate `existsNoRetry == 1` for object "Quick note" Button`
+    t =    32.41s         Checking existence of `"Quick note" Button`
+    t =    32.89s Tap Target Application 'com.friedrich-ulrich.based.next'[0.10, 0.60]
+    t =    32.89s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    32.90s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    33.01s     Check for interrupting elements affecting "Based" Application
+    t =    33.24s     Synthesize event
+    t =    33.25s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    33.32s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    33.42s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    33.86s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    35.72s Waiting 8.0s for "Inbox" Button to exist
+    t =    36.77s     Checking `Expect predicate `existsNoRetry == 1` for object "Inbox" Button`
+    t =    36.77s         Checking existence of `"Inbox" Button`
+    t =    36.80s Tap "Inbox" Button
+    t =    36.81s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    36.81s     Find the "Inbox" Button
+    t =    36.83s     Check for interrupting elements affecting "Inbox" Button
+    t =    36.91s     Synthesize event
+    t =    37.33s     Wait for com.friedrich-ulrich.based.next to idle
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:43: error: -[BasedUITests.BasedUITests testWalk] : Invalid key path label.length specified in predicate format string (XCTElementQueryInvalidPredicate)
+    t =    40.17s Tear Down
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (40.487 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-24 21:52:46.082.
+	 Executed 1 test, with 2 failures (1 unexpected) in 40.487 (40.503) seconds
+Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:52:46.083.
+	 Executed 1 test, with 2 failures (1 unexpected) in 40.487 (40.504) seconds
+Test Suite 'All tests' failed at 2026-12-24 21:52:46.083.
+	 Executed 1 test, with 2 failures (1 unexpected) in 40.487 (40.506) seconds
+2026-12-24 21:53:23.093 xcodebuild[18512:58642] [MT] IDETestOperationsObserverDebug: 102.246 elapsed -- Testing started completed.
+2026-12-24 21:53:23.093 xcodebuild[18512:58642] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-24 21:53:23.093 xcodebuild[18512:58642] [MT] IDETestOperationsObserverDebug: 102.246 sec, +102.246 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.24_21-51-37-+0000.xcresult
+
+Failing tests:
+	BasedUITests.testWalk()
+	BasedUITests.testWalk()
+
+** TEST EXECUTE FAILED **
+
+Testing started
