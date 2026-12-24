@@ -139,7 +139,7 @@ function database(s) {
 }
 
 const BLOCKS = [["h2", "Heading"], ["todo", "To-do"], ["list", "Bulleted list"], ["toggle", "Toggle"], ["quote", "Quote"], ["code", "Code"]];
-function page(s) {
+function page() {
   return head("Launch plan", "Edited just now") + `<div class="doc" data-doc><div data-h="3" class="doc-t">Launch plan</div><p data-b="p">The new shop goes live on <strong>Tuesday, 2 March</strong>. Everything that has to be true by then is on this page.</p>
   <div data-h="4" data-b="h2">Before the launch</div>
   ${[["Pick the payment provider", 1], ["Photos of all 48 products", 1], ["Test an order from three countries", 0]].map(([t, d]) => `<label class="todo" data-b="todo"><input type="checkbox"${d ? " checked" : ""}><span>${t}</span></label>`).join("")}

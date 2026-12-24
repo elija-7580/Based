@@ -59,7 +59,7 @@ export function act(s, name, arg, parse) {
       const r = s.runs.find((x) => x.id === u.run);
       if (r) { r.status = "needs"; delete r.note; r.steps = r.steps.filter((x) => !/^(You said|Sent the|Finished)/.test(x)); }
       if (u.task) s.tasks.find((x) => x.id === "offer").status = u.task;
-      if (u.mail) s.mails.find((x) => x.id === u.mail).archived = false, s.mail = u.mail;
+      if (u.mail) { s.mails.find((x) => x.id === u.mail).archived = false; s.mail = u.mail; }
       return [];
     }
     case "retry": if (run) { run.status = "working"; run.detail = "Second try, with the login you saved."; run.done = "Renewal is on 3 May"; return [{ in: 1800, do: ["finish", arg] }]; } return [];
