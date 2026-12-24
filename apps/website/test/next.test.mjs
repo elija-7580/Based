@@ -1,40 +1,128 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-// Draft of the new home page (src/next): files it points to exist, nothing is loaded from elsewhere,
-// the consent sentence matches the waitlist service, and the copy keeps to the writing rules.
-import test from "node:test";
+//
+// The new website (src/next). Builds it once and checks what a visitor, a search engine and the server rely on.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import vm from "node:vm";
+import { PAGES, build, bundle, outFile, preview, quickEntry } from "../scripts/build-next.mjs";
+import { CONSENT as SITE_CONSENT, SITE, text } from "../src/next/lib/html.mjs";
+import { act } from "../src/next/demo/act.mjs";
+import { MINIS } from "../src/next/demo/minis.mjs";
+import { SCREENS, app } from "../src/next/demo/views.mjs";
+import { world } from "../src/next/demo/world.mjs";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const NEXT = join(ROOT, "src", "next");
-const html = readFileSync(join(NEXT, "index.html"), "utf8");
-const css = readFileSync(join(NEXT, "site.css"), "utf8");
-const js = readFileSync(join(NEXT, "site.js"), "utf8");
+/** The sentence the server stores with every address. Reading the file keeps the server out of this test. */
+const CONSENT = /const CONSENT = "basednotes\.app [\d-]+: ([^"]+)"/.exec(readFileSync(new URL("../server/waitlist.mjs", import.meta.url), "utf8"))[1];
+const OUT = mkdtempSync(join(tmpdir(), "based-next-"));
+after(() => rmSync(OUT, { recursive: true, force: true }));
+build(OUT);
+const pages = PAGES.map((p) => ({ ...p, html: readFileSync(join(OUT, outFile(p)), "utf8") }));
+const each = (f) => { const bad = pages.flatMap((p) => [f(p)].flat().filter(Boolean).map((x) => `${p.path}: ${x}`)); assert.deepEqual(bad, []); };
+const attrs = (html, re) => [...html.matchAll(re)].map((m) => m[1]);
+const parse = (file) => { const M = {}; new vm.Script(file.replace(/^export /gm, "")).runInNewContext(M); return M; };
 
-test("next: every app picture exists in light and dark", () => {
-  const names = new Set([...html.matchAll(/data-shot="([a-z]+)"/g)].map((m) => m[1]).concat("home"));
-  for (const n of names) for (const t of ["light", "dark"]) assert.ok(existsSync(join(NEXT, "shots", `${n}-${t}.webp`)), `${n}-${t}`);
-  for (const m of html.matchAll(/(?:src|srcset|href)="((?!https?:|\/|#)[^"]+)"/g)) assert.ok(existsSync(join(NEXT, m[1])), m[1]);
+test("Every page has one headline, its own title and a description that fits a search result", () => {
+  each((p) => attrs(p.html, /<h1[\s>]()/g).length === 1 ? null : "needs exactly one h1");
+  each((p) => p.index === false || (p.title.length >= 25 && p.title.length <= 62) ? null : `title has ${p.title.length} characters: ${p.title}`);
+  each((p) => p.index === false || (p.description.length >= 90 && p.description.length <= 162) ? null : `description has ${p.description.length} characters`);
+  for (const k of ["title", "description", "path"]) assert.equal(new Set(PAGES.map((p) => p[k])).size, PAGES.length, `two pages share a ${k}`);
 });
 
-test("next: nothing is loaded from another host", () => {
-  assert.doesNotMatch(html, /<(?:script|link|img|source)[^>]+(?:src|srcset|href)="https?:/);
-  assert.doesNotMatch(css, /url\(|@import/);
-  assert.doesNotMatch(js, /fetch\("https?:/);
+test("Headings go down one level at a time", () => {
+  each((p) => { let last = 0; const main = p.html.slice(p.html.indexOf("<main"), p.html.indexOf("</main>")); return attrs(main, /<h([1-6])[\s>]/g).map(Number).map((n) => { const jump = n > last + 1; const was = last; last = n; return jump ? `h${n} after h${was}` : null; }); });
 });
 
-test("next: consent sentence is the one the waitlist stores", () => {
-  const consent = /const CONSENT = "basednotes\.app [\d-]+: ([^"]+)"/.exec(readFileSync(join(ROOT, "server", "waitlist.mjs"), "utf8"))[1];
-  const forms = html.split("data-waitlist").slice(1);
-  assert.equal(forms.length, 2);
-  for (const f of forms) assert.ok(f.includes(consent), "consent text next to each form");
+test("Canonical address, sharing picture and structured data are complete", () => {
+  each((p) => p.index === false ? (p.html.includes('content="noindex"') ? null : "noindex missing") : p.html.includes(`<link rel="canonical" href="${SITE}${p.path}">`) ? null : "canonical missing");
+  each((p) => { const og = /property="og:image" content="([^"]+)"/.exec(p.html)[1].replace(SITE, ""); return existsSync(join(OUT, og)) ? (p.index !== false && og === "/og.png" ? "has no sharing picture of its own, run og-next.mjs" : null) : `${og} missing`; });
+  each((p) => {
+    const g = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(p.html)[1])["@graph"], types = g.map((x) => x["@type"]), bad = [];
+    if (!types.includes("Organization") || !types.includes("WebSite")) bad.push("organisation or site missing");
+    if (p.crumbs && !types.includes("BreadcrumbList")) bad.push("breadcrumb missing");
+    for (const [q] of p.faq ?? []) if (!p.html.includes(q)) bad.push(`answer only in the data: ${q}`);
+    if (/"undefined"|"null"/.test(JSON.stringify(g))) bad.push("empty value");
+    return bad;
+  });
 });
 
-test("next: copy keeps to the writing rules and one blue", () => {
-  const text = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, " ");
-  assert.doesNotMatch(text, /—|–|seamless|powerful|unlock|empower|revolution|supercharge/i);
-  assert.equal((html.match(/class="btn primary"/g) || []).length, 2, "blue only on Join the beta; Allow turns blue for the next open row");
+test("Every link and every file exists, and every page is linked from another one", () => {
+  const files = new Set(readdirSync(OUT, { recursive: true }).map((f) => `/${f}`)), known = new Map(pages.map((p) => [p.path, p]));
+  const seen = new Set();
+  each((p) => attrs(p.html, /\s(?:href|src)="([^"]+)"/g).map((h) => {
+    if (/^(https:|mailto:|\/api\/)/.test(h)) return null; // /api/ is answered by the server
+    const [path, frag] = h.split("#"), to = path ? known.get(path) : p;
+    if (path && path !== p.path) seen.add(path);
+    if (path && !to) return files.has(path) ? null : `${h} leads nowhere`;
+    return frag && !to.html.includes(`id="${frag}"`) ? `${h}: no such place` : null;
+  }));
+  each((p) => attrs(p.html, /srcset="([^"]+)"/g).flatMap((s) => s.split(", ").map((x) => x.split(" ")[0])).map((f) => files.has(f) ? null : `${f} missing`));
+  assert.deepEqual(PAGES.filter((p) => p.index !== false && !seen.has(p.path)).map((p) => p.path), []);
+});
+
+test("Addresses that are online today keep working", () => {
+  const old = attrs(readFileSync(new URL("../public/sitemap.xml", import.meta.url), "utf8"), /<loc>https:\/\/[^/]+([^<]*)<\/loc>/g);
+  assert.ok(old.length > 5);
+  assert.deepEqual(old.filter((u) => !PAGES.some((p) => p.path === u)), []);
+  for (const f of ["robots.txt", "favicon.svg", "googleabce878e470a9194.html", "mail/banner.png"]) assert.ok(existsSync(join(OUT, f)), f);
+});
+
+test("Sitemap and llms.txt list the pages a search engine should read", () => {
+  const map = attrs(readFileSync(join(OUT, "sitemap.xml"), "utf8"), /<loc>([^<]+)<\/loc>/g), want = PAGES.filter((p) => p.index !== false).map((p) => SITE + p.path);
+  assert.deepEqual(map, want);
+  const llms = readFileSync(join(OUT, "llms.txt"), "utf8");
+  for (const u of want) assert.ok(llms.includes(`(${u})`), u);
+});
+
+test("Nothing is loaded from another host, pictures have a size and a text", () => {
+  each((p) => attrs(p.html, /<(?:script|img|source|iframe|link rel="(?:stylesheet|icon|preload)")[^>]*?\s(?:src|href|srcset)="(https?:[^"]+)"/g));
+  assert.doesNotMatch(readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8"), /url\(\s*["']?https?:|@import/);
+  each((p) => [...p.html.matchAll(/<img[^>]*>/g)].map(([i]) => /\swidth="\d+"/.test(i) && /\sheight="\d+"/.test(i) && /\salt="/.test(i) ? null : i.slice(0, 90)));
+});
+
+test("The waitlist shows the sentence the server stores", () => {
+  assert.equal(SITE_CONSENT, CONSENT);
+  each((p) => { const forms = attrs(p.html, /<form[^>]*data-waitlist()/g).length; return p.html.split(CONSENT).length - 1 >= forms ? null : "form without the consent sentence"; });
+});
+
+test("The new texts keep to the writing rules", () => {
+  const RULES = /—|–|·|\bdelve|tapestry|testament|landscape|seamless|robust|leverage|elevate|\bunlock|empower|game.?changer|revolution|cutting.?edge|crucial|pivotal|vibrant|comprehensive|furthermore|moreover|ultimately|excited to|thrilled|not just|\bjourney|supercharge|effortless/i;
+  // Docs and legal pages come from their own files and are checked where they are written.
+  const own = pages.filter((p) => !/^\/(docs|imprint|privacy|download)\//.test(p.path));
+  const bad = own.flatMap((p) => { const main = p.html.slice(p.html.indexOf("<main"), p.html.indexOf("</main>")).replace(/<script[\s\S]*?<\/script>/g, ""); const t = `${p.title}\n${p.description}\n${text(main)}`; const m = RULES.exec(t); return m ? [`${p.path}: …${t.slice(Math.max(0, m.index - 40), m.index + 40)}…`] : []; });
+  assert.deepEqual(bad, []);
+});
+
+test("The script is one valid file without imports, also in the preview", () => {
+  const js = readdirSync(join(OUT, "assets")).find((f) => f.endsWith(".js"));
+  for (const src of [bundle(), readFileSync(join(OUT, "assets", js), "utf8")]) { assert.doesNotMatch(src, /^\s*(import|export)\s/m); new vm.Script(src); }
+  assert.ok(Buffer.byteLength(bundle()) < 120_000, "the script stays below 120 KB");
+  const dir = mkdtempSync(join(tmpdir(), "based-preview-"));
+  try { preview(dir); const html = readFileSync(join(dir, "index.html"), "utf8"); assert.equal(attrs(html, /<template data-page="([^"]+)"/g).length, PAGES.length - 1); assert.doesNotMatch(html, /(?:src|href)="\/(?!\/|api\/)/); } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("The demo draws every screen and changes only its own copy", () => {
+  for (const id of Object.keys(SCREENS)) { const s = world(); s.uid = "t"; s.screen = id; s.bare = ""; assert.match(app(s), /class="a-main"/, id); }
+  const a = world(), b = world(); a.uid = b.uid = "t";
+  act(a, "allow", a.runs.find((r) => r.status === "needs").id, null);
+  assert.equal(a.runs.filter((r) => r.status === "needs").length, b.runs.filter((r) => r.status === "needs").length - 1);
+  assert.deepEqual(b.runs, world().runs);
+});
+
+test("The calendar demo reads a sentence with the parser of the app", () => {
+  const { parseQuickEntry } = parse(quickEntry());
+  const r = parseQuickEntry("Lunch with Joe Wednesday 12:30 at Cafe Blue", new Date(2027, 0, 11, 9, 40));
+  assert.match(JSON.stringify(r), /Lunch with Joe/);
+  assert.match(JSON.stringify(r), /Cafe Blue/);
+});
+
+test("The four small examples do what the paragraph next to them says", () => {
+  const go = (kind, ...steps) => { const m = MINIS[kind]; return m.draw(steps.reduce((s, [n, a]) => m.act(s, n, a), m.start())); };
+  assert.match(go("rollup"), /€4,200/); assert.match(go("rollup", ["link", "2"]), /€4,850/); assert.match(go("rollup", ["link", "0"], ["link", "1"]), /€0/);
+  assert.match(go("fill", ["ask"], ["pick", "3"], ["take"]), /3 values filled in/); assert.match(go("fill", ["ask"], ["drop"]), /The column is empty/);
+  assert.match(go("history", ["see", "2"]), /3 blocks differ from now/); assert.match(go("history", ["see", "2"], ["restore"]), /before restore/); assert.equal(go("history", ["see", "2"], ["restore"], ["undo"]), go("history", ["see", "2"]));
+  assert.match(go("issue", ["close"]), /Close this issue\?/); assert.match(go("issue", ["close"], ["no"]), /In progress/); assert.match(go("issue", ["close"], ["yes"]), /Closed on GitHub/);
 });

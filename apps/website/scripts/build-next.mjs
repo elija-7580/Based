@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Builds the new website from src/next into its own folder. The site that is online comes from scripts/build.mjs and
+// public/, and neither is touched here.
+//
+//   node apps/website/scripts/build-next.mjs                 → apps/website/public-next/
+//   node apps/website/scripts/build-next.mjs --out DIR
+//   node apps/website/scripts/build-next.mjs --preview DIR   → one index.html with every page inside, for a preview
+//                                                              without a web server of its own
+//
+// No dependencies. Every page is complete HTML: it can be read and crawled without JavaScript.
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { stripTypeScriptTypes } from "node:module";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { SITE, document, frame, main } from "../src/next/lib/html.mjs";
+import { home } from "../src/next/pages/home.mjs";
+import { product } from "../src/next/pages/product.mjs";
+import { compare } from "../src/next/pages/compare.mjs";
+import { more } from "../src/next/pages/more.mjs";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const NEXT = join(ROOT, "src", "next");
+/** The sentence parser is the app's own file, so the website and the app read a sentence the same way. */
+const QUICK_ENTRY = join(ROOT, "..", "web", "src", "calendar", "quickEntry.ts");
+
+export const PAGES = [home, ...product, ...compare, ...more];
+export const outFile = (p) => p.path.endsWith("/") ? p.path.slice(1) + "index.html" : p.path.slice(1);
+export const ogName = (p) => p.path === "/" ? "home" : p.path.replace(/^\/|\/$/g, "").replace(/\W/g, "-");
+const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 10);
+const read = (f) => readFileSync(join(NEXT, f), "utf8");
+
+export const quickEntry = () => stripTypeScriptTypes(readFileSync(QUICK_ENTRY, "utf8"));
+
+/** One script from the modules: each becomes a function that returns its exports. No bundler needed for nine files. */
+export function bundle() {
+  const mods = [["world", read("demo/world.mjs")], ["views", read("demo/views.mjs")], ["act", read("demo/act.mjs")], ["scenes", read("demo/scenes.mjs")], ["minis", read("demo/minis.mjs")], ["quick-entry", quickEntry()], ["morph", read("client/morph.mjs")], ["demo", read("client/demo.mjs")], ["site", read("client/site.mjs")]];
+  const out = mods.map(([name, src]) => {
+    const names = [];
+    const body = src
+      .replace(/^import\s*\{([^}]*)\}\s*from\s*"[^"]*\/([\w-]+)\.mjs";?$/gm, (_, n, from) => `const {${n}} = M[${JSON.stringify(from)}];`)
+      .replace(/^export\s+\{([^}]*)\};?$/gm, (_, n) => { names.push(...n.split(",").map((x) => x.trim()).filter(Boolean)); return ""; })
+      .replace(/^export\s+(async function|function|const|let|class)\s+([\w$]+)/gm, (_, kind, n) => { names.push(n); return `${kind} ${n}`; });
+    if (/^\s*(import|export)\s/m.test(body)) throw new Error(`${name}: import or export left over`);
+    return `M[${JSON.stringify(name)}] = (() => {\n${body}\nreturn { ${[...new Set(names)].join(", ")} };\n})();`;
+  });
+  return `// SPDX-License-Identifier: AGPL-3.0-or-later\n// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich\nconst M = {};\n${out.join("\n")}\n`;
+}
+
+const xml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const sitemap = () => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.filter((p) => p.index !== false).map((p) => `<url><loc>${xml(SITE + p.path)}</loc><lastmod>${p.date}</lastmod></url>`).join("\n")}\n</urlset>\n`;
+const llms = () => `# Based\n\n> ${home.description}\n\nPrivate beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://github.com/elija-7580/Based\n\n${[["Product", [home, ...product]], ["Comparisons", compare], ["More", more.filter((p) => p.index !== false)]].map(([h, l]) => `## ${h}\n\n${l.map((p) => `- [${p.title}](${SITE}${p.path}): ${p.description}`).join("\n")}`).join("\n\n")}\n`;
+
+function put(dir, file, data) { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), data); }
+
+/** Pictures get their hash into the name, so the server can keep them in the cache for a year. */
+function pictures(out) {
+  const map = new Map();
+  for (const f of readdirSync(join(NEXT, "shots"))) {
+    const data = readFileSync(join(NEXT, "shots", f)), name = f.replace(/\.webp$/, `.${hash(data)}.webp`);
+    put(out, `assets/shots/${name}`, data); map.set(`/shots/${f}`, `/assets/shots/${name}`);
+  }
+  return (html) => html.replace(/\/shots\/[\w-]+\.webp/g, (m) => map.get(m) ?? (() => { throw new Error(`picture missing: ${m}`); })());
+}
+
+export function build(out) {
+  rmSync(out, { recursive: true, force: true });
+  const css = read("site.css"), js = `${bundle()}M.site.start();\n`;
+  const cssPath = `/assets/site.${hash(css)}.css`, jsPath = `/assets/site.${hash(js)}.js`;
+  put(out, cssPath.slice(1), css); put(out, jsPath.slice(1), js);
+  const pics = pictures(out);
+  for (const p of PAGES) {
+    const og = `/og/${ogName(p)}.jpg`;
+    put(out, outFile(p), pics(document(p, { css: cssPath, js: jsPath, og: existsSync(join(NEXT, og)) ? og : "/og.png" })));
+  }
+  if (existsSync(join(NEXT, "og"))) cpSync(join(NEXT, "og"), join(out, "og"), { recursive: true });
+  put(out, "sitemap.xml", sitemap()); put(out, "llms.txt", llms());
+  // Files the site already has: favicon, marks, robots.txt, the picture for shared links, the Search Console proof.
+  for (const f of readdirSync(join(ROOT, "public"), { withFileTypes: true })) if (f.isFile() && !/^(index|404)\.html$|^sitemap\.xml$/.test(f.name)) cpSync(join(ROOT, "public", f.name), join(out, f.name));
+  // Mails that were already sent load their picture from here.
+  cpSync(join(ROOT, "public", "mail"), join(out, "mail"), { recursive: true });
+  return PAGES.length;
+}
+
+/** Every page in one file. Links become #names, because a preview has no folders to serve. */
+export function preview(out) {
+  rmSync(out, { recursive: true, force: true });
+  const pics = pictures(out), name = (p) => p === "/" ? "home" : p.replace(/^\/|\/$/g, "").replace(/\//g, "-");
+  const known = new Set(PAGES.map((p) => p.path));
+  const links = (h) => pics(h).replace(/(href|src|srcset)="([^"]*)"/g, (m, a, v) => {
+    if (a === "href") { const [p, frag] = v.split("#"); return known.has(p) ? `href="#${name(p)}"` : v.startsWith("#") && frag ? `href="#" data-to="${frag}"` : m; }
+    return `${a}="${v.replace(/(^|, )\/assets\//g, "$1assets/")}"`;
+  });
+  put(out, "site.css", read("site.css"));
+  put(out, "site.js", `${bundle()}
+const view = document.getElementById("main"), pages = new Map([...document.querySelectorAll("template[data-page]")].map((t) => [t.dataset.page, t]));
+function show() { const t = pages.get(location.hash.slice(1)) ?? pages.get("home"); view.replaceChildren(t.content.cloneNode(true)); document.title = t.dataset.title; for (const d of document.querySelectorAll(".top details")) d.open = false; scrollTo(0, 0); M.site.page(); }
+document.addEventListener("click", (e) => { const a = e.target.closest("a[data-to]"); if (a) { e.preventDefault(); document.getElementById(a.dataset.to)?.scrollIntoView({ behavior: "smooth" }); } });
+document.addEventListener("submit", (e) => { if (e.target.matches("[data-waitlist]")) { e.preventDefault(); e.stopImmediatePropagation(); const n = e.target.querySelector(".note"); n.textContent = "This is a preview, so nothing was sent."; n.dataset.state = "ok"; } }, true);
+addEventListener("hashchange", show);
+show(); M.site.start();
+`);
+  put(out, "index.html", `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Based Website, Entwurf</title>
+<meta name="claude:search" content="Entwurf der neuen Website für Based mit allen Seiten">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+${links(frame.header())}
+<main id="main" tabindex="-1"></main>
+${links(frame.footer())}
+${PAGES.filter((p) => p.path !== "/404.html").map((p) => `<template data-page="${name(p.path)}" data-title="${p.title.replace(/"/g, "&quot;")}">${links(main(p))}</template>`).join("\n")}
+<script type="module" src="site.js"></script>
+</body>
+</html>
+`);
+  return PAGES.length;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? undefined : process.argv[i + 1]; };
+  const p = arg("--preview"), out = resolve(p ?? arg("--out") ?? join(ROOT, "public-next"));
+  console.log(`${p ? preview(out) : build(out)} pages → ${out}`);
+}

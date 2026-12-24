@@ -1,19 +1,48 @@
-# Neue Startseite (Entwurf, 24. 12. 2026)
+# Neue Website (Entwurf, 24. 12. 2026)
 
-Entwurf der Startseite für das, was Based jetzt ist: ein Arbeitsbereich, in dem Agenten im Hintergrund arbeiten und vor
-dem Senden oder Löschen fragen. Gestaltung nach `docs/design/elements.md` (v13): eine Farbe, volle Fläche, eine Linie
-zwischen den Abschnitten, der Kreis für den Stand, Systemschrift, hell und dunkel nach dem System.
+46 Seiten für das, was Based jetzt ist: Startseite, zwölf Produktseiten, elf Vergleiche, Pricing („coming soon“),
+Self-hosting, Security, MCP, Keyboard, Import, Leaving Notion, Beta, Inspirations, Roadmap, Manifesto, FAQ, Docs und die
+Pflichtseiten. Gestaltung nach `docs/design/elements.md` (v13): eine Farbe, volle Fläche, eine Linie zwischen den
+Abschnitten, der Kreis für den Stand, Systemschrift, hell und dunkel nach dem System.
 
-**Nicht online.** `scripts/build.mjs` kennt diesen Ordner nicht, `public/` ist unverändert. Ansehen:
-`python3 -m http.server -d apps/website/src/next 4322`.
+**Nicht online.** Online ist, was `scripts/build.mjs` nach `public/` schreibt und auf dem Branch `deploy` liegt. Beides
+kennt diesen Ordner nicht.
 
-- `index.html`, `site.css`, `site.js`: ohne Framework, ohne fremde Anfragen.
-- `shots/<screen>-light.webp` und `-dark.webp` (2720 × 1700): App-Bilder, nur Beispieldaten. Zum Tauschen die Dateien
-  ersetzen; die Reiter stehen in `index.html`, ihre Sätze in `site.js` (`LINES`). Die jetzigen Bilder sind die Vorlagen
-  der Designsprache (Runde 3), noch nicht die fertige App.
-- Warteliste: derselbe Aufruf wie bisher (`POST /api/waitlist`), der Einwilligungssatz ist wörtlich der aus
-  `server/waitlist.mjs` (`CONSENT`).
-- Test: `test/next.test.mjs`.
+## Bauen und ansehen
 
-Offen vor dem Veröffentlichen: in `build.mjs` einhängen (Hashes, Meta, Sitemap), Unterseiten im selben Stil, Bilder aus
-der echten App, eigene Handy-Bilder, Aussagen gegen den Stand prüfen (`docs/website-claims.md`).
+```
+node apps/website/scripts/build-next.mjs                 # nach apps/website/public-next/ (nicht im Git)
+python3 -m http.server -d apps/website/public-next 4322
+node apps/website/scripts/build-next.mjs --preview DIR   # eine einzige index.html mit allen Seiten, ohne Server
+node apps/website/scripts/og-next.mjs                    # Bilder für geteilte Links neu zeichnen (braucht Playwright)
+node --test apps/website/test/next.test.mjs
+```
+
+Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohne JavaScript vollständig lesbar.
+
+## Aufbau
+
+| Ort | Inhalt |
+| --- | --- |
+| `pages/` | Texte: `home`, `product`, `compare` (mit Quellen und Prüfdatum), `more` |
+| `lib/html.mjs` | Rahmen, Kopf, Fuß, strukturierte Daten, Bausteine für Abschnitte |
+| `demo/` | die bedienbare kleine App: `world` (Beispieldaten), `views` (Zustand zu HTML), `act` (Zustand ändern), `scenes` und `minis` (kleine Beispiele neben einem Absatz) |
+| `client/` | im Browser: `morph` (Dinge wandern von ihrem alten an ihren neuen Platz), `demo`, `site` |
+| `shots/` | Bilder aus der echten App, nur Beispieldaten: `<name>-light.webp`, `-dark.webp`, `-1360.webp`; tauschen = Datei ersetzen |
+| `og/` | ein Bild je Seite für geteilte Links |
+
+- **Bewegung:** Bewegt wird nur, was seinen Platz, seine Größe oder seinen Stand ändert (`data-f` gibt einem Ding
+  einen Namen). Kein Einblenden beim Scrollen. „Weniger Bewegung“ im System schaltet alles ab.
+- **Kalender-Beispiel:** benutzt `apps/web/src/calendar/quickEntry.ts`, also denselben Leser wie die App.
+- **Docs, Imprint, Privacy, Download:** kommen aus `src/docs`, `src/legal`, `src/info`. Veraltete Sätze ersetzt
+  `pages/more.mjs` (`FIX`); ändert sich so ein Satz an der Quelle, bricht der Bau ab.
+- **Warteliste:** derselbe Aufruf wie bisher (`POST /api/waitlist`), Einwilligungssatz wörtlich aus `server/waitlist.mjs`.
+
+## Vor dem Umschalten
+
+1. Elijá liest Pricing, Vergleiche und Inspirations. Zusagen auf Pricing (Export und Verlauf bleiben frei, keine
+   KI-Guthaben, Server in der EU, Lizenz für Firmen) sind ein Vorschlag.
+2. Imprint und Privacy: Der Imprint sagt „private, nichts wird verkauft“. Vor bezahlten Plänen ändern.
+3. Die Website beschreibt main. Die Beta, die Leute bekommen, muss auf diesem Stand sein.
+4. Statistik: Die alte Seite lädt `analytics.*.js`, die neue nicht. Entscheiden, dann Privacy anpassen.
+5. `build-next.mjs` nach `public/` schreiben lassen und `site.test.mjs` umstellen; `sitemap.xml` neu einreichen.

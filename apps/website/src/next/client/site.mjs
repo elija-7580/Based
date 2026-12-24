@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Everything on the site that reacts and is not the demo window: menus, waitlist, the scenes, the pickers.
+import { story, plan, PLAN_END, flow, FLOW_SAYS, meeting } from "../demo/scenes.mjs";
+import { MINIS } from "../demo/minis.mjs";
+import { morph, calm } from "./morph.mjs";
+import { mountAll } from "./demo.mjs";
+
+const $$ = (q, r = document) => [...r.querySelectorAll(q)];
+const typing = (el) => el instanceof HTMLElement && (el.matches("input:not([type=radio], [type=checkbox], [type=range]), textarea, select") || el.isContentEditable);
+
+/* Header menus: one open at a time, Escape and a click outside close it. */
+function menus() {
+  const all = $$(".top details");
+  for (const d of all) {
+    d.addEventListener("toggle", () => { if (d.open) for (const o of all) if (o !== d && !o.contains(d) && !d.contains(o)) o.open = false; });
+    if (matchMedia("(hover: hover) and (min-width: 960px)").matches && d.matches(".mn")) {
+      let t; d.addEventListener("pointerenter", () => { clearTimeout(t); d.open = true; }); d.addEventListener("pointerleave", () => { t = setTimeout(() => { d.open = false; }, 160); });
+      d.querySelector("summary").addEventListener("click", (e) => { if (e.detail) { e.preventDefault(); d.open = true; } });
+    }
+  }
+  document.addEventListener("click", (e) => { for (const d of all) if (d.open && !d.contains(e.target)) d.open = false; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") for (const d of all) if (d.open) { d.open = false; if (d.contains(document.activeElement)) d.querySelector("summary").focus(); } });
+}
+
+/* Waitlist: same address and fields as today (server/waitlist.mjs). */
+function waitlist() {
+  for (const f of $$("form[data-waitlist]:not([data-ready])")) {
+    f.dataset.ready = "true";
+    const note = f.querySelector(".note"), before = note.innerHTML;
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const b = f.querySelector("button"), email = f.email.value.trim();
+      if (!/^\S+@\S+\.\S+$/.test(email)) { note.textContent = "That does not look like an email address."; note.dataset.state = "bad"; f.email.focus(); return; }
+      b.disabled = true;
+      try {
+        const r = await fetch("/api/waitlist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, website: f.website.value }) });
+        if (!r.ok) throw new Error(String(r.status));
+        note.textContent = "You are on the list. I will write when the beta opens for you."; note.dataset.state = "ok"; f.dataset.sent = "true";
+      } catch { note.innerHTML = `That did not work. Please try again, or write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a>.`; note.dataset.state = "bad"; b.disabled = false; }
+    });
+    f.email.addEventListener("input", () => { if (note.dataset.state === "bad") { note.innerHTML = before; delete note.dataset.state; } });
+  }
+}
+
+/* One mail, five steps: the step next to the reading position is on stage. */
+function stories() {
+  for (const el of $$("[data-story-scene]")) {
+    const stage = el.querySelector(".stage"), steps = $$("[data-step]", el); let at = 0;
+    const to = (n) => { if (n === at) return; at = n; morph(stage, story(n), { ms: 420 }); steps.forEach((s, i) => s.toggleAttribute("data-on", i === n)); };
+    const ob = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) to(+e.target.dataset.step); }, { rootMargin: "-46% 0px -46% 0px" });
+    steps.forEach((s) => ob.observe(s));
+    stage.addEventListener("click", (e) => { const b = e.target.closest("[data-story]"); if (b) to(b.dataset.story === "yes" ? 4 : 2); });
+  }
+}
+
+/* The plan runs once when it is seen and stops at the question. */
+function plans() {
+  for (const el of $$("[data-plan-scene]")) {
+    const stage = el.querySelector(".stage"), again = el.querySelector("[data-plan-again]"); let t = 0, timer;
+    const draw = () => { morph(stage, plan(t)); again.hidden = t < PLAN_END; };
+    const run = () => { clearInterval(timer); timer = setInterval(() => { if (t === 5 || t >= PLAN_END) return clearInterval(timer); t++; draw(); if (t === 5 || t >= PLAN_END) clearInterval(timer); }, 1300); };
+    new IntersectionObserver((es, ob) => { if (es[0].isIntersecting) { ob.disconnect(); if (calm()) { t = 5; draw(); } else run(); } }, { threshold: 0.6 }).observe(stage);
+    stage.addEventListener("click", (e) => { if (e.target.closest("[data-plan]")) { t = 6; draw(); run(); } });
+    again.addEventListener("click", () => { t = 0; draw(); run(); });
+  }
+}
+
+function flows() {
+  for (const el of $$("[data-flow-scene]")) {
+    const stage = el.querySelector(".stage"), says = el.querySelector("[data-flow-says]"), o = { model: "cloud", mail: true };
+    el.addEventListener("change", (e) => { if (e.target.name.startsWith("model")) o.model = e.target.value; else o.mail = e.target.checked; morph(stage, flow(o)); says.textContent = FLOW_SAYS(o); });
+  }
+}
+
+function meetings() {
+  for (const el of $$("[data-meeting]")) {
+    const m = { t: 17, playing: false, tasks: [] }; let last;
+    const draw = () => morph(el, meeting(m));
+    const tick = (now) => { if (!m.playing) return; const b = Math.floor(m.t); m.t = Math.min(66, m.t + ((now - last) / 1000) * 4); last = now; if (m.t >= 66) m.playing = false; if (Math.floor(m.t) !== b || !m.playing) draw(); requestAnimationFrame(tick); };
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-meet]"), bar = e.target.closest("[data-meet-bar]");
+      if (bar) { const r = bar.getBoundingClientRect(); m.t = ((e.clientX - r.left) / r.width) * 66; return draw(); }
+      if (!b) return;
+      const [k, v] = b.dataset.meet.split(":");
+      if (k === "play") { if (m.t >= 66) m.t = 0; m.playing = !m.playing; last = performance.now(); draw(); if (m.playing) requestAnimationFrame(tick); }
+      if (k === "seek") { m.t = +v; draw(); }
+      if (k === "task") { m.tasks.push(+v); draw(); }
+    });
+  }
+}
+
+/* The small examples next to a paragraph (demo/minis.mjs). */
+function minis() {
+  for (const el of $$("[data-mini]")) {
+    const m = MINIS[el.dataset.mini]; let s = m.start();
+    el.addEventListener("click", (e) => { const b = e.target.closest("[data-mini-do]"); if (!b) return; const [name, arg] = b.dataset.miniDo.split(":"); s = m.act(s, name, arg); morph(el, m.draw(s), { ms: 300 }); });
+  }
+}
+
+/* "What do you use today?": tick the tools, read where each of them lands. */
+function stacks() {
+  for (const el of $$("[data-stack]")) {
+    const show = () => {
+      const on = $$("input[type=checkbox]", el).filter((i) => i.checked).map((i) => i.value);
+      const old = new Map($$("[data-lands]", el).map((r) => [r, r.getBoundingClientRect().top]));
+      for (const r of $$("[data-lands]", el)) r.hidden = !on.includes(r.dataset.lands);
+      el.querySelector("[data-stack-none]").hidden = on.length > 0;
+      if (!calm()) for (const [r, top] of old) if (!r.hidden) { const d = top - r.getBoundingClientRect().top; r.animate(top ? [{ transform: `translateY(${d}px)` }, { transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "cubic-bezier(.22,.8,.24,1)" }); }
+    };
+    el.addEventListener("change", show); show();
+  }
+}
+
+/* Pricing: what the list prices of the ticked tools add up to. */
+function bills() {
+  for (const el of $$("[data-bill]")) {
+    const n = el.querySelector("[name=people]"), sum = el.querySelector("[data-sum]"), yr = el.querySelector("[data-year]"), pl = el.querySelector("[data-people]");
+    let shown = null, raf;
+    const show = () => {
+      const p = +n.value, total = $$("[data-price]", el).filter((i) => i.checked).reduce((a, i) => a + +i.dataset.price * p, 0);
+      pl.textContent = p === 1 ? "1 person" : `${p} people`; yr.textContent = `$${Math.round(total * 12).toLocaleString("en-US")} a year`;
+      for (const r of $$("[data-line-price]", el)) r.textContent = `$${(+r.dataset.linePrice * p).toLocaleString("en-US")}`;
+      cancelAnimationFrame(raf);
+      if (shown === null || calm()) { shown = total; sum.textContent = `$${Math.round(total).toLocaleString("en-US")}`; return; }
+      const from = shown, t0 = performance.now();
+      const step = (now) => { const k = Math.min(1, (now - t0) / 260), v = from + (total - from) * (1 - (1 - k) ** 3); shown = v; sum.textContent = `$${Math.round(v).toLocaleString("en-US")}`; if (k < 1) raf = requestAnimationFrame(step); };
+      raf = requestAnimationFrame(step);
+    };
+    el.addEventListener("input", show); show();
+  }
+}
+
+/* The keyboard: choose an area, or press a key and see what it does. */
+function keyboards() {
+  for (const el of $$("[data-keyboard]")) {
+    const map = JSON.parse(el.querySelector("script[type='application/json']").textContent), says = el.querySelector("[data-key-says]"), keys = new Map($$("[data-key]", el).map((k) => [k.dataset.key, k])); let area = "Everywhere";
+    const hint = (k) => { const x = map[area][k]; says.innerHTML = ""; if (x) { const b = document.createElement("kbd"); b.textContent = k.length === 1 ? k.toUpperCase() : k; says.append(b, " " + x); } else says.textContent = `${area}: press a key or point at one.`; };
+    const paint = () => { for (const [k, n] of keys) { n.toggleAttribute("data-on", k in map[area]); n.disabled = !(k in map[area]); } hint(); };
+    el.addEventListener("change", (e) => { area = e.target.value; paint(); });
+    el.addEventListener("pointerover", (e) => { const k = e.target.closest("[data-key]"); if (k) hint(k.dataset.key); });
+    el.addEventListener("focusin", (e) => { const k = e.target.closest("[data-key]"); if (k) hint(k.dataset.key); });
+    let seen = false; new IntersectionObserver((es) => { seen = es[0].isIntersecting; }, { threshold: 0.5 }).observe(el);
+    document.addEventListener("keydown", (e) => { const k = e.key.toLowerCase(); if (!seen || typing(e.target) || e.metaKey || e.ctrlKey || !keys.has(k)) return; keys.get(k).setAttribute("data-down", ""); hint(k); });
+    document.addEventListener("keyup", () => { for (const k of keys.values()) k.removeAttribute("data-down"); });
+    paint();
+  }
+}
+
+/* Lists with a filter field (integrations, shortcuts) and choices that show one panel (imports, MCP clients). */
+function filters() {
+  for (const el of $$("[data-filter]")) {
+    const f = el.querySelector("input[type=search]"), none = el.querySelector("[data-none]");
+    f.addEventListener("input", () => { const q = f.value.trim().toLowerCase(); let any = false; for (const g of $$("[data-group]", el)) { let n = 0; for (const r of $$("[data-row]", g)) { const hit = r.textContent.toLowerCase().includes(q); r.hidden = !hit; n += hit; } g.hidden = !n; any ||= n > 0; } none.hidden = any; });
+  }
+  for (const el of $$("[data-choice]")) el.addEventListener("change", (e) => { for (const p of $$("[data-panel]", el)) p.hidden = p.dataset.panel !== e.target.value; });
+  for (const b of $$("[data-copy]")) b.addEventListener("click", async () => { const t = b.parentElement.querySelector("code").textContent; try { await navigator.clipboard.writeText(t); b.textContent = "Copied"; } catch { b.textContent = "Select and copy"; } setTimeout(() => { b.textContent = "Copy"; }, 1600); });
+}
+
+export function start() { menus(); page(); }
+/** Everything inside <main>; the preview calls it again after changing the page. */
+export function page() { waitlist(); mountAll(); stories(); plans(); flows(); meetings(); minis(); stacks(); bills(); keyboards(); filters(); }
