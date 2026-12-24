@@ -7,6 +7,8 @@ import { world } from "../demo/world.mjs";
 import { MINIS } from "../demo/minis.mjs";
 import { app, circle, esc } from "../demo/views.mjs";
 import { NAME, PRICE } from "./facts.mjs";
+import { art } from "./ink.mjs";
+import { DESK, drawing, tone } from "./look.mjs";
 
 export { circle, esc };
 export const SITE = "https://basednotes.app";
@@ -48,21 +50,24 @@ const FOOT = [
 const link = ([href, name, line]) => `<a href="${href}">${name}${line ? `<span>${line}</span>` : ""}</a>`;
 const menu = (name) => `<details class="mn" name="menu"><summary>${name}</summary><div class="mn-p c${NAV[name].length}">${NAV[name].map(([h, l]) => `<div><h5>${h}</h5>${l.map(link).join("")}</div>`).join("")}${name === "Compare" ? `<div><a href="/compare/">All comparisons</a></div>` : ""}</div></details>`;
 
+/** Mark and name as they stand on a letterhead: the mark as tall as the two lines next to it. */
+export const lockup = () => `${MARK}<span>${NAME.full.replace(" ", "<br>")}</span>`;
+
 const header = () => `<header class="top"><div class="wrap top-in">
-<a class="brand" href="/">${MARK}<span>based</span></a>
+<a class="brand" href="/" aria-label="${NAME.full}, home">${lockup()}</a>
 <nav aria-label="Main">${menu("Product")}${menu("Compare")}${menu("Resources")}<a href="/pricing/">Pricing</a></nav>
 <div class="top-r"><a class="btn" href="/beta/">Join the waitlist</a>
 <details class="burger"><summary aria-label="Menu"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6.5h14"/><path d="M3 13.5h14"/></svg></summary><div class="bg-p">${Object.entries(NAV).map(([n, g]) => `<details><summary>${n}</summary><div>${g.flatMap(([, l]) => l).map(([h, t]) => `<a href="${h}">${t}</a>`).join("")}</div></details>`).join("")}<a href="/pricing/">Pricing</a><a href="${GITHUB}">GitHub</a></div></details></div>
 </div></header>`;
 
 const footer = () => `<footer class="foot"><div class="wrap"><div class="foot-c">${FOOT.map(([h, l]) => `<section><h2>${h}</h2><ul>${l.map((x) => `<li>${link(x)}</li>`).join("")}</ul></section>`).join("")}</div>
-<div class="foot-b"><p>${NAME.full} is made in Vienna by Elija Friedrich-Ulrich. Open source under the AGPL-3.0. Product names on this site belong to their owners; Based is not affiliated with any of them.</p><p><a href="mailto:hello@basednotes.app">hello@basednotes.app</a></p></div></div></footer>`;
+<div class="foot-b"><p>${NAME.full} is made in Vienna by Elija Friedrich-Ulrich. Open source under the AGPL-3.0. Product names on this site belong to their owners; Based is not affiliated with any of them.</p><p><a href="mailto:hello@basednotes.app">hello@basednotes.app</a></p></div><a class="foot-l" href="/" aria-label="${NAME.full}, home">${MARK}<span>${NAME.full}</span></a></div></footer>`;
 
 /** Waitlist form. `blue`: the one blue button of a page. */
 export const join = ({ blue = true, id = "" } = {}) => `<form class="join" data-waitlist${id ? ` id="${id}"` : ""} novalidate><label class="sr" for="email-${id || "a"}">Email</label><input type="email" id="email-${id || "a"}" name="email" placeholder="you@example.com" autocomplete="email" required><input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><button class="btn big${blue ? " primary" : ""}" type="submit">Join the waitlist</button><p class="note" aria-live="polite">${CONSENT}</p></form>`;
 
 /** The closing band of every page: the one place that waits for the reader, so it is blue. */
-const end = (h = "Sign here.") => `<section class="end"><div class="wrap"><h2>${h}</h2><div><p class="end-p">Based is in a private beta. You get one mail when it opens for you.</p>${join({ blue: false, id: "end" })}</div></div></section>`;
+const end = (h = "Sign here.") => `<section class="end"><div class="wrap"><h2>${h}</h2><div><p class="end-p">Based is in a private beta. You get one mail when it opens for you.</p>${join({ blue: false, id: "end" })}</div>${art("wait")}</div></section>`;
 
 /** App picture (sample data), light and dark, two sizes. `crop`: part of the window, readable in a narrow column. */
 export function shot(name, alt, { crop, x = -18.8, y = 0, eager, sizes, cap } = {}) {
@@ -91,9 +96,13 @@ export const table = (head, rows, { caption, cmp, cls } = {}) => `<div class="sc
 /** What works today, with the same circle the app uses. */
 export const status = (rows) => { const W = { done: "Works", working: "In testing", open: "Planned", stopped: "Not planned" }; return `<dl class="lines st-l">${rows.map(([a, b, s, w]) => `<div><dt>${a}</dt><dd>${b}</dd><dd class="st-w2">${circle(s)}${w ?? W[s]}</dd></div>`).join("")}</dl>`; };
 export const faq = (list) => `<section class="band"><div class="wrap"><div class="head"><h2>Questions</h2></div><div class="faq">${list.map(([q, a]) => `<details><summary><h3>${q}</h3></summary><div>${a.startsWith("<") ? a : `<p>${a}</p>`}</div></details>`).join("")}</div></div></section>`;
-export const next = (list) => `<section class="band"><div class="wrap"><div class="head"><h2>Keep reading</h2></div>${cols(list.map(([href, h, p]) => [h, p, href]))}</div></section>`;
+/** Links to pages as tiles, each in the colour and with the drawing of the page it leads to. */
+export const paths = (list) => `<ul class="paths">${list.map(([href, h, p]) => `<li data-tone="${tone(href)}"><div><h3><a href="${href}">${h}</a></h3><p>${p}</p></div>${art(drawing(href) ?? (href.startsWith("/docs/") ? "notes" : "run"))}</li>`).join("")}</ul>`;
+export const next = (list) => `<section class="band"><div class="wrap"><div class="head"><h2>Keep reading</h2></div>${paths(list)}</div></section>`;
+/** Stands for the drawing of the page until main() knows which page it is. */
+const ART = "<!--art-->";
 /** Page opening: the headline over the whole width, below it what the page answers. `side`: a paper next to the text. */
-export const open = (h1, lead, { btns = [["/beta/", "Join the waitlist", true]], side = "", by = "" } = {}) => `<div class="desk desk-h"><div class="wrap page-h${side ? " with" : ""}"><h1>${h1}</h1><div><p class="lead">${lead}</p>${by ? `<p class="by">${by}</p>` : ""}${btns.length ? `<div class="btns">${btns.map(([h, t, b]) => `<a class="btn big${b ? " primary" : ""}" href="${h}">${t}</a>`).join("")}</div>` : ""}</div>${side}</div></div>`;
+export const open = (h1, lead, { btns = [["/beta/", "Join the waitlist", true]], side = "", by = "" } = {}) => `<div class="desk desk-h"><div class="wrap page-h${side ? " with" : " drawn"}"><h1>${h1}</h1><div><p class="lead">${lead}</p>${by ? `<p class="by">${by}</p>` : ""}${btns.length ? `<div class="btns">${btns.map(([h, t, b]) => `<a class="btn big${b ? " primary" : ""}" href="${h}">${t}</a>`).join("")}</div>` : ""}</div>${side || ART}</div></div>`;
 export const stage = (inner) => `<section class="band flush"><div class="wide">${inner}</div></section>`;
 
 const strip = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').trim();
@@ -116,7 +125,7 @@ const day = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { 
 const letterhead = (p) => p.path === "/" ? "" : `<div class="desk"><div class="wrap crumb"><nav aria-label="Breadcrumb"><ol>${[["/", "Based"], ...(p.crumbs ?? [])].map(([h, n]) => `<li><a href="${h}">${n}</a></li>`).join("")}<li aria-current="page">${p.name}</li></ol></nav>${p.index === false ? "" : `<p>As of <time datetime="${p.date}">${day(p.date)}</time></p>`}</div></div>`;
 
 /** What stands inside <main>. */
-export const main = (p) => `${letterhead(p)}${p.body}${p.faq && p.path !== "/faq/" ? faq(p.faq) : ""}${p.next ? next(p.next) : ""}${p.end === false ? "" : end(p.end)}`;
+export const main = (p) => `${letterhead(p)}${p.body.replace(ART, drawing(p.path) ? `<div class="fig">${art(drawing(p.path))}</div>` : "")}${p.faq && p.path !== "/faq/" ? faq(p.faq) : ""}${p.next ? next(p.next) : ""}${p.end === false ? "" : end(p.end)}`;
 
 export function document(p, { css, js, og }) {
   const url = SITE + p.path;
@@ -129,8 +138,8 @@ export function document(p, { css, js, og }) {
 <meta name="description" content="${esc(p.description)}">
 ${p.index === false ? `<meta name="robots" content="noindex">` : `<link rel="canonical" href="${url}">`}
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#19191B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="${DESK[tone(p.path)][0]}" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="${DESK[tone(p.path)][1]}" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website"><meta property="og:site_name" content="${NAME.full}"><meta property="og:url" content="${url}">
 <meta property="og:title" content="${esc(p.title)}"><meta property="og:description" content="${esc(p.description)}">
 <meta property="og:image" content="${SITE}${og}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(p.title)}"><meta name="twitter:card" content="summary_large_image">
@@ -140,7 +149,7 @@ ${p.index === false ? `<meta name="robots" content="noindex">` : `<link rel="can
 <script type="module" src="${js}"></script>
 ${structured(p)}
 </head>
-<body>
+<body data-tone="${tone(p.path)}">
 <a class="skip btn" href="#main">Skip to content</a>
 ${header()}
 <main id="main" tabindex="-1">

@@ -6,14 +6,14 @@
 // Pen text that repeats or corrects the printed text is hidden from screen readers; the printed text always stays.
 
 /** Same word, same wobble. */
-function wobble(seed) {
+export function wobble(seed) {
   let h = 2166136261;
   for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return (amount) => { h = Math.imul(h ^ (h >>> 13), 1274126177); return (((h >>> 0) % 1000) / 500 - 1) * amount; };
 }
 const n = (x) => String(Math.round(x * 10) / 10);
 /** A smooth line through the points. */
-const curve = (p) => p.slice(1).reduce((d, [x, y], i) => {
+export const curve = (p) => p.slice(1).reduce((d, [x, y], i) => {
   const [a, b] = [p[Math.max(0, i - 1)], p[i]], c = p[Math.min(p.length - 1, i + 2)];
   return `${d}C${n(b[0] + (x - a[0]) / 6)} ${n(b[1] + (y - a[1]) / 6)} ${n(x - (c[0] - b[0]) / 6)} ${n(y - (c[1] - b[1]) / 6)} ${n(x)} ${n(y)}`;
 }, `M${n(p[0][0])} ${n(p[0][1])}`);

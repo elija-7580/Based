@@ -7,9 +7,18 @@ Pflichtseiten.
 **Erzählung:** Jede Seite beginnt mit dem Problem („Your software has you running errands.“), der erste Absatz nennt es
 in einem Satz und antwortet dann genau auf die Suchfrage der Seite.
 
-**Gestaltung:** Die Website ist ein gedrucktes Büro-Dokument auf einem grauen Schreibtisch, und jemand hat mit blauem
+**Gestaltung:** Die Website ist ein Büro aus Papier: weiße Blätter auf farbigen Tischen, und jemand hat mit blauem
 Kugelschreiber hineingeschrieben. Blau heißt: Hier entscheidet ein Mensch. Deshalb höchstens ein Stiftstrich je Seite
 neben der Überschrift. Papiere sind eckig, Bedienelemente rund wie in der App (`docs/design/elements.md`, v13).
+
+- **Farbe:** Jede Abteilung hat eine (`lib/look.mjs`), überall dieselbe: Seitenkopf, Etage im Aufzug, Kachel unter
+  „Keep reading“. Grau gibt es nur in der kleinen Kopie der App. Im Dunkelmodus bleiben Papier und Tische hell, dunkel
+  werden der Raum dazwischen und die App-Fenster.
+- **Zeichnungen:** Büropapiere mit Beinen, die die Botengänge machen (`lib/ink.mjs`). Eigene Zeichnungen aus dem
+  Generator, kein fremdes Material. Alle im selben Maßstab, jede steht auf der Unterkante ihres Kastens. Sie zeigen nur,
+  was daneben auch in Worten steht.
+- **Logo:** Das Zeichen ist unverändert. Oben steht es wie ein Briefkopf, zweizeilig neben dem Namen, am Seitenende als
+  Firmenschild über die ganze Breite.
 
 **Nicht online.** Online ist, was `scripts/build.mjs` nach `public/` schreibt und auf dem Branch `deploy` liegt. Beides
 kennt diesen Ordner nicht.
@@ -33,6 +42,7 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
 | `pages/` | Texte: `home`, `product`, `compare` und `guides` (mit Quellen und Prüfdatum), `more` |
 | `lib/facts.mjs` | **Name und Preismodell an einer Stelle.** Beträge für Firmen kommen hier hinein, sobald sie feststehen |
 | `lib/html.mjs` | Rahmen, Kopf, Fuß, strukturierte Daten, Bausteine für Abschnitte |
+| `lib/look.mjs`, `lib/ink.mjs` | Farbe und Zeichnung je Seite; die Zeichnungen selbst. Neue Seite: hier eintragen |
 | `lib/pen.mjs` | der blaue Stift: durchstreichen, unterstreichen, einkreisen, verbessern. Das gedruckte Wort bleibt im Text stehen |
 | `lib/paper.mjs`, `client/paper.mjs` | Laufzettel mit Brief, Aufzug, Arbeitsvertrag, Rechnung, Liste zum Durchstreichen. Eine Unterschrift bleibt im Speicher der Seite und wird nirgends gesichert |
 | `demo/` | die bedienbare kleine App: `world` (Beispieldaten), `views` (Zustand zu HTML), `act` (Zustand ändern), `scenes` und `minis` (kleine Beispiele neben einem Absatz) |
@@ -55,7 +65,8 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
 1. Elijá liest Pricing, Arbeitsvertrag, Vergleiche und Ratgeber. Entschieden am 24. 12.: Name „Based Notes“, für alle
    kostenlos, Firmen zahlen für Support und eigene Lizenz, keine gehostete Version. „Export und Verlauf bleiben frei,
    keine KI-Guthaben“ ist ein Vorschlag.
-2. Imprint und Privacy: Der Imprint sagt „private, nichts wird verkauft“. Vor bezahlten Plänen ändern.
+2. Imprint und Privacy: Der Imprint sagt „private, nichts wird verkauft“. Vor bezahlten Plänen ändern. Privacy nennt
+   noch die Schrift der alten Seite (Schibsted Grotesk).
 3. Die Website beschreibt main. Die Beta, die Leute bekommen, muss auf diesem Stand sein.
 4. Bilder in `shots/` neu aufnehmen, sobald die Seitenleiste mit sieben Bereichen, „Today“ und die Tastenkappen beim
    Halten von ⌘ auf main sind. Die Seite „Keyboard“ beschreibt die Kappen schon so.

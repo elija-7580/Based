@@ -23,6 +23,7 @@ import { compare } from "../src/next/pages/compare.mjs";
 import { guides } from "../src/next/pages/guides.mjs";
 import { more } from "../src/next/pages/more.mjs";
 import { NAME } from "../src/next/lib/facts.mjs";
+import { tone } from "../src/next/lib/look.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const NEXT = join(ROOT, "src", "next");
@@ -114,7 +115,7 @@ export function preview(out) {
   put(out, "site.css", Object.values(FONTS).reduce((c, f) => c.replace(`url("${f}")`, `url("data:font/woff2;base64,${readFileSync(join(NEXT, f)).toString("base64")}")`), read("site.css")));
   put(out, "site.js", `${bundle()}
 const view = document.getElementById("main"), pages = new Map([...document.querySelectorAll("template[data-page]")].map((t) => [t.dataset.page, t]));
-function show() { const t = pages.get(location.hash.slice(1)) ?? pages.get("home"); view.replaceChildren(t.content.cloneNode(true)); document.title = t.dataset.title; for (const d of document.querySelectorAll(".top details")) d.open = false; scrollTo({ top: 0, behavior: "instant" }); }
+function show() { const t = pages.get(location.hash.slice(1)) ?? pages.get("home"); view.replaceChildren(t.content.cloneNode(true)); document.title = t.dataset.title; document.body.dataset.tone = t.dataset.tone; for (const d of document.querySelectorAll(".top details")) d.open = false; scrollTo({ top: 0, behavior: "instant" }); }
 document.addEventListener("click", (e) => { const a = e.target.closest("a[data-to]"); if (a) { e.preventDefault(); document.getElementById(a.dataset.to)?.scrollIntoView({ behavior: "smooth" }); } });
 document.addEventListener("submit", (e) => { if (e.target.matches("[data-waitlist]")) { e.preventDefault(); e.stopImmediatePropagation(); const n = e.target.querySelector(".note"); n.textContent = "This is a preview, so nothing was sent."; n.dataset.state = "ok"; } }, true);
 addEventListener("hashchange", () => { show(); M.site.page(); });
@@ -134,7 +135,7 @@ show(); M.site.start();
 ${links(frame.header())}
 <main id="main" tabindex="-1"></main>
 ${links(frame.footer())}
-${PAGES.filter((p) => p.path !== "/404.html").map((p) => `<template data-page="${name(p.path)}" data-title="${p.title.replace(/"/g, "&quot;")}">${links(main(p))}</template>`).join("\n")}
+${PAGES.filter((p) => p.path !== "/404.html").map((p) => `<template data-page="${name(p.path)}" data-tone="${tone(p.path)}" data-title="${p.title.replace(/"/g, "&quot;")}">${links(main(p))}</template>`).join("\n")}
 <script type="module" src="site.js"></script>
 </body>
 </html>

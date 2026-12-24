@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // The home page tells one thing: your software sends you on errands. Each section is a paper from that office.
-import { demo, join, sec, table } from "../lib/html.mjs";
+import { demo, join, sec } from "../lib/html.mjs";
+import { art } from "../lib/ink.mjs";
 import { NAME, PRICE } from "../lib/facts.mjs";
 import { contract, crossout, fineprint, invoice, lift, slip } from "../lib/paper.mjs";
 import { fix, ring } from "../lib/pen.mjs";
@@ -28,14 +29,17 @@ export const STATUS = [
   ["Windows, Linux and Android apps", "The web app runs there today.", "open", "Planned"],
 ];
 
+/** Complaint, what Based does about it, colour and drawing. */
 const COMPLAINTS = [
-  ["You carry things from one app to the next.", `Mail, tasks, calendar, notes, files and contacts share one database. A mail becomes a task with one key, and the link back stays. <a href="/workspace/">How the parts connect</a>`],
-  ["The AI only knows what you paste into it.", `Agents read the mail, pages, files and calendars you let them read, on their own. You choose the areas for each one. <a href="/agents/">What agents can do</a>`],
-  ["It did something, and you found out later.", `Sending a mail always waits for you. Each run keeps the list of its steps, and you can take back what an agent changed. <a href="/guides/ai-email-approval/">How approval works</a>`],
-  ["Your clients' papers sit on somebody else's server.", `Based runs on a machine of yours, a small VPS or a box under the desk. What leaves it stands on one page. <a href="/security/">What leaves your server</a>`],
-  ["You pay for AI twice.", `Connect the Claude or ChatGPT subscription you have, an API key or a model on your own machine. Based sells no credits. <a href="/pricing/">What it costs</a>`],
-  ["One day they shut it down.", `The code is public under the AGPL, and the export contains everything. Your copy runs without me. <a href="/self-hosting/">How to host it</a>`],
+  ["You carry things from one app to the next.", `Mail, tasks, calendar, notes, files and contacts share one database. A mail becomes a task with one key, and the link back stays. <a href="/workspace/">How the parts connect</a>`, "rose", "stack"],
+  ["The AI only knows what you paste into it.", `Agents read the mail, pages, files and calendars you let them read, on their own. You choose the areas for each one. <a href="/agents/">What agents can do</a>`, "lilac", "ask"],
+  ["It did something, and you found out later.", `Sending a mail always waits for you. Each run keeps the list of its steps, and you can take back what an agent changed. <a href="/guides/ai-email-approval/">How approval works</a>`, "sky", "mail"],
+  ["Your clients' papers sit on somebody else's server.", `Based runs on a machine of yours, a small VPS or a box under the desk. What leaves it stands on one page. <a href="/security/">What leaves your server</a>`, "mint", "server"],
+  ["You pay for AI twice.", `Connect the Claude or ChatGPT subscription you have, an API key or a model on your own machine. Based sells no credits. <a href="/pricing/">What it costs</a>`, "peach", "pockets"],
+  ["One day they shut it down.", `The code is public under the AGPL, and the export contains everything. Your copy runs without me. <a href="/self-hosting/">How to host it</a>`, "sun", "move"],
 ];
+
+const complaints = () => `<ul class="gripes">${COMPLAINTS.map(([h, p, color, pic]) => `<li data-tone="${color}"><div><h3>${h}</h3><p>${p}</p></div>${art(pic)}</li>`).join("")}</ul>`;
 
 const FINE = [
   ["One person builds this.", "I'm Elija, in Vienna. There is no support desk. You write to me, and I answer."],
@@ -61,13 +65,13 @@ export const home = {
   title: "Based Notes: open source workspace, agents ask first",
   description: "Mail, calendar, tasks, notes and databases in one open source app on your own server. AI agents run the errands between them and ask before they send.",
   faq: FAQ,
-  body: `<section class="desk hero-d"><div class="wrap hero"><div class="hero-t"><h1><span>Your software</span> <span>has ${fix("you", "agents")}</span> <span>running errands.</span></h1><p class="lead">${NAME.full} is an open source workspace that runs on your own server. Mail, calendar, tasks, notes, files and databases live in one app, and AI agents do the running between them. No mail goes out until you sign it off.</p>${join({ id: "waitlist", blue: false })}</div>${slip()}</div></section>
+  body: `<section class="desk hero-d"><div class="wrap hero"><div class="hero-t"><h1><span>Your software</span> <span>has ${fix("you", "agents")}</span> <span>running errands.</span></h1><p class="lead">${NAME.full} is an open source workspace that runs on your own server. Mail, calendar, tasks, notes, files and databases live in one app, and AI agents do the running between them. No mail goes out until you sign it off.</p>${join({ id: "waitlist", blue: false })}<div class="crew">${["wait", "a", "b"].map((k) => art(`crew-${k}`)).join("")}</div></div>${slip()}</div></section>
 <section class="band"><div class="wrap num"><p class="num-n" aria-hidden="true">${ring("1,200")}</p><div><h2><span class="sr">1,200 </span>times a day, an office worker switches windows.</h2><p>Nearly 1,200, to be fair. A study counted it for 137 people at three Fortune 500 companies, and finding their way back in cost them just under four hours a week. The apps are good. Nobody is hired to walk between them, so you do it.</p><p class="cap"><a href="https://www.physicianleaders.org/articles/how-much-time-and-energy-do-we-waste-toggling-between-applications" rel="noopener">Murty, Dadlani and Das, Harvard Business Review, 2022</a></p></div></div></section>
-${sec("Complaints, and what becomes of them", "", table(["The complaint", "What Based does about it"], COMPLAINTS, { cls: "comp" }))}
+${sec("Complaints, and what becomes of them", "", complaints())}
 <section class="band"><div class="wrap"><div class="head"><h2>One office. Go in and touch things.</h2><p>A small copy of the app with made-up data. Allow a request, open Mail, type "Buy milk tomorrow" in the field at the bottom, or drag a card in Tasks.</p></div></div><div class="wide">${demo("home")}</div></section>
 ${lift()}
 ${contract()}
 ${sec("What do you use today? Cross it out.", `Then read where its work goes. Each comparison also says when the other app is the better choice.`, crossout())}
-${sec("Free for you. Companies pay for help.", PRICE.company, `<div class="inv-w">${invoice()}<div><p>${PRICE.app} What you do pay for is your own server, if you want one, and your own model account, if you want agents.</p><a class="more" href="/pricing/">Pricing, and what your apps cost today</a></div></div>`)}
+${sec("Free for you. Companies pay for help.", PRICE.company, `<div class="inv-w" data-tone="mint">${invoice()}<div><p>${PRICE.app} What you do pay for is your own server, if you want one, and your own model account, if you want agents.</p><a class="more" href="/pricing/">Pricing, and what your apps cost today</a>${art("pockets")}</div></div>`)}
 ${sec("The fine print, in large print", "", fineprint(FINE) + `<p class="cap">What comes next is on the <a href="/roadmap/">roadmap</a>.</p>`)}`,
 };

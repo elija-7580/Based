@@ -3,7 +3,7 @@
 //
 // Guides: one page per question somebody types into a search field, answered in the first paragraph. Other tools are
 // named with what they do better, Based never stands first, and every fact about somebody else has a source below.
-import { esc, lines, open, sec, table } from "../lib/html.mjs";
+import { esc, lines, open, paths, sec, table } from "../lib/html.mjs";
 import { slip } from "../lib/paper.mjs";
 import { fix, ring, strike, under } from "../lib/pen.mjs";
 import { CHECKED } from "./compare.mjs";
@@ -122,7 +122,7 @@ const index = {
   title: "Guides: AI in the inbox, local models and self-hosting",
   description: "Guides on too many apps, AI email agents that ask first, local AI, self-hosted Notion alternatives and open source workspaces. With sources and prices.",
   body: open(`Read this before you ${under("sign")} anything.`, `Guides on the problems Based is built for: too many apps, AI in the inbox, local models and self-hosting. They name other tools, and say so when one of them fits better. Prices and licences were checked on ${CHECKED}.`) +
-    `<section class="band flush"><div class="wrap"><h2 class="sr">All guides</h2><ul class="big-list">${GUIDES.map((g, i) => `<li><strong><a href="${g.path}">${g.name}</a></strong><p>${SAYS[i]}</p><a href="${g.path}" tabindex="-1" aria-hidden="true">Read</a></li>`).join("")}</ul></div></section>` +
+    `<section class="band flush"><div class="wrap"><h2 class="sr">All guides</h2>${paths(GUIDES.map((g, i) => [g.path, g.name, SAYS[i]]))}</div></section>` +
     part("How they are written", "I look things up on the pages of the providers and link them at the end. If I can't find something there, I leave it out. When a fact is wrong or out of date, write to <a href=\"mailto:hello@basednotes.app\">hello@basednotes.app</a> and I will correct it."),
   next: [["/compare/", "Comparisons", "Based next to one other app at a time."], ["/faq/", "Questions", "Short answers about Based."], ["/docs/", "Docs", "Install and run the server."]],
 };

@@ -4,6 +4,7 @@
 // The papers on the desk: errand slip with its letter, the directory with the lift, the contract, the invoice, the list
 // to cross out. Everything stands complete in the HTML; client/paper.mjs only changes `data-` attributes.
 import { PRICE } from "./facts.mjs";
+import { art } from "./ink.mjs";
 import { SCRIBBLE, fix, line, ring } from "./pen.mjs";
 
 const pad = (id, label) => `<div class="pad" data-pad="${id}"><svg viewBox="0 0 240 90" preserveAspectRatio="xMinYMid meet" aria-hidden="true"><path pathLength="1" d=""/></svg><span class="pad-l" aria-hidden="true">Sign here</span></div><p class="pad-b"><button type="button" class="btn primary" data-scribble="${SCRIBBLE}">Scribble for me</button>${label}</p>`;
@@ -35,7 +36,7 @@ const server = `<div class="cab-s"><pre>$ git clone https://github.com/elija-758
 $ cd Based/deploy
 $ cp .env.example .env
 $ docker compose up -d --build based backup</pre><p>Sync, mail, calendar, agents and the daily backup run here. The machine is yours, and so is the key.</p></div>`;
-const pic = (n, alt) => { const set = (t) => `/shots/${n}-${t}-1360.webp 1360w, /shots/${n}-${t}.webp 2720w`, sz = "(max-width: 960px) 94vw, 740px"; return `<picture><source media="(prefers-color-scheme: dark)" srcset="${set("dark")}" sizes="${sz}"><img src="/shots/${n}-light-1360.webp" srcset="${set("light")}" sizes="${sz}" width="1360" height="850" alt="${alt}" loading="lazy" decoding="async"></picture>`; };
+const pic = (n, alt) => { const set = (t) => `/shots/${n}-${t}-1360.webp 1360w, /shots/${n}-${t}.webp 2720w`, sz = "(max-width: 960px) 94vw, 740px"; return `<picture><img src="/shots/${n}-light-1360.webp" srcset="${set("light")}" sizes="${sz}" width="1360" height="850" alt="${alt}" loading="lazy" decoding="async"></picture>`; };
 export const lift = () => `<section class="slab"><div class="wrap lift" data-lift><div class="dir"><h2>Directory</h2><p>Nine apps moved into one building. Press a floor.</p>
 <fieldset class="floors"><legend class="sr">Choose a floor</legend>${FLOORS.map(([f, name, , , , , ], i) => `<label class="floor"><input type="radio" name="floor" value="${f}"${i ? "" : " checked"}><b>${f}</b><span>${name}</span></label>`).join("")}</fieldset></div>
 <div class="cab"><p class="reel" aria-hidden="true"><span>${FLOORS.map(([f]) => `<b>${f}</b>`).join("")}</span></p><div class="shaft">${FLOORS.map(([f, name, says, href, go, shot, alt]) => `<div class="fl-r2" data-floor="${f}">${shot ? pic(shot, alt) : server}<div class="fl-t"><h3>${name}</h3><p>${says}</p><a href="${href}">${go}</a></div></div>`).join("")}</div></div></div></section>`;
@@ -49,7 +50,7 @@ const CLAUSES = [
   ["Pay", "Based sells no AI credits. One person can bring their own Claude or ChatGPT subscription. A team needs an API key, its own contract with a provider or a model on its own machine."],
   ["Termination", "At any time and without notice. Everything can be exported as Markdown, CSV or a lossless archive, and the code stays public under the AGPL-3.0.", "take the files with you"],
 ];
-export const contract = () => `<section class="desk"><div class="wrap con-w"><div class="con-i"><h2>The agents have a contract.</h2><p>What you can expect from them, in writing. Every clause describes what the app does today.</p><a class="more" href="/agents/">How agents work</a></div>
+export const contract = () => `<section class="desk" data-tone="lilac"><div class="wrap con-w"><div class="con-i"><h2>The agents have a contract.</h2><p>What you can expect from them, in writing. Every clause describes what the app does today.</p><a class="more" href="/agents/">How agents work</a>${art("pen")}</div>
 <div class="sheet con" data-contract><p class="con-h"><strong>Contract of employment</strong><span>between you (the Employer) and your agents (the Agents)</span></p><ol>${CLAUSES.map(([h, p, note], i) => `<li><h3>§ ${i + 1} ${h}</h3><p>${p}</p>${note ? `<p class="hand note-m">${note}</p>` : ""}</li>`).join("")}</ol>
 <div class="con-s"><div><p class="con-n">The Employer</p>${pad("contract", "")}</div><div><p class="con-n">The Agents</p><p class="con-a">Writer<br>Researcher<br>Main agent</p></div></div><p class="con-f" data-contract-says aria-live="polite">Not a legal document. The clauses are true all the same.</p></div></div></section>`;
 

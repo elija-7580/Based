@@ -260,7 +260,7 @@ export const compare = [
     path: `/compare/${c.id}/`, name: c.name, crumbs: [["/compare/", "Compare"]], date: D, article: true, title: c.title, description: c.description,
     body: open(c.h1, c.lead) +
       sec("Side by side", `Facts about ${c.name} are from its own pages, checked on ${CHECKED}. Prices without tax.`, table(["", c.name, "Based"], c.rows, { cmp: true }), { cls: "flush" }) +
-      sec("Which one fits", "", `<div class="verdict"><div><h3>Take ${c.name} if</h3>${list(c.them)}</div><div><h3>Take Based if</h3>${list(c.us)}</div></div><p class="cap">${OURS.maturity}</p>`) + tryIt(c) +
+      sec("Which one fits", "", `<div class="verdict"><div><h3>Take ${c.name} if</h3>${list(c.them)}</div><div data-yes><h3>Take Based if</h3>${list(c.us)}</div></div><p class="cap">${OURS.maturity}</p>`) + tryIt(c) +
       sec("Between the two", "", cols([[`What I took from ${c.name}`, c.took], ["Moving over", c.move]], true)) +
       sec("Sources", "", `<ul class="src" style="margin:0">${c.sources.map(([h, t]) => `<li><a href="${h}" rel="noopener">${t}</a></li>`).join("")}<li>${c.name} is a trademark or product name of its owner. Based is not affiliated with it.</li></ul>`),
     faq: c.faq, next: c.next,

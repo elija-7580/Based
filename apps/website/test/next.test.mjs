@@ -14,6 +14,8 @@ import { act } from "../src/next/demo/act.mjs";
 import { MINIS } from "../src/next/demo/minis.mjs";
 import { SCREENS, app } from "../src/next/demo/views.mjs";
 import { world } from "../src/next/demo/world.mjs";
+import { NAMES, art } from "../src/next/lib/ink.mjs";
+import { DESK, drawing, tone } from "../src/next/lib/look.mjs";
 
 /** The sentence the server stores with every address. Reading the file keeps the server out of this test. */
 const CONSENT = /const CONSENT = "basednotes\.app [\d-]+: ([^"]+)"/.exec(readFileSync(new URL("../server/waitlist.mjs", import.meta.url), "utf8"))[1];
@@ -157,4 +159,24 @@ test("The four small examples do what the paragraph next to them says", () => {
   assert.match(go("fill", ["ask"], ["pick", "3"], ["take"]), /3 values filled in/); assert.match(go("fill", ["ask"], ["drop"]), /The column is empty/);
   assert.match(go("history", ["see", "2"]), /3 blocks differ from now/); assert.match(go("history", ["see", "2"], ["restore"]), /before restore/); assert.equal(go("history", ["see", "2"], ["restore"], ["undo"]), go("history", ["see", "2"]));
   assert.match(go("issue", ["close"]), /Close this issue\?/); assert.match(go("issue", ["close"], ["no"]), /In progress/); assert.match(go("issue", ["close"], ["yes"]), /Closed on GitHub/);
+});
+
+test("Every page stands on a coloured desk, and the browser frame has the same colour", () => {
+  const css = readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8");
+  for (const [t, [light, dark]] of Object.entries(DESK)) assert.deepEqual(attrs(css, new RegExp(`--${t}: (#\\w{6});`, "g")), [light, dark], `${t} differs between look.mjs and site.css`);
+  each((p) => /<body[^>]* data-tone="(\w+)"/.exec(p.html)?.[1] === tone(p.path) && DESK[tone(p.path)] ? null : "has no colour");
+  each((p) => attrs(p.html, /<meta name="theme-color" content="([^"]+)"/g).join() === DESK[tone(p.path)].join() ? null : "browser frame has another colour");
+});
+
+test("Drawings exist, are used and stay out of the way of a screen reader", () => {
+  for (const n of NAMES) assert.match(art(n), /^<svg[^>]* aria-hidden="true"/, n);
+  for (const p of PAGES) if (drawing(p.path)) assert.ok(NAMES.includes(drawing(p.path)), p.path);
+  each((p) => p.html.includes("<!--art-->") ? "the place for the drawing is still empty" : null);
+  const files = ["lib/look.mjs", "lib/html.mjs", "lib/paper.mjs", "pages/home.mjs", "pages/product.mjs", "pages/more.mjs"].map((f) => readFileSync(new URL(`../src/next/${f}`, import.meta.url), "utf8")).join();
+  assert.deepEqual(NAMES.filter((n) => !files.includes(`"${n}"`)), [], "drawn but shown nowhere");
+});
+
+test("The letterhead carries the unchanged mark and says where it leads", () => {
+  const mark = attrs(readFileSync(new URL("../src/next/based-mark.svg", import.meta.url), "utf8"), /\sd="([^"]+)"/g);
+  each((p) => { const brand = /<a class="brand"[^>]*aria-label="Based Notes, home"[^>]*>([\s\S]*?)<\/a>/.exec(p.html)?.[1]; return brand && mark.every((d) => brand.includes(d)) ? null : "brand missing or drawn differently"; });
 });
