@@ -565,6 +565,14 @@ Rückmeldung von Elijá aus dem Test der Mac-App 0.1.526.
   Skript meldet die Höhe und Tasten außerhalb von Eingabefeldern, die App prüft den Absender der Meldung. So gelten
   J, K, E, ⌘Z usw. auch nach einem Klick in den Mailtext. `allow-scripts` und `allow-same-origin` nie zusammen setzen.
   (In WebKit feuern Hörer der App in einem Rahmen ohne `allow-scripts` nicht, deshalb nicht der Weg über `allow-same-origin`.)
-- **Bilder:** Bilder aus dem Netz bleiben aus, bis man sie lädt; der Hinweis sagt jetzt, warum („… so the sender cannot
-  see that you opened this mail“). Automatisches Laden über den Based-Server als Zwischenstation ist nicht gebaut.
+- **Bilder über den Server** (Elijá, 24. 12. 2026: „ja das halt als funktion einbauen“): Bilder einer Mail laden von
+  selbst, aber nie vom Gerät aus. Die App sammelt die https-Adressen der Bilder (`remoteImageUrls`), der Based-Server
+  holt sie (`POST /mail/v1/images`, `apps/server/src/mail/images.ts`: nur https, keine privaten Netze, nur Bildtypen
+  ohne SVG, 2 MiB je Bild, eine Stunde gemerkt) und die App setzt sie als `data:` ins Dokument. Die CSP des Rahmens
+  bleibt bei `img-src data:`. Der Absender sieht so nur den Server, keine Adresse und kein Gerät, und es gehen keine
+  Cookies mit. Zählpixel (Bilder, die sich als höchstens 2 px groß oder unsichtbar ausweisen) werden gar nicht geholt.
+  Grenze: Wer ein normal großes Bild mit eigener Adresse je Empfänger einbettet, sieht weiter, dass und wann der Server
+  es geholt hat. Abschalten: More → „Ask before loading images“ (je Gerät, `localStorage based.mail.images`); dann steht
+  der Hinweis mit „Load images“ da, der ebenfalls über den Server lädt. Mit einem älteren Server ohne die Route bleibt
+  es beim Hinweis, und „Load images“ lädt wie bisher direkt.
 - **Reihenfolge:** Unter der Mail steht „Reply“ vor „Forward“ und „Move to“.

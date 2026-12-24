@@ -685,6 +685,9 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
       alertMode === "vip" ? { label: "Notify me about all new mail", onSelect: () => mailAlerts.set("all") } : { label: "Notify me about VIPs only", onSelect: () => mailAlerts.set("vip") },
     ] : [{ label: "Turn on notifications", description: "New mail while Based is in the background", onSelect: () => { mailAlerts.set("all"); void desktopAlerts.set(true).then((on) => { if (!on) store.notify("Notifications are blocked for Based in this browser.", "error"); }); } }]),
     ...(following.length ? [{ label: suggesting ? "Turn off follow-up suggestions" : "Suggest follow-ups", description: suggesting ? "On for questions without a reply" : "When no one answers a question in 3 days", onSelect: () => void store.suggestFollowUps(following.map((a) => a.id), !suggesting) }] : []),
+    ...(store.canFetchImages() ? [s.imageMode === "auto"
+      ? { label: "Ask before loading images", description: "Now: images load through your Based server", onSelect: () => store.setImageMode("ask") }
+      : { label: "Load images automatically", description: "Through your Based server, senders do not see you", onSelect: () => store.setImageMode("auto") }] : []),
     { label: "Import mail…", description: "EML or MBOX", onSelect: () => setImporting(true) },
     ...(s.threads.length ? [{ label: "Select loaded conversations", description: String(s.threads.length), onSelect: () => store.pickLoaded() }] : []),
   ];
@@ -989,7 +992,7 @@ function Reader({ client, s, store, act, covered }: { /** Ein Anhang steht davor
             <>
               <ol className="mail-messages" aria-label={`${thread.messages.length} ${thread.messages.length === 1 ? "message" : "messages"}`}>
                 {thread.messages.map((m, i) => (
-                  <Message key={m.id} m={m} startOpen={i === thread.messages.length - 1 || m.unread} self={self} images={s.images.has(m.id) || !!store.sender(m.from.address)?.images} frame={frame} store={store} client={client} />
+                  <Message key={m.id} m={m} startOpen={i === thread.messages.length - 1 || m.unread} self={self} images={s.images.has(m.id) || !!store.sender(m.from.address)?.images} inline={s.fetched.get(m.id)} auto={s.imageMode === "auto"} proxy={store.canFetchImages()} frame={frame} store={store} client={client} />
                 ))}
               </ol>
               {redirected ? <Redirect key={redirected.id} m={redirected} store={store} client={client} onClose={() => { setRedirecting(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-testid=mail-reader-more]")?.focus()); }} /> : null}
@@ -1025,7 +1028,9 @@ function PlainText({ text }: { text: string }) {
 /** Langer Dateiname: Anfang und Endung bleiben lesbar. */
 const shortName = (name: string) => (name.length <= 36 ? name : `${name.slice(0, 22)}…${name.slice(-11)}`);
 
-function Message({ m, startOpen, self, images, frame, store, client }: { client?: StoreClient | undefined; m: MailMessage; startOpen: boolean; self: ReadonlySet<string>; images: boolean; frame: ReturnType<typeof useFrameStyle>; store: MailStore }) {
+function Message({ m, startOpen, self, images: allowed, inline, auto, proxy, frame, store, client }: { client?: StoreClient | undefined; m: MailMessage; startOpen: boolean; self: ReadonlySet<string>;
+  /** Für diese Nachricht oder diesen Absender erlaubt. */ images: boolean; /** Vom Based-Server geholte Bilder. */ inline: Readonly<Record<string, string>> | undefined;
+  /** Bilder laden von selbst (über den Server). */ auto: boolean; /** Der Server kann Bilder holen. */ proxy: boolean; frame: ReturnType<typeof useFrameStyle>; store: MailStore }) {
   const [open, setOpen] = useState(startOpen);
   const [details, setDetails] = useState(false);
   const [source, setSource] = useState(false);
@@ -1034,7 +1039,12 @@ function Message({ m, startOpen, self, images, frame, store, client }: { client?
   const [loading, setLoading] = useState<string>();
   const name = self.has(m.from.address.toLowerCase()) ? "me" : displayName(m.from);
   const parts = useMemo(() => splitQuoted(m.text), [m.text]);
-  const shown = useMemo(() => ({ images, ...frame }), [images, frame]);
+  // Kann der Server die Bilder holen, fragt das Gerät nie selbst beim Absender an: erlaubte Bilder kommen dann auch
+  // über den Server. Nur mit einem älteren Server lädt der Rahmen sie nach „Load images“ direkt.
+  const viaServer = proxy && !!m.remoteImages && !!m.html && (auto || allowed);
+  const images = allowed && !proxy;
+  useEffect(() => { if (viaServer && !inline && m.html) void store.fetchImages(m.id, m.html); }, [viaServer, inline, m.id, m.html, store]);
+  const shown = useMemo(() => ({ images, inline, ...frame }), [images, inline, frame]);
   const doc = !!m.html && original;
   const files = m.attachments.filter((a) => !a.inline);
 
@@ -1091,7 +1101,7 @@ function Message({ m, startOpen, self, images, frame, store, client }: { client?
       <InviteNote m={m} store={store} client={client} />
       <BlockedNote m={m} store={store} />
       <ListNote m={m} store={store} />
-      {m.remoteImages && !images ? (
+      {m.remoteImages && !images && !viaServer ? (
         <p className="t-desc mail-note" data-testid="mail-images-banner">
           <span className="mail-note-text">Images from the web are not loaded, so the sender cannot see that you opened this mail.</span>
           {store.knowsMarks() && name !== "me" ? <BasedButton label="Always for this sender" variant="ghost" onClick={() => { setOriginal(true); void store.setSender(m.from.address, { images: true, name }); }} /> : null}

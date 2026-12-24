@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { MailMessage } from "@based/brain/mail";
 import { printDocument } from "./print.js";
-import { FRAME_MESSAGE, frameNonce, dateGroup, fileSize, groupByDate, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
+import { FRAME_MESSAGE, frameNonce, imageDataUrl, isTracker, remoteImageUrls, dateGroup, fileSize, groupByDate, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 
 const frame = { images: false, ink: "black", muted: "gray", bg: "white", line: "silver", font: "system-ui", dark: false };
 
@@ -53,6 +53,27 @@ describe("Mail anzeigen", () => {
     expect(open).toContain("img-src data: https:;");
     expect(open).toContain(" src=\"https://t.example/p.gif\"");
     expect(open).not.toContain("script-src");
+  });
+
+  it("Bilder über den Server: nur https, Zählpixel werden nie geholt, geholte stehen als data: im Dokument", () => {
+    const html = "<img src=\"https://n.example/a.png?x=1&amp;y=2\" width=\"560\"><img src='https://n.example/open.gif' width=1 height=1>"
+      + "<img src=\"https://n.example/t.gif\" style=\"display:none\"><img src=\"https://n.example/s.gif\" style=\"width:1px;height:1px\">"
+      + "<img src=\"http://n.example/plain.png\"><img src=\"https://n.example/b.png\" srcset=\"https://n.example/b2.png 2x\"><img src=\"https://n.example/a.png?x=1&amp;y=2\">";
+    expect(remoteImageUrls(html)).toEqual(["https://n.example/a.png?x=1&y=2", "https://n.example/b.png"]);
+    expect(isTracker("<img width=\"120\" height=\"1\">")).toBe(true);
+    expect(isTracker("<img width=\"120\" style=\"max-width:100%\">")).toBe(false);
+    const data = imageDataUrl("image/png", "AAAA")!;
+    expect(data).toBe("data:image/png;base64,AAAA");
+    expect(imageDataUrl("text/html", "AAAA")).toBeUndefined();
+    expect(imageDataUrl("image/png", "AA\" onerror=\"x")).toBeUndefined();
+    const doc = mailDocument(html, { ...frame, inline: { "https://n.example/a.png?x=1&y=2": data, "https://n.example/open.gif": data, "https://n.example/b.png": "javascript:alert(1)" } });
+    // Die CSP bleibt bei data:, der Rahmen fragt nichts im Netz an
+    expect(doc).toContain("img-src data:;");
+    expect(doc.split(` src="${data}"`)).toHaveLength(3);
+    expect(doc).not.toMatch(/\ssrc=["']?https?:/);
+    expect(doc).toContain("data-blocked-src='https://n.example/open.gif'");
+    expect(doc).toContain("data-blocked-src=\"https://n.example/b.png\"");
+    expect(doc).not.toContain("javascript:");
   });
 
   it("mit Zufallswert läuft nur das eine Skript der App; Skripte der Mail bleiben gesperrt, ein falscher Wert lässt keines zu", () => {

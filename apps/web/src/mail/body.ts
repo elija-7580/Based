@@ -101,6 +101,8 @@ export interface MailDocumentOptions {
    * an die App meldet. Skripte und `on…`-Attribute der Mail sperrt die CSP weiter. Ohne Wert läuft gar kein Skript.
    */
   nonce?: string;
+  /** Bilder, die der Based-Server geholt hat (Adresse → `data:`-Adresse). Der Rahmen fragt dann selbst nichts an. */
+  inline?: Readonly<Record<string, string>> | undefined;
 }
 
 /** Zufallswert für `MailDocumentOptions.nonce`: je Dokument neu, die Mail kann ihn nicht kennen. */
@@ -127,6 +129,45 @@ export const escapeHTML = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&a
 export const withoutRemoteImages = (html: string) =>
   html.replace(/(<img\b[^>]*?\s)(src|srcset)\s*=\s*("https?:[^"]*"|'https?:[^']*'|https?:[^\s>]+)/gi, "$1data-blocked-$2=$3");
 
+const IMG_TAG = /<img\b[^>]*>/gi;
+const attr = (tag: string, name: string): string | undefined => {
+  const m = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag);
+  const v = m?.[1] ?? m?.[2] ?? m?.[3];
+  return v === undefined ? undefined : v.replace(/&amp;/g, "&").trim();
+};
+/**
+ * Zählpixel: ein Bild, das sich selbst als winzig oder unsichtbar ausweist. Es dient nur dazu, das Öffnen zu melden,
+ * und wird deshalb nie geholt, auch nicht über den Server.
+ */
+export function isTracker(tag: string): boolean {
+  const tiny = (v: string | undefined) => v !== undefined && /^\s*[0-2](px)?\s*$/i.test(v);
+  if (tiny(attr(tag, "width")) || tiny(attr(tag, "height"))) return true;
+  const style = attr(tag, "style") ?? "";
+  return /(?:^|;)\s*(?:max-)?(?:width|height)\s*:\s*[0-2](?:px)?\s*(?:!important)?\s*(?:;|$)/i.test(style) || /display\s*:\s*none|visibility\s*:\s*hidden/i.test(style);
+}
+/** Adressen der Bilder einer Mail, die über den Server geholt werden: nur https, ohne Zählpixel, jede einmal. */
+export function remoteImageUrls(html: string): string[] {
+  const out = new Set<string>();
+  for (const tag of html.match(IMG_TAG) ?? []) {
+    const src = attr(tag, "src");
+    if (src && /^https:\/\//i.test(src) && !isTracker(tag)) out.add(src);
+  }
+  return [...out];
+}
+/** Eine `data:`-Adresse aus der Antwort des Servers; `undefined`, wenn Typ oder Daten nicht wie ein Bild aussehen. */
+export function imageDataUrl(type: string | undefined, data: string | undefined): string | undefined {
+  return type && data && /^image\/[a-z0-9.+-]+$/.test(type) && /^[A-Za-z0-9+/]+=*$/.test(data) ? `data:${type};base64,${data}` : undefined;
+}
+/** Setzt geholte Bilder ein; alle anderen Bilder aus dem Netz verlieren ihre Adresse wie bei `withoutRemoteImages`. */
+export function withInlineImages(html: string, inline: Readonly<Record<string, string>>): string {
+  return withoutRemoteImages(html.replace(IMG_TAG, (tag) => {
+    const src = attr(tag, "src");
+    const data = src && !isTracker(tag) && Object.hasOwn(inline, src) ? inline[src] : undefined;
+    if (!data || !/^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+=*$/.test(data)) return tag;
+    return tag.replace(/\ssrcset\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/\ssrc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, ` src="${data}"`);
+  }));
+}
+
 /** Werte aus dem Stil der App dürfen das Stylesheet nicht verlassen. */
 const cssValue = (s: string) => s.replace(/[<>{};]/g, "").trim();
 
@@ -144,7 +185,7 @@ export function mailDocument(html: string, o: MailDocumentOptions): string {
     : `html{color-scheme:${o.dark ? "dark" : "light"}}body{background:${cssValue(o.bg)};color:${cssValue(o.ink)}}a{color:inherit}blockquote{color:${cssValue(o.muted)};border-left:1px solid ${cssValue(o.line)}}`;
   // Ohne Erlaubnis verlieren Bilder aus dem Netz ihre Adresse (der Alt-Text bleibt): die CSP sperrt sie ohnehin, so
   // fragt der Rahmen gar nicht erst und zeigt keine kaputten Bilder.
-  const body = o.images ? html : withoutRemoteImages(html);
+  const body = o.images ? html : o.inline ? withInlineImages(html, o.inline) : withoutRemoteImages(html);
   // Breiten gegen das Fenster des Rahmens (vw): nur so schrumpfen Tabellen und Bilder mit fester Breite (Newsletter, 560–600 px)
   // in einer schmalen Lesefläche, statt seitlich herauszulaufen.
   const base = `body{margin:0;padding:1rem;font:0.875rem/1.55 ${cssValue(o.font)};overflow-wrap:anywhere}img,table{max-width:min(100%,calc(100vw - 2rem))}img{height:auto}td,th{max-width:calc(100vw - 2rem)}pre{white-space:pre-wrap}blockquote{margin:0.5rem 0;padding-left:0.75rem}`;

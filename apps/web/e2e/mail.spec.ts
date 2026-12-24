@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page, type Locator } from "@playwright/test";
+import { areaMore } from "./area-more.js";
 import { installMailFake, SIGNATURE_HTML, SIGNATURE_LOGO, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
 
 // Bereich „Mail“ (Elija 11.12.2026): Posteingang lesen, Unterhaltung öffnen, antworten, archivieren – mit Maus und
@@ -1285,6 +1286,42 @@ test("Mail-Liste: Werkzeuge an der Zeile – archivieren, löschen, gelesen, mar
   await page.keyboard.press("Enter");
   await expect(row(page, "Contract draft v3")).toHaveCount(0);
   await expect(pane(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("Mail: Bilder laden von selbst über den Based-Server, das Gerät fragt nie beim Absender an; abschaltbar unter More", async ({ page }) => {
+  const errors = watchConsole(page);
+  await page.setViewportSize({ width: 1280, height: 820 });
+  const requests: string[] = [];
+  page.on("request", (r) => { if (/weeklybrief\.example/.test(r.url())) requests.push(r.url()); });
+  await start(page, { accounts: 2, imageProxy: true });
+  await row(page, "The Weekly Brief").click();
+  const reader = pane(page);
+  const frame = reader.getByTestId("mail-frame");
+  const inside = page.frameLocator("[data-testid=mail-frame]");
+  // Die Bilder stehen ohne Rückfrage da, als Daten vom Server; der Hinweis entfällt
+  await expect(inside.getByAltText("The Weekly Brief")).toHaveAttribute("src", /^data:image\/gif;base64,/);
+  await expect(reader.getByTestId("mail-images-banner")).toHaveCount(0);
+  expect(await frame.getAttribute("srcdoc")).toContain("img-src data:;");
+  // Das Zählpixel wurde nicht geholt, auch nicht über den Server
+  const asked = (await calls(page, "images")).flatMap((a) => a[0] as string[]);
+  expect(asked).toEqual(["https://weeklybrief.example/head.png", "https://weeklybrief.example/photo.jpg"]);
+  expect(await frame.getAttribute("srcdoc")).toContain("data-blocked-src=\"https://weeklybrief.example/open.gif?u=8841\"");
+  await page.waitForTimeout(300);
+  expect(requests).toEqual([]);
+  // Abschalten: der Hinweis steht wieder da, „Load images“ holt sie weiter über den Server
+  await back(page);
+  await areaMore(page, /Ask before loading images/);
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await row(page, "The Weekly Brief").click();
+  const banner = reader.getByTestId("mail-images-banner");
+  await expect(banner).toContainText("Images from the web are not loaded");
+  expect(await calls(page, "images")).toEqual([]);
+  await banner.getByRole("button", { name: "Load images" }).click();
+  await expect(inside.getByAltText("A desk by a window")).toHaveAttribute("src", /^data:image\/gif;base64,/);
+  await expect(banner).toHaveCount(0);
+  expect(requests).toEqual([]);
   expect(errors).toEqual([]);
 });
 

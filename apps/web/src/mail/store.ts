@@ -10,6 +10,7 @@ import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
 import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { whenText, type ReminderChoice } from "./remind.js";
+import { imageDataUrl, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
@@ -61,6 +62,15 @@ export type MailboxDialog =
   | { mode: "new"; accountId: string }
   | { mode: "rename" | "delete"; accountId: string; path: string; name: string; total: number };
 
+export type MailImageMode = "auto" | "ask";
+const IMAGE_MODE_KEY = "based.mail.images";
+/** So viele Adressen nimmt der Server je Aufruf (`MAIL_IMAGE_COUNT`). */
+const IMAGE_BATCH = 40;
+const IMAGE_KEEP = 12;
+function readImageMode(): MailImageMode {
+  try { return globalThis.localStorage?.getItem(IMAGE_MODE_KEY) === "ask" ? "ask" : "auto"; } catch { return "auto"; }
+}
+
 export interface MailState {
   availability: MailAvailability;
   /** Mac-App: der lokale Server ist aus und lässt sich hier einschalten. */
@@ -94,6 +104,12 @@ export interface MailState {
   openError?: string | undefined;
   /** Nachrichten, deren Bilder aus dem Netz geladen werden dürfen. */
   images: ReadonlySet<string>;
+  /** Über den Server geholte Bilder je Nachricht (Adresse → `data:`-Adresse). */
+  fetched: ReadonlyMap<string, Readonly<Record<string, string>>>;
+  /** `auto`: Bilder laden von selbst über den Based-Server; `ask`: erst auf Knopfdruck. Je Gerät. */
+  imageMode: MailImageMode;
+  /** `false`, sobald der Server die Bilder nicht holen konnte (älterer Server). */
+  imageProxy?: boolean | undefined;
   /** VIP, blockierte Absender und solche, deren Bilder immer geladen werden. */
   senders: readonly MailSender[];
   /** Gespeicherte Suchen; fehlt, solange der Server keine kennt. */
@@ -192,7 +208,7 @@ export class MailStore {
   private state: MailState = {
     availability: "loading", localOff: false, serverStarting: false, accounts: [], folders: [],
     selection: { view: "inbox", unreadOnly: false, q: "" }, threads: [], more: false, offline: false, listLoading: false, loadingMore: false,
-    openLoading: false, images: new Set(), senders: [], drafts: {}, sending: false, pending: 0,
+    openLoading: false, images: new Set(), fetched: new Map(), imageMode: readImageMode(), senders: [], drafts: {}, sending: false, pending: 0,
   };
   private listeners = new Set<() => void>();
   private eventListeners = new Set<(e: MailEvent | MailReminderEvent) => void>();
@@ -398,7 +414,7 @@ export class MailStore {
       this.openRun++; this.listRun++;
       this.serverThreads = []; this.overlay.clear(); this.undoAction = undefined;
       clearTimeout(this.searchTimer);
-      this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), senders: [], saved: undefined, savedForm: undefined, preview: undefined,
+      this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), fetched: new Map(), imageProxy: undefined, senders: [], saved: undefined, savedForm: undefined, preview: undefined,
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
         open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined,
         composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined });
@@ -725,6 +741,43 @@ export class MailStore {
   }
 
   allowImages(messageId: string) { this.set({ images: new Set([...this.state.images, messageId]) }); }
+
+  /** Der Server kann Bilder holen (`MailApi.images`); ein älterer Server kann es nicht, dann bleibt es beim Hinweis. */
+  canFetchImages(): boolean { return !!this.api?.images && this.state.imageProxy !== false; }
+  setImageMode(mode: MailImageMode) {
+    try { globalThis.localStorage?.setItem(IMAGE_MODE_KEY, mode); } catch { /* gilt bis zum Neuladen */ }
+    this.set({ imageMode: mode });
+  }
+  /**
+   * Bilder einer Nachricht über den Based-Server holen: das Gerät fragt nie beim Absender an, Zählpixel werden gar
+   * nicht geholt. Was nicht lädt, bleibt als Alt-Text stehen.
+   */
+  async fetchImages(messageId: string, html: string): Promise<void> {
+    const api = this.api;
+    if (!api?.images || this.state.fetched.has(messageId) || this.fetching.has(messageId)) return;
+    const urls = remoteImageUrls(html);
+    this.fetching.add(messageId);
+    try {
+      const found: Record<string, string> = {};
+      for (let i = 0; i < urls.length; i += IMAGE_BATCH) {
+        for (const img of await api.images(urls.slice(i, i + IMAGE_BATCH))) {
+          const data = imageDataUrl(img.type, img.data);
+          if (data) found[img.url] = data;
+        }
+      }
+      if (api !== this.api) return;
+      // Höchstens die Bilder der zuletzt gelesenen Nachrichten bleiben im Speicher.
+      const fetched = new Map([...this.state.fetched].slice(-(IMAGE_KEEP - 1)));
+      fetched.set(messageId, found);
+      this.set({ fetched });
+    } catch {
+      // Älterer Server (404) oder kein Netz: der Hinweis mit „Load images“ steht wieder da.
+      if (api === this.api) this.set({ imageProxy: false });
+    } finally {
+      this.fetching.delete(messageId);
+    }
+  }
+  private readonly fetching = new Set<string>();
 
   // MARK: Gespeicherte Suchen
 
