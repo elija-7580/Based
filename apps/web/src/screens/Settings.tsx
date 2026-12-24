@@ -231,9 +231,6 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
                   <Heading level={1}>{page.title}</Heading>
                   <Text type="supporting" color="secondary" display="block">{page.summary}</Text>
                 </VStack>
-                {page.id === "sync" && pages.some((p) => p.id === "account") ?
-                  <BasedButton label="This device" icon={<Icon name={navIcons.account} size={16} />} onClick={() => onNavigate({ name: "settings", page: "account" })} /> :
-                  subpage ? <BasedButton label="Server settings" icon={<Icon name="sync" size={16} />} onClick={() => onNavigate({ name: "settings", page: "sync" })} /> : null}
               </div>
               {sections.map((s) => (
                 <VStack key={s.id} gap={2} data-testid={`settings-section-${s.id}`} tabIndex={-1} className="settings-section">

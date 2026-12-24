@@ -68,6 +68,7 @@ test("Server führt aus: die App lässt wartende Läufe liegen, die Einstellunge
   expect(await status(page, id)).toBe("queued");
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Agents" }).click();
   await expect(page.getByTestId("schedules-where")).toContainText("run on your server");
 });
 
@@ -82,6 +83,6 @@ test("Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht
   await start(page, "none");
   const id = await queue(page, "none");
   await expect.poll(() => status(page, id), { timeout: 10_000 }).toBe("done");
-  await page.goto("/#prefs-agents");
+  await page.goto("/#prefs-agent-work");
   await expect(page.getByTestId("schedules-where")).toHaveText("Scheduled runs start while Based is open in this browser or app.");
 });

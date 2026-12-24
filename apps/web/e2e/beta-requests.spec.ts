@@ -89,7 +89,7 @@ async function start(page: Page) {
   await page.getByLabel("Token").fill(TOKEN);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
-  await openSettings(page, "Connect AI apps");
+  await openSettings(page, "Based MCP");
   return page.getByTestId("settings-section-ai-requests");
 }
 
@@ -112,7 +112,7 @@ test("BSD-609: Rückfrage einer KI-App erscheint in der Beta, Allow löscht, Dec
 
   // Allow: die KI-App erfährt, wo die Anfrage wartet; nach Allow ist die Seite auf dem Server weg.
   const doomed = await trashedPage(page, "Old meeting notes");
-  expect(await mcp("delete_forever", { ids: [doomed] })).toContain("Asked the user in Based (Settings → Connect AI apps)");
+  expect(await mcp("delete_forever", { ids: [doomed] })).toContain("Asked the user in Based (Settings → Based MCP)");
   const row = section.getByTestId("ai-request");
   await expect(row).toHaveCount(1, { timeout: 20_000 });
   await expect(row).toContainText("Delete forever: “Old meeting notes”");
@@ -150,7 +150,7 @@ test("BSD-609: Rückfrage einer KI-App erscheint in der Beta, Allow löscht, Dec
     await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.reload();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await openSettings(page, "Connect AI apps");
+    await openSettings(page, "Based MCP");
     await expect(row).toHaveCount(2, { timeout: 20_000 });
     for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
       await page.setViewportSize({ width: w, height: h });

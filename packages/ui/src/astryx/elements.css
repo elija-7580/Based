@@ -298,6 +298,16 @@
 .based-ring { flex: none; position: relative; display: grid; place-items: center; width: var(--phone-hit, var(--control-lg)); height: var(--phone-hit, var(--control-lg)); border-radius: var(--radius-pill); background: conic-gradient(var(--accent) var(--part), var(--selected) 0); color: var(--ink); font-size: var(--type-meta-size); font-weight: var(--type-label-weight); font-variant-numeric: tabular-nums; }
 .based-ring::before { content: ""; position: absolute; inset: var(--space-1); border-radius: inherit; background: var(--surface-card); }
 .based-ring > span { position: relative; }
+
+/* Laufende Aufnahme (BasedRecordingBar): dunkle Kapsel als eigene Zeile über der Telefonleiste, wie der Hinweis nach
+   einer Geste. Sie liegt im Fluss der Leiste, verdeckt also nichts und sperrt nichts. */
+.based-recording { order: -1; flex: 1 0 100%; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-2); min-height: var(--phone-hit, var(--control-lg)); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); box-shadow: var(--shadow-panel); font-size: var(--type-ui-size); font-weight: var(--type-label-weight); user-select: none; -webkit-user-select: none; }
+.based-recording-dot { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--danger); }
+.based-recording[data-tone="quiet"] .based-recording-dot { background: currentColor; opacity: .5; }
+.based-recording-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.based-recording-time { margin-inline-end: auto; font-weight: var(--type-heading-weight); font-variant-numeric: tabular-nums; }
+.based-recording > .astryx-button { flex: none; margin-inline-start: auto; min-height: calc(var(--phone-hit, var(--control-lg)) - var(--space-2)); padding-inline: var(--space-4); border-radius: var(--radius-pill); border-color: transparent; background: var(--bg); color: var(--ink); font-weight: var(--type-heading-weight); box-shadow: none; }
+.based-recording[data-tone="live"] > .astryx-button { background: var(--danger); color: var(--button-ink); }
 .based-jump { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-half); box-sizing: border-box; width: 9rem; padding: var(--space-3); border: 0; border-radius: var(--phone-soft, var(--radius-xl)); background: var(--surface-card); box-shadow: var(--shadow-card, var(--shadow-panel)); color: var(--ink); font: inherit; text-align: start; cursor: pointer; scroll-margin-inline: var(--space-4); user-select: none; -webkit-user-select: none; }
 .based-jump:active { background: var(--hover); }
 .based-jump-tile { display: grid; place-items: center; width: var(--phone-hit, var(--control-lg)); height: var(--phone-hit, var(--control-lg)); margin-block-end: var(--space-3); border-radius: var(--radius-pill); background: var(--accent-soft); }

@@ -43,7 +43,7 @@ test("BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, In
   await page.setViewportSize({ width: 1280, height: 820 });
 
   // Ohne Server: Hinweis mit Weg zu Sync & server.
-  await page.goto("/#prefs-ai-apps");
+  await page.goto("/#prefs-agents");
   const row = page.getByTestId("semantic-search");
   await expect(row).toContainText("Needs a Based server. Connect one in Sync & server.");
   await row.getByRole("button", { name: "Open Sync & server" }).click();
@@ -55,7 +55,7 @@ test("BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, In
   // The URL is disabled while IndexedDB is still saving. Wait for the committed state.
   await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeEnabled();
   await expect(page.getByLabel("Server URL")).toBeDisabled();
-  await page.goto("/#prefs-ai-apps");
+  await page.goto("/#prefs-agents");
   await expect(row).toContainText("Off. Connected apps find pages by shared words.");
   await expect(row).toContainText("(135 MB) from huggingface.co");
   await page.waitForTimeout(1500);
