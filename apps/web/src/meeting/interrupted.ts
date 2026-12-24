@@ -11,6 +11,7 @@
 import type { CaptureFactory } from "@based/brain/meeting";
 import { addMeetingTrack, meetingInfo, meetingTranscript, recordingCutNote, setMeetingStatus, timecode, updateMeeting, type MeetingTrack, type WorkspaceStore } from "@based/core";
 import { journalRecording, type RecoveredTrack } from "../capture/recordingJournal.js";
+import { whenReleased } from "../shell/leftoverLock.js";
 import { activeMeetings } from "../shell/storage.js";
 
 export interface ActiveMeeting { page: string; meeting: string }
@@ -77,16 +78,18 @@ export function tapeCapture(capture: CaptureFactory, where: () => { device: stri
 }
 
 /** Was ein früherer Start liegen ließ, einmal in Ordnung bringen. Ohne Web Locks lässt sich ein anderer Tab nicht ausschließen: nichts tun. */
-export async function recoverMeetings(heal: (m: ActiveMeeting) => Promise<void>, locks: Locks | undefined = deviceLocks(), journaled: readonly ActiveMeeting[] = []): Promise<void> {
+export async function recoverMeetings(heal: (m: ActiveMeeting) => Promise<void>, locks: Locks | undefined = deviceLocks(), journaled: readonly ActiveMeeting[] = [], wait?: number): Promise<void> {
   if (!locks) return;
   const active = activeMeetings.get();
-  for (const m of [...active, ...journaled.filter((j) => !active.some((a) => a.meeting === j.meeting))]) {
-    await locks.request(lockName(m.meeting), { ifAvailable: true }, async (lock) => {
-      if (!lock) return;
-      await heal(m);
+  // Gewartet wird nebeneinander (ein Meeting in einem anderen Fenster hält die übrigen nicht auf), geheilt nacheinander.
+  let turn: Promise<unknown> = Promise.resolve();
+  await Promise.all([...active, ...journaled.filter((j) => !active.some((a) => a.meeting === j.meeting))].map((m) =>
+    whenReleased(locks, lockName(m.meeting), async () => {
+      const mine = turn.then(() => heal(m));
+      turn = mine.catch(() => undefined);
+      await mine;
       activeMeetings.set(activeMeetings.get().filter((x) => x.meeting !== m.meeting));
-    }).catch(() => undefined); // Seite gerade nicht zu öffnen: beim nächsten Start noch einmal
-  }
+    }, wait).catch(() => undefined))); // Seite gerade nicht zu öffnen: beim nächsten Start noch einmal
 }
 
 export const RECORDING_LOST = "The recording was interrupted because Based was reloaded or closed. Its audio was not saved; your notes are still here.";

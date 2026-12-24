@@ -37,6 +37,9 @@ applies in both directions:
   restore wins; the receiver keeps its copy (the server sends it back in `newer`).
 - A record whose key has a **newer** tombstone stays deleted (no resurrection of a block edited offline on a
   page that was deleted later).
+- **The latest deletion counts** (24 Dec 2026): a deletion of something already gone still raises the stored stamp when
+  it is newer, and the server also records deletions of keys it never had. With the older stamp kept, an edit made
+  between two deletions brought the record back on the server while the device that deleted last refused it for good.
 - `stamp` is optional, so older clients keep working: the server stamps an unstamped pushed deletion with its
   own clock on receipt. A deletion that arrives at a client without a stamp (older server, or a visibility
   removal for a share guest) is applied unconditionally, as before.
@@ -48,6 +51,11 @@ applies in both directions:
   (`WorkspaceStore.rescueOrphans`): pages and rows move to the top level and into the Trash, other blocks move
   into one page "Recovered blocks" (ID `recovered-blocks`) that sits in the Trash. Not undoable, logged as a
   local change (other devices get the same state). Nothing is deleted.
+- **Pages moved into each other** (24 Dec 2026): two devices move X into Y and Y into X while apart. After a round the
+  client looks for such a loop among what arrived (once per session in the whole workspace) and moves one page of it,
+  the same on every device, back to the top level; a loop of plain blocks goes to "Recovered blocks".
+- **One refused record does not stop the rest** (24 Dec 2026): on `400 bad push: record N is invalid` the client sends
+  the batch again without it and keeps the key in `sync.v2.pushDeferred`; it goes out once it is valid.
 
 Unknown fields must be preserved (decode and re-encode them untouched). That lets newer clients add fields
 without breaking older ones. Since BSD-25 the Swift clients do this:
