@@ -64,7 +64,7 @@ test("Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server
     expect(await query({ op: "runActivity", id: data.blocked })).toMatchObject({ retry: false, blocked: expect.stringContaining("test_write") });
     await expect(query({ op: "retryRun", id: data.blocked, attempt: 0 })).rejects.toThrow(/test_write/);
     expect(await query({ op: "scheduleActivity", id: data.schedule })).toMatchObject({ last: { retry: true, reason: "Fixture source is missing" } });
-    await page.goto("/#agent-" + data.retry);
+    await page.goto("/#agentlog-" + data.retry);
     const detail = page.getByTestId("agent-detail");
     await expect(detail).toContainText("Fixture source is missing");
     await areaMain(page, "Retry").click();
@@ -72,10 +72,10 @@ test("Auftrag und Routine synchronisieren, nur den sicheren Fehlschlag am Server
     await expect(detail).toContainText("Recovered on server 2", { timeout: 20000 });
     await expect(query({ op: "retryRun", id: data.retry })).rejects.toThrow(/This run has changed/);
     expect(await mcp(data.blocked)).toContain("Retry blocked");
-    await page.goto("/#agent-" + data.blocked);
+    await page.goto("/#agentlog-" + data.blocked);
     await expect(detail).toContainText("Retry blocked");
     await expect(areaMain(page, "Retry")).toHaveCount(0);
-    await page.goto("/#agent-" + data.review);
+    await page.goto("/#agentlog-" + data.review);
     const issue = detail.getByRole("region", { name: "GitHub issue" });
     await expect(issue).toContainText("fixture/site #42");
     await issue.getByRole("button", { name: "Review GitHub issue" }).click();

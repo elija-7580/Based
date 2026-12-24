@@ -120,7 +120,10 @@ test("Agentenzeile nennt das letzte Ergebnis und öffnet Aufgabe und Antwortprü
   await expect(preview).toContainText("claude/auto");
   await expect(preview.getByTestId("agents-result")).toHaveText("Antwort vorbereitet.");
   await page.keyboard.press("w");
-  await expect(page).toHaveURL(new RegExp("#agent-" + ids.run));
+  // der Lauf öffnet sich als seine Seite; Aufgabe und Antwortprüfung stehen im ganzen Protokoll
+  await expect(page).toHaveURL(/#page-/);
+  await page.getByTestId("run-row").getByRole("button", { name: "Open the full log of this run" }).click();
+  await expect(page).toHaveURL(new RegExp("#agentlog-" + ids.run));
   const detail = page.getByTestId("agent-detail");
   await expect(detail.getByRole("button", { name: "Review account replies" })).toBeVisible();
   await areaMore(page, /^Open task/);

@@ -175,7 +175,7 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "runs", theme, browserName);
     // „Open“ führt zum Lauf
     await fired.getByRole("button", { name: /^Open run/ }).click();
-    await expect(page).toHaveURL(/#agent-/);
+    await expect(page).toHaveURL(/#page-/);
     await page.goBack();
     await expect(page.getByTestId("team-screen")).toBeVisible();
     await tab(page, "Routines").click();

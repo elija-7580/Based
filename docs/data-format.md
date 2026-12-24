@@ -312,6 +312,9 @@ Source, Follows, bei Aufgabenläufen die später angelegte Relation „Task“),
 (Herkunft „local“), und nur die Werte, die sich geändert haben. Zeile eines Laufs: `derivedID("run-row", runID)`, neues
 optionales Feld `props.runID` an der Zeile. Das Ergebnis eines fertigen Laufs wird einmal je Versuch als Blöcke in die Zeilenseite
 geschrieben (erster Block `derivedID("run-row-result", runID, retryCount)`); was jemand danach auf der Seite ändert, bleibt.
+Der zuletzt geschriebene Versuch steht als neues optionales Feld `props.runResult` (Zahl) an der Zeile, damit ein gekürztes
+Ergebnis nicht noch einmal angehängt wird. Eine endgültig gelöschte Zeile (Tombstone) entsteht nicht neu, die endgültig
+gelöschte Datenbank erst wieder beim Öffnen des Reiters „Runs“. Zeilen der Datenbank „Runs“ lösen keine Routine aus.
 Beim ersten Öffnen werden höchstens die 300 neuesten Läufe nachgetragen. Eine Zeile im Papierkorb wird nicht wieder angelegt,
 eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normale Datenbank mit normalen Zeilen; `tracker: "runs"`
 und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein

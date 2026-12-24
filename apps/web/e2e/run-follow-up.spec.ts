@@ -25,7 +25,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.waitForFunction(() => "__basedTasks" in globalThis);
 
     const done = await seed(page, "done", "## Prices\n\n- **A:** 10 €\n- **B:** 12 €\n- **C:** 9 €");
-    await page.goto(`/#agent-${done}`);
+    // die ausführliche Lauf-Ansicht („Full log“); die gewöhnliche Adresse eines Laufs führt auf seine Seite (runs-database.spec)
+    await page.goto(`/#agentlog-${done}`);
     const box = page.getByTestId("agent-follow-up");
     await expect(box).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
@@ -53,18 +54,18 @@ for (const theme of ["light", "dark"] as const) {
     // der neue Lauf öffnet sich; ohne Modell scheitert er, sein Auftrag trägt den Zusammenhang
     await expect(page).not.toHaveURL(new RegExp(done));
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Now write a short summary for the team");
-    const newID = page.url().split("#agent-")[1]!;
-    const data = await page.evaluate(async (id) => {
-      type Client = { agents: (a: unknown) => Promise<{ id: string; data: { parentID?: string; instructions?: string } }[]> };
+    await expect(page).toHaveURL(/#page-/);
+    const data = await page.evaluate(async (title) => {
+      type Client = { agents: (a: unknown) => Promise<{ id: string; data: { title?: string; parentID?: string; instructions?: string } }[]> };
       const c = (globalThis as unknown as { __basedTasks: { runtime: { client: Client } } }).__basedTasks.runtime.client;
-      return (await c.agents({ op: "runs" })).find((r) => r.id === id)!.data;
-    }, newID);
+      return (await c.agents({ op: "runs" })).find((r) => r.data.title === title)!.data;
+    }, "Now write a short summary for the team");
     expect(data.parentID).toBe(done);
     expect(data.instructions).toContain("- **B:** 12 €");
 
     // gescheitert: Retry reiht ihn wieder ein (ohne Modell scheitert er erneut mit „No model is set up.“)
     const failed = await seed(page, "failed", "The mail account is not connected.");
-    await page.goto(`/#agent-${failed}`);
+    await page.goto(`/#agentlog-${failed}`);
     await expect(page.getByTestId("agent-follow-up")).toContainText("what went wrong");
     await page.getByRole("button", { name: "Retry" }).click();
     await expect(page.getByTestId("agent-result")).not.toContainText("The mail account is not connected.");

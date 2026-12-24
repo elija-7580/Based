@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Läufe als Zeilen der Datenbank „Runs“ (Elija 24.12.2026): Zeile je Lauf, Ergebnis als Inhalt der Seite.
-import { isRunsDatabase, trashPages, MemoryPersistence, plainText, RUN_ROW_PROPERTIES as P, runRowStatusOption, valueCase, WORKSPACE_RUNS_DATABASE_ID, WorkspaceStore } from "@based/core";
+import { deleteForever, isRunsDatabase, trashPages, WORKSPACE_RUNS_BLOCK_ID, MemoryPersistence, plainText, RUN_ROW_PROPERTIES as P, runRowStatusOption, valueCase, WORKSPACE_RUNS_DATABASE_ID, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { AgentStore, ChatStore, fromMs, linkObjects, RunRows, runAnswer, runOfRow, runRowID, TaskRowAgents } from "../src/index.js";
+import { AgentStore, ChatStore, fromMs, linkObjects, RoutineWatcher, RunRows, runAnswer, runOfRow, runRowID, runRowResultID, TaskRowAgents } from "../src/index.js";
 import { dueItems } from "../src/home/due.js";
 
 function setup() {
@@ -116,6 +116,65 @@ describe("Läufe als Datenbank", () => {
     expect(linkObjects(store, "I created the page **Briefing** (`based://page/" + id.toUpperCase() + "`).")).toBe(`I created the page **Briefing** ([Briefing for Monday](based://page/${id})).`);
     expect(linkObjects(store, `See [the page](based://page/${id}).`)).toBe(`See [the page](based://page/${id}).`);
     expect(linkObjects(store, "based://page/00000000-0000-4000-8000-00000000dead")).toBe("[Open page](based://page/00000000-0000-4000-8000-00000000dead)");
+  });
+
+  it("Zeilen der Läufe lösen keine Routine aus („a row is created“, „a row changes“ von jedem)", async () => {
+    const { store, agents } = setup();
+    const watcher = new RoutineWatcher(store, () => agents.schedules(), { settleCreatedMs: 0, settleChangedMs: 0 });
+    store.observe((c) => watcher.note(c));
+    agents.createSchedule("Any new row", "", "x", { trigger: { kind: "event", event: "row.created", by: "anyone" } });
+    agents.createSchedule("Any row change", "", "x", { trigger: { kind: "event", event: "row.changed", by: "anyone" } });
+    const a = agents.createAgent({ name: "Researcher", role: "finds sources" });
+    const run = agents.assign({ agentID: a.id }, "Compare three calendar APIs");
+    await tick();
+    await tick();
+    expect(store.blocks.get(runRowID(run.id))).toBeDefined();
+    agents.updateRun(run.id, { status: "done", result: "Done." });
+    await tick();
+    await tick();
+    watcher.prime();
+    expect(watcher.due(Date.now() + 3_600_000)).toEqual([]);
+  });
+
+  it("ein bearbeitetes Ergebnis kommt nicht doppelt zurück, auch wenn seine erste Zeile gelöscht ist", async () => {
+    const { store, agents } = setup();
+    const a = agents.createAgent({ name: "Researcher", role: "finds sources" });
+    const run = agents.assign({ agentID: a.id }, "Compare three calendar APIs");
+    agents.updateRun(run.id, { status: "done", result: "First line\n\nSecond line" });
+    await tick();
+    const row = runRowID(run.id);
+    expect(pageText(store, row)).toEqual(["First line", "Second line"]);
+    expect(store.blocks.get(row)!.props?.runResult).toBe(0);
+    store.deleteBlocks([runRowResultID(run.id, 0)]);
+    agents.updateRun(run.id, { model: "other" });
+    await tick();
+    expect(pageText(store, row)).toEqual(["Second line"]);
+  });
+
+  it("endgültig gelöscht bleibt gelöscht: die Zeile bei backfill, die Datenbank bei der nächsten Änderung am Lauf", async () => {
+    const { store, agents, rows } = setup();
+    const a = agents.createAgent({ name: "Researcher", role: "finds sources" });
+    const run = agents.assign({ agentID: a.id }, "Compare three calendar APIs");
+    await tick();
+    const row = runRowID(run.id);
+    trashPages(store, [row]);
+    expect(rows.backfill()).toBe(0);
+    deleteForever(store, [row]);
+    expect(rows.backfill()).toBe(0);
+    agents.updateRun(run.id, { status: "done", result: "Done." });
+    await tick();
+    expect(store.blocks.has(row)).toBe(false);
+    // ein neuer Lauf bekommt weiter seine Zeile
+    const next = agents.assign({ agentID: a.id }, "Second task");
+    await tick();
+    expect(store.blocks.has(runRowID(next.id))).toBe(true);
+    // die ganze Datenbank endgültig gelöscht: kein Lauf legt sie wieder an
+    trashPages(store, [WORKSPACE_RUNS_BLOCK_ID]);
+    deleteForever(store, [WORKSPACE_RUNS_BLOCK_ID]);
+    agents.assign({ agentID: a.id }, "Third task");
+    agents.updateRun(next.id, { model: "other" });
+    await tick();
+    expect(store.blocks.has(WORKSPACE_RUNS_BLOCK_ID)).toBe(false);
   });
 
   it("runAnswer: Text nach dem letzten Werkzeug; ohne Werkzeug aller Text", () => {

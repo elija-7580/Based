@@ -10,7 +10,7 @@
 // Änderungen, die ein Agent schreibt, zählen nur, wenn die Routine das
 // ausdrücklich will (`by: "anyone"`) – sonst würde eine Routine sich selbst oder andere anstoßen.
 // Ein Ereignis feuert erst, wenn sein Gegenstand eine Weile ruhig war (eine neue Seite hat dann Titel und Inhalt).
-import { isTrashed, meetingTranscript, authorKindOf, containingPage, databaseOfRow, parseKey, plainText, type Block, type Database, type PropertySchema, type StoreChange, type WorkspaceStore } from "@based/core";
+import { isTrashed, WORKSPACE_RUNS_DATABASE_ID, meetingTranscript, authorKindOf, containingPage, databaseOfRow, parseKey, plainText, type Block, type Database, type PropertySchema, type StoreChange, type WorkspaceStore } from "@based/core";
 import type { CalendarEvent } from "../calendar/ics.js";
 import { P } from "../crm/customers.js";
 import type { NotificationData } from "../inbox/notifications.js";
@@ -386,6 +386,8 @@ export class RoutineWatcher {
         if (p) this.save(key, { ...p, dueAt: p.event === CAPTURE_EVENT ? now : now + this.settleCreated });
       }
       if (b.type !== "page" || isTemplate(b)) continue;
+      // Zeilen der Datenbank „Runs“ (24.12.2026) sind das Abbild der Läufe: eine Routine, die auf sie hörte, löste sich selbst aus.
+      if (b.parent === "d:" + WORKSPACE_RUNS_DATABASE_ID) continue;
       const fresh = change.created?.has(key) && b.trashedAt === undefined;
       for (const r of routines) {
         const t = r.trigger;

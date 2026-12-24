@@ -417,7 +417,7 @@ test("Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet", async ({
   await expect(badge).toContainText(/Working · <1 min/);
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-agent-badge-light-1280.png" });
   await badge.click();
-  await expect(page).toHaveURL(/#agent-/);
+  await expect(page).toHaveURL(/#page-/);
   await page.goBack();
   // fertig: kein Abzeichen mehr, die Aufgabe steht in „In review“
   await expect(tracker.getByTestId("task-agent-badge")).toHaveCount(0, { timeout: 40_000 });

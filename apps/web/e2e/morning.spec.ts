@@ -156,7 +156,7 @@ for (const away of ["library", "hidden tab"]) test("Home shows work completed wh
   await page.keyboard.press("End");
   await expect(run).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("agent-result")).toContainText("Launch confirmed for Monday.");
+  await expect(page.locator("article.page")).toContainText("Launch confirmed for Monday.");
   await page.goBack();
   await expect(run).toBeVisible();
   await expect(run).not.toContainText("Since last visit");

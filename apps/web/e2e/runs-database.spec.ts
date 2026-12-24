@@ -110,6 +110,12 @@ for (const theme of ["light", "dark"] as const) {
     await expect(body).not.toContainText("I am checking the three price pages first.");
     const run = page.getByTestId("run-row");
     await expect(run.getByTestId("run-row-status")).toContainText("Done");
+    // der Abschnitt „Run“ schließt an den Text an: kein hoher Schreibraum am Ende des Editors davor
+    const tail = await page.evaluate(() => {
+      const e = document.querySelector("article.page .bx2-editor")!, t = e.querySelector(":scope > .bx2-tail")!;
+      return t.getBoundingClientRect().height + parseFloat(getComputedStyle(e).paddingBottom);
+    });
+    expect(tail).toBeLessThanOrEqual(40);
     await shots(page, "page", theme, browserName);
     await run.scrollIntoViewIfNeeded();
     await shots(page, "page-run", theme, browserName);
@@ -140,6 +146,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(step).not.toContainText("based://");
     await expect(step).not.toContainText("now writing the briefing page");
     await shots(page, "overview-step", theme, browserName);
+
+    // die Adresse eines Laufs führt auf seine Seite; das ganze Protokoll bleibt über „Full log“ erreichbar
+    await page.goto(`/#agent-${ids.done}`);
+    await expect(page).toHaveURL(new RegExp(`#page-${ids.doneRow}`));
+    await expect(page.getByRole("heading", { name: "Prices per seat" })).toBeVisible();
+    await page.getByTestId("run-row").getByRole("button", { name: "Open the full log of this run" }).click();
+    await expect(page).toHaveURL(new RegExp(`#agentlog-${ids.done}`));
+    await expect(page.getByTestId("agent-result")).toBeVisible();
 
     // nichts läuft waagrecht über
     await page.goto("/#team-runs");

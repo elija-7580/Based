@@ -12,7 +12,7 @@
 // der Lauf ändert (Herkunft „local“), und nur Werte, die sich geändert haben; eine Zeile im Papierkorb bleibt dort.
 import {
   addRow, derivedID, ensureRunTaskProperty, ensureWorkspaceRuns, MarkdownImporter, parseKey, pv, RUN_ROW_PROPERTIES as P,
-  runRowSourceOption, runRowStatusOption, sortKeys, titleOf, WORKSPACE_RUNS_DATABASE_ID, WORKSPACE_TASKS_DATABASE_ID,
+  runRowSourceOption, runRowStatusOption, sortKeys, titleOf, WORKSPACE_RUNS_BLOCK_ID, WORKSPACE_RUNS_DATABASE_ID, WORKSPACE_TASKS_DATABASE_ID,
   type Block, type PropertyValue, type RunRowSource, type StoreChange, type WorkspaceStore,
 } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
@@ -111,11 +111,16 @@ export class RunRows {
   backfill(limit = RUN_ROWS_BACKFILL): number {
     if (this.store.isReadOnly) return 0;
     const missing = this.agents.runs().filter(hasRunRow).sort((a, b) => b.data.startedAt - a.data.startedAt).slice(0, limit)
-      .filter((r) => !this.store.blocks.has(runRowID(r.id)));
+      .filter((r) => !this.store.blocks.has(runRowID(r.id)) && !this.gone(runRowID(r.id)));
     // Älteste zuerst: der Lauf, auf den ein anderer folgt, hat seine Zeile schon.
     let made = 0;
     for (const r of missing.reverse()) if (this.sync(r.id)) made++;
     return made;
+  }
+
+  /** Endgültig gelöscht („Delete forever“, Papierkorb geleert): das bleibt so, die Zeile oder Datenbank entsteht nicht von selbst neu. */
+  private gone(blockID: string): boolean {
+    return !this.store.blocks.has(blockID) && this.store.persistence?.tombstone(`block:${blockID}`) !== undefined;
   }
 
   /** Zeile des Laufs anlegen oder auf den Stand des Laufs bringen. `true`: es wurde geschrieben. */
@@ -127,6 +132,9 @@ export class RunRows {
     const rowID = runRowID(run.id);
     const existing = store.blocks.get(rowID);
     if (existing && (existing.trashedAt !== undefined || existing.parent !== "d:" + WORKSPACE_RUNS_DATABASE_ID)) return false;
+    // Wer die Zeile oder die ganze Datenbank endgültig gelöscht hat, bekommt sie nicht bei der nächsten Änderung am Lauf zurück
+    // (die Datenbank legt erst das Öffnen des Reiters „Runs“ wieder an).
+    if (!existing && (this.gone(rowID) || this.gone(WORKSPACE_RUNS_BLOCK_ID))) return false;
     const who = this.agents.agentName(d.agentID ?? MAIN_AGENT_ID);
     return store.withActor({ kind: "agent", name: who }, () => {
       let wrote = false;
@@ -182,8 +190,11 @@ export class RunRows {
     const short = (d.result ?? "").trim();
     // Nur ein gelungener Versuch schreibt in die Seite; warum einer scheiterte, steht in „Summary“ und am Lauf.
     if (d.status !== "done" || !short) return false;
-    const first = runRowResultID(run.id, d.retryCount ?? 0);
-    if (store.blocks.has(first)) return false;
+    const attempt = d.retryCount ?? 0;
+    const first = runRowResultID(run.id, attempt);
+    // Geschrieben ist geschrieben: der Versuch steht an der Zeile (`props.runResult`). Wer danach im Ergebnis kürzt oder die
+    // erste Zeile löscht, bekommt es bei der nächsten Änderung am Lauf nicht noch einmal angehängt.
+    if (store.blocks.get(rowID)?.props?.runResult === attempt || store.blocks.has(first)) return false;
     // Die ganze Antwort aus dem Transkript (am Lauf steht sie gekürzt).
     let full = "";
     if (typeof d.chatID === "string") {
@@ -194,6 +205,7 @@ export class RunRows {
     if (!items.length) return false;
     store.transact("Run result", (tx) => {
       putMarkdownBlocks(store, tx, items, "b:" + rowID, sortKeys(store, "b:" + rowID, { kind: "end" }, items.length), first);
+      tx.update(rowID, (b) => { b.props = { ...(b.props ?? {}), runResult: attempt }; });
     }, { undoable: false });
     return true;
   }

@@ -19,6 +19,7 @@ export function RunsDatabase({ client, state }: { client: StoreClient; state: Sh
   useEffect(() => {
     if (!state.ready) return;
     let alive = true;
+    setFailed(undefined);
     client.agents<{ blockID: string; trashed: boolean } | undefined>({ op: "ensureRuns" })
       .then((h) => { if (alive) setHome(h ?? null); }, (e: unknown) => { if (alive) setFailed(e instanceof Error ? e.message : String(e)); });
     return () => { alive = false; };
@@ -41,7 +42,12 @@ export function RunsDatabase({ client, state }: { client: StoreClient; state: Sh
     return (
       <div className="tasks-trashed" data-testid="runs-trashed">
         <p className="t-desc">The Runs database is in the Trash.</p>
-        <BasedButton variant="secondary" label="Restore" onClick={() => { void client.command({ op: "restore", ids: [home.blockID] }).then(() => setHome({ ...home, trashed: false })); }} />
+        <BasedButton variant="secondary" label="Restore" onClick={() => {
+          // nach dem Zurückholen gleich nachtragen, was in der Zwischenzeit gelaufen ist
+          void client.command({ op: "restore", ids: [home.blockID] })
+            .then(() => client.agents<{ blockID: string; trashed: boolean } | undefined>({ op: "ensureRuns" }))
+            .then((h) => setHome(h ?? { ...home, trashed: false }), (e: unknown) => setFailed(e instanceof Error ? e.message : String(e)));
+        }} />
       </div>
     );
   }

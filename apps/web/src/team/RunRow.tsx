@@ -77,7 +77,9 @@ function RunRowBody({ client, runID, readOnly }: { client: StoreClient; runID: s
     client.agents<{ id: string }>({ op: "followUp", id: runID, text })
       .then(async (n) => {
         setAsk("");
-        const row = await client.agents<string | undefined>({ op: "rowOfRun", id: n.id });
+        // Die Nachfrage läuft schon: findet sich ihre Zeile nicht, öffnet sich der Lauf selbst, statt einen Fehler zu zeigen
+        // (wer dann noch einmal schickt, startet sie doppelt).
+        const row = await client.agents<string | undefined>({ op: "rowOfRun", id: n.id }).catch(() => undefined);
         go(row ? { name: "page", id: row } : { name: "agent", id: n.id });
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setAsking(false));
@@ -93,6 +95,7 @@ function RunRowBody({ client, runID, readOnly }: { client: StoreClient; runID: s
         {r.model ? <span className="t-meta">{r.model}</span> : null}
       </span>
       {r.status !== "done" && finished && r.result ? <p className="t-desc run-row-reason" data-testid="run-row-reason">{r.result}</p> : null}
+      {(r.status === "failed" || r.status === "cancelled") && info?.blocked ? <p className="t-desc run-row-reason" role="status">Retry blocked · {info.blocked}</p> : null}
       <RunWait run={r} now={now} />
       {approvals.map((a) => (
         <section key={a.callID} className="panel-box needs" aria-label="Needs you">
@@ -105,7 +108,7 @@ function RunRowBody({ client, runID, readOnly }: { client: StoreClient; runID: s
         {!finished && writable ? <BasedButton label="Stop" variant="secondary" onClick={stop} /> : null}
         {r.chatID && finished ? <BasedButton label="Open transcript" variant="ghost" onClick={transcript} /> : null}
         {r.planID ? <BasedButton label="Open plan" variant="ghost" onClick={() => go({ name: "team", plan: r.planID! })} /> : null}
-        <BasedButton label="Timeline" variant="ghost" ariaLabel="Open the timeline of this run" onClick={() => go({ name: "agent", id: runID })} />
+        <BasedButton label="Full log" variant="ghost" ariaLabel="Open the full log of this run" onClick={() => go({ name: "agent", id: runID, log: true })} />
       </span>
       {error ? <p className="t-desc run-row-error" role="alert">{error}</p> : null}
       {canFollowUp ? (
