@@ -95,7 +95,7 @@ final class BasedUITests: XCTestCase {
         photo("13-calendar")
         bar("native-back")
         tab("Search")
-        press(app.webViews.buttons["Close"].firstMatch, "Close")
+        press(app.webViews.buttons["Close search"].firstMatch, "Close search")
         XCTAssertTrue(app.tabBars.buttons["Home"].isSelected, "Search is no place of its own")
     }
 

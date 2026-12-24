@@ -69,7 +69,7 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
   const back = [...panel?.querySelectorAll<HTMLButtonElement>(":is(.inbox-back, .settings-back, .settings-leave, [data-native-back]) button, .history-buttons button[aria-label=Back]") ?? []]
     .find((el) => (drawn(el)) && !el.disabled && el.getAttribute("aria-disabled") !== "true");
   // Der große Titel steht im Inhalt. Erst wenn er unter den Kopf gerollt ist, steht der Name oben.
-  const big = home?.querySelector("h1") ?? panel?.querySelector(".topbar .area-title") ?? panel?.querySelector(".title-input") ?? [...panel?.querySelectorAll(".settings-leave strong, .settings-title h1") ?? []].find(drawn);
+  const big = home?.querySelector("h1") ?? panel?.querySelector(".topbar .area-title, .project-page-title h1") ?? panel?.querySelector(".title-input") ?? [...panel?.querySelectorAll(".settings-leave strong, .settings-title h1") ?? []].find(drawn);
   const small = home?.querySelector("small");
   const title = home ? text(big).slice(0, text(big).length - text(small).length) : text(big) || (big as HTMLTextAreaElement | null)?.value || text(panel?.querySelector(".topbar .crumb-current"));
   const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;
@@ -95,6 +95,8 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     frame = 0;
     const now = given();
     const head = readHead(buttons, !!now.ask);
+    // Ein Projekt und der Chat haben ihr eigenes Eingabefeld samt Mikrofon: kein zweites darunter.
+    if (drawn(document.querySelector(".shell[data-phone] .panel .composer-field"))) { delete now.ask; delete now.speak; }
     // Unter einem Blatt verschwinden die Leisten; der Inhalt dahinter soll dabei nicht springen.
     if (head.covered !== root.hasAttribute("data-bars-covered")) {
       const css = getComputedStyle(root);

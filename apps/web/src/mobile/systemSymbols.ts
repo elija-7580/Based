@@ -28,6 +28,7 @@ const VERB: [RegExp, string][] = [
 ];
 
 export function systemSymbol(icon: string | undefined, label = ""): string | undefined {
+  if (/^find related/i.test(label)) return "text.magnifyingglass"; // sonst zweimal dieselbe Lupe im Menü der Seite
   const own = icon ? SYMBOL[icon as IconName] : undefined;
   return own ?? VERB.find(([test]) => test.test(label))?.[1];
 }

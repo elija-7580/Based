@@ -166,6 +166,7 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate {
     private var state: BarsState?
     private weak var visible: BarsPage?
     private var pages: [UINavigationController] = []
+    private var pinned: NSKeyValueObservation?
 
     init(browser: WKWebView, send: @escaping (String, [Any]) -> Void, ask: @escaping (String, [Any], @escaping (Any?) -> Void) -> Void) {
         self.browser = browser
@@ -358,6 +359,11 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate {
         guard covered != was else { return }
         if #available(iOS 18, *) { setTabBarHidden(covered, animated: false) } else { tabBar.isHidden = covered }
         for page in pages { page.setNavigationBarHidden(covered, animated: false) }
+        // The keyboard would push the whole page up, content behind the sheet through the clock included. The sheet
+        // finds its place above the keyboard by itself, so the page stays where it is.
+        pinned = !covered ? nil : browser.scrollView.observe(\.contentOffset, options: [.initial, .new]) { scroll, _ in
+            if scroll.contentOffset.y > 0, scroll.zoomScale <= scroll.minimumZoomScale { scroll.contentOffset.y = 0 }
+        }
     }
 }
 

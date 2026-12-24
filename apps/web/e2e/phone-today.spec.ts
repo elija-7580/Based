@@ -220,8 +220,9 @@ test("Typing / or @ in Ask Based opens a list on the keyboard", async ({ page })
   await expect(commands.getByRole("option").first()).toHaveText("New page");
   // Field and list are both above the keyboard, the rows are finger sized.
   await expect.poll(() => ask.evaluate(el => el.closest(".composer")!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(480);
+  // Das Blatt wächst beim Öffnen auf seine Größe; gemessen wird, wenn es steht.
+  await expect.poll(async () => Math.round((await commands.getByRole("option").first().boundingBox())!.height)).toBeGreaterThanOrEqual(44);
   const row = (await commands.getByRole("option").first().boundingBox())!;
-  expect(Math.round(row.height)).toBeGreaterThanOrEqual(44);
   expect(row.y).toBeGreaterThanOrEqual(0);
   await page.keyboard.press("Escape");
   await expect(commands).toBeHidden();

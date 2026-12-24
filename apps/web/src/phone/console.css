@@ -263,4 +263,4 @@ html[data-phone] dialog[data-testid="phone-ask-sheet"] .task-cardx .astryx-butto
 /* Quer bleibt vom Blatt nur Titel und Feld; die Vorschläge fänden daneben keinen Platz. */
 @media (max-height: 27rem) { html[data-phone] dialog[data-testid="phone-ask-sheet"] .phone-ideas { display: none; } }
 @media (max-height: 45rem) { html[data-phone-typing] dialog[data-testid="phone-ask-sheet"] .phone-ideas { display: none; } }
-html[data-phone][data-theme="dark"] dialog::backdrop { background: var(--phone-scrim); }
+html[data-phone][data-theme="dark"] dialog::backdrop, html[data-phone][data-theme="dark"] .qf-backdrop { background: var(--phone-scrim); }

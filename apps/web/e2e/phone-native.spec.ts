@@ -84,3 +84,15 @@ test("eine angetippte Zeile bleibt nicht markiert, und unter der Uhr läuft kein
   expect(look).toEqual({ position: "fixed", events: "none", loose: false, hover: false });
   await context.close();
 });
+
+test("ein Projekt hat sein eigenes Eingabefeld, darunter steht kein zweites", async ({ page }) => {
+  await expect.poll(async () => (await state(page))?.ask).toBeTruthy();
+  const id = await page.evaluate(async () => {
+    const based = (window as unknown as { __based: { client: { agents(m: object): Promise<{ id: string }> } } }).__based;
+    return (await based.client.agents({ op: "createProject", name: "Website relaunch", goal: "Ship the new site" })).id;
+  });
+  await page.evaluate((to) => { location.hash = "project-" + to; }, id);
+  await expect.poll(async () => { const s = await state(page); return [s?.title, s?.showsTitle, s?.ask]; }).toEqual(["Website relaunch", false, undefined]);
+  await call(page, "tab", "home");
+  await expect.poll(async () => (await state(page))?.ask).toBeTruthy();
+});
