@@ -25,8 +25,16 @@ test("Continue opens the last page and formatting works above the keyboard", asy
   });
   const tools = page.getByTestId("phone-writing");
   const tap = (name: string) => tools.getByRole("button", { name, exact: true }).tap();
+  const bold = tools.getByRole("button", { name: "Bold", exact: true });
   await tap("Bold");
+  // iOS reports a selection change after every tap, even when the caret stays where it was.
+  await page.evaluate(async () => {
+    document.dispatchEvent(new Event("selectionchange"));
+    await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  });
+  await expect(bold).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.insertText("First light");
+  await expect(bold).toHaveAttribute("aria-pressed", "true");
   const field = editorFields(page).last();
   await expect(field).toHaveText("First light");
   await expect.poll(() => field.evaluate(el => Number(getComputedStyle(el.firstElementChild ?? el).fontWeight))).toBeGreaterThanOrEqual(600);
@@ -163,6 +171,18 @@ test("Typing / or @ in Ask Based opens a list on the keyboard", async ({ page })
   await expect(commands.getByRole("option").first()).toHaveText("New page");
   // Field and list are both above the keyboard, the rows are finger sized.
   await expect.poll(() => ask.evaluate(el => el.closest(".composer")!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(480);
+  // iOS moves the page up on focus. The head stays below the clock and the field on the keyboard.
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "offsetTop", { configurable: true, value: 333 });
+    visualViewport!.dispatchEvent(new Event("scroll"));
+  });
+  await expect.poll(() => page.getByTestId("area-topbar").evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(333);
+  await expect.poll(() => ask.evaluate(el => Math.round(el.closest(".composer")!.getBoundingClientRect().bottom))).toBeGreaterThan(333 + 440);
+  await page.evaluate(() => {
+    Object.defineProperty(visualViewport, "offsetTop", { configurable: true, value: 0 });
+    visualViewport!.dispatchEvent(new Event("scroll"));
+  });
+  await expect.poll(() => page.getByTestId("area-topbar").evaluate(el => el.getBoundingClientRect().top)).toBeLessThan(80);
   const row = (await commands.getByRole("option").first().boundingBox())!;
   expect(row.height).toBeGreaterThanOrEqual(44);
   expect(row.y).toBeGreaterThanOrEqual(0);
