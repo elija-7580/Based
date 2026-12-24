@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName } from "@based/ui/astryx";
+import { BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName } from "@based/ui/astryx";
 import { PriorityIcon, ProgressCircle, StatusCircle } from "@based/ui";
 import { lazy, Suspense, useState } from "react";
 import type { ChatPart } from "@based/brain";
@@ -255,6 +255,7 @@ export function AstryxKit() {
         <Heading level={2}>Media</Heading>
         <Card>
           <BasedMediaPlayer src={SILENCE} kind="audio" label="Two seconds of silence.wav" testID="kit-media" />
+          <BasedRecordingBar testID="kit-recording" label="Recording" time="0:22" action={<BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={() => undefined} />} />
         </Card>
       </VStack>
 

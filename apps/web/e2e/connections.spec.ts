@@ -440,3 +440,25 @@ test("Einrichtung beim Anbieter: „Copy setup prompt“ steht bei den Feldern f
     expect(a!.x + a!.width).toBeLessThanOrEqual(box!.x + box!.width + 0.5);
   }
 });
+
+// Fund aus dem Bilddurchlauf vom 24.12.2026: in der geführten Einrichtung liefen die Sätze in den nächsten Namen,
+// weil die Zeilen im niedrigen Fenster schrumpften. Jede Zeile umschließt jetzt ihren Text, die Liste rollt.
+test("Geführte Einrichtung: keine Zeile überlappt die nächste, in drei Größen", async ({ page }) => {
+  await open(page, "#connections/setup");
+  for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    const rows = page.locator(".setup-options > .row");
+    await expect(rows.first()).toBeVisible();
+    const boxes = await rows.evaluateAll((els) => els.map((el) => {
+      const r = el.getBoundingClientRect();
+      const text = el.querySelector(".setup-description")!.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, textTop: text.top, textBottom: text.bottom };
+    }));
+    expect(boxes.length).toBeGreaterThan(2);
+    for (const [i, b] of boxes.entries()) {
+      expect(b.textTop, `Zeile ${i} bei ${w}: Text beginnt in der Zeile`).toBeGreaterThanOrEqual(b.top - 0.5);
+      expect(b.textBottom, `Zeile ${i} bei ${w}: Text endet in der Zeile`).toBeLessThanOrEqual(b.bottom + 0.5);
+      if (i > 0) expect(b.top, `Zeile ${i} bei ${w} beginnt nach der vorigen`).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom - 0.5);
+    }
+  }
+});
