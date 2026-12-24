@@ -10,14 +10,16 @@ import { GithubReview } from "./GithubReview.js";
 import { ChangePreview } from "../components/ChangePreview.js";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { ChatMessage, ChatMessageBubble, ChatMessageList, ChatToolCalls, type ChatToolCallItem } from "@astryxdesign/core/Chat";
+import { ChatMessage, ChatMessageBubble, ChatMessageList } from "@astryxdesign/core/Chat";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
-import { formatCost, formatTokens, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
+import { formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
 import { createContext, memo, useSyncExternalStore, useContext, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
+import { StatusCircle, type CircleState } from "@based/ui";
+import { approvalDetail, groupSteps, isReadStep, stepLabel, stepPage, stepTarget, type StepGroup } from "./steps.js";
 import { Icon } from "../icons.js";
 import { speakableText } from "./commands.js";
 import { researchQuestion, type RewriteKind } from "./controller.js";
@@ -25,6 +27,7 @@ import { AgentBar } from "../components/AgentMark.js";
 import type { PendingApproval } from "./controller.js";
 import { objectFromLink, routeOfObject } from "../shell/objects.js";
 import { routeToHash } from "../shell/router.js";
+import { routeOfView } from "./viewContext.js";
 
 /** Erweiterungen der Antwortanzeige (Agent Brain: Zitate → nummerierte Quellen mit Sprung zum Block). */
 export interface AnswerHooks {
@@ -78,34 +81,6 @@ export function usageLine(u: TurnUsage): string | undefined {
   if (tokens === 0 && u.costUSD === 0) return undefined;
   const cost = u.costUSD > 0 ? ` · ${u.estimated ? "~" : ""}${formatCost(u.costUSD)}` : "";
   return `${formatTokens(tokens)} tokens${cost}`;
-}
-
-const TOOL_LABELS: Record<string, string> = {
-  search: "Search", calendar_events: "Read calendar", workspace_calendar_find: "Find events", workspace_calendar_free: "Find free times",
-  workspace_calendar_create_event: "Create event", workspace_calendar_update_event: "Edit event", workspace_calendar_delete_event: "Request event deletion", read_page: "Read page", list_pages: "List pages", create_page: "Create page", append_markdown: "Append to page",
-  replace_page_content: "Rewrite page", find_replace: "Edit text", update_page: "Update page", list_databases: "List databases",
-  query_database: "Query database", add_row: "Add row", update_row: "Update row",
-  // Agent-Parität: dieselben Werkzeuge wie über MCP
-  read_blocks: "Read blocks", edit_blocks: "Edit blocks", move_page: "Move page", duplicate_page: "Duplicate page", trash_page: "Move to Trash", restore_page: "Restore page",
-  list_trash: "List Trash", backlinks: "Backlinks", set_favorite: "Favorite", undo_last: "Undo", based_guide: "Read guide", read_board: "Read board", draw_board: "Draw on board",
-  list_files: "List files", database_schema: "Read schema", create_database: "Create database", update_database: "Update database", list_views: "List views",
-  create_view: "Create view", update_view: "Update view", delete_view: "Delete view",
-  add_rows: "Add rows", update_rows: "Update rows", delete_forever: "Ask to delete forever", empty_trash: "Ask to empty Trash",
-  list_meetings: "List meetings", read_meeting: "Read meeting", update_meeting: "Update meeting",
-  more_tools: "Look up tools", run_tool: "Run tool",
-  page_history: "Version history", read_version: "Read version", restore_version: "Restore version",
-  // Websuche und Deep Research (nach Odysseus)
-  web_search: "Search the web", web_fetch: "Read web page", research_plan: "Plan research", research_notes: "Take notes",
-  get_workspace: "Read workspace", update_workspace: "Update workspace", create_teamspace: "Create teamspace", update_teamspace: "Update teamspace", delete_teamspace: "Delete teamspace",
-};
-
-function toolItem(p: ChatPart): ChatToolCallItem {
-  const status = p.status === "running" ? "running" : p.status === "waiting" ? "pending" : p.status === "failed" ? "error" : "complete";
-  const item: ChatToolCallItem = { key: p.id, name: TOOL_LABELS[p.toolName] ?? p.toolName, status };
-  if (p.detail) item.target = p.detail;
-  if (p.status === "failed" && p.output) item.errorMessage = p.output;
-  if (p.output) item.resultDetail = <CodeBlock code={p.output} language="plaintext" hasLanguageLabel={false} />;
-  return item;
 }
 
 /**
@@ -224,24 +199,50 @@ export interface ToolUndo {
   run: (callID: string, token: string) => void;
 }
 
-function ToolCard({ part, approval, onAnswer, undo }: { part: ChatPart; approval: PendingApproval | undefined; onAnswer: (id: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
-  const token = part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
-  const result = undo?.results[part.id];
+const STEP_STATE: Record<string, CircleState> = { running: "running", waiting: "needs", failed: "failed", done: "done" };
+
+/**
+ * Eine Zeile je Schritt (v13, Punkt 7): Kreis, was der Agent tat, woran. Gleiche Leseschritte stehen einmal mit
+ * Anzahl. Das Ergebnis klappt auf; Freigabe, Fehler und „Undo“ stehen an ihrer Zeile.
+ */
+export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup; approval: PendingApproval | undefined; onAnswer: (id: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
+  const [open, setOpen] = useState(false);
+  const part = group.parts[0]!;
+  const many = group.parts.length > 1;
+  const same = group.parts.every(p => stepTarget(p) === stepTarget(part));
+  const target = many && !same ? "" : stepTarget(part);
+  const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
+  const result = many ? undefined : undo?.results[part.id];
+  const failed = part.status === "failed";
+  const targets = many && !same ? group.parts.map(stepTarget).filter(Boolean) : [];
+  const more = many && !same ? targets.length > 0 : !!part.output && (!failed || part.output.length > 160);
+  const what = group.label.toLowerCase() + (target ? ` “${target}”` : "");
+  const page = many ? undefined : stepPage(part);
+  const command = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
   return (
-    <div className="chat-tool" data-testid="tool-card" data-tool={part.toolName} data-status={part.status}>
-      <div className="chat-tool-row">
-        {/* BSD-600: gekürzter Titel ist per Tooltip ganz lesbar */}
-        <div className="chat-tool-calls" title={part.detail ? `${TOOL_LABELS[part.toolName] ?? part.toolName} ${part.detail}` : undefined}>
-          <ChatToolCalls calls={[toolItem(part)]} />
-        </div>
-        {undo && token && (!result || result.pending) ? (
-          <BasedButton variant="ghost" label="Undo" ariaLabel={`Undo ${(TOOL_LABELS[part.toolName] ?? part.toolName).toLowerCase()}${part.detail ? ` “${part.detail}”` : ""}`} busy={result?.pending === true} onClick={() => undo.run(part.id, token)} />
-        ) : null}
-        {result && !result.pending && result.ok ? <span className="t-desc chat-tool-undone" role="status" data-testid="tool-undone">{result.text}</span> : null}
+    <div className="chat-step" role="listitem" data-testid="tool-card" data-tool={part.toolName} data-status={part.status} data-count={group.parts.length}>
+      <div className="chat-step-row">
+        <StatusCircle state={STEP_STATE[part.status] ?? "done"} size={16} />
+        {/* BSD-600: der Name bleibt ganz, nur das Ziel kürzt; ganz lesbar per Tooltip */}
+        <span className="chat-step-label">{group.label}</span>
+        {target ? <span className="chat-step-target" title={target}>{target}</span> : null}
+        {many ? <span className="chat-step-count t-meta">{group.parts.length} times</span> : null}
+        {failed ? <span className="chat-step-failed">Failed</span> : null}
+        <span className="chat-step-end">
+          {page && !(result?.ok && !result.pending) ? <BasedButton variant="ghost" label="Open" ariaLabel={`Open ${target || "page"}`} onClick={() => { window.location.hash = routeToHash({ name: "page", id: page }); }} /> : null}
+          {undo && token && (!result || result.pending) ? (
+            <BasedButton variant="ghost" label="Undo" ariaLabel={`Undo ${what}`} busy={result?.pending === true} onClick={() => undo.run(part.id, token)} />
+          ) : null}
+          {result && !result.pending && result.ok ? <span className="t-desc chat-tool-undone" role="status" data-testid="tool-undone">{result.text}</span> : null}
+          {more ? <BasedIconButton label={open ? "Hide step details" : "Show step details"} icon={<Icon name={open ? "down" : "forward"} size={16} />} pressed={open} onClick={() => setOpen(!open)} /> : null}
+        </span>
       </div>
+      {failed && part.output ? <p className="t-desc chat-step-error" data-short={!open || undefined} role="alert">{part.output}</p> : null}
+      {open && many ? <ul className="chat-step-list t-desc">{targets.map((t, i) => <li key={i}>{t}</li>)}</ul> : null}
+      {open && (!many || same) && part.output && !failed ? <div className="chat-step-output"><CodeBlock code={part.output} language="plaintext" hasLanguageLabel={false} /></div> : null}
       {result && !result.pending && !result.ok ? <p className="t-desc chat-tool-note" role="status" data-testid="tool-undo-failed">{result.text}</p> : null}
       {approval ? (
-        <><ChangePreview text={approval.preview} /><BasedApproval testID="chat-approval" always={false} text={`Based wants to ${(TOOL_LABELS[part.toolName] ?? part.toolName).toLowerCase()}${part.detail ? ` “${part.detail}”` : ""}.`}
+        <><ChangePreview text={approval.preview ?? command} title={approval.preview ? undefined : approval.call.name.trim() === command ? "Command" : "Details"} /><BasedApproval testID="chat-approval" always={false} text={command === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
           onAnswer={(c) => onAnswer(part.id, c !== "deny")} /></>
       ) : null}
     </div>
@@ -257,13 +258,17 @@ function Thinking({ part }: { part: ChatPart }) {
   );
 }
 
-// Only group known reads. Unknown operations, approvals, failed steps and undo controls stay inline.
-const READ_STEPS = new Set([
-  "search", "list_pages", "read_page", "read_blocks", "list_files", "backlinks", "get_workspace",
-  "web_search", "web_fetch", "research_plan", "research_notes", "list_databases", "query_database",
-  "database_schema", "list_views", "list_meetings", "read_meeting", "calendar_events",
-  "workspace_calendar_find", "workspace_calendar_free", "page_history", "read_version",
-]);
+/** Teile einer Antwort in ihrer Reihenfolge; Schritte hintereinander bilden eine Liste. */
+function blocksOf(parts: readonly ChatPart[]): (ChatPart | ChatPart[])[] {
+  const out: (ChatPart | ChatPart[])[] = [];
+  for (const p of parts) {
+    const last = out.at(-1);
+    if (p.kind !== "tool") out.push(p);
+    else if (Array.isArray(last)) last.push(p);
+    else out.push([p]);
+  }
+  return out;
+}
 
 function Elapsed({ start }: { start: number }) {
   const now = useNow(1000);
@@ -271,19 +276,19 @@ function Elapsed({ start }: { start: number }) {
   return <time className="t-meta">{seconds < 60 ? seconds + "s" : Math.floor(seconds / 60) + "m " + seconds % 60 + "s"}</time>;
 }
 
-function Activity({ turn, meta, start, active, expanded, toggle }: {
-  turn: ChatTurnBuilder; meta: string; start: number | undefined; active: boolean; expanded: boolean; toggle: () => void;
+function Activity({ turn, meta, start, active, expanded, toggle, reconnecting }: {
+  turn: ChatTurnBuilder; meta: string; start: number | undefined; active: boolean; expanded: boolean; toggle: () => void; reconnecting: boolean;
 }) {
   const steps = turn.parts.filter(p => p.kind === "tool");
   const pending = steps.find(p => p.status === "waiting");
   const working = steps.findLast(p => p.status === "running");
   const thinking = turn.parts.some(p => p.kind === "thinking");
-  const phase = pending ? "Needs approval" : working ? TOOL_LABELS[working.toolName] ?? working.toolName.replaceAll("_", " ")
+  const phase = reconnecting ? "Waiting for your server" : pending ? "Needs approval" : working ? stepLabel(working.toolName, working.input)
     : turn.parts.at(-1)?.kind === "text" ? "Writing" : turn.isThinking || turn.parts.at(-1)?.kind === "thinking" ? "Thinking" : "Working";
   const count = steps.length + (steps.length === 1 ? " step" : " steps");
   const label = active ? phase : steps.length ? count : thinking ? "Thought" : "Details";
   if (!active && !steps.length && !thinking) return null;
-  const canExpand = !!meta || thinking || steps.some(step => READ_STEPS.has(step.toolName) && step.status === "done");
+  const canExpand = !!meta || thinking || steps.some(step => isReadStep(step) && step.status === "done");
   return <section className="chat-activity" data-testid="chat-activity">
     {canExpand ? <BasedButton variant="ghost" label={label} icon={<Icon name={expanded ? "down" : "forward"} size={16} />}
       ariaLabel={(expanded ? "Hide" : "Show") + " details · " + label} onClick={toggle} /> : <span className="chat-phase">{label}</span>}
@@ -294,7 +299,14 @@ function Activity({ turn, meta, start, active, expanded, toggle }: {
   </section>;
 }
 
-function AssistantTurn({ turn, active, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions }: { turn: ChatTurnBuilder; active: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: MessageActions | undefined }) {
+/** Worauf sich „das hier“ in der Nachricht bezog: klein darunter, ein Klick öffnet es. Ganze Bereiche stehen nicht da. */
+function MessageAbout({ about }: { about: { key: string; label: string } }) {
+  const route = routeOfView(about.key);
+  if (!route) return null;
+  return <a className="t-meta chat-about" href={`#${routeToHash(route)}`} title={about.label} data-testid="message-about">About {about.label}</a>;
+}
+
+function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions }: { turn: ChatTurnBuilder; active: boolean; reconnecting: boolean; interrupted: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: MessageActions | undefined }) {
   const render = (text: string) => <AnswerMarkdown text={text} streaming={false} />;
   const { turnExtras } = useContext(AnswerHooksContext);
   const count = turn.variants.length + 1;
@@ -314,13 +326,19 @@ function AssistantTurn({ turn, active, start, last, approvals, onAnswer, onRetry
         <AgentBar label="Answer from Based" />
         <div className="chat-answer-body">
           {count > 1 && turn.done ? <VariantNav index={shown ?? count - 1} count={count} label={versionLabel} onMove={setShown} /> : null}
-          {actions && !viewing && <Activity turn={turn} meta={meta} active={active} start={start} expanded={expanded} toggle={() => setDetails(!expanded)} />}
+          {actions && !viewing && <Activity turn={turn} meta={meta} active={active} reconnecting={reconnecting} start={start} expanded={expanded} toggle={() => setDetails(!expanded)} />}
           {!plain && meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
-          {viewing ? <div className="chat-text" data-testid="answer-text"><ArtifactText text={viewing.text} render={render} /></div> : turn.parts.map((p) => {
+          {viewing ? <div className="chat-text" data-testid="answer-text"><ArtifactText text={viewing.text} render={render} /></div> : blocksOf(turn.parts).map((block) => {
+            if (Array.isArray(block)) {
+              // Eingeklappt bleiben nur fertige Leseschritte weg; was wartet, scheiterte oder etwas änderte, steht da.
+              const waits = (p: ChatPart) => approvals.some(a => a.call.id === p.id);
+              const rows = groupSteps(block, waits).filter(g => !actions || expanded || g.parts.some(p => p.status !== "done" || !!p.undo || !isReadStep(p) || waits(p)));
+              return rows.length ? <div key={block[0]!.id} className="chat-steps" role="list" aria-label="Steps">
+                {rows.map(g => <StepRow key={g.id} group={g} approval={approvals.find(a => a.call.id === g.parts[0]!.id)} onAnswer={onAnswer} undo={undo} />)}
+              </div> : null;
+            }
+            const p = block;
             if (p.kind === "thinking") return <section key={p.id} hidden={!!actions && !expanded}><Thinking part={p} /></section>;
-            if (p.kind === "tool" && actions && !expanded && p.status === "done" && !p.undo &&
-                READ_STEPS.has(p.toolName) && !approvals.some(a => a.call.id === p.id)) return null;
-            if (p.kind === "tool") return <ToolCard key={p.id} part={p} approval={approvals.find((a) => a.call.id === p.id)} onAnswer={onAnswer} undo={undo} />;
             return p.text ? <div key={p.id} className="chat-text" data-testid="answer-text">{turn.done && !turn.error && !turn.stopped && !turn.isError
               ? <ArtifactText text={p.text} render={render} />
               : <AnswerMarkdown text={p.text} streaming={p.status === "running"} />}</div> : null;
@@ -328,12 +346,14 @@ function AssistantTurn({ turn, active, start, last, approvals, onAnswer, onRetry
           {!actions && !turn.done && turn.parts.length === 0 ? <span className="t-meta chat-pending" role="status">Based is thinking…</span> : null}
           {turn.notices.map((n, i) => <p key={i} className="t-meta">{n}</p>)}
           {turn.error && turn.stopped ? <p className="t-meta" data-testid="stopped">Stopped.</p> : null}
-          {turn.error && !turn.stopped ? (
-            <Banner status="error" title="The answer failed" description={failureText(turn.error)} endContent={last ? <Button label="Retry" onClick={onRetry} /> : undefined} />
-          ) : null}
+          {/* Nur der letzte Versuch ist noch offen: dort steht der Fehler mit dem einen „Retry“, ältere sind eine Zeile. */}
+          {turn.error && !turn.stopped ? last ? (
+            <Banner status="error" title={turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed"} description={failureText(turn.error)} endContent={<Button label="Retry" onClick={onRetry} />} />
+          ) : <p className="t-meta" data-testid="failed-earlier" title={failureText(turn.error)}>This answer failed.</p> : null}
+          {interrupted ? <Banner status="info" title="This answer didn’t finish" description="Based was closed or lost the connection while answering." endContent={<Button label="Retry" onClick={onRetry} />} /> : null}
           {turnExtras?.(ordinal)}
           {plain && meta && <span hidden={!!actions && !expanded} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
-          {actions && turn.done && ordinal > 0 ? <AnswerActions text={viewing?.text ?? turn.text} ordinal={ordinal} actions={actions}
+          {actions && turn.done && ordinal > 0 && !(turn.error && !turn.stopped && !turn.text) ? <AnswerActions text={viewing?.text ?? turn.text} ordinal={ordinal} actions={actions}
             details={plain && meta ? <BasedIconButton label="Model and usage" pressed={expanded} icon={<Icon name="model" size={16} />}
               onClick={() => setDetails(!expanded)} /> : null} /> : null}
         </div>
@@ -342,13 +362,17 @@ function AssistantTurn({ turn, active, start, last, approvals, onAnswer, onRetry
   );
 }
 
-export function ChatMessages({ items, running, approvals, onAnswer, onRetry, empty, undo, actions }: {
+export function ChatMessages({ items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions }: {
   /** Nachrichtenaktionen (Edit, Regenerate …); ohne: keine. */
   actions?: MessageActions | undefined;
   /** „Undo“ an Agenten-Aktionen; ohne: kein Knopf (z. B. Coding-Sitzungen, die nicht in den Workspace schreiben). */
   undo?: ToolUndo | undefined;
   items: readonly TranscriptItem[];
   running: boolean;
+  /** Der Server ist mitten in der Antwort weg. */
+  reconnecting?: boolean;
+  /** Eine letzte Antwort ohne Ende gilt als unterbrochen (die App wurde geschlossen) und lässt sich wiederholen. */
+  resumable?: boolean;
   approvals: readonly PendingApproval[];
   onAnswer: (id: string, ok: boolean) => void;
   onRetry: () => void;
@@ -357,6 +381,13 @@ export function ChatMessages({ items, running, approvals, onAnswer, onRetry, emp
   const lastPrompt = items.findLast(i => i.kind === "user");
   const lastAssistant = items.findLastIndex((i) => i.kind === "assistant");
   // Nummer der Nutzer-Nachricht vor jedem Eintrag (für Zusätze je Turn).
+  // Der Bezug steht nur, wenn er sich gegenüber der Nachricht davor geändert hat.
+  const asked: ({ key: string } | undefined)[] = [];
+  items.reduce<{ key: string } | undefined>((about, item) => {
+    const now = item.kind === "user" ? item.about : about;
+    asked.push(now);
+    return now;
+  }, undefined);
   const ordinals: number[] = [];
   items.reduce((n, item) => {
     const m = item.kind === "user" ? n + 1 : n;
@@ -373,13 +404,14 @@ export function ChatMessages({ items, running, approvals, onAnswer, onRetry, emp
                 {researchQuestion(item.text) !== undefined ? <span className="chat-research-tag t-meta" data-testid="research-tag"><Icon name="research" size={12} /> Deep research</span> : null}
                 <span className="chat-user-text" data-testid="user-message"><MentionText text={researchQuestion(item.text) ?? item.text} /></span>
               </ChatMessageBubble>
+              {item.about && item.about.key !== asked[i - 1]?.key ? <MessageAbout about={item.about} /> : null}
               <GithubReview text={item.text} />
               {actions ? <UserActions text={item.text} ordinal={ordinals[i]!} actions={actions} /> : null}
               {running && i === items.length - 1 && <small className="t-desc chat-pending" role="status">Starting…</small>}
             </div>
           </ChatMessage>
         ) : (
-          <AssistantTurn key={item.id} active={running && !item.turn.done && i === items.length - 1} start={lastPrompt?.at} turn={item.turn} last={i === lastAssistant && i === items.length - 1} approvals={approvals} onAnswer={onAnswer} onRetry={onRetry} ordinal={ordinals[i]!} undo={undo} actions={actions} />
+          <AssistantTurn key={item.id} active={running && !item.turn.done && i === items.length - 1} reconnecting={reconnecting} interrupted={resumable && !running && !item.turn.done && i === items.length - 1} start={lastPrompt?.at} turn={item.turn} last={i === lastAssistant && i === items.length - 1} approvals={approvals} onAnswer={onAnswer} onRetry={onRetry} ordinal={ordinals[i]!} undo={undo} actions={actions} />
         ),
       )}
     </ChatMessageList>
