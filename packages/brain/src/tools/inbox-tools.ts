@@ -83,7 +83,7 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
         inputSchema: obj({ id: str("Suggestion id"), as: { type: "string", enum: ["done", "dismissed"] } }, ["id", "as"]),
       },
       run: (a) => guard(() => {
-        const s = inbox().settleSuggestion(needStr(a, "id"), needStr(a, "as") as "done" | "dismissed");
+        const s = inbox().settleSuggestion(needStr(a, "id"), needStr(a, "as") as "done" | "dismissed", "agent");
         return `“${s.data.title}” is ${s.data.status}.`;
       }),
     },
@@ -111,7 +111,7 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
         const all = inbox().suggestions();
         const open = all.filter((s) => isWaiting(s.data));
         // Elijá 24.12.2026: ein Nein gilt. Abgelehnte Automationen stehen hier, damit der Agent sie nicht umformuliert wiederbringt.
-        const declined = declinedRoutines(all).slice(0, 40);
+        const declined = declinedRoutines(all, new Set(new AgentStore(store).schedules().map((x) => x.id))).slice(0, 40);
         return [
           open.length ? open.map((s) => `- ${s.data.title} (${s.data.kind}, importance ${s.data.importance}, id: ${s.id})`).join("\n") : "No open suggestions.",
           ...(declined.length ? ["", "Declined routines (the user said no; do not suggest these or a reworded version again):", ...declined.map((s) => `- ${s.data.title} · ${s.data.routine!.when}`)] : []),
@@ -133,7 +133,7 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
           topic: { type: "string", maxLength: 40, description: "Optional area to group by, e.g. “Launch”" },
           prompt: { type: "string", maxLength: 8000, description: "For prompt and routine: the full instructions for the agent" },
           sends: { type: "string", maxLength: 200, description: "For prompt: one sentence on what the run creates or changes" },
-          when: str("For routine: “daily 07:00”, “weekdays 18:00”, “weekly mon,thu 09:00”, “every 2h”, “every 2d 08:00”, “monthly 1 08:00”"),
+          when: str("For routine: “daily 07:00”, “weekdays 18:00”, “weekly mon,thu 09:00”, “every 2d 08:00”, “monthly 1 08:00” (a fixed time; no intervals in minutes or hours)"),
         }, ["kind", "title"]),
       },
       run: (a) => guard(() => {

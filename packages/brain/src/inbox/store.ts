@@ -19,10 +19,9 @@ import {
   type InboxCategory, type NotificationData, type NotificationDraft,
 } from "./notifications.js";
 import {
-  declinedRoutine, isStandingRule, isWaiting, sameRoutine, REFRESH_EVERY_MS, ruleSuggestions, SUGGESTION_BRIEF, SUGGESTION_SUMMARY_MAX, SUGGESTION_TITLE_MAX, SUGGESTION_TYPE, SUGGESTIONS_NEW_PER_HOUR, SUGGESTIONS_OPEN_MAX, UNDO_WITHIN_MS,
+  declinedRoutine, declinedRoutines, isStandingRule, isSuggestableWhen, isWaiting, sameRoutine, visibleText, REFRESH_EVERY_MS, ruleSuggestions, SUGGESTION_BRIEF, SUGGESTION_SUMMARY_MAX, SUGGESTION_TITLE_MAX, SUGGESTION_TYPE, SUGGESTIONS_NEW_PER_HOUR, SUGGESTIONS_OPEN_MAX, UNDO_WITHIN_MS,
   type RuleInput, type SuggestionAbout, type SuggestionData, type SuggestionDraft,
 } from "./suggestions.js";
-import { parseSchedule, scheduleTooOften } from "../agents/schedule.js";
 
 export const INBOX_PREFS_TYPE = "inboxPrefs";
 
@@ -97,7 +96,7 @@ const SWEEP_MAX = 50;
 export const DECLINED_ROUTINES_KEPT = 200;
 
 const one = (s: string, max: number) => {
-  const t = s.replace(/\s+/g, " ").trim();
+  const t = visibleText(s).replace(/\s+/g, " ").trim();
   return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t;
 };
 
@@ -240,8 +239,7 @@ export class InboxStore {
       else if (run.data.status === "failed") settle.push({ id: s.id, status: "failed" });
     }
     // Abgelehnte Automationen bleiben stehen: sie sind das Gedächtnis dafür, dass sie nicht noch einmal vorgeschlagen werden.
-    const declinedKept = new Set(suggestions.filter((s) => s.data.kind === "routine" && s.data.status === "dismissed" && s.data.source === "agent")
-      .sort((a, b) => b.data.stateChangedAt - a.data.stateChangedAt).slice(0, DECLINED_ROUTINES_KEPT).map((s) => s.id));
+    const declinedKept = new Set(declinedRoutines(suggestions, new Set(schedules.map((x) => x.id))).slice(0, DECLINED_ROUTINES_KEPT).map((s) => s.id));
     const oldS = suggestions.filter((s) => !isWaiting(s.data) && !declinedKept.has(s.id) && toMs(s.data.stateChangedAt) < now - NOTIFICATION_RETENTION_MS).slice(0, SWEEP_MAX);
 
     if (create.length + resolve.length + oldN.length + sCreate.length + sResolve.length + settle.length + oldS.length === 0) return { created: [] };
@@ -362,10 +360,12 @@ export class InboxStore {
     if (input.kind === "prompt" && !input.prompt?.trim()) throw new Error("A prompt suggestion needs the instructions for the agent (prompt).");
     if (input.kind === "routine" && (!input.prompt?.trim() || !input.when?.trim())) throw new Error("A routine suggestion needs when and prompt.");
     if (input.kind === "routine") {
-      const when = input.when!.trim(), r = { name: title, when, prompt: input.prompt!.trim() };
-      if (!parseSchedule(when)) throw new Error(`Can't read the time “${when}”.${scheduleTooOften(when)} Use for example “daily 07:30”, “weekdays 18:00”, “weekly mon,thu 09:00”, “monthly 1 08:00” or “every 2d 08:00”.`);
-      if (declinedRoutine(all, r)) throw new Error("The user declined this routine before. It is not suggested again.");
-      if (this.agents.schedules().some((x) => sameRoutine({ name: x.name, prompt: x.data.prompt }, r))) throw new Error("This routine already exists. Nothing added.");
+      const when = input.when!.trim(), r = { name: title, when, prompt: visibleText(input.prompt!) };
+      if (!r.prompt) throw new Error("A routine suggestion needs when and prompt.");
+      if (!isSuggestableWhen(when)) throw new Error(`A suggested routine runs at a fixed time. Use “daily 07:30”, “weekdays 18:00”, “weekly mon,thu 09:00”, “monthly 1 08:00” or “every 2d 08:00”, not “${one(when, 40)}”.`);
+      const schedules = this.agents.schedules();
+      if (declinedRoutine(all, r, new Set(schedules.map((x) => x.id)))) throw new Error("The user declined this routine before. It is not suggested again.");
+      if (schedules.some((x) => sameRoutine({ name: x.name, prompt: x.data.prompt }, r))) throw new Error("This routine already exists. Nothing added.");
       const open = all.find((s) => isWaiting(s.data) && s.data.kind === "routine" && !!s.data.routine && sameRoutine(s.data.routine, r));
       if (open) return open;
     }
@@ -379,8 +379,8 @@ export class InboxStore {
       ...(input.kind === "entity" ? { action: input.action ?? "review" } : {}),
       ...(about.length ? { about } : {}),
       ...(topic ? { topic: { key: "area:" + topic.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), name: one(topic, 40) } } : {}),
-      ...(input.kind === "prompt" ? { prompt: input.prompt!.trim(), sends: one(input.sends?.trim() || "Runs in the background. Changes to your pages still ask first.", 200) } : {}),
-      ...(input.kind === "routine" ? { routine: { name: title, when: input.when!.trim(), prompt: input.prompt!.trim() } } : {}),
+      ...(input.kind === "prompt" ? { prompt: visibleText(input.prompt!), sends: one(input.sends?.trim() || "Runs in the background. Changes to your pages still ask first.", 200) } : {}),
+      ...(input.kind === "routine" ? { routine: { name: title, when: input.when!.trim(), prompt: visibleText(input.prompt!) } } : {}),
     };
     const id = makeRecordID();
     this.store.transact("Suggestion", (tx) => putRecord(this.store, tx, SUGGESTION_TYPE, id, title, data), { undoable: false });
@@ -415,11 +415,11 @@ export class InboxStore {
   }
 
   /** Vom Menschen erledigt bzw. verworfen (Undo binnen fünf Minuten). Ein laufender Vorschlag wird dabei angehalten. */
-  settleSuggestion(id: string, as: "done" | "dismissed"): Rec<SuggestionData> {
+  settleSuggestion(id: string, as: "done" | "dismissed", by?: "agent"): Rec<SuggestionData> {
     let s = this.suggestion(id);
     if (s.data.status === "running") s = this.stopSuggestion(id);
     if (!isWaiting(s.data)) return s;
-    return this.setSuggestion(id, (d) => { d.prev = d.status; d.status = as; });
+    return this.setSuggestion(id, (d) => { d.prev = d.status; d.status = as; if (as === "dismissed" && by) d.dismissedBy = by; else delete d.dismissedBy; });
   }
 
   /** `entity` geöffnet: ansehen und nachfassen sind damit erledigt; eine Antwort bleibt offen, bis sie gegeben ist. */

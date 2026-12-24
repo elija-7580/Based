@@ -251,8 +251,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(dialog).toContainText("It starts only if you turn it on.");
     await expect(dialog.getByTestId("foryou-routine-schedule")).toContainText("Every 2 days at 08:00");
     await expect(dialog.getByTestId("foryou-routine-prompt")).toContainText(prompt);
-    await expect(dialog.getByTestId("foryou-routine-rights")).toContainText("Asks you before it changes a page, a row or a task.");
-    await expect(dialog.getByTestId("foryou-routine-rights")).toContainText("Always asks before it sends mail");
+    await expect(dialog.getByTestId("foryou-routine-rights")).toContainText("Asks you before it changes or deletes a page, a row or a task");
+    await expect(dialog.getByTestId("foryou-routine-rights")).toContainText("Always asks before it sends mail or calendar invitations.");
     await expect(dialog.getByTestId("foryou-routine-origin")).toContainText("Read it before you turn it on");
     if (shots(browserName)) {
       await dialog.evaluate((el) => Promise.all(el.ownerDocument.getAnimations().map((a) => a.finished.catch(() => undefined))));
