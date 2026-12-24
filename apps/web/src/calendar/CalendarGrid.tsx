@@ -28,6 +28,8 @@ interface GridProps {
   move:(e:CalendarEvent,start:number,end:number,copy?:boolean)=>void; movable:(e:CalendarEvent)=>boolean;
   /** Spalten (Tag, Woche) bzw. Zellen (Monat). `flow`: Monatsansicht mit eigener Wochenzahl, ohne festen Monat. */
   count:number; flow?:boolean; go:(day:number,view:View)=>void;
+  /** `false`: die Wochenansicht zeigt Samstag und Sonntag nicht. */
+  weekends?:boolean;
   task: { current:Task | undefined }; color:(id?:string)=>number;
   /** Fällige Aufgaben je Tag (dayTasks.ts). Ohne `finish` (nur lesen) stehen sie ohne Häkchen da. */
   /** Mehr als ein Kalender: nur dann steht der Name des Kalenders an der Zeile der Liste. */
@@ -79,7 +81,12 @@ const keyboard = (open:()=>void) => (e:React.KeyboardEvent<HTMLElement>)=>{
 };
 export function CalendarGrid(p:GridProps) {
   const {view,day,from,now,events,first}=p;
-  const days=useMemo(()=>weekDates(from,view==="list"?7:p.count),[from,view,p.count]);
+  // Ohne Wochenenden fallen Samstag und Sonntag nur in der Wochenansicht weg; bleibt dabei kein Tag übrig, stehen alle da.
+  const days=useMemo(()=>{
+    const all=weekDates(from,view==="list"?7:p.count);
+    const work=view==="week" && p.weekends===false ? all.filter(d=>{const n=new Date(d).getDay(); return n!==0 && n!==6;}) : all;
+    return work.length ? work : all;
+  },[from,view,p.count,p.weekends]);
   const today=startOfDay(now);
   const dragged=useRef<Drag | undefined>(undefined);
   const pointer=useRef("");
@@ -102,7 +109,9 @@ export function CalendarGrid(p:GridProps) {
     const windowKey = view + ":" + from + ":" + today;
     if (!canvas.current || !timeline.current) { scrolled.current = undefined; return; }
     // Wait for the initial range. Refreshes, filters and edits must not reset manual scrolling.
-    if (p.loading || scrolled.current === windowKey) return;
+    // Ohne Höhe (Bereich noch verdeckt oder nicht ausgelegt) griffe das Rollen ins Leere und gälte doch als erledigt:
+    // dann später noch einmal (`now` tickt jede Minute, die Größe ändert sich beim Einblenden).
+    if (p.loading || scrolled.current === windowKey || !canvas.current.clientHeight || !timeline.current.offsetHeight) return;
     scrolled.current = windowKey;
     if (!p.selected) {
       const hourHeight=timeline.current.offsetHeight/24;
@@ -135,7 +144,7 @@ export function CalendarGrid(p:GridProps) {
         {p.finish ? <BasedCheck label={t.title} checked={false} onChange={()=>p.finish!(t)} /> : <span className="t-desc">{t.title}</span>}
         {p.openTask && roomy ? <BasedIconButton label={"Open task: "+t.title} icon={<Icon name="forward" size={14} />} onClick={()=>p.openTask!(t)} /> : null}
       </div>)}
-      {rows.length>limit ? <span className="t-meta">+{rows.length-limit} more tasks</span> : null}
+      {rows.length>limit ? <BasedButton label={"+"+(rows.length-limit)+" more"} ariaLabel={"Show all "+rows.length+" tasks due "+keyForDay(d)} variant="ghost" onClick={()=>p.go(d,"list")} /> : null}
     </div>;
   };
   if(view==="list") return <div className="cal-list" data-testid="calendar-agenda">
@@ -254,7 +263,7 @@ export function CalendarGrid(p:GridProps) {
         {days.map((d,i)=><div key={"all"+d} className="cal-whole" data-over={over?.day===d&&over.min===undefined||undefined} {...dropDay(d)}
           onClick={ev=>{if(ev.target===ev.currentTarget && p.writable)p.edit({defaultStart:d,defaultEnd:nextDay(d),defaultAllDay:true});}}>
           {allDay[i]!.map(e=>chip(e,undefined,true))}
-          {due(d,days.length>7?2:4)}
+          {due(d,days.length>7?2:3)}
         </div>)}
       </div>
       <div className="cal-time-labels" aria-hidden="true">
