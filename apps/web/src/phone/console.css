@@ -119,6 +119,9 @@ html[data-phone] .qf .qf-item .tile { background: none; color: var(--muted); }
 .shell[data-phone] .page-topbar .page-tools { flex: none; display: flex; margin-inline-start: auto; border-radius: var(--radius-pill); background: var(--phone-card); box-shadow: var(--phone-shadow); }
 .shell[data-phone] .page-topbar .page-tools .astryx-button { width: 3rem; min-height: 2.75rem; height: 2.75rem; border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink); box-shadow: none; }
 .shell[data-phone] .page-topbar .page-split, .shell[data-phone] .page-topbar .breadcrumb { display: none; }
+/* Ein Board hat keinen großen Titel im Inhalt: sein Name steht im Kopf, neben Zurück. */
+.shell[data-phone] .page-topbar:has(~ .page-board) .breadcrumb { display: flex; order: 0; flex: 1 1 0; min-width: 0; padding: 0; }
+.shell[data-phone] .page-topbar:has(~ .page-board) .history-buttons { margin-inline-end: 0; }
 .shell[data-phone]:has(.sidebar-show) .page-topbar { padding-inline-start: var(--space-3); }
 .shell[data-phone] .sidebar-show { display: none; }
 

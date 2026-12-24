@@ -237,7 +237,7 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
       const other = await context.newPage();
       await other.goto("/favicon.svg");
       await page.bringToFront();
-      await page.getByTestId("phone-voice").tap();
+      await page.getByTestId("phone-speak").tap();
       await expect(page.getByTestId("phone-recording").getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
       await page.waitForTimeout(2200);
       await other.evaluate(async () => {

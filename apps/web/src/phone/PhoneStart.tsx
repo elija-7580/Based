@@ -29,6 +29,8 @@ export interface PhoneStartProps {
   approvals: ReactNode;
   onOpenPage: (id: string) => void; onNavigate: (r: Route) => void; onItem: (item: HomeItem) => void; onDone: (item: HomeItem) => void;
   onAgenda: () => void; onStart?: (() => void) | undefined; onCustomize: () => void;
+  /** Opens the briefing for printing. Missing when it is turned off for Home. */
+  onBriefing?: (() => void) | undefined;
 }
 
 const DAY = 86_400_000;
@@ -53,7 +55,7 @@ const showFocused = (e: { target: Element }) => {
   if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" });
 };
 
-export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpenPage, onNavigate, onItem, onDone, onAgenda, onStart, onCustomize }: PhoneStartProps) {
+export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpenPage, onNavigate, onItem, onDone, onAgenda, onStart, onCustomize, onBriefing }: PhoneStartProps) {
   const minute = Math.floor(now / 60_000);
   const dismissed = useDismissed();
   const answered = useMemo(() => answers(snap, now, dismissed), [snap, minute, dismissed]);
@@ -64,6 +66,7 @@ export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpe
   const seen = (at?: number) => at ? ago(at, now).replace(/^now$/, "Now") : undefined;
   const menu: BasedMenuItem[] = [
     { label: "Agenda", description: "The week with every task and event", onSelect: onAgenda },
+    ...(onBriefing ? [{ label: "Print briefing…", description: "Today on one page, as PDF or EPUB", onSelect: onBriefing }] : []),
     { label: "Customize Home…", onSelect: onCustomize },
     { label: "Settings", onSelect: () => onNavigate({ name: "settings" }) },
   ];

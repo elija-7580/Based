@@ -241,7 +241,8 @@ in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`
    gibt kein „More“ in der Leiste.
 7. **Kopf und Umschalter.** Home: Zeichen und Name des Workspace, darunter das Datum. Bereiche: Name links (21 px), rechts
    eine Kapsel mit Plus und „…“ oder dem einen Textknopf. Zurück ist ein runder Knopf links und fehlt auf Home, Inbox und
-   Tasks. Umschalter sind einzelne Kapseln ohne Kasten darum (Vorbild Linear): nur die gewählte hat eine Fläche. Sie sind
+   Tasks. Eine Seite zeigt ihren Namen groß im Inhalt und nicht noch einmal im Kopf; ein Board hat keinen Titel im Inhalt,
+   deshalb steht er dort im Kopf. „…“ auf Home: Agenda, Print briefing, Customize Home, Settings. Umschalter sind einzelne Kapseln ohne Kasten darum (Vorbild Linear): nur die gewählte hat eine Fläche. Sie sind
    34 px hoch gezeichnet und 44 px hoch zu treffen; Filter daneben ebenso. Was nicht passt, lässt sich schieben und läuft
    am Rand aus. Schrift: Zeilen 16 px in 500, Überschriften 13 px in 500 und Grau, 600 nur für Namen und Titel.
 8. **Zeilen mit dem Finger** (Elija, 22. 12. 2026: „Wischen bei Aufgaben, Mails und Datenbankzeilen, langes Drücken,

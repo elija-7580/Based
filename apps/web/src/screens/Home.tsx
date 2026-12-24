@@ -739,11 +739,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       ...(prefs.briefing ? [{ label: "Print briefing…", description: "Today on one page, as PDF or EPUB", onSelect: () => setBriefOpen((n) => n + 1) }] : []),
       { label: "Customize overview…", description: "What this page shows", onSelect: openLayout },
     ]} />;
+  const briefExport = prefs.briefing && <HomeBriefExport request={briefOpen} waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />;
   const greet = (
         <header className="home-greet" aria-label="Greeting">
           <div className="home-title">
             <h1 className="t-greeting">{greetingWord(now)}.</h1>
-            {prefs.briefing && <HomeBriefExport request={briefOpen} waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />}
+            {briefExport}
           </div>
           <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null
             : <span className={prefs.briefing && segments.length ? "sr-only" : undefined}> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></span>}</span>
@@ -866,6 +867,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             onChange={value => { setSection(value); setFocusDay(undefined); }} />
         )}
         {phone && state.ready && section === "pages" && !selected && <>
+          {briefExport}
           <PhoneStart name={state.outline?.workspaceName.trim() || "Workspace"} now={now} ai={ai} onDone={done} snap={snap} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
@@ -873,6 +875,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
               writable={state.status.state !== "readonly"} onOpen={openOnPhone} /> : null}{replies.action}</>}
             onAgenda={() => { setSection("agenda"); setFocusDay(undefined); }}
             onCustomize={openLayout}
+            onBriefing={prefs.briefing ? () => setBriefOpen((n) => n + 1) : undefined}
             onStart={!resume && !isGuest() && state.status.state !== "readonly" ? onNewPage : undefined}
             onItem={(item) => { if (item.group === "needs") openOnPhone(item); else open(item); }} />
         </>}
