@@ -453,13 +453,11 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     return signInPage("Enter this code in Based", `<h1>Enter this code in Based</h1><p>Go back to the Based window where you started and type it in.</p><p class="code">${flow.code}</p><p>Only enter it on your own device. Nobody will ever ask you for it by message or phone.</p>`);
   }, { access: "public" });
 
-  router.add("POST", "/company/v1/finish", ({ req, body }) => {
+  router.add("POST", "/company/v1/finish", ({ body }) => {
     const v = parse(body);
-    const ticket = typeof v.ticket === "string" ? v.ticket : "";
-    if (!ticket || ticket.length > 200) return error("This sign-in has expired. Start again.", 410);
-    const found = router.guard.check(clientAddress(req), `company\n${ticket}`, "/company/v1/finish", () => tickets.get(ticket), () => ({ kind: "company" }));
-    if (!found.ok) return found.retryAfter === undefined ? error("This sign-in has expired. Start again.", 410) : tooMany(found.retryAfter);
-    const flow = found.value;
+    // Das Ticket hat 256 Bit und lässt sich nicht raten; den kurzen Code begrenzt COMPANY_CODE_TRIES.
+    const flow = typeof v.ticket === "string" ? tickets.get(v.ticket) : undefined;
+    if (!flow) return error("This sign-in has expired. Start again.", 410);
     if (flow.expires <= now()) { forget(flow); return error("This sign-in has expired. Start again.", 410); }
     if (!flow.person || !flow.code) return error("Finish signing in in the browser first.", 409);
     if (typeof v.code !== "string" || cleanCode(v.code) !== cleanCode(flow.code)) {
@@ -496,12 +494,13 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     }
     const taken = (login: string) => account.state().login === login || members.byLogin(login) !== undefined;
     const exists = () => error("There is already an account with your email address. Sign in with its password once, then connect the company login in Settings → Sync & server.", 409);
-    let login: string, role: Member["role"] = "member", called = p.name;
+    let login: string, role: Member["role"] = "member", called = p.name, codeFrom: string | undefined;
     if (invite) {
       const code = members.findCode(invite);
       if (code?.kind !== "invite") return error("This code is wrong or has expired", 401);
       if (taken(code.login)) return exists();
       login = code.login; role = code.role; called ??= code.name;
+      codeFrom = code.issuer ? members.get(code.issuer)?.login : undefined;
       members.dropCode(code.id);
     } else {
       if (p.confirmed && taken(p.confirmed)) return exists();
@@ -516,9 +515,10 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     const shown = called ?? login.split("@")[0]!;
     // Ein zufälliges Passwort, das niemand kennt: anmelden geht nur über die Firma, bis ein Einmal-Code eines setzt.
     const m = members.create(login, shown, role, secret(), role === "member" ? share.createUser(shown).id : undefined);
+    members.setCodeBy(m.id, codeFrom);
     company.connect(p, m.id, true);
     router.config.log.info("member joined", { role, method: "company" });
-    audit.add("member_joined", { actor: { kind: role, id: m.id, label: login, account: m.id }, target: { kind: "account", id: m.id, label: login }, detail: { role, method: "company" } });
+    audit.add("member_joined", { actor: { kind: role, id: m.id, label: login, account: m.id }, target: { kind: "account", id: m.id, label: login }, detail: { role, method: "company", codeFrom } });
     return d.signInMember(m, name, "company");
   };
 

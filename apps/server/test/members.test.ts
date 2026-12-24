@@ -10,7 +10,7 @@ import { Readable } from "node:stream";
 import { afterEach, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { silentLogger } from "../src/log.js";
-import { MEMBER_CODE_MS, MEMBER_FAILURE_LIMIT } from "../src/members.js";
+import { MEMBER_CODE_MS, MEMBER_FAILURE_LIMIT, ownerOnlyRoute } from "../src/members.js";
 import { TOKEN } from "./helpers.js";
 
 const OWNER = "owner@example.org";
@@ -233,8 +233,8 @@ it("removing an admin also ends the devices, app access, pairings and codes that
   const claim = (await call("POST", "/pairing/claim", "", { ticket })).json as { receipt: string; code: string };
   expect((await call("POST", "/pairing/approve", admin.token, { ticket, code: claim.code })).status).toBe(200);
   const paired = (await call("POST", "/pairing/redeem", "", { receipt: claim.receipt })).json.token as string;
-  // Ein Admin-Code für eine zweite Adresse derselben Person.
-  const backdoor = (await call("POST", "/members/v1/invites", admin.token, { login: "ada.again@example.org", role: "admin" })).json.code as string;
+  // Ein Code für eine zweite Adresse derselben Person (Admins einladen darf nur der Besitzer).
+  const backdoor = (await call("POST", "/members/v1/invites", admin.token, { login: "ada.again@example.org", role: "member" })).json.code as string;
   for (const token of [extra, paired]) expect((await call("GET", "/server/info", token)).status).toBe(200);
   // Die Geräteliste des Admins zeigt nur sein Konto; der Besitzer sieht alle.
   const mine = (await call("GET", "/devices", admin.token)).json.devices as { member?: string }[];
@@ -253,7 +253,7 @@ it("demoting an admin ends what they created; a code from the owner stays", asyn
   const { call, join, invite } = server();
   const admin = await join("ada@example.org", "admin");
   const extra = (await call("POST", "/devices", admin.token, { name: "Spare laptop" })).json.token as string;
-  const theirs = (await call("POST", "/members/v1/invites", admin.token, { login: "x@example.org", role: "admin" })).json.code as string;
+  const theirs = (await call("POST", "/members/v1/invites", admin.token, { login: "x@example.org", role: "member" })).json.code as string;
   const owners = await invite("y@example.org", "member");
   const id = (await call("GET", "/members/v1", TOKEN)).json.members[0].id as string;
   expect((await call("POST", `/members/v1/accounts/${id}/role`, TOKEN, { role: "member" })).status).toBe(200);
@@ -406,4 +406,41 @@ it("an admin does not get the address book password, which would outlive the acc
   expect(refused.status).toBe(403);
   expect(refused.json.password).toBeUndefined();
   for (const by of [TOKEN, owner]) expect((await call("GET", "/contacts/v1/phone", by)).json.password).toBeTruthy();
+});
+
+it("only the owner manages admins; an account an admin could hold in hand names that admin", async () => {
+  const { call, join, invite } = server();
+  const admin = (await join("mara@example.org", "admin")).token;
+  await join("boss@example.org", "admin");
+  await join("lena@example.org", "member");
+  const boss = await memberID(call, "boss@example.org"), lena = await memberID(call, "lena@example.org");
+  await invite("next@example.org", "admin");
+  const open = (await call("GET", "/members/v1", TOKEN)).json.invites[0].id as string;
+  for (const [method, url, body] of [
+    ["POST", "/members/v1/invites", { login: "sock@example.org", role: "admin" }],
+    ["POST", "/members/v1/invites", { login: "next@example.org", role: "member" }],
+    ["DELETE", `/members/v1/invites/${open}`, undefined],
+    ["POST", `/members/v1/accounts/${boss}/reset`, {}],
+    ["POST", `/members/v1/accounts/${boss}/role`, { role: "member" }],
+    ["POST", `/members/v1/accounts/${lena}/role`, { role: "admin" }],
+    ["DELETE", `/members/v1/accounts/${boss}`, undefined],
+  ] as const) expect((await call(method, url, admin, body)).status, `${method} ${url}`).toBe(403);
+  // Mitglieder verwaltet ein Admin weiter; sein Name bleibt am Konto stehen, auch wenn er geht.
+  const code = (await call("POST", "/members/v1/invites", admin, { login: "mia@example.org", role: "member" })).json.code;
+  await call("POST", "/members/v1/join", "", { code, password: MEMBER_PASSWORD });
+  const reset = (await call("POST", `/members/v1/accounts/${lena}/reset`, admin)).json.code;
+  await call("POST", "/members/v1/join", "", { code: reset, password: MEMBER_PASSWORD + "!" });
+  expect((await call("GET", "/audit/v1?category=members", TOKEN)).json.entries.filter((e: { detail?: { codeFrom?: string } }) => e.detail?.codeFrom === "mara@example.org").map((e: { action: string }) => e.action)).toEqual(["member_password_reset", "member_joined"]);
+  await call("DELETE", `/members/v1/accounts/${await memberID(call, "mara@example.org")}`, TOKEN);
+  const listed = (await call("GET", "/members/v1", TOKEN)).json.members as { login: string; codeBy?: string }[];
+  expect(Object.fromEntries(listed.map((m) => [m.login, m.codeBy]))).toEqual({ "boss@example.org": undefined, "lena@example.org": "mara@example.org", "mia@example.org": "mara@example.org" });
+  // Setzt der Besitzer zurück, ist der Admin wieder draußen.
+  const mine = (await call("POST", `/members/v1/accounts/${lena}/reset`, TOKEN)).json.code;
+  await call("POST", "/members/v1/join", "", { code: mine, password: MEMBER_PASSWORD });
+  expect((await call("GET", "/members/v1", TOKEN)).json.members.find((m: { id: string }) => m.id === lena).codeBy).toBeUndefined();
+});
+
+it("an admin gets neither shared secrets nor a shell on the server", () => {
+  for (const [method, path] of [["GET", "/contacts/v1/phone"], ["GET", "/github/v1/connection/webhook"], ["POST", "/coding/sessions"], ["GET", "/coding/sessions/:id/files"], ["POST", "/coding/sessions/:id/prompt"], ["GET", "/coding/history"], ["POST", "/coding/claude/login"]] as const) expect(ownerOnlyRoute(method, path), path).toBe(true);
+  for (const path of ["/coding/models", "/coding/claude", "/github/v1/connection", "/members/v1"]) expect(ownerOnlyRoute("GET", path), path).toBe(false);
 });

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as path } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentStore, answerToolRequest } from "@based/brain";
+import { AgentStore, answerToolRequest, putRecord, RUN_TYPE, updateRecord } from "@based/brain";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { auditCSV, AuditLog, csvCell, type AuditEntry } from "../src/audit.js";
@@ -188,6 +188,30 @@ describe("activity log", () => {
     expect(app.share.state.links.filter((l) => l.revokedAt === undefined)).toEqual([]);
   });
 
+  it("takes neither free text from a member's fake run nor the address of a published page", async () => {
+    const { app, call, join } = await server();
+    const lena = await join("lena@example.org", "member");
+    const wiki = app.pages.create({ title: "Wiki", markdown: "x" });
+    const store = app.sync.store;
+    const put = (id: string, parent: string, name: string, x: object) => store.transact("run", (tx) => {
+      if (!store.blocks.has(id)) putRecord(store, tx, RUN_TYPE, id, "Run", { v: 1, kind: "sub", status: "needsYou", agentID: "a", title: "Run", startedAt: 0, usage: {}, approval: { callID: "c", name, arguments: {} } });
+      updateRecord<Record<string, unknown>>(tx, RUN_TYPE, id, (d) => { Object.assign(d, x); });
+      tx.update(id, (b) => { b.parent = parent; });
+    });
+    for (const [id, parent, name] of [["fake", `b:${wiki}`, "Salary of Ada"], ["real", "w", "Salary of Ada"]] as const) {
+      put(id, parent, name, {});
+      put(id, parent, name, { status: "queued", approval: undefined, resume: { ok: true, name, callID: "c", arguments: {} } });
+    }
+    const published = (await call("POST", "/share/v1/links", TOKEN, { kind: "publish", pageID: wiki, role: "view" })).json.id as string;
+    await call("POST", `/share/v1/links/${published}/revoke`, TOKEN);
+    void lena;
+    const entries = (await call("GET", "/audit/v1", TOKEN)).json.entries as AuditEntry[];
+    expect(entries.filter((e) => e.action === "agent_request_allowed")).toMatchObject([{ target: { id: "real" }, detail: { tool: "other" } }]);
+    expect(entries.map((e) => e.action)).toContain("share_link_revoked");
+    expect(JSON.stringify(entries)).not.toContain("Salary");
+    expect(JSON.stringify(entries)).not.toContain(published);
+  });
+
   it("exports CSV that cannot run formulas, and JSON", async () => {
     const { call, setup, entries } = await server();
     await setup();
@@ -208,6 +232,9 @@ describe("activity log", () => {
 
   it("every cell is quoted, and every way to start a formula is defused", () => {
     for (const s of ["=1", "+1", "-1", "@x", "\t=1", " =1", "＝1", "＋1", "－1", "＠x", "\r=1", "\n=1"]) expect(csvCell(s), JSON.stringify(s)).toBe(`"'${s}"`);
+    // Ein Name mit Trennzeichen: beim Öffnen mit anderem Trenner beginnt dahinter eine neue Zelle.
+    expect(csvCell("Ada;=1+41;x")).toBe(`"Ada;'=1+41;x"`);
+    expect(csvCell("Ada, @x")).toBe(`"Ada, '@x"`);
     expect(csvCell("Mara")).toBe('"Mara"');
     expect(csvCell('a "b", c')).toBe('"a ""b"", c"');
     expect(csvCell(-5)).toBe('"-5"');
