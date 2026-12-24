@@ -34,7 +34,8 @@ async function staged(): Promise<Note | undefined> {
  * its chunks were written while recording and come back as one file up to the last saved second.
  */
 export async function recoverVoice(): Promise<Note | undefined> {
-  const note = await staged();
+  // Eine nicht mehr lesbare Datei im Fach darf die abgebrochene Aufnahme nicht verdecken.
+  const note = await staged().catch(() => undefined);
   if (note) return note;
   const [cut] = await recoverRecordings(key());
   if (cut) return { id: cut.id, source: "inbox", at: cut.at, duration: cut.duration, file: cut.file };

@@ -722,6 +722,8 @@ export function createApp(opts: AppOptions): App {
       // Verbindungen nur für Sitzungen, die dieser Server selbst startet: ein Lauf oder ein Chat des Besitzers.
       const run = caller?.kind === "owner" && !caller.device ? url.searchParams.get("run") : null;
       const chat = caller?.kind === "owner" && !caller.device && url.searchParams.get("connections") === "chat";
+      // Schwärzen kann nur die App. Läufe des Servers selbst (`run`) bekommen nie geschwärzten Text.
+      const session = !run && caller?.kind === "owner" && !caller.device ? url.searchParams.get("session") : null;
       const scope = run ? () => runScope(sync.store, run) : chat ? () => ({}) : undefined;
       const [own, linked] = await Promise.all([mcpTools(), scope ? connections.host(scope) : undefined]);
       const extra = own && linked ? combineToolHosts(own, linked) : own ?? linked;
@@ -731,6 +733,7 @@ export function createApp(opts: AppOptions): App {
       const server = createMcpServer(pages, {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
         refuse: (name, write) => scope && name.startsWith("mcp__") ? scopeRefusal(scope(), name, write) : undefined,
+        ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
         registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
