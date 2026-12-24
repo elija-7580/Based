@@ -66,7 +66,7 @@ it("says why an idea that no server picked up stays in Inbox (Abnahme Runde 2, A
   const data = getRecord<NotificationData>(store, NOTIFICATION_TYPE, derivedID("capture-inbox-v1", "inbox", "hint"))!.data;
   expect(ideaHint(data, false, undefined)?.text).toContain("Connect one under Sync & server");
   expect(ideaHint(data, true, undefined)).toBeUndefined();
-  expect(ideaHint(data, true, { enabled: false })).toEqual({ text: "Idea filing is off, so this stays in Inbox.", setup: true });
+  expect(ideaHint(data, true, { enabled: false })).toEqual({ text: "Automatic filing is off, so this stays in Inbox.", setup: true });
   expect(ideaHint(data, true, { enabled: true, available: false })?.text).toContain("no subscription connected");
   expect(ideaHint(data, true, { enabled: true, available: true, since: at + 1 })?.text).toContain("before idea filing was turned on");
   expect(ideaHint(data, true, { enabled: true, available: true, since: at - 1 })?.text).toBe("Waiting for your server to develop it.");

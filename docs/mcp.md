@@ -25,7 +25,7 @@ client can do in the workspace what the user does in the app — and learn how B
 - **Answers are compact**: pages come back as Markdown, lists as one line per item; long lists are paged with
   `limit` / `offset` and end with `… N more (offset: K)`.
 
-**Connect an app (BSD-581):** Settings → System → „Connect AI apps“ shows one dialog with two targets, the same MCP
+**Connect an app (BSD-581):** Settings → Connections → „Based MCP“ (bis 24. 12. 2026 „Connect AI apps“) shows one dialog with two targets, the same MCP
 on both. *This Mac*: the client starts `based mcp` (stdio; the CLI finds the Mac app's local server and its token
 itself, so no token lands in the client's config) – Claude Code `claude mcp add --scope user based -- <path>/based mcp`,
 Claude Desktop / Cursor `{"mcpServers": {"based": {"command": "<path>/based", "args": ["mcp"]}}}`. *Server* (Based
@@ -122,7 +122,7 @@ command result with `ok` and `value`. Link changes return a request ID first. Se
 | `move_page` | One page or several (`ids`): under a page, to a section (Private or a teamspace), or right `before` / `after` another page |
 | `duplicate_page` | Copy a page with its content |
 | `trash_page` / `restore_page` / `list_trash` | Trash (restorable); works for database rows too |
-| `delete_forever` / `empty_trash` | Delete for good – always asks the user in the inbox first (see above). Based Notes Beta has no inbox: there the request waits under Settings → Connect AI apps (“Requests from AI apps”, Allow/Decline), and the answer tells the app so (BSD-609; until then BSD-608 refused these tools on beta) |
+| `delete_forever` / `empty_trash` | Delete for good – always asks the user in the inbox first (see above). Based Notes Beta has no inbox: there the request waits under Settings → Based MCP (“Requests from AI apps”, Allow/Decline), and the answer tells the app so (BSD-609; until then BSD-608 refused these tools on beta) |
 | `page_history` / `read_version` / `restore_version` | Saved versions of a page (only inside the Based app; the server keeps no history) |
 | `list_meetings` / `read_meeting` / `update_meeting` | Meetings: list; notes, summary and paged transcript with speakers; title, summary, speaker names, context pages |
 | `export_page` / `export_workspace` | Files: Markdown, HTML, Word, JSON, OPML; whole workspace as Markdown or HTML ZIP or lossless archive. Returns a file ref, over stdio also saves to `path` |

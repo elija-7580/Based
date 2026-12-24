@@ -46,6 +46,8 @@ test("BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit 
   const open = async (name: "Agents & AI" | "Sync & server") => {
     await nav.getByRole("button", { name, exact: true }).click();
     await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", name === "Agents & AI" ? "agents" : "sync");
+    // 24.12.2026: Regeln, Budget und Schedules des Hauptagenten stehen auf dem Reiter „Agents“.
+    if (name === "Agents & AI") await page.getByTestId("settings-tabs").getByRole("radio", { name: "Agents" }).click();
   };
   await open("Agents & AI");
   await expect(page.getByTestId("schedules-where")).toHaveText("Scheduled runs start while Based is open in this browser or app.");
