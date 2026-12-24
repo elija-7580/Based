@@ -40,13 +40,6 @@ html[data-phone] .phone-quick .nav-row { min-height: var(--space-8); border-radi
 html[data-phone] .phone-quick .nav-row:last-child { background: var(--button); color: var(--button-ink); }
 html[data-phone] .create-palette .qf-item { min-height: calc(var(--phone-hit) + var(--space-2)); border-radius: var(--radius-xl); font-size: 1rem; }
 html[data-phone] .create-palette .qf-item strong { font-weight: var(--type-heading-weight); }
-/* Aufnahme: Zeit groß in der Mitte, roter Punkt, Stopp als runde rote Fläche. */
-.phone-rec { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding-block: var(--space-5) var(--space-3); }
-.phone-rec-state { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--danger); font-weight: var(--type-heading-weight); }
-.phone-rec-state::before { content: ""; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--danger); }
-.phone-rec strong { font-size: calc(var(--type-title-size) * 2); font-weight: var(--type-title-weight); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
-html[data-phone] dialog.astryx-dialog:has(.phone-rec) .based-dialog-footer { justify-content: center; }
-html[data-phone] dialog.astryx-dialog:has(.phone-rec) .based-dialog-footer .astryx-button { flex: none; min-width: 9rem; min-height: var(--space-8); background: var(--danger); color: var(--button-ink); border-color: transparent; }
 html[data-phone] dialog.astryx-dialog .astryx-stack > .astryx-button { min-height: var(--phone-hit); border-radius: var(--radius-pill); font-weight: var(--type-heading-weight); }
 /* Eingabe für Agenten und Chat: überall dieselbe schwebende Kapsel. */
 .shell[data-phone] .composer { padding: 0; background: none; border-radius: var(--phone-soft); }

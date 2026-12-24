@@ -72,10 +72,10 @@ export function IdeaFiling({ client }: { client: StoreClient }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   return <>
-    <Row label="Ideas in Inbox" hint="Choose destination pages and a voice model for your subscription.">
+    <Row label="File ideas automatically" hint="New ideas in the Inbox are sorted into the pages you choose. Spoken ideas need a voice model.">
       <BasedButton label="Set up filing" onClick={() => setOpen(true)} />
     </Row>
-    {open && <BasedDialog open onClose={close} title="Idea filing" testID="idea-filing">
+    {open && <BasedDialog open onClose={close} title="File ideas automatically" testID="idea-filing">
       <div className="idea-settings"><Filing client={client} back={close} /><VoiceModel /></div>
     </BasedDialog>}
   </>;

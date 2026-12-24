@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 
-.background-work { display: grid; gap: var(--space-3); padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-soft); }
+/* Steht in den Einstellungen in derselben Karte wie alle anderen Abschnitte (Group), deshalb ohne eigene Fläche. */
+.background-work { display: grid; gap: var(--space-3); }
 .background-work .work-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .background-work p { margin: 0; overflow-wrap: anywhere; }
 .background-work > strong { border-top: thin solid var(--control-border); padding-top: var(--space-3); }

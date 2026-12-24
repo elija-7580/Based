@@ -60,6 +60,7 @@ export function AgentSettingsSection({ client, state }: SettingsSectionProps) {
 
   return (
     <VStack gap={4} data-testid="agent-settings">
+      {/* Elijá, 24.12.2026 („unübersichtlich“): was sofort gilt, steht oben; Regeln und Budget stehen mit ihrem „Save“ in einer Karte. */}
       <Group>
         <Row label="Planner model" hint="A small, cheap model is enough: it only turns your input into a plan.">
           <Selector label="Planner model" isLabelHidden width={240} value={main.model ?? SAME}
@@ -70,13 +71,13 @@ export function AgentSettingsSection({ client, state }: SettingsSectionProps) {
           <BasedSwitcher label="What the main agent may do alone" value={main.permissions.mode} onChange={(v) => void save({ mode: v as PermissionMode })}
             items={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name }))} />
         </Row>
-        <TextArea label="Rules" width="100%" rows={4} value={rules} onChange={setRules}
-          placeholder={"allow based.create_page\nask based.spawn_agent\ndeny based.*(path:Private/**)"}
-          description={parsed.errors.length > 0 ? `Can't read: ${parsed.errors.join(" · ")}` : "One rule per line: allow, ask or deny, then a tool like based.spawn_agent (based.* for all), optionally with (pattern). (path:Projects/**) matches pages by their place: titles from the top, ** for any depth, Private/ or a teamspace name in front. Deny wins over ask, ask over allow. The rules apply to the chat too."} />
+        {state.status.state !== "readonly" && <MainWriteTargets key={JSON.stringify(main.writeScope) ?? "default"} client={client} initial={main.writeScope} />}
       </Group>
 
       <Group>
-        {state.status.state !== "readonly" && <MainWriteTargets key={JSON.stringify(main.writeScope) ?? "default"} client={client} initial={main.writeScope} />}
+        <TextArea label="Rules" width="100%" rows={4} value={rules} onChange={setRules}
+          placeholder={"allow based.create_page\nask based.spawn_agent\ndeny based.*(path:Private/**)"}
+          description={parsed.errors.length > 0 ? `Can't read: ${parsed.errors.join(" · ")}` : "One rule per line: allow, ask or deny, then a tool like based.spawn_agent (based.* for all), optionally with (pattern). (path:Projects/**) matches pages by their place: titles from the top, ** for any depth, Private/ or a teamspace name in front. Deny wins over ask, ask over allow. The rules apply to the chat too."} />
         <Row label="This month" hint={level === "exhausted" ? "Budget used up: new agents and scheduled runs need your OK." : level === "warning" ? "Over 80 % of the budget." : "API costs of the main agent and its sub-agents."}>
           <Text type="code" color="secondary" data-testid="agent-spent">{`${formatEUR(snap.spentEUR)}${main.monthlyBudgetEUR !== undefined ? ` of ${formatEUR(main.monthlyBudgetEUR)}` : ""}`}</Text>
         </Row>
@@ -86,20 +87,19 @@ export function AgentSettingsSection({ client, state }: SettingsSectionProps) {
           <NumberInput label="€ per US dollar" width={140} value={rate} hasClear onChange={setRate} min={0} step={0.01} placeholder="0.92" />
         </HStack>
         <Text type="supporting" color="secondary">Providers bill in dollars; Based converts with this rate. Subscriptions used through a CLI are not counted in euros.</Text>
+        <HStack gap={3} vAlign="center">
+          <Button variant="primary" label="Save" isDisabled={parsed.errors.length > 0} onClick={() => {
+            const patch: Record<string, unknown> = { rules };
+            const clear: string[] = [];
+            if (budget === null) clear.push("monthlyBudgetEUR"); else patch.monthlyBudgetEUR = budget;
+            if (perTask === null) clear.push("perTaskEUR"); else patch.perTaskEUR = perTask;
+            if (rate === null) clear.push("eurPerUSD"); else patch.eurPerUSD = rate;
+            void save(patch, clear);
+          }} />
+          {examples > 0 ? <Button variant="ghost" label={`Forget ${examples} learned correction${examples === 1 ? "" : "s"}`} onClick={() => void client.agents({ op: "clearExamples" })} /> : null}
+          {status ? <Text type="supporting" color="secondary" role="status" data-testid="agent-settings-status">{status}</Text> : null}
+        </HStack>
       </Group>
-
-      <HStack gap={3} vAlign="center">
-        <Button variant="primary" label="Save" isDisabled={parsed.errors.length > 0} onClick={() => {
-          const patch: Record<string, unknown> = { rules };
-          const clear: string[] = [];
-          if (budget === null) clear.push("monthlyBudgetEUR"); else patch.monthlyBudgetEUR = budget;
-          if (perTask === null) clear.push("perTaskEUR"); else patch.perTaskEUR = perTask;
-          if (rate === null) clear.push("eurPerUSD"); else patch.eurPerUSD = rate;
-          void save(patch, clear);
-        }} />
-        {examples > 0 ? <Button variant="ghost" label={`Forget ${examples} learned correction${examples === 1 ? "" : "s"}`} onClick={() => void client.agents({ op: "clearExamples" })} /> : null}
-        {status ? <Text type="supporting" color="secondary" role="status" data-testid="agent-settings-status">{status}</Text> : null}
-      </HStack>
 
       <Group>
         <Text type="label">Projects</Text>
@@ -140,6 +140,6 @@ let registered = false;
 export function registerAgentSettings() {
   if (registered) return;
   registered = true;
-  registerSettingsSection({ id: "main-agent", page: "agents", title: "Main agent", order: 20, ai: true, component: AgentSettingsSection, provides: ["Agents and the main agent"], keywords: ["Planner model", "Budget", "Schedules"] });
+  registerSettingsSection({ id: "main-agent", page: "agent-work", title: "Main agent", order: 20, ai: true, component: AgentSettingsSection, provides: ["Agents and the main agent"], keywords: ["Planner model", "Budget", "Schedules"] });
 }
 registerAgentSettings();

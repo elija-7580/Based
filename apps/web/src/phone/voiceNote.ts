@@ -19,7 +19,11 @@ export async function recordNote(signal: AbortSignal, finished: (file: File, sec
     const chunks: Blob[] = [];
     let bytes = 0, stopped = false, delivered = false;
     const start = performance.now();
-    const elapsed = () => (performance.now() - start) / 1000;
+    // The recording keeps running while Based is used, hidden or locked. If the system takes the microphone away
+    // (another app, a call, iOS in the background), the recorder waits and goes on when the microphone returns.
+    let held: number | undefined, waited = 0;
+    const elapsed = () => ((held ?? performance.now()) - start - waited) / 1000;
+    const paused = () => held !== undefined;
     const id = crypto.randomUUID();
     const journal = journalRecording(isGuest() ? undefined : deviceNode.get(), id, Date.now());
     const deliver = () => {
@@ -48,10 +52,23 @@ export async function recordNote(signal: AbortSignal, finished: (file: File, sec
       bytes += event.data.size;
       if (bytes >= 60 * 1024 * 1024) stop(); // leave room for the last chunk before the Inbox size limit
     };
+    const track = stream.getAudioTracks?.()[0];
+    track?.addEventListener?.("mute", () => {
+      if (recorder.state !== "recording") return;
+      recorder.pause();
+      held = performance.now();
+    });
+    track?.addEventListener?.("unmute", () => {
+      if (recorder.state !== "paused" || held === undefined) return;
+      waited += performance.now() - held;
+      held = undefined;
+      recorder.resume();
+    });
+    track?.addEventListener?.("ended", () => stop());
     recorder.addEventListener("stop", deliver, { once: true });
     recorder.addEventListener("error", release, { once: true });
     recorder.start(1000);
-    return { stop, elapsed };
+    return { stop, elapsed, paused };
   } catch (error) {
     release();
     throw error;

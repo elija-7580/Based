@@ -315,24 +315,35 @@ function ConnectAIAppsDialogContent({ open, onClose, onOpenSync, initialTarget }
   );
 }
 
-function AIAppsSection({ navigate, client }: SettingsSectionProps) {
+function AIAppsSection({ navigate }: SettingsSectionProps) {
   const [open, setOpen] = useState(false);
-  const rules = settingsPageVisible("agents");
+  const rules = settingsPageVisible("agent-work");
   const ls = localServer();
   const local = useSyncExternalStore(ls.subscribe, ls.getState);
   return (
     <Group>
       <Row label="Claude Code, Claude Desktop, Cursor, Codex"
-        hint={`Choose which MCP commands server apps may use.${rules ? " Writing follows the permission rules under Agents & AI." : ""}`}>
+        hint={`Apps read and edit this workspace through the Based MCP server.${rules ? " Writing follows the permission rules under Agents & AI." : ""}`}>
         <BasedButton label="Connect…" variant="primary" onClick={() => setOpen(true)} />
       </Row>
       {local.status === "running" && local.url ? <LocalMcpAddress url={local.url} /> : null}
-      <IdeaFiling client={client} />
-      <SemanticSearchSetup onOpenSync={() => navigate({ name: "settings", page: "sync" })} />
-      {rules ? <Row label="Permission rules"><BasedButton label="Open Agents & AI" variant="ghost" onClick={() => navigate({ name: "settings", page: "agents" })} /></Row> : null}
       {open ? <ConnectAIAppsDialog open onClose={() => setOpen(false)} onOpenSync={() => { setOpen(false); navigate({ name: "settings", page: "sync" }); }} /> : null}
     </Group>
   );
 }
 
-registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["MCP", "Claude Code", "Claude Desktop", "Cursor", "Codex", "Connect AI apps", "based mcp", "Ideas", "Ablage", "whisper", "Berechtigungen"] });
+// Elijá, 24.12.2026: „Idea Filling, das verstehe ich irgendwie nicht so ganz“ und „Connect AI Apps … so unfassbar
+// unübersichtlich“. Die Seite „Based MCP“ verbindet nur noch Apps. Die Ablage der Ideen und die Suche nach Bedeutung
+// sind Modelle, die Based selbst nutzt: sie stehen unter Agents & AI → Models.
+function IdeasAndSearchSection({ navigate, client }: SettingsSectionProps) {
+  return (
+    <Group>
+      <IdeaFiling client={client} />
+      <SemanticSearchSetup onOpenSync={() => navigate({ name: "settings", page: "sync" })} />
+    </Group>
+  );
+}
+
+// In der Beta gibt es Agents & AI nicht; dort bleiben beide Zeilen auf der MCP-Seite erreichbar.
+registerSettingsSection({ id: "ideas-search", page: settingsPageVisible("agents") ? "agents" : "ai-apps", title: "Ideas and search", order: 60, component: IdeasAndSearchSection, keywords: ["Ideas", "Idea filing", "File ideas", "Inbox", "Ablage", "whisper", "Voice model", "Search by meaning", "Semantic search"] });
+registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["MCP", "MCP server", "Claude Code", "Claude Desktop", "Cursor", "Codex", "Connect AI apps", "based mcp", "Berechtigungen"] });
