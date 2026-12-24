@@ -442,6 +442,9 @@ Vier Arten. Jede Einblendung in Based ist eine davon.
   legt niemand an.
 - Was beim Überfahren erscheint (Griff, „Open“, Werkzeuge einer Zeile), blendet in 120 ms ein und nimmt vorher
   schon seinen Platz ein – die Zeile wird dadurch nicht breiter oder höher.
+- In einer Tabelle zeigt immer nur **eine** Zeile ihre Werkzeuge: die unter dem Zeiger (`data-hot`, seit 24. 12. 2026),
+  dazu die Zeile mit der aktiven Zelle ihre Aktionen rechts. Die Laufleiste einer Tabelle mitten in einer Seite ist
+  erst unter dem Zeiger sichtbar.
 - „Bewegung reduzieren“: alles erscheint sofort.
 
 ## 6 · Für Agenten: so wird gearbeitet
