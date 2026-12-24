@@ -19,7 +19,6 @@ import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
 import { barsPort, followBars } from "../mobile/nativeBars.js";
 import { systemSymbol } from "../mobile/systemSymbols.js";
-import { useModelMissing } from "./useModelMissing.js";
 import { scrollBehavior } from "../shell/motion.js";
 import "./phone.css";
 import "./skin.css";
@@ -30,6 +29,8 @@ import "./native.css";
 // Das Blatt zum Fragen lädt nach dem Start im Hintergrund, damit es beim ersten Tipp sofort da ist.
 const loadAsk = () => import("./PhoneAsk.js");
 const PhoneAsk = lazy(() => loadAsk().then((m) => ({ default: m.PhoneAsk })));
+// Lässt sich der Hinweis nicht laden, fehlt nur er; die Leiste bleibt.
+const ModelMissing = lazy(() => import("./ModelMissing.js").catch((): Pick<typeof import("./ModelMissing.js"), "default"> => ({ default: () => null })));
 
 interface PhoneBarProps {
   client?: StoreClient;
@@ -132,22 +133,26 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
     if (at && create?.length) onCreate(at);
   });
   const active = currentArea(route);
-  const missing = useModelMissing(ai && writable ? client : undefined);
+  const [missing, setMissing] = useState(false);
   const unread = useMemo(() => unreadCount(notifications ?? []), [notifications]);
   const [asking, setAsking] = useState<{ taskID?: string | undefined }>();
   const searchNow = useEffectEvent(() => onSearch());
+  // Das Blatt für Fragen liegt bereit, bevor man tippt. Ohne AI (auch auf beta) wird es nie geladen.
+  useEffect(() => {
+    if (!ai) return;
+    const warm = setTimeout(() => void loadAsk().catch(() => undefined), 1500);
+    return () => clearTimeout(warm);
+  }, [ai]);
   useEffect(() => {
     const search = () => searchNow();
     const ask = (e: Event) => setAsking({ taskID: (e as CustomEvent<string | undefined>).detail ?? undefined });
     window.addEventListener(PHONE_CREATE, createAt);
     window.addEventListener(PHONE_SEARCH, search);
     window.addEventListener(PHONE_ASK, ask);
-    const warm = setTimeout(() => void loadAsk().catch(() => undefined), 1500);
     return () => {
       window.removeEventListener(PHONE_CREATE, createAt);
       window.removeEventListener(PHONE_SEARCH, search);
       window.removeEventListener(PHONE_ASK, ask);
-      clearTimeout(warm);
     };
   }, []);
 
@@ -222,6 +227,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
           </div>
         </div>
       </footer>
+      {ai && writable && client ? <Suspense fallback={null}><ModelMissing client={client} onChange={setMissing} /></Suspense> : null}
       {asking && client ? <Suspense fallback={null}>
         <PhoneAsk key={asking.taskID ?? "new"} client={client} taskID={asking.taskID} page={page} create={create} onClose={() => setAsking(undefined)} onNavigate={onNavigate} />
       </Suspense> : null}
