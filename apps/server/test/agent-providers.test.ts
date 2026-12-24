@@ -92,12 +92,14 @@ describe("Agenten auf dem Server mit Abo", () => {
     expect(await client.pairedChat({ url: app.url, token: String(device.body!.token) })).toEqual({
       before: "pending", current: "chatgpt/auto", text: "Hi there",
     });
+    const asked = connectionsAsked.length;
     schedule(app, now, "44444444-4444-4444-8444-444444444450", "hello");
     await app.scheduler.cycle();
     await waitFor(() => runsOf(app).some((x) => x.data.status === "done"));
     expect(runsOf(app)[0]!.data).toMatchObject({ result: "Hi there", model: expect.stringContaining("ChatGPT") });
-    // Die CLI-Sitzung bekommt nur die Verbindungen dieses Laufs (/mcp?run=…).
-    expect(connectionsAsked.at(-1)).toEqual({ run: runsOf(app)[0]!.id });
+    // Die CLI-Sitzung bekommt nur die Verbindungen dieses Laufs (/mcp?run=…). Daneben fragt der Chat von eben noch nach
+    // seinem Titel, ohne Verbindungen (undefined), mal vor und mal nach dem Lauf: die Reihenfolge sagt nichts.
+    expect(connectionsAsked.slice(asked).filter((c) => c !== undefined)).toEqual([{ run: runsOf(app)[0]!.id }]);
   });
 
   it("G1: nur die gewählte Serverroute streamt für den Owner, ohne den Schlüssel zu übertragen", async () => {
