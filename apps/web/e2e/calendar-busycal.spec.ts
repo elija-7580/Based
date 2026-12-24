@@ -222,3 +222,65 @@ test("Views on 1 to 5, plus and minus change the days or weeks shown, H hides we
   await page.keyboard.press("-");
   await expect(rows).toHaveCount(28);
 });
+
+// Elija, 24.12.2026 (Anruf): „ich kann im Kalender nicht über Tage hinweg mit der Maus Events schedulen … ich kann das
+// nicht länger ziehen … nicht Freitag, Samstag, Sonntag oben entlang ziehen.“ Wie in BusyCal: aufziehen über Spalten,
+// am unteren Rand in den nächsten Tag verlängern, in der Ganztagszeile über Tage ziehen.
+test("Mouse: drag across days in the grid and in the all-day row, stretch an event into the next day", async ({ page, browserName }) => {
+  test.slow();
+  await page.addInitScript(() => localStorage.setItem("based.calendar.view", JSON.stringify("week")));
+  await page.setViewportSize(SIZES[0]!);
+  const screen = await openCalendar(page);
+  const columns = screen.locator(".cal-hours");
+  await expect(columns).toHaveCount(7);
+  const box = async (i: number, of = columns) => (await of.nth(i).boundingBox())!;
+  const save = async (title: string) => {
+    await page.getByRole("textbox", { name: "Title" }).fill(title);
+    await page.getByRole("textbox", { name: "Title" }).press("Enter");
+  };
+
+  // 1. Im Raster von Spalte 2 bis Spalte 4 ziehen: die Auswahl steht in drei Spalten, der Termin danach auch.
+  // Die Spalten sind höher als das Fenster: gezogen wird im sichtbaren Teil unter dem Kopf.
+  const top = await screen.locator(".cal-grid-head").evaluate((el) => el.getBoundingClientRect().bottom);
+  const a = await box(1), c = await box(3);
+  await page.mouse.move(a.x + a.width / 2, top + 40);
+  await page.mouse.down();
+  await page.mouse.move(c.x + c.width / 2, top + 120, { steps: 6 });
+  await expect(screen.getByTestId("calendar-selection")).toHaveCount(3);
+  // Die Spanne steht einmal, mit Wochentagen.
+  await expect(screen.getByTestId("calendar-selection").first()).toHaveText(/^\w{3} \d\d:\d\d – \w{3} \d\d:\d\d$/);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-calendar-drag-days-light-1280.png" });
+  await page.mouse.up();
+  await save("Conference");
+  await expect(columns.locator(".cal-event", { hasText: "Conference" })).toHaveCount(3);
+  await page.keyboard.press("Escape");
+
+  // 2. Ganztagszeile: von der fünften bis zur siebten Spalte ziehen ergibt einen dreitägigen Ganztagstermin.
+  const whole = screen.locator(".cal-whole");
+  const e = await box(4, whole), g = await box(6, whole);
+  await page.mouse.move(e.x + e.width / 2, e.y + e.height - 6);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height - 6, { steps: 6 });
+  await expect(screen.locator(".cal-whole[data-over]")).toHaveCount(3);
+  await page.mouse.up();
+  await save("Trip");
+  await expect(whole.locator(".cal-event", { hasText: "Trip" })).toHaveCount(3);
+  await page.keyboard.press("Escape");
+
+  // 3. Am unteren Rand in die nächste Spalte ziehen: der Termin reicht in den nächsten Tag.
+  const last = columns.nth(3).locator(".cal-event", { hasText: "Conference" });
+  const grip = (await last.locator(".cal-resize").boundingBox())!;
+  const d = await box(4);
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(d.x + d.width / 2, top + 200, { steps: 6 });
+  await page.mouse.up();
+  await expect(columns.locator(".cal-event", { hasText: "Conference" })).toHaveCount(4);
+  await page.mouse.move(5, 400);
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    expect(await noSideScroll(page)).toBe(true);
+    await expect(whole.locator(".cal-event", { hasText: "Trip" }).first()).toBeVisible();
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-calendar-multi-day-light-${size.width}.png` });
+  }
+});

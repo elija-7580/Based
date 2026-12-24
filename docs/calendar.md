@@ -136,6 +136,10 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
   führt „+9 more“ in die Liste mit allen. Die Zeile rollt nicht einzeln. Im Kalender und auf Home stehen nur Zeilen
   aus Datenbanken, die sich erledigen lassen (Checkbox oder Status mit Erledigt-Gruppe, `doneValue`); vorher standen
   auch andere mit Kästchen da, und das Abhaken meldete „This list has no status or checkbox“.
+- **Ziehen über Tage** (24.12., BusyCal „drag across days“): im Raster mit gehaltener Maus in eine andere Spalte
+  ziehen legt einen Termin über die Tage dazwischen an; der untere Rand eines Termins lässt sich in spätere Tage
+  ziehen (bei mehrtägigen sitzt der Griff am letzten Tag); in der Ganztagszeile ergibt Ziehen über Spalten einen
+  mehrtägigen Ganztagstermin. Rückwärts ziehen zählt genauso.
 - **Wochenenden** (Runde 5, BusyCal „Show Weekends“): `H` oder „Show weekends in the week“ unter „Calendars and
   display“ blendet Samstag und Sonntag in der Wochenansicht aus (je Gerät, `calendarWeekends`). Monat und Liste zeigen
   sie weiter.
