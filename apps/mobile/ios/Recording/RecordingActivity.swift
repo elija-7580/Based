@@ -19,10 +19,18 @@ struct RecordingAttributes: ActivityAttributes {
 struct StopRecordingIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Stop Recording"
     static let description = IntentDescription("Stops the voice note and saves it to your Based Inbox.")
-    static let stopped = Notification.Name("BasedRecordingStop")
+    /// Set by the app while its page can stop a recording; called on the main thread. False: nothing to stop.
+    static var stop: (() -> Bool)?
 
     func perform() async throws -> some IntentResult {
-        await MainActor.run { NotificationCenter.default.post(name: Self.stopped, object: nil) }
+        let handled = await MainActor.run { Self.stop?() ?? false }
+        if !handled {
+            // The system started the app without its window, or the page is gone: no recording runs any more.
+            // Never leave a clock on the Lock Screen whose Stop does nothing.
+            for activity in Activity<RecordingAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
         return .result()
     }
 }

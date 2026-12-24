@@ -65,13 +65,15 @@ final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
     override init() {
         super.init()
         NotificationCenter.default.addObserver(self, selector: #selector(notify), name: WatchReceiver.received, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(stopRecording), name: StopRecordingIntent.stopped, object: nil)
+        // Called on the main thread by the Stop button of the Live Activity.
+        StopRecordingIntent.stop = { [weak self] in self?.stopRecording() ?? false }
     }
 
     /// Stop on the Lock Screen. The web app stops, saves the note and reports "ended", which removes the activity.
-    @objc private func stopRecording() {
-        guard enabled else { recording.end(); return }
-        webView?.evaluateJavaScript("window.dispatchEvent(new Event('based:recording-stop'))")
+    private func stopRecording() -> Bool {
+        guard enabled, recording.running, let webView else { recording.end(); return false }
+        webView.evaluateJavaScript("window.dispatchEvent(new Event('based:recording-stop'))")
+        return true
     }
 
     /// The page was loaded again or its process ended: no recording can be running in it.
