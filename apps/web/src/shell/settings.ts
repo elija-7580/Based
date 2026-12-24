@@ -54,7 +54,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
   // Elijá, 24.12.2026 („manche Sachen in den Einstellungen sehr unübersichtlich“): Agents & AI war eine einzige lange
   // Seite mit acht Abschnitten. Jetzt Reiter wie bei Preferences: Models · Agents · Skills · Privacy · Memories.
   { id: "agents", navTitle: "Agents & AI", group: "workspace", title: "Models", summary: "Choose the models Based uses and what it may do alone.", ai: "missing", missing: ["API keys for AI providers", "Permissions", "Sandbox cleanup"] },
-  { id: "agent-work", under: "agents", group: "workspace", title: "Agents", summary: "Rules and budget for the main agent, and work that runs in the background.", ai: "page", missing: ["Agents and the main agent"] },
+  { id: "agent-work", under: "agents", group: "workspace", title: "Agents", summary: "What the main agent may do and spend, and work that runs in the background.", ai: "page", missing: ["Agents and the main agent"] },
   { id: "agent-skills", under: "agents", group: "workspace", title: "Skills", summary: "Instructions agents pick up when a task fits.", missing: ["Skills"] },
   { id: "agent-privacy", under: "agents", group: "workspace", title: "Privacy", summary: "What Based hides before anything goes to an AI provider.", ai: "page", missing: [] },
   { id: "agent-memories", under: "agents", group: "workspace", title: "Memories", summary: "What agents remember about you and your work.", missing: [] },
