@@ -685,7 +685,7 @@ export class StoreHost {
       case "seed": return this.seed(c.count, c.prefix ?? "Page");
       case "seedDatabase": return this.seedDatabase(c.count);
       case "seedRelated": return this.seedRelated(c.target, c.count);
-      case "seedDueTasks": return this.seedDueTasks();
+      case "seedDueTasks": return this.seedDueTasks(c.overdue);
       case "storeInfo": return { partial: store.isPartial, loadedBlocks: store.blocks.loadedSize, totalBlocks: store.blocks.size, fullLoads: [...this.fullLoads] } satisfies StoreInfo;
     }
   }
@@ -816,7 +816,7 @@ export class StoreHost {
     return true;
   }
 
-  private seedDueTasks(): string {
+  private seedDueTasks(overdue = 0): string {
     const store = this.store;
     const made = createDatabase(store, { parent: "w", title: "Due tasks", viewType: "board", sampleRows: 0, undoable: false });
     const db = structuredClone(store.databases.get(made.databaseID)!);
@@ -835,6 +835,8 @@ export class StoreHost {
       ["File the tax return", sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() - 3).getTime()), false, open!],
       ["Plan the offsite", sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() + 3).getTime()), false, open!],
     ];
+    // Kalender (24.12.2026): viel Überfälliges auf einmal, wie nach einem Import.
+    for (let i = 1; i <= overdue; i++) rows.push(["Overdue item " + i, sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() - 3 - i).getTime()), false, open!]);
     const keys = keysBetween(rows.length, undefined, undefined);
     store.transact("Seed due tasks", (tx) => {
       tx.put({ kind: "database", data: db });

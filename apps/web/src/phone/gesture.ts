@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 export type Zone = "tabs" | "create" | "writing" | "back" | "forward" | "pages" | "agenda" | "ask" | "page";
-type Action = Exclude<Zone, "tabs" | "page" | "writing"> | "search" | "format" | "blocks" | "scrub" | "close";
-export type Origin = { zone: Zone; atTop: boolean; width: number; formatting: boolean };
+type Action = Exclude<Zone, "tabs" | "page" | "writing"> | "search" | "scrub" | "close";
+export type Origin = { zone: Zone; atTop: boolean; width: number };
 type Lock = { action: Action; axis: "x" | "y"; sign: number; distance: number };
 
 // Decide once, before taking ownership from the browser. An ambiguous start
@@ -25,7 +25,6 @@ export function lockGesture(origin: Origin, x: number, y: number): Lock | "wait"
   const slide = (action: Action, distance = Math.max(56, Math.min(88, origin.width * .18))): Lock =>
     ({ action, axis: "x", sign: Math.sign(x), distance });
   if (zone === "tabs") return slide("scrub", 14);
-  if (zone === "writing" && left !== origin.formatting) return slide(left ? "format" : "blocks", 48);
   if (zone === "back" && !left || zone === "forward" && left) return slide(zone, 64);
   if (zone === "pages" && left || zone === "ask" && !left) return slide("agenda");
   if (zone === "agenda") return slide(left ? "ask" : "pages");

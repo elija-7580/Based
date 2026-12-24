@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { BasedIconButton } from "@based/ui/astryx";
-import { Icon } from "../icons.js";
+import { Icon, type IconName } from "../icons.js";
 import "./writing.css";
 
 const fieldSelector = ".bx2-field[data-editable-id][contenteditable=true]";
@@ -134,38 +134,86 @@ function turnInto(type: "heading2" | "bulletedList", digit: string) {
   key(value, { code: "Digit" + value, metaKey: true, altKey: true });
 }
 
+type Tool = { id: string; label: string; icon: ReactNode; run: () => void };
+const icon = (name: IconName) => <Icon name={name} size={22} />;
+const marks: Tool[] = [
+  { id: "b", label: "Bold", icon: icon("bold"), run: () => key("b", { metaKey: true }) },
+  { id: "i", label: "Italic", icon: icon("italic"), run: () => key("i", { metaKey: true }) },
+  { id: "u", label: "Underline", icon: icon("underline"), run: () => key("u", { metaKey: true }) },
+];
+const blocks: Tool[] = [
+  { id: "todo", label: "To-do", icon: icon("tasks"), run: todo },
+  { id: "bulletedList", label: "Bulleted list", icon: icon("bullets"), run: () => turnInto("bulletedList", "5") },
+  { id: "heading2", label: "Heading 2", icon: <span className="phone-writing-letter" aria-hidden="true">H</span>, run: () => turnInto("heading2", "2") },
+  { id: "mention", label: "Mention", icon: <span className="phone-writing-letter" aria-hidden="true">@</span>, run: () => input("@") },
+  { id: "blocks", label: "Blocks", icon: <span className="phone-writing-letter" aria-hidden="true">/</span>, run: () => input("/") },
+];
+const moves: Tool[] = [
+  { id: "indent", label: "Indent", icon: icon("indent"), run: () => key("Tab") },
+  { id: "outdent", label: "Outdent", icon: icon("outdent"), run: () => key("Tab", { shiftKey: true }) },
+  { id: "undo", label: "Undo", icon: icon("restore"), run: () => input(null) },
+];
+
+/** Was an der Schreibmarke gilt: Blockart und Auszeichnung. Als Text, damit
+ *  React nur bei einer echten Änderung neu zeichnet. */
+function writingState() {
+  const field = activeField();
+  if (!field) return "";
+  const s = document.getSelection();
+  const node = s?.focusNode;
+  const at = node instanceof Element ? node : node?.parentElement;
+  const on = ["todo", "bulletedList", "heading2"].filter(type => field.classList.contains("bx2-t-" + type));
+  if (at && field.contains(at)) on.push(...["b", "i", "u"].filter(mark => at.closest(".bx2-" + mark)));
+  return on.join(" ");
+}
+
+function watchState(change: (state: string) => void, moved: () => void) {
+  let frame = 0, stale = false;
+  const schedule = (e: Event) => {
+    if (e.type !== "keydown") stale = true;
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      change(writingState());
+      if (stale) moved();
+      stale = false;
+    });
+  };
+  const events = ["selectionchange", "focusin", "beforeinput", "keydown"] as const;
+  for (const event of events) document.addEventListener(event, schedule);
+  return () => {
+    cancelAnimationFrame(frame);
+    for (const event of events) document.removeEventListener(event, schedule);
+  };
+}
+
+/**
+ * Die eine Leiste über der Tastatur (Elijá, 24.12.2026: „die formatierung muss besser gemacht werden“): alles in einer
+ * Reihe, die seitlich rollt, rechts fest „Hide keyboard“. Ist Text markiert, legt sich
+ * die Formatleiste des Editors (Auszeichnung, Link, Farbe, Ask AI, Kommentar) an dieselbe Stelle (writing.css).
+ */
 export function PhoneWriting() {
-  const [formatting, setFormatting] = useState(false);
-  useEffect(() => {
-    const reset = () => {
-      if (!document.documentElement.hasAttribute("data-phone-writing")) setFormatting(false);
-    };
-    const observer = new MutationObserver(reset);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-phone-writing"] });
-    return () => observer.disconnect();
-  }, []);
+  const [state, setState] = useState("");
   useEffect(followEditing, []);
+  // „Bold“ ohne markierten Text gilt erst für das nächste Zeichen: bis dahin steht es nur hier, nicht im Text.
+  const [next, setNext] = useState<string[]>([]);
+  useEffect(() => watchState(setState, () => setNext(now => now.length ? [] : now)), []);
+  const text = state.split(" ");
+  const on = [...text.filter(id => !next.includes(id)), ...next.filter(id => !text.includes(id))];
+  const press = (tool: Tool) => {
+    tool.run();
+    if (marks.includes(tool) && document.getSelection()?.isCollapsed)
+      setNext(now => now.includes(tool.id) ? now.filter(id => id !== tool.id) : [...now, tool.id]);
+  };
   return (
     <div className="phone-writing" role="group" aria-label="Block actions" data-testid="phone-writing"
       onPointerDown={e => e.preventDefault()}>
-      <BasedIconButton label="Formatting" pressed={formatting} icon={<strong aria-hidden="true">Aa</strong>}
-        onClick={() => setFormatting(value => !value)} />
-      {formatting ? <>
-        <BasedIconButton label="Bold" icon={<b aria-hidden="true">B</b>} onClick={() => key("b", { metaKey: true })} />
-        <BasedIconButton label="Italic" icon={<i aria-hidden="true">I</i>} onClick={() => key("i", { metaKey: true })} />
-        <BasedIconButton label="Underline" icon={<u aria-hidden="true">U</u>} onClick={() => key("u", { metaKey: true })} />
-        <BasedIconButton label="Heading 2" icon={<strong aria-hidden="true">H₂</strong>} onClick={() => turnInto("heading2", "2")} />
-        <BasedIconButton label="Bulleted list" icon={<Icon name="bullets" size={24} />}
-          onClick={() => turnInto("bulletedList", "5")} />
-        <BasedIconButton label="Finish writing" icon={<Icon name="check" />} onClick={() => activeField()?.blur()} />
-      </> : <>
-        <BasedIconButton label="Blocks" icon={<Icon name="plus" size={22} />} onClick={() => input("/")} />
-        <BasedIconButton label="Indent" icon={<Icon name="forward" />} onClick={() => key("Tab")} />
-        <BasedIconButton label="Outdent" icon={<Icon name="back" />} onClick={() => key("Tab", { shiftKey: true })} />
-        <BasedIconButton label="To-do" icon={<Icon name="tasks" />} onClick={todo} />
-        <BasedIconButton label="Mention" icon={<span aria-hidden="true">@</span>} onClick={() => input("@")} />
-        <BasedIconButton label="Undo" icon={<Icon name="restore" />} onClick={() => input(null)} />
-      </>}
+      <div className="phone-writing-row">
+        {[...blocks, ...marks, ...moves].map(tool => <BasedIconButton key={tool.id} label={tool.label} icon={tool.icon} onClick={() => press(tool)}
+          {...(marks.includes(tool) || ["todo", "bulletedList", "heading2"].includes(tool.id) ? { pressed: on.includes(tool.id) } : {})} />)}
+      </div>
+      <div className="phone-writing-close">
+        <BasedIconButton label="Hide keyboard" icon={icon("keyboardDown")} onClick={() => activeField()?.blur()} />
+      </div>
     </div>
   );
 }

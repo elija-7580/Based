@@ -40,6 +40,12 @@ final class BasedScene: UIResponder, UIWindowSceneDelegate {
     }
 }
 
+/// iOS puts its own grey bar (previous, next, done) above the keyboard of every web field. Based has one
+/// bar of its own there, so the system bar is left out. WKWebView asks itself for the view, overriding it is enough.
+final class BasedWebView: WKWebView {
+    override var inputAccessoryView: UIView? { nil }
+}
+
 final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     let inbox = NativeInbox()
     private let host = BundleHost()
@@ -57,7 +63,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         config.userContentController.addScriptMessageHandler(inbox, contentWorld: .page, name: "basedCapture")
         config.allowsInlineMediaPlayback = true
         config.websiteDataStore = .default()
-        browser = WKWebView(frame: .zero, configuration: config)
+        browser = BasedWebView(frame: .zero, configuration: config)
         inbox.webView = browser
         browser.navigationDelegate = self
         browser.uiDelegate = self

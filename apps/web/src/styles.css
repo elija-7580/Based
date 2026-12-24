@@ -358,6 +358,20 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 .agent-message { display: flex; gap: var(--space-4); align-items: flex-start; padding: var(--space-2) var(--space-1); }
 .agent-message .actions { display: flex; gap: var(--space-2); align-self: center; flex-wrap: wrap; }
 .composer { position: relative; background: var(--surface-raised); border-radius: var(--radius-xl); padding: var(--space-1); }
+/* „@“ im Eingabefeld (elements.md J7): kleine Liste direkt über dem Feld, der Fokus bleibt im Text. */
+.mention-list {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-1)); z-index: 6; display: flex; flex-direction: column;
+  max-width: 26rem; padding: var(--space-1); background: var(--surface-card); border-radius: var(--radius-lg); box-shadow: var(--shadow-menu); user-select: none;
+  --rise: calc(-1 * var(--overlay-gap, var(--space-1))); animation: rise-in var(--duration-fast) var(--ease-out);
+}
+.mention-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding: 0 var(--space-2); border-radius: var(--radius-md); cursor: pointer; }
+.mention-row[data-active], .mention-row:hover { background: var(--selected); }
+.mention-icon { flex: none; display: inline-flex; color: var(--muted); }
+.mention-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mention-kind { flex: none; }
+.mention-empty { margin: 0; padding: var(--space-2); }
+.mention-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) 0; color: var(--muted); }
+.mention-list[data-testid="compose-commands"] { max-height: 60vh; overflow-y: auto; }
 .composer-error { margin: var(--space-1) var(--space-2) 0; color: var(--danger); }
 .composer-field { background: var(--bg); border-radius: var(--radius-lg); box-shadow: var(--shadow-control), 0 0 0 1px var(--line); padding: var(--space-3) var(--space-4) var(--space-2); }
 .composer-field input { width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--size-body); outline: none; padding: var(--space-1) 0 var(--space-3); }

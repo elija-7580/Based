@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { unreadCount } from "@based/brain/inbox";
 import { BasedDialog, BasedIconButton, BasedNavRow, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
@@ -10,14 +10,16 @@ import { PhoneWriting } from "./PhoneWriting.js";
 import { routeIcon, routeTitle } from "../components/TabBar.js";
 import { PhoneCapture } from "./PhoneCapture.js";
 import { QUICK_NOTE } from "./PhoneQuickActions.js";
-import { PHONE_CREATE, PHONE_SEARCH } from "./PhoneStart.js";
+import { openPhoneNew, PHONE_CREATE, PHONE_PLUS, phoneNewEntries } from "./phoneNew.js";
+import type { PaletteCommand } from "../components/NewPalette.js";
+import { PHONE_ASK, PHONE_SEARCH, readLook } from "./look.js";
 import { currentArea, phoneNavigation, type Area } from "./navigation.js";
 import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
 import "./phone.css";
 import "./skin.css";
 import "./rows.css";
-import "./calm.css";
+import "./looks.css";
 
 interface PhoneBarProps {
   writable?: boolean;
@@ -31,7 +33,8 @@ interface PhoneBarProps {
   onHome: () => void;
   onNavigate: (r: Route) => void;
   onSearch: () => void;
-  onCreate: (() => void) | undefined;
+  /** Was sich anlegen lässt; `undefined`: nur lesen. */
+  create: readonly PaletteCommand[] | undefined;
 }
 
 const labels: Record<Area, string> = {
@@ -119,7 +122,7 @@ function watchOfflineEditor() {
   };
 }
 
-export function PhoneBar({ writable, history, route, titles, homePage, ai, advanced, notifications, onHome, onNavigate, onSearch, onCreate }: PhoneBarProps) {
+export function PhoneBar({ writable, history, route, titles, homePage, ai, advanced, notifications, onHome, onNavigate, onSearch, create }: PhoneBarProps) {
   usePhoneHistory(history, route);
   const [gestures, setGestures] = useState(() => {
     try { return localStorage.getItem("based.phone.gestures") !== "off"; } catch { return true; }
@@ -129,7 +132,17 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
   useEffect(watchOfflineEditor, []);
   const [choice, setChoice] = useState(readShortcut);
   const { tabs, more, shortcut, options } = phoneNavigation({ ai, advanced }, choice);
-  const quickNote = !!writable && !!onCreate && tabs.includes("notifications");
+  const quickNote = !!writable && !!create?.length && tabs.includes("notifications");
+  const onCreate = (at: Element) => openPhoneNew(at, phoneNewEntries(create ?? [], quickNote));
+  const createAt = useEffectEvent((e: Event) => {
+    const at = (e as CustomEvent<Element | undefined>).detail ?? [...document.querySelectorAll(PHONE_PLUS)].find(el => el.getClientRects().length)
+      ?? document.querySelector(PHONE_PLUS);
+    if (at && create?.length) onCreate(at);
+  });
+  useEffect(() => {
+    window.addEventListener(PHONE_CREATE, createAt);
+    return () => window.removeEventListener(PHONE_CREATE, createAt);
+  }, []);
   function choose(id: string) {
     setChoice(id);
     try { localStorage.setItem(shortcutKey, id); } catch { /* Private browsing: session only. */ }
@@ -141,14 +154,19 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
   const windows = useSyncExternalStore(history.subscribe, () => history.tabs);
   useEffect(() => setOpen(false), [route]);
   // Der Kopf einer Wurzelseite (Suche, Plus) ruft die Hülle über Ereignisse; die Leiste selbst trägt nur Orte und das Mikrofon.
-  const head = useRef({ onSearch, onCreate });
-  head.current = { onSearch, onCreate };
+  const searchNow = useEffectEvent(() => onSearch());
   useEffect(() => {
-    const search = () => head.current.onSearch(), create = () => head.current.onCreate?.();
+    const search = () => searchNow();
     window.addEventListener(PHONE_SEARCH, search);
-    window.addEventListener(PHONE_CREATE, create);
-    return () => { window.removeEventListener(PHONE_SEARCH, search); window.removeEventListener(PHONE_CREATE, create); };
+    return () => window.removeEventListener(PHONE_SEARCH, search);
   }, []);
+  const look = readLook();
+  useEffect(() => { document.documentElement.dataset.look = look; }, [look]);
+  const ask = () => {
+    if (route.name === "home") { window.dispatchEvent(new CustomEvent(PHONE_ASK)); return; }
+    onNavigate({ name: "home" });
+    setTimeout(() => window.dispatchEvent(new CustomEvent(PHONE_ASK)), 80);
+  };
 
   function go(id: Area) {
     setOpen(false);
@@ -171,22 +189,25 @@ export function PhoneBar({ writable, history, route, titles, homePage, ai, advan
   return (
     <>
       <PhoneWriting />
-      <PhoneGestures history={history} quickNote={quickNote} enabled={gestures} onSearch={onSearch} />
+      <PhoneGestures history={history} quickNote={quickNote} enabled={gestures} onSearch={onSearch} onCreate={create?.length ? onCreate : undefined} />
       <p role="status" className="phone-network" data-testid="phone-network">{offline ? "Offline" : null}</p>
       <footer className="phone-dock">
         <div className="phone-bar">
-          <nav className="phone-tabs" aria-label="Main navigation" data-testid="phone-tabs">
+          {look === "sheet" && route.name !== "home" ? <BasedIconButton label="Home" testID="phone-home" icon={<Icon name="home" size={24} filled cut="homeDoor" />} onClick={() => go("home")} /> : null}
+          {look !== "desk" ? <button type="button" className="lk-ask" data-testid="phone-ask" onClick={ask}>{route.name === "page" ? "Ask about this page…" : "Ask Based…"}</button> : null}
+          {look === "sheet" ? null : <nav className="phone-tabs" aria-label="Main navigation" data-testid="phone-tabs">
             {tabs.map(row)}
             <BasedNavRow label="More" current={open || onOverview || !tabs.includes(active)} icon={<Icon name="more" size={22} />}
               testID="phone-more" onClick={() => setOpen(true)} />
-          </nav>
-          {onCreate ? (
+          </nav>}
+          {create?.length ? (
             <div className="phone-create">
-              <BasedIconButton label="Create" testID="phone-create" icon={<Icon name="plus" size={24} />} onClick={onCreate} />
+              <BasedIconButton label="Create" testID="phone-create" icon={<Icon name="plus" size={24} />}
+                onClick={() => window.dispatchEvent(new CustomEvent(PHONE_CREATE))} />
             </div>
           ) : null}
           {/* Eine Idee ist einen Daumen entfernt: das Mikrofon nimmt sofort auf (Elija, 22.12.2026). */}
-          {quickNote && active !== "library" && active !== "calls" ? (
+          {quickNote ? (
             <div className="phone-speak">
               <BasedIconButton label="Record an idea" testID="phone-speak" icon={<Icon name="mic" size={24} />}
                 onClick={() => window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "voice" }))} />

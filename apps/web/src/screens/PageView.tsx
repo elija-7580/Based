@@ -406,6 +406,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             {/* Geteilte Ansicht direkt vor „More“, wie im Kopf jedes Bereichs (22.12.2026). */}
             {splitMenu ? <span className="page-split">{splitMenu}</span> : null}
             {/* 22. 11. 2026 (wie basednotes.app): Export und Papierkorb stehen nur noch im •••-Menü. */}
+            {dbID && document.documentElement.hasAttribute("data-phone") ? <BasedIconButton label="New row" testID="phone-new-row" icon={<Icon name="plus" size={24} />}
+              onClick={() => document.querySelector<HTMLButtonElement>(".panel .dbui-split > .dbui-chip.primary")?.click()} /> : null}
             <BasedIconButton label="Page menu" tooltip="More" menu={{ expanded: menu !== undefined }} icon={<Icon name="more" size={18} />} onClick={(el) => {
               const r = el.getBoundingClientRect();
               setMenu(menu ? undefined : { top: r.bottom + 4, right: window.innerWidth - r.right });

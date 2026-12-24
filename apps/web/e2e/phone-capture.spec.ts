@@ -124,8 +124,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         }
         await id("tasks").tap();
         await expect(page.locator(".tasks-screen")).toBeVisible();
-        await id("create").tap();
-        await page.getByTestId("new-voice").tap();
+        await id("speak").getByRole("button").or(page.locator("button[data-testid=phone-speak]")).first().tap();
         await expect(action("Stop")).toBeEnabled();
         if (width === 320) {
           // Lost acknowledgement after a real write. Retry must reuse the same transfer ID.
@@ -175,7 +174,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         await expect(id("pending")).toContainText("4");
         if (width === 390) {
           await id("create").tap();
-          await page.getByTestId("new-text").tap();
+          await page.getByRole("menuitem", { name: "Quick note" }).tap();
           await expect(field).toHaveValue("Unsent idea");
           await action("Close").tap();
         }

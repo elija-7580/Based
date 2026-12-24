@@ -584,7 +584,7 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
       <div className={"dbui-head" + (titled ? "" : " untitled")}>
         {titled && <Title />}
         <BasedToolbar label="Database tools" className="dbui-toolbar">
-          <Tabs views={views} active={active} onSelect={select} blockID={blockID} inline={inline} onEdit={setEditView} pill={phone ? { shown: shown.type, onTable: (on) => { phoneTable.set(active.id, on); setAsTable({ id: active.id, on }); } } : undefined} />
+          <Tabs views={views} active={active} onSelect={select} blockID={blockID} inline={inline} onEdit={setEditView} pill={phone && document.documentElement.dataset.look !== "console" ? { shown: shown.type, onTable: (on) => { phoneTable.set(active.id, on); setAsTable({ id: active.id, on }); } } : undefined} />
           <Toolbar createRowRef={createRowRef} view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} onSelect={select} canDelete={views.length > 1} noun={noun} />
           {inline && outerOpen ? (
             <button type="button" className="dbui-icon-btn dbui-open-full" aria-label="Open as full page" title="Open as full page" onClick={() => outerOpen(blockID)}>

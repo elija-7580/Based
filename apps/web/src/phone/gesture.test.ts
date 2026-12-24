@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { lockGesture, progress, type Zone } from "./gesture.js";
 
-function lock(zone: Zone, x: number, y = 0, atTop = true, formatting = false) {
-  return lockGesture({ zone, width: 390, atTop, formatting }, x, y);
+function lock(zone: Zone, x: number, y = 0, atTop = true) {
+  return lockGesture({ zone, width: 390, atTop }, x, y);
 }
 
 describe("gesture intent", () => {
@@ -15,7 +15,8 @@ describe("gesture intent", () => {
     expect(lock("pages", 0, 10, false)).toBeUndefined();
     expect(lock("page", -100)).toBeUndefined();
     expect(lock("writing", 65)).toBeUndefined();
-    expect(lock("writing", 65, 0, false, true)).toMatchObject({ action: "blocks" });
+    // Seitlich rollt die Schreibleiste selbst.
+    expect(lock("writing", -65)).toBeUndefined();
   });
   it("never wraps sections or reverses edge direction", () => {
     expect(lock("pages", 30)).toBeUndefined();

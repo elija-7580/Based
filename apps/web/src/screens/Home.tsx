@@ -21,14 +21,17 @@ import {
   HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
-import { agentName, githubIssueRowID, inboxRows, isRunFinished, MAIN_AGENT_ID, toMs, type AgentSnapshot, type DelegateResult, type TaskAssignees } from "@based/brain";
+import { agentName, githubIssueRowID, inboxRows, isRunFinished, MAIN_AGENT_ID, toMs, type AgentSnapshot, type DelegateResult, type SkillRecord, type TaskAssignees } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useBackStep } from "../shell/backSteps.js";
 import { calendarStore } from "../calendar/store.js";
+import { BrainClient } from "../brain/client.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import { Composer } from "../components/Composer.js";
+import type { PaletteCommand } from "../components/NewPalette.js";
+import { homeCommands } from "../components/useComposeCommands.js";
 import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
 import { WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
@@ -62,6 +65,7 @@ import "../home/command.css";
 import "../home/today.css";
 import "../home/overview.css";
 import { PhoneStart } from "../phone/PhoneStart.js";
+import { PHONE_ASK } from "../phone/look.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Icon } from "../icons.js";
 import { IconView } from "@based/editor";
@@ -86,6 +90,8 @@ interface Props {
   onNewDatabase?: () => void;
   onImport?: () => void;
   onQuickFind?: () => void;
+  /** Was „New“ anlegt, für „/“ im Eingabefeld. */
+  commands?: readonly PaletteCommand[];
 }
 
 /** Wie viele zuletzt geöffnete Seiten Home zeigt. */
@@ -107,7 +113,7 @@ function keysBlocked(e: KeyboardEvent): boolean {
 }
 
 export const Home = guarded("Home", HomeContent);
-function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind }: Props) {
+function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind, commands }: Props) {
   const media = useMemo(() => window.matchMedia(PHONE_LAYOUT_QUERY), []);
   const phone = useSyncExternalStore(useCallback((notify) => {
     media.addEventListener("change", notify);
@@ -280,6 +286,15 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     if (!phone) { setSelectedKey(undefined); setStage("request"); }
     return true;
   };
+
+  const [skills, setSkills] = useState<SkillRecord[]>([]);
+  useEffect(() => {
+    if (!state.ready || !available) return;
+    let alive = true;
+    void new BrainClient(client).skills().then((list) => { if (alive) setSkills(list); }, () => undefined);
+    return () => { alive = false; };
+  }, [client, state.ready, available]);
+  const slashCommands = useMemo(() => homeCommands(commands ?? [], skills), [commands, skills]);
 
   const isRequest = (id?: string) => snap?.runs.some(r => r.id === id && r.data.kind === "request");
   const canRemember = (n: Extract<NeedsYou, { kind: "approval" }>) => {
@@ -725,6 +740,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
                 {segments.map((s, i) => (s.pageID && phone ? <button key={i} type="button" className="home-mark" onClick={() => onOpenPage(s.pageID!)}>{s.text}</button> : s.marker ? <mark key={i}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
                 {!snap ? <span>{state.ready ? "Loading what Based is doing…" : "Opening your workspace…"}</span> : null}
               </p>;
+  // „Ask Based…“ in der Leiste des Telefons führt von jeder Seite in die Eingabe für den Main Agent.
+  useEffect(() => {
+    const ask = () => { setSection("ask"); setFocusDay(undefined); };
+    window.addEventListener(PHONE_ASK, ask);
+    return () => window.removeEventListener(PHONE_ASK, ask);
+  }, []);
   const openLayout = () => { showEvents(false); setFocusDay(undefined); customize(true); };
   // Wie in jedem Bereich: ein Knopf mit Text, der Rest unter „More“ in der Kopfzeile (docs/design/elements.md).
   const headActions = phone ? null : <AreaActions main={canCapture ? { label: "New idea", keys: "Q", onClick: () => setCapture(true) } : undefined}
@@ -838,7 +859,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const dock = (
     <div className="home-dock">
               {cardSlot}
-              <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home"
+              <Composer client={client} showDetails={showDetails} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home" commands={slashCommands}
                 placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}
                 {...(phone ? {} : { modelPicker: planner, notice: waitingShown ? null : <ModelState context="planner" ready={ui.ready} onSetup={onNavigate} /> })}
                 details={`planner ${snap?.main.model ?? "auto"} · ${ui.ready ? "ready" : "not ready"}`} />
@@ -858,7 +879,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             onChange={value => { setSection(value); setFocusDay(undefined); }} />
         )}
         {phone && state.ready && section === "pages" && !selected && <>
-          <PhoneStart date={brief.date} now={now} snap={prefs.projects ? snap : undefined} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
+          <PhoneStart now={now} workspace="Workspace" onDone={done} snap={prefs.projects ? snap : undefined} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
             pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
             onAgenda={() => { setSection("agenda"); setFocusDay(undefined); }}
