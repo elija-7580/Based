@@ -319,7 +319,12 @@ export const AUTOMATION_FINDER = {
 } as const;
 
 /** Nur Buchstaben und Ziffern zählen: andere Satzzeichen, Leerraum oder unsichtbare Zeichen machen keine neue Automation. */
-const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const norm = (s: string) => {
+  // Unsichtbares fällt ersatzlos weg (ein ZWJ mitten im Wort trennt es nicht)
+  const t = s.normalize("NFKC").toLowerCase().replace(/\p{Cf}|[\uFE00-\uFE0D]|\uFE0E|\uFE0F|[\u{E0100}-\u{E01EF}]/gu, "");
+  // kombinierende Zeichen gehören zum Buchstaben (कि ≠ का); bleibt nichts übrig (Name nur aus Emoji), zählt der Text selbst
+  return t.replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim() || t.replace(/\s+/g, " ").trim();
+};
 
 /**
  * Text eines Agenten für die Freigabe säubern: Der Mensch soll alles sehen, was ein Modell später liest. Unsichtbare
@@ -327,7 +332,13 @@ const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p
  * (Emojis, Schriften, die sie brauchen); mehr als eine Leerzeile wird zu einer.
  */
 export function visibleText(s: string): string {
-  return s.replace(/\r\n?/g, "\n").replace(/[\u200C\u200D]|\p{Cf}|[\p{Cc}\p{Co}\p{Cn}\u2028\u2029]/gu, (c) => (c === "\n" || c === "\t" || c === "\u200C" || c === "\u200D" ? c : ""))
+  return s.replace(/\r\n?/g, "\n")
+    .replace(/[\u200C\u200D]|\p{Cf}|[\p{Cc}\p{Co}\p{Cn}\u2028\u2029]/gu, (c) => (c === "\n" || c === "\t" || c === "\u200C" || c === "\u200D" ? c : ""))
+    // Variantenzeichen (Mn, nicht Cf) tragen ebenfalls versteckten Text. Nur die Emoji-Darstellung bleibt: FE0E/FE0F
+    // direkt nach einem Bildzeichen oder vor der Tastenkappe (U+20E3).
+    .replace(/(\p{Extended_Pictographic}(?:\uFE0E|\uFE0F))|((?:\uFE0E|\uFE0F)(?=\u20E3))|[\uFE00-\uFE0D]|\uFE0E|\uFE0F|[\u{E0100}-\u{E01EF}]/gu, (_, emoji?: string, keycap?: string) => emoji ?? keycap ?? "")
+    // Zeilen ohne sichtbares Zeichen (NBSP, Braille-Leerfeld, Hangul-Füllzeichen, ZWJ allein …) sind Leerzeilen.
+    .replace(/^(?:\s|\u2800|\u3164|\u115F|\u1160|\uFFA0|\u034F|\u200C|\u200D)+$/gmu, "")
     .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
