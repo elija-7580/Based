@@ -166,8 +166,9 @@ test("Grund in der Zeile, erneuter Versuch aus der Auswahl mit R", async ({ page
   await expect.poll(async () => (await page.getByTestId("home-preview-close").boundingBox())!.y <=
     (await label.boundingBox())!.y).toBe(true);
   await page.keyboard.press("r");
-  // Laufendes steht links im Projektbaum, nicht ein zweites Mal in der Agenda
-  await expect(page.getByTestId("home-flow").getByTestId("map-step").filter({ hasText: "competitors" })).toContainText("Working");
+  // Laufendes steht links, nicht ein zweites Mal in der Agenda: die eigene Anfrage als Abschnitt „Your request“
+  // über den Projekten (seit 24.12.2026, e2e/home-start.spec.ts), nicht mehr als Schritt im Projektbaum.
+  await expect(page.getByTestId("home-request-section").getByRole("button", { name: /^Working: Research competitors/ })).toBeVisible();
 });
 
 test("Gedrücktes E erledigt nur die bewusst gewählte Zeile", async ({ page }) => {
