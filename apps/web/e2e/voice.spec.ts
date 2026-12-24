@@ -119,7 +119,7 @@ for (const [width, height] of [[390, 844], [430, 932], [900, 600], [1280, 820], 
           await block.getByRole("button", { name: "Resume" }).tap();
         }
         await page.waitForTimeout(1600);
-        if (phone) await block.getByRole("button", { name: /^Stop (Ctrl|⌥)/ }).tap();
+        if (phone) await block.getByRole("button", { name: /^Stop/ }).tap();
         else await page.keyboard.press(shortcut);
         if (lostReply) {
           const dialog = page.getByTestId("voice-dialog");
