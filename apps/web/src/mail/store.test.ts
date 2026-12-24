@@ -676,6 +676,26 @@ describe("Bilder über den Server", () => {
     store.dispose();
   });
 
+  it("die Grenze gilt für die ganze Unterhaltung, und Nachrichten holen nacheinander", async () => {
+    const f = fake();
+    let running = 0, most = 0, asked = 0;
+    const big = "A".repeat(12 * 1024 * 1024);
+    const store = await ready({ ...f, api: { ...f.api, images: async (urls) => {
+      asked++; most = Math.max(most, ++running);
+      await tick(2);
+      running--;
+      return urls.map((url) => ({ url, type: "image/png", data: big }));
+    } } });
+    await Promise.all(Array.from({ length: 6 }, (_, i) => store.fetchImages(`m${i}`, img(i))));
+    expect(most).toBe(1);
+    // Zwei Bilder passen, weitere nicht mehr (kleinere hätten noch Platz); jede Nachricht gilt danach als versucht
+    expect(asked).toBe(6);
+    for (let i = 0; i < 6; i++) await store.fetchImages(`m${i}`, img(i));
+    expect(asked).toBe(6);
+    expect([...store.getState().fetched.values()].map((got) => Object.keys(got).length)).toEqual([1, 1, 0, 0, 0, 0]);
+    store.dispose();
+  });
+
   it("ein Netzfehler lässt den Schutz stehen; nur ein Server ohne die Route (404) schaltet den Weg ab", async () => {
     const f = fake();
     let fail: Error | undefined = new Error("network");

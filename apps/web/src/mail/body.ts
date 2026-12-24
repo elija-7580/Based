@@ -118,7 +118,7 @@ export const FRAME_MESSAGE = "based-mail-frame";
 // Tasten außerhalb von Eingabefeldern (J, K, E … gelten auch nach einem Klick in den Mailtext). Es liest nichts aus
 // der Mail aus und der Rahmen hat einen fremden Ursprung: an die App und ihre Daten kommt er nicht.
 const FRAME_SCRIPT = `(function(){var P=parent,T="${FRAME_MESSAGE}";`
-  + `function h(e){var b=document.body;if(b)P.postMessage({source:T,type:"height",height:Math.max(b.offsetHeight,b.scrollHeight),settled:!!(e&&e.type==="load")},"*")}`
+  + `function h(e){var b=document.body;if(b)P.postMessage({source:T,type:"height",height:Math.max(b.offsetHeight,b.scrollHeight),width:innerWidth,settled:!!(e&&e.type==="load")},"*")}`
   + `function k(e){var t=e.target;if(t&&t.closest&&t.closest("input,textarea,select,[contenteditable]"))return;`
   + `P.postMessage({source:T,type:e.type,key:e.key,code:e.code,shiftKey:e.shiftKey,altKey:e.altKey,ctrlKey:e.ctrlKey,metaKey:e.metaKey,repeat:e.repeat},"*")}`
   + `addEventListener("keydown",k,true);addEventListener("keyup",k,true);addEventListener("load",h,true);addEventListener("resize",h);`

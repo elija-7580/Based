@@ -609,20 +609,23 @@ function MailFrame({ title, html, options }: { title: string; html: string; opti
   const ref = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number>();
   const doc = useMemo(() => mailDocument(html, { ...options, nonce: frameNonce() }), [html, options]);
-  const grown = useRef({ height: 0, steps: 0 });
-  useEffect(() => { grown.current = { height: 0, steps: 0 }; }, [doc]);
+  const grown = useRef({ height: 0, steps: 0, width: 0 });
+  useEffect(() => { grown.current = { height: 0, steps: 0, width: 0 }; }, [doc]);
   useEffect(() => {
     const heard = (e: MessageEvent) => {
       const frame = ref.current;
-      const d = e.data as { source?: unknown; type?: unknown; height?: unknown; settled?: unknown; key?: unknown; code?: unknown; shiftKey?: unknown; altKey?: unknown; ctrlKey?: unknown; metaKey?: unknown; repeat?: unknown } | null;
+      const d = e.data as { source?: unknown; type?: unknown; height?: unknown; width?: unknown; settled?: unknown; key?: unknown; code?: unknown; shiftKey?: unknown; altKey?: unknown; ctrlKey?: unknown; metaKey?: unknown; repeat?: unknown } | null;
       if (!frame || e.source !== frame.contentWindow || !d || d.source !== FRAME_MESSAGE) return;
       if (d.type === "height" && typeof d.height === "number" && d.height > 0) {
         // Höhen in vh hängen an der Höhe des Rahmens: jede Antwort macht den Inhalt wieder höher. Nach einigen Schritten
         // in Folge, die nur wachsen, bleibt die Höhe deshalb stehen; ein geladenes Bild oder eine neue Breite zählt neu.
         const next = Math.min(Math.ceil(d.height), FRAME_MAX);
         const now = grown.current;
+        const width = typeof d.width === "number" ? d.width : now.width;
+        const resized = width !== now.width;
+        now.width = width;
         if (next === now.height) return;
-        if (d.settled === true || next < now.height) now.steps = 0;
+        if (d.settled === true || resized || next < now.height) now.steps = 0;
         else if (now.height && ++now.steps > FRAME_GROW_STEPS) return;
         now.height = next;
         setHeight(next);

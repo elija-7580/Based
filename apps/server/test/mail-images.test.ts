@@ -6,6 +6,7 @@ import { httpMailApi } from "@based/brain/mail";
 import { afterEach, describe, expect, it } from "vitest";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { MAIL_IMAGE_BYTES, mailImageLoader } from "../src/mail/images.js";
+import { guardedGet } from "../src/web-research.js";
 import { auth, startApp, TOKEN } from "./helpers.js";
 
 const PNG = Buffer.from("iVBORw0KGgo=", "base64");
@@ -44,6 +45,8 @@ describe("Bilder einer Mail über den Server", () => {
     // Eine Umleitung von https auf http zählt nicht
     const hop = mailImageLoader(async () => ({ url: "http://n.example/a.png", status: 200, contentType: "image/png", body: PNG }));
     expect(await hop(["https://n.example/a.png"])).toEqual([{ url: "https://n.example/a.png" }]);
+    // Der Standardweg prüft vor jedem Sprung: http wird gar nicht erst angefragt
+    await expect(guardedGet("http://n.example/a.png", { httpsOnly: true })).rejects.toThrow(/https/);
     const before = asked.length;
     await load(["https://n.example/a.png"]);
     expect(asked).toHaveLength(before);

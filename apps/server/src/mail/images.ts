@@ -24,7 +24,10 @@ const TYPES = /^image\/(png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$
 export interface LoadedMailImage { url: string; type?: string; data?: string }
 type Get = (url: string, o?: { signal?: AbortSignal }) => Promise<{ url?: string; status: number; contentType: string; body: Buffer }>;
 
-export function mailImageLoader(get: Get = guardedGet, now: () => number = Date.now) {
+/** Kein Schritt der Kette geht unverschlüsselt hinaus: `guardedGet` prüft vor jeder Umleitung. */
+const httpsGet: Get = (url, o) => guardedGet(url, { ...o, httpsOnly: true });
+
+export function mailImageLoader(get: Get = httpsGet, now: () => number = Date.now) {
   const kept = new Map<string, { at: number; type: string; body: Buffer }>();
   let keptBytes = 0;
   const forget = (key: string) => { const old = kept.get(key); if (old) { keptBytes -= old.body.length; kept.delete(key); } };

@@ -66,8 +66,8 @@ export type MailImageMode = "auto" | "ask";
 const IMAGE_MODE_KEY = "based.mail.images";
 /** So viele Adressen nimmt der Server je Aufruf (`MAIL_IMAGE_COUNT`). */
 const IMAGE_BATCH = 40;
-/** Zeichen aller `data:`-Adressen einer Nachricht zusammen (etwa 12 MiB Bilder). */
-const IMAGE_CHARS = 16 * 1024 * 1024;
+/** Zeichen aller `data:`-Adressen einer Unterhaltung zusammen (etwa 24 MiB Bilder). */
+const IMAGE_CHARS = 32 * 1024 * 1024;
 function readImageMode(): MailImageMode {
   try { return globalThis.localStorage?.getItem(IMAGE_MODE_KEY) === "ask" ? "ask" : "auto"; } catch { return "auto"; }
 }
@@ -761,11 +761,18 @@ export class MailStore {
     if (!api?.images || this.state.fetched.has(messageId) || this.fetching.has(messageId)) return;
     const urls = remoteImageUrls(html);
     this.fetching.add(messageId);
+    // Eine Nachricht nach der anderen: viele aufgeklappte Mails lösen am Server nicht alle zugleich Abrufe aus.
+    const before = this.imageQueue;
+    let done!: () => void;
+    this.imageQueue = new Promise<void>((r) => { done = r; });
+    await before;
     try {
       const found: Record<string, string> = {};
+      // Die Grenze gilt für die ganze Unterhaltung; ist sie erreicht, bleibt der Rest Alt-Text (Eintrag „schon versucht“).
       let size = 0;
+      for (const got of this.state.fetched.values()) for (const data of Object.values(got)) size += data.length;
       try {
-        for (let i = 0; i < urls.length; i += IMAGE_BATCH) {
+        for (let i = 0; i < urls.length && size < IMAGE_CHARS && api === this.api; i += IMAGE_BATCH) {
           for (const img of await api.images(urls.slice(i, i + IMAGE_BATCH))) {
             const data = imageDataUrl(img.type, img.data);
             if (!data || size + data.length > IMAGE_CHARS) continue;
@@ -785,9 +792,11 @@ export class MailStore {
       this.set({ fetched });
     } finally {
       this.fetching.delete(messageId);
+      done();
     }
   }
   private readonly fetching = new Set<string>();
+  private imageQueue: Promise<void> = Promise.resolve();
 
   // MARK: Gespeicherte Suchen
 
