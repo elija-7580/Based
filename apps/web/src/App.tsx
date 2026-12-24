@@ -73,7 +73,7 @@ import { newUnseen, showDesktopAlerts } from "./inbox/alerts.js";
 import { EventReminders } from "./calendar/EventReminders.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
-import { fallbackHomePage, homeStaysEmpty, homeTarget, meetingAutoStopPref, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
+import { fallbackHomePage, homeChoiceFor, homeStaysEmpty, homeTarget, meetingAutoStopPref, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
 import type { StoreClient } from "./worker/client.js";
 
 // BSD-280: selten gebrauchte Ansichten erst beim Öffnen laden (kleineres Start-Bundle, schnellerer Start).
@@ -251,7 +251,11 @@ export function App({ client, history }: { client: StoreClient; history: History
     return () => { gone = true; stop?.(); };
   }, [state.ready, mailOn, navigate]);
   // Home kann eine Seite sein (Einstellungen → My settings → Home, oder Rechtsklick → „Set as Home“); sonst das Dashboard.
-  const homeChoice = useSyncExternalStore(startPage.subscribe, ai ? startPage.withAgents : startPage.get);
+  const homeChosen = useSyncExternalStore(startPage.subscribe, startPage.withAgents);
+  const homeAuto = useSyncExternalStore(startPage.subscribe, startPage.auto);
+  // Ohne AI besetzt die Shell Home selbst, wenn nichts gewählt ist oder der Workspace die gewählte Seite nicht kennt.
+  // Die Wahl bleibt dabei gespeichert und gilt wieder, sobald ihre Seite da ist (Elija 24.12.2026).
+  const homeChoice = ai ? homeChosen : homeChoiceFor(homeChosen, homeAuto, state.outline);
   // Gast-Tab (shell/guestScope.ts): „Home“ ist die geteilte Seite – die aus dem Link, sonst die erste geteilte.
   const guest = isGuest();
   const homePage = (() => {

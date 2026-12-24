@@ -19,6 +19,7 @@ import { assets } from "../assetBridge.js";
 import { EmbeddedPage } from "../components/Embedded.js";
 import { pickPage } from "../shell/pagePick.js";
 import { aiSetting } from "../shell/ai.js";
+import { startPage } from "../shell/storage.js";
 import { openPageWindow } from "../desktop.js";
 import { FindBar } from "../components/FindBar.js";
 import { ExportDialog } from "../components/ImportExport.js";
@@ -295,6 +296,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const phone = useIsPhone();
   const chatOpen = useSyncExternalStore(subscribeChatPanel, isChatPanelOpen);
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  const isHome = useSyncExternalStore(startPage.subscribe, ai ? startPage.withAgents : startPage.get) === pageID;
   // BSD-391: Inline-Datenbanken stehen in der Gliederung unter ihrer Seite, sind aber keine Unterseiten.
   const subpages = (outline?.children[pageID] ?? []).filter((id) => store?.blocks.get(id)?.type !== "databaseInline").length;
   // BSD-255: eine Inline-Datenbank lässt sich per „Open as full page“ wie eine Datenbankseite öffnen.
@@ -431,6 +433,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             duplicate: guestReadOnly ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
             move: guestReadOnly ? undefined : () => setMoving(true),
             favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
+            home: guest ? undefined : { on: isHome, dashboard: ai, toggle: () => startPage.set(isHome ? undefined : pageID) },
             exportPage: () => setExporting(true),
             find: () => setFind((f) => ({ focus: (f?.focus ?? 0) + 1, step: f?.step ?? { n: 0, delta: 1 } })),
             stats: store && !dbID && !board ? pageTextStats(store, pageID) : undefined,
@@ -661,6 +664,8 @@ interface PageActions {
   move?: (() => void) | undefined;
   /** BSD-402: Gäste haben keine Favoriten (der Gast-Arbeitsbereich lebt nur im Speicher). */
   favorite?: { on: boolean; toggle: () => void } | undefined;
+  /** Elija 24.12.2026: Home dort wählen, wo die Seite offen ist – dieselben Worte wie im Rechtsklick der Seitenleiste. */
+  home?: { on: boolean; dashboard: boolean; toggle: () => void } | undefined;
   exportPage: () => void;
   find: () => void;
   /** Board-Seite: kein „Find in page“, keine Wortzahl (Menüs je Seitentyp, Elija 17.11.). */
@@ -722,6 +727,7 @@ function PageMenu({ pos, onClose, onHistory, outline, options, actions, board }:
     if (actions.duplicate) commands.push({ label: "Duplicate", icon: "duplicate", run: actions.duplicate });
     if (actions.move) commands.push({ label: "Move to…", icon: "move", run: actions.move });
     if (actions.favorite) commands.push({ label: actions.favorite.on ? "Remove from Favorites" : "Add to Favorites", icon: "star", run: actions.favorite.toggle });
+    if (actions.home) commands.push({ label: actions.home.on ? (actions.home.dashboard ? "Use dashboard as Home" : "Remove as Home") : "Set as Home", icon: "home", run: actions.home.toggle });
     for (const job of actions.jobs) {
       if (job === "recall") continue;
       commands.push({ label: jobs[job] + "…", icon: "history", run: () => actions.run(job) });

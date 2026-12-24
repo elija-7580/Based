@@ -72,7 +72,8 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { BasedActionStrip, BasedButton, BasedEmpty, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
-import { homeVisit, recentPages, WELCOME_TITLE } from "../shell/storage.js";
+import { homeVisit, recentPages, startPage, WELCOME_TITLE } from "../shell/storage.js";
+import { PagePickerDialog } from "../components/MoveDialog.js";
 
 // Back should return to the same section. A new Home history entry starts on Pages.
 const sections = new WeakMap<Route, string>();
@@ -121,6 +122,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [eventsOnly, showEvents] = useState(false);
   const view = eventsOnly && prefs.calendar ? "events" : prefs.view;
   const [capture, setCapture] = useState(false);
+  const [pickingHome, setPickingHome] = useState(false);
   const [briefOpen, setBriefOpen] = useState(0);
   const canCapture = !phone && commandVisible("notifications") && state.ready && state.status.state !== "readonly";
   const [snoozed, updateSnoozed] = useState(readSnoozed);
@@ -278,7 +280,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     }
     if (!available || savingModel) return false;
     await rt.submit(text, projectID ? { projectID } : {});
-    if (!phone) { setSelectedKey(undefined); setStage("request"); }
+    if (!phone) setSelectedKey(undefined);
     return true;
   };
 
@@ -361,7 +363,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // des Eintrags wechselt dabei), bis man selbst etwas anderes wählt.
   const [wantRun, setWantRun] = useState<string>();
   const setSelectedKey: typeof selectKey = (next) => { setStep(undefined); setFollowRun(undefined); setWantRun(undefined); selectKey(next); };
-  const [stage, setStage] = useState<StageView | "request">(prefs.stage);
+  const [stage, setStage] = useState<StageView>(prefs.stage);
   const selected = selectedKey ? list.items.find((it) => it.key === selectedKey) : undefined;
   const selectedTask = selected?.kind === "finished" && selected.taskID ? snap?.tasks.find(t => t.id === selected.taskID) : undefined;
   const answer = selectedTask && snap ? taskCard(selectedTask, snap.runs, projectName).answer : undefined;
@@ -732,6 +734,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     more={[
       ...(prefs.briefing ? [{ label: "Print briefing…", description: "Today on one page, as PDF or EPUB", onSelect: () => setBriefOpen((n) => n + 1) }] : []),
       { label: "Customize overview…", description: "What this page shows", onSelect: openLayout },
+      // Elija 24.12.2026: Home dort wählen, wo man es sucht – im Menü oben rechts, aus allen Seiten.
+      ...(isGuest() ? [] : [{ label: "Choose Home page…", description: "The page that Home in the sidebar opens", onSelect: () => setPickingHome(true) }]),
     ]} />;
   const greet = (
         <header className="home-greet" aria-label="Greeting">
@@ -781,17 +785,16 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Wer der Anfrage zusieht, sieht auch ihr Ergebnis: ist sie fertig, geht an derselben Stelle ihr Eintrag auf.
   const watched = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (requested) { watched.current = stage === "request" ? requested.id : undefined; return; }
+    if (requested) { watched.current = requested.id; return; }
     const id = watched.current;
-    if (!id || stage !== "request" || phone) return;
+    if (!id || phone) return;
     if (dismissed.has(id)) { watched.current = undefined; return; }
     const settled = snap?.tasks.find((t) => t.id === id)?.data.state !== "delegated";
     const item = list.items.find((it) => it.taskID === id && (it.kind === "question" || it.kind === "approval" || (settled && it.kind === "finished")));
     if (!item) return;
     watched.current = undefined;
-    setStage(prefs.stage);
     if (!selectedKey && !step) selectKey(item.key);
-  }, [requested?.id, stage, list, phone]);
+  }, [requested?.id, list, phone]);
   const openStep = (next: MapStep) => {
     // Eine Aufgabe ohne Lauf: ihre Zeile in der Liste zeigt die Vorschau (abhaken, „Open task“); sonst öffnet sie sich selbst.
     if (next.rowID && !next.runID) {
@@ -808,20 +811,19 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   };
   const requestWork = useMemo(() => requested && snap
     ? projectMap({ ...snap, tasks: [], runs: snap.runs.filter((r) => r.data.taskID === requested.id) }, now).flatMap((p) => p.steps) : [], [snap, minute, requested?.id]);
-  const shown: StageView | "request" = stage === "request" && !requested ? prefs.stage : stage;
   // Zurück schließt zuerst, was auf Home darüber liegt, und verlässt Home erst danach.
-  useBackStep(!phone && shown === "request", () => setStage(prefs.stage));
   useBackStep(!!selected || !!step, () => setSelectedKey(undefined));
   const requestCard = requested && <RequestView card={requested} asked={requestAsked(snap!, requested.id)} work={requestWork} projectName={projectName}
     testID={composerView ? "home-task-card" : "home-request"} {...taskHandlers(requested.id)} />;
-  const projects = prefs.projects && snap ? shown === "request" ? requestCard : <>
+  // Elija 24.12.2026: Die Anfrage ist kein Reiter der Projekte. Sie steht als eigener Abschnitt über ihnen.
+  const projects = prefs.projects && snap ? <>
     {phone && requestCard}
-    <WorkStage client={client} snap={snap} work={projectWork} now={now} writable={state.status.state !== "readonly"} view={phone ? "overview" : shown} focus={available ? projectID : ""}
+    <WorkStage client={client} snap={snap} work={projectWork} now={now} writable={state.status.state !== "readonly"} view={phone ? "overview" : stage} omit={requested?.id} focus={available ? projectID : ""}
       onFocus={(id) => { setProject(id); if (!phone) homeRef.current?.querySelector<HTMLElement>("#home-ask")?.focus(); }} onNavigate={onNavigate} onStep={openStep} />
   </> : null;
   // Rechts steht nur, was die Fläche links nicht schon zeigt; ist so ein Eintrag gewählt, zeigt die Liste seine Gruppe.
   const elsewhere = phone ? undefined : new Set([...(!selected || selected.group !== "needs" ? ["needs"] : []),
-    ...(projects && shown !== "request" && view === "all" ? ["running", "queued"].filter((id) => id !== selected?.group) : [])]);
+    ...(projects && !requested && view === "all" ? ["running", "queued"].filter((id) => id !== selected?.group) : [])]);
   const listed = list.groups.some((g) => !elsewhere?.has(g.id));
   // Ohne die Projektfläche bleibt die Anfrage als Karte am Eingabefeld.
   const cardSlot = projects ? null : (
@@ -929,12 +931,16 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
               const id = snap?.runs.find((r) => r.id === it.runID)?.data.agentID;
               return id && (id === MAIN_AGENT_ID ? "Main agent" : agentName(id, snap?.agents ?? []));
             }} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval} />}
+            {!phone && projects && requestCard ? <section className="home-request" aria-label="Your request" data-testid="home-request-section">
+              <header className="home-section-head"><h2 className="t-heading">Your request</h2></header>
+              {requestCard}
+            </section> : null}
             {!phone && projects && <header className="home-section-head">
               <h2 className="t-heading">Projects</h2>
-              <BasedSwitcher label="Home view" value={shown} onChange={(id) => {
-                setStage(id as typeof stage);
-                if (id !== "request") updateLayout({ stage: id as StageView });
-              }} items={[{ id: "overview", label: "Overview" }, { id: "timeline", label: "Timeline" }, ...(requested ? [{ id: "request", label: shortTitle(requested.input) }] : [])]} />
+              <BasedSwitcher label="Home view" value={stage} onChange={(id) => {
+                setStage(id as StageView);
+                updateLayout({ stage: id as StageView });
+              }} items={[{ id: "overview", label: "Overview" }, { id: "timeline", label: "Timeline" }]} />
             </header>}
             {projects}
             {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
@@ -977,6 +983,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       {capture && <CaptureDialog client={client} onClose={id => {
         setCapture(false);
         if (id) { setFocusDay(undefined); setSelectedKey(undefined); }
+      }} />}
+      {pickingHome && <PagePickerDialog state={state} title="Choose Home" onClose={() => setPickingHome(false)} onPick={(p) => {
+        const before = startPage.withAgents();
+        startPage.set(p.id);
+        setPickingHome(false);
+        setToast({ text: `Home opens “${p.label}”`, undo: () => startPage.set(before) });
       }} />}
       <BasedToast open={!!toast} onClose={closeToast} testID="home-toast"
         action={toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => { toast.undo?.(); setToast(undefined); }} /> : undefined}>

@@ -34,18 +34,20 @@ export function ago(ms: number, now: number): string {
 /** Fortschritt des Projekts als Bogen; ohne Aufgaben ein leerer Ring. */
 const Part = ({ p }: { p: MapProject }) => <span className="stage-mark" aria-hidden="true"><ProgressCircle part={p.total ? p.done / p.total : 0} /></span>;
 
-export function WorkStage({ client, snap, work, now, writable, view, focus, onFocus, onNavigate, onStep }: {
+export function WorkStage({ client, snap, work, now, writable, view, focus, omit, onFocus, onNavigate, onStep }: {
   client: StoreClient; snap: AgentSnapshot; now: number; writable: boolean; view: StageView;
   /** Aufgaben der Projekte aus dem Tracker (offene werden Schritte, erledigte zählen im Fortschritt). */
   work?: ProjectsWork | undefined;
   /** Projekt, auf das sich das Eingabefeld gerade bezieht. */
   focus: string; onFocus: (id: string) => void;
+  /** Die Anfrage, die gerade als eigener Abschnitt über den Projekten steht: sie steht hier nicht noch einmal. */
+  omit?: string | undefined;
   onNavigate: (r: Route) => void; onStep: (step: MapStep) => void;
 }) {
   const [adding, setAdding] = useState(false);
   const [flipped, flip] = useState<ReadonlySet<string>>(new Set());
   const minute = Math.floor(now / 60_000);
-  const map = useMemo(() => projectMap(snap, now, undefined, work), [snap, minute, work]);
+  const map = useMemo(() => projectMap(snap, now, omit, work), [snap, minute, work, omit]);
   // Offen steht, wo etwas passiert; Ruhendes ist eine Zeile.
   const isOpen = (p: MapProject) => (p.status === "needs" || p.status === "running" || p.status === "queued") !== flipped.has(p.id);
   const all = (p: MapProject) => onNavigate(p.id ? { name: "project", id: p.id } : { name: "team", tab: "runs" });
@@ -83,7 +85,8 @@ function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; o
   const today = dayStart(now), from = dayStart(now, -BEFORE), to = dayStart(now, DAYS - BEFORE);
   const days = Array.from({ length: DAYS }, (_, i) => dayStart(now, i - BEFORE));
   const at = ((now - from) / (to - from)) * 100;
-  const groups = map.map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => !s.rowID || !!s.runID || !!s.span), 6), from, to, now) })).filter((g) => g.rows.length);
+  // Elija 24.12.2026: Auf die Zeitachse gehören Projekte. Einzelne Läufe und Fragen ohne Projekt stehen in den Runs.
+  const groups = map.filter((p) => p.id).map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => !s.rowID || !!s.runID || !!s.span), 6), from, to, now) })).filter((g) => g.rows.length);
   return <div className="axis" style={{ "--days": DAYS, "--now": `${at}%` } as CSSProperties}>
     <div className="axis-days">{days.map((d) => <span key={d} className="t-meta" data-today={d === today ? "" : undefined} data-weekend={[0, 6].includes(new Date(d + DAY / 2).getDay()) ? "" : undefined}>
       {new Date(d).toLocaleDateString("en-GB", { weekday: "short" })} <b>{new Date(d).getDate()}</b></span>)}</div>
@@ -96,7 +99,7 @@ function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; o
           {after.map((n) => <i key={n} className="axis-dep" aria-hidden="true" style={{ "--x": `${rows[n]!.from}%`, "--w": `${x - rows[n]!.from}%`, "--rows": i - n } as CSSProperties} />)}
           <BasedWorkBar title={step.title} state={step.state} who={step.who} from={x} to={end} mark={<Mark state={step.state} />} onClick={() => onStep(step)} testID="axis-step" />
         </li>)}</ol>
-      </section>) : <p className="t-desc axis-none">Nothing was worked on in these days. Tell the main agent what comes next.</p>}
+      </section>) : <p className="t-desc axis-none">Nothing planned or worked on in your projects these days. Single runs are under Agents.</p>}
     </div>
   </div>;
 }

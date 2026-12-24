@@ -108,8 +108,8 @@ test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; R
     await expect(page.getByTestId("home")).toBeVisible();
     await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "Buy milk tomorrow" })).toBeVisible();
     await expect(group(page, "tomorrow").getByTestId("home-row").filter({ hasText: "Buy milk tomorrow" })).toBeVisible();
-    // Home beginnt mit dem Überblick; die offene Anfrage steht als Reiter daneben
-    await page.getByRole("radio", { name: "Some thought #invalid" }).click();
+    // Home beginnt mit dem Überblick; die offene Anfrage steht als eigener Abschnitt über den Projekten (24.12.2026)
+    await expect(page.getByTestId("home-request-section")).toContainText("Some thought #invalid");
     await expect(card(page)).toHaveAttribute("data-phase", "fallback");
   } finally {
     await ctx.close();

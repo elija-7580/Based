@@ -140,6 +140,10 @@ html:not([data-phone]) .home {
   .home-top { border: 0; padding-block-end: var(--space-1); }
   .home-idle { gap: var(--space-7); }
   .home-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-end: calc(-1 * var(--space-4)); min-height: var(--control-md); }
+  /* Die Anfrage an den Main Agent: eigener Abschnitt über den Projekten, bündig mit den Überschriften. */
+  .home-request { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+  .home-request .home-section-head { margin-block-end: 0; }
+  .home-request .stage-item { margin-inline: 0; padding-block: 0; }
   .home-needs ul { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
   .home-needs li { cursor: pointer; }
   .home-needs li + li { border-block-start: 1px solid var(--line); }
