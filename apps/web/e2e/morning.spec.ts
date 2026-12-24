@@ -78,7 +78,7 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       // Am Rechner steht der Hinweis links unter „Needs you“ mit eigenem Knopf, am Telefon als Zeile auf Home
       if (phone) await home.getByTestId("phone-sections").getByRole("radio", { name: "Home" }).tap();
       const replies = home.getByTestId("home-review-replies");
-      await (phone ? replies.or(replies.getByRole("button")).last() : replies.getByRole("button", { name: /^Review:/ })).press("Enter");
+      await (phone ? replies : replies.getByRole("button", { name: /^Review:/ })).press("Enter");
       await expect(page.getByTestId("mail-reply-review")).toContainText("When are you free?");
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("mail-reply-review")).toHaveCount(0);

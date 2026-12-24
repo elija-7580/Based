@@ -137,6 +137,7 @@ html[data-phone] .qf-list[data-places] > .qf-item:nth-of-type(-n + 6)[data-testi
 
 /* Kopf einer Seite: links zurück, rechts eine Kapsel. Der Name steht groß darunter und nicht noch einmal im Kopf. */
 .page-tools { display: contents; }
+.page-tools > * { flex: none; }
 .shell[data-phone] .page-topbar { gap: var(--space-2); min-height: 3.25rem; padding: var(--space-1) var(--space-3); }
 .shell[data-phone] .page-topbar .page-tools { flex: none; display: flex; margin-inline-start: auto; border-radius: var(--radius-pill); background: var(--phone-card); box-shadow: var(--phone-shadow); }
 .shell[data-phone] .page-topbar .page-tools .astryx-button { width: 3rem; min-height: 2.75rem; height: 2.75rem; border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink); box-shadow: none; }

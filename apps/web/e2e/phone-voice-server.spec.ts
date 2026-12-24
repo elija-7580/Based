@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createNew } from "./phone-helpers.js";
 
 // Abnahme 22.12.2026 (H1, H2): „Record“ am Handy gegen den echten Server. Die Aufnahme wurde gespeichert, aber nie
 // transkribiert – sie hieß für immer „Voice note — …“. Jetzt bekommt sie ihren Text wie am Mac, heißt nach dem
@@ -241,8 +242,7 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
         await expect(bar).toContainText("Recording");
         // Eine getippte Notiz nebenher: ihr Blatt öffnet und schließt, die Aufnahme läuft weiter.
         await page.getByTestId("phone-home").tap();
-        await page.getByTestId("phone-head-create").tap();
-        await page.getByTestId("new-text").tap();
+        await createNew(page, "Quick note");
         const sheet = page.getByTestId("phone-note");
         await sheet.getByRole("textbox").fill("Nebenbei getippt");
         await sheet.getByRole("button", { name: "Save", exact: true }).tap();
