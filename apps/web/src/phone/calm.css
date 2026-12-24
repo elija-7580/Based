@@ -94,3 +94,32 @@ html[data-phone] dialog[data-testid="phone-menu"] .phone-guide { margin-block-st
 html[data-phone] dialog[data-testid="phone-menu"] .phone-guide > summary { display: flex; align-items: center; min-height: var(--phone-row-compact, calc(var(--space-7) + var(--space-2))); font-size: 1.0625rem; font-weight: var(--type-ui-weight); color: var(--muted); }
 html[data-phone] dialog[data-testid="phone-menu"] .phone-shortcut { margin-block-start: var(--space-4); }
 html[data-phone] .phone-dock :is(.phone-speak, .phone-capture) button { width: var(--phone-hit); height: var(--phone-hit); border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); box-shadow: none; }
+html[data-phone] .shell[data-phone] .topbar .area-action-main .astryx-button { min-width: var(--phone-hit); min-height: var(--phone-hit); padding-inline: 0; background: none; color: var(--ink); }
+
+/* Seitenkopf: eine Zeile, 44 hoch. Der Titel steht groß in der Seite, nicht noch einmal klein darüber; die
+   Seitenleiste des Rechners gibt es am Telefon nicht (Orte: untere Leiste und „More“). */
+html[data-phone] .shell[data-phone] .page-topbar .breadcrumb { visibility: hidden; flex: 1; min-width: 0; height: 0; overflow: hidden; }
+html[data-phone] .shell[data-phone] .sidebar-show { display: none; }
+html[data-phone] .shell[data-phone]:has(.sidebar-show) .topbar { padding-inline-start: var(--space-2); }
+html[data-phone] .shell[data-phone] .page-topbar { border-block-end-color: transparent; }
+
+/* Keine Karten: Listen, Vorschau, Kästen und Kennzahlen liegen auf der Fläche; eine Linie trennt Zeilen. */
+html[data-phone] .shell[data-phone] :is(ul, ol, div):has(> .based-row, > li > .based-row):not(:has(> .based-row .based-row)) { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+html[data-phone] .shell[data-phone] .based-row { border-radius: 0; }
+html[data-phone] .shell[data-phone] .based-row-title { font-size: 1.0625rem; font-weight: 600; }
+html[data-phone] .shell[data-phone] .inbox-preview:not(:has(> .inbox-empty)) { padding: var(--space-4) 0; border-radius: 0; background: none; box-shadow: none; border-block-start: 1px solid var(--line); }
+html[data-phone] .shell[data-phone] :is(.work-stage, .metrics, .panel-box, .agents-tasks, .overview-schedule, .detail-col > section:not(.panel-box)) { padding: var(--space-4) 0; border-radius: 0; background: none; box-shadow: none; border-block-start: 1px solid var(--line); }
+html[data-phone] .shell[data-phone] :is(.detail-col > section, .panel-box):has(.composer) { border-block-start: 0; }
+html[data-phone] .shell[data-phone] .home .home-idle > .home-sentence { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+/* Knöpfe und Auswahlfelder: Radius 9 wie am Rechner, keine Pillen; der Umschalter bleibt ein Segment mit Radius 9. */
+html[data-phone] .shell[data-phone] .panel > :not(.page, .topbar) .astryx-button,
+html[data-phone] .shell[data-phone] .topbar .astryx-button,
+html[data-phone] .shell[data-phone] .based-picker .astryx-button { border-radius: var(--radius-md); }
+html[data-phone] .shell[data-phone] .based-picker .astryx-button { background: none; box-shadow: none; border-color: var(--line); }
+html[data-phone] .shell[data-phone] .based-switcher .astryx-segmented-control { border-radius: var(--radius-lg); background: var(--selected); }
+html[data-phone] .shell[data-phone] .based-switcher .astryx-segmented-control-item { border-radius: var(--radius-md); }
+html[data-phone] .shell[data-phone] .panel > :not(.page) :is(.astryx-text-input, .search-field, input[type="search"]) { border-radius: var(--radius-md); }
+html[data-phone] .shell[data-phone] :is(.inbox-empty, .based-empty) .tile, html[data-phone] .shell[data-phone] .project-tile { border-radius: var(--radius-lg); }
+/* Eingabe für Agenten und Chat: ein Feld mit Linie statt schwebender Kapsel. */
+html[data-phone] .shell[data-phone] .composer, html[data-phone] .shell[data-phone] .composer-field { border-radius: var(--radius-xl); }
+html[data-phone] .shell[data-phone] .composer-field { background: var(--bg); box-shadow: 0 0 0 1px var(--line); -webkit-backdrop-filter: none; backdrop-filter: none; }
