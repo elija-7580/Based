@@ -23,7 +23,8 @@ interface World { page: Page; database: string; doc: string; project: string; ag
 const test = base.extend<object, { world: World }>({
   world: [async ({ playwright, browserName }, use, info) => {
     const dir = mkdtempSync(join(tmpdir(), "based-sweep-"));
-    const ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL: info.project.use.baseURL!, viewport: { width: 1280, height: 820 }, locale: "en-GB", reducedMotion: "reduce" });
+    // Laufleisten sichtbar wie in Safari und in der Mac-App: Playwright blendet sie sonst aus, und was sie verschieben, fiele nicht auf.
+    const ctx = await playwright[browserName].launchPersistentContext(dir, { ignoreDefaultArgs: ["--hide-scrollbars"], baseURL: info.project.use.baseURL!, viewport: { width: 1280, height: 820 }, locale: "en-GB", reducedMotion: "reduce" });
     const page = ctx.pages()[0] ?? await ctx.newPage(), errors: string[] = [];
     page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 200)); });
     page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));

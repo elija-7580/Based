@@ -189,7 +189,7 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .runs-card[data-status="failed"] .runs-card-state { color: var(--danger); }
 .runs-card[data-status="cancelled"] .runs-card-title { color: var(--muted); }
 .runs-card-who { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.runs-card-title { font-size: var(--type-ui-size); font-weight: var(--type-label-weight); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.runs-card-title { font-size: var(--type-ui-size); font-weight: var(--type-label-weight); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .runs-card-preview { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .runs-card-foot { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .runs-card-state { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

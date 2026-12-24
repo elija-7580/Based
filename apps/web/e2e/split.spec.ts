@@ -190,6 +190,29 @@ test("Split view menu opens Tasks next to a page", async ({ page }) => {
   await expect(pane(page, "right").getByTestId("tasks-tracker")).toBeVisible();
 });
 
+// 24.12.2026: Der Knopf stand bis zum Laden der Seite an einer anderen Stelle im Baum. Wer schneller klickte, dem ging das
+// Menü gleich wieder zu.
+test("Split view menu stays open while the page is still loading", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await command(page, { op: "createPage", title: "Alpha" });
+  await expect(page.getByRole("treeitem", { name: "Alpha" })).toBeVisible();
+  // Den Knopf beim ersten Erscheinen auf der neuen Seite merken: es muss bis zum Schluss derselbe sein.
+  await page.evaluate(() => {
+    const seen = globalThis as unknown as { __split?: Element };
+    const old = document.querySelector(".page-split");
+    new MutationObserver(() => {
+      const now = document.querySelector(".page-split");
+      if (!seen.__split && now && now !== old) seen.__split = now;
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+  await page.getByRole("treeitem", { name: "Alpha" }).click();
+  await expect(page.getByLabel("Page title")).toHaveValue("Alpha");
+  await expect(page.getByRole("button", { name: "Page menu" })).toBeVisible();
+  expect(await page.evaluate(() => (globalThis as unknown as { __split?: Element }).__split?.isConnected)).toBe(true);
+});
+
 test("Escape returns to Split view after keyboard navigation on Home, Library and People", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
