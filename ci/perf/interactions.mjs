@@ -3,7 +3,7 @@
 // Bedienung messen (25.12.2026): Tippen, Rollen, Datenbank, Wechsel zwischen Bereichen, ⌘K – an einem Workspace mit
 // 5 000 Seiten, einer Seite mit 2 000 Blöcken, einer Datenbank mit 10 000 Zeilen und 500 Aufgaben (alles erfunden).
 //   BASED_AI_DEFAULT=on BASED_PAGE_TREE_DEFAULT=on pnpm --filter @based/web exec vite build --minify false
-//   node ci/perf/interactions.mjs [--only typing,scroll,database,areas,search] [--out datei.json] [--port 4192]
+//   node ci/perf/interactions.mjs [--only typing,scroll,database,areas,search,menus] [--out datei.json] [--port 4192]
 //                                 [--dist ordner] [--profile "Teil des Namens"] [--runs 1]
 // Je Handlung: `wait` = Eingabe bis zur letzten Änderung im Fenster (ms, Wanduhr), `cpu` = Rechenzeit des Hauptthreads
 // (Thread-Uhr, unter Last vergleichbar; `script`/`style`/`layout` davon), `long` = längste Aufgabe. Bei mehreren
@@ -233,6 +233,57 @@ const groups = {
     await act("⌘K ein Buchstabe mehr", () => page.keyboard.type("s"), { quiet: 500 });
     await act("⌘K Pfeiltasten (je Taste)", async () => { for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowDown", { delay: 20 }); }, { n: 10 });
     await act("⌘K schließen", () => page.keyboard.press("Escape"));
+  },
+  // Alles, was sich über eine lange Seite legt (2000 Blöcke im Hintergrund): ⌘K, Menüs, Dialoge, ⌘F, Tastenkappen
+  menus: async ({ page, act, go, settle }) => {
+    const box = page.getByRole("combobox", { name: "Search pages" });
+    await go("#page-" + ids.page2000);
+    const field = page.locator("[data-testid=block-editor] [data-editable-id]").nth(41);
+    await field.waitFor({ timeout: 30_000 });
+    await settle(600);
+    const esc = async (locator) => { await page.keyboard.press("Escape"); await locator.waitFor({ state: "detached" }); };
+    await page.keyboard.press("ControlOrMeta+k"); await box.waitFor(); await settle(400); await esc(box);
+    await act("Lange Seite: ⌘K öffnen", async () => { await page.keyboard.press("ControlOrMeta+k"); await box.waitFor(); }, { quiet: 400 });
+    await act("Lange Seite: ⌘K tippen (je Taste)", () => page.keyboard.type("garden", { delay: 80 }), { n: 6, quiet: 500 });
+    await act("Lange Seite: ⌘K Pfeiltasten (je Taste)", async () => { for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowDown", { delay: 20 }); }, { n: 10 });
+    await act("Lange Seite: ⌘K schließen", () => page.keyboard.press("Escape"));
+    await field.click(); await page.keyboard.press("End"); await page.keyboard.press("Enter");
+    const slash = page.getByTestId("slash-menu");
+    await act("Lange Seite: Slash-Menü öffnen", async () => { await page.keyboard.type("/"); await slash.waitFor(); });
+    await act("Lange Seite: Slash-Menü tippen (je Taste)", () => page.keyboard.type("head", { delay: 60 }), { n: 4 });
+    for (let i = 0; i < 4; i++) await page.keyboard.press("Backspace");
+    await act("Lange Seite: Slash-Menü Pfeiltasten (je Taste)", async () => { for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowDown", { delay: 20 }); }, { n: 10 });
+    await act("Lange Seite: Slash-Menü schließen", () => esc(slash));
+    await page.keyboard.press("Backspace");
+    await act("Lange Seite: @-Menü öffnen", () => page.keyboard.type("@"), { quiet: 500 });
+    await act("Lange Seite: @-Menü tippen (je Taste)", () => page.keyboard.type("gard", { delay: 80 }), { n: 4, quiet: 500 });
+    await act("Lange Seite: @-Menü schließen", () => page.keyboard.press("Escape"));
+    for (let i = 0; i < 5; i++) await page.keyboard.press("Backspace");
+    const block = field.locator("xpath=ancestor::*[contains(concat(' ', @class, ' '), ' bx2-block ')][1]");
+    await block.hover();
+    const menu = page.getByTestId("block-menu");
+    await act("Lange Seite: Blockmenü öffnen", async () => { await block.locator(".bx2-grip").first().click(); await menu.waitFor(); });
+    await act("Lange Seite: Blockmenü Pfeiltasten (je Taste)", async () => { for (let i = 0; i < 10; i++) await page.keyboard.press("ArrowDown", { delay: 20 }); }, { n: 10 });
+    await act("Lange Seite: Blockmenü schließen", () => esc(menu));
+    const more = page.getByRole("button", { name: "Page menu" });
+    await act("Lange Seite: Seitenmenü öffnen", async () => { await more.click(); await page.getByRole("menuitem").first().waitFor(); });
+    await act("Lange Seite: Seitenmenü schließen", () => page.keyboard.press("Escape"));
+    const palette = page.getByTestId("new-palette");
+    await act("Lange Seite: „New“ öffnen", async () => { await page.keyboard.press("ControlOrMeta+n"); await palette.waitFor(); });
+    await act("Lange Seite: „New“ Pfeiltasten (je Taste)", async () => { for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown", { delay: 20 }); }, { n: 6 });
+    await act("Lange Seite: „New“ schließen", () => esc(palette));
+    const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await act("Lange Seite: Dialog öffnen", async () => { await page.keyboard.press("ControlOrMeta+Shift+Slash"); await dialog.waitFor(); });
+    await act("Lange Seite: Dialog schließen", () => page.keyboard.press("Escape"));
+    const find = page.getByTestId("find-bar");
+    await act("Lange Seite: ⌘F öffnen", async () => { await page.keyboard.press("ControlOrMeta+f"); await find.waitFor(); });
+    await act("Lange Seite: ⌘F tippen (je Taste)", () => page.keyboard.type("garden", { delay: 60 }), { n: 6, quiet: 500 });
+    await act("Lange Seite: ⌘F weiter (je Taste)", async () => { for (let i = 0; i < 6; i++) await page.keyboard.press("Enter", { delay: 30 }); }, { n: 6 });
+    await act("Lange Seite: ⌘F schließen", () => esc(find));
+    await act("Lange Seite: ⌘ halten und loslassen", async () => { await page.keyboard.down("Control"); await page.waitForFunction(() => globalThis.document.documentElement.hasAttribute("data-show-keys")); await page.waitForTimeout(150); await page.keyboard.up("Control"); });
+    const row = page.getByRole("treeitem");
+    const spots = []; for (let i = 0; i < Math.min(12, await row.count()); i++) { const b = await row.nth(i).boundingBox(); if (b) spots.push(b); }
+    if (spots.length) await act("Lange Seite: Zeiger über Zeilen der Seitenleiste (je Zeile)", async () => { for (const b of spots) { await page.mouse.move(b.x + 40, b.y + b.height / 2); await page.waitForTimeout(30); } }, { n: spots.length });
   },
 };
 
