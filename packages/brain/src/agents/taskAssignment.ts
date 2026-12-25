@@ -16,9 +16,9 @@
 // Ohne Gedächtnis: ob eine Zuweisung doppelt ist, sagen allein die gespeicherten Läufe. Deshalb gilt nach einem
 // Neustart (frischer Store, frische TaskRowAgents) dasselbe wie davor. Kein neues Feld, kein neuer Record-Typ
 // (docs/data-format.md). Bewusst nicht in index.ts: die öffentlichen Exporte von @based/brain bleiben, wie sie sind.
-import { derivedID, personRef, plainText, type Block, type Database, type WorkspaceStore } from "@based/core";
+import { derivedID, parseKey, personRef, plainText, type Block, type Database, type StoreChange, type WorkspaceStore } from "@based/core";
 import { taskGrant } from "./writeScope.js";
-import { getRecord, SQUAD_TYPE, type SquadData, isRunFinished, MAIN_AGENT_ID, type Rec, type RunData } from "./records.js";
+import { AGENT_TYPE, getRecord, RUN_TYPE, SQUAD_TYPE, type SquadData, isRunFinished, MAIN_AGENT_ID, type Rec, type RunData } from "./records.js";
 import type { AgentStore, Assignee } from "./store.js";
 import { rowAgents, statusGroup, statusProperty, taskRowDatabase } from "./taskRows.js";
 import { COMMENT_ASSIGNEE } from "./taskComments.js";
@@ -106,16 +106,48 @@ export function runAssignee(source: TaskAssignmentSource, assignee: string): str
 /**
  * Gelesene Listen für mehrere Zuweisungen hintereinander (12.12.2026, Messung: je Zuweisung lasen `agents()`,
  * `squads()` und `runs()` die ganze Workspace-Wurzel). Ohne Angabe liest jeder Aufruf selbst, wie bisher.
- * Nur innerhalb eines Durchgangs verwenden: neue Läufe dieses Durchgangs stehen nicht darin.
+ * Nur innerhalb eines Durchgangs verwenden: neue Läufe dieses Durchgangs stehen nur darin, wenn der Aufrufer jede
+ * Änderung des Stores an `note` weitergibt (`TaskRowAgents.flush`, ein Durchgang über viele Zeilen).
  */
 export class AssignLookup {
-  private _runs?: Rec<RunData>[];
-  private _agents?: Set<string>;
-  private _squads?: Set<string>;
+  /** Läufe je Aufgabe, neueste zuerst (Reihenfolge von `AgentStore.runs`). */
+  private _runs?: Map<string, Rec<RunData>[]> | undefined;
+  private _agents?: Set<string> | undefined;
+  private _squads?: Set<string> | undefined;
   constructor(private readonly agents: AgentStore) {}
-  runs(): Rec<RunData>[] { return (this._runs ??= this.agents.runs()); }
+  runsOf(rowID: string): readonly Rec<RunData>[] {
+    if (!this._runs) {
+      this._runs = new Map();
+      for (const r of this.agents.runs()) this.addRun(this._runs, r);
+    }
+    return this._runs.get(rowID) ?? [];
+  }
   hasAgent(id: string): boolean { return (this._agents ??= new Set(this.agents.agents().map((a) => a.id))).has(id); }
   hasSquad(id: string): boolean { return (this._squads ??= new Set(this.agents.squads().map((q) => q.id))).has(id); }
+
+  private addRun(runs: Map<string, Rec<RunData>[]>, r: Rec<RunData>) {
+    const row = r.data.taskRowID;
+    if (typeof row !== "string") return;
+    const list = runs.get(row);
+    if (list) list.push(r); else runs.set(row, [r]);
+  }
+
+  /** Der Store hat sich während des Durchgangs geändert: ein neuer Lauf kommt dazu, alles andere wird neu gelesen. */
+  note(change: StoreChange) {
+    const store = this.agents.store;
+    for (const key of change.keys) {
+      const { kind, id } = parseKey(key);
+      if (kind !== "block") continue;
+      const type = store.blocks.get(id)?.type;
+      const run = type === RUN_TYPE && change.created?.has(key) ? this.agents.run(id) : undefined;
+      if (run) {
+        if (!this._runs) continue;
+        this.addRun(this._runs, run);
+        this._runs.get(run.data.taskRowID as string)?.sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : 1));
+      } else if (type === undefined || type === RUN_TYPE) this._runs = undefined;
+      if (type === undefined || type === AGENT_TYPE || type === SQUAD_TYPE) this._agents = this._squads = undefined;
+    }
+  }
 }
 
 /** Personen-Wert → Zuständiger für `AgentStore.assign`, nur wenn es den Agenten/Squad gibt. */
@@ -129,7 +161,7 @@ export function resolveAssignee(agents: AgentStore, value: string, lookup = new 
 /** Der Lauf, der eine Zuweisung doppelt macht, oder `undefined`. */
 function duplicateOf(lookup: AssignLookup, rowID: string, source: TaskAssignmentSource, value: string): Rec<RunData> | undefined {
   if (source.kind === "comment") return undefined;
-  const runs = lookup.runs().filter((r) => r.data.taskRowID === rowID && r.data.assignee === value);
+  const runs = lookup.runsOf(rowID).filter((r) => r.data.assignee === value);
   if (source.kind === "field" || source.firstSeen) return runs[0];
   return runs.find((r) => !isRunFinished(r.data.status));
 }
