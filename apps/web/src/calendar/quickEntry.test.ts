@@ -98,3 +98,24 @@ describe("matchCalendar", () => {
     expect(matchCalendar("xyz", calendars)).toBeUndefined();
   });
 });
+
+describe("tasks in Quick Entry", () => {
+  it("makes a task from “todo”, a dash or “task:”, with a day and a time", () => {
+    expect(read("todo Rechnung schreiben morgen")).toMatchObject({ kind: "task", title: "Rechnung schreiben", dated: true, allDay: true, startMs: at(2026, 12, 23) });
+    expect(read("- Buy milk")).toMatchObject({ kind: "task", title: "Buy milk", dated: false });
+    expect(read("to-do: Call Anna Friday at 15:00")).toMatchObject({ kind: "task", title: "Call Anna", dated: true, allDay: false, startMs: at(2026, 12, 25, 15) });
+    expect(read("Aufgabe: Miete zahlen 5.1.")).toMatchObject({ kind: "task", title: "Miete zahlen", startMs: at(2027, 1, 5) });
+  });
+
+  it("leaves places, calendars and quoted text in the title", () => {
+    expect(read("todo Paint wall @ Studio /work")).toMatchObject({ kind: "task", title: "Paint wall @ Studio /work", dated: false });
+    expect(read('todo Read "Tomorrow never dies"')).toMatchObject({ title: "Read Tomorrow never dies", dated: false });
+  });
+
+  it("does not take ordinary events for tasks", () => {
+    expect(read("Task force Tuesday 10:00").kind).toBe("event");
+    expect(read("Todos Santos tomorrow").kind).toBe("event");
+    expect(read("todo").kind).not.toBe("task");
+    expect(read("todo tomorrow").kind).toBe("empty");
+  });
+});
