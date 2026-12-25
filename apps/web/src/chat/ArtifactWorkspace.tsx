@@ -4,12 +4,12 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArtifactPanel, type Mode } from "./ArtifactPanel.js";
 import type { History } from "../shell/router.js";
-import { BasedIconButton, BasedLinkRow } from "@based/ui/astryx";
+import { BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
-import { artifactID, formatLabel, revisionPrompt, splitArtifacts, type Artifact } from "./artifacts.js";
-import { ArtifactThumb, hasStillView } from "./ArtifactThumb.js";
+import { artifactID, revisionPrompt, splitArtifacts, type Artifact } from "./artifacts.js";
+import { AnswerGraphic } from "./AnswerParts.js";
 import { fillComposer } from "./ChatTools.js";
 import "./artifacts.css";
 
@@ -46,12 +46,7 @@ export function ArtifactText({ text, render }: { text: string; render: (s: strin
   if (!parts || !shelf || (parts.length === 1 && typeof parts[0] === "string")) return render(text);
   return parts.map((part, i) => typeof part === "string"
     ? part.trim() && <section key={i}>{render(part)}</section>
-    : <section key={i} className="artifact-link" aria-label={formatLabel[part.format] + " artifact"}>
-      {part.format !== "markdown" && hasStillView(part.source) ? <ArtifactThumb item={part} onOpen={() => shelf.open(part, "preview")} /> : null}
-      <BasedLinkRow icon={<Icon name="board" size={20} />} label={part.title} meta="Preview"
-        testID="artifact-open" onClick={() => shelf.open(part, "preview")} />
-      <BasedIconButton label={"View " + formatLabel[part.format] + " source"} icon={<Icon name="terminal" size={20} />} onClick={() => shelf.open(part, "source")} />
-    </section>);
+    : <AnswerGraphic key={i} item={part} open={mode => shelf.open(part, mode)} />);
 }
 
 /** Scope the selection to the exact saved code. New answers cannot run in an already open frame. */

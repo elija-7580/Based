@@ -14,19 +14,17 @@ async function ready(page: Page, hash: string) {
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
 }
 
-test("Calendar zeigt seine eigene Leiste, andere Bereiche den Seitenbaum", async ({ page }) => {
+test("Calendar zeigt seine eigene Spalte neben der Leiste, der Seitenbaum bleibt", async ({ page }) => {
   await page.setViewportSize(SIZES[0]!);
   await ready(page, "#calendar");
   const area = page.getByTestId("area-sidebar");
   await expect(area).toBeVisible();
   await expect(area).toHaveAttribute("aria-label", "Calendar");
-  await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
-  // die Leiste des Bereichs liegt in der einen Seitenleiste, unter den Bereichen, und ragt nicht hinaus
+  // Elija 24.12.2026: Die Leiste bleibt, wie sie ist; die Spalte des Bereichs steht rechts daneben
+  await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
   const nav = (await page.locator("nav.sidebar").boundingBox())!;
-  const rail = (await page.getByTestId("rail").boundingBox())!;
   const box = (await area.boundingBox())!;
-  expect(box.y).toBeGreaterThanOrEqual(rail.y + rail.height);
-  expect(box.x + box.width).toBeLessThanOrEqual(nav.x + nav.width);
+  expect(box.x).toBeGreaterThanOrEqual(nav.x + nav.width - 1);
   // Zeilen sind 32 px hoch (Standardgröße md)
   expect((await area.getByRole("button", { name: "Connect a calendar" }).boundingBox())!.height).toBe(32);
 
@@ -56,7 +54,7 @@ test("Calendar zeigt seine eigene Leiste, andere Bereiche den Seitenbaum", async
         await page.setViewportSize(size);
         await page.emulateMedia({ colorScheme: theme });
         await ready(page, "#calendar");
-        if (size.width >= 860) await expect(area).toBeVisible();
+        if (size.width >= 1120) await expect(area).toBeVisible();
         await page.screenshot({ path: `../../docs/design/screens/web-area-sidebar-${theme}-${size.width}.png` });
       }
     }
@@ -68,12 +66,13 @@ test("Geteilte Ansicht: es gilt die Leiste der aktiven Hälfte", async ({ page }
   await ready(page, "#library");
   await page.getByTestId("rail").getByRole("button", { name: "Calendar" }).click({ modifiers: ["Alt"] });
   await expect(page.getByTestId("split")).toBeVisible();
-  // links Library (bleibt aktiv): der Seitenbaum; Klick in die rechte Hälfte (Calendar): dessen Leiste; und zurück
+  // links Library (bleibt aktiv): keine Spalte; Klick in die rechte Hälfte (Calendar): dessen Spalte; und zurück.
+  // Der Seitenbaum steht die ganze Zeit in der Leiste.
   await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
   await expect(page.getByTestId("area-sidebar")).toHaveCount(0);
   await page.locator(".panel[data-pane=right]").click({ position: { x: 20, y: 300 } });
   await expect(page.getByTestId("area-sidebar")).toBeVisible();
-  await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
+  await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
   await page.locator(".panel[data-pane=left]").click({ position: { x: 20, y: 300 } });
   await expect(page.getByTestId("area-sidebar")).toHaveCount(0);
   await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
@@ -114,7 +113,7 @@ test("Aufbau: eine Leiste je Bereich, Icon-Leiste zeigt den Ort, kein Ziel doppe
 test("Aufbau: People an eigener Position, Drive unter More, ein Seitenkopf für alle", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("based.ai", "true");
-    localStorage.setItem("based.sidebar.nav", JSON.stringify({ order: ["notifications", "home", "library", "customers", "tasks", "team", "mail", "calendar"] }));
+    localStorage.setItem("based.sidebar.nav.v2", JSON.stringify({ order: ["notifications", "home", "library", "customers", "tasks", "team", "mail", "calendar"] }));
   });
   await page.setViewportSize(SIZES[0]!);
   await ready(page, "#library");
@@ -122,10 +121,12 @@ test("Aufbau: People an eigener Position, Drive unter More, ein Seitenkopf für 
   const head = page.getByTestId("area-topbar");
   await expect(head.getByRole("navigation", { name: "Breadcrumb" })).toHaveText(/^\s*Library\s*$/);
   await expect(page.getByTestId("library").getByRole("button", { name: "Customers" })).toHaveCount(0);
-  // Drive aus „More“ steht als eigene Zeile da, solange es offen ist
+  // Drive gehört zur Library: es steht in ihrer Spalte, in der Leiste bleibt Library markiert
   await openMoreArea(page, "drive");
   await expect(page).toHaveURL(/#drive/);
-  await expect(rail.getByRole("button", { name: "Drive" })).toHaveAttribute("aria-current", "page");
+  await expect(rail.getByRole("button", { name: "Drive" })).toHaveCount(0);
+  await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("family-drive")).toHaveAttribute("aria-current", "page");
   await rail.getByRole("button", { name: "Library" }).click();
   await expect(page).toHaveURL(/#library$/);
   // People: eigener Eintrag, öffnet mit den Personen
@@ -151,7 +152,10 @@ test("Aufbau: People an eigener Position, Drive unter More, ein Seitenkopf für 
   const pageTitle = page.getByLabel("Page title");
   await expect(pageTitle).toBeVisible();
   xs.push(await edge());
-  expect(new Set(xs).size, xs.join(", ")).toBe(1);
+  // Zwei Kanten: Bereiche ohne eigene Spalte beginnen an der Leiste, Bereiche mit Spalte (seit 24.12.2026) um deren
+  // Breite weiter rechts. Innerhalb jeder Gruppe steht der Pfad an derselben Stelle.
+  expect(new Set(xs).size, xs.join(", ")).toBeLessThanOrEqual(2);
+  expect(xs[xs.length - 2], "Trash und Seite").toBe(xs[xs.length - 1]);
   // Document titles follow their reading column instead of the management screens.
   const grid = page.locator("article.page > .page-grid");
   const box = (await grid.boundingBox())!;

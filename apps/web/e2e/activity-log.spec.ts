@@ -133,7 +133,9 @@ test("Protokoll: lesen, filtern, ältere laden, exportieren, und was sonst sein 
 
   // Kein Recht, älterer Server, nicht erreichbar: je ein Satz, kein leeres Feld.
   const visit = async (status: number | "abort") => {
-    await page.route("**/audit/v1*", (r) => (status === "abort" ? r.abort() : r.fulfill({ status, json: { error: "x" }, headers: { "Access-Control-Allow-Origin": "*" } })));
+    // WebKit schickt auch die CORS-Vorabfrage hier durch; mit dem Fehlerstatus beantwortet, käme die Anfrage selbst nie an.
+    const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization", "Access-Control-Allow-Methods": "GET, OPTIONS" };
+    await page.route("**/audit/v1*", (r) => (status === "abort" ? r.abort() : r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ status, json: { error: "x" }, headers: cors })));
     await tabs.getByRole("radio", { name: "Advanced" }).click();
     await tabs.getByRole("radio", { name: "Activity log" }).click();
   };

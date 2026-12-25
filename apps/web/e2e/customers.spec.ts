@@ -64,8 +64,9 @@ for (const theme of ["light", "dark"] as const) {
     const rail = page.getByTestId("rail");
     await rail.getByRole("button", { name: "Library" }).click();
     await openMoreArea(page, "people");
-    // Der offene Bereich aus „More“ steht als eigene Zeile in der Leiste.
-    await expect(rail.getByRole("button", { name: "People" })).toHaveAttribute("aria-current", "page");
+    // People gehört zur Library: dort ist die Leiste markiert, People in ihrer Spalte.
+    await expect(rail.getByRole("button", { name: "Library" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("family-customers")).toHaveAttribute("aria-current", "page");
     await expect(screen(page)).toBeVisible();
     await expect(page.getByTestId("customers-empty")).toContainText("No people yet");
     await page.getByTestId("customers-nav-companies").click();

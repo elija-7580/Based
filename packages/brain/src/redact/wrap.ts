@@ -39,6 +39,9 @@ export function privacyGate(o: { hits: number; reach: EngineReach; redactAlways:
 
 export const CLI_REDACT_WARNING = "Redaction is on, but this engine sends your text to its provider itself — Based can't redact it. Use an API model for private content.";
 
+/** Abo-Agent am Server: die Nachricht geht mit Platzhaltern raus, seine Werkzeuge lesen den Workspace aber selbst. */
+export const PLAN_REDACT_WARNING = "Redaction is on. Your messages go out with placeholders, but this agent reads your pages itself, unredacted. Use an API model for private content.";
+
 export function redactMessages(r: Redactor, messages: readonly ChatMessage[]): ChatMessage[] {
   return messages.map((m) => {
     const out: ChatMessage = { ...m, content: r.redact(m.content).text };

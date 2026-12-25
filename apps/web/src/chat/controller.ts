@@ -3,7 +3,7 @@
 // während einer laufenden Antwort ein (PromptQueue), speichert den laufenden Turn gedrosselt als Records (BSD-77)
 // und fragt bei Schreib-Werkzeugen nach Freigabe (Permission-Pille). Ohne DOM, damit es in Vitest läuft.
 import {
-  chatTitleFrom, combineToolHosts, foldTranscript, historyFromEvents, PlanRecorder, PromptQueue, runPlan, runTurn,
+  chatTitleFrom, combineToolHosts, foldTranscript, hasStrayPlaceholder, historyFromEvents, PlanRecorder, PromptQueue, runPlan, runTurn,
   type PlannedStep, type RuleEffect,
   type AIProvider, type AnswerVariant, type ChatEngine, type ChatEvent, type ChatEventOf, type ChatInfo, type ChatMessage, type PermissionMode, type QueuedPrompt, type RunningTurn, type StoredChatEvent, type ToolCall, type ToolHost, type ToolPolicy,
 } from "@based/brain";
@@ -12,6 +12,7 @@ import { runResearch, type ResearchOptions, type WebApi } from "@based/brain/res
 import type { ChatLoaded, ToolCatalog } from "../worker/chat.js";
 import { artifactPrompt } from "./artifacts.js";
 import { resolveModel } from "../ai/model.js";
+import { maskingOn } from "../brain/mask.js";
 import type { AiConfig, ModelChoice, ProviderKind } from "./aiConfig.js";
 
 /** Anbieter, die als Sitzung einer CLI auf dem Server laufen (ChatGPT über Codex, Claude-Abo über Claude Code). */
@@ -184,8 +185,16 @@ export interface TurnPrep {
 export interface TurnContext {
   chatID: string;
   reach: TurnReach;
+  /** Antwortet ein Abo-Agent (Codex, Claude Code)? Seine Werkzeuge lesen den Workspace an der App vorbei. */
+  planAgent?: boolean;
   signal: AbortSignal;
   about?: TurnAbout;
+}
+
+/** Private Angaben durch Platzhalter ersetzen und in der Antwort zurücktauschen. */
+export interface TextMask {
+  redact(text: string): { text: string };
+  restore(text: string): string;
 }
 
 export interface TurnHooks {
@@ -194,6 +203,8 @@ export interface TurnHooks {
   prepare?: (text: string, ctx: TurnContext) => Promise<TurnPrep | undefined>;
   /** Nach dem Turn (gespeichert): weitere Ereignisse, die angehängt werden (Memory-Vorschläge). */
   after?: (turn: readonly StoredChatEvent[], ctx: { chatID: string; complete: (system: string, prompt: string) => Promise<string> }) => Promise<StoredChatEvent[] | undefined>;
+  /** Schwärzt, was neben dem Turn an ein Modell außer Haus geht: `text` einer Recherche oder der Verlauf (`redacted`: darin wurde schon geschwärzt). */
+  mask?: (o: { text?: string; redacted?: boolean }) => Promise<TextMask | undefined>;
   /** Zusätzliche Werkzeuge (Agent Brain). */
   tools?: () => ToolHost | undefined;
 }
@@ -570,9 +581,9 @@ export class ChatController {
     const prompt = `Message:\n${asked.slice(0, 2000)}\n\nAnswer:\n${answer.slice(0, 2000)}`;
     let raw: string;
     if (viaSession(choice.kind)) {
-      const engine = await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch });
+      const engine = await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch, ownMask: !!prep });
       raw = await this.oneShot(prep?.wrapEngine ? prep.wrapEngine(engine) : engine, TITLE_SYSTEM, prompt, AbortSignal.timeout(60_000));
-    } else raw = await this.complete(TITLE_SYSTEM, prompt, choice, prep?.wrapProvider);
+    } else raw = await this.complete(TITLE_SYSTEM, prompt, choice, prep);
     const title = cleanTitle(raw);
     if (title && await unnamed()) await this.rename(title, id);
   }
@@ -601,7 +612,8 @@ export class ChatController {
     return this.hold(slot, async () => {
       this.patch(slot, { compacting: true });
       try {
-        const summary = (await this.write(COMPACT_SYSTEM, prompt, new AbortController().signal)).trim();
+        const write = await this.maskedWrite({ redacted: events.some((e) => e.type === "redaction") });
+        const summary = (await write(COMPACT_SYSTEM, prompt, new AbortController().signal)).trim();
         if (!summary) throw new Error("The model returned an empty summary.");
         // Stünde die Marke hinter einer neueren Nachricht, vergäße das Modell diese.
         if (slot.queue.isBusy || this.stored.get(id) !== before) throw new Error("The chat went on while Based was summarizing it. Try again.");
@@ -733,7 +745,7 @@ export class ChatController {
     if (!cfg || !choice) return undefined;
     if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
     // BSD-257: ChatGPT (Codex) ist eine Engine ohne Anbieter-Schnittstelle (wie eine CLI) → wrapEngine.
-    const e = await cfg.engine(choice, { tools: ctx.tools, policy: ctx.policy, system, key: ctx.chatID, fetch: this.o.fetch, wrapProvider: prep?.wrapProvider, connections: true, onReconnect: (reconnecting) => this.patch(slot, { reconnecting }) });
+    const e = await cfg.engine(choice, { tools: ctx.tools, policy: ctx.policy, system, key: ctx.chatID, fetch: this.o.fetch, wrapProvider: prep?.wrapProvider, ownMask: !!prep, connections: true, onReconnect: (reconnecting) => this.patch(slot, { reconnecting }) });
     return { engine: viaSession(choice.kind) && prep?.wrapEngine ? prep.wrapEngine(e) : e, choice };
   }
 
@@ -743,6 +755,11 @@ export class ChatController {
     const config = this.o.config;
     const choice = text === undefined ? config.activeModel() : config.modelFor({ text }).choice;
     return choice && config.isLocal(choice) ? "local" : "external";
+  }
+
+  private planAgent(text: string): boolean {
+    const choice = this.override ? undefined : this.o.config?.modelFor({ text }).choice;
+    return !!choice && viaSession(choice.kind);
   }
 
   /**
@@ -759,6 +776,13 @@ export class ChatController {
    * `maxTokens` Obergrenze der Antwort (Standard 2048).
    */
   async write(system: string, prompt: string, signal: AbortSignal, opts: { maxTokens?: number; onText?: ((soFar: string) => void) | undefined } = {}): Promise<string> {
+    const text = await this.writeRaw(system, prompt, signal, opts);
+    // Was hier herauskommt, landet in Seiten und Zellen. Lieber gar nichts schreiben als einen Platzhalter statt der Angabe.
+    if (maskingOn() && this.reach() === "external" && hasStrayPlaceholder(text, system + prompt)) throw new Error("The model mixed up details that Based had hidden from it, so nothing was changed. Try again.");
+    return text;
+  }
+
+  private async writeRaw(system: string, prompt: string, signal: AbortSignal, opts: { maxTokens?: number; onText?: ((soFar: string) => void) | undefined }): Promise<string> {
     const { maxTokens = 2048, onText } = opts;
     const tools: ToolHost = { specs: [], isWrite: () => false, call: async () => ({ text: "No tools here.", isError: true }) };
     const policy: ToolPolicy = { mode: "ask" };
@@ -770,13 +794,22 @@ export class ChatController {
       if (!cfg || !choice) throw new Error(this.modelHint());
       if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
       if (viaSession(choice.kind)) return this.oneShot(await cfg.engine(choice, { policy: { mode: "plan" }, fetch: this.o.fetch }), system, prompt, signal, onText);
-      const provider = await cfg.provider(choice, this.o.fetch);
+      const provider = await cfg.provider(choice, { fetch: this.o.fetch });
       let soFar = "";
       const onEvent = onText ? (e: { type: string; text?: string }) => { if (e.type === "textDelta" && e.text) onText((soFar += e.text)); } : undefined;
       const r = await provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens, signal, ...(onEvent ? { onEvent } : {}) });
       return r.message.content;
     }
     return this.oneShot(engine, system, prompt, signal, onText);
+  }
+
+  /** `write` für Inhalte des Chats: geht es nach außen, gilt dieselbe Schwärzung wie im Turn. */
+  async maskedWrite(o: { text?: string; redacted?: boolean }): Promise<(system: string, prompt: string, signal: AbortSignal, opts?: { maxTokens?: number }) => Promise<string>> {
+    const mask = this.reach() === "external" ? await this.hooks.mask?.(o) : undefined;
+    return async (system, prompt, signal, opts) => {
+      const text = await this.write(system, mask ? mask.redact(prompt).text : prompt, signal, opts);
+      return mask ? mask.restore(text) : text;
+    };
   }
 
   /** Ein Turn ohne Werkzeuge; Text der letzten Antwort (Fehler als Ausnahme). */
@@ -790,14 +823,14 @@ export class ChatController {
   }
 
   /** Ein einzelner Modellaufruf ohne Werkzeuge (Memory-Vorschläge). Ohne Modell: Fehler. */
-  private async complete(system: string, prompt: string, choice: ModelChoice | undefined, wrap?: (p: AIProvider) => AIProvider): Promise<string> {
+  private async complete(system: string, prompt: string, choice: ModelChoice | undefined, prep?: TurnPrep): Promise<string> {
     const cfg = this.o.config;
     if (!cfg || !choice) throw new Error(this.modelHint());
     if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
     // BSD-257: keine Codex-Sitzung je Nebenaufruf (Memory-Vorschläge) – der Hook überspringt das still.
     if (viaSession(choice.kind)) throw new Error("Memory suggestions need an API model.");
-    let provider = await cfg.provider(choice, this.o.fetch);
-    if (wrap) provider = wrap(provider);
+    let provider = await cfg.provider(choice, { fetch: this.o.fetch, ownMask: !!prep });
+    if (prep?.wrapProvider) provider = prep.wrapProvider(provider);
     const r = await provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens: 1024 });
     return r.message.content;
   }
@@ -904,7 +937,8 @@ export class ChatController {
       if (typeof web === "string") turn.push({ type: "failed", message: web });
       else if (!this.canWrite()) turn.push({ type: "failed", message: this.modelHint() });
       else {
-        for await (const e of runResearch({ question, web, signal, refuse: this.o.webRefusal, write: (sys, p, sig) => this.write(sys, p, sig, { maxTokens: 8192 }) })) {
+        const write = await this.maskedWrite({ text });
+        for await (const e of runResearch({ question, web, signal, refuse: this.o.webRefusal, write: (sys, p, sig) => write(sys, p, sig, { maxTokens: 8192 }) })) {
           turn.push(e);
           show();
           scheduleSave();
@@ -951,16 +985,17 @@ export class ChatController {
     await this.catalog?.catch(() => undefined);
     let prep: TurnPrep | undefined;
     try {
-      prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reach(text), signal, ...(req.about ? { about: req.about } : {}) });
+      prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reach(text), ...(this.planAgent(text) ? { planAgent: true } : {}), signal, ...(req.about ? { about: req.about } : {}) });
     } catch (e) {
-      turn.push({ type: "notice", text: "Skills and privacy checks were skipped: " + message(e) });
+      // Ohne die Vorbereitung ginge der Text womöglich ungeschwärzt nach außen.
+      turn.push({ type: "failed", message: "Based couldn't prepare this message, so nothing was sent. " + message(e) });
     }
     if (prep?.events?.length) {
       turn.push(...prep.events);
       show();
     }
     let engine: ChatEngine | undefined, choice: ModelChoice | undefined;
-    try {
+    if (!turn.some((e) => e.type === "failed")) try {
       const picked = await this.engine({ tools, policy, chatID: id }, prep, undefined, text, slot);
       engine = picked?.engine;
       choice = picked?.choice;
@@ -991,7 +1026,7 @@ export class ChatController {
     if (plan.steps.length > 0) this.patch(slot, { plan: { chatID: id, steps: plan.steps } });
     if (engine && !signal.aborted && !prior.some((e) => e.type === "userMessage")) void this.nameChat(id, text, turn, choice, prep).catch(() => undefined);
     if (engine && !signal.aborted && this.hooks.after) {
-      const more = await this.hooks.after(turn, { chatID: id, complete: (sys, p) => this.complete(sys, p, choice, prep?.wrapProvider) }).catch(() => undefined);
+      const more = await this.hooks.after(turn, { chatID: id, complete: (sys, p) => this.complete(sys, p, choice, prep) }).catch(() => undefined);
       if (more?.length && live()) await this.appendEvents(more, slot).catch(() => undefined);
     }
   }

@@ -53,7 +53,7 @@ describe("Beta-Gate", () => {
     expect(navAvailable("graph", { advanced: false, channel: "dev" })).toBe(true);
     expect(navAvailable("calendar", { advanced: false, channel: "beta" })).toBe(false);
     expect(navAvailable("calendar", { advanced: false, channel: "dev" })).toBe(true);
-    expect(navLayout(pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding"), { advanced: true, channel: "beta" })).toEqual({ top: ["home", "chat", "team", "library"], footer: ["search", "trash", "settings"] });
+    expect(navLayout(pinNav(pinNav(EMPTY_NAV_PREFS, "graph"), "coding"), { advanced: true, channel: "beta" })).toEqual({ top: ["home", "team", "library"], footer: ["search", "trash", "settings"] });
   });
 
   it("Slash-Menü: „Meeting notes“ auch auf beta (Elija 17.11.), sonst unverändert", () => {
