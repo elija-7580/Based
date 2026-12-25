@@ -6,6 +6,7 @@
 // wenn es eh eine Library gibt“. Die Leiste zeigt überall dieselben Bereiche an denselben Plätzen, darunter Favorites
 // und Recent; was ein Bereich selbst braucht, steht in seiner Spalte daneben. Der Seitenbaum ist eine Einstellung.
 import { expect, test, type Page } from "@playwright/test";
+import { areaMore } from "./area-more.js";
 
 type Client = { command(c: unknown): Promise<string> };
 const command = (page: Page, c: unknown) => page.evaluate((cmd) => (globalThis as unknown as { __based: { client: Client } }).__based.client.command(cmd), c);
@@ -128,4 +129,70 @@ test("Jeder Eintrag bleibt in jedem Bereich an seinem Platz", async ({ page }) =
   await page.setViewportSize({ width: 1000, height: 700 });
   await expect(column).toBeHidden();
   await expect(page.getByTestId("customers-lists")).toBeVisible();
+});
+
+const setNav = (page: Page, prefs: Record<string, unknown>) => page.addInitScript((v) => localStorage.setItem("based.sidebar.nav.v2", v), JSON.stringify(prefs));
+
+test("Recent zeigt eine neu geöffnete Seite sofort, auch mit langem Verlauf", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await ready(page, "#library");
+  const tree = page.getByRole("tree", { name: "Pages" });
+  for (let i = 1; i <= 9; i++) {
+    const id = await command(page, { op: "createPage", title: "Visit " + i });
+    await page.evaluate((v) => { location.hash = "page-" + v; }, id);
+    await expect(tree.getByRole("treeitem", { name: "Visit " + i })).toBeVisible();
+  }
+  await expect(tree.getByRole("treeitem", { name: /^Visit/ })).toHaveCount(6);
+});
+
+test("Ein Bereich im Fuß hat dieselbe Spalte: → hinein, ← zurück, Esc in die Seite", async ({ page }) => {
+  await setNav(page, { pinned: [], hidden: [], lowered: ["tasks"] });
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await ready(page, "#tasks");
+  const tasks = page.locator(".workspace-tools").getByRole("button", { name: /^Tasks/ });
+  const column = page.getByTestId("area-column");
+  await expect(tasks).toHaveAttribute("aria-current", "page");
+  await expect(column.getByTestId("family-projects")).toBeVisible();
+  await tasks.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(column.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("ArrowLeft");
+  await expect(tasks).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(column.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("main :focus, main:focus")).toHaveCount(1);
+});
+
+test("Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Library bleibt stehen", async ({ page }) => {
+  await setNav(page, { pinned: [], hidden: ["home", "notifications", "library"] });
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await ready(page, "#library");
+  const id = await command(page, { op: "createPage", title: "My home" });
+  await page.evaluate((v) => { location.hash = "page-" + v; }, id);
+  await page.getByRole("treeitem", { name: "My home" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Set as Home" }).click();
+  const rail = page.getByTestId("rail");
+  await expect(rail.getByRole("button", { name: "Home", exact: true })).toHaveCount(0);
+  await expect(page.locator("nav.sidebar").getByTestId("sidebar-dashboard")).toBeVisible();
+  await expect(rail.getByRole("button", { name: "For you" })).toBeVisible();
+  // Die Library steht ohne Seitenbaum fest: ihr Menü bietet nichts an, was keine Wirkung hätte
+  await rail.getByRole("button", { name: "Library" }).click({ button: "right" });
+  const menu = page.getByTestId("nav-menu");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /Hide from sidebar|Move to the bottom|Unpin/ })).toHaveCount(0);
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Library" })).toHaveCount(0);
+  await expect(menu.getByRole("menuitemcheckbox", { name: "Mail" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("„Restore overview“ lässt den Seitenbaum, wie er eingestellt ist", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.setViewportSize({ width: 1280, height: 820 });
+  // Der Test-Build hat den Baum als Standard an; „aus“ (beforeEach) ist hier also die eigene Wahl
+  await ready(page, "#home");
+  await areaMore(page, /^Customize overview/);
+  await page.getByTestId("overview-layout").getByRole("button", { name: "Restore overview" }).click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("based.layout.v1")!).pageTree)).toBe(false);
+  await expect(page.getByRole("tree", { name: "Pages" }).getByRole("treeitem", { name: "Private" })).toHaveCount(0);
 });
