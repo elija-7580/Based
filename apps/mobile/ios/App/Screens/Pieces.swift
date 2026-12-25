@@ -198,8 +198,11 @@ extension View {
 /// A section whose content is pushed sideways: it starts at the margin of the list and leaves at the edge of the screen.
 /// Before iOS 26 a section can't give up its margin, there it ends with the list.
 struct EdgeToEdge: ViewModifier {
-    /// What the content has to keep free itself: the margin of a grouped list on iPhone.
-    static var margin: CGFloat { if #available(iOS 26, *) { 16 } else { 0 } }
+    /// What the content has to keep free itself: the margin of a grouped list, wider on Plus, Max and iPad.
+    @MainActor static var margin: CGFloat {
+        guard #available(iOS 26, *) else { return 0 }
+        return UIScreen.main.bounds.width >= 414 ? 20 : 16
+    }
     func body(content: Content) -> some View {
         if #available(iOS 26, *) { content.listSectionMargins(.horizontal, 0) } else { content }
     }
