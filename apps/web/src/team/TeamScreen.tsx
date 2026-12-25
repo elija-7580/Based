@@ -18,8 +18,8 @@ import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
-import { MAIN_AGENT_ID, type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
-import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedEmpty, BasedField, BasedInlineForm, BasedPicker, BasedTextArea, BasedListRow } from "@based/ui/astryx";
+import { type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
+import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedEmpty, BasedField, BasedInlineForm, BasedTextArea, BasedListRow } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { aiConfig } from "../chat/aiConfig.js";
@@ -32,7 +32,9 @@ import { analytics, buckets, bucketsLabel, compact, duration, euro, heatmap, met
 import { ModelPicker } from "../chat/ModelPicker.js";
 import { agentRows, PRESENCE_LABEL, squadRows, workRows, type Presence } from "./model.js";
 import { RoutineEditor } from "./RoutineEditor.js";
-import { SquadMap } from "./SquadMap.js";
+import { SquadEditor } from "./SquadEditor.js";
+import { SquadsBoard, SquadSuggestions } from "./SquadsBoard.js";
+import type { SquadSuggestion } from "./squadSuggest.js";
 import { RoutinesView } from "./RoutinesView.js";
 import { PlansView } from "./PlansView.js";
 import { AgentsView } from "./AgentsView.js";
@@ -51,7 +53,7 @@ import "./team.css";
 const TAB_IDS: readonly string[] = TABS.map((t) => t.id);
 type Editing =
   | { kind: "agent"; id?: string }
-  | { kind: "squad"; id?: string }
+  | { kind: "squad"; id?: string; preset?: SquadSuggestion }
   | { kind: "routine"; id?: string; preset?: RoutinePreset }
   | { kind: "plan" };
 
@@ -162,7 +164,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
           : tab === "plans" ? { label: "New plan", onClick: () => setEditing({ kind: "plan" }) } : undefined} />
         {!snap || !form ? null
           : form.kind === "agent" ? <AgentForm key={form.id ?? "new"} client={client} snap={snap} id={form.id} onClose={closeForm} />
-          : form.kind === "squad" ? <SquadEditor key={form.id ?? "new"} client={client} snap={snap} id={form.id} onClose={closeForm} onCreated={id => assign({ squadID: id })} />
+          : form.kind === "squad" ? <SquadEditor key={form.id ?? "new"} client={client} snap={snap} id={form.id} preset={form.preset} onClose={closeForm} onCreated={id => assign({ squadID: id })} />
           : form.kind === "routine" ? <RoutineEditor key={form.id ?? "new"} client={client} snap={snap} id={form.id} preset={form.preset} onClose={closeForm} onNavigate={onNavigate} />
           : <NewPlanForm client={client} snap={snap} onClose={closeForm} onCreated={(id) => onNavigate({ name: "team", plan: id })} />}
         {/* Die Liste bleibt darunter stehen (Auswahl, Rollstand, Fokus), hört solange aber auf keine Taste. */}
@@ -217,7 +219,9 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
             ))}
           </ul>
         )}
-        {tab === "squads" && snap ? squads.map((q) => <SquadMap client={client} approvals={ui.approvals} decide={(run, call, ok) => rt.agents.approve(run, call, ok)} key={q.id} snap={snap} squadID={q.id} now={now} onNavigate={onNavigate} />) : null}
+        {tab === "squads" && snap ? <SquadsBoard client={client} snap={snap} now={now} readOnly={readOnly} approvals={ui.approvals} decide={(run, call, ok) => rt.agents.approve(run, call, ok)}
+          onNavigate={onNavigate} onEdit={(id) => setEditing({ kind: "squad", id })} /> : null}
+        {tab === "squads" && snap && !readOnly ? <SquadSuggestions client={client} snap={snap} onReview={(preset) => setEditing({ kind: "squad", preset })} /> : null}
 
         {!work.length ? null : <section className="team-work" aria-label="Recent tasks">
           <h2 className="t-section">Recent tasks</h2>
@@ -326,53 +330,6 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "agent"}?`}
         description="Completed tasks stay. Its routines are paused until you choose who runs them. The main agent takes over any squads this agent leads." actionLabel="Remove agent"
         onConfirm={async () => { await runUndoable(client, { op: "agents", q: { op: "deleteAgent", id: id! } }, `Removed ${cur?.name ?? "agent"}`); onClose(); }} />
-    </>
-  );
-}
-
-function SquadEditor({ client, snap, id, onClose, onCreated }: { client: StoreClient; snap: AgentSnapshot; id: string | undefined; onClose: () => void; onCreated: (id: string) => void }) {
-  const cur = id ? snap.squads?.find((q) => q.id === id) : undefined;
-  const everyone = useMemo(() => agentRows(snap), [snap]);
-  const [name, setName] = useState(cur?.name ?? "");
-  const [leaderID, setLeaderID] = useState(cur && everyone.some((a) => a.id === cur.data.leaderID) ? cur.data.leaderID : MAIN_AGENT_ID);
-  const [members, setMembers] = useState<readonly string[]>(cur?.data.memberIDs ?? []);
-  const [instructions, setInstructions] = useState(cur?.data.instructions ?? "");
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const save = () => {
-    if (busy) return;
-    if (!name.trim()) return setError("Give the squad a name.");
-    setBusy(true);
-    const input = { name, leaderID, memberIDs: members.filter((m) => m !== leaderID), instructions };
-    client.agents<{ id: string }>(id ? { op: "updateSquad", id, patch: input } : { op: "createSquad", input }).then(result => {
-      onClose();
-      if (!id) onCreated(result.id);
-    }, (e: unknown) => { setBusy(false); setError(message(e)); });
-  };
-  const others = everyone.filter((a) => a.id !== leaderID);
-  return (
-    <>
-      <BasedInlineForm onClose={onClose} title={id ? "Edit squad" : "New squad"} busy={busy} onSubmit={save} testID="team-squad-editor"
-        actions={<>
-          {id ? <BasedButton label="Remove squad" variant="danger" onClick={() => setRemoving(true)} disabled={busy} /> : null}
-          <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-          <BasedButton label={id ? "Save" : "Create squad"} variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
-        </>}>
-        <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder="Launch" autoFocus required {...(error ? { error } : {})} onEnter={save} />
-        <BasedPicker label="Lead" options={everyone.map((a) => ({ id: a.id, label: a.name }))} value={leaderID} onChange={setLeaderID} testID="team-squad-lead" />
-        <fieldset className="team-members" data-testid="team-squad-members">
-          <legend className="t-meta">Members</legend>
-          {others.length === 0 ? <p className="t-desc">Create another agent to add a member.</p> : others.map((a) => (
-            <BasedCheck key={a.id} label={a.name} {...(a.main ? {} : { description: a.detail })} checked={members.includes(a.id)}
-              onChange={(on) => setMembers((m) => (on ? [...m.filter((x) => x !== a.id), a.id] : m.filter((x) => x !== a.id)))} />
-          ))}
-        </fieldset>
-        <BasedTextArea label="How this squad works" value={instructions} onChange={setInstructions} rows={2} />
-      </BasedInlineForm>
-      <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "squad"}?`}
-        description="The agents stay, and so do the squad's finished tasks." actionLabel="Remove squad"
-        onConfirm={async () => { await runUndoable(client, { op: "agents", q: { op: "deleteSquad", id: id! } }, `Removed ${cur?.name ?? "squad"}`); onClose(); }} />
     </>
   );
 }

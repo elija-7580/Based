@@ -676,8 +676,8 @@ export class StoreHost {
       case "call": return callsRequest(store, c.q) !== undefined;
       case "calendar": return changeWorkspaceEvent(store, c.change);
       case "agents": {
-        this.agents.remove(c.q);
-        return true;
+        const value = this.agents.remove(c.q);
+        return c.q.op === "saveTeam" ? value : true;
       }
       case "completeDue": return this.completeDue(c.rowID);
       case "completeTodo": return checkTodo(store, c.blockID);

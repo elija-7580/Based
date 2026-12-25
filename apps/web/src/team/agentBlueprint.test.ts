@@ -20,7 +20,7 @@ it("does not include account identifiers, credentials or other agents' instructi
   expect(prompt).toEqual({brief:"Coach",colleagues:[{name:"Lena",role:"Research"}],skills:[],connections:["Drive"]});
 });
 it("can edit all templates offline and avoids duplicate names",()=>{
-  expect(Object.keys(templates)).toHaveLength(7);
+  expect(Object.keys(templates)).toHaveLength(10);
   for(const draft of Object.values(templates)) expect(parseDesign(JSON.stringify(draft),[],[]).draft).toEqual(draft);
   expect(distinctName("Alex",["alex","Alex 2"])).toBe("Alex 3");
   expect(distinctName("a".repeat(60),["a".repeat(60)])).toHaveLength(60);

@@ -10,10 +10,10 @@ import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
   cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
-  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
+  type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
-export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "deletePlan" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
+export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "saveTeam" | "deletePlan" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
 
 export type AgentAction =
   | { op: "snapshot" }
@@ -79,6 +79,8 @@ export type AgentAction =
   | { op: "createSquad"; input: SquadInput }
   | { op: "updateSquad"; id: string; patch: Partial<SquadInput> }
   | { op: "deleteSquad"; id: string }
+  /** Squads mit neuen Agenten in einem Schritt (Antwort: TeamResult); als `undoable`-Befehl nimmt ⌘Z alles zusammen zurück. */
+  | { op: "saveTeam"; input: TeamInput }
   | { op: "assign"; to: Assignee; task: string; projectID?: string }
   /** Agenten-Graph (11.12.2026): Pläne anlegen, starten, abbrechen; einen fehlgeschlagenen Lauf noch einmal einreihen. */
   | { op: "createPlan"; input: PlanInput; id?: string }
@@ -367,7 +369,7 @@ export class AgentHost {
           throw new Error("Write targets changed. Reopen the agent and review them.");
         return s.updateAgent(a.id, a.patch);
       });
-      case "deleteAgent": case "deleteSquad": case "deletePlan": case "deleteSchedule": case "removeMilestone": return this.remove(a);
+      case "deleteAgent": case "deleteSquad": case "saveTeam": case "deletePlan": case "deleteSchedule": case "removeMilestone": return this.remove(a);
       case "createSquad": return this.checked(() => s.createSquad(a.input));
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
       case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
@@ -493,6 +495,7 @@ export class AgentHost {
       switch (a.op) {
         case "deleteAgent": return s.deleteAgent(a.id);
         case "deleteSquad": return s.deleteSquad(a.id);
+        case "saveTeam": return s.saveTeam(a.input);
         case "deletePlan": return s.deletePlan(a.id);
         case "deleteSchedule": return s.deleteSchedule(a.id);
         case "removeMilestone": return domain.removeMilestone(this.store, a.id, a.milestoneID);
