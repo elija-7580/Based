@@ -179,29 +179,33 @@ Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf j
    Galerien zeigen die ersten drei Felder (Status, Auswahl, Person, Datum). Karten weiß mit feiner Kante.
 8. **Leerzustand:** `BasedEmpty` mit derselben Aktion, demselben Namen und derselben Taste wie im Kopf.
 
-### Einstellungen: acht Einträge und Reiter (seit 22. 12. 2026)
+### Einstellungen: Übersicht, drei Gruppen, keine Reiter (seit 25. 12. 2026)
 
-Elija, 22. 12.: „die große Sache ist noch die Einstellungen“, Vorbild Notion. Die Leiste der Einstellungen zeigt
-höchstens acht Einträge in zwei Gruppen: **Workspace** (Sync & server, Connections, Agents & AI, Notifications,
-General, Import) und **App** (Preferences, About). Was dazugehört, ist ein Reiter über dem Titel der Seite
-(`BasedSwitcher` in `.settings-tabs`, 2–5 Einträge): unter Preferences „Appearance“, Editor, Meeting notes und
-Sprache; unter Connections „Connect AI apps“; unter About Updates, Diagnostics und Billing. Eine Seite wird Reiter
-über `under: "<id>"` in `SETTINGS_PAGES` (`apps/web/src/shell/settings.ts`); `settingsTabs` und `settingsHome`
-liefern Reiter und Eintrag der Leiste. Seiten-IDs, Adressen (`#prefs-<id>`) und die Suche bleiben, wie sie sind.
-Eine neue Seite der Einstellungen wird zuerst ein Reiter; ein neuer Eintrag in der Leiste braucht einen Grund.
+Elijá, 25. 12.: „bitte die Einstellungen krass überarbeiten“. Vorher (22. bis 24. 12.) standen Seiten als Reiter über dem
+Titel; das versteckte sie und ließ zwei Leisten gleichzeitig stehen. Jetzt:
 
-**Keine lange Seite (seit 24. 12. 2026).** Elijá: „manche Sachen in den Einstellungen sehr unübersichtlich“. Eine Seite
-der Einstellungen ist höchstens etwa zwei Fensterhöhen lang; was mehr braucht, wird in Reiter geteilt. Agents & AI:
-Models · Agents · Skills · Privacy · Memories. Sync & server: Sync & server · Advanced · This device (kein Knopf
-neben dem Titel mehr). Preferences: Appearance · Sidebar · Home & pages · Meeting notes · Language & region. Was selten
-gebraucht wird (Beta-Schalter, Speicherform), steht auf „Advanced“. Ein „Save“ steht in der Karte, deren Felder es
-speichert, nie zwischen zwei Karten. Jeder Abschnitt steht in derselben Karte (`Group`), keine eigenen Flächen.
-Test: `e2e/settings.spec.ts` („Übersicht: … keine Seite ist endlos“).
+1. **Übersicht zuerst.** ⌘, und „Settings“ öffnen `#prefs`, die Übersicht (`screens/settings/OverviewPage.tsx`): oben, was
+   dich braucht (Sync gestört, kein Modell, Verbindung abgelaufen; sonst fehlt der Teil), dann die Dinge, die man wirklich
+   umstellt (Theme, Chat model, What Based may do alone), dann der Stand mit einem Weg dorthin. Sie speichert nichts Eigenes.
+2. **Leiste in drei Gruppen:** Workspace (General, Sync & server, Connections), AI (Models, Agents, Skills & memories,
+   Based MCP), App (Appearance, Sidebar, Home & pages, Meeting notes, About). Der Name sagt, wonach man sucht. Keine Reiter.
+3. **Eine Seite hat genau einen Ort** (`SETTINGS_PAGES` in `apps/web/src/shell/settings.ts`): in der Leiste; mit `under`
+   eine Ebene tiefer, als Zeile am Ende der Seite darüber und mit einem Weg zurück (Activity log, This device, Advanced,
+   Privacy, Diagnostics), für Seltenes; oder mit `into` als Abschnitt auf einer anderen Seite (Import, Language, Updates,
+   Billing, Memories, Inbox captures), für Kleines. Nie zwei Ebenen tief. Kennungen, Adressen (`#prefs-<id>`) und Suche
+   bleiben; eine alte Adresse öffnet die Seite und rollt zum Abschnitt.
+4. **Keine Kästen.** `Group` ist eine Liste: über jeder Zeile eine Haarlinie, alle gleich lang und bündig mit dem Titel. Name
+   (650) und Satz links, eine Bedienung rechts, die sofort wirkt. „Save“ nur bei Textfeldern, ohne Linie darüber.
+5. **Kurz.** Höchstens etwa zwei Fensterhöhen. Eine Einstellung steht einmal; was in einem Bereich selbst geht (Projekte),
+   steht nicht noch einmal hier. Auf einer Seite heißt nur eine Zeile „Status“.
+6. **Auswahl:** zwei bis vier kurze Wörter als Umschalter, längere mit Erklärung als `BasedPicker` (Freigaben).
 
-**Eine Seite, eine Aufgabe (seit 24. 12. 2026).** „Based MCP“ (vorher „Connect AI apps“, Reiter unter Connections)
-verbindet nur AI-Apps; der Name sagt, wonach man sucht. „File ideas automatically“ (vorher „Idea filing“) und „Search
-by meaning“ stehen unter Agents & AI → Models. Sync & server zeigt vorn Server, Handy, AI-Apps und Sicherungen;
-Terminal-Befehl, verbundene Ordner und iCloud stehen auf „Advanced“. Auf einer Seite heißt nur eine Zeile „Status“.
+| Baustein | Quelle | Regel |
+|---|---|---|
+| Wegzeile | `LinkRows` (`screens/settings/parts.tsx`) | Zeichen, Name, Stand oder Satz, Pfeil. Ganze Zeile klickbar. Nur für Wege, nie für Schalter. |
+| Wahl mit Vorschau | `ThemeChoice` (`screens/settings/ThemeChoice.tsx`) | Umschalter mit kleinen Fenstern statt Wörtern; Farben über `data-theme` aus den Tokens. Nur wo das Aussehen gewählt wird. |
+
+Tests: `e2e/settings.spec.ts` („Aufbau: …“, „Übersicht: …“, „Alte Adressen …“).
 
 ### Karten für Angebote und Felder auf der Seite (seit 22. 12. 2026)
 
@@ -621,6 +625,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Plan-Schritte** | `PlanStepsDialog` (`apps/web/src/team/PlanDialogs.tsx`, Agents → Plans, Taste F2 an einem Entwurf, seit 13. 12. 2026) | `BasedDialog` (Formular 640) mit einem Abschnitt je Schritt (Trennlinie `line`): Titel, Agent (`BasedPicker`), Anweisungen (`BasedTextArea`), „Waits for“ als Ankreuzfelder der übrigen Schritte, „Remove step“ (Ghost). „Add step“ hängt einen Schritt an, der auf den vorigen wartet. ⌘↵ speichert. „New plan“ bietet zusätzlich die Vorlage „Your own steps“ |
 | **Gespeicherte Suche in Mail** | `SavedSearch` (`apps/web/src/mail/SavedSearch.tsx`, seit 22. 12. 2026) | Zeile über der Liste: `description` und ein Knopf („Save search“ `secondary`, „Edit“ `ghost`). Anlegen und Ändern an derselben Stelle zwischen zwei Haarlinien: zwei Felder, `BasedPicker` „New mail: …“, zwei Häkchen, Knöpfe rechts, „Delete“ links |
 | **Einladung in einer Mail** | `InviteNote` (`apps/web/src/mail/Invite.tsx`, seit 22. 12. 2026) | Zwischen zwei Haarlinien über dem Text der Nachricht, keine Kachel: Titel in `label`, Zeit in Textgröße, darunter Ort, Einladender und Stand in `description`. Darunter „Accept“ (`primary`), „Maybe“ und „Decline“ (`secondary`); nach der Antwort nur noch `ghost`-Knöpfe („Change answer“, „Show in calendar“) |
+| **Mehrfachauswahl Datenbank** | `SelectionBar` (`packages/database-ui/src/layouts/Table.tsx`), `useRowPick` (`layouts/rowPick.tsx`), seit 25. 12. 2026 auch in Liste und Board | Gewählte Zeile und Karte auf `selected`. Über der Ansicht die Leiste: „N selected“, zuerst „Mark done“ (E, nur mit Status), dann die Auswahl-Felder und Seltenes. Danach „N marked done · Undo“ an derselben Stelle. |
 | **Mehrfachauswahl Mail** | `.mail-picked` (Mail-Liste, seit 13. 12. 2026) | X, ⌘-Klick, ⇧-Klick (bis hier) und ⌘A wählen Unterhaltungen (Fläche `selected`, feiner Rahmen `ink-2`). Statt der Tastenleiste steht dann „N selected“ mit Archive (E), Trash (⌫), Mark read/unread (U), Flag (L) und Clear (Esc); E, ⌫, U, L wirken auf alle, ein Hinweis mit einem „Undo“ für alle. Gleiche Regeln wie das Lauf-Board |
 | **Tabellenzeile** | `TableLayout` (`packages/database-ui/src/layouts/Table.tsx`, seit 14. 12. 2026) | Zeile `md` (32, vorher 36), Kopf und Fuß ebenso; Zellinhalt `ui`, Chips `sm`. Rechts bleiben 64 px frei für „+“ im Kopf und die Werkzeuge, damit sie keinen Wert verdecken (seit 22. 12. 2026). In der Aufgabenliste bekommt der Name den freien Platz (bis 560); die übrigen Spalten geben zuerst nach, bis auf die Breite, die ihr Inhalt braucht. Wer eine Spalte zieht, behält seine Breiten. Spalten zieht man am Kopf an ihren Platz (Linie `focus-ring` an der Kante, der Name bleibt vorn), ohne Maus „Move left“/„Move right“ im Spaltenmenü. „Filter“ dort legt die Bedingung an und öffnet sie gleich. Eine neue Zeile bleibt sichtbar, auch wenn der Filter sie noch nicht zeigt, bis sie ihn einmal erfüllt, der Filter sich ändert oder die Seite neu lädt. Am Handy sind Reiter und Werkzeuge 44 hoch, Filter und Sort stehen als Symbol, alles in einer Zeile. Werkzeuge der Zeile rechts im sichtbaren Bereich (klebt am Rand, auch wenn die Spalten seitlich rollen): „Duplicate“ (⌘D) und „Delete“ (⌘⌫, danach „Deleted N pages“ mit „Undo“) als Icon-Knöpfe `sm` auf einer Pille `bg` mit `shadow-control`; blenden beim Überfahren und in der Zeile mit der aktiven Zelle ein (120 ms), nicht beim Bearbeiten oder Wählen eines Bereichs, auf Touch nie. Gewählte Zeilen zählen mit. Menü bleibt am Griff links (⇧F10). Die Tastenleiste darunter nennt Pfeile, Enter, Space, ⌘D, ⌘⌫, ⇧F10. KI-Spalte, die neue Zeilen selbst füllt: hinter dem Spaltennamen „Auto“ in `meta`/`muted` |
 | **Listenzeile der Datenbank** | `ListLayout` (`packages/database-ui/src/layouts/List.tsx`, Werkzeuge seit 15. 12. 2026) | Zeile `md` (32), ganzseitig mit Haarlinie (seit 22. 12. 2026), Felder ab 28rem untereinander wie Spalten, unter 40rem nur die ersten zwei (der Name geht vor). Am Ende der Zeile vor dem Menü dieselben Werkzeuge wie in der Tabelle: „Duplicate“ (⌘D) und „Delete“ (⌘⌫, danach „Deleted 1 page“ mit „Undo“) als Icon-Knöpfe `sm`; blenden beim Überfahren und mit Fokus in der Zeile ein (120 ms), auf Touch und gesperrt nie. Die Tasten gelten, solange der Fokus auf dem Namen steht; nach dem Löschen steht er auf der Nachbarzeile. Die Tastenleiste nennt Pfeile, Enter, ⌘D, ⌘⌫, ⇧F10 |

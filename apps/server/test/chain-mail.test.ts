@@ -40,7 +40,7 @@ async function stack(decide: (r: ModelRequest) => ModelReply | Promise<ModelRepl
   const { account } = await server.post<{ account: MailAccount }>("/mail/v1/accounts", box.account());
   await eventually(async () => (await server.get<{ accounts: MailAccount[] }>("/mail/v1/accounts")).accounts[0]?.state === "connected", "the mail account to connect");
   // Routine „When mail arrives“ mit Filter auf den Betreff; die App schreibt sie und gleicht ab. Danach ist die App zu.
-  // Mit `rules` erlaubt der Mensch vorab einzelne Werkzeuge (Settings → Agents & AI → Permissions).
+  // Mit `rules` erlaubt der Mensch vorab einzelne Werkzeuge (Settings → Agents).
   if (o.rules) app.agents.saveMain((d) => { d.permissions.rules = o.rules!; });
   const routine = app.agents.createSchedule("Answer offers", "", PROMPT, { trigger: { kind: "event", event: "mail.received", titleContains: o.filter ?? "Offer" } });
   await app.sync();

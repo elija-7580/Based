@@ -23,7 +23,7 @@ test("Phone shortcut survives reload, opens Settings and leaves every button rea
   await expect(page.getByRole("navigation", { name: "Settings pages" })).toBeVisible();
   await expect(button("settings")).toHaveAttribute("aria-current", "page");
   // Four places and the microphone. On Home the field for a question comes on top.
-  for (const [hash, count] of [["#appearance", 5], ["#home", 6]] as const) {
+  for (const [hash, count] of [["#prefs", 5], ["#home", 6]] as const) {
     await page.goto("/" + hash);
     for (const [width, height] of [[320, 640], [369, 740], [390, 844], [430, 932], [844, 390]] as const) {
       await page.setViewportSize({ width, height });

@@ -56,7 +56,7 @@ Google Calendar kommt über Googles MCP-Server auf der Verbindungen-Seite, nicht
 
 **Infomaniak:** Connections → „Infomaniak Calendar“ (`CALDAV_PRESETS.infomaniak`, `https://sync.infomaniak.com/`): Benutzer ist
 die Infomaniak-Kennung (z. B. `AB12345`), nicht die Mailadresse; dazu ein Anwendungspasswort. Mail hat bei Infomaniak ein
-eigenes Passwort je Adresse, deshalb gibt es „Infomaniak Mail“ als zweiten Eintrag (`mail.infomaniak.com`, 993 TLS / 587
+eigenes Gerätepasswort je Adresse (Manager → Mail Service → Adresse → Devices), deshalb gibt es „Infomaniak Mail“ als zweiten Eintrag (`mail.infomaniak.com`, 993 TLS / 587
 STARTTLS, auch für eigene Domains) und kein gemeinsames Konto wie bei iCloud. Kontakte: „Infomaniak Contacts“ (CardDAV).
 
 **Gleichzeitige Änderung:** `/calendar/v1/events` liefert je Termin die Fassung (`etag`). Der Dialog gibt sie beim Ändern
@@ -153,6 +153,13 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
   (`calendarBatch`, `changeWorkspaceEvents`). Termine in verbundenen Kalendern wandern mit und kommen mit `⌘Z` zurück;
   gelöscht werden sie nur einzeln, weil es dort keinen Rückweg gibt. Was sich nicht verschieben lässt (Gäste,
   Wiederholung, nur lesbar), bleibt stehen, der Hinweis nennt die Zahl. Seiten im Kalender sind nicht wählbar.
+- **Mehrere Aufgaben** (25.12., Elija: „wie ⌘A und dann alle tun“): in der Liste gehen `J`/`K` auch durch die Aufgaben.
+  `⌘A` wählt alle Aufgaben (steht man auf einem Termin: alle Termine), `X`, `Umschalt+X`, `Umschalt+J/K`, `⌘`- und
+  Umschalt-Klick wählen einzelne, `E` erledigt die Auswahl oder die eine Aufgabe, `Enter` öffnet sie. Was kurz
+  nacheinander erledigt wird, nimmt ein `⌘Z` zurück (`completeDueMany`, calendar/finishTasks.ts). Es sind immer nur
+  Termine oder nur Aufgaben gewählt, damit `⌫` nichts Ungewolltes trifft.
+- **Tagesseiten sind keine Aufgaben** (25.12.): eine Zeile, deren Name nur aus einem Datum besteht („@May 14, 2026“),
+  gilt nirgends als fällig oder überfällig (`isDayTitle`, packages/brain/src/home/dayPage.ts). An den Daten ändert das nichts.
 - **Aufgaben per Quick Entry** (25.12.): `todo Rechnung schreiben morgen`, `- Milch kaufen` oder `Aufgabe: …` legt eine
   Aufgabe im Bereich Tasks an (`newTask` → `createTask`), nicht einen Termin. Gelesen werden nur Tag und Uhrzeit, `@`
   und `/` bleiben im Titel. Ohne Tag hat sie keine Fälligkeit.

@@ -16,15 +16,15 @@ const nav = (page: Page) => page.getByRole("navigation", { name: "Settings pages
 /** Zeile der Navigation (Astryx setzt aria-current und den „Not yet“-Hinweis an das Listenelement, nicht an den Button). */
 const navRow = (page: Page, name: string) => nav(page).getByRole("listitem").filter({ has: page.getByRole("button", { name, exact: true }) });
 
-test("Navigation: Setup zuerst, ein Eintrag für Geräte und Server, Auswahl steht in der Adresse und übersteht das Neuladen", { tag: "@smoke" }, async ({ page }) => {
+test("Navigation: Übersicht zuerst, ein Eintrag für Geräte und Server, Auswahl steht in der Adresse und übersteht das Neuladen", { tag: "@smoke" }, async ({ page }) => {
   await open(page);
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
-  await expect(nav(page).getByRole("listitem").first()).toContainText("Sync & server");
+  await expect(nav(page).getByRole("listitem").first()).toContainText("Overview");
   await expect(nav(page).getByRole("button", { name: "Connections", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Workspace" })).toBeHidden();
   await expect(page.getByTestId("rail")).toBeHidden();
   await expect(nav(page).getByRole("button", { name: "This device", exact: true })).toHaveCount(0);
-  for (const group of ["App", "Workspace"]) await expect(nav(page).getByText(group, { exact: true })).toBeVisible();
+  for (const group of ["Workspace", "AI", "App"]) await expect(nav(page).getByText(group, { exact: true })).toBeVisible();
 
   await nav(page).getByRole("button", { name: "Sync & server" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Sync & server" })).toBeVisible();
@@ -41,9 +41,9 @@ test("Navigation: Setup zuerst, ein Eintrag für Geräte und Server, Auswahl ste
 });
 
 // Elijá 22.11.2026: Einstellungen ruhiger – was noch nichts einstellt, steht nicht in der Liste.
-test("Unfertige Seiten fehlen in der Liste und in der Suche; ein alter Link öffnet Appearance", async ({ page }) => {
+test("Unfertige Seiten fehlen in der Liste und in der Suche; ein alter Link öffnet die Übersicht", async ({ page }) => {
   await open(page, "prefs-people");
-  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "overview");
   await expect(nav(page).getByText("Not yet")).toHaveCount(0);
   for (const hidden of ["People", "Teamspaces", "Security"]) await expect(nav(page).getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
   await expect(page.getByTestId("settings-missing")).toHaveCount(0);
@@ -54,16 +54,15 @@ test("Unfertige Seiten fehlen in der Liste und in der Suche; ein alter Link öff
 test("Developer view keeps navigation limited to working pages", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.devView", "true"));
   await open(page, "prefs-people");
-  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "overview");
   await expect(navRow(page, "People")).toHaveCount(0);
-  await nav(page).getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await nav(page).getByRole("button", { name: "Models", exact: true }).click();
   await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
-  const tabs = page.getByTestId("settings-tabs");
-  await expect(tabs.getByRole("radio")).toHaveText(["Models", "Agents", "Skills", "Privacy", "Memories"]);
-  await tabs.getByRole("radio", { name: "Agents" }).click();
+  await nav(page).getByRole("button", { name: "Agents", exact: true }).click();
   await expect(page.getByTestId("settings-section-main-agent")).toBeVisible();
-  await tabs.getByRole("radio", { name: "Skills" }).click();
+  await nav(page).getByRole("button", { name: "Skills & memories", exact: true }).click();
   await expect(page.getByTestId("settings-section-brain-skills")).toBeVisible();
+  await expect(page.getByTestId("settings-section-brain-memories")).toBeVisible();
   await expect(page.getByTestId("settings-missing")).toHaveCount(0);
   await nav(page).getByRole("button", { name: "Connections", exact: true }).click();
   await expect(page.getByTestId("settings-section-connections")).toBeVisible();
@@ -72,7 +71,7 @@ test("Developer view keeps navigation limited to working pages", async ({ page }
 
 test("phone settings show one level and retain device and sync links", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#appearance");
+  await page.goto("/#prefs");
   await expect(nav(page)).toBeVisible();
   await expect(page.getByTestId("settings-page")).toBeHidden();
   // Auf dem Telefon gehört auch der aktuelle Sync-Status zum zugänglichen Namen.
@@ -81,13 +80,11 @@ test("phone settings show one level and retain device and sync links", async ({ 
   await expect(nav(page)).toBeHidden();
   await expect(page).toHaveURL(/#prefs-sync$/);
   await expect(page.getByRole("heading", { level: 1, name: "Sync & server", exact: true })).toBeVisible();
-  // Elijá, 24.12.2026: „This device“ ist kein Knopf neben dem Titel mehr, sondern ein Reiter von Sync & server.
-  const tabs = page.getByTestId("settings-tabs");
-  await expect(tabs.getByRole("radio")).toHaveText(["Sync & server", "Advanced", "This device"]);
-  await tabs.getByRole("radio", { name: "This device" }).click();
+  // „This device“ liegt eine Ebene tiefer; der Weg zurück nennt die Seite darüber.
+  await page.getByTestId("settings-open-account").click();
   await expect(page.getByTestId("device-id")).toBeVisible();
   await expect(page).toHaveURL(/#prefs-account$/);
-  await tabs.getByRole("radio", { name: "Sync & server" }).click();
+  await page.locator(".settings-back").getByRole("button", { name: "Sync & server", exact: true }).click();
   await expect(page.getByTestId("sync-settings-status")).toBeVisible();
   await page.getByTestId("settings-page").getByRole("button", { name: "Settings", exact: true }).click();
   await expect(nav(page)).toBeVisible();
@@ -96,7 +93,7 @@ test("phone settings show one level and retain device and sync links", async ({ 
 
 test("Seiten mit echten Einstellungen zeigen keine Liste offener Punkte (Updates: kein „Update channel“)", async ({ page }) => {
   await open(page, "prefs-updates");
-  await expect(page.getByRole("heading", { level: 1, name: "Updates" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "About" })).toBeVisible();
   await expect(page.getByTestId("settings-section-updates")).toBeVisible();
   await expect(page.getByTestId("settings-missing")).toHaveCount(0);
   await expect(page.getByTestId("settings-page")).not.toContainText("Update channel");
@@ -158,9 +155,9 @@ test("General: Zahlen aus dem Workspace, Papierkorb leeren mit Rückfrage", asyn
 test("Account und Diagnostics zeigen echten Gerätezustand", async ({ page }) => {
   await open(page, "prefs-account");
   await expect(page.getByTestId("device-id")).not.toHaveText("not assigned yet");
-  // 22.12.2026: Diagnostics ist ein Reiter unter About.
+  // Diagnostics liegt eine Ebene unter About.
   await nav(page).getByRole("button", { name: "About" }).click();
-  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Diagnostics" }).click();
+  await page.getByTestId("settings-open-diagnostics").click();
   await expect(page.getByTestId("settings-section-diagnostics-status")).toContainText("Web browser");
   await expect(page.getByRole("button", { name: "Open design kit" })).toHaveCount(0);
   await page.getByRole("button", { name: "Show developer tools" }).click();
@@ -200,7 +197,7 @@ test("Diagnose (BSD-227): Hinweis nach unsauberem Ende, Log, Bericht ohne Inhalt
 test("Registry: ein anderer Bereich hängt einen Abschnitt ein, ohne Settings.tsx anzufassen", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.devView", "true"));
   await open(page, "prefs-people");
-  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "overview");
   // Die Registry ist für Tests am __based-Objekt erreichbar (main.tsx).
   await page.evaluate(() => {
     const based = (globalThis as unknown as { __based: { registerSettingsSection(s: unknown): () => void } }).__based;
@@ -228,7 +225,8 @@ test("Registry: eine Seite erscheint in der Liste, sobald sie einen Abschnitt ha
   await expect(page.getByTestId("settings-section-test-members")).toBeVisible();
   await page.evaluate(() => (globalThis as unknown as { __off: () => void }).__off());
   await expect(nav(page).getByRole("button", { name: "People", exact: true })).toHaveCount(0);
-  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
+  // Gibt es die offene Seite nicht mehr, steht die Übersicht da.
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "overview");
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -251,8 +249,9 @@ for (const theme of ["light", "dark"] as const) {
       await open(page);
       await expect(nav(page).getByText("Not yet")).toHaveCount(0);
       const rows = nav(page).getByRole("listitem").getByRole("button");
-      // 22.12.2026: acht Einträge statt sechzehn, der Rest sind Reiter (Preferences, Connections, About).
-      await expect(rows).toHaveCount(7 + await navRow(page, "Notifications").count());
+      // 25.12.2026: Übersicht und drei Gruppen, keine Reiter. Ohne AI fehlt nur „Agents“.
+      await expect(rows).toHaveText(["Overview", "General", /^Sync & server/, "Connections", "Models", ...(await navRow(page, "Agents").count() ? ["Agents"] : []),
+        "Skills & memories", "Based MCP", "Appearance", "Sidebar", "Home & pages", "Meeting notes", "About"]);
       for (const b of await rows.all()) expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "Eintrag nicht abgeschnitten").toBe(true);
       await rows.last().scrollIntoViewIfNeeded();
       await expect(rows.last()).toBeInViewport({ ratio: 1 });
@@ -372,52 +371,91 @@ test("About: „Show licenses“ zeigt die Lizenztexte der eingebauten Pakete", 
   await expect(dialog).toHaveCount(0);
 });
 
-// Elijá, 24.12.2026: „Ich finde, dass manche Sachen in den Einstellungen sehr unübersichtlich sind“ und zu Sync & server
-// „irgendwie auch sehr weird von der UI her“. Lange Seiten sind in Reiter geteilt; keine Seite ist mehr als zwei
-// Fensterhöhen lang, die Reiter passen in jede Größe und nichts läuft über den Rand.
+// Elijá, 24.12.2026: „Ich finde, dass manche Sachen in den Einstellungen sehr unübersichtlich sind“; 25.12.2026: „bitte die
+// Einstellungen krass überarbeiten“. Jede Seite: in jeder Größe nichts über dem Rand, höchstens etwa zwei Fensterhöhen,
+// keine Kästen um Gruppen, alle Linien gleich lang und bündig mit dem Titel.
+const LAYOUT_PAGES = ["overview", "workspace", "sync", "sync-advanced", "account", "agents", "agent-privacy", "agent-work", "agent-skills", "ai-apps", "appearance", "sidebar", "editor", "meetings", "about", "diagnostics"];
 for (const theme of ["light", "dark"] as const) {
-  test(`Übersicht: Agents & AI, Sync & server und Preferences sind Reiter; keine Seite ist endlos (${theme})`, async ({ page, browserName }) => {
+  test(`Aufbau: jede Seite kurz, ohne Kästen, Linien bündig mit dem Titel (${theme})`, async ({ page, browserName }) => {
     test.setTimeout(120_000);
     await page.addInitScript((t) => {
       localStorage.setItem("based.ai.enabled", "true");
       if (!localStorage.getItem("based.appearance")) localStorage.setItem("based.appearance", JSON.stringify({ theme: t }));
     }, theme);
-    const groups: [string, string[], string[]][] = [
-      ["sync", ["Sync & server", "Advanced", "This device"], ["sync", "sync-advanced", "account"]],
-      ["agents", ["Models", "Agents", "Skills", "Privacy", "Memories"], ["agents", "agent-work", "agent-skills", "agent-privacy", "agent-memories"]],
-      ["appearance", ["Appearance", "Sidebar", "Home & pages", "Meeting notes", "Language & region"], ["appearance", "sidebar", "editor", "meetings", "language"]],
-    ];
+    await open(page, "prefs-overview");
     for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
       await page.setViewportSize({ width: w, height: h });
-      for (const [home, names, ids] of groups) {
-        await open(page, "prefs-" + home);
-        const tabs = page.getByTestId("settings-tabs");
-        await expect(tabs.getByRole("radio")).toHaveText(names);
-        for (const [i, id] of ids.entries()) {
-          await tabs.getByRole("radio", { name: names[i]!, exact: true }).click();
-          await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", id);
-          await expect(page.getByRole("heading", { level: 1 })).toHaveText(names[i]!);
-          // die Leiste hebt weiter den einen Eintrag hervor
-          await expect(nav(page).locator("[aria-current]")).toHaveCount(1);
-          const box = await tabs.boundingBox();
-          expect(box!.x + box!.width, `Reiter passen bei ${w}`).toBeLessThanOrEqual(w);
-          const m = await page.evaluate(() => {
-            const el = document.querySelector<HTMLElement>("[data-testid=settings-page]")!;
-            let scroller: HTMLElement | null = el;
-            while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && getComputedStyle(scroller).overflowY !== "visible")) scroller = scroller.parentElement;
-            return { height: el.getBoundingClientRect().height, wide: document.documentElement.scrollWidth > innerWidth, scrollWide: scroller ? scroller.scrollWidth > scroller.clientWidth + 1 : false };
-          });
-          expect(m.wide || m.scrollWide, `${id} läuft bei ${w} nicht über den Rand`).toBe(false);
-          expect(m.height, `${id} bei ${w}×${h}: höchstens zwei Fensterhöhen`).toBeLessThanOrEqual(2 * h + 400);
-          if (browserName === "chromium" && process.env.BASED_SCREENSHOTS && ["agents", "agent-work", "sync", "sync-advanced", "sidebar"].includes(id)) {
-            await page.mouse.move(0, 0);
-            await page.screenshot({ path: `../../docs/design/screens/web-settings-clear-${id}-${theme}-${w}.png` });
-          }
+      for (const id of LAYOUT_PAGES) {
+        await page.evaluate((x) => { location.hash = "#prefs-" + x; }, id);
+        await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", id);
+        await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+        await expect(nav(page).locator("[aria-current]")).toHaveCount(1);
+        const m = await page.evaluate(() => {
+          const el = document.querySelector<HTMLElement>("[data-testid=settings-page]")!;
+          let scroller: HTMLElement | null = el;
+          while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 1 && getComputedStyle(scroller).overflowY !== "visible")) scroller = scroller.parentElement;
+          const title = el.querySelector("h1")!.getBoundingClientRect().left;
+          const lines = [...el.querySelectorAll<HTMLElement>(".settings-group > *, .settings-links, .settings-links > *")].filter((e) => e.offsetWidth && parseFloat(getComputedStyle(e).borderTopWidth) > 0);
+          return {
+            height: el.getBoundingClientRect().height,
+            wide: document.documentElement.scrollWidth > innerWidth || (scroller ? scroller.scrollWidth > scroller.clientWidth + 1 : false),
+            lines: [...new Set(lines.map((e) => `${Math.round(e.getBoundingClientRect().left - title)}+${Math.round(e.getBoundingClientRect().width)}`))],
+            boxes: [...el.querySelectorAll(".settings-group")].filter((g) => getComputedStyle(g).borderLeftWidth !== "0px" || getComputedStyle(g).backgroundColor !== "rgba(0, 0, 0, 0)").length,
+          };
+        });
+        expect(m.wide, `${id} läuft bei ${w} nicht über den Rand`).toBe(false);
+        expect(m.height, `${id} bei ${w}×${h}: höchstens zwei Fensterhöhen`).toBeLessThanOrEqual(2 * h + 400);
+        expect(m.boxes, `${id}: keine Kästen`).toBe(0);
+        expect(m.lines, `${id} bei ${w}: eine Linienlänge, bündig mit dem Titel`).toHaveLength(1);
+        expect(m.lines[0], `${id} bei ${w}`).toMatch(/^0\+/);
+        if (browserName === "chromium" && process.env.BASED_SCREENSHOTS && ["overview", "sync", "sync-advanced", "agents", "agent-work", "sidebar"].includes(id)) {
+          await page.mouse.move(0, 0);
+          await page.screenshot({ path: `../../docs/design/screens/web-settings-clear-${id}-${theme}-${w}.png` });
         }
       }
     }
   });
 }
+
+test("Übersicht: Theme mit Vorschau, Freigabe und Wege wirken sofort und führen zur Seite", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai.enabled", "true"));
+  await open(page, "prefs");
+  const settings = page.getByTestId("settings-page");
+  await expect(settings).toHaveAttribute("data-page", "overview");
+  await settings.getByRole("radio", { name: "Dark", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // Die Vorschauen zeigen ihr eigenes Bild, egal was gerade gilt, und werden nicht beschnitten.
+  const panes = await settings.locator(".theme-choice .astryx-segmented-control-item").evaluateAll((items) => items.map((item) => {
+    const thumb = item.querySelector(".theme-thumb")!, box = thumb.getBoundingClientRect(), out = item.getBoundingClientRect();
+    return { colors: [...thumb.querySelectorAll(".theme-pane")].map((p) => getComputedStyle(p).backgroundColor).join(" "), inside: box.width > 60 && box.height > 40 && box.top >= out.top && box.bottom <= out.bottom };
+  }));
+  expect(new Set(panes.map((p) => p.colors)).size).toBe(3);
+  expect(panes.every((p) => p.inside)).toBe(true);
+
+  await page.getByTestId("overview-permission").click();
+  await page.getByRole("menuitem", { name: /Plan first/ }).click();
+  await nav(page).getByRole("button", { name: "Models", exact: true }).click();
+  await expect(page.getByTestId("ai-settings").getByRole("button", { name: /Plan first/ })).toBeVisible();
+
+  // Ohne Modell sagt die Übersicht, was fehlt, und führt hin.
+  await nav(page).getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByTestId("settings-needs").getByRole("button", { name: /Choose a model/ }).click();
+  await expect(settings).toHaveAttribute("data-page", "agents");
+  await nav(page).getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByTestId("settings-open-overview-sync").click();
+  await expect(settings).toHaveAttribute("data-page", "sync");
+});
+
+test("Alte Adressen öffnen die Seite, auf der ihr Abschnitt jetzt steht, und rollen dorthin", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.addInitScript(() => localStorage.setItem("based.ai.enabled", "true"));
+  await open(page, "prefs-overview");
+  for (const [id, host, section] of [["import", "workspace", "import"], ["language", "editor", "language"], ["billing", "about", "billing"], ["agent-memories", "agent-skills", "brain-memories"], ["notifications", "agent-work", "notifications"]] as const) {
+    await page.evaluate((x) => { location.hash = "#prefs-" + x; }, id);
+    await expect(page.getByTestId("settings-page"), id).toHaveAttribute("data-page", host);
+    await expect(page.locator(`[data-testid^="settings-section-"]:focus`), `${id} → ${section}`).toBeInViewport();
+  }
+});
 
 test("Agents: Regeln und Budget stehen mit ihrem „Save“ in einer Karte; Background work ist eine Karte wie die anderen", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.ai.enabled", "true"));
@@ -441,7 +479,7 @@ test("Agents: Regeln und Budget stehen mit ihrem „Save“ in einer Karte; Back
 test("Based MCP verbindet nur Apps; Ideen und Suche stehen bei Models; Sync & server ohne Terminal und Ordner", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.ai.enabled", "true"));
   await open(page, "prefs-ai-apps");
-  await expect(page.getByTestId("settings-tabs").getByRole("radio", { name: "Based MCP" })).toBeChecked();
+  await expect(navRow(page, "Based MCP")).toHaveAttribute("aria-current", "true");
   await expect(page.getByRole("heading", { name: "Based MCP", level: 1 })).toBeVisible();
   const mcp = page.getByTestId("settings-page");
   await expect(mcp.getByRole("button", { name: "Connect…" })).toBeVisible();
@@ -464,6 +502,6 @@ test("Based MCP verbindet nur Apps; Ideen und Suche stehen bei Models; Sync & se
   await expect(computer.getByText("Terminal command", { exact: true })).toHaveCount(0);
   await expect(computer.getByText("Connected folders")).toHaveCount(0);
   await expect(page.getByTestId("settings-page").locator(".settings-row").getByText("Status", { exact: true })).toHaveCount(1);
-  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Advanced" }).click();
+  await page.getByTestId("settings-open-sync-advanced").click();
   await expect(page.getByTestId("settings-section-computer-tools").getByText("Terminal command", { exact: true })).toBeVisible();
 });

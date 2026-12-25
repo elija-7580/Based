@@ -67,8 +67,7 @@ test("Server führt aus: die App lässt wartende Läufe liegen, die Einstellunge
   await page.waitForTimeout(500);
   expect(await status(page, id)).toBe("queued");
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Agents & AI", exact: true }).click();
-  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Agents" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Agents", exact: true }).click();
   await expect(page.getByTestId("schedules-where")).toContainText("run on your server");
 });
 

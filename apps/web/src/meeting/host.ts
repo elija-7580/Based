@@ -1,5 +1,5 @@
 // BSD-226: MeetingHost der Web-App – MeetingRecorder (@based/brain) mit Browser-Aufnahme, Asset-Speicher (BSD-78),
-// Wiedergabe und der Engine aus Einstellungen → Agents & AI. Eine Transkription gibt es hier (noch) nicht: die
+// Wiedergabe und der Engine aus Einstellungen → Models. Eine Transkription gibt es hier (noch) nicht: die
 // Swift-App transkribiert auf dem Gerät (Parakeet); ein Anbieter-Format für Audio gibt es in der Vorlage nicht.
 // Tests/E2E setzen über `globalThis.__basedMeeting` einen festen Transcriber und eine ScriptedEngine ein.
 // BSD-595: Unterpfade statt "@based/brain" – der ganze Einstieg zöge Anbieter und Agenten-Werkzeuge in den Start-Chunk.

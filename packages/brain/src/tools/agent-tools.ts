@@ -97,7 +97,7 @@ export function agentTools(ctx: ToolCtx): ToolDef[] {
         // Freigaben von außen nur mit ausdrücklicher Regel (wie in der Mac-App); ohne Regel nie.
         const main = getRecord<AgentData>(store, AGENT_TYPE, MAIN_AGENT_ID)?.data ?? defaultMainAgent();
         const v = Permissions.from(main.permissions?.rules ?? "", main.permissions?.mode ?? "askEdits").ruleVerdict({ tool: "based.resolve_inbox", argument: runID });
-        if (v?.effect !== "allow") throw new ToolError("Answering approvals from outside Based needs the rule `allow based.resolve_inbox` (Settings → Agents & AI).");
+        if (v?.effect !== "allow") throw new ToolError("Answering approvals from outside Based needs the rule `allow based.resolve_inbox` (Settings → Agents).");
         return resolveInboxText(store, { run_id: runID, decision: needStr(a, "decision") });
       },
     },

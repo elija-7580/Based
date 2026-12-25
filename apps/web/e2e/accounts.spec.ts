@@ -121,3 +121,34 @@ test("Mail: „Add account“ mit iCloud-Adresse verbindet Mail und Kalender mit
   expect(server.posted).toEqual([{ email: "me@icloud.com", password: "wrong", provider: "auto" }, { email: "me@icloud.com", password: "app-pw", provider: "auto" }]);
   expect(server.calendars).toHaveLength(1);
 });
+
+// Elijá, 25. 12. 2026: „anmeldung geht nicht“ (Infomaniak Mail). Das Formular verlangte „das Passwort der Adresse“;
+// Infomaniak will ein Gerätepasswort. Hinweis, Link und Ablehnung nennen jetzt denselben nächsten Schritt.
+test("Infomaniak Mail: Gerätepasswort mit Weg dorthin, auch bei eigener Domain; die Ablehnung steht am Feld", async ({ page, browserName }) => {
+  fakeServer(page);
+  const reason = "Incoming mail (IMAP): the password was rejected. Infomaniak needs a device password for this address: in the Infomaniak Manager open Mail Service → your domain → the address → Devices → Add a device, then paste the new password here.";
+  let sent: { imap?: { host: string } } = {};
+  await page.route(`${SERVER}/mail/v1/accounts`, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    sent = route.request().postDataJSON() as typeof sent;
+    return route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: reason, field: "password" }) });
+  });
+  await page.setViewportSize(SIZES[0]!);
+  await open(page, "light");
+  await page.getByRole("button", { name: "Connect Infomaniak Mail", exact: true }).click();
+  const form = page.getByTestId("connection-dialog");
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await form.getByLabel("Email address").fill("hello@example.org");
+  await form.getByRole("button", { name: "Continue" }).click();
+  await expect(form.getByTestId("mail-preset-note")).toContainText("Mail Service → your domain → this address → Devices → Add a device");
+  await expect(form.getByTestId("mail-preset-note")).not.toContainText("app password");
+  await expect(form.getByRole("link", { name: "Open Infomaniak Manager" })).toHaveAttribute("href", "https://manager.infomaniak.com/");
+  await form.getByLabel("Device password").fill("account-password");
+  await form.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(form.getByText(reason)).toBeVisible();
+  expect(sent.imap?.host).toBe("mail.infomaniak.com");
+  if (process.env.BASED_SCREENSHOTS && browserName === "chromium") {
+    await form.getByLabel("Email address").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "../../docs/design/screens/web-connections-infomaniak-light-1280.png" });
+  }
+});

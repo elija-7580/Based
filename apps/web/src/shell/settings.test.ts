@@ -1,18 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS_PAGE, listedSettingsPages, resolveSettingsPage, searchSettings, settingsHome, settingsNavigation, settingsTabs, SETTINGS_GROUPS, SETTINGS_PAGES, SettingsRegistry, validateSyncForm, visibleSettingsPages } from "./settings.js";
+import { DEFAULT_SETTINGS_PAGE, listedSettingsPages, resolveSettingsPage, searchSettings, settingsDeeper, settingsHome, settingsHost, settingsNavigation, settingsParent, settingsParts, SETTINGS_GROUPS, SETTINGS_PAGES, SettingsRegistry, validateSyncForm, visibleSettingsPages, type SettingsPageDef } from "./settings.js";
 
 describe("Einstellungen: Modell", () => {
-  it("drei Gruppen: App, Workspace, System; IDs eindeutig, jede Seite in einer Gruppe", () => {
-    expect(SETTINGS_GROUPS.map((g) => g.title)).toEqual(["Workspace", "App", "System"]);
-    expect(SETTINGS_PAGES.filter((p) => p.group === "app").map((p) => p.title)).toEqual(["Appearance", "Sidebar", "Home & pages", "Meeting notes", "Language & region", "About"]);
-    expect(SETTINGS_PAGES.filter((p) => p.group === "workspace")).toHaveLength(15);
-    expect(SETTINGS_PAGES.filter((p) => p.group === "system").map((p) => p.title)).toEqual(["This device", "Based MCP", "Updates", "Diagnostics", "Billing"]);
+  it("vier Gruppen: Übersicht, Workspace, AI, App; IDs eindeutig, jede Seite in einer Gruppe", () => {
+    expect(SETTINGS_GROUPS.map((g) => g.title)).toEqual(["", "Workspace", "AI", "App"]);
     expect(new Set(SETTINGS_PAGES.map((p) => p.id)).size).toBe(SETTINGS_PAGES.length);
-    for (const p of SETTINGS_PAGES) expect(SETTINGS_GROUPS.some((g) => g.id === p.group), p.id).toBe(true);
+    for (const p of SETTINGS_PAGES) {
+      expect(SETTINGS_GROUPS.some((g) => g.id === p.group), p.id).toBe(true);
+      // `under` und `into` zeigen auf eine Seite derselben Gruppe, die selbst in der Leiste steht (nie zwei Ebenen tief).
+      const above = SETTINGS_PAGES.find((x) => x.id === (p.under ?? p.into));
+      if (p.under ?? p.into) expect([above?.group, above?.under, above?.into], p.id).toEqual([p.group, undefined, undefined]);
+    }
   });
   it("keeps one device entry, real subpages and aliases for common tasks", () => {
     const groups = settingsNavigation(SETTINGS_PAGES);
-    expect(groups[0]?.pages.slice(0, 4).map((p) => p.id)).toEqual(["sync", "connections", "agents", "notifications"]);
+    expect(groups[0]?.pages.map((p) => p.id)).toEqual(["overview"]);
+    expect(groups[1]?.pages.slice(0, 3).map((p) => p.id)).toEqual(["workspace", "sync", "connections"]);
     expect(groups.flatMap((g) => g.pages).some((p) => p.id === "account")).toBe(false);
     expect(resolveSettingsPage("account").id).toBe("account");
     expect(resolveSettingsPage("models").id).toBe("agents");
@@ -20,24 +23,32 @@ describe("Einstellungen: Modell", () => {
     expect(resolveSettingsPage("devices").id).toBe("sync");
     expect(settingsNavigation([resolveSettingsPage("account")])).toHaveLength(1);
   });
-  // Elijá, 22.12.2026: Einstellungen einfacher (Vorbild Notion). Die Leiste nennt acht Einträge, der Rest sind Reiter.
-  it("die Leiste nennt wenige Einträge; alles andere steht als Reiter unter Preferences, Connections oder About", () => {
-    const nav = settingsNavigation(SETTINGS_PAGES).flatMap((g) => g.pages.map((p) => p.navTitle ?? p.title));
-    expect(nav).toEqual(["Sync & server", "Connections", "Agents & AI", "Notifications", "General", "People", "Teamspaces", "Security", "Import", "Preferences", "About"]);
-    const tabs = (id: string) => settingsTabs(resolveSettingsPage(id), SETTINGS_PAGES).map((p) => p.id);
-    expect(tabs("appearance")).toEqual(["appearance", "sidebar", "editor", "meetings", "language"]);
-    // Elijá, 24.12.2026 („unübersichtlich“): Agents & AI ist keine lange Seite mehr, sondern fünf Reiter
-    expect(tabs("agents")).toEqual(["agents", "agent-work", "agent-skills", "agent-privacy", "agent-memories"]);
-    expect(tabs("language")).toEqual(tabs("appearance"));
-    expect(tabs("ai-apps")).toEqual(["connections", "ai-apps"]);
-    expect(tabs("diagnostics")).toEqual(["about", "updates", "diagnostics", "billing"]);
-    expect(tabs("sync")).toEqual(["sync", "activity", "sync-advanced", "account"]);
-    // Das Protokoll gehört zum Server: ohne ihn gibt es den Reiter nicht.
-    expect(settingsTabs(resolveSettingsPage("sync"), visibleSettingsPages(SETTINGS_PAGES, { server: false })).map((p) => p.id)).toEqual(["sync", "sync-advanced", "account"]);
-    expect(settingsHome(resolveSettingsPage("updates"), SETTINGS_PAGES).id).toBe("about");
-    // Fehlt die Seite darüber (ohne Abschnitte nicht gelistet), steht der Reiter wieder selbst in der Leiste.
+  // Elijá, 25.12.2026 („Einstellungen krass überarbeiten“): Übersicht vorn, keine Reiter. Eine Seite steht in der Leiste,
+  // liegt eine Ebene tiefer (`under`) oder erscheint auf einer anderen (`into`).
+  it("die Leiste nennt, was man sucht; Seltenes liegt eine Ebene tiefer, Kleines steht auf einer anderen Seite", () => {
+    const nav = settingsNavigation(SETTINGS_PAGES).map((g) => g.pages.map((p) => p.title));
+    expect(nav).toEqual([["Overview"], ["General", "Sync & server", "Connections", "People", "Teamspaces", "Security"],
+      ["Models", "Agents", "Skills & memories", "Based MCP"], ["Appearance", "Sidebar", "Home & pages", "Meeting notes", "About"]]);
+    const page = (id: string) => SETTINGS_PAGES.find((p) => p.id === id)!;
+    const deeper = (id: string, pages: readonly SettingsPageDef[] = SETTINGS_PAGES) => settingsDeeper(page(id), pages).map((p) => p.id);
+    const parts = (id: string) => settingsParts(page(id), SETTINGS_PAGES).map((p) => p.id);
+    expect(deeper("sync")).toEqual(["activity", "account", "sync-advanced"]);
+    expect(deeper("agents")).toEqual(["agent-privacy"]);
+    expect(deeper("about")).toEqual(["diagnostics"]);
+    // Das Protokoll gehört zum Server: ohne ihn gibt es die Zeile nicht.
+    expect(deeper("sync", visibleSettingsPages(SETTINGS_PAGES, { server: false }))).toEqual(["account", "sync-advanced"]);
+    expect(parts("workspace")).toEqual(["workspace", "import"]);
+    expect(parts("agent-work")).toEqual(["agent-work", "notifications"]);
+    expect(parts("agent-skills")).toEqual(["agent-skills", "agent-memories"]);
+    expect(parts("editor")).toEqual(["editor", "language"]);
+    expect(parts("about")).toEqual(["about", "updates", "billing"]);
+    expect(settingsHost(page("import"), SETTINGS_PAGES).id).toBe("workspace");
+    expect(settingsParent(page("diagnostics"), SETTINGS_PAGES)?.id).toBe("about");
+    expect(settingsHome(page("updates"), SETTINGS_PAGES).id).toBe("about");
+    expect(settingsHome(page("activity"), SETTINGS_PAGES).id).toBe("sync");
+    // Fehlt die Seite darüber (Beta, ohne AI), steht der Eintrag selbst in der Leiste.
     const lone = SETTINGS_PAGES.filter((p) => p.id !== "about");
-    expect(settingsNavigation(lone).flatMap((g) => g.pages).some((p) => p.id === "updates")).toBe(true);
+    expect(settingsNavigation(lone).flatMap((g) => g.pages).map((p) => p.id)).toEqual(expect.arrayContaining(["updates", "diagnostics"]));
   });
   it("alte Links auf „My settings“ öffnen Appearance", () => {
     expect(resolveSettingsPage("my-settings").id).toBe("appearance");
@@ -95,7 +106,7 @@ describe("Einstellungen: Registry", () => {
     expect(listedSettingsPages(SETTINGS_PAGES, r).map((p) => p.id)).toEqual(["people", "appearance"]);
     off();
     expect(listedSettingsPages(SETTINGS_PAGES, r).map((p) => p.id)).toEqual(["appearance"]);
-    // ein alter Link auf eine nicht gelistete Seite öffnet Appearance
+    // ein alter Link auf eine nicht gelistete Seite öffnet die erste, die es gibt (sonst die Übersicht)
     expect(resolveSettingsPage("people", listedSettingsPages(SETTINGS_PAGES, r)).id).toBe("appearance");
   });
   it("meldet Änderungen", () => {

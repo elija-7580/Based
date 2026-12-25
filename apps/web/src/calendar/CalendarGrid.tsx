@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent } from "react";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { BasedButton, BasedCheck, BasedIconButton } from "@based/ui/astryx";
-import { dueDate, taskHint, type DayTask } from "./dayTasks.js";
+import { dueDate, taskHint, taskKey, type DayTask } from "./dayTasks.js";
 import { MONTH_ROWS_MIN, shareRows, useMonthRows, weekRows } from "./monthRoom.js";
 import { Icon } from "../icons.js";
 import { ZOOM_MAX, ZOOM_MIN, type WorkHours } from "../shell/storage.js";
@@ -41,6 +41,8 @@ interface GridProps {
   /** Mehr als ein Kalender: nur dann steht der Name des Kalenders an der Zeile der Liste. */
   several?:boolean;
   tasks?:Map<number,DayTask[]>; finish?:((t:DayTask)=>void)|undefined; openTask?:(t:DayTask)=>void;
+  /** Liste: gewählte Aufgaben (Kennung der Zeile); ⌘- und Umschalt-Klick wählen, statt abzuhaken. */
+  pickedTasks?:ReadonlySet<string>; markTask?:((t:DayTask,how:"toggle"|"range")=>void)|undefined;
 }
 
 export function MiniMonth({day,first,onSelect,now,marked,month}:{
@@ -197,7 +199,10 @@ export function CalendarGrid(p:GridProps) {
     const rows=p.tasks?.get(d) ?? [];
     if(!rows.length) return null;
     return <div className="cal-due" role="group" aria-label={"Tasks due "+keyForDay(d)} onClick={ev=>ev.stopPropagation()}>
-      {rows.slice(0,limit).map(t=><div key={t.rowID} className="cal-due-task" data-overdue={t.overdue||undefined} data-testid="calendar-due-task" title={t.title+" · "+taskHint(t)}>
+      {rows.slice(0,limit).map(t=><div key={t.rowID} className="cal-due-task" data-overdue={t.overdue||undefined}
+        data-selected={(roomy && p.selected===taskKey(t))||undefined} data-picked={(roomy && p.pickedTasks?.has(t.rowID))||undefined} ref={roomy && p.selected===taskKey(t)?selected:null}
+        onClickCapture={ev=>{ if(!roomy || !p.markTask || !(ev.metaKey||ev.ctrlKey||ev.shiftKey)) return; ev.preventDefault(); ev.stopPropagation(); p.markTask(t,ev.shiftKey?"range":"toggle"); }}
+        data-testid="calendar-due-task" title={t.title+" · "+taskHint(t)}>
         {p.finish ? <BasedCheck label={t.title} checked={false} onChange={()=>p.finish!(t)} /> : <span className="t-desc">{t.title}</span>}
         {t.overdue && roomy ? <span className="t-meta cal-due-date">{dueDate(t)}</span> : null}
         {p.openTask && roomy ? <BasedIconButton label={"Open task: "+t.title} icon={<Icon name="forward" size={14} />} onClick={()=>p.openTask!(t)} /> : null}

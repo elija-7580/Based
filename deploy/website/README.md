@@ -58,6 +58,33 @@ docker compose exec waitlist node --no-warnings waitlist.mjs purge         # Ein
 Die Datenbank liegt im Volume `waitlist-data` (`/data/waitlist.sqlite`). Sicherung:
 `docker compose exec -T waitlist sh -c 'cat /data/waitlist.sqlite' > waitlist-$(date +%F).sqlite`.
 
+## Bestätigungsmail nach der Anmeldung
+
+Wer sich einträgt, bekommt genau eine Mail: „You're on the list for Based Notes“, mit einem Link, der die Adresse wieder
+löscht. Eine App gibt es für die Liste noch nicht (Elija, 25. 12. 2026); Einladungen verschickt der Dienst nie von selbst.
+
+Einmalig einrichten (5 Minuten). hello@basednotes.app liegt bei iCloud Mail, also zuerst auf account.apple.com unter
+*Anmeldung und Sicherheit* ein app-spezifisches Passwort anlegen, dann:
+
+```bash
+ssh -t root@<server> 'bash /opt/based/deploy/website/setup-mail.sh'
+```
+
+Das Skript fragt nach Adresse und Passwort, startet den Dienst neu und schickt eine Probemail. Bis dahin werden
+Anmeldungen nur gespeichert; die der letzten sieben Tage bekommen ihre Bestätigung nach der Einrichtung. Wer schon vorher
+auf der Liste stand, bekommt keine.
+
+```bash
+docker compose exec waitlist node --no-warnings waitlist.mjs mails              # Stand je Adresse, letzter Fehler
+docker compose exec waitlist node --no-warnings waitlist.mjs mails retry        # aufgegebene erneut senden
+docker compose exec waitlist node --no-warnings waitlist.mjs mails test a@b.c   # Probemail
+```
+
+Schlägt der Versand fehl, versucht es der Dienst bis zu zehnmal (2 Minuten, dann doppelt so lange, höchstens 6 Stunden).
+iCloud erlaubt 1000 Mails am Tag, der Dienst hört bei 300 auf und macht am nächsten Tag weiter
+(`WAITLIST_MAIL_MAX_PER_DAY`). Text und Aussehen: `apps/website/server/mail.mjs`; das Kopfbild zeichnet
+`apps/website/scripts/og-next.mjs confirmation`.
+
 ## Beta-Einladungen (BSD-553)
 
 Die Mac-Beta gibt es nur mit persönlichem Link: `https://basednotes.app/download?i=<token>`, 30 Tage gültig,

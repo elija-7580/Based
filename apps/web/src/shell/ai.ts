@@ -1,6 +1,6 @@
 // AI-Schalter (entschieden von Elija am 12.11.2026): Alle AI-Funktionen – Chat, Hauptagent, Aufträge, Runs, Projekte,
 // Coding, „Ask AI“ im Editor, Modelle und Schlüssel, MCP-Connections zu fremden Servern – hängen an einem Schalter in
-// Einstellungen → Agents & AI. Standard: aus. MCP (Based als Server, lokal und über based-server), Agent Brain
+// Einstellungen → Models. Standard: aus. MCP (Based als Server, lokal und über based-server), Agent Brain
 // (Skills, Memories), semantische Suche und Meeting-Transkripte gehören nicht dazu und laufen immer.
 //
 // Zwei Build-Schalter (vite.config.ts):

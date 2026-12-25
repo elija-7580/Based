@@ -1111,7 +1111,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const beside = !customizing && !event ? null : <aside className="home-main home-beside" aria-label="Details">
     {customizing ? <BasedInlineForm title="Customize this page" onClose={() => customize(false)} testID="overview-customize"
       actions={<BasedButton label="Done" variant="primary" onClick={() => customize(false)} />}>
-      <LayoutOptionsPanel area="overview" />
+      <LayoutOptionsPanel />
     </BasedInlineForm> : event ? <EventDialog key={event.id} client={client} event={event} calendars={cal.writable}
       readOnly={state.status.state === "readonly" || !event.ref || !!event.locked || !cal.writable.some(c => c.id === event.calendarID && !c.readOnly)}
       onClose={message => { editEvent(undefined); if (message) void calendar.refresh(true); }} /> : null}

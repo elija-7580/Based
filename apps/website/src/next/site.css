@@ -206,7 +206,7 @@ h1 .pen, h2 .pen, .num-n .pen { stroke-width: 1.1; } p .pen-strike, td .pen-stri
 .join .note { flex-basis: 100%; font-size: 14px; line-height: 1.45; color: var(--muted); }
 .note[data-state=ok] { color: var(--ink); font-weight: 550; }
 .note[data-state=bad] { color: var(--danger); }
-.join[data-sent] input, .join[data-sent] button { display: none; }
+.join[data-sent] input, .join[data-sent] button { display: none; } .join[data-sent] .note { font-size: 17px; }
 
 /* Fenster: App-Bilder und die bedienbare Kopie */
 .window { display: block; border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--float); background: var(--bg); }
@@ -394,7 +394,7 @@ h1 .pen, h2 .pen, .num-n .pen { stroke-width: 1.1; } p .pen-strike, td .pen-stri
 
 /* Lauftext: Docs, Ratgeber, Manifest, Recht */
 .prose { max-width: 720px; }
-.prose > * + * { margin-top: 16px; }
+.prose > * + *, .prose > :where(div) > * + * { margin-top: 16px; }
 .prose h1 { font-size: clamp(32px, 4.6vw, 58px); line-height: 1.05; }
 .prose h2 { margin-top: 52px; padding-top: 18px; border-top: 2px solid var(--ink); font-size: clamp(22px, 2.2vw, 27px); line-height: 1.2; max-width: none; }
 .prose h2 + p { margin-top: 12px; font-size: 17px; color: inherit; }
@@ -405,7 +405,7 @@ h1 .pen, h2 .pen, .num-n .pen { stroke-width: 1.1; } p .pen-strike, td .pen-stri
 .prose code { overflow-wrap: anywhere; padding: 2px 5px; border-radius: 5px; background: var(--wash); font: 400 .88em/1.4 var(--mono); }
 pre { overflow-x: auto; padding: 16px 18px; border-radius: var(--r-lg); background: var(--wash); font: 400 14px/1.6 var(--mono); }
 pre code { padding: 0 !important; background: none !important; font: inherit !important; }
-.prose .meta, .prose .note { font-size: 14px; color: var(--muted); } .prose h1 + .note { font-size: 18px; line-height: 1.5; color: var(--ink-2); }
+.prose .meta, .prose .note { font-size: 14px; color: var(--muted); } .prose h1 + .note, .prose > div > .note:first-child { font-size: 18px; line-height: 1.5; color: var(--ink-2); }
 .prose img, .prose table { max-width: 100%; }
 .doc-grid { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 72px; padding: 44px 0 96px; }
 .side-n { position: sticky; top: 96px; align-self: start; font-size: 15px; }

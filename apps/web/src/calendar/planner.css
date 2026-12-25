@@ -252,6 +252,10 @@
 .cal-due-task[data-overdue] .astryx-checkbox-indicator { border-color:var(--danger); }
 .cal-due-task > .cal-due-date { flex:none; color:var(--danger); font-variant-numeric:tabular-nums; }
 .cal-due-task > button { flex:none; }
+/* Liste: Stelle der Tasten und gewählte Aufgaben wie bei den Terminen darunter. */
+.cal-due-task[data-selected] { outline:1px solid var(--ink); outline-offset:-1px; }
+.cal-due-task[data-picked] { background:var(--accent-soft); }
+.cal-list .cal-due-task { padding-inline:var(--space-3); min-height:var(--control-md); }
 .cal-whole .cal-due > .astryx-button { padding-inline:var(--space-1); }
 .cal-date .cal-due-task label, .cal-whole .cal-due-task label { -webkit-line-clamp:1; }
 /* In der schmalen Zelle zählt jeder Buchstabe: der Titel steht direkt am Kreis. */

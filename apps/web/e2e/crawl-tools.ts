@@ -15,6 +15,7 @@ export const command = (page: Page, c: Record<string, unknown>) =>
 export const SKIP: { re: RegExp; why: string }[] = [
   { re: /delete|remove|empty trash|discard|clear|reset|erase/i, why: "löscht oder setzt zurück" },
   { re: /sign (in|out)|log ?out|connect|disconnect|subscribe|upgrade|buy/i, why: "Konto oder Kauf, nach außen" },
+  { re: /^(give once|sponsor on github)$/i, why: "öffnet GitHub im Browser (settings-billing.spec.ts)" },
   { re: /check for updates|install|restart|quit|relaunch/i, why: "App-Steuerung" },
   { re: /^(zoom in|zoom out|fit)$/i, why: "zeichnet nur auf die Leinwand, im DOM ändert sich nichts (graph-overview.spec.ts)" },
   { re: /^AI features/i, why: "schaltet Agents, Runs und Chat für alle folgenden Bereiche aus" },

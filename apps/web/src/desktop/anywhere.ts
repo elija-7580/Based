@@ -4,7 +4,7 @@
 // (apps/desktop/src-tauri/src/anywhere.rs) liest dabei – nur in diesem Moment – das Feld mit dem Cursor; das
 // Hauptfenster schreibt mit dem Chat-Modell und dem, was das Gedächtnis über den Nutzer weiß, und die Hülle fügt
 // das Ergebnis dort ein. Hier: was an das Modell geht (rein, getestet) und der Dienst im Hauptfenster.
-// Opt-in: Einstellungen → Agents & AI → „Write anywhere on this Mac“.
+// Opt-in: Einstellungen → Models → „Write anywhere on this Mac“.
 import { isTauri } from "../desktop.js";
 
 export const ANYWHERE_LABEL = "anywhere";

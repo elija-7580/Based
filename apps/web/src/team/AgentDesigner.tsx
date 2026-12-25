@@ -89,7 +89,7 @@ export function AgentDesigner({ client, snap, skills, connections, editing, curr
         <BasedPicker label="Draft with" options={models.map((m) => ({ id: m.ref, label: m.ref }))} value={choice?.ref ?? ""} onChange={choose} />
         <p className="t-desc">This sends your brief and draft{context ? ", the project name and goal" : ""}{include ? ", agent names and roles, skill and connection names" : ""} to the model. Usage charges may apply.</p>
         <BasedButton label="Draft agent" disabled={!brief.trim() || !choice?.usable} onClick={generate} />
-      </> : <p className="t-desc">For AI drafts, connect a model in Settings → Agents &amp; AI.</p>}
+      </> : <p className="t-desc">For AI drafts, connect a model in Settings → Models.</p>}
     </> : null}
     {busy ? <div className="agent-designer-actions"><span role="status">Drafting with {choice?.ref}…</span>
       <BasedButton label="Stop" onClick={() => request.current?.abort()} /></div> : null}

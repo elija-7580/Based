@@ -65,7 +65,7 @@ engine), view: `packages/editor/src/schema/meeting.tsx`, browser capture/playbac
   where the browser shares audio via `getDisplayMedia` (Chromium). Tracks are stored as assets (BSD-78).
 - Notes typed while recording get the recording time; transcript lines, stamped notes and summary citations play
   from there.
-- The summary runs only when you click *Generate summary* (engine from Settings → Agents & AI).
+- The summary runs only when you click *Generate summary* (engine from Settings → Models).
 - **Transcription** (BSD-231): whisper.cpp on a `based-server` (`/local/transcribe`). The app asks the Mac app's
   own local server first, then the connected server (`apps/web/src/meeting/servers.ts`).
   - **Engine**: the Mac app ships `whisper-cli` (Resource `whisper/`, built from the pinned whisper.cpp tag by

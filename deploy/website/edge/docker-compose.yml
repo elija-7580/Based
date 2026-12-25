@@ -22,6 +22,13 @@ services:
       # BSD-632: problem reports → Based backlog in Notion (empty = reports are only stored under /data/reports)
       NOTION_TOKEN: ${NOTION_TOKEN:-}
       NOTION_BACKLOG_DATA_SOURCE: ${NOTION_BACKLOG_DATA_SOURCE:-}
+      # confirmation mail after a sign-up (empty = none is sent); set by deploy/website/setup-mail.sh
+      WAITLIST_SMTP_HOST: ${WAITLIST_SMTP_HOST:-}
+      WAITLIST_SMTP_PORT: ${WAITLIST_SMTP_PORT:-}
+      WAITLIST_SMTP_USER: ${WAITLIST_SMTP_USER:-}
+      WAITLIST_SMTP_PASS: ${WAITLIST_SMTP_PASS:-}
+      WAITLIST_MAIL_FROM: ${WAITLIST_MAIL_FROM:-}
+      WAITLIST_MAIL_MAX_PER_DAY: ${WAITLIST_MAIL_MAX_PER_DAY:-}
     volumes:
       # the folder, not the file: a file mount keeps the old version after git replaces it (WAITLIST_RELOAD)
       - ../../../apps/website/server:/app:ro

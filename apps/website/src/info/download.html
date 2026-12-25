@@ -1,23 +1,12 @@
 <h1>Download the Based Notes beta</h1>
+<div id="dl-closed">
+<p><strong>The beta is invite-only.</strong> It isn't open yet, so there is no download. <a href="/#waitlist">Join the waitlist</a>: you get a confirmation right away, and a personal link when the beta opens for you.</p>
+</div>
+<div id="dl-invited" hidden>
 <p class="note">Thanks for testing Based. This is an early version: keep a copy of anything you can't afford to lose, and tell us what breaks.</p>
 <p>This build is from November. It has pages, databases, meeting notes and the import from Notion. Mail, calendar and agents are in the current code and not in this build yet.</p>
-
-<div id="dl-invited" hidden>
 <p><a class="btn" id="dl-button" href="/api/download">Download Based Notes Beta for Mac</a></p>
 <p class="meta">macOS 13 or later · free during the beta · updates itself · this link is just for you, please don't share it</p>
-</div>
-<div id="dl-closed">
-<p><strong>The beta is invite-only.</strong> Use the personal link from your invitation email. Not invited yet? <a href="/#waitlist">Join the waitlist</a> and we'll send you a link when the next group starts.</p>
-</div>
-<script>
-(function () {
-  var t = new URLSearchParams(location.search).get("i");
-  if (!t || !/^[A-Za-z0-9_-]{20,64}$/.test(t)) return;
-  document.getElementById("dl-button").href = "/api/download?i=" + encodeURIComponent(t);
-  document.getElementById("dl-invited").hidden = false;
-  document.getElementById("dl-closed").hidden = true;
-})();
-</script>
 
 <h2>Install</h2>
 <ul>
@@ -33,3 +22,13 @@
 <p>Use <strong>Help → Report a Problem…</strong> (<strong>⇧⌘B</strong>) and attach the saved report to an email to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a>, or just write to us. The most useful feedback: what you expected, what happened instead, and whether it happens again.</p>
 
 <p class="meta">More: <a href="/faq">Questions about Based</a> · <a href="https://github.com/elija-7580/Based/blob/main/docs/beta/README.md">Full tester guide</a></p>
+</div>
+<script>
+(function () {
+  var t = new URLSearchParams(location.search).get("i");
+  if (!t || !/^[A-Za-z0-9_-]{20,64}$/.test(t)) return;
+  document.getElementById("dl-button").href = "/api/download?i=" + encodeURIComponent(t);
+  document.getElementById("dl-invited").hidden = false;
+  document.getElementById("dl-closed").hidden = true;
+})();
+</script>

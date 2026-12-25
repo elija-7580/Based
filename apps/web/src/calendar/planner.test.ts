@@ -3,7 +3,7 @@
 
 import { expect, it } from "vitest";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentEvent, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
+import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentStop, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
 
 const d = new Date(2028,1,29).getTime();
 const event = (a:number,b:number):CalendarEvent=>({id:String(a),title:"Talk",calendarID:LOCAL_CALENDAR.id,
@@ -39,11 +39,12 @@ it("shows collisions with hidden sources without counting free events or adjacen
 
 it("moves through every overlapping or all-day entry, stopping at either end",()=>{
   const rows = [event(10,30),event(12,20),event(14,40),event(50,60)];
-  expect(adjacentEvent(rows,undefined,-1)).toBe(rows[3]);
-  expect(adjacentEvent(rows,undefined,1)).toBe(rows[0]);
-  expect(adjacentEvent(rows,eventKey(rows[2]!),1)).toBe(rows[3]);
-  expect(adjacentEvent(rows,eventKey(rows[0]!),-1)).toBe(rows[0]);
-  expect(adjacentEvent([],undefined,-1)).toBeUndefined();
+  const stops=rows.map(eventKey);
+  expect(adjacentStop(stops,undefined,-1)).toBe(stops[3]);
+  expect(adjacentStop(stops,undefined,1)).toBe(stops[0]);
+  expect(adjacentStop(stops,stops[2]!,1)).toBe(stops[3]);
+  expect(adjacentStop(stops,stops[0]!,-1)).toBe(stops[0]);
+  expect(adjacentStop([],undefined,-1)).toBeUndefined();
 });
 it("searches across meeting details and guests",()=>{
   const review = {...event(10,30),people:[{name:"Nora",email:"nora@example.org",organizer:false}],url:"https://meet.google.com/test"};
