@@ -116,6 +116,10 @@ export async function openWasmDatabase(opts: WasmOptions = {}): Promise<SqlDatab
       throw e;
     }
     db = new shared.OpfsSAHPoolDb(file);
+    // Rollback-Journal behalten statt nach jeder Transaktion löschen: vier statt sechs Mal auf die Platte warten, bei
+    // gleicher Sicherheit (`synchronous` bleibt FULL; ungültig wird das Journal durch seinen genullten, geschriebenen
+    // Kopf). Gilt nur für diese Verbindung: ältere Builds öffnen die Datei und spielen ein Journal zurück wie bisher.
+    db.exec("PRAGMA journal_mode = PERSIST; PRAGMA journal_size_limit = 4194304");
   } else {
     db = new sqlite3.oo1.DB(":memory:", "c");
   }
@@ -153,6 +157,7 @@ export async function openWasmDatabase(opts: WasmOptions = {}): Promise<SqlDatab
     statements.clear();
   };
   return {
+    exclusive: true,
     exec: (sql) => void db.exec(sql),
     run: (sql, params = []) => {
       const st = prepare(sql);

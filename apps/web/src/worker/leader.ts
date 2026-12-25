@@ -22,7 +22,7 @@ import type { Endpoint, Event, InitResult, Request, RequestMessage, StatusInfo, 
 /** Teil der Web Locks API, den wir brauchen (Tests: simuliert). */
 export interface LockManagerLike {
   request(name: string, callback: (lock: unknown) => Promise<unknown>): Promise<unknown>;
-  /** Fehlt in alten Browsern und Tests: dann wird nur gewartet. */
+  /** Wer hält das Lock, wer wartet noch (jeder andere Tab)? Fehlt in alten Browsern und Tests: dann gelten andere Tabs als vorhanden. */
   query?(): Promise<{ held?: { name?: string | undefined }[] | undefined; pending?: { name?: string | undefined }[] | undefined }>;
 }
 
@@ -247,7 +247,9 @@ export class Relay {
         this.titleChanges.clear();
       } else for (const [id, t] of Object.entries(ev.titles)) this.titleChanges.set(id, t);
     }
-    this.deliver(undefined, ev);
+    // Änderungen einer Seite braucht nur, wer sie offen hat (die Repliken der anderen Tabs verwerfen sie ohnehin).
+    const only = ev.type === "pageChanges" && ![...(this.pages.get(ev.pageID) ?? [])].some((c) => c !== LOCAL);
+    this.deliver(only ? LOCAL : undefined, ev);
   };
 }
 
@@ -273,6 +275,13 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
   private release: (() => void) | undefined;
   private readonly timing: typeof LINK_TIMING;
   private askTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Andere Tabs. Ohne sie geht nichts auf den Kanal: `postMessage` klont dort auch ohne Zuhörer, bei jeder Änderung
+   * (25.12.2026). `strangers`: es kann Tabs geben, die sich hier nie gemeldet haben (nach einer Übernahme).
+   */
+  private readonly tabs = new Set<string>();
+  private strangers = true;
+  private recount: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly opts: StoreLinkOptions) {
     this.id = opts.id ?? crypto.randomUUID();
@@ -360,6 +369,7 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
     this.closed = true;
     clearTimeout(this.askTimer);
     if (this.role !== "leader") this.wire({ k: "bye", from: this.id });
+    if (this.recount !== undefined) clearTimeout(this.recount);
     this.relay?.dispose();
     this.store?.terminate();
     this.bc?.removeEventListener("message", this.onWire);
@@ -416,6 +426,22 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
     for (const msg of [...this.unacked.values()].sort((a, b) => a.id - b.id)) this.send(msg);
     if (had) this.onReconnect?.();
     this.wire({ k: "leader", leader: this.id });
+    void this.countStrangers();
+  }
+
+  /**
+   * Wartet niemand auf das Lock, gibt es keine anderen Tabs. Jeder Tab meldet sich mit „hello“, bevor er wartet: wer
+   * nach dieser Zählung kommt, steht in `tabs`. Im Zweifel (keine Auskunft, Fehler) bleibt es beim Senden an alle.
+   */
+  private async countStrangers() {
+    if (!this.strangers || !this.opts.locks?.query) return;
+    const name = this.opts.lockName ?? "based-store";
+    try {
+      const { pending } = await this.opts.locks.query();
+      if (pending && !pending.some((l) => l.name === name)) this.strangers = false;
+    } catch {
+      // keine Auskunft: weiter an alle
+    }
   }
 
   /**
@@ -440,7 +466,8 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
           // Bis dieser Tab sich als Store-Tab meldet, nimmt kein anderer seine Ereignisse an (`onWire`), und wer sich
           // dann verbindet, bekommt den Stand mit der Antwort auf sein `init`. Struktur und alle Titel gehen beim Start
           // also nicht noch einmal als Kopie über den Kanal.
-          if (this.relayReady) this.wire({ k: "evt", leader: this.id, ev });
+          // Ohne andere Tabs geht nichts auf den Kanal (`tabs`).
+          if (this.relayReady && (this.strangers || this.tabs.size > 0)) this.wire({ k: "evt", leader: this.id, ev });
         } else this.wire({ k: "evt", leader: this.id, to: client, ev });
       }, (ev) => {
         if (ev.restart) lost(ev.wait?.step ?? "store worker");
@@ -479,6 +506,12 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
   private onWire = (e: { data: unknown }) => {
     const w = e.data as Wire;
     if (this.closed) return;
+    if (w.k === "hello" || w.k === "req") this.tabs.add(w.from);
+    else if (w.k === "bye") {
+      this.tabs.delete(w.from);
+      // Das Lock gibt der Browser erst beim Abbau der Seite frei: etwas später nachzählen.
+      if (this.role === "leader" && this.strangers) this.recount ??= setTimeout(() => { this.recount = undefined; void this.countStrangers(); }, 1000);
+    }
     if (this.role === "leader") {
       if (!this.relayReady) return; // Anfragen kommen nach der Ankündigung noch einmal
       if (w.k === "hello") this.wire({ k: "welcome", to: w.from, leader: this.id });

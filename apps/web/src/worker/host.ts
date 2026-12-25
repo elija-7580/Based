@@ -83,6 +83,7 @@ import type { AssetStore, StoredAsset } from "./assets.js";
 import type { ImportSummary } from "./interop.js";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import { PageHistory } from "./history.js";
+import { PullLane } from "./pullLane.js";
 // Nur Typen: Der Code dieser Bereiche kommt mit `loadFeatures` (features.ts) bzw. `transfer` nach.
 import type { ChatHost } from "./chat.js";
 import type { AgentHost } from "./agents.js";
@@ -201,6 +202,9 @@ export class StoreHost {
   private signatures = new Map<string, string>();
   private titles = new Map<string, string>();
   private structureDirty = false;
+  /** Gliederung und Agenten-Stand: Was ein Pull ändert, darf kurz warten (`PULL_VIEW_MS`), der Rest geht sofort raus. */
+  private outlineLane = new PullLane(() => this.flush());
+  private agentsLane = new PullLane(() => this.flush());
   /** Zeile, Aufnahme, Verbindung von Hand oder private Notiz geändert, ohne dass sich Titel oder Baum ändern müssen (`objects`-Ereignis). */
   private objectsDirty = false;
   private titleDelta = new Map<string, string>();
@@ -255,7 +259,10 @@ export class StoreHost {
   loadFeatures(): Promise<Features> {
     return (this.featuresLoad ??= import("./features.js").then((f) => {
       this.features = f;
-      for (const note of this.missed.splice(0)) note();
+      const missed = this.missed.splice(0);
+      for (const note of missed) note();
+      // Was sie gemeldet haben, soll nicht bis zur nächsten Änderung liegen bleiben.
+      if (missed.length && !this.stopped) this.scheduleFlush();
       return f;
     }, (e: unknown) => {
       this.featuresLoad = undefined;
@@ -968,6 +975,10 @@ export class StoreHost {
   private onChange(change: StoreChange) {
     const store = this.store;
     const moved = change.moved ? new Set(change.moved) : undefined;
+    const pull = change.origin === "remote";
+    // Je Änderung einzeln sehen, ob sie die Struktur betrifft: eine eigene darf nicht hinter einem Pull warten.
+    const pending = this.structureDirty;
+    this.structureDirty = false;
     for (const key of change.keys) {
       const { kind, id } = parseKey(key);
       if (this.index && (kind === "block" || kind === "database")) this.indexDirty.add(key);
@@ -1004,10 +1015,15 @@ export class StoreHost {
       }
     }
     if (this.indexDirty.size > 500) this.prepareSoon(1000);
+    if (this.structureDirty && !pull) this.outlineLane.urgent = true;
+    this.structureDirty ||= pending;
     this.chatHost?.noteChange(change);
     // Immer (nicht nur, wenn die Agenten-Ansicht offen war): eine Aufgabe mit einem Agenten als Zuständigem wird ein Lauf.
     this.driveHost?.noteChange(change);
-    this.whenFeatures(() => { this.agents.noteChange(change); this.brain.noteChange(change); });
+    this.whenFeatures(() => {
+      if (this.agents.noteChange(change) && !pull) this.agentsLane.urgent = true;
+      this.brain.noteChange(change);
+    });
     this.scheduleFlush();
   }
 
@@ -1050,13 +1066,16 @@ export class StoreHost {
   flush() {
     this.flushQueued = false;
     if (!this.ws) return;
-    if (this.structureDirty) {
+    if (this.structureDirty && this.outlineLane.open()) {
       this.structureDirty = false;
       this.opts.post({ type: "outline", outline: buildOutline(this.store) });
     }
     if (this.titleDelta.size) {
-      this.opts.post({ type: "titles", titles: Object.fromEntries(this.titleDelta), full: false });
-      this.titleDelta.clear();
+      // Steht eine gelöschte Seite noch in der letzten Gliederung, geht ihr Titel erst mit der nächsten (sonst „Untitled“).
+      const wait = this.structureDirty ? [...this.titleDelta].filter(([id, t]) => !t && !this.store.blocks.has(id)) : [];
+      for (const [id] of wait) this.titleDelta.delete(id);
+      if (this.titleDelta.size) this.opts.post({ type: "titles", titles: Object.fromEntries(this.titleDelta), full: false });
+      this.titleDelta = new Map(wait);
     }
     if (this.objectsDirty) {
       this.objectsDirty = false;
@@ -1070,7 +1089,7 @@ export class StoreHost {
     this.pageDelta.clear();
     const chats = this.chatHost?.takeList();
     if (chats) this.opts.post({ type: "chats", chats });
-    const agents = this.agentHost?.takeSnapshot();
+    const agents = this.agentHost?.needsSnapshot && this.agentsLane.open() ? this.agentHost.takeSnapshot() : undefined;
     if (agents) this.opts.post({ type: "agents", snapshot: agents });
     const drive = this.driveHost?.takeSnapshot();
     if (drive) this.opts.post({ type: "drive", snapshot: drive });
@@ -2237,6 +2256,8 @@ export class StoreHost {
     this.stopped = true;
     clearTimeout(this.prepareTimer);
     for (const ready of this.preparedWaiters.splice(0)) ready();
+    this.outlineLane.stop();
+    this.agentsLane.stop();
     this.writes?.stop();
     this.agentHost?.dispose();
     this.assets?.stop();
@@ -2248,6 +2269,10 @@ export class StoreHost {
   private onSyncStatus(s: string) {
     const online = this.opts.online?.() ?? true;
     if (s.startsWith("Synced")) {
+      // Wer „Synced“ liest, sieht auch die Seiten dieser Runde: nichts wartet über das Ende eines Pulls hinaus.
+      this.outlineLane.urgent = this.structureDirty;
+      this.agentsLane.urgent = this.agentHost?.needsSnapshot === true;
+      if (this.structureDirty || this.agentsLane.urgent) this.flush();
       this.syncState = "synced";
       this.syncDetail = s;
     } else if (s === SERVER_CHANGE_PAUSED) {

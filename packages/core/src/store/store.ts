@@ -95,7 +95,8 @@ export interface LazyPersistence {
  * steht in `packages/sync/src/persistence.ts` (`SKELETON_SQL`); ein Test hält beide gleich.
  */
 export const SKELETON_TYPES = ["page", "databasePage", "databaseInline"] as const;
-export const isSkeletonBlock = (b: Block): boolean => (SKELETON_TYPES as readonly string[]).includes(b.type) || b.trashedAt !== undefined;
+const skeletonTypes: ReadonlySet<string> = new Set(SKELETON_TYPES);
+export const isSkeletonBlock = (b: Block): boolean => skeletonTypes.has(b.type) || b.trashedAt !== undefined;
 
 export class MemoryPersistence implements Persistence {
   private records = new Map<RecordKeyString, WireRecord>();
@@ -229,6 +230,11 @@ export class Tx {
    * im alten Format (Properties im Record) wird dann je Property nach Last-Writer-Wins eingearbeitet statt blind.
    */
   lww = false;
+  /**
+   * @internal Viele Einträge auf einmal (Sync, Undo): Kinderlisten erst am Ende umsortieren statt je Eintrag. Nur für
+   * Transaktionen des Stores selbst – fremder Code darf sich auf die sofort aktuelle Liste von `children` verlassen.
+   */
+  batch = false;
 
   constructor(private readonly store: WorkspaceStore) {}
 
@@ -271,7 +277,19 @@ export class Tx {
   }
   private putRaw(r: WireRecord) {
     this.touch(recordKey(r));
-    this.store._set(cloneRecord(r));
+    this.store._set(cloneRecord(r), this.deferring);
+  }
+  private get deferring(): boolean {
+    return this.batch && this.order.length > 32;
+  }
+  /** @internal Wie `put`, wenn der Aufrufer Schlüssel und jetzigen Stand (`local`) schon nachgeschlagen hat. */
+  putKnown(key: RecordKeyString, r: WireRecord, local: Snapshot) {
+    if (r.kind === "database") return this.put(r);
+    if (!this.before.has(key)) {
+      this.before.set(key, local);
+      this.order.push(key);
+    }
+    this.store._set(cloneRecord(r), this.deferring);
   }
   remove(key: RecordKeyString) {
     if (!this.store.record(key)) return;
@@ -502,16 +520,39 @@ export class WorkspaceStore {
   private undoSeq = 0;
   private redoStack: UndoEntry[] = [];
   private childIndex = new Map<string, string[]>();
-  // Vor jeder Abfrage, Umsortierung und vor dem Commit in einem Durchgang verdichten.
-  private pendingRemovals = new Map<string, Set<string>>();
+  /**
+   * Zurückgestellte Änderungen langer Kinderlisten: `removed` steht noch in der Liste und muss heraus, `added` fehlt noch.
+   * Vor jeder Abfrage, jeder einzelnen Umsortierung und vor dem Commit in einem Durchgang eingearbeitet (`compact`) –
+   * sonst verschöbe jedes `splice` erneut den Rest der Liste.
+   */
+  private pending = new Map<string, { removed: Set<string>; added: Set<string> }>();
+  private deferred(parent: string, batch: boolean) {
+    if (!batch) return undefined;
+    let p = this.pending.get(parent);
+    if (!p && (this.childIndex.get(parent)?.length ?? 0) > 1024) this.pending.set(parent, (p = { removed: new Set(), added: new Set() }));
+    return p;
+  }
   private compact(parent: string) {
-    const removed = this.pendingRemovals.get(parent);
-    if (!removed) return;
+    const p = this.pending.get(parent);
+    if (!p) return;
+    this.pending.delete(parent);
     const list = this.childIndex.get(parent)!;
-    let n = 0;
-    for (const id of list) if (!removed.has(id)) list[n++] = id;
-    list.length = n;
-    this.pendingRemovals.delete(parent);
+    if (p.removed.size > 0) {
+      let n = 0;
+      for (const id of list) if (!p.removed.has(id)) list[n++] = id;
+      list.length = n;
+    }
+    if (p.added.size === 0) return;
+    // Von hinten mischen, an Ort und Stelle: beide Teile sind sortiert.
+    const added = [...p.added].sort((x, y) => this.compareSiblings(x, y));
+    let i = list.length - 1, j = added.length - 1, at = list.length + added.length - 1;
+    while (j >= 0) {
+      if (i >= 0 && this.compareSiblings(list[i]!, added[j]!) > 0) list[at--] = list[i--]!;
+      else list[at--] = added[j--]!;
+    }
+  }
+  private compactAll() {
+    for (const parent of [...this.pending.keys()]) this.compact(parent);
   }
   private rootTypes?: Map<string, Set<string>>;
 
@@ -920,7 +961,7 @@ export class WorkspaceStore {
   // MARK: Rohe Änderungen (nur über Tx)
 
   /** @internal */
-  _set(r: WireRecord) {
+  _set(r: WireRecord, batch = false) {
     switch (r.kind) {
       case "block": {
         const old = this.blocks.get(r.data.id);
@@ -928,15 +969,22 @@ export class WorkspaceStore {
           if (old?.parent === "w") this.rootTypes.get(old.type)?.delete(old.id);
           if (r.data.parent === "w") this.addRoot(r.data);
         }
+        const moves = !old || old.parent !== r.data.parent || old.sk !== r.data.sk;
+        if (moves && !batch && this.pending.size > 0) {
+          // Vor dem Überschreiben: das Mischen vergleicht nach dem Stand, zu dem die Liste sortiert ist.
+          if (old) this.compact(old.parent);
+          this.compact(r.data.parent);
+        }
         this.blocks.set(r.data.id, r.data);
-        this.trackSkeleton(r.data);
+        if (old) this.trackSkeleton(r.data);
+        else if (isSkeletonBlock(r.data)) this.skeleton.add(r.data.id);
         if (this.lazySource) {
           this.gone.delete(r.data.id);
           if (!old) this.blockTotal += 1;
         }
-        if (!old || old.parent !== r.data.parent || old.sk !== r.data.sk) {
-          if (old) this.unindex(old);
-          this.index(r.data);
+        if (moves) {
+          if (old) this.unindex(old, batch);
+          this.index(r.data, batch);
         }
         break;
       }
@@ -970,14 +1018,7 @@ export class WorkspaceStore {
     const { kind, id } = parseKey(key);
     if (kind === "block") {
       const old = this.blocks.get(id);
-      if (old) {
-        // Bei großen Mengen würde jedes splice erneut den Rest der Liste verschieben.
-        if (batch && (this.childIndex.get(old.parent)?.length ?? 0) > 1024) {
-          let ids = this.pendingRemovals.get(old.parent);
-          if (!ids) this.pendingRemovals.set(old.parent, (ids = new Set()));
-          ids.add(id);
-        } else this.unindex(old);
-      }
+      if (old) this.unindex(old, batch);
       if (old?.parent === "w") this.rootTypes?.get(old.type)?.delete(id);
       this.blocks.delete(id);
       this.skeleton.delete(id);
@@ -999,9 +1040,14 @@ export class WorkspaceStore {
   }
 
   /** Sortiert einfügen (binäre Suche statt Neusortieren: Laden und große Pulls blieben sonst quadratisch). */
-  private index(b: Block) {
-    this.compact(b.parent);
+  private index(b: Block, batch = false) {
     if (this.lazySource && !this.loadedParents.has(b.parent)) return this.stray(b);
+    const pending = this.deferred(b.parent, batch);
+    if (pending) {
+      pending.added.add(b.id);
+      return;
+    }
+    this.compact(b.parent);
     let list = this.childIndex.get(b.parent);
     if (!list) {
       list = [];
@@ -1015,12 +1061,18 @@ export class WorkspaceStore {
     }
     list.splice(lo, 0, b.id);
   }
-  private unindex(b: Block) {
-    this.compact(b.parent);
+  private unindex(b: Block, batch = false) {
     if (this.lazySource && !this.loadedParents.has(b.parent)) {
       this.strays.get(b.parent)?.delete(b.id);
       return;
     }
+    const pending = this.deferred(b.parent, batch);
+    if (pending) {
+      // Eben erst dazugekommen: steht noch nicht in der Liste.
+      if (!pending.added.delete(b.id)) pending.removed.add(b.id);
+      return;
+    }
+    this.compact(b.parent);
     const list = this.childIndex.get(b.parent);
     if (!list) return;
     // Binäre Suche nach (sk, id) des alten Stands statt indexOf über alle Geschwister (viele Zeilen einer großen
@@ -1053,7 +1105,7 @@ export class WorkspaceStore {
     return x < y ? -1 : x > y ? 1 : 0;
   }
   private rebuildChildIndex() {
-    this.pendingRemovals.clear();
+    this.pending.clear();
     this.childIndex.clear();
     const groups = new Map<string, Block[]>();
     for (const b of this.blocks.loaded()) {
@@ -1173,12 +1225,14 @@ export class WorkspaceStore {
   }
 
   private rollback(tx: Tx) {
-    for (const key of [...tx.order].reverse()) this.restore(key, tx.before.get(key));
+    const batch = tx.order.length > 32;
+    for (let i = tx.order.length - 1; i >= 0; i--) this.restore(tx.order[i]!, tx.before.get(tx.order[i]!), batch);
+    this.compactAll();
   }
 
-  private restore(key: RecordKeyString, value: Snapshot) {
-    if (value) this._set(value);
-    else this._remove(key);
+  private restore(key: RecordKeyString, value: Snapshot, batch = false) {
+    if (value) this._set(value, batch);
+    else this._remove(key, batch);
   }
 
   private stamped(r: WireRecord, now: number, keepTimes: boolean): WireRecord {
@@ -1199,7 +1253,7 @@ export class WorkspaceStore {
 
   /** `false`: nicht gespeichert (schreibgeschützt oder Schreiben gescheitert); die Änderungen sind im Speicher zurückgedreht. */
   private commit(tx: Tx, name: string, coalesce: string | undefined, origin: ChangeOrigin, undoable: boolean, stamp?: boolean): boolean {
-    for (const parent of this.pendingRemovals.keys()) this.compact(parent);
+    this.compactAll();
     if (this.persistence && this.writeFailure && tx.order.length > 0) {
       this.rollback(tx);
       this.writeFailure.rejected += 1;
@@ -1208,8 +1262,12 @@ export class WorkspaceStore {
     const upserts: WireRecord[] = [];
     const deletions: RecordKeyString[] = [];
     const tombstones = new Map<RecordKeyString, Stamp>();
-    const before = new Map<RecordKeyString, Snapshot>();
-    const after = new Map<RecordKeyString, Snapshot>();
+    // Vorher/Nachher braucht nur der Undo-Stapel; für Beobachter genügt, was die Schleife nebenbei notiert.
+    const undo = origin === "local" && undoable ? { before: new Map<RecordKeyString, Snapshot>(), after: new Map<RecordKeyString, Snapshot>() } : undefined;
+    const keys: RecordKeyString[] = [];
+    const moved: RecordKeyString[] = [];
+    let created: Set<RecordKeyString> | undefined;
+    const schemas: { after: string[]; before: string[] } = { after: [], before: [] };
     const now = this.now();
     const restamp = stamp ?? (origin !== "remote" && origin !== "load" && origin !== "import");
     for (const key of tx.order) {
@@ -1221,8 +1279,9 @@ export class WorkspaceStore {
           const s = tx.tombstoneStamps.get(key);
           if (s) tombstones.set(key, s);
           else if (restamp) tombstones.set(key, this.clock.now());
-          before.set(key, prev);
-          after.set(key, undefined);
+          undo?.before.set(key, prev);
+          undo?.after.set(key, undefined);
+          if (prev.kind === "property") schemas.before.push(prev.data.databaseID);
         }
         continue;
       }
@@ -1244,8 +1303,16 @@ export class WorkspaceStore {
         else this.restore(key, cur);
       }
       upserts.push(cur);
-      before.set(key, prev);
-      after.set(key, cur);
+      keys.push(key);
+      undo?.before.set(key, prev);
+      undo?.after.set(key, cur);
+      if (cur.kind === "block") {
+        if (!prev) (created ??= new Set()).add(key);
+        else if (prev.kind === "block" && cur.data.parent !== prev.data.parent) moved.push(key);
+      } else if (cur.kind === "property") {
+        schemas.after.push(cur.data.databaseID);
+        if (prev?.kind === "property") schemas.before.push(prev.data.databaseID);
+      }
     }
     if (upserts.length === 0 && deletions.length === 0) return true;
     try {
@@ -1258,7 +1325,8 @@ export class WorkspaceStore {
       return false;
     }
 
-    if (origin === "local" && undoable) {
+    if (undo) {
+      const { before, after } = undo;
       const top = this.undoStack[this.undoStack.length - 1];
       if (coalesce !== undefined && top && top.coalesceKey === coalesce && now - top.time < this.undoCoalesceInterval) {
         for (const [k, v] of before) if (!top.before.has(k)) top.before.set(k, v);
@@ -1272,29 +1340,20 @@ export class WorkspaceStore {
     }
     this.revision += 1;
     if (this.observers.size > 0) {
-      const keys = [...upserts.map(recordKey), ...deletions];
+      for (const key of deletions) keys.push(key);
       const notified: RecordKeyString[] = [];
       // BSD-30: Wer auf eine Datenbank hört, erfährt auch von Änderungen an ihren Properties.
-      if (this.propertyRecords) {
+      if (this.propertyRecords && (schemas.after.length > 0 || schemas.before.length > 0)) {
         const seen = new Set(keys);
-        for (const [k, snap] of [...after, ...before]) {
-          if (snap?.kind !== "property") continue;
-          const dbKey = keyOf("database", snap.data.databaseID);
-          if (k !== dbKey && !seen.has(dbKey)) {
-            seen.add(dbKey);
-            keys.push(dbKey);
-            notified.push(dbKey);
-          }
+        for (const id of [...schemas.after, ...schemas.before]) {
+          const dbKey = keyOf("database", id);
+          if (seen.has(dbKey)) continue;
+          seen.add(dbKey);
+          keys.push(dbKey);
+          notified.push(dbKey);
         }
       }
       const change: StoreChange = notified.length > 0 ? { keys, origin, notified, name } : { keys, origin, name };
-      const moved: RecordKeyString[] = [];
-      let created: Set<RecordKeyString> | undefined;
-      for (const [k, cur] of after) {
-        const prev = before.get(k);
-        if (cur?.kind === "block" && !prev) (created ??= new Set()).add(k);
-        if (cur?.kind === "block" && prev?.kind === "block" && cur.data.parent !== prev.data.parent) moved.push(k);
-      }
       if (created) change.created = created;
       if (moved.length > 0) change.moved = moved;
       for (const fn of this.observers) fn(change);
@@ -1378,6 +1437,7 @@ export class WorkspaceStore {
         return false;
       }
       const tx = new Tx(this);
+      tx.batch = true;
       for (const key of keys) {
         const value = WorkspaceStore.keepingOpenState(restore.get(key), this.record(key));
         if (value) tx.put(value);
@@ -1450,6 +1510,7 @@ export class WorkspaceStore {
     // Bearbeitung von dazwischen an, die das löschende Gerät für immer ablehnt: beide liefen auseinander.
     const later = new Map<RecordKeyString, Stamp>();
     tx.lww = true;
+    tx.batch = true;
     const stale: RecordKeyString[] = [];
     const tombstoned = new Map<RecordKeyString, Stamp>();
     if (this.lazySource) {
@@ -1477,7 +1538,7 @@ export class WorkspaceStore {
           continue;
         }
       }
-      tx.put(r);
+      tx.putKnown(key, r, local);
     }
     for (const key of deletions) {
       const local = this.record(key);
