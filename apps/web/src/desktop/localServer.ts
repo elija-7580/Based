@@ -167,7 +167,7 @@ export function failureLine(log: readonly string[]): string {
   return error ?? [...lines].reverse().find((l) => !noise(l)) ?? "";
 }
 
-/** Umgebung für einen Aufruf des Bundles (nur BASED_*; PATH usw. liefert die Login-Shell). */
+/** Umgebung für einen Aufruf des Bundles (BASED_* und der Cache von Node; PATH usw. liefert die Login-Shell). */
 export function actionEnv(bundle: string, action: "local" | "install-cli" | "uninstall-cli" | "cli-status", extra: Record<string, string> = {}, channel: DesktopChannel = DESKTOP_CHANNEL): Record<string, string> {
   return { BASED_BUNDLE: bundle, BASED_ACTION: action, BASED_CHANNEL: channel, ...extra };
 }
@@ -457,12 +457,15 @@ class LocalServer {
       if (!active()) return;
       if (!node?.ok) { this.set({ status: "failed", error: node?.message }); return; }
       const [{ Command }, path] = await Promise.all([import("@tauri-apps/plugin-shell"), import("@tauri-apps/api/path")]);
-      const [data, home, bundle, documents] = await Promise.all([path.appDataDir(), path.homeDir(), this.bundle(), path.documentDir()]);
+      const [data, home, bundle, documents, codeCache] = await Promise.all([path.appDataDir(), path.homeDir(), this.bundle(), path.documentDir(),
+        // Node hebt dort den übersetzten Code des Bundles auf: ab dem zweiten Start ist der Server schneller da.
+        path.appCacheDir().then((dir) => path.join(dir, "server-code")).catch(() => undefined)]);
       const db = await path.join(data, "local-server.sqlite");
       const env = actionEnv(bundle, "local", {
         BASED_DB: db, BASED_CODING_ROOT: home,
         BASED_CLOUD_ROOTS: JSON.stringify(this.state.cloudFolders), BASED_CLOUD_ROOTS_FILE: "",
         BASED_TOKEN: await this.token(), BASED_LOG_LEVEL: "warning",
+        ...(codeCache ? { NODE_COMPILE_CACHE: codeCache } : {}),
         // BSD-455: Port, Besitzer, Kanal und Backup-Ordner (~/Documents/Based Backups bzw. Based Beta Backups)
         // BSD-274: automatische Backups (stündlich bei Änderungen, beim Beenden) außerhalb des App-Speichers
         ...channelServerEnv(documents),

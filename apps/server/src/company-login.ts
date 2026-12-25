@@ -18,7 +18,7 @@
 //   dort gesperrt wird, verliert so auch hier den Zugang.
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
-import { createLocalJWKSet, jwtVerify, type JSONWebKeySet, type JWTPayload } from "jose";
+import type { JSONWebKeySet, JWTPayload } from "jose";
 import type { SqlDatabase } from "@based/sync";
 import { cleanCode, newRecoveryCode, normalizeLogin, type OwnerAccount } from "./account.js";
 import type { AuditLog } from "./audit.js";
@@ -217,6 +217,8 @@ export class CompanyLogin {
       throw new CompanyLoginError(body.error === "invalid_client" ? "The company login rejected Based. Ask the owner to check the client ID and secret." : "The company login did not confirm the sign-in. Try again.", 502);
     }
     const keys = await this.answer(m.jwks_uri);
+    // Erst bei einer Anmeldung laden; scheitert das, ist es ein Fehler des Servers, keine ungültige Antwort.
+    const { createLocalJWKSet, jwtVerify } = await import("jose");
     let claims: JWTPayload;
     try {
       claims = (await jwtVerify(body.id_token, createLocalJWKSet(keys.body as unknown as JSONWebKeySet), {

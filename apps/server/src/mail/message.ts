@@ -4,7 +4,6 @@
 // Mail: eine Nachricht lesen (RFC 822 → Text, bereinigtes HTML, Anhänge; postal-mime, MIT-0), eine schreiben
 // (MailComposer aus nodemailer, MIT-0) und Unterhaltungen bestimmen (References / In-Reply-To). Ohne Netz, ohne SQLite.
 import { createHash, randomUUID } from "node:crypto";
-import MailComposer from "nodemailer/lib/mail-composer";
 import PostalMime from "postal-mime";
 import { htmlToText, MAIL_FILE_BYTES, MAIL_FILE_COUNT, MailError, type OutgoingAttachment, type MailAddress, type MailAttachment } from "@based/brain/mail";
 import { sanitizeMailHtml, type InlineImage } from "./sanitize.js";
@@ -152,9 +151,11 @@ function filesForComposer(files: readonly OutgoingAttachment[]) {
   });
 }
 
-export function composeMail(input: ComposeInput, opts: { keepBcc?: boolean } = {}): Promise<Buffer> {
+export async function composeMail(input: ComposeInput, opts: { keepBcc?: boolean } = {}): Promise<Buffer> {
   const html = input.html ? embedDataImages(input.html, input.messageId.replace(/^.*@|>$/g, "") || "based.invalid") : undefined;
   const attachments = [...(html?.attachments ?? []), ...filesForComposer(input.attachments ?? [])];
+  // Erst beim Schreiben einer Mail laden, nicht bei jedem Start.
+  const { default: MailComposer } = await import("nodemailer/lib/mail-composer");
   const composer = new MailComposer({
     disableFileAccess: true,
     disableUrlAccess: true,

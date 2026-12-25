@@ -34,12 +34,17 @@ ARG BASED_EXTRA_CLIS="@google/gemini-cli opencode-ai @github/copilot"
 RUN if [ "$BASED_AGENT_CLIS" = "1" ]; then npm install -g --no-fund --no-audit @anthropic-ai/claude-code @openai/codex @agentclientprotocol/claude-agent-acp @agentclientprotocol/codex-acp; fi \
  && if [ -n "$BASED_EXTRA_CLIS" ]; then npm install -g --no-fund --no-audit $BASED_EXTRA_CLIS; fi \
  && npm cache clean --force && rm -rf /root/.npm
-# Nur was der Server braucht (Workspace-Pakete werden als Quelle per tsx geladen).
+# Nur was der Server braucht (Workspace-Pakete liegen als Quelle bei; Befehle von Hand laufen darüber per tsx).
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages ./packages
 COPY apps/server ./apps/server
 RUN pnpm install --frozen-lockfile --filter @based/server... \
  && mkdir -p /data && chown node:node /data
+# Server bündeln und den übersetzten Code mitliefern: /tmp ist im Container leer (tmpfs), sonst übersetzt jeder Start alles
+# neu. Der Probelauf dabei lässt den Bau scheitern, wenn das Bündel nicht startet. Das Ergebnis gehört danach root.
+RUN cd apps/server && node scripts/bundle.mjs && install -d -o node -g node dist/cache \
+ && setpriv --reuid=node --regid=node --clear-groups node scripts/bundle.mjs --warm \
+ && chown -R root:root dist/cache && chmod -R a+rX dist/cache
 COPY deploy/agents.json deploy/entrypoint.sh /app/deploy/
 USER node
 VOLUME /data

@@ -140,8 +140,10 @@ export function listProjectsText(store: WorkspaceStore, o: { status?: string | u
   if (ps.length === 0) return "No projects yet.";
   ps.sort((a, b) => a.name.localeCompare(b.name));
   const runs = listRecords<RunData>(store, RUN_TYPE);
+  const perProject = new Map<string | undefined, number>();
+  for (const r of runs) perProject.set(r.data.projectID, (perProject.get(r.data.projectID) ?? 0) + 1);
   const n = o.limit ?? 50;
-  const lines = ps.slice(0, n).map((p) => `- ${p.name || "Untitled"} [${p.data.status}] (id: ${p.id})${p.data.goal ? ` — ${p.data.goal}` : ""} · ${runs.filter((r) => r.data.projectID === p.id).length} runs`);
+  const lines = ps.slice(0, n).map((p) => `- ${p.name || "Untitled"} [${p.data.status}] (id: ${p.id})${p.data.goal ? ` — ${p.data.goal}` : ""} · ${perProject.get(p.id) ?? 0} runs`);
   return lines.join("\n") + (ps.length > n ? `\n… ${ps.length - n} more` : "");
 }
 

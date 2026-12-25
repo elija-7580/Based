@@ -4,7 +4,9 @@
 // Hash der ganzen Datei stimmt. Logs und Fehlermeldungen enthalten nie Namen oder Inhalte.
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, appendFileSync } from "node:fs";
+import type { ServerResponse } from "node:http";
 import { join } from "node:path";
+import { pipeline } from "node:stream";
 import type { WorkspaceStore } from "@based/core";
 
 export const ASSET_HASH = /^[0-9a-f]{64}$/;
@@ -156,15 +158,18 @@ export class AssetStore {
    * ununterbrochen ohne Referenz war (gleiche Frist wie die Tombstones: so lange kann ein Gerät offline gewesen
    * sein und einen Block mit der Datei noch zurückbringen). Wird er wieder referenziert, verfällt die Vormerkung.
    * Angefangene Uploads ohne Fortschritt seit `PARTIAL_RETENTION_DAYS` werden verworfen.
+   * `confirm`: alle Verweise frisch aus den Records gelesen; gefragt wird nur, wenn wirklich etwas gelöscht würde.
    */
-  collect(referenced: ReadonlySet<string>, days: number, now = this.nowMillis()): { removed: number; marked: number; partials: number } {
+  collect(referenced: ReadonlySet<string>, days: number, now = this.nowMillis(), confirm?: () => ReadonlySet<string>): { removed: number; marked: number; partials: number } {
     const since = this.loadUnreferenced();
     const next: Record<string, number> = {};
     let removed = 0;
+    let sure: ReadonlySet<string> | undefined;
     for (const hash of this.list()) {
       if (referenced.has(hash)) continue;
       const t = since[hash] ?? now;
       if (now - t >= days * 86_400_000) {
+        if (confirm && (sure ??= confirm()).has(hash)) continue;
         rmSync(this.final(hash), { force: true });
         removed += 1;
       } else next[hash] = t;
@@ -186,6 +191,14 @@ export class AssetStore {
   destroy() {
     if (existsSync(this.dir)) rmSync(this.dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Datei in die Antwort schreiben. Bricht der Client ab, wird auch die Datei geschlossen; mit `pipe` allein blieb sie
+ * nach jedem abgebrochenen Download offen, bis dem Prozess die Dateinummern ausgehen.
+ */
+export function sendFile(res: ServerResponse, path: string, range?: { start: number; end: number }) {
+  pipeline(createReadStream(path, range), res, () => undefined);
 }
 
 function hashFile(path: string): Promise<string> {

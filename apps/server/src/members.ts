@@ -272,11 +272,10 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     return noStore({ token, role: m.role, login: m.login, name: m.name }, 201);
   };
 
-  const view = (m: Member) => {
-    const user = m.shareUser ? share.state.users.find((u) => u.id === m.shareUser) : undefined;
-    const live = new Set(devices.list().map((d) => d.id));
+  const view = (m: Member, live: ReadonlySet<string>) => {
+    const user = m.shareUser ? share.user(m.shareUser) : undefined;
     const signedIn = m.role === "admin" ? members.devices(m.id).filter((id) => live.has(id) && !id.startsWith("mcp-")).length : (user?.tokenHashes.length ?? 0);
-    return { id: m.id, login: m.login, name: m.name, role: m.role, createdAt: m.createdAt, signedIn, ...(m.codeBy ? { codeBy: m.codeBy } : {}), ...deps.extra?.(m.id), ...(m.role === "member" && user ? { shareUser: user.id, pages: share.state.grants.filter((g) => g.userID === user.id).length } : {}) };
+    return { id: m.id, login: m.login, name: m.name, role: m.role, createdAt: m.createdAt, signedIn, ...(m.codeBy ? { codeBy: m.codeBy } : {}), ...deps.extra?.(m.id), ...(m.role === "member" && user ? { shareUser: user.id, pages: share.grantsOf(user.id).length } : {}) };
   };
   const loginTaken = (login: string) => account.state().login === login || members.byLogin(login) !== undefined;
 
@@ -284,8 +283,8 @@ export function registerMembers(router: Router, deps: MembersDeps) {
 
   router.add("GET", "/members/v1", ({ caller }) => {
     if (!manage(caller)) return error("Only the owner or an admin can manage members", 403);
-    const owner = account.state();
-    return noStore({ owner: owner.configured ? { login: owner.login } : undefined, members: members.list().map(view), invites: members.codes().map((c) => ({ id: c.id, kind: c.kind, login: c.login, name: c.name, role: c.role, expiresAt: c.expiresAt })) });
+    const owner = account.state(), live = new Set(devices.list().map((d) => d.id));
+    return noStore({ owner: owner.configured ? { login: owner.login } : undefined, members: members.list().map((m) => view(m, live)), invites: members.codes().map((c) => ({ id: c.id, kind: c.kind, login: c.login, name: c.name, role: c.role, expiresAt: c.expiresAt })) });
   });
 
   router.add("POST", "/members/v1/invites", ({ caller, body }) => {

@@ -15,19 +15,60 @@ function compareKeys(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** `"schlüssel":` je Schlüssel – im Datenmodell sind es wenige, sie wiederholen sich in jedem Record. */
+const keyTexts = new Map<string, string>();
+const KEY_TEXTS = 2_000;
+function keyText(key: string): string {
+  let text = keyTexts.get(key);
+  if (text === undefined) {
+    text = JSON.stringify(key) + ":";
+    // Begrenzt: Schlüssel können auch Property-IDs sein.
+    if (keyTexts.size < KEY_TEXTS) keyTexts.set(key, text);
+  }
+  return text;
+}
+
+/** Schlüssel an Ort und Stelle sortieren: kurze Listen (fast alle) durch Einfügen, das ist viermal schneller als `sort`. */
+function sortKeys(keys: string[]): string[] {
+  if (keys.length > 32) return keys.sort(compareKeys);
+  for (let i = 1; i < keys.length; i++) {
+    const key = keys[i]!;
+    let j = i - 1;
+    while (j >= 0 && keys[j]! > key) { keys[j + 1] = keys[j]!; j--; }
+    keys[j + 1] = key;
+  }
+  return keys;
+}
+
 /** Serialisiert wie Swift mit sortierten Schlüsseln; `undefined`-Felder entfallen wie bei JSON.stringify. */
 export function canonicalStringify(value: unknown): string {
+  if (typeof value === "string") return JSON.stringify(value);
   if (value === null || typeof value !== "object") {
-    if (typeof value === "number" && !Number.isFinite(value)) throw new Error(`Can't be written as JSON: ${value}`);
+    if (typeof value === "number") {
+      if (!Number.isFinite(value)) throw new Error(`Can't be written as JSON: ${value}`);
+      return String(value); // auch -0 → "0", wie JSON.stringify
+    }
     const s = JSON.stringify(value);
     if (s === undefined) throw new Error(`Can't be written as JSON: ${String(value)}`);
     return s;
   }
-  if (Array.isArray(value)) return "[" + value.map((v) => (v === undefined ? "null" : canonicalStringify(v))).join(",") + "]";
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => compareKeys(a, b));
-  return "{" + entries.map(([k, v]) => JSON.stringify(k) + ":" + canonicalStringify(v)).join(",") + "}";
+  if (Array.isArray(value)) {
+    let out = "[";
+    for (let i = 0; i < value.length; i++) {
+      const v: unknown = value[i];
+      if (i > 0) out += ",";
+      out += v === undefined ? "null" : canonicalStringify(v);
+    }
+    return out + "]";
+  }
+  const o = value as Record<string, unknown>;
+  let out = "";
+  for (const k of sortKeys(Object.keys(o))) {
+    const v = o[k];
+    if (v === undefined) continue;
+    out += (out === "" ? "{" : ",") + keyText(k) + canonicalStringify(v);
+  }
+  return out === "" ? "{}" : out + "}";
 }
 
 const isPlain = (v: object) => {

@@ -1947,6 +1947,70 @@ test("Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den T
   expect(sent[0]!.html).toBeUndefined();
 });
 
+for (const theme of ["light", "dark"] as const) test(`Formatierter Text: Größe, Farbe und Bild im Text; der gespeicherte Entwurf öffnet wieder formatiert (${theme})`, async ({ page, browserName }) => {
+  await start(page, { accounts: 1 }, { theme });
+  await page.keyboard.press("c");
+  const composer = page.getByTestId("mail-composer");
+  await composer.getByRole("combobox", { name: "To", exact: true }).fill("lena@northwind.example,");
+  await composer.getByLabel("Subject").fill("Colours");
+  await composer.getByTestId("mail-format-toggle").click();
+  const rich = composer.getByRole("textbox", { name: "Message" });
+  await rich.click();
+  await page.keyboard.type("Plan");
+  await page.keyboard.press("Shift+Home");
+  const pick = async (menu: string, entry: string) => {
+    await composer.getByRole("button", { name: menu }).click();
+    await page.getByRole("menuitem", { name: entry }).click();
+  };
+  await pick("Text size", "Large");
+  await pick("Text colour", "Red");
+  await expect(rich.locator("font[color]")).toHaveText("Plan");
+  // „Default“ nimmt die Farbe ganz weg (kein festes Schwarz, das dunkel verschwände).
+  await pick("Text colour", "Default");
+  await expect(rich.locator("font[color]")).toHaveCount(0);
+  await pick("Text colour", "Red");
+  await expect(rich.locator("font[color]")).toHaveText("Plan");
+  await expect(rich.locator("font[size='4']")).toHaveText("Plan");
+  await rich.press("End");
+  await page.keyboard.press("Enter");
+  // Ein Bild, größer als es in der Mail steht: es wird klein gerechnet und landet an der Einfügemarke.
+  const png = Buffer.from(await page.evaluate(() => {
+    const c = document.createElement("canvas"); c.width = 1600; c.height = 500;
+    const g = c.getContext("2d")!; g.fillStyle = "teal"; g.fillRect(0, 0, 1600, 500);
+    return c.toDataURL("image/png").split(",")[1]!;
+  }), "base64");
+  await composer.getByLabel("Choose images for the text").setInputFiles({ name: "plan.png", mimeType: "image/png", buffer: png });
+  const image = rich.getByRole("img", { name: "plan.png" });
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute("width", "600");
+  expect(await image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1200);
+  await page.mouse.move(1, 1);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
+    for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `../../docs/design/screens/web-mail-format-image-${theme}-${size.width}.png` });
+    }
+    await page.setViewportSize({ width: 1280, height: 820 });
+  }
+  await composer.getByLabel("Choose images for the text").setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("no image") });
+  await expect(composer.getByRole("alert")).toContainText("can’t be placed in the text");
+  await composer.getByLabel("Choose images for the text").setInputFiles([]);
+
+  await composer.getByRole("button", { name: "Save draft" }).click();
+  await page.getByTestId("mail-view-drafts").click();
+  await page.getByTestId("mail-row").filter({ hasText: "Colours" }).click();
+  await page.getByRole("button", { name: "Continue draft" }).click();
+  await expect(rich.locator("font[color='#d44c47']")).toHaveText("Plan");
+  await expect(image).toBeVisible();
+  await page.keyboard.press(`${MOD}+Enter`);
+  await expect(page.getByTestId("mail-toast")).toHaveText("Sent");
+  const sent = await control(page, ({ c }) => c.sent as { text: string; html?: string }[], null);
+  expect(sent[0]!.text).toBe("Plan\n[plan.png]");
+  expect(sent[0]!.html).toMatch(/<font color="#d44c47"/);
+  expect(sent[0]!.html).toMatch(/<img src="data:image\/(png|jpeg);base64,/);
+});
+
 // Elija 22.12.2026: weniger Fenster. Neue Nachricht, Konto, Signatur und Ordnername stehen anstelle der Liste.
 test("Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der Seite, Esc führt zur Liste zurück", async ({ page }) => {
   await page.addInitScript(installMailFake, { accounts: 1 as const });

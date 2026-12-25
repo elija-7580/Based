@@ -1120,7 +1120,7 @@ function Reader({ client, s, store, act, covered, native = false }: { /** iOS ze
               {canLink && client && via ? (
                 <div className="mail-connected" data-testid="mail-connected">
                   <Connected key={thread.id} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} ask={ask}
-                    empty="Nothing linked yet." />
+                    quiet />
                 </div>
               ) : null}
             </>
