@@ -79,7 +79,9 @@ const RELAY = "#relay";
  */
 export class Relay {
   private outline: Outline | undefined;
-  private titles = new Map<string, string>();
+  /** Voller Stand der Titel, wie er kam, und die Änderungen seither: zusammengelegt erst, wenn ein zweiter Tab fragt. */
+  private titles: Record<string, string> = {};
+  private titleChanges = new Map<string, string>();
   private status: StatusInfo | undefined;
   private ids = new Map<number, { client: string; id: number }>();
   private pages = new Map<string, Set<string>>();
@@ -122,7 +124,16 @@ export class Relay {
   /** Was ein neu verbundener Tab braucht, bevor er loslegt. */
   private snapshot(client: string) {
     if (this.outline) this.deliver(client, { type: "outline", outline: this.outline });
-    this.deliver(client, { type: "titles", titles: Object.fromEntries(this.titles), full: true });
+    if (this.titleChanges.size) {
+      const all = { ...this.titles };
+      for (const [id, t] of this.titleChanges) {
+        if (t) all[id] = t;
+        else delete all[id];
+      }
+      this.titles = all;
+      this.titleChanges.clear();
+    }
+    this.deliver(client, { type: "titles", titles: this.titles, full: true });
     if (this.status) this.deliver(client, { type: "status", status: this.status });
   }
 
@@ -197,11 +208,10 @@ export class Relay {
     if (ev.type === "outline") this.outline = ev.outline;
     else if (ev.type === "status") this.status = ev.status;
     else if (ev.type === "titles") {
-      if (ev.full) this.titles.clear();
-      for (const [id, t] of Object.entries(ev.titles)) {
-        if (t) this.titles.set(id, t);
-        else this.titles.delete(id);
-      }
+      if (ev.full) {
+        this.titles = ev.titles;
+        this.titleChanges.clear();
+      } else for (const [id, t] of Object.entries(ev.titles)) this.titleChanges.set(id, t);
     }
     this.deliver(undefined, ev);
   };
@@ -328,7 +338,10 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
       if (client === LOCAL) this.emit(ev);
       else if (client === undefined) {
         this.emit(ev);
-        this.wire({ k: "evt", leader: this.id, ev });
+        // Bis dieser Tab sich als Store-Tab meldet, nimmt kein anderer seine Ereignisse an (`onWire`), und wer sich
+        // dann verbindet, bekommt den Stand mit der Antwort auf sein `init`. Struktur und alle Titel gehen beim Start
+        // also nicht noch einmal als Kopie über den Kanal.
+        if (this.relayReady) this.wire({ k: "evt", leader: this.id, ev });
       } else this.wire({ k: "evt", leader: this.id, to: client, ev });
     });
     try {

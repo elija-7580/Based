@@ -169,6 +169,23 @@ describe("Mehrere Tabs: ein Store-Tab, die anderen verbunden", () => {
     expect(pb.store.blocks.get(ra.homePageID!)?.text).toBe("Renamed in A");
   });
 
+  it("beim Öffnen geht der Stand nicht über den Kanal; ein späterer Tab bekommt alle Titel samt Änderungen", async () => {
+    const env = { locks: new FakeLocks(), bus: new FakeBus() };
+    const a = tab(env, "A");
+    const { homePageID } = await a.client.init({});
+    const kinds = env.bus.sent.map((m) => (m as { k: string; ev?: { type: string } }).ev?.type ?? (m as { k: string }).k);
+    expect(kinds).not.toContain("outline");
+    expect(kinds).not.toContain("titles");
+    const id = (await a.client.command<string>({ op: "createPage", title: "First" }))!;
+    await a.client.command({ op: "rename", id, title: "Second" });
+    await settle();
+    const b = tab(env, "B");
+    await b.client.init({});
+    expect(b.client.title(id)).toBe("Second");
+    expect([...b.client.getState().titles].sort()).toEqual([...a.client.getState().titles].sort());
+    expect(b.client.title(homePageID!)).toBe("Welcome to Based");
+  });
+
   it("schließt der Store-Tab, übernimmt ein anderer ohne Datenverlust", async () => {
     const env = { locks: new FakeLocks(), bus: new FakeBus() };
     const a = tab(env, "A");
@@ -221,6 +238,20 @@ describe("Mehrere Tabs: ein Store-Tab, die anderen verbunden", () => {
     const r = await a.client.init({});
     expect(r.created).toBe(true);
     expect(a.link.role).toBe("leader");
+  });
+
+  it("Relay: Stand für einen späteren Tab enthält Änderungen und lässt Entferntes weg", async () => {
+    let emit: Fn<Event> = () => undefined;
+    const out: Event[] = [];
+    const relay = new Relay({ postMessage: (m) => queueMicrotask(() => emit({ data: { type: "reply", id: m.id, ok: true, result: {} } as Event })), addEventListener: (_t, f) => void (emit = f), removeEventListener: () => undefined },
+      (c, ev) => { if (c === "other") out.push(ev); });
+    await relay.start({});
+    const full = { a: "A", b: "B", c: "C" };
+    emit({ data: { type: "titles", titles: full, full: true } });
+    emit({ data: { type: "titles", titles: { b: "", c: "C2", d: "D" }, full: false } });
+    await relay.handle("other", { id: 1, type: "init" });
+    expect(out.find((e) => e.type === "titles")).toEqual({ type: "titles", titles: { a: "A", c: "C2", d: "D" }, full: true });
+    expect(full).toEqual({ a: "A", b: "B", c: "C" }); // das Objekt gehört auch dem Client
   });
 
   it("Relay: Anfrage-IDs verschiedener Tabs kommen sich nicht in die Quere", async () => {

@@ -66,6 +66,11 @@ function isWrite(req: Request): boolean {
   return !(req.type === "command" && typeof op === "string" && READ_COMMANDS.has(op));
 }
 
+/** Die Einträge mit Titel, ohne Zwischenliste (beim Start sind es alle des Workspace). */
+function* titled(titles: Record<string, string>): Generator<[string, string]> {
+  for (const id in titles) if (titles[id]) yield [id, titles[id]];
+}
+
 const SLOW_REQUEST_MS = 1000;
 /** So lange sammelt der Client beim Öffnen Meldungen für ein gemeinsames Zeichnen (`ready` wartet nicht darauf). */
 const OPENING_MS = 50;
@@ -281,8 +286,7 @@ export class StoreClient {
       case "outline": this.set({ outline: ev.outline }); return;
       case "titles": {
         // Nur die Änderungen kopieren, nicht alle Titel (LayeredMap; bei 120 000 Titeln ~20 ms je Taste im Titel).
-        const changes = Object.entries(ev.titles).map(([id, t]) => [id, t || undefined] as const);
-        this.titleMap = ev.full ? LayeredMap.of(changes.filter((c): c is readonly [string, string] => c[1] !== undefined)) : this.titleMap.with(changes);
+        this.titleMap = ev.full ? LayeredMap.of(titled(ev.titles)) : this.titleMap.with(Object.entries(ev.titles).map(([id, t]) => [id, t || undefined] as const));
         this.set({ titles: this.titleMap });
         return;
       }
