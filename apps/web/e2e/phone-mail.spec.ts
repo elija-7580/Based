@@ -47,7 +47,9 @@ test("Die Liste beschreibt sich, nichts ist doppelt gezeichnet", async ({ page }
   expect(l.title).toBe("Mail");
   expect(l.views.find((v) => v.on)?.id).toBe("inbox");
   expect(l["detail"]).toMatch(/unread$/);
-  expect(l.sections[0]!.title).toBe("Today");
+  // Die neueste Mail ist 24 Minuten alt: kurz nach Mitternacht ist sie von gestern (CI, 26.12.2026, 0:02 Uhr).
+  const viennaDay = (ms: number) => new Date(ms).toLocaleDateString("en-CA", { timeZone: "Europe/Vienna" });
+  expect(l.sections[0]!.title).toBe(viennaDay(Date.now() - 24 * 60_000) === viennaDay(Date.now()) ? "Today" : "Yesterday");
   expect(l.scopes!.map((s) => s.id)).toEqual(["all", "work", "home"]);
   expect(await row(page, "t-numbers")).toMatchObject({ title: "Lena Hoffmann", detail: "Quarterly numbers are in", unread: true, marks: ["paperclip"] });
   expect((await row(page, "t-numbers"))!.preview).toContain("the Q4 numbers are attached");
