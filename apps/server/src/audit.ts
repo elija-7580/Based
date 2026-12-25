@@ -24,7 +24,7 @@ export const AUDIT_ACTIONS = {
   members: ["member_invited", "member_code_withdrawn", "member_joined", "member_role_changed", "member_reset_code_created", "member_password_reset", "member_removed", "member_two_factor_removed"],
   devices: ["device_added", "device_paired", "device_revoked", "app_added", "app_commands_changed", "app_revoked"],
   sharing: ["share_link_created", "share_link_changed", "share_link_revoked", "share_invite_accepted", "share_access_set", "share_access_removed"],
-  agents: ["agent_request_allowed", "agent_request_denied", "agent_request_closed"],
+  agents: ["agent_request_allowed", "agent_request_denied", "agent_request_closed", "agent_rules_changed"],
   log: ["log_exported"],
 } as const;
 export type AuditCategory = keyof typeof AUDIT_ACTIONS;

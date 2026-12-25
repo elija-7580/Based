@@ -45,6 +45,7 @@ import { registerCloudFolders, type CloudSource } from "./cloud-folders.js";
 import { registerPairing } from "./pairing.js";
 import { OwnerDevices } from "./devices.js";
 import { OwnerAccount, canManage, isLoopbackRequest, registerAccount } from "./account.js";
+import { registerAgentPolicy } from "./agent-policy.js";
 import type { SelfAccess } from "./self-access.js";
 import { MemberAccounts, memberOf, ownerOnlyRoute, registerMembers } from "./members.js";
 import { AuditLog, registerAudit, SERVER_ACTOR, type AuditActor } from "./audit.js";
@@ -253,6 +254,7 @@ export function createApp(opts: AppOptions): App {
   const devices = new OwnerDevices(db);
   // Based-Konto (account.ts): Anmeldung mit E-Mail und Passwort; das Haupt-Token lässt sich damit von außen abschalten.
   const account = new OwnerAccount(db, opts.nowMillis);
+  const isOwner = canManage(account);
   // Anmeldung für MCP-Clients ohne Token im Header (claude.ai): Tokens auf Zeit zu einem Eintrag der Geräteliste.
   const grants = new McpGrants(db, devices, opts.nowMillis);
   // Weitere Konten (members.ts) und das Protokoll (audit.ts). Wer handelt, bestimmt der Router je Anfrage.
@@ -413,7 +415,7 @@ export function createApp(opts: AppOptions): App {
       sameProtocol(req);
       if (!sync.writes.check()) throw new StoreReadOnlyError("push");
       const p = principalOf(caller);
-      const { rejected, ...merged } = share.push(p, sync, decodePush(parseJSON(body)));
+      const { rejected, ...merged } = share.push(p, sync, decodePush(parseJSON(body)), isOwner(caller));
       const reply = { ...merged, ...bootFor(url) };
       if (rejected.length > 0) log.info("share: rejected records from a shared principal", { count: rejected.length });
       // BSD-285: abgelehnte Records eigens nennen – das Gerät übernimmt die Server-Kopie dann trotz eigenem Stempel.
@@ -657,7 +659,7 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/server/info", () => json({
     build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
     protocol: sync.protocol,
-    capabilities: { account: 1, members: 1, audit: 1, twoFactor: 1, companySignIn: 1, pairing: 1, mcpTokens: 1, mcpOAuth: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
+    capabilities: { account: 1, agentPolicy: 1, members: 1, audit: 1, twoFactor: 1, companySignIn: 1, pairing: 1, mcpTokens: 1, mcpOAuth: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
   }));
   // Verwalten (Geräte, Kopplung, MCP-Zugänge): Haupt-Token oder ein über das Konto angemeldetes Gerät.
   // Weitere Konten (members.ts): ein Admin verwaltet wie ein angemeldetes Gerät des Besitzers.
@@ -670,6 +672,9 @@ export function createApp(opts: AppOptions): App {
     onRemoved: (id) => { twoFactor.remove(id); company.block(id); },
     onPasswordSet: (id) => company.hasPassword(id) });
   const { attempt, withPassword, signIn } = registerAccount(router, account, devices, opts.nowMillis, grants, otherAccounts, audit, second);
+  registerAgentPolicy(router, sync.agentPolicy, account, withPassword, audit);
+  // Offene Sitzungen von Claude Code und Codex liefen noch mit den alten Regeln: beenden, die nächste startet mit den neuen.
+  sync.agentPolicy.onChange.add(() => opts.coding?.closeAll());
   registerMcpOAuth(router, { account, grants, attempt, publicURL: opts.publicURL, audit, second, ...clock });
   const ownAccount = {
     account, members, audit, isOwner: canManage(account), memberOf: (caller: Caller<unknown> | undefined) => memberOf(members, caller),

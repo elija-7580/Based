@@ -493,7 +493,7 @@ Person schaltet ihn für sich ein: Besitzer und Admins unter Settings → Sync &
 sign-in…“, Mitglieder im Menü mit ihrer Adresse unten links. Ohne diesen Schritt ändert sich an einem Server nichts.
 
 - **Wo der Code verlangt wird:** beim Anmelden in der App, auf der Anmeldeseite für Claude (OAuth) und überall, wo die App
-  das Passwort noch einmal verlangt (Passwort ändern, neue Codes, Server-Token, Firmen-Login einrichten, ausschalten). Der Server
+  das Passwort noch einmal verlangt (Passwort ändern, neue Codes, Server-Token, Firmen-Login einrichten, Regeln für alle Agenten, ausschalten). Der Server
   sagt erst nach dem richtigen Passwort, dass ein Code fehlt (`secondFactor: true`). Jeder Code gilt einmal; falsche
   Codes zählen wie falsche Passwörter zur Sperre.
 - **Telefon weg:** Beim Einschalten entstehen neue Wiederherstellungs-Codes, frühere verfallen. Einer davon ersetzt den Code aus der
@@ -560,7 +560,8 @@ Noch nicht gebaut: SAML, automatisches Entfernen über SCIM, Rollen aus Firmengr
 ## Protokoll (24.12.2026)
 
 Der Server schreibt mit, wer sich anmeldet, wer eingeladen, geändert oder entfernt wird, welche Geräte und Apps dazukommen
-oder gehen, was geteilt wird und welche Rückfrage eines Agenten jemand erlaubt oder ablehnt. Code:
+oder gehen, was geteilt wird, welche Rückfrage eines Agenten jemand erlaubt oder ablehnt und wann der Besitzer die
+Regeln für alle Agenten ändert. Code:
 `apps/server/src/audit.ts`, Tests: `apps/server/test/audit.test.ts`. In der App: Settings → Sync & server → „Activity log“.
 
 - **Eigene Tabelle** `audit_log` in der Server-Datenbank, leer ab dem Update; nichts wird nachgetragen. Sie ist kein Teil
@@ -587,6 +588,49 @@ oder gehen, was geteilt wird und welche Rückfrage eines Agenten jemand erlaubt 
 | GET | `/audit/v1/export?format=csv\|json&category=` | verwaltend | Datei mit allen Einträgen, älteste zuerst; in der CSV beginnt keine Zelle mit einer Formel, auch nicht nach `;`, `,`, `\|` oder Tab im Text |
 
 `GET /server/info` meldet `capabilities.audit: 1`.
+
+## Regeln für alle Agenten (24.12.2026)
+
+Der Besitzer legt fest, was Agenten auf seinem Server dürfen. Das gilt für alle, auch wenn jemand für sich mehr erlaubt.
+Regeln schränken nur ein: es gilt immer das Strengere aus persönlicher Einstellung und Regel für alle. Ohne gesetzte
+Regeln bleibt alles, wie es war. Code: `packages/brain/src/agents/companyPolicy.ts` (Urteil),
+`apps/server/src/agent-policy.ts` (Speicher, Routen), `packages/brain/src/acp/company.ts` (Abo-Agenten).
+Bedienung: Settings → Agents & AI → Agents → „Rules for everyone“.
+
+| Teil | Bedeutung |
+| --- | --- |
+| `askBeforeChanges` | vor jeder Änderung fragen, auch bei „Work freely“ |
+| `groups` | je Bereich `ask` oder `deny`: `mail`, `calendar`, `github`, `connections`, `web`, `code`, `files`, `share`, `delete`, `automation` |
+| `rules` | Zeilen wie in den persönlichen Regeln, nur `ask` und `deny` |
+
+- **Lesen:** `GET /agents/v1/policy` (Besitzer und Admins). **Ändern:** `POST /agents/v1/policy` mit
+  `{ policy, current, secondFactor? }`; `current` ist das Passwort des Besitzer-Kontos, `secondFactor` der Code, wenn
+  sein zweiter Faktor an ist. Nur Haupt-Token oder ein Gerät, das mit dem
+  Konto des Besitzers angemeldet ist; Admins, Mitglieder, MCP-Zugänge und gekoppelte Geräte bekommen 403. Das Passwort ist nötig,
+  weil ein Agent mit Befehlszeile auf dem Server an das Haupt-Token kommen kann. Ein Server ohne Konto kann keine Regeln setzen (409).
+- **Protokoll:** Jede Änderung steht als `agent_rules_changed` im Protokoll, mit Anzahlen statt Regeltext.
+- **Speicher:** Die Wahrheit steht in der Tabelle `agent_policy`. Der Record `agentPolicy` trägt sie per Sync in die Apps;
+  ändert ihn ein Gerät, verwirft der Server das und schickt seine Fassung zurück. Unter verbundenen Servern gilt die neuere.
+- **Wo sie gelten:** Chat, Aufträge, Hintergrund-Läufe, Routinen, MCP, Mail-Sortierung, Ideen-Ablage und Abo-Agenten.
+  Eine Änderung gilt sofort, auch für laufende Agenten; offene Sitzungen von Claude Code und Codex enden dabei.
+- **Zustimmung verfällt:** Wird etwas gesperrt, während eine Frage offen ist, läuft es auch nach „Allow“ nicht.
+- **Muster** sehen alle Angaben eines Aufrufs (Titel, Adresse, Befehl, jede genannte Seite). Lassen sich Seitenpfade nicht
+  ermitteln, gelten einschränkende Pfad-Regeln als getroffen.
+- **Befehle:** Sind Web, Dateien, Löschen oder GitHub eingeschränkt, fragt auch jeder Befehl, weil er daran vorbeikäme.
+- **Deep Research** kann nicht je Schritt fragen: „Always ask“ für das Web hält es deshalb an.
+- **Neuer Server:** Nur ein Gerät des Besitzers bringt vorhandene Regeln mit. Lassen sich gespeicherte Regeln nicht lesen,
+  startet der Server nicht, statt sie zu vergessen.
+- **MCP:** Verbotenes antwortet „Not allowed on this server“. Änderungen, die Zustimmung brauchen, landen als Anfrage im
+  Eingang. Lesende Werkzeuge, die Zustimmung bräuchten, werden abgelehnt, weil dort niemand antworten kann.
+- **Abo-Agenten:** Claude Code und Codex bekommen die Regeln beim Start. Andere CLIs startet der Server nicht, solange Regeln
+  ihre eigene Arbeit (Web, Befehle, Dateien, Verbindungen, Löschen, GitHub, Änderungen allgemein) einschränken. Meldet ein Adapter keine Modi,
+  startet die Sitzung nicht.
+
+Grenzen: Pfad-Regeln gelten für Seiten, die ein Aufruf nennt, nicht für Treffer einer Suche. Befehls-Muster lassen sich mit
+Verschachtelung umgehen; wer sicher gehen will, sperrt „Run commands and code“. Chat und Läufe in der App prüft die App selbst; ein umgebautes Programm mit vollem Besitzer- oder Admin-Zugang hält das
+nicht auf. Wer eine Konsole auf dem Server hat, kann die Datenbank ändern. Codex kann in seiner Sandbox weiter lesende
+Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich nicht entfernen. Terminals, die ein Mensch
+öffnet, sind nicht betroffen.
 
 ## Betrieb und Härtung (BSD-75)
 

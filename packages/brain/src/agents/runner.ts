@@ -4,6 +4,7 @@
 //   executing → done; zwei ungültige Pläne/Fehler → als Notiz abgelegt („filed“). Jeder Schritt steht im Record, bevor
 //   der nächste beginnt: nach einem Neustart setzt `resume()` an der letzten Stelle fort; das Ausführen ist idempotent.
 // Mehrere Tabs/Geräte: ein Auftrag wird nur bearbeitet, wer ihn per Lease hält (`claim`).
+import { companyAsksBeforeChanges } from "./companyPolicy.js";
 import { isAbort } from "../messages.js";
 import { ModelEngine, type ChatEngine } from "../engine.js";
 import { REVIEW_SYSTEM, reviewText } from "./goalReview.js";
@@ -13,7 +14,7 @@ import { NO_PLAN, type PlannedAction } from "./plan.js";
 import type { Rec, RunData } from "./records.js";
 import { handOver, planOnce, type PlannerExample } from "./planner.js";
 import { failureKind, LIMIT_PAUSES, TEMPORARY_PAUSES } from "./recovery.js";
-import { Permissions, mainArgument } from "./permissions.js";
+import { Permissions, mainArgument, ruleArguments } from "./permissions.js";
 import { assess, type RuleDecider, type SafetyContext } from "./safety.js";
 import type { PlanningContext, TaskView, RunPatch } from "./store.js";
 import { MAX_PLAN_ATTEMPTS, needsWork, type TaskEvent } from "./task.js";
@@ -89,10 +90,10 @@ export function taskSafety(ctx: PlanningContext, projectID?: string, minConfiden
     const p = "projectID" in a && a.projectID ? ctx.projects.find((x) => x.id === a.projectID) : project;
     const perms = p === project ? base : base.layered(p?.permissions);
     const arg = a.type === "file_to_project" ? a.projectName ?? p?.name : mainArgument(a as unknown as Record<string, unknown>);
-    return perms.ruleVerdict({ tool: "based." + a.type, argument: arg });
+    return perms.ruleVerdict({ tool: "based." + a.type, argument: arg, args: ruleArguments({ ...a, ...(p ? { projectName: p.name } : {}) }) }, false);
   };
   return {
-    mode: base.mode, rules,
+    mode: base.mode, rules, fixedMode: companyAsksBeforeChanges(),
     ...(minConfidence !== undefined ? { minConfidence: minConfidence } : {}),
     perTaskEUR: ctx.main.perTaskEUR,
     remainingEUR: projectLeft === undefined ? left : Math.min(projectLeft, left ?? Infinity),

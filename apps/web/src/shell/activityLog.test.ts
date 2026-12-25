@@ -16,6 +16,8 @@ describe("activity log", () => {
     expect(activityText(entry("share_link_created", { target: { kind: "page", id: "p" }, detail: { kind: "invite", role: "edit" } }), () => "Team wiki")).toBe("Created an invitation to “Team wiki” (can edit)");
     expect(activityText(entry("share_link_created", { target: { kind: "page", id: "p" }, detail: { kind: "access", role: "view" } }))).toBe("Created a link to a page (can view)");
     expect(activityText(entry("agent_request_denied", { detail: { tool: "mail_send" } }))).toBe("Declined an agent's request to use mail_send");
+    expect(activityText(entry("agent_rules_changed", { detail: { everyChange: true, blocked: 2, asked: 1, toolRules: 0 } }))).toBe("Changed the rules for all agents (2 blocked, 1 always asked, every change asked)");
+    expect(activityText(entry("agent_rules_changed", { detail: { everyChange: false, blocked: 0, asked: 0, toolRules: 0 } }))).toBe("Removed the rules for all agents");
     expect(activityText(entry("member_joined", { detail: { role: "member", codeFrom: "mara@example.org" } }))).toBe("Joined as member with a code from mara@example.org");
     expect(activityText(entry("member_password_reset", { detail: { codeFrom: "mara@example.org" } }))).toBe("Set a new password with a code from mara@example.org");
     expect(activityText(entry("something_new"))).toBe("Something new");

@@ -44,7 +44,7 @@ function reviewInput(
   const layer = parseLayer(project.permissions ?? "");
   if (base.errors.length || layer.errors.length) return;
   const perms = new Permissions(layer.mode ?? base.mode ?? main.permissions.mode, [...base.rules, ...layer.rules]);
-  const rule = perms.ruleVerdict({ tool: "review_results", argument: task.projectID });
+  const rule = perms.ruleVerdict({ tool: "review_results", argument: task.projectID }, false);
   if (rule ? rule.effect !== "allow" : perms.mode === "ask") return;
 
   const results = [];

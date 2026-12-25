@@ -170,7 +170,7 @@ it("recognises requests from the machine itself", () => {
   expect(isLoopbackRequest(req("127.0.0.1", { "x-forwarded-for": "203.0.113.7" }))).toBe(false);
   expect(isLoopbackRequest(req("172.18.0.1"))).toBe(false);
   expect(isLoopbackRequest(req("203.0.113.7"))).toBe(false);
-});
+}, 30_000); // rechnet dutzende echte Passwort-Prüfungen: allein 2,5 s, auf einem vollen CI-Rechner über 5 s
 
 it("removes the account from the console and keeps paired devices", () => {
   const db = openNodeDatabase(":memory:");

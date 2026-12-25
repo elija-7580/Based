@@ -4,12 +4,12 @@
 // Quick Entry wie in BusyCal: eine Zeile unter der Leiste, kein Fenster. Man tippt den Termin als Satz, darunter steht,
 // was Based daraus liest; Enter legt ihn an. Steht nur ein Datum da, springt Enter dorthin. Gelesen wird in quickEntry.ts.
 import { useMemo, useRef, useState } from "react";
-import { changeEventUndoable } from "../shell/pageUndo.js";
+import { changeEventUndoable, runUndoableResult } from "../shell/pageUndo.js";
 import { LOCAL_CALENDAR, deviceZone } from "@based/brain/calendar";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 import { caldavStore } from "./caldav.js";
-import { clock, remoteTimes } from "./planner.js";
+import { clock, isoDay, remoteTimes } from "./planner.js";
 import { matchCalendar, parseQuickEntry, type QuickEntry as Parsed } from "./quickEntry.js";
 import { repeatLabel } from "./EventTiming.js";
 
@@ -31,10 +31,10 @@ export function quickTarget(entry: Parsed, calendars: readonly Calendar[], prefe
   return writable.find((c) => c.id === preferred) ?? writable[0]!;
 }
 
-export function QuickEntry({ client, calendars, preferred, now, day, onJump, onCreated, onClose }: {
+export function QuickEntry({ client, calendars, preferred, now, day, onJump, onCreated, onTask, onClose }: {
   client: StoreClient; calendars: readonly Calendar[]; preferred?: string | undefined; now: number;
   /** Der gewählte Tag der Ansicht, wenn es nicht heute ist. */ day?: number | undefined;
-  onJump: (day: number) => void; onCreated: (created: { title: string; startMs: number }) => void; onClose: () => void;
+  onJump: (day: number) => void; onCreated: (created: { title: string; startMs: number }) => void; onTask: (dueMs: number | undefined) => void; onClose: () => void;
 }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
@@ -47,6 +47,21 @@ export function QuickEntry({ client, calendars, preferred, now, day, onJump, onC
   async function submit() {
     if (sending.current) return;
     if (entry.kind === "jump") { onJump(entry.startMs); setText(""); return; }
+    if (entry.kind === "task") {
+      sending.current = true;
+      setBusy(true);
+      setError("");
+      try {
+        // Dieselbe Stelle wie „New task“: der Tracker des Bereichs Tasks. Den Hinweis mit Undo zeigt die App.
+        const { value } = await runUndoableResult<string | undefined>(client, { op: "newTask", title: entry.title,
+          ...(entry.dated ? { due: isoDay(entry.startMs), ...(entry.allDay ? {} : { dueTime: clock(entry.startMs) }) } : {}) }, () => "Task added");
+        if (!value) throw new Error("Couldn’t add the task. Close other Based windows and reload.");
+        setText("");
+        onTask(entry.dated ? entry.startMs : undefined);
+      } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+      finally { sending.current = false; setBusy(false); }
+      return;
+    }
     if (entry.kind !== "event" || !target || typeof target === "string") return;
     sending.current = true;
     setBusy(true);
@@ -80,13 +95,16 @@ export function QuickEntry({ client, calendars, preferred, now, day, onJump, onC
     <div className="cal-quick-preview t-desc" aria-live="polite" data-testid="calendar-quick-preview">
       {error || blocked ? <span role="alert">{error || blocked}</span>
         : entry.kind === "jump" ? <>Go to <strong>{dayText.format(entry.startMs)}</strong></>
-        : entry.kind === "event" ? <>
+        : entry.kind === "task" ? <>
+          <strong>{entry.title}</strong><span>Task</span>
+          <span>{!entry.dated ? "No due date" : "Due " + dayText.format(entry.startMs) + (entry.allDay ? "" : " · " + clock(entry.startMs))}</span>
+        </> : entry.kind === "event" ? <>
           <strong>{entry.title}</strong><span>{when}</span>
           {entry.recurrence ? <span>{repeatLabel(entry.recurrence)}</span> : null}
           {entry.location ? <span>{entry.location}</span> : null}
           {entry.url ? <span>{entry.url.replace(/^https?:\/\//, "")}</span> : null}
           {typeof target === "object" ? <span>{target.name}</span> : null}
-        </> : <>Type an event as a sentence, or only a date such as “next week” to go there.</>}
+        </> : <>Type an event as a sentence, or only a date such as “next week” to go there. Start with “todo” to add a task.</>}
     </div>
   </div>;
 }

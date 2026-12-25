@@ -706,8 +706,8 @@ export class ShareService {
    * hingeht; kein Workspace-Record, nichts für Lesen/Kommentieren. Abgelehnte Records kommen als Server-Kopie zurück
    * (der Client rollt zurück).
    */
-  push(p: SharePrincipal, sync: SyncService, body: DecodedPush): PushReply & { rejected: RecordKeyString[] } {
-    if (p.kind === "owner") return { ...sync.pushDecoded(body), rejected: [] };
+  push(p: SharePrincipal, sync: SyncService, body: DecodedPush, owner = false): PushReply & { rejected: RecordKeyString[] } {
+    if (p.kind === "owner") return { ...sync.pushDecoded(body, false, owner), rejected: [] };
     const pending = new Map<RecordKeyString, WireRecord>();
     for (const r of body.records) {
       const key = keyOf(r.kind, r.data.id);

@@ -5,6 +5,7 @@
 // Berechtigungen: Modus + Regeln des Agenten, geschichtet mit dem Projekt; fragepflichtige Aufrufe warten als
 // „Needs you“ am Run, bis jemand an der Karte erlaubt oder ablehnt.
 // Zeitpläne: in der App, solange sie offen ist; auf dem Server (BSD-243) mit eigenem Runner, wenn dort ein Modell eingerichtet ist.
+import { companyVerdict } from "./companyPolicy.js";
 import { canonicalEqual } from "@based/core";
 import type { ChatEngine, ToolPolicy } from "../engine.js";
 import { runTurn } from "../engine.js";
@@ -18,7 +19,7 @@ import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, schedu
 import type { AgentReplays } from "./replay.js";
 import { autoRetry, interruptedText, retryWaits } from "./recovery.js";
 import { meteredEngine } from "./meteredEngine.js";
-import { mainArgument, Permissions, targetPage } from "./permissions.js";
+import { mainArgument, Permissions, ruleArguments, targetPage } from "./permissions.js";
 import { PlanRecorder } from "../planmode.js";
 import type { JSONValue } from "@based/core";
 import { MEMORIES_CALL } from "./approvalText.js";
@@ -115,6 +116,8 @@ export interface AgentRunnerOptions {
   isWrite?: (name: string) => boolean;
   /** BSD-245: Pfade einer Seite für Pfad-Regeln (`pagePathCandidates` dort, wo der Store liegt). */
   pathOf?: (pageID: string) => Promise<readonly string[]> | readonly string[];
+  /** Pfade nur für die Regeln des Besitzers, wo `pathOf` für die persönlichen nicht gesetzt ist (Server). */
+  companyPathOf?: (pageID: string) => Promise<readonly string[]> | readonly string[];
   /**
    * BSD-243: Was mit fragepflichtigen Aufrufen geschieht. „wait“ (Standard, App): der Lauf wartet als „Needs you“.
    * „defer“ (Server): Frage und Transkript sichern, die Engine freigeben, Antwort über Sync abwarten.
@@ -385,6 +388,7 @@ export class AgentRunner {
       let approvedCallID: string | undefined;
       let readForeign = FOREIGN_EVENTS.has((run.data.trigger as { event?: unknown } | undefined)?.event)
         || prior.some((e) => e.type === "toolUse" && typeof e.name === "string" && FOREIGN_READS.has(e.name));
+      const companyPathOf = this.o.companyPathOf ?? this.o.pathOf;
       const policy: ToolPolicy = {
         // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
         mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
@@ -394,19 +398,23 @@ export class AgentRunner {
           // könnte ein Modell, das einer Anweisung in der Mail folgt, Inhalte in einer Adresse nach außen tragen.
           if (FOREIGN_READS.has(call.name)) readForeign = true;
           const target = targetPage(call.arguments);
-          const paths = target && this.o.pathOf ? await Promise.resolve(this.o.pathOf(target)).catch(() => []) : undefined;
-          const verdict = perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
+          let paths: readonly string[] | undefined, pathsUnknown = false;
+          if (target && this.o.pathOf) try { paths = await this.o.pathOf(target); } catch { pathsUnknown = true; }
+          const asked = { tool: "based." + call.name, argument: mainArgument(call.arguments), args: ruleArguments(call.arguments), paths, pathsUnknown };
+          // `write: false`: ob der Aufruf etwas ändert, weiß erst `executeTool` und prüft die Regeln für alle dort noch einmal.
+          const verdict = perms.ruleVerdict(asked, false)?.effect;
           if (verdict !== "deny" && readForeign && WEB_READS.has(call.name)) return "ask";
           // A delegated or project-scoped job must not silently confer the main agent's future rights. Nor may a run
           // that read foreign text (mail, GitHub, calendar): an allow rule does not let it create a routine without the user.
           if (verdict !== "deny" && (call.name === "update_schedule" || (call.name === "create_schedule" &&
             (run.data.agentID !== MAIN_AGENT_ID || run.data.projectID || verdict !== "allow" || readForeign)))) return "ask";
           if (verdict !== "deny" && call.name === "append_markdown" && typeof routineTarget === "string" && routineTarget
-            && (call.arguments as { id?: unknown } | null)?.id === routineTarget) return "allow";
+            && (call.arguments as { id?: unknown } | null)?.id === routineTarget) return companyVerdict(asked, false)?.effect ?? "allow";
           // Auch bei zwischenzeitlich gelockerten Regeln bleibt die Freigabe genau einmal gültig.
           if (verdict !== "deny" && preApproved?.server && call.name === preApproved.name) return "ask";
           return verdict;
         },
+        ...(companyPathOf ? { paths: async (ids: readonly string[]) => (await Promise.all(ids.map((id) => companyPathOf(id)))).flat() } : {}),
         // Plan-Modus: Schreibschritte sammeln; sie stehen danach im Ergebnis des Laufs.
         onPlanned: plan.record,
         hold: (call) => {
