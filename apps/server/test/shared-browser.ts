@@ -3,6 +3,8 @@
 //
 // Server für apps/web/e2e/shared-accounts.spec.ts: der echte Based-Server, nur das Netz dahinter ist nachgestellt
 // (ein MCP-Dienst mit Token, ein Modell-Anbieter). Meldet Adresse und Token, danach auf Zuruf, wer zuletzt anfragte.
+import { addConnection, connectionFromCatalog, MCP_CATALOG } from "@based/brain";
+import { DRIVE_MCP_URL } from "../src/google-drive.js";
 import { SharedAccounts } from "../src/shared-accounts.js";
 import { ServerAgents } from "../src/agent-engine.js";
 import { startApp, TOKEN } from "./helpers.js";
@@ -11,6 +13,11 @@ const seen: string[] = [];
 let token = "good";
 /** Dienst „Tracker“ unter https://tracker.example/mcp. */
 const mcp = (async (url: string | URL | Request, init?: RequestInit) => {
+  // Google Drive: Dateiansicht (REST) und MCP-Server mit derselben Anmeldung.
+  if (String(url).startsWith("https://www.googleapis.com/drive/v3/files")) {
+    seen.push(`www.googleapis.com ${new Headers(init?.headers).get("authorization")}`);
+    return Response.json({ files: [{ id: "deals", name: "Deals", mimeType: "application/vnd.google-apps.folder" }, { id: "offer", name: "Offer Berlin.pdf", mimeType: "application/pdf", size: "24000" }] });
+  }
   const auth = new Headers(init?.headers).get("authorization");
   seen.push(`${new URL(String(url)).host} ${auth}`);
   if (auth !== `Bearer ${token}`) return new Response("unauthorized", { status: 401 });
@@ -34,6 +41,12 @@ const model = async (url: string, init: RequestInit) => {
 
 const shared = new SharedAccounts({ fetch: mcp });
 const app = await startApp({ allowedOrigin: process.argv[2], scheduleEvery: false, shared, agentModels: (store) => new ServerAgents(store, { env: {}, shared, fetch: model }) });
-process.on("message", (m: { token?: string }) => { if (m.token) token = m.token; process.send?.({ seen: [...seen] }); });
+process.on("message", (m: { token?: string; drive?: boolean }) => {
+  if (m.token) token = m.token;
+  if (m.drive) {
+    addConnection(app.sync.store, { ...connectionFromCatalog(MCP_CATALOG.find((e) => e.id === "google-drive")!), exposeToAgents: true }, "drive");
+    shared.putConnection("drive", DRIVE_MCP_URL, { auth: "oauth", oauth: { tokens: { access_token: token, token_type: "Bearer" } } });
+  }
+  process.send?.({ seen: [...seen] }); });
 process.once("SIGTERM", () => { void app.close().finally(() => process.exit()); });
 process.send?.({ url: app.url, token: TOKEN });

@@ -431,6 +431,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     ...(whisperFromEnv(process.env, { local: opts.local }) ? { whisper: { ...whisperFromEnv(process.env, { local: opts.local })!, ...(defaultModelsDir(opts.db) ? { modelsDir: defaultModelsDir(opts.db)! } : {}) } } : {}),
     brain: { modelsDir: defaultModelsDir(opts.db), indexFile: defaultVectorsFile(opts.db), ...(process.env.BASED_EMBED_THREADS ? { threads: Number(process.env.BASED_EMBED_THREADS) || 1 } : {}) },
     ...(opts.local && cloudRoots ? { cloudRoots } : {}),
+    runFolders: cloudRoots,
     ...(opts.assetsDir ? { assetsDir: opts.assetsDir } : {}),
     ...(opts.backupDir ? { backupDir: opts.backupDir, backupCreate: opts.backupCreate } : {}),
     // BSD-334: Gerätekennung im Ordner – ohne Angabe der Knotenname (nur erlaubte Zeichen)

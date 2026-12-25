@@ -7,11 +7,11 @@ import type { JSONValue } from "@based/core";
 import { connectionsFor, type AgentData, type Connection, type ConnectionPatch, type NewConnection, type ProjectData, type ToolHost } from "@based/brain";
 import { oauthRefFor } from "@based/brain";
 import { BasedOAuthProvider, GOOGLE_AUTH_PARAMS, httpTransport, McpConnection, McpToolHost, renewSignIn, SignInRequired, type FetchLike, type OAuthRecord, type McpStatus, type StaticClient } from "@based/brain/mcp";
-import { SHARED_SIGN_IN, shareableConnection, sharedAccounts, type SharedAccountsClient, type SharedGrant } from "../connections/shared.js";
+import { SHARED_SIGN_IN, shareableConnection, sharedAccounts, type DriveAccess, type SharedAccountsClient, type SharedGrant } from "../connections/shared.js";
 import type { SecretStore } from "../shell/secrets.js";
 import { readLink, workspaceFetch } from "../connections/googleServer.js";
 import { trustedGoogleService } from "../connections/googleWorkspace.js";
-import { allowGoogleMcp } from "../drive/googleAccess.js";
+import { allowGoogleMcp, googleAccess } from "../drive/googleAccess.js";
 import { askUser } from "../shell/prompts.js";
 import { secretVault } from "../shell/storage.js";
 
@@ -233,7 +233,22 @@ export class McpRuntime {
 
   private permitted(scope: Scope) {
     return connectionsFor(this.state.connections, scope)
-      .filter(c => c.data.catalogID !== "google-drive" || allowGoogleMcp(c.id));
+      .filter(c => c.data.catalogID !== "google-drive" || (this.serverDrive(c.id) ? this.serverDrive(c.id) !== "off" : allowGoogleMcp(c.id)));
+  }
+
+  /** Liegt die Anmeldung für Google Drive am Based-Server: was KI dort darf. Sonst gilt die Einstellung des Geräts (googleAccess.ts). */
+  serverDrive(id: string): DriveAccess | undefined {
+    const c = this.state.connections.find((x) => x.id === id);
+    return c && this.shared?.find(c)?.access;
+  }
+  async setServerDrive(id: string, access: DriveAccess): Promise<void> {
+    if (!this.shared) throw new Error("Connect your Based server first (Settings → Sync & server).");
+    await this.shared.setDriveAccess(id, access);
+  }
+  /** Eine Anfrage der Dateiansicht über den Based-Server, nie für Agenten: die nutzen Googles MCP-Werkzeuge. */
+  serverDriveFile(id: string, path: string, upload?: Blob): Promise<Response> {
+    if (!this.shared || this.googleDrive()?.id !== id) throw new Error("Connect Google Drive and allow access first.");
+    return this.shared.driveFile(id, path, upload);
   }
 
   /** Host-selected reads only. A grant is bound to the exact connection instance
@@ -280,8 +295,10 @@ export class McpRuntime {
     if (!ready.length) return;
     const tools = new McpToolHost(ready.map(([, l]) => l.conn));
     // A running turn may outlive sharing, folder permission or the connection itself.
+    // Liegt Drive am Server und ist nur Lesen erlaubt, fehlen die ändernden Werkzeuge.
+    const barred = (name: string) => tools.isWrite(name) && ready.some(([id, l]) => tools.belongsTo(name, l.conn) && this.serverDrive(id) === "read");
     return {
-      specs: tools.specs,
+      specs: tools.specs.filter((s) => !barred(s.name)),
       isWrite: (name) => tools.isWrite(name),
       call: async (name, input, signal) => {
         const source = ready.find(([, l]) => tools.belongsTo(name, l.conn));
@@ -290,7 +307,7 @@ export class McpRuntime {
         const drive = allowed.some(c => c.id === id && c.data.catalogID === "google-drive");
         const denied = { text: drive ? "Drive access changed." : "Connection access changed.", isError: true };
         const valid = () => !signal?.aborted && this.live.get(id) === live && permitted().some(c => c.id === id);
-        if (!valid()) return denied;
+        if (!valid() || barred(name)) return denied;
         if (drive && tools.isWrite(name) && !await askUser((tools.origin(name)?.tool ?? name) + "\n" + JSON.stringify(input, null, 2),
           { title: "Allow this Google Drive change?", okLabel: "Allow change" })) return { text: "Cancelled.", isError: true };
         if (!valid()) return denied;
@@ -303,7 +320,7 @@ export class McpRuntime {
   // MARK: Einstellungen
 
   /** Kann diese Verbindung von hier aus auf allen Geräten gelten? */
-  canShare(c: Pick<Connection, "data">): boolean { return Boolean(this.shared?.canShare()) && shareableConnection(c); }
+  canShare(c: Pick<Connection, "data">): boolean { return Boolean(this.shared?.canShare()) && shareableConnection(c, this.shared?.getState().drive); }
 
   /**
    * Anmeldung vom Gerät an den Based-Server geben, für alle Geräte und die Agenten dort. Danach vergisst dieses Gerät
@@ -312,10 +329,14 @@ export class McpRuntime {
   async share(id: string): Promise<void> {
     const c = (await this.backend.agents<Connection[]>({ op: "connections" })).find((x) => x.id === id);
     if (!c?.data.url || !this.shared || !this.canShare(c)) throw new Error("This connection can only be used on this device.");
+    // Der Server kennt keine Auswahl einzelner Ordner. Eine engere Freigabe wird beim Umziehen nie stillschweigend weiter.
+    const drive = c.data.catalogID === "google-drive" ? googleAccess(c.id) : undefined;
+    if (drive?.folders && drive.mode !== "off") throw new Error("AI access to Google Drive is limited to chosen folders on this device. Allow all accessible folders in Drive → AI access first, or keep it on this device.");
     const ref = c.data.auth === "oauth" ? oauthRefFor(c.id) : c.data.secretRef;
     const secret = ref ? await this.secrets().getSecret(ref) : undefined;
     if (ref && !secret) throw new Error(c.data.auth === "oauth" ? "Sign in on this device first." : "Enter the token first.");
-    await this.shared.putConnection(c.id, c.data.url, await this.grant(c, secret));
+    // Beim erneuten Anmelden bleibt, was am Server schon eingestellt ist.
+    await this.shared.putConnection(c.id, c.data.url, await this.grant(c, secret), this.serverDrive(c.id) ? undefined : drive?.mode);
     if (ref) await this.secrets().setSecret(ref, undefined);
     await this.refresh();
   }
