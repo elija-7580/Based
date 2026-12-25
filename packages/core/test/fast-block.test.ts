@@ -72,7 +72,7 @@ describe("fastBlock = Schema", () => {
   it("zufällig verfälschte Blöcke: nie mehr durchgelassen als vom Schema, sonst gleich", () => {
     const rnd = rng(5);
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]!;
-    const junk = [null, true, false, 0, -1, 1.5, 2 ** 54, 1e999, "", "w", "b:x", "x:y", [], {}, ["a"], [1], [{ t: "x" }], { _0: 1 }, { _0: "x" }, { b: true }, { t: "x" }, { page: { _0: "p" } }, { extra: 1, _0: "x" }];
+    const junk = [null, true, false, 0, -1, 1.5, 2 ** 54, Infinity, "", "w", "b:x", "x:y", [], {}, ["a"], [1], [{ t: "x" }], { _0: 1 }, { _0: "x" }, { b: true }, { t: "x" }, { page: { _0: "p" } }, { extra: 1, _0: "x" }];
     const names = ["id", "type", "parent", "sk", "text", "props", "values", "stamp", "t", "m", "mention", "eq", "_0", "date", "number", "page", "b", "color", "checked", "icon", "neu", "origin", "author", "__proto__", "day", "remind"];
     /** Eine Stelle irgendwo im Baum ersetzen, entfernen oder ergänzen. */
     const damage = (v: unknown): unknown => {
