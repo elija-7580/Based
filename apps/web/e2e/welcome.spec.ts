@@ -594,6 +594,53 @@ test("First launch opens the workspace directly, with bottom navigation and proj
   }
 });
 
+// Am Telefon liegt der Weg weiter auf jedem Schritt an derselben Stelle unten, und man wischt durch die Schritte.
+test("Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!);
+  try {
+    for (const [width, height] of [[402, 874], [375, 667]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await ready(page);
+      const swipe = (by: number) => step(page).evaluate((el, x) => {
+        const at = (clientX: number) => [new Touch({ identifier: 1, target: el, clientX, clientY: 300 })];
+        const from = at(200), to = at(200 + x);
+        el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: from, changedTouches: from }));
+        el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: to }));
+      }, by);
+      const main = async () => { const box = (await welcome(page).locator(".tour-actions [data-variant=primary]").boundingBox())!; return { width: box.width, end: Math.round(box.y + box.height) }; };
+      await expect(step(page)).toHaveAttribute("data-step", "welcome");
+      await page.screenshot({ path: SHOTS + `phone-welcome-${width}.png` });
+      if (browserName === "webkit") await welcome(page).getByRole("button", { name: /^Continue/ }).click(); else await swipe(-120);
+      await expect(step(page)).toHaveAttribute("data-step", "data");
+      const data = await main();
+      expect(data.width).toBeGreaterThan(width - 40);
+      // Darunter nur „Back“ und „Skip“, dann endet der Schirm: Vor dem ersten Ort gibt es keine Leiste.
+      await expect(page.locator(".phone-dock")).toBeHidden();
+      const panel = (await welcome(page).locator("xpath=ancestor::*[contains(@class,'panel')][1]").boundingBox())!, rest = panel.y + panel.height - data.end;
+      expect(rest).toBeGreaterThanOrEqual(44);
+      expect(rest).toBeLessThan(90);
+      await page.screenshot({ path: SHOTS + `phone-welcome-data-${width}.png` });
+      await welcome(page).getByRole("button", { name: "Continue" }).click();
+      await expect(step(page)).toHaveAttribute("data-step", "beta");
+      expect(await main()).toEqual(data);
+      if (browserName === "webkit") { // WebKit lässt Skripte keine Touch-Ereignisse bauen.
+        for (const name of ["data", "welcome"]) { await welcome(page).getByRole("button", { name: "Back" }).click(); await expect(step(page)).toHaveAttribute("data-step", name); }
+        continue;
+      }
+      // Schräg ist Rollen, kein Schritt.
+      await swipe(-40);
+      await expect(step(page)).toHaveAttribute("data-step", "beta");
+      await swipe(120);
+      await expect(step(page)).toHaveAttribute("data-step", "data");
+      await swipe(120);
+      await expect(step(page)).toHaveAttribute("data-step", "welcome");
+    }
+  } finally {
+    await close();
+  }
+});
+
 // Charakter der Website im Einstieg (Elija, 25.12.2026): Der Tisch bleibt auch in Dunkel hell, darauf muss alles lesbar
 // sein. Durchgestrichenes wird nicht vorgelesen, und Punkte und Unterkante des Tischs springen nicht von Schritt zu Schritt.
 test("Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt", async ({ playwright, browserName, baseURL }) => {

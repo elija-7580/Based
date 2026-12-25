@@ -4,7 +4,7 @@
 // Nur vorhandene Elemente (docs/design/elements.md): BasedButton, Tastenkappe, Flächen `surface-raised` mit Kachel.
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedKeys } from "@based/ui/astryx";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from "react";
 import { LogoIntro } from "../components/LogoIntro.js";
 import { isTauri } from "../desktop.js";
 import { Icon } from "../icons.js";
@@ -45,6 +45,21 @@ export function TourProgress({ steps, at }: { steps: readonly TourStepID[]; at: 
       {steps.map((s) => <li key={s} aria-hidden="true" {...(s === at ? { "aria-current": "step" as const } : {})} />)}
     </ol>
   );
+}
+
+/** Am Telefon wischt man durch die Schritte. Senkrecht bleibt Rollen, vom linken Rand führt iOS zurück. */
+export function useStepSwipe(next: (() => void) | undefined, back: (() => void) | undefined) {
+  const from = useRef<{ x: number; y: number }>(undefined);
+  return {
+    onTouchStart: (e: TouchEvent) => { const t = e.touches[0]; from.current = t && e.touches.length === 1 && t.clientX > 24 ? { x: t.clientX, y: t.clientY } : undefined; },
+    onTouchEnd: (e: TouchEvent) => {
+      const t = e.changedTouches[0], start = from.current;
+      from.current = undefined;
+      if (!t || !start) return;
+      const x = t.clientX - start.x;
+      if (Math.abs(x) > 56 && Math.abs(x) > 2 * Math.abs(t.clientY - start.y)) (x < 0 ? next : back)?.();
+    },
+  };
 }
 
 interface StepProps {
@@ -89,6 +104,8 @@ export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
     root.current?.querySelector<HTMLElement>(".tour-next button")?.focus({ preventScroll: true });
   }, [step]);
 
+  const swipe = useStepSwipe(env.revisit && last ? undefined : next, back);
+
   const onKey = (e: KeyboardEvent) => {
     setQuiet(false);
     if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
@@ -98,7 +115,7 @@ export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
   };
 
   return (
-    <section ref={root} className="welcome-tour" aria-labelledby="tour-title" data-testid="tour-step" data-step={step} data-arrow-nav="off" data-quiet-focus={quiet ? "" : undefined} onKeyDown={onKey}>
+    <section ref={root} className="welcome-tour" aria-labelledby="tour-title" data-testid="tour-step" data-step={step} data-arrow-nav="off" data-quiet-focus={quiet ? "" : undefined} onKeyDown={onKey} {...swipe}>
       <Desk tone={DESK[step][0]} figure={DESK[step][1]}>
         <TourProgress steps={steps} at={step} />
         {step === "welcome" ? <LogoIntro /> : null}

@@ -18,7 +18,7 @@ import { firstRun, type WelcomePending } from "../shell/firstRun.js";
 import { keyLabel } from "../shell/keyHints.js";
 import type { StoreClient } from "../worker/client.js";
 import { WELCOME_GUIDES } from "../worker/welcomeGuides.js";
-import { TourProgress, TourStep, lastInputWasPointer, tourEnv } from "./WelcomeTour.js";
+import { TourProgress, TourStep, useStepSwipe, lastInputWasPointer, tourEnv } from "./WelcomeTour.js";
 import { Desk } from "./Desk.js";
 import { stepAfter, tourSteps } from "./welcomeTourSteps.js";
 import "./welcome.css";
@@ -77,7 +77,7 @@ function WelcomeStart({ client, pending, onOpenPage, onNavigate, onImport, back 
     setQuiet(lastInputWasPointer());
     first.current?.focus({ preventScroll: true });
   }, []);
-  const steps = tourSteps(tourEnv());
+  const steps = tourSteps(tourEnv()), swipe = useStepSwipe(undefined, back);
 
   const guides = () => client.command<string[]>({ op: "addWelcomeGuides", parent: pending.page }).catch(() => [] as string[]);
 
@@ -94,7 +94,7 @@ function WelcomeStart({ client, pending, onOpenPage, onNavigate, onImport, back 
 
   return (
     <div className="content welcome" data-testid="welcome">
-      <div className="column" data-testid="tour-step" data-step="start" data-quiet-focus={quiet ? "" : undefined} onKeyDown={() => setQuiet(false)}>
+      <div className="column" data-testid="tour-step" data-step="start" data-quiet-focus={quiet ? "" : undefined} onKeyDown={() => setQuiet(false)} {...swipe}>
         <Desk tone="lilac" figure="move">
           {back ? <TourProgress steps={steps} at="start" /> : null}
           <h1 className="t-title">How do you want to start?</h1>

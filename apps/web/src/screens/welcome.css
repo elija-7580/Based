@@ -129,3 +129,31 @@
 
 /* Am Telefon gibt es keine Tasten, also auch keine Hinweise darauf. */
 html[data-phone] .tour-point-title .keycaps { display: none; }
+
+/* Der Einstieg am Telefon (Elijá, 25. 12. 2026: „das Onboarding … diese Maskottchen“): Der Tisch reicht hinter die Uhr, die
+   Figur ist groß, und was weiterführt, liegt unten am Daumen, auf jedem Schritt an derselben Stelle. */
+@media (max-width: 40rem) {
+  .workspace-start .column { padding-block-start: calc(env(safe-area-inset-top, 0rem) + var(--space-6)); }
+  .workspace-start .welcome-choices > .astryx-button.astryx-button { min-height: 3.125rem; border-radius: var(--radius-pill); }
+}
+html[data-phone] .shell .content.welcome { display: flex; flex-direction: column; min-height: 100%; box-sizing: border-box; padding-block: 0; }
+html[data-phone] .shell .welcome > .column, html[data-phone] .shell .welcome-tour { flex: 1 0 auto; display: flex; flex-direction: column; width: 100%; }
+html[data-phone] .shell .desk { padding-top: calc(env(safe-area-inset-top, 0rem) + var(--space-5)); }
+html[data-phone] .shell .desk .logo-intro { margin-left: 0; }
+html[data-phone] .shell .tour-actions {
+  position: sticky; bottom: 0; z-index: 1; margin: auto calc(var(--space-4) * -1) 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1) var(--space-2);
+  padding: var(--space-3) var(--space-4) calc(env(safe-area-inset-bottom, 0rem) + var(--space-2)); background: var(--phone-fade);
+}
+html[data-phone] .shell .tour-actions .astryx-button.astryx-button { width: 100%; min-height: 2.75rem; border-radius: var(--radius-pill); }
+html[data-phone] .shell .tour-actions .astryx-button.astryx-button[data-variant="primary"] { grid-column: 1 / -1; grid-row: 1; min-height: 3.125rem; }
+/* „Skip“ allein steht in der Mitte statt links neben einer Lücke. */
+html[data-phone] .shell .tour-actions > .astryx-button:only-of-type { grid-column: 1 / -1; }
+/* Die Wahl am Ende rollt: Dort liegt nur „Back“ und ein Satz, beides unter den Vorlagen. */
+html[data-phone] .shell [data-step="start"] .tour-actions { position: static; }
+html[data-phone] .shell .tour-actions .welcome-foot { grid-column: 1 / -1; grid-row: 1; text-align: center; }
+html[data-phone] .shell .panel:has(.welcome)::after { display: none; }
+@media (min-height: 44em) { html[data-phone] .shell .desk { --unit: 0.05rem; } }
+/* Wie in der iPhone-App: Solange es noch keinen Ort gibt, gibt es keine Leiste. */
+html[data-phone] .shell:has(.panel .welcome) .phone-dock:not(:has(dialog[open])) { display: none; }
+/* Über dem Tisch verblasst nichts: Er ist die Farbe hinter der Uhr. */
+html[data-native-bars] .shell[data-phone]:has(.welcome)::before { display: none; }
