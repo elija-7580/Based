@@ -52,24 +52,32 @@ export class AgentPolicy {
   /**
    * Filtert einen Sync-Push: Geräte können die Regeln weder ändern noch löschen. Gibt die Schlüssel zurück, deren
    * Server-Fassung das Gerät übernehmen soll. `trusted`: ein anderer eigener Server (peer-sync.ts), dessen neuere
-   * Fassung gilt. Kennt dieser Server noch keine Regeln (neu aufgesetzt), übernimmt er die des Geräts: strenger geht immer.
+   * Fassung gilt. `owner`: der Push kommt vom Besitzer selbst. Nur dann übernimmt ein neu aufgesetzter Server die
+   * Regeln, die das Gerät noch hat; jedes andere Gerät könnte sonst vor dem Besitzer eigene setzen.
    */
-  guard(p: { records: WireRecord[]; deletions: RecordKeyString[] }, trusted: boolean): RecordKeyString[] {
+  guard(p: { records: WireRecord[]; deletions: RecordKeyString[] }, trusted: boolean, owner = false): RecordKeyString[] {
     const mine = (r: WireRecord) => r.kind === "block" && r.data.id === COMPANY_POLICY_ID;
     const sent = p.records.find(mine);
     if (!sent && !p.deletions.includes(POLICY_KEY)) return [];
-    if (sent?.kind === "block" && (trusted || !this.row)) this.adopt(dataOf<CompanyPolicyData>(sent.data, COMPANY_POLICY_TYPE));
+    if (sent?.kind === "block" && (trusted || (owner && !this.row))) this.adopt(dataOf<CompanyPolicyData>(sent.data, COMPANY_POLICY_TYPE));
     p.records = p.records.filter((r) => !mine(r));
     p.deletions = p.deletions.filter((k) => k !== POLICY_KEY);
     this.settle();
     return [POLICY_KEY];
   }
 
+  /**
+   * „Keine Regeln“ heißt nur: Tabelle da, Zeile fehlt (oder eine alte, schreibgeschützte Datei ohne Tabelle). Lässt
+   * sich die Zeile nicht lesen, startet der Server nicht, statt die Regeln still zu vergessen.
+   */
   private read(): CompanyPolicyData | undefined {
-    try {
-      const r = this.db.all("SELECT policy, updated FROM agent_policy WHERE id = 1")[0];
-      return r ? { ...(JSON.parse(String(r.policy)) as CompanyPolicy), updatedAt: Number(r.updated) } : undefined;
-    } catch { return undefined; }
+    if (!this.db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_policy'").length) return undefined;
+    const r = this.db.all("SELECT policy, updated FROM agent_policy WHERE id = 1")[0];
+    if (!r) return undefined;
+    let policy: unknown;
+    try { policy = JSON.parse(String(r.policy)); } catch { policy = undefined; }
+    if (!policy || typeof policy !== "object" || Array.isArray(policy)) throw new Error("The rules for all agents in this server's database can't be read. Restore a backup, or delete the row in agent_policy to start without rules.");
+    return { ...(policy as CompanyPolicy), updatedAt: Number(r.updated) };
   }
 
   private save(data: CompanyPolicyData): CompanyPolicyData {

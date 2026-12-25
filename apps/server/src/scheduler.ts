@@ -7,7 +7,7 @@
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { onAgentDevice, TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { onAgentDevice, TaskRowAgents, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
@@ -99,7 +99,7 @@ export class Scheduler {
         replays: opts.replays ?? configuredReplays(opts.log),
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
-        approvals: "defer", autoRetry: true, ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
+        approvals: "defer", autoRetry: true, companyPathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
     this.routines = new RoutineWatcher(store, () => this.ownedSchedules(), {

@@ -269,8 +269,8 @@ export class SyncService {
   }
 
   /** Push nach dem Dekodieren (Teilen: die Freigabeprüfung filtert dazwischen). */
-  pushDecoded(p: DecodedPush, trusted = false): PushReply {
-    const policy = this.agentPolicy.guard(p, trusted);
+  pushDecoded(p: DecodedPush, trusted = false, owner = false): PushReply {
+    const policy = this.agentPolicy.guard(p, trusted, owner);
     for (const k of p.deletions) if (!p.stamps.has(k)) p.stamps.set(k, this.store.clock.now());
     const restamped = [...this.restampFuture(p), ...policy];
     // Preserve the server filing receipt while still accepting a device's read/dismiss action.

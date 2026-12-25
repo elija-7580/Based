@@ -217,7 +217,13 @@ export class AcpEngine implements ChatEngine {
       return d.optionId;
     }
     emit({ type: "permissionRequest", id: req.toolCallId, name: req.title });
-    return this.o.inbox.ask(this.o.agent.name, askedOnce(req), signal);
+    const chosen = await this.o.inbox.ask(this.o.agent.name, askedOnce(req), signal);
+    // Während der Frage gesperrt: ablehnen, auch wenn jemand zugestimmt hat.
+    const now = typeof this.o.permissions === "function" ? this.o.permissions() : this.o.permissions;
+    const late = autoDecide(req, now ?? new Permissions(), { sandboxed: this.o.sandboxed === true });
+    if (chosen === undefined || late.effect !== "deny") return chosen;
+    emit({ type: "notice", text: `Denied “${req.title}”: ${late.reason}` });
+    return late.optionId;
   }
 }
 

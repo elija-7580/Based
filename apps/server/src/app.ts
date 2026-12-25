@@ -252,6 +252,7 @@ export function createApp(opts: AppOptions): App {
   const devices = new OwnerDevices(db);
   // Based-Konto (account.ts): Anmeldung mit E-Mail und Passwort; das Haupt-Token lässt sich damit von außen abschalten.
   const account = new OwnerAccount(db, opts.nowMillis);
+  const isOwner = canManage(account);
   // Anmeldung für MCP-Clients ohne Token im Header (claude.ai): Tokens auf Zeit zu einem Eintrag der Geräteliste.
   const grants = new McpGrants(db, devices, opts.nowMillis);
   // Weitere Konten (members.ts) und das Protokoll (audit.ts). Wer handelt, bestimmt der Router je Anfrage.
@@ -406,7 +407,7 @@ export function createApp(opts: AppOptions): App {
       sameProtocol(req);
       if (!sync.writes.check()) throw new StoreReadOnlyError("push");
       const p = principalOf(caller);
-      const { rejected, ...merged } = share.push(p, sync, decodePush(parseJSON(body)));
+      const { rejected, ...merged } = share.push(p, sync, decodePush(parseJSON(body)), isOwner(caller));
       const reply = { ...merged, ...bootFor(url) };
       if (rejected.length > 0) log.info("share: rejected records from a shared principal", { count: rejected.length });
       // BSD-285: abgelehnte Records eigens nennen – das Gerät übernimmt die Server-Kopie dann trotz eigenem Stempel.

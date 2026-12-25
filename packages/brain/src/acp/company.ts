@@ -6,7 +6,7 @@
 // vorbei. Deshalb bekommt sie beim Start eine strenge Einstellung mit. Welche, ist je CLI anders; für eine CLI, bei
 // der Based das nicht kann, startet keine Sitzung, solange die Regeln ihre Arbeit betreffen.
 import type { JSONValue } from "@based/core";
-import { companyAsksBeforeChanges, companyGroup, companyLimitsCli, companyPolicies, parseCompanyRules } from "../agents/companyPolicy.js";
+import { companyAsksBeforeChanges, companyAsksCommands, companyGroup, companyLimitsCli, companyPolicies, parseCompanyRules } from "../agents/companyPolicy.js";
 import { PATH_PREFIX, type PermissionRule } from "../agents/permissions.js";
 import type { AgentDefinition } from "./agents.js";
 
@@ -38,7 +38,7 @@ export function companySessionMeta(agentID: string): Record<string, JSONValue> |
   if (agentID !== "claude" || !companyLimitsCli()) return undefined;
   const deny: string[] = [], ask: string[] = [];
   for (const g of ["code", "files", "web"] as const) {
-    const effect = companyGroup(g) ?? (g !== "web" && companyAsksBeforeChanges() ? "ask" : undefined);
+    const effect = companyGroup(g) ?? ((g !== "web" && companyAsksBeforeChanges()) || (g === "code" && companyAsksCommands()) ? "ask" : undefined);
     if (effect) (effect === "deny" ? deny : ask).push(...CLAUDE[g]);
   }
   for (const p of companyPolicies()) for (const r of parseCompanyRules(p.rules ?? "").rules) {

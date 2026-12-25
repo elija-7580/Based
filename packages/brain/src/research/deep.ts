@@ -20,6 +20,8 @@ export interface ResearchOptions {
   web: WebApi;
   write(system: string, prompt: string, signal: AbortSignal): Promise<string>;
   signal: AbortSignal;
+  /** Regeln des Besitzers: Grund, warum genau diese Suche oder Seite nicht geht. Direkt vor jedem Aufruf gefragt. */
+  refuse?: ((tool: string, input: { query: string } | { url: string }) => string | undefined) | undefined;
   /** Höchstens so viele Such-Runden (Standard 2). */
   rounds?: number;
   /** Suchanfragen je Runde (Standard 3). */
@@ -179,6 +181,8 @@ export async function* runResearch(o: ResearchOptions): AsyncGenerator<ChatEvent
         searched.add(q.toLowerCase());
         const sid = id();
         yield { type: "toolUse", id: sid, name: WEB_SEARCH_TOOL, input: { query: q } };
+        const no = o.refuse?.(WEB_SEARCH_TOOL, { query: q });
+        if (no !== undefined) { yield { type: "toolResult", id: sid, output: no, isError: true }; continue; }
         try {
           const found = await web.search(q, 6, signal);
           hits.push(...found);
@@ -200,6 +204,8 @@ export async function* runResearch(o: ResearchOptions): AsyncGenerator<ChatEvent
         if (isAbort(signal)) break;
         const fid = id();
         yield { type: "toolUse", id: fid, name: WEB_FETCH_TOOL, input: { url: h.url } };
+        const no = o.refuse?.(WEB_FETCH_TOOL, { url: h.url });
+        if (no !== undefined) { yield { type: "toolResult", id: fid, output: no, isError: true }; continue; }
         try {
           const page = await web.fetch(h.url, signal);
           const text = page.text.trim() || h.snippet;

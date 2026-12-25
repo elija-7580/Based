@@ -8,7 +8,8 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { afterEach, expect, it, vi } from "vitest";
 import { AgentStore, answerToolRequest, COMPANY_POLICY_ID, COMPANY_POLICY_TYPE, companyPolicies, companyPolicyRecord, putRecord, type CompanyPolicyData } from "@based/brain";
 import { createPage, keyOf, MemoryPersistence, WorkspaceStore, type WireRecord } from "@based/core";
-import { POLICY_KEY } from "../src/agent-policy.js";
+import type { SqlDatabase, SqlValue } from "@based/sync";
+import { AgentPolicy, POLICY_KEY } from "../src/agent-policy.js";
 import { get, post, startApp, TOKEN } from "./helpers.js";
 
 const OWNER = "owner@example.org", PASSWORD = "correct horse battery";
@@ -122,6 +123,26 @@ it("a new server takes over the rules a device still has; peers exchange the new
   from({ v: 1, groups: { web: "deny" }, updatedAt: 2000 });
   expect(app.sync.agentPolicy.current()).toEqual({ v: 1, groups: { web: "deny" }, updatedAt: 2000 });
   expect(companyPolicyRecord(app.sync.store)).toEqual({ v: 1, groups: { web: "deny" }, updatedAt: 2000 });
+});
+
+it("only the owner's device brings rules to a new server", async () => {
+  const { app, bearer, join } = await server();
+  const phone = (await post(`${app.url}/devices`, { name: "Phone" })).body!.token as string;
+  const admin = await join("admin@example.org", "admin");
+  const push = (token: string) => post(`${app.url}/sync/v2/push`, { records: [forged({ v: 1, askBeforeChanges: true, updatedAt: 1000 })], deletions: [] }, bearer(token));
+  for (const token of [phone, admin]) {
+    expect((await push(token)).status).toBe(200);
+    expect(app.sync.agentPolicy.current()).toBeUndefined();
+  }
+  await push(TOKEN);
+  expect(app.sync.agentPolicy.current()).toMatchObject({ askBeforeChanges: true });
+});
+
+it("rules that can't be read stop the server instead of being forgotten", () => {
+  const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "test" });
+  const db = (rows: () => Record<string, SqlValue>[]) => ({ exec: () => {}, run: () => {}, all: (sql: string) => (sql.includes("sqlite_master") ? [{ 1: 1 }] : rows()) }) as unknown as SqlDatabase;
+  expect(() => new AgentPolicy(db(() => { throw new Error("disk I/O error"); }), store)).toThrow("disk I/O error");
+  expect(() => new AgentPolicy(db(() => [{ policy: "{broken", updated: 1 }]), store)).toThrow(/can't be read/);
 });
 
 it("AI apps over MCP: blocked tools fail, changes wait for a person, reading stays", async () => {

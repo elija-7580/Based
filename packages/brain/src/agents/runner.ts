@@ -14,7 +14,7 @@ import { NO_PLAN, type PlannedAction } from "./plan.js";
 import type { Rec, RunData } from "./records.js";
 import { handOver, planOnce, type PlannerExample } from "./planner.js";
 import { failureKind, LIMIT_PAUSES, TEMPORARY_PAUSES } from "./recovery.js";
-import { Permissions, mainArgument } from "./permissions.js";
+import { Permissions, mainArgument, ruleArguments } from "./permissions.js";
 import { assess, type RuleDecider, type SafetyContext } from "./safety.js";
 import type { PlanningContext, TaskView, RunPatch } from "./store.js";
 import { MAX_PLAN_ATTEMPTS, needsWork, type TaskEvent } from "./task.js";
@@ -90,7 +90,7 @@ export function taskSafety(ctx: PlanningContext, projectID?: string, minConfiden
     const p = "projectID" in a && a.projectID ? ctx.projects.find((x) => x.id === a.projectID) : project;
     const perms = p === project ? base : base.layered(p?.permissions);
     const arg = a.type === "file_to_project" ? a.projectName ?? p?.name : mainArgument(a as unknown as Record<string, unknown>);
-    return perms.ruleVerdict({ tool: "based." + a.type, argument: arg }, false);
+    return perms.ruleVerdict({ tool: "based." + a.type, argument: arg, args: ruleArguments({ ...a, ...(p ? { projectName: p.name } : {}) }) }, false);
   };
   return {
     mode: base.mode, rules, fixedMode: companyAsksBeforeChanges(),

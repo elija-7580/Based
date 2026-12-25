@@ -5,7 +5,7 @@
 import type { JSONValue } from "@based/core";
 import type { Permissions } from "../agents/permissions.js";
 import { mcpServerJSON, normalizePath, pathWithin, type AcpMcpServer } from "./agents.js";
-import { toolCallArgument, type AcpPermissionOption, type AcpPermissionRequest } from "./inbox.js";
+import { toolCallArgument, toolCallArguments, type AcpPermissionOption, type AcpPermissionRequest } from "./inbox.js";
 import { JsonRpcPeer, RpcError } from "./jsonrpc.js";
 
 export const ACP_PROTOCOL_VERSION = 1;
@@ -330,6 +330,7 @@ export class AcpClient {
           title: s(tc.title) ?? "Tool",
           kind: s(tc.kind) ?? "other",
           argument: toolCallArgument(tc),
+          args: toolCallArguments(tc),
           detail: detail.slice(0, 2000),
           options,
         };

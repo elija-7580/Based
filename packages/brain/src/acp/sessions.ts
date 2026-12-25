@@ -7,6 +7,7 @@ import type { ChatEvent, StoredChatEvent } from "../events.js";
 import { runTurn } from "../engine.js";
 import type { ChatMessage } from "../messages.js";
 import { historyFromEvents } from "../history.js";
+import { companyPolicyKey } from "../agents/companyPolicy.js";
 import { Permissions, parseMode } from "../agents/permissions.js";
 import type { PermissionMode } from "../engine.js";
 import { pathWithin, normalizePath, type AcpMcpServer, type AgentDefinition } from "./agents.js";
@@ -178,10 +179,17 @@ export class CodingSessions {
     const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id);
     this.sessions.set(s.id, s);
     const permissions = () => this.permissionsFor(s);
+    // Ändern sich die Regeln oder wird die Sitzung beendet, während der Agent startet, liefe er mit alten Vorgaben an.
+    const rules = companyPolicyKey();
+    const stillValid = () => {
+      if (s.state === "closed") throw new Error("The session was closed while it was starting.");
+      if (companyPolicyKey() !== rules) throw new Error("The rules for all agents changed while this session was starting. Start it again.");
+    };
     if (from) s.handoffHistory = [...from.handoffHistory, ...historyFromEvents(from.events)];
     try {
       const proc = await this.o.connect(agent, cwd, [cwd], permissions);
       s.agentProcess = proc;
+      stillValid();
       // BSD-313: Befehle und Modus kommen auch außerhalb eines Turns; wartende Geräte (Long-Poll) erfahren davon.
       proc.client.onStateChange = () => {
         s.wake();
@@ -203,9 +211,10 @@ export class CodingSessions {
       await s.engine.ensureSession();
       await this.requireAsking(s, proc.client);
       await this.choose(s, proc.client, input.model, input.thinking);
+      stillValid();
       s.state = "idle";
     } catch (e) {
-      s.state = "failed";
+      if (s.state !== "closed") s.state = "failed";
       s.error = e instanceof Error ? e.message : String(e);
       s.agentProcess?.stop();
     }
@@ -217,8 +226,7 @@ export class CodingSessions {
   private async requireAsking(s: Session, client: AcpClient): Promise<void> {
     const modes = askingModes(s.agent.id);
     if (!modes || (client.currentMode !== undefined && modes.includes(client.currentMode))) return;
-    // Ältere Adapter melden keine Modi; dort gilt, was beim Start mitging.
-    if (client.availableModes.length === 0) return;
+    // Meldet ein (älterer) Adapter keine Modi, ist nicht sicher, dass er fragt: dann läuft er nicht.
     const mode = modes.find((m) => client.availableModes.some((a) => a.id === m));
     if (!mode) throw new Error(`${s.agent.name} has no mode that asks before changes, which the rules for all agents on this server require.`);
     await client.setMode(mode);

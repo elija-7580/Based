@@ -10,7 +10,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } fr
 import { z } from "zod";
 import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
-import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyPolicies, companyVerdict, createToolRequest, ruleName, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
+import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
@@ -76,9 +76,7 @@ function projectsForOption(store: WorkspaceStore, databaseID: string, optionID: 
 
 /** Regeln des Besitzers für alle (brain companyPolicy.ts) zu diesem Aufruf, mit allen Seiten, die er berührt. */
 function companyRule(store: WorkspaceStore, tool: string, input: Record<string, unknown>, ids: readonly string[], write: boolean) {
-  // Ohne gesetzte Regeln nichts nachschlagen.
-  if (!companyPolicies().length) return undefined;
-  return companyVerdict({ tool: ruleName(tool), argument: mainArgument(input), paths: ids.flatMap((id) => pagePathCandidates(store, id)) }, write);
+  return companyVerdictIn(store, tool, input, write, ids);
 }
 
 /** Seiten, die ein Aufruf nennt: Ziel, `ids`, einzelne Zeilen, beim Leeren der ganze Papierkorb. */

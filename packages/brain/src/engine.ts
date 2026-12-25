@@ -7,8 +7,8 @@ import { compactionChanged, compactionNotice, ContextBudget } from "./context.js
 import type { ChatEvent } from "./events.js";
 import { AbortError, isAbort, isTruncated, type AIProvider, type AIResponse, type ChatMessage, type ToolCall, type ToolSpec } from "./messages.js";
 import { estimateCost } from "./pricing.js";
-import { alwaysAsks, mustAsk, mainArgument } from "./agents/permissions.js";
-import { companyVerdict, ruleName } from "./agents/companyPolicy.js";
+import { alwaysAsks, mustAsk } from "./agents/permissions.js";
+import { companyCall, companyCheck, companyVerdict } from "./agents/companyPolicy.js";
 import { unwrap } from "./tools/gateway.js";
 
 // MARK: Schnittstellen
@@ -101,6 +101,8 @@ export interface ToolPolicy {
    * Der Agenten-Lauf sammelt so seine Merksätze und legt sie am Ende in einer Freigabe vor.
    */
   hold?: ((call: ToolCall) => string | undefined) | undefined;
+  /** Pfade der Seiten für die Regeln des Besitzers. Fehlt das, gelten dessen Pfad-Regeln als getroffen, sobald ein Aufruf Seiten nennt. */
+  paths?: ((ids: readonly string[]) => Promise<readonly string[]> | readonly string[]) | undefined;
   /** Persist the write intent before dispatch, including on approved resumptions. */
   beforeWrite?: (call: ToolCall) => Promise<void>;
   /** BSD-245, Plan-Modus: ein schreibender Aufruf, der nicht ausgeführt, sondern als Planschritt gesammelt wurde. */
@@ -142,8 +144,11 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   const verdict = await policy.rules?.(call);
   if (verdict === "deny") return { text: "A permission rule blocks this action.", isError: true };
   // Regeln des Besitzers für alle (agents/companyPolicy.ts): sie gelten hier zuletzt, egal was Modus und Regeln erlauben.
-  const company = companyVerdict({ tool: ruleName(call.name), argument: mainArgument(call.arguments) }, host.isWrite(call.name));
-  if (company?.effect === "deny") return { text: `Not allowed on this server (${company.reason}).`, isError: true };
+  const check = () => companyCheck(call.name, call.arguments, host.isWrite(call.name), policy.paths);
+  const refused = (reason: string): ToolResult => ({ text: `Not allowed on this server (${reason}).`, isError: true });
+  let checked = await check();
+  const company = checked?.verdict;
+  if (company?.effect === "deny") return refused(company.reason);
   if (policy.mode === "plan" && host.isWrite(call.name)) {
     policy.onPlanned?.(call);
     return { text: PLANNED_RESULT, isError: false };
@@ -160,11 +165,18 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
     emit({ type: "permissionRequest", id: call.id, name: call.name });
     const ok = await raceAbort(policy.approve(call), signal);
     if (!ok) return { text: "The user declined this action.", isError: true };
+    // Zwischen Frage und Antwort können Stunden liegen: eine Sperre von inzwischen zählt mehr als die Zustimmung.
+    if (await policy.rules?.(call) === "deny") return { text: "A permission rule blocks this action.", isError: true };
+    checked = await check();
+    if (checked?.verdict?.effect === "deny") return refused(checked.verdict.reason);
   }
   try {
     if (signal.aborted) throw new AbortError();
     if (host.isWrite(call.name) && !host.recordsWrites?.(call.name) && policy.beforeWrite) await policy.beforeWrite(call);
     if (signal.aborted) throw new AbortError();
+    // Letzter Blick direkt vor der Ausführung: gerade eben gesetzte Regeln gelten schon für diesen Aufruf.
+    const last = companyVerdict(checked?.call ?? companyCall(call.name, call.arguments), host.isWrite(call.name));
+    if (last && (last.effect === "deny" || !needsAsk)) return refused(last.reason);
     return await raceAbort(host.call(call.name, call.arguments, signal), signal);
   } catch (e) {
     if (signal.aborted || isAbort(e)) throw new AbortError();

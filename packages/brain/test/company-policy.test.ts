@@ -6,11 +6,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  addCompanyPolicySource, agentsWorkFreely, assess, askedOnce, checkCompanyPolicy, CodingSessions, COMPANY_GROUPS, companyAgent, companySessionMeta, companyVerdict, DEFAULT_AGENTS,
+  AcpEngine, addCompanyPolicySource, AgentStore, agentsWorkFreely, assess, askedOnce, autoDecide, companyCheck, companyLimitsCli, companyVerdictIn, createToolRequest, PermissionInbox, runApprovedHostRequests, toolCallArguments, checkCompanyPolicy, CodingSessions, COMPANY_GROUPS, companyAgent, companySessionMeta, companyVerdict, DEFAULT_AGENTS,
   executeTool, Permissions, runPlan, taskSafety, defaultMainAgent,
   type AcpPermissionRequest, type AgentDefinition, type CompanyPolicy, type PermissionMode, type PlanningContext, type ToolHost,
 } from "../src/index.js";
-import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
+import { runResearch } from "../src/research/deep.js";
 import { spawnAgent } from "../src/acp/stdio.js";
 
 const offs: (() => void)[] = [];
@@ -120,6 +121,109 @@ describe("rules for everyone", () => {
   });
 });
 
+describe("no way around the rules", () => {
+  const hostOf = (names: string[], ran: unknown[] = []): ToolHost => ({ specs: names.map((name) => ({ name, description: "", inputSchema: {} })), isWrite: () => true, call: async (n, a) => { ran.push([n, a]); return { text: "ok", isError: false }; } });
+  const run = (host: ToolHost, name: string, args: Record<string, string | string[]>, policy: Parameters<typeof executeTool>[2]) => executeTool(host, { id: "1", name, arguments: args }, policy, never, () => {});
+
+  it("closing an issue is a change, and a bare delete is a deletion", () => {
+    rule({ groups: { github: "deny", delete: "deny" } });
+    const effect = (tool: string) => companyVerdict({ tool }, true)?.effect;
+    for (const t of ["based.github_close_issue", "github_comment", "Delete", "based.delete_page", "mcp__files__delete"]) expect(effect(t), t).toBe("deny");
+    for (const t of ["github_issue", "github_issues"]) expect(effect(t), t).toBeUndefined();
+  });
+
+  it("commands ask where they could get around a blocked area", () => {
+    for (const g of ["web", "files", "delete", "github"] as const) {
+      const off = addCompanyPolicySource(() => ({ v: 1, groups: { [g]: "deny" } }));
+      expect(companyVerdict({ tool: "Bash", argument: "ls" }, true)?.effect, g).toBe("ask");
+      expect(companyLimitsCli(), g).toBe(true);
+      expect(JSON.stringify(companySessionMeta("claude")), g).toContain('"Bash"');
+      off();
+    }
+    rule({ groups: { mail: "deny" } });
+    expect(companyVerdict({ tool: "Bash", argument: "ls" }, true)).toBeUndefined();
+  });
+
+  it("a path rule holds when the page can't be looked up, and for every page a call names", async () => {
+    rule({ rules: "deny based.*(path:Private/**)" });
+    const ran: unknown[] = [], host = hostOf(["move_page", "empty_trash", "create_page"], ran);
+    const free = { mode: "free" as const, rules: () => "allow" as const };
+    const paths = (ids: readonly string[]) => ids.map((id) => (id === "secret" ? "Private/Plan" : "Team/Plan"));
+    expect((await run(host, "move_page", { id: "x" }, free)).isError).toBe(true);
+    expect((await run(host, "move_page", { id: "x" }, { ...free, paths: () => { throw new Error("offline"); } })).isError).toBe(true);
+    expect((await run(host, "move_page", { page_id: "x", parent: "secret" }, { ...free, paths })).isError).toBe(true);
+    expect((await run(host, "move_page", { ids: ["x", "secret"] }, { ...free, paths })).isError).toBe(true);
+    expect((await run(host, "empty_trash", {}, { ...free, paths })).isError).toBe(true);
+    expect(ran).toEqual([]);
+    expect((await run(host, "move_page", { id: "x" }, { ...free, paths })).isError).toBe(false);
+    expect((await run(host, "create_page", { title: "New" }, free)).isError).toBe(false);
+  });
+
+  it("a pattern sees every detail of a call, not only the first", async () => {
+    rule({ rules: "deny based.web_fetch(*example.org*)\ndeny based.update_row(*Budget*)" });
+    expect((await companyCheck("web_fetch", { url: "https://example.org/x" }, false))?.verdict?.effect).toBe("deny");
+    expect((await companyCheck("web_fetch", { url: "https://example.com/x" }, false))?.verdict).toBeUndefined();
+    expect((await companyCheck("update_row", { page_id: "p", title: "Budget 2027" }, true, () => []))?.verdict?.effect).toBe("deny");
+    // Persönliche Erlaubt-Regeln werden dadurch nicht weiter.
+    expect(Permissions.from("allow based.update_row(*Budget*)").ownRules({ tool: "based.update_row", argument: "p", args: ["p", "Budget 2027"] })).toBeUndefined();
+  });
+
+  it("a block set while the question was open wins over the answer", async () => {
+    let live: CompanyPolicy | undefined = { v: 1, askBeforeChanges: true };
+    offs.push(addCompanyPolicySource(() => live));
+    const ran: unknown[] = [], host = hostOf(["create_page"], ran);
+    const approve = async () => { live = { v: 1, rules: "deny based.create_page" }; return true; };
+    expect((await run(host, "create_page", {}, { mode: "free", approve })).text).toContain("Not allowed on this server");
+    // Gesetzt, während der Lauf seinen Schritt vormerkt: auch das zählt noch.
+    live = undefined;
+    expect((await run(host, "create_page", {}, { mode: "free", beforeWrite: async () => { live = { v: 1, askBeforeChanges: true }; } })).isError).toBe(true);
+    live = undefined;
+    let own: "ask" | "deny" = "ask";
+    expect((await run(host, "create_page", {}, { mode: "free", rules: () => own, approve: async () => { own = "deny"; return true; } })).isError).toBe(true);
+    expect(ran).toEqual([]);
+  });
+
+  it("an approved email is not sent once sending is blocked", async () => {
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "test" });
+    createToolRequest(store, { name: "mail_send", input: { to: "a@example.org" }, title: "Send", actor: { kind: "agent", name: "x" } } as unknown as Parameters<typeof createToolRequest>[1]);
+    const ran: unknown[] = [];
+    const run = new AgentStore(store).runs()[0]!;
+    new AgentStore(store).updateRun(run.id, { status: "queued", approval: null, resume: { callID: "request", name: "mail_send", arguments: { to: "a@example.org" }, server: run.id, ok: true } });
+    rule({ groups: { mail: "deny" } });
+    await runApprovedHostRequests(store, hostOf(["mail_send"], ran), { claim: () => true, finish: () => {} });
+    expect(ran).toEqual([]);
+    expect(new AgentStore(store).run(run.id)?.data.status).toBe("failed");
+  });
+
+  it("knows the pages of a store", () => {
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "test" });
+    const page = createPage(store, { title: "Plan" }), other = createPage(store, { title: "Other" });
+    rule({ rules: "deny based.*(path:Private/Plan/**)" });
+    expect(companyVerdictIn(store, "move_page", { id: other, parent: page }, true)?.effect).toBe("deny");
+    expect(companyVerdictIn(store, "move_page", { id: other }, true)).toBeUndefined();
+  });
+
+  it("Deep Research checks each search and address before it goes out", async () => {
+    const out: string[] = [];
+    const web = { search: async (q: string) => { out.push(q); return [{ url: "https://blocked.example/a", title: "A", snippet: "" }, { url: "https://ok.example/b", title: "B", snippet: "" }]; }, fetch: async (url: string) => { out.push(url); return { url, title: "B", text: "text" }; } };
+    const refuse = (_: string, input: { query: string } | { url: string }) => ("url" in input && input.url.includes("blocked") ? "Not allowed" : undefined);
+    const events = [];
+    for await (const e of runResearch({ question: "Q", web: web as unknown as Parameters<typeof runResearch>[0]["web"], signal: never, rounds: 1, refuse, write: async () => '{"parts":["Q"],"searches":["one"]}' })) events.push(e);
+    expect(out).toEqual(["one", "https://ok.example/b"]);
+    expect(events).toContainEqual(expect.objectContaining({ type: "toolResult", output: "Not allowed", isError: true }));
+  });
+
+  it("a command can't slip past a rule with other whitespace or in a chain", () => {
+    rule({ rules: "deny Bash(git push:*)\ndeny Bash(rm *)" });
+    const effect = (argument: string) => companyVerdict({ tool: "Bash", argument }, true)?.effect;
+    for (const c of ["git push", "git push origin", "git\tpush origin", "git  push", "cd x && git push", "ls\ngit push", "(rm -rf x)", "echo $(rm\tx)"]) expect(effect(c), JSON.stringify(c)).toBe("deny");
+    for (const c of ["git pushx", "git status", "echo rmdir"]) expect(effect(c), c).toBeUndefined();
+    // Eine Erlaubnis bleibt wörtlich.
+    const own = Permissions.from("allow Bash(git status:*)");
+    for (const argument of ["git status\nrm x", "git\tstatus", "ls; git status"]) expect(own.ownRules({ tool: "Bash", argument }), argument).toBeUndefined();
+  });
+});
+
 describe("subscription agents", () => {
   const request = (over: Partial<AcpPermissionRequest>): AcpPermissionRequest => ({
     sessionId: "s", toolCallId: "t", title: "Run", kind: "execute", argument: "ls", detail: "",
@@ -151,6 +255,57 @@ describe("subscription agents", () => {
     expect(askedOnce(request({ kind: "read" })).options).toHaveLength(3);
     // Am Ende eines Plans schaltet „always“ in einen Modus, der nicht mehr fragt.
     expect(askedOnce(request({ kind: "switch_mode" })).options).toHaveLength(2);
+  });
+
+  it("work freely never picks “always” where the rules ask", () => {
+    const free = Permissions.from("allow *", "free");
+    const only = request({ kind: "switch_mode", options: [{ optionId: "a", name: "Always", kind: "allow_always" }, { optionId: "r", name: "No", kind: "reject_once" }] });
+    expect(autoDecide(only, free)).toMatchObject({ effect: "allow", optionId: "a" });
+    rule({ groups: { code: "ask" } });
+    expect(autoDecide(only, free).effect).toBe("ask");
+  });
+
+  it("an answer given before a block no longer counts, and one from before a restart finds nothing", async () => {
+    let live: CompanyPolicy | undefined = { v: 1, groups: { code: "ask" } };
+    offs.push(addCompanyPolicySource(() => live));
+    const inbox = new PermissionInbox(), engine = new AcpEngine({ agent: DEFAULT_AGENTS[0]!, inbox, permissions: Permissions.from("", "free"), sandboxed: true } as unknown as ConstructorParameters<typeof AcpEngine>[0]);
+    const asked = (engine as unknown as { permission(r: AcpPermissionRequest, s: AbortSignal, e: () => void): Promise<string | undefined> }).permission(request({}), never, () => {});
+    const id = inbox.pending()[0]!.id;
+    expect(new PermissionInbox().resolve(id, "o")).toBe(false);
+    const other = new PermissionInbox();
+    void other.ask("x", request({}));
+    expect(other.pending()[0]!.id).not.toBe(id);
+    live = { v: 1, groups: { code: "deny" } };
+    inbox.resolve(id, "o");
+    expect(await asked).toBe("r");
+  });
+
+  it("every file of a change counts", () => {
+    const args = toolCallArguments({ rawInput: { path: "a.txt" }, locations: [{ path: "a.txt" }, { path: "secret/b.txt" }], content: [{ type: "diff", path: "secret/c.txt" }] });
+    expect(args).toEqual(["a.txt", "secret/b.txt", "secret/c.txt"]);
+    rule({ rules: "deny Edit(secret/*)" });
+    expect(autoDecide(request({ kind: "edit", argument: "a.txt", args }), Permissions.from("", "free")).effect).toBe("deny");
+  });
+
+  it("a session closed or overtaken by new rules while it starts never runs", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "acp-start-")));
+    const agent = (env: Record<string, string> = {}): AgentDefinition => ({ id: "claude", name: "Claude Code", command: process.execPath, args: [fileURLToPath(new URL("./fixtures/fake-acp-agent.mjs", import.meta.url))], env, icon: "x", enabled: true, note: "" });
+    let during = () => {};
+    const coding = new CodingSessions({ agents: () => [agent()], roots: [root], connect: async (a, cwd, roots, permissions) => {
+      const p = await spawnAgent(a, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH, HOME: "/home/x" } });
+      during();
+      return p;
+    } });
+    try {
+      during = () => coding.closeAll();
+      expect((await coding.create({ agentId: "claude", cwd: root })).state).toBe("closed");
+      during = () => rule({ groups: { code: "ask" } });
+      expect(await coding.create({ agentId: "claude", cwd: root })).toMatchObject({ state: "failed", error: expect.stringContaining("rules for all agents changed") });
+      // Ein Adapter, der keine Modi meldet, läuft nicht: niemand weiß, ob er fragt.
+      during = () => {};
+      const client = { availableModes: [], currentMode: undefined };
+      await expect((coding as unknown as { requireAsking(s: unknown, c: unknown): Promise<void> }).requireAsking({ agent: agent() }, client)).rejects.toThrow(/no mode that asks/);
+    } finally { coding.closeAll(); }
   });
 
   it("sessions stay in a mode that asks; a CLI Based can't limit does not start", async () => {

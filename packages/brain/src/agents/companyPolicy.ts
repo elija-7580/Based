@@ -8,7 +8,7 @@
 // in jede App, weil Chat und Läufe dort auch ohne Server arbeiten.
 import type { WorkspaceStore } from "@based/core";
 import { getRecord } from "./records.js";
-import { parseLayer, ruleMatches, ruleText, type PermissionCall, type PermissionRule } from "./permissions.js";
+import { mainArgument, pagePathCandidates, parseLayer, ruleArguments, ruleMatches, ruleText, touchedPages, type PermissionCall, type PermissionRule } from "./permissions.js";
 
 export const COMPANY_POLICY_TYPE = "agentPolicy";
 /** Feste ID je Workspace, wie die des Hauptagenten. */
@@ -32,7 +32,9 @@ export interface CompanyPolicyData extends CompanyPolicy {
   updatedAt: number;
 }
 
-const READS = /_(?:events|find|free|list|read|search|issue|issues|status)$/;
+// Ganze Namen, keine Endungen: `github_close_issue` endet wie das lesende `github_issue`.
+const CALENDAR_READS = /^(?:workspace_)?calendar_(?:events|find|free|list|read|search|status)$/;
+const GITHUB_READS = /^github_(?:issues?|(?:list|read|search|find)(?:_\w+)?|status)$/;
 const external = (n: string) => n.startsWith("mcp__");
 
 /**
@@ -41,14 +43,14 @@ const external = (n: string) => n.startsWith("mcp__");
  */
 export const COMPANY_GROUPS = {
   mail: { label: "Send messages", hint: "Emails, replies and calendar invitations", match: (n: string) => n === "mail_send" || n === "calendar_invite" || (external(n) && /(?:^|_)(?:send|reply|forward|invite)/.test(n.replace(/^mcp__.+?__/, ""))) },
-  calendar: { label: "Change calendars", hint: "Create, move and delete events", match: (n: string) => /^(?:workspace_)?calendar_/.test(n) && !READS.test(n) },
-  github: { label: "Change GitHub", hint: "Comments, labels and closing issues", match: (n: string) => n.startsWith("github_") && !READS.test(n) },
+  calendar: { label: "Change calendars", hint: "Create, move and delete events", match: (n: string) => /^(?:workspace_)?calendar_/.test(n) && !CALENDAR_READS.test(n) },
+  github: { label: "Change GitHub", hint: "Comments, labels and closing issues", match: (n: string) => n.startsWith("github_") && !GITHUB_READS.test(n) },
   connections: { label: "Use connected apps", hint: "Every tool of a connection, reading included", match: external },
   web: { label: "Use the web", hint: "Search, open pages and work in a browser", match: (n: string) => ["web", "webfetch", "websearch", "fetch"].includes(n) || n.startsWith("web_") || n.startsWith("browser_") },
   code: { label: "Run commands and code", hint: "Terminal, Python and control of apps on a computer", match: (n: string) => ["bash", "shell", "execute", "python", "device_run", "desktop_control", "local_app_control"].includes(n) },
   files: { label: "Change files on computers", hint: "Files in the folders of Claude Code, Codex and connected computers", match: (n: string) => ["edit", "write", "multiedit", "notebookedit", "delete", "move", "device_files"].includes(n) || (n.startsWith("cloud_drive_") && !/_(?:list|read_text)$/.test(n)) },
   share: { label: "Share pages", hint: "Links that others can open", match: (n: string) => /^share_|_share$/.test(n) && n !== "revoke_share" },
-  delete: { label: "Delete", hint: "Move pages and files to the trash, or remove them for good", match: (n: string) => /^(?:delete_|trash_)|_delete_|^(?:drive_trash|empty_trash|crm_merge)$/.test(n) },
+  delete: { label: "Delete", hint: "Move pages and files to the trash, or remove them for good", match: (n: string) => /^(?:delete$|delete_|trash_)|_delete(?:_|$)|^(?:drive_trash|empty_trash|crm_merge)$/.test(n) },
   automation: { label: "Start other agents", hint: "New routines, plans and tasks for agents", match: (n: string) => ["create_schedule", "update_schedule", "schedule", "create_plan", "start_plan", "plan_graph", "spawn_agent", "create_run", "delegate_task", "assign_task", "task_assign", "ask_main_agent"].includes(n) },
 } as const satisfies Record<string, { label: string; hint: string; match: (name: string) => boolean }>;
 
@@ -140,11 +142,20 @@ function namesOf(tool: string): { rule: string[]; bare: string } {
   return { rule: [own ?? tool], bare: (own ?? tool).toLowerCase() };
 }
 
+/** Diese Bereiche ließen sich mit einem Befehl umgehen (`rm`, `curl`, `gh`): sind sie eingeschränkt, fragt auch jeder Befehl. */
+const SHELL_REACHES = ["web", "files", "delete", "github"] as const satisfies readonly CompanyGroup[];
+const isShell = (name: string) => ["bash", "shell", "execute"].includes(name);
+
+/** Bereich, wegen dem Befehle fragen, obwohl sie selbst nicht eingeschränkt sind. */
+const aroundOf = (p: CompanyPolicy) => SHELL_REACHES.find((g) => p.groups?.[g]);
+export const companyAsksCommands = (): boolean => companyPolicies().some((p) => aroundOf(p) !== undefined);
+
 const inside = (g: CompanyGroup, name: string) => COMPANY_GROUPS[g].match(name);
 
 function verdictOf(p: CompanyPolicy, call: PermissionCall, write: boolean): CompanyVerdict | undefined {
   const names = [call.tool, ...(call.names ?? [])].map(namesOf);
-  const rules = rulesOf(p.rules).filter((r) => names.some((n) => n.rule.some((tool) => ruleMatches(r, { ...call, tool }))));
+  const rules = rulesOf(p.rules).filter((r) => names.some((n) => n.rule.some((tool) =>
+    ruleMatches(r, { ...call, tool }) || (call.args ?? []).some((argument) => ruleMatches(r, { ...call, tool, argument })))));
   const groups = COMPANY_GROUP_IDS.filter((g) => p.groups?.[g] && names.some((n) => inside(g, n.bare)));
   for (const effect of ["deny", "ask"] as const) {
     const group = groups.find((g) => p.groups![g] === effect);
@@ -152,6 +163,8 @@ function verdictOf(p: CompanyPolicy, call: PermissionCall, write: boolean): Comp
     const rule = rules.find((r) => r.effect === effect);
     if (rule) return { effect, reason: `rule for everyone “${ruleText(rule)}”` };
   }
+  const around = names.some((n) => isShell(n.bare)) ? aroundOf(p) : undefined;
+  if (around) return { effect: "ask", reason: `rule for everyone: commands could get around “${COMPANY_GROUPS[around].label}”` };
   return p.askBeforeChanges && write ? { effect: "ask", reason: "rule for everyone: ask before changes" } : undefined;
 }
 
@@ -164,6 +177,35 @@ export function companyVerdict(call: PermissionCall, write: boolean): CompanyVer
     ask ??= v;
   }
   return ask;
+}
+
+/**
+ * Aufruf mit allem, worauf eine Regel für alle zielen kann. Jede Stelle, die einen echten Aufruf prüft, baut ihn hier:
+ * fehlte einer der Name, die Adresse oder der Pfad, griffe eine Regel mit Muster dort nicht. `paths` weglassen, wenn
+ * sie sich nicht ermitteln ließen; nennt der Aufruf Seiten, gelten einschränkende Pfad-Regeln dann als getroffen.
+ */
+export function companyCall(tool: string, input: unknown, paths?: readonly string[]): PermissionCall {
+  const args = ruleArguments(input);
+  const unknown = paths === undefined && (touchedPages(input).length > 0 || namesOf(tool).bare === "empty_trash");
+  return { tool: ruleName(tool), argument: mainArgument(input as Record<string, unknown>) ?? args[0], args, ...(paths ? { paths } : {}), ...(unknown ? { pathsUnknown: true } : {}) };
+}
+
+/** Wie `companyVerdict`, dort wo der Store selbst da ist. `ids`: weitere Seiten, die der Aufruf berührt. */
+export function companyVerdictIn(store: WorkspaceStore, tool: string, input: unknown, write: boolean, ids?: readonly string[]): CompanyVerdict | undefined {
+  if (companyPolicies().length === 0) return undefined;
+  const pages = [...new Set([...touchedPages(input), ...(ids ?? [])])];
+  const whole = namesOf(tool).bare === "empty_trash" && ids === undefined;
+  return companyVerdict(companyCall(tool, input, whole ? undefined : pages.flatMap((id) => pagePathCandidates(store, id))), write);
+}
+
+/** Wie `companyVerdictIn`, wenn die Pfade erst erfragt werden müssen. Scheitert das, gelten sie als unbekannt. */
+export async function companyCheck(tool: string, input: unknown, write: boolean, pathsOf?: (ids: readonly string[]) => Promise<readonly string[]> | readonly string[]): Promise<{ call: PermissionCall; verdict: CompanyVerdict | undefined } | undefined> {
+  if (companyPolicies().length === 0) return undefined;
+  const ids = touchedPages(input);
+  let paths: readonly string[] | undefined;
+  if (ids.length && pathsOf) try { paths = await pathsOf(ids); } catch { /* unbekannt */ }
+  const call = companyCall(tool, input, paths);
+  return { call, verdict: companyVerdict(call, write) };
 }
 
 export const companyAsksBeforeChanges = () => companyPolicies().some((p) => p.askBeforeChanges === true);
@@ -182,5 +224,5 @@ export function companyGroup(g: CompanyGroup): CompanyEffect | undefined {
 /** Betreffen die Regeln, was eine Agenten-CLI auf ihrem Rechner selbst tut (nicht über die Werkzeuge von Based)? */
 export function companyLimitsCli(): boolean {
   return companyPolicies().some((p) => p.askBeforeChanges === true || !!p.rules?.trim()
-    || (["web", "code", "files", "connections"] as const).some((g) => p.groups?.[g]));
+    || (["web", "code", "files", "connections", "delete", "github"] as const).some((g) => p.groups?.[g]));
 }

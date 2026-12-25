@@ -1,7 +1,7 @@
 // BSD-195/196/160: alle Agenten-Records eines Workspaces auf dem WorkspaceStore (im Web: im Store-Worker). Jede
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
-import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdict, type CompanyPolicyData } from "./companyPolicy.js";
+import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type CompanyPolicyData } from "./companyPolicy.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
 import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
@@ -486,7 +486,13 @@ export class AgentStore {
     }
     // Zwischen Vorschlag und Zustimmung kann der Besitzer eine Aktion für alle gesperrt haben.
     const decisions = { ...t.data.decisions };
-    for (const a of plan.actions) if (companyVerdict({ tool: "based." + a.type }, false)?.effect === "deny") decisions[a.id] = "deny";
+    for (const a of plan.actions) {
+      const name = "projectID" in a && a.projectID ? getRecord<ProjectData>(this.store, PROJECT_TYPE, a.projectID)?.name : undefined;
+      const now = companyVerdictIn(this.store, a.type, { ...a, ...(name ? { projectName: name } : {}) }, false);
+      if (now?.effect === "deny") decisions[a.id] = "deny";
+      // Neu fragepflichtig: ohne Zustimmung zum Plan wird die Aktion übersprungen.
+      else if (now && decisions[a.id] !== "deny") decisions[a.id] = "propose";
+    }
     let result;
     try {
       result = executePlan(this.store, {

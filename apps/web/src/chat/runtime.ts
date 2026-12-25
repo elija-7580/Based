@@ -11,7 +11,7 @@ import { aiEnabled } from "../shell/ai.js";
 import { ChatController } from "./controller.js";
 import { calendarStore } from "../calendar/store.js";
 import { mailStore } from "../mail/store.js";
-import { loadCompanyRules, webBlocked } from "../tasks/companyRules.js";
+import { loadCompanyRules, webBlocked, webRefusal } from "../tasks/companyRules.js";
 import { mcpRuntime } from "./mcp.js";
 import { openChatPanel } from "./panel.js";
 import { pastViewPrompt, viewContextAbout } from "./viewContext.js";
@@ -85,6 +85,8 @@ export function chatController(client: StoreClient): ChatController {
         await loadWebAccess();
         return webApiNow() ?? (await loadWebAccess(true)).reason ?? "Web search isn't available.";
       },
+      webRefusal,
+      paths: async (ids) => (await Promise.all(ids.map((id) => client.chatPagePaths(id)))).flat(),
       onTurnEnd: (t) => void recordChatRun(client, t).catch(() => undefined),
       // BSD-245: die globalen Regeln (Einstellungen → Main agent) gelten auch im Chat, mit Pfad-Regeln.
       rules: async () => {

@@ -8,7 +8,7 @@ import {
   type AIProvider, type AnswerVariant, type ChatEngine, type ChatEvent, type ChatEventOf, type ChatInfo, type ChatMessage, type PermissionMode, type QueuedPrompt, type RunningTurn, type StoredChatEvent, type ToolCall, type ToolHost, type ToolPolicy,
 } from "@based/brain";
 import type { JSONValue } from "@based/core";
-import { runResearch, type WebApi } from "@based/brain/research";
+import { runResearch, type ResearchOptions, type WebApi } from "@based/brain/research";
 import type { ChatLoaded, ToolCatalog } from "../worker/chat.js";
 import { artifactPrompt } from "./artifacts.js";
 import { resolveModel } from "../ai/model.js";
@@ -208,8 +208,12 @@ export interface ChatControllerOptions {
   onTurnEnd?: (turn: { chatID: string; prompt: string; events: readonly StoredChatEvent[] }) => void;
   /** BSD-245: Regeln für den Turn (Einstellungen → Main agent, mit Pfad-Regeln); ohne: nur der Modus. */
   rules?: () => Promise<ChatRules | undefined>;
+  /** Seitenpfade für die Regeln des Besitzers (brain companyPolicy.ts). */
+  paths?: ToolPolicy["paths"] | undefined;
   /** Deep Research: Zugang zum Web über den Based-Server, oder warum es keinen gibt. */
   web?: () => Promise<WebApi | string>;
+  /** Deep Research: warum genau diese Suche oder Adresse nicht geht (Regeln des Besitzers). */
+  webRefusal?: ResearchOptions["refuse"];
 }
 
 /** So beginnt eine Nachricht, die eine Recherche startet (/research); steht so im Verlauf. */
@@ -667,7 +671,7 @@ export class ChatController {
     const host = this.toolHost();
     await this.catalog?.catch(() => undefined);
     await this.hold(slot, async () => {
-      const results = await runPlan(host, plan.steps, { rules }, new AbortController().signal, (e) => events.push(e));
+      const results = await runPlan(host, plan.steps, { rules, paths: this.o.paths }, new AbortController().signal, (e) => events.push(e));
       const failed = results.filter((r) => r.result.isError).length;
       events.push({ type: "notice", text: `Ran the plan: ${results.length} ${results.length === 1 ? "step" : "steps"}${failed ? `, ${failed} failed` : ""}.` });
       this.o.config?.leavePlan();
@@ -900,7 +904,7 @@ export class ChatController {
       if (typeof web === "string") turn.push({ type: "failed", message: web });
       else if (!this.canWrite()) turn.push({ type: "failed", message: this.modelHint() });
       else {
-        for await (const e of runResearch({ question, web, signal, write: (sys, p, sig) => this.write(sys, p, sig, { maxTokens: 8192 }) })) {
+        for await (const e of runResearch({ question, web, signal, refuse: this.o.webRefusal, write: (sys, p, sig) => this.write(sys, p, sig, { maxTokens: 8192 }) })) {
           turn.push(e);
           show();
           scheduleSave();
@@ -940,6 +944,7 @@ export class ChatController {
         }, () => undefined);
       }),
       rules,
+      paths: this.o.paths,
       onPlanned: plan.record,
     };
     const tools = this.toolHost();

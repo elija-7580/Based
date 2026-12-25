@@ -1,7 +1,7 @@
 // BSD-221 Teil 3a: Läufe (BSD-160-Records) und die Inbox für MCP – damit `based runs`, `based run <id>` und
 // `based inbox` gegen den TS-Server funktionieren. Nur lesen; das Format folgt dem, was die CLI erwartet
 // (`runSnapshot`: erste Zeile „- [Status] …“, Abschnitte „Result:“, „Sub-runs:“; „Sandbox: …“ falls vorhanden).
-import { companyVerdict, ruleName } from "../agents/companyPolicy.js";
+import { companyVerdictIn } from "../agents/companyPolicy.js";
 import { TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
 import { titleOf, type WorkspaceStore } from "@based/core";
 import { PAGE_URI, ToolError } from "./base.js";
@@ -112,7 +112,7 @@ export function resolveInboxText(store: WorkspaceStore, o: { run_id: string; dec
   if (isToolRequest(run.data)) throw new ToolError("Only the user can answer this request, in Based's inbox. An agent can't approve it.");
   const approval = run.data.approval;
   if (!approval) throw new ToolError(`${run.name || "This run"} waits for something else than an approval – answer it in Based.`);
-  if (run.data.projectID || approval.server !== undefined || mustAsk(approval.name) || companyVerdict({ tool: ruleName(approval.name) }, true)) throw new ToolError("Only the user can answer this approval in Based.");
+  if (run.data.projectID || approval.server !== undefined || mustAsk(approval.name) || companyVerdictIn(store, approval.name, approval.arguments, true)) throw new ToolError("Only the user can answer this approval in Based.");
   const d = o.decision.trim().toLowerCase();
   if (d === "allow" || d === "approve" || d === "yes") {
     agents.updateRun(run.id, { status: "queued", approval: null, lease: null, resume: { ...approval, ok: true } });

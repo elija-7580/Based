@@ -541,12 +541,21 @@ Bedienung: Settings → Agents & AI → Agents → „Rules for everyone“.
   ändert ihn ein Gerät, verwirft der Server das und schickt seine Fassung zurück. Unter verbundenen Servern gilt die neuere.
 - **Wo sie gelten:** Chat, Aufträge, Hintergrund-Läufe, Routinen, MCP, Mail-Sortierung, Ideen-Ablage und Abo-Agenten.
   Eine Änderung gilt sofort, auch für laufende Agenten; offene Sitzungen von Claude Code und Codex enden dabei.
+- **Zustimmung verfällt:** Wird etwas gesperrt, während eine Frage offen ist, läuft es auch nach „Allow“ nicht.
+- **Muster** sehen alle Angaben eines Aufrufs (Titel, Adresse, Befehl, jede genannte Seite). Lassen sich Seitenpfade nicht
+  ermitteln, gelten einschränkende Pfad-Regeln als getroffen.
+- **Befehle:** Sind Web, Dateien, Löschen oder GitHub eingeschränkt, fragt auch jeder Befehl, weil er daran vorbeikäme.
+- **Deep Research** kann nicht je Schritt fragen: „Always ask“ für das Web hält es deshalb an.
+- **Neuer Server:** Nur ein Gerät des Besitzers bringt vorhandene Regeln mit. Lassen sich gespeicherte Regeln nicht lesen,
+  startet der Server nicht, statt sie zu vergessen.
 - **MCP:** Verbotenes antwortet „Not allowed on this server“. Änderungen, die Zustimmung brauchen, landen als Anfrage im
   Eingang. Lesende Werkzeuge, die Zustimmung bräuchten, werden abgelehnt, weil dort niemand antworten kann.
 - **Abo-Agenten:** Claude Code und Codex bekommen die Regeln beim Start. Andere CLIs startet der Server nicht, solange Regeln
-  ihre eigene Arbeit (Web, Befehle, Dateien, Verbindungen, Änderungen allgemein) einschränken.
+  ihre eigene Arbeit (Web, Befehle, Dateien, Verbindungen, Löschen, GitHub, Änderungen allgemein) einschränken. Meldet ein Adapter keine Modi,
+  startet die Sitzung nicht.
 
-Grenzen: Chat und Läufe in der App prüft die App selbst; ein umgebautes Programm mit vollem Besitzer- oder Admin-Zugang hält das
+Grenzen: Pfad-Regeln gelten für Seiten, die ein Aufruf nennt, nicht für Treffer einer Suche. Befehls-Muster lassen sich mit
+Verschachtelung umgehen; wer sicher gehen will, sperrt „Run commands and code“. Chat und Läufe in der App prüft die App selbst; ein umgebautes Programm mit vollem Besitzer- oder Admin-Zugang hält das
 nicht auf. Wer eine Konsole auf dem Server hat, kann die Datenbank ändern. Codex kann in seiner Sandbox weiter lesende
 Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich nicht entfernen. Terminals, die ein Mensch
 öffnet, sind nicht betroffen.

@@ -75,7 +75,8 @@ export function mailTriage(mail: MailService, store: WorkspaceStore, factory: Ag
       if (req.policy.mode === "plan" || (rule !== "allow" && (rule || req.policy.mode !== "free")))
         throw new Error("The mail routine needs permission to read mail, save drafts and add tasks.");
       // Entwurf und Aufgabe entstehen hier ohne Rückfrage; das geht nicht, wenn der Besitzer sie für alle verlangt.
-      const company = companyVerdict({ tool: ruleName(name) }, name !== "mail_read");
+      // Titel und Ziel stehen noch nicht fest: eine Regel mit Muster zählt deshalb als getroffen.
+      const company = companyVerdict({ tool: ruleName(name), argsUnknown: true, pathsUnknown: true }, name !== "mail_read");
       if (company) throw new Error(`The mail routine can't work on this server (${company.reason}).`);
     }
     const saved = row.answer ? String(row.answer) : "";

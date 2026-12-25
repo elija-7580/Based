@@ -4,7 +4,7 @@
 // Regeln des Besitzers für alle Agenten im Hauptthread (24.12.2026, brain agents/companyPolicy.ts). Chat und Läufe
 // rechnen hier, der Record liegt im Store-Worker: vor jedem Turn und jedem Lauf wird er frisch gelesen, dazwischen
 // halten ihn die `agents`-Ereignisse aktuell. Lässt er sich nicht lesen, startet nichts (der Aufrufer meldet es).
-import { addCompanyPolicySource, companyVerdict, type AgentSnapshot, type CompanyPolicyData } from "@based/brain";
+import { addCompanyPolicySource, companyCall, companyVerdict, type AgentSnapshot, type CompanyPolicyData } from "@based/brain";
 
 export interface CompanyRulesClient {
   agents<T>(action: { op: "company" }): Promise<T>;
@@ -37,8 +37,13 @@ export async function loadCompanyRules(client: CompanyRulesClient): Promise<void
   current = (await client.agents<CompanyPolicyData | null | undefined>({ op: "company" })) ?? undefined;
 }
 
-/** Deep Research läuft ohne einzelne Werkzeug-Aufrufe: ist das Web gesperrt, sagt dieser Satz, warum nichts passiert. */
-export function webBlocked(): string | undefined {
-  const barred = ["web_search", "web_fetch"].map((n) => companyVerdict({ tool: "based." + n }, false)).find((v) => v?.effect === "deny");
-  return barred && `Not allowed on this server (${barred.reason}).`;
+/**
+ * Deep Research läuft ohne einzelne Rückfragen: was gesperrt ist oder eine Zustimmung bräuchte, geht dort nicht. Ohne
+ * `input` die Frage, ob eine Recherche überhaupt starten kann; mit `input` die genaue Suche oder Adresse.
+ */
+export function webRefusal(tool: string, input: { query: string } | { url: string } | Record<string, never> = {}): string | undefined {
+  const v = companyVerdict(companyCall(tool, input), false);
+  return v && (v.effect === "deny" ? `Not allowed on this server (${v.reason}).` : `Deep Research can't ask for each step, and this server requires it (${v.reason}).`);
 }
+
+export const webBlocked = (): string | undefined => webRefusal("web_search") ?? webRefusal("web_fetch");

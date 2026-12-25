@@ -4,7 +4,7 @@
 import { companyVerdict, type AgentSnapshot, type CompanyPolicyData } from "@based/brain";
 import { afterEach, describe, expect, it } from "vitest";
 import { policySummary } from "./CompanyRulesGroup.js";
-import { loadCompanyRules, webBlocked } from "./companyRules.js";
+import { loadCompanyRules, webBlocked, webRefusal } from "./companyRules.js";
 
 function fake(initial: CompanyPolicyData | null) {
   let stored = initial, fails = false;
@@ -35,6 +35,15 @@ describe("Regeln für alle im Hauptthread", () => {
     expect(webBlocked()).toBeUndefined();
     c.event();
     expect(create()).toBeUndefined();
+  });
+
+  it("Deep Research: auch „immer fragen“ hält an, und eine Regel für eine Adresse gilt genau dort", async () => {
+    await loadCompanyRules(fake({ v: 1, groups: { web: "ask" }, updatedAt: 1 }));
+    expect(webBlocked()).toContain("can't ask for each step");
+    await loadCompanyRules(fake({ v: 1, rules: "deny based.web_fetch(*example.org*)", updatedAt: 1 }));
+    expect(webBlocked()).toBeUndefined();
+    expect(webRefusal("web_fetch", { url: "https://example.org/a" })).toContain("Not allowed on this server");
+    expect(webRefusal("web_fetch", { url: "https://example.com/a" })).toBeUndefined();
   });
 
   it("wirft, wenn sie sich nicht lesen lassen, und behält die letzten", async () => {
