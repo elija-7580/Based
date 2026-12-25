@@ -143,6 +143,7 @@ export class AgentReplays {
         v: 1, id: crypto.randomUUID(), runID, at: Date.now(), model: original.label,
         request: structuredClone(request), events: [], effects: [],
       };
+      let recorded = Promise.resolve();
       const engine = original instanceof ModelEngine ? original.withRuntime(o => {
         const p = o.provider;
         const today = (o.today ?? (() => new Date().toISOString().slice(0, 10)))();
@@ -178,19 +179,27 @@ export class AgentReplays {
           },
         };
       }, dispatch => async (host, call, policy, signal, emit) => {
+        // Lese-Aufrufe können zusammen laufen (engine.ts); aufgezeichnet wird in der Reihenfolge der Aufrufe.
+        const before = recorded;
+        let done = () => {};
+        recorded = new Promise<void>((resolve) => { done = resolve; });
         const events: ChatEvent[] = [];
         let key = "";
         try { key = JSON.stringify(call); } catch { remaining = 0; }
         try {
           const result = await dispatch(host, call, policy, signal, e => { append(events, e); emit(e); });
+          await before;
           // A live desktop frame belongs to the next inference only. Dropping the
           // entire attempt also avoids a misleading replay with a missing input.
           if ("jpeg" in result && result.jpeg !== undefined) remaining = 0;
           append(trace.effects, { kind: "tool", key, events, outcome: { result } });
           return result;
         } catch (e) {
+          await before;
           append(trace.effects, { kind: "tool", key, events, outcome: failed(e) });
           throw e;
+        } finally {
+          done();
         }
       }) : original;
       return {

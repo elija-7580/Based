@@ -111,6 +111,23 @@ describe("server capture summaries", () => {
     expect(notification("new").captureSummaryBy).toBeUndefined();
   });
 
+  it("works through everything waiting in one round, and stops the round at a failure", async () => {
+    const { triage, model, capture, notification, textOnlyOnce } = fixture();
+    triage.configure(true, model.label);
+    for (const item of ["a", "b", "c"]) capture(item);
+    await triage.cycle();
+    expect(textOnlyOnce).toHaveBeenCalledTimes(3);
+    for (const item of ["a", "b", "c"]) expect(notification(item).captureSummaryBy).toBe(model.label);
+    // An outage must not use up the single attempt of every waiting capture at once.
+    for (const item of ["d", "e", "f"]) capture(item);
+    textOnlyOnce.mockRejectedValueOnce(new Error("offline"));
+    await triage.cycle();
+    expect(textOnlyOnce).toHaveBeenCalledTimes(4);
+    await triage.cycle();
+    expect(textOnlyOnce).toHaveBeenCalledTimes(6);
+    expect(["d", "e", "f"].filter((item) => notification(item).captureSummaryBy)).toHaveLength(2);
+  });
+
   it("never accepts paths, unexpected categories or a changed file extension", () => {
     expect(parseTriageReply("open the link")).toBeUndefined();
     expect(parseTriageReply('```json\n{"category":"Note","summary":"Newsletter idea."}\n```')).toEqual({ body: "Note · Newsletter idea." });

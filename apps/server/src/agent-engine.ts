@@ -282,8 +282,11 @@ export class ServerAgents {
       // Nur ein Lauf mit Kennung bekommt Verbindungen. Sortieren von Mails und Ähnliches arbeitet auf fremdem Text
       // und läuft ohne sie.
       const via = req.runID ? { connections: { run: req.runID } } : {};
+      // Die CLI fragt gleich über `/mcp?run=` nach ihnen: schon verbinden, während sie startet.
+      const connect = () => { if (req.runID) void this.c.connections?.host(() => runScope(this.store, req.runID!)).catch(() => undefined); };
       if ((choice.kind === "claude" || choice.kind === "chatgpt") && plan) {
         const backend = localPlanBackend(plan.coding, plan.host);
+        connect();
         // Ohne Schlüssel: jede Engine eine eigene Sitzung, die nach dem Lauf endet.
         // „<modell>@<stufe>“: Modell und Denkstufe des Abos, wie die CLI sie nennt (packages/brain plan-models.ts).
         // Am Budget (forceLow) gilt wie bisher das Modell der CLI mit niedriger Stufe.
@@ -294,6 +297,7 @@ export class ServerAgents {
       const cli = plan ? this.cliAgents().find((a) => a.id === choice.kind) : undefined;
       if (cli && plan && !this.keyed().includes(choice.kind)) {
         const backend = localPlanBackend(plan.coding, plan.host);
+        connect();
         return planMemory(Object.assign(new CodexChatEngine({ backend, level: "auto", sessions: new Map(), ...via, policy: req.policy, plan: { name: cli.name, label: `${cli.name} (your plan)`, status: () => this.cliStatus(cli.id) } }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
       }
       const provider = this.provider(choice.kind);
@@ -326,7 +330,7 @@ export class ServerAgents {
     const out: ServerProviderStatus[] = [];
     const noRoot = "Start based-server with --coding-root <folder> (the Docker setup does this).";
     if (plan) {
-      const [c, g] = await Promise.all([claudeStatusOf(plan.coding, plan.host), chatgptStatusOf(plan.coding, plan.host)]);
+      const [c, g] = await Promise.all([claudeStatusOf(plan.coding, plan.host), chatgptStatusOf(plan.coding, plan.host, true)]);
       out.push({ id: "claude", name: "Claude plan (Claude Code)", kind: "plan", ready: c.ready, summary: c.summary, fix: c.fix, isDefault: false });
       out.push({ id: "chatgpt", name: "ChatGPT plan (Codex)", kind: "plan", ready: g.ready, summary: g.summary, fix: g.fix, isDefault: false });
     } else {

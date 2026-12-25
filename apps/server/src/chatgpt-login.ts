@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { childEnvironment, type CodingSessions } from "@based/brain";
 import { which } from "@based/brain/acp-node";
+import { CliChecks } from "./cli-checks.js";
 import { chatgptStatusOf, type CodingHost } from "./plan-backend.js";
 import { error, type Router } from "./router.js";
 
@@ -99,7 +100,7 @@ export function registerChatGPTLogin(router: Router, coding: CodingSessions, hos
     const cancel = () => entry.controller.abort();
     signal.addEventListener("abort", cancel, { once: true });
     try {
-      const code = await deviceGrant(path, host, entry.controller.signal, ok => { entry.state = ok ? "complete" : "failed"; });
+      const code = await deviceGrant(path, host, entry.controller.signal, ok => { entry.state = ok ? "complete" : "failed"; CliChecks.of(host).forget(); if (ok) coding.forgetLogin("codex"); });
       return { status: 200, headers, json: { code, ticket: entry.ticket } };
     } catch {
       entry.state = "failed";

@@ -243,7 +243,10 @@ export function planBudget(planID: string, budgetEUR: number | undefined, runs: 
 
 /** Plan-Budgets für den Runner: Plan-ID → Stand. */
 export function planBudgets(plans: readonly Rec<AgentPlanData>[], runs: readonly Rec<RunData>[]): Map<string, PlanBudget> {
-  return new Map(plans.map((p) => [p.id, planBudget(p.id, p.data.budgetEUR, runs)]));
+  // Einmal durch die Läufe statt einmal je Plan: gestartete Pläne und fertige Läufe bleiben für immer stehen.
+  const byPlan = new Map<string, Rec<RunData>[]>(plans.map((p) => [p.id, []]));
+  for (const r of runs) if (r.data.planID) byPlan.get(r.data.planID)?.push(r);
+  return new Map(plans.map((p) => [p.id, planBudget(p.id, p.data.budgetEUR, byPlan.get(p.id)!)]));
 }
 
 // MARK: Vorlagen

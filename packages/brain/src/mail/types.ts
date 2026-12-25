@@ -283,6 +283,14 @@ export interface MailThreadQuery {
   limit?: number | undefined;
 }
 
+/** Wie eine Liste geholt wird; ältere Server übergehen `atOnce` und warten wie immer. */
+export interface MailListOptions {
+  /** Bei einer Suche nicht auf den Mailserver warten: was schon da ist, kommt sofort, `searching` sagt, dass mehr kommen kann. */
+  atOnce?: boolean | undefined;
+  /** Niemand braucht die Antwort mehr: die Suche hört auf. */
+  signal?: AbortSignal | undefined;
+}
+
 export const MAIL_FILE_BYTES = 15 << 20;
 export const MAIL_FILE_COUNT = 20;
 
@@ -360,9 +368,10 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *   GET    /mail/v1/folders?account=                 → {folders}
  *   GET    /mail/v1/correspondents?q=&limit=          → {people: MailAddress[]} (Adressvorschläge)
  *   GET    /mail/v1/threads?account=&folder=&q=&unread=1&flagged=1&before=&beforeId=&limit= → {threads, more, searching?}
- *                                                    (mit `q` sucht auch der Mailserver im ganzen Ordner; am Ende des
+ *                                                    (`atOnce=1`: bei einer Suche nicht auf den Mailserver warten;
+ *                                                     mit `q` sucht auch der Mailserver im ganzen Ordner; am Ende des
  *                                                     Zwischenspeichers werden ältere Köpfe nachgeladen)
- *   GET    /mail/v1/threads/:id                      → {thread}             (mit Nachrichten und Inhalt)
+ *   GET    /mail/v1/threads/:id                      → {thread, texts}      (mit Nachrichten und Inhalt; `?have=<texts>`: ohne `text`/`html`, `same: true`)
  *   GET    /mail/v1/messages/:id                     → {message}
  *   GET    /mail/v1/messages/:id/source               → original .eml bytes
  *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)
@@ -373,6 +382,7 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *   POST   /mail/v1/images                {urls}       → {images}             (Bilder einer Mail über den Server; ohne `data` = nicht geladen)
  *   POST   /mail/v1/messages/:id/unsubscribe          → {unsubscribe}        (bittet die Liste; 409, wenn es nur eine Seite gibt)
  *   POST   /mail/v1/threads/marks       {ids, remind?, muted?} → {ok: true}  (`remind`: {at, kind} oder null)
+ *   POST   /mail/v1/threads/messages    {ids} → {ids, threads}  (Unterhaltungen in Nachrichten auflösen, ohne Inhalte)
  *   GET    /mail/v1/senders                          → {senders}            (VIP, blockiert, Bilder erlaubt)
  *   POST   /mail/v1/senders             {address, name?, vip?, blocked?, images?} → {sender}
  *   GET    /mail/v1/searches                         → {searches}           (gespeicherte Suchen)
@@ -403,8 +413,10 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   /** Adressvorschläge beim Schreiben: frühere Empfänger zuerst, dann Absender. Fehlt bei älteren Servern. */
   correspondents?(q: string, limit?: number): Promise<MailAddress[]>;
   /** `searching`: der Mailserver sucht noch in älteren Mails; die Liste ändert sich über `wait`, sobald er fertig ist. */
-  threads(query?: MailThreadQuery): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean | undefined }>;
+  threads(query?: MailThreadQuery, opts?: MailListOptions): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean | undefined }>;
   thread(id: string): Promise<MailThread>;
+  /** Kennungen von Unterhaltungen in die ihrer Nachrichten auflösen, ohne Inhalte; andere bleiben stehen. Fehlt bei älteren Servern (404). */
+  messageIds?(ids: readonly string[]): Promise<{ ids: string[]; threads: number }>;
   message(id: string): Promise<MailMessage>;
   setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined; flagColor?: MailFlagColor | undefined }): Promise<void>;
   /** `to`: Rolle („archive“, „trash“, „inbox“ …) oder IMAP-Pfad. */

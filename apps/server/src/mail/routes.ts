@@ -5,6 +5,7 @@
 // ist der Standard des Routers; ein Gast-Token bekommt 403. Eingaben werden mit zod geprüft, Fehler des Dienstes
 // (`MailError`) gehen als `{error, field?}` mit ihrem Status zurück.
 import { MAIL_IMAGE_COUNT, mailImageLoader, type MailImageLoader } from "./images.js";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { MAIL_FILE_COUNT, MAIL_FLAG_COLORS, MailError, REVIEW_MAX, type MailAccountPatch } from "@based/brain/mail";
 import { json, type RouteResult, type Router } from "../router.js";
@@ -190,7 +191,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
     if (limit === null) return bad("limit must be a number from 1 to 20");
     try { return { status: 200, headers: noStore, json: { people: await mail.correspondents((url.searchParams.get("q") ?? "").slice(0, 200), limit ?? 8) } }; } catch (e) { return failed(e); }
   });
-  router.add("GET", "/mail/v1/threads", async ({ url }) => {
+  router.add("GET", "/mail/v1/threads", async ({ url, signal }) => {
     const limit = int(url, "limit", 1, 100), before = int(url, "before", 0, Number.MAX_SAFE_INTEGER);
     if (limit === null) return bad("limit must be a number from 1 to 100");
     const beforeId = url.searchParams.get("beforeId") ?? undefined;
@@ -202,11 +203,29 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
       return json(await mail.threads({
         accountId: url.searchParams.get("account") || undefined, folder: url.searchParams.get("folder") || undefined, q: q || undefined,
         unread: flag(url, "unread"), flagged: flag(url, "flagged"), before, beforeId, limit,
-      }));
+      }, { atOnce: flag(url, "atOnce"), signal }));
+    } catch (e) {
+      // Die App hat inzwischen etwas anderes gefragt; niemand liest diese Antwort.
+      if (signal.aborted) return { status: 499, json: { error: "cancelled" } };
+      return failed(e);
+    }
+  });
+  // `texts` kennzeichnet die Texte der Unterhaltung. Hat die App sie schon (`have`), kommt nur der Rest: nach jeder
+  // Änderung am Postfach fragt sie nach der offenen Unterhaltung, und die Texte sind fast alles daran.
+  router.add("GET", "/mail/v1/threads/:id", async ({ params, url }) => {
+    try {
+      const thread = await mail.thread(params.id!);
+      const hash = createHash("sha256");
+      for (const m of thread.messages) hash.update(JSON.stringify([m.id, m.text, m.html ?? null]));
+      const texts = hash.digest("base64url").slice(0, 22);
+      if (url.searchParams.get("have") !== texts) return json({ thread, texts });
+      return json({ thread: { ...thread, messages: thread.messages.map(({ text: _text, html: _html, ...m }) => m) }, texts, same: true });
     } catch (e) { return failed(e); }
   });
-  router.add("GET", "/mail/v1/threads/:id", async ({ params }) => {
-    try { return json({ thread: await mail.thread(params.id!) }); } catch (e) { return failed(e); }
+  router.add("POST", "/mail/v1/threads/messages", async ({ body }) => {
+    const input = read(z.object({ ids }).strict(), body);
+    if (!input.ok) return input.reply;
+    try { return json(await mail.messageIds(input.value.ids)); } catch (e) { return failed(e); }
   });
   router.add("POST", "/mail/v1/threads/marks", async ({ body }) => {
     const input = read(z.object({

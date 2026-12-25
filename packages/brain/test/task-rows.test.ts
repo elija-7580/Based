@@ -148,3 +148,31 @@ it("recognises a failure written before separate failure IDs and delivers a retr
   const lines = store.children("b:" + row).map((id) => plainText(store.blocks.get(id)!.text));
   expect(lines).toEqual(["Main agent could not finish", "Old failure", "Result from Main agent", "Recovered"]);
 });
+
+it("viele Zeilen in einem Schritt: Agenten, Squads und Läufe werden je Durchgang einmal gelesen, vergeben wird wie einzeln", async () => {
+  const { store, agents, link, tracker, errors } = setup();
+  const a = agents.createAgent({ name: "Researcher" });
+  const rows = Array.from({ length: 60 }, (_, i) => addRow(store, tracker.databaseID, { title: "Task " + i })!);
+  await tick();
+  store.transact("sync", (tx) => { for (const id of rows.slice(0, 40)) tx.update(id, (b) => { b.values = { ...b.values, [tracker.properties.assignee]: pv("person", [agentPerson(a.id), agentPerson(a.id)]) }; }); });
+  await tick();
+  expect(agents.runs()).toHaveLength(40);
+  // Ein im selben Durchgang entstandener Lauf zählt sofort als vergeben, ein im Durchgang entfernter Agent bekommt nichts mehr.
+  const reads: Record<string, number> = {};
+  const rootIDs = store.rootIDs.bind(store);
+  store.rootIDs = (type) => { reads[type] = (reads[type] ?? 0) + 1; return rootIDs(type); };
+  link.noteEdited(rows);
+  link.flush();
+  expect(agents.runs()).toHaveLength(40);
+  expect(reads.agentRun).toBeLessThanOrEqual(2);
+  expect(reads.agentProfile).toBeLessThanOrEqual(2);
+  expect(errors).toEqual([]);
+
+  const assign = link.assignRow.bind(link);
+  let n = 0;
+  link.assignRow = (id, lookup) => { if (++n === 11) agents.deleteAgent(a.id); return assign(id, lookup); };
+  const late = Array.from({ length: 20 }, (_, i) => addRow(store, tracker.databaseID, { title: "Late " + i, values: { [tracker.properties.assignee]: pv("person", [agentPerson(a.id)]) } })!);
+  link.noteEdited([...late, late[0]!]);
+  link.flush();
+  expect(late.map((id) => taskRuns(agents, id).length)).toEqual([...Array(10).fill(1), ...Array(10).fill(0)]);
+});

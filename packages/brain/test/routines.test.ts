@@ -5,8 +5,8 @@ import { createContact, noteMailContacts } from "../src/crm/customers.js";
 import { createMeeting, setMeetingStatus, appendTranscript, updateMeeting, addOption, addProperty, addRow, createDatabase, createPage, MemoryPersistence, renamePage, setValue, trashPages, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  AgentStore, calendarFires, causeOf, cleanTrigger, describeTrigger, fromMs, getRecord, mailFires, MAIN_AGENT_ID, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, RoutineWatcher, SCHEDULE_TYPE, triggerOf,
-  type RoutineTrigger, type ScheduleData,
+  AgentStore, calendarFires, nextCalendarFire, causeOf, cleanTrigger, describeTrigger, fromMs, getRecord, mailFires, MAIN_AGENT_ID, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, RoutineWatcher, SCHEDULE_TYPE, triggerOf,
+  type PendingRoutineEvent, type RoutineTrigger, type ScheduleData,
 } from "../src/index.js";
 
 const T0 = Date.UTC(2026, 11, 11, 8);
@@ -367,4 +367,56 @@ it("does not let an agent complete a people-only row filter during settling", ()
   store.transact("agent", (tx) => tx.update(row, (b) => { b.author = "a-abc123"; }));
   clock.ms += 16_000;
   expect(flush()).toBe(0);
+});
+
+it("schreibt das Journal je Schritt in einem Zug und gibt eine große Menge in Portionen heraus, jedes Ereignis genau einmal", () => {
+  const clock = { ms: T0 };
+  const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => fromMs(clock.ms) });
+  const agents = new AgentStore(store, () => clock.ms);
+  const saved = new Map<string, PendingRoutineEvent>();
+  let batches = 0, single = 0, open = false;
+  const watcher = new RoutineWatcher(store, () => agents.schedules(), { now: () => clock.ms, journal: {
+    load: () => [], calendarThrough: () => undefined, markCalendar: () => undefined,
+    put: (k, e) => { if (!open) single++; saved.set(k, e); }, remove: (k) => { if (!open) single++; saved.delete(k); },
+    batch: (write) => { batches++; open = true; write(); open = false; },
+  } });
+  store.observe((c) => watcher.note(c));
+  const db = createDatabase(store, { parent: "w", sampleRows: 0 }).databaseID;
+  const rows = Array.from({ length: 100 }, (_, i) => addRow(store, db, { title: "Row " + i })!);
+  for (const name of ["A", "B"]) agents.createSchedule(name, "", "Look", { trigger: { kind: "event", event: "row.changed", databaseID: db } });
+  watcher.prime();
+  store.transact("sync", (tx) => { for (const id of rows) tx.update(id, (b) => { b.text = "Changed"; }); });
+  expect({ batches, single, saved: saved.size }).toEqual({ batches: 1, single: 0, saved: 200 });
+  clock.ms += 15_000;
+  const fired: string[] = [];
+  let turns = 0;
+  while (watcher.nextDue !== undefined && watcher.nextDue <= clock.ms) {
+    const part = watcher.due(clock.ms, 30);
+    expect(part.length).toBeLessThanOrEqual(30);
+    fired.push(...part.map((f) => f.routineID + f.cause.key));
+    watcher.acknowledge(true, new Set());
+    // Was noch nicht heraus ist, steht noch im Journal (Absturz zwischen zwei Portionen).
+    expect(saved.size).toBe(watcher.waiting);
+    turns++;
+  }
+  expect(turns).toBe(7);
+  expect(new Set(fired).size).toBe(200);
+  expect({ single, saved: saved.size }).toEqual({ single: 0, saved: 0 });
+});
+
+it("der Wecker für Termine nennt genau den Zeitpunkt, ab dem calendarFires feuert", () => {
+  const { agents } = setup();
+  const make = (leadMinutes: number, titleContains?: string) => agents.createSchedule("C", "", "p", { trigger: { kind: "event", event: "calendar.event", leadMinutes, ...(titleContains ? { titleContains } : {}) } });
+  const ev = (id: string, min: number, o: object = {}) => ({ id, title: "Review " + id, allDay: false, startMs: T0 + min * 60_000, endMs: T0 + (min + 30) * 60_000, calendar: "Based", calendarID: "based", ...o });
+  const events = [ev("late", 90), ev("day", 5, { allDay: true }), ev("next", 40), ev("past", -10)];
+  for (const [s, at] of [[make(15), 25], [make(0), 40], [make(0, "LATE"), 90], [make(0, "none"), undefined]] as const) {
+    const next = nextCalendarFire([s], events, T0);
+    expect(next).toBe(at === undefined ? undefined : T0 + at * 60_000);
+    if (next === undefined) continue;
+    expect(calendarFires([s], events, next - 1)).toEqual([]);
+    expect(calendarFires([s], events, next)).toHaveLength(1);
+  }
+  const paused = make(5);
+  agents.updateSchedule(paused.id, { enabled: false });
+  expect(nextCalendarFire(agents.schedules().filter((s) => s.id === paused.id), events, T0)).toBeUndefined();
 });

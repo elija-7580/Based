@@ -261,6 +261,21 @@ describe("Agenten und Abo-Chats", () => {
     const host = await app.connections.host(() => ({}), 300);
     expect(Date.now() - started).toBeLessThan(3000);
     expect(host?.specs.map((s) => s.name)).toEqual(["mcp__linear__list_issues", "mcp__linear__create_issue"]);
+    // Dieselbe Verbindung hält auch den nächsten Aufruf nicht noch einmal auf (sonst liefe der Test in seine Frist).
+    expect((await app.connections.host(() => ({}), 60_000))?.specs).toHaveLength(2);
+  });
+
+  it("eine CLI verbindet sich mit /mcp, ohne auf einen langsamen Dienst zu warten; erst die Werkzeugliste wartet", async () => {
+    let asked = 0;
+    const slow = await listen(createServer(() => { asked++; }));
+    const { app, shared } = await setup();
+    addConnection(app.sync.store, { name: "Slow", transport: "http", url: `${slow}/mcp`, exposeToAgents: true }, "conn-slow");
+    shared.putConnection("conn-slow", `${slow}/mcp`, { auth: "token", token: "t" });
+    // `initialize` und `notifications/initialized` warteten bisher je acht Sekunden, eigene Werkzeuge ebenso.
+    const c = await client(`${app.url}/mcp?connections=chat`);
+    expect(textOf(await c.callTool({ name: "list_databases", arguments: {} }))).toBeDefined();
+    // Der Dienst wird trotzdem schon gefragt.
+    await until(() => asked > 0);
   });
 });
 

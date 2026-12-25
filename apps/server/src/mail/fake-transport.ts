@@ -242,8 +242,19 @@ class FakeSession implements MailSession {
     return this.box.folder(path).messages.find((m) => m.uid === uid)?.raw;
   }
 
-  async setFlags(path: string, uids: readonly number[], change: { add?: readonly string[] | undefined; remove?: readonly string[] | undefined }): Promise<void> {
+  async fetchSources(path: string, uids: readonly number[], validity: string | undefined, each: (uid: number, source: Buffer | MailTransportError) => Promise<void>, skipAbove = Infinity): Promise<void> {
+    this.step("source", path);
+    this.sameBox(path, validity);
+    for (const m of this.box.folder(path).messages.filter((x) => uids.includes(x.uid) && x.raw.length <= skipAbove)) await each(m.uid, m.raw);
+  }
+
+  private sameBox(path: string, validity: string | undefined) {
+    if (validity && String(this.box.folder(path).uidValidity) !== validity) throw new MailTransportError("other", "imap");
+  }
+
+  async setFlags(path: string, uids: readonly number[], change: { add?: readonly string[] | undefined; remove?: readonly string[] | undefined }, validity?: string): Promise<void> {
     this.step("setFlags", path);
+    this.sameBox(path, validity);
     for (const m of this.box.folder(path).messages) {
       if (!uids.includes(m.uid)) continue;
       for (const f of change.add ?? []) m.flags.add(f);
@@ -251,8 +262,9 @@ class FakeSession implements MailSession {
     }
   }
 
-  async move(path: string, uids: readonly number[], destination: string): Promise<Map<number, number> | undefined> {
+  async move(path: string, uids: readonly number[], destination: string, validity?: string): Promise<Map<number, number> | undefined> {
     this.step("move", path);
+    this.sameBox(path, validity);
     const from = this.box.folder(path), to = this.box.folder(destination);
     const map = new Map<number, number>();
     for (const m of from.messages.filter((x) => uids.includes(x.uid))) {

@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// Warteschlange des AgentRunner: freie Plätze sofort nutzen, niemanden ohne Grund warten lassen, die Vergangenheit
+// eines Workspaces nicht je Schritt neu lesen und je Modellanfrage nur schreiben, was nötig ist.
+import { expect, it } from "vitest";
+import { MemoryPersistence, WorkspaceStore } from "@based/core";
+import { AgentRunner, AgentStore, ChatStore, fromMs, MAIN_AGENT_ID, ModelEngine, planBudgets, WorkspaceTools, type AgentPlanData, type AgentRunBackend, type ChatEngine, type Rec, type RunData } from "../src/index.js";
+import { ScriptedProvider } from "./helpers.js";
+
+function setup() {
+  let t = fromMs(Date.now());
+  const store = new WorkspaceStore({ node: "a", persistence: new MemoryPersistence(), now: () => (t += 0.001) }); // Reihenfolge nach Beginn
+  const agents = new AgentStore(store), chats = new ChatStore(store);
+  const reads = { all: 0, one: 0 };
+  const a = <T>(f: () => T) => Promise.resolve().then(f);
+  const backend: AgentRunBackend = {
+    runs: () => a(() => { reads.all++; return agents.runs(); }), run: (id) => a(() => { reads.one++; return agents.run(id); }),
+    claimRun: (id, o) => a(() => agents.claimRun(id, o)), updateRun: (id, p) => a(() => agents.updateRun(id, p)),
+    createRun: (d) => a(() => agents.createRun(d)), main: () => a(() => agents.main()), projects: () => a(() => agents.projects()),
+    schedules: () => a(() => agents.schedules()), claimSchedule: (id, n) => a(() => agents.claimSchedule(id, n)),
+    chatCreate: (title) => a(() => chats.create({ title })), chatSave: (id, b, e) => a(() => chats.save(id, b, e)),
+    contextPack: (id) => a(() => agents.contextPack(id)), plans: () => a(() => agents.plans()),
+  };
+  const queue = (title: string, extra: Partial<RunData> = {}) => agents.createRun({ kind: "subagent", status: "queued", agentID: MAIN_AGENT_ID, title, instructions: title, ...extra }).id;
+  return { store, agents, backend, reads, queue };
+}
+
+/** Engine, die je Auftrag wartet, bis der Test sie beendet, und auf Stop erst danach reagiert. */
+function heldEngine() {
+  const begun: string[] = [], release = new Map<string, () => void>();
+  const engine: ChatEngine = {
+    label: "held",
+    async *run({ prompt }) {
+      begun.push(prompt);
+      await new Promise<void>((resolve) => release.set(prompt, resolve));
+      yield { type: "text", text: "ok" };
+    },
+  };
+  return { engine, begun, release };
+}
+
+it("ein Lauf, den niemand übernehmen darf, hält die dahinter nicht auf; die Grenze der Plätze bleibt", async () => {
+  const s = setup(), held = heldEngine();
+  // Agent noch nicht abgeglichen: `claimRun` lehnt ab, der Lauf wartet weiter.
+  const ghosts = [s.queue("ghost 1", { agentID: "11111111-1111-4111-8111-111111111111" }), s.queue("ghost 2", { agentID: "11111111-1111-4111-8111-111111111111" })];
+  for (const t of ["a", "b", "c"]) s.queue(t);
+  const runner = new AgentRunner({ backend: s.backend, engine: () => held.engine });
+  // Auch überlappende Takte belegen zusammen nie mehr als zwei Plätze.
+  await Promise.all([runner.tick(false), runner.tick(false), runner.tick(false)]);
+  await expect.poll(() => held.begun).toEqual(["a", "b"]);
+  expect(runner.activeRuns).toHaveLength(2);
+  for (const id of ghosts) expect(s.agents.run(id)?.data.status).toBe("queued");
+  await runner.shutdown();
+  for (const f of held.release.values()) f();
+});
+
+it("frei gewordener Platz weckt die Warteschlange, auch nach einem Abbruch mit langsamem Ende der Engine", async () => {
+  const s = setup(), held = heldEngine();
+  const ids = ["a", "b", "c"].map((t) => s.queue(t));
+  let woken = 0;
+  const runner: AgentRunner = new AgentRunner({ backend: s.backend, engine: () => held.engine, onFree: () => { woken++; void runner.tick(false); } });
+  await runner.tick(false);
+  await expect.poll(() => held.begun).toEqual(["a", "b"]);
+  s.agents.updateRun(ids[0]!, { status: "cancelled", lease: null });
+  await runner.tick(false);
+  expect(held.begun).toHaveLength(2);
+  held.release.get("a")!();
+  await expect.poll(() => held.begun).toEqual(["a", "b", "c"]);
+  expect(woken).toBe(1);
+  // Wartet nichts mehr, wird niemand geweckt.
+  held.release.get("b")!();
+  held.release.get("c")!();
+  await expect.poll(() => runner.activeRuns).toEqual([]);
+  expect(woken).toBe(1);
+});
+
+it("ein Lauf ohne gesetzte Budgets liest die übrigen Läufe nicht; mit Monatsbudget genau einmal", async () => {
+  const s = setup();
+  for (let i = 0; i < 20; i++) s.agents.createRun({ kind: "subagent", status: "done", agentID: MAIN_AGENT_ID, title: "old " + i });
+  const dep = s.agents.createRun({ kind: "subagent", status: "done", agentID: MAIN_AGENT_ID, title: "Before", result: "Forty-two" }).id;
+  const systems: (string | undefined)[] = [];
+  const engine: ChatEngine = { label: "x", async *run(r) { systems.push(r.system); yield { type: "text", text: "ok" }; } };
+  const runner = new AgentRunner({ backend: s.backend, engine: () => engine });
+  await runner.start(s.queue("one", { dependsOn: [dep] }));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(s.reads.all).toBe(0);
+  expect(systems[0]).toContain("Before: Forty-two");
+  s.agents.saveMain((d) => { d.monthlyBudgetEUR = 100; });
+  await runner.start(s.queue("two"));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(s.reads.all).toBe(1);
+});
+
+it("je Modellanfrage zwei Schreiben am Lauf: reservieren, dann buchen und freigeben zusammen", async () => {
+  const s = setup(), rounds = 6;
+  const provider = new ScriptedProvider([
+    ...Array.from({ length: rounds - 1 }, (_, i) => ({ stop: "tool_use", calls: [{ id: "c" + i, name: "list_databases", arguments: {} }], usage: { inputTokens: 1000, outputTokens: 10 } })),
+    { text: "done", usage: { inputTokens: 1000, outputTokens: 10 } },
+  ]);
+  Object.assign(provider, { id: "anthropic" });
+  const id = s.queue("priced", { budgetEUR: 50 });
+  const holds: boolean[] = [];
+  s.store.observe((c) => { if (c.keys.includes(`block:${id}`)) holds.push(!!s.agents.run(id)?.data.budgetHold); });
+  const runner = new AgentRunner({ backend: s.backend, engine: ({ policy }) => new ModelEngine({ provider, model: "claude-sonnet-5-5", tools: new WorkspaceTools(s.store), policy }) });
+  await runner.start(id);
+  const run = s.agents.run(id)!.data;
+  expect(run).toMatchObject({ status: "done", usage: { inputTokens: 1000 * rounds, outputTokens: 10 * rounds } });
+  expect(run.costEUR).toBeGreaterThan(0);
+  // Übernehmen, Beginn, je Anfrage Reservierung und Buchung, Ende. Vor jeder Anfrage steht eine Reservierung.
+  expect(holds).toEqual([false, false, ...Array.from({ length: rounds }, () => [true, false]).flat(), false]);
+});
+
+it("Budgets vieler Pläne lesen jeden Lauf einmal", () => {
+  let reads = 0;
+  const runs = Array.from({ length: 100 }, (_, i) => ({ id: "r" + i, data: { get planID() { reads++; return "p" + (i % 50); }, costEUR: 1 } })) as unknown as Rec<RunData>[];
+  const plans = Array.from({ length: 50 }, (_, i) => ({ id: "p" + i, data: { budgetEUR: 2 } })) as unknown as Rec<AgentPlanData>[];
+  const out = planBudgets(plans, runs);
+  expect(out.get("p7")).toEqual({ spentEUR: 2, budgetEUR: 2, level: "stop" });
+  expect(reads).toBeLessThanOrEqual(3 * runs.length);
+});

@@ -23,9 +23,14 @@ export function priceFor(model: string): Price {
   return PRICE_CLASSES.balanced;
 }
 
+/** Prompt-Cache (Anthropic, 5 Minuten): Ablegen kostet 1,25×, Lesen höchstens 0,1× des Eingabepreises. */
+const CACHE_WRITE = 1.25;
+const CACHE_READ = 0.1;
+
 export function estimateCost(model: string, usage: Usage): number {
   const p = priceFor(model);
-  return (usage.inputTokens * p.input + usage.outputTokens * p.output) / 1_000_000;
+  const input = usage.inputTokens + (usage.cacheWriteTokens ?? 0) * (CACHE_WRITE - 1) - (usage.cacheReadTokens ?? 0) * (1 - CACHE_READ);
+  return (input * p.input + usage.outputTokens * p.output) / 1_000_000;
 }
 
 /** „1.2k“, „34k“, „1.1M“. */

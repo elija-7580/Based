@@ -72,9 +72,9 @@ export class CodingClient {
     return this.request("GET", `/coding/sessions/${encodeURIComponent(id)}`);
   }
 
-  /** Ereignisse ab `since`; mit `waitMs` wartet der Server, bis es neue gibt (Long-Poll). */
-  events(id: string, since: number, waitMs = 0, signal?: AbortSignal): Promise<{ events: StoredChatEvent[]; next: number; state: CodingSessionState; session?: CodingSessionView }> {
-    return this.request("GET", `/coding/sessions/${encodeURIComponent(id)}/events?since=${since}&wait=${waitMs}`, undefined, signal);
+  /** Ereignisse ab `since`; mit `waitMs` wartet der Server, bis es neue gibt (Long-Poll). `eventsOnly`: ohne `session`. */
+  events(id: string, since: number, waitMs = 0, signal?: AbortSignal, eventsOnly = false): Promise<{ events: StoredChatEvent[]; next: number; state: CodingSessionState; session?: CodingSessionView }> {
+    return this.request("GET", `/coding/sessions/${encodeURIComponent(id)}/events?since=${since}&wait=${waitMs}${eventsOnly ? "&session=0" : ""}`, undefined, signal);
   }
 
   /** `files` (BSD-313): @Dateien relativ zum Arbeitsordner der Sitzung, gehen als `resource_link` an den Agenten. */

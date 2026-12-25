@@ -167,18 +167,27 @@ function occurrences(id: string, data: EventData, rule: EventRecurrence, viewer:
 function representative(id: string, data: EventData, viewer: string, now: number): CalendarEvent | undefined {
   if (!data.recurrence) return instance(id, data, viewer);
   if (!validRule(data.recurrence, data)) return;
-  const year = 370 * DAY;
-  return occurrences(id, data, data.recurrence, viewer, { fromMs: now, toMs: now + year }).sort(byStart)[0]
-    ?? occurrences(id, data, data.recurrence, viewer, { fromMs: now - year, toMs: now }).sort(byStart).at(-1)
+  // Erst ein kurzes Fenster: eine tägliche Reihe ergäbe sonst 370 Vorkommen, um das nächste zu finden.
+  const rule = data.recurrence, spans = [32 * DAY, 370 * DAY];
+  const near = (from: (span: number) => ICSWindow, at: 0 | -1) => {
+    for (const span of spans) {
+      const found = occurrences(id, data, rule, viewer, from(span));
+      if (found.length) return found.sort(byStart).at(at);
+    }
+    return undefined;
+  };
+  return near((span) => ({ fromMs: now, toMs: now + span }), 0)
+    ?? near((span) => ({ fromMs: now - span, toMs: now }), -1)
     ?? instance(id, data, viewer, dayUTC(firstWall(data)));
 }
 
 /** One entry per saved event or series, for finding it by name. The ID stays the same on every device. */
 export function workspaceEventIndex(store: WorkspaceStore, now = Date.now()): { id: string; title: string; startMs: number }[] {
   const out: { id: string; title: string; startMs: number }[] = [];
+  const viewer = deviceZone();
   for (const { id, data } of listRecords<EventData>(store, WORKSPACE_EVENT)) {
     if (!valid(data) || typeof data.revision !== "string") continue;
-    const event = representative(id, data, deviceZone(), now);
+    const event = representative(id, data, viewer, now);
     if (event) out.push({ id: "workspace:" + id, title: data.title, startMs: event.startMs });
   }
   return out;
