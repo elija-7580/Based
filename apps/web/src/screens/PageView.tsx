@@ -156,6 +156,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // Kommentare: das Fenster öffnet der Kopf, der Text (Stelle markieren, Knopf am Block) oder ⌘⇧M.
   const [talkRequest, setTalkRequest] = useState<TalkRequest>();
   const [talk, setTalk] = useState<PageTalk>();
+  // Die Kommentare werden nach jedem neuen Stand des Workers gelesen. Sind es dieselben, bleibt es dasselbe Objekt:
+  // sonst zeichnete der Editor jedes Mal alle Blöcke der Seite neu.
+  const onTalk = useCallback((next: PageTalk) => setTalk((old) => (old && JSON.stringify(old) === JSON.stringify(next) ? old : next)), []);
   const [talkPlace, setTalkPlace] = useState<HTMLElement | null>(null);
   const onComment = useCallback((anchor: { blockID: string; quote: string; start: number }) => setTalkRequest({ anchor }), []);
   const onOpenComments = useCallback((threads: string[]) => setTalkRequest({ threads }), []);
@@ -429,7 +432,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {board ? assign : null}
         {page && !trashed ? (
           <>
-            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk: setTalk, reveal: revealThread }} />}
+            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk, reveal: revealThread }} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>
