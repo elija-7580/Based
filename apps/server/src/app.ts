@@ -304,9 +304,11 @@ export function createApp(opts: AppOptions): App {
   const calendarTools = opts.caldav === false ? undefined : caldav.tools;
   const hostTools: ToolHost[] = [...(mailTools ? [mailTools] : []), ...(calendarTools ? [calendarTools] : []), bookingTools];
   const mcpExtra = hostTools.length ? combineToolHosts(...hostTools) : undefined;
-  const mcpTools = async (): Promise<ToolHost | undefined> => {
+  // `session`: eigene Chats und Läufe über ein Abo. Ihre CLI liest die Liste nur beim Start; ein später verbundenes
+  // Postfach fehlte bis zum nächsten Chat. Ohne Konto sagt das Werkzeug selbst, dass keines verbunden ist.
+  const mcpTools = async (session = false): Promise<ToolHost | undefined> => {
     const on: ToolHost[] = [];
-    if (mailTools && (await mail.accounts()).length) on.push(mailTools);
+    if (mailTools && (session || (await mail.accounts()).length)) on.push(mailTools);
     if (calendarTools && caldav.accounts().length) on.push(calendarTools);
     // Buchungslinks brauchen die öffentliche Adresse des Servers; ohne sie stünden Werkzeuge da, die nur scheitern.
     if (booking.api?.list().configured) on.push(bookingTools);
@@ -813,7 +815,7 @@ export function createApp(opts: AppOptions): App {
       // Schwärzen kann nur die App. Läufe des Servers selbst (`run`) bekommen nie geschwärzten Text.
       const session = !run && caller?.kind === "owner" && !caller.device ? url.searchParams.get("session") : null;
       const scope = run ? () => runScope(sync.store, run) : chat ? () => ({}) : undefined;
-      const [own, linked] = await Promise.all([mcpTools(), scope ? connections.host(scope) : undefined]);
+      const [own, linked] = await Promise.all([mcpTools(scope !== undefined), scope ? connections.host(scope) : undefined]);
       const extra = own && linked ? combineToolHosts(own, linked) : own ?? linked;
       const device = caller?.kind === "shared" ? undefined : caller?.device;
       const app = device && devices.list().find((d) => d.id === device);

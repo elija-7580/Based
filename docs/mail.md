@@ -469,17 +469,26 @@ hat jede Unterhaltung drei Zeilen (Absender und Zeit, Betreff, Vorschau); die Li
 
 ## Für Chat und Agenten
 
-Sobald ein Konto verbunden ist, haben der Chat, die Agenten der App und Läufe auf dem Server (siehe unten) diese
+Sobald ein Based-Server da ist, haben der Chat, die Agenten der App und Läufe auf dem Server (siehe unten) diese
 Werkzeuge (`packages/brain/src/mail/tool.ts`):
 
 | Werkzeug | |
 | --- | --- |
-| `mail_list` | Unterhaltungen eines Ordners, auch Suche, ungelesen, markiert |
-| `mail_read` | Unterhaltung oder Nachricht mit Text und Namen der Anhänge |
+| `mail_list` | Unterhaltungen eines Ordners, auch Suche, ungelesen, markiert. Eine Suche ohne Ordner geht durch Posteingang, Archiv und Gesendet und wartet, bis der Mailserver fertig gesucht hat (höchstens drei Anfragen) |
+| `mail_read` | Unterhaltung oder Nachricht mit Text und Namen der Anhänge; nimmt auch die Kennung `mail:…` aus dem Workspace |
 | `mail_mark` | gelesen/ungelesen, markiert |
 | `mail_move` | Archiv, Papierkorb, Posteingang, Spam oder ein Ordner |
 | `mail_draft` | Entwurf (auch als Antwort) im Ordner Drafts ablegen, sendet nie |
 | `mail_send` | Versand **fragt immer**, auch bei einer Erlauben-Regel (`mustAsk` in `agents/permissions.ts`). Ein Serverlauf wartet auf eine Entscheidung in Based. |
+
+**Welche Mail gemeint ist:** Im Chat steht die Kennung der offenen Unterhaltung im Zusatz fürs Modell
+(`openMailPrompt` in `apps/web/src/chat/viewContext.ts`), nie der Betreff. Ein Lauf aus „Assign to agent“ erfährt die
+Kennung `mail:…` über die Verbindung zur Aufgabe (`mailSources` in `packages/brain/src/agents/store.ts`). Beide lesen
+die Mail selbst mit `mail_read`.
+
+**Wenn etwas fehlt:** Ohne Konto sagen die Werkzeuge, dass keines verbunden ist. Ist die Anmeldung gescheitert, das
+Konto pausiert oder verbindet es noch, nennt `mail_list` Konto, Grund und letzten Abgleich. Gibt der Mailserver einen
+Text nicht heraus, steht bei der Nachricht, dass nur die Vorschau vorliegt (`MailMessage.previewOnly`).
 
 Der Inhalt einer Mail steht in den Ergebnissen in einem eigenen Block und gilt als fremder Text, nie als Anweisung.
 Über MCP nach außen (`POST /mcp`) sind die Mail-Werkzeuge angeboten, sobald ein Konto verbunden ist; `mail_send` wird dort eine Rückfrage im Eingang und läuft nach „Allow“ am Server (docs/mcp.md, „Email and calendar“).

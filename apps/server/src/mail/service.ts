@@ -1639,8 +1639,23 @@ export class MailService implements MailApi {
     return this.full(this.store.getMessage(m.id) ?? m, body);
   }
 
+  /**
+   * `mail:…` aus dem Workspace (Verbindung, Aufgabe aus einer Mail, based://mail/…): die undurchsichtige Kennung steht in
+   * den Tabellen von `registerMailTasks`, dahinter kann aber auch direkt die Kennung der Unterhaltung stehen.
+   */
+  private linkedThread(id: string): { thread: string; account?: string | undefined } {
+    if (!id.startsWith("mail:")) return { thread: id };
+    for (const table of ["server_mail_sources", "server_mail_links"]) {
+      if (!this.store.db.all("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]).length) continue;
+      const row = this.store.db.all(`SELECT account, thread FROM ${table} WHERE id = ? LIMIT 1`, [id])[0];
+      if (row) return { thread: String(row.thread), account: String(row.account) };
+    }
+    return { thread: id.slice("mail:".length) };
+  }
+
   async thread(id: string): Promise<MailThread> {
-    const all = this.store.threadMessages(id);
+    const linked = this.linkedThread(id);
+    const all = this.store.threadMessages(linked.thread).filter((m) => linked.account === undefined || m.accountId === linked.account);
     if (all.length === 0) throw new MailError("This conversation does not exist (it may have been moved or deleted).", 404);
     const roles = new Map(this.store.folders(all[0]!.accountId).map((f) => [f.path, f.role]));
     // Papierkorb, Spam und Entwürfe gehören nicht in die Unterhaltung – außer sie besteht nur daraus.
@@ -1666,7 +1681,7 @@ export class MailService implements MailApi {
       } catch (e) {
         if (e instanceof MailError && e.status === 404) continue;
         // Nicht erreichbar: lieber die Vorschau zeigen als die ganze Unterhaltung verweigern.
-        messages.push(this.full(m, m.body ?? { text: m.snippet, remoteImages: false, bcc: [], replyTo: [], attachments: [] }));
+        messages.push(m.body ? this.full(m, m.body) : { ...this.full(m, { text: m.snippet, remoteImages: false, bcc: [], replyTo: [], attachments: [] }), previewOnly: true });
       }
     }
     if (messages.length === 0) throw new MailError("This conversation does not exist (it may have been moved or deleted).", 404);

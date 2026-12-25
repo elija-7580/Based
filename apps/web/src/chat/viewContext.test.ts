@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { beforeEach, describe, expect, it } from "vitest";
-import { routeOfView, viewContextAbout, contextOfRoute, dismissViewContext, resetViewContext, restoreViewContext, setRouteContext, setViewDetail, subscribeViewContext, viewContextPrompt, viewContextState } from "./viewContext.js";
+import { routeOfView, viewContextAbout, contextOfRoute, dismissViewContext, pastViewPrompt, resetViewContext, restoreViewContext, setRouteContext, setViewDetail, subscribeViewContext, viewContextPrompt, viewContextState } from "./viewContext.js";
 
 const titles = new Map([["p1", "Roadmap"]]);
 
@@ -28,6 +28,15 @@ describe("viewContext", () => {
     expect(contextOfRoute({ name: "drive", file: "f9" }, titles)!.prompt).toContain("file id: f9");
     expect(contextOfRoute({ name: "drive" }, titles)!.prompt).toContain("drive_read");
     for (const name of ["calls", "customers", "foryou", "notifications", "connections"] as const) expect(contextOfRoute({ name }, titles)?.label).toBeTruthy();
+  });
+
+  it("gives the model the id of the open mail to read directly, also after Regenerate", () => {
+    const open = contextOfRoute({ name: "mail", thread: "t1" }, titles)!;
+    expect(open.prompt).toContain('mail_read and id "t1"');
+    const past = pastViewPrompt({ key: "mail:t1", label: "Mail “Private subject”" });
+    expect(past).toContain('mail_read and id "t1"');
+    expect(past).not.toContain("Private subject");
+    expect(pastViewPrompt({ key: "page:p1", label: "Page “Roadmap”" })).toContain("Page “Roadmap” (page:p1)");
   });
 
   it("directs chat to the correct provider without including private paths", () => {
