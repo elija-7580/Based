@@ -74,6 +74,7 @@ import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPag
 import { hiddenRoute } from "./shell/hiddenRoute.js";
 import { fallbackHomePage, homeChoiceFor, homeStaysEmpty, homeTarget, devViewPref, meetingAutoStopPref, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
 import type { StoreClient } from "./worker/client.js";
+import { initialSnapshot } from "./worker/initialSnapshot.js";
 
 // BSD-280: selten gebrauchte Ansichten erst beim Öffnen laden (kleineres Start-Bundle, schnellerer Start).
 // BSD-595: Chat, Agenten-Home und Hauptagent sind eigene Chunks – geladen erst, wenn AI an ist (auf der Beta nie).
@@ -122,6 +123,8 @@ function isTextTarget(t: EventTarget | null): boolean {
   if (t instanceof HTMLInputElement) return !t.readOnly && !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(t.type);
   return false;
 }
+
+const NO_COMMANDS: readonly PaletteCommand[] = [];
 
 const isAiRoute = (route: Route) => route.name === "chat" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project" || route.name === "foryou";
 
@@ -186,7 +189,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   const inboxOn = commandVisible("notifications");
   useEffect(() => {
     if (!state.ready) return;
-    if (!state.agents && !inboxOn) void client.agentSnapshot().catch(() => undefined);
+    if (!state.agents && !inboxOn) void initialSnapshot(client, "agents").catch(() => undefined);
     // Der Kalender-Speicher (ICS, Zeitzonen) gehört nicht zum Startskript; die Aufrufe bleiben in ihrer Reihenfolge.
     const events = state.agents?.workspaceEvents ?? [], writable = state.status.state !== "readonly";
     void import("./calendar/store.js").then(({ calendarStore }) => calendarStore().setWorkspace(events, writable), () => undefined);
@@ -200,7 +203,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   useEffect(() => {
     if (!state.ready || !inboxOn) return;
     let stop: (() => void) | undefined, gone = false;
-    void client.agentSnapshot().catch(() => undefined);
+    void initialSnapshot(client, "agents").catch(() => undefined);
     void import("./inbox/ticker.js").then(({ inboxTicker }) => {
       if (gone) return;
       const t = inboxTicker(client);
@@ -580,6 +583,18 @@ export function App({ client, history }: { client: StoreClient; history: History
     flushSync(() => { setQuickFind(false); setPalette(v => !v); });
   };
 
+  // Für Home dieselben Objekte, solange dieselben Befehle da sind (Home ist `memo`): ausgeführt wird immer der jüngste.
+  const latest = useRef({ commands, newPage, newDatabase });
+  latest.current = { commands, newPage, newDatabase };
+  const commandKey = commands.map((c) => `${c.id}\n${c.title}\n${c.hint ?? ""}\n${c.icon}\n${c.keywords ?? ""}`).join("\n");
+  const forHome = useMemo(() => ({
+    commands: latest.current.commands.map((c): PaletteCommand => ({ ...c, run: () => latest.current.commands.find((x) => x.id === c.id)?.run() })),
+    newPage: () => void latest.current.newPage(),
+    newDatabase: () => void latest.current.newDatabase(),
+    importPages: () => setImporting("pick"),
+    quickFind: () => setQuickFind(true),
+  }), [commandKey]);
+
   goKeys.current = (a) => {
     if (a.kind === "create") { if (guestAllowsCommand("create")) { setQuickFind(false); setPalette(true); } }
     else if (a.kind === "search") { if (!openAreaSearch()) setQuickFind(true); }
@@ -673,7 +688,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page)) {
     screen = <Welcome client={client} pending={welcome} onOpenPage={openPage} onNavigate={navigate} onImport={() => setImporting("pick")} />;
   } else {
-    screen = <Home entry={route} client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={() => void newPage()} onNewDatabase={() => void newDatabase()} onImport={() => setImporting("pick")} onQuickFind={() => setQuickFind(true)} commands={state.status.state === "readonly" ? [] : commands} />;
+    screen = <Home entry={route} client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={forHome.newPage} onNewDatabase={forHome.newDatabase} onImport={forHome.importPages} onQuickFind={forHome.quickFind} commands={state.status.state === "readonly" ? NO_COMMANDS : forHome.commands} />;
   }
     // Ein Seitenkopf für alle Bereiche (13.12.2026): Zurück/Vor und Pfad wie über einer Seite. Seiten und Settings
     // haben ihren eigenen Kopf; die Willkommensseite und Home als Seite auch.

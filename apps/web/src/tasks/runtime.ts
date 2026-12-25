@@ -13,6 +13,7 @@ import { BrainClient } from "../brain/client.js";
 import { maskPeople } from "../brain/mask.js";
 import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
+import { reuse } from "../worker/reuse.js";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
 import { calendarStore } from "../calendar/store.js";
 import { bookingTools, loadBookingTools } from "../calendar/bookingTools.js";
@@ -130,11 +131,13 @@ export class TasksRuntime {
   };
 
   private refresh() {
-    this.state = {
+    const next = reuse(this.state, {
       active: this.agents.activeRuns,
       approvals: this.agents.pendingApprovals.map((a) => ({ runID: a.runID, callID: a.call.id, name: a.call.name, input: a.call.arguments })),
       ready: this.isReady(),
-    };
+    });
+    if (next === this.state) return; // jede Änderung an irgendeinem Lauf ruft hierher; Home zeichnet nur, wenn es sie betrifft
+    this.state = next;
     for (const fn of this.listeners) fn();
   }
 

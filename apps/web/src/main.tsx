@@ -32,6 +32,7 @@ import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
+import { preloadAfterReady } from "./shell/startParts.js";
 import { StoreClient } from "./worker/client.js";
 import { atMost, noteBootWait, watchStep } from "./shell/bootWatch.js";
 import { followSync } from "./shell/followSync.js";
@@ -287,6 +288,7 @@ function start(guest: GuestBoot | undefined) {
     },
     async initParams() {
       // bei jeder Übernahme frisch: ein anderer Tab kann Server oder Gerätekennung inzwischen gesetzt haben
+      // (beim Start selbst: das eben begonnene Lesen, nicht noch einmal)
       const device = devices.get();
       const sync = await (firstSync ?? syncConfig.load());
       // BSD-235: ein Gast läuft nur im Speicher (der OPFS-Pool gehört dem Store-Tab des Besitzers) und synct mit dem Link.
@@ -450,6 +452,7 @@ function start(guest: GuestBoot | undefined) {
     const [, bump] = useState(0);
     useEffect(() => {
       bootMark("first render");
+      if (!guest) preloadAfterReady();
       requestAnimationFrame(() => setTimeout(loadPage));
     }, []);
     useEffect(() => (appearance.theme === "system" ? onSystemThemeChange(() => bump((n) => n + 1)) : undefined), [appearance.theme]);
