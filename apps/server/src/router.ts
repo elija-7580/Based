@@ -2,7 +2,7 @@
 // Body-Grenze (413) → Authentifizierung (nur Header, nie `?token=`) → Handler. Eine neue Route ist damit
 // standardmäßig geschützt. Node-HTTP ohne Framework.
 import { createHash, timingSafeEqual } from "node:crypto";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzip, gunzipSync, gzip, gzipSync } from "node:zlib";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { AuthGuard, clientAddress, type AuthResult } from "./auth-guard.js";
 import type { Logger } from "./log.js";
@@ -32,7 +32,7 @@ export interface RouteContext {
 }
 
 /** Antwort eines Handlers; `undefined` = der Handler hat selbst geantwortet (MCP-Transport). */
-export type RouteResult = { status: number; json?: unknown; text?: string; html?: string; body?: Buffer; headers?: Record<string, string> } | undefined;
+export type RouteResult = { status: number; json?: unknown; /** Fertiger JSON-Text statt `json`. */ jsonText?: string; text?: string; html?: string; body?: Buffer; headers?: Record<string, string> } | undefined;
 
 /** Passt `path` auf das Muster (`/a/:name/b`)? Gibt die Parameter zurück. Ohne `:` nur exakter Vergleich. */
 export function matchPath(pattern: string, path: string): Record<string, string> | undefined {
@@ -215,18 +215,18 @@ export class Router {
     const method = req.method ?? "GET";
     const route = this.find(path).find(({ route: r }) => method === "OPTIONS" || r.method === method || (method === "HEAD" && r.method === "GET"))?.route;
     if (!route || !isPublicGateRoute(route, path)) {
-      send(res, error("not found", 404)!, method === "HEAD", false);
+      await send(res, error("not found", 404)!, method === "HEAD", false);
       return;
     }
     const token = bearer(req);
     // Auch hier zählt ein falsches Token: 403 statt 200 verriete sonst beliebig oft, ob es das Owner-Token ist.
     const auth = token ? this.authenticate(req, token, route) : undefined;
     if (auth && !auth.ok && auth.retryAfter !== undefined) {
-      send(res, tooMany(auth.retryAfter)!, method === "HEAD", false);
+      await send(res, tooMany(auth.retryAfter)!, method === "HEAD", false);
       return;
     }
     if (auth?.ok && auth.value?.kind === "owner" && !auth.value.device) {
-      send(res, error("the owner token is not accepted here; use your tailnet address", 403)!, method === "HEAD", false);
+      await send(res, error("the owner token is not accepted here; use your tailnet address", 403)!, method === "HEAD", false);
       return;
     }
     return this.handle(req, res);
@@ -258,7 +258,7 @@ export class Router {
       this.config.log.error("handler failed", { method: req.method, path: logPath, error: e instanceof Error ? e.name : "unknown" });
       result = error("internal error", 500);
     }
-    if (result && !res.headersSent && !res.writableEnded) send(res, result, req.method === "HEAD", /\bgzip\b/i.test(String(req.headers["accept-encoding"] ?? "")));
+    if (result && !res.headersSent && !res.writableEnded) await send(res, result, req.method === "HEAD", /\bgzip\b/i.test(String(req.headers["accept-encoding"] ?? "")));
     const status = result?.status ?? res.statusCode;
     this.config.log.log(status >= 500 ? "error" : "debug", "request", {
       method: req.method,
@@ -336,7 +336,7 @@ export class Router {
       const encoding = String(req.headers["content-encoding"] ?? "").trim().toLowerCase();
       if (encoding === "gzip" && body.length > 0) {
         try {
-          body = gunzipSync(body, { maxOutputLength: route.bodyLimit });
+          body = await unpack(body, route.bodyLimit);
         } catch (e) {
           if ((e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") {
             res.setHeader("Connection", "close");
@@ -361,18 +361,32 @@ export class Router {
 export const GZIP_MIN_BYTES = 1024;
 export const GZIP_MAX_BYTES = 16 * 1024 * 1024;
 
-function send(res: ServerResponse, r: NonNullable<RouteResult>, head = false, acceptsGzip = false) {
+/** Ab dieser Größe packt ein eigener Thread: der Server beantwortet währenddessen andere Anfragen. */
+const GZIP_THREAD_BYTES = 64 * 1024;
+
+const unpack = (body: Buffer, maxOutputLength: number): Buffer | Promise<Buffer> =>
+  body.length < GZIP_THREAD_BYTES / 4
+    ? gunzipSync(body, { maxOutputLength })
+    : new Promise((resolve, reject) => gunzip(body, { maxOutputLength }, (e, out) => (e ? reject(e) : resolve(out))));
+
+const pack = (data: Buffer): Buffer | Promise<Buffer> =>
+  data.length < GZIP_THREAD_BYTES
+    ? gzipSync(data, { level: 5 })
+    : new Promise((resolve, reject) => gzip(data, { level: 5 }, (e, out) => (e ? reject(e) : resolve(out))));
+
+async function send(res: ServerResponse, r: NonNullable<RouteResult>, head = false, acceptsGzip = false): Promise<void> {
   for (const [k, v] of Object.entries(r.headers ?? {})) res.setHeader(k, v);
   if (head) {
     res.writeHead(r.status);
     res.end();
-  } else if (r.json !== undefined) {
-    const data = Buffer.from(JSON.stringify(r.json));
+  } else if (r.json !== undefined || r.jsonText !== undefined) {
+    const data = Buffer.from(r.jsonText ?? JSON.stringify(r.json));
     // ADR 0017 A2: JSON-Antworten selbst komprimieren (der lokale Server hat keinen Caddy davor; ein Proxy lässt eine
     // schon komprimierte Antwort unverändert). Sync-Seiten schrumpfen auf rund ein Fünftel.
-    // Über 16 MiB unkomprimiert: gzipSync hielte den Server sonst spürbar an (Sync-Seiten sind auf 8 MiB begrenzt).
+    // Über 16 MiB unkomprimiert (Sync-Seiten sind auf 8 MiB begrenzt).
     if (acceptsGzip && data.length >= GZIP_MIN_BYTES && data.length <= GZIP_MAX_BYTES && !res.hasHeader("Content-Encoding")) {
-      const packed = gzipSync(data, { level: 5 });
+      const packed = await pack(data);
+      if (res.destroyed) return; // inzwischen aufgelegt
       const vary = res.getHeader("Vary"); // CORS setzt schon „Origin“ – ergänzen, nicht ersetzen
       res.writeHead(r.status, { "Content-Type": "application/json", "Content-Encoding": "gzip", Vary: vary ? `${String(vary)}, Accept-Encoding` : "Accept-Encoding", "Content-Length": packed.length });
       res.end(packed);
