@@ -5,12 +5,10 @@
 /* Überschriften kleiner als der Seitentitel (Elija 11.11.: „H1 war größer als der Titel“). Verhältnis wie Notion
    (Titel 40 : H1 30 : H2 24 : H3 20), relativ zu --size-title, damit es mit Default/Bold/Compact mitgeht.
    Überschreibt BlockNotes --level (3em/2em/1.3em vom Absatz-Schriftgrad). */
-.bx-tex { font-family: var(--font-mono); font-size: var(--type-code-size); }
 
 .bx-muted { color: var(--muted); font-size: var(--type-description-size); }
 
 /* Atome (Blöcke ohne eigenen Text) */
-.bx-atom { width: 100%; padding-block: var(--space-1); }
 .bx-field {
   width: 100%;
   font: inherit;
@@ -23,84 +21,28 @@
 }
 
 /* Callout */
-.bx-callout {
-  display: flex;
-  gap: var(--space-3);
-  width: 100%;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-}
 /* BSD-318: Der Kasten gehört an den ganzen Block – so liegen Kinder (mehrzeilige Callouts aus Notion) im Kasten statt
    als zweite Fläche darunter, und eine Blockauswahl färbt den Kasten mit (vorher blieb er als helle Fläche stehen).
    :where hält die Spezifität klein: Farbe (BlockNote) und Auswahl gewinnen. */
-.bx-callout-icon { background: none; border: 0; padding: 0; font-size: var(--icon-md); line-height: var(--type-body-leading); cursor: pointer; }
 .bx-callout-text { flex: 1; min-width: 0; }
-
-/* Gleichung */
-.bx-equation-view { display: flex; justify-content: center; padding: var(--space-2); border-radius: var(--radius-sm); cursor: pointer; }
-.bx-equation-view:hover { background: var(--surface-raised); }
-.bx-inline-eq { padding-inline: var(--space-1); }
-.bx-inline-eq[role="button"] { cursor: pointer; border-radius: var(--radius-sm); }
-.bx-inline-eq[role="button"]:hover { background: var(--surface-raised); }
-.bx-inline-eq.is-editing { display: inline-flex; align-items: baseline; gap: var(--space-2); }
-.bx-inline-eq-field { width: auto; min-width: 12ch; font-family: var(--font-mono); }
-.bx-equation-preview { display: flex; justify-content: center; padding: var(--space-2); border-top: 1px solid var(--line); margin-top: var(--space-2); }
 
 /* Seiten und Erwähnungen */
 .bx-pagelink { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; color: var(--ink); border-radius: var(--radius-xs); }
 .bx-pagelink:hover { background: var(--surface-raised); }
 .bx-pagelink { max-width: 100%; }
-.bx-pagelink-title { min-width: 0; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: var(--space-1); font-weight: var(--type-ui-weight); }
-.bx-linkarrow { color: var(--muted); margin-right: var(--space-1); }
 .bx-mention { color: var(--ink); border-radius: var(--radius-xs); padding-inline: var(--space-1); background: var(--surface-soft); cursor: pointer; }
 .bx-mention[data-kind="date"], .bx-mention[data-kind="user"] { color: var(--muted); }
-.bx-picker { display: grid; gap: var(--space-2); }
 .bx-picker-list { list-style: none; margin: 0; padding: 0; }
 .bx-picker-list button { width: 100%; text-align: left; background: none; border: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); font: inherit; color: var(--ink); }
 .bx-picker-list button:hover { background: var(--surface-raised); }
 
-/* Synced Block: Rahmen in der Synced-Farbe */
-.bx-synced { width: 100%; border: 1px solid var(--synced); border-radius: var(--radius-md); padding: var(--space-1) 0; position: relative; }
-.bx-synced-label { position: absolute; top: calc(-1 * var(--space-3)); right: var(--space-3); background: var(--bg); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); padding-inline: var(--space-1); }
-
 /* Datenbank, Einbettungen, Button */
-.bx-database-placeholder, .bx-embed-card {
+.bx-database-placeholder {
   display: flex; flex-direction: column; gap: var(--space-1);
   padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink);
 }
 .bx-database-placeholder { flex-direction: row; align-items: center; gap: var(--space-2); }
-.bx-embed-card, .bx-embed-card * { text-decoration: none; }
-.bx-embed-kind { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); text-transform: uppercase; letter-spacing: var(--type-meta-tracking); }
-.bx-embed-title { font-weight: var(--type-ui-weight); word-break: break-all; }
 /* BSD-209: Bookmark mit geholter Vorschau – Beschreibung höchstens zwei Zeilen, Adresse gedämpft in einer Zeile. */
-.bx-embed-summary { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.bx-embed-url { font-size: var(--type-meta-size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bx-bookmark { display: grid; gap: var(--space-1); justify-items: start; }
-.bx-bookmark > .bx-embed-card { justify-self: stretch; }
-.bx-button { display: inline-block; padding: var(--space-1) var(--space-4); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--ink); font-family: var(--font-ui); }
-
-/* Inhaltsverzeichnis, Breadcrumb */
-.bx-toc { list-style: none; margin: 0; padding: 0; }
-.bx-toc a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); }
-.bx-toc li[data-level="2"] { padding-left: var(--space-4); }
-.bx-toc li[data-level="3"] { padding-left: var(--space-6); }
-.bx-toc li[data-level="4"] { padding-left: var(--space-8); }
-.bx-breadcrumb { color: var(--muted); }
-
-/* Unbekannte Blöcke */
-.bx-opaque { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-soft); }
-.bx-opaque-type { font-family: var(--font-mono); font-size: var(--type-data-size); color: var(--muted); }
-
-/* Spalten: die Kinder einer Spaltenliste liegen nebeneinander, die Griffe selbst sind unsichtbar */
-.bx-columns-handle, .bx-column-handle { height: var(--space-1); width: 100%; }
-/* Der Inhalt eigener Blöcke steckt in BlockNotes .react-renderer – deshalb über :has am Block, nicht per „+“. */
-/* Keine Verschachtelungs-Linie an Spalten und ihrem direkten Inhalt (sie sind Layout, keine Einrückung) */
-/* BSD-210: Griff zum Ziehen der Spaltenbreite, mittig in der Lücke rechts der Spalte, sichtbar beim Überfahren */
-.bx-column-resize {
-  position: absolute; top: 0; bottom: 0; right: calc(-1 * var(--space-2)); width: var(--space-2); z-index: 30; /* am Anfang der Lücke, damit der Griff ⋮⋮ der nächsten Spalte frei bleibt */
-  cursor: col-resize; border-radius: var(--radius-pill); touch-action: none;
-}
-.bx-column-resize:hover, .bx-column-resize:focus-visible { background: var(--line); }
 
 /* Ariakit-Akzent (Blau) durch Based-Flächen ersetzen: eine Aktion = Tinte, Auswahl = `selected`. Menüs und
    Popover hängen BlockNote außerhalb von .bx-editor an (Portale), daher global unter den bn-Klassen. */
@@ -109,31 +51,14 @@
 
 /* Erwähnungen: Icon + Titel, Papierkorb/gelöscht markiert; Datum mit Erinnerungs-Feld */
 .bx-mention[data-kind="page"] { display: inline-flex; align-items: baseline; gap: var(--space-1); white-space: nowrap; max-width: 100%; }
-.bx-mention-title { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: var(--space-1); overflow: hidden; text-overflow: ellipsis; }
 .bx-mention[data-kind="page"]:hover { background: var(--surface-raised); }
-.bx-mention[data-trashed="true"] .bx-mention-title, .bx-mention[data-missing="true"] .bx-mention-title { color: var(--muted); text-decoration: line-through; }
 .bx-mention[data-missing="true"] { cursor: default; }
-.bx-mention-flag { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); }
 .bx-mention[data-kind="date"] { position: relative; }
 .bx-mention[data-kind="date"][role="button"]:hover { background: var(--surface-raised); }
-.bx-date-pop {
-  position: absolute; top: 100%; left: 0; z-index: 20; display: grid; gap: var(--space-1); min-width: max-content;
-  margin-top: var(--space-1); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--bg);
-  border: 1px solid var(--line); box-shadow: var(--shadow-menu); color: var(--ink); font-family: var(--font-ui); cursor: default;
-}
-.bx-date-remind { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
-.bx-date-picker { display: grid; gap: var(--space-2); }
-.bx-date-row { display: flex; gap: var(--space-2); }
-.bx-date-row .bx-field { width: auto; min-width: 0; flex: 1 1 auto; padding-block: var(--space-1); }
 
 /* Synced Block: Aktionen in der Beschriftung, Hinweis bei Original im Papierkorb */
-.bx-synced-label { display: flex; align-items: center; gap: var(--space-2); }
 .bx-synced-action { background: none; border: 0; padding: 0; font: inherit; color: var(--muted); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); }
 .bx-synced-action:hover { color: var(--ink); }
-.bx-synced .bx-synced-action { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
-.bx-synced:hover > .bx-synced-label .bx-synced-action, .bx-synced:focus-within > .bx-synced-label .bx-synced-action { opacity: 1; }
-.bx-synced-note { margin: var(--space-2) var(--space-4); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--ink-2); font-size: var(--type-description-size); }
-.bx-synced[data-trashed="true"] { border-style: dashed; }
 
 /* Hinweis am Editor */
 .bx-notice {
@@ -141,7 +66,6 @@
   padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--ink);
   border: 1px solid var(--line); box-shadow: var(--shadow-float); font-family: var(--font-ui); font-size: var(--type-ui-size);
 }
-.bx-notice-close { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; cursor: pointer; }
 
 /* Schwebende Gliederung am rechten Rand: Balken, bei Hover/Fokus aufgeklappt */
 .bx-outline {
@@ -212,7 +136,6 @@ li[data-depth="3"] > .bx-outline-item .bx-outline-bar { width: var(--space-2); }
    darunter ein CSS-Zähler je Liste, der nach jedem anderen Block neu beginnt. */
 
 /* BSD-210: Emoji-Picker (Callout-Icon, später Seiten-Icons) */
-.bx-callout-icon-wrap { position: relative; display: inline-flex; }
 .bx-emoji {
   display: grid; gap: var(--space-2); width: min(calc(100vw - var(--space-8)), calc(var(--space-8) * 7)); padding: var(--space-3);
   border-radius: var(--radius-lg); background: var(--bg); border: 1px solid var(--line); box-shadow: var(--shadow-menu);
@@ -277,75 +200,9 @@ li[data-depth="3"] > .bx-outline-item .bx-outline-bar { width: var(--space-2); }
 /* HTML-Ergebnis: Rahmen ohne eigenen Rand, liegt auf der Karte (.bx2-html-preview); die Höhe meldet der Inhalt (htmlPreview.ts). */
 .bx-html-preview { display: block; width: 100%; min-height: calc(var(--space-8) * 3); border: 0; background: transparent; }
 
-/* BSD-211: Auswahl nach dem Einfügen einer URL (Link / Bookmark / Embed) */
-.bx-url-menu {
-  position: fixed; z-index: 45; display: grid; gap: var(--space-1); min-width: calc(var(--space-8) * 4); margin-top: var(--space-1); padding: var(--space-2);
-  border-radius: var(--radius-lg); background: var(--bg); border: 1px solid var(--line); box-shadow: var(--shadow-menu); font-family: var(--font-ui); font-size: var(--type-ui-size);
-}
-.bx-url-item { display: flex; justify-content: space-between; gap: var(--space-4); background: none; border: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
-.bx-url-item[data-active="true"], .bx-url-item:hover { background: var(--surface-raised); }
-
-/* BSD-208: PDF im Block */
-.bx-pdf { width: 100%; }
-.bx-pdf-frame { display: block; width: 100%; height: calc(var(--space-8) * 10); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-soft); }
-.bx-pdf-empty { display: grid; gap: var(--space-2); justify-items: start; width: 100%; }
-.bx-pdf-empty .bx-field { width: 100%; }
-
 /* BSD-225: Ask AI im Editor */
-.bx-ai {
-  position: fixed; z-index: 46; display: grid; gap: var(--space-2); width: min(calc(var(--page-measure) - var(--space-6)), 90vw); padding: var(--space-2);
-  border-radius: var(--radius-lg); background: var(--bg); border: 1px solid var(--line); box-shadow: var(--shadow-menu); font-family: var(--font-ui); font-size: var(--type-ui-size);
-}
-.bx-ai-input { width: 100%; }
-.bx-ai-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .bx-ai-action { border: 0; background: var(--surface-raised); color: var(--ink); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-3); font: inherit; cursor: pointer; }
 .bx-ai-action.primary { background: var(--button); color: var(--button-ink); }
-.bx-ai-status { margin: 0; display: flex; gap: var(--space-2); align-items: center; color: var(--muted); }
-.bx-ai-preview { white-space: pre-wrap; max-height: calc(var(--space-8) * 5); overflow: auto; padding: var(--space-2); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--ink-2); }
-
-/* BSD-209: eingebettete Inhalte (iframe) bekannter Anbieter */
-.bx-embed { margin: 0; display: grid; gap: var(--space-1); }
-.bx-embed-frame { width: 100%; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-raised); }
-.bx-embed-caption { font-size: var(--type-meta-size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bx-embed-caption a { color: inherit; }
-
-/* BSD-210: Button-Block – Pille zum Ausführen, „Edit“ beim Überfahren, Einrichtung als Gruppe darunter */
-.bx-btn { display: grid; gap: var(--space-2); width: 100%; }
-.bx-btn-row { display: flex; align-items: center; gap: var(--space-2); }
-.bx-btn-run { border: 0; font: inherit; font-family: var(--font-ui); font-weight: var(--type-ui-weight); cursor: pointer; }
-.bx-btn-run:hover:not(:disabled) { background: var(--selected); }
-.bx-btn-run:disabled { cursor: default; }
-.bx-btn-edit, .bx-btn-remove, .bx-btn-target {
-  background: none; border: 0; font: inherit; font-family: var(--font-ui); color: var(--muted); cursor: pointer;
-  padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill);
-}
-.bx-btn-edit:hover, .bx-btn-remove:hover, .bx-btn-target:hover { background: var(--surface-raised); color: var(--ink); }
-.bx-btn-row .bx-btn-edit { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
-.bx-btn:hover .bx-btn-row .bx-btn-edit, .bx-btn-row .bx-btn-edit:focus-visible, .bx-btn[data-editing] .bx-btn-row .bx-btn-edit { opacity: 1; }
-.bx-btn-confirm { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-2) var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); }
-.bx-btn-confirm > span { flex: 1; min-width: 0; }
-.bx-btn-confirm .bx-button { border: 0; cursor: pointer; background: var(--button); color: var(--button-ink); }
-.bx-btn-setup { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--surface-raised); }
-.bx-btn-setup .bx-field { background: var(--bg); }
-.bx-btn-field { display: grid; gap: var(--space-1); }
-.bx-btn-caption { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); }
-.bx-btn-steps { display: grid; gap: var(--space-2); margin: 0; padding-left: var(--space-5); }
-.bx-btn-step { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-.bx-btn-step .bx-field { width: auto; flex: 1 1 10rem; min-width: 0; }
-.bx-btn-step .bx-btn-kind { flex: 0 1 12rem; }
-.bx-btn-target { color: var(--ink); background: var(--bg); }
-.bx-btn-actions { display: flex; justify-content: space-between; gap: var(--space-2); }
-.bx-btn-actions .bx-btn-add { width: auto; }
-.bx-btn-actions .bx-button { border: 0; cursor: pointer; }
-.bx-btn-template { display: grid; gap: var(--space-1); }
-.bx-btn-template .bx-synced-editor { background: var(--bg); border-radius: var(--radius-md); padding-block: var(--space-1); }
-
-/* BSD-249: Ziel beim Ziehen (davor/dahinter, Verschachteln, Ausrücken, Spalte) – Strich wie die Einfügestelle bei Tabs */
-.bx-drop-indicator { position: fixed; z-index: 60; pointer-events: none; background: var(--marker-strong); border-radius: var(--radius-pill); }
-html[data-bx-dropzone] .prosemirror-dropcursor-block { display: none; }
-
-/* BSD-258: Rechteck-Auswahl aus dem Seitenrand */
-.bx-marquee { position: fixed; z-index: 60; pointer-events: none; background: color-mix(in srgb, var(--selected) 60%, transparent); border: 1px solid var(--control-border); border-radius: var(--radius-xs); }
 
 /* BSD-168/290: Bild in voller Größe (Doppelklick auf ein Bild) */
 .bx-image-viewer {

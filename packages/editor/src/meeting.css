@@ -15,20 +15,8 @@
 .bx-meet-controls, .bx-meet-row, .bx-meet-status, .bx-meet-context, .bx-meet-legend, .bx-meet-jump { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .bx-meet-status { color: var(--muted); font-size: var(--type-description-size); gap: var(--space-3); }
 .bx-meet-status:empty { display: none; }
-.bx-meet-btn {
-  border: 1px solid var(--control-border); background: var(--bg); color: var(--ink); border-radius: var(--radius-pill);
-  padding: var(--space-1) var(--space-3); font: inherit; font-weight: var(--type-ui-weight); cursor: pointer;
-}
-.bx-meet-btn.is-primary { background: var(--button); color: var(--button-ink); border-color: var(--button); }
-.bx-meet-btn:disabled { opacity: 0.5; cursor: default; }
-.bx-meet-btn:not(:disabled):hover { box-shadow: var(--shadow-control); }
-.bx-meet-clock, .bx-meet-time { font-family: var(--font-ui); font-size: var(--type-data-size); font-variant-numeric: tabular-nums; }
+.bx-meet-clock { font-family: var(--font-ui); font-size: var(--type-data-size); font-variant-numeric: tabular-nums; }
 .bx-meet-clock { color: var(--ink); }
-.bx-meet-time {
-  border: 0; background: var(--bg); color: var(--ink-2); border-radius: var(--radius-xs); padding: 0 var(--space-1); cursor: pointer;
-}
-.bx-meet-time:disabled { background: none; color: var(--muted); cursor: default; }
-.bx-meet-time:not(:disabled):hover { color: var(--ink); background: var(--selected); }
 .bx-meet-muted { color: var(--muted); font-size: var(--type-description-size); }
 .bx-meet-hint { margin: 0; color: var(--muted); font-size: var(--type-description-size); line-height: var(--type-description-leading); }
 .bx-meet-label { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); }
@@ -36,26 +24,14 @@
 .bx-meet-check { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted); font-size: var(--type-description-size); }
 .bx-meet-banner { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--bg); color: var(--ink-2); font-size: var(--type-description-size); }
 .bx-meet-playing { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--muted); font-family: var(--font-ui); font-variant-numeric: tabular-nums; font-size: var(--type-data-size); }
-.bx-meet-link { border: 0; background: none; padding: 0; font: inherit; color: var(--ink-2); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); }
-.bx-meet-link:hover { color: var(--ink); }
 .bx-meet-chip {
   display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill);
   background: var(--bg); border: 0; color: var(--ink); font: inherit; font-size: var(--type-description-size);
 }
 button.bx-meet-chip { cursor: pointer; }
 button.bx-meet-chip:disabled { cursor: default; }
-.bx-meet-x { border: 0; background: none; padding: 0; color: var(--muted); font: inherit; cursor: pointer; }
-.bx-meet-x:hover { color: var(--ink); }
 .bx-meet-picker { display: grid; gap: var(--space-1); min-width: 16em; padding: var(--space-2); border-radius: var(--radius-md); background: var(--bg); box-shadow: var(--shadow-menu); }
-.bx-meet-note-field { min-width: 20em; }
 .bx-meet-name { width: 10em; }
-.bx-meet-select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--control-border); border-radius: var(--radius-pill); padding: 0 var(--space-2); }
-.bx-meet-tabs { display: flex; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-pill); background: var(--bg); align-self: flex-start; }
-.bx-meet-tab {
-  border: 0; background: none; color: var(--muted); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-3);
-  font: inherit; font-weight: var(--type-ui-weight); cursor: pointer;
-}
-.bx-meet-tab[aria-selected="true"] { background: var(--surface-raised); color: var(--ink); }
 .bx-meet-body { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-1); }
 .bx-meet-doc { border-radius: var(--radius-md); background: var(--bg); padding: var(--space-1) 0; cursor: text; }
 .bx-meet-stamped { display: grid; gap: var(--space-1); }

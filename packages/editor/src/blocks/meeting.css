@@ -14,7 +14,7 @@
 .bx2-meet-speaker-edit { flex-wrap: wrap; border-radius: var(--radius-md); }
 /* Das Feld teilt sich die Zeile mit „Done“, statt sie allein zu füllen. */
 .bx2-meet-speaker-edit > :first-child { flex: 1 1 10em; width: auto; }
-.bx2-meet .bx-meet-time:focus-visible, .bx2-meet .bx-meet-para:focus-visible, .bx2-meet .bx-meet-chip:focus-visible, .bx2-meet .bx-meet-x:focus-visible, .bx2-meet .bx-meet-link:focus-visible {
+.bx2-meet .bx-meet-para:focus-visible, .bx2-meet .bx-meet-chip:focus-visible {
   outline: 1px solid var(--focus-ring); outline-offset: 1px;
 }
 /* Zeitmarken und Zahlen: Mono mit Tabellenziffern (Checkliste 4); Klasse von BasedToken mono */
