@@ -236,7 +236,8 @@ describe("MailService: lesen", () => {
       "--mix", 'Content-Type: application/pdf; name="Q4.pdf"', 'Content-Disposition: attachment; filename="Q4.pdf"', "Content-Transfer-Encoding: base64", "", Buffer.from("%PDF-1.4 test").toString("base64"), "--mix--", "",
     ].join("\r\n"));
     let sources = 0;
-    const { service, transport, box } = track(await connected({}, async (b) => { await b.appendRaw("INBOX", raw); }));
+    // `prefetch: 0`: hier zählt nur, was beim Öffnen geschieht.
+    const { service, transport, box } = track(await connected({ prefetch: 0 }, async (b) => { await b.appendRaw("INBOX", raw); }));
     transport.fail = (step) => { if (step === "source") sources++; return undefined; };
     const summary = (await service.threads()).threads[0]!;
     expect([summary.hasAttachments, summary.snippet]).toEqual([true, "The numbers are in."]);
