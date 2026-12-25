@@ -142,7 +142,9 @@ test("Unterhaltung sichtbar verbinden und zur Aufgabe machen", async ({ page }) 
   const reader = page.getByTestId("mail-reader");
   await expect(reader).toContainText("Clause 7", { timeout: 20_000 });
   const connected = page.getByTestId("mail-connected");
-  await expect(connected).toContainText("Nothing linked yet");
+  // Ohne Verbindung steht unter der Mail nichts, auch keine Linie (Elija 24. 12. 2026: „schaut weird aus“).
+  await expect(connected.getByTestId("connected")).toHaveAttribute("data-empty", "");
+  expect(await connected.evaluate((el) => [getComputedStyle(el).display, el.textContent])).toEqual(["contents", ""]);
 
   // Knopf in der Leiste der Lesefläche öffnet dieselbe Suche wie „Link…“.
   await page.getByTestId("mail-link").click();
