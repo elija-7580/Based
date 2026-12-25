@@ -9,8 +9,10 @@ import { toMs } from "@based/brain";
 import type { TaskCardView } from "@based/brain/home";
 import { BasedButton, BasedEmbed, BasedIconButton, BasedMoment, STEP_LABEL } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
+import type { StoreClient } from "../worker/client.js";
 import { clock } from "./hooks.js";
 import type { MapStep } from "./mapSteps.js";
+import { RunResultPage } from "./RunResultPage.js";
 import { TaskPhase, type TaskCardHandlers } from "./TaskCard.js";
 import { Mark } from "./WorkStage.js";
 
@@ -44,7 +46,7 @@ export function RequestView({ card, asked, work, projectName, testID, ...h }: {
 }
 
 /** Ein Schritt an Ort und Stelle: wer, wann, was herauskam. Die ganze Aufzeichnung steht hinter „Open run“. */
-export function StepView({ step, snap, onClose, onStop, onOpenRun }: { step: MapStep; onStop: ((id: string) => void) | undefined; snap: AgentSnapshot; onClose: () => void; onOpenRun: (id: string) => void }) {
+export function StepView({ step, snap, client, readOnly, onClose, onStop, onOpenRun, onOpenPage }: { step: MapStep; onStop: ((id: string) => void) | undefined; snap: AgentSnapshot; client: StoreClient; readOnly: boolean; onClose: () => void; onOpenRun: (id: string) => void; onOpenPage: (id: string) => void }) {
   const run: Rec<RunData> | undefined = snap.runs.find((r) => r.id === step.runID);
   const result = run?.data.result ?? run?.data.error;
   return <article className="stage-item" data-testid="home-step" aria-label={`Step: ${step.title}`}>
@@ -59,7 +61,10 @@ export function StepView({ step, snap, onClose, onStop, onOpenRun }: { step: Map
       aside={step.runID ? <>
         {onStop && (step.state === "running" || step.state === "queued") ? <BasedButton label="Stop run" variant="ghost" icon={<Icon name="stop" size={16} />} onClick={() => onStop(step.runID!)} /> : null}
         <BasedButton label="Open run" variant="ghost" onClick={() => onOpenRun(step.runID!)} /></> : undefined}>
-      <p className="stage-text">{String(result || run?.data.instructions || step.title)}</p>
+      {/* Elija 24.12.2026: „das ist nicht mal Markdown formatiert“ – das Ergebnis ist die Seite des Laufs, hier wie überall. */}
+      {run && run.data.status === "done" && result
+        ? <RunResultPage client={client} runID={run.id} fallback={String(result)} plain={false} readOnly={readOnly} onOpenPage={onOpenPage} />
+        : <p className="stage-text">{String(result || run?.data.instructions || step.title)}</p>}
     </BasedEmbed>
   </article>;
 }

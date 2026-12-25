@@ -117,11 +117,14 @@ client adds `boot=1` to `push` and `pull`; only then do those replies carry `boo
 they come from the start it just checked. Clients that don't send it get the same replies as before.
 
 `sync` (ADR 0017 A2, optional): what the server can do beyond the base protocol –
-`{"maxPage": 5000, "pageBytes": true, "gzip": true}`. A client uses a capability only when it is listed here; a
+`{"maxPage": 5000, "pageBytes": true, "gzip": true, "runs": true}`. A client uses a capability only when it is listed here; a
 server without the field (older TypeScript servers, the Swift server) gets exactly the base requests
 (`limit=500`, no `bytes`, uncompressed bodies). Clients treat a failing `info` as "no capabilities".
 
 - `pageBytes`: `pull` accepts `bytes=<n>`. `maxPage`: the largest `limit` the server honours.
+- `runs`: the server knows the "Runs" database, so its routines ignore those rows. Without it the app writes no run rows
+  (an older server would treat each row as a new database row and fire "a row is created" routines); it adds them
+  once the server is updated.
 - `gzip`: request bodies may be sent with `Content-Encoding: gzip` (the route's size limit applies to the unpacked
   body; broken gzip → `400`, any other encoding → `415`). Independently of this field the TypeScript server
   compresses JSON replies of 1 KB and more when the request says `Accept-Encoding: gzip`.
