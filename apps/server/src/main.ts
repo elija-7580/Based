@@ -463,6 +463,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     throw error;
   }) : undefined;
   log.info("based-server listening", { host: opts.host, port, db: opts.db, routes: app.router.routes.length, impl: "ts" });
+  app.pages.warm();
   if (opts.sharePort !== undefined && Number.isInteger(opts.sharePort) && opts.sharePort > 0) {
     // Etappe 6: nur Teilen; der Port hängt an Loopback, öffentlich wird er erst durch `tailscale funnel`
     const gate = await app.listenPublic(opts.sharePort, process.env.BASED_SHARE_HOST ?? "127.0.0.1");

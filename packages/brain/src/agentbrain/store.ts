@@ -170,14 +170,32 @@ export class AgentBrain {
     };
     if (c && this.store.blocks.has(c.root) && hosted(c.memoriesDB) && hosted(c.skillsDB) && this.store.blocks.has(c.about)) return c;
     this.idsCache = undefined;
-    const tops = this.store.children("w").map((id) => this.store.blocks.get(id)).filter((b): b is Block => b?.type === "page");
-    const root = tops.find((b) => brainRole(b) === "root") ?? tops.find((b) => plainText(b.text) === BRAIN_TITLE && this.partsOf(b.id).memoriesDB);
+    const root = this.rootPage();
     if (!root) return undefined;
     const parts = this.partsOf(root.id);
     if (!parts.memoriesDB || !parts.skillsDB || !parts.about) return undefined;
     this.idsCache = { root: root.id, about: parts.about, memoriesDB: parts.memoriesDB, skillsDB: parts.skillsDB };
     this.known = this.idsCache;
     return this.idsCache;
+  }
+
+  /**
+   * Die Brain-Seite ganz oben. Über den Typ-Index des Stores (ohne Reihenfolge): meist gibt es keinen oder genau einen
+   * Kandidaten; nur bei mehreren entscheidet wie bisher die Reihenfolge in der Sidebar.
+   */
+  private rootPage(): Block | undefined {
+    const marked: Block[] = [], titled: Block[] = [];
+    for (const id of this.store.rootIDs("page")) {
+      const b = this.store.blocks.get(id);
+      if (!b) continue;
+      if (brainRole(b) === "root") marked.push(b);
+      else if (marked.length === 0 && plainText(b.text) === BRAIN_TITLE && this.partsOf(b.id).memoriesDB) titled.push(b);
+    }
+    const found = marked.length > 0 ? marked : titled;
+    if (found.length <= 1) return found[0];
+    const ids = new Map(found.map((b) => [b.id, b]));
+    for (const id of this.store.children("w")) if (ids.has(id)) return ids.get(id);
+    return undefined;
   }
 
   private partsOf(root: string): Partial<BrainIDs> {
@@ -425,10 +443,15 @@ export class AgentBrain {
     const ids = this.find();
     if (!ids) return [];
     const db = ids.skillsDB;
-    return this.rows(db).map((row) => ({
-      id: row.id, name: titleOf(this.store, row.id), description: this.text(row, db, "Description"), enabled: this.bool(row, db, "Enabled", true),
-      body: this.body(row.id), extraFrontmatter: this.text(row, db, "Frontmatter"),
-    })).filter((s) => !enabledOnly || s.enabled).sort((a, b) => a.name.localeCompare(b.name));
+    return this.rows(db).map((row) => {
+      // Die Anweisungen erst schreiben, wenn sie jemand liest: jede MCP-Anfrage zählt alle Skills auf, meist nur mit Namen.
+      let body: string | undefined;
+      const text = () => (body ??= this.body(row.id));
+      return {
+        id: row.id, name: titleOf(this.store, row.id), description: this.text(row, db, "Description"), enabled: this.bool(row, db, "Enabled", true),
+        get body() { return text(); }, extraFrontmatter: this.text(row, db, "Frontmatter"),
+      };
+    }).filter((s) => !enabledOnly || s.enabled).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   skill(id: string): SkillRecord | undefined {
@@ -516,19 +539,30 @@ export class AgentBrain {
     const ids = this.find();
     if (!ids) return [];
     const db = ids.memoriesDB;
-    const typeID = this.propID(db, "Type");
-    const schema = this.store.databases.get(db)?.properties.find((p) => p.id === typeID);
-    return this.rows(db).map((row) => {
-      let kind: MemoryKind = "Notes";
-      const v = typeID ? (row.values?.[typeID] as { select?: { _0: string } } | undefined) : undefined;
-      const name = v?.select ? schema?.options?.find((o) => o.id === v.select!._0)?.name : undefined;
-      if (name && (MEMORY_KINDS as readonly string[]).includes(name)) kind = name as MemoryKind;
-      const body = this.linkedBody(row.id);
-      const about = aboutIDs(body);
-      const author = row.props?.memoryAgentID;
-      const by = typeof author === "string" ? author : savedByID(body);
-      return { id: row.id, title: titleOf(this.store, row.id), kind, body, status: this.statusOf(row, db), ...(about.length ? { about } : {}), ...(by ? { by } : {}), updatedAt: row.updatedAt };
-    }).sort((a, b) => b.updatedAt - a.updatedAt).map(({ updatedAt: _u, ...m }) => m);
+    return this.rows(db).sort((a, b) => b.updatedAt - a.updatedAt).map((row) => this.memoryRecord(row, db));
+  }
+
+  private memoryRecord(row: Block, db: string): MemoryRecord {
+    const type = this.optionName(row, db, "Type");
+    const kind: MemoryKind = type && (MEMORY_KINDS as readonly string[]).includes(type) ? (type as MemoryKind) : "Notes";
+    const body = this.linkedBody(row.id);
+    const about = aboutIDs(body);
+    const author = row.props?.memoryAgentID;
+    const by = typeof author === "string" ? author : savedByID(body);
+    return { id: row.id, title: titleOf(this.store, row.id), kind, body, status: this.statusOf(row, db), ...(about.length ? { about } : {}), ...(by ? { by } : {}) };
+  }
+
+  /** Status je Memory, ohne ihre Texte zu lesen (Abruf: die Texte braucht er nur für die gefundenen). */
+  memoryStatuses(): Map<string, MemoryStatus> {
+    const db = this.find()?.memoriesDB;
+    return new Map(db ? this.rows(db).map((row) => [row.id, this.statusOf(row, db)]) : []);
+  }
+
+  /** Eine Memory wie in `memories()`; `undefined`, wenn sie dort nicht stünde. */
+  memory(id: string): MemoryRecord | undefined {
+    const db = this.find()?.memoriesDB, row = this.store.blocks.get(id);
+    if (!db || row?.parent !== "d:" + db || row.trashedAt !== undefined || row.props?.isTemplate === true) return undefined;
+    return this.memoryRecord(row, db);
   }
 
   private optionName(row: Block, db: string, property: string): string | undefined {
