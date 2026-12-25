@@ -8,12 +8,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { approvalText, type HomeItem } from "@based/brain/home";
-import { mailEnvelope, type MailEnvelope } from "@based/brain/mail";
 import { BasedPhoneRow, BasedReviewCard } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
+import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import type { Review } from "../inbox/approval.js";
-import { mailApi } from "../mail/store.js";
 import { tasksRuntime, type TasksUiState } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { approvalSummary } from "./approvalSummary.js";
@@ -30,34 +29,6 @@ function useReviews(client: StoreClient, snap: AgentSnapshot, wanted: boolean) {
     return () => { live = false; };
   }, [client, snap, wanted, round]);
   return { reviews, failed, reload: () => setRound((n) => n + 1) };
-}
-
-const MAIL_TOOLS = new Set(["mail_send", "mail_draft"]);
-
-/**
- * Konto und Empfänger, mit denen die Mail wirklich hinausgeht: aus demselben Code, der sie sendet (`mailEnvelope`).
- * Nur aus den Angaben des Agenten gelesen fehlten die Cc einer Antwort an alle und das absendende Konto.
- */
-function useEnvelope(tool: string | undefined, input: unknown): { needed: boolean; envelope?: MailEnvelope | undefined; failed: boolean } {
-  const needed = !!tool && MAIL_TOOLS.has(tool);
-  const asked = needed && input && typeof input === "object" ? JSON.stringify(input) : "";
-  const [found, setFound] = useState<{ asked: string; envelope: MailEnvelope }>();
-  const [failed, setFailed] = useState("");
-  useEffect(() => {
-    if (!asked) return;
-    let live = true, again: ReturnType<typeof setTimeout> | undefined;
-    // Ohne Netz oder während die Mail noch lädt: von selbst wieder versuchen, Allow wartet so lange.
-    const check = () => void mailApi().then((mail) => mail && mailEnvelope(mail, JSON.parse(asked))).catch(() => undefined).then((envelope) => {
-      if (!live) return;
-      if (envelope) { setFound({ asked, envelope }); return; }
-      setFailed(asked);
-      again = setTimeout(check, 5000);
-    });
-    check();
-    return () => { live = false; clearTimeout(again); };
-  }, [asked]);
-  const envelope = asked && found?.asked === asked ? found.envelope : undefined;
-  return { needed, envelope, failed: !!asked && !envelope && failed === asked };
 }
 
 const ROWS = 3;
@@ -125,7 +96,7 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
   // Bei einer Anfrage gilt, was in der gelesenen Fassung steht: genau darüber wird mit `revision` entschieden.
   const input = request ? review && parsed(review.details) : needs ? run?.data.approval?.callID === needs.callID && run.data.approval.name === needs.tool ? run.data.approval.arguments
     : approvals.find((a) => a.runID === needs.runID && a.callID === needs.callID && a.name === needs.tool)?.input ?? needs.args : undefined;
-  const { needed, envelope, failed: unchecked } = useEnvelope(needs?.tool, input);
+  const { needed, envelope, failed: unchecked } = useMailEnvelope(needs?.tool, input);
   const agent = agentName(run, snap);
   const who = agent ?? (review && review.app !== "An AI app" ? review.app : request ? "An AI app" : "Based");
   if (!needs) return <BasedReviewCard testID="phone-approval" who={who} action={item.kind === "question" ? "has a question" : "stopped and needs you"} title={item.title}
@@ -154,6 +125,6 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
       {review?.preview && !envelope ? <p>{review.preview}</p> : null}
     </>}
     busy={busy || (request && !review)} checked={!needed || !!envelope}
-    error={error ?? (request && failed ? "Could not load this request. Check your connection." : unchecked ? "Could not check who gets this mail. You can allow it once Based reaches your mail." : undefined)}
+    error={error ?? (request && failed ? "Could not load this request. Check your connection." : unchecked ? MAIL_UNCHECKED : undefined)}
     onAnswer={writable ? (allow) => void answer(allow) : undefined} open={{ label: "Open", onClick: onOpen }} />;
 }

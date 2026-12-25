@@ -32,3 +32,8 @@ it("shows the whole mail as it leaves, the quoted one below it (PR 378)", async 
   const found = await replyTarget({ reply_to: "m1", text: "Fine." }, api([], message({ text: "The price is 900." })));
   expect(found?.text).toMatch(/^Fine\.\n\n.*Lena Hoffmann.* wrote:\n> The price is 900\./);
 });
+
+it("names who did not get the quoted mail", async () => {
+  expect((await replyTarget({ reply_to: "m1", to: "lena@northwind.test, kim@outside.test", text: "Ok" }, api([], message({}))))?.newcomers).toBe("kim@outside.test");
+  expect((await replyTarget({ reply_to: "m1", text: "Ok" }, api([], message({}))))?.newcomers).toBeUndefined();
+});
