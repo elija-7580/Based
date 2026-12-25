@@ -24,6 +24,7 @@ import { isAnywhereWindow } from "./desktop/anywhere.js";
 import { WebAppSection } from "./screens/settings/WebAppSection.js";
 import { capturePairingFragment, pairingInbox } from "./shell/pairing.js";
 import { nativePort } from "./mobile/nativeInbox.js";
+import { installSystemUI } from "./mobile/nativeBars.js";
 import { subscribeNativePairing } from "./mobile/nativePairing.js";
 import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
@@ -82,6 +83,8 @@ const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindo
   setCalendarWeekStart(() => weekStartPref.get() ?? weekStartForLocale());
   installNativeFree({ icon: iconElement, ...(clipboard ? { clipboard } : {}), ...(spelling ? { spelling } : {}), ...(import.meta.env.DEV ? { allowNative: (e: MouseEvent) => e.altKey && e.shiftKey } : {}) });
 }
+// iPhone-App: Menüs und Rückfragen zeigt iOS selbst (Elijá, 24.12.2026).
+installSystemUI();
 // BSD-374: Scroll-Gesten bleiben am Bereich, in dem sie begonnen haben (innere Felder fangen sie nicht ab).
 installWheelLatch();
 // Das Meeting-Fenster (Feedback 18. 11.) bekommt keine eigene Diagnose: es würde die Sitzungs-Marke des Hauptfensters

@@ -1,6 +1,7 @@
 // Based-Menü als schwebende Ebene: Kontextmenü (role=menu) und Auswahlliste (role=listbox). Der Fokus bleibt, wo er
 // war (Textauswahl und Schreibmarke bleiben erhalten); Pfeile, Enter, Tippen und Escape steuern das Menü trotzdem.
 import { openLayer, pointer, type Layer, type LayerAnchor } from "./layer.js";
+import { openSystemMenu, systemUI } from "./systemUI.js";
 import { isAction, nextEnabled, typeahead, type MenuEntry } from "./logic.js";
 
 /** Zeichnet ein Icon aus dem Satz der App (apps/web/icons.tsx); ohne: Menüs ohne Icons. */
@@ -24,6 +25,15 @@ export interface MenuOptions {
 }
 
 export function showMenu(entries: readonly MenuEntry[], anchor: LayerAnchor, opts: MenuOptions = {}): Layer {
+  const system = systemUI();
+  // Beim Halten zieht der Finger schon zum Eintrag: Das Menü des Systems bekäme diese Berührung nicht mehr.
+  if (system && document.documentElement.dataset.phoneHeld === undefined) {
+    const box = anchor instanceof Element ? anchor.getBoundingClientRect() : { x: anchor.x, y: anchor.y, width: 1, height: 1 };
+    let open = true;
+    const close = () => { if (open) { open = false; opts.onClose?.(); } };
+    void openSystemMenu(system, entries, { x: box.x, y: box.y, width: box.width, height: box.height }).finally(close);
+    return { el: document.createElement("div"), close, reposition: () => undefined, get open() { return open; } };
+  }
   const role = opts.role ?? "menu";
   const el = document.createElement("div");
   el.className = "nf-menu";

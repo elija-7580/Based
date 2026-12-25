@@ -8,7 +8,7 @@
 
 import { useEffect, useRef } from "react";
 
-export type CreateKind = "task" | "person" | "company" | "event" | "file" | "agent" | "squad" | "routine" | "plan";
+export type CreateKind = "task" | "person" | "company" | "event" | "file" | "agent" | "squad" | "routine" | "plan" | "project";
 
 const EVENT = "based:create";
 let pending: CreateKind | undefined;

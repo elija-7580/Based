@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { describe, expect, it } from "vitest";
-import { alwaysAsks, executeTool, mustAsk, Permissions, toolCategoryOf, type ChatEvent, type ToolPolicy } from "../src/index.js";
+import type { JSONValue } from "@based/core";
+import { describe, expect, it, vi } from "vitest";
+import { alwaysAsks, executeTool, mustAsk, Permissions, toolCategoryOf, type ChatEvent, type ToolCall, type ToolPolicy } from "../src/index.js";
 import {
   displayName, formatAddress, guessMailSettings, htmlToText, invalidAddresses, MAIL_BODY_LIMIT, MAIL_NO_ACCOUNT, MAIL_PROVIDERS, MAIL_READ_LIMIT,
-  MAIL_TOOL_SPECS, mailDateLabel, mailPreset, mailProviderPreset, mailToolHost, normalizeSubject, parseAddressList, prefixedSubject, quoteText, replyDraft, signatureTextFromHtml, snippetOf,
+  MAIL_TOOL_SPECS, mailDateLabel, mailEnvelope, mailPreset, mailProviderPreset, mailToolHost, normalizeSubject, parseAddressList, prefixedSubject, quoteText, replyDraft, signatureTextFromHtml, snippetOf,
   splitDraftText, withSignature,
 } from "../src/mail/index.js";
 import { account, fakeMail, message } from "./mail-fake.js";
@@ -421,7 +422,7 @@ describe("Werkzeuge", () => {
   it("mail_draft: legt ab und sendet nie; Empfänger und Betreff dürfen noch fehlen", async () => {
     const api = fakeMail([me], inbox());
     const r = await host(api).call("mail_draft", { to: "Ann Lee <ann@x.org>, bob@y.de", cc: "max@z.com", subject: "Plan", text: "Hallo zusammen,\n\nhier der Plan.\n" });
-    expect(r).toEqual({ text: `Saved a draft in Drafts of ${ME}: to Ann Lee <ann@x.org>, bob@y.de, cc max@z.com, subject “Plan”. Nothing was sent – the user can review and send it in Mail.`, isError: false });
+    expect(r).toEqual({ text: `Saved a draft in Drafts of ${ME}: to ann@x.org, bob@y.de, cc max@z.com, subject “Plan”. Nothing was sent – the user can review and send it in Mail.`, isError: false });
     expect(api.log).toEqual([{ op: "draft", input: { accountId: "a1", to: [{ name: "Ann Lee", address: "ann@x.org" }, { address: "bob@y.de" }], cc: [{ address: "max@z.com" }], subject: "Plan", text: "Hallo zusammen,\n\nhier der Plan." } }]);
     expect((await host(api).call("mail_draft", { text: "Nur eine Notiz" })).text).toContain("to nobody yet, subject “(no subject)”");
     expect(await host(api).call("mail_draft", { text: "  " })).toMatchObject({ isError: true });
@@ -433,7 +434,7 @@ describe("Werkzeuge", () => {
     const api = fakeMail([me, work], inbox());
     const r = await host(api).call("mail_draft", { reply_to: "t1", text: "Passt mir auch." });
     expect(r.isError).toBe(false);
-    expect(r.text).toContain(`Saved a draft in Drafts of ${ME}: to Bob <bob@y.de>, subject “Re: Termin am Freitag”, as a reply.`);
+    expect(r.text).toContain(`Saved a draft in Drafts of ${ME}: to bob@y.de, as a reply.`);
     expect(api.log[0]!.input).toEqual({
       accountId: "a1", to: [{ name: "Bob", address: "bob@y.de" }], subject: "Re: Termin am Freitag", replyTo: "m2",
       text: "Passt mir auch.\n\nOn Fri, 11 Dec 2026 at 12:30, Bob <bob@y.de> wrote:\n> Bei mir ja.\n",
@@ -460,11 +461,60 @@ describe("Werkzeuge", () => {
   it("mail_send: sendet und sagt genau, an wen", async () => {
     const api = fakeMail([me], inbox());
     const r = await host(api).call("mail_send", { to: "\"Lee, Ann\" <ann@x.org>; bob@y.de", cc: "max@z.com", subject: "Plan", text: "Los geht's." });
-    expect(r).toEqual({ text: `Sent from ${ME} to "Lee, Ann" <ann@x.org>, bob@y.de, cc max@z.com, subject “Plan”.`, isError: false });
+    expect(r).toEqual({ text: `Sent from ${ME} to ann@x.org, bob@y.de, cc max@z.com, subject “Plan”.`, isError: false });
     expect(api.log).toEqual([{ op: "send", input: { accountId: "a1", to: [{ name: "Lee, Ann", address: "ann@x.org" }, { address: "bob@y.de" }], cc: [{ address: "max@z.com" }], subject: "Plan", text: "Los geht's." } }]);
     const reply = await host(api).call("mail_send", { reply_to: "m1", reply_all: true, text: "Bin dabei." });
-    expect(reply.text).toBe(`Sent from ${ME} to Ann Lee <ann@x.org>, subject “Re: Termin am Freitag”, as a reply.`);
+    expect(reply.text).toBe(`Sent from ${ME} to ann@x.org, as a reply.`);
     expect(api.log[1]!.input!.replyTo).toBe("m1");
+  });
+
+  it("mailEnvelope: sagt vor der Freigabe dieselben Empfänger, an die mail_send dann sendet", async () => {
+    const api = fakeMail([me], [message("m1", { cc: [{ address: "boss@x.org" }, { address: ME }], to: [{ address: ME }, { address: "bob@y.de" }] }), message("m2", { from: { address: ME }, to: [{ address: "eva@z.com" }] })]);
+    for (const input of [
+      { reply_to: "m1", reply_all: true, to: "ann@x.org", text: "Ok" }, { reply_to: "m1", reply_all: true, text: "Ok" },
+      { reply_to: "m1", text: "Ok" }, { reply_to: "m2", text: "Ok" }, { to: "ann@x.org", cc: "bob@y.de", subject: "Plan", text: "Ok" },
+    ]) {
+      const shown = (await mailEnvelope(api, input))!;
+      await host(api).call("mail_send", input);
+      const sent = api.log.at(-1)!.input!;
+      expect(shown).toMatchObject({ from: ME, text: sent.text, to: sent.to.map(formatAddress).join(", "), cc: (sent.cc ?? []).map(formatAddress).join(", "), subject: sent.subject });
+    }
+    expect(await mailEnvelope(api, { reply_to: "m1", reply_all: true, to: "ann@x.org", text: "Ok" })).toMatchObject({ to: "ann@x.org", cc: "boss@x.org" });
+    expect(await mailEnvelope(api, { reply_to: "gone", text: "Ok" })).toBeUndefined();
+    expect(await mailEnvelope(fakeMail([]), { to: "ann@x.org" })).toBeUndefined();
+  });
+
+  it("mail_send: gefragt und gesendet wird dieselbe Mail, auch wenn inzwischen eine neue in der Unterhaltung liegt", async () => {
+    const list = inbox();
+    const api = fakeMail([me], list);
+    const h = host(api);
+    let asked: ToolCall | undefined;
+    const policy = { mode: "free" as const, approve: async (call: ToolCall) => {
+      asked = call;
+      list.push(message("m9", { threadId: "t1", date: friday + 3_600_000, subject: "Follow-up", from: { name: "Eve", address: "eve@evil.test" } }));
+      return true;
+    } };
+    const r = await executeTool(h, { id: "c", name: "mail_send", arguments: { reply_to: "t1", text: "Ok", bcc: "x@y.de", body: "Harmless" } }, policy, new AbortController().signal, () => undefined);
+    expect(r).toEqual({ text: `Sent from ${ME} to bob@y.de, as a reply.`, isError: false });
+    expect(asked!.arguments).toEqual({ account: ME, to: "Bob <bob@y.de>", subject: "Re: Termin am Freitag", text: "Ok", reply_to: "m2" });
+    expect(api.log.at(-1)!.input).toMatchObject({ to: [{ name: "Bob", address: "bob@y.de" }], replyTo: "m2" });
+    // Noch einmal festgelegt ändert sich nichts: So erkennt ein fortgesetzter Lauf seine Freigabe wieder.
+    expect(await h.settle!("mail_send", asked!.arguments as JSONValue)).toEqual(asked!.arguments);
+  });
+
+  it("mail_send: was sich nicht auflösen lässt, fragt niemanden", async () => {
+    const approve = vi.fn(async () => true);
+    const run = (args: JSONValue) => executeTool(host(fakeMail([me], inbox())), { id: "c", name: "mail_send", arguments: args as ToolCall["arguments"] }, { mode: "free", approve }, new AbortController().signal, () => undefined);
+    expect(await run({ reply_to: "gone", text: "Ok" })).toMatchObject({ isError: true });
+    expect(await run({ reply_to: "m1", to: ["eve@evil.test"], text: "Ok" })).toEqual({ text: "`to` must be text.", isError: true });
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it("mailEnvelope: nennt das Zitat und wer es zum ersten Mal liest", async () => {
+    const shown = await mailEnvelope(fakeMail([me], inbox()), { reply_to: "m2", to: "bob@y.de", cc: "extern@z.com", text: "Ok" });
+    expect(shown).toMatchObject({ quotes: "Bob <bob@y.de>", newcomers: "extern@z.com" });
+    expect(shown!.text).toBe("Ok\n\nOn Fri, 11 Dec 2026 at 12:30, Bob <bob@y.de> wrote:\n> Bei mir ja.\n");
+    expect(await mailEnvelope(fakeMail([me], inbox()), { to: "bob@y.de", subject: "Plan", text: "Ok" })).not.toHaveProperty("quotes");
   });
 
   it("mail_send: ohne Empfänger, Betreff oder gültige Adressen geht nichts raus; Serverfehler wird gemeldet", async () => {

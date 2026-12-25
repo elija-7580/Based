@@ -206,4 +206,14 @@ describe("placeholders stay inside their request (second review, 24.12.2026)", (
     await p.stream([user("Explain <PHONE_7>")], { model: "m", tools: [], maxTokens: 100 }).catch(() => undefined);
     expect((await host.call("create_page", { title: "<PHONE_7>" })).isError).toBe(false);
   });
+
+  it("a guarded host still pins the call before the approval, and keeps what that adds", async () => {
+    const p = new RedactingProvider(new ScriptedProvider([]), new Redactor());
+    const ran: unknown[] = [];
+    const host = p.guard({ specs: [], isWrite: () => true, settle: async (_n, input) => ({ ...(input as object), subject: "Re: <PHONE_7>" }), call: async (_n, input) => { ran.push(input); return { text: "ok", isError: false }; } });
+    const settled = await host.settle!("mail_send", { text: "Fine" });
+    expect((await host.call("mail_send", settled)).isError).toBe(false);
+    expect(ran).toEqual([{ text: "Fine", subject: "Re: <PHONE_7>" }]);
+    await expect(host.settle!("mail_send", { to: "<EMAIL_3>", text: "Fine" })).rejects.toThrow("Nothing was saved or run");
+  });
 });

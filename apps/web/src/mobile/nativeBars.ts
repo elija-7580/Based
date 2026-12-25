@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Leiste, Kopf, Menüs und Rückfragen der iPhone-App sind Elemente von iOS (Elijá, 24.12.2026: „Kann man da nicht
+// einfach die nativen Elemente nehmen? Wie bei publit“). Diese Datei ist die Web-Seite davon: Sie liest den Kopf, den
+// ein Bereich ohnehin zeichnet, schickt ihn als Beschreibung an die Hülle (apps/mobile/ios/App/NativeBars.swift) und
+// drückt den Knopf, den man dort antippt. Bereiche brauchen deshalb nichts Eigenes für das iPhone.
+// Regeln: docs/design/elements.md, „Telefon“.
+import { pickEntry, setSystemUI, systemItems, systemMenuOf, type MenuEntry, type SystemMenuItem } from "@based/ui/native";
+import { appearanceStore, type Appearance } from "../appearance.js";
+import { systemSymbol } from "./systemSymbols.js";
+
+type Theme = Appearance["theme"];
+export interface BarTab { id: string; label: string; symbol: string; badge?: number }
+export interface BarAction { id: string; label: string; symbol?: string; menu?: boolean; on?: boolean; disabled?: boolean }
+export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean }
+export interface BarRecording { label: string; time?: string; action?: string; live: boolean }
+export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme }
+export interface BarHandlers { tab(id: string): void; ask(): void; speak(kind: "voice" | "text"): void; create(): readonly MenuEntry[] }
+
+interface Port { postMessage(message: unknown): Promise<unknown> }
+export const barsPort = (): Port | undefined =>
+  (window as Window & { webkit?: { messageHandlers?: { basedBars?: Port } } }).webkit?.messageHandlers?.basedBars;
+
+/** Vor dem ersten Rendern: Menüs und Rückfragen kommen ab jetzt vom System. */
+export function installSystemUI(port = barsPort()) {
+  if (!port) return;
+  setSystemUI({
+    symbol: systemSymbol,
+    menu: async (items, at) => { const i = await port.postMessage({ op: "menu", items, at }); return typeof i === "number" && i >= 0 ? i : undefined; },
+    confirm: async (ask) => await port.postMessage({ op: "confirm", ask }) === true,
+  });
+}
+
+const HEAD_BUTTONS = ":is(.area-actions, .area-more, .page-tools, .phone-home-tools) button";
+const MODAL = "dialog[open], [aria-modal=true]";
+const ids = new WeakMap<Element, string>();
+let count = 0;
+const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el, id = "b" + ++count); return id; };
+const drawn = (el: Element | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
+/** Was in einem Feld steht, sagt `value`; `textContent` wäre dort der Stand vom ersten Zeichnen. */
+const text = (el: Element | null | undefined) => ((el as HTMLTextAreaElement | null | undefined)?.value ?? el?.textContent)?.trim() ?? "";
+/** Der Name eines Knopfs ohne die Taste, die am Desktop daneben steht („Assign task N“). */
+const nameOf = (el: Element) => {
+  const own = el.cloneNode(true) as Element;
+  for (const key of own.querySelectorAll("kbd, .based-kbd, [aria-hidden=true]")) key.remove();
+  const seen = text(own), label = el.getAttribute("aria-label");
+  return label && !(seen && label.startsWith(seen)) ? label : seen;
+};
+
+/** Was der Kopf des offenen Bereichs gerade sagt. `buttons` merkt sich, welcher Knopf zu welcher Kennung gehört. */
+export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: Document = document): BarHead {
+  buttons.clear();
+  const panel = doc.querySelector(".shell[data-phone] .panel");
+  const home = panel?.querySelector(".phone-home-head");
+  const add = (el: HTMLElement) => { const id = idOf(el); buttons.set(id, el); return id; };
+  // Eine offene Nachricht hat ihre Knöpfe bei sich; „New idea“ und „More“ gehören zur Liste.
+  const list = !panel?.querySelector(".inbox[data-open]");
+  const actions = [...list && panel?.querySelectorAll<HTMLElement>(HEAD_BUTTONS) || []].filter((el) => drawn(el) && !(asks && el.dataset.testid === "topbar-ai")).map((el): BarAction => {
+    const icon = el.querySelector<SVGElement>("svg[data-icon]");
+    const label = nameOf(el);
+    const base = systemSymbol(icon?.dataset.icon, label);
+    const symbol = base && icon?.dataset.filled !== undefined ? base + ".fill" : base;
+    return { id: add(el), label, ...(symbol ? { symbol } : {}),
+      ...(el.dataset.testid === "phone-head-create" || systemMenuOf(el) ? { menu: true } : {}),
+      ...(el.getAttribute("aria-pressed") === "true" ? { on: true } : {}),
+      ...((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" ? { disabled: true } : {}) };
+  });
+  // Erst der Schritt innerhalb des Bereichs (offene Nachricht, Abschnitt der Einstellungen), dann der Verlauf.
+  const back = [...panel?.querySelectorAll<HTMLButtonElement>(":is(.inbox-back, .settings-back, .settings-leave, [data-native-back]) button, .history-buttons button[aria-label=Back]") ?? []]
+    .find((el) => (drawn(el)) && !el.disabled && el.getAttribute("aria-disabled") !== "true");
+  // Der große Titel steht im Inhalt. Erst wenn er unter den Kopf gerollt ist, steht der Name oben.
+  const big = home?.querySelector("h1") ?? panel?.querySelector(".topbar .area-title, .project-page-title h1") ?? panel?.querySelector(".title-input") ?? [...panel?.querySelectorAll(".settings-leave strong, .settings-title h1") ?? []].find(drawn);
+  const small = home?.querySelector("small");
+  const title = home ? text(big).slice(0, text(big).length - text(small).length) : text(big) || text(panel?.querySelector(".topbar .crumb-current"));
+  const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;
+  return { title, ...(small ? { subtitle: text(small) } : {}), showsTitle: !drawn(big) || big.getBoundingClientRect().bottom <= top + 4,
+    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) };
+}
+
+export function readRecording(doc: Document = document): BarRecording | undefined {
+  const bar = doc.querySelector<HTMLElement>(".based-recording");
+  if (!bar) return;
+  const time = text(bar.querySelector(".based-recording-time")), action = text(bar.querySelector("button"));
+  return { label: text(bar.querySelector(".based-recording-label")), ...(time ? { time } : {}), ...(action ? { action } : {}), live: bar.dataset.tone === "live" };
+}
+
+type Given = Pick<BarState, "tabs" | "tab" | "ask" | "speak">;
+
+/** Hält die Leisten der Hülle auf dem Stand der Seite, bis die zurückgegebene Funktion läuft. */
+export function followBars(port: Port, given: () => Given, on: BarHandlers) {
+  const root = document.documentElement;
+  const buttons = new Map<string, HTMLElement>();
+  let sent = "", frame = 0, misses = 0, again: ReturnType<typeof setTimeout> | undefined;
+  // Je Knopf das Menü, das iOS dafür zuletzt geholt hat: Zwei Menüs dicht hintereinander vertauschen ihre Zeilen nicht.
+  const open = new Map<string, readonly MenuEntry[]>();
+  const send = () => {
+    frame = 0;
+    const now = given();
+    const head = readHead(buttons, !!now.ask);
+    // Ein Projekt und der Chat haben ihr eigenes Eingabefeld samt Mikrofon: kein zweites darunter.
+    if (drawn(document.querySelector(".shell[data-phone] .panel .composer-field"))) { delete now.ask; delete now.speak; }
+    // Unter einem Blatt verschwinden die Leisten; der Inhalt dahinter soll dabei nicht springen.
+    if (head.covered !== root.hasAttribute("data-bars-covered")) {
+      const css = getComputedStyle(root);
+      for (const key of ["--bar-top", "--bar-bottom"]) {
+        if (head.covered) root.style.setProperty(key, css.getPropertyValue(key));
+        else root.style.removeProperty(key);
+      }
+      root.toggleAttribute("data-bars-covered", head.covered);
+    }
+    const recording = readRecording();
+    const state: BarState = { ...now, ...head, ...(recording ? { recording } : {}), look: appearanceStore.get().theme };
+    const next = JSON.stringify(state);
+    if (next === sent) return;
+    sent = next;
+    void port.postMessage({ op: "bars", state }).then(() => { misses = 0; }, () => {
+      sent = "";
+      // Beim Start kann die Hülle noch nicht bereit sein. Bleibt sie stumm, holt es die nächste Änderung nach.
+      if (++misses <= 5) { clearTimeout(again); again = setTimeout(soon, 300 * misses); }
+    });
+  };
+  const soon = () => { frame ||= requestAnimationFrame(send); };
+  const api = {
+    tab: on.tab, ask: on.ask, speak: on.speak,
+    press: (id: string) => { const el = buttons.get(id); if (drawn(el) && el.getAttribute("aria-disabled") !== "true") el.click(); },
+    menu: (id: string): SystemMenuItem[] => {
+      const el = buttons.get(id);
+      const entries = !el ? [] : el.dataset.testid === "phone-head-create" ? on.create() : systemMenuOf(el) ?? [];
+      open.set(id, entries);
+      return systemItems(entries);
+    },
+    pick: (id: string, index: number) => { const entries = open.get(id); open.delete(id); if (entries) pickEntry(entries, index); },
+    recording: () => document.querySelector<HTMLElement>(".based-recording button")?.click(),
+  };
+  root.setAttribute("data-native-bars", "");
+  (window as Window & { basedBars?: typeof api }).basedBars = api;
+  const seen = new MutationObserver(soon);
+  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal"] });
+  const theme = new MutationObserver(soon);
+  theme.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  document.addEventListener("scroll", soon, { capture: true, passive: true });
+  document.addEventListener("input", soon, { capture: true, passive: true });
+  window.addEventListener("resize", soon);
+  send();
+  return { update: soon, stop() {
+    cancelAnimationFrame(frame); clearTimeout(again);
+    seen.disconnect(); theme.disconnect();
+    document.removeEventListener("scroll", soon, { capture: true });
+    document.removeEventListener("input", soon, { capture: true });
+    window.removeEventListener("resize", soon);
+    delete (window as Window & { basedBars?: typeof api }).basedBars;
+    for (const key of ["--bar-top", "--bar-bottom"]) root.style.removeProperty(key);
+    root.removeAttribute("data-native-bars"); root.removeAttribute("data-bars-covered");
+    void port.postMessage({ op: "bars", state: null }).catch(() => undefined);
+  } };
+}

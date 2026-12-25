@@ -4,55 +4,56 @@
 import { expect, it, vi } from "vitest";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { History } from "../shell/router.js";
+import { History, type Route } from "../shell/router.js";
 import { PhoneBar } from "./PhoneBar.js";
+import { QUICK_NOTE } from "./phoneEvents.js";
+import { PHONE_CREATE } from "./phoneNew.js";
 import { followKeyboard } from "./usePhoneLayout.js";
 
-it("opens projects and meetings, and offers capture only in writable workspaces", () => {
-  const proto = HTMLDialogElement.prototype;
-  const { showModal, close } = proto;
-  proto.showModal = function () { this.open = true; };
-  proto.close = function () { this.open = false; };
+it("keeps the four quick jobs one tap away and offers writing only in writable workspaces", () => {
   const host = document.createElement("main");
   document.body.append(host);
   const root = createRoot(host);
   const history = new History();
-  const onNavigate = vi.fn(), create = vi.fn(), search = vi.fn();
-  const render = (writable: boolean, homePage?: string) => flushSync(() => root.render(
-    <PhoneBar history={history} route={{ name: "home" }} homePage={homePage} titles={new Map()} notifications={undefined}
-      ai advanced={false} onNavigate={onNavigate} onSearch={search} onHome={vi.fn()} onCreate={writable ? create : undefined} />,
+  const onNavigate = vi.fn(), create = vi.fn(), search = vi.fn(), note = vi.fn();
+  window.addEventListener(QUICK_NOTE, note);
+  const render = (writable: boolean, route: Route = { name: "home" }, ai = true) => flushSync(() => root.render(
+    <PhoneBar history={history} route={route} titles={new Map()} notifications={undefined} writable={writable}
+      ai={ai} advanced={false} onNavigate={onNavigate} onSearch={search} onHome={vi.fn()} create={writable ? [{ id: "page", title: "New page", icon: "page", run: create }] : undefined} />,
   ));
   const button = (id: string) => document.querySelector<HTMLElement>('[data-testid="phone-' + id + '"]');
   const tap = (id: string) => flushSync(() => button(id)!.click());
   try {
     render(false);
-    expect(button("create")).toBeNull();
+    expect(button("speak")).toBeNull();
+    expect(button("ask")).toBeNull();
     expect(button("home")?.getAttribute("aria-current")).toBe("page");
-    expect(button("search")).toBeNull();
-    tap("more");
-    tap("menu-search");
+    expect(button("more")).toBeNull();
+    tap("search");
     expect(search).toHaveBeenCalledTimes(1);
-    expect(button("menu")).toBeNull();
     render(true);
-    tap("create");
+    expect(button("ask")).not.toBeNull();
+    tap("speak");
+    expect((note.mock.calls[0]![0] as CustomEvent).detail).toBe("voice");
+    tap("tasks");
+    expect(onNavigate).toHaveBeenCalledWith({ name: "tasks" });
+    // Jedes Plus am Telefon öffnet dasselbe kurze Menü.
+    const plus = () => flushSync(() => { window.dispatchEvent(new CustomEvent(PHONE_CREATE)); });
+    plus();
+    const entries = [...document.querySelectorAll<HTMLElement>(".nf-menu [role=menuitem]")];
+    expect(entries.map(e => e.textContent)).toEqual(["New page", "Quick note"]);
+    entries[0]!.click();
     expect(create).toHaveBeenCalledTimes(1);
-    tap("more");
-    tap("projects");
-    expect(onNavigate).toHaveBeenCalledWith({ name: "team", tab: "projects" });
-    expect(button("projects")).toBeNull();
-    tap("more");
-    tap("calls");
-    expect(onNavigate).toHaveBeenCalledWith({ name: "meetings" });
-    render(true, "my-page");
-    expect(button("home")?.hasAttribute("aria-current")).toBe(false);
-    tap("more");
-    expect(button("overview")?.getAttribute("aria-current")).toBe("page");
-    tap("overview");
-    expect(onNavigate).toHaveBeenCalledWith({ name: "home" });
+    // Das Feld steht nur auf Home; anderswo bleibt die Konsole eine Zeile. Ohne KI gibt es nichts zu fragen.
+    render(true, { name: "tasks" });
+    expect(button("ask")).toBeNull();
+    expect(button("speak")).not.toBeNull();
+    render(true, { name: "home" }, false);
+    expect(button("ask")).toBeNull();
   } finally {
+    window.removeEventListener(QUICK_NOTE, note);
     root.unmount();
     host.remove();
-    Object.assign(proto, { showModal, close });
   }
 });
 
