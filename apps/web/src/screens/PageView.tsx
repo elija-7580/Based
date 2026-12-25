@@ -12,7 +12,7 @@ import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
-import { BoardView, EmojiPicker, IconView, isDrawableIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
+import { BoardView, EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -345,7 +345,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   } else if (dbID) {
     const View = slots.DatabaseView;
     body = View
-      ? <View store={store} blockID={pageID} databaseID={dbID} historyEntry={history.route} readOnly={readOnly} onOpenPage={onOpenPage} asPage />
+      ? <View store={store} blockID={pageID} databaseID={dbID} historyEntry={history.route} readOnly={readOnly} onOpenPage={onOpenPage} asPage
+        {...(trashed ? {} : { native: { page: pageID, title: title || "Untitled", icon: isEmojiIcon(icon) ? icon : undefined } })} />
       : <DatabasePlaceholder store={store} databaseID={dbID} title={title} />;
   } else {
     const Editor = slots.PageEditor;

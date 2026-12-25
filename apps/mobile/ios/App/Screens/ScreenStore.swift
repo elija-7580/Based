@@ -5,18 +5,22 @@ import SwiftUI
 /// What the workspace says about a screen (apps/web/src/mobile/nativeScreens.ts). Data and rules stay there: these types
 /// only hold what is to be seen, and every tap goes back with the id of its row.
 struct RowModel: Decodable, Equatable, Identifiable {
-    struct Lead: Decodable, Equatable { let symbol: String?; let emoji: String?; let letter: String?; let state: String?; let check: Bool? }
+    struct Lead: Decodable, Equatable { let symbol: String?; let emoji: String?; let letter: String?; let state: String?; let check: Bool?; let on: Bool? }
     struct Action: Decodable, Equatable, Identifiable {
         let id: String; let label: String; let symbol: String?
         let danger: Bool?; let edge: String?; let leaves: Bool?
+        /// A submenu, or a question for a day ("" while there is none). The answer goes back as a value.
+        let choices: [ChoiceModel]?; let day: String?
     }
     let id: String; let title: String; let detail: String?; let end: String?; let tone: String?
     let lead: Lead?; let unread: Bool?; let actions: [Action]?
 }
 
-struct SectionModel: Decodable, Equatable, Identifiable { let id: String; let title: String?; let cards: Bool?; let rows: [RowModel] }
+struct SectionModel: Decodable, Equatable, Identifiable {
+    let id: String; let title: String?; let cards: Bool?; let count: Int?; let open: Bool?; let rows: [RowModel]
+}
 struct FieldModel: Decodable, Equatable { let label: String; let value: String }
-struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let on: Bool? }
+struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let on: Bool?; let symbol: String? }
 struct EmptyModel: Decodable, Equatable { let title: String; let text: String }
 
 struct HomeModel: Decodable, Equatable { let title: String; let date: String; let sections: [SectionModel]; let note: String? }
@@ -52,10 +56,22 @@ struct SearchModel: Decodable, Equatable {
     let sections: [SectionModel]; let chips: [ChoiceModel]; let status: String?; let empty: EmptyModel?; let retry: Bool?
 }
 
+/// The list of a database, tasks among them. `page` says which one.
+struct ListModel: Decodable, Equatable {
+    struct Create: Decodable, Equatable { let label: String; let rev: Int }
+    struct Note: Decodable, Equatable { let text: String; let button: String }
+    let page: String; let title: String; let detail: String?; let icon: String?
+    let tabs: [ChoiceModel]?; let tab: String?; let scopes: [ChoiceModel]?; let scope: String?
+    let views: [ChoiceModel]; let tools: [ChoiceModel]; let sections: [SectionModel]
+    let more: Bool?; let sortable: Bool?; let create: Create?; let note: Note?; let empty: EmptyModel?
+}
+
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list }
+    /// A row waiting for its day.
+    struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
     private(set) var home: HomeModel?
     private(set) var approval: ApprovalModel?
@@ -64,6 +80,11 @@ final class ScreenStore {
     private(set) var request: ApprovalModel?
     private(set) var ask: AskModel?
     private(set) var search: SearchModel?
+    /// By page. The screens of the lists seen last stay as they were (ScreenStage).
+    private(set) var lists: [String: ListModel] = [:]
+    /// The list the workspace is showing.
+    @ObservationIgnored private var page = ""
+    var dating: Dating?
     /// Rows swiped or ticked away. The workspace takes a moment to agree, and until then they must not come back.
     private(set) var gone: Set<String> = []
     @ObservationIgnored var call: (_ part: String, _ name: String, _ values: [Any], _ done: ((Any?) -> Void)?) -> Void = { _, _, _, done in done?(nil) }
@@ -78,6 +99,7 @@ final class ScreenStore {
         case .home: if let next = read(HomeModel.self) { home = next; settle(next.sections) } else { return empty }
         case .inbox: if let next = read(InboxModel.self) { inbox = next; settle(next.sections) } else { return empty }
         case .search: if let next = read(SearchModel.self) { search = next } else { return empty }
+        case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections) } else { return empty }
         case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
         case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
         case .request: request = read(ApprovalModel.self); return empty || request != nil
@@ -87,7 +109,9 @@ final class ScreenStore {
     }
 
     /// A page that loads again starts from nothing: no sheet may stay that nobody answers.
-    func reset() { approval = nil; waiting = nil; request = nil; ask = nil; gone = [] }
+    func reset() { approval = nil; waiting = nil; request = nil; ask = nil; dating = nil; gone = [] }
+
+    func forget(list: String) { lists[list] = nil }
 
     func act(_ part: Part, _ name: String, _ values: Any...) { call(part.rawValue, name, values, nil) }
 
@@ -96,13 +120,25 @@ final class ScreenStore {
         act(part, "tap", row.id)
     }
 
-    func run(_ action: RowModel.Action, on row: RowModel, in part: Part) {
+    func run(_ action: RowModel.Action, on row: RowModel, in part: Part, choice: String? = nil) {
+        if action.day != nil {
+            Haptics.shared.play(.soft)
+            dating = Dating(page: page, row: row, action: action)
+            return
+        }
         Haptics.shared.play(action.leaves == true ? .medium : .soft)
         if action.leaves == true {
             withAnimation { _ = gone.insert(row.id) }
             Task { try? await Task.sleep(for: .seconds(3)); withAnimation { _ = gone.remove(row.id) } }
         }
-        act(part, "action", row.id, action.id)
+        if let choice { act(part, "action", row.id, action.id, choice) } else { act(part, "action", row.id, action.id) }
+    }
+
+    /// Takes the last change of a list back. What was swiped away may return at once.
+    func undo() {
+        Haptics.shared.play(.light)
+        withAnimation { gone = [] }
+        act(.list, "note")
     }
 
     /// Pulled down. The spinner stays until the workspace has looked, but never longer than a few seconds.

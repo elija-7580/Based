@@ -101,11 +101,18 @@ final class BasedUITests: XCTestCase {
 
         tab("Tasks")
         photo("06-tasks")
+        tasks()
 
         tab("Home")
         row("Content plan")
+        XCTAssertTrue(app.descendants(matching: .any)["list-view"].firstMatch.waitForExistence(timeout: 10), "The database is not drawn by SwiftUI")
         photo("07-database")
-        bar("native-back")
+        // From the edge, back to Home, which lies below.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.staticTexts["My Workspace"].firstMatch.waitForExistence(timeout: 8), "The swipe from the edge did not lead home")
+        pause(1.2)
+        photo("07b-home-after-swipe")
         row("Launch plan")
         // A cold simulator draws seconds behind. Swipe the page that is on the screen, not the one before.
         XCTAssertTrue(app.navigationBars.buttons["native-Page comments"].waitForExistence(timeout: 15), "The page did not open")
@@ -155,6 +162,39 @@ final class BasedUITests: XCTestCase {
         bar("native-back")
         XCTAssertTrue(app.tabBars.buttons["Home"].isSelected, "Search is no place of its own")
         photo("14-home-again")
+    }
+
+    /// Write two tasks, tick one off and take it back, give one a day, hold one.
+    private func tasks() {
+        bar("native-New task")
+        let entry = app.textFields["list-entry"].firstMatch
+        guard entry.waitForExistence(timeout: 5) else { XCTFail("No field for a new task"); return }
+        entry.typeText("Order the paper samples\n")
+        pause(0.8)
+        photo("06b-task-entry")
+        XCTAssertTrue(entry.exists, "Return closed the field")
+        entry.typeText("Pick a cover for January\n")
+        pause(0.8)
+        entry.typeText("\n")
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "An empty Return did not close the field")
+        XCTAssertTrue(find("Pick a cover for January").waitForExistence(timeout: 5), "The second task is missing")
+        press(app.buttons["Complete Order the paper samples"].firstMatch, "the circle")
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5), "No way back after ticking off")
+        photo("06c-task-done")
+        press(app.buttons["Undo"].firstMatch, "Undo")
+        XCTAssertTrue(app.buttons["Complete Order the paper samples"].waitForExistence(timeout: 5), "Undo did nothing")
+        let task = find("Pick a cover for January")
+        task.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: task.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        press(app.buttons["Due"].firstMatch, "Due")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No sheet for the day")
+        photo("06d-task-day")
+        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch, "Tomorrow")
+        pause(1)
+        find("Pick a cover for January").press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Priority"].waitForExistence(timeout: 5), "The menu of the row has no Priority")
+        photo("06e-task-menu")
+        dismissMenu()
     }
 
     private func dismissMenu() {

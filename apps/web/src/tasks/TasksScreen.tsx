@@ -29,6 +29,7 @@ import { Icon } from "../icons.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { needsUser } from "@based/brain";
+import type { NativeListFrame } from "../mobile/NativeList.js";
 import { approvalSentence } from "@based/brain/home";
 import { tasksRuntime } from "./runtime.js";
 import { IssuesBoard } from "./IssuesBoard.js";
@@ -128,6 +129,11 @@ export function TasksScreen({ request, client, state, onReview, onSetup, onOpenP
     if (tab !== "tasks") pick("tasks");
     setCreating(true);
   }, paneActive);
+  const tabs = [{ id: "tasks", label: "Tasks" }, ...(hasIssues ? [{ id: "issues", label: "Issues" }] : []), { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }];
+  const native: NativeListFrame = {
+    page: "tasks", title: "Tasks", detail: [chosen?.name, shownCount].filter(Boolean).join(" · "), ...(ai ? { tabs, tab, onTab: pick } : {}),
+    scopes: [{ id: "", label: "All projects" }, ...(nav?.projects.map((p) => ({ id: p.id, label: p.open ? `${p.name} · ${p.open}` : p.name })) ?? [])], scope: known ?? "", onScope: (id) => setProject(id || undefined),
+  };
   return (
     <div className="tasks-screen" data-testid="tasks-screen" data-tab={tab}>
       {/* Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge, darunter Ansichten und Projekte des Trackers */}
@@ -157,12 +163,12 @@ export function TasksScreen({ request, client, state, onReview, onSetup, onOpenP
               ...(chosenProject ? [{ label: "Open project", description: `Goal, roadmap and agents of ${chosenProject.name}`, onSelect: () => onOpenProject?.(chosenProject.id) }] : []),
               ...(ai ? [{ label: "Workflow", description: "How tasks move between you and agents (W)", onSelect: () => setWorkflow(true) }] : []),
             ] : undefined}>
-              {sideShown || !ai ? null : <BasedSwitcher label="Show" value={tab} onChange={pick} items={[{ id: "tasks", label: "Tasks" }, ...(hasIssues ? [{ id: "issues", label: "Issues" }] : []), { id: "requests", label: waiting ? `Requests · ${waiting}` : "Requests" }]} />}
+              {sideShown || !ai ? null : <BasedSwitcher label="Show" value={tab} onChange={pick} items={tabs} />}
           </AreaActions>
           {workflow ? <WorkflowDialog client={client} snap={state.agents} onClose={() => setWorkflow(false)} /> : null}
           <ActivePane.Provider value={paneActive && !workflow}><div className="form-behind" hidden={workflow}>
           {tab === "tasks"
-            ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} />
+            ? <TaskTracker creating={creating} onCreated={() => setCreating(false)} client={client} state={state} onCount={setCount} onNav={setNav} scope={scope} native={native} />
             : tab === "issues" && state.agents
             ? <IssuesBoard client={client} snap={state.agents} writable={state.status.state !== "readonly"} />
             : <div className="tasks-requests"><Requests target={request} onSetup={onSetup} client={client} state={state} onReview={onReview} /></div>}

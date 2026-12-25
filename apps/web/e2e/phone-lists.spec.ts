@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Tasks und die Listen der Datenbanken zeichnet in der iPhone-App SwiftUI (Elijá, 25.12.2026: „Die gesamte iPhone App
+// gehört in Swift ui gebaut“). Geprüft wird, was das Web beschreibt und was ein Tipp dort bewirkt; wie es aussieht, prüft
+// apps/mobile/ios/UITests. Ohne Hülle bleibt die gezeichnete Liste (phone-rows).
+import { expect, test, type Page } from "@playwright/test";
+import { act, bars, openShell, part, type Shell } from "./native-shell.js";
+import { seedTasks } from "./seed-tasks.js";
+
+test.use({ viewport: { width: 402, height: 874 }, hasTouch: true });
+test.beforeEach(({ page }) => openShell(page));
+
+const go = (page: Page, hash: string) => page.evaluate((h) => { location.hash = h; }, hash);
+const rows = async (page: Page) => ((await part(page, "list"))?.sections ?? []).flatMap((s) => s.rows);
+const names = async (page: Page) => (await rows(page)).map((r) => r.title);
+const row = async (page: Page, title: string) => (await rows(page)).find((r) => r.title === title)!;
+const day = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const tasks = async (page: Page) => {
+  await seedTasks(page);
+  await go(page, "tasks");
+  await expect.poll(() => names(page)).toHaveLength(4);
+};
+
+test("Tasks beschreibt sich als Liste: Kästchen, Frist, Ansichten, Projekte, nichts doppelt gezeichnet", async ({ page }) => {
+  await tasks(page);
+  const list = (await part(page, "list"))!;
+  expect(list).toMatchObject({ page: "tasks", title: "Tasks", detail: "4 open", create: { label: "New task", rev: 0 } });
+  expect((list["views"] as { on: boolean }[]).filter((v) => v.on)).toHaveLength(1);
+  expect((list["tools"] as { label: string }[]).map((t) => t.label)).toEqual(expect.arrayContaining(["Filter", "Sort", "Group", "View settings"]));
+  expect(await row(page, "Alpha")).toMatchObject({ end: "Today", tone: "needs", lead: { check: true } });
+  expect(await row(page, "Beta")).toMatchObject({ end: "Yesterday", tone: "danger" });
+  await expect.poll(async () => (await bars(page))?.screen).toBe("list:tasks");
+  await expect(page.locator(".dbui-list-row")).toHaveCount(0);
+  await expect(page.getByTestId("tasks-screen")).toBeHidden();
+});
+
+test("Abhaken bleibt stehen und lässt sich zurücknehmen", async ({ page }) => {
+  await tasks(page);
+  await act(page, "list", "check", (await row(page, "Alpha")).id, true);
+  await expect.poll(async () => (await row(page, "Alpha"))?.lead).toEqual({ check: true, on: true });
+  await expect.poll(async () => (await part(page, "list"))?.["note"]).toEqual({ text: "Completed", button: "Undo" });
+  // Erledigtes drängt nicht mehr.
+  expect((await row(page, "Alpha")).tone).toBeUndefined();
+  await act(page, "list", "note");
+  await expect.poll(async () => (await row(page, "Alpha"))?.lead).toEqual({ check: true });
+  expect((await part(page, "list"))?.["note"]).toBeUndefined();
+});
+
+test("Frist und Auswahl kommen als Wert zurück", async ({ page }) => {
+  await tasks(page);
+  const due = async () => (await row(page, "Delta")).actions!.find((a) => a.label === "Due")!;
+  expect(await due()).toMatchObject({ day: "", edge: "leading" });
+  await act(page, "list", "action", (await row(page, "Delta")).id, (await due()).id, day(1));
+  await expect.poll(async () => (await row(page, "Delta")).end).toBe("Tomorrow");
+  expect((await due()).day).toBe(day(1));
+  await act(page, "list", "action", (await row(page, "Delta")).id, (await due()).id, "");
+  await expect.poll(async () => (await row(page, "Delta")).end).toBeUndefined();
+
+  const priority = async () => (await row(page, "Delta")).actions!.find((a) => a.label === "Priority")!;
+  const urgent = (await priority()).choices!.find((c) => c.label === "Urgent")!;
+  expect(urgent.on).toBe(false);
+  await act(page, "list", "action", (await row(page, "Delta")).id, (await priority()).id, urgent.id);
+  await expect.poll(async () => (await priority()).choices!.find((c) => c.on)?.label).toBe("Urgent");
+});
+
+test("„New task“ im Kopf öffnet das Feld der Hülle, der Name legt die Aufgabe an", async ({ page }) => {
+  await tasks(page);
+  await expect.poll(async () => (await bars(page))?.actions.map((a) => a.label)).toContain("New task");
+  await page.evaluate(() => { const s = window as unknown as Shell; s.basedBars!["press"]!(s.bars!.actions.find((a) => a.label === "New task")!.id); });
+  await expect.poll(async () => ((await part(page, "list"))?.["create"] as { rev: number }).rev).toBe(1);
+  // Noch ist nichts angelegt: Wer abbricht, hinterlässt keine leere Aufgabe.
+  expect(await names(page)).toHaveLength(4);
+  const first = (await part(page, "list"))!.sections![0]!.id;
+  await act(page, "list", "add", "  Call the printer ", first);
+  await expect.poll(() => names(page)).toContain("Call the printer");
+  await act(page, "list", "add", "   ", first);
+  await expect.poll(() => names(page)).toHaveLength(5);
+});
+
+test("Suchen, löschen mit Undo, eine Zeile öffnet ihr Blatt über der Liste", async ({ page }) => {
+  await tasks(page);
+  await act(page, "list", "search", "gam");
+  await expect.poll(() => names(page)).toEqual(["Gamma"]);
+  await act(page, "list", "search", "nothing like it");
+  await expect.poll(async () => (await part(page, "list"))?.["empty"]).toMatchObject({ title: "No results" });
+  await act(page, "list", "search", "");
+  await expect.poll(() => names(page)).toHaveLength(4);
+  await act(page, "list", "action", (await row(page, "Gamma")).id, "delete");
+  await expect.poll(() => names(page)).toHaveLength(3);
+  await act(page, "list", "note");
+  await expect.poll(() => names(page)).toHaveLength(4);
+  await act(page, "list", "tap", (await row(page, "Gamma")).id);
+  await expect(page.getByTestId("row-peek")).toBeVisible();
+  await expect.poll(async () => (await bars(page))?.covered).toBe(true);
+});
+
+test("Filter und Sort öffnen ihr Blatt über der Liste", async ({ page }) => {
+  await tasks(page);
+  await act(page, "list", "tool", "sort");
+  await expect(page.locator(".dbui-popover")).toBeVisible();
+  await expect.poll(async () => (await bars(page))?.covered).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".dbui-popover")).toHaveCount(0);
+  await expect.poll(async () => (await bars(page))?.covered).toBe(false);
+});
+
+test("Eine Datenbankseite ist dieselbe Liste; als Tabelle zeichnet sie das Web", async ({ page }) => {
+  const id = await page.evaluate(() => (window as unknown as Shell).__based.client.command({ op: "createDatabase", rows: 3, title: "Reading list" }));
+  await go(page, "page-" + id);
+  await expect.poll(async () => (await part(page, "list"))?.title).toBe("Reading list");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("list:" + id);
+  expect(await rows(page)).toHaveLength(3);
+  expect((await part(page, "list"))!["sortable"]).toBe(true);
+  // Ziehen: die erste Zeile hinter die letzte.
+  await act(page, "list", "add", "Last", "");
+  await expect.poll(() => names(page)).toHaveLength(4);
+  const before = await rows(page), last = before.find((r) => r.title === "Last")!;
+  await act(page, "list", "move", last.id, before[0]!.id, "before", "");
+  await expect.poll(async () => (await names(page))[0]).toBe("Last");
+  await act(page, "list", "tool", "table");
+  await expect(page.locator("[role=grid]")).toBeVisible();
+  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+});

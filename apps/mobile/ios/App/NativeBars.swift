@@ -188,6 +188,7 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
     private let search = UISearchController(searchResultsController: nil)
     /// A tab just tapped. Until the workspace has gone there, an older state must not lead back.
     private var heading: String?
+    private var left: (screen: String, tab: String, at: Date)?
 
     init(browser: BasedWebView, store: ScreenStore, send: @escaping (String, [Any]) -> Void, ask: @escaping (String, [Any], @escaping (Any?) -> Void) -> Void) {
         self.browser = browser
@@ -250,7 +251,14 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
         Haptics.shared.enabled = next.still != true
         if old?.tabs.map(\.id) != next.tabs.map(\.id) { buildTabs(next) }
         if heading == nil || heading == next.tab { heading = nil; select(next.tab) }
-        stage.show(next.screen)
+        // Home to a list and back is a step, another tab is not. What the workspace draws itself, it also moves itself.
+        // Between two screens the workspace may have none for a moment, while it reads what the next one shows.
+        if let old, let screen = old.screen, next.screen == nil { left = (screen, old.tab, .now) }
+        let before = old?.screen ?? left.flatMap { $0.tab == next.tab && -$0.at.timeIntervalSinceNow < 0.35 ? $0.screen : nil }
+        let step = before == nil || old?.tab != next.tab || next.screen == "search" || before == "search" ? 0
+            : next.screen?.hasPrefix("list:") == true ? 1 : before?.hasPrefix("list:") == true ? -1 : 0
+        stage.back = next.screen == nil ? nil : next.back.map { id in { [weak self] in self?.send("press", [id]) } }
+        stage.show(next.screen, step: step)
         browser.gives = next.screen != nil && !next.covered
         browser.islands = (next.islands ?? []).map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height).insetBy(dx: -4, dy: -4) }
         if old?.screen == "search", next.screen != "search" { endSearch() }
