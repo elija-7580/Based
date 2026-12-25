@@ -25,3 +25,7 @@
 .tailnet-qr { object-fit: contain; }
 .pairing-scan { flex-direction: row; flex-wrap: wrap; align-items: center; }
 .pairing-scan video, .pairing-scan p { flex-basis: 100%; }
+/* Zweiter Faktor: QR neben Schlüssel und Code, damit das Eingabefeld auch im kleinen Fenster zu sehen ist. */
+.security-scan { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); }
+.security-scan > div { flex: 1 1 14rem; display: grid; gap: var(--space-3); }
+.security-qr { inline-size: 11rem; }
