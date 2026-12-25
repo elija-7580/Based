@@ -4,6 +4,7 @@
 // Die Bühne von Home (Elija, 22.12.2026, nach Vorbildern ausgewählt): „Overview“ zeigt die Projekte als Baum mit ihren
 // Schritten (Linear), „Timeline“ dieselben Schritte auf einer Zeitachse mit Abhängigkeiten (Notion). Ein Klick auf ein
 // Projekt macht es zum Thema des Eingabefelds, ein Klick auf einen Schritt öffnet ihn an Ort und Stelle.
+import { dateText } from "@based/core";
 import { ProgressCircle } from "@based/ui";
 import { useMemo, useState, type CSSProperties } from "react";
 import type { AgentSnapshot } from "@based/brain";
@@ -89,7 +90,7 @@ function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; o
   const [shift, setShift] = useState(0);
   const today = dayStart(now), from = dayStart(now, shift - BEFORE), to = dayStart(now, shift + DAYS - BEFORE);
   const days = Array.from({ length: DAYS }, (_, i) => dayStart(now, shift + i - BEFORE));
-  const shown = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const shown = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
   const at = ((now - from) / (to - from)) * 100;
   // Elija 24.12.2026: Auf die Zeitachse gehören Projekte. Einzelne Läufe und Fragen ohne Projekt stehen in den Runs.
   const groups = map.filter((p) => p.id).map((p) => ({ p, rows: onAxis(lineSteps(p.steps.filter((s) => !s.rowID || !!s.runID || !!s.span), 6), from, to, now) })).filter((g) => g.rows.length);
@@ -101,7 +102,7 @@ function Axis({ map, now, onStep }: { map: readonly MapProject[]; now: number; o
       <BasedIconButton label="Later" tooltip="One week later" icon={<Icon name="forward" size={16} />} onClick={() => setShift((n) => n + 7)} />
     </div>
     <div className="axis-days">{days.map((d) => <span key={d} className="t-meta" data-today={d === today ? "" : undefined} data-weekend={[0, 6].includes(new Date(d + DAY / 2).getDay()) ? "" : undefined}>
-      {new Date(d).toLocaleDateString("en-GB", { weekday: "short" })} <b>{new Date(d).getDate()}</b></span>)}</div>
+      {dateText(d, { weekday: "short" })} <b>{new Date(d).getDate()}</b></span>)}</div>
     <div className="axis-body">
       <div className="axis-grid" aria-hidden="true">{days.map((d) => <span key={d} data-weekend={[0, 6].includes(new Date(d + DAY / 2).getDay()) ? "" : undefined} />)}</div>
       {at >= 0 && at <= 100 ? <i className="axis-now" aria-hidden="true" /> : null}

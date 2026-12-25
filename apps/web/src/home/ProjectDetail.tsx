@@ -3,6 +3,7 @@
 // und schreiben), darunter Eigenschaften (Stand, Fortschritt, Budget, Prüfung) zum Ändern an der Stelle, „Now“ (was
 // läuft oder wartet), der Text der Projektseite zum Schreiben, Aufgaben, Meilensteine, Verbundenes und der Verlauf.
 // Das Eingabefeld an den Hauptagenten steht unten fest wie auf Home. Leere Abschnitte erklären sich nicht, sie fehlen.
+import { dateText } from "@based/core";
 import { guarded } from "../shell/ViewBoundary.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { changeProject, type ProjectPatch } from "./projectChange.js";
@@ -102,7 +103,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   }
   const p = d.project;
   const canAssign = writable && p.data.status === "active";
-  const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const fmtDay = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
   const option = tasks?.linked[0];
   const toTasks = (view?: "timeline") => {
     if (!option) return;

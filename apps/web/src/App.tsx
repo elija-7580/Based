@@ -37,6 +37,7 @@ import { PHONE_CREATE } from "./phone/phoneNew.js";
 import { usePhoneLayout } from "./phone/usePhoneLayout.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { AreaViewContext, type AreaView } from "./shell/areaView.js";
+import { lazyView, preloadViews } from "./shell/lazyView.js";
 import { ActivePane, AreaColumn } from "./shell/areaSidebar.js";
 import { KEY_AREA } from "./shell/keymap.js";
 import { Notice } from "./components/Notice.js";
@@ -85,38 +86,46 @@ import type { StoreClient } from "./worker/client.js";
 // BSD-280: selten gebrauchte Ansichten erst beim Öffnen laden (kleineres Start-Bundle, schnellerer Start).
 // BSD-595: Chat, Agenten-Home und Hauptagent sind eigene Chunks – geladen erst, wenn AI an ist (auf der Beta nie).
 const ChatDock = lazy(() => import("./chat/ChatDock.js").then((m) => ({ default: m.ChatDock })));
-const ChatPage = lazy(() => import("./chat/ChatDock.js").then((m) => ({ default: m.ChatPage })));
-const Projects = lazy(() => import("./home/Projects.js").then((m) => ({ default: m.Projects })));
-const Home = lazy(() => import("./screens/Home.js").then((m) => ({ default: m.Home })));
+const ChatPage = lazyView(() => import("./chat/ChatDock.js").then((m) => m.ChatPage));
+const Projects = lazyView(() => import("./home/Projects.js").then((m) => m.Projects));
+const Home = lazyView(() => import("./screens/Home.js").then((m) => m.Home));
 const AgentDetailScreen = lazy(() => import("./home/AgentDetail.js").then((m) => ({ default: m.AgentDetailScreen })));
 const ProjectDetailScreen = lazy(() => import("./home/ProjectDetail.js").then((m) => ({ default: m.ProjectDetailScreen })));
 const Meetings = lazy(() => import("./screens/Meetings.js").then((m) => ({ default: m.Meetings })));
-const Graph = lazy(() => import("./screens/Graph.js").then((m) => ({ default: m.Graph })));
-const Library = lazy(() => import("./screens/Library.js").then((m) => ({ default: m.Library })));
-const Settings = lazy(() => import("./screens/Settings.js").then((m) => ({ default: m.Settings })));
+const Graph = lazyView(() => import("./screens/Graph.js").then((m) => m.Graph));
+const Library = lazyView(() => import("./screens/Library.js").then((m) => m.Library));
+const Settings = lazyView(() => import("./screens/Settings.js").then((m) => m.Settings));
 const Trash = lazy(() => import("./screens/Trash.js").then((m) => ({ default: m.Trash })));
-const TasksScreen = lazy(() => import("./tasks/TasksScreen.js").then((m) => ({ default: m.TasksScreen })));
-const CallsScreen = lazy(() => import("./calls/CallsScreen.js").then((m) => ({ default: m.CallsScreen })));
+const TasksScreen = lazyView(() => import("./tasks/TasksScreen.js").then((m) => m.TasksScreen));
+const CallsScreen = lazyView(() => import("./calls/CallsScreen.js").then((m) => m.CallsScreen));
 const CallScreen = lazy(() => import("./calls/CallScreen.js").then((m) => ({ default: m.CallScreen })));
-const CustomersScreen = lazy(() => import("./customers/CustomersScreen.js").then((m) => ({ default: m.CustomersScreen })));
+const CustomersScreen = lazyView(() => import("./customers/CustomersScreen.js").then((m) => m.CustomersScreen));
 const CustomerScreen = lazy(() => import("./customers/CustomerScreen.js").then((m) => ({ default: m.CustomerScreen })));
-const MailScreen = lazy(() => import("./mail/MailScreen.js").then((m) => ({ default: m.MailScreen })));
+const MailScreen = lazyView(() => import("./mail/MailScreen.js").then((m) => m.MailScreen));
 import { connectIntent } from "./connections/intent.js";
 const ConnectionsScreen = lazy(() => import("./connections/ConnectionsScreen.js").then((m) => ({ default: m.ConnectionsScreen })));
-const DriveScreen = lazy(() => import("./drive/DriveScreen.js").then((m) => ({ default: m.DriveScreen })));
-const CalendarScreen = lazy(() => import("./calendar/CalendarScreen.js").then((m) => ({ default: m.CalendarScreen })));
-const NotificationsScreen = lazy(() => import("./inbox/NotificationsScreen.js").then((m) => ({ default: m.NotificationsScreen })));
+const DriveScreen = lazyView(() => import("./drive/DriveScreen.js").then((m) => m.DriveScreen));
+const CalendarScreen = lazyView(() => import("./calendar/CalendarScreen.js").then((m) => m.CalendarScreen));
+const NotificationsScreen = lazyView(() => import("./inbox/NotificationsScreen.js").then((m) => m.NotificationsScreen));
 const ForYouScreen = lazy(() => import("./inbox/ForYouScreen.js").then((m) => ({ default: m.ForYouScreen })));
 import { MAIN_AGENT_ID, type DelegateResult } from "@based/brain";
 import { parseQuickCommand, requestSettingsSection } from "./shell/quickCommands.js";
 import { parseTeamCommand, requestAssign, teamCommands } from "./team/commands.js";
 import { navRoute, setDynamicCommands } from "./shell/sidebarNav.js";
-const TeamScreen = lazy(() => import("./team/TeamScreen.js").then((m) => ({ default: m.TeamScreen })));
+const TeamScreen = lazyView(() => import("./team/TeamScreen.js").then((m) => m.TeamScreen));
 // BSD-275: Willkommensbildschirm nur beim ersten Start
 const Welcome = lazy(() => import("./screens/Welcome.js").then((m) => ({ default: m.Welcome })));
 const WelcomeTourScreen = lazy(() => import("./screens/WelcomeTour.js").then((m) => ({ default: m.WelcomeTourScreen })));
 const CodingScreen = lazy(() => import("./coding/CodingScreen.js").then((m) => ({ default: m.CodingScreen })));
 
+/** Die Bereiche der Leiste, nach dem Start vorgeladen (shell/lazyView.tsx); ausgeblendete werden nie geladen. */
+const PRELOAD: readonly { route: Route; view: { preload(): Promise<void> }; /** Zieht Agenten-Code nach: nur mit AI (BSD-595). */ agents?: true }[] = [
+  { route: { name: "home" }, view: Home, agents: true }, { route: { name: "tasks" }, view: TasksScreen, agents: true }, { route: { name: "library" }, view: Library },
+  { route: { name: "notifications" }, view: NotificationsScreen, agents: true }, { route: { name: "calendar" }, view: CalendarScreen }, { route: { name: "team" }, view: TeamScreen, agents: true },
+  { route: { name: "chat" }, view: ChatPage, agents: true }, { route: { name: "mail" }, view: MailScreen }, { route: { name: "customers" }, view: CustomersScreen },
+  { route: { name: "calls" }, view: CallsScreen }, { route: { name: "drive" }, view: DriveScreen }, { route: { name: "graph" }, view: Graph },
+  { route: { name: "team", tab: "projects" }, view: Projects, agents: true }, { route: { name: "settings" }, view: Settings, agents: true },
+];
 
 /** Schrift, die gerade am Wurzelelement steht (bis Font „Based“ geladen ist, bleibt sie stehen). */
 const shownFont = (): AppFont => (document.documentElement.dataset.typeface === "based" ? "based" : "system");
@@ -190,6 +199,11 @@ export function App({ client, history }: { client: StoreClient; history: History
     });
     return () => { gone = true; stop?.(); };
   }, [state.ready, client, ai]);
+  // Der erste Wechsel in einen Bereich soll nicht erst laden.
+  useEffect(() => {
+    if (!state.ready || isPageWindow()) return;
+    return preloadViews(PRELOAD.filter((p) => (ai || !p.agents) && !hiddenRoute(p.route, ai)).map((p) => p.view));
+  }, [state.ready, ai]);
   // Eingang (Benachrichtigungen, „For you“): mit dem Workspace abgleichen, solange die App offen ist – auch ohne AI
   // (fällige Zeilen, Termine). Neues meldet sich als Desktop-Hinweis, wenn eingeschaltet und Based im Hintergrund ist.
   const inboxOn = commandVisible("notifications");

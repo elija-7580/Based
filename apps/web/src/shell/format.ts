@@ -1,4 +1,6 @@
 // Zeiten für die Oberfläche. Records speichern Swift-Daten (Sekunden seit 2001-01-01).
+import { dateText } from "@based/core";
+
 const SWIFT_EPOCH_MS = 978_307_200_000;
 
 export const fromSwift = (t: number) => new Date(SWIFT_EPOCH_MS + t * 1000);
@@ -12,7 +14,7 @@ export function relative(when: Date, now = new Date()): string {
   const y = new Date(now);
   y.setDate(now.getDate() - 1);
   if (y.toDateString() === when.toDateString()) return "Yesterday";
-  return when.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(when.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+  return dateText(when, { day: "numeric", month: "short", ...(when.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
 }
 
-export const longDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+export const longDate = (d: Date) => dateText(d, { day: "numeric", month: "short", year: "numeric" });

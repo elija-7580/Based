@@ -17,6 +17,8 @@
 .inbox-divider:first-child { padding-top: 0; }
 /* Zeilen: gemeinsames Muster BasedListRow (.based-row, packages/ui/src/astryx/elements.css; 14.12.2026 statt Karten). */
 /* Die gewählte Zeile ist die Position (Fläche `accent-soft`), kein zweiter Rahmen darum. */
+/* Viele Meldungen: Zeilen außerhalb der Sicht werden weder angeordnet noch gezeichnet, stehen aber im DOM (⌘F, Vorlesen, J/K). */
+.inbox-list > .inbox-row { flex: none; content-visibility: auto; contain-intrinsic-size: auto var(--space-8); }
 .inbox-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-half); }
 .inbox-line1 { display: flex; align-items: center; gap: var(--space-2); position: relative; }
 .inbox-time { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
