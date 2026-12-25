@@ -368,7 +368,7 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 
 Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. Das geschieht Schirm für Schirm, die App bleibt
 dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks
-und jede Datenbank, die als Liste steht (eine Tabelle steht am Telefon als Liste). Noch Web: die übrigen Ansichten, Zeilen und
+und jede Datenbank, die als Liste oder Board steht (eine Tabelle steht am Telefon als Liste). Noch Web: Boards mit Bahnen, die übrigen Ansichten, Zeilen und
 Seiten mit dem Editor, Kalender, Mail, Chat, Agenten, Einstellungen.
 
 | Was | Element von iOS |
@@ -384,6 +384,7 @@ Seiten mit dem Editor, Kalender, Mail, Chat, Agenten, Einstellungen.
 | Abhaken | Kreis, 44 pt; die Zeile bleibt durchgestrichen stehen, „Completed · Undo“ sechs Sekunden über der Leiste |
 | Datum einer Zeile | Blatt mit Today, Tomorrow, Next week, No date und `DatePicker` (graphical); ein Tipp setzt und schließt |
 | Status, Priority, Repeat | Untermenüs im `contextMenu` der Zeile |
+| Board | Spalten nebeneinander auf `phone-panel-well` (Radius 20), rund 82 % breit, die nächste schaut herein; Karten auf `phone-card` (Radius 14), Titel zweizeilig. Karte halten und ziehen: andere Spalte oder andere Stelle; halten ohne Ziehen: ihr Menü. „+“ im Kopf der Spalte legt dort an |
 | Neue Zeile | Feld in der Liste (Knopf im Kopf: ganz oben; „New“ unter der Gruppe: dort). Return legt an und lässt das Feld offen, leer schließt es. Nichts Leeres bleibt zurück |
 | Umsortieren | Zeile halten und ziehen (`onMove`), solange die Ansicht nicht sortiert ist |
 | Von Home in eine Liste | schiebt sich herein; Wischen vom linken Rand führt zurück, Home liegt darunter |

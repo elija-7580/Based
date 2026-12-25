@@ -122,3 +122,21 @@ test("Eine Datenbankseite ist dieselbe Liste; als Tabelle zeichnet sie das Web",
   await expect(page.locator("[role=grid]")).toBeVisible();
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
 });
+
+test("Ein Board steht in Spalten; eine Karte wechselt die Spalte", async ({ page }) => {
+  const id = await page.evaluate(() => (window as unknown as Shell).__based.client.command({ op: "createDatabase", title: "Launch", template: "tasks" }));
+  await go(page, "page-" + id);
+  await expect.poll(async () => (await part(page, "list"))?.title).toBe("Launch");
+  const views = (await part(page, "list"))!["views"] as { id: string; label: string; symbol?: string }[];
+  await act(page, "list", "view", views.find((v) => /board/i.test(v.label))!.id);
+  await expect.poll(async () => (await part(page, "list"))?.["board"]).toBe(true);
+  const columns = async () => (await part(page, "list"))!.sections!;
+  // „No …“ steht nur da, wenn etwas darin liegt.
+  expect((await columns()).map((c) => c.id)).not.toContain("");
+  const [first, second] = await columns();
+  await act(page, "list", "add", "Write the post", first!.id);
+  await expect.poll(async () => (await columns())[0]!.rows.map((r) => r.title)).toEqual(["Write the post"]);
+  await act(page, "list", "move", (await columns())[0]!.rows[0]!.id, "", "after", second!.id);
+  await expect.poll(async () => (await columns())[1]!.rows.map((r) => r.title)).toEqual(["Write the post"]);
+  expect((await columns())[0]!.rows).toHaveLength(0);
+});

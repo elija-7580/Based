@@ -21,6 +21,22 @@ struct ListScreen: View {
     private var list: ListModel? { store.lists[page] }
 
     var body: some View {
+        content
+            .overlay(alignment: .bottom) { note }
+            .animation(.snappy, value: list?.note)
+            .sheet(item: Binding(get: { store.dating?.page == page ? store.dating : nil }, set: { if $0 == nil { store.dating = nil } })) { DaySheet(store: store, asked: $0) }
+            .onChange(of: list?.create?.rev) { old, new in
+                // The first state is no wish: only a number that moves on opens the field.
+                if let old, let new, new > old { write(in: Self.top) }
+            }
+            .onChange(of: focus) { old, new in if old == .entry, new == nil, !stays { close() } }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let list, list.board == true { board(list) } else { rows }
+    }
+
+    private var rows: some View {
         List {
             if let list {
                 Section {
@@ -44,14 +60,6 @@ struct ListScreen: View {
         .screenList()
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await store.refresh(.list) }
-        .overlay(alignment: .bottom) { note }
-        .animation(.snappy, value: list?.note)
-        .sheet(item: Binding(get: { store.dating?.page == page ? store.dating : nil }, set: { if $0 == nil { store.dating = nil } })) { DaySheet(store: store, asked: $0) }
-        .onChange(of: list?.create?.rev) { old, new in
-            // The first state is no wish: only a number that moves on opens the field.
-            if let old, let new, new > old { write(in: Self.top) }
-        }
-        .onChange(of: focus) { old, new in if old == .entry, new == nil, !stays { close() } }
     }
 
     // MARK: Head
@@ -162,6 +170,7 @@ struct ListScreen: View {
             store.act(.list, "toggle", section.id)
         } label: {
             HStack(spacing: 6) {
+                if let state = section.state { GroupMark(state: state) }
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                 Text(String(section.count ?? section.rows.count)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
                 Spacer(minLength: 8)
@@ -182,6 +191,91 @@ struct ListScreen: View {
         guard before?.id != rows[at].id, let next = before ?? rows.last, next.id != rows[at].id else { return }
         Haptics.shared.play(.medium)
         store.act(.list, "move", rows[at].id, next.id, before == nil ? "after" : "before", group)
+    }
+
+    // MARK: Board
+
+    /// Columns side by side, the next one looks in from the edge. A card held can be carried to another column.
+    private func board(_ list: ListModel) -> some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) { scope(list) }.padding(.horizontal, 4)
+                if let tabs = list.tabs { tabPicker(tabs, list.tab).padding(.top, 10) }
+                controls(list).padding(.top, 4)
+                if searches { searchField.padding(.top, 4) }
+            }
+            .padding(.horizontal, 16).padding(.bottom, 8)
+            GeometryReader { room in
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(list.sections) { column(list, $0).frame(width: min(340, room.size.width * 0.82)) }
+                    }
+                    .scrollTargetLayout()
+                }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+                .scrollTargetBehavior(.viewAligned)
+                .scrollIndicators(.hidden)
+            }
+        }
+        .background(Palette.ground.ignoresSafeArea())
+        .buttonStyle(.borderless)
+    }
+
+    private func column(_ list: ListModel, _ section: SectionModel) -> some View {
+        let first = list.sections.first?.id == section.id
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                if let state = section.state { GroupMark(state: state) }
+                Text(section.title ?? "").font(.subheadline.weight(.semibold))
+                Text(String(section.count ?? section.rows.count)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
+                Spacer(minLength: 8)
+                if let create = list.create {
+                    Button { Haptics.shared.play(.soft); write(in: section.id) } label: {
+                        Image(systemName: "plus").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("\(create.label) in \(section.title ?? "")")
+                }
+            }
+            .padding(.leading, 12).frame(minHeight: 44).accessibilityElement(children: .contain)
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    if let create = list.create, entry == section.id || entry == Self.top && first {
+                        entryField(create, group: section.id).padding(12).background(Palette.card, in: Self.card)
+                    }
+                    ForEach(store.rows(section.rows)) { card(list, $0, in: section) }
+                    if let count = section.count, count > section.rows.count {
+                        Color.clear.frame(height: 1).id("more-\(section.rows.count)").onAppear { store.act(.list, "more") }
+                    }
+                }
+                .padding(.horizontal, 8).padding(.bottom, 24)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable { await store.refresh(.list) }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Palette.well, in: Self.panel)
+        .dropDestination(for: String.self) { ids, _ in drop(ids, before: nil, in: section) }
+        .padding(.bottom, 8)
+    }
+
+    private static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    private static let panel = RoundedRectangle(cornerRadius: 20, style: .continuous)
+
+    private func card(_ list: ListModel, _ row: RowModel, in section: SectionModel) -> some View {
+        CardRow(store: store, row: row)
+            .background(Palette.card, in: Self.card)
+            .contentShape(.dragPreview, Self.card).contentShape(.contextMenuPreview, Self.card)
+            .modifier(Carried(id: list.create == nil ? nil : row.id))
+            .dropDestination(for: String.self) { ids, _ in drop(ids, before: row.id, in: section) }
+    }
+
+    private func drop(_ ids: [String], before: String?, in section: SectionModel) -> Bool {
+        // Text dragged in from another app is no row of this list.
+        guard let id = ids.first, id != before, list?.sections.contains(where: { $0.rows.contains { $0.id == id } }) == true else { return false }
+        Haptics.shared.play(.medium)
+        let last = section.rows.last { $0.id != id }?.id
+        store.act(.list, "move", id, before ?? last ?? "", before == nil ? "after" : "before", section.id)
+        return true
     }
 
     // MARK: A new row
@@ -258,6 +352,33 @@ struct ListScreen: View {
             .padding(.horizontal, 16).padding(.bottom, 12)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+    }
+}
+
+/// A card of the board: the row of the list with a little more room.
+private struct CardRow: View {
+    let store: ScreenStore
+    let row: RowModel
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if row.lead?.check == true {
+                CheckButton(title: row.title, on: row.lead?.on == true) { store.act(.list, "check", row.id, $0) }
+            }
+            Button { store.tap(.list, row) } label: {
+                RowLine(row: row, lines: 2, showsLead: row.lead?.check != true).padding(.vertical, 12)
+            }
+            .buttonStyle(PressStyle())
+        }
+        .padding(.horizontal, 12)
+        .modifier(HoldMenu(store: store, part: .list, row: row))
+    }
+}
+
+/// Lets a card be carried away, unless the list may only be read.
+private struct Carried: ViewModifier {
+    let id: String?
+    func body(content: Content) -> some View {
+        if let id { content.draggable(id) } else { content }
     }
 }
 

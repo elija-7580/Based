@@ -195,6 +195,11 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Priority"].waitForExistence(timeout: 5), "The menu of the row has no Priority")
         photo("06e-task-menu")
         dismissMenu()
+        press(app.descendants(matching: .any)["list-view"].firstMatch, "the views")
+        press(app.buttons["Board"].firstMatch, "Board")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "New task in ")).firstMatch.waitForExistence(timeout: 8), "The board has no columns")
+        pause(1)
+        photo("06f-task-board")
     }
 
     private func dismissMenu() {

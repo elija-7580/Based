@@ -42,12 +42,12 @@ export function NativeList({ frame, list }: { frame: NativeListFrame; list: Syst
   const [one, many] = noun;
   seen.add(frame.page);
   useNativePart("list", {
-    page: frame.page, title: frame.title, ...(frame.detail ? { detail: frame.detail } : {}), ...(frame.icon ? { icon: frame.icon } : {}),
+    page: frame.page, ...(list.layout === "board" ? { board: true as const } : {}), title: frame.title, ...(frame.detail ? { detail: frame.detail } : {}), ...(frame.icon ? { icon: frame.icon } : {}),
     ...(frame.tabs && frame.tabs.length > 1 ? { tabs: [...frame.tabs], tab: frame.tab ?? frame.tabs[0]!.id } : {}),
     ...(frame.scopes && frame.scopes.length > 1 ? { scopes: [...frame.scopes], scope: frame.scope ?? frame.scopes[0]!.id } : {}),
     views: list.views.map((v) => ({ id: v.id, label: v.name, on: v.on, ...(VIEW[v.type] ? { symbol: VIEW[v.type]! } : {}) })),
     tools: list.tools.map((t) => ({ id: t.id, label: t.label, on: t.on, ...(TOOL[t.id] ? { symbol: TOOL[t.id]! } : {}) })),
-    sections: list.groups.map((g) => ({ id: g.id, ...(g.title === undefined ? {} : { title: g.title }), count: g.count, open: g.open, rows: g.rows.map((r) => rows.row({
+    sections: list.groups.map((g) => ({ id: g.id, ...(g.title === undefined ? {} : { title: g.title }), ...(g.state ? { state: g.state } : {}), count: g.count, open: g.open, rows: g.rows.map((r) => rows.row({
       id: r.id, title: r.title, ...(r.detail ? { detail: r.detail } : {}),
       ...(r.due ? { end: r.due.text, ...(r.done || !r.due.tone ? {} : { tone: r.due.tone === "late" ? "danger" as const : "needs" as const }) } : {}),
       ...(r.done === undefined ? r.icon ? { lead: { emoji: r.icon } } : {} : { lead: { check: true as const, ...(r.done ? { on: true as const } : {}) } }),
@@ -62,7 +62,7 @@ export function NativeList({ frame, list }: { frame: NativeListFrame; list: Syst
     tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id),
     check: list.onCheck, toggle: list.onToggle, more: list.onMore, note: () => note?.run(),
     add: (title: string, groupID: string) => { if (title.trim()) list.onAdd(title.trim(), groupID); },
-    move: (id: string, at: string, side: "before" | "after", groupID: string) => list.onMove(id, side === "before" ? { before: at } : { after: at }, groupID),
+    move: (id: string, at: string, side: "before" | "after", groupID: string) => list.onMove(id, !at ? undefined : side === "before" ? { before: at } : { after: at }, groupID),
     refresh: () => editorClient()?.syncNow(),
   });
   return <div hidden data-native-page={"list:" + frame.page} />;

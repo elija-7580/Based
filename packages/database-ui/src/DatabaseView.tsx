@@ -574,7 +574,9 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const titled = showTitle && !(inline && active.showTitle === false);
   const peekView = peek ? views.find((v) => v.id === peek.viewID) ?? active : undefined;
   const showTable = (on: boolean) => { phoneTable.set(active.id, on); setAsTable({ id: active.id, on }); };
-  const system = !!phone && !inline && shown.type === "list" && !!renderSystemList;
+  // Bahnen und ein Board ohne Gruppe zeichnet das Web.
+  const board = shown.type === "board" && !shown.swimlanePropertyID && !!groupProperty(db, shown);
+  const system = !!phone && !inline && (shown.type === "list" || board) && !!renderSystemList;
   const press = (selector: string) => () => head.current?.querySelector<HTMLElement>(selector)?.click();
   const onNew = (template?: string) => {
     // Die Hülle hat ihr eigenes Feld für den Namen; eine Vorlage öffnet sich wie überall.

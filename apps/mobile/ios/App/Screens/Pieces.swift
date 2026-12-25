@@ -22,6 +22,18 @@ struct StateMark: View {
     }
 }
 
+/// Where a group of a status stands. A mark, not an activity: nothing spins here.
+struct GroupMark: View {
+    let state: String
+    var body: some View {
+        Image(systemName: state == "done" ? "checkmark.circle.fill" : state == "running" ? "circle.lefthalf.filled" : state == "needs" ? "circle.inset.filled"
+            : state == "failed" ? "xmark.circle.fill" : state == "stopped" ? "minus.circle.fill" : "circle")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(state == "needs" ? Palette.action : state == "failed" ? Palette.danger : Palette.quiet)
+            .accessibilityHidden(true)
+    }
+}
+
 struct LetterMark: View {
     let letter: String
     var body: some View {
@@ -46,7 +58,7 @@ struct LeadView: View {
 }
 
 /// Ticks a task off. It fills at once, the row leaves when the hand is gone.
-private struct CheckButton: View {
+struct CheckButton: View {
     let title: String
     var on = false
     let done: (Bool) -> Void
@@ -140,7 +152,7 @@ struct ListRow: View {
     }
 }
 
-private struct HoldMenu: ViewModifier {
+struct HoldMenu: ViewModifier {
     let store: ScreenStore
     let part: ScreenStore.Part
     let row: RowModel

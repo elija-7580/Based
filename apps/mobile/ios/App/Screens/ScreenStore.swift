@@ -17,7 +17,7 @@ struct RowModel: Decodable, Equatable, Identifiable {
 }
 
 struct SectionModel: Decodable, Equatable, Identifiable {
-    let id: String; let title: String?; let cards: Bool?; let count: Int?; let open: Bool?; let rows: [RowModel]
+    let id: String; let title: String?; let cards: Bool?; let state: String?; let count: Int?; let open: Bool?; let rows: [RowModel]
 }
 struct FieldModel: Decodable, Equatable { let label: String; let value: String }
 struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let on: Bool?; let symbol: String? }
@@ -60,7 +60,7 @@ struct SearchModel: Decodable, Equatable {
 struct ListModel: Decodable, Equatable {
     struct Create: Decodable, Equatable { let label: String; let rev: Int }
     struct Note: Decodable, Equatable { let text: String; let button: String }
-    let page: String; let title: String; let detail: String?; let icon: String?
+    let page: String; let board: Bool?; let title: String; let detail: String?; let icon: String?
     let tabs: [ChoiceModel]?; let tab: String?; let scopes: [ChoiceModel]?; let scope: String?
     let views: [ChoiceModel]; let tools: [ChoiceModel]; let sections: [SectionModel]
     let more: Bool?; let sortable: Bool?; let create: Create?; let note: Note?; let empty: EmptyModel?

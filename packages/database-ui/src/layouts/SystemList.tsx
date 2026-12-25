@@ -9,7 +9,9 @@ import {
   cellText, completionOf, deleteRows, duplicateRow, formatDateShort, formatValue, isCompleted, moveRow, moveRowToGroup, pv, setCompleted, setTaskRepeat, setValue, TASK_REPEATS, valueCase,
   type Block, type Database, type DatabaseView, type DateValue, type PropertySchema, type QueryEngine, type TaskRepeat,
 } from "@based/core";
+import type { CircleState } from "@based/ui";
 import { RowNoun, ShellSlots, useDB } from "../context.js";
+import { circleOfOption } from "../ui.js";
 import { dueLabel } from "../logic/due.js";
 import { scoped } from "../logic/filters.js";
 import { pickOption, rowCommands, stopWaiting } from "../logic/rowCommands.js";
@@ -36,9 +38,11 @@ export interface SystemRow {
   done?: boolean;
   commands: SystemCommand[];
 }
-export interface SystemGroup { id: string; title: string | undefined; count: number; open: boolean; rows: SystemRow[] }
+export interface SystemGroup { id: string; title: string | undefined; /** Stand einer Statusgruppe, wie ihn der Kreis davor zeigt. */ state?: CircleState; count: number; open: boolean; rows: SystemRow[] }
 export interface SystemListProps {
   noun: readonly [string, string];
+  /** Untereinander oder als Spalten nebeneinander. */
+  layout: "list" | "board";
   views: { id: string; name: string; type: string; on: boolean }[];
   /** Werkzeuge der Ansicht (Filter, Sort …): Sie öffnen die Blätter, die es auch im Browser gibt. */
   tools: { id: string; label: string; icon: string; on: boolean; run: () => void }[];
@@ -59,7 +63,7 @@ export interface SystemListProps {
   onCheck: (rowID: string, done: boolean) => void;
   onToggle: (groupID: string) => void;
   onAdd: (title: string, groupID: string | null) => void;
-  onMove: (rowID: string, to: { before: string } | { after: string }, groupID: string | null) => void;
+  onMove: (rowID: string, to: { before: string } | { after: string } | undefined, groupID: string | null) => void;
   onMore: () => void;
 }
 
@@ -154,26 +158,31 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
 
   // `version`: Texte aus Formeln und Relationen ändern sich, ohne dass sich das Ergebnis der Abfrage ändert.
   const { groups, more } = useMemo(() => {
+    const board = view.type === "board";
     let left = limit;
-    const take = (rows: Block[]) => { const some = rows.slice(0, left); left -= some.length; return some.map(describe); };
+    // Auf dem Board hat jede Spalte ihre eigene Grenze, sonst bliebe die letzte leer.
+    const take = (rows: Block[]) => { const some = rows.slice(0, left); if (!board) left -= some.length; return some.map(describe); };
+    // Auf dem Board steht die Spalte „No …“ nur da, wenn etwas drin liegt, und jede Spalte ist offen.
     const list: SystemGroup[] = result.groups
-      ? result.groups.map((g) => { const open = !closed.has(g.id); return { id: g.id, title: g.title, count: g.rows.length, open, rows: open ? take(g.rows) : [] }; })
+      ? result.groups.filter((g) => !board || g.id !== "" || g.rows.length > 0).map((g) => {
+        const open = board || !closed.has(g.id), option = group?.type === "status" ? group.options?.find((o) => o.id === g.id) : undefined;
+        return { id: g.id, title: g.title, ...(option ? { state: circleOfOption(group!, option) } : {}), count: g.rows.length, open, rows: open ? take(g.rows) : [] };
+      })
       : [{ id: "", title: undefined, count: result.rows.length, open: true, rows: take(result.rows) }];
-    const wanted = list.reduce((n, g) => n + (g.open ? g.count : 0), 0);
-    return { groups: list, more: wanted > limit };
-  }, [result, version, closed, limit, props, completion, locked, rowActions]);
+    return { groups: list, more: list.some((g) => g.open && g.count > g.rows.length) };
+  }, [result, version, view, group, closed, limit, props, completion, locked, rowActions]);
 
   if (!renderSystemList) return null;
   return renderSystemList({
-    noun, views, onView, tools, groups, more, locked, note, entry, count: result.rows.length, searching: search !== "",
+    noun, layout: view.type === "board" ? "board" : "list", views, onView, tools, groups, more, locked, note, entry, count: result.rows.length, searching: search !== "",
     sortable: !locked && !view.sorts?.length && !search,
     onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => check(id, done, true),
     onToggle: (id) => setClosed((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; }),
     onAdd: (title, groupID) => { addRow(result.groups ? groupID : null, { title }); },
     onMove: (rowID, to, groupID) => {
       const from = result.groups?.find((g) => g.rows.some((r) => r.id === rowID))?.id;
-      if (group && groupID !== null && from !== undefined && from !== groupID) moveRowToGroup(store, rowID, group.id, from, groupID, to);
-      else moveRow(store, rowID, to);
+      if (group && groupID !== null && from !== undefined && from !== groupID) moveRowToGroup(store, rowID, group.id, from, groupID, view.sorts?.length ? undefined : to);
+      else if (to && !view.sorts?.length) moveRow(store, rowID, to);
     },
     onMore: () => setLimit((n) => n + PAGE),
   });

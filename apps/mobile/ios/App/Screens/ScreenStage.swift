@@ -27,6 +27,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     private var slide: UIViewPropertyAnimator?
     /// The finger has already moved the screens, the workspace only follows.
     private var pulled = false
+    private var looks = 0
     private lazy var edge: UIScreenEdgePanGestureRecognizer = {
         let made = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(pull))
         made.edges = .left
@@ -59,6 +60,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         let step = step > 0 && screen.flatMap({ from[$0] }) == name ? -1 : step
         if step > 0, let screen { from[name] = screen } else if step == 0 { from[name] = nil }
         screen = name
+        looks = 0
         host.view.isHidden = false
         if step != 0, !pulled, let old, !UIAccessibility.isReduceMotionEnabled { move(old.view, host.view, step) } else { rest() }
         pulled = false
@@ -186,7 +188,9 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         guard found !== list || found == nil else { return }
         list = found
         watch = found?.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scroll, _ in self?.moved(scroll) }
-        if found == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.follow() } }
+        // A board has no list of its own: after a second nobody looks for one any more.
+        looks = found == nil ? looks + 1 : 0
+        if found == nil, looks < 10 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.follow() } }
         changed?()
     }
 
