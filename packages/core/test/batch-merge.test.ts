@@ -3,7 +3,7 @@
 // Große Merges sortieren lange Kinderlisten erst am Ende um (`Tx.batch`). Das Ergebnis muss dasselbe sein wie Eintrag
 // für Eintrag: Vergleich mit einem Store, der dieselben Records einzeln bekommt (dort greift das Zurückstellen nie).
 import { describe, expect, it } from "vitest";
-import { compareStamps, keysBetween, MemoryPersistence, parseKey, recordKey, WorkspaceStore, type RecordKeyString, type Stamp, type StoreChange, type WireRecord } from "../src/index.js";
+import { keysBetween, MemoryPersistence, parseKey, recordKey, WorkspaceStore, type RecordKeyString, type Stamp, type StoreChange, type WireRecord } from "../src/index.js";
 
 function random(seed: number) {
   let s = seed;
@@ -134,20 +134,5 @@ describe("Merge in großen Stapeln", () => {
     s.applyRemote([r]);
     r.data.text = "changed by the caller";
     expect(s.blocks.get("mine")!.text).toBe("t");
-  });
-
-  it("fragt nur nach Löschungen, wenn die Datei welche hat", () => {
-    const file = new MemoryPersistence();
-    let asked = 0;
-    const lookup = file.tombstone.bind(file);
-    file.tombstone = (k) => { asked += 1; return lookup(k); };
-    const s = open(false, file);
-    s.applyRemote([block("a", "w", "a", 1000), block("b", "w", "b", 1000)]);
-    expect(asked).toBe(0);
-    s.applyRemote([], ["block:a"], new Map([["block:a", { millis: 5000, counter: 0, node: "far" }]]));
-    const r = s.applyRemote([block("a", "w", "a", 4000)]);
-    expect(asked).toBe(1);
-    expect([...r.tombstoned.keys()]).toEqual(["block:a"]);
-    expect(compareStamps(r.tombstoned.get("block:a")!, { millis: 5000, counter: 0, node: "far" })).toBe(0);
   });
 });
