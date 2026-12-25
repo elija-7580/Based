@@ -47,6 +47,7 @@ const a = document.getElementById('a');
 if (dark) document.body.classList.add('dark');
 a.style.width = W + 'px'; a.style.height = H + 'px';
 const mark = dark ? 'mark-dark.svg' : 'mark.svg';
+const still = dark ? 'still-dark.svg' : 'still.svg'; // under 24 px the B stands without legs
 
 const rows = [
   ['Thesis: cell simulation', 'Research', 'In progress', 'review'],
@@ -60,7 +61,7 @@ const rows = [
 function win(n) {
   const r = rows.slice(0, n).map(x => `<tr><td>${x[0]}</td><td style="color:var(--muted)">${x[1]}</td><td><span class="st" style="background:var(--${x[3]})">${x[2]}</span></td></tr>`).join('');
   return `<div class="win">
-    <div class="side"><div class="logo" style="font-size:17px;padding:0 6px 8px"><img src="${mark}" width="20" height="20">based</div>
+    <div class="side"><div class="logo" style="font-size:17px;padding:0 6px 8px"><img src="${still}" width="16" height="16" style="margin:0">based</div>
       <div class="it">Search</div><div class="it">Home</div><div class="lab">Private</div>
       <div class="it on">Projects</div><div class="it">Lecture notes</div><div class="it">Reading list</div><div class="it">Clients</div></div>
     <div class="main"><h3>Projects</h3><div class="tabs"><span class="on">Table</span><span>Board</span><span>Timeline</span><span>Calendar</span></div>

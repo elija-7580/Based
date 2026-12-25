@@ -4,27 +4,38 @@
 // Erzeugt alle Logo-Dateien aus einer Geometrie (Beschreibung: docs/design/README.md, Abschnitt „Logo“).
 //   node docs/design/logo/build.mjs          schreibt SVG und PNG (braucht Chromium über Playwright)
 //   node docs/design/logo/build.mjs --check  vergleicht nur die SVG-Dateien (Test: apps/web/src/logoFiles.test.ts)
-// Die Icons der Mac-App (icns, ico, png) kommen danach aus apps/desktop/icon.svg, siehe docs/desktop.md.
+// Die Icons der Mac-App (icns, ico, png) kommen danach aus apps/desktop/icon.svg und icon-small.svg (desktop-icons.mjs).
+// Die Online-Website zeigt bis zu ihrer Ablösung noch das alte b (apps/website/src/static), sie gehört nicht dazu.
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const ROOT = new URL("../../../", import.meta.url);
 
 /**
- * Das Zeichen im Raster 0..100: ein b in einem Strich, der Punkt sitzt im Bauch. Es ist das Publit-Zeichen, oben und
- * unten gespiegelt (Publit: M400 790 V420 a150 150 0 1 1 150 150 H400, Strich 96, Punkt 58 im Raster 1024).
+ * Das Zeichen im Raster 0..100: das B der Überschriften geht los (Elija, 25. 12. 2026). Der Umriss ist das große B aus
+ * Special Gothic Expanded One (OFL 1.1, Copyright The Special Gothic Project Authors), als Pfad und nach vorn geneigt.
+ * Dieselbe Form steht in der Website (apps/website/src/next/lib/brand.mjs).
  */
-export const GEOMETRY = { stemX: 29.5, top: 14.5, cx: 50, cy: 65, r: 20.5, stroke: 13, dot: 8 };
-const LIGHT = { ink: "#1D1D1F", dot: "#0A66F0", tile: "#FFFFFF", edge: "#000000", edgeOpacity: 0.1 };
-const DARK = { ink: "#F5F5F7", dot: "#1470F5", tile: "#1C1C1E", edge: "#FFFFFF", edgeOpacity: 0.14 };
+export const GEOMETRY = {
+  body: "M21.1 62.9 29.9 7.2 62.8 12.4Q73.7 14.2 79.2 18.8Q84.7 23.3 83.5 30.9Q82.8 34.9 80.3 37.8Q77.7 40.7 72.8 41.9Q77.9 44.5 79.7 47.9Q81.4 51.4 80.7 55.8Q79.5 63.8 72.7 66.9Q65.9 70 54.6 68.3ZM61 23.8 43.8 21.1 42.1 31.9 59.3 34.7Q67.2 35.9 68 30.8L68.1 30.1Q68.9 25.1 61 23.8ZM38.6 53.8 56.5 56.7Q64.6 57.9 65.4 52.5L65.5 51.8Q66.3 46.8 58.2 45.5L40.4 42.7Z",
+  /** Bein von der Hüfte zum Knöchel, dazu die Lage des Schuhs. `hip`: um diesen Punkt schwingt das Bein im Logo-Intro. */
+  back: { d: "M38.3 63.8Q35.5 78.8 19.5 79.8", shoe: "translate(16.7 80.2) rotate(56) scale(.75)", hip: [38, 64] },
+  front: { d: "M58 63.8Q74.9 71.3 76.8 85.4", shoe: "translate(76.8 88.2) rotate(-16) scale(.75)", hip: [58, 64] },
+  shoe: "M-5 -6L5 -6C9 -1 19 -1 20 5Q20 7 17 7L-5 7Z",
+  legWidth: 6.6,
+  shoeEdge: 2.4,
+};
+/** Unter 24 px sind Beine nur Unruhe: dort steht das B aufrecht und ohne Beine. */
+export const STILL = "M6.9 92V8H56.5Q73.1 8 82.2 13.4Q91.3 18.9 91.3 30.4Q91.3 36.4 88.2 41.2Q85.1 46.1 78.2 48.9Q86.2 51.7 89.6 56.3Q93.1 60.9 93.1 67.5Q93.1 79.7 83.8 85.8Q74.5 92 57.6 92ZM56.6 25.2H30.6V41.5H56.6Q68.5 41.5 68.5 33.8V32.7Q68.5 25.2 56.6 25.2ZM30.6 74.5H57.6Q69.8 74.5 69.8 66.3V65.3Q69.8 57.7 57.6 57.7H30.6Z";
+const LIGHT = { ink: "#1D1D1F", tile: "#FFFFFF", edge: "#000000", edgeOpacity: 0.1 };
+const DARK = { ink: "#F5F5F7", tile: "#1C1C1E", edge: "#FFFFFF", edgeOpacity: 0.14 };
 
-const { stemX, top, cx, cy, r, stroke, dot } = GEOMETRY;
-/** Ein Zug: Stamm von oben nach unten, um den Bauch, zurück zum Stamm (so zeichnet ihn auch das Logo-Intro). */
-export const STROKE_PATH = `M${stemX} ${top}V${cy}a${r} ${r} 0 1 0 ${r} ${-r}H${stemX}`;
-
-const glyph = (c) =>
-  `<path d="${STROKE_PATH}" fill="none" stroke="${c.ink}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round"/>` +
-  `<circle cx="${cx}" cy="${cy}" r="${dot}" fill="${c.dot}"/>`;
+const leg = (l, ink) => `<path d="${l.d}" fill="none" stroke="${ink}" stroke-width="${GEOMETRY.legWidth}" stroke-linecap="round"/>` +
+  `<path transform="${l.shoe}" d="${GEOMETRY.shoe}" fill="${ink}" stroke="${ink}" stroke-width="${GEOMETRY.shoeEdge}" stroke-linejoin="round"/>`;
+/** Das ganze Zeichen in einer Farbe (`currentColor` für Seiten, die es einbetten: Buchung, Anmeldung für AI-Apps). */
+export const walking = (ink) => `${leg(GEOMETRY.back, ink)}${leg(GEOMETRY.front, ink)}<path d="${GEOMETRY.body}" fill="${ink}"/>`;
+const still = (ink) => `<path d="${STILL}" fill="${ink}"/>`;
+const glyph = (c) => walking(c.ink);
 const centred = (c, scale) => `<g transform="translate(${+(50 * (1 - scale)).toFixed(2)} ${+(50 * (1 - scale)).toFixed(2)}) scale(${scale})">${glyph(c)}</g>`;
 const edge = (c) => `<rect x="0.4" y="0.4" width="99.2" height="99.2" rx="22.6" fill="none" stroke="${c.edge}" stroke-opacity="${c.edgeOpacity}" stroke-width="0.8"/>`;
 const tile = (c, scale) => `<rect width="100" height="100" rx="23" fill="${c.tile}"/>${edge(c)}${centred(c, scale)}`;
@@ -32,26 +43,33 @@ const full = (c, scale) => `<rect width="100" height="100" fill="${c.tile}"/>${c
 const svg = (body, label, viewBox = "0 0 100 100") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" role="img" aria-label="${label}">${body}</svg>\n`;
 
 const ICON = 0.72; // Anteil des Zeichens in der Kachel, wie beim Publit-Icon
-const FAVICON = 0.96; // im Browser-Tab größer, damit es bei 16 px lesbar bleibt
+const STILL_ICON = 0.6; // das stehende B in den kleinen Größen des Mac-Icons
 const MASKABLE = 0.62; // Android schneidet bis auf einen Kreis zu
 
 const mark = svg(glyph(LIGHT), "Based mark");
 const markDark = svg(glyph(DARK), "Based mark on dark");
-const favicon = svg(tile(LIGHT, FAVICON), "Based");
+/** Browser-Tab: das stehende B auf weißer Kachel. Safari beachtet `prefers-color-scheme` in einem SVG-Symbol nicht
+    (WebKit-Fehler 309949); ohne Kachel stünde in der dunklen Tableiste ein schwarzes B auf Schwarz. */
+const TAB = 0.78;
+const tab = svg(`<rect width="100" height="100" rx="23" fill="${LIGHT.tile}"/><rect x="1" y="1" width="98" height="98" rx="22" fill="none" stroke="${LIGHT.edge}" stroke-opacity=".12" stroke-width="2"/><g transform="translate(${+(50 * (1 - TAB)).toFixed(2)} ${+(50 * (1 - TAB)).toFixed(2)}) scale(${TAB})">${still(LIGHT.ink)}</g>`, "Based");
+const macTile = (body) => svg(`<svg x="100" y="100" width="824" height="824" viewBox="0 0 100 100">${body}</svg>`, "Based", "0 0 1024 1024");
 
 export const SVG_FILES = {
   "docs/design/logo/based-mark.svg": mark,
   "docs/design/logo/based-mark-on-dark.svg": markDark,
+  "docs/design/logo/based-still.svg": svg(still(LIGHT.ink), "Based mark, small"),
+  "docs/design/logo/based-still-on-dark.svg": svg(still(DARK.ink), "Based mark on dark, small"),
   "docs/design/logo/based-icon-light.svg": svg(tile(LIGHT, ICON), "Based app icon"),
   "docs/design/logo/based-icon-dark.svg": svg(tile(DARK, ICON), "Based app icon, dark"),
-  "apps/web/public/favicon.svg": favicon,
-  "apps/website/src/static/favicon.svg": favicon,
-  "apps/website/src/static/mark.svg": mark,
-  "apps/website/src/static/mark-dark.svg": markDark,
+  // Safari behält ein Tab-Symbol sehr lange unter seinem Namen: ändert sich das Zeichen, bekommt die Datei einen neuen
+  "apps/web/public/based-tab.svg": tab,
   "docs/marketing/assets/src/mark.svg": mark,
   "docs/marketing/assets/src/mark-dark.svg": markDark,
-  // macOS-Raster: Kachel 824 von 1024
-  "apps/desktop/icon.svg": svg(`<svg x="100" y="100" width="824" height="824" viewBox="0 0 100 100">${tile(LIGHT, ICON)}</svg>`, "Based", "0 0 1024 1024"),
+  "docs/marketing/assets/src/still.svg": svg(still(LIGHT.ink), "Based mark, small"),
+  "docs/marketing/assets/src/still-dark.svg": svg(still(DARK.ink), "Based mark on dark, small"),
+  // macOS-Raster: Kachel 824 von 1024; die zweite Datei ist für 16 und 32 px (docs/desktop.md)
+  "apps/desktop/icon.svg": macTile(tile(LIGHT, ICON)),
+  "apps/desktop/icon-small.svg": macTile(`<rect width="100" height="100" rx="23" fill="${LIGHT.tile}"/>${edge(LIGHT)}<g transform="translate(${50 * (1 - STILL_ICON)} ${50 * (1 - STILL_ICON)}) scale(${STILL_ICON})">${still(LIGHT.ink)}</g>`),
   // iPhone und Watch: volle Fläche, das System schneidet selbst zu
   "apps/mobile/icon.svg": svg(full(LIGHT, ICON), "Based"),
   "apps/mobile/icon-dark.svg": svg(full(DARK, ICON), "Based, dark"),
