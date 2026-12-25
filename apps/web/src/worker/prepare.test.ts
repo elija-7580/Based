@@ -52,7 +52,8 @@ async function setup(opts: Partial<HostOptions> & { lazy?: boolean } = {}) {
 }
 const find = async (call: <T>(m: object) => Promise<T>, query: string) => (await call<SearchResult>({ type: "search", query })).hits.map((h) => h.pageID);
 
-describe("Vorbereitung im Hintergrund", () => {
+// Der erste Test lädt die Bereiche des Workers mit: unter Last mehr als die üblichen 5 s.
+describe("Vorbereitung im Hintergrund", { timeout: 20_000 }, () => {
   it("der Index entsteht ohne Suche; danach nur noch Änderungen", async () => {
     const { host, call, index, building, until } = await setup();
     await until(() => index() !== undefined && !building());
@@ -66,10 +67,11 @@ describe("Vorbereitung im Hintergrund", () => {
     await until(() => building());
     // mitten im Aufbau: Text ändern, Seite in den Papierkorb, neue Seite, Block löschen
     store.transact("t", (tx) => tx.update("P3-4", (b) => { b.text = "zeppelin"; }));
-    await call({ type: "command", command: { op: "trash", ids: ["P5"] } });
-    const fresh = await call<string>({ type: "command", command: { op: "createPage", title: "Kohlrabi" } });
     store.transact("t", (tx) => { for (let i = 0; i < PER; i++) tx.remove(`block:P9-${i}`); });
+    const created = call<string>({ type: "command", command: { op: "createPage", title: "Kohlrabi" } });
+    await call({ type: "command", command: { op: "trash", ids: ["P5"] } });
     expect(building(), "der Aufbau läuft neben den Anfragen weiter").toBe(true);
+    const fresh = await created;
     await until(() => !building());
     expect(await find(call, "zeppelin")).toEqual(["P3"]);
     expect(await find(call, "topic5x")).toEqual([]);

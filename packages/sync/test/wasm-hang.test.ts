@@ -12,7 +12,7 @@ vi.mock("@sqlite.org/sqlite-wasm", () => ({
   },
 }));
 const load = async () => { vi.resetModules(); return import("../src/drivers/wasm.js"); };
-const pool = { getCapacity: () => 14, OpfsSAHPoolDb: class { close() { /* gestellt */ } } };
+const pool = { getCapacity: () => 14, OpfsSAHPoolDb: class { exec() { /* gestellt */ } close() { /* gestellt */ } } };
 const busy = () => Object.assign(new Error("The object is in an invalid state."), { name: "InvalidStateError" });
 
 beforeEach(() => { env.loads = 0; env.failLoads = 0; });
