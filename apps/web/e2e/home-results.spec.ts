@@ -68,7 +68,8 @@ for (const theme of ["light", "dark"] as const) test(`Ergebnisse stehen auf Home
   await expect(preview).not.toContainText(RAW);
   await page.keyboard.press("Escape");
 
-  await page.getByRole("button", { name: "View completed work" }).click();
+  await page.getByTestId("area-topbar").getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Completed work/ }).click();
   const history = page.getByTestId("finished-history");
   await expect(history).toContainText("Three venues are free on the date");
   await expect(history).not.toContainText(RAW);
