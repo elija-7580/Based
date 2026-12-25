@@ -10,7 +10,7 @@ import { icon } from "../demo/views.mjs";
 import { storyScene } from "./home.mjs";
 
 const P = [["/workspace/", "Product"]];
-const D = "2026-12-24";
+const D = "2026-12-25";
 /** One row of a sheet: what it is, a sign and the value. */
 const fact = (what, sign, value) => `<div><dt>${what}</dt><dd>${sign}${value}</dd></div>`;
 /** Sentences on the calendar page with what the parser of the app makes of them on Monday, 11 January 2027, at 09:40. A test runs them. */
@@ -45,7 +45,7 @@ export const product = [
     title: "Self-hosted AI agents that ask before they act",
     description: "Give a task to an AI agent on your own server. It reads mail, tasks and pages, shows every step and waits for your yes before it sends or deletes.",
     body: open(`Hand over the errand. Keep the ${under("signature")}.`, "An assistant who signs your letters without showing them to you would not last a week. Based runs AI agents on your own server that read, research and draft, also while your laptop is closed, and stop before anything goes out.") +
-      stage(demo("agents", { bare: true, label: "Agent runs demo, sample data" }) + `<p class="cap">Press Allow, or A. Retry the failed run with R.</p>`) +
+      stage(demo("agents", { bare: true, label: "Agent runs demo, sample data" }) + `<p class="cap">Press Allow, or Y. Retry the failed run with R.</p>`) +
       desk("A yes or no at the right moment.", "Reading and drafting just happen. For sending mail, inviting people and writing on GitHub there is no setting that turns the question off.", matrix(["", "The agent does", hand("You decide")], [
         ["Mail", "Reads the conversation, finds the attachment, writes the draft.", `${tick}Send it. You get a few seconds to take it back.`],
         ["Calendar", "Finds a slot and fills in the event.", `${tick}Invite other people.`],
@@ -79,9 +79,9 @@ export const product = [
         ["Recurring tasks", "Daily, on weekdays, weekly, monthly or yearly.", chip("Water the plants <em>every Friday</em>", "tasks") + chip("Send the invoices <em>monthly</em>", "tasks")],
         ["Your own fields", "Tasks are a database. Add what you need and group by it.", chip("Budget <em>€2,400</em>") + chip("Channel <em>Newsletter</em>") + chip("Effort <em>Small</em>")],
         ["From a mail or a call", "Turn a mail or a line of a transcript into a task. The link back stays.", chip("Interview notes, round two", "mail") + `<span class="to"></span>` + state("open", "Fix the import step")],
-        ["From the keyboard", "New, status, complete, assign. The numbers switch the views.", keys(["N", "S", "E", "W", "1", "2", "3"])]])) +
+        ["From the keyboard", "New, status, complete, assign. The numbers switch the views.", keys(["N", "S", "E", "A", "1", "2", "3"])]])) +
       notYet([["Cycles and sprint reports", "Velocity charts and sprints as their own object don't exist.", "Projects have milestones. Or add a field called Sprint and group the board by it."], ["Issue sync beyond GitHub", "GitLab and Jira are not connected.", "Bring the issues over once as CSV."]]),
-    faq: [["Can I import tasks?", "Yes, from CSV, Notion and Markdown lists. GitHub issues sync instead of being imported once."], ["Does it work offline?", "Yes. Each device holds the whole list and syncs when it is back online."], ["Can I use it as a team?", "With limits. The server has one account, its owner. Others can work as guests on the pages and lists you share, and you can put their names on tasks. They have no agents and no mail of their own. Accounts for several people are planned."]],
+    faq: [["Can I import tasks?", "Yes, from CSV, Notion and Markdown lists. GitHub issues sync instead of being imported once."], ["Does it work offline?", "Yes. Each device holds the whole list and syncs when it is back online."], ["Can I use it as a team?", "With limits. You invite people with a code, and they sign in with their own account. They work on the pages and lists you share, and you can put their names on tasks. They have no agents and no mail of their own."]],
     next: [["/agents/", "Agents", "What happens after you assign a task to one."], ["/calendar/", "Calendar", "Tasks with a date show up in the week."], ["/compare/plane/", "Based and Plane", "Two self-hosted trackers side by side."]],
   },
   {
@@ -129,7 +129,7 @@ export const product = [
     title: "Self-hosted email client with AI drafts you approve",
     description: "Gmail, iCloud, Fastmail and any IMAP account in one inbox on your own server. Fast from the keyboard, with AI drafts that wait for your approval.",
     body: open(`Every mail is an ${under("errand")}.`, "Somebody wants something, and the answer is in three other places. Based is a self-hosted email client for Gmail, iCloud, Fastmail and any IMAP account. A mail that needs work becomes a task or goes to an agent, and the agent's draft waits for you.") +
-      stage(demo("mail", { bare: true, label: "Mail demo, sample data" }) + `<p class="cap">Press J, K and E, or search with <em>from:lena</em> or <em>has:attachment</em>.</p>`) +
+      stage(demo("mail", { bare: true, label: "Mail demo, sample data" }) + `<p class="cap">Press J, K and E, take it back with ⌘Z, or search with <em>from:lena</em> or <em>has:attachment</em>.</p>`) +
       split("Any account with IMAP.", ["Gmail with Google sign-in, iCloud, Fastmail, Infomaniak and every other provider that speaks IMAP and SMTP. Your own server fetches and sends the mail.", "Accounts can be read together or one by one."], shot("mail", "Mail in Based with conversation list and an open mail", { crop: true })) +
       sec("You think it. There is a button for it.", "", thoughts([
         ["wait, wrong file!", "Undo send", "You have 10 or 30 seconds to change your mind."],

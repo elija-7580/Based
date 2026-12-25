@@ -1307,13 +1307,14 @@ test("Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px", async ({ page 
     const title = row.locator(".based-row-title");
     expect(await title.evaluate(el => parseFloat(getComputedStyle(el).fontSize)), hash).toBeGreaterThanOrEqual(14);
     if (hash === "#home") {
-      // Eine Zeile je Eintrag: Titel links, Zustand rechts daneben, nichts überdeckt sich.
+      // Fertiges hat in der schmalen Agenda seit 25. 12. 2026 zwei Zeilen: das Ergebnis steht unter dem Titel (daneben blieb
+      // ihm ein halbes Wort), nichts überdeckt sich. Alle anderen Einträge haben eine.
       const detail = row.locator(".based-row-desc");
       await expect(detail).toContainText("Failed · No model is set up.");
       const t = (await title.boundingBox())!, d = (await detail.boundingBox())!, r = (await row.boundingBox())!;
-      expect(d.x).toBeGreaterThanOrEqual(t.x + t.width);
+      expect(d.y).toBeGreaterThanOrEqual(t.y + t.height - 1);
       expect(d.x + d.width).toBeLessThanOrEqual(r.x + r.width);
-      expect(r.height).toBe(32);
+      expect(r.height).toBe(56); // wie die zweizeilige Zeile im Eingang
     } else {
       // Der Eingang hat seit 22. 12. 2026 zwei Zeilen je Eintrag (nach Linear), alle anderen Listen eine.
       expect((await row.boundingBox())!.height, hash).toBe(hash === "#notifications" ? 56 : 32);

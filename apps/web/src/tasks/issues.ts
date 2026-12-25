@@ -4,7 +4,7 @@
 // Tasks → GitHub issues (Elijá, 22.12.2026: das Board von Multica „für github issues“). Rechnet aus dem Stand der
 // Agenten fünf Spalten in der Reihenfolge, in der Arbeit durchläuft. Die Spalte folgt aus dem Auftrag, seinen Läufen
 // und dem Zustand auf GitHub; nichts davon wird zusätzlich gespeichert. Rein, ohne DOM.
-import { MAIN_AGENT_ID, agentName, needsUser, toMs, type AgentSnapshot, type Rec, type RunData, type TaskView } from "@based/brain";
+import { MAIN_AGENT_ID, agentName, needsUser, resultLine, toMs, type AgentSnapshot, type Rec, type RunData, type TaskView } from "@based/brain";
 import { elapsed } from "../team/model.js";
 
 export type IssueColumnID = "new" | "needsYou" | "working" | "review" | "closed";
@@ -66,14 +66,14 @@ function card(task: TaskView, runs: readonly Rec<RunData>[], snap: AgentSnapshot
     const s = last.data.status;
     if (s === "needsYou") return { ...base, column: "needsYou", state: `for ${span(now - start)}`, preview: "", at: start };
     if (s === "running" || s === "queued") return { ...base, column: "working", state: s === "queued" ? "Queued" : `for ${span(now - start)}`, preview: "", at: start };
-    if (s === "failed") return { ...base, column: "needsYou", failed: true, state: `Failed ${ago(now - end)}`, preview: firstLine(last.data.result), at: end };
-    if (s === "done") return { ...base, column: "review", state: ago(now - end), preview: firstLine(last.data.result), at: end };
+    if (s === "failed") return { ...base, column: "needsYou", failed: true, state: `Failed ${ago(now - end)}`, preview: resultLine(last.data.result), at: end };
+    if (s === "done") return { ...base, column: "review", state: ago(now - end), preview: resultLine(last.data.result), at: end };
   }
   const changed = toMs(d.updatedAt);
   if (needsUser(d.state) && !triage) return { ...base, column: "needsYou", state: `for ${span(now - changed)}`, preview: firstLine(d.question?.text ?? d.proposal?.[0]), at: changed };
   if (d.state === "failed") return { ...base, column: "needsYou", failed: true, state: `Failed ${ago(now - changed)}`, preview: firstLine(d.error), at: changed };
   if (["received", "understanding", "executing", "delegated"].includes(d.state)) return { ...base, people: base.people.length ? base.people : ["Main agent"], column: "working", state: `for ${span(now - changed)}`, preview: "", at: changed };
-  if (d.state === "done") return { ...base, people: base.people.length ? base.people : ["Main agent"], column: "review", state: ago(now - changed), preview: firstLine(d.answer ?? d.result), at: changed };
+  if (d.state === "done") return { ...base, people: base.people.length ? base.people : ["Main agent"], column: "review", state: ago(now - changed), preview: resultLine(d.answer ?? d.result), at: changed };
   return { ...base, column: "new", state: ago(now - updated), preview: "", at: updated };
 }
 

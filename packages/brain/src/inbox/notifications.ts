@@ -13,6 +13,7 @@ import { dayStart } from "../home/brief.js";
 import type { DueItem } from "../home/due.js";
 import { fromMs, toMs, type Rec, type RunData } from "../agents/records.js";
 import { runActorName } from "../agents/squads.js";
+import { resultLine } from "../agents/resultLine.js";
 import { needsUser, type TaskData } from "../agents/task.js";
 
 export const NOTIFICATION_TYPE = "notification";
@@ -142,10 +143,10 @@ export function runNotifications(src: RunSource, nowMs: number): NotificationDra
     const failed = d.status === "failed" || skipped;
     if (d.kind === "schedule") {
       const routine = (d.scheduleID ? src.routineName?.(d.scheduleID) : undefined) ?? subject ?? "Routine";
-      out.push(draft([failed ? "routineFailed" : "routineFinished", r.id, ...(d.retryCount ? [String(d.retryCount)] : [])], { runID: r.id, kind: failed ? "routineFailed" : "routineFinished", at, key: d.scheduleID ? `routine:${d.scheduleID}` : `run:${r.id}`, title: failed ? `${routine} failed` : `${routine} finished`, subject: routine === subject ? undefined : subject, body: clip(d.result), actor, target: { type: "run", id: r.id } }));
+      out.push(draft([failed ? "routineFailed" : "routineFinished", r.id, ...(d.retryCount ? [String(d.retryCount)] : [])], { runID: r.id, kind: failed ? "routineFailed" : "routineFinished", at, key: d.scheduleID ? `routine:${d.scheduleID}` : `run:${r.id}`, title: failed ? `${routine} failed` : `${routine} finished`, subject: routine === subject ? undefined : subject, body: clip(resultLine(d.result)), actor, target: { type: "run", id: r.id } }));
       continue;
     }
-    out.push(draft([failed ? "runFailed" : "runFinished", r.id, ...(d.retryCount ? [String(d.retryCount)] : [])], { runID: r.id, kind: failed ? "runFailed" : "runFinished", at, key: `${target.type}:${target.id}`, title: failed ? `${who} could not finish` : `${who} finished`, subject, body: clip(d.result), actor, target }));
+    out.push(draft([failed ? "runFailed" : "runFinished", r.id, ...(d.retryCount ? [String(d.retryCount)] : [])], { runID: r.id, kind: failed ? "runFailed" : "runFinished", at, key: `${target.type}:${target.id}`, title: failed ? `${who} could not finish` : `${who} finished`, subject, body: clip(resultLine(d.result)), actor, target }));
   }
   return out;
 }

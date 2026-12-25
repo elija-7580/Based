@@ -10,6 +10,7 @@ import { BUDGET_BUSY, projectSpentThisMonth } from "../agents/budget.js";
 import { actionLabel, graphWaves, type GraphStepView, type PlannedAction } from "../agents/plan.js";
 import { isRunFinished, toMs, type AgentData, type ProjectData, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
+import { resultLine } from "../agents/resultLine.js";
 import { isFinished, needsUser, requestTitle, type TaskData } from "../agents/task.js";
 import { FRAME_SPAN_MS, type Frame } from "./arc.js";
 import type { DueItem } from "./due.js";
@@ -189,6 +190,8 @@ export interface ArcCard {
   atMs: number;
   /** Zweite Zeile („Page ‚X‘“, Ergebnis, „daily 06:30“). */
   detail?: string;
+  /** Das Ergebnis, wie es am Auftrag oder Lauf steht (Markdown). */
+  result?: string;
   state: "done" | "failed" | "filed" | "planned";
   pageID?: string;
   taskID?: string;
@@ -301,7 +304,8 @@ export function completedCards(s: Pick<AgentSnapshot, "tasks" | "runs">, compose
       canUndo: card.canUndo,
     };
     const detail = card.answer !== undefined && card.phase === "answered" ? "Answered" : card.result ?? card.error;
-    if (detail) c.detail = detail;
+    if (detail) c.detail = resultLine(detail);
+    if (card.result ?? card.error) c.result = (card.result ?? card.error)!;
     // Ergebnis öffnen, ohne Home zu verlassen: die neue Seite, sonst die neue Aufgabe (Vorschau und „Open“).
     if (card.pageID ?? card.taskRowID) c.pageID = (card.pageID ?? card.taskRowID)!;
     if (c.state === "failed" && t.data.runID) c.runID = t.data.runID;
@@ -317,7 +321,7 @@ export function completedCards(s: Pick<AgentSnapshot, "tasks" | "runs">, compose
       id: "run:" + r.id, kind: "run", title: d.title || r.name, atMs, runID: r.id,
       state: d.status === "done" ? "done" : "failed",
     };
-    if (d.result) c.detail = d.result;
+    if (d.result) { c.detail = resultLine(d.result); c.result = d.result; }
     if (d.taskID) c.taskID = d.taskID;
     if (d.projectID) c.projectID = d.projectID;
     done.push(c);
@@ -743,14 +747,14 @@ export function projectDetail(projectID: string, snapshot: AgentSnapshot, nowMs:
   ];
   const landed = tasks.filter((t) => t.data.state === "done").sort((a, b) => b.data.updatedAt - a.data.updatedAt).map((t) => {
     const card = taskCard(t, snapshot.runs);
-    const target = card.phase === "answered" ? "answered → Questions" : card.runID ? "agent → result" : card.pageID ? "→ page" : card.result ?? "done";
+    const target = card.phase === "answered" ? "answered → Questions" : card.runID ? "agent → result" : card.pageID ? "→ page" : resultLine(card.result) || "done";
     const l: ProjectDetail["landed"][number] = { taskID: t.id, title: t.title || t.data.input, target, atMs: toMs(t.data.updatedAt) };
     if (card.pageID) l.pageID = card.pageID;
     return l;
   });
   const updates = [
     ...tasks.filter((t) => t.data.state === "done" && t.data.plan?.actions.some((a) => a.type === "file_to_project")).map((t) => ({ id: "task:" + t.id, text: t.data.input, atMs: toMs(t.data.updatedAt) })),
-    ...runs.filter((r) => r.data.kind !== "main" && r.data.status === "done" && r.data.result).map((r) => ({ id: "run:" + r.id, text: `${r.data.title}: ${r.data.result}`, atMs: toMs(r.data.endedAt ?? r.data.startedAt) })),
+    ...runs.filter((r) => r.data.kind !== "main" && r.data.status === "done" && r.data.result).map((r) => ({ id: "run:" + r.id, text: `${r.data.title}: ${resultLine(r.data.result)}`, atMs: toMs(r.data.endedAt ?? r.data.startedAt) })),
   ].sort((a, b) => b.atMs - a.atMs);
   return { project, metrics, running, landed, updates, upNext, timeline: projectTimeline(projectID, snapshot, nowMs) };
 }
