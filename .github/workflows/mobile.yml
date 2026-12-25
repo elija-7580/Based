@@ -93,12 +93,18 @@ jobs:
   ios:
     if: ${{ !inputs.inspect_build && !inputs.simulator }}
     name: Based (iPhone, Share, Watch, Complication)
+    # Intel: auf Apple Silicon bekommen Läufe immer wieder keinen Rechner (siehe desktop.yml).
     runs-on: macos-15-intel
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          # Ohne die Bildschirmfotos der Doku (490 MB, kein Teil der App).
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
       - name: Xcode mit iOS- und watchOS-SDK wählen
         run: |
           set -euo pipefail
@@ -108,7 +114,27 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           xcrun --sdk watchos --show-sdk-version
-          command -v xcodegen >/dev/null || brew install xcodegen
+      # Für macOS auf Intel liefert Homebrew kein fertiges XcodeGen mehr und baute es in jedem Lauf 5 bis 7 Minuten aus
+      # dem Quelltext. Darum das fertige Programm des Projekts (MIT, universell), dieselbe Version, Prüfsumme gepinnt;
+      # passt etwas nicht, bleibt der Weg über Homebrew.
+      - name: XcodeGen
+        env:
+          XCODEGEN: 2.49.1
+          XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null; then
+            ZIP="$RUNNER_TEMP/xcodegen.zip"
+            BIN="$RUNNER_TEMP/xcodegen/bin"
+            if curl -fsSL --retry 3 --max-time 120 -o "$ZIP" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN/xcodegen.zip" \
+              && echo "$XCODEGEN_SHA256  $ZIP" | shasum -a 256 -c - \
+              && unzip -q "$ZIP" -d "$RUNNER_TEMP" && "$BIN/xcodegen" --version; then
+              echo "$BIN" >> "$GITHUB_PATH"
+            else
+              echo "::warning::XcodeGen $XCODEGEN nicht geladen oder Prüfsumme falsch – Bau über Homebrew."
+              brew install xcodegen
+            fi
+          fi
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
