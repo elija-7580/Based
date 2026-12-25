@@ -11,6 +11,7 @@ import type { CalendarEvent } from "../calendar/ics.js";
 import { dayStart } from "../home/brief.js";
 import type { DueItem } from "../home/due.js";
 import { toMs, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
+import { resultLine } from "../agents/resultLine.js";
 import { parseSchedule } from "../agents/schedule.js";
 import { Permissions } from "../agents/permissions.js";
 import { approvalText } from "../agents/approvalText.js";
@@ -150,7 +151,7 @@ export function ruleSuggestions(input: RuleInput, nowMs: number): SuggestionDraf
     } else if (d.status === "failed" && d.kind === "subagent" && d.instructions && toMs(d.endedAt ?? r.updatedAt) > nowMs - 48 * 3_600_000) {
       out.push(sug(["run-failed", r.id], {
         kind: "prompt", source: "rules", importance: 65,
-        title: short(`Try again: ${title}`, SUGGESTION_TITLE_MAX), summary: d.result ? `${who} could not finish: ${short(d.result, 200)}` : `${who} could not finish this task.`,
+        title: short(`Try again: ${title}`, SUGGESTION_TITLE_MAX), summary: d.result ? `${who} could not finish: ${resultLine(d.result)}` : `${who} could not finish this task.`,
         prompt: d.instructions, sends: "Runs the same task again. Changes to your pages still ask first.",
         about: [{ type: "run", id: r.id, title }],
       }));

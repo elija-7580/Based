@@ -255,6 +255,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(link).toHaveCount(1);
     await expect(link).not.toHaveClass(/late/);
     await fits(page);
+    // Der Weg liegt unter Balken und Titeln (25. 12. 2026): Ist die Zeichnung anklickbar, trifft man dort trotzdem den Balken.
+    expect(await tracker.locator(".dbui-tl-bar").evaluateAll((bars) => {
+      const svg = document.querySelector<SVGElement>(".dbui-tl-links")!;
+      svg.style.pointerEvents = "all";
+      const hit = bars.map((el) => { const r = el.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".dbui-tl-bar"); });
+      svg.style.pointerEvents = "";
+      return hit;
+    })).toEqual([true, true]);
     await shots(page, "dependency", theme, browserName);
     // Zweite Abhängigkeit durch Ziehen: vom Punkt unter dem Balkenende von „Build“ auf „Ship“ – Ship wartet auf Build
     await tracker.getByRole("tab", { name: "All tasks", exact: true }).click();
@@ -429,7 +437,7 @@ test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verla
   await open(page);
   await addTask(page, "Plan the offsite");
   await page.waitForFunction(() => "__basedTasks" in globalThis);
-  await hook(page, "useAgentScript", [{ text: "Book the cabin for Friday." }]);
+  await hook(page, "useAgentScript", [{ text: "Book the **cabin** for Friday." }]);
   const tracker = page.getByTestId("tasks-tracker");
   await (await cell(page, "Plan the offsite", "Name")).hover();
   await tracker.getByRole("button", { name: "Open Plan the offsite" }).click();
@@ -442,6 +450,7 @@ test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verla
   await expect(activity.getByTestId("task-comment").nth(1)).toContainText("Book the cabin for Friday.", { timeout: 20_000 });
   await expect(activity.getByTestId("task-run")).toHaveAttribute("data-status", "done");
   await expect(activity.getByTestId("task-comment").nth(1)).toHaveAttribute("data-author", "agent");
+  await expect(activity.getByTestId("task-comment").nth(1).locator("strong", { hasText: "cabin" })).toBeVisible(); // Markdown formatiert (25.12.2026)
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-activity-light-1280.png" });
   // Nur der eigene Kommentar lässt sich ändern; die Antwort gehört zum Lauf.
   await expect(activity.getByRole("button", { name: "Comment actions" })).toHaveCount(1);
