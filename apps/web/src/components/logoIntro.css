@@ -1,5 +1,6 @@
-/* Logo-Intro (components/LogoIntro.tsx). Nur Tokens: der Strich in Tinte, der Punkt im festen Logo-Blau
-   (bleibt blau, egal welche Akzent- oder Marker-Farbe gewählt ist). */
-.logo-intro { display: block; width: calc(var(--space-8) + var(--space-4)); height: auto; aspect-ratio: 1; overflow: visible; user-select: none; }
-.logo-intro .stroke { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
-.logo-intro .dot { fill: var(--logo-dot); }
+/* Logo-Intro (components/LogoIntro.tsx). Nur Tokens: das ganze Zeichen in Tinte. Es kommt von links über den eigenen Rand
+   herein, deshalb sichtbar über den Rand hinaus; die Fläche davor schneidet ab. */
+.logo-intro { display: block; width: calc(var(--space-8) + var(--space-5)); height: auto; aspect-ratio: 1; overflow: visible; user-select: none; pointer-events: none; }
+.logo-intro .body, .logo-intro .shoe { fill: var(--ink); }
+.logo-intro .leg, .logo-intro .shoe { stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; }
+.logo-intro .leg { fill: none; }

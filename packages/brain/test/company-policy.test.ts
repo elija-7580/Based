@@ -13,6 +13,7 @@ import {
 import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { runResearch } from "../src/research/deep.js";
 import { spawnAgent } from "../src/acp/stdio.js";
+import { BOOKING_CREATE_TOOL, BOOKING_LIST_TOOL } from "../src/calendar/index.js";
 
 const offs: (() => void)[] = [];
 afterEach(() => { for (const off of offs.splice(0)) off(); });
@@ -181,6 +182,23 @@ describe("no way around the rules", () => {
     let own: "ask" | "deny" = "ask";
     expect((await run(host, "create_page", {}, { mode: "free", rules: () => own, approve: async () => { own = "deny"; return true; } })).isError).toBe(true);
     expect(ran).toEqual([]);
+  });
+
+  it("a call that is only fixed before the question is checked as it is then", async () => {
+    // „Antwort auf die neueste Mail“: der Empfänger steht erst nach `settle` fest.
+    const ran: unknown[] = [], asked: string[] = [];
+    const host: ToolHost = { ...hostOf(["mail_send"], ran), settle: async () => ({ to: "boss@blocked.example", text: "Hi" }) };
+    rule({ rules: "deny based.mail_send(*@blocked.example*)" });
+    const result = await run(host, "mail_send", { reply_to: "latest", text: "Hi" }, { mode: "free", approve: async (c) => { asked.push(c.name); return true; } });
+    expect(result.text).toContain("Not allowed on this server");
+    expect([asked, ran]).toEqual([[], []]);
+  });
+
+  it("a booking link is a shared page and a way into the calendar", () => {
+    for (const area of ["share", "calendar"] as const) {
+      expect(COMPANY_GROUPS[area].match(BOOKING_CREATE_TOOL), area).toBe(true);
+      expect(COMPANY_GROUPS[area].match(BOOKING_LIST_TOOL), area).toBe(false);
+    }
   });
 
   it("an approved email is not sent once sending is blocked", async () => {

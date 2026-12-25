@@ -90,7 +90,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // leer: ein Satz, was eine Routine ist, und acht Vorlagen (vier nach der Uhr, vier mit Ereignis)
     await expect(routines).toContainText("on a schedule, or when something happens");
-    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(8);
+    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(9);
     await fits(page);
     await shots(page, "empty", theme, browserName);
 
@@ -211,7 +211,7 @@ for (const theme of ["light", "dark"] as const) {
     const follow = list.getByRole("listitem", { name: "Follow up on done tasks" });
     await expect(follow).toContainText(/When a row changes in “.+” and Tags becomes “Urgent”/);
     await expect(follow).not.toContainText("removed");
-    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(7);
+    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(8);
     await fits(page);
     await shots(page, "list", theme, browserName);
 
@@ -222,7 +222,7 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByRole("button", { name: "Remove routine" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove routine" }).click();
     await expect(list.getByRole("listitem")).toHaveCount(1);
-    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(8);
+    await expect(page.getByTestId("team-routine-presets").getByRole("listitem")).toHaveCount(9);
     expect(errors).toEqual([]);
   });
 }

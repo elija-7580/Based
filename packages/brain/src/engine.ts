@@ -52,6 +52,12 @@ export interface ToolHost {
   isWrite(name: string): boolean;
   /** The host itself records the intent synchronously after validating the target, before mutating. */
   recordsWrites?(name: string): boolean;
+  /**
+   * Vor der Rückfrage: aus einem Aufruf, der erst beim Ausführen aufgelöst würde („Antwort auf die neueste Mail“), einen
+   * mit festen Angaben machen. Gefragt, gespeichert und ausgeführt wird genau dieser. Mehrfach angewendet ändert sich
+   * nichts mehr. Wirft, wenn sich der Aufruf nicht auflösen lässt; dann wird nicht gefragt.
+   */
+  settle?(name: string, input: JSONValue, signal?: AbortSignal): Promise<JSONValue>;
   call(name: string, input: JSONValue, signal?: AbortSignal): Promise<ToolResult>;
   /**
    * Kurze Werkzeugliste (tools/gateway.ts): nur diese Namen sieht das Modell; den Rest erreicht es über `more_tools`
@@ -159,6 +165,17 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   // Mail senden fragt in jedem Modus, auch wenn eine Regel „allow“ sagt (`mustAsk`).
   const needsAsk = always || company !== undefined || mustAsk(call.name) !== undefined || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name))));
   if (needsAsk) {
+    // Auch ein schon erlaubter Aufruf geht hier durch: Ist er inzwischen etwas anderes, wird neu gefragt.
+    if (host.settle) {
+      try { call = { ...call, arguments: await raceAbort(host.settle(call.name, call.arguments as JSONValue, signal), signal) as ToolCall["arguments"] }; } catch (e) {
+        if (signal.aborted || isAbort(e)) throw new AbortError();
+        return { text: e instanceof Error ? e.message : String(e), isError: true };
+      }
+      if (await policy.rules?.(call) === "deny") return { text: "A permission rule blocks this action.", isError: true };
+      // Erst jetzt stehen Empfänger und Konto fest: was der Besitzer dafür sperrt, wird gar nicht erst gefragt.
+      checked = await check();
+      if (checked?.verdict?.effect === "deny") return refused(checked.verdict.reason);
+    }
     const held = policy.hold?.(call);
     if (held !== undefined) return { text: held, isError: false };
     if (!policy.approve) return { text: "This action needs the user's approval, and nobody can be asked right now.", isError: true };

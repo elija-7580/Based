@@ -15,6 +15,8 @@ async function keyboard(page: Page, open: boolean, height?: number) {
 
 // Check the actual touch point before Playwright can scroll a covered control into view.
 async function touch(target: Locator) {
+  // The writing bar is one row that rolls sideways.
+  await target.evaluate(el => el.closest(".phone-writing-row") && el.scrollIntoView({ inline: "center", block: "nearest" }));
   await expect.poll(() => target.evaluate(el => {
     const r = el.getBoundingClientRect(), v = visualViewport!;
     return r.height >= 44 && r.width >= 44 && r.top >= v.offsetTop && r.bottom <= v.offsetTop + v.height &&

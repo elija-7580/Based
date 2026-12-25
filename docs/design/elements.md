@@ -126,9 +126,20 @@ Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor e
    Ab 34 rem Breite steht der Name links neben dem Feld. Hat eine Zeile mehrere Felder (Datum und Uhrzeit), bekommt das
    Formular `form-stacked`: dort steht jeder Name in jeder Breite über seinem Feld. Zeilen mit eigenem Namen und eigener
    Bedienung (`Row`) stehen in `.form-wide` und nehmen die ganze Breite.
+   Kommentare zu einer Seite stehen in einer Spalte neben dem Text (`.page-talk`, 21 rem), unter 52 rem Breite als Streifen
+   darüber. Der Text bleibt dabei beschreibbar. Personen, Firmen, Pipelines und Meilensteine folgen derselben Regel (25. 12. 2026).
 3. **Einstellungen einer Ansicht** stehen in der Ansicht oder in Settings, nie an beiden Orten.
 4. **Ein Fenster** bleibt für: Löschen und anderes Unumkehrbares (`BasedConfirm`), Freigaben nach außen, Anmeldung und Codes,
    Wechsel des Servers und die Suche nach einem Ziel (⌘K, Verschieben).
+
+### Projekte und Monat auf einen Blick (seit 25. 12. 2026)
+
+- **Projekte-Liste:** je Zeile Name mit Fortschrittskreis und Ziel, der nächste Schritt (Entscheidung oder laufende Arbeit,
+  sonst die nächste fällige Aufgabe) mit Fälligkeit und nächstem Meilenstein, die Zuständigen, die Zahl der erledigten
+  Aufgaben. Budget nur, wenn eines gesetzt oder etwas ausgegeben ist. „Ready“ steht nirgends, weil es nichts sagt.
+- **Monat:** eine Woche ist so hoch wie ihr vollster Tag, zwischen drei und sieben Zeilen, auf großen Bildschirmen mehr. Termine und
+  Aufgaben teilen sich den Platz (`calendar/monthRoom.ts`). Was fehlt, steht als eine Zahl neben dem Datum.
+- **Meetings** ist ein Eintrag; „Calls“ gibt es als Namen nicht mehr. Voice notes stehen daneben.
 
 ### Ordnung der Knöpfe (seit 22. 12. 2026)
 
@@ -233,32 +244,48 @@ nichts läuft in einem Chat zum Scrollen auf.
   Karte `BasedEmbed` mit der Frage, der Freigabe oder dem Ergebnis samt Knöpfen.
 - **Zeichen** `BasedStepMark` (zeichnet `StatusCircle`, siehe Punkt 3 oben; Projekte `ProgressCircle`). Der Zustand steht immer auch als Wort. Wer arbeitet, zeigt `BasedFaces`.
 
-### Telefon: kräftig, rund, nativ (seit 22. 12. 2026)
+### Telefon: Notion und Linear (seit 24. 12. 2026)
 
-Elija, 22. 12. 2026, zur iPhone-App an Bildern aus der laufenden App: erst „zu flach und zu eckig“, dann zur weichen
-Fassung „wirkt alles so dünn, so fragil“ und „nicht nativ“, zum losen Satz unter der Begrüßung „nicht so integrated“,
-zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things, Notion und Linear. Gilt nur unter
-`[data-phone]`; der Desktop bleibt bei den Regeln oben. Umsetzung: `apps/web/src/phone/skin.css` (alle Bereiche),
-`phone/today.css` (Start), Leiste in `phone/phone.css`.
+Elija, 24. 12. 2026, 16:16, an drei Richtungen aus der laufenden App: „eher in den richtung linear … aber halt sehr an das
+angelehnt was die iphone app sein soll … also kurze anfragen, ideen geben, sachen approven, kurz was nachschauen“. 19:11
+zur dunklen Konsole: „Noch nicht ganz, die Ui Elemente mehr wie Notion und linear“. Weiter gilt vom 22. 12.: nicht flach,
+nicht eckig, nicht dünn, nativ. Gilt nur unter `[data-phone]`; der Desktop bleibt bei den Regeln oben. Die Farben
+(`--phone-*`) stehen in `packages/design-tokens`, Grund und Flächen in `apps/web/src/phone/console.css`, Zeilen und Schrift
+in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`.
 
-1. **Grund und Karten.** Der Grund ist getönt (`--phone-ground`), Inhalte stehen auf weißen Karten mit Kante und
-   weichem Schatten (`--shadow-card`) und doppelter Rundung (`--phone-soft` = 2 × `--radius-xl`). Seiten im Editor
-   bleiben weiß. Keine Haarlinien-Rahmen als einzige Abgrenzung, keine farbigen Linien am linken Rand.
-2. **Kräftig.** Zeilentitel 1rem in `--type-heading-weight`, Überschriften der Abschnitte `--type-heading-size`,
-   Striche der Zeichen 2,4 bis 2,5, Zeichen in vollen Farbflächen statt blasser Töne, Zeilen mindestens 60 px hoch.
-3. **Nichts steht lose.** Zustände und Sätze stehen in einer Karte mit Zeichen und Pfeil zum Antippen, nie als
-   einzelne Textzeile zwischen den Karten.
-4. **Wie iOS.** Umschalter als Segment (Spur, gewählte Stelle als weißes erhabenes Feld), Pfeil rechts an Zeilen, die
-   weiterführen, Blätter von unten mit großer Rundung und Knöpfen als volle runde Flächen in Daumenhöhe, Karten und
-   Zeilen geben beim Drücken nach (`--duration-fast`, keine neuen `@keyframes`).
-5. **Leiste.** Die Orte stehen als Zeichen in einer schwebenden Kapsel, der gewählte Ort als volle dunkle Fläche;
-   rechts daneben rund „Create“ und das Mikrofon als die eine blaue Aktion (`phone-speak`, nimmt sofort auf).
-   Namen der Orte bleiben für Screenreader. Alle Ziele mindestens 44 px.
-6. **Start.** Reihenfolge: Begrüßung, Segment Start/Agenda/Ask, Karte „Right now“ (was auf dich wartet, was läuft),
-   „Jump back in“ als waagrechte Karten, Projekte mit Ring, nächstem Schritt und Zustand, Heute. Die Eingabe für den
-   Main Agent steht als Kapsel fest über der Leiste.
-
-7. **Zeilen mit dem Finger** (Elija, 22. 12. 2026: „Wischen bei Aufgaben, Mails und Datenbankzeilen, langes Drücken,
+1. **Vier Handgriffe zuerst.** Fragen, Idee festhalten, freigeben, nachschauen gehen vom ersten Schirm aus mit einem
+   Tipp. Home hat diese Reihenfolge: Freigabe (`PhoneApprovals`), Jump back in, Answers, Running, Today, Places. Fehlt
+   etwas, fehlt auch sein Abschnitt. Kein Gruß, kein Umschalter, keine Kennzahl.
+2. **Drei Ebenen, nichts Schwarzes im Hellen.** Getönter Grund (`--phone-ground`), weiße Flächen mit feiner Kante und
+   leichtem Schatten (`--phone-card`, `--phone-shadow`), darüber schwebt, womit man etwas tut (`--phone-panel`,
+   `--phone-float`): Leiste, Feld, Freigabe, Menüs. Auf Home und in den Einstellungen stehen Zeilen in Gruppen wie bei
+   Notion (`.phone-group`), getrennt durch eine Haarlinie, die erst am Text beginnt (`--phone-line`). Eingang, Tasks und
+   Datenbanken stehen wie bei Linear ohne Kasten auf dem Grund. Textseiten sind Papier (`--phone-paper`).
+3. **Leiste** (`phone/PhoneBar.tsx`, Vorbild Linear). Eine schwebende Kapsel nur mit Zeichen: Home, Inbox, Tasks, Search.
+   Der gewählte Ort hat ein gefülltes Zeichen auf getönter Kapsel. Daneben als eigener runder Knopf das Mikrofon, es nimmt
+   sofort auf. Namen liest der Screenreader und zeigt das Streichen über die Leiste. Auf Home schwebt darüber das Feld
+   „Ask Based…“ (`BasedAskField`). Inhalt läuft unter einem Verlauf aus. Ziele mindestens 44 px.
+4. **Freigabe** (`BasedReviewCard`). Eine helle Karte: wer, was in Klartext („wants to send a mail“, `approvalText`),
+   Titel, Angaben wie die Eigenschaften einer Notion-Seite, der Anfang des Textes, „Show all“ für den Rest. Deny links
+   getönt, Allow rechts in `--button`, beide mit 12-px-Ecken. Warten mehrere, stehen
+   die übrigen als Zeilen darunter (höchstens drei, dann „n more in Inbox“); ein Tipp holt sie in die Karte.
+   Dieselbe Karte steht im Eingang. Bei Mails kommen Konto und Empfänger aus `mailEnvelope`, nie aus den Angaben des Agenten.
+   Solange der Umschlag fehlt, geht nur Deny (`checked={false}`); „Includes“ nennt die zitierte Mail, „New here“, wer
+   sie zum ersten Mal liest, und „Show all“ zeigt den Text, wie er hinausgeht. Befehle und Pfade behalten ihre Zeilen.
+5. **Fragen** (`phone/PhoneAsk.tsx`). Ein Blatt von unten über dem Schirm, auf dem man gerade ist; mit offener Tastatur
+   sitzt es direkt darauf. Drei Vorschläge und das Feld. Danach ist die Frage der Titel des Blatts, darunter die Antwort,
+   die Quellen als Zeilen zum Antippen (`answerSources`), „Save as page“ und „Continue in chat“. Fehlt ein Modell,
+   sagt es schon das Feld auf Home („No model yet“). Auf einer Seite fragt das Blatt zu dieser Seite.
+6. **Nachschauen.** „Jump back in“ zeigt zuletzt Geöffnetes als Karten zum Schieben (`BasedJumpCard`, Vorbild Notion, ohne leeres Titelbild).
+   Search zeigt Recent, darunter alle Orte als Zeilen (`phone/places.ts`, `phone/navigation.ts`), Zeichen ohne Kachel. Es
+   gibt kein „More“ in der Leiste.
+7. **Kopf und Umschalter.** Home: Zeichen und Name des Workspace, darunter das Datum. Bereiche: Name links (21 px), rechts
+   eine Kapsel mit Plus und „…“ oder dem einen Textknopf. Zurück ist ein runder Knopf links und fehlt auf Home, Inbox und
+   Tasks. Eine Seite zeigt ihren Namen groß im Inhalt und nicht noch einmal im Kopf; ein Board hat keinen Titel im Inhalt,
+   deshalb steht er dort im Kopf. „…“ auf Home: Agenda, Print briefing, Customize Home, Settings. Umschalter sind einzelne Kapseln ohne Kasten darum (Vorbild Linear): nur die gewählte hat eine Fläche. Sie sind
+   34 px hoch gezeichnet und 44 px hoch zu treffen; Filter daneben ebenso. Was nicht passt, lässt sich schieben und läuft
+   am Rand aus. Schrift: Zeilen 16 px in 500, Überschriften 13 px in 500 und Grau, 600 nur für Namen und Titel.
+8. **Zeilen mit dem Finger** (Elija, 22. 12. 2026: „Wischen bei Aufgaben, Mails und Datenbankzeilen, langes Drücken,
    Sortieren mit dem Finger“). Ein Baustein für alle Listen: `useRowGestures` aus `packages/ui/src/native/rowGestures.ts`,
    Aussehen in `phone/rows.css`. Keine Liste baut eigene Gesten.
    - *Wischen:* nach links erledigt oder räumt weg, nach rechts die zweite Aktion. Hinter der Zeile steht in einer vollen
@@ -274,18 +301,25 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    - *Langes Drücken* (450 ms) öffnet dasselbe Menü wie der Rechtsklick. Ist die Zeile sortierbar, hebt es sie an:
      ziehen sortiert, loslassen ohne Bewegung öffnet das Menü. Die angehobene Zeile hängt als Karte am Finger, das Ziel
      ist eine kräftige Linie, am Rand rollt die Liste mit. In einer sortierten Ansicht bietet der Hinweis „Sort by hand“ an.
+   - *Halten, ziehen, loslassen* (Elija, 24. 12. 2026: „bitte lange drücken mit so gesten“). Der Finger, der ein Menü
+     durch Halten geöffnet hat, zieht ohne abzusetzen zum Eintrag und wählt ihn beim Loslassen; jeder Eintrag darunter
+     tickt. Neben dem Menü losgelassen bleibt es offen. Das macht der Baustein für jedes Kontextmenü (`slideMenu`).
    - *Hinweis* (`GestureNote`): dunkle Kapsel über der Leiste mit genau einer Aktion, verschwindet nach 6 Sekunden.
    - „Gestures“ aus: keine Zeile wischt, langes Drücken bleibt. Der Rand (20 px) gehört Zurück und Vorwärts.
    - Jede Geste hat denselben Weg auch ohne Geste (Kästchen, Menü der Zeile).
-8. **Aufgaben wie bei Things** (Elija: „sehr geil“). Kästchen 26 px mit runden Ecken und 2-px-Strich, Fläche für den
+9. **Aufgaben wie bei Things** (Elija: „sehr geil“). Kästchen 26 px mit runden Ecken und 2-px-Strich, Fläche für den
    Daumen 44 px; Name 1rem kräftig, darunter klein das Übrige, rechts die Fälligkeit („Today“ kräftig, vorbei in
    `--danger`). In Seiten: To-dos in Daumenhöhe, eine Linie unter der Überschrift davor, neben dem Titel ein Ring mit
    dem Anteil der erledigten To-dos (`TodoRing`), ohne To-dos kein Ring. Das Kästchen gehalten und gezogen verschiebt
    den Block, nur gehalten öffnet das Blockmenü.
+10. **„New“ ist ein kurzes Menü am Plus** (`phone/phoneNew.ts`, Elija zum alten Blatt: „mega unübersichtlich“). Höchstens
+   fünf Zeilen mit je einer Aktion: New page, New task, New event, New project, Quick note. Kein Suchfeld, keine
+   Kacheln, kein „All actions“; Selteneres steht in der Suche. Tippen öffnet, ein zweiter Tipp schließt, Halten (220 ms)
+   öffnet unter dem Finger. Jedes Plus am Telefon öffnet dieses Menü über das Ereignis `based:phone-create`.
 
-9. **Aufnahme läuft nebenher** (Elija, 24. 12. 2026 zum Dialog mit Zeit und „Stop“: „das recording blockt alles, das
+11. **Aufnahme läuft nebenher** (Elija, 24. 12. 2026 zum Dialog mit Zeit und „Stop“: „das recording blockt alles, das
    soll wenn als background activity sein die dann transkribiert und in die inbox kommt“). Eine Sprachnotiz öffnet
-   keinen Dialog. Während sie läuft, steht über der Leiste eine dunkle Kapsel (`BasedRecordingBar`): roter Punkt,
+   keinen Dialog. Während sie läuft, steht in der Konsole an der Stelle des Felds eine Zeile (`BasedRecordingBar`): roter Punkt,
    „Recording“, die Zeit, rechts „Stop“ als rote runde Fläche. Sie ist eine eigene Zeile im Fluss der Leiste, verdeckt
    und sperrt nichts; jeder Ort, die Suche, das Schreiben einer Seite bleiben bedienbar, auch bei offener Tastatur.
    „Stop“ sichert von selbst in den Eingang (kurz „Saving voice note…“), dort wird transkribiert und abgelegt; danach
@@ -296,10 +330,36 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    In der iPhone-App stehen dieselben drei Teile (Zustand, Zeit, „Stop“) als Live Activity am Sperrbildschirm und
    in der Dynamic Island, gezeichnet vom System (`apps/mobile/ios/Activity`); die Kapsel bleibt die Quelle.
 
-Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
-(zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring),
-`BasedRecordingBar` (Kapsel der laufenden Aufnahme: Punkt, Wort, Zeit, eine Aktion), alle aus
+Bausteine (Abschnitt 4, nur Telefon): `BasedPhoneRow` (zweizeilige Zeile mit Zeichen oder Kästchen, Angabe rechts),
+`BasedAskField` (Feld über der Leiste, öffnet das Blatt), `BasedReviewCard` (Freigabe), `BasedJumpCard` (zuletzt Geöffnetes),
+`BasedRing` (Fortschritt als Ring), `BasedRecordingBar` (laufende Aufnahme: Punkt, Wort, Zeit, eine Aktion), alle aus
 `@based/ui/astryx` (`phone.tsx`).
+
+#### In der iPhone-App: Elemente von iOS (seit 24. 12. 2026)
+
+Elija, 24. 12. 2026, 21:26: „Kann man da nicht einfach die nativen Elemente nehmen?“ „Wie bei publit“. In der App (nicht im
+Browser am Handy) zeichnet deshalb iOS alles, was um den Inhalt liegt. Seiten, Listen, Datenbanken und Karten bleiben aus
+Based. Die Hülle ist `apps/mobile/ios/App/NativeBars.swift`, die Web-Seite davon `apps/web/src/mobile/nativeBars.ts`, der
+Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
+
+| Was | In der App | Im Browser |
+|---|---|---|
+| Leiste unten | `UITabBarController`: Zeichen mit Namen, Search als eigener Tab, Zahl am Eingang | Punkt 3 |
+| „Ask Based…“, Mikrofon, laufende Aufnahme | Zubehör der Leiste (`UITabAccessory`), auf jedem Schirm | Feld auf Home, runder Knopf |
+| Kopf | `UINavigationItem`: Zurück als Zeichen ohne Wort, Aktionen rechts | Punkt 7 |
+| Titel | 34 px im Inhalt; rollt er unter den Kopf, steht der Name klein in der Mitte | 21 px im Kopf |
+| Menüs, auch Filter und Ansichten | `UIMenu`, gewählt = Häkchen, Löschen rot | gezeichnetes Menü |
+| Rückfrage | `UIAlertController`, löschen = rot | `BasedConfirm` |
+
+- Bereiche bauen nichts Eigenes für die App: Sie zeichnen Kopf und Menü wie immer mit `BasedPageHeader`, `BasedMenu`,
+  `BasedPicker`, `showMenu` und `BasedConfirm`; die Hülle liest das ab. Ein Menü, das mehr zeigt als eine Liste, gibt mit
+  `SystemMenuSource` an, was iOS stattdessen zeigt.
+- Zeichen sind SF Symbols (`mobile/systemSymbols.ts`), in der Leiste gefüllt. Ein neues Zeichen in `icons.tsx` bekommt dort
+  seinen Partner.
+- Farbe der Leisten ist Tinte; Blau bleibt für „wartet auf dich“ und die eine Entscheidung.
+- Ein Blatt aus dem Web nimmt die Leisten weg (`data-bars-covered`), der Inhalt dahinter springt dabei nicht.
+- Durch Halten geöffnete Menüs an Zeilen bleiben gezeichnet: nur so zieht der Finger ohne abzusetzen zum Eintrag (Punkt 8).
+- In der Pille eines Pickers steht am Telefon nur der Wert (`brief`), der volle Name bleibt für VoiceOver.
 
 ## Warum es diese Datei gibt
 
@@ -406,7 +466,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Rangbalken** | `.team-rank-bar` in der Zahlentabelle (Agents → Analytics) | Spur `surface-soft`, Balken `ink`, Höhe `space-2`, Pille; Länge = Anteil am größten Wert der gewählten Größe, die Zeilen sind danach sortiert |
 | **Anteilsbalken** | `.team-mix` (Agents → Analytics, „Why runs failed“) | Ein Balken, Teile in `ink` mit abnehmender Deckkraft (keine Farben je Reihe), darunter die Legende in `meta` mit Anzahl. Als Bild beschriftet |
 | **Aktivitätskalender** | `.team-heat` (Agents → Analytics) | 26 Wochen als Spalten ab Montag, Zellen `space-3` mit `radius-xs`; leer `surface-raised`, vier Stufen `ink` (25/50/75/100 %), gemessen am stärksten Tag. Als Bild beschriftet, Tag und Anzahl im Tooltip. Nicht anklickbar |
-| **Freigabe** | `BasedApproval` (`packages/ui/src/astryx/approval.tsx`; Chat, Lauf-Seite, Aufträge) | Keine eigene Fläche. Kreis `needs`, ein Satz „X wants to …“, dann von links nach rechts Deny (`secondary`, D), Always allow (`secondary`, Shift+A, wo es eine Regel gibt) und Allow (`primary`, A, ganz rechts; überall dieselben Wörter: „Allow“, „Always allow“, „Deny“, auch auf Home und im Squad-Bild). Nur die älteste offene Freigabe auf dem Bildschirm zeigt Tastenkappen und nimmt die Tasten an; in Eingabefeldern, Menüs und Dialogen gelten sie nicht. Nach einer Antwort per Taste gilt eine Sekunde lang keine weitere, damit ein doppeltes A nicht die nächste Freigabe trifft. Mit `action` steht statt Deny und Allow ein anderer Knopf, dann ohne Tasten. Nach der Antwort steht ein Beleg („Allowed“, `muted`), solange der Aufrufer die Freigabe zeigt. In einer Tool-Karte liegt sie flach (ohne eigene Fläche). Home behält seine Vorschau-Knöpfe mit denselben Tasten |
+| **Freigabe** | `BasedApproval` (`packages/ui/src/astryx/approval.tsx`; Chat, Lauf-Seite, Aufträge) | Keine eigene Fläche. Kreis `needs`, ein Satz „X wants to …“, dann von links nach rechts Deny (`secondary`, D), Always allow (`secondary`, Shift+A, wo es eine Regel gibt) und Allow (`primary`, A, ganz rechts; überall dieselben Wörter: „Allow“, „Always allow“, „Deny“, auch auf Home und im Squad-Bild). Nur die älteste offene Freigabe auf dem Bildschirm zeigt Tastenkappen und nimmt die Tasten an; in Eingabefeldern, Menüs und Dialogen gelten sie nicht. Nach einer Antwort per Taste gilt eine Sekunde lang keine weitere, damit ein doppeltes A nicht die nächste Freigabe trifft. Solange `checked` falsch ist (eine Mail, deren Empfänger noch geprüft werden), sind Allow und Always allow gesperrt und werden erst 500 ms nach der Prüfung frei; Deny geht immer. Das gilt überall, wo Allow steht (`ApprovalRequest`: Home, Tasks, Lauf-Seite; dazu Chat, Squad-Bild und „Allow once“ im Eingang). Die Zeile unter „Needs you“ zeigt keine Empfänger, dort steht für eine Mail „Review“ statt Deny und Allow. Mit `action` steht statt Deny und Allow ein anderer Knopf, dann ohne Tasten. Nach der Antwort steht ein Beleg („Allowed“, `muted`), solange der Aufrufer die Freigabe zeigt. In einer Tool-Karte liegt sie flach (ohne eigene Fläche). Home behält seine Vorschau-Knöpfe mit denselben Tasten |
 | **Abo-Verbrauch** | `.team-usage` (Agents → Runtimes, Zeilen „Claude plan“ und „ChatGPT“), `.team-usage-warning` (oben im Bereich Agents; seit 12. 12. 2026, Vorbild Orca) | Je Fenster eine Zeile: Name in `meta` („5 hours“, „Week“, „Week (Fable)“), Balken wie **Rangbalken** (Spur `surface-soft`, Balken `ink`), Wert und Rücksetzung in `meta` („84 % · resets 14:00“); ab 80 % Balken und Wert in `danger`. Als Bild beschriftet („5 hours: 84 % used, resets 14:00“). Ohne Werte der Satz des Servers in `meta`. Ab 80 % steht oben im Bereich eine `team-note` mit Punkt in `danger`, dem Satz („Claude plan: 84 % of the 5-hour limit used · resets 14:00“) und „See usage“ (`ghost`, öffnet Runtimes) |
 | **Lauf-Board** | `RunsBoard` (`apps/web/src/team/RunsBoard.tsx`, Agents → Runs, Taste 7, seit 11. 12. 2026; Verhalten nach Orcas Agent Dashboard) | Alle Läufe der Agenten in vier Spalten Needs you · Working · Done · Failed (Done/Failed die neuesten 30, Kopf „30 of 112“). Spalten ohne eigene Fläche (v13, Punkt 8), Kopf Kreis + `heading` + Anzahl `meta`; vier nebeneinander, schmal zwei mal zwei, nie seitliches Rollen. Karten wie Plan-Kacheln (`bg`, `shadow-control`, Radius `radius-lg`): Kreis + Agent `description`, Titel `ui`/500 höchstens zwei Zeilen, letzter Stand (Freigabe „Wants to …“, Auftrag, Ergebnis, Fehler) `description` zwei Zeilen, Fuß Zustand und Herkunft `meta`, Kosten rechts. Farbe nur für „schau hier hin“: „Needs you“ in `accent`, Failed nur der Zustand in `danger` (keine getönte Karte); eingereiht = nur Kante `line`, ohne Schatten; gestoppt = Titel `muted`. Darüber Suchfeld (⌘F, Esc/↓ zurück aufs Board) und Picker „Agent“. Das Board ist ein Tab-Stopp: H/L Spalte (leere übersprungen), J/K Karte, Enter öffnet. Rechts in der Leiste über dem Board für die gewählte Karte „Retry“ (R) oder „Stop“ (`danger`, ⇧⌫). Ungelesen (Benachrichtigung zum Lauf noch „unseen“): Punkt 8 in `ink` rechts in der Agent-Zeile, Titel 600, im Spaltenkopf „· N new“ in `ink`; Öffnen liest. Ist ein Agent gefiltert, steht neben dem Picker „Mute/Unmute <Agent>“ (Ghost, M): dessen „fertig“/„gescheitert“ melden sich nicht mehr, „braucht dich“ schon. Mehrfachauswahl: X oder ⌘-Klick nimmt eine Karte dazu (Fläche `selected`, `aria-selected`); die Leiste über dem Board zeigt dann „N selected“, „Mark read“ (Ghost, nur bei Ungelesenem), „Retry N“ (R), „Stop N“ (`danger`, ⇧⌫) und „Clear“ (Esc). Ohne Läufe `BasedEmpty` mit „Assign task“ |
 | **Issues-Board** | `IssuesBoard` (`apps/web/src/tasks/IssuesBoard.tsx`, Tasks → GitHub issues, seit 22. 12. 2026; Aufbau nach Multicas Board, eigener Code) | Dieselben Spalten und Karten wie das Lauf-Board, fünf nebeneinander: New · Needs you · Working · Review · Closed (Closed die neuesten 30); unter der Mindestbreite rollt das Board seitlich, nie die Seite. Karte: `#Nummer` (`meta`; ab zwei Repositories mit Namen), Titel zwei Zeilen, Ergebnis oder Fehler zwei Zeilen, Fuß nur, was die Spalte nicht schon sagt („for 12 min“, „Failed 6 min ago“), Agent als Bild rechts. Eine Zeile darüber: Suche, Repository (ab zwei), rechts für die gewählte Karte „Assign“ (A, Menü) und „Open on GitHub“ (O). Enter öffnet das Seitenblatt mit ganzem Ergebnis, „Open run“ und dem Schließen auf GitHub. Der Eintrag in der Leiste steht nur da, wenn es Issues gibt |
@@ -547,7 +607,7 @@ Die Tabellenzeile verwendet am Ende für die Tastatureingabe ein `BasedField` mi
 
 ### Telefon · Suche und Bereiche (J2, 17.12.2026)
 
-Die gemeinsame Telefonleiste verteilt die vorhandenen `BasedNavRow` gleichmäßig auf die verfügbare Breite. Search öffnet dieselbe Suche wie ⌘K in einem Schritt und belegt keinen zweiten Platz unter More. Home, Inbox oder Library, Tasks sofern verfügbar, Search und More erhalten jeweils mindestens die Berührungsfläche `--phone-hit`. Auf kleinen Telefonen nutzt auch der separate `BasedIconButton` zum Erfassen diese Mindestgröße. Bestehende Farben, Schriftwahl und Sicherheitsabstände gelten weiter.
+Die Leiste verteilt ihre Orte gleichmäßig. Search öffnet dieselbe Suche wie ⌘K und zeigt dort die übrigen Orte (siehe „Telefon“ Punkt 6). Home, Inbox, Mikrofon, Tasks sofern verfügbar und Search erhalten jeweils mindestens die Berührungsfläche `--phone-hit`, auch auf kleinen Telefonen. Bestehende Schriftwahl und Sicherheitsabstände gelten weiter.
 
 Quick Find verwendet auf dem Telefon einen `BasedIconButton` „Close search“ neben dem Suchfeld. Die Tastenerklärungen gehören zur Desktopansicht. Esc und der Tipp auf den Hintergrund bleiben verfügbar. Die Fläche zum Schließen verwendet dasselbe Mindestmaß wie die Navigation.
 
@@ -569,7 +629,7 @@ Die sieben Hauptbereiche nutzen die vorhandenen Knöpfe der Schiene. Search, Tra
 
 Bei langen Folgen im Tastenhinweis stehen die Ziele in zwei Spalten, sobald der Platz reicht. So bleiben auf kleinen Rechnern alle Ziele der laufenden Tastenfolge sichtbar. Auf dem Telefon nutzt die Vorschau die Breite innerhalb der Ränder.
 
-Der Pfad im AreaTopbar bleibt auch bei ausgeblendeten Knöpfen sichtbar. Für Meetings folgt der Hauptbereich dem verfügbaren Einstieg. Mit Calls ist es Calendar, ohne Calls der Meetings-Reiter der Library. Eine ausgeblendete Hauptnavigation wird für einen Sprung nicht automatisch wieder eingeblendet.
+Der Pfad im AreaTopbar bleibt auch bei ausgeblendeten Knöpfen sichtbar. Für Meetings folgt der Hauptbereich dem verfügbaren Einstieg. Mit eingeschalteten Aufnahmen ist es Calendar, sonst der Meetings-Reiter der Library. Eine ausgeblendete Hauptnavigation wird für einen Sprung nicht automatisch wieder eingeblendet.
 
 ### J5 · Tasten im Bereich
 
@@ -635,13 +695,17 @@ Auf dem Telefon nutzt das Zeilendetail die verfügbare Seite. Im Kopf bleiben Bl
 
 ### Notiz auf dem Telefon
 
-Stift und Mikrofon sind zwei BasedIconButton neben der Telefonleiste, je mindestens ein Telefon-Tippziel. Der Stift öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt, ohne Dialog (seit 24. 12. 2026: Kapsel über der Leiste, siehe „Telefon“ Punkt 9). Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
+Das Mikrofon sitzt rechts neben der Leiste, die geschriebene Notiz ist „Quick note“ im Menü am Plus. Sie öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt, ohne Dialog (seit 24. 12. 2026: Zeile in der Konsole, siehe „Telefon“ Punkt 11). Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
 
 ### Telefon · Blockaktionen an der Tastatur
 
-Beim Schreiben in einem Block ersetzt eine Reihe aus BasedIconButton die untere Navigation. Die Aktionen sind Blockmenü, Einrücken, Ausrücken, Aufgabe, Erwähnung und Rückgängig. Jedes Ziel hat mindestens 44 × 44 pt. Ein Tipp erhält die Schreibposition. Die bestehenden Menüs für Blöcke und Erwähnungen liegen unmittelbar über der Reihe und haben einen eigenen Rollbereich. Der übrige Platz bleibt dem Dokument. Beim Schließen der Tastatur kehrt die Navigation zurück.
+Beim Schreiben in einem Block ersetzt eine Reihe aus BasedIconButton die untere Navigation (seit 24. 12. 2026 eine einzige Reihe in voller Breite direkt auf der Tastatur, weiß, eine Linie oben; keine Kapsel, keine zweite Ebene). Sie rollt seitlich: Aufgabe, Liste, Überschrift, Erwähnung, Blockmenü, Fett, Kursiv, Unterstrichen, Einrücken, Ausrücken, Rückgängig. Rechts steht fest „Hide keyboard“. Was am Cursor gilt, steht gedrückt. Die graue Leiste von iOS darüber ist abgeschaltet (`BasedWebView`). Jedes Ziel hat mindestens 44 × 44 pt. Ein Tipp erhält die Schreibposition. Ist Text markiert, liegt die Formatleiste des Editors auf derselben Reihe statt über dem Text. Die bestehenden Menüs für Blöcke („/“) und Erwähnungen („@“) liegen in voller Breite unmittelbar auf der Reihe, höchstens fünf Zeilen, und haben einen eigenen Rollbereich. Der übrige Platz bleibt dem Dokument. Beim Schließen der Tastatur kehrt die Navigation zurück.
 
 Bei weniger als 150 CSS-Pixeln sichtbarer Höhe nimmt die offene Auswahlliste kurz den Platz der Tasten ein. Damit bleiben ein vollständiger Treffer und eine Zeile des Dokuments sichtbar. Nach der Auswahl erscheinen die Tasten wieder.
+
+### „/“ im Eingabefeld (24. 12. 2026)
+
+Auf Home öffnet „/“ am Anfang des Felds eine Liste (`useComposeCommands.tsx`): was „New“ anlegt, dann die eingeschalteten Skills als Anfang des Auftrags („Use the skill …: “). Sie sieht aus wie die Liste von „@“ und gehorcht denselben Tasten (↑/↓, ↩ oder Tab, Esc), der Fokus bleibt im Text. Höchstens acht Treffer; passt nichts, geht der Text wie jeder andere hinaus. Der Chat behält seine eigenen Befehle in `SlashMenu`, nie zwei Listen zugleich. Am Telefon sind beide Listen so breit wie das Feld, Zeilen 44 px, ohne Tastenhinweise; beim Tippen klebt das Feld auf der Tastatur, Modellwahl und Hinweis treten solange zurück.
 
 ### Netzstatus am Telefon
 
@@ -741,7 +805,9 @@ ihrem Block, die Zeile selbst wird nie breiter als der Chat. Eine Freigabe liegt
 Ist die Antwort fertig, fasst „N steps“ die erledigten lesenden Schritte zusammen.
 Hat ein Schritt eine Seite, Zeile oder Datenbank angelegt, steht an seiner Zeile „Open“ vor „Undo“. Der Fehlertext eines
 Schritts zeigt höchstens drei Zeilen, der Rest klappt auf. Hat eine Freigabe keine Vorschau, steht dort der Befehl oder die
-Angabe des Agenten im Wortlaut. HTML und SVG in einer Antwort erscheinen als Standbild (ohne Skripte, `ArtifactThumb`), ein
+Angabe des Agenten im Wortlaut. Eine Mail zeigt vor Allow Konto, Empfänger, Betreff und Text (`ApprovalDetails`), darüber
+„New here“, wenn jemand die zitierte Mail nicht hatte; Allow ist erst frei, wenn die Empfänger geprüft sind (`checked`),
+und eine halbe Sekunde danach. HTML und SVG in einer Antwort erscheinen als Standbild (ohne Skripte, `ArtifactThumb`), ein
 Klick öffnet die Vorschau.
 
 ### Unterbrochen und gescheitert (24.12.2026)

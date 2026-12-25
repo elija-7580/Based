@@ -169,7 +169,7 @@ for (const [width, height, theme] of variants) {
     const offer = await page.evaluate(() => (globalThis as unknown as { __based: Based }).__based.client.command({ op: "createPage", title: "Offer" }));
     await page.goto("/#page-" + offer);
     await page.getByRole("button", { name: "Page comments" }).click();
-    const dialog = page.getByRole("dialog", { name: "Comments" });
+    const dialog = page.getByRole("form", { name: "Comments" });
     const field = dialog.getByLabel("New comment");
     await field.click();
     await page.keyboard.type("Compare with @");

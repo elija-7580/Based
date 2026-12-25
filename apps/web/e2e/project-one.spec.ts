@@ -120,7 +120,8 @@ test("Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf
 
   // Projektliste: dieselben Zähler
   await page.goto("/#team-projects");
-  await expect(page.getByTestId("projects").getByTestId("project-task-count")).toHaveText("1 open task · 0 done");
+  await expect(page.getByTestId("projects").getByTestId("project-task-count")).toHaveText("0 of 1 done");
+  await expect(page.getByTestId("projects").getByTestId("project-next").filter({ hasText: "Write the press release" })).toContainText("Due ");
 });
 
 test("Zwei gleichnamige Projekte: nichts wird zusammengeführt, „Choose…“ verbindet ausdrücklich", async ({ page }) => {
@@ -160,7 +161,7 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
   await expect(roadmap.locator("p")).toHaveCount(0);
   const add = async (name: string, day: Date) => {
     await roadmap.getByRole("button", { name: "Add milestone", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Add milestone" });
+    const dialog = page.getByRole("form", { name: "Add milestone" });
     await expect(dialog.getByRole("textbox", { name: /Name/ })).toBeFocused();
     await page.keyboard.type(name);
     await page.keyboard.press("Tab");
@@ -168,9 +169,9 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
     await page.keyboard.press("Enter");
     await expect(dialog).toHaveCount(0);
   };
-  // ungültiges Datum bleibt im Dialog
+  // ungültiges Datum bleibt in den Feldern stehen
   await roadmap.getByRole("button", { name: "Add milestone", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Add milestone" });
+  const dialog = page.getByRole("form", { name: "Add milestone" });
   await dialog.getByRole("textbox", { name: /Name/ }).fill("Nope");
   await dialog.getByRole("textbox", { name: /Date/ }).fill("next week");
   await dialog.getByRole("button", { name: /^Add milestone/ }).click();
@@ -202,7 +203,7 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
   // Datum ändern: die Aufgabe wandert mit
   await milestones.nth(0).getByRole("button", { name: "More for Beta is out" }).click();
   await page.getByRole("menuitem", { name: "Change date…" }).click();
-  const change = page.getByRole("dialog", { name: "Change date" });
+  const change = page.getByRole("form", { name: "Change date" });
   await expect(change.getByRole("textbox", { name: /Date/ })).toBeFocused();
   await change.getByRole("textbox", { name: /Date/ }).fill(ymd(inDays(12)));
   await page.keyboard.press("Enter");
@@ -213,7 +214,7 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
   // umbenennen und erledigt markieren
   await milestones.nth(0).getByRole("button", { name: "More for Beta is out" }).click();
   await page.getByRole("menuitem", { name: "Rename…" }).click();
-  const rename = page.getByRole("dialog", { name: "Rename milestone" });
+  const rename = page.getByRole("form", { name: "Rename milestone" });
   await rename.getByRole("textbox", { name: /Name/ }).fill("Private beta");
   await rename.getByRole("button", { name: /^Save/ }).click();
   await expect(milestones.nth(0)).toContainText("Private beta");

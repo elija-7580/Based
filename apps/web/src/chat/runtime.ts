@@ -23,6 +23,7 @@ import { cloudStorageTools } from "../drive/cloudTools.js";
 import { kDriveStatus } from "../drive/cloud.js";
 import { driveTools } from "../drive/aiTools.js";
 import { caldavStore } from "../calendar/caldav.js";
+import { bookingTools, loadBookingTools } from "../calendar/bookingTools.js";
 import { loadWebAccess, setTestWebApi, webApiNow, webTools } from "./web.js";
 import type { WebHit } from "@based/brain/research";
 
@@ -129,7 +130,7 @@ export function chatController(client: StoreClient): ChatController {
         computer = privateActions = stations = undefined;
         allowKDrive = false;
         // Fällt eine Verbindung aus, fehlen nur ihre Werkzeuge. Skills und Schwärzen (brain.prepare) laufen immer.
-        await Promise.allSettled([chatPrivateTools(client).then(host => { privateActions = host; }), connectedTools(client, "chat").then(host => { stations = host; }), computerTools(client, { chat: true }).then((tools) => { computer = tools; }), kDriveStatus().then((s) => { allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
+        await Promise.allSettled([chatPrivateTools(client).then(host => { privateActions = host; }), connectedTools(client, "chat").then(host => { stations = host; }), computerTools(client, { chat: true }).then((tools) => { computer = tools; }), kDriveStatus().then((s) => { allowKDrive = !!s?.allowChat; }), mcp.ready(), calendarStore().load(), mailStore().ready(), Promise.race([caldavStore().load(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadBookingTools(), new Promise<void>((r) => setTimeout(r, 2000))]), Promise.race([loadWebAccess(), new Promise<void>((r) => setTimeout(r, 2000))])]);
         const prep = (await brain.prepare?.(text, ctx)) ?? {};
         // Was gerade offen oder ausgewählt ist (chat/viewContext.ts), gehört zu dieser Nachricht.
         const view = ctx.about && (ctx.about.prompt ?? pastViewPrompt(ctx.about));
@@ -137,10 +138,11 @@ export function chatController(client: StoreClient): ChatController {
       },
       tools: () => {
         // Kalender (calendar/store.ts): `calendar_events`, sobald einer verbunden ist.
+        // Buchungslinks (calendar/bookingTools.ts): `booking_link_*`, wenn der Server sie kann.
         // Mail (mail/store.ts): `mail_list` … `mail_send`, sobald ein Konto verbunden ist; Senden fragt immer.
         // Drive (drive/aiTools.ts): `drive_list` und `drive_read` (Text und PDF-Inhalt), nur lesen.
         // Web (chat/web.ts): `web_search` und `web_fetch` über den Based-Server, nur lesen.
-        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), mailStore().tools(), driveTools(client), cloudStorageTools(client, { chat: true }, allowKDrive), computer, stations, privateActions, webTools()].filter((h) => h !== undefined);
+        const hosts = [brain.tools?.(), mcp.tools(), calendarStore().tools(), caldavStore().tools(), bookingTools(), mailStore().tools(), driveTools(client), cloudStorageTools(client, { chat: true }, allowKDrive), computer, stations, privateActions, webTools()].filter((h) => h !== undefined);
         return hosts.length > 1 ? combineToolHosts(...hosts) : hosts[0];
       },
     };

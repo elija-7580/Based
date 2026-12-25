@@ -86,7 +86,8 @@ interface Menu {
 }
 
 /** Sprung-Taste des Bereichs (g + Buchstabe, shell/goKeys.ts) für den Tooltip. */
-const jumpOf = (id: NavID) => NAV.find((d) => d.id === id)?.jump;
+/** „Meetings“ hat eine eigene Sprungtaste (G E, goKeys.ts), weil sie auch ohne den Bereich in der Library landet. */
+const jumpOf = (id: NavID) => id === "calls" ? "e" : NAV.find((d) => d.id === id)?.jump;
 
 export function Sidebar({ split, client, state, route, homePage, onHome: goHome, onNavigate: navigate, onOpenPage: openPage, onNewPage, onQuickFind, onCreate, onImportStatus, advanced = false, ai = true }: Props) {
   const { outline, titles, status } = state;
@@ -487,7 +488,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     tasks: { id: "tasks", name: "Tasks", icon: "tasks", active: route.name === "tasks", go: () => onNavigate({ name: "tasks" }) },
     mail: { id: "mail", name: "Mail", icon: "mail", active: route.name === "mail", ...(mailCount ? { badge: unreadLabel(mailCount), badgeLabel: `${mailCount} unread` } : {}), go: () => onNavigate({ name: "mail" }) },
     calendar: { id: "calendar", name: "Calendar", icon: "calendar", active: route.name === "calendar", go: () => onNavigate({ name: "calendar" }) },
-    calls: { id: "calls", name: "Calls", icon: "phone", active: route.name === "calls" || route.name === "call", go: () => onNavigate({ name: "calls" }) },
+    calls: { id: "calls", name: "Meetings", icon: "phone", active: route.name === "calls" || route.name === "call", go: () => onNavigate({ name: "meetings" }) },
     customers: { id: "customers", name: "People", icon: "teamspace", active: route.name === "customers" || route.name === "customer", go: () => onNavigate({ name: "customers" }) },
     team: { id: "team", name: "Agents", icon: "agent", active: (route.name === "team" && route.tab !== "projects") || route.name === "agent", go: () => onNavigate({ name: "team" }) },
     connections: { id: "connections", name: "Connections", icon: "link", active: route.name === "connections", go: () => onNavigate({ name: "connections" }) },
@@ -515,7 +516,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // wo man ist. Meetings steht für Calls (und auf Kanälen ohne Calls für die Meeting-Notizen).
   const listed = (id: NavID) => navAvailable(id, { advanced, ai }) && !direct(id) && !navPrefs.hidden.includes(id);
   const meetings: NavEntry | undefined = (navCommandVisible("calls") ? listed("calls") : featureVisible("meetings"))
-    ? { ...entries.calls, name: "Meetings", active: entries.calls.active || route.name === "meetings", go: () => onNavigate({ name: "meetings" }) } : undefined;
+    ? { ...entries.calls, active: entries.calls.active || route.name === "meetings" } : undefined;
   // Mit Spalte steht unter „More“ nur, wessen Bereich selbst nicht in der Leiste steht (ausgeblendet, auf diesem Kanal nicht da).
   const orphan = (id: NavID) => !familyMode || !direct(areaParent(id));
   const secondary: NavEntry[] = [

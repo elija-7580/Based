@@ -14,6 +14,7 @@ import { NAV } from "./sidebarNav.js";
 import { routeToHash, type PaneHistory, type Route } from "./router.js";
 import "./breadcrumbs.css";
 import { useAreaSidebarShown } from "./areaSidebar.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { TABS } from "../team/tabs.js";
 import { DRIVE_TABS } from "../drive/model.js";
 import { driveSources } from "../drive/cloudTypes.js";
@@ -48,8 +49,8 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
     case "meetings": return commandVisible("calls")
       ? { area: name("calendar"), root: { name: "calendar" }, place: "Meetings" }
       : { area: name("library"), root: { name: "library" }, place: "Meetings" };
-    case "calls": return { area: name("calendar"), root: { name: "calendar" }, place: route.voice ? "Voice notes" : "Calls" };
-    case "call": return { area: name("calendar"), root: { name: "calendar" }, mid: { label: "Calls", route: { name: "calls" } }, place: "Details" };
+    case "calls": return { area: name("calendar"), root: { name: "calendar" }, place: route.voice ? "Voice notes" : "Meetings" };
+    case "call": return { area: name("calendar"), root: { name: "calendar" }, mid: { label: "Meetings", route: { name: "meetings" } }, place: "Details" };
     case "connections": return { area: name("settings"), root: { name: "settings" }, place: "Connections" };
     case "trash": return { area: name("trash"), root: { name: "trash" } };
     default: return undefined;
@@ -88,8 +89,11 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
 }) {
   useSyncExternalStore(history.subscribe, () => `${history.canBack}/${history.canForward}`);
   const sideShown = useAreaSidebarShown();
-  const raw = areaCrumbs(route);
-  if (!raw) return null;
+  const phone = useIsPhone();
+  const crumbs = areaCrumbs(route);
+  if (!crumbs) return null;
+  // Am Telefon heißt der Eingang im Kopf wie in der Leiste darunter.
+  const raw: typeof crumbs = phone && route.name === "notifications" ? { area: crumbs.area, root: crumbs.root } : crumbs;
   // „Agents / Agents“, „People / People“: heißt der Ort wie der Bereich, steht nur der Bereich da (15.12.2026).
   const c: NonNullable<ReturnType<typeof areaCrumbs>> = raw.place === raw.area && !raw.mid ? { area: raw.area, root: raw.root } : raw;
   const go = (event: MouseEvent<HTMLAnchorElement>, target: Route) => {
@@ -132,9 +136,9 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
       }>
       {/* Orte eines Bereichs stehen in seiner Leiste; nur ohne Leiste übernimmt der Umschalter hier. */}
       {!sideShown && commandVisible("calls") && (route.name === "calendar" || route.name === "meetings" || route.name === "calls") &&
-        <span className="time-navigation"><BasedSwitcher label="Calendar areas" value={route.name}
-          items={[{ id: "calendar", label: "Calendar" }, { id: "meetings", label: "Meetings" }, { id: "calls", label: "Calls" }]}
-          onChange={v => onNavigate({ name: v === "meetings" || v === "calls" ? v : "calendar" })} /></span>}
+        <span className="time-navigation"><BasedSwitcher label="Calendar areas" value={route.name === "calendar" ? "calendar" : "meetings"}
+          items={[{ id: "calendar", label: "Calendar" }, { id: "meetings", label: "Meetings" }]}
+          onChange={v => onNavigate({ name: v === "meetings" ? v : "calendar" })} /></span>}
       <span className="area-actions" data-area-actions="" />
       {splitMenu ? <span className="area-split">{splitMenu}</span> : null}
       <span className="area-more" data-area-more="" />

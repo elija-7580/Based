@@ -310,20 +310,16 @@ test("Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ so
     const logo = welcome(page).getByTestId("logo-intro");
     await expect(logo).toHaveAttribute("aria-label", "Based");
     await expect(logo).toHaveAttribute("data-state", "done");
-    const rest = () => logo.evaluate((el) => ({
-      opacity: el.querySelector(".stroke")!.getAttribute("opacity"),
-      dash: el.querySelector(".stroke")!.getAttribute("stroke-dasharray"),
-      dot: Number(el.querySelector(".dot")!.getAttribute("r")),
-    }));
-    const played = await rest();
-    expect(played).toEqual({ opacity: "1", dash: null, dot: 8 });
+    // steht im ruhenden Zeichen: nichts mehr verschoben, gedreht oder durchsichtig
+    const moved = () => logo.evaluate((el) => [...el.querySelectorAll("g")].filter((g) => g.hasAttribute("transform") || g.hasAttribute("opacity")).length);
+    expect(await moved()).toBe(0);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.reload();
     await ready(page);
     await expect(logo).toBeVisible();
     expect(await logo.getAttribute("data-state")).toBe("done"); // ohne Warten
-    expect(await rest()).toEqual(played);
+    expect(await moved()).toBe(0);
   } finally { await close(); }
 });
 
@@ -572,15 +568,15 @@ test("First launch opens the workspace directly, with bottom navigation and proj
     await ready(page);
     await welcome(page).getByRole("button", { name: "Open workspace", exact: true }).click();
     await expect(page.getByTestId("home")).toBeVisible();
-    await page.getByTestId("phone-sections").getByText("Ask", { exact: true }).click();
-    await page.getByTestId("home-flow").getByRole("button", { name: "New project" }).click();
+    await page.getByTestId("phone-head-create").click();
+    await page.getByRole("menuitem", { name: "New project", exact: true }).click();
     const dialog = page.getByRole("form", { name: "New project" });
     await dialog.getByRole("textbox", { name: /Name/ }).fill("Studio review");
     await dialog.getByRole("textbox", { name: "Goal" }).fill("Choose the cover");
     await dialog.getByRole("button", { name: /^Create project/ }).click();
     await expect(page.getByTestId("project-detail")).toBeVisible();
-    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "More" }).click();
-    await page.getByTestId("phone-projects").click();
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Search" }).click();
+    await page.getByTestId("qf-command").filter({ hasText: "Projects" }).click();
     const projects = page.getByTestId("projects");
     await expect(projects.getByRole("button", { name: /Status: All/ })).toBeVisible();
     const search = projects.getByRole("searchbox", { name: "Find projects" });

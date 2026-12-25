@@ -270,7 +270,12 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
       const refused = opts.refuse?.(name, extra.isWrite(name)) ?? mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
       if (refused) return fail(refused);
       if (extra.isWrite(name) || mustAsk(name) !== undefined) {
-        return text(createToolRequest(pages.store, { name, input: args, actor: opts.appActor ?? mcpActor(server), onCreated: (id) => opts.registerEffect?.(id, name, args), title: externalRequestTitle(name, args), preview: JSON.stringify(args, null, 2).slice(0, 4000), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
+        // Gefragt wird nach dem fertigen Aufruf (Empfänger, Konto, beantwortete Mail), und genau der läuft nach „Allow“.
+        let input: JSONValue;
+        try { input = await extra.settle?.(name, args) ?? args; } catch (e) { return fail(e instanceof Error ? e.message : String(e)); }
+        const late = mcpRuleRefusal(pages.store, name, input, true);
+        if (late) return fail(late);
+        return text(createToolRequest(pages.store, { name, input, actor: opts.appActor ?? mcpActor(server), onCreated: (id) => opts.registerEffect?.(id, name, input), title: externalRequestTitle(name, input), preview: JSON.stringify(input, null, 2).slice(0, 4000), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
       }
       try {
         const r = await extra.call(name, args);

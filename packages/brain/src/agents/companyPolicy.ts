@@ -36,6 +36,9 @@ export interface CompanyPolicyData extends CompanyPolicy {
 const CALENDAR_READS = /^(?:workspace_)?calendar_(?:events|find|free|list|read|search|status)$/;
 const GITHUB_READS = /^github_(?:issues?|(?:list|read|search|find)(?:_\w+)?|status)$/;
 const external = (n: string) => n.startsWith("mcp__");
+// Ein Buchungslink ist beides: eine Seite, die andere öffnen, und ein Weg, Termine in den Kalender zu schreiben.
+// Der Name steht hier und nicht als Import, damit diese Datei ohne das Kalender-Modul auskommt (Test hält beide gleich).
+const BOOKING_CREATE_TOOL = "booking_link_create";
 
 /**
  * Bereiche, die der Besitzer mit einem Klick einschränkt. Die Zuordnung steht im Code, nicht in den Daten: ein neues
@@ -43,13 +46,13 @@ const external = (n: string) => n.startsWith("mcp__");
  */
 export const COMPANY_GROUPS = {
   mail: { label: "Send messages", hint: "Emails, replies and calendar invitations", match: (n: string) => n === "mail_send" || n === "calendar_invite" || (external(n) && /(?:^|_)(?:send|reply|forward|invite)/.test(n.replace(/^mcp__.+?__/, ""))) },
-  calendar: { label: "Change calendars", hint: "Create, move and delete events", match: (n: string) => /^(?:workspace_)?calendar_/.test(n) && !CALENDAR_READS.test(n) },
+  calendar: { label: "Change calendars", hint: "Create, move and delete events", match: (n: string) => (/^(?:workspace_)?calendar_/.test(n) && !CALENDAR_READS.test(n)) || n === BOOKING_CREATE_TOOL },
   github: { label: "Change GitHub", hint: "Comments, labels and closing issues", match: (n: string) => n.startsWith("github_") && !GITHUB_READS.test(n) },
   connections: { label: "Use connected apps", hint: "Every tool of a connection, reading included", match: external },
   web: { label: "Use the web", hint: "Search, open pages and work in a browser", match: (n: string) => ["web", "webfetch", "websearch", "fetch"].includes(n) || n.startsWith("web_") || n.startsWith("browser_") },
   code: { label: "Run commands and code", hint: "Terminal, Python and control of apps on a computer", match: (n: string) => ["bash", "shell", "execute", "python", "device_run", "desktop_control", "local_app_control"].includes(n) },
   files: { label: "Change files on computers", hint: "Files in the folders of Claude Code, Codex and connected computers", match: (n: string) => ["edit", "write", "multiedit", "notebookedit", "delete", "move", "device_files"].includes(n) || (n.startsWith("cloud_drive_") && !/_(?:list|read_text)$/.test(n)) },
-  share: { label: "Share pages", hint: "Links that others can open", match: (n: string) => /^share_|_share$/.test(n) && n !== "revoke_share" },
+  share: { label: "Share pages", hint: "Links that others can open", match: (n: string) => (/^share_|_share$/.test(n) && n !== "revoke_share") || n === BOOKING_CREATE_TOOL },
   delete: { label: "Delete", hint: "Move pages and files to the trash, or remove them for good", match: (n: string) => /^(?:delete$|delete_|trash_)|_delete(?:_|$)|^(?:drive_trash|empty_trash|crm_merge)$/.test(n) },
   automation: { label: "Start other agents", hint: "New routines, plans and tasks for agents", match: (n: string) => ["create_schedule", "update_schedule", "schedule", "create_plan", "start_plan", "plan_graph", "spawn_agent", "create_run", "delegate_task", "assign_task", "task_assign", "ask_main_agent"].includes(n) },
 } as const satisfies Record<string, { label: string; hint: string; match: (name: string) => boolean }>;

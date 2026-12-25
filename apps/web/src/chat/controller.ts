@@ -1003,8 +1003,6 @@ export class ChatController {
       paths: this.o.paths,
       onPlanned: plan.record,
     };
-    const tools = this.toolHost();
-    await this.catalog?.catch(() => undefined);
     // Einmal wählen: Was die Schwärzung prüft, muss das Modell sein, das dann antwortet.
     const routed = this.override ? undefined : this.o.config?.modelFor({ text });
     const redacted = req.redacted || wasRedacted(prior);
@@ -1019,6 +1017,10 @@ export class ChatController {
       turn.push(...prep.events);
       show();
     }
+    // Erst nach `prepare`: dort werden Web, verbundene Apps, Ordner und Buchungslinks geladen. Davor gebaut, fehlten sie
+    // in der ersten Nachricht nach dem Start, und später galt immer der Stand der Nachricht davor.
+    const tools = this.toolHost();
+    await this.catalog?.catch(() => undefined);
     let engine: ChatEngine | undefined, choice: ModelChoice | undefined;
     if (!turn.some((e) => e.type === "failed")) try {
       const picked = await this.engine({ tools, policy, chatID: id }, prep, routed, slot);

@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { Script } from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";
+import { addCompanyPolicySource } from "@based/brain";
 import { changeWorkspaceEvent, workspaceEvents } from "@based/brain/calendar";
 import { createApp, type App } from "../src/app.js";
 import { silentLogger } from "../src/log.js";
@@ -265,4 +266,32 @@ it("tells the agent when the server has no public address for scheduling links",
   expect(made.isError).toBe(true);
   expect(made.text).toContain("BASED_SHARE_URL");
   expect(JSON.parse((await app.bookingTools.call("booking_link_list", {})).text).configured).toBe(false);
+});
+
+it("runs the scheduling link tools for the app's chat, for the owner only", async () => {
+  const { call, slots } = fixture();
+  expect((await call("GET", root)).data()).toMatchObject({ configured: true, tools: true });
+  const run = (name: string, input: object = {}, scope: "owner" | "none" | "public" = "owner") => call("POST", root + "/tool", { name, input }, scope);
+  const args = { title: "Intro call", from: "2027-01-11", to: "2027-01-11", dayStart: "09:00", dayEnd: "10:00", zone: "Europe/Vienna" };
+  expect((await run("booking_link_create", args, "none")).status).toBe(401);
+  expect((await run("booking_link_create", args, "public")).status).toBe(404);
+  expect((await run("mail_send")).status).toBe(400);
+  const made = (await run("booking_link_create", args)).data();
+  expect(made.isError).toBe(false);
+  const link = JSON.parse(made.text);
+  expect((await slots(new URL(link.url).hash.slice(1))).data().slots).toHaveLength(2);
+  expect((await run("booking_link_create", { title: "x", from: "bad", to: "bad" })).data()).toMatchObject({ isError: true });
+  expect((await run("booking_link_delete", { id: link.id })).data().isError).toBe(false);
+  expect((await slots(new URL(link.url).hash.slice(1))).status).toBe(410);
+});
+
+it("the app's tools stop where the owner's rules say so, the user's own links do not", async () => {
+  const { call, create } = fixture();
+  const off = addCompanyPolicySource(() => ({ v: 1, groups: { share: "deny" } }));
+  try {
+    const refused = await call("POST", root + "/tool", { name: "booking_link_create", input: { title: "Intro", from: "2027-01-09", to: "2027-01-11" } });
+    expect(refused.data()).toMatchObject({ isError: true, text: expect.stringContaining("Not allowed on this server") });
+    expect((await call("POST", root + "/tool", { name: "booking_link_list", input: {} })).data().isError).toBe(false);
+    expect((await create()).id).toBeTruthy();
+  } finally { off(); }
 });

@@ -15,6 +15,7 @@ import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
 import { calendarStore } from "../calendar/store.js";
+import { bookingTools, loadBookingTools } from "../calendar/bookingTools.js";
 import { mailStore } from "../mail/store.js";
 import { connectedTools } from "../chat/stations.js";
 import { computerTools } from "../drive/computerTools.js";
@@ -245,7 +246,8 @@ export class TasksRuntime {
       const host = this.toolHost(req.runID);
       await this.catalog?.catch(() => undefined);
       const memory = await runBrainHost(this.client, req.runID);
-      return new ScriptedEngine({ script: this.runScript.script, tools: combineToolHosts(...[host, memory].filter((h) => h !== undefined)), policy: req.policy, delayMs: this.runScript.delayMs });
+      await mailStore().ready();
+      return new ScriptedEngine({ script: this.runScript.script, tools: combineToolHosts(...[host, memory, mailStore().tools()].filter((h) => h !== undefined)), policy: req.policy, delayMs: this.runScript.delayMs });
     }
     const base = this.toolHost(req.runID);
     await this.catalog?.catch(() => undefined);
@@ -266,13 +268,13 @@ export class TasksRuntime {
       agentID: req.agentID || MAIN_AGENT_ID, ...(req.project ? { project: req.project } : {}),
     }).catch(() => undefined);
     // Kalender (calendar/store.ts): Agenten lesen die Termine mit `calendar_events`, sobald einer verbunden ist.
-    await calendarStore().load();
+    await Promise.all([calendarStore().load(), Promise.race([loadBookingTools(), new Promise<void>((r) => setTimeout(r, 2000))])]);
     const calendar = calendarStore().tools();
     // Mail (mail/store.ts): Agenten sortieren und fassen zusammen; `mail_send` fragt immer (agents/permissions.ts).
     await mailStore().ready();
     // Etappe 7: was der Agent sich merkt, trägt seinen Namen (Reiter „Memory“ am Agenten)
     const memory = req.runID ? await runBrainHost(this.client, req.runID) : undefined;
-    const tools = combineToolHosts(...[base, memory, extra, cloud, computer, stations, calendar, mailStore().tools()].filter((h) => h !== undefined));
+    const tools = combineToolHosts(...[base, memory, extra, cloud, computer, stations, calendar, bookingTools(), mailStore().tools()].filter((h) => h !== undefined));
     // BSD-392: Budget ab 80 % → ohne ausdrücklich gewähltes Modell auf Low routen (wie Swift `AgentBudget.forceLow`).
     const ref = req.model || !req.forceLow ? req.model : this.config.modelFor({ text: req.task ?? "" }, { forceLow: true }).choice?.ref;
     return this.modelEngine(ref, { tools, policy: req.policy });

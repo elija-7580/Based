@@ -212,7 +212,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const [scheduled, setScheduled] = useState<string>();
   const [jump, setJump] = useState<{ id: string; message?: string }>();
   const reading = pane === "chat" && !cli && !s.loading;
-  const { messages, away, latest } = useChatScroll(s.chatID, reading, !!jump?.message, t.items);
+  const { messages, away, latest } = useChatScroll(s.chatID, reading, !!jump?.message, t.items, s.approvals.length > 0);
   const openHit = useCallback((id: string, message?: string) => {
     setPane("chat");
     setCli(undefined);

@@ -10,6 +10,7 @@ import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, cal
 import { derivedID, weekStartForLocale } from "@based/core";
 import { CalendarFiles } from "./CalendarFiles.js";
 import { BookingDialog } from "./BookingDialog.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { BasedCheck, BasedInlineForm, BasedButton, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedSwitcher, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { commandVisible } from "../shell/beta.js";
@@ -92,6 +93,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   /** Termin aus der Adresse (Meldung, ⌘K, Link): wird gezeigt und geöffnet, danach steht wieder #calendar da. */ eventID?: string | undefined; onSettle?: (r: Route) => void }) {
   const now=useNow(60_000);
   const today=startOfDay(now);
+  const phone=useIsPhone();
   const [day,setDay]=useState(today);
   const [view,setView]=useState<View>(()=>(calendarViewPref.get()|| (window.innerWidth<620?"day":"week")) as View);
   const rolling=useSyncExternalStore(calendarRolling.subscribe,calendarRolling.get);
@@ -479,7 +481,6 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         </AreaSection> : null}
         {commandVisible("calls") ? <AreaSection label="Meetings">
           <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} testID="calendar-nav-meetings" />
-          <BasedNavRow label="Calls" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "calls" })} />
           <BasedNavRow label="Voice notes" icon={<Icon name="mic" size={16} />} onClick={() => onNavigate({ name: "calls", voice: true })} />
         </AreaSection> : null}
         <AreaSection label="Accounts">
@@ -511,8 +512,10 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         </div>
       </header>
       <div className="cal-toolbar cal-controls">
-        <BasedSwitcher label="Calendar view" value={view} items={modes} onChange={v=>go(day,v as View)} />
+        {phone?null:<BasedSwitcher label="Calendar view" value={view} items={modes} onChange={v=>go(day,v as View)} />}
         <div className="cal-actions">
+          {/* Am Telefon eine Zeile Bedienung vor dem ersten Termin, die Ansicht steckt in einem Menü. */}
+          {phone?<BasedPicker label="Calendar view" brief value={view} options={modes} onChange={v=>go(day,v as View)} />:null}
           {canWrite?<BasedIconButton label="Quick entry" tooltip="Quick entry (Q)" icon={<Icon name="edit" size={16}/>} pressed={quick} testID="calendar-quick-toggle" onClick={()=>{setQuick(!quick);setSearch(false);setQuery("");}} />:null}
           <BasedIconButton label="Search events" tooltip="Search events (F)" icon={<Icon name="search" size={16}/>} pressed={search} onClick={()=>{setSearch(!search);setQuery("");setQuick(false);}} />
           {hasLocal?<BasedIconButton label="Schedule a task" icon={<Icon name="tasks" size={16}/>} pressed={showTasks} onClick={()=>setShowTasks(!showTasks)} />:null}

@@ -19,12 +19,14 @@ import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMe
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle, type CircleState } from "@based/ui";
-import { approvalDetail, groupSteps, isReadStep, stepLabel, stepPage, stepTarget, type StepGroup } from "./steps.js";
+import { acpKind, approvalDetail, basedTool, groupSteps, isReadStep, stepLabel, stepPage, stepTarget, type StepGroup } from "./steps.js";
 import { Icon } from "../icons.js";
 import { speakableText } from "./commands.js";
 import { researchQuestion, type RewriteKind } from "./controller.js";
 import { AgentBar } from "../components/AgentMark.js";
 import type { PendingApproval } from "./controller.js";
+import { ApprovalDetails } from "../home/ApprovalDetails.js";
+import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { objectFromLink, routeOfObject } from "../shell/objects.js";
 import { routeToHash } from "../shell/router.js";
 import { AnswerLink, AnswerSource, answerComponents } from "./AnswerParts.js";
@@ -214,7 +216,8 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
   const part = group.parts[0]!;
   const many = group.parts.length > 1;
   const same = group.parts.every(p => stepTarget(p) === stepTarget(part));
-  const target = many && !same ? "" : stepTarget(part);
+  // Wartet der Schritt, gilt der festgelegte Aufruf (bei einer Antwort steht erst dort der Betreff).
+  const target = many && !same ? "" : approval && basedTool(approval.call.name) && !acpKind(approval.call.arguments) ? stepTarget({ ...part, input: approval.call.arguments }) : stepTarget(part);
   const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
   const result = many ? undefined : undo?.results[part.id];
   const failed = part.status === "failed";
@@ -222,6 +225,10 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
   const more = many && !same ? targets.length > 0 : !!part.output && (!failed || part.output.length > 160);
   const what = group.label.toLowerCase() + (target ? ` “${target}”` : "");
   const page = many ? undefined : stepPage(part);
+  const tool = approval && basedTool(approval.call.name);
+  const mail = useMailEnvelope(tool, approval?.call.arguments);
+  // Agenten vom Server melden nur eine Zeile, nicht die Mail; ihre Mail fragt der Server im Eingang selbst noch einmal.
+  const sends = mail.needed && !acpKind(approval?.call.arguments);
   const command = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
   return (
     <div className="chat-step" role="listitem" data-testid="tool-card" data-tool={part.toolName} data-status={part.status} data-count={group.parts.length}>
@@ -246,7 +253,9 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
       {open && (!many || same) && part.output && !failed ? <div className="chat-step-output"><CodeBlock code={part.output} language="plaintext" hasLanguageLabel={false} /></div> : null}
       {result && !result.pending && !result.ok ? <p className="t-desc chat-tool-note" role="status" data-testid="tool-undo-failed">{result.text}</p> : null}
       {approval ? (
-        <><ChangePreview text={approval.preview ?? command} title={approval.preview ? undefined : approval.call.name.trim() === command ? "Command" : "Details"} /><BasedApproval testID="chat-approval" always={false} text={command === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
+        <>{sends ? <ApprovalDetails input={approval.call.arguments} envelope={mail.envelope} mail /> : <ChangePreview text={approval.preview ?? command} title={approval.preview ? undefined : approval.call.name.trim() === command ? "Command" : "Details"} />}
+          {sends && mail.failed ? <p className="t-desc chat-tool-note" role="alert">{MAIL_UNCHECKED}</p> : null}
+          <BasedApproval testID="chat-approval" always={false} checked={!sends || !!mail.envelope} text={command === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
           onAnswer={(c) => onAnswer(part.id, c !== "deny")} /></>
       ) : null}
     </div>
