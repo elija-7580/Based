@@ -26,6 +26,8 @@ export default defineConfig({
     // bedienen den Seitenbaum (anlegen, ziehen, umbenennen) und leeren oft den localStorage, deshalb ist der Baum im
     // Test-Build der Standard; e2e/sidebar-steady.spec.ts schaltet ihn aus und prüft die Leiste, wie sie ausgeliefert wird.
     env: { BASED_AI_DEFAULT: "on", BASED_PAGE_TREE_DEFAULT: "on" },
-    timeout: 120_000,
+    // Der Start baut die App mit. Auf einem langsamen CI-Rechner dauerte allein das über zwei Minuten (PR 426, WebKit 2/5):
+    // dann lief kein einziger Test. Die Grenze gilt nur dem Bau, keinem Test.
+    timeout: process.env.CI ? 300_000 : 120_000,
   },
 });
