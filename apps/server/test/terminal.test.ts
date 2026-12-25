@@ -4,12 +4,14 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { CodingSessions, parseTerminalMessage, Terminals, type AgentDefinition, type Pty } from "@based/brain";
 import { spawnAgent } from "@based/brain/acp-node";
 import { loadPty } from "../src/terminal-ws.js";
 import { post, startApp, TOKEN } from "./helpers.js";
+
+vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
 
 const FAKE = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
 const fake: AgentDefinition = { id: "fake", name: "Fake Agent", command: process.execPath, args: [FAKE], env: {}, icon: "🤖", enabled: true, note: "" };

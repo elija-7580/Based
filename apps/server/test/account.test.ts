@@ -4,13 +4,15 @@
 import { EventEmitter } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { OwnerAccount, isLoopbackRequest, normalizeLogin, passwordProblem } from "../src/account.js";
 import { OwnerDevices } from "../src/devices.js";
 import { silentLogger } from "../src/log.js";
 import { openNodeDatabase } from "@based/sync/node";
 import { TOKEN } from "./helpers.js";
+
+vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
 
 const LOGIN = "owner@example.org";
 const PASSWORD = "correct horse battery";
