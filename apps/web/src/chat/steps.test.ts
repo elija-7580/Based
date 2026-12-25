@@ -29,6 +29,9 @@ describe("Schritte in normaler Sprache", () => {
 
   it("zeigt das Ziel, nicht die Art „execute“", () => {
     expect(stepTarget(tool("a", "based: mail_list", { detail: "execute", input: { kind: "execute" } }))).toBe("");
+    // Eine Mail heißt nie nach der Kennung der Mail, die sie beantwortet.
+    expect(stepTarget(tool("a", "mail_send", { detail: "m17", input: { reply_to: "m17", text: "Ok" } }))).toBe("");
+    expect(stepTarget(tool("a", "mail_send", { detail: "m17", input: { reply_to: "m17", to: "kim@outside.example", text: "Ok" } }))).toBe("kim@outside.example");
     expect(stepTarget(tool("a", "based: query_database", { detail: "execute", input: { kind: "execute", rawInput: { arguments: { query: "Tasks" } } } }))).toBe("Tasks");
     expect(stepTarget(tool("a", "Read a.ts", { detail: "read", input: { kind: "read", path: "/w/a.ts" } }))).toBe("/w/a.ts");
     expect(stepTarget(tool("a", "pwd; ls -a", { detail: "execute", input: { kind: "execute", rawInput: { command: ["/bin/bash", "-lc", "pwd; ls -a"] } } }))).toBe("pwd; ls -a");

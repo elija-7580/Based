@@ -28,8 +28,10 @@ import { bringToFront, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./des
 import { meetingHost } from "./editorSlot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
-import { PhoneSearchButton } from "./phone/PhoneSearch.js";
+import { phoneNavigation, phonePlaces } from "./phone/places.js";
+import { phoneShortcut } from "./phone/phonePrefs.js";
 import { PhoneBar } from "./phone/PhoneBar.js";
+import { PHONE_CREATE } from "./phone/phoneNew.js";
 import { usePhoneLayout } from "./phone/usePhoneLayout.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { ActivePane, AreaColumn } from "./shell/areaSidebar.js";
@@ -451,8 +453,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   }), [history, newPage, objectCtx]);
   // BSD-204: Kürzel (shell/shortcuts.ts) und Befehlspalette „New…“ (⌘N).
   const [captureOpen, setCaptureOpen] = useState(false);
-  // Keyboard shortcuts focus the search field even on phones. Tapping + keeps the software keyboard closed.
-  const [palette, setPalette] = useState<false | "keyboard" | "button">(false);
+  const [palette, setPalette] = useState(false);
   const newShortcut = useRef<() => void>(() => {});
   const [importing, setImporting] = useState<false | "pick" | "notion">(false);
   // BSD-317: unfertigen Notion-Import nach dem Start anbieten (Seitenleiste zeigt „Import paused“).
@@ -568,11 +569,11 @@ export function App({ client, history }: { client: StoreClient; history: History
       const command = direct && commands.find(c => c.id === direct);
       if (command) { command.run(); return; }
     }
-    flushSync(() => { setQuickFind(false); setPalette(v => v ? false : "keyboard"); });
+    flushSync(() => { setQuickFind(false); setPalette(v => !v); });
   };
 
   goKeys.current = (a) => {
-    if (a.kind === "create") { if (guestAllowsCommand("create")) { setQuickFind(false); setPalette("keyboard"); } }
+    if (a.kind === "create") { if (guestAllowsCommand("create")) { setQuickFind(false); setPalette(true); } }
     else if (a.kind === "search") setQuickFind(true);
     else if (a.kind === "shortcuts") setSheet(true);
     else if (a.kind === "closeSplit") history.closeSplit();
@@ -588,8 +589,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   const screenFor = (route: Route, paneHistory: PaneHistory, main: boolean) => {
     const wantsHome = route.name === "home" || (!ai && isAiRoute(route));
     const hidden = hiddenRoute(route, ai);
-    const headerAction = main && phone ? <PhoneSearchButton onSearch={() => setQuickFind(true)} />
-      : main && !phone && !split && !isGuest() ? <SplitMenu route={route} ai={ai} homePage={homePage} onSplit={(r) => history.dock({ route: r }, "right")} /> : null;
+    // Am Telefon steht die Suche in der Leiste, eine je Bildschirm.
+    const headerAction = main && !phone && !split && !isGuest() ? <SplitMenu route={route} ai={ai} homePage={homePage} onSplit={(r) => history.dock({ route: r }, "right")} /> : null;
     let screen;
   if (state.error) {
     screen = (
@@ -628,7 +629,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "calendar") {
     screen = <CalendarScreen client={client} onNavigate={navigate} eventID={route.event} onSettle={settle} />;
   } else if (route.name === "calls") {
-    screen = <CallsScreen key={route.voice ? "voice" : "all"} initialFilter={route.voice ? "voice" : "all"} client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = <CallsScreen key="recordings" initialFilter={route.voice ? "voice" : "meetings"} client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "call") {
     screen = <CallScreen key={route.id} client={client} state={state} callID={route.id} viewID={route.view} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "customers") {
@@ -655,7 +656,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <Graph client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />;
   } else if (route.name === "meetings" && commandVisible("calls")) {
     // 13.12.2026: Meeting-Notizen und Calls sind dieselben Meeting-Blöcke – eine Liste unter Calendar statt zwei Stellen.
-    screen = <CallsScreen key="meetings" initialFilter="meetings" client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = <CallsScreen key="recordings" initialFilter="meetings" client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "meetings") {
     screen = <Meetings client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} onNewMeeting={() => void newMeeting()} />;
   } else if (route.name === "settings") {
@@ -663,7 +664,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page)) {
     screen = <Welcome client={client} pending={welcome} onOpenPage={openPage} onNavigate={navigate} onImport={() => setImporting("pick")} />;
   } else {
-    screen = <Home entry={route} client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={() => void newPage()} onNewDatabase={() => void newDatabase()} onImport={() => setImporting("pick")} onQuickFind={() => setQuickFind(true)} />;
+    screen = <Home entry={route} client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={() => void newPage()} onNewDatabase={() => void newDatabase()} onImport={() => setImporting("pick")} onQuickFind={() => setQuickFind(true)} commands={state.status.state === "readonly" ? [] : commands} />;
   }
     // Ein Seitenkopf für alle Bereiche (13.12.2026): Zurück/Vor und Pfad wie über einer Seite. Seiten und Settings
     // haben ihren eigenen Kopf; die Willkommensseite und Home als Seite auch.
@@ -674,8 +675,13 @@ export function App({ client, history }: { client: StoreClient; history: History
   };
 
   return (
-    <div className="shell" data-settings={route.name === "settings" && !tourOpen ? "" : undefined} data-phone={phone ? "" : undefined} data-testid="based-root" data-ready={state.ready ? "" : undefined}>
-      {!phone || route.name === "page" ? <Sidebar split={!!split} client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => { setQuickFind(false); setPalette("button"); }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} /> : null}
+    <div className="shell" data-route={route.name} data-settings={route.name === "settings" && !tourOpen ? "" : undefined} data-phone={phone ? "" : undefined} data-testid="based-root" data-ready={state.ready ? "" : undefined}>
+      {!phone || route.name === "page" ? <Sidebar split={!!split} client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => {
+        const at = phone && document.querySelector("[data-testid=rail-create], [data-testid=sidebar-create]");
+        if (at) { window.dispatchEvent(new CustomEvent(PHONE_CREATE, { detail: at })); return; }
+        setQuickFind(false);
+        setPalette(true);
+      }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} /> : null}
       {!phone ? <AreaColumn /> : null}
       <main className="main" {...dockHandlers(history)}>
         {!phone ? <TabBar history={history} titles={state.titles} /> : null}
@@ -708,9 +714,9 @@ export function App({ client, history }: { client: StoreClient; history: History
         </div>
       </main>
       {phone && !guest ? (
-        <PhoneBar writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} titles={state.titles} homePage={homePage} ai={ai} advanced={appearance.agentDetails}
+        <PhoneBar client={client} writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} titles={state.titles} ai={ai} advanced={appearance.agentDetails}
           notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
-          onCreate={state.status.state === "readonly" ? undefined : () => { setQuickFind(false); setPalette("button"); }} />
+          create={state.status.state === "readonly" ? undefined : commands} />
       ) : null}
       <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} recover={!phone} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
@@ -719,7 +725,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <EventReminders client={client} enabled={state.ready && !isGuest()} onOpen={(event) => navigate({ name: "calendar", event: event.id })} />
       <ServerChangeDialog client={client} status={state.status} />
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
-      {palette ? <NewPalette commands={commands} quickNotes={palette === "button" && phone && inboxOn && state.ready && state.status.state !== "readonly" && !isGuest()} onClose={() => setPalette(false)} /> : null}
+      {palette ? <NewPalette commands={commands} onClose={() => setPalette(false)} /> : null}
       <DevOverlay />
       {sheet ? <ShortcutSheet ai={ai} commands={commands} onClose={() => setSheet(false)} /> : null}
       <ShortcutHud ai={ai} commands={commands} />
@@ -728,8 +734,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       <CopyNote />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {isGuest() ? null : <IdeaFilingHost client={client} />}
-      {pick ? <QuickFind client={client} titles={state.titles} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
-      {quickFind ? <QuickFind desktop={!phone} client={client} titles={state.titles} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
+      {pick ? <QuickFind client={client} titles={state.titles} outline={state.outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
+      {quickFind ? <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
         // Gast-Tab: die Suche findet nur die geteilten Seiten – keine Befehle, keine anderen Dinge des Workspace.
         {...(guest ? {} : { objects: objectCtx, create: state.status.state === "readonly" ? [] : commands })}
         onCommand={(id) => {

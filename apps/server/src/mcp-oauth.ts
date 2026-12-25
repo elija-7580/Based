@@ -14,6 +14,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { SqlDatabase } from "@based/sync";
 import type { OwnerAccount } from "./account.js";
+import type { AuditLog } from "./audit.js";
 import { normalizeLogin } from "./account.js";
 import type { OwnerDevices } from "./devices.js";
 import { tooMany, type RouteResult, type Router } from "./router.js";
@@ -205,7 +206,7 @@ const STYLE = `*{box-sizing:border-box}
 @media(prefers-color-scheme:dark){:root{--bg:#1C1C1E;--ink:#F5F5F7;--muted:#A3A3AA;--line:#303033;--focus:#5CA3FF;--button:#1470F5;--danger:#F2867E;--edge:0 0 0 .5px rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.4)}}
 body{margin:0;color:var(--ink);background:var(--bg);font:400 14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 header{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-bottom:1px solid var(--line);font-weight:600}
-header svg{width:20px;height:20px}
+header svg{width:28px;height:28px}
 main{max-width:392px;margin:0 auto;padding:clamp(24px,9vh,96px) 16px 32px}
 h1{margin:0;font-size:20px;line-height:1.3;font-weight:650;letter-spacing:-.014em;overflow-wrap:anywhere}
 p{margin:8px 0 0;color:var(--muted);overflow-wrap:anywhere}
@@ -223,7 +224,7 @@ button.go{background:var(--button);color:#fff;box-shadow:none}
 .bad{color:var(--danger);font-size:13px;margin-top:12px}
 @media(pointer:coarse){input,button{height:44px;font-size:16px}.row button{flex:1}}`;
 
-const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><path d="M29.5 14.5V65a20.5 20.5 0 1 0 20.5 -20.5H29.5" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="65" r="8" fill="#0A66F0"/></svg>`;
+const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><path d="M38.3 63.8Q35.5 78.8 19.5 79.8" fill="none" stroke="currentColor" stroke-width="6.6" stroke-linecap="round"/><path transform="translate(16.7 80.2) rotate(56) scale(.75)" d="M-5 -6L5 -6C9 -1 19 -1 20 5Q20 7 17 7L-5 7Z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M58 63.8Q74.9 71.3 76.8 85.4" fill="none" stroke="currentColor" stroke-width="6.6" stroke-linecap="round"/><path transform="translate(76.8 88.2) rotate(-16) scale(.75)" d="M-5 -6L5 -6C9 -1 19 -1 20 5Q20 7 17 7L-5 7Z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M21.1 62.9 29.9 7.2 62.8 12.4Q73.7 14.2 79.2 18.8Q84.7 23.3 83.5 30.9Q82.8 34.9 80.3 37.8Q77.7 40.7 72.8 41.9Q77.9 44.5 79.7 47.9Q81.4 51.4 80.7 55.8Q79.5 63.8 72.7 66.9Q65.9 70 54.6 68.3ZM61 23.8 43.8 21.1 42.1 31.9 59.3 34.7Q67.2 35.9 68 30.8L68.1 30.1Q68.9 25.1 61 23.8ZM38.6 53.8 56.5 56.7Q64.6 57.9 65.4 52.5L65.5 51.8Q66.3 46.8 58.2 45.5L40.4 42.7Z" fill="currentColor"/></svg>`;
 
 const page = (title: string, inner: string, status = 200): RouteResult => ({
   status, headers: PAGE_HEADERS,
@@ -240,9 +241,10 @@ export interface McpOAuthDeps {
   /** Passwortprüfung über die gemeinsame Sperre (account.ts). */
   attempt: (req: IncomingMessage, secret: string, path: string, verify: () => boolean) => { ok: true } | { ok: false; retryAfter?: number };
   publicURL?: string | undefined;
+  audit?: AuditLog | undefined;
 }
 
-export function registerMcpOAuth(router: Router, { account, grants, attempt, publicURL }: McpOAuthDeps) {
+export function registerMcpOAuth(router: Router, { account, grants, attempt, publicURL, audit }: McpOAuthDeps) {
   const open = { access: "public" as const, bodyLimit: 16 * 1024 };
   const meta = (value: unknown): RouteResult => ({ status: 200, json: value, headers: { "Cache-Control": "max-age=300", "Access-Control-Allow-Origin": "*" } });
   const fail = (code: string, description: string, status = 400): RouteResult => ({ status, json: { error: code, error_description: description }, headers: { "Cache-Control": "no-store" } });
@@ -345,6 +347,7 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
     if (!password) return consent(get, c.client, c.redirect, "Enter your email and password.", 400);
     const found = attempt(req, `login\n${login ?? ""}\n${password}`, "/oauth/authorize", () => account.verify(login, password));
     if (!found.ok) {
+      audit?.failedSignIn(login === account.state().login ? login : undefined);
       if (found.retryAfter !== undefined) return { ...consent(get, c.client, c.redirect, "Too many failed attempts. Try again later.", 429)!, headers: { ...PAGE_HEADERS, ...tooMany(found.retryAfter)!.headers } };
       return consent(get, c.client, c.redirect, "Wrong email or password.", 401);
     }
@@ -362,13 +365,19 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
     const tokens = grant === "authorization_code"
       ? grants.exchange({ code: get("code"), verifier: get("code_verifier"), client, redirect: get("redirect_uri") })
       : grants.refresh(get("refresh_token"), client);
+    if (tokens && grant === "authorization_code") {
+      audit?.add("app_added", { actor: { kind: "owner", id: "owner", label: account.state().login ?? "Owner" }, target: { kind: "app", id: grants.device(tokens.access_token), label: grants.client(client)?.name } });
+    }
     if (!tokens) return fail("invalid_grant", grant === "authorization_code" ? "The code is wrong, used or expired." : "The refresh token is no longer valid. Connect again.");
     return { status: 200, json: tokens, headers: { "Cache-Control": "no-store", Pragma: "no-cache" } };
   }, open);
 
   router.add("POST", "/oauth/revoke", ({ body }) => {
     const device = grants.revoke(new URLSearchParams(body.toString("utf8")).get("token") ?? undefined);
-    if (device) router.config.log.info("access revoked", { device });
+    if (device) {
+      router.config.log.info("access revoked", { device });
+      audit?.add("app_revoked", { actor: { kind: "app", id: device, label: "The app itself" }, target: { kind: "app", id: device } });
+    }
     return { status: 200, json: {}, headers: { "Cache-Control": "no-store" } };
   }, open);
 }

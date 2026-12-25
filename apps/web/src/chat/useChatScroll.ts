@@ -3,14 +3,16 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
 /** Follow a stream only while the reader stays at the end. Search hits take precedence. */
-export function useChatScroll(chat: string | undefined, visible: boolean, searching: boolean, items: readonly { kind: string }[]) {
+export function useChatScroll(chat: string | undefined, visible: boolean, searching: boolean, items: readonly { kind: string }[], asking = false) {
   const messages = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
   const follow = useRef(true);
+  const top = useRef(0);
   const latest = () => {
     const el = messages.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
+    top.current = el.scrollTop;
     follow.current = true;
     setAway(false);
   };
@@ -18,7 +20,12 @@ export function useChatScroll(chat: string | undefined, visible: boolean, search
     const el = messages.current;
     if (!visible || !el) return;
     const scroll = () => {
-      follow.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+      const up = el.scrollTop < top.current;
+      top.current = el.scrollTop;
+      const end = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+      // The event for our own scroll can arrive after the log grew. Only scrolling up means the reader left the end.
+      if (follow.current && !end && !up) return latest();
+      follow.current = end;
       setAway(!follow.current);
     };
     if (!searching) latest();
@@ -48,5 +55,13 @@ export function useChatScroll(chat: string | undefined, visible: boolean, search
   useLayoutEffect(() => {
     if (visible && !searching && follow.current) latest();
   }, [items, visible]);
+  // Eine Freigabe wächst noch, wenn die Empfänger geprüft sind: Allow und Deny bleiben dabei im Bild.
+  useLayoutEffect(() => {
+    const el = messages.current;
+    if (!visible || !asking || !el) return;
+    const observer = new ResizeObserver(() => { if (follow.current) latest(); });
+    for (const child of el.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [items, visible, asking]);
   return { messages, away, latest };
 }

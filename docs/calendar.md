@@ -143,7 +143,9 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
 - **Agenten und Buchungslinks** (24.12., Elija: der Agent soll „Scheduling Links ausschicken“ können):
   `booking_link_create` (Titel, von/bis als Datum, Dauer, Arbeitszeit, Zone) legt denselben Link an wie „Booking
   link“ in der App und gibt die Adresse einmal zurück; `booking_link_list`, `booking_link_delete`. Server-Agenten und
-  MCP-Clients haben sie (`bookingToolHost`, apps/server/src/booking-routes.ts), der Chat in der App noch nicht.
+  MCP-Clients haben sie (`bookingToolHost`, apps/server/src/booking-routes.ts), ebenso der Chat und die Agenten der App
+  (`calendar/bookingTools.ts`, der Server führt sie über `/calendar/v1/booking-links/tool` aus). Ohne öffentliche Adresse
+  am Server sieht der Chat nur `booking_link_list`; die Antwort nennt, was fehlt. Ohne `zone` gilt die Zone des Geräts.
   Verschickt wird mit `mail_send`, das immer fragt. `workspace_calendar_create_event`/`_update_event` kennen `remind` (Minuten, -1 = keine) und `remindDefault`.
 - **Seiten im Kalender** (24.12., Elija: „gewisse Seiten auch im Kalender“): unter „Calendars and display“ steht jede
   Datenbank mit Datums-Spalte, die keine Aufgabenliste ist (`datedSources`, packages/brain/src/home/dated.ts). Eingeschaltet

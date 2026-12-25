@@ -168,30 +168,25 @@ Web-Ansicht — offene Architekturfrage.
 
 ## Logo
 
-Ein **b in einem Strich mit blauem Punkt im Bauch** (Elijá, 22.12.2026). Es ist das Zeichen von Publit, oben und
-unten gespiegelt: gleiche Rundung, gleiche Strichstärke, der Punkt blau statt gelb. Flach, ohne Verlauf und Schatten.
+Das **schwarze B geht los** (Elijá, 25. 12. 2026): das große B aus der Überschriftenschrift der Website (Special Gothic
+Expanded One, OFL 1.1), nach vorn geneigt, mit Beinen mitten im Schritt. Einfarbig, ohne Gesicht, Verlauf und Schatten.
 
-- **Farben:** Strich #1D1D1F, Punkt #0A66F0 auf Weiß; dunkel Strich #F5F5F7, Punkt #1470F5 auf #1C1C1E. Kein Gelb.
-- **Eine Quelle:** `docs/design/logo/build.mjs` enthält die Geometrie und schreibt alle SVG- und PNG-Dateien (Web, Website,
-  Mac, iPhone hell und dunkel, Watch). Nie eine Datei von Hand ändern; `apps/web/src/logoFiles.test.ts` prüft das.
+- **Farben:** #1D1D1F auf Weiß; dunkel #F5F5F7 auf #1C1C1E. Kein Blau: das bleibt dem, was ein Mensch entscheidet.
+- **Klein:** unter 24 px steht das B aufrecht und ohne Beine (`based-still.svg`): Chat, Mac-Icon bis 32 px und, auf weißer Kachel, der Browser-Tab (`based-tab.svg`; Safari färbt SVG-Symbole im Dunkelmodus nicht um und merkt sie sich nach Dateinamen, ein geändertes Zeichen braucht also einen neuen).
+- **Eine Quelle:** `docs/design/logo/build.mjs` enthält die Geometrie und schreibt alle SVG- und PNG-Dateien (Web, Mac,
+  iPhone hell und dunkel, Watch, Marketing), danach `desktop-icons.mjs` die Icons der Mac-App. Nie eine Datei von Hand
+  ändern; `apps/web/src/logoFiles.test.ts` prüft das.
 - `based-icon-light.svg`, `based-icon-dark.svg`: App-Icon (Kachel mit 23 % Radius und Haarlinie).
-- `based-mark.svg`, `based-mark-on-dark.svg`: das Zeichen allein, für jede Größe ab 16 px.
-- Wortmarke: Zeichen + „based“ klein, Systemschrift 650, −0,03 em. Schutzraum: eine Stammbreite.
+- `based-mark.svg`, `based-mark-on-dark.svg`: das Zeichen allein, ab 24 px.
+- Die Website auf basednotes.app zeigt das alte b, bis die neue (`apps/website/src/next`) sie ersetzt.
 
 ### Logo-Intro (Ausnahme von der Bewegungsregel)
 
-Beim ersten Start zeichnet sich das Zeichen einmal über der Überschrift des Willkommensbildschirms
-(`apps/web/src/components/LogoIntro.tsx`, Ablauf als getestete Zeitfunktion in `logoTimeline.ts`):
+Beim ersten Start kommt das B über der Überschrift herein (`apps/web/src/components/LogoIntro.tsx`, Ablauf als getestete
+Zeitfunktion in `logoTimeline.ts`): fünf Schritte von links, der Gang läuft aus, und es bleibt mitten im Schritt stehen.
 
-1. Der Strich läuft in einem Zug den Stamm hinunter, um den Bauch und zurück zum Stamm.
-2. Der blaue Punkt setzt sich hinein und gibt dabei einmal kurz nach.
-
-Das ist ein Markenmoment, kein UI-Übergang. Regeln: läuft genau einmal (rund 1,5 s), nie in Schleife, nie als
-Ladeanzeige im Alltag; mit „Bewegung reduzieren“ steht sofort das fertige Zeichen; das letzte Bild ist das ruhende
-Zeichen. Der Punkt nutzt das feste `logo-dot` (bleibt blau, auch wenn eine andere Farbe gewählt ist).
-
-Auf basednotes.app läuft derselbe Ablauf beim Laden jeder Seite einmal im Kopf, dort als CSS
-(`apps/website/scripts/build.mjs`); Hover lässt nur den Punkt einmal kurz nachgeben.
+Das ist ein Markenmoment, kein UI-Übergang. Regeln: läuft genau einmal (1,5 s), nie in Schleife, nie als Ladeanzeige im
+Alltag; mit „Bewegung reduzieren“ steht sofort das fertige Zeichen; das letzte Bild ist das ruhende Zeichen.
 
 ## Arbeiten mit der Tastatur · 18.12.2026
 

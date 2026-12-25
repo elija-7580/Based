@@ -623,11 +623,14 @@ export function BlockEditor(props: PageEditorProps) {
     if (/\s\s/.test(query) || query.length > 24) { setSlash(undefined); return; }
     setSlash({ ...s, query, index: 0 });
   };
-  /** Erstes Textfeld eines eingebetteten Blocks (Titel der Inline-Datenbank), sobald er gezeichnet ist. */
-  const focusEmbedField = (id: string, tries = 20) => {
+  /** Erstes Textfeld eines eingebetteten Blocks (Titel der Inline-Datenbank), sobald er gezeichnet ist. Steht die
+   *  Schreibmarke inzwischen woanders (anderer Titel, anderer Block), bleibt sie dort: sonst landet der Text im neuen Feld. */
+  const focusEmbedField = (id: string, tries = 20, held = document.activeElement) => {
+    const active = document.activeElement;
+    if (active && active !== held && active !== document.body && active !== rootRef.current) return;
     const field = rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] [data-embed] textarea, [data-block-id="${CSS.escape(id)}"] [data-embed] input[type="text"]`);
     if (field) field.focus();
-    else if (tries > 0) setTimeout(() => focusEmbedField(id, tries - 1), 50);
+    else if (tries > 0) setTimeout(() => focusEmbedField(id, tries - 1, held), 50);
   };
   const chooseSlash = (item: SlashItem) => {
     const s = slashRef.current;
@@ -1658,7 +1661,7 @@ export function BlockEditor(props: PageEditorProps) {
       <div ref={rootRef} className={"bx2-editor" + (props.className ? " " + props.className : "")} data-testid="block-editor" data-root={pageID} data-theme={props.theme} data-collab={presence ? "" : undefined} data-long={long ? "" : undefined} data-empty={empty && editable ? "" : undefined}
         tabIndex={-1} onKeyDown={onKeyDown} onPointerDown={onPointerDown} writingsuggestions="false">
         <BlockList parent={pageID} depth={0} />
-        {editable ? <div className="bx2-tail" onClick={onTailClick} data-testid="block-editor-tail" data-hint="Write something, or press / for commands" /> : null}
+        {editable ? <div className="bx2-tail" onClick={onTailClick} data-testid="block-editor-tail" data-hint={document.documentElement.hasAttribute("data-phone") ? "Write something…" : "Write something, or press / for commands"} /> : null}
         {presence ? <PresenceLayer presence={presence} ctrl={ctrl} store={store} root={rootRef.current} /> : null}
       </div>
       {props.outline === false ? null : <PageOutline store={store} pageID={pageID} container={rootEl} />}

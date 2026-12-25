@@ -5,11 +5,17 @@
 // diesem Gerät ein eigenes Geräte-Token (`bdo_…`); das Passwort wird nie gespeichert.
 import type { SyncConfig } from "../worker/protocol.js";
 
-export interface AccountInfo { configured: boolean; login?: string; tokenRemote: boolean; recoveryCodes: number; session: boolean; manage: boolean }
+export interface AccountInfo {
+  configured: boolean; login?: string; tokenRemote: boolean; recoveryCodes: number; session: boolean; manage: boolean;
+  /** Dieses Gerät gehört einem Admin (shell/members.ts), nicht dem Besitzer: `login` ist dann seine Adresse. */
+  admin?: boolean;
+  /** Der Server kennt Mitglieder (`/members/v1`). */
+  members?: boolean;
+}
 
 const base = (url: string) => url.trim().replace(/\/+$/, "");
 
-async function call(url: string, path: string, init: { method?: string; token?: string; body?: unknown; request?: typeof fetch } = {}): Promise<Response> {
+export async function call(url: string, path: string, init: { method?: string; token?: string; body?: unknown; request?: typeof fetch } = {}): Promise<Response> {
   return (init.request ?? fetch)(base(url) + path, {
     method: init.method ?? (init.body === undefined ? "GET" : "POST"), redirect: "error", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer",
     signal: AbortSignal.timeout(15000),
@@ -19,7 +25,7 @@ async function call(url: string, path: string, init: { method?: string; token?: 
 }
 
 /** Meldung des Servers (kurz, englisch) oder ein allgemeiner Satz. */
-async function failure(r: Response, fallback: string): Promise<Error> {
+export async function failure(r: Response, fallback: string): Promise<Error> {
   if (r.status === 429) return new Error("Too many attempts. Wait 15 minutes and try again.");
   if (r.status === 404 || r.status === 405) return new Error("This server has no account sign-in yet. Update the server first.");
   const data = await r.json().catch(() => undefined) as { error?: unknown } | undefined;
@@ -46,7 +52,8 @@ export async function accountConfigured(url: string, request?: typeof fetch): Pr
 
 function session(url: string, data: unknown): SyncConfig {
   const token = (data as { token?: unknown } | undefined)?.token;
-  if (typeof token !== "string" || !/^bdo_[\w-]+$/.test(token)) throw new Error("Invalid response from the server.");
+  // `bdo_`: Besitzer oder Admin. `bdu_`: Mitglied, das nur Freigegebenes sieht (apps/server/src/members.ts).
+  if (typeof token !== "string" || !/^bd[ou]_[\w-]+$/.test(token)) throw new Error("Invalid response from the server.");
   return { url: base(url), token };
 }
 
@@ -66,7 +73,12 @@ export async function accountInfo(server: SyncConfig): Promise<AccountInfo | und
   const r = await call(server.url, "/account/v1", { token: server.token });
   if (r.status === 404 || r.status === 405) return undefined;
   if (!r.ok) throw await failure(r, "Could not load the account.");
-  return await r.json() as AccountInfo;
+  const info = await r.json() as AccountInfo;
+  // Ein Admin ist am Server ein eigenes Konto: die Zeile zeigt seine Adresse, nicht die des Besitzers.
+  const me = await call(server.url, "/members/v1/me", { token: server.token }).then(async (m) => m.ok ? await m.json() as { role?: unknown; login?: unknown; manage?: unknown } : undefined).catch(() => undefined);
+  if (!me) return info;
+  if (me.role === "admin" && typeof me.login === "string") return { ...info, login: me.login, session: true, manage: true, admin: true, members: true };
+  return { ...info, members: true };
 }
 
 async function owner<T>(server: SyncConfig, path: string, body: unknown, fallback: string): Promise<T> {

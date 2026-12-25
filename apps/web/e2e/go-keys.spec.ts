@@ -82,6 +82,23 @@ test("geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hä
   await expect(page.getByTestId("calendar-screen")).toBeVisible();
 });
 
+test("⌥Enter gilt nur für sich: die Tasten danach öffnen nicht mehr daneben, auch wenn die App gerade beschäftigt ist", async ({ page }) => {
+  await ready(page);
+  await command(page, { op: "createPage", title: "Alpha" });
+  await command(page, { op: "createPage", title: "Beta" });
+  await page.getByRole("treeitem", { name: "Alpha" }).click();
+  await expect(page.getByLabel("Page title")).toHaveValue("Alpha");
+  await page.getByRole("treeitem", { name: "Beta" }).focus();
+  // Alle Tasten in einem Zug: dazwischen kommt kein Timer an die Reihe, wie auf einem ausgelasteten Rechner
+  await page.evaluate(() => {
+    const press = (key: string, altKey = false) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, altKey, bubbles: true, cancelable: true, composed: true }));
+    press("Enter", true);
+    for (const key of ["s", "s", "g", "d"]) press(key);
+  });
+  await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
+  await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
+});
+
 test("Übersicht aller Kürzel nennt die Sprünge, die geteilte Ansicht und die Listen-Tasten", async ({ page }) => {
   await ready(page);
   await page.keyboard.press("ControlOrMeta+Shift+/");
@@ -201,8 +218,8 @@ for (const theme of ["light", "dark"] as const) {
         await page.setViewportSize({ width, height });
         await page.goto("/#library");
         await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-        await page.getByTestId("phone-more").tap();
-        const people = page.getByTestId("phone-customers");
+        await page.getByTestId("phone-search").tap();
+        const people = page.getByTestId("qf-command").filter({ hasText: "Contacts" });
         await expect(people).toBeVisible();
         // Wait for the opening scale transition, then hit the target at its full size.
         await expect.poll(async () => (await people.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);

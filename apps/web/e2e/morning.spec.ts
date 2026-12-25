@@ -3,6 +3,7 @@
 
 import { expect, test } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
+import { openAgenda, openAsk } from "./phone-helpers.js";
 
 for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844], [430, 932]] as const) {
   const phone = width < 600;
@@ -17,19 +18,14 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await page.goto("/");
       const home = page.getByTestId("home");
       const list = home.getByTestId("home-list");
-      const ask = home.locator("#home-ask");
-      const section = (label: string) => home.getByTestId("phone-sections").getByText(label).tap();
-      if (phone) await section("Agenda");
-      await expect(home.getByTestId("home-empty")).toBeVisible();
+      // Am Telefon wird im Blatt „Ask Based“ gefragt, am Rechner auf Home selbst.
+      const stage = phone ? page.getByTestId("phone-ask-sheet") : home;
+      const ask = page.locator(phone ? "#phone-ask-input" : "#home-ask");
       if (phone) {
-        await section("Ask");
-        const initialSend = home.getByRole("button", { name: "Send", exact: true });
-        await expect.poll(() => initialSend.evaluate(button => {
-          const box = button.getBoundingClientRect();
-          const dock = document.querySelector(".phone-dock")!.getBoundingClientRect();
-          return box.top >= 0 && box.bottom <= dock.top;
-        })).toBe(true);
+        await expect(home.getByTestId("phone-today")).toBeVisible();
+        await openAgenda(page);
       }
+      await expect(home.getByTestId("home-empty")).toBeVisible();
       await page.waitForFunction(() => "__basedTasks" in globalThis);
       const id = await page.evaluate(async () => {
         const api = globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } }; __basedTasks: { useRules(delay: number): void } };
@@ -40,31 +36,34 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await page.goto("/#page-" + id);
       await expect(page.getByTestId("block-editor")).toBeVisible();
       await page.goto("/#home");
-      if (phone) await section("Agenda");
+      if (phone) await openAgenda(page);
       await expect(list.getByText("Pay rent", { exact: true })).toBeVisible();
-      await list.focus();
       const question = "What is the capital of Portugal?";
-      await page.keyboard.press("i");
+      if (phone) await openAsk(page);
+      else {
+        await list.focus();
+        await page.keyboard.press("i");
+      }
       await page.keyboard.type(question);
       await expect(ask).toHaveValue(question);
-      const send = home.getByRole("button", { name: "Send", exact: true });
+      const send = stage.getByRole("button", { name: "Send", exact: true });
       await expect.poll(() => send.evaluate(el => {
         const r = el.getBoundingClientRect();
         return r.top >= 0 && r.bottom <= innerHeight && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
       })).toBe(true);
       if (phone) await send.tap();
       else await page.keyboard.press("Enter");
+      await expect(stage.getByTestId("home-task-answer")).toContainText("You asked");
       const answer = home.getByTestId("home-task-answer");
-      await expect(answer).toContainText("You asked");
-      const text = await answer.innerText();
-      await home.getByRole("button", { name: "Put card away" }).click();
-      if (phone) await section("Agenda");
+      const text = await stage.getByTestId("home-task-answer").innerText();
+      await stage.getByRole("button", { name: phone ? "Close" : "Put card away", exact: true }).click();
+      if (phone) await openAgenda(page);
       const row = list.getByTestId("home-row").filter({ hasText: question });
       await expect(row).toBeVisible();
       await page.goto("/#library");
       await expect(home).toHaveCount(0);
       await page.goto("/#home");
-      if (phone) await section("Agenda");
+      if (phone) await openAgenda(page);
       await expect(row).toBeVisible();
       await list.focus();
       await page.keyboard.press("End");
@@ -76,14 +75,14 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await page.keyboard.press("Escape");
       await expect(list).toBeFocused();
       await expect(home.getByTestId("home-preview")).toHaveCount(0);
-      // Am Rechner steht der Hinweis links unter „Needs you“ mit eigenem Knopf, am Telefon als Zeile der Liste
+      // Am Rechner steht der Hinweis links unter „Needs you“ mit eigenem Knopf, am Telefon als Zeile auf Home
+      if (phone) await home.getByTestId("phone-sections").getByRole("radio", { name: "Home" }).tap();
       const replies = home.getByTestId("home-review-replies");
       await (phone ? replies : replies.getByRole("button", { name: /^Review:/ })).press("Enter");
       await expect(page.getByTestId("mail-reply-review")).toContainText("When are you free?");
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("mail-reply-review")).toHaveCount(0);
-      if (phone) await section("Start");
-      const recent = home.getByTestId("home-recent").getByRole("button", { name: "Open Packing list" });
+      const recent = home.getByTestId("home-recent").getByRole("button", { name: phone ? /^Packing list/ : "Open Packing list" });
       await expect(recent).toBeVisible();
       if (phone) await recent.tap();
       else await recent.press("Enter");
@@ -102,26 +101,23 @@ for (const width of [390, 430]) {
       await page.goto("/");
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
       await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<unknown> } } }).__based.client.command({ op: "seedDueTasks" }));
-      await page.getByTestId("phone-sections").getByText("Agenda").tap();
-      await expect(page.getByTestId("home-list").getByText("Pay rent", { exact: true })).toBeVisible();
-      await page.getByTestId("phone-sections").getByText("Ask").tap();
-      const field = page.locator("#home-ask");
-      await field.tap();
+      await expect(page.getByTestId("phone-agenda").getByText("Pay rent", { exact: true })).toBeVisible();
+      const { sheet, ask: field } = await openAsk(page);
+      await expect(field).toBeFocused();
       await page.setViewportSize({ width, height: height - 300 });
       await page.keyboard.type("Review the draft");
       await page.keyboard.press("Shift+Enter");
       const next = "Check with the team. ".repeat(14);
       await page.keyboard.insertText(next);
-      const send = page.getByTestId("home").getByRole("button", { name: "Send", exact: true });
+      const send = sheet.getByRole("button", { name: "Send", exact: true });
       await expect.poll(() => send.evaluate(button => {
         const r = button.getBoundingClientRect(), v = visualViewport!;
         return r.top >= v.offsetTop && r.bottom <= v.offsetTop + v.height && button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
       })).toBe(true);
       await page.setViewportSize({ width, height });
-      await page.goto("/#library");
+      await sheet.getByRole("button", { name: "Close", exact: true }).tap();
       await expect(field).toHaveCount(0);
-      await page.goBack();
-      await page.getByTestId("phone-sections").getByText("Ask").tap();
+      await openAsk(page);
       await expect(field).toHaveValue("Review the draft\n" + next);
     });
   });
@@ -180,7 +176,7 @@ test("all four long recent names stay reachable by keyboard on a phone", async (
   await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false })));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.getByTestId("phone-sections")).toBeVisible();
+  await expect(page.getByTestId("phone-today")).toBeVisible();
   for (let i = 0; i < 4; i++) {
     const id = await page.evaluate(i => {
       const api = globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } };
@@ -190,7 +186,7 @@ test("all four long recent names stay reachable by keyboard on a phone", async (
     await expect(page.getByTestId("block-editor")).toBeVisible();
   }
   await page.goto("/#home");
-  const buttons = page.getByTestId("home-recent").getByRole("button");
+  const buttons = page.getByTestId("home-recent").getByRole("button", { name: /Long page name/ });
   await expect(buttons).toHaveCount(4);
   await buttons.first().focus();
   for (let i = 0; i < 4; i++) {

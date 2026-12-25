@@ -13,7 +13,7 @@ import type { Route } from "../shell/router.js";
 import { aiSetting } from "../shell/ai.js";
 import { settingsPageVisible } from "../shell/beta.js";
 import { takeSettingsSection } from "../shell/quickCommands.js";
-import { devViewPref } from "../shell/storage.js";
+import { devViewPref, syncConfig } from "../shell/storage.js";
 import { listedSettingsPages, resolveSettingsPage, searchSettings, settingsHome, settingsNavigation, settingsTabs, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { isGuest } from "../shell/guest.js";
@@ -60,7 +60,8 @@ export const Settings = guarded("Settings", SettingsContent);
 function SettingsContent({ page: pageID, value, onChange, client, state, onNavigate, onClose }: SettingsProps) {
   useSyncExternalStore(settingsRegistry.subscribe, settingsRegistry.getVersion);
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
-  const view = { ai };
+  const server = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
+  const view = { ai, server: !!server && !isGuest() };
   const pages = listedSettingsPages(visibleSettingsPages(SETTINGS_PAGES, view).filter((p) => settingsPageVisible(p.id)), settingsRegistry, view);
   const groups = settingsNavigation(pages);
   const kit = pageID === "kit";

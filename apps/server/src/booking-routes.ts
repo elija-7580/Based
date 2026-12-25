@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { changeWorkspaceEvent, deviceZone, fromWall, wallAt, workspaceEvents, zoneKnown } from "@based/brain/calendar";
-import type { JSONValue, ToolHost, ToolResult, ToolSpec } from "@based/brain";
+import { BOOKING_CREATE_TOOL, BOOKING_DELETE_TOOL, BOOKING_LIST_TOOL, BOOKING_TOOL_SPECS, bookingToolWrites, changeWorkspaceEvent, deviceZone, fromWall, wallAt, workspaceEvents, zoneKnown } from "@based/brain/calendar";
+import type { JSONValue, ToolHost, ToolResult } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
 import type { SqlDatabase } from "@based/sync";
 import { bookingPage } from "./booking-page.js";
@@ -158,7 +158,8 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     db.run("INSERT INTO booking_links(id,hash,offer,expires) VALUES(?,?,?,?)", [id, digest(secret), JSON.stringify(offer), expiresMs]);
     return reply({ id, title, url: base + page + "#" + secret, count: offer.slots.length, ...(open.length > 256 ? { left: open.length - 256 } : {}), expiresMs, singleUse: offer.singleUse, bookings: 0 }, 201);
   };
-  router.add("GET", root, () => reply(list()));
+  // `tools`: dieser Server führt die Werkzeuge für den Chat der App aus (POST …/tool); ältere nennen das Feld nicht.
+  router.add("GET", root, () => reply({ ...list(), tools: true }));
   router.add("DELETE", root + "/:id", ({ params }) => { remove(params.id!); return reply({ ok: true }); });
   router.add("POST", root, ({ body }) => create(parse(body)), { bodyLimit: 32768 });
 
@@ -232,6 +233,14 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     return confirmed();
   }, publicPost);
   const api: BookingApi = { list, remove, create: async (input) => { const made = await create(input, true); return { status: made.status, ...(made.json as object) }; } };
+  // Dieselben Werkzeuge für den Chat und die Agenten der App (`httpBookingTools`). Rückfragen stellt die App vorher.
+  const tools = bookingToolHost(() => api, { now });
+  router.add("POST", root + "/tool", async ({ body }) => {
+    const { name, input } = parse(body);
+    if (typeof name !== "string" || !tools.specs.some((spec) => spec.name === name)) return fail("Unknown tool.", 400);
+    const result = await tools.call(name, (input ?? {}) as JSONValue);
+    return reply({ text: result.text, isError: result.isError });
+  }, { bodyLimit: 8192 });
   return api;
 }
 
@@ -241,28 +250,6 @@ export interface BookingApi {
   create(input: Record<string, unknown>): Promise<{ status: number; error?: string; id?: string; url?: string; count?: number; left?: number; expiresMs?: number }>;
   remove(id: string): boolean;
 }
-
-export const BOOKING_LIST_TOOL = "booking_link_list", BOOKING_CREATE_TOOL = "booking_link_create", BOOKING_DELETE_TOOL = "booking_link_delete";
-const text_ = (description: string) => ({ type: "string", description });
-const BOOKING_TOOL_SPECS: ToolSpec[] = [
-  { name: BOOKING_LIST_TOOL, description: "List the user's scheduling links (booking links): title, expiry and how many times were booked. The secret address of a link is only shown once, when it is created.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false } },
-  { name: BOOKING_CREATE_TOOL,
-    description: "Create a scheduling link: a public page where one person picks a free time and books it into the user's Based calendar. Offers slots of the given length inside working hours between two dates; times that are busy in Based or a connected calendar are left out. Returns the address once. Send it with mail_send (which asks the user first) or hand it to the user.",
-    inputSchema: { type: "object", properties: {
-      title: { type: "string", minLength: 1, maxLength: 100, description: "Meeting title shown on the page, for example Intro call." },
-      from: text_("First day offered, YYYY-MM-DD."),
-      to: text_("Last day offered (inclusive), YYYY-MM-DD. At most 60 days after from."),
-      durationMinutes: { type: "integer", minimum: 5, maximum: 240, description: "Length of each slot in minutes (default 30)." },
-      dayStart: text_("Earliest start on each day as HH:MM in the zone (default 09:00)."),
-      dayEnd: text_("Latest end on each day as HH:MM in the zone (default 17:00)."),
-      weekends: { type: "boolean", description: "Offer Saturday and Sunday too (default false)." },
-      zone: text_("IANA time zone of the working hours, for example Europe/Vienna (default: the server's zone)."),
-      singleUse: { type: "boolean", description: "True (default): the link is for one booking. False: several people can each book a different time." },
-    }, required: ["title", "from", "to"], additionalProperties: false } },
-  { name: BOOKING_DELETE_TOOL, description: "Remove a scheduling link by its id from booking_link_list. The page stops working; events already booked stay in the calendar.",
-    inputSchema: { type: "object", properties: { id: text_("Link id from booking_link_list.") }, required: ["id"], additionalProperties: false } },
-];
 
 const minute = 60000;
 const clockOf = (value: unknown, fallback: number) => {
@@ -302,7 +289,7 @@ export function bookingToolHost(api: () => BookingApi | undefined, opts: { now?:
   const iso = (ms: number) => new Date(ms).toISOString();
   return {
     specs: BOOKING_TOOL_SPECS,
-    isWrite: (name) => name === BOOKING_CREATE_TOOL || name === BOOKING_DELETE_TOOL,
+    isWrite: bookingToolWrites,
     async call(name: string, input: JSONValue): Promise<ToolResult> {
       const booking = api();
       if (!booking) return bad("Scheduling links are not available on this server.");

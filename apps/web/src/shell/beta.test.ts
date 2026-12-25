@@ -35,15 +35,16 @@ describe("Beta-Gate", () => {
     const ids = (q: string, channel: "dev" | "beta") => matchCommands(q, { ai: false, channel }).map((c) => c.id);
     expect(ids("meet", "beta")).toEqual(expect.arrayContaining(["meetings", "meeting"]));
     expect(ids("graph", "beta")).toEqual([]);
-    expect(ids("cal", "beta")).toEqual([]);
-    expect(ids("cal", "dev")).toEqual(["calendar", "calls"]);
+    // „calls“ führt seit 25.12.2026 zu Meetings: auf beta bleibt nur das
+    expect(ids("cal", "beta")).toEqual(["meetings"]);
+    expect(ids("cal", "dev")).toEqual(["calendar", "meetings"]);
     // „meetings“ ist auch ein Suchwort des Kalenders – auf beta bleiben nur die Meeting-Befehle
     expect(ids("meet", "beta")).toEqual(["meetings", "meeting"]);
     expect(ids("meet", "dev")).toEqual(expect.arrayContaining(["meetings", "meeting"]));
     expect(ids("lib", "beta")).toEqual(["library"]);
     expect(ids("report", "beta")).toEqual(["report"]);
     // jeder Befehl ist entweder sichtbar oder steht für eine ausgeblendete Funktion
-    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["calendar", "calls", "coding", "connections", "customers", "drive", "foryou", "graph", "mail", "notifications", "projects", "tasks"]);
+    expect(NAV_COMMANDS.filter((c) => !commandVisible(c.id, "beta")).map((c) => c.id).sort()).toEqual(["calendar", "coding", "connections", "customers", "drive", "foryou", "graph", "mail", "notifications", "projects", "tasks"]);
   });
 
   it("Seitenleiste: Graph, Coding und Calendar erscheinen auf beta nicht (Graph und Coding auch angepinnt nicht)", () => {
@@ -71,12 +72,12 @@ describe("Beta-Gate", () => {
 
 describe("Beta-Gate: Einstellungen", () => {
   it("blendet AI-/Agenten-Seiten nur auf beta aus", () => {
-    for (const id of ["agents", "connections", "notifications"]) {
+    for (const id of ["agents", "connections", "notifications", "activity"]) {
       expect(settingsPageVisible(id, "beta"), id).toBe(false);
       expect(settingsPageVisible(id, "dev"), id).toBe(true);
     }
     for (const id of ["appearance", "sidebar", "editor", "meetings", "import", "sync", "ai-apps", "updates", "diagnostics", "about"]) expect(settingsPageVisible(id, "beta"), id).toBe(true);
-    expect(BETA_HIDDEN_SETTINGS.size).toBe(11);
+    expect(BETA_HIDDEN_SETTINGS.size).toBe(12);
   });
 
   it("BSD-460: „Not yet“-Seiten ohne eigene Einstellungen fehlen auf beta, in dev bleiben sie", () => {

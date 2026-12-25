@@ -1,31 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { LOGO_INTRO_DONE, TIMING, logoIntroFrame } from "./logoTimeline.js";
+import { LOGO_INTRO_DONE, WALK, logoIntroFrame } from "./logoTimeline.js";
 
-const steps = (from: number, to: number, by = 8) => Array.from({ length: Math.ceil((to - from) / by) + 1 }, (_, i) => Math.min(to, from + i * by));
+const frames = Array.from({ length: LOGO_INTRO_DONE / 5 }, (_, i) => logoIntroFrame(i * 5));
 
 describe("Logo-Intro", () => {
-  it("beginnt leer", () => {
-    expect(logoIntroFrame(0)).toEqual({ draw: 0, dot: 0, done: false });
+  it("beginnt unsichtbar, ganze Schritte links vom Ziel", () => {
+    expect(logoIntroFrame(0)).toMatchObject({ x: -WALK.steps * WALK.stride, opacity: 0, done: false });
+    expect(Number.isInteger(WALK.steps)).toBe(true);
   });
 
-  it("Reihenfolge: der Strich in einem Zug, dann der Punkt", () => {
-    const drawn = steps(0, LOGO_INTRO_DONE).map((t) => logoIntroFrame(t).draw);
-    expect(drawn.every((d, i) => i === 0 || d >= drawn[i - 1]!)).toBe(true);
-    expect(logoIntroFrame(TIMING.dotStart).dot).toBe(0);
-    expect(logoIntroFrame(TIMING.dotStart).draw).toBeGreaterThan(0.99);
+  it("geht nur vorwärts und nie über das Ziel hinaus", () => {
+    expect(frames.every((f, i) => f.x <= 0 && (i === 0 || f.x >= frames[i - 1]!.x))).toBe(true);
   });
 
-  it("der Punkt geht nur wenig über seine Größe hinaus und berührt den Strich nie", () => {
-    const sizes = steps(TIMING.dotStart, LOGO_INTRO_DONE, 4).map((t) => logoIntroFrame(t).dot);
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(0);
-    expect(Math.max(...sizes)).toBeGreaterThan(1);
-    expect(Math.max(...sizes)).toBeLessThan(1.2); // 8 × 1,2 = 9,6, innen sind 14 frei
+  it("macht genau so viele Schritte wie geplant, die Beine schwingen nur zwischen gestreckt und gekreuzt", () => {
+    const crossed = frames.map((f) => f.back / WALK.swingBack);
+    expect(Math.min(...crossed)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...crossed)).toBeLessThanOrEqual(1);
+    expect(crossed.filter((c, i) => i > 0 && c >= 0.5 && crossed[i - 1]! < 0.5)).toHaveLength(WALK.steps);
+    frames.forEach((f, i) => expect(f.front).toBeCloseTo(crossed[i]! * WALK.swingFront, 6));
   });
 
   it("endet genau im ruhenden Zeichen, ohne Sprung", () => {
-    for (const t of [LOGO_INTRO_DONE, LOGO_INTRO_DONE + 5000, Infinity]) expect(logoIntroFrame(t)).toEqual({ draw: 1, dot: 1, done: true });
+    for (const t of [LOGO_INTRO_DONE, LOGO_INTRO_DONE + 5000, Infinity]) expect(logoIntroFrame(t)).toEqual({ x: 0, y: 0, back: 0, front: 0, opacity: 1, done: true });
     const last = logoIntroFrame(LOGO_INTRO_DONE - 1);
-    expect(last.draw).toBe(1);
-    expect(last.dot).toBeCloseTo(1, 2);
+    for (const v of [last.x, last.y, last.back, last.front]) expect(Math.abs(v)).toBeLessThan(0.1);
   });
 });

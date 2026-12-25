@@ -22,6 +22,7 @@
 import { approvalText } from "../agents/approvalText.js";
 import { isTaskTracker, plainText, rowsOf, valueCase, type WorkspaceStore } from "@based/core";
 import { AGENT_TYPE, listRecordsOf, MAIN_AGENT_ID, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, type AgentData, type Rec, type RunData, type ScheduleData, type SquadData } from "../agents/records.js";
+import { runActorName } from "../agents/squads.js";
 import { needsUser, TASK_TYPE, type TaskData } from "../agents/task.js";
 import { statusProperty } from "../agents/taskRows.js";
 import { rowPhase } from "../domain/tasks.js";
@@ -164,7 +165,7 @@ export function inboxItems(store: WorkspaceStore, nowMs: number): InboxItem[] {
     items.push({
       id: `approval:${run.id}:${a.callID}`, kind: "approval", group: "decide", category: "approvals", priority: PRIORITY.approval!,
       atMs: toMs(run.updatedAt), title: run.data.kind === "request" ? "A tool asks for your approval" : `${agentName(run.data.agentID)} needs your approval`,
-      subject: clip(run.data.title || run.name, 120), body: clip(approvalText(a.name, a.arguments)), actor: { kind: "agent", id: run.data.agentID, name: run.data.kind === "request" ? (by ?? run.data.agentID) : agentName(run.data.agentID) },
+      subject: clip(run.data.title || run.name, 120), body: clip(approvalText(a.name, a.arguments)), actor: { kind: "agent", id: run.data.agentID, name: runActorName(run.data, agentName) },
       target: run.data.taskID ? { type: "task", id: run.data.taskID } : { type: "run", id: run.id },
       sources: { notificationIDs: ns.map((n) => n.id), runID: run.id, ...(run.data.taskID ? { taskID: run.data.taskID } : {}), ...(sug ? { suggestionID: sug } : {}) },
       ...st, archived: false, decision: { pending: true, runID: run.id, callID: a.callID, tool: a.name, ...(by ? { requestedBy: by } : {}) },

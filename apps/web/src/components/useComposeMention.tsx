@@ -64,15 +64,16 @@ function MentionList({ client, state, active, setActive, hitsRef, busyRef, onPic
 
 /**
  * „@“ in einem einfachen Textfeld. Ohne `inline` öffnet es den Dialog (Geschwister des Formulars, damit sein
- * Mod+Enter weder sendet noch kommentiert); mit `inline` die kleine Liste am Feld. Am Handy bleibt es der Dialog.
+ * Mod+Enter weder sendet noch kommentiert); mit `inline` die kleine Liste am Feld, auch am Handy.
+ * Zeigt das Feld Erwähnungen als „@Titel“, gibt `write` die Stelle der Schreibmarke im gezeigten Text zurück.
  */
-export function useComposeMention(client: StoreClient | undefined, write: (value: string) => void, context?: "mail" | "inline") {
+export function useComposeMention(client: StoreClient | undefined, write: (value: string) => number | void, context?: "mail" | "inline") {
   const [selection, setSelection] = useState<Selection>();
   const [inline, setInline] = useState<Inline>();
   const [active, setActive] = useState(0);
   const hits = useRef<readonly PickedObject[]>([]);
   const busy = useRef(false);
-  const useList = context === "inline" && !globalThis.document?.documentElement.hasAttribute("data-phone");
+  const useList = context === "inline";
   const open = (field: HTMLTextAreaElement, typed = false) => {
     if (!client || field.disabled || field.readOnly) return;
     if (useList) {
@@ -109,9 +110,9 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
     setInline(undefined);
     if (!field.isConnected || field.disabled || field.readOnly || field.value[at] !== "@") return;
     const next = insertMention(field.value, [at, Math.max(at + 1, field.selectionStart)], ref);
-    flushSync(() => write(next.text));
+    const cursor = flushSync(() => write(next.text)) ?? next.cursor;
     field.focus();
-    field.setSelectionRange(next.cursor, next.cursor);
+    field.setSelectionRange(cursor, cursor);
   };
   /** true = die Taste gehört der Liste; das Feld sendet dann nicht. */
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {

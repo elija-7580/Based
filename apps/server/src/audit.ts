@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Protokoll des Servers (24.12.2026): wer hat sich angemeldet, wen eingeladen, was freigegeben, was einem Agenten
+// erlaubt. docs/server.md „Protokoll“.
+//
+// - Eigene Tabelle in der Server-Datenbank, nie Teil des Arbeitsbereichs: Einträge gehen an kein Gerät und über
+//   keinen Sync. Lesen und Exportieren dürfen nur Besitzer und Admins (`manage`).
+// - Nur anhängen: es gibt keine Route zum Ändern oder Löschen, und die Datenbank lehnt beides per Trigger ab.
+//   Wer an die Datei selbst kommt, kann sie trotzdem ändern; das Protokoll schützt nicht vor der Server-Konsole.
+// - Nie Geheimnisse und nie Inhalte: Seiten und Läufe stehen nur mit ihrer Kennung da (auch kein Seitentitel),
+//   Freigaben von Agenten nur mit dem Namen des Werkzeugs, nie mit dessen Argumenten. `clean` ist das letzte Netz.
+// - Ein Fehler beim Schreiben hält keine Anmeldung auf; er steht im Log des Servers.
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { SqlDatabase, SqlValue } from "@based/sync";
+import { getRecord, isToolRequest, RUN_TYPE, type RunData } from "@based/brain";
+import type { WorkspaceStore } from "@based/core";
+import type { Logger } from "./log.js";
+import { error, type Caller, type RouteResult, type Router } from "./router.js";
+
+/** Was protokolliert wird, nach Bereich. Namen sind Teil des Exports: nur ergänzen, nie umbenennen. */
+export const AUDIT_ACTIONS = {
+  sign_in: ["sign_in", "sign_in_failed", "sign_out", "account_created", "account_recovered", "account_reset", "password_changed", "recovery_codes_created", "server_token_access_changed"],
+  members: ["member_invited", "member_code_withdrawn", "member_joined", "member_role_changed", "member_reset_code_created", "member_password_reset", "member_removed"],
+  devices: ["device_added", "device_paired", "device_revoked", "app_added", "app_commands_changed", "app_revoked"],
+  sharing: ["share_link_created", "share_link_changed", "share_link_revoked", "share_invite_accepted", "share_access_set", "share_access_removed"],
+  agents: ["agent_request_allowed", "agent_request_denied", "agent_request_closed"],
+  log: ["log_exported"],
+} as const;
+export type AuditCategory = keyof typeof AUDIT_ACTIONS;
+export type AuditAction = (typeof AUDIT_ACTIONS)[AuditCategory][number];
+
+/** Wer gehandelt hat. `account` = Kennung des Mitglieds-Kontos, wenn es eines ist (auch bei dessen Geräten). */
+export interface AuditActor { kind: "owner" | "admin" | "member" | "guest" | "link" | "device" | "app" | "token" | "server" | "unknown"; id?: string | undefined; label: string; account?: string | undefined }
+export interface AuditTarget { kind: "account" | "device" | "app" | "page" | "link" | "person" | "run"; id?: string | undefined; label?: string | undefined }
+export type AuditDetail = Record<string, string | number | boolean | undefined>;
+export interface AuditEntry { seq: number; at: number; action: string; actor: { kind: string; id?: string; label: string }; target?: { kind: string; id?: string; label?: string }; detail?: Record<string, string | number | boolean> }
+
+export const SERVER_ACTOR: AuditActor = { kind: "server", label: "Server" };
+export const AUDIT_PAGE = 50;
+export const AUDIT_PAGE_MAX = 200;
+/** Falsche Passwörter stehen je Adresse höchstens einmal je Minute im Protokoll, sonst füllt ein Rater die Datenbank. */
+export const AUDIT_FAILURE_MS = 60_000;
+
+/** Eine Zeile, ohne Steuerzeichen, höchstens 120 Zeichen; was wie ein Token oder Code von Based aussieht, fällt heraus. */
+function clean(value: string): string {
+  return value.replace(/bd[a-z]_[\w-]{8,}/g, "[hidden]").replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, 120);
+}
+
+type Scope = { actor: () => AuditActor; open: boolean };
+
+export class AuditLog {
+  private readonly scope = new AsyncLocalStorage<Scope>();
+  private readonly failures = new Map<string, number>();
+
+  constructor(private readonly db: SqlDatabase, private readonly now: () => number = Date.now, private readonly log?: Logger) {
+    db.exec("CREATE TABLE IF NOT EXISTS audit_log (seq INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, action TEXT NOT NULL, actor_kind TEXT NOT NULL, actor_id TEXT, actor_label TEXT NOT NULL, actor_account TEXT, target_kind TEXT, target_id TEXT, target_label TEXT, detail TEXT)");
+    db.exec("CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END");
+    db.exec("CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END");
+  }
+
+  /** Alles, was `run` einträgt, geschah im Namen dieses Aufrufers. Was nach der Antwort weiterläuft, gehört dem Server. */
+  async within<T>(actor: () => AuditActor, run: () => Promise<T> | T): Promise<T> {
+    const scope: Scope = { actor, open: true };
+    try { return await this.scope.run(scope, run); } finally { scope.open = false; }
+  }
+
+  /** Wer gerade anfragt. Vor einem Schritt holen, der das Gerät des Aufrufers entfernt. */
+  actor(): AuditActor {
+    const s = this.scope.getStore();
+    return s?.open ? s.actor() : SERVER_ACTOR;
+  }
+
+  add(action: AuditAction, o: { actor?: AuditActor | undefined; target?: AuditTarget | undefined; detail?: AuditDetail | undefined } = {}) {
+    try {
+      const actor = o.actor ?? this.actor(), t = o.target;
+      // Bei einer veröffentlichten Seite ist die Kennung des Links ihre Adresse.
+      const given = o.detail?.kind === "publish" ? { ...o.detail, link: undefined } : o.detail ?? {};
+      const detail = Object.entries(given).filter((e): e is [string, string | number | boolean] => e[1] !== undefined).map(([k, v]) => [k, typeof v === "string" ? clean(v) : v] as const);
+      this.db.run("INSERT INTO audit_log(at, action, actor_kind, actor_id, actor_label, actor_account, target_kind, target_id, target_label, detail) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
+        this.now(), action, actor.kind, actor.id ?? null, clean(actor.label), actor.account ?? null,
+        t?.kind ?? null, t?.id === undefined ? null : clean(t.id), t?.label === undefined ? null : clean(t.label),
+        detail.length ? JSON.stringify(Object.fromEntries(detail)) : null,
+      ]);
+    } catch (e) {
+      this.log?.error("audit log entry not written", { action, error: e instanceof Error ? e.name : "unknown" });
+    }
+  }
+
+  /**
+   * Falsches Passwort. `login` nur, wenn es das Konto gibt: in das Feld der Adresse tippt mancher sein Passwort, und
+   * eine unbekannte Eingabe hat deshalb im Protokoll nichts verloren.
+   */
+  failedSignIn(login: string | undefined) {
+    const t = this.now(), key = login ?? "";
+    if (t - (this.failures.get(key) ?? -Infinity) < AUDIT_FAILURE_MS) return;
+    this.failures.set(key, t);
+    this.add("sign_in_failed", { actor: { kind: "unknown", label: "Someone" }, ...(login ? { target: { kind: "account", label: login } } : {}) });
+  }
+
+  private entry(r: Record<string, SqlValue>): AuditEntry {
+    const text = (v: SqlValue | undefined) => (v == null ? undefined : String(v));
+    let detail: AuditEntry["detail"];
+    try { detail = r.detail == null ? undefined : JSON.parse(String(r.detail)) as AuditEntry["detail"]; } catch { /* ohne Einzelheiten */ }
+    const actorID = text(r.actor_id), kind = text(r.target_kind), id = text(r.target_id), label = text(r.target_label);
+    return {
+      seq: Number(r.seq), at: Number(r.at), action: String(r.action),
+      actor: { kind: String(r.actor_kind), ...(actorID ? { id: actorID } : {}), label: String(r.actor_label) },
+      ...(kind ? { target: { kind, ...(id ? { id } : {}), ...(label ? { label } : {}) } } : {}),
+      ...(detail ? { detail } : {}),
+    };
+  }
+
+  private where(category: AuditCategory | undefined): { sql: string; params: string[] } {
+    const actions: readonly string[] = category ? AUDIT_ACTIONS[category] : [];
+    return actions.length ? { sql: `action IN (${actions.map(() => "?").join(", ")})`, params: [...actions] } : { sql: "1", params: [] };
+  }
+
+  /** Neueste zuerst; `before` = Nummer des ältesten schon gezeigten Eintrags. */
+  list(o: { before?: number | undefined; limit?: number | undefined; category?: AuditCategory | undefined } = {}): { entries: AuditEntry[]; more: boolean } {
+    const limit = Math.min(AUDIT_PAGE_MAX, Math.max(1, o.limit ?? AUDIT_PAGE)), w = this.where(o.category);
+    const rows = this.db.all(`SELECT * FROM audit_log WHERE ${w.sql} AND seq < ? ORDER BY seq DESC LIMIT ?`, [...w.params, o.before ?? Number.MAX_SAFE_INTEGER, limit + 1]);
+    return { entries: rows.slice(0, limit).map((r) => this.entry(r)), more: rows.length > limit };
+  }
+
+  /** Alle Einträge, älteste zuerst (Export). */
+  all(category?: AuditCategory): AuditEntry[] {
+    const w = this.where(category);
+    return this.db.all(`SELECT * FROM audit_log WHERE ${w.sql} ORDER BY seq`, w.params).map((r) => this.entry(r));
+  }
+
+  /** Wer diese Rückfrage eines Agenten erlaubt hat (für Freigaben, die daraus entstehen). */
+  approver(runID: string): AuditActor | undefined {
+    const r = this.db.all("SELECT * FROM audit_log WHERE action = 'agent_request_allowed' AND target_id = ? ORDER BY seq DESC LIMIT 1", [runID])[0];
+    if (!r) return undefined;
+    return { ...this.entry(r).actor as AuditActor, account: r.actor_account == null ? undefined : String(r.actor_account) };
+  }
+
+  /**
+   * Antworten auf Rückfragen von Agenten. Sie kommen als Änderung am Lauf (Sync-Push einer App oder `resolve_inbox`);
+   * gemerkt wird, worauf ein Lauf wartet, und der erste Stand danach entscheidet. Rückgabe: Beobachten beenden.
+   */
+  watchApprovals(store: WorkspaceStore): () => void {
+    const waiting = new Map<string, { name: string; memories: boolean }>();
+    const look = (id: string) => {
+      const run = getRecord<RunData>(store, RUN_TYPE, id)?.data;
+      if (run?.status === "needsYou" && run.approval) {
+        // Läufe liegen immer direkt im Arbeitsbereich. Was ein Mitglied unter eine geteilte Seite schiebt, ist keiner,
+        // und sein „Werkzeugname“ wäre freier Text im Protokoll.
+        if (store.blocks.get(id)?.parent !== "w") return;
+        waiting.set(id, { name: /^[\w.:/-]{1,100}$/.test(run.approval.name) ? run.approval.name : "other", memories: run.approval.name === "remember" && !isToolRequest(run) });
+        return;
+      }
+      const asked = waiting.get(id);
+      if (!asked) return;
+      waiting.delete(id);
+      const answer = run ? decision(run, asked) : "closed";
+      this.add(answer === "allowed" ? "agent_request_allowed" : answer === "denied" ? "agent_request_denied" : "agent_request_closed",
+        { target: { kind: "run", id }, detail: { tool: asked.name } });
+    };
+    for (const id of store.blocks.keys()) look(id);
+    return store.observe((change) => {
+      for (const key of change.keys) if (key.startsWith("block:")) look(key.slice(6));
+    });
+  }
+}
+
+/** Was aus der Rückfrage wurde. `closed`: der Lauf ging ohne erkennbare Antwort weiter (abgebrochen, abgelaufen). */
+function decision(run: RunData, asked: { memories: boolean }): "allowed" | "denied" | "closed" {
+  if (run.resume?.ok || run.grantedCall) return "allowed";
+  if (run.declinedApprovalID || /^(Declined:|Stopped: you declined)/.test(run.result ?? "")) return "denied";
+  if (run.status === "cancelled") return "closed";
+  // Eine Rückfrage, die die App selbst ausführt, steht gleich mit ihrem Ergebnis da.
+  if (isToolRequest(run)) return run.status === "done" || run.status === "failed" ? "allowed" : "closed";
+  // Abgelehnte Merksätze beenden den Lauf mit seinem Ergebnis; ein laufender Agent arbeitet nach „Deny“ weiter.
+  return (asked.memories && run.status === "done") || run.status === "running" ? "denied" : "closed";
+}
+
+// MARK: Export
+
+export const AUDIT_COLUMNS = ["number", "time", "action", "actor_type", "actor", "actor_id", "target_type", "target", "target_id", "details"] as const;
+
+/**
+ * Eine Zelle, die keine Formel werden kann: Excel, Numbers und Google Sheets rechnen, was mit = + - @ (auch in voller
+ * Breite) oder einem Tabulator beginnt. Namen kommen von außen; solche Zellen beginnen deshalb mit einem Apostroph.
+ */
+export function csvCell(value: string | number | undefined): string {
+  let s = value === undefined ? "" : String(value);
+  // Auch hinter einem Trennzeichen im Text: wer die Datei mit anderem Trenner öffnet, bekommt dort eine neue Zelle.
+  if (typeof value === "string") s = s.replace(/(?<!^)([;,|\t]\s*)(?=[=+\-@＝＋－＠])/gu, "$1'");
+  if (typeof value === "string" && /^\s*[=+\-@\t\r\n＝＋－＠]/u.test(s)) s = "'" + s;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+export function auditCSV(entries: readonly AuditEntry[]): string {
+  const rows = entries.map((e) => [e.seq, new Date(e.at).toISOString(), e.action, e.actor.kind, e.actor.label, e.actor.id, e.target?.kind, e.target?.label, e.target?.id,
+    Object.entries(e.detail ?? {}).map(([k, v]) => `${k}=${v}`).join("; ")]);
+  // BOM: ohne sie liest Excel Umlaute falsch.
+  return "\uFEFF" + [AUDIT_COLUMNS, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+const isCategory = (value: string): value is AuditCategory => Object.hasOwn(AUDIT_ACTIONS, value);
+
+export function registerAudit(router: Router, audit: AuditLog, manage: (caller: Caller<unknown> | undefined) => boolean, now: () => number = Date.now) {
+  const refused = () => error("Only the owner or an admin can see the activity log", 403);
+  const category = (url: URL): { ok: true; value: AuditCategory | undefined } | { ok: false } => {
+    const raw = url.searchParams.get("category") ?? "";
+    return raw === "" ? { ok: true, value: undefined } : isCategory(raw) ? { ok: true, value: raw } : { ok: false };
+  };
+
+  router.add("GET", "/audit/v1", ({ caller, url }): RouteResult => {
+    if (!manage(caller)) return refused();
+    const c = category(url), before = url.searchParams.get("before"), limit = url.searchParams.get("limit");
+    if (!c.ok || [before, limit].some((n) => n !== null && !/^\d{1,15}$/.test(n))) return error("expected category, before and limit", 400);
+    return { status: 200, json: audit.list({ category: c.value, ...(before !== null ? { before: Number(before) } : {}), ...(limit !== null ? { limit: Number(limit) } : {}) }), headers: { "Cache-Control": "no-store" } };
+  });
+
+  router.add("GET", "/audit/v1/export", ({ caller, url }): RouteResult => {
+    if (!manage(caller)) return refused();
+    const format = url.searchParams.get("format") ?? "csv", c = category(url);
+    if (!c.ok || (format !== "csv" && format !== "json")) return error("format must be csv or json", 400);
+    // Der Export steht selbst im Protokoll, vor dem Lesen: auch in der Datei, die gerade entsteht.
+    audit.add("log_exported", { detail: { format, category: c.value } });
+    const entries = audit.all(c.value);
+    const text = format === "csv" ? auditCSV(entries) : JSON.stringify({ exportedAt: new Date(now()).toISOString(), entries: entries.map((e) => ({ ...e, at: new Date(e.at).toISOString() })) }, null, 2) + "\n";
+    return { status: 200, body: Buffer.from(text), headers: {
+      "Content-Type": format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="based-activity-${new Date(now()).toISOString().slice(0, 10)}.${format}"`,
+      "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+    } };
+  });
+}

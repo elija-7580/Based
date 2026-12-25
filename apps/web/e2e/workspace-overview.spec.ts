@@ -89,7 +89,7 @@ test("People opens from More, and calls and meetings share the calendar header",
   await expect(page.getByRole("radiogroup", { name: "Calendar areas" })).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+\\");
   const times = page.getByRole("radiogroup", { name: "Calendar areas" });
-  for (const name of ["Meetings", "Calls", "Calendar"]) {
+  for (const name of ["Meetings", "Calendar"]) {
     await times.getByRole("radio", { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp("#" + name.toLowerCase()));
   }

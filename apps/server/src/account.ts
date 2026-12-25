@@ -14,6 +14,7 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { SqlDatabase } from "@based/sync";
+import type { AuditActor, AuditLog } from "./audit.js";
 import { clientAddress } from "./auth-guard.js";
 import type { OwnerDevices } from "./devices.js";
 import { error, tooMany, type Caller, type RouteResult, type Router } from "./router.js";
@@ -176,12 +177,16 @@ const deviceName = (value: unknown) => (typeof value === "string" && value.trim(
 
 /**
  * Wer Geräte, Kopplung und MCP-Zugänge verwalten darf: das Haupt-Token oder ein über das Konto angemeldetes Gerät.
- * Ein nur gekoppeltes Gerät (Handy per QR-Code) weiterhin nicht.
+ * Ein nur gekoppeltes Gerät (Handy per QR-Code) weiterhin nicht. `adminDevice`: Gerät eines Admins (members.ts).
  */
-export const canManage = (account: OwnerAccount) => (caller: Caller<unknown> | undefined): boolean =>
-  caller?.kind === "owner" && (caller.device === undefined || account.isSession(caller.device));
+export const canManage = (account: OwnerAccount, adminDevice?: (device: string) => boolean) => (caller: Caller<unknown> | undefined): boolean =>
+  caller?.kind === "owner" && (caller.device === undefined || account.isSession(caller.device) || adminDevice?.(caller.device) === true);
 
-export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now, apps?: { removeAll(): number }) {
+/** Weitere Konten (members.ts): gehört die Adresse einem Mitglied, meldet `login` es an. */
+export interface OtherAccounts { has(login: string | undefined): boolean; login(req: IncomingMessage, login: string, password: string, name: unknown): RouteResult }
+
+export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now, apps?: { removeAll(): number }, others?: OtherAccounts, audit?: AuditLog) {
+  // Das Konto des Besitzers selbst (Passwort, Codes, Haupt-Token) verwaltet nur er, kein Admin.
   const manage = canManage(account);
   // Fehlversuche über alle Adressen hinweg (nur im Speicher; nach einem Neustart beginnt die Zählung neu).
   let failed: number[] = [];
@@ -193,12 +198,14 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     if (!found.ok && found.retryAfter === undefined) failed.push(t);
     return found;
   };
+  const me = (): AuditActor => ({ kind: "owner", id: "owner", label: account.state().login ?? "Owner" });
   const denied = (found: { retryAfter?: number }, message: string) => (found.retryAfter === undefined ? error(message, 401) : tooMany(found.retryAfter));
   const signIn = (name: unknown) => {
     const r = devices.add(deviceName(name));
     account.markSession(r.device.id);
     router.config.log.info("account sign-in", { device: r.device.id });
-    return noStore({ device: r.device, token: r.token }, 201);
+    audit?.add("sign_in", { actor: me(), target: { kind: "device", id: r.device.id, label: r.device.name }, detail: { role: "owner" } });
+    return noStore({ device: r.device, token: r.token, role: "owner" }, 201);
   };
   const small = { bodyLimit: 4096 };
   const open = { access: "public" as const, bodyLimit: 4096 };
@@ -213,10 +220,12 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const v = parse(body);
     const login = normalizeLogin(v.login);
     if (!login) return error("Enter a valid email address", 400);
+    if (others?.has(login)) return error("Someone with this email address already has an account here", 409);
     const problem = passwordProblem(v.password, login);
     if (problem) return error(problem, 400);
     const recoveryCodes = account.create(login, v.password as string);
     router.config.log.info("account created");
+    audit?.add("account_created", { target: { kind: "account", id: "owner", label: login } });
     return noStore({ login, recoveryCodes }, 201);
   }, small);
 
@@ -225,8 +234,13 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const login = normalizeLogin(v.login);
     if (typeof v.password !== "string" || !v.password) return error("Email and password required", 400);
     const password = v.password;
+    // Genau eine Passwortprüfung je Versuch, egal wem die Adresse gehört.
+    if (login && login !== account.state().login && others?.has(login)) return others.login(req, login, password, v.name);
     const found = attempt(req, `login\n${login ?? ""}\n${password}`, "/account/v1/login", () => account.verify(login, password));
-    if (!found.ok) return denied(found, "Wrong email or password");
+    if (!found.ok) {
+      audit?.failedSignIn(login === account.state().login ? login : undefined);
+      return denied(found, "Wrong email or password");
+    }
     return signIn(v.name);
   }, open);
 
@@ -238,16 +252,21 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     if (problem) return error(problem, 400);
     const code = v.code;
     const found = attempt(req, `recover\n${login ?? ""}\n${cleanCode(code)}`, "/account/v1/recover", () => account.useRecoveryCode(login, code));
-    if (!found.ok) return denied(found, "Wrong email or recovery code");
+    if (!found.ok) {
+      audit?.failedSignIn(login === account.state().login ? login : undefined);
+      return denied(found, "Wrong email or recovery code");
+    }
     account.setPassword(v.password as string);
     // Wer per Code zurückkommt, weiß nicht, wer das alte Passwort hatte: damit verbundene Apps enden (mcp-oauth.ts).
     apps?.removeAll();
     router.config.log.info("account recovered");
+    audit?.add("account_recovered", { actor: me(), target: { kind: "account", id: "owner", label: login } });
     return signIn(v.name);
   }, open);
 
   router.add("POST", "/account/v1/logout", ({ caller }) => {
     if (caller?.kind !== "owner" || !caller.device) return error("Only a signed-in device can sign out", 400);
+    audit?.add("sign_out", { target: { kind: "device", id: caller.device, label: devices.name(caller.device) } });
     devices.remove(caller.device);
     account.forgetSession(caller.device);
     return noStore({ ok: true });
@@ -283,13 +302,16 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
       signedOut += apps?.removeAll() ?? 0;
     }
     router.config.log.info("account password changed", { signedOut });
+    audit?.add("password_changed", { target: { kind: "account", id: "owner", label: account.state().login }, detail: { signedOut } });
     return noStore({ ok: true, signedOut });
   }, small);
 
   router.add("POST", "/account/v1/recovery-codes", ({ req, caller, body }) => {
     const refused = withPassword(req, caller, parse(body), "/account/v1/recovery-codes");
     if (refused) return refused;
-    return noStore({ recoveryCodes: account.newRecoveryCodes() }, 201);
+    const recoveryCodes = account.newRecoveryCodes();
+    audit?.add("recovery_codes_created", { target: { kind: "account", id: "owner", label: account.state().login } });
+    return noStore({ recoveryCodes }, 201);
   }, small);
 
   // Haupt-Token von außen ab- oder anschalten. Abschalten nur von einem angemeldeten Gerät aus: wer noch mit dem
@@ -303,6 +325,7 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     if (!v.remote && account.state().recoveryCodes === 0) return error("Create recovery codes before turning the main token off", 409);
     account.setTokenRemote(v.remote);
     router.config.log.info("main token remote access", { remote: v.remote });
+    audit?.add("server_token_access_changed", { detail: { fromOtherDevices: v.remote } });
     return noStore({ ok: true, tokenRemote: v.remote });
   }, small);
   return { attempt };

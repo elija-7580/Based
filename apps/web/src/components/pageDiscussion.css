@@ -1,11 +1,24 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 
-.page-discussion {
-  display: grid; gap: var(--space-2); max-height: 44dvh; overflow: auto; margin-block: var(--space-2);
+/* Kommentare zu einer Seite (25.12.2026, vorher ein Fenster): eine Spalte neben dem Text, der solange schmaler wird.
+   Ist die Fläche schmaler als 52rem (geteilte Ansicht, kleines Fenster, Telefon), stehen sie unter dem Kopf über dem Text.
+   Beides bleibt beim Rollen stehen. Entschieden wird über die eigene Breite: 21rem heißt Spalte, mehr heißt darüber. */
+.page-talk {
+  container: page-talk / inline-size; position: sticky; top: var(--topbar-height); z-index: 4; flex: none; align-self: flex-end;
+  width: clamp(21rem, (52rem - 100%) * 9999, 100%);
 }
-/* Beim Bearbeiten steht nur ein Eingabefeld da; der Platz des anderen gehört der Liste. */
-.page-discussion[data-editing] { max-height: 60dvh; }
+.page-talk > .based-form {
+  position: absolute; inset: 0 0 auto; box-sizing: border-box; max-width: none; gap: var(--space-3);
+  max-height: calc(100dvh - 3 * var(--topbar-height)); padding: var(--space-5) var(--space-5) 0 var(--space-3); overflow: auto; overscroll-behavior: contain; background: var(--bg);
+}
+.page-talk ~ :is(.page, .page-board) { margin-inline-end: clamp(0rem, (100% - 52rem) * 9999, 21rem); }
+.page-talk > .based-form > .based-dialog-footer { position: sticky; bottom: 0; background: var(--bg); padding-block-end: var(--space-3); }
+@container page-talk (min-width: 21.1rem) {
+  .page-talk > .based-form { position: static; max-height: 60dvh; padding: var(--space-3) var(--area-start) 0; border-bottom: 1px solid var(--line); }
+}
+.page-discussion { display: grid; gap: var(--space-2); }
+.artifact-talk .page-discussion { max-height: 44dvh; overflow: auto; }
 .page-discussion > button { justify-self: start; }
 .discussion-thread { min-width: 0; padding-block: var(--space-2); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .discussion-thread[data-resolved] article p { color: var(--muted); }
