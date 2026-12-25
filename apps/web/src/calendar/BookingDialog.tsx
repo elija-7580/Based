@@ -3,12 +3,14 @@
 
 import { copyText } from "../shell/copyText.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { BasedButton, BasedCheck, BasedInlineForm, BasedField, BasedPicker } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedConfirm, BasedInlineForm, BasedField, BasedPicker } from "@based/ui/astryx";
 import { syncConfig } from "../shell/storage.js";
 import { joinTarget } from "../shell/join.js";
 import { isGuest } from "../shell/guest.js";
 import type { SyncConfig } from "../worker/protocol.js";
 import { availableSlots } from "./availability.js";
+import { useNativeForm, type NativeForm } from "../mobile/nativeForm.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import "./booking.css";
 
 type Slot = { startMs: number; endMs: number };
@@ -137,18 +139,66 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
     } catch { setError("Could not revoke this link. Check the connection and try again."); }
     finally { setBusy(false); }
   };
+  const canCreate = !!title.trim() && !incomplete && !!selected.length && selected.length <= 256 && !busy;
+  const none = "No free times this week. Adjust your hours or choose a later week.";
+  const unsure = "Some calendars could not be checked. Review copied times yourself. Refresh the calendar before creating a link.";
+  const offline = "Connect your workspace in Sync & server to create a booking link. You can still copy times as text.";
+  const open = "Anyone with the link can see your title and available times and book in Based. Based and CalDAV are checked again at booking. Calendar subscriptions reflect the current snapshot. No email is sent.";
+  const setup = configured === false ? "To create a booking link, turn on the public share gate on your Based server and set its HTTPS address (BASED_SHARE_URL)." : "Checking booking access…";
+  const madeNote = created ? `${created.singleUse ? "One booking" : "Multiple bookings"} · Ends ${day.format(created.expiresMs)} at ${clock.format(created.expiresMs)}. Copy the link before closing. You can revoke access under Manage links.` : "";
+  const linkText = (link: Link) => `${link.singleUse && link.bookings ? "Booked" : "Until " + day.format(link.expiresMs)} · ${link.bookings} booked`;
+
+  const native = nativeScreens();
+  const sheet = (): NativeForm => ({
+    id: created ? "booking:" + created.id : "booking", title: "Share availability", close: created ? "Done" : "Cancel", ...(busy ? { busy: true as const } : {}), ...(error ? { error } : {}),
+    ...(created ? { lead: { title: created.title, lines: [created.count + " times", madeNote] } } : {}),
+    sections: [
+      ...(created ? [{ id: "link", items: [{ kind: "info" as const, id: "url", label: "Link", value: created.url }, { kind: "button" as const, id: "share", label: "Share link", symbol: "square.and.arrow.up", role: "primary" as const }] }] : [
+        { id: "hours", note: zone, items: [
+          { kind: "pick" as const, id: "length", label: "Length", value: String(duration), choices: durations }, { kind: "pick" as const, id: "from", label: "From", value: String(start), choices: hours.slice(0, end) },
+          { kind: "pick" as const, id: "until", label: "Until", value: String(end), choices: hours.slice(start + 1) }, { kind: "toggle" as const, id: "weekend", label: "Include weekends", on: weekend }] },
+        { id: "times", title: `${selected.length} of ${slots.length} times`, ...(incomplete ? { note: unsure } : slots.length ? {} : { note: none }),
+          items: grouped(slots).map(([label, items]) => ({ kind: "chips" as const, id: "day", label, choices: items.map((s) => ({ id: String(s.startMs), label: clock.format(s.startMs), on: !omit.has(s.startMs) })) })).map((it, i) => ({ ...it, id: "day" + i })) },
+        { id: "text", items: [{ kind: "button" as const, id: "times", label: "Share times as text", symbol: "text.bubble", ...(selected.length ? {} : { disabled: true as const }) }] },
+        ...(server && configured ? [{ id: "public", title: "Booking link", note: selected.length > 256 ? "Narrow your selection to 256 times or fewer." : open, items: [
+          { kind: "text" as const, id: "title", label: "Public meeting title", value: title, placeholder: "Meeting" }, { kind: "toggle" as const, id: "single", label: "Close after the first booking", on: singleUse },
+          { kind: "button" as const, id: "create", label: "Create link", symbol: "link", role: "primary" as const, ...(canCreate ? {} : { disabled: true as const }) }] }] : error ? [] : [{ id: "public", note: server ? setup : offline, items: [] }])]),
+      ...(links.length ? [{ id: "links", title: "Manage links", items: links.map((link) => ({ kind: "button" as const, id: "revoke:" + link.id, label: "Revoke " + link.title, detail: linkText(link), role: "danger" as const })) }] : []),
+    ],
+  });
+  useNativeForm(native ? sheet() : undefined, {
+    close: onClose,
+    press: (id) => {
+      if (id === "share" && created) return { share: created.url };
+      if (id === "times") return { share: availabilityText(selected, duration, zone) };
+      if (id === "create") void create();
+      else if (id.startsWith("revoke:")) setRevoke(id.slice(7));
+    },
+    set: (id, value, on) => {
+      if (id === "length") changeDuration(+value);
+      else if (id === "from") setStart(+value);
+      else if (id === "until") setEnd(+value);
+      else if (id === "weekend") setWeekend(!!value);
+      else if (id === "title") setTitle(String(value));
+      else if (id === "single") setSingleUse(!!value);
+      else if (id.startsWith("day")) select(slots.filter((s) => s.startMs === +value), !!on);
+    },
+  });
+  if (native) return <BasedConfirm open={!!revoke} title="Revoke this link?" description="Nobody can book through it any more. Confirmed meetings stay on the calendar." actionLabel="Revoke link" busy={busy}
+    onClose={() => setRevoke(undefined)} onConfirm={() => remove(revoke!)} />;
+
   return <BasedInlineForm title="Share availability" subtitle={zone} testID="booking-dialog" onClose={onClose} busy={busy}
     actions={<>
       <BasedButton label="Done" variant="ghost" onClick={onClose} disabled={busy} />
       {created ? <BasedButton label="Copy link" variant="primary" onClick={() => void copy(created.url, "Link")} /> : <>
         <BasedButton label="Copy times" disabled={busy || !selected.length} onClick={() => void copy(availabilityText(selected, duration, zone), "Times")} />
         {configured ? <BasedButton label="Create link" variant="primary" busy={busy} onClick={() => void create()}
-          disabled={!title.trim() || !!incomplete || !selected.length || selected.length > 256} /> : null}
+          disabled={!canCreate && !busy} /> : null}
       </>}
     </>}>
     {created ? <>
       <strong>{created.title} · {created.count} times</strong>
-      <span className="t-desc">{created.singleUse ? "One booking" : "Multiple bookings"} · Ends {day.format(created.expiresMs)} at {clock.format(created.expiresMs)}. Copy the link before closing. You can revoke access under Manage links.</span>
+      <span className="t-desc">{madeNote}</span>
       <span className="booking-copy" data-selectable="">{created.url}</span>
     </> : <>
       <div className="booking-options">
@@ -168,21 +218,21 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
           <div className="booking-grid">{items.map((slot) => <BasedCheck key={slot.startMs} label={clock.format(slot.startMs)}
             checked={!omit.has(slot.startMs)} onChange={(v) => select([slot], v)} />)}</div>
         </details>)}
-        {!slots.length ? <span className="t-desc">No free times this week. Adjust your hours or choose a later week.</span> : null}
+        {!slots.length ? <span className="t-desc">{none}</span> : null}
       </div>
-      {incomplete ? <span className="t-desc" role="alert">Some calendars could not be checked. Review copied times yourself. Refresh the calendar before creating a link.</span> : null}
+      {incomplete ? <span className="t-desc" role="alert">{unsure}</span> : null}
       {selected.length > 256 ? <span role="alert">Narrow your selection to 256 times or fewer.</span> : null}
-      {!server ? <span className="t-desc">Connect your workspace in Sync &amp; server to create a booking link. You can still copy times as text.</span>
+      {!server ? <span className="t-desc">{offline}</span>
         : configured ? <>
           <BasedField label="Public meeting title" value={title} onChange={setTitle} />
           <BasedCheck label="Close after the first booking" checked={singleUse} onChange={setSingleUse} />
-          <span className="t-desc">Anyone with the link can see your title and available times and book in Based. Based and CalDAV are checked again at booking. Calendar subscriptions reflect the current snapshot. No email is sent.</span>
-        </> : !error ? <span className="t-desc">{configured === false ? "To create a booking link, turn on the public share gate on your Based server and set its HTTPS address (BASED_SHARE_URL)." : "Checking booking access…"}</span> : null}
+          <span className="t-desc">{open}</span>
+        </> : !error ? <span className="t-desc">{setup}</span> : null}
     </>}
     {links.length ? <details className="booking-links">
       <summary>Manage links ({links.length})</summary>
       {links.map((link) => <div key={link.id} className="booking-options">
-        <span>{link.title} · {link.singleUse && link.bookings ? "Booked" : "Until " + day.format(link.expiresMs)} · {link.bookings} booked</span>
+        <span>{link.title} · {linkText(link)}</span>
         {revoke === link.id ? <>
           <BasedButton label="Cancel" variant="ghost" onClick={() => setRevoke(undefined)} />
           <BasedButton label="Revoke link" variant="danger" disabled={busy} onClick={() => void remove(link.id)} />

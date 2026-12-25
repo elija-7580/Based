@@ -9,6 +9,7 @@
 import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon } from "@based/editor";
 import type { SystemField, SystemListProps } from "@based/database-ui";
+import type { NativeForm } from "./nativeForm.js";
 import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import { phoneGestures } from "../phone/phonePrefs.js";
@@ -25,7 +26,7 @@ export interface NativeAction {
   /** Fragt nach einem Tag („2026-12-25“, leer: keiner gesetzt); zurück kommt der neue, leer löscht ihn. */
   day?: string;
 }
-export interface NativeChoice { id: string; label: string; on?: boolean; symbol?: string; /** Werkzeug mit wenigen Antworten: Sie stehen gleich im Menü, die Wahl kommt als Wert zurück. */ choices?: NativeChoice[] }
+export interface NativeChoice { id: string; label: string; on?: boolean; symbol?: string; /** Werkzeug mit wenigen Antworten: Sie stehen gleich im Menü, die Wahl kommt als Wert zurück. */ choices?: NativeChoice[]; /** Mehrere davon können an sein, das Menü bleibt dabei offen. */ many?: true }
 export interface NativeEmpty { title: string; text: string; symbol?: string; /** Weg heraus, meldet `clear`. */ button?: string }
 export interface NativeRow {
   id: string; title: string; detail?: string; end?: string; tone?: "danger" | "needs"; lead?: NativeLead; unread?: true;
@@ -34,7 +35,14 @@ export interface NativeRow {
   cover?: { image: string } | { text: string } | { emoji: string } | { color: string };
   /** Zeitleiste: erster und letzter Tag. */
   span?: [from: number, to: number];
+  /** Termin: Ende neben dem Beginn (`end`), Farbe seines Kalenders, Überschneidung, keine belegte Zeit. */
+  until?: string; tint?: NativeTint; clash?: true; free?: true;
+  /** Sein Platz im Raster des Tages: Minuten von und bis, Spalte und wie viele Spalten sich die Breite teilen. */
+  spot?: [from: number, to: number, column: number, columns: number]; /** Lässt sich ziehen. */ moves?: true;
 }
+/** Farben der Kalender, dieselbe Reihe wie `data-calendar` in calendar/planner.css. */
+export const NATIVE_TINTS = ["blue", "green", "purple", "orange", "pink"] as const;
+export type NativeTint = typeof NATIVE_TINTS[number];
 export interface NativeSection { id: string; title?: string; /** Karten zum Schieben statt Zeilen. */ cards?: true; /** Gruppe einer Liste: ihr Stand, wie viele Zeilen sie hat, und ob sie aufgeklappt ist. */ state?: CircleState; count?: number; open?: boolean; rows: NativeRow[] }
 export interface NativeField { label: string; value: string }
 export interface NativeApproval {
@@ -84,6 +92,18 @@ export interface NativeParts {
   run: { page: string; row: NativeRow };
   subtasks: { page: string; rows: NativeRow[]; done: number; /** Es lassen sich neue anlegen. */ create?: true };
   connected: { page: string; sections: NativeSection[]; tools: NativeChoice[]; note?: { text: string; button?: string } };
+  /** Kalender (NativeCalendar.tsx). Tage zählen seit 1970, Uhrzeiten in Minuten. */
+  calendar: {
+    title: string; layout: "day" | "days" | "month" | "list"; views: NativeChoice[]; tools: NativeChoice[];
+    day: number; today: number; weekStart: number; /** So viele Tage stehen nebeneinander. */ columns: number;
+    /** Höhe einer Stunde (1 = normal), Arbeitszeit in Stunden, und die Minute, bei der sich der Tag öffnet. */
+    zoom: number; work?: [from: number, to: number]; open: number;
+    /** `whole`: ganztägig und fällig. Tage ohne Eintrag sind leer. */
+    days: { day: number; label: string; whole: NativeRow[]; rows: NativeRow[] }[]; marks: Record<number, number>;
+    searching?: true; more?: true; create?: true; note?: { text: string; button: string }; empty?: NativeEmpty;
+  };
+  /** Blatt mit Feldern (nativeForm.ts): Termin, Einstellungen eines Bereichs, Freigeben. */
+  form: NativeForm;
   talk: { page: string; items: NativePost[]; quick: NativeChoice[]; /** Darf man schreiben? */ writable?: true; assign?: true; busy?: true; error?: string; focus?: string };
 }
 /** Eine Eigenschaft: ein SystemField (packages/database-ui) mit Zeichen und Tastatur. */

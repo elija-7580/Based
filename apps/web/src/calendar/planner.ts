@@ -201,3 +201,12 @@ export function firstVisibleMinute(now: number, todayVisible: boolean, events: r
   });
   return Math.max(0, minutes(closest.startMs) - Math.min(75, visibleMinutes / 4));
 }
+
+const shortDate = new Intl.DateTimeFormat("en-GB", { weekday:"short", day:"numeric", month:"short" });
+/** „Fri, 26 Dec · 09:00 – 10:00“ */
+export function when(event: CalendarEvent) {
+  const {startMs, endMs, allDay} = event;
+  if (allDay) return shortDate.formatRange(startMs, endMs - 1) + " · All day";
+  const endDate = startOfDay(startMs) === startOfDay(endMs) ? "" : shortDate.format(endMs) + " ";
+  return shortDate.format(startMs) + " · " + clock(startMs) + " – " + endDate + clock(endMs);
+}

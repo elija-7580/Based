@@ -28,11 +28,13 @@ import { changeEventUndoable, changeEventsUndoable, offerUndo } from "../shell/p
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
-import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, type Delta, nudgeEvent, nudgeView, movable, remoteTimes, adjacentEvent, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
+import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, type Delta, nudgeEvent, nudgeView, movable, remoteTimes, adjacentEvent, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, when, minutes, shiftedEnd, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
 import { CalendarGrid, MiniMonth } from "./CalendarGrid.js";
 import { QuickEntry } from "./QuickEntryLine.js";
 import type { DatedPage, DatedSource, DueItem } from "@based/brain/home";
 import { tasksByDay, type DayTask } from "./dayTasks.js";
+import { NativeCalendar, NativeCalendarOptions, nativeRange } from "../mobile/NativeCalendar.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import "./planner.css";
 
 const EMPTY: CalendarEvent[] = [];
@@ -48,19 +50,12 @@ const copyOf = (item:CalendarEvent,startMs:number,endMs:number) => {
 };
 // Seiten mit Datum stehen als Termine im Raster: Kennung der Seite bzw. ihrer Datenbank hinter diesen Vorsätzen.
 const PAGE_EVENT = "page:", PAGE_CALENDAR = "based:pages:";
-const shortDate = new Intl.DateTimeFormat("en-GB", { weekday:"short", day:"numeric", month:"short" });
-function when(event: CalendarEvent) {
-  const {startMs, endMs, allDay} = event;
-  if (allDay) return shortDate.formatRange(startMs, endMs - 1) + " · All day";
-  const endDate = startOfDay(startMs) === startOfDay(endMs) ? "" : shortDate.format(endMs) + " ";
-  return shortDate.format(startMs) + " · " + clock(startMs) + " – " + endDate + clock(endMs);
-}
 type Draft = { event: CalendarEvent; startMs: number; endMs: number };
 const modes=views.map(id=>({id,label:id.charAt(0).toUpperCase()+id.slice(1)}));
 const zoneChoices = ["UTC","Europe/Vienna","Europe/London","Europe/Zurich","America/New_York","America/Chicago","America/Los_Angeles","Asia/Dubai","Asia/Kolkata","Asia/Singapore","Asia/Tokyo","Australia/Sydney"];
 export function weekStart(nowMs:number, offset:number) { return nextDay(nowMs,offset*7); }
 
-function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload:number) {
+function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload:number, /** Beim Blättern bleibt stehen, was schon da war, bis das Neue kommt. */ keep=false) {
   const store=calendarStore(), dav=caldavStore();
   const s=useSyncExternalStore(store.subscribe,store.getState);
   const remote=useSyncExternalStore(dav.subscribe,dav.getState);
@@ -97,7 +92,8 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
   // Ein Konto, das der Server nicht lesen kann, nennt seinen Grund (Google: „Sign in again“) statt nur „Retry“.
   const problem=remote.problems[0];
   const mailbox=problem?.signIn?remote.accounts.find(a=>a.id===problem.account)?.mailbox:undefined;
-  return {s,events:current?.events??EMPTY,loading:!current||!s.loaded,incomplete,problem,mailbox};
+  const shown=current??(keep?result:undefined);
+  return {s,events:shown?.events??EMPTY,loading:!shown||!s.loaded,checking:!current,incomplete,problem,mailbox};
 }
 
 export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { client: StoreClient; onNavigate: (r: Route) => void;
@@ -106,7 +102,11 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const today=startOfDay(now);
   const phone=useIsPhone();
   const [day,setDay]=useState(today);
-  const [view,setView]=useState<View>(()=>(calendarViewPref.get()|| (window.innerWidth<620?"day":"week")) as View);
+  // In der iPhone-App zeichnet SwiftUI den Kalender (mobile/NativeCalendar.tsx). Ein Jahr zeigt dort der Monat von iOS.
+  const native=nativeScreens();
+  const [pagesShown,setPagesShown]=useState(1);
+  const [wantedView,setView]=useState<View>(()=>(calendarViewPref.get()|| (window.innerWidth<620?"day":"week")) as View);
+  const view=native && wantedView==="year"?"month":wantedView;
   const rolling=useSyncExternalStore(calendarRolling.subscribe,calendarRolling.get);
   const first=useSyncExternalStore(weekStartPref.subscribe,weekStartPref.get)??weekStartForLocale();
   const zone=useSyncExternalStore(calendarExtraZone.subscribe,calendarExtraZone.get);
@@ -122,18 +122,19 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     if(view==="week") { const n=Math.min(14,Math.max(2,(daysShown||7)+step)); calendarDays.set(n===7?0:n); }
     else { const n=Math.min(12,Math.max(1,(weeksShown||6)+step)); calendarWeeks.set(n); }
   };
-  const {from,to}=range(day,view,first,rolling,span);
+  const [query,setQuery]=useState("");
+  const [search,setSearch]=useState(false);
+  const drawn=range(day,view,first,rolling,native?{}:span);
+  const {from,to}=native?nativeRange(day,view,first,drawn,pagesShown,search):drawn;
   const cells=view==="day"?1:view==="month"?7*(weeksShown||6):view==="week"?daysShown||7:7;
   const offerStart=view==="week"||view==="list"?from:day;
-  const {s,events,loading,incomplete,problem,mailbox}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload);
+  const {s,events,loading,checking,incomplete,problem,mailbox}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload,native);
   const [signInError,setSignInError]=useState<string>();
   const [panel,setPanel]=useState<"filters"|"booking"|"files">();
   const [tasks,setTasks]=useState<Task[]>();
   const [showTasks,setShowTasks]=useState(false);
   const [taskError,setTaskError]=useState(false);
   const task=useRef<Task | undefined>(undefined);
-  const [query,setQuery]=useState("");
-  const [search,setSearch]=useState(false);
   const [quick,setQuick]=useState(false);
   // Wie BusyCal: fällige Aufgaben stehen an ihrem Tag, Überfälliges wandert auf heute. Abhaken geht im Raster.
   const dueOn=useSyncExternalStore(calendarDueTasks.subscribe,calendarDueTasks.get);
@@ -292,9 +293,11 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   };
   const go=(d:number,v:View)=>{
     setDraft(undefined);
-    setDay(d);setSel(undefined);
+    setDay(d);setSel(undefined);setPagesShown(1);
     if(v!==view){setView(v);calendarViewPref.set(v);}
   };
+  /** Bringt einen Tag in Sicht. Am iPhone sind mehr Tage geladen, als zu sehen sind. */
+  const reveal=(ms:number,mode:View=view)=>{ const d=startOfDay(ms); if(ms<from || ms>=to || (native && view!=="list" && d!==day)) go(d,mode); };
   const pick=(event:CalendarEvent)=>{
     if(event.id.startsWith(PAGE_EVENT)) {onNavigate({name:"page",id:event.id.slice(PAGE_EVENT.length)});return;}
     setDraft(undefined);
@@ -391,14 +394,14 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   };
   // Löschen mit ⌫ oder Entf: Based-Termine sofort und mit Undo (eine Wiederholung nur dieses Vorkommen). Verbundene
   // Kalender haben keinen Rückweg, dort öffnet die Taste den Termin, wo „Delete“ nachfragt.
-  const removeSelected=()=>{
-    if(many.length) {void bulk("delete");return;}
-    if(!current || moving) return;
-    if(current.calendarID!==LOCAL_CALENDAR.id || !current.ref || !canWriteTo(LOCAL_CALENDAR.id)) {pick(current);return;}
+  const remove=(event:CalendarEvent)=>{
+    if(moving) return;
+    if(event.calendarID!==LOCAL_CALENDAR.id || !event.ref || !canWriteTo(LOCAL_CALENDAR.id)) {pick(event);return;}
     setDraft(undefined);
-    void changeEventUndoable(client,{kind:"delete",ref:current.ref,...(current.seriesID?{scope:"occurrence" as const}:{})},current.seriesID?"Occurrence deleted":"Event deleted")
+    void changeEventUndoable(client,{kind:"delete",ref:event.ref,...(event.seriesID?{scope:"occurrence" as const}:{})},event.seriesID?"Occurrence deleted":"Event deleted")
       .then(()=>{setSel(undefined);refresh(n=>n+1);},(error:unknown)=>showToast(error instanceof Error?error.message:"Could not delete the event."));
   };
+  const removeSelected=()=>{ if(many.length) void bulk("delete"); else if(current) remove(current); };
   const removeRef=useRef(removeSelected);
   removeRef.current=removeSelected;
   const conflicts=useMemo(()=>clashes(events),[events]);
@@ -593,6 +596,51 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   // Ohne verbundenen Kalender führt „Connect a calendar“ direkt zu dem, was einen Kalender verbindet (Abnahme K2,
   // 22.12.2026), nicht zur ganzen Liste der Verbindungen.
   const settings=()=>{ if(external===0) connectIntent.set("part:calendar"); onNavigate({name:"settings",page:"my-connections"}); };
+  const calendarColor=(id:string|undefined)=>id?.startsWith(PAGE_CALENDAR) ? (choices.length+Math.max(0,pageSources.indexOf(id.slice(PAGE_CALENDAR.length))))%5 : Math.max(0,choices.findIndex(c=>c.id===id))%5;
+  const freeLabel=nextSlot&&"Free "+(startOfDay(nextSlot.startMs)===today?"today":new Date(nextSlot.startMs).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))+" · "+clock(nextSlot.startMs)+"–"+clock(nextSlot.endMs);
+  const signIn=()=>{setSignInError(undefined);void addGoogleCalendar(mailbox!).then(()=>refresh(n=>n+1),(e:unknown)=>{setSignInError(e instanceof Error?e.message:"Google sign-in failed. Try again.");});};
+  const retry=()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);};
+  const actions=<AreaActions main={canWrite ? { label: "New event", onClick: () => create() } : undefined}
+    more={[
+      { label: "Share availability…", description: "A booking link, or free times as text", onSelect: () => setPanel("booking"), disabled: loading },
+      { label: "Calendars and display…", description: "What is shown, time zone, import and export", onSelect: () => setPanel("filters") },
+    ]} />;
+  const editor=dialog?<EventDialog client={client} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
+          setDialog(undefined);
+          if(created) { reveal(created.startMs); setFresh(created); }
+          if(m){showToast(m);refresh(n=>n+1);}
+        }}/>:null;
+  const quickEntry=quick && canWrite?<QuickEntry client={client} calendars={s.writable} preferred={only?.id} now={now} day={day!==today?day:undefined}
+        onJump={d=>go(d,view==="year"?"month":view)} onClose={()=>{setQuick(false);body.current?.focus();}}
+        onCreated={created=>{ reveal(created.startMs,view==="year"?"month":view); setFresh(created); refresh(n=>n+1); }}
+        onTask={due=>{ if(due!==undefined) reveal(due,view==="year"?"month":view); refresh(n=>n+1); }}/>:null;
+  const booking=panel==="booking"?<BookingDialog events={events} fromMs={offerStart} incomplete={incomplete} onClose={()=>setPanel(undefined)}/>:null;
+  const files=panel==="files"?<CalendarFiles client={client} visible={visible} year={new Date(day).getFullYear()} writable={hasLocal}
+          close={msg=>{setPanel(undefined);if(msg){showToast(msg);refresh(n=>n+1);}}}/>:null;
+  const toast=<BasedToast open={notice!==undefined} onClose={()=>{showToast(undefined);setUndo(undefined);}} testID="calendar-toast"
+      action={undo && notice==="Task done."?<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={()=>reopen(undo)} />:undefined}>{notice??""}</BasedToast>;
+  if(native) {
+    const shownCalendars=choices.map(c=>({id:c.id,label:c.name,on:included.includes(c),readOnly:!s.writable.some(w=>w.id===c.id&&!w.readOnly)}));
+    const none=s.loaded && count===0, allHidden=s.loaded && count>0 && !included.length;
+    return <div className="content cal-planner" data-testid="calendar-screen" ref={body}>
+      {actions}{editor}{quickEntry}{booking}{toast}
+      {files ? <aside className="cal-side" aria-label="Calendar details">{files}</aside> :
+      <NativeCalendar {...{view,day,today,now,first,from,to,loading,conflicts,canWrite,go}} pages={pagesShown} events={visible} tasks={dayTasks} several={choices.length>1} searching={search} color={calendarColor}
+        calendars={shownCalendars.map(({readOnly:_,...c})=>c)} sets={sets.length?[{id:"",label:"All calendars",on:!hidden.length},...sets.map(x=>({id:x.name,label:x.name,on:sameSet(x.hidden)}))]:[]}
+        free={nextSlot && freeLabel?{label:freeLabel,...nextSlot}:undefined} canSchedule={hasLocal}
+        note={!loading && !checking && incomplete && !s.loading && !none?{text:signInError??problem?.message??"Some calendars could not be checked.",button:mailbox?"Sign in":"Retry"}:undefined}
+        empty={none?{title:"No calendars connected",text:"Connect a calendar to see events here and on Home.",symbol:"calendar",button:"Connect a calendar"}:allHidden?{title:"All calendars hidden",text:"Your time stays reserved when you hide a calendar.",symbol:"eye.slash",button:"Show all"}:undefined}
+        movable={canMove} removable={e=>e.calendarID===LOCAL_CALENDAR.id && !!e.ref && canWriteTo(LOCAL_CALENDAR.id)}
+        onOpen={pick} onTask={t=>onNavigate({name:"page",id:t.rowID})} onFinish={readOnly?undefined:finish} onCreate={create} onRemove={remove}
+        onMove={(e,start)=>void move(e,start,shiftedEnd(e,start))} onCopy={e=>void move(e,e.startMs,e.endMs,true)}
+        onNotes={notesEnabled?e=>void openNotes(e).catch((error:unknown)=>showToast(error instanceof Error?error.message:"Could not open meeting notes.")):undefined}
+        onSearch={words=>{setQuery(words);setSearch(!!words.trim());}} onCalendar={toggle} onSet={name=>hiddenCalendarIDs.set([...(sets.find(x=>x.name===name)?.hidden??[])])}
+        onQuick={()=>setQuick(true)} onSchedule={()=>create({scheduleTask:true})} onNote={mailbox?signIn:retry} onClear={()=>{if(none) settings(); else hiddenCalendarIDs.set([]);}}
+        onMore={()=>setPagesShown(n=>n+1)} onRefresh={()=>Promise.all([calendarStore().refresh(true),caldavStore().load(true)]).then(()=>refresh(n=>n+1))} />}
+      {panel==="filters"?<NativeCalendarOptions calendars={shownCalendars} sources={sources} connected={external>0} meetings={commandVisible("calls")} onCalendar={toggle} onFiles={()=>setPanel("files")}
+        onManage={()=>{setPanel(undefined);settings();}} onMeetings={()=>onNavigate({name:"meetings"})} onClose={()=>setPanel(undefined)} />:null}
+    </div>;
+  }
   const unit=view==="list"?"week":view==="week"&&daysShown?daysShown+" days":view==="month"&&weeksShown?(weeksShown===1?"week":weeksShown+" weeks"):view;
   const title=titleFor(view,day,from,to,weeksShown);
   return <div className="content cal-planner" data-testid="calendar-screen">
@@ -622,11 +670,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         </AreaSection>
       </AreaSidebar>
     <div className="cal-workbench">
-      <AreaActions main={canWrite ? { label: "New event", onClick: () => create() } : undefined}
-        more={[
-          { label: "Share availability…", description: "A booking link, or free times as text", onSelect: () => setPanel("booking"), disabled: loading },
-          { label: "Calendars and display…", description: "What is shown, time zone, import and export", onSelect: () => setPanel("filters") },
-        ]} />
+      {actions}
       <div className="cal-bar">
       <header className="cal-toolbar trash-head">
         <div className="cal-heading trash-title">
@@ -636,7 +680,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             {visible.length ? visible.length+(visible.length===1?" event":" events") : <span data-testid="calendar-empty">{query?"No matches":"No events"}</span>}
             {from===today && (view==="week"||view==="list")?" · next "+cells+" days":null}</>}
             </span>
-          {nextSlot?<BasedButton variant="ghost" label={"Free "+(startOfDay(nextSlot.startMs)===today?"today":new Date(nextSlot.startMs).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))+" · "+clock(nextSlot.startMs)+"–"+clock(nextSlot.endMs)}
+          {nextSlot && freeLabel?<BasedButton variant="ghost" label={freeLabel}
             onClick={()=>create({defaultStart:nextSlot.startMs,defaultEnd:nextSlot.endMs})}/>:null}</div>
         </div>
         <div className="cal-step">
@@ -657,13 +701,10 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       </div>
       </div>
       {search?<div className="cal-controls-search"><BasedField label="Search visible dates" value={query} onChange={value=>{setQuery(value);setSel(undefined);setDraft(undefined);}} placeholder="Title, guest, location, calendar or link" autoFocus /></div>:null}
-      {quick && canWrite?<QuickEntry client={client} calendars={s.writable} preferred={only?.id} now={now} day={day!==today?day:undefined}
-        onJump={d=>go(d,view==="year"?"month":view)} onClose={()=>{setQuick(false);body.current?.focus();}}
-        onCreated={created=>{ if(created.startMs<from||created.startMs>=to) go(startOfDay(created.startMs),view==="year"?"month":view); setFresh(created); refresh(n=>n+1); }}
-        onTask={due=>{ if(due!==undefined && (due<from||due>=to)) go(startOfDay(due),view==="year"?"month":view); refresh(n=>n+1); }}/>:null}
+      {quickEntry}
       {!loading && incomplete && !s.loading?<div className="cal-warning"><span className="t-desc" role={signInError?"alert":undefined}>{signInError??problem?.message??"Some calendars could not be checked."}</span>
-        {mailbox?<BasedButton label="Sign in again" variant="ghost" onClick={()=>{setSignInError(undefined);void addGoogleCalendar(mailbox).then(()=>refresh(n=>n+1),(e:unknown)=>{setSignInError(e instanceof Error?e.message:"Google sign-in failed. Try again.");});}} />
-          :<BasedButton label="Retry" variant="ghost" onClick={()=>{void calendarStore().refresh(true);void caldavStore().load(true);refresh(n=>n+1);}} />}</div>:null}
+        {mailbox?<BasedButton label="Sign in again" variant="ghost" onClick={signIn} />
+          :<BasedButton label="Retry" variant="ghost" onClick={retry} />}</div>:null}
       <div className="cal-body" ref={body} tabIndex={-1}
         onKeyDown={e => { if (e.target === e.currentTarget) arrow(e.nativeEvent); }}
         onTouchStart={e=>{
@@ -679,7 +720,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
           s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
           <CalendarGrid weekends={weekends} narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:finish} openTask={t=>onNavigate({name:"page",id:t.rowID})} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} group={group} mark={mark} work={work} zoom={zoom} setZoom={calendarZoom.set} writable={canWrite&&!moving} open={pick} edit={setDialog}
-            color={id=>id?.startsWith(PAGE_CALENDAR) ? (choices.length+Math.max(0,pageSources.indexOf(id.slice(PAGE_CALENDAR.length))))%5 : Math.max(0,choices.findIndex(c=>c.id===id))%5} />}
+            color={calendarColor} />}
         {showTasks && hasLocal && !dialog && !panel ? <aside className="cal-tasks" aria-label="Schedule a task">
           <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={()=>setShowTasks(false)}/></div>
           <span className="t-meta">{taskError?"Could not load your tasks.":!tasks?"Loading…":!tasks.length?"No open tasks.":"Choose a task or drag it onto the calendar."}</span>
@@ -717,14 +758,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             {commandVisible("calls")?<BasedButton label="Meetings" variant="ghost" onClick={()=>onNavigate({name:"meetings"})} />:null}
           </div>
         </BasedInlineForm>:null}
-        {panel==="files"?<CalendarFiles client={client} visible={visible} year={new Date(day).getFullYear()} writable={hasLocal}
-          close={msg=>{setPanel(undefined);if(msg){showToast(msg);refresh(n=>n+1);}}}/>:null}
-        {panel==="booking"?<BookingDialog events={events} fromMs={offerStart} incomplete={incomplete} onClose={()=>setPanel(undefined)}/>:null}
-        {dialog?<EventDialog client={client} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
-          setDialog(undefined);
-          if(created) { if(created.startMs<from||created.startMs>=to) go(startOfDay(created.startMs),view); setFresh(created); }
-          if(m){showToast(m);refresh(n=>n+1);}
-        }}/>:null}
+        {files}
+        {booking}
+        {editor}
         </aside>:null}
       </div>
       {many.length>0 && !dialog && !panel ? <section className="cal-selected" aria-label="Selected events" data-testid="calendar-group">
@@ -757,7 +793,6 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         </>}
       </section>}
     </div>
-    <BasedToast open={notice!==undefined} onClose={()=>{showToast(undefined);setUndo(undefined);}} testID="calendar-toast"
-      action={undo && notice==="Task done."?<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={()=>reopen(undo)} />:undefined}>{notice??""}</BasedToast>
+    {toast}
   </div>;
 }
