@@ -318,6 +318,13 @@ test("HTML ohne Skriptfehler meldet keinen: ein Layout-Hinweis des Browsers zäh
   await expect(pane.getByText("The preview reported a script error")).toHaveCount(0);
 });
 
+test("HTML mit Fehler in einem ResizeObserver meldet ihn", async ({ page }) => {
+  await open(page);
+  await ask(page, [{ text: "```html\n<title>Broken</title><div id=\"a\">x</div><script>new ResizeObserver(() => { throw new Error('boom'); }).observe(document.getElementById('a'));</script>\n```" }]);
+  await page.getByRole("button", { name: "Show Broken" }).click();
+  await expect(page.getByRole("complementary", { name: "Chat artifacts" }).getByText("The preview reported a script error")).toBeVisible();
+});
+
 for (const [where, width, height] of [["dock", 900, 600], ["dock", 1280, 820], ["page", 390, 844], ["page", 1280, 820]] as const) {
   test(`kein Überlauf: ${where} ${width} × ${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
