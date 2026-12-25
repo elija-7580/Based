@@ -265,6 +265,9 @@ async function showGuestRevoked(removed = false, member?: { login: string; serve
 function start(guest: GuestBoot | undefined) {
   if (guest) setGuestAccess(guest.me, guest.start);
   const devices = guest ? guestDeviceNode(guest.id) : deviceNode;
+  // Eine Abfrage für den Speicher und das erste Zeichnen: Zwei getrennte endeten nacheinander, und die des Speichers lag
+  // dann hinter dem ersten Zeichnen (rund 100 ms, in denen der Worker auf `init` wartete).
+  let firstSync: ReturnType<typeof syncConfig.load> | undefined = syncConfig.load();
   const link = new StoreLink({
     ...browserLinkOptions(guest ? `based-guest-${guest.id}` : undefined),
     ...(guest ? { lockName: `based-guest-${guest.id}` } : {}),
@@ -277,7 +280,7 @@ function start(guest: GuestBoot | undefined) {
     async initParams() {
       // bei jeder Übernahme frisch: ein anderer Tab kann Server oder Gerätekennung inzwischen gesetzt haben
       const device = devices.get();
-      const sync = await syncConfig.load();
+      const sync = await (firstSync ?? syncConfig.load());
       // BSD-235: ein Gast läuft nur im Speicher (der OPFS-Pool gehört dem Store-Tab des Besitzers) und synct mit dem Link.
       // BSD-30: ein Gast richtet sich nach dem Server (sein Store lebt nur im Speicher und muss dessen Protokoll sprechen)
       // BSD-579: ein Gast schreibt nie als „me“ (das ist der Besitzer), sondern als Gast mit seinem Namen bzw. Link
@@ -453,7 +456,8 @@ function start(guest: GuestBoot | undefined) {
   if (!root) throw new Error("#root is missing");
   // Sync-Server erst aus IndexedDB lesen (wenige ms), damit die Einstellungen ihn beim ersten Zeichnen kennen.
   bootMark("shell started");
-  void Promise.all([syncConfig.load().catch(() => undefined), fontsBeforeFirstPaint, phone && !guest ? PhoneBar.preload() : undefined]).finally(() => {
+  void Promise.all([firstSync.catch(() => undefined), fontsBeforeFirstPaint, phone && !guest ? PhoneBar.preload() : undefined]).finally(() => {
+    firstSync = undefined;
     bootMark("settings read");
     createRoot(root).render(<StrictMode><Root /></StrictMode>);
   });

@@ -5,6 +5,7 @@ import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
 import { StoreHost } from "./host.js";
+import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
 import type { Event } from "./protocol.js";
 
 let hosts: StoreHost[] = [];

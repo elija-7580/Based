@@ -6,6 +6,7 @@ import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StoreClient } from "./client.js";
 import { StoreHost } from "./host.js";
+import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
 import { WorkerYDocStore } from "./ydocStore.js";
 import type { Endpoint, Event, RequestMessage } from "./protocol.js";
 

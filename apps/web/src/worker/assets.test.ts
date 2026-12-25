@@ -10,6 +10,7 @@ import { assetIDsInStore, makeBlock, MemoryAssetSink } from "@based/core";
 import { MemoryAssetStore } from "./assets.js";
 import { drainDeferred, packImportPayload, prepareFiles, StreamingAssetSink, type ImportFile } from "./importer.js";
 import { StoreHost } from "./host.js";
+import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
 import type { Endpoint, Event, RequestMessage, StatusInfo } from "./protocol.js";
 
 /** Asset-Routen wie apps/server (dort gegen den echten Server getestet), hier nur so viel wie der Client braucht. */

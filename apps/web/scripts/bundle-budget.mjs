@@ -6,11 +6,13 @@
 // Review 19.11.2026: Küstenlinien der Karte als eigener Chunk – Start-JS 918 → 893 kB; JS-Grenze 965 → 940 kB.
 // 25.12.2026: Editor, Datenbank, Dialoge und Meeting-Host laden nach dem ersten Bild – Start-JS 1 181 → 544 kB;
 // JS-Grenze 940 → 571 kB. Fest importierte Chunks des Startskripts zählen seitdem mit.
+// 25.12.2026: Agenten, Chat, CRM, Kalender, Importe und Exporte sind eigene Chunks des Store-Workers (features.ts,
+// transfer.ts), geladen nach der Antwort auf `init` – Worker 422 → 257 kB; Worker-Grenze 295 → 270 kB.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-const BUDGET_KB = { js: 571, css: 95, worker: 295 };
+const BUDGET_KB = { js: 571, css: 95, worker: 270 };
 const dir = new URL("../dist/assets/", import.meta.url).pathname;
 const html = readFileSync(new URL("../dist/index.html", import.meta.url), "utf8");
 const entry = (ext) => {
