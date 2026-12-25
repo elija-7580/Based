@@ -361,40 +361,81 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 
 | Was | In der App | Im Browser |
 |---|---|---|
-| Leiste unten | `UITabBarController`: Zeichen mit Namen, Search als eigener Tab, Zahl am Eingang | Punkt 3 |
-| „Ask Based…“, Mikrofon, laufende Aufnahme | Zubehör der Leiste (`UITabAccessory`), auf jedem Schirm | Feld auf Home, runder Knopf |
-| Kopf | `UINavigationItem`: Zurück als Zeichen ohne Wort, Aktionen rechts | Punkt 7 |
-| Titel | 34 px im Inhalt; rollt er unter den Kopf, steht der Name klein in der Mitte | 21 px im Kopf |
+| Orte | Kapseln oben, siehe „Kapseln oben, eine Zeile unten“ | Punkt 3 |
+| Suche, „Ask Based…“, Mikrofon, laufende Aufnahme, Neu | eine Zeile unten, auf jedem Schirm | Feld auf Home, runder Knopf |
+| Kopf | am Anfang eines Ortes die Kapseln, darunter `UINavigationItem`: Zurück als Zeichen ohne Wort, Aktionen rechts | Punkt 7 |
+| Titel | am Anfang eines Ortes steht er in der Kapsel; eine Ebene tiefer 28 px im Inhalt, unter den Kopf gerollt klein in der Mitte | 21 px im Kopf |
 | Menüs, auch Filter und Ansichten | `UIMenu`, gewählt = Häkchen, Löschen rot | gezeichnetes Menü |
 | Rückfrage | `UIAlertController`, löschen = rot | `BasedConfirm` |
 
 - Bereiche bauen nichts Eigenes für die App: Sie zeichnen Kopf und Menü wie immer mit `BasedPageHeader`, `BasedMenu`,
   `BasedPicker`, `showMenu` und `BasedConfirm`; die Hülle liest das ab. Ein Menü, das mehr zeigt als eine Liste, gibt mit
   `SystemMenuSource` an, was iOS stattdessen zeigt.
-- Zeichen sind SF Symbols (`mobile/systemSymbols.ts`), in der Leiste gefüllt. Ein neues Zeichen in `icons.tsx` bekommt dort
-  seinen Partner.
-- Farbe der Leisten ist Tinte; Blau bleibt für „wartet auf dich“ und die eine Entscheidung.
+- **Zeichen sind die von Based**, dieselben wie am Mac. Die Web-Seite nennt sie mit dem Namen des SF Symbols
+  (`mobile/systemSymbols.ts`), `Sign.swift` zeichnet dafür die Linie aus `icons.tsx`. Nach einem neuen Zeichen dort:
+  Partner eintragen und `node apps/mobile/ios/signs.mjs`. Was Based nicht gezeichnet hat, kommt von iOS.
+  In Swift deshalb `SignView`, `Image(sign:)`, `Label(_:sign:)`, nie `systemName`.
+- Farbe von Kapseln und Zeile ist Tinte; Blau bleibt für „wartet auf dich“ und die eine Entscheidung.
 - Ein Blatt aus dem Web nimmt die Leisten weg (`data-bars-covered`), der Inhalt dahinter springt dabei nicht.
 - Durch Halten geöffnete Menüs an Zeilen bleiben gezeichnet: nur so zieht der Finger ohne abzusetzen zum Eintrag (Punkt 8).
 - In der Pille eines Pickers steht am Telefon nur der Wert (`brief`), der volle Name bleibt für VoiceOver.
+
+#### Kapseln oben, eine Zeile unten (seit 25. 12. 2026)
+
+Elijá, 25. 12. 2026, 17:55: „schau dir bitte von der neune moble app von notion was ab … schau auch wie du die restlichen
+funktiionen gut einbauem kannst ohne überladen zuz sein … dass du das design trotz swift ui mit schöenn elementen doch
+beibehältst.“ Quelle: `App/NativeRow.swift`, `App/NativeBars.swift`; was darin steht: `capsuleNavigation`
+(`apps/web/src/phone/navigation.ts`).
+
+- **Oben die Orte.** Links das Zeichen des Workspace (38 pt, Buchstabe auf `desk-sun`), daneben Home, Inbox, der gewählte
+  dritte Ort und Chat als Kapseln (38 pt hoch, Tippfläche 44). Nur die offene zeigt ihren Namen; sie ist zugleich der Titel,
+  ein großer entfällt. Neues ist ein blauer Punkt, keine Zahl. Wischen über die Kapseln oder vom rechten Rand: der Ort daneben.
+- **Alles Übrige hinter dem Zeichen des Workspace** (Menü `places`), Settings und Trash zuletzt. Kein „More“, kein zweiter Weg.
+- **Eine Ebene tiefer** steht an Stelle der Kapseln der Weg zurück; gehalten führt er nach Home.
+- **Unten genau eine Zeile:** Suche, „Ask Based…“ mit Mikrofon, Neu (52 pt, Glas ab iOS 26, davor Material mit Schatten).
+  „Neu“ macht, was zum Schirm passt (der Knopf im Kopf, der etwas anlegt, `CREATES` in `nativeBars.ts`), sonst öffnet es das Menü. In einem Gespräch entfällt
+  die Zeile: Es hat sein eigenes Feld.
+- **Höchstens eine Zeile Bedienung je Schirm:** links die Ansicht als Kapsel (`ShowMenu`), rechts Suche und „View options“.
+  Filter, Gruppen, seltene Aktionen stehen in deren Menü oder hinter Halten. Kommt etwas dazu, wandert es dorthin, nicht in
+  eine zweite Zeile.
+- **Im ersten Start und in der Tour** gibt es weder Kapseln noch Zeile (`plain`).
+- **Figuren** (`FigureDesk`) stehen auf einem Tisch in `desk-*`, wo noch nichts zu tun ist: beim Öffnen der App, im leeren
+  Fragen-Blatt, in leeren Listen. Nie neben Arbeit, nie bei Suche ohne Treffer und nie bei einem Fehler (`README.md`, „Einstieg“).
+
+#### Bereiche ohne eigenen Schirm und Dialoge: abgelesen
+
+Agenten, Projekte, Verbindungen, Kontakte, Drive, Einstellungen, Papierkorb und jeder Dialog haben keinen eigenen Schirm in
+Swift. `nativeMirror.ts` liest, was Based gezeichnet hat (Überschrift, Zeile, Feld, Schalter, Auswahl, Knopf), und
+`PanelScreen.swift` und `FormSheet.swift` zeichnen es mit Elementen von iOS. Deshalb gilt für jeden Bereich:
+
+- Mit Bausteinen aus `@based/ui/astryx` bauen, mit echten Rollen und Namen. Was so nicht zu lesen ist (Zeichenfläche, Graph,
+  Tabelle), lässt den ganzen Bereich im Web.
+- `data-native-skip`: gehört nur ins Web (Wegzeile, Hinweis auf Tasten). `data-native-web`: Der Bereich bleibt im Web.
+- Ein Dialog, der noch sucht oder lädt, ist schon das Blatt. Die Leisten dahinter dürfen beim Öffnen nicht zucken.
+- Geprüft: `e2e/phone-panel.spec.ts`, `e2e/phone-row.spec.ts`.
 
 #### In SwiftUI (seit 25. 12. 2026)
 
 Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. Das geschieht Schirm für Schirm, die App bleibt
 dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks,
 Library, Datenbanken als Liste, Board, Galerie, Kalender und Zeitleiste (eine Tabelle steht am Telefon als Liste), Seiten mit
-Text, die Zeilen der Datenbanken und die Bereiche Kalender und Mail. Noch Web: Boards mit Bahnen, Diagramm, Karte, Formular, Dashboard, Zeilen mit GitHub-Issue, Konten, Signaturen und formatierte Entwürfe in Mail, Chat, Agenten, Einstellungen und Seiten, in denen
-etwas steht, das iOS noch nicht zeichnet (Tabelle, Spalten, Datenbank, Board, Datei, Formel als Block, Embed, Meeting).
+Text, die Zeilen der Datenbanken, Kalender, Mail und Chat, alle übrigen Bereiche und die Dialoge (abgelesen, siehe oben).
+Noch Web: Graph, Boards mit Bahnen, Diagramm, Karte, Formular, Dashboard, Zeilen mit GitHub-Issue, Konten, Signaturen und
+formatierte Entwürfe in Mail, der erste Start mit seiner Tour und Seiten, in denen etwas steht, das iOS noch nicht zeichnet
+(Tabelle, Spalten, Datenbank, Board, Datei, Formel als Block, Embed, Meeting).
 
 | Was | Element von iOS |
 |---|---|
 | Home, Inbox, Suche | `List` in Gruppen (`insetGrouped`) auf `--phone-ground`, Gruppen auf `--phone-card` |
-| Titel | groß im Inhalt; unter den Kopf gerollt steht er klein in der Mitte |
+| Titel | am Anfang eines Ortes in der Kapsel, eine Ebene tiefer im Inhalt; unter den Kopf gerollt steht er klein in der Mitte |
+| Home | der Tag als leise Zeile, was auf dich wartet, zuletzt Geöffnetes als Karten zum Schieben, Heute, die Orte als Kacheln zu zweit |
+| Agenten in „Chats“ | runde Gesichter (56 pt, `desk-*`) in einer Reihe zum Schieben; ein Ring in `button` heißt: arbeitet gerade |
+| Zustand | `StateDisc`: ein Kreis, der sich füllt; für Aufgabe, Lauf und Schritt derselbe |
 | Zeile wischen, halten | `swipeActions`, `contextMenu`. Settings > Appearance > Phone > „Gestures“ aus: nur das Wischen entfällt |
 | Nach unten ziehen | aktualisiert (im Browser öffnet es die Suche; dafür gibt es hier den eigenen Tab) |
-| Ansichten und Filter der Inbox | `Picker` als Segmente, `Menu` neben dem Titel |
+| Ansichten und Filter der Inbox | eine Zeile: Ansicht als Kapsel (`Menu`), Filter rechts |
 | „Ask Based…“, Anfrage in der Inbox | Blatt (`UISheetPresentationController`), halb oder ganz; eine Antwort öffnet es ganz |
-| Suche | `UISearchTab` mit `UISearchController`, Ergebnisse als `List` |
+| Suche | `UISearchTextField` im Kopf an Stelle der Kapseln, daneben „Cancel“; Ergebnisse als `List` |
 | Tasks, Liste einer Datenbank | `List` in Gruppen; Gruppenkopf klappt auf und zu. Links die Ansicht als Kapsel (`Menu`), rechts Suche und „View options“ (Filter, Sort, Group …) |
 | Abhaken | Kreis, 44 pt; die Zeile bleibt durchgestrichen stehen, „Completed · Undo“ sechs Sekunden über der Leiste |
 | Datum einer Zeile | Blatt mit Today, Tomorrow, Next week, No date und `DatePicker` (graphical); ein Tipp setzt und schließt |

@@ -223,10 +223,11 @@ test("Library ist dieselbe Liste: Art, Ort, Sortierung, Suche, Aktionen einer Ze
   await act(page, "list", "action", id, "favorite");
   await expect.poll(async () => (await row(page, "Alpha plan")).actions!.find((a) => a.id === "favorite")?.label).toBe("Remove from Favorites");
   await act(page, "list", "action", id, "move");
-  await expect(page.getByRole("dialog").first()).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.covered).toBe(true);
-  await page.keyboard.press("Escape");
-  await expect.poll(async () => (await bars(page))?.covered).toBe(false);
+  // Die Auswahl kommt als Blatt von iOS, die Leisten bleiben dahinter stehen.
+  await expect.poll(async () => (await part(page, "form"))?.title).toBeTruthy();
+  expect((await bars(page))?.covered).toBe(false);
+  await act(page, "form", "close");
+  await expect.poll(() => part(page, "form")).toBeNull();
   await act(page, "list", "action", id, "trash");
   await expect.poll(() => names(page)).not.toContain("Alpha plan");
   await page.getByRole("button", { name: "Undo" }).click();
