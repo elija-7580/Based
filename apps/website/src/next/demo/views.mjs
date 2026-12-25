@@ -9,6 +9,7 @@ import { dayLabel } from "./world.mjs";
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 const ICONS = {
+  library: "M2.5 2.5h2.6v11H2.5zM6.7 2.5h2.6v11H6.7zM10.7 3.6l2.4-.7 1.6 10-2.4.6z",
   home: "M2.5 7 8 2.5 13.5 7v6a.75.75 0 0 1-.75.75H9.75v-4h-3.5v4h-3A.75.75 0 0 1 2.5 13z",
   inbox: "M4 11V7a4 4 0 0 1 8 0v4l1 1.25H3zM6.75 14h2.5",
   tasks: "M8 2.25a5.75 5.75 0 1 0 0 11.5 5.75 5.75 0 0 0 0-11.5zM5.6 8.2l1.7 1.7 3.2-3.5",
@@ -47,10 +48,12 @@ const ava = (n) => `<span class="ava" aria-hidden="true">${esc(n[0])}</span>`;
 const prio = (p) => `<span class="prio" data-p="${p}"><i></i><i></i><i></i></span>${p}`;
 const btn = (label, action, { key, cls = "", k, disabled } = {}) => `<button type="button" class="ab ${cls}" data-do="${action}"${k ? ` data-k="${k}"` : ""}${disabled ? " disabled" : ""}>${label}${key ? `<kbd>${key}</kbd>` : ""}</button>`;
 
-/** One request with Deny and Allow. Only the first carries the blue button and the keys. */
+/** One request. A mail is read before it goes out, so its row only leads to the text. Only the first carries the blue button and the keys. */
 const ask = (r, first) => `<div class="ask" data-f="r:${r.id}">
   ${circle(r.status, "r:" + r.id)}<button type="button" class="ask-t" data-do="run:${r.id}" data-k="ask-${r.id}"><strong>${esc(r.title)}</strong><span>${esc(r.who)} ${esc(r.wants)}</span></button>
-  <span class="ask-b">${btn("Deny", "deny:" + r.id, { key: first ? "D" : "", k: "deny-" + r.id })}${btn("Allow", "allow:" + r.id, { key: first ? "Y" : "", cls: first ? "blue" : "", k: "allow-" + r.id })}</span></div>`;
+  <span class="ask-b">${r.mail ? btn("Review", "run:" + r.id, { k: "rev-" + r.id }) : btn("Deny", "deny:" + r.id, { key: first ? "D" : "", k: "deny-" + r.id }) + btn("Allow", "allow:" + r.id, { key: first ? "Y" : "", cls: first ? "blue" : "", k: "allow-" + r.id })}</span></div>`;
+/** The request Y and D answer: the open one under Agents, elsewhere the first that can be judged from its row. */
+export const asked = (s) => s.screen === "agents" ? s.runs.find((r) => r.id === s.run && r.status === "needs") : ["home", "inbox"].includes(s.screen) ? s.runs.find((r) => r.status === "needs" && !r.mail) : undefined;
 
 const head = (title, right = "") => `<header class="ah"><strong>${title}</strong><span class="ah-r">${right}</span></header>`;
 
@@ -62,7 +65,7 @@ function home(s) {
   return `<div class="a-home"><div class="a-col">
     <p class="a-date">Monday 11 January</p><div data-lv="3" class="a-h1">Good morning.</div>
     <div data-lv="4" class="a-h2">Needs you <span class="n">${need.length || ""}</span></div>
-    ${need.length ? need.map((r, i) => ask(r, i === 0)).join("") : `<p class="a-none">Nothing is waiting for you.</p>`}
+    ${need.length ? need.map((r) => ask(r, r === asked(s))).join("") : `<p class="a-none">Nothing is waiting for you.</p>`}
     <div data-lv="4" class="a-h2" data-f="h:work">Agents at work</div>
     ${[...work, ...rest].map(line).join("")}
     </div><aside class="a-side"><div data-lv="4" class="a-h2">Agenda</div>${[0, 1].map((d) => `<div data-lv="5">${dayLabel(d)}</div>${agenda.filter((x) => x.day === d).map((x) => `<p class="ag" data-f="${x.id}">${x.html}</p>`).join("")}`).join("")}</aside>
@@ -118,10 +121,9 @@ function mail(s) {
 function agents(s) {
   const cols = [["needs", "Needs you", ["needs"]], ["working", "Working", ["working"]], ["done", "Done", ["done", "stopped"]], ["failed", "Failed", ["failed"]]];
   const r = s.runs.find((x) => x.id === s.run) ?? s.runs[0];
-  const first = s.runs.find((x) => x.status === "needs");
   return head("Agents", `${s.runs.filter((x) => x.status === "needs").length} need you`) + `<div class="a-runs"><div class="rb">${cols.map(([id, label, st]) => { const l = s.runs.filter((x) => st.includes(x.status)); return `<section class="bcol"><div data-lv="4" class="grp">${circle(id)}${label} <span class="n">${l.length || ""}</span></div>${l.map((x) => `<button type="button" class="bc" data-f="r:${x.id}" data-do="run:${x.id}" data-k="rb-${x.id}" aria-pressed="${x.id === r.id}"><span class="who">${circle(x.status, "r:" + x.id)}${esc(x.who)}</span><strong>${esc(x.title)}</strong></button>`).join("")}</section>`; }).join("")}</div>
   <aside class="rd"><div data-lv="3">${esc(r.title)}</div><p class="rs">${circle(r.status)}${esc(r.who)}, ${(WORD[r.status] ?? "").toLowerCase()}</p>${r.mail ? `<blockquote>${esc(r.detail)}</blockquote>` : `<p>${esc(r.detail)}</p>`}
-  ${r.status === "needs" ? `<p class="rw">${esc(r.who)} ${esc(r.wants)}.</p><span class="ask-b">${btn("Deny", "deny:" + r.id, { key: first === r ? "D" : "", k: "deny-" + r.id })}${btn("Allow", "allow:" + r.id, { key: first === r ? "Y" : "", cls: "blue", k: "allow-" + r.id })}</span>` : r.status === "failed" ? btn("Retry", "retry:" + r.id, { key: "R", k: "retry" }) : ""}
+  ${r.status === "needs" ? `<p class="rw">${esc(r.who)} ${esc(r.wants)}.</p><span class="ask-b">${btn("Deny", "deny:" + r.id, { key: "D", k: "deny-" + r.id })}${btn("Allow", "allow:" + r.id, { key: "Y", cls: "blue", k: "allow-" + r.id })}</span>` : r.status === "failed" ? btn("Retry", "retry:" + r.id, { key: "R", k: "retry" }) : ""}
   <div data-lv="4">Steps</div><ol class="steps">${r.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></aside></div>`;
 }
 
@@ -149,14 +151,18 @@ function page() {
 
 function inbox(s) {
   const rows = [...s.runs].sort((a, b) => (b.status === "needs") - (a.status === "needs"));
-  const first = rows.find((r) => r.status === "needs");
-  return head("Inbox", `${s.runs.filter((r) => r.status === "needs").length} need you`) + `<div class="a-in">${rows.map((r) => r.status === "needs" ? ask(r, r === first) : `<button type="button" class="ar" data-f="r:${r.id}" data-do="run:${r.id}" data-k="in-${r.id}">${circle(r.status, "r:" + r.id)}<span class="ar-t">${esc(r.title)}</span><span class="ar-m">${WORD[r.status] ?? ""}</span>${ava(r.who)}</button>`).join("")}</div>`;
+  return head("Inbox", `${s.runs.filter((r) => r.status === "needs").length} need you`) + `<div class="a-in">${rows.map((r) => r.status === "needs" ? ask(r, r === asked(s)) : `<button type="button" class="ar" data-f="r:${r.id}" data-do="run:${r.id}" data-k="in-${r.id}">${circle(r.status, "r:" + r.id)}<span class="ar-t">${esc(r.title)}</span><span class="ar-m">${WORD[r.status] ?? ""}</span>${ava(r.who)}</button>`).join("")}</div>`;
 }
 
-export const SCREENS = { home, inbox, tasks, calendar, mail, agents, database, page };
-const NAV = [["home", "Home", "home"], ["inbox", "Inbox", "inbox"], ["tasks", "Tasks", "tasks"], ["calendar", "Calendar", "calendar"], ["mail", "Mail", "mail"], ["agents", "Agents", "agents"]];
+function library() {
+  const rows = [["page", "Launch plan", "Page", "Just now"], ["database", "Content plan", "Database", "Today"], ["tasks", "Tasks", "Database", "Yesterday"]];
+  return head("Library", `${rows.length} items`) + `<div class="dbt lib"><div class="dbh"><span>Name</span><span>Type</span><span>Edited</span></div>${rows.map(([to, name, type, at]) => `<button type="button" class="dbr" data-do="go:${to}" data-k="lib-${to}"><strong>${icon(type === "Page" ? "page" : "table")}${name}</strong><span>${type}</span><span>${at}</span></button>`).join("")}</div>`;
+}
+
+export const SCREENS = { home, inbox, tasks, calendar, mail, agents, library, database, page };
+const NAV = [["home", "Home", "home"], ["inbox", "Inbox", "inbox"], ["tasks", "Tasks", "tasks"], ["calendar", "Calendar", "calendar"], ["mail", "Mail", "mail"], ["agents", "Agents", "agents"], ["library", "Library", "library"]];
 const PAGES = [["page", "Launch plan", "page"], ["database", "Content plan", "table"]];
-const KEYS = { home: "H", inbox: "I", tasks: "T", calendar: "D", mail: "M", agents: "A" };
+const KEYS = { home: "H", inbox: "I", tasks: "T", calendar: "D", mail: "M", agents: "A", library: "L" };
 
 export function paletteItems(s) {
   const q = (s.palette ?? "").toLowerCase();
@@ -172,6 +178,6 @@ function palette(s) {
 export function app(s) {
   const n = { inbox: s.runs.filter((r) => r.status === "needs").length, mail: s.mails.filter((m) => m.unread && !m.archived).length };
   const item = ([id, label, ic]) => `<button type="button" class="nv" data-do="go:${id}" data-k="nv-${id}"${s.screen === id ? ' aria-current="page"' : ""}>${icon(ic)}<span>${label}</span>${n[id] ? `<b>${n[id]}</b>` : ""}${KEYS[id] ? `<kbd>G ${KEYS[id]}</kbd>` : ""}</button>`;
-  return `${s.bare ? "" : `<nav class="a-nav" aria-label="Areas of the demo"><button type="button" class="nv find" data-do="find" data-k="find">${icon("search")}<span>Search</span><kbd>⌘K</kbd></button>${NAV.map(item).join("")}<div data-lv="5">Pages</div>${PAGES.map(item).join("")}<p class="syn"><i></i>Sample data</p></nav>`}
+  return `${s.bare ? "" : `<nav class="a-nav" aria-label="Areas of the demo"><button type="button" class="nv find" data-do="find" data-k="find">${icon("search")}<span>Search</span><kbd>⌘K</kbd></button>${NAV.map(item).join("")}${PAGES.map((x, i) => `<div data-lv="5">${i ? "Recent" : "Favorites"}</div>${item(x)}`).join("")}<p class="syn"><i></i>Sample data</p></nav>`}
   <div class="a-main" data-scroll="main-${s.screen}" data-screen="${s.screen}">${SCREENS[s.screen](s)}</div>${s.palette !== null ? palette(s) : ""}${s.toast ? `<p class="toast" role="status">${circle(s.toast.kind)}<span>${esc(s.toast.text)}</span>${s.toast.undo ? btn("Undo", "undo", { k: "undo", key: "Z" }) : ""}</p>` : ""}`;
 }

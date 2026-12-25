@@ -212,7 +212,7 @@ h1 .pen, h2 .pen, .num-n .pen { stroke-width: 1.1; } p .pen-strike, td .pen-stri
 .window { display: block; border-radius: var(--r-xl); overflow: hidden; box-shadow: var(--float); background: var(--bg); }
 .window img { display: block; width: 100%; height: auto; }
 .crop { aspect-ratio: 4 / 3; }
-.crop img { width: 178%; max-width: none; transform: translate(var(--x, 0), var(--y, 0)); }
+.crop img { width: var(--w, 178%); max-width: none; transform: translate(var(--x, 0), var(--y, 0)); }
 .phone { border-radius: 30px; }
 .phones { display: grid; grid-template-columns: repeat(3, minmax(0, 270px)); gap: 40px; justify-content: center; }
 .cap { margin-top: 16px; font-size: 14.5px; color: var(--muted); }
@@ -525,6 +525,7 @@ pre code { padding: 0 !important; background: none !important; font: inherit !im
 .gl { position: absolute; top: 12px; display: flex; align-items: center; gap: 7px; white-space: nowrap; font-weight: 500; }
 .tag { padding: 1px 7px; border-radius: 6px; background: var(--raised); font-size: 13px; color: var(--ink-2); }
 .dbt { padding: 0 20px 24px; } .dbh, .dbr { display: grid; grid-template-columns: minmax(0, 1fr) 132px 112px 100px 64px; align-items: center; gap: 0 12px; } .dbh { height: 34px; font-size: 13px; color: var(--muted); }
+.lib .dbh, .lib .dbr { grid-template-columns: minmax(0, 1fr) 112px 100px; } .lib .dbh span { justify-content: start; text-align: start; } .lib .dbr { width: 100%; padding: 0; border-radius: 0; text-align: start; cursor: pointer; } .lib .dbr strong { display: flex; align-items: center; gap: 9px; } .lib .dbr:hover strong { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .dbr { height: 39px; border-top: 1px solid var(--line); background: var(--bg); } .dbr strong { font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .dbr span { display: flex; align-items: center; gap: 8px; color: var(--ink-2); } .dbh span:last-child, .dbr .num { justify-self: end; font-variant-numeric: tabular-nums; } .dbr .tag { display: inline; } .dbr.sum span { color: var(--muted); }
 .gal { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 12px; padding: 8px 20px 24px; } .gal .bc { margin: 0; align-content: start; }
 .cov { display: block; height: 74px; margin: -4px -5px 2px; border-radius: 8px; background: repeating-linear-gradient(var(--a, 90deg), var(--raised) 0 10px, var(--line) 10px 20px); } .cov[data-ch=N] { --a: 0deg; } .cov[data-ch=I] { --a: 45deg; } .cov[data-ch=C] { --a: 135deg; }

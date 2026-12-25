@@ -4,7 +4,7 @@
 // Makes every [data-demo] on a page usable: clicks, keys, dragging, the slash menu. The first state is already in the
 // page (scripts/build-next.mjs), so nothing jumps when this starts.
 import { world } from "../demo/world.mjs";
-import { app, findMails } from "../demo/views.mjs";
+import { app, asked, findMails } from "../demo/views.mjs";
 import { act } from "../demo/act.mjs";
 import { parseQuickEntry } from "../demo/quick-entry.mjs";
 import { morph } from "./morph.mjs";
@@ -58,12 +58,12 @@ function mount(root) {
     }
     if (e.target.matches?.("[data-line]")) return line(e);
     if (field(e.target)) return;
-    const k = e.key.toLowerCase(), need = s.runs.find((r) => r.status === "needs");
+    const k = e.key.toLowerCase(), need = asked(s);
     const done = (...a) => { e.preventDefault(); go(...a); };
-    if (g && Date.now() - g < 1200 && !s.bare) { g = 0; const to = { h: "home", i: "inbox", t: "tasks", d: "calendar", m: "mail", a: "agents" }[k]; if (to) return done("go", to); }
+    if (g && Date.now() - g < 1200 && !s.bare) { g = 0; const to = { h: "home", i: "inbox", t: "tasks", d: "calendar", m: "mail", a: "agents", l: "library" }[k]; if (to) return done("go", to); }
     if (k === "g") { g = Date.now(); return; }
     if (k === "z" && s.toast?.undo) return done("undo");
-    if ((k === "y" || k === "d") && need && ["home", "inbox", "agents"].includes(s.screen)) return done(k === "y" ? "allow" : "deny", need.id);
+    if ((k === "y" || k === "d") && need) return done(k === "y" ? "allow" : "deny", need.id);
     if (k === "/") { const q = root.querySelector("[data-in='q']"); if (q) { e.preventDefault(); return q.focus(); } if (!s.bare) return done("find"); }
     if (k === "r" && s.screen === "agents") { const f = s.runs.find((r) => r.id === s.run && r.status === "failed"); if (f) return done("retry", f.id); }
     if (s.screen === "mail") {

@@ -14,7 +14,7 @@ import { PAGES, build, bundle, outFile, preview, quickEntry } from "../scripts/b
 import { CONSENT as SITE_CONSENT, SITE, text } from "../src/next/lib/html.mjs";
 import { act } from "../src/next/demo/act.mjs";
 import { MINIS } from "../src/next/demo/minis.mjs";
-import { SCREENS, app } from "../src/next/demo/views.mjs";
+import { SCREENS, app, asked } from "../src/next/demo/views.mjs";
 import { world } from "../src/next/demo/world.mjs";
 import { MARK } from "../src/next/lib/brand.mjs";
 import { NAMES, art } from "../src/next/lib/ink.mjs";
@@ -289,4 +289,14 @@ test("The demo takes steps back one by one, also after the message is gone", () 
   act(s, "archive", a); act(s, "archive", b); act(s, "hush", s.toast);
   act(s, "undo"); assert.deepEqual([a, b].map((id) => !!s.mails.find((m) => m.id === id).archived), [true, false]);
   act(s, "undo"); assert.ok(s.mails.every((m) => !m.archived)); assert.deepEqual(act(s, "undo"), []);
+});
+
+test("The demo lets nobody allow a mail they have not opened", () => {
+  const s = world(); act(s, "arrive", "reply");
+  for (const screen of ["home", "inbox"]) {
+    s.screen = screen; const html = app(s);
+    assert.ok(html.includes('data-do="allow:wiki"') && html.includes('data-do="run:reply"')); assert.ok(!html.includes('data-do="allow:reply"'), screen);
+    assert.equal(asked(s).id, "wiki");
+  }
+  act(s, "run", "reply"); assert.equal(s.screen, "agents"); assert.equal(asked(s).id, "reply"); assert.ok(app(s).includes('data-do="allow:reply"'));
 });
