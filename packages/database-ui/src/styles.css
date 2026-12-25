@@ -130,7 +130,7 @@
 .dbui-scroll[data-more-right] { mask-image: linear-gradient(to right, black calc(100% - var(--space-7)), transparent); }
 .dbui-empty { padding: var(--space-6); color: var(--muted); font-size: var(--type-description-size); text-align: center; }
 .dbui-empty > p { margin: 0; }
-.dbui-empty > p + * { margin-block-start: var(--space-3); }
+.dbui-empty > p:where([role]) + * { margin-block-start: var(--space-3); }
 .dbui-hint { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); margin: var(--space-1) 0; }
 .dbui-hint.danger, .dbui-btn.danger, .dbui-menu-item.danger { color: var(--danger); }
 
@@ -286,7 +286,8 @@
 .dbui-group-head { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) var(--space-1); min-height: var(--space-7); }
 /* Der Pfeil zeigt sich erst beim Überfahren, mit dem Fokus darauf oder wenn die Gruppe zu ist: davor bleibt der Rand leer. */
 @media (hover: hover) {
-  .dbui-group-head[aria-expanded="true"]:not(:hover, :focus-within) .dbui-group-toggle { opacity: 0; }
+  .dbui-group-head[aria-expanded="true"] .dbui-group-toggle { opacity: 0; }
+  .dbui-group-head:hover .dbui-group-toggle.dbui-group-toggle, .dbui-group-head:focus-within .dbui-group-toggle.dbui-group-toggle { opacity: 1; }
 }
 .dbui-group-title { font-weight: var(--weight-heading); font-size: var(--type-ui-size); color: var(--ink); }
 .dbui-group-page { display: inline-flex; min-width: 0; margin-left: calc(-1 * var(--space-2)); font-weight: var(--weight-heading); }
@@ -933,7 +934,7 @@ html:not([data-phone]) .dbui-cal-bar { row-gap: var(--space-5); }
 /* Titel ausgeblendet („Show database title“ aus): auch die Werkzeugleiste tritt zurück – ohne Linie, unsichtbar bis zum
    Überfahren oder Fokus. Ihr Platz bleibt, damit beim Überfahren nichts springt. */
 .dbui-root.inline .dbui-head.untitled .dbui-toolbar { box-shadow: none; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
-.dbui-root.inline:is(:hover, :focus-within) .dbui-head.untitled .dbui-toolbar { opacity: 1; }
+.dbui-root.inline:hover .dbui-head.untitled .dbui-toolbar, .dbui-root.inline:focus-within .dbui-head.untitled .dbui-toolbar { opacity: 1; }
 /* BSD-621: Datumsauswahl – Datum und Uhrzeit nebeneinander als Based-Felder; solange ein Feld darin den Fokus zeigt,
    nimmt die aktive Zelle darunter ihren Rahmen zurück (ein Rahmen zur Zeit, elements.md Abschnitt 3). */
 .dbui-date-fields { display: flex; gap: var(--space-2); }
@@ -942,7 +943,7 @@ html:not([data-phone]) .dbui-cal-bar { row-gap: var(--space-5); }
 /* BSD-669: Zeigt ein anderes Bedienelement der Datenbank den Tastatur-Fokus (z. B. „+“ im Spaltenkopf, nachdem sein
    Menü mit Esc zu ging, oder ein Knopf der Werkzeugleiste), nimmt die aktive Zelle ihren Rahmen zurück – ein Rahmen zur
    Zeit. Zelleneditoren zählen nicht: dort bleibt der Zellenrahmen stehen (elements.md Abschnitt 3, „In Bearbeitung“). */
-.dbui-root:has(:is(button, a, input, select, textarea, [role="button"]):focus-visible:not(.dbui-cell *, .dbui-cell-editor *)) .dbui-cell.active { box-shadow: none; }
+.dbui-root[data-control-focus] .dbui-cell.active { box-shadow: none; }
 
 /* Autofill mit Vorschau (14.12.2026): fertige Anweisungen als Reihe, Vorschläge als Liste zum Abhaken. */
 .dbui-autofill-presets { display: flex; flex-wrap: wrap; gap: var(--space-1); }

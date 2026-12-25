@@ -202,11 +202,11 @@
 .chat-main .composer-bar:has(> .based-picker) > .based-quick { flex-shrink: 100; }
 /* Mit Denkstufe wird die Leiste früher eng: dann zeigt der Freigabe-Modus seine Kurzfassung (wie sonst erst ganz schmal). */
 @container chat-body (max-width: 42rem) {
-  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] { padding-inline: var(--space-1); flex: none; }
+  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] { --pill-chevron: none; padding-inline: var(--space-1); flex: none; }
   .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-icon { display: inline-flex; }
   .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-label { display: none; }
   .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-short { display: inline; }
-  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] > svg { display: none; }
+  .chat-main .composer-bar .pill[data-option="permission"] > svg { display: var(--pill-chevron, inline); }
 }
 @container chat-body (max-width: 34rem) {
   .chat-main .composer-bar { gap: var(--space-1); }

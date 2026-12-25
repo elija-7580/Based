@@ -35,7 +35,7 @@ html:not([data-phone]) .home {
   .home-agenda { background: none; padding: var(--space-2) 0 var(--space-3); border-radius: 0; border-block: 1px solid var(--line); }
   .home-agenda-head { align-items: center; flex-wrap: nowrap; }
   .home-agenda-head nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-  .home-agenda .agenda-strip:not(:has([data-active])) { display: grid; }
+  .home-agenda .agenda-strip:not([data-chosen]) { display: grid; }
   .home-agenda-head h2 { margin: 0; }
   .home-agenda-head .astryx-button { flex: none; padding-inline: var(--space-2); }
   .home-side { border-left: thin solid var(--line); padding-inline-start: var(--space-5); min-height: 0; }
@@ -203,11 +203,17 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
 }
 /* Niedrige Fenster: solange niemand schreibt, ist das Eingabefeld eine Zeile; Projekt und Modell kommen mit dem Fokus. */
 @media (max-height: 43rem) {
-  html:not([data-phone]) .home .home-dock:not(:focus-within, :has([aria-expanded="true"], .composer-input:not(:placeholder-shown))) {
-    .home-planner, .composer-field > .based-inline-status { display: none; }
-    .composer-field { flex-flow: row wrap; align-items: center; padding-block: var(--space-1); }
-    .composer-input { flex: 1; width: auto; min-width: 0; }
-    .composer-bar { flex: none; }
+  /* Der Zustand steht als Eigenschaft am Feld selbst: mit Nachfahren hinter `:not(:has(…))` rechnete Safari die ganze Seite neu. */
+  html:not([data-phone]) .home .home-dock:not([data-focus], :has([aria-expanded="true"], .composer-input:not(:placeholder-shown))) {
+    --dock-planner: none; --dock-status: none; --dock-flow: row wrap; --dock-align: center; --dock-pad: var(--space-1);
+    --dock-input: 1; --dock-input-width: auto; --dock-input-min: 0; --dock-bar: none;
+  }
+  html:not([data-phone]) .home .home-dock {
+    .home-planner { display: var(--dock-planner, contents); }
+    .composer-field > .based-inline-status { display: var(--dock-status, flex); }
+    .composer-field { flex-flow: var(--dock-flow, column); align-items: var(--dock-align, normal); padding-block: var(--dock-pad, var(--space-3) var(--space-2)); }
+    .composer-input { flex: var(--dock-input, none); width: var(--dock-input-width, 100%); min-width: var(--dock-input-min, auto); }
+    .composer-bar { flex: var(--dock-bar, 0 1 auto); }
   }
   html:not([data-phone]) .home { .home-top { padding-block-start: var(--space-3); } .home-greet > .home-sentence { display: none; } .home-main { padding-block-start: var(--space-3); } .home-bottom { padding-block-end: var(--space-2); } }
 }
@@ -217,6 +223,7 @@ html[data-phone] .home .home-dock .composer-input { flex: 1; min-width: 0; paddi
 html[data-phone] .home .home-dock .composer-bar { flex: none; gap: var(--space-1); }
 html[data-phone] .home .home-bottom { position: sticky; bottom: calc(-1 * var(--space-3)); order: 9; z-index: 1; background: var(--bg); margin-inline: calc(-1 * var(--space-3)); padding: var(--space-2) var(--space-3) var(--space-3); border-top: 1px solid var(--line); box-shadow: 0 var(--space-7) 0 var(--bg); }
 html[data-phone] .home .home-dock .composer { padding: 0; background: none; }
-html[data-phone] .home .home-dock:not(:focus-within, :has([aria-expanded="true"])) .home-planner { display: none; }
+html[data-phone] .home .home-dock:not([data-focus], :has([aria-expanded="true"])) { --dock-planner: none; }
+html[data-phone] .home .home-dock .home-planner { display: var(--dock-planner, flex); }
 html[data-phone] .home:not([data-selected]) .home-main > :is(.work-views, .home-list, .home-empty, .home-keys) { order: 2; }
 html[data-phone] .home:not([data-selected]) .home-side { order: 1; }

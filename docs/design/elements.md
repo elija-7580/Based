@@ -688,6 +688,19 @@ Vier Arten. Jede Einblendung in Based ist eine davon.
 Wer eine Stelle sieht, die dieser Datei widerspricht und nicht zum eigenen Eintrag gehört, legt einen
 Backlog-Eintrag „Design · Element-System …“ an und ändert sie nicht nebenbei.
 
+### Schnelle Selektoren (seit 25. 12. 2026)
+
+Eine einzige CSS-Regel kann jede Eingabe der App bremsen, auch auf Seiten, auf denen sie nie greift. Verboten sind
+(`ci/css-speed.test.mjs`, Messung `ci/perf/interactions.mjs`):
+
+- `:has()` vor einem Ziel ohne Klasse oder Attribut (`dialog:has(.a) > div`, `.a:has(.b) > *`), ebenso vor `.bx2-row`.
+- `:nth-child()` und Verwandte ohne Klasse am selben Stück (`.row > :nth-child(2)`).
+- `:focus-within` in `:is()` oder `:not()` vor einem Nachfahren. Statt `.a:is(:hover, :focus-within) .b` also
+  `.a:hover .b, .a:focus-within .b`; statt `.a:not(:focus-within) .b` die Regel umdrehen.
+
+Stattdessen: dem Ziel eine Klasse geben, am Vorfahren ein Attribut setzen (`shell/markAncestors.ts`) oder den Zustand als
+Eigenschaft an den Vorfahren schreiben und beim Kind mit `var()` lesen.
+
 ## 7 · Umstellung
 
 **Stand 17. 11. 2026 (erste Runde, Fotos `screens/web-elements-v11-*.png`):** umgesetzt sind die Standardgröße (kein

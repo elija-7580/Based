@@ -722,6 +722,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     at.current = null;
     if (document.activeElement === document.body) homeRef.current?.querySelector<HTMLElement>(".home-list")?.focus({ preventScroll: true });
   });
+  // `:focus-within` als Attribut: im CSS dieser Regel (overview.css) kostete es in Safari bei jedem Fokuswechsel der App.
+  const dockRef = useRef<HTMLDivElement>(null);
+  const markDock = () => { const el = dockRef.current; el?.toggleAttribute("data-focus", el.contains(document.activeElement)); };
+  useLayoutEffect(markDock);
   const closePreview = () => {
     flushSync(() => setSelectedKey(undefined));
     const home = homeRef.current;
@@ -988,7 +992,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       hideNotice={!phone || waitingShown} />
   );
   const dock = (
-    <div className="home-dock">
+    <div className="home-dock" ref={dockRef} onFocus={markDock}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) markDock(); }}>
               {cardSlot}
               <Composer client={client} showDetails={false} onSubmit={submit} disabled={!state.ready || (!following && (!available || savingModel)) || state.status.state === "readonly"} label="Tell Based" inputID="home-ask" draftKey="home" commands={slashCommands}
                 placeholder={following ? `Follow up on “${selected?.title ?? "this run"}”…` : projectID && available ? "Give " + projectName(projectID) + " a next step…" : phone ? "Ask Based…" : "Ask Based to do something…"}

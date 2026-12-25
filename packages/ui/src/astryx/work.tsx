@@ -56,19 +56,22 @@ export function BasedDialogFooter({ children }: { children: ReactNode }) {
   return <HStack className="based-dialog-footer" gap={2} wrap="wrap" hAlign="end">{children}</HStack>;
 }
 
-export function BasedDetailOverlay({ open, onOpenChange, title, subtitle, navigation, expand, side, children }: {
+export function BasedDetailOverlay({ open, onOpenChange, title, subtitle, navigation, expand, side, page, children }: {
   open: boolean; onOpenChange: (open: boolean) => void; title: string; subtitle: ReactNode;
   navigation: ReactNode; expand: ReactNode; children: ReactNode;
   side: { width: number; handle: ReactNode } | undefined;
+  /** Die Zeile ist da: die Hülle trägt `data-row-peek`, daran hängen ihre Farben (apps/web, rowPeek.css). */
+  page?: boolean;
 }) {
   const header = { title, subtitle, startContent: navigation, endContent: expand, onOpenChange };
+  const mark = page ? { "data-row-peek": "" } : {};
   const content = <LayoutContent>{side?.handle}{children}</LayoutContent>;
   return side ? (
-    <Drawer isOpen={open} onOpenChange={onOpenChange} label={title + ": page"} hasScrim={false} width={side.width}>
+    <Drawer isOpen={open} onOpenChange={onOpenChange} label={title + ": page"} hasScrim={false} width={side.width} {...mark}>
       <Layout header={<DrawerHeader {...header} />} content={content} />
     </Drawer>
   ) : (
-    <Dialog isOpen={open} onOpenChange={onOpenChange} width="min(60rem, 92vw)" maxHeight="88dvh">
+    <Dialog isOpen={open} onOpenChange={onOpenChange} width="min(60rem, 92vw)" maxHeight="88dvh" {...mark}>
       <Layout header={<DialogHeader {...header} />} content={content} />
     </Dialog>
   );

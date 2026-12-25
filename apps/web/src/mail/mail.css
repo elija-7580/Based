@@ -111,8 +111,8 @@
 .mail-row-end { position: relative; display: flex; align-items: center; justify-content: flex-end; min-width: 0; height: 100%; }
 .mail-row-time { white-space: nowrap; font-variant-numeric: tabular-nums; padding-right: var(--space-1); }
 .mail-row-actions { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
-.mail-row:is(:hover, :focus-within) .mail-row-actions { opacity: 1; }
-.mail-row:is(:hover, :focus-within) .mail-row-time:has(+ .mail-row-actions), .mail-row:is(:hover, :focus-within):has(.mail-row-actions) .mail-row-glyph[data-glyph="flag"] { visibility: hidden; }
+.mail-row:hover .mail-row-actions, .mail-row:focus-within .mail-row-actions { opacity: 1; }
+.mail-row:hover .mail-row-time:has(+ .mail-row-actions), .mail-row:focus-within .mail-row-time:has(+ .mail-row-actions), .mail-row:hover:has(.mail-row-actions) .mail-row-glyph[data-glyph="flag"], .mail-row:focus-within:has(.mail-row-actions) .mail-row-glyph[data-glyph="flag"] { visibility: hidden; }
 .mail-row-skeleton .mail-row-from, .mail-row-skeleton .mail-row-line { display: block; }
 /* Datumsgruppe: leise Überschrift auf der Kante des Absenders */
 .mail-group { display: flex; align-items: flex-end; box-sizing: border-box; height: 100%; padding: 0 0 var(--space-2) var(--mail-gutter); }
@@ -310,8 +310,8 @@
 .mail-row-select { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; height: 100%; }
 .mail-row-select > * { grid-area: 1 / 1; }
 .mail-row-select > :not(.mail-row-dot) { opacity: 0; }
-.mail-row:is(:hover, :focus-within, [data-picked]) .mail-row-select > :not(.mail-row-dot) { opacity: 1; }
-.mail-row:is(:hover, :focus-within, [data-picked]) .mail-row-dot { visibility: hidden; }
+.mail-row:hover .mail-row-select > :not(.mail-row-dot), .mail-row:focus-within .mail-row-select > :not(.mail-row-dot), .mail-row[data-picked] .mail-row-select > :not(.mail-row-dot) { opacity: 1; }
+.mail-row:hover .mail-row-dot, .mail-row:focus-within .mail-row-dot, .mail-row[data-picked] .mail-row-dot { visibility: hidden; }
 .mail-bar-actions { flex: none; display: inline-flex; }
 .mail-picked { width: 100%; }
 .mail-foot, .mail-head, .mail-bar, .mail-reader-bar { flex-wrap: wrap; flex-shrink: 0; }
@@ -341,7 +341,7 @@
   .mail-row-line { grid-area: subject; }
   .mail-row-end { grid-area: time; }
   .mail-row .mail-row-actions { display: none; }
-  .mail-row:is(:hover, :focus-within) .mail-row-time:has(+ .mail-row-actions), .mail-row:is(:hover, :focus-within):has(.mail-row-actions) .mail-row-glyph[data-glyph="flag"] { visibility: visible; }
+  .mail-row:hover .mail-row-time:has(+ .mail-row-actions), .mail-row:focus-within .mail-row-time:has(+ .mail-row-actions), .mail-row:hover:has(.mail-row-actions) .mail-row-glyph[data-glyph="flag"], .mail-row:focus-within:has(.mail-row-actions) .mail-row-glyph[data-glyph="flag"] { visibility: visible; }
   .mail-reader-pos { display: none; }
 }
 @media (hover: none) {
@@ -373,6 +373,6 @@
 @media (hover: hover) {
   .mail[data-layout="split"] .mail-row-dot { display: block; }
   .mail[data-layout="split"] .mail-row .mail-row-select > :not(.mail-row-dot) { opacity: 0; }
-  .mail[data-layout="split"] .mail-row:is(:hover, :focus-within, [data-picked]) .mail-row-select > :not(.mail-row-dot) { opacity: 1; }
-  .mail[data-layout="split"] .mail-row:is(:hover, :focus-within, [data-picked]) .mail-row-dot { visibility: hidden; }
+  .mail[data-layout="split"] .mail-row:hover .mail-row-select > :not(.mail-row-dot), .mail[data-layout="split"] .mail-row:focus-within .mail-row-select > :not(.mail-row-dot), .mail[data-layout="split"] .mail-row[data-picked] .mail-row-select > :not(.mail-row-dot) { opacity: 1; }
+  .mail[data-layout="split"] .mail-row:hover .mail-row-dot, .mail[data-layout="split"] .mail-row:focus-within .mail-row-dot, .mail[data-layout="split"] .mail-row[data-picked] .mail-row-dot { visibility: hidden; }
 }

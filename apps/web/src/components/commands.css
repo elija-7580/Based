@@ -67,7 +67,7 @@
    Knöpfe am Fuß tauschen ihr Symbol gegen die Taste und werden dafür so breit wie sie. */
 .command-hint { display: inline-flex; pointer-events: none; user-select: none; position: absolute; inset-inline-end: 0; inset-block-end: 0; z-index: 3; }
 .command-hint .keycap { background: var(--surface-raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
-.workspace-tools .rail-btn:has(> .command-hint) > svg,
+.workspace-tools .rail-btn > svg:has(~ .command-hint),
 .sidebar-view .rail-btn:has(> .command-hint) > .nav-icon-badge { display: none; }
 .sidebar-view .workspace-tools .rail-btn:has(> .command-hint) { width: auto; padding-inline: 0; }
 :where(button, [role=treeitem], [role=gridcell], .bx2-block, div, span, [role=option]):has(> .command-hint) { position: relative; }
@@ -76,7 +76,7 @@
 .command-hint[data-row], .sidebar-view :not(.rail-btn, .sidebar-hide) > .command-hint { inset-inline-end: var(--space-2); inset-block: 0; align-items: center; }
 .rail .command-hint { inset: 0; justify-content: center; align-items: center; }
 .sidebar-view .sidebar-hide:has(> .command-hint) { opacity: 1; }
-.sidebar-view .sidebar-hide:has(> .command-hint) > svg { visibility: hidden; }
+.sidebar-view .sidebar-hide > svg:has(~ .command-hint) { visibility: hidden; }
 .sidebar-view .sidebar-hide > .command-hint { inset: 0; align-items: center; justify-content: center; }
 /* Zahl am Ende einer Zeile macht der Taste Platz; im Suchfeld sitzt sie mittig; am Reiter über seinem Wort. */
 :has(> .command-hint) > .nav-row-count { visibility: hidden; }

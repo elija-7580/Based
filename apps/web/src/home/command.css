@@ -34,8 +34,8 @@
   padding-inline: 0;
 }
 /* Heute ist der volle Kreis (wie im Kalender); ist ein anderer Tag gewählt, trägt der ihn und heute nur die Farbe. */
-.agenda-strip:not(:has([data-active])) li[data-today] button { background: var(--button); color: var(--button-ink); }
-.agenda-strip:has([data-active]) li[data-today]:not([data-active]) button { color: var(--accent); }
+.agenda-strip:not([data-chosen]) li[data-today] button { background: var(--button); color: var(--button-ink); }
+.agenda-strip[data-chosen] li[data-today]:not([data-active]) button { color: var(--accent); }
 .agenda-strip li:is([data-today],[data-active]) .t-meta { color: var(--ink); font-weight: 600; }
 .home-main > .home-notes { padding-inline: var(--space-2); }
 .home .home-side { border: thin solid color-mix(in srgb, var(--ink) 6%, transparent); }
@@ -73,12 +73,12 @@
 @container portfolio (max-width: 46rem) {
   .portfolio-cols { display: none; }
   .portfolio-row { grid-template: "name name menu" "next next next" "progress people people" / auto minmax(0, 1fr) var(--control-md); }
-  .portfolio-row > :nth-child(1) { grid-area: name; }
-  .portfolio-row > :nth-child(2) { grid-area: next; }
-  .portfolio-row > :nth-child(3) { grid-area: people; justify-content: flex-end; }
-  .portfolio-row > :nth-child(4) { grid-area: progress; display: flex; align-items: baseline; gap: var(--space-2); padding-inline-start: var(--under); }
+  .portfolio-row > .portfolio-name { grid-area: name; }
+  .portfolio-row > .portfolio-next { grid-area: next; }
+  .portfolio-row > .portfolio-people { grid-area: people; justify-content: flex-end; }
+  .portfolio-row > .portfolio-progress { grid-area: progress; display: flex; align-items: baseline; gap: var(--space-2); padding-inline-start: var(--under); }
   .portfolio-next:has(> .portfolio-none:only-child) { display: none; }
-  .portfolio-row > :nth-child(5) { grid-area: menu; }
+  .portfolio-row > :not(.portfolio-name, .portfolio-next, .portfolio-people, .portfolio-progress) { grid-area: menu; }
 }
 @container portfolio (max-width: 38rem) {
   .portfolio-inner { padding: var(--space-4); }
@@ -89,7 +89,7 @@
   .home-main .home-agenda { padding-block: var(--space-1) var(--space-2); }
 }
 @media (max-height: 44rem) {
-  html:not([data-phone]) .home .agenda-strip:not(:has([data-active])) { display: none; }
+  html:not([data-phone]) .home .agenda-strip:not([data-chosen]) { display: none; }
 }
 html[data-phone] .home { overflow: auto; padding: var(--space-3); }
 html[data-phone] .home:not([data-selected]) .home-inner { display: flex; flex-direction: column; height: auto; }
