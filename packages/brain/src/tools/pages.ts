@@ -5,7 +5,7 @@
 import {
   addStarterTemplate, COVER_COLOR_IDS, COVER_GRADIENT_COUNT, COVER_HEIGHT_MAX, COVER_HEIGHT_MIN, ICON_COLORS, parsePhosphorIcon, phosphorIcon, sectionOf, setCoverHeight, setCoverPosition,
   setPageCover, setPageFormat, setPageIcon, setPageIconImage, STARTER_TEMPLATES, workspaceFiles, type InsertPosition, type PageCoverValue, type PageDestination, type StarterTemplateID,
-  backlinksTo, duplicatePages, putMarkdownBlocks, insertPage, isBoardPage, isPageLike, isTrashed, keyOf, MarkdownImporter, movePages, pageLocation, PRIVATE, replaceInRichText, restorePages, setFavorite, sortKeys,
+  duplicatePages, putMarkdownBlocks, insertPage, isBoardPage, isPageLike, isTrashed, keyOf, MarkdownImporter, movePages, pageLocation, PRIVATE, replaceInRichText, restorePages, setFavorite, sortKeys,
   trashedPages, trashPages, deleteForever, emptyTrash, plainText, type Block,
 } from "@based/core";
 import { bool, limitSchema, needStr, obj, offsetSchema, optNum, optStr, pageID, paged, S, str, ToolError, type ToolDef } from "./base.js";
@@ -480,7 +480,7 @@ export function pageTools(ctx: ToolCtx): ToolDef[] {
       run: (a) => {
         const id = needStr(a, "id");
         ctx.page(id, true);
-        const ids = backlinksTo(store, id);
+        const ids = ctx.graph().backlinks(id);
         return ids.length === 0 ? "No backlinks." : paged(ids.map(ctx.line), Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0));
       },
     },

@@ -79,6 +79,11 @@ export class RelationGraph {
     else this.relTargets.delete(id);
   }
 
+  /** Seiten, die `pageID` erwähnen oder verlinken: wie `backlinksTo`, ohne dafür den Workspace zu durchsuchen. */
+  backlinks(pageID: string): string[] {
+    return this.links.backlinks(this.store, pageID);
+  }
+
   private live(id: string): boolean {
     const b = this.store.blocks.get(id);
     return !!b && isPageLike(b) && !isTrashed(this.store, id);
