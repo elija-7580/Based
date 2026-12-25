@@ -8,6 +8,7 @@ import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedMenu, BasedPic
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyText } from "../../shell/copyText.js";
 import { codeMessage, inviteMember, listMembers, removeMember, resetMemberPassword, revokeInvite, ROLE_HINT, ROLE_LABEL, setMemberRole, type Member, type MemberInvite, type MemberList, type MemberRole } from "../../shell/members.js";
+import { removeMemberTwoFactor } from "../../shell/twoFactor.js";
 import type { SyncConfig } from "../../worker/protocol.js";
 import { Lines, Note, Row, Snippet } from "./parts.js";
 
@@ -18,7 +19,8 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function memberLine(m: Member, self = false): string {
   const access = m.role === "admin" ? "" : m.pages ? ` · ${plural(m.pages, "page", "pages")} shared` : " · nothing shared yet";
   const devices = m.signedIn ? ` · signed in on ${plural(m.signedIn, "device", "devices")}` : " · not signed in";
-  return `${m.login} · ${ROLE_LABEL[m.role]}${self ? " · you" : ""}${access}${devices}${m.codeBy ? ` · code from ${m.codeBy}` : ""}`;
+  const how = m.companyOnly ? " · company sign-in" : m.twoFactor ? " · two-step sign-in" : "";
+  return `${m.login} · ${ROLE_LABEL[m.role]}${self ? " · you" : ""}${access}${devices}${how}${m.codeBy ? ` · code from ${m.codeBy}` : ""}`;
 }
 
 /** „expires in 6 days“, „expires today“. */
@@ -27,7 +29,7 @@ export function expiryLine(expiresAt: number, now = Date.now()): string {
   return days >= 1 ? `expires in ${plural(days, "day", "days")}` : "expires today";
 }
 
-type Ask = { kind: "role"; member: Member; role: MemberRole } | { kind: "remove"; member: Member } | { kind: "reset"; member: Member } | { kind: "withdraw"; invite: MemberInvite };
+type Ask = { kind: "role"; member: Member; role: MemberRole } | { kind: "remove"; member: Member } | { kind: "reset"; member: Member } | { kind: "two-factor"; member: Member } | { kind: "withdraw"; invite: MemberInvite };
 
 export interface MembersGroupProps {
   server: SyncConfig;
@@ -81,6 +83,7 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
     try {
       if (ask.kind === "role") await setMemberRole(server, ask.member.id, ask.role);
       else if (ask.kind === "remove") await removeMember(server, ask.member.id);
+      else if (ask.kind === "two-factor") await removeMemberTwoFactor(server, ask.member.id);
       else if (ask.kind === "withdraw") await revokeInvite(server, ask.invite.id);
       else showCode((await resetMemberPassword(server, ask.member.id)).code, "reset", ask.member.login);
       await load();
@@ -103,6 +106,8 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
     title: `Remove ${ask.member.name}?`, description: `${ask.member.login} loses access on all devices${ask.member.role === "member" ? ", and pages shared with them are no longer shared" : ""}. Links and invitations they created stop working. Pages and changes they made stay.${check}`, action: "Remove", danger: true,
   } : ask?.kind === "reset" ? {
     title: `Reset the password of ${ask.member.name}?`, description: "You get a code to pass on. With it they choose a new password. Their current password works until then.", action: "Create code", danger: false,
+  } : ask?.kind === "two-factor" ? {
+    title: `Turn off two-step sign-in for ${ask.member.name}?`, description: "Do this only if they lost their phone and their recovery codes, and you are sure it is them. After that their password alone is enough, until they turn it on again.", action: "Turn off", danger: true,
   } : ask?.kind === "withdraw" ? {
     title: "Withdraw this code?", description: `The code for ${ask.invite.login} stops working.`, action: "Withdraw", danger: true,
   } : undefined;
@@ -120,6 +125,7 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
             ...(!mayAdmins ? [] : [m.role === "admin" ? { label: "Make member…", description: ROLE_HINT.member, onSelect: () => setAsk({ kind: "role", member: m, role: "member" }) }
               : { label: "Make admin…", description: ROLE_HINT.admin, onSelect: () => setAsk({ kind: "role", member: m, role: "admin" }) }]),
             { label: "Reset password…", onSelect: () => setAsk({ kind: "reset", member: m }) },
+            ...(mayAdmins && m.twoFactor ? [{ label: "Turn off two-step sign-in…", description: "If they lost their phone", onSelect: () => setAsk({ kind: "two-factor", member: m }) }] : []),
             {},
             { label: "Remove…", danger: true, onSelect: () => setAsk({ kind: "remove", member: m }) },
           ]} />}

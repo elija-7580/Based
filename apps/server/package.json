@@ -23,6 +23,7 @@
     "@homebridge/node-pty-prebuilt-multiarch": "0.15.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "imapflow": "^2.12.2",
+    "jose": "6.2.17",
     "jpeg-js": "0.4.4",
     "nodemailer": "^10.6.6",
     "onnxruntime-web": "1.20.1",
