@@ -3,7 +3,8 @@
 //
 // Mail: der echte Transport – IMAP mit imapflow (MIT), SMTP mit nodemailer (MIT-0). Immer verschlüsselt: `secure`
 // heißt TLS von Anfang an, sonst ist STARTTLS Pflicht (ohne bricht die Verbindung ab, statt im Klartext zu reden).
-// Alles hat eine Zeitgrenze. Je Konto zwei IMAP-Verbindungen: eine für Befehle, eine, die im Posteingang wartet (IDLE).
+// Alles hat eine Zeitgrenze. Je Konto zwei IMAP-Verbindungen: eine für Befehle, eine, die im Posteingang wartet (IDLE);
+// eine dritte öffnet der Dienst nur, wenn jemand eine Mail öffnet und die erste gerade lange beschäftigt ist.
 // Die Bibliotheken schreiben nichts ins Protokoll (`logger: false`) – dort stünden Adressen und Betreffs.
 import type { ConnectionOptions } from "node:tls";
 import { TextDecoder } from "node:util";
@@ -125,11 +126,23 @@ function envelopeOf(m: FetchMessageObject): RemoteEnvelope {
   };
 }
 
+/** Bedingungen zusammenlegen, solange kein Feld doppelt vorkommt: eine Abfrage statt einer je Bedingung. */
+export function mergeCriteria(criteria: readonly RemoteSearch[]): RemoteSearch[] {
+  const out: RemoteSearch[] = [];
+  for (const c of criteria) {
+    const free = out.find((o) => !(Object.keys(c) as (keyof RemoteSearch)[]).some((k) => c[k] !== undefined && o[k] !== undefined));
+    if (free) Object.assign(free, Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined)));
+    else out.push({ ...c });
+  }
+  return out;
+}
+
 class ImapSession implements MailSession {
   private idler: ImapFlow | undefined;
   private readonly closeListeners: (() => void)[] = [];
   private closedByUs = false;
   private dead = false;
+  private noModseq = false;
 
   /** Pause, bevor nach einem Abbruch der wartenden Verbindung neu gewartet wird. */
   private readonly rearmMs = 30_000;
@@ -168,18 +181,25 @@ class ImapSession implements MailSession {
 
   status(path: string): Promise<RemoteFolderStatus> {
     return this.guard(async () => {
-      const s = await this.client.status(path, { messages: true, uidNext: true, uidValidity: true, unseen: true });
+      const query = { messages: true, uidNext: true, uidValidity: true, unseen: true };
+      let s = await this.client.status(path, { ...query, highestModseq: !this.noModseq });
+      // Manche Server führen CONDSTORE auf, kennen es hier aber nicht: dann ohne die Änderungsnummer.
+      if (!s && !this.noModseq && this.client.usable) {
+        s = await this.client.status(path, query);
+        this.noModseq = !!s;
+      }
       if (!s) throw new MailTransportError("other", "imap");
-      return { uidValidity: String(s.uidValidity ?? ""), uidNext: s.uidNext ?? 0, total: s.messages ?? 0, unread: s.unseen ?? 0 };
+      return { uidValidity: String(s.uidValidity ?? ""), uidNext: s.uidNext ?? 0, total: s.messages ?? 0, unread: s.unseen ?? 0, ...(s.highestModseq ? { modseq: String(s.highestModseq) } : {}) };
     });
   }
 
   search(path: string, criteria: readonly RemoteSearch[]): Promise<number[]> {
     return this.inBox(path, async () => {
       if (!this.client.mailbox || this.client.mailbox.exists === 0) return [];
-      // Jede Bedingung einzeln, dann die Schnittmenge: so gelten mehrere Wörter zusammen, ohne verschachtelte Abfragen.
+      // Verschiedene Felder in einer Abfrage (IMAP verknüpft sie mit UND); dasselbe Feld mehrfach – zwei Wörter – einzeln
+      // und dann die Schnittmenge.
       let hits: Set<number> | undefined;
-      for (const c of criteria) {
+      for (const c of mergeCriteria(criteria)) {
         const found = await this.client.search({
           ...(c.text ? { text: c.text } : {}), ...(c.from ? { from: c.from } : {}), ...(c.to ? { to: c.to } : {}), ...(c.subject ? { subject: c.subject } : {}),
           ...(c.before !== undefined ? { before: new Date(c.before) } : {}), ...(c.since !== undefined ? { since: new Date(c.since) } : {}),
@@ -200,28 +220,43 @@ class ImapSession implements MailSession {
       const exists = box ? box.exists : 0;
       if (exists === 0) return [];
       const query = { uid: true, flags: true, envelope: true, internalDate: true, bodyStructure: true, threadId: true, headers: ["references"] };
+      // Der Text für die Vorschau steht fast immer in Teil 1: gleich mitholen, das spart den zweiten Abruf. Lehnt der
+      // Server das ab, kommen die Köpfe ohne ihn.
+      const headers = async (which: string, options: { uid?: boolean } = {}) => {
+        try {
+          return await this.client.fetchAll(which, { ...query, bodyParts: [{ key: "1", start: 0, maxLength: PREVIEW_BYTES }] }, { ...options });
+        } catch (e) {
+          if (classifyError(e, "imap").kind !== "other" || !this.client.usable) throw e;
+          return this.client.fetchAll(which, query, { ...options });
+        }
+      };
       let raw: FetchMessageObject[];
-      if ("newest" in range) raw = await this.client.fetchAll(`${Math.max(1, exists - range.newest + 1)}:*`, query);
-      else if ("fromUid" in range) raw = await this.client.fetchAll(`${range.fromUid}:*`, query, { uid: true });
+      if ("newest" in range) raw = await headers(`${Math.max(1, exists - range.newest + 1)}:*`);
+      else if ("fromUid" in range) raw = await headers(`${range.fromUid}:*`, { uid: true });
       else {
-        let uids: number[];
-        if ("uids" in range) uids = [...range.uids];
+        raw = [];
+        if ("uids" in range) for (let i = 0; i < range.uids.length; i += 200) raw.push(...await headers(range.uids.slice(i, i + 200).join(","), { uid: true }));
         else {
           if (range.beforeUid <= 1) return [];
           const older = await this.client.search({ uid: `1:${range.beforeUid - 1}` }, { uid: true });
           if (!Array.isArray(older)) throw new MailTransportError("other", "imap");
-          uids = older.sort((a, b) => a - b).slice(-range.count);
+          // Lückenlos die höchsten: als Bereich in einem Abruf statt als lange Liste.
+          const uids = older.sort((a, b) => a - b).slice(-range.count);
+          if (uids.length) raw = await headers(`${uids[0]!}:${uids.at(-1)!}`, { uid: true });
         }
-        raw = [];
-        for (let i = 0; i < uids.length; i += 200) raw.push(...await this.client.fetchAll(uids.slice(i, i + 200).join(","), query, { uid: true }));
       }
       const out = new Map<number, RemoteEnvelope>();
-      // Vorschau: je Nachricht der Anfang ihres Textteils; Nachrichten mit demselben Teil in einem Abruf.
+      // Vorschau aus einem anderen Teil: der Anfang des Textteils; Nachrichten mit demselben Teil in einem Abruf.
       const byPart = new Map<string, { uid: number; html: boolean; encoding: string; charset: string }[]>();
       for (const m of raw) {
         out.set(m.uid, envelopeOf(m));
         const text = inspectStructure(m.bodyStructure).text;
         if (!text) continue;
+        if (text.part === "1" && m.bodyParts) {
+          const bytes = [...m.bodyParts.values()][0];
+          if (bytes) out.get(m.uid)!.preview = { text: decodePreview(bytes, text.encoding, text.charset), html: text.html };
+          continue;
+        }
         const list = byPart.get(text.part) ?? [];
         list.push({ uid: m.uid, html: text.html, encoding: text.encoding, charset: text.charset });
         byPart.set(text.part, list);
@@ -262,6 +297,30 @@ class ImapSession implements MailSession {
     });
   }
 
+  fetchSources(path: string, uids: readonly number[], validity: string | undefined, each: (uid: number, source: Buffer | MailTransportError) => Promise<void>, skipAbove?: number): Promise<void> {
+    return this.inBox(path, async () => {
+      this.sameBox(validity);
+      let wanted = [...uids];
+      if (skipAbove !== undefined) {
+        const sizes = await this.client.fetchAll(wanted.join(","), { uid: true, size: true }, { uid: true });
+        wanted = sizes.filter((m) => (m.size ?? Infinity) <= skipAbove).map((m) => m.uid);
+      }
+      if (!wanted.length) return;
+      for await (const m of this.client.fetch(wanted.join(","), { uid: true, size: true, source: { maxLength: this.maxMessageBytes + 1 } }, { uid: true })) {
+
+        // Zwischendurch melden manche Server nur geänderte Flags: ohne Inhalt ist das keine Antwort.
+        if (!m.source || !wanted.includes(m.uid)) continue;
+        await each(m.uid, m.source.length > this.maxMessageBytes || (m.size ?? 0) > m.source.length ? new MailTransportError("oversize", "imap") : m.source);
+      }
+    });
+  }
+
+  /** Gelten die UIDs noch, die der Aufrufer kennt? */
+  private sameBox(validity: string | undefined) {
+    const box = this.client.mailbox;
+    if (validity && (!box || box.uidValidity.toString() !== validity)) throw new MailTransportError("other", "imap");
+  }
+
   gmailLabels(path: string, uids: readonly number[], validity: string, change?: { label: string; add: boolean }): Promise<string[][]> {
     return this.inBox(path, async () => {
       const box = this.client.mailbox;
@@ -285,15 +344,17 @@ class ImapSession implements MailSession {
     });
   }
 
-  setFlags(path: string, uids: readonly number[], change: { add?: readonly string[] | undefined; remove?: readonly string[] | undefined }): Promise<void> {
+  setFlags(path: string, uids: readonly number[], change: { add?: readonly string[] | undefined; remove?: readonly string[] | undefined }, validity?: string): Promise<void> {
     return this.inBox(path, async () => {
+      this.sameBox(validity);
       if (change.add?.length) await this.client.messageFlagsAdd([...uids], [...change.add], { uid: true });
       if (change.remove?.length) await this.client.messageFlagsRemove([...uids], [...change.remove], { uid: true });
     });
   }
 
-  move(path: string, uids: readonly number[], destination: string): Promise<Map<number, number> | undefined> {
+  move(path: string, uids: readonly number[], destination: string, validity?: string): Promise<Map<number, number> | undefined> {
     return this.inBox(path, async () => {
+      this.sameBox(validity);
       const r = await this.client.messageMove([...uids], destination, { uid: true });
       if (!r) throw new MailTransportError("other", "imap");
       return r.uidMap && r.uidMap.size > 0 ? r.uidMap : undefined;

@@ -4,7 +4,7 @@
 // Mail: der Dienst hinter /mail/v1 – erfüllt `MailApi` aus @based/brain/mail. Je Konto hält ein Arbeiter eine
 // IMAP-Sitzung, gleicht Ordner und Köpfe in den Zwischenspeicher ab (`store.ts`), wartet auf neue Mail (IDLE, dazu
 // regelmäßiges Nachfragen) und meldet sie als `mail.received`. Inhalte werden erst geholt, wenn jemand eine Mail
-// öffnet. Aktionen ändern zuerst den Zwischenspeicher, dann den Server; scheitert der, wird zurückgestellt.
+// öffnet, bei neuer Mail kleine gleich im Voraus. Aktionen ändern zuerst den Zwischenspeicher, dann den Server; scheitert der, wird zurückgestellt.
 // Ins Protokoll kommen nur Zähler und Fehlerarten – nie Adressen, Betreffs, Inhalte oder Passwörter.
 import { randomBytes } from "node:crypto";
 import { CalDavError, GOOGLE_CALENDAR_SIGN_IN } from "@based/brain/calendar";
@@ -64,6 +64,8 @@ export interface MailServiceOptions {
   folderLimit?: number | undefined;
   /** Inhalte der so vielen neuesten Nachrichten je Konto bleiben gespeichert (Standard 2000). */
   bodyCache?: number | undefined;
+  /** Inhalte neu eingetroffener Mails, die im Voraus kommen, je Abgleich (Standard 10; 0: erst beim Öffnen). */
+  prefetch?: number | undefined;
   /** Für Tests: der Aufruf an die Liste beim Abbestellen. Gibt den HTTP-Status zurück. */
   unsubscribePost?: ((url: string) => Promise<number>) | undefined;
 }
@@ -108,6 +110,20 @@ export function remoteCriteria(terms: readonly string[]): { criteria: RemoteSear
   return { criteria, words };
 }
 const MAX_WAIT_SECONDS = 55;
+/** So viele Köpfe stehen beim ersten Abgleich eines Ordners sofort da, bevor der Rest folgt (eine Seite der Liste). */
+const FIRST_PAGE = 50;
+/** So lange wartet das Öffnen einer Mail auf einen laufenden Auftrag, bevor es eine zweite Verbindung nimmt. */
+const HELPER_AFTER_MS = 250;
+/** Ungenutzt schließt die zweite Verbindung nach dieser Zeit; ließ der Anbieter keine zu, bleibt sie so lange aus. */
+const HELPER_IDLE_MS = 60_000, HELPER_RETRY_MS = 10 * 60_000;
+/** Spätestens nach dieser Zeit werden die Flags auch dann gelesen, wenn der Server „nichts geändert“ meldet. */
+const FLAGS_FRESH_MS = 60 * 60_000;
+/** Inhalte neuer Mails im Posteingang, die im Voraus kommen: je Abgleich höchstens so viele, so große. */
+const PREFETCH = 10, PREFETCH_BYTES = 256 << 10;
+
+/** Reihenfolge der Aufträge eines Kontos: was jemand gerade öffnet, dann Aktionen und neue Mail, dann Abgleich und Suche, zuletzt Vorausholen. */
+const READ = 0, ACTION = 1, SYNC = 2, IDLE = 3;
+interface Job { rank: number; go: (session: MailSession) => Promise<unknown>; fail: (e: unknown) => void }
 
 const APP_PASSWORD_HOSTS: readonly { test: RegExp; hint: string }[] = [
   { test: /(^|[.@])(gmail|googlemail)\.com$/i, hint: "Choose Sign in with Google or use a Gmail app password (Google Account → Security → 2-Step Verification → App passwords)." },
@@ -188,6 +204,8 @@ type Host = {
   sent(row: MessageRow, env: RemoteEnvelope): void;
   /** Was gespeicherte Suchen mit neuer Mail im Posteingang vorhaben; `false`: nichts, sie bleibt, wie sie ist. */
   sort(row: MessageRow): boolean;
+  /** Diese Mails sind neu im Posteingang: ihre Inhalte im Voraus holen. */
+  prefetch(ids: readonly string[]): void;
   /** Mit wem gemailt wurde (`bindContacts`). */
   contacts(seen: MailContact[]): void;
   /** UIDs, die gerade verschoben werden (im Zwischenspeicher schon weg, auf dem Server noch da) – der Abgleich lässt sie aus. */
@@ -198,7 +216,16 @@ type Host = {
 class AccountWorker {
   private session: MailSession | undefined;
   private connecting: Promise<void> | undefined;
-  private queue: Promise<unknown> = Promise.resolve();
+  /** Nur die Anmeldung; danach dürfen Aufträge laufen, auch wenn der erste Abgleich noch dauert. */
+  private opening: Promise<void> | undefined;
+  private readonly jobs: Job[] = [];
+  private busy = false;
+  private syncing: Promise<unknown> = Promise.resolve();
+  private helper: { session: MailSession; timer?: ReturnType<typeof setTimeout> | undefined; users: number } | undefined;
+  private openingHelper: Promise<void> | undefined;
+  private noHelperUntil = 0;
+  /** Stand je Ordner beim letzten vollständigen Lesen der Flags; ist der Server noch dort, gibt es nichts zu lesen. */
+  private readonly seen = new Map<string, { state: string; at: number }>();
   private stopped = false;
   private failures = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -224,6 +251,7 @@ class AccountWorker {
     this.stopWatch = undefined;
     const s = this.session;
     this.session = undefined;
+    this.dropHelper();
     if (s) await s.close().catch(() => undefined);
     await this.connecting?.catch(() => undefined);
   }
@@ -245,11 +273,13 @@ class AccountWorker {
     if (this.stopped || this.session) return Promise.resolve();
     if (this.connecting) return this.connecting;
     if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = undefined; }
-    this.connecting = this.connectOnce().finally(() => { this.connecting = undefined; });
+    const login = this.login();
+    this.opening = login.then(() => undefined, () => undefined).finally(() => { this.opening = undefined; });
+    this.connecting = login.then((session) => (session ? this.firstSync(session) : undefined)).finally(() => { this.connecting = undefined; });
     return this.connecting;
   }
 
-  private async connectOnce() {
+  private async login(): Promise<MailSession | undefined> {
     const account = this.account();
     if (!account || account.paused) return;
     const creds = this.host.credentials(account);
@@ -269,8 +299,12 @@ class AccountWorker {
     if (this.stopped) { await session.close().catch(() => undefined); return; }
     this.session = session;
     session.onClose(() => this.lost(session));
+    return session;
+  }
+
+  private async firstSync(session: MailSession) {
     try {
-      await this.fullSync(session);
+      await this.fullSync();
       if (this.session !== session) return;
       this.failures = 0;
       this.setState("connected", undefined, { syncedAt: this.host.now(), firstSyncDone: true });
@@ -315,6 +349,7 @@ class AccountWorker {
   private lost(session: MailSession, cause?: unknown) {
     if (this.session !== session) return;
     this.session = undefined;
+    this.dropHelper();
     this.stopWatch?.();
     this.stopWatch = undefined;
     if (this.pollTimer) { clearTimeout(this.pollTimer); this.pollTimer = undefined; }
@@ -332,7 +367,7 @@ class AccountWorker {
     const timer = setTimeout(() => {
       this.pollTimer = undefined;
       const full = this.host.now() - this.lastFull >= this.host.opts.resyncMs;
-      void (full ? this.run((s) => this.fullSync(s)) : this.syncInbox()).catch(() => undefined).finally(() => this.schedulePoll());
+      void (full ? this.fullSync() : this.syncInbox()).catch(() => undefined).finally(() => this.schedulePoll());
     }, this.host.opts.pollMs);
     timer.unref?.();
     this.pollTimer = timer;
@@ -351,23 +386,108 @@ class AccountWorker {
   }
 
   /**
-   * Einen Auftrag mit der Sitzung ausführen, nacheinander. Ohne Sitzung: `MailError` 503 mit dem Grund. Bricht die
-   * Verbindung dabei ab, wird neu verbunden; der Auftrag scheitert trotzdem (der Aufrufer stellt zurück).
+   * Einen Auftrag mit der Sitzung ausführen, nacheinander; `rank`: wer vorgeht, bei gleichem Rang der Reihe nach. Ohne
+   * Sitzung: `MailError` 503 mit dem Grund. Bricht die Verbindung dabei ab, wird neu verbunden; der Auftrag scheitert
+   * trotzdem (der Aufrufer stellt zurück).
    */
-  run<T>(job: (session: MailSession) => Promise<T>): Promise<T> {
-    const next = this.queue.then(async () => {
-      if (this.connecting) await this.connecting.catch(() => undefined);
-      const session = this.session;
-      if (!session) throw this.notConnected();
-      try {
-        return await job(session);
-      } catch (e) {
-        if (e instanceof MailTransportError && (e.kind === "network" || e.kind === "timeout" || e.kind === "auth")) this.lost(session, e);
-        throw e;
+  run<T>(job: (session: MailSession) => Promise<T>, rank = ACTION): Promise<T> {
+    return this.enqueue(job, rank).done;
+  }
+
+  /** Wie `run`; `waits`: läuft noch nicht. `take` nimmt ihn dann wieder aus der Reihe. */
+  private enqueue<T>(job: (session: MailSession) => Promise<T>, rank: number): { done: Promise<T>; waits: () => boolean; take: () => boolean } {
+    let entry!: Job;
+    const done = new Promise<T>((resolve, reject) => { entry = { rank, go: async (session) => { resolve(await job(session)); }, fail: reject }; });
+    this.jobs.push(entry);
+    void this.pump();
+    return { done, waits: () => this.jobs.includes(entry), take: () => { const i = this.jobs.indexOf(entry); if (i >= 0) this.jobs.splice(i, 1); return i >= 0; } };
+  }
+
+  private async pump() {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      // Erst einen Schritt abgeben: was im selben Zug angemeldet wird, entscheidet mit über die Reihenfolge.
+      await undefined;
+      while (this.jobs.length > 0) {
+        if (!this.session && this.opening) { await this.opening; continue; }
+        let next = 0;
+        for (let i = 1; i < this.jobs.length; i++) if (this.jobs[i]!.rank < this.jobs[next]!.rank) next = i;
+        const job = this.jobs.splice(next, 1)[0]!;
+        const session = this.session;
+        try {
+          if (!session) throw this.notConnected();
+          await job.go(session);
+        } catch (e) {
+          if (session && e instanceof MailTransportError && (e.kind === "network" || e.kind === "timeout" || e.kind === "auth")) this.lost(session, e);
+          job.fail(e);
+        }
       }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /**
+   * Lesen, auf das jemand wartet: geht allem Wartenden vor. Hält ein laufender Auftrag (Suche, großer Anhang, ganzer
+   * Ordner) länger auf, übernimmt eine zweite Verbindung – höchstens eine je Konto, nur bei Bedarf offen. Kann oder weiß
+   * sie es nicht sicher (`sure`), entscheidet die erste. `job` muss sich wiederholen lassen.
+   */
+  read<T>(job: (session: MailSession) => Promise<T>, sure: (result: T) => boolean): Promise<T> {
+    const direct = !this.busy;
+    const first = this.enqueue(job, READ);
+    if (direct) return first.done;
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (first.waits()) void this.withHelper(async (session) => {
+          if (!first.take()) return;
+          let result: T | undefined, known = false;
+          try { result = await job(session); known = sure(result); } catch (e) {
+            if (e instanceof MailTransportError && e.kind !== "other") this.dropHelper();
+          }
+          if (known) resolve(result as T);
+          else this.run(job, READ).then(resolve, reject);
+        });
+      }, this.helper ? 0 : HELPER_AFTER_MS);
+      first.done.then(resolve, reject).finally(() => clearTimeout(timer));
     });
-    this.queue = next.catch(() => undefined);
-    return next;
+  }
+
+  private async withHelper(work: (session: MailSession) => Promise<void>) {
+    if (!this.helper) await (this.openingHelper ??= this.openHelper().finally(() => { this.openingHelper = undefined; }));
+    const h = this.helper;
+    if (!h) return;
+    if (h.timer) clearTimeout(h.timer);
+    h.users++;
+    await work(h.session);
+    if (--h.users > 0 || this.helper !== h) return;
+    h.timer = setTimeout(() => { if (this.helper === h) this.dropHelper(); }, HELPER_IDLE_MS);
+    h.timer.unref?.();
+  }
+
+  private async openHelper() {
+    if (this.stopped) return;
+    const account = this.account(), main = this.session;
+    const creds = account && main && this.host.now() >= this.noHelperUntil ? this.host.credentials(account) : undefined;
+    if (!creds) return;
+    try {
+      const session = await this.host.transport.connect(creds);
+      if (this.stopped || this.session !== main) { void session.close().catch(() => undefined); return; }
+      const h = { session, users: 0 };
+      session.onClose(() => { if (this.helper === h) this.helper = undefined; });
+      this.helper = h;
+    } catch {
+      // Mehr Verbindungen gibt der Anbieter nicht her: ohne geht es auch, nur langsamer.
+      this.noHelperUntil = this.host.now() + HELPER_RETRY_MS;
+    }
+  }
+
+  private dropHelper() {
+    const h = this.helper;
+    this.helper = undefined;
+    if (!h) return;
+    if (h.timer) clearTimeout(h.timer);
+    void h.session.close().catch(() => undefined);
   }
 
   private notConnected(): MailError {
@@ -378,10 +498,16 @@ class AccountWorker {
 
   // MARK: Abgleich
 
-  /** Ordnerliste und alle gewünschten Ordner (Posteingang zuerst). */
-  async fullSync(session: MailSession) {
+  /** Ordnerliste und alle gewünschten Ordner (Posteingang zuerst), jeder als eigener Auftrag: dazwischen kommt anderes dran. */
+  fullSync(): Promise<void> {
+    const next = this.syncing.then(() => this.syncAll());
+    this.syncing = next.catch(() => undefined);
+    return next;
+  }
+
+  private async syncAll() {
     const { store } = this.host;
-    const remote = (await session.listFolders()).filter((f) => !f.flags.some((x) => /^\\(noselect|nonexistent)$/i.test(x)));
+    const remote = (await this.run((s) => s.listFolders(), SYNC)).filter((f) => !f.flags.some((x) => /^\\(noselect|nonexistent)$/i.test(x)));
     const roles = assignRoles(remote);
     const before = new Map(store.folders(this.id).map((f) => [f.path, f]));
     let changed = false;
@@ -403,7 +529,7 @@ class AccountWorker {
     let fresh = 0;
     for (const f of wanted) {
       try {
-        fresh += await this.syncFolder(session, f.path);
+        fresh += await this.run((s) => this.syncFolder(s, f.path), SYNC);
       } catch (e) {
         // Ein einzelner Ordner, den der Server nicht hergibt, hält die anderen nicht auf; ohne Verbindung geht nichts.
         if (!(e instanceof MailTransportError) || e.kind === "network" || e.kind === "timeout" || e.kind === "auth" || f.role === "inbox") throw e;
@@ -421,7 +547,13 @@ class AccountWorker {
     this.host.log.info("mail: synced", { folders: wanted.length, new: fresh });
   }
 
-  /** Einen Ordner abgleichen: neue Köpfe holen, Flags und Gelöschtes nachziehen. Gibt die Zahl neuer Nachrichten zurück. */
+  /** Based hat in diesem Ordner selbst etwas geändert: beim nächsten Abgleich nachsehen, ob es so angekommen ist. */
+  touched(path: string) { this.seen.delete(path); }
+
+  /**
+   * Einen Ordner abgleichen: neue Köpfe holen und melden, danach Flags und Gelöschtes nachziehen (nur, wenn der Server
+   * nicht „nichts geändert“ sagt). Gibt die Zahl neuer Nachrichten zurück.
+   */
   async syncFolder(session: MailSession, path: string): Promise<number> {
     const { store } = this.host;
     const folder = store.getFolder(this.id, path);
@@ -438,30 +570,34 @@ class AccountWorker {
     if (reset) { store.deleteFolderMessages(this.id, path); changed = true; }
     const cursor = "next-inbox-uid/" + this.id;
     const nextUid = folder.role === "inbox" && baseline ? Number(store.meta(cursor)) || undefined : undefined;
-    const index = store.folderIndex(this.id, path);
+    const state = status.modseq === undefined ? undefined : [status.uidValidity, status.uidNext, status.total, status.unread, status.modseq].join("/");
+    const before = this.seen.get(path), same = state !== undefined && before?.state === state && this.host.now() - before.at < FLAGS_FRESH_MS;
+    // Ohne `syncedAt` ist der erste Abgleich des Ordners nicht zu Ende gekommen: dann noch einmal alles holen.
+    const partial = folder.syncedAt === undefined && store.countFolder(this.id, path) > 0;
+    const index: ReturnType<MailStore["folderIndex"]> = partial ? new Map() : store.folderIndex(this.id, path);
+    let min = Infinity, max = 0;
+    for (const uid of index.keys()) { if (uid < min) min = uid; if (uid > max) max = uid; }
     let envelopes: RemoteEnvelope[] = [];
     if (index.size === 0) {
-      if (status.total > 0) envelopes = await session.fetchEnvelopes(path, nextUid ? { fromUid: nextUid } : { newest: limit });
-    } else {
-      let min = Infinity, max = 0;
-      for (const uid of index.keys()) { if (uid < min) min = uid; if (uid > max) max = uid; }
-      const remote = await session.fetchFlags(path, min);
-      const seen = new Set<number>();
-      const gone: string[] = [];
-      store.transaction(() => {
-        for (const r of remote) {
-          const known = index.get(r.uid);
-          if (!known) continue;
-          seen.add(r.uid);
-          const unread = !r.flags.includes("\\Seen"), flagged = r.flags.includes("\\Flagged"), answered = r.flags.includes("\\Answered"), flagColor = flagColorOf(r.flags);
-          if (known.unread !== unread || known.flagged !== flagged || known.answered !== answered || known.flagColor !== flagColor) { store.setFlags(known.id, { unread, flagged, flagColor, answered }); changed = true; }
+      if (status.total > 0) {
+        // Beim ersten Mal steht die erste Seite schon da, während der Rest noch kommt.
+        const staged = !nextUid && (folder.role === "inbox" || folder.role === "other") && Math.min(limit, status.total) > FIRST_PAGE;
+        envelopes = await session.fetchEnvelopes(path, nextUid ? { fromUid: nextUid } : { newest: staged ? FIRST_PAGE : limit });
+        if (staged && envelopes.length > 0) {
+          this.preview(account, path, status.uidValidity, envelopes);
+          envelopes = [...await session.fetchEnvelopes(path, { beforeUid: envelopes[0]!.uid, count: limit - envelopes.length }), ...envelopes];
         }
-        for (const [uid, known] of index) if (!seen.has(uid)) gone.push(known.id);
-        if (gone.length > 0) { store.deleteMessages(gone); changed = true; }
-      });
+      }
+    } else if (!same) {
+      // Bis `nextUid` ist alles geholt – auch wenn die neueste Mail inzwischen abgelegt ist und hier fehlt.
+      const fromUid = Math.max(max + 1, nextUid ?? 0);
       // „n:*“ liefert bei IMAP immer die letzte Nachricht, auch wenn ihre UID kleiner ist.
-      if (status.uidNext > max + 1) envelopes = (await session.fetchEnvelopes(path, { fromUid: max + 1 })).filter((e) => e.uid > max);
+      if (status.uidNext > fromUid) envelopes = (await session.fetchEnvelopes(path, { fromUid })).filter((e) => e.uid > max);
     }
+    // Geht die Rechnung auf (bisher + neu = jetzt), ist nichts verschwunden: dann steht neue Mail gleich da und die Flags
+    // folgen. Sonst zuerst das Gelöschte – eine neu zugestellte Fassung derselben Mail tritt erst dann an ihre Stelle.
+    const flags = index.size > 0 && !same, later = flags && envelopes.length > 0 && folder.total + envelopes.length === status.total;
+    if (flags && !later) await this.syncFlags(session, path, index, min);
     const added: MessageRow[] = [];
     const contacts: MailContact[] = [];
     const blocked: string[] = [];
@@ -520,7 +656,42 @@ class AccountWorker {
     }
     if (blocked.length) this.host.block(blocked);
     if (changed) this.host.bump();
+    if (later) await this.syncFlags(session, path, index, min);
+    // Der Stand gilt ab der Anfrage oben: was seither geschah, trägt schon eine höhere Nummer.
+    if (state === undefined || partial) this.seen.delete(path);
+    else if (!same) this.seen.set(path, { state, at: this.host.now() });
+    if (folder.role === "inbox" && fresh.size > 0) this.host.prefetch([...fresh]);
     return added.length;
+  }
+
+  /** Flags und Gelöschtes der bekannten Nachrichten (`index`, ab UID `min`) nachziehen. */
+  private async syncFlags(session: MailSession, path: string, index: ReturnType<MailStore["folderIndex"]>, min: number) {
+    const { store } = this.host;
+    let changed = false;
+    const remote = await session.fetchFlags(path, min);
+    const seen = new Set<number>();
+    const gone: string[] = [];
+    store.transaction(() => {
+      for (const r of remote) {
+        const known = index.get(r.uid);
+        if (!known) continue;
+        seen.add(r.uid);
+        const unread = !r.flags.includes("\\Seen"), flagged = r.flags.includes("\\Flagged"), answered = r.flags.includes("\\Answered"), flagColor = flagColorOf(r.flags);
+        if (known.unread !== unread || known.flagged !== flagged || known.answered !== answered || known.flagColor !== flagColor) { store.setFlags(known.id, { unread, flagged, flagColor, answered }); changed = true; }
+      }
+      for (const [uid, known] of index) if (!seen.has(uid)) gone.push(known.id);
+      if (gone.length > 0) { store.deleteMessages(gone); changed = true; }
+    });
+    if (changed) this.host.bump();
+  }
+
+  /** Erste Seite eines neuen Ordners zeigen. Unterhaltungen, Kontakte und Routinen folgen mit dem vollständigen Abgleich. */
+  private preview(account: AccountRow, path: string, uidValidity: string, envelopes: readonly RemoteEnvelope[]) {
+    const { store } = this.host, leaving = this.host.leaving(this.id, path);
+    store.transaction(() => {
+      for (const env of [...envelopes].sort((a, b) => a.date - b.date || a.uid - b.uid)) if (!leaving?.has(env.uid)) store.upsertMessage(this.rowFor(account, path, uidValidity, env));
+    });
+    this.host.bump();
   }
 
   // MARK: Ältere Mails (Abnahme D, Maßstab Apple Mail: das ganze Postfach ist erreichbar, nicht nur die neuesten 500)
@@ -707,6 +878,7 @@ export class MailService implements MailApi {
       sort: (row) => this.sort(row),
       sent: (row, env) => this.sent(row, env),
       contacts: (seen) => this.contacts(seen),
+      prefetch: (ids) => this.prefetch(ids),
       leaving: (accountId, folder) => this.moving.get(accountId + "\n" + folder),
     };
   }
@@ -1116,7 +1288,7 @@ export class MailService implements MailApi {
         }
         return;
       }
-      await w.run((s) => w.fullSync(s));
+      await w.fullSync();
     } catch (e) {
       throw describeFailure(e, a, 502);
     }
@@ -1568,7 +1740,7 @@ export class MailService implements MailApi {
       if (last?.job) { jobs.push(last.job); continue; }
       if (last && this.now() - last.at < REMOTE_SEARCH_FRESH_MS) continue;
       const entry: { at: number; job?: Promise<unknown> } = { at: this.now() };
-      entry.job = w.run((s) => w.searchRemote(s, f.path, criteria, words, REMOTE_HITS))
+      entry.job = w.run((s) => w.searchRemote(s, f.path, criteria, words, REMOTE_HITS), SYNC)
         .catch(() => { this.remoteSearches.delete(key); })
         .finally(() => { delete entry.job; });
       this.remoteSearches.set(key, entry);
@@ -1600,7 +1772,7 @@ export class MailService implements MailApi {
   }
 
   /** Inhalt vom Server holen, lesen, zwischenspeichern. Gleichzeitige Anfragen teilen sich einen Abruf. */
-  private load(m: MessageRow): Promise<{ body: MessageBody; attachments: ParsedAttachment[] }> {
+  private load(m: MessageRow, fetched?: Promise<Buffer | undefined>, ahead = false): Promise<{ body: MessageBody; attachments: ParsedAttachment[] }> {
     const running = this.loading.get(m.id);
     if (running) return running;
     const job = (async () => {
@@ -1608,11 +1780,15 @@ export class MailService implements MailApi {
       if (!w) throw new MailError(this.store.getAccount(m.accountId)?.paused ? "This account is paused. Resume it to read this message." : "This account is not connected to its mail server right now.", 503);
       let source: Buffer | undefined;
       try {
-        source = await w.run((s) => s.fetchSource(m.folder, m.uid));
+        const validity = this.validity(m);
+        source = await (fetched ?? w.read((s) => s.fetchSource(m.folder, m.uid, validity), (r) => r !== undefined));
       } catch (e) {
         throw describeFailure(e, this.requireAccount(m.accountId), 502);
       }
       if (!source) {
+        // Inzwischen verschoben: am neuen Ort lesen.
+        const moved = this.resolve(m.id) !== m.id ? this.store.getMessage(this.resolve(m.id)) : undefined;
+        if (moved) return this.load(moved);
         this.store.deleteMessages([m.id]);
         this.bump();
         throw new MailError("This message is no longer on the mail server.", 404);
@@ -1623,13 +1799,62 @@ export class MailService implements MailApi {
       const before = this.store.getMessage(m.id);
       this.store.saveBody(m, body, snippetOf(mail.text));
       if (++this.bodySaves % 50 === 0) this.store.trimBodies(m.accountId, this.host.opts.bodyCache);
-      this.remember(m.id, mail.attachments);
+      if (!ahead) this.remember(m.id, mail.attachments);
       const after = this.store.getMessage(m.id);
       if (before && after && (before.snippet !== after.snippet || before.hasAttachments !== after.hasAttachments)) this.bump();
       return { body, attachments: mail.attachments };
     })().finally(() => this.loading.delete(m.id));
     this.loading.set(m.id, job);
     return job;
+  }
+
+  /** UIDVALIDITY, unter der die Zeile entstand: hat der Ordner beim Anbieter eine neue, meint die UID dort eine andere Mail. */
+  private validity(m: Pick<MessageRow, "accountId" | "folder">): string | undefined {
+    return this.store.getFolder(m.accountId, m.folder)?.uidValidity || undefined;
+  }
+
+  /**
+   * Inhalte mehrerer Nachrichten holen: je Ordner ein Abruf statt einer je Nachricht. Danach stehen sie in `loading`; wer
+   * eine braucht, wartet mit `load` nur auf diese. `ahead`: im Voraus – ganz hinten in der Reihe und nur Kleines.
+   */
+  private loadMany(rows: readonly MessageRow[], ahead = false): Promise<void> {
+    const jobs = this.grouped(rows.filter((m) => !this.loading.has(m.id))).map(async (g) => {
+      const w = this.workers.get(g.accountId);
+      if (!w || (g.rows.length < 2 && !ahead)) return;
+      const validity = this.validity(g.rows[0]!);
+      const waiting = new Map(g.rows.map((m) => {
+        let settle!: (source: Buffer | undefined | Promise<Buffer | undefined>) => void;
+        const source = new Promise<Buffer | undefined>((resolve) => { settle = resolve; });
+        return [m.uid, { m, settle, source }];
+      }));
+      // Vorausgeholtes erst beim Eintreffen anmelden: wer die Mail vorher öffnet, soll nicht auf das Ende der Reihe warten.
+      if (!ahead) for (const x of waiting.values()) void this.load(x.m, x.source).catch(() => undefined);
+      const job = async (s: MailSession) => {
+        if (!s.fetchSources) return false;
+        await s.fetchSources(g.folder, [...waiting.keys()], validity, async (uid, source) => {
+          const x = waiting.get(uid);
+          if (!x) return;
+          waiting.delete(uid);
+          if (ahead && this.store.getMessage(x.m.id)?.body) return;
+          x.settle(source instanceof Error ? Promise.reject(source) : source);
+          if (ahead && source instanceof Error) x.source.catch(() => undefined);
+          // Eine nach der anderen lesen, damit nicht alle zugleich im Speicher liegen.
+          else await this.load(x.m, x.source, ahead).then(() => undefined, () => undefined);
+        }, ahead ? PREFETCH_BYTES : undefined);
+        return waiting.size === 0;
+      };
+      if (ahead) { await w.run(job, IDLE).catch(() => undefined); return; }
+      await w.read(job, (all) => all).catch(() => undefined);
+      // Was fehlt (gelöscht, oder der gemeinsame Abruf ging schief), einzeln: dort steht auch, warum.
+      for (const { m, settle } of waiting.values()) settle(w.read((s) => s.fetchSource(m.folder, m.uid, validity), (r) => r !== undefined));
+    });
+    return Promise.all(jobs).then(() => undefined);
+  }
+
+  /** Inhalte gerade eingetroffener, ungelesener Mails holen, bevor jemand sie öffnet. Der Mailserver erfährt kein „gelesen“ (PEEK). */
+  private prefetch(ids: readonly string[]) {
+    const rows = this.closed ? [] : this.store.getMessages(ids).filter((m) => m.unread).sort((a, b) => b.date - a.date).slice(0, this.options.prefetch ?? PREFETCH);
+    if (rows.length) void this.loadMany(rows, true);
   }
 
   private remember(id: string, attachments: ParsedAttachment[]) {
@@ -1685,11 +1910,16 @@ export class MailService implements MailApi {
       if (rank(m) < rank(twin)) { rows[rows.indexOf(twin)] = m; byMessageId.set(key!, m); }
     }
     const messages: MailMessage[] = [];
+    // Alle fehlenden Inhalte zugleich anfordern, dann der Reihe nach einsammeln.
+    const missing = rows.filter((m) => !m.body);
+    void this.loadMany(missing);
+    const loads = new Map(missing.map((m) => [m.id, this.load(m)]));
+    for (const l of loads.values()) l.catch(() => undefined);
     for (const m of rows) {
       // Vor `BODY_VERSION` gelesen: nur die neueste noch einmal holen, sonst hinge eine lange Unterhaltung am Mailserver.
       if (m.body && !(m === rows.at(-1) && this.outdated(m))) { messages.push(this.full(m, m.body)); continue; }
       try {
-        const { body } = await this.load(m);
+        const { body } = await (loads.get(m.id) ?? this.load(m));
         messages.push(this.full(this.store.getMessage(m.id) ?? m, body));
       } catch (e) {
         if (e instanceof MailError && e.status === 404) continue;
@@ -1753,7 +1983,7 @@ export class MailService implements MailApi {
     try {
       const validity = this.store.getFolder(m.accountId, m.folder)?.uidValidity;
       if (!validity || messageIdFor(m.accountId, m.folder, validity, m.uid) !== m.id) throw new MailError("Refresh the folder and select the messages again.", 409);
-      const data = await worker.run(s => s.fetchSource(m.folder, m.uid, validity));
+      const data = await worker.read(s => s.fetchSource(m.folder, m.uid, validity), (r) => r !== undefined);
       if (!data) throw new MailError("The original message is no longer available.", 404);
       return data;
     } catch (e) {
@@ -1812,7 +2042,10 @@ export class MailService implements MailApi {
   }
 
   private groups(ids: readonly string[]): { accountId: string; folder: string; rows: MessageRow[] }[] {
-    const rows = this.store.getMessages([...new Set(ids.map((i) => this.resolve(i)))]);
+    return this.grouped(this.store.getMessages([...new Set(ids.map((i) => this.resolve(i)))]));
+  }
+
+  private grouped(rows: readonly MessageRow[]): { accountId: string; folder: string; rows: MessageRow[] }[] {
     const out = new Map<string, { accountId: string; folder: string; rows: MessageRow[] }>();
     for (const m of rows) {
       const key = m.accountId + "\n" + m.folder;
@@ -1838,24 +2071,30 @@ export class MailService implements MailApi {
     if (flags.unread === undefined && flags.flagged === undefined) throw new MailError("Nothing to change.", 400);
     const groups = this.groups(ids);
     if (groups.length === 0) throw new MailError("These messages do not exist (they may have been moved or deleted).", 404);
-    let failure: unknown;
-    for (const g of groups) {
+    // Zuerst alles hier ändern, damit auch der letzte Ordner nicht auf die Antworten zu den anderen wartet; dann die Server.
+    const failures: unknown[] = [];
+    const work = groups.flatMap((g, i) => {
       const changed = g.rows.filter((m) => (flags.unread !== undefined && m.unread !== flags.unread) || (flags.flagged !== undefined && m.flagged !== flags.flagged) || (flags.flagColor !== undefined && (m.flagColor ?? 0) !== flags.flagColor));
-      if (changed.length === 0) continue;
+      if (changed.length === 0) return [];
       let w: AccountWorker;
-      try { w = this.requireWorker(g.accountId); } catch (e) { failure ??= e; continue; }
+      try { w = this.requireWorker(g.accountId); } catch (e) { failures[i] = e; return []; }
       const unreadDelta = flags.unread === undefined ? 0 : changed.filter((m) => m.unread !== flags.unread).length * (flags.unread ? 1 : -1);
       this.store.transaction(() => {
         for (const m of changed) this.store.setFlags(m.id, flags);
         this.store.adjustUnread(g.accountId, g.folder, unreadDelta);
       });
-      this.bump();
-      const add: string[] = [], remove: string[] = [];
-      if (flags.unread !== undefined) (flags.unread ? remove : add).push("\\Seen");
-      if (flags.flagged !== undefined) (flags.flagged ? add : remove).push("\\Flagged");
-      if (flags.flagColor !== undefined) { const bits = flagColorChange(flags.flagColor); add.push(...bits.add); remove.push(...bits.remove); }
+      return [{ g, i, w, changed, unreadDelta, validity: this.validity(g) }];
+    });
+    if (work.length) this.bump();
+    const add: string[] = [], remove: string[] = [];
+    if (flags.unread !== undefined) (flags.unread ? remove : add).push("\\Seen");
+    if (flags.flagged !== undefined) (flags.flagged ? add : remove).push("\\Flagged");
+    if (flags.flagColor !== undefined) { const bits = flagColorChange(flags.flagColor); add.push(...bits.add); remove.push(...bits.remove); }
+    // Je Konto der Reihe nach (dafür sorgt der Arbeiter), mehrere Konten zugleich.
+    await Promise.all(work.map(async ({ g, i, w, changed, unreadDelta, validity }) => {
       try {
-        await w.run((s) => s.setFlags(g.folder, changed.map((m) => m.uid), { add, remove }));
+        await w.run((s) => s.setFlags(g.folder, changed.map((m) => m.uid), { add, remove }, validity));
+        w.touched(g.folder);
         // Ein Abgleich, der vor dem Befehl an der Reihe war, hat den alten Stand vom Server zurückgeschrieben – noch einmal setzen.
         const now = new Map(this.store.getMessages(changed.map((m) => m.id)).map((m) => [m.id, m]));
         const stale = changed.filter((m) => { const n = now.get(m.id); return n && ((flags.unread !== undefined && n.unread !== flags.unread) || (flags.flagged !== undefined && n.flagged !== flags.flagged) || (flags.flagColor !== undefined && (n.flagColor ?? 0) !== flags.flagColor)); });
@@ -1871,10 +2110,12 @@ export class MailService implements MailApi {
           for (const m of changed) this.store.setFlags(m.id, { unread: m.unread, flagged: m.flagged, flagColor: m.flagColor ?? 0 });
           this.store.adjustUnread(g.accountId, g.folder, -unreadDelta);
         });
+        w.touched(g.folder);
         this.bump();
-        failure ??= e;
+        failures[i] = e;
       }
-    }
+    }));
+    const failure = failures.find((e) => e !== undefined);
     if (failure) throw this.actionError(failure, groups[0]!.accountId, "The change could not be saved on the mail server.");
   }
 
@@ -1912,35 +2153,54 @@ export class MailService implements MailApi {
     if (!target) throw new MailError("Choose where to move the messages.", 400);
     const groups = this.groups(ids);
     if (groups.length === 0) throw new MailError("These messages do not exist (they may have been moved or deleted).", 404);
-    let failure: unknown;
-    for (const g of groups) {
+    // Wie bei den Flags: erst verschwinden alle hier, dann verschieben die Server – je Konto der Reihe nach. Das Ziel steht
+    // vorher fest, je Konto einmal (ein fehlendes Archiv wird dabei angelegt).
+    const failures: unknown[] = [];
+    const targets = new Map<string, { w: AccountWorker; dest: FolderRow } | undefined>();
+    for (const [i, g] of groups.entries()) {
+      if (targets.has(g.accountId)) continue;
       try {
         const w = this.requireWorker(g.accountId);
-        const dest = await this.destination(w, g.accountId, target);
-        if (dest.path === g.folder) continue;
-        // Mit Inhalt merken, damit ein Zurückstellen nichts verliert.
-        const full = g.rows.map((m) => this.store.getMessage(m.id) ?? m);
-        const unread = full.filter((m) => m.unread).length;
-        const key = g.accountId + "\n" + g.folder;
-        const leaving = this.moving.get(key) ?? new Set<number>();
-        this.moving.set(key, leaving);
-        for (const m of full) leaving.add(m.uid);
-        const settled = () => { for (const m of full) leaving.delete(m.uid); if (leaving.size === 0) this.moving.delete(key); };
-        this.store.transaction(() => {
+        targets.set(g.accountId, { w, dest: await this.destination(w, g.accountId, target) });
+      } catch (e) {
+        targets.set(g.accountId, undefined);
+        failures[i] = e;
+      }
+    }
+    const work = groups.flatMap((g, i) => {
+      const t = targets.get(g.accountId);
+      if (!t || t.dest.path === g.folder) return [];
+      // Mit Inhalt merken, damit ein Zurückstellen nichts verliert.
+      const full = g.rows.map((m) => this.store.getMessage(m.id) ?? m);
+      const unread = full.filter((m) => m.unread).length;
+      const key = g.accountId + "\n" + g.folder;
+      const leaving = this.moving.get(key) ?? new Set<number>();
+      this.moving.set(key, leaving);
+      for (const m of full) leaving.add(m.uid);
+      const settled = () => { t.w.touched(g.folder); for (const m of full) leaving.delete(m.uid); if (leaving.size === 0) this.moving.delete(key); };
+      return [{ g, i, ...t, full, unread, settled, validity: this.validity(g) }];
+    });
+    if (work.length) {
+      this.store.transaction(() => {
+        for (const { g, full, unread } of work) {
           this.store.deleteMessages(full.map((m) => m.id));
           this.store.adjustUnread(g.accountId, g.folder, -unread);
           this.store.db.run("UPDATE mail_folders SET total = max(0, total - ?) WHERE account_id = ? AND path = ?", [full.length, g.accountId, g.folder]);
-        });
-        this.bump();
+        }
+      });
+      this.bump();
+    }
+    await Promise.all(work.map(async ({ g, i, w, dest, full, unread, settled, validity }) => {
+      try {
+        const uids = full.map((m) => m.uid);
         let map: Map<number, number> | undefined;
         try {
           // Spam-Filter lernen am Verschieben; die üblichen Merker sagen es auch denen, die darauf achten.
           const wasJunk = this.store.getFolder(g.accountId, g.folder)?.role === "junk";
-          if ((dest.role === "junk") !== wasJunk && (dest.role === "junk" || dest.role === "inbox")) {
-            const [add, remove] = dest.role === "junk" ? [["$Junk"], ["$NotJunk"]] : [["$NotJunk"], ["$Junk"]];
-            await w.run((s) => s.setFlags(g.folder, full.map((m) => m.uid), { add, remove })).catch(() => undefined);
-          }
-          map = await w.run((s) => s.move(g.folder, full.map((m) => m.uid), dest.path));
+          const learn = (dest.role === "junk") !== wasJunk && (dest.role === "junk" || dest.role === "inbox")
+            ? dest.role === "junk" ? { add: ["$Junk"], remove: ["$NotJunk"] } : { add: ["$NotJunk"], remove: ["$Junk"] } : undefined;
+          if (learn) await w.run((s) => s.setFlags(g.folder, uids, learn, validity)).catch(() => undefined);
+          map = await w.run((s) => s.move(g.folder, uids, dest.path, validity));
           settled();
         } catch (e) {
           settled();
@@ -1973,9 +2233,10 @@ export class MailService implements MailApi {
           void w.run((s) => w.syncFolder(s, dest.path)).catch(() => undefined);
         }
       } catch (e) {
-        failure ??= e;
+        failures[i] = e;
       }
-    }
+    }));
+    const failure = failures.find((e) => e !== undefined);
     if (failure) throw this.actionError(failure, groups[0]!.accountId, "The messages could not be moved on the mail server.");
   }
 
@@ -2056,7 +2317,7 @@ export class MailService implements MailApi {
     if (original && !original.answered) {
       this.store.setFlags(original.id, { answered: true });
       this.bump();
-      if (w) void w.run((s) => s.setFlags(original.folder, [original.uid], { add: ["\\Answered"] })).catch((e: unknown) => this.log.warning("mail: could not mark as answered", { error: e instanceof MailTransportError ? e.kind : "other" }));
+      if (w) void w.run((s) => s.setFlags(original.folder, [original.uid], { add: ["\\Answered"] }, this.validity(original))).catch((e: unknown) => this.log.warning("mail: could not mark as answered", { error: e instanceof MailTransportError ? e.kind : "other" }));
     }
     const sent = this.store.folderByRole(account.id, "sent");
     if (w && sent && !providerStoresSent(account.imap.host, account.smtp.host, this.store.folders(account.id).map((f) => f.path))) {
