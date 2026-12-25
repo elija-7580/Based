@@ -219,7 +219,9 @@ test("X marks events with the keyboard, Shift+click selects a range, dragging on
   await expect(picked).toHaveCount(3);
 
   // Eine Spalte nach rechts: alle drei wandern um einen Tag.
-  const day = (title: string) => chip(screen, title).evaluate((el) => [...el.closest(".cal-lanes")!.querySelectorAll(".cal-hours")].indexOf(el.closest(".cal-hours")!));
+  // In einem Schritt an der Fläche lesen: beim Wandern in eine andere Spalte entsteht der Termin neu, ein vorher
+  // gefundenes Element hinge dann nicht mehr im Dokument (WebKit).
+  const day = (title: string) => screen.evaluate((el, t) => [...el.querySelectorAll(".cal-hours")].findIndex((c) => [...c.querySelectorAll(".cal-event")].some((e) => e.textContent?.includes(t))), title);
   const before = [await day("One"), await day("Three")];
   const box = (await chip(screen, "One").boundingBox())!, width = (await screen.locator(".cal-hours").first().boundingBox())!.width;
   await page.mouse.move(box.x + box.width / 2, box.y + 12);
