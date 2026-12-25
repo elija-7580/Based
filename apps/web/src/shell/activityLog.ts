@@ -70,8 +70,10 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
   const and = ended ? ` (${ended})` : "";
   const from = d.codeFrom ? ` from ${d.codeFrom}` : "";
   switch (e.action) {
-    case "sign_in": return `Signed in on ${name ?? "a device"}`;
-    case "sign_in_failed": return name ? `Failed sign-in for ${name}` : "Failed sign-in with an unknown email";
+    case "sign_in": return `Signed in on ${name ?? "a device"}${d.method === "company" ? " with the company sign-in" : ""}`;
+    case "sign_in_failed": if (d.step === "company") return "Failed company sign-in";
+      if (d.step === "second_factor") return `Wrong code after the password${name ? ` for ${name}` : ""}`;
+      return name ? `Failed sign-in for ${name}` : "Failed sign-in with an unknown email";
     case "sign_out": return `Signed out on ${name ?? "a device"}`;
     case "account_created": return `Created the owner account ${name ?? ""}`.trim();
     case "account_recovered": return "Recovered the owner account with a code";
@@ -79,9 +81,16 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
     case "password_changed": return `Changed the password${and}`;
     case "recovery_codes_created": return "Created new recovery codes";
     case "server_token_access_changed": return d.fromOtherDevices ? "Allowed the server token from other devices" : "Blocked the server token from other devices";
+    case "two_factor_enabled": return "Turned on two-step sign-in";
+    case "two_factor_disabled": return "Turned off two-step sign-in";
+    case "member_two_factor_removed": return `Turned off two-step sign-in for ${name ?? "someone"}`;
+    case "company_sign_in_changed": return `Set up the company sign-in${d.issuer ? ` at ${d.issuer}` : ""}${d.autoJoin ? ", people can join on their own" : ""}`;
+    case "company_sign_in_removed": return "Removed the company sign-in";
+    case "company_sign_in_connected": return "Connected their account to the company sign-in";
+    case "company_sign_in_disconnected": return "Disconnected their account from the company sign-in";
     case "member_invited": return `Invited ${name ?? "someone"} as ${d.role === "admin" ? "admin" : "member"}`;
     case "member_code_withdrawn": return `Withdrew the code for ${name ?? "someone"}`;
-    case "member_joined": return `Joined as ${d.role === "admin" ? "admin" : "member"}${d.codeFrom ? ` with a code from ${d.codeFrom}` : ""}`;
+    case "member_joined": return `Joined as ${d.role === "admin" ? "admin" : "member"}${d.codeFrom ? ` with a code from ${d.codeFrom}` : ""}${d.method === "company" ? " with the company sign-in" : ""}`;
     case "member_role_changed": return `Made ${name ?? "someone"} ${d.to === "admin" ? "an admin" : "a member"}${and}`;
     case "member_reset_code_created": return `Created a password reset code for ${name ?? "someone"}`;
     case "member_password_reset": return `Set a new password with a code${from}`;

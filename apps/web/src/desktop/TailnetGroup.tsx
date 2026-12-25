@@ -1,26 +1,19 @@
 // BSD-315: „Reachable from my other devices (Tailscale)“ – der lokale Server lauscht zusätzlich nur auf den
 // Tailscale-Adressen dieses Rechners. Geräte koppeln per QR-Code mit eigenem, widerrufbarem Token (nie das
 // Haupt-Token), Liste der Geräte mit „Revoke“. Feedback 20. 11.: Karte „Reachable from your phone“ in LocalServerSection.
+import { qrDataURL } from "../shell/qr.js";
 import { copyText } from "../shell/copyText.js";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/Layout";
 import { BasedButton, BasedConfirm, BasedField } from "@based/ui/astryx";
-import qrcode from "qrcode-generator";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Group, Row, Value } from "../screens/settings/parts.js";
 import { relative } from "../shell/format.js";
 import { localServer, pairingLink } from "./localServer.js";
 import { webPairingLink } from "../shell/pairing.js";
 import type { SyncConfig } from "../worker/protocol.js";
-
-function qrDataURL(text: string): string {
-  const qr = qrcode(0, "M");
-  qr.addData(text);
-  qr.make();
-  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true }));
-}
 
 export function TailnetGroup({ syncing = true }: { syncing?: boolean } = {}) {
   const ls = localServer();

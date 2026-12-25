@@ -18,6 +18,7 @@ import type { AuditActor, AuditLog } from "./audit.js";
 import { clientAddress } from "./auth-guard.js";
 import type { OwnerDevices } from "./devices.js";
 import { error, tooMany, type Caller, type RouteResult, type Router } from "./router.js";
+import type { SecondFactorCheck } from "./two-factor.js";
 
 export const PASSWORD_MIN = 12;
 export const PASSWORD_MAX = 256;
@@ -52,14 +53,14 @@ export function passwordProblem(value: unknown, login?: string): string | undefi
 }
 
 /** Code wie `k3fd-9xwq-m2ha`: 60 Bit, ohne leicht verwechselbare Zeichen. */
-function newRecoveryCode(): string {
+export function newRecoveryCode(): string {
   const alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
   const bytes = randomBytes(12);
   let out = "";
   for (let i = 0; i < 12; i++) out += alphabet[bytes[i]! % alphabet.length] + (i % 4 === 3 && i < 11 ? "-" : "");
   return out;
 }
-const cleanCode = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
+export const cleanCode = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export interface AccountState { configured: boolean; login?: string; tokenRemote: boolean; recoveryCodes: number }
 
@@ -128,12 +129,16 @@ export class OwnerAccount {
     return codes;
   }
 
+  /** Gilt dieser Code noch? Verbraucht ihn nicht. */
+  hasRecoveryCode(login: string | undefined, code: string): boolean {
+    const r = this.row();
+    return !!r && login === String(r.login) && this.db.all("SELECT hash FROM owner_recovery WHERE hash = ?", [sha(cleanCode(code))]).length > 0;
+  }
+
   /** Einen Code einlösen (gilt genau einmal). */
   useRecoveryCode(login: string | undefined, code: string): boolean {
-    const r = this.row();
-    const hash = sha(cleanCode(code));
-    if (!r || login !== String(r.login) || this.db.all("SELECT hash FROM owner_recovery WHERE hash = ?", [hash]).length === 0) return false;
-    this.db.run("DELETE FROM owner_recovery WHERE hash = ?", [hash]);
+    if (!this.hasRecoveryCode(login, code)) return false;
+    this.db.run("DELETE FROM owner_recovery WHERE hash = ?", [sha(cleanCode(code))]);
     return true;
   }
 
@@ -183,9 +188,11 @@ export const canManage = (account: OwnerAccount, adminDevice?: (device: string) 
   caller?.kind === "owner" && (caller.device === undefined || account.isSession(caller.device) || adminDevice?.(caller.device) === true);
 
 /** Weitere Konten (members.ts): gehört die Adresse einem Mitglied, meldet `login` es an. */
-export interface OtherAccounts { has(login: string | undefined): boolean; login(req: IncomingMessage, login: string, password: string, name: unknown): RouteResult }
+export interface OtherAccounts { has(login: string | undefined): boolean; login(req: IncomingMessage, login: string, password: string, name: unknown, secondFactor?: unknown): RouteResult }
 
-export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now, apps?: { removeAll(): number }, others?: OtherAccounts, audit?: AuditLog) {
+export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now, apps?: { removeAll(): number }, others?: OtherAccounts, audit?: AuditLog,
+  /** Zweiter Faktor nach dem Passwort (two-factor.ts); ohne: wie vor dem 24.12.2026. */
+  second: SecondFactorCheck = () => undefined) {
   // Das Konto des Besitzers selbst (Passwort, Codes, Haupt-Token) verwaltet nur er, kein Admin.
   const manage = canManage(account);
   // Fehlversuche über alle Adressen hinweg (nur im Speicher; nach einem Neustart beginnt die Zählung neu).
@@ -200,11 +207,11 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
   };
   const me = (): AuditActor => ({ kind: "owner", id: "owner", label: account.state().login ?? "Owner" });
   const denied = (found: { retryAfter?: number }, message: string) => (found.retryAfter === undefined ? error(message, 401) : tooMany(found.retryAfter));
-  const signIn = (name: unknown) => {
+  const signIn = (name: unknown, method?: "company") => {
     const r = devices.add(deviceName(name));
     account.markSession(r.device.id);
     router.config.log.info("account sign-in", { device: r.device.id });
-    audit?.add("sign_in", { actor: me(), target: { kind: "device", id: r.device.id, label: r.device.name }, detail: { role: "owner" } });
+    audit?.add("sign_in", { actor: me(), target: { kind: "device", id: r.device.id, label: r.device.name }, detail: { role: "owner", method } });
     return noStore({ device: r.device, token: r.token, role: "owner" }, 201);
   };
   const small = { bodyLimit: 4096 };
@@ -235,12 +242,14 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     if (typeof v.password !== "string" || !v.password) return error("Email and password required", 400);
     const password = v.password;
     // Genau eine Passwortprüfung je Versuch, egal wem die Adresse gehört.
-    if (login && login !== account.state().login && others?.has(login)) return others.login(req, login, password, v.name);
+    if (login && login !== account.state().login && others?.has(login)) return others.login(req, login, password, v.name, v.secondFactor);
     const found = attempt(req, `login\n${login ?? ""}\n${password}`, "/account/v1/login", () => account.verify(login, password));
     if (!found.ok) {
       audit?.failedSignIn(login === account.state().login ? login : undefined);
       return denied(found, "Wrong email or password");
     }
+    const more = second(req, "owner", v.secondFactor, "/account/v1/login");
+    if (more) return more;
     return signIn(v.name);
   }, open);
 
@@ -251,11 +260,16 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const problem = passwordProblem(v.password, login);
     if (problem) return error(problem, 400);
     const code = v.code;
-    const found = attempt(req, `recover\n${login ?? ""}\n${cleanCode(code)}`, "/account/v1/recover", () => account.useRecoveryCode(login, code));
+    const found = attempt(req, `recover\n${login ?? ""}\n${cleanCode(code)}`, "/account/v1/recover", () => account.hasRecoveryCode(login, code));
     if (!found.ok) {
       audit?.failedSignIn(login === account.state().login ? login : undefined);
       return denied(found, "Wrong email or recovery code");
     }
+    // Mit zweitem Faktor braucht es zwei Dinge: diesen Code und einen aus der App (oder einen anderen Code der Liste).
+    const same = typeof v.secondFactor === "string" && cleanCode(v.secondFactor) === cleanCode(code);
+    const more = second(req, "owner", same ? undefined : v.secondFactor, "/account/v1/recover");
+    if (more) return more;
+    account.useRecoveryCode(login, code);
     account.setPassword(v.password as string);
     // Wer per Code zurückkommt, weiß nicht, wer das alte Passwort hatte: damit verbundene Apps enden (mcp-oauth.ts).
     apps?.removeAll();
@@ -280,7 +294,7 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     if (typeof v.current !== "string" || !v.current) return error("Current password required", 400);
     const current = v.current;
     const found = attempt(req, `login\n${s.login}\n${current}`, path, () => account.verify(s.login, current));
-    return found.ok ? undefined : denied(found, "Wrong password");
+    return found.ok ? second(req, "owner", v.secondFactor, path) : denied(found, "Wrong password");
   };
 
   router.add("POST", "/account/v1/password", ({ req, caller, body }) => {
@@ -328,5 +342,5 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     audit?.add("server_token_access_changed", { detail: { fromOtherDevices: v.remote } });
     return noStore({ ok: true, tokenRemote: v.remote });
   }, small);
-  return { attempt, withPassword };
+  return { attempt, withPassword, signIn };
 }

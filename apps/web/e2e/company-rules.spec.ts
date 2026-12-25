@@ -3,6 +3,7 @@
 
 import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,6 +69,19 @@ const api = async (path: string, body?: unknown, token = TOKEN) => {
   const r = await fetch(serverURL + path, { method: body === undefined ? "GET" : "POST", headers: { Authorization: "Bearer " + token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   return { status: r.status, json: await r.json().catch(() => undefined) as Record<string, unknown> | undefined };
 };
+
+/** Code wie eine Authenticator-App; `after`: erst einen neuen, jeder gilt nur einmal. */
+async function appCode(secret: string, after = ""): Promise<string> {
+  const key = Buffer.from([...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("").match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  for (;;) {
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+    const mac = createHmac("sha1", key).update(counter).digest();
+    const code = String((mac.readUInt32BE(mac.at(-1)! & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+    if (code !== after) return code;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
 
 type Client = { findPages(q: string): Promise<{ title: string }[]>; agents(a: unknown): Promise<unknown> };
 
@@ -173,4 +187,33 @@ test("ein Admin sieht die Regeln und kann sie nicht ändern", async ({ page, bro
   await expect(page.getByRole("button", { name: "Edit rules" })).toHaveCount(0);
   await page.getByTestId("company-rules-text").evaluate((el) => el.scrollIntoView({ block: "center" }));
   await shots(page, "admin", browserName);
+});
+
+test("mit zweitem Faktor fragt das Formular nach dem Code", async ({ page, browserName }) => {
+  test.setTimeout(150_000);
+  const { secret } = (await api("/two-factor/v1/start", { current: PASSWORD })).json as { secret: string };
+  const first = await appCode(secret);
+  expect((await api("/two-factor/v1/confirm", { code: first })).status).toBe(200);
+  await connect(page, TOKEN);
+  await openAgents(page);
+  await page.getByRole("button", { name: "Edit rules" }).click();
+  const form = page.getByTestId("company-rules-form");
+  const save = form.getByRole("button", { name: /Save rules/ }), field = form.getByLabel("Code from your authenticator app");
+  await choice(page, "Share pages", "Blocked").click();
+  await form.getByLabel("Your password").fill(PASSWORD);
+  await expect(field).toHaveCount(0);
+  await save.click();
+  // Das Feld steht jetzt da, ohne Fehlermeldung und mit dem Fokus; ohne Code geht nichts.
+  await expect(field).toBeFocused();
+  await expect(form.getByRole("alert")).toHaveCount(0);
+  await expect(save).toBeDisabled();
+  await field.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await shots(page, "code", browserName);
+  await field.fill("000000");
+  await save.click();
+  await expect(form.getByRole("alert")).toContainText("This code is wrong");
+  await expect(choice(page, "Share pages", "Blocked")).toBeChecked();
+  await field.fill(await appCode(secret, first));
+  await save.click();
+  await expect(page.getByTestId("company-rules-summary")).toContainText("Blocked: Share pages, Delete.");
 });

@@ -128,6 +128,7 @@ export function registerAgentPolicy(router: Router, policy: AgentPolicy, account
     const checked = checkCompanyPolicy(v.policy);
     if (!checked.ok) return error(checked.error, 400);
     // Mit Passwort: ein Agent mit Befehlszeile auf dem Server kann an das Haupt-Token kommen, an das Passwort nicht.
+    // Ist der zweite Faktor des Besitzers an, verlangt `withPassword` auch den Code.
     const refused = withPassword(req, caller, v, "/agents/v1/policy");
     if (refused) return refused;
     policy.set(checked.policy);

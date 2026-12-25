@@ -6,17 +6,20 @@
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedMenu } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { accountConfigured, accountInfo, changePassword, createAccount, newRecoveryCodes, passwordHint, setTokenAccess, signIn, signOut, type AccountInfo } from "../../shell/account.js";
-import { copyText } from "../../shell/copyText.js";
 import { takeSignInAgain } from "../../shell/syncProblem.js";
 import { changeOwnPassword, signOutMember } from "../../shell/members.js";
 import type { SyncConfig } from "../../worker/protocol.js";
-import { Row, Snippet } from "./parts.js";
+import { useCompanyLabel, useCompanySignIn } from "../../components/CompanySignIn.js";
+import { useSecondFactor } from "../../components/SecondFactor.js";
+import { startCompanySignIn } from "../../shell/companySignIn.js";
+import { Row } from "./parts.js";
+import { RecoveryCodes, useSignInSecurity } from "./SignInSecurity.js";
 
 type Step = "create" | "signin" | "again" | "password" | "codes" | "token-off" | "token-on" | "signout";
 
-const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
-
 export interface AccountGroupProps {
+  /** Zählt hoch, wenn der Firmen-Login geändert wurde. */
+  companyRevision?: number;
   server: SyncConfig;
   /** Dieses Gerät mit dem neuen Geräte-Token weiter verbinden (nach „Sign in“). */
   onSession: (token: string) => Promise<void>;
@@ -31,13 +34,13 @@ export interface AccountGroupProps {
   denied?: boolean;
 }
 
-export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = false }: AccountGroupProps) {
+export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = false, companyRevision = 0 }: AccountGroupProps) {
   const [info, setInfo] = useState<AccountInfo>();
   /** Hat der Server ein Konto? Ohne Zugang die einzige Auskunft, die er noch gibt. */
   const [hasAccount, setHasAccount] = useState<boolean>();
   const [step, setStep] = useState<Step>();
   const [codes, setCodes] = useState<string[]>();
-  const [copied, setCopied] = useState(false);
+  const second = useSecondFactor();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [login, setLogin] = useState("");
@@ -67,12 +70,17 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
     return () => { live = false; };
   }, [denied, server.url]);
 
-  const open = (next: Step) => { setStep(next); setError(""); setCurrent(""); setPassword(""); setRepeat(""); setOthers(true); };
+  const security = useSignInSecurity(server, { ownCodes: info?.admin !== true, onChanged: () => void load(), revision: companyRevision });
+  // Neu anmelden geht auch über die Firma; wer dort nur diesen Weg hat, kennt kein Passwort.
+  const company = useCompanyLabel(server.url, step === "again" || step === "signin");
+  const browser = useCompanySignIn(async (device) => { if (device) await onSession(device.token); setStep(undefined); await load(); });
+
+  const open = (next: Step) => { setStep(next); setError(""); setCurrent(""); setPassword(""); setRepeat(""); setOthers(true); second.reset(); browser.cancel(); };
   // „Sign in again…“ im Hinweis der Hülle (shell/SyncDenied.tsx) öffnet den Dialog gleich mit.
   useEffect(() => {
     if (denied && hasAccount && takeSignInAgain()) { setLogin(""); open("again"); }
   }, [denied, hasAccount]);
-  const close = () => { if (!busy) setStep(undefined); };
+  const close = () => { if (!busy && !browser.busy) { browser.cancel(); setStep(undefined); } };
   const run = async (work: () => Promise<void>, fallback: string) => {
     if (busy) return;
     setBusy(true);
@@ -81,9 +89,9 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
       await work();
       setStep(undefined);
       await load();
-    } catch (e) { setError(message(e, fallback)); } finally { setBusy(false); }
+    } catch (e) { setError(second.explain(e, fallback)); } finally { setBusy(false); }
   };
-  const showCodes = (list: string[]) => { setCopied(false); setCodes(list); };
+  const showCodes = (list: string[]) => setCodes(list);
 
   const submit = () => {
     if (step === "create") {
@@ -91,17 +99,20 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
       if (weak) return setError(weak);
       return void run(async () => showCodes((await createAccount(server, login, password)).recoveryCodes), "Could not create the account.");
     }
-    if (step === "signin") return void run(async () => onSession((await signIn(server.url, info?.login ?? "", current)).token), "Could not sign in.");
-    if (step === "again") return void run(async () => onSession((await signIn(server.url, login, current)).token), "Could not sign in.");
+    if (step === "signin") return void run(async () => onSession((await signIn(server.url, info?.login ?? "", current, undefined, second.value)).token), "Could not sign in.");
+    if (step === "again") return void run(async () => onSession((await signIn(server.url, login, current, undefined, second.value)).token), "Could not sign in.");
     if (step === "password") {
       const weak = passwordHint(password, repeat);
       if (weak) return setError(weak);
-      return void run(async () => { await (info?.admin ? changeOwnPassword : changePassword)(server, current, password, others); }, "Could not change the password.");
+      return void run(async () => { await (info?.admin ? changeOwnPassword : changePassword)(server, current, password, others, second.value); }, "Could not change the password.");
     }
-    if (step === "codes") return void run(async () => showCodes((await newRecoveryCodes(server, current)).recoveryCodes), "Could not create recovery codes.");
-    if (step === "token-off" || step === "token-on") return void run(async () => { await setTokenAccess(server, current, step === "token-on"); }, "Could not change the setting.");
+    if (step === "codes") return void run(async () => showCodes((await newRecoveryCodes(server, current, second.value)).recoveryCodes), "Could not create recovery codes.");
+    if (step === "token-off" || step === "token-on") return void run(async () => { await setTokenAccess(server, current, step === "token-on", second.value); }, "Could not change the setting.");
   };
 
+  const viaCompany = company && (step === "again" || step === "signin") && !browser.waiting
+    ? <BasedButton label={`Sign in with ${company}`} type="button" disabled={busy || browser.busy} onClick={() => browser.start(server.url, () => startCompanySignIn(server.url))} /> : null;
+  const problem = error || browser.error;
   if (denied) {
     // Ohne Zugang gibt es keinen Kontostand mehr. Mit Konto: neu anmelden. Ohne: neu koppeln.
     return <>
@@ -115,11 +126,15 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
         <BasedDialog open form busy={busy} onClose={close} onSubmit={submit} title="Sign in again" subtitle="This device gets a new key. Nothing stored here is lost." testID="account-dialog"
           actions={<>
             <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
-            <BasedButton label="Sign in" variant="primary" busy={busy} onClick={submit} keys="Mod+Enter" />
+            {browser.waiting ? null : <BasedButton label="Sign in" variant="primary" busy={busy || browser.busy} disabled={second.missing} onClick={submit} keys="Mod+Enter" />}
           </>}>
+          {browser.waiting ? browser.panel() : <>
           <BasedField label="Email" type="email" inputMode="email" autoComplete="username" autoFocus={!login} value={login} onChange={setLogin} disabled={busy} />
           <BasedField label="Password" type="password" autoComplete="current-password" autoFocus={!!login} value={current} onChange={setCurrent} disabled={busy} onEnter={submit} />
-          {error ? <p role="alert" className="dialog-error">{error}</p> : null}
+          {second.field({ disabled: busy, onEnter: submit })}
+          {viaCompany}
+          </>}
+          {problem ? <p role="alert" className="dialog-error">{problem}</p> : null}
         </BasedDialog>
       ) : null}
     </>;
@@ -141,11 +156,12 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
         <BasedButton label="Create account…" onClick={() => { setLogin(""); open("create"); }} />
       </Row>
     ) : info.session ? (
-      <Row label="Based account" hint={`${info.login}${info.admin ? " · Admin" : ""} · signed in on this device${few && !info.admin ? ` · ${info.recoveryCodes} recovery ${info.recoveryCodes === 1 ? "code" : "codes"} left` : ""}`}>
+      <Row label="Based account" hint={`${info.login}${info.admin ? " · Admin" : ""} · signed in on this device${security.two?.enabled ? " · two-step sign-in on" : ""}${few && !info.admin ? ` · ${info.recoveryCodes} recovery ${info.recoveryCodes === 1 ? "code" : "codes"} left` : ""}`}>
         <BasedMenu label="Manage" align="end" items={[
-          { label: "Change password…", onSelect: () => open("password") },
+          ...(security.company?.only ? [] : [{ label: "Change password…", onSelect: () => open("password") }]),
           // Wiederherstellungs-Codes gehören zum Konto des Besitzers; ein Admin bekommt bei Bedarf einen Code vom Besitzer.
           ...(info.admin ? [] : [{ label: "New recovery codes…", description: `${info.recoveryCodes} left`, onSelect: () => open("codes") }]),
+          ...security.items,
           {},
           { label: "Sign out", danger: true, onSelect: () => open("signout") },
         ]} />
@@ -158,7 +174,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
     {info.configured && info.session && !info.admin ? (
       // Kein Schalter: der Schritt fragt das Passwort ab, ein Knopf sagt das ehrlicher.
       <Row label="Server token from other devices"
-        hint={info.tokenRemote ? "Allowed: the server token still opens this server from anywhere. Turn it off once all your devices are signed in." : "Off: only signed-in and paired devices get in. Agents on the server keep working."}>
+        hint={info.tokenRemote ? `Allowed: the server token still opens this server from anywhere${security.two?.enabled ? ", without your code" : ""}. Turn it off once all your devices are signed in.` : "Off: only signed-in and paired devices get in. Agents on the server keep working."}>
         <BasedButton label={info.tokenRemote ? "Turn off…" : "Allow…"} disabled={busy} onClick={() => open(info.tokenRemote ? "token-off" : "token-on")} />
       </Row>
     ) : null}
@@ -167,8 +183,9 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
       <BasedDialog open form busy={busy} onClose={close} onSubmit={submit} title={dialog.title} {...(dialog.subtitle ? { subtitle: dialog.subtitle } : {})} testID="account-dialog"
         actions={<>
           <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
-          <BasedButton label={dialog.action} variant={step === "token-off" ? "danger" : "primary"} busy={busy} onClick={submit} keys="Mod+Enter" />
+          {browser.waiting ? null : <BasedButton label={dialog.action} variant={step === "token-off" ? "danger" : "primary"} busy={busy || browser.busy} disabled={second.missing} onClick={submit} keys="Mod+Enter" />}
         </>}>
+        {browser.waiting ? browser.panel() : <>
         {step === "create" ? <BasedField label="Email" type="email" inputMode="email" autoComplete="username" autoFocus value={login} onChange={setLogin} disabled={busy} hint="Your sign-in name. Based sends no mail to it." /> : null}
         {step !== "create" ? <BasedField label={step === "password" ? "Current password" : "Password"} type="password" autoComplete="current-password" autoFocus value={current} onChange={setCurrent} disabled={busy} onEnter={step === "password" ? undefined : submit} /> : null}
         {step === "create" || step === "password" ? <>
@@ -176,21 +193,15 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
           <BasedField label="Repeat password" type="password" autoComplete="new-password" value={repeat} onChange={setRepeat} disabled={busy} onEnter={submit} />
         </> : null}
         {step === "password" ? <BasedCheck label="Sign out my other devices" description="Devices that signed in with the old password. Paired devices stay." checked={others} onChange={setOthers} disabled={busy} /> : null}
-        {error ? <p role="alert" className="dialog-error">{error}</p> : null}
+        {second.field({ disabled: busy, onEnter: submit })}
+        {viaCompany}
+        </>}
+        {problem ? <p role="alert" className="dialog-error">{problem}</p> : null}
       </BasedDialog>
     ) : null}
 
-    {codes ? (
-      // Die Codes gibt es nur jetzt: der Dialog schließt allein über „I saved them“, nicht über Esc oder einen Klick daneben.
-      <BasedDialog open form required onClose={() => setCodes(undefined)} title="Save your recovery codes" testID="account-codes"
-        subtitle="If you forget your password, one of these codes lets you set a new one. Each code works once. They are shown only now."
-        actions={<>
-          <BasedButton label={copied ? "Copied" : "Copy codes"} onClick={() => void copyText(codes.join("\n")).then(setCopied)} />
-          <BasedButton label="I saved them" variant="primary" onClick={() => setCodes(undefined)} />
-        </>}>
-        <Snippet testID="account-codes-list">{codes.join("\n")}</Snippet>
-      </BasedDialog>
-    ) : null}
+    {codes ? <RecoveryCodes codes={codes} twoFactor={security.two?.enabled === true} onClose={() => setCodes(undefined)} /> : null}
+    {security.dialogs}
 
     <BasedConfirm open={step === "signout"} title="Sign out on this device?" actionLabel="Sign out" busy={busy}
       description="This device loses access to the server and stops syncing. Pages already stored here stay."

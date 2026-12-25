@@ -48,6 +48,7 @@ Allow. What happens:
 - `GET/POST /oauth/authorize` is the sign-in page: email and password of the Based account on every connection, the
   same lock after wrong passwords as the account login, PKCE S256 required. Without an account the page says where
   to create one; the main token is never accepted there.
+  With two-step sign-in on, a second page asks for the code (one use, five minutes).
 - `POST /oauth/token` gives an access token for one hour (`bdm_…`) and a refresh token (`bdr_…`, 90 days, replaced on
   every use; an old one is honoured once more within a minute, for a lost answer, and ends the whole connection
   when it shows up later). Only SHA-256 hashes are stored. `--account-reset`, recovering the account with a code

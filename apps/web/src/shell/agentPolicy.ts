@@ -22,8 +22,8 @@ export async function loadAgentPolicy(server: SyncConfig): Promise<AgentPolicySt
   return read(await r.json());
 }
 
-export async function saveAgentPolicy(server: SyncConfig, policy: CompanyPolicy, password: string): Promise<AgentPolicyState> {
-  const r = await call(server.url, "/agents/v1/policy", { token: server.token, body: { policy, current: password } });
+export async function saveAgentPolicy(server: SyncConfig, policy: CompanyPolicy, password: string, secondFactor?: string): Promise<AgentPolicyState> {
+  const r = await call(server.url, "/agents/v1/policy", { token: server.token, body: { policy, current: password, secondFactor } });
   if (!r.ok) throw await failure(r, "Could not save the rules.");
   return read(await r.json());
 }

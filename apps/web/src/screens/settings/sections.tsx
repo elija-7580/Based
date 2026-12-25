@@ -36,6 +36,11 @@ import { weekStartForLocale } from "@based/core";
 import { Group, Note, Row, Value } from "./parts.js";
 import { AccountGroup } from "./AccountGroup.js";
 import { MembersGroup } from "./MembersGroup.js";
+import { CompanyLoginGroup } from "./CompanyLoginGroup.js";
+import { useCompanyLabel, useCompanySignIn } from "../../components/CompanySignIn.js";
+import { useSecondFactor } from "../../components/SecondFactor.js";
+import { startCompanySignIn } from "../../shell/companySignIn.js";
+import { isMemberSession, openAsMember } from "../../shell/members.js";
 import { ActivityLogSection } from "./ActivityLog.js";
 import { PhoneSection } from "./PhoneSection.js";
 import { PHONE_LAYOUT_QUERY } from "../../phone/usePhoneLayout.js";
@@ -106,6 +111,7 @@ function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) 
 /** Sync-Server (Sync v2): URL und Token; leer = nur auf diesem Gerät. */
 function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const status = state.status;
+  const [companyRevision, setCompanyRevision] = useState(0);
   const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   // Der eigene lokale Server der Mac-App: Kopplung und Geräte stehen dort unter „This computer“, nicht zweimal.
   const own = useSyncExternalStore(localServer().subscribe, localServer().getState);
@@ -146,6 +152,19 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   }, [connected, ticket, chosen, saving, typedToken, url]);
   useEffect(() => { if (!connected) setAccount(undefined); }, [connected]);
   const signingIn = byAccount && !ticket && !connected;
+  const second = useSecondFactor();
+  const companyName = useCompanyLabel(url, signingIn && !recover);
+  const signedIn = (device: { url: string; token: string }) => {
+    setPassword("");
+    setCode("");
+    setRecover(false);
+    // Ein Mitglied sieht nur Freigegebenes: das öffnet getrennt von dem Arbeitsbereich, der auf diesem Gerät liegt.
+    if (isMemberSession(device)) return void openAsMember(device);
+    setToken(device.token);
+    setURL(device.url);
+    void apply(collab ? { ...device, collab: true } : device);
+  };
+  const company = useCompanySignIn((device) => { if (device) signedIn(device); });
   useInvitation((invitation) => {
     if (saving || isGuest()) return;
     setReview(false);
@@ -228,16 +247,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       // Erst die Adresse prüfen (HTTPS oder Tailnet), dann das Passwort schicken; verbunden wird mit dem Geräte-Token.
       void (async () => {
         const server = joinTarget(form.config).url;
-        return recover ? recoverAccount(server, login, code, password) : signIn(server, login, password);
-      })().then((device) => {
-        setPassword("");
-        setCode("");
-        setRecover(false);
-        setToken(device.token);
-        setURL(device.url);
-        setSaving(false);
-        void apply(collab ? { ...device, collab: true } : device);
-      }, (e: unknown) => { setSaving(false); setError(e instanceof Error ? e.message : "Could not sign in."); });
+        return recover ? recoverAccount(server, login, code, password, undefined, second.value) : signIn(server, login, password, undefined, second.value);
+      })().then((device) => { setSaving(false); signedIn(device); }, (e: unknown) => { setSaving(false); setError(second.explain(e, "Could not sign in.") || undefined); });
       return;
     }
     const r = validateSyncForm({ url, token });
@@ -287,11 +298,13 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
             onChange={changeAddress} {...(error ? { error } : {})}
             hint={connected ? (status.sync ?? status.state) === "offline" ? "Sync resumes when the server is online." : "Disconnect to use another server." : ticket ? "Check this address before approving access." : "Paste a pairing link or enter the server URL and token."} />
           {pairing.code ? <PairingCode {...pairing} /> : null}
-          {signingIn && url.trim() ? <>
+          {company.waiting ? company.panel() : signingIn && url.trim() ? <>
             <BasedField label="Email" type="email" inputMode="email" autoComplete="username" value={login} disabled={saving} onChange={setLogin} />
             {recover ? <BasedField label="Recovery code" autoComplete="off" value={code} disabled={saving} onChange={setCode} placeholder="xxxx-xxxx-xxxx" hint="One of the codes you saved when you created the account. Each code works once." /> : null}
             <BasedField label={recover ? "New password" : "Password"} type="password" autoComplete={recover ? "new-password" : "current-password"} value={password} disabled={saving} onChange={setPassword} {...(recover ? { hint: "At least 12 characters." } : {})} />
+            {second.field({ disabled: saving })}
           </> : null}
+          {company.error ? <p role="alert" className="dialog-error">{company.error}</p> : null}
           {!signingIn && !ticket && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={setToken} /> : null}
           <HStack gap={2} wrap="wrap" vAlign="center">
             {connected ? (
@@ -300,8 +313,14 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
                 <BasedButton label="Disconnect" variant="ghost" disabled={saving} onClick={disconnect} />
               </>
             ) : (
-              !pairing.code ? <>
-                <BasedButton label={!signingIn ? "Connect" : recover ? "Reset password" : "Sign in"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || (signingIn ? !login.trim() || !password || (recover && !code.trim()) : !token.trim())} />
+              company.waiting ? <BasedButton label="Cancel" variant="ghost" type="button" disabled={company.busy} onClick={company.cancel} /> : !pairing.code ? <>
+                <BasedButton label={!signingIn ? "Connect" : recover ? "Reset password" : "Sign in"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || (signingIn ? !login.trim() || !password || (recover && !code.trim()) || second.missing : !token.trim())} />
+                {signingIn && companyName ? <BasedButton label={`Sign in with ${companyName}`} type="button" disabled={saving || company.busy} onClick={() => {
+                  setError(undefined);
+                  let server: string;
+                  try { server = joinTarget({ url, token: "account" }).url; } catch (e) { return setError(e instanceof Error ? e.message : "Check the server address."); }
+                  company.start(server, () => startCompanySignIn(server));
+                }} /> : null}
                 {signingIn && url.trim() ? <BasedButton label={recover ? "Back to sign in" : "Forgot password?"} variant="ghost" type="button" disabled={saving} onClick={() => { setRecover(!recover); setPassword(""); setError(undefined); }} /> : null}
                 {!ticket && url.trim() ? <BasedButton label={signingIn ? "Use a token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => { setByAccount(!signingIn); setChosen(true); setRecover(false); setError(undefined); }} /> : null}
                 {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
@@ -314,8 +333,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
             actionLabel="Review pairing code" onConfirm={() => { setReview(false); connect(true); }} />
         </VStack>
       </form>
-      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} onInfo={setAccount} denied={denied}
-        onSession={async (token) => { await connectSync(client, { ...saved, token }); }} onSignedOut={disconnect} /> : null}
+      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} companyRevision={companyRevision} onInfo={setAccount} denied={denied}
+        onSession={async (token) => { if (isMemberSession({ ...saved, token })) return openAsMember({ url: saved.url, token }); await connectSync(client, { ...saved, token }); }} onSignedOut={disconnect} /> : null}
       {saved && !denied && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <>
         <SyncAgentActions server={saved} onModels={() => navigate({ name: "settings", page: "agents" })} />
         {/* Geräte koppeln (QR-Code) und Geräteliste: bei jedem Server, den dieses Gerät verwalten darf. Vorher nur bei
@@ -323,6 +342,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         {ownLocal ? null : <WebDevices key={saved.url + saved.token} server={saved} />}
         {/* Mitglieder (24.12.2026): weitere Konten am Server; zeigt nichts, wenn der Server sie nicht kennt. */}
         {account?.members ? <MembersGroup key={"members" + saved.url + saved.token} server={saved} self={account.admin ? account.login : undefined} /> : null}
+        {/* Firmen-Login (24.12.2026): richtet nur der Besitzer mit seinem Konto ein. */}
+        {account?.session && !account.admin ? <CompanyLoginGroup key={"company" + saved.url + saved.token} server={saved} onChanged={() => setCompanyRevision((n) => n + 1)} /> : null}
       </> : null}
       {keep ? <Row label="Browser storage" hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
     </Group>

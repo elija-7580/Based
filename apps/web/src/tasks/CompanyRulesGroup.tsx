@@ -6,6 +6,7 @@
 import { COMPANY_GROUP_IDS, COMPANY_GROUPS, limitsAnything, parseCompanyRules, type CompanyEffect, type CompanyPolicy, type CompanyGroup } from "@based/brain";
 import { BasedButton, BasedField, BasedInlineForm, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useSecondFactor } from "../components/SecondFactor.js";
 import { Group, Lines, Row, Snippet } from "../screens/settings/parts.js";
 import { loadAgentPolicy, saveAgentPolicy, type AgentPolicyState } from "../shell/agentPolicy.js";
 import { syncConfig } from "../shell/storage.js";
@@ -90,17 +91,18 @@ function RulesForm({ server, policy, onClose, onSaved }: { server: SyncConfig; p
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const second = useSecondFactor();
   const unread = parseCompanyRules(rules).errors;
-  const ready = !!password && !unread.length;
+  const ready = !!password && !unread.length && !second.missing;
 
   const save = async () => {
     if (busy || !ready) return;
     setBusy(true);
     setError("");
     try {
-      onSaved(await saveAgentPolicy(server, { v: 1, ...(every ? { askBeforeChanges: true } : {}), groups, ...(rules.trim() ? { rules } : {}) }, password));
+      onSaved(await saveAgentPolicy(server, { v: 1, ...(every ? { askBeforeChanges: true } : {}), groups, ...(rules.trim() ? { rules } : {}) }, password, second.value));
     } catch (e) {
-      setError(message(e, "Could not save the rules."));
+      setError(second.explain(e, "Could not save the rules."));
       setBusy(false);
     }
   };
@@ -130,6 +132,7 @@ function RulesForm({ server, policy, onClose, onSaved }: { server: SyncConfig; p
         {...(unread.length ? { error: `Only ask and deny rules work here: ${unread.join(" · ")}` } : {})} />
       <BasedField label="Your password" type="password" autoComplete="current-password" value={password} onChange={(v) => { setPassword(v); setError(""); }} disabled={busy}
         hint="The password of your account on this server. It keeps agents from changing their own rules." />
+      {second.field({ disabled: busy, onEnter: () => void save() })}
       {error ? <p role="alert" className="dialog-error">{error}</p> : null}
     </BasedInlineForm>
   );
