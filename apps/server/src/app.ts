@@ -74,7 +74,7 @@ import { registerContactRoutes } from "./contacts-routes.js";
 import { ContactsSync, contactsFile, registerContactsSyncRoutes } from "./contacts-sync.js";
 import { principalOf, registerShareRoutes } from "./share-routes.js";
 import type { SharePrincipal } from "./share.js";
-import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
+import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, pageJSON, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
 
 export interface AppOptions extends SyncServiceOptions {
   cloudRoots?: CloudSource;
@@ -425,7 +425,7 @@ export function createApp(opts: AppOptions): App {
   /** Kennung des Serverstarts, nur auf Wunsch (`boot=1`): ältere Clients bekommen dieselbe Antwort wie immer. */
   const bootFor = (url: URL) => sync.boot && url.searchParams.get("boot") === "1" ? { boot: sync.boot } : {};
   router.add("GET", "/sync/v2/pull", ({ url, caller, req }) =>
-    handle(() => (sameProtocol(req), json({ ...share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined), ...bootFor(url) }))), { access: "shared" });
+    handle(() => (sameProtocol(req), ({ status: 200, jsonText: pageJSON(share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined), bootFor(url)) }))), { access: "shared" });
   router.add("POST", "/sync/v2/push", ({ url, body, caller, req }) =>
     handle(() => {
       sameProtocol(req);
