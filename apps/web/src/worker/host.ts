@@ -105,7 +105,7 @@ import { DriveHost } from "./drive.js";
 import { BrainHost } from "./brain.js";
 import { datedPages, datedSources, doneValue, dueItems, openTasks, OpenTodoIndex } from "@based/brain/home";
 import { checkTodo, createTask, domain, localModels, todoToTask } from "@based/brain";
-import { changeWorkspaceEvent } from "@based/brain/calendar";
+import { changeWorkspaceEvent, changeWorkspaceEvents } from "@based/brain/calendar";
 import { localEmbedderLoader } from "./embedder.js";
 import { callsRequest } from "./calls.js";
 import { LINKS_DB_ID, customersRequest } from "./customers.js";
@@ -675,6 +675,12 @@ export class StoreHost {
       case "crm": return customersRequest(store, c.q);
       case "call": return callsRequest(store, c.q) !== undefined;
       case "calendar": return changeWorkspaceEvent(store, c.change);
+      case "calendarBatch": return changeWorkspaceEvents(store, c.changes);
+      case "newTask": {
+        const made = createTask(store, { title: c.title, ...(c.due ? { due: c.due } : {}), ...(c.dueTime ? { dueTime: c.dueTime } : {}) });
+        if (!made.ok) throw new Error(made.message);
+        return made.rowID;
+      }
       case "agents": {
         this.agents.remove(c.q);
         return true;

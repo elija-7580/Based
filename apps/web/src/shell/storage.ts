@@ -440,6 +440,16 @@ export const calendarDays = devicePref<number>("based.calendar.days", 0, (v): v 
 export const calendarWeeks = devicePref<number>("based.calendar.weeks", 0, isCount(12));
 /** Wie BusyCal („Show Weekends“): aus blendet Samstag und Sonntag in der Wochenansicht aus. */
 export const calendarWeekends = devicePref<boolean>("based.calendar.weekends", true, isBool);
+/** Wie BusyCal („Day starts at / ends at“): Arbeitszeit in vollen Stunden; davor und danach ist das Raster getönt. `null` = aus. */
+export interface WorkHours { from: number; to: number }
+export const calendarWorkHours = devicePref<WorkHours | null>("based.calendar.workHours", { from: 9, to: 18 }, (v): v is WorkHours | null => {
+  if (v === null) return true;
+  const { from, to } = (v ?? {}) as Partial<WorkHours>;
+  return Number.isInteger(from) && Number.isInteger(to) && from! >= 0 && to! <= 24 && from! < to!;
+});
+/** Höhe einer Stunde in Tag und Woche, 1 = normal. */
+export const ZOOM_MIN = 0.5, ZOOM_MAX = 3;
+export const calendarZoom = devicePref<number>("based.calendar.zoom", 1, (v): v is number => typeof v === "number" && v >= ZOOM_MIN && v <= ZOOM_MAX);
 /** Datenbanken, deren Seiten mit Datum im Kalender stehen (Kennungen; je Gerät, Standard: keine). */
 export const calendarPageSources = devicePref<string[]>("based.calendar.pages", [], (v): v is string[] => Array.isArray(v) && v.length <= 50 && v.every((x) => typeof x === "string" && x.length <= 80));
 /** Wie BusyCal: fällige Aufgaben stehen an ihrem Tag im Kalender, Überfälliges wandert auf heute. */
