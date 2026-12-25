@@ -4,9 +4,11 @@
 // Anmeldung für MCP-Clients wie claude.ai (mcp-oauth.ts): Entdecken, Registrieren, Zustimmen mit dem Based-Konto,
 // Tokens auf Zeit, Erneuern mit Wechsel, Widerruf in Based und durch die App.
 import { createHash } from "node:crypto";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { ACCESS_TTL_MS, REFRESH_REUSE_GRACE_MS, redirectKey } from "../src/mcp-oauth.js";
 import { auth, get, post, startApp, TOKEN } from "./helpers.js";
+
+vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
 
 const CLAUDE = "https://claude.ai/api/mcp/auth_callback";
 const LOGIN = "me@example.com", PASSWORD = "correct horse battery";

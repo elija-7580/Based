@@ -69,7 +69,7 @@ describe("Kalendertag", () => {
 
   it("echte Zeitzonen: in Wien geschrieben, in UTC, New York und Tokio derselbe Tag", () => {
     const script = fileURLToPath(new URL("./fixtures/calendar-day-tz.mts", import.meta.url));
-    const run = (tz: string, arg = "") => execFileSync(process.execPath, ["--import", "tsx", script, arg], { env: { ...process.env, TZ: tz }, encoding: "utf8" }).trim().split("\n").at(-1)!;
+    const run = (tz: string, arg = "") => execFileSync(process.execPath, ["--import", "tsx", script, arg], { cwd: fileURLToPath(new URL("..", import.meta.url)), env: { ...process.env, TZ: tz }, encoding: "utf8" }).trim().split("\n").at(-1)!;
     const written = run("Europe/Vienna");
     expect(JSON.parse(written)).toMatchObject({ day: "2026-11-18", includeTime: false });
     for (const tz of ["Europe/Vienna", "UTC", "America/New_York", "Asia/Tokyo", "Pacific/Auckland"]) expect(run(tz, written), tz).toBe("November 18, 2026");

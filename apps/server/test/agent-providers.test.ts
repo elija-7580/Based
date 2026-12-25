@@ -17,6 +17,8 @@ import { selfMcpServer } from "../src/main.js";
 import { liveSession, SelfAccess } from "../src/self-access.js";
 import { get, post, startApp, TOKEN } from "./helpers.js";
 
+vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
+
 const FAKE = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
 const agent = (id: string): AgentDefinition => ({ id, name: id, command: process.execPath, args: [FAKE], env: {}, icon: "", enabled: true, note: "" });
 
