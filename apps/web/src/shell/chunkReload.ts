@@ -7,6 +7,8 @@
 const KEY = "based.chunk-reload";
 /** So lange nach einem Neuladen kein zweites (sonst Schleife bei einem kaputten Server). */
 const PAUSE_MS = 60_000;
+/** Auch wer das Fenster selbst neu lädt oder verlässt, bricht Teile ab, die gerade laden. So lange danach steht es nicht mehr. */
+const SETTLE_MS = 1000;
 
 export interface ChunkReloadHost {
   addEventListener(type: "vite:preloadError", fn: () => void): void;
@@ -16,6 +18,8 @@ export interface ChunkReloadHost {
   storage(): Pick<Storage, "getItem" | "setItem"> | undefined;
   reload(): void;
   now(): number;
+  /** Wartet; endet nicht mehr, wenn das Fenster inzwischen geht. */
+  settle(): Promise<void>;
 }
 
 export function browserChunkHost(): ChunkReloadHost {
@@ -29,6 +33,7 @@ export function browserChunkHost(): ChunkReloadHost {
     storage: () => { try { return globalThis.sessionStorage; } catch { return undefined; } },
     reload: () => location.reload(),
     now: () => Date.now(),
+    settle: () => new Promise((resolve) => setTimeout(resolve, SETTLE_MS)),
   };
 }
 
@@ -44,6 +49,7 @@ export function installChunkReload(unsaved: () => boolean, host: ChunkReloadHost
     const storage = host.storage();
     if (!entry || !storage || unsaved()) return;
     if (host.now() - Number(storage.getItem(KEY) ?? 0) < PAUSE_MS) return;
+    await host.settle();
     const html = await host.fetchIndex();
     // Offline, Anmeldeseite davor oder dieselbe Fassung: Neuladen brächte nichts.
     if (!html || !/\/index-[^"']+\.js/.test(html) || html.includes(entry) || unsaved()) return;

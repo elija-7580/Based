@@ -18,6 +18,7 @@ function setup(over: Partial<ChunkReloadHost> = {}, unsaved = () => false) {
     storage: () => ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) }),
     reload,
     now: () => now,
+    settle: () => Promise.resolve(),
     ...over,
   });
   return { reload, later: (ms: number) => { now += ms; }, fail: async () => { fire(); await new Promise((r) => setTimeout(r)); } };
@@ -49,4 +50,11 @@ test("Ungespeichertes geht vor, auch wenn es während der Prüfung entsteht", as
   const during = setup({ fetchIndex: () => { dirty = true; return Promise.resolve(page("neu")); } }, () => dirty);
   await during.fail();
   expect(during.reload).not.toHaveBeenCalled();
+});
+
+test("verlässt jemand die Seite, während Teile laden, fragt sie nichts mehr ab", async () => {
+  const fetchIndex = vi.fn(() => Promise.resolve(page("neu")));
+  const s = setup({ fetchIndex, settle: () => new Promise(() => undefined) });
+  await s.fail();
+  expect(fetchIndex).not.toHaveBeenCalled();
 });
