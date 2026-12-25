@@ -10,7 +10,7 @@ import {
   addItem, conditionItem, countConditions, describeCondition, groupItem, isComplete, itemAt, newCondition, removeItem, replaceItem,
   scoped, setCombinator, topConditions, valueKind, EMPTY_FILTER,
 } from "./logic/filters.js";
-import { columnWidth, fillWidths, flatten, galleryColumns, hasStoredWidths, nextRowIndex, taskWidths } from "./logic/layout.js";
+import { columnWidth, fillWidths, flatten, galleryColumns, hasStoredWidths, lazyIndex, nextRowIndex, sameKeys, taskWidths } from "./logic/layout.js";
 import { defaultIsAgentEdit, editText, fromInputValue, optionTone, parseNumberInput, rowStatus, parseTextInput, toInputValue, withDate } from "./logic/values.js";
 import { groupProperty, newRowValues } from "./layouts/shared.js";
 
@@ -87,6 +87,29 @@ describe("Filter-Logik", () => {
 
 describe("Layout-Logik", () => {
   const rows = ["a", "b", "c", "d", "e"].map((id) => row(id));
+  it("flatten übernimmt unveränderte Zeilen: Eine geänderte Zelle macht aus 1 000 Einträgen genau einen neuen", () => {
+    const many = Array.from({ length: 1000 }, (_, i) => row("r" + i));
+    const groups = (rs: Block[]) => [{ id: "g1", title: "G1", color: null, rows: rs.slice(0, 400) }, { id: "g2", title: "G2", color: null, rows: rs.slice(400) }];
+    const edited = many.map((r, i) => (i === 500 ? { ...r, text: "neu" } : r));
+    for (const of of [(rs: Block[]) => ({ rows: rs }), (rs: Block[]) => ({ rows: rs, groups: groups(rs) })]) {
+      const before = flatten(of(many), { newRow: true });
+      const after = flatten(of(edited), { newRow: true }, before);
+      expect(after).toEqual(flatten(of(edited), { newRow: true }));
+      expect(after.filter((it, i) => it.kind === "row" && it !== before[i])).toHaveLength(1);
+      expect(sameKeys(before, after)).toBe(true);
+      // Eine Zeile weniger: andere Schlüssel, Ergebnis wie ohne Vorlage.
+      const less = flatten(of(many.slice(1)), { newRow: true }, before);
+      expect(less).toEqual(flatten(of(many.slice(1)), { newRow: true }));
+      expect(sameKeys(before, less)).toBe(false);
+    }
+  });
+  it("lazyIndex: erste Stelle, -1 für Fehlendes, und gerechnet wird erst bei der ersten Frage", () => {
+    let asked = 0;
+    const at = lazyIndex(["a", "b", "", "b"], (k) => { asked++; return k || undefined; });
+    expect(asked).toBe(0);
+    expect([at("a"), at("b"), at("x"), at("")]).toEqual([0, 1, -1, -1]);
+    expect(asked).toBe(4);
+  });
   it("flatten: ungruppiert, gruppiert (eingeklappt), Kartenreihen", () => {
     expect(flatten({ rows }, { newRow: true }).map((i) => i.kind)).toEqual(["row", "row", "row", "row", "row", "new"]);
     const groups = [{ id: "g1", title: "G1", color: null, rows: rows.slice(0, 2) }, { id: "g2", title: "G2", color: null, rows: rows.slice(2) }];

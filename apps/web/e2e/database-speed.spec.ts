@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function openTable(page: Page, count = 120) {
   await page.setViewportSize({ width: 900, height: 600 });
@@ -240,4 +240,31 @@ test("Aktive Ansicht bleibt beim Verkleinern sichtbar", async ({ page }) => {
   await key("Home");
   await expect(page.getByRole("grid")).toBeVisible();
   await expect(page.getByLabel("Pages in view")).toHaveText("120");
+});
+
+test("Rollen und Pfeiltasten: ruhende Zeilen tragen einfache Werkzeuge; Zeiger und Tabulator bekommen die eigentlichen", async ({ page }) => {
+  const { grid, scroll } = await openTable(page);
+  const names = (r: Locator) => r.locator(".dbui-row-tools-in button").evaluateAll(els => els.map(el => el.getAttribute("aria-label")));
+  const rest = grid.locator(".dbui-vrow[data-row-id]").nth(4);
+  // Dieselben Namen und Maße, vorher und nachher.
+  const before = await names(rest);
+  expect(before.length).toBeGreaterThan(0);
+  await expect(rest.locator(".dbui-tool-rest")).toHaveCount(before.length);
+  const size = () => rest.locator(".dbui-row-tools-in button").evaluateAll(els => els.map(el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }));
+  const at = await size();
+  await rest.hover();
+  await expect(rest.locator(".dbui-tool-rest")).toHaveCount(0);
+  expect(await names(rest)).toEqual(before);
+  expect(await size()).toEqual(at);
+  // Rollen: neue Zeilen kommen ohne Tooltip-Elemente.
+  await page.mouse.move(2, 2);
+  await scroll.evaluate(el => { el.scrollTop = 1500; });
+  await expect.poll(() => grid.locator(".dbui-vrow[data-row-id]").evaluateAll(rows => rows.filter(r => r.querySelector(".dbui-tool-rest")).length > 5)).toBe(true);
+  // Fokus auf einen ruhenden Knopf (Tabulator, Vorlesen): derselbe Knopf der eigentlichen Werkzeuge hat ihn danach.
+  const quiet = grid.locator(".dbui-vrow[data-row-id]:has(.dbui-tool-rest)").nth(3);
+  const id = await quiet.getAttribute("data-row-id");
+  const label = await quiet.locator(".dbui-tool-rest").last().getAttribute("aria-label");
+  await quiet.locator(".dbui-tool-rest").last().focus();
+  await expect(grid.locator(`.dbui-vrow[data-row-id="${id}"] .dbui-tool-rest`)).toHaveCount(0);
+  await expect(grid.locator(`.dbui-vrow[data-row-id="${id}"] .dbui-row-tools-in button:focus`)).toHaveAttribute("aria-label", label!);
 });
