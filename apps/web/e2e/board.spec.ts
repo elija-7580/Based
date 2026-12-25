@@ -282,6 +282,8 @@ test("Board im Papierkorb: nur lesen – ansehen und zoomen ja, ändern nein; na
 });
 
 const SHOTS = "../../docs/design/screens/";
+// Fotos für die Abnahme nur auf Wunsch wie in den anderen Specs; geprüft wird immer.
+const PHOTOS = process.env.BASED_SCREENSHOTS === "1";
 for (const theme of ["light", "dark"] as const) {
   for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
     test(`Fläche ${w} × ${h} ${theme}: leer und gefüllt, nichts läuft über oder überdeckt sich`, async ({ page, browserName }) => {
@@ -296,7 +298,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.waitForTimeout(250);
       expect(await overflows(page), "leer").toEqual([]);
       expect(await overlaps(page), "leer").toEqual([]);
-      if (browserName === "chromium" && w === 1280) await page.screenshot({ path: `${SHOTS}board-empty-${theme}.png` });
+      if (PHOTOS && browserName === "chromium" && w === 1280) await page.screenshot({ path: `${SHOTS}board-empty-${theme}.png` });
 
       await placeNote(page, -160, -40);
       await placeNote(page, 60, 30);
@@ -325,7 +327,7 @@ for (const theme of ["light", "dark"] as const) {
       const hint = (await page.locator(".wb-hint").count()) ? await page.locator(".wb-hint").boundingBox() : null;
       const map = await page.locator(".wb-minimap").boundingBox();
       if (hint && map) expect(hint.x + hint.width, "Hinweis endet vor der Minimap").toBeLessThanOrEqual(map.x);
-      if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-${w}x${h}-${theme}.png` });
+      if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-${w}x${h}-${theme}.png` });
     });
   }
 }
@@ -464,7 +466,7 @@ for (const theme of ["light", "dark"] as const) {
           expect(controls.y + controls.height, sel).toBeLessThanOrEqual(options.y);
         }
       }
-      if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-draw-${w}x${h}-${theme}.png` });
+      if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-draw-${w}x${h}-${theme}.png` });
     }
   });
 }
@@ -472,7 +474,7 @@ for (const theme of ["light", "dark"] as const) {
 test("Dateien: Bild und HTML-Datei ablegen – Bild als Bild, Datei als Karte; bleibt nach dem Neuladen; im Record steht nur die Adresse", async ({ page, browserName }) => {
   await fresh(page);
   const board = await newBoard(page);
-  const png = readFileSync(join(process.cwd(), SHOTS, "board-empty-light.png"));
+  const png = readFileSync(join(process.cwd(), "public/based-512.png"));
   await page.getByTestId("board-file-input").setInputFiles([
     { name: "lecture.png", mimeType: "image/png", buffer: png },
     { name: "report.html", mimeType: "text/html", buffer: Buffer.from("<h1>Report</h1><script>document.title='ran'</script>") },
@@ -483,7 +485,7 @@ test("Dateien: Bild und HTML-Datei ablegen – Bild als Bild, Datei als Karte; b
   expect(await overflows(page)).toEqual([]);
   await page.waitForTimeout(600);
   if (browserName !== "chromium") return;
-  await page.screenshot({ path: `${SHOTS}board-files-light.png` });
+  if (PHOTOS) await page.screenshot({ path: `${SHOTS}board-files-light.png` });
   await page.reload();
   await expect(page.getByTestId("board")).toHaveAttribute("data-objects", "2");
   // Die Datei läuft nie in der App: der Titel bleibt der der Seite.
@@ -527,11 +529,13 @@ test("Dateien in drei Stufen: PDF als Ausdruck (je Seite ein Objekt), Agent-Log 
   await expect(embed).not.toHaveAttribute("data-active", "");
   await page.mouse.move(0, 0);
   expect(await overflows(page)).toEqual([]);
-  await page.waitForTimeout(600);
-  if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-html-light.png` });
-  await page.keyboard.press("ControlOrMeta+0");
-  await page.waitForTimeout(900);
-  if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-previews-light.png` });
+  if (PHOTOS && browserName === "chromium") {
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${SHOTS}board-html-light.png` });
+    await page.keyboard.press("ControlOrMeta+0");
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `${SHOTS}board-previews-light.png` });
+  }
 });
 
 test("Einfügen: kurzer Text wird ein Text-Objekt", async ({ page }) => {
@@ -582,8 +586,10 @@ test("Seite über @ (Suche wie ⌘K) als ganze Seite, Untergrund im •••-Me
   await expect(page.getByTestId("board-color-red")).toHaveAttribute("aria-pressed", "true");
   await page.mouse.move(0, 0);
   expect(await overflows(page)).toEqual([]);
-  await page.waitForTimeout(300);
-  if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-lines-page-light.png` });
+  if (PHOTOS && browserName === "chromium") {
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}board-lines-page-light.png` });
+  }
 });
 
 test("Present: Frames als Folien – Knopf erscheint mit dem ersten Frame, Pfeile blättern, Esc zurück; Leisten treten zurück", async ({ page, browserName }) => {
@@ -605,7 +611,7 @@ test("Present: Frames als Folien – Knopf erscheint mit dem ersten Frame, Pfeil
   await expect(board).toHaveAttribute("data-present", "2");
   await page.mouse.move(0, 0);
   expect(await overflows(page)).toEqual([]);
-  if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-present-light.png` });
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-present-light.png` });
   await page.keyboard.press("Escape");
   await expect(board).not.toHaveAttribute("data-present", /./);
   await expect(page.locator(".wb-tools")).toBeVisible();
@@ -646,7 +652,7 @@ test("Auswahl umfärben über die Farbleiste; Rechtsklick zeigt nur Board-Eintr�
   await page.getByTestId("board-sel-stroke-red").click();
   await expect(page.getByTestId("board-sel-stroke-red")).toHaveAttribute("aria-pressed", "true");
   await page.mouse.move(0, 0);
-  if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-selbar-light.png` });
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-selbar-light.png` });
   await page.mouse.click(c.x + 250, c.y + 150, { button: "right" });
   const ctx = page.getByRole("menu").last();
   await expect(ctx.getByRole("menuitem", { name: "Select all" })).toBeVisible();
@@ -681,7 +687,7 @@ test("Whiteboard in einer Seite: /whiteboard legt ein Board an, das in der Seite
   await expect(block.getByTestId("board")).toHaveAttribute("data-objects", "1");
   await page.mouse.move(0, 0);
   expect(await overflows(page)).toEqual([]);
-  if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-in-page-light.png` });
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-in-page-light.png` });
 });
 
 // Elija 18.11.: eine Unterseite, die in der Seitenleiste unter einem Board angelegt wird, liegt als Karte auf dem Board.
@@ -749,7 +755,7 @@ test("Board in der Seite: Icon ändern, Ausschnitt sperren, Doppelklick zum Betr
   await expect(block.getByTestId("board-shield")).toHaveCount(0);
   await page.mouse.move(0, 0);
   expect(await overflows(page)).toEqual([]);
-  if (browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-in-page-header-light.png` });
+  if (PHOTOS && browserName === "chromium") await page.screenshot({ path: `${SHOTS}board-in-page-header-light.png` });
 });
 
 // BSD-267: Form der Verbindung im Kontextmenü – gebogen (Standard), gerade, gewinkelt; Häkchen an der Form.
@@ -790,7 +796,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(await overflows(page)).toEqual([]);
       await page.waitForTimeout(250); // Menü ganz eingeblendet
       expect(await overlaps(page)).toEqual([]);
-      if (browserName === "chromium" && w === 1280) await page.screenshot({ path: `${SHOTS}board-line-shape-${theme}.png` });
+      if (PHOTOS && browserName === "chromium" && w === 1280) await page.screenshot({ path: `${SHOTS}board-line-shape-${theme}.png` });
       await page.keyboard.press("Escape");
       await board.focus();
       await page.keyboard.press("ControlOrMeta+z");

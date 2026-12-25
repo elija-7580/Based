@@ -10,7 +10,7 @@
 // (j/k, Pfeile, Home/End, Enter, e, Esc) kommen aus shell/listKeys.ts, die eigenen stehen im Register
 // (shell/keymap.ts, Bereich „Mail“). `c` und `/` gehören sonst der Hülle (Create, Suche); in Mail heißen sie „neue
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
-import { AssignSource } from "../components/AssignSource.js";
+import { AssignForm, AssignSource, useMayAssign } from "../components/AssignSource.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -18,7 +18,7 @@ import { displayName, formatAddress, mailSourceID, savedIDOf, savedView, type Ma
 import { Connected } from "../components/Connected.js";
 import { isGuest } from "../shell/guest.js";
 import { VirtualList } from "@based/ui";
-import { BasedButton, BasedConfirm, BasedInlineForm, BasedEmpty, BasedField, BasedIconButton, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem, visibleKeys } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedDialog, BasedInlineForm, BasedEmpty, BasedField, BasedIconButton, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem, visibleKeys } from "@based/ui/astryx";
 import { namedView, openMailPrompt, useViewDetail } from "../chat/viewContext.js";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext, type CSSProperties } from "react";
 import { useAreaView } from "../shell/areaView.js";
@@ -34,8 +34,8 @@ import { emlFilename } from "./attachments.js";
 import { desktopAlerts } from "../inbox/alerts.js";
 import { mailAlerts } from "./alerts.js";
 import { AttachmentPreview, InlineImages, saveAll, saveBlob } from "./AttachmentPreview.js";
-import { askReminder, BlockedNote, correspondent, ListNote, openReaderMenu, ReminderNote } from "./MessageNotes.js";
-import { whenText } from "./remind.js";
+import { askReminder, BlockedNote, correspondent, ListNote, openReaderMenu, readerEntries, ReminderNote } from "./MessageNotes.js";
+import { whenText, type ReminderChoice } from "./remind.js";
 import { AccountForm } from "./AccountForm.js";
 import { fileSize, fullTime, groupByDate, linkParts, listTime, mailDocument, frameNonce, FRAME_MESSAGE, type MailDocumentOptions, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 import { ComposeDialog, Composer } from "./Composer.js";
@@ -47,13 +47,16 @@ import { MailboxDialog, MailboxForm, ownMailbox } from "./Mailbox.js";
 import { NEW_DRAFT } from "./store.js";
 import { SignatureDialog, useFrameStyle } from "./Signature.js";
 import { SavedSearch } from "./SavedSearch.js";
-import { folderAccount, MAIL_VIEWS, MailSidebar, markViews, savedHere, useAreaSidebarShown, viewLabel, dragPayload, MAIL_DRAG } from "./MailSidebar.js";
+import { folderAccount, MAIL_VIEWS, MailSidebar, markViews, savedHere, useAreaSidebarShown, savedOf, viewLabel, dragPayload, MAIL_DRAG } from "./MailSidebar.js";
 import { mailStore, originOf, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
 import { objectAttr } from "../shell/objects.js";
 import { idleFocus } from "../shell/idleFocus.js";
 import { useRowGestures } from "@based/ui/native";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
+import { NativeCompose } from "../mobile/NativeCompose.js";
+import { NativeMailBlank, NativeMailbox, NativeMailList, NativeThread } from "../mobile/NativeMail.js";
+import { nativeScreens, type NativeNote } from "../mobile/nativeScreens.js";
 
 /** Unter dieser Breite (in rem) stehen nur die ersten Ansichten als Reiter, der Rest im Menü „More“. */
 const listKeys = [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.select, label: "select" }, { keys: ACTION_KEYS.done, label: "archive" }, { keys: ACTION_KEYS.create, label: "compose" }, { keys: ACTION_KEYS.search, label: "search" }];
@@ -301,6 +304,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
           else moveAway((x) => store.remind([x], choice), ids[0]);
         });
       },
+      /** Zeit schon gewählt (iPhone-App). */
+      remindAt: (id: string, choice: ReminderChoice | null) => moveAway((x) => store.remind([x], choice), id),
       mute: () => {
         const id = target(), t = store.getState().threads.find((x) => x.id === id) ?? store.getState().open;
         if (id && t && store.knowsMarks()) void store.setMuted(id, !t.muted);
@@ -439,17 +444,30 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   const dialogs = <div className="mail-fill" hidden={!filling}><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><MailboxForm store={store} /><ComposeDialog store={store} client={client} /></div>;
   const windows = <MailboxDialog store={store} />;
 
+  // In der iPhone-App zeichnet iOS Liste, Unterhaltung und Schreiben. Konto, Signatur, gespeicherte Suche und Entwürfe mit Formatierung stehen weiter hier.
+  const phone = useIsPhone();
+  const native = phone && nativeScreens() && !s.accountDialog && !s.signatureDialog && !s.savedForm && (!s.composing || s.drafts[s.composing]?.html === undefined);
+
   const previewed = s.preview && s.open?.messages.find((m) => m.id === s.preview!.messageId);
 
   if (!ready) {
     return (
       <div className={"mail mail-blank" + (s.availability === "loading" ? "" : " content")} data-testid="mail-screen" data-state={s.availability === "ready" ? (s.error ? "error" : "no-account") : s.availability} ref={root}>
         {dialogs}
-        <div className="form-behind" hidden={filling}><Blank s={s} store={store} onNavigate={onNavigate} /></div>
+        <div className="form-behind" hidden={filling}><Blank s={s} store={store} onNavigate={onNavigate} native={native} /></div>
         {toast}{windows}
       </div>
     );
   }
+
+  if (native) return (
+    <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} ref={root}>
+      {s.openId ? <Reader client={client} s={s} quiet={quiet} store={store} act={act} covered={false} native /> : <ThreadList client={client} s={s} store={store} act={act} compact tabs={false} split={false} layout={undefined} onLayout={chooseLayout} native />}
+      {s.composing ? <NativeCompose key={s.composing} draftKey={s.composing} store={store} client={client} /> : null}
+      {s.mailboxDialog && s.mailboxDialog.mode !== "delete" ? <NativeMailbox dialog={s.mailboxDialog} store={store} /> : null}
+      {toast}{windows}
+    </div>
+  );
 
   return (
     <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} data-layout={split ? "split" : "list"} ref={root}>
@@ -495,6 +513,7 @@ type Actions = {
   archive: (id?: string) => void;
   trash: (id?: string) => void;
   unread: (id?: string) => void;
+  remindAt: (id: string, choice: ReminderChoice | null) => void;
   flag: (id?: string) => void;
   flagColor: (at?: Element) => void;
   junk: (id?: string) => void;
@@ -505,7 +524,8 @@ type Actions = {
 
 // MARK: Zustände ohne Liste
 
-function Blank({ s, store, onNavigate }: { s: MailState; store: MailStore; onNavigate: (r: Route) => void }) {
+function Blank({ s, store, onNavigate, native }: { s: MailState; store: MailStore; onNavigate: (r: Route) => void; native: boolean }) {
+  if (native && s.availability === "loading") return <NativeMailBlank title="" text="" button="" loading run={() => undefined} />;
   if (s.availability === "loading") {
     return (
       <div className="mail-main" role="status" aria-label="Loading mail" data-testid="mail-loading">
@@ -541,6 +561,7 @@ function Blank({ s, store, onNavigate }: { s: MailState; store: MailStore; onNav
     text = "Connect Gmail or IMAP. Your server encrypts your sign-in details.";
     action = { label: "Add account", variant: "primary", onClick: () => store.showAccountDialog({ mode: "add" }) };
   }
+  if (native) return <NativeMailBlank title={title} text={text} button={action.label} loading={false} run={action.onClick} />;
   return (
     <>
       <AreaSidebar label="Mail">
@@ -751,7 +772,7 @@ const MailRow = memo(function MailRow({ t, from, time, remindAt, noReply, cursor
   );
 });
 
-const ThreadList = memo(function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLayout }: { client?: StoreClient; s: MailState; store: MailStore; act: Actions; compact: boolean; tabs: boolean; split: boolean; layout: "list" | "split" | undefined; onLayout: (next: "list" | "split") => void }) {
+const ThreadList = memo(function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLayout, native = false }: { /** iOS zeichnet die Liste. */ native?: boolean; client?: StoreClient; s: MailState; store: MailStore; act: Actions; compact: boolean; tabs: boolean; split: boolean; layout: "list" | "split" | undefined; onLayout: (next: "list" | "split") => void }) {
   const height = useMemo(() => (split ? splitRowHeight() : rowHeight()), [split]);
   const self = useMemo(() => new Set(s.accounts.map((a) => a.email.toLowerCase())), [s.accounts]);
   const [hover, setHover] = useState<string>();
@@ -872,6 +893,31 @@ const ThreadList = memo(function ThreadList({ client, s, store, act, compact, ta
     };
   } } : undefined);
 
+  if (native) {
+    const saved = savedOf(s), q = sel.q.trim();
+    const notes: NativeNote[] = [
+      ...(broken ? [{ id: "broken", symbol: "exclamationmark.triangle", danger: true as const, lines: [`${broken.name} cannot connect. ${broken.stateText ?? ""}`.trim()], buttons: [{ id: "retry", label: s.retrying === broken.id ? "Connecting…" : "Retry", ...(s.retrying === broken.id ? { disabled: true as const } : {}) }, { id: "fix", label: "Fix" }] }] : []),
+      ...(issue ? [{ id: "issue", symbol: "exclamationmark.triangle", danger: true as const, title: (issue.state === "failed" ? "Not sent: " : "May not have been sent: ") + (issue.subject || "No subject"),
+        lines: [(issue.state === "failed" ? (issue.reason ?? "").replace(/^Not sent\. /, "") : "Check Sent before sending it again.") + (moreIssues > 0 ? ` ${moreIssues} more in Scheduled.` : "")].filter((x) => x.trim()),
+        buttons: [...(issue.state === "failed" ? [{ id: "retry", label: "Retry" }, { id: "edit", label: "Edit" }] : []), { id: "dismiss", label: "Dismiss" }] }] : []),
+      ...(saved ? [{ id: "saved", symbol: "magnifyingglass", lines: [`Searches all mail for ${saved.q}.`], buttons: [{ id: "edit", label: "Edit" }] }] : s.saved !== undefined && q ? [{ id: "save", symbol: "magnifyingglass", lines: ["Keep this search as a mailbox, or sort new mail with it."], buttons: [{ id: "save", label: "Save search" }] }] : []),
+    ];
+    const onNote = (id: string, button: string) => {
+      if (id === "broken" && broken) { if (button === "fix") store.showAccountDialog({ mode: "edit", id: broken.id }); else void store.retryAccount(broken.id); }
+      else if (id === "issue" && issue) void (button === "retry" ? store.retryDelivery(issue.id) : button === "edit" ? store.editDelivery(issue.id) : store.dismissDelivery(issue.id));
+      else if (id === "saved" && saved) { const { unread: _, ...input } = saved; store.showSavedForm(input); }
+      else if (id === "save") store.showSavedForm({ name: "", q, ...(sel.accountId ? { accountId: sel.accountId } : {}) });
+    };
+    return <>
+      <NativeMailList s={s} store={store} acts={{ ...act, remind: act.remindAt }} items={[...mailboxItems, ...tools.filter((t) => !t.label?.startsWith("Select loaded")), ...accountItems]} notes={notes}
+        scheduled={store.deliveryApi() && s.accounts.some((a) => a.delivery) ? s.accounts.reduce((n, a) => n + (a.delivery?.pending ?? 0), 0) : undefined}
+        onNote={onNote} onScheduled={() => setScheduled(true)} onReviews={() => setReviewing(true)} origin={originOf(sel)} />
+      {scheduled ? <ScheduledMail store={store} open onOpen={setScheduled} quiet drawn /> : null}
+      {reviewing ? <ReplyReviewButton store={store} client={client} open onOpen={setReviewing} quiet drawn /> : null}
+      {importing ? <ImportMailDialog s={s} store={store} onClose={() => setImporting(false)} /> : null}
+    </>;
+  }
+
   return (
     <section ref={listRoot} className="mail-list" aria-label="Conversations" data-testid="mail-list" {...(split ? { style: { "--mail-row": `${height - tokenPx("--space-half", 2)}px` } as CSSProperties } : {})} aria-hidden={s.openId && !split ? true : undefined}>
       <header className="mail-head">
@@ -964,7 +1010,7 @@ const ThreadList = memo(function ThreadList({ client, s, store, act, compact, ta
 
 // MARK: Lesefläche
 
-function Reader({ client, s, quiet, store, act, covered }: { /** Ohne die Entwürfe (`useShownState`). */ quiet: MailState; /** Ein Anhang steht davor; die Unterhaltung behält dahinter ihren Stand. */ covered: boolean; client?: StoreClient | undefined; s: MailState; store: MailStore; act: Actions }) {
+function Reader({ client, s, quiet, store, act, covered, native = false }: { /** iOS zeichnet die Unterhaltung. */ native?: boolean; /** Ohne die Entwürfe (`useShownState`). */ quiet: MailState; /** Ein Anhang steht davor; die Unterhaltung behält dahinter ihren Stand. */ covered: boolean; client?: StoreClient | undefined; s: MailState; store: MailStore; act: Actions }) {
   const thread = s.open?.id === s.openId ? s.open : undefined;
   const summary = thread ?? s.threads.find((t) => t.id === s.openId);
   const self = useMemo(() => new Set(s.accounts.map((a) => a.email.toLowerCase())), [s.accounts]);
@@ -1002,6 +1048,7 @@ function Reader({ client, s, quiet, store, act, covered }: { /** Ohne die Entwü
   const openSubject = summary?.subject.trim() || "(no subject)";
   useViewDetail("mail", summary && s.openId ? `mail:${summary.id}` : undefined, namedView("Mail", openSubject),
     summary ? openMailPrompt(summary.id) : "");
+  const mayAssign = useMayAssign(client), [assigning, setAssigning] = useState<string>();
   const id = s.openId;
   if (!id) return null;
   const subject = summary?.subject.trim() || "(no subject)";
@@ -1012,6 +1059,26 @@ function Reader({ client, s, quiet, store, act, covered }: { /** Ohne die Entwü
   const marks = store.knowsMarks();
   const received = thread?.messages.filter((m) => !self.has(m.from.address.toLowerCase())).at(-1);
   const redirected = thread?.messages.find((m) => m.id === redirecting);
+  if (native) {
+    const continues = (mode: ComposeMode, word: string, other: string) => (draft?.mode === mode ? "Continue " + word : other);
+    const menu: BasedMenuItem[] = [
+      ...(thread ? readerEntries({ store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id), onRedirect: undefined }) : [])
+        .flatMap((e): BasedMenuItem[] => ("run" in e && e.run ? [{ label: e.label, ...(e.danger ? { danger: true } : {}), onSelect: () => { void e.run!(); } }] : "separator" in e ? [{}] : [])),
+      ...(thread && mayAssign ? [{}, { label: "Assign to agent…", onSelect: () => setAssigning(id) }] : []),
+    ];
+    return <>
+      <NativeThread key={id} s={s} store={store} client={client} thread={thread} title={subject} frame={frame} acts={{ ...act, remind: act.remindAt }} menu={menu}
+        buttons={[
+          ...(last && store.canReview(last) ? [{ id: "review", label: "Continue draft", primary: true as const }] : []),
+          { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(many ? [{ id: "replyAll", label: continues("replyAll", "reply", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
+          { id: "forward", label: continues("forward", "forward", "Forward"), symbol: "arrowshape.turn.up.right" },
+        ]} onButton={(b) => { if (b === "review") { if (last) store.reviewCopy(last); } else act.compose(b as ComposeMode); }} />
+      {canLink && client && via && thread ? <Connected key={thread.id} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} drawn /> : null}
+      {client && thread && assigning === id ? <BasedDialog open onClose={() => setAssigning(undefined)} title="Assign to agent">
+        <AssignForm client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} close={() => setAssigning(undefined)} />
+      </BasedDialog> : null}
+    </>;
+  }
   return (
     <section className="mail-reader" aria-label="Conversation" data-testid="mail-reader" inert={covered} data-covered={covered ? "" : undefined}>
       <header className="mail-reader-bar">

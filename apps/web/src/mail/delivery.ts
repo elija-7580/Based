@@ -32,7 +32,7 @@ export function deliveryTime({ day, time }: DeliveryChoice): number | undefined 
 
 export const deliveryZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 export const deliveryDate = (at: number, timeZone = deliveryZone()) =>
-  new Date(at).toLocaleString(undefined, { timeZone, year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+  new Date(at).toLocaleString("en-GB", { timeZone, year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
 
 /** Restored text already includes the confirmed signature. Keep signed HTML only while that text is unchanged. */
 export function deliveryDraft(input: MailSendInput): MailDraft {

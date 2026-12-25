@@ -86,18 +86,19 @@ export function BlockedNote({ m, store }: { m: MailMessage; store: MailStore }) 
   ) : null;
 }
 
-/** Menü „More“ der Lesefläche: seltene Handgriffe an Unterhaltung und Absender. */
-export function openReaderMenu(at: HTMLElement, { store, thread, from, inJunk, onJunk, onFlagColor, onPrint, onRedirect }: {
+interface ReaderMenu {
   store: MailStore; thread: MailThreadSummary; from: { name?: string | undefined; address: string } | undefined; inJunk: boolean; onJunk: () => void;
-  onFlagColor: () => void; onPrint: () => void; onRedirect: (() => void) | undefined;
-}) {
+  onFlagColor?: () => void; /** Fehlt in der iPhone-App: Dort gibt es kein Druckfenster des Browsers. */ onPrint?: () => void; onRedirect: (() => void) | undefined;
+}
+/** Menü „More“ der Lesefläche: seltene Handgriffe an Unterhaltung und Absender. */
+export function readerEntries({ store, thread, from, inJunk, onJunk, onFlagColor, onPrint, onRedirect }: ReaderMenu): MenuEntry[] {
   const known = store.knowsMarks(), name = from ? displayName(from) : "", rule = from ? store.sender(from.address) : undefined;
-  const entries: MenuEntry[] = [
+  return [
     ...(onRedirect ? [{ label: "Redirect…", icon: "forwardMail", run: onRedirect }] : []),
-    { label: "Print…", hint: "P", icon: "print", run: onPrint },
+    ...(onPrint ? [{ label: "Print…", hint: "P", icon: "print", run: onPrint }] : []),
     { separator: true },
     ...(known ? [
-      { label: "Flag color…", hint: "⇧L", icon: "flag", run: onFlagColor },
+      ...(onFlagColor ? [{ label: "Flag color…", hint: "⇧L", icon: "flag", run: onFlagColor }] : []),
       { label: thread.muted ? "Turn notifications on" : "Mute conversation", hint: "M", icon: thread.muted ? "bell" : "bellOff", run: () => void store.setMuted(thread.id, !thread.muted) },
     ] : []),
     { label: inJunk ? "Not junk" : "Move to Junk", hint: "!", icon: inJunk ? "inbox" : "junk", run: onJunk },
@@ -109,8 +110,8 @@ export function openReaderMenu(at: HTMLElement, { store, thread, from, inJunk, o
         : { label: "Block sender", icon: "block", danger: true, run: () => void store.block(thread.id, from.address, name) },
     ] : []),
   ];
-  showMenu(entries, at, { label: "More actions" });
 }
+export const openReaderMenu = (at: HTMLElement, menu: ReaderMenu) => { showMenu(readerEntries(menu), at, { label: "More actions" }); };
 
 /** „Remind me“ an einem Knopf oder einer Zeile; wirkt auf eine Unterhaltung oder die Mehrfachauswahl. */
 export function askReminder(at: Element, store: MailStore, ids: readonly string[], run: (choice: Parameters<MailStore["remind"]>[1]) => void) {

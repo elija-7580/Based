@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, it } from "vitest";
-import { MAIL_BODY_LIMIT, mailToolHost } from "../src/mail/index.js";
+import { MAIL_BODY_LIMIT, MailError, mailToolHost } from "../src/mail/index.js";
 import { account, fakeMail, message } from "./mail-fake.js";
 
 const me = account("a1", "demo@example.org");
@@ -40,6 +40,24 @@ it("reads a long message in bounded pages without splitting emoji or treating te
   for (const offset of [-1, 0.2, 6000, 20000]) expect((await host.call("mail_read", { id: "m1", offset })).isError).toBe(true);
   expect((await host.call("mail_read", { id: "t-m1", offset: 10 })).isError).toBe(true);
   expect(api.log).toEqual([]);
+});
+
+it("marks whole conversations without loading their texts, also with an older server", async () => {
+  const api = fakeMail([me], [message("m1", { threadId: "t1" }), message("m2", { threadId: "t1" }), message("m3", { threadId: "t3" })]);
+  const thread = api.thread, marked: string[][] = [];
+  let loaded = 0, asked = 0;
+  api.thread = async (id) => { loaded++; return thread(id); };
+  api.setFlags = async (ids) => { marked.push([...ids]); };
+  api.messageIds = async (ids) => { asked++; return { ids: ids.flatMap((id) => (id === "t1" ? ["m1", "m2"] : [id])), threads: 1 }; };
+  const host = mailToolHost(api);
+  expect((await host.call("mail_mark", { ids: ["t1", "m3"], read: true })).isError).toBe(false);
+  expect([asked, loaded, marked]).toEqual([1, 0, [["m1", "m2", "m3"]]]);
+  api.messageIds = async () => { throw new MailError("not found", 404); };
+  expect((await host.call("mail_mark", { ids: ["t1", "m3"], read: true })).isError).toBe(false);
+  expect([loaded, marked[1]]).toEqual([2, ["m1", "m2", "m3"]]);
+  api.messageIds = async () => { throw new MailError("offline", 0); };
+  expect((await host.call("mail_mark", { ids: ["t1"], read: true })).isError).toBe(true);
+  expect(marked).toHaveLength(2);
 });
 
 it("does not equate a cache miss with a missing email", async () => {

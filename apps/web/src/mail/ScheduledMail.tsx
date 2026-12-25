@@ -12,18 +12,20 @@ const states: Record<DeliveryState, string> = {
   queued: "Scheduled", sending: "Sending", failed: "Not sent", uncertain: "Check Sent", sent: "Sent", cancelled: "Cancelled",
 };
 
+export const DELIVERY_OPTIONS = [
+  { id: "10", label: "10 s to undo" }, { id: "30", label: "30 s to undo" },
+  { id: "later", label: "Send later" }, { id: "now", label: "Send now", description: "No undo" },
+];
+export const deliveryNote = (choice: DeliveryChoice) => { const at = deliveryTime(choice); return `${at !== undefined ? deliveryDate(at) + " · " : ""}${deliveryZone()}. Keep the Based server running.`; };
+
 export function DeliveryPicker({ choice, busy, error, onChange }: {
   choice: DeliveryChoice; busy: boolean; error: string; onChange: (choice: DeliveryChoice) => void;
 }) {
-  const at = deliveryTime(choice);
   return <div className="mail-delivery-controls">
     <div className="mail-delivery-line">
       <BasedPicker label="Delivery" value={choice.mode} defaultValue="10" testID="mail-delivery" onChange={mode => {
         if (!busy) onChange({ ...choice, mode: mode as DeliveryChoice["mode"] });
-      }} options={[
-        { id: "10", label: "10 s to undo" }, { id: "30", label: "30 s to undo" },
-        { id: "later", label: "Send later" }, { id: "now", label: "Send now", description: "No undo" },
-      ]} />
+      }} options={DELIVERY_OPTIONS} />
       {choice.mode === "later" && <>
         <BasedButton label="In one hour" variant="ghost" disabled={busy} onClick={() => onChange(deliveryPreset("hour"))} />
         <BasedButton label="Tomorrow at 09:00" variant="ghost" disabled={busy} onClick={() => onChange(deliveryPreset("tomorrow"))} />
@@ -34,7 +36,7 @@ export function DeliveryPicker({ choice, busy, error, onChange }: {
         <BasedField label="Date" value={choice.day} placeholder="YYYY-MM-DD" disabled={busy} onChange={day => onChange({ ...choice, day })} />
         <BasedField label="Time" value={choice.time} placeholder="HH:MM" disabled={busy} onChange={time => onChange({ ...choice, time })} />
       </div>
-      <p className="t-desc">{at !== undefined ? deliveryDate(at) + " · " : ""}{deliveryZone()}. Keep the Based server running.</p>
+      <p className="t-desc">{deliveryNote(choice)}</p>
     </>}
     {error && <p className="mail-form-alert" role="alert">{error}</p>}
   </div>;
@@ -124,14 +126,14 @@ function DeliveryList({ queue, store, onClose }: { queue: MailDeliveryApi; store
   </BasedDialog>;
 }
 
-/** `quiet`: ohne Wartendes kein Knopf; die Liste öffnet dann das Menü „More“ (open/onOpen). */
-export function ScheduledMail({ store, open, onOpen: setOpen, quiet }: { store: MailStore; open: boolean; onOpen: (open: boolean) => void; quiet: boolean }) {
+/** `quiet`: ohne Wartendes kein Knopf; die Liste öffnet dann das Menü „More“ (open/onOpen). `drawn`: Den Knopf zeichnet iOS. */
+export function ScheduledMail({ store, open, onOpen: setOpen, quiet, drawn }: { store: MailStore; open: boolean; onOpen: (open: boolean) => void; quiet: boolean; drawn?: boolean }) {
   const queue = store.deliveryApi(), accounts = store.getState().accounts;
   if (!queue || !accounts.some(a => a.delivery)) return null;
   const pending = accounts.reduce((n, a) => n + (a.delivery?.pending ?? 0), 0);
   const attention = accounts.reduce((n, a) => n + (a.delivery?.attention ?? 0), 0);
   return <>
-    {quiet && !attention && !pending ? null : <BasedButton label={attention ? "Scheduled · " + attention + " to check" : pending ? "Scheduled " + pending : "Scheduled"}
+    {drawn || (quiet && !attention && !pending) ? null : <BasedButton label={attention ? "Scheduled · " + attention + " to check" : pending ? "Scheduled " + pending : "Scheduled"}
       onClick={() => setOpen(true)} />}
     {open && <DeliveryList store={store} queue={queue} onClose={() => setOpen(false)} />}
   </>;

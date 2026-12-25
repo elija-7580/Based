@@ -55,7 +55,14 @@ export function around(i: MailInvite, events: readonly CalendarEvent[]): { twin?
 const SAID: Record<MailInviteAnswer, string> = { accepted: "You accepted.", tentative: "You answered maybe.", declined: "You declined." };
 const THEY: Record<MailInviteAnswer, string> = { accepted: "accepted", tentative: "might come to", declined: "declined" };
 
-export function InviteNote({ m, store, client }: { m: MailMessage; store: MailStore; client?: StoreClient | undefined }) {
+interface InviteButton { id: string; label: string; variant?: "primary" | "ghost"; run: () => void; busy?: boolean }
+export interface InviteView {
+  method: MailInvite["method"]; answer?: MailInviteAnswer | undefined; /** Einladung mit Kopf und Knöpfen, sonst nur ein Satz (Antwort eines Gasts). */ title?: string;
+  /** Wann, dann was dazu gehört. */ when?: string; facts?: string; state?: string; buttons: InviteButton[]; busy: boolean; /** Wartet auf eine Antwort. */ ask: boolean; quiet: boolean;
+}
+
+/** Was an der Einladung steht und was man damit tun kann. Der Browser und die iPhone-App (mobile/NativeMail.tsx) zeichnen dasselbe. */
+export function useInvite(m: MailMessage, store: MailStore, client: StoreClient | undefined): InviteView | undefined {
   const invite = m.invite;
   const [busy, setBusy] = useState<MailInviteAnswer | "calendar">();
   const [again, setAgain] = useState(false);
@@ -72,16 +79,12 @@ export function InviteNote({ m, store, client }: { m: MailMessage; store: MailSt
       .then((list) => { if (live) setEvents([...list, ...planned]); }, () => undefined);
     return () => { live = false; };
   }, [open, from, to, calendars, planned]);
-  if (!invite || !range) return null;
+  if (!invite || !range) return undefined;
 
   const host = invite.organizer?.name || invite.organizer?.address;
   if (invite.method === "reply") {
     const who = invite.people.find((p) => p.answer);
-    return who ? (
-      <p className="t-desc mail-note" data-testid="mail-invite" data-method="reply">
-        <span className="mail-note-text">{who.name || who.address} {THEY[who.answer!]} “{invite.title}”, {inviteWhen(invite)}.</span>
-      </p>
-    ) : null;
+    return who ? { method: "reply", state: `${who.name || who.address} ${THEY[who.answer!]} “${invite.title}”, ${inviteWhen(invite)}.`, buttons: [], busy: false, ask: false, quiet: true } : undefined;
   }
 
   const { twin, clash } = around(invite, events ?? []);
@@ -132,26 +135,31 @@ export function InviteNote({ m, store, client }: { m: MailMessage; store: MailSt
       invite.answer !== "declined" && !past && events ? clash ? `Overlaps with “${clash.title}”.` : linked || twin ? undefined : "Nothing else is planned then." : undefined,
       past ? "This event is over." : undefined].filter(Boolean).join(" ");
   const ask = invite.canAnswer && !past && (!invite.answer || again);
+  const button = (id: string, label: string, run: () => void, variant?: InviteButton["variant"], waits = false): InviteButton => ({ id, label, run, ...(variant ? { variant } : {}), ...(waits ? { busy: true } : {}) });
+  const buttons = [
+    ...(ask ? [button("accepted", "Accept", () => void answer("accepted"), "primary", busy === "accepted"), button("tentative", "Maybe", () => void answer("tentative"), undefined, busy === "tentative"),
+      button("declined", "Decline", () => void answer("declined"), undefined, busy === "declined"), ...(again ? [button("cancel", "Cancel", () => setAgain(false), "ghost")] : [])]
+      : invite.canAnswer && !past ? [button("again", "Change answer", () => setAgain(true), "ghost")] : []),
+    ...(client && linked && (invite.method === "cancel" || invite.later === "cancelled") ? [button("remove", "Remove from calendar", () => void run("calendar", drop, "The event could not be removed."), undefined, busy === "calendar")]
+      : client && linked ? [button("show", "Show in calendar", () => { location.hash = routeToHash({ name: "calendar", event: linked }); }, "ghost")]
+      : open && !past && !twin && (!invite.canAnswer || invite.occurrence || (invite.answer && invite.answer !== "declined" && !again))
+        ? [button("add", "Add to calendar", () => void run("calendar", save, "The event could not be added."), "ghost", busy === "calendar")] : []),
+  ];
+  return { method: invite.method, answer: invite.answer, title: invite.title, when: inviteWhen(invite), facts, state, buttons, busy: !!busy, ask: !!ask, quiet: !ask && !!invite.canAnswer };
+}
+
+export function InviteNote({ m, store, client }: { m: MailMessage; store: MailStore; client?: StoreClient | undefined }) {
+  const v = useInvite(m, store, client);
+  if (!v) return null;
+  if (v.title === undefined) return <p className="t-desc mail-note" data-testid="mail-invite" data-method={v.method}><span className="mail-note-text">{v.state}</span></p>;
   return (
-    <section className="mail-invite" aria-label="Invitation" data-testid="mail-invite" data-method={invite.method} data-answer={invite.answer}>
-      <p className="t-label mail-invite-title">{invite.title}</p>
-      <p className="mail-invite-when">{inviteWhen(invite)}</p>
-      {facts ? <p className="t-desc mail-invite-line">{facts}</p> : null}
-      {state ? <p className="t-desc mail-invite-line" role="status" data-testid="mail-invite-state">{state}</p> : null}
-      <div className="mail-invite-actions" data-quiet={!ask && invite.canAnswer ? "" : undefined}>
-        {ask ? (
-          <>
-            <BasedButton label="Accept" variant="primary" busy={busy === "accepted"} disabled={!!busy} onClick={() => void answer("accepted")} />
-            <BasedButton label="Maybe" busy={busy === "tentative"} disabled={!!busy} onClick={() => void answer("tentative")} />
-            <BasedButton label="Decline" busy={busy === "declined"} disabled={!!busy} onClick={() => void answer("declined")} />
-            {again ? <BasedButton label="Cancel" variant="ghost" disabled={!!busy} onClick={() => setAgain(false)} /> : null}
-          </>
-        ) : invite.canAnswer && !past ? <BasedButton label="Change answer" variant="ghost" onClick={() => setAgain(true)} /> : null}
-        {client && linked && (invite.method === "cancel" || invite.later === "cancelled")
-          ? <BasedButton label="Remove from calendar" busy={busy === "calendar"} onClick={() => void run("calendar", drop, "The event could not be removed.")} />
-          : client && linked ? <BasedButton label="Show in calendar" variant="ghost" onClick={() => { location.hash = routeToHash({ name: "calendar", event: linked }); }} />
-          : open && !past && !twin && (!invite.canAnswer || invite.occurrence || (invite.answer && invite.answer !== "declined" && !again))
-            ? <BasedButton label="Add to calendar" variant="ghost" busy={busy === "calendar"} onClick={() => void run("calendar", save, "The event could not be added.")} /> : null}
+    <section className="mail-invite" aria-label="Invitation" data-testid="mail-invite" data-method={v.method} data-answer={v.answer}>
+      <p className="t-label mail-invite-title">{v.title}</p>
+      <p className="mail-invite-when">{v.when}</p>
+      {v.facts ? <p className="t-desc mail-invite-line">{v.facts}</p> : null}
+      {v.state ? <p className="t-desc mail-invite-line" role="status" data-testid="mail-invite-state">{v.state}</p> : null}
+      <div className="mail-invite-actions" data-quiet={v.quiet ? "" : undefined}>
+        {v.buttons.map((b) => <BasedButton key={b.id} label={b.label} {...(b.variant ? { variant: b.variant } : {})} busy={!!b.busy} disabled={v.busy} onClick={b.run} />)}
       </div>
     </section>
   );

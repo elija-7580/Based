@@ -1,5 +1,5 @@
 # BSD-164: „Based Next“ – die Web-App (apps/web) in der Tauri-Hülle (apps/desktop) als Mac-App.
-# Baut auf macos-15 eine universelle .app (Apple Silicon + Intel), ad hoc signiert (kein Apple Developer Team),
+# Baut auf macos-15 (Intel) eine universelle .app (Apple Silicon + Intel), ad hoc signiert (kein Apple Developer Team),
 # prüft die Signatur, packt sie in eine DMG und veröffentlicht sie bei Pushes auf main:
 #   Release next-<version> (prerelease, nie „latest“ – die Swift-Releases v* bleiben unberührt)
 #     Based-Next.dmg            → zum Installieren (erstes Öffnen: Rechtsklick → Öffnen)
@@ -33,6 +33,9 @@ permissions:
 jobs:
   mac:
     name: Based Next (DMG)
+    # Intel statt macos-15 (Apple Silicon): dort bekommen Läufe immer wieder keinen Rechner und enden nach 15 Minuten
+    # mit „The job was not acquired by Runner of type hosted“ (14.–16.12., zuletzt 25.12. bei macos-26). Gebaut wird
+    # auf beiden dieselbe universelle App.
     runs-on: macos-15-intel
     timeout-minutes: 60
     env:
@@ -42,6 +45,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # BSD-168: Tags next-* für die Update-Notizen
+          # Ganze Geschichte (Commits, Tags), Dateiinhalte aber nur für diesen Stand und ohne die Bildschirmfotos der
+          # Doku (490 MB, kein Teil der App): 37 statt 969 MB.
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
 
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -50,19 +60,41 @@ jobs:
           cache: pnpm
 
       - name: Rust (beide Mac-Architekturen)
+        id: rust
         run: |
           rustup update stable --no-self-update
           rustup default stable
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
+      # Die Rust-Version gehört in den Schlüssel: cargo verwirft bei einem neuen Compiler alles Gebaute. Ohne sie blieb
+      # nach Rust 1.101 (24.12.) der alte Cache „getroffen“, wurde nie neu gespeichert, und jeder Lauf baute alle
+      # 290 Pakete je Architektur neu (rund 10 Minuten).
       - uses: actions/cache@v4
+        id: cargo
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             apps/desktop/src-tauri/target
-          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
+            cargo-${{ runner.os }}-${{ runner.arch }}-
+
+      # Aus dem Cache eines anderen Compilers taugen nur die Paketquellen und whisper-cache; der Rest würde bloß mit
+      # in den neuen Cache wandern.
+      - name: Gebautes eines anderen Compilers verwerfen
+        if: steps.cargo.outputs.cache-hit != 'true'
+        env:
+          RUST: ${{ steps.rust.outputs.version }}
+        run: |
+          T=apps/desktop/src-tauri/target
+          if [ "$(cat "$T/.based-rustc" 2>/dev/null || true)" != "$RUST" ]; then
+            rm -rf "$T/release" "$T/aarch64-apple-darwin" "$T/x86_64-apple-darwin" "$T/universal-apple-darwin"
+            mkdir -p "$T"
+            echo "$RUST" > "$T/.based-rustc"
+          fi
 
       - run: pnpm install --frozen-lockfile
 
@@ -195,3 +227,14 @@ jobs:
           UP=(dist/Based-Next.dmg)
           [ -f dist/latest.json ] && UP+=(dist/latest.json)
           gh release upload next-latest "${UP[@]}" --clobber
+
+      # Nur wenn der Cache danach neu gespeichert wird: fertige App und eigenes Programm entstehen in jedem Lauf neu
+      # (Version und Oberfläche stecken darin) und machen ihn nur größer.
+      - name: Cache ohne die fertige App speichern
+        if: steps.cargo.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          T=apps/desktop/src-tauri/target
+          rm -rf "$T/universal-apple-darwin"
+          find "$T" -type f -path '*/release/*' \( -name 'libbased_desktop_lib*' -o -name 'based_desktop*' -o -name 'based-desktop*' \) -delete
+          du -sh "$T"

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test } from "@playwright/test";
+import { fullShell } from "./full-shell.js";
 
 // Codex-Review F25/F26 (13.12.2026): Home zeigt keine Schein-Auswahl (Agent, Compute, Permission ohne Wirkung), und
 // ein gescheitertes Senden behält den Entwurf und sagt, warum.
@@ -37,6 +38,7 @@ test("Home-Composer: keine Schein-Pillen; Fehler beim Senden behält den Text", 
 });
 
 test("an unsent Home prompt survives reload offline in the same tab", async ({ page }) => {
+  await fullShell(page.context());
   await page.goto("/#home");
   const field = page.getByLabel("Tell Based", { exact: true });
   await field.fill("name@ 🌍");

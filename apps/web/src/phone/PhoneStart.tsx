@@ -15,7 +15,7 @@ import { Icon } from "../icons.js";
 import { useDismissed } from "../home/hooks.js";
 import { ago } from "../home/WorkStage.js";
 import { routeIcon } from "../components/TabBar.js";
-import { nativeRows, nativeScreens, pageLead, symbolLead, useNativePart, type NativeRow, type NativeSection } from "../mobile/nativeScreens.js";
+import { nativeRows, nativeScreens, nativeTone, pageLead, symbolLead, useNativePart, type NativeRow, type NativeSection } from "../mobile/nativeScreens.js";
 import type { Route } from "../shell/router.js";
 import { openPhoneAsk, questionOnly } from "./phoneEvents.js";
 import { PHONE_CREATE } from "./phoneNew.js";
@@ -82,23 +82,26 @@ export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpe
   ];
   const date = new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
   const native = nativeScreens(), rows = nativeRows();
-  const section = (id: string, title: string, list: NativeRow[], cards?: true): NativeSection[] => list.length ? [{ id, rows: list, ...(title ? { title } : {}), ...(cards ? { cards } : {}) }] : [];
+  const section = (id: string, title: string, list: NativeRow[], look?: "cards" | "tiles"): NativeSection[] => list.length ? [{ id, rows: list, ...(title ? { title } : {}), ...(look ? { [look]: true as const } : {}) }] : [];
   const over = today.length - 4;
   useNativePart("home", native ? { title: name, date, ...(error ? { note: error } : {}), sections: [
     ...section("mail", "", mail ? [rows.row({ id: "mail", title: mail.label, lead: symbolLead("mail") }, mail.review)] : []),
     ...section("recent", "Jump back in", [
-      ...pages.slice(0, 6).map((p) => rows.row({ id: "page:" + p.id, title: p.title, lead: pageLead(p.icon, p.kind === "database"), ...given("end", seen(p.at)) }, () => onOpenPage(p.id))),
+      ...pages.slice(0, 6).map((p) => rows.row({ id: "page:" + p.id, title: p.title, cover: { color: nativeTone(p.id) }, lead: pageLead(p.icon, p.kind === "database"), ...given("end", seen(p.at)) }, () => onOpenPage(p.id))),
       ...(onStart ? [rows.row({ id: "write", title: "Start writing", lead: symbolLead("edit") }, onStart)] : []),
-    ], true),
-    ...section("answers", "Answers", answered.map((a) => rows.row({ id: "answer:" + a.id, title: questionOnly(a.card.input), detail: plain(a.card.answer!), lead: symbolLead("chat"), ...given("end", seen(a.at)) }, () => openPhoneAsk(a.id)))),
-    ...section("running", "Running", running.slice(0, 3).map((it) => rows.row({ id: it.key, title: questionOnly(it.title), detail: agentName(it), end: homeItemTime(it, now), lead: { state: "running" } }, () => onItem(it)))),
+    ], "cards"),
+    // Was gerade läuft und was fertig ist, gehört zusammen: beides hat man einem Agenten gesagt.
+    ...section("answers", running.length ? "With your agents" : "Answers", [
+      ...running.slice(0, 3).map((it) => rows.row({ id: it.key, title: questionOnly(it.title), detail: agentName(it), end: homeItemTime(it, now), lead: { state: "running" } }, () => onItem(it))),
+      ...answered.map((a) => rows.row({ id: "answer:" + a.id, title: questionOnly(a.card.input), detail: plain(a.card.answer!), lead: symbolLead("chat"), ...given("end", seen(a.at)) }, () => openPhoneAsk(a.id))),
+    ]),
     ...section("today", "Today", [
       ...today.slice(0, 4).map((it) => rows.row({ id: it.key, title: it.title, ...given("end", when(it)), ...(it.group === "overdue" ? { tone: "danger" as const } : {}),
         lead: it.kind === "event" ? symbolLead("calendar") : it.canDone ? { check: true } : { state: "open" } }, () => onItem(it),
       it.canDone ? [{ id: "done", label: "Complete", symbol: "checkmark", edge: "trailing", leaves: true, run: () => onDone(it) }] : [])),
       ...(over > 0 ? [rows.row({ id: "agenda", title: `${over} more today` }, onAgenda)] : []),
     ]),
-    ...section("places", "Places", PLACES.filter((p) => ai || !p.ai).map((p) => rows.row({ id: "place:" + p.label, title: p.label, lead: symbolLead(routeIcon(p.route)) }, () => onNavigate(p.route)))),
+    ...section("places", "Places", PLACES.filter((p) => ai || !p.ai).map((p) => rows.row({ id: "place:" + p.label, title: p.label, lead: symbolLead(routeIcon(p.route)) }, () => onNavigate(p.route))), "tiles"),
   ] } : undefined, { ...rows.on, refresh: onRefresh });
   return <div className="phone-home" data-testid="phone-today" {...(native ? { "data-native-page": "home" } : {})}>
     <header className="phone-home-head">

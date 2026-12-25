@@ -18,8 +18,9 @@ import { formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, ty
 import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
-import { StatusCircle, type CircleState } from "@based/ui";
-import { acpKind, approvalDetail, basedTool, groupSteps, isReadStep, stepLabel, stepPage, stepTarget, type StepGroup } from "./steps.js";
+import { StatusCircle } from "@based/ui";
+import { activityOf, blocksOf, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
+import { acpKind, approvalDetail, basedTool, stepPage, stepTarget, targetName, type StepGroup } from "./steps.js";
 import { Icon } from "../icons.js";
 import { speakableText } from "./commands.js";
 import { researchQuestion, type RewriteKind } from "./controller.js";
@@ -111,8 +112,6 @@ interface TurnActions {
 }
 
 const BusyContext = createContext(false);
-
-const LABEL_OF_VARIANT: Record<string, string> = { again: "Regenerated", shorter: "Shorter", simpler: "Simpler" };
 
 /** Vorlesen über die Sprachausgabe des Systems; ein Satz zur Zeit, ein zweiter Klick hört auf. */
 function useSpeech(text: string): { supported: boolean; speaking: boolean; toggle: () => void } {
@@ -213,7 +212,8 @@ export interface ToolUndo {
   run: (callID: string, token: string) => void;
 }
 
-const STEP_STATE: Record<string, CircleState> = { running: "running", waiting: "needs", failed: "failed", done: "done" };
+/** Titel einer Seite zu ihrer Kennung; ohne Angabe bleibt die Kennung weg. */
+const StepTitles = createContext<(id: string) => string | undefined>(() => undefined);
 
 /**
  * Eine Zeile je Schritt (v13, Punkt 7): Kreis, was der Agent tat, woran. Gleiche Leseschritte stehen einmal mit
@@ -221,15 +221,16 @@ const STEP_STATE: Record<string, CircleState> = { running: "running", waiting: "
  */
 export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup; approval: PendingApproval | undefined; onAnswer: (id: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
   const [open, setOpen] = useState(false);
+  const title = useContext(StepTitles);
   const part = group.parts[0]!;
   const many = group.parts.length > 1;
   const same = group.parts.every(p => stepTarget(p) === stepTarget(part));
   // Wartet der Schritt, gilt der festgelegte Aufruf (bei einer Antwort steht erst dort der Betreff).
-  const target = many && !same ? "" : approval && basedTool(approval.call.name) && !acpKind(approval.call.arguments) ? stepTarget({ ...part, input: approval.call.arguments }) : stepTarget(part);
+  const target = targetName(many && !same ? "" : approval && basedTool(approval.call.name) && !acpKind(approval.call.arguments) ? stepTarget({ ...part, input: approval.call.arguments }) : stepTarget(part), title);
   const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
   const result = many ? undefined : undo?.results[part.id];
   const failed = part.status === "failed";
-  const targets = many && !same ? group.parts.map(stepTarget).filter(Boolean) : [];
+  const targets = many && !same ? group.parts.map((p) => targetName(stepTarget(p), title)).filter(Boolean) : [];
   const more = many && !same ? targets.length > 0 : !!part.output && (!failed || part.output.length > 160);
   const what = group.label.toLowerCase() + (target ? ` “${target}”` : "");
   const page = many ? undefined : stepPage(part);
@@ -279,18 +280,6 @@ function Thinking({ part }: { part: ChatPart }) {
   );
 }
 
-/** Teile einer Antwort in ihrer Reihenfolge; Schritte hintereinander bilden eine Liste. */
-function blocksOf(parts: readonly ChatPart[]): (ChatPart | ChatPart[])[] {
-  const out: (ChatPart | ChatPart[])[] = [];
-  for (const p of parts) {
-    const last = out.at(-1);
-    if (p.kind !== "tool") out.push(p);
-    else if (Array.isArray(last)) last.push(p);
-    else out.push([p]);
-  }
-  return out;
-}
-
 function Elapsed({ start }: { start: number }) {
   const now = useNow(1000);
   const seconds = Math.max(0, Math.floor((now - start) / 1000));
@@ -300,22 +289,15 @@ function Elapsed({ start }: { start: number }) {
 function Activity({ turn, meta, start, active, expanded, toggle, reconnecting }: {
   turn: ChatTurnBuilder; meta: string; start: number | undefined; active: boolean; expanded: boolean; toggle: () => void; reconnecting: boolean;
 }) {
-  const steps = turn.parts.filter(p => p.kind === "tool");
-  const pending = steps.find(p => p.status === "waiting");
-  const working = steps.findLast(p => p.status === "running");
-  const thinking = turn.parts.some(p => p.kind === "thinking");
-  const phase = reconnecting ? "Waiting for your server" : pending ? "Needs approval" : working ? stepLabel(working.toolName, working.input)
-    : turn.parts.at(-1)?.kind === "text" ? "Writing" : turn.isThinking || turn.parts.at(-1)?.kind === "thinking" ? "Thinking" : "Working";
-  const count = steps.length + (steps.length === 1 ? " step" : " steps");
-  const label = active ? phase : steps.length ? count : thinking ? "Thought" : "Details";
-  if (!active && !steps.length && !thinking) return null;
-  const canExpand = !!meta || thinking || steps.some(step => isReadStep(step) && step.status === "done");
+  const seen = activityOf(turn, active, reconnecting, meta);
+  if (!seen) return null;
+  const { phase, pending, label, count, canExpand } = seen;
   return <section className="chat-activity" data-testid="chat-activity">
     {canExpand ? <BasedButton variant="ghost" label={label} icon={<Icon name={expanded ? "down" : "forward"} size={16} />}
       ariaLabel={(expanded ? "Hide" : "Show") + " details · " + label} onClick={toggle} /> : <span className="chat-phase">{label}</span>}
     {active && <><span role="status" className="sr-only">{phase}</span>
       {start !== undefined && <Elapsed start={start} />}</>}
-    {active && steps.length > 0 && <span className="t-meta">{count}</span>}
+    {active && count && <span className="t-meta">{count}</span>}
     {active && !pending && <span className="chat-pending dot agent" aria-hidden="true" />}
   </section>;
 }
@@ -341,20 +323,17 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
   const usage = usageLine({ ...turn.usage, costUSD: turn.usage.costUSD || turn.costUSD || 0 });
   const meta = viewing ? viewing.model ?? "" : [turn.model, usage].filter(Boolean).join(" · ");
   const plain = turn.done && !viewing && turn.parts.every(p => p.kind === "text");
-  const versionLabel = viewing ? `${viewing.label ? LABEL_OF_VARIANT[viewing.label] ?? viewing.label : "Original"} · earlier version` : turn.variantLabel ? LABEL_OF_VARIANT[turn.variantLabel] ?? turn.variantLabel : undefined;
   return (
     <ChatMessage sender="assistant">
       <div className="chat-answer" data-testid="assistant-message" data-done={turn.done ? "" : undefined} data-last={last ? "" : undefined}>
         <AgentBar label="Answer from Based" />
         <div className="chat-answer-body">
-          {count > 1 && turn.done ? <VariantNav index={shown ?? count - 1} count={count} label={versionLabel} onMove={setShown} /> : null}
+          {count > 1 && turn.done ? <VariantNav index={shown ?? count - 1} count={count} label={versionLabel(turn, viewing)} onMove={setShown} /> : null}
           {actions && !viewing && <Activity turn={turn} meta={meta} active={active} reconnecting={reconnecting} start={start} expanded={expanded} toggle={() => setDetails(!expanded)} />}
           {!plain && meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
           {viewing ? <div className="chat-text" data-testid="answer-text"><ArtifactText text={viewing.text} render={render} /></div> : blocksOf(turn.parts).map((block) => {
             if (Array.isArray(block)) {
-              // Eingeklappt bleiben nur fertige Leseschritte weg; was wartet, scheiterte oder etwas änderte, steht da.
-              const waits = (p: ChatPart) => approvals.some(a => a.call.id === p.id);
-              const rows = groupSteps(block, waits).filter(g => !actions || expanded || g.parts.some(p => p.status !== "done" || !!p.undo || !isReadStep(p) || waits(p)));
+              const rows = shownSteps(block, !actions || expanded, p => approvals.some(a => a.call.id === p.id));
               return rows.length ? <div key={block[0]!.id} className="chat-steps" role="list" aria-label="Steps">
                 {rows.map(g => <StepRow key={g.id} group={g} approval={approvals.find(a => a.call.id === g.parts[0]!.id)} onAnswer={onAnswer} undo={undo} />)}
               </div> : null;
@@ -427,9 +406,12 @@ function useSteady(p: { actions: MessageActions | undefined; undo: ToolUndo | un
   return { ...calls, actions, undo: steadyUndo };
 }
 
-export function ChatMessages({ items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions }: {
+const none = () => undefined;
+export function ChatMessages({ items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, title = none }: {
   /** Nachrichtenaktionen (Edit, Regenerate …); ohne: keine. */
   actions?: MessageActions | undefined;
+  /** Titel einer Seite, die ein Schritt nur mit ihrer Kennung nennt. */
+  title?: ((id: string) => string | undefined) | undefined;
   /** „Undo“ an Agenten-Aktionen; ohne: kein Knopf (z. B. Coding-Sitzungen, die nicht in den Workspace schreiben). */
   undo?: ToolUndo | undefined;
   items: readonly TranscriptItem[];
@@ -461,6 +443,7 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
   }, 0);
   return (
     <BusyContext.Provider value={actions?.busy ?? false}>
+    <StepTitles value={title}>
     <ChatMessageList isStreaming={running} density="compact" emptyState={empty} align="top">
       {items.map((item, i) => {
         const end = i === items.length - 1;
@@ -470,6 +453,7 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
           approvals={approvals.some((a) => item.turn.parts.some((p) => p.id === a.call.id)) ? approvals : NO_APPROVALS} onAnswer={steady.onAnswer} onRetry={steady.onRetry} ordinal={ordinals[i]!} undo={steady.undo} actions={steady.actions} />;
       })}
     </ChatMessageList>
+    </StepTitles>
     </BusyContext.Provider>
   );
 }

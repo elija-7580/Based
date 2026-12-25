@@ -20,11 +20,7 @@ import { dismissedCards } from "../home/hooks.js";
 import { TaskCard } from "../home/TaskCard.js";
 import { Icon, type IconName } from "../icons.js";
 import { linkOf, objectFromLink, routeOfObject } from "../shell/objects.js";
-import { composerDraft } from "../shell/composerDraft.js";
-import { editShownMentions, insertMention, readMentions, shownMentions } from "../shell/composeMention.js";
-import { objectNoun } from "../shell/objectDirectory.js";
-import { OBJECT_ICON, useObjectHits } from "../components/ObjectPicker.js";
-import { mentionTypes } from "../components/useComposeMention.js";
+import { useNativeDraft } from "../mobile/nativeDraft.js";
 import { nativeRows, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
 import { useModel } from "../ai/model.js";
 import { aiConfig } from "../chat/aiConfig.js";
@@ -34,7 +30,7 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { answerSources } from "./answerSources.js";
 import { answerBlocks } from "./answerBlocks.js";
-import { askButtons, askLines, mentionAt } from "./askCard.js";
+import { askButtons, askLines } from "./askCard.js";
 import { aboutPage, questionOnly } from "./phoneEvents.js";
 
 const IDEAS: readonly { icon: IconName; text: string }[] = [
@@ -146,25 +142,12 @@ export function NativeAsk(props: PhoneAskProps) {
   const { rt, ui, card, projectName, writable, act, commands, sources, leave, send, about, setWithPage, error, save, chat } = usePhoneAsk(props);
   const config = aiConfig(), model = useModel(config);
   useEffect(() => { if (!ui.ready && !config.getState().loaded) void config.load(); }, [config, ui.ready]);
-  const draft = useMemo(() => composerDraft("phone-ask"), []);
-  // Die Hülle hält, was man sieht („@Titel“); hier steht dieselbe Nachricht mit Links.
-  const [text, setText] = useState(draft.read);
-  const [given, setGiven] = useState(() => ({ text: shownMentions(text), rev: 0 }));
-  const [cursor, setCursor] = useState(0);
+  const { shown, given, latest, put, type, mentions } = useNativeDraft(client, "phone-ask");
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<string>();
-  const shown = shownMentions(text);
-  const latest = useRef(text);
-  const write = (next: string) => { latest.current = next; draft.write(next); setText(next); };
-  const put = (next: string) => { write(next); setGiven((g) => ({ text: shownMentions(next), rev: g.rev + 1 })); setCursor(shownMentions(next).length); };
-  const typed = mentionAt(shown, cursor);
-  // Eine fertige Erwähnung sucht nicht weiter.
-  const at = typed !== undefined && [...readMentions(text)].some((m) => shown.startsWith("@" + m.label, typed)) ? undefined : typed;
-  const found = useObjectHits(client, at === undefined ? "" : shown.slice(at + 1, cursor), mentionTypes, [], 6);
   const rows = nativeRows();
-  const suggest = at !== undefined ? found.hits.map((h) => rows.row({ id: `${h.type}:${h.id}`, title: h.title, detail: h.type === "run" ? "Agent run" : objectNoun(h.type), lead: symbolLead(OBJECT_ICON[h.type] ?? "link") },
-    () => { const next = insertMention(shown, [at, cursor], h); put(editShownMentions(text, next.text).text); }))
-    : composeCommandHits(shown, commands).slice(0, 6).map((c) => rows.row({ id: c.id, title: c.title, lead: symbolLead(c.icon), ...(c.kind ? { detail: c.kind } : {}) }, () => { put(c.insert ?? ""); c.run?.(); }));
+  const suggest = mentions(rows)
+    ?? composeCommandHits(shown, commands).slice(0, 6).map((c) => rows.row({ id: c.id, title: c.title, lead: symbolLead(c.icon), ...(c.kind ? { detail: c.kind } : {}) }, () => { put(c.insert ?? ""); c.run?.(); }));
   const submit = async (value: string) => {
     if (!value.trim() || sending || !writable) return;
     setSending(true);
@@ -197,8 +180,7 @@ export function NativeAsk(props: PhoneAskProps) {
     ...(failed ?? error ? { error: (failed ?? error)! } : {}),
   }, {
     ...rows.on, close: onClose, about: () => setWithPage(!about), model: () => leave({ name: "settings", page: "agents" }),
-    type: (value: string, to: number) => { write(editShownMentions(latest.current, value).text); setCursor(to); },
-    send: (value: string) => { const next = editShownMentions(latest.current, value).text; write(next); void submit(next); },
+    type, send: (value: string) => void submit(type(value)),
     press: (id: string) => { if (id.startsWith("option:") && card) act(() => rt.runner.answer(card.id, id.slice(7))); else press[id]?.(); },
     link: (href: string) => { const ref = objectFromLink(href), route = ref && routeOfObject(ref); if (route) leave(route); },
   });

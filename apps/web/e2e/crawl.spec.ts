@@ -22,9 +22,16 @@ const test = base.extend<{ page: Page }>({
   },
 });
 
-test.describe.configure({ timeout: 240_000 });
+// Jeder Test hat sein eigenes Profil: sie laufen nebeneinander, ein langer Durchlauf hält nicht den ganzen Lauf auf.
+test.describe.configure({ timeout: 240_000, mode: "parallel" });
 
-test("Klick-Durchlauf: jeder Screen, kein toter Knopf, keine Konsolenfehler", async ({ page }, info) => {
+// Der Durchlauf in drei Teilen (vorher ein Test über alle Bereiche); `min`: so viele Klicks müssen es mindestens sein.
+const PARTS = [
+  { part: "Home, Seitenleiste, Seite", min: 30, of: /^(Home|Seitenleiste|Seite)$/ },
+  { part: "Datenbank, Library, Trash, Chat", min: 30, of: /^(Datenbank|Library|Trash|Chat)$/ },
+  { part: "Settings", min: 40, of: /^Settings/ },
+];
+for (const { part, min, of } of PARTS) test(`Klick-Durchlauf ${part}: jeder Screen, kein toter Knopf, keine Konsolenfehler`, async ({ page }, info) => {
   const errors: string[] = [];
   page.on("console", (m) => {
     if (m.type() !== "error") return;
@@ -48,7 +55,7 @@ test("Klick-Durchlauf: jeder Screen, kein toter Knopf, keine Konsolenfehler", as
     { name: "Home", hash: "#home", scope: main, limit: 15 },
     { name: "Seitenleiste", hash: "#home", scope: "nav.sidebar", limit: 20 },
     { name: "Seite", hash: "#page-" + pageID, scope: main, limit: 15 },
-    { name: "Datenbank", hash: dbHash, scope: main, limit: 20 },
+    { name: "Datenbank", hash: dbHash, scope: main, limit: 25 },
     { name: "Library", hash: "#library", scope: main, limit: 10 },
     { name: "Trash", hash: "#trash", scope: main, limit: 8 },
     { name: "Chat", hash: "#chat", scope: main, limit: 8 },
@@ -56,14 +63,16 @@ test("Klick-Durchlauf: jeder Screen, kein toter Knopf, keine Konsolenfehler", as
     { name: "Settings", hash: "#prefs-appearance", scope: main, limit: 25 },
     ...["workspace", "language", "import", "sync", "updates", "diagnostics", "agents", "about", "account"].map((p) => ({ name: "Settings " + p, hash: "#prefs-" + p, scope: "[data-testid=settings-page]", limit: 8 })),
   ];
+  // Kein Bereich darf durch die Aufteilung herausfallen.
+  expect(screens.filter((s) => PARTS.filter((p) => p.of.test(s.name)).length !== 1)).toEqual([]);
   const dead: string[] = [];
   const skipped: string[] = [];
   let total = 0;
-  for (const s of screens) total += await crawl(page, s, dead, skipped);
+  for (const s of screens) if (of.test(s.name)) total += await crawl(page, s, dead, skipped);
 
   info.annotations.push({ type: "crawl", description: JSON.stringify({ clicked: total, skipped: skipped.length }) });
-  console.log(`[${info.project.name}] Klick-Durchlauf: ${total} Klicks, ${skipped.length} ausgelassen`);
-  expect(total).toBeGreaterThan(60);
+  console.log(`[${info.project.name}] Klick-Durchlauf ${part}: ${total} Klicks, ${skipped.length} ausgelassen`);
+  expect(total).toBeGreaterThan(min);
   expect(dead, "tote Knöpfe").toEqual([]);
   expect(errors, "Konsolenfehler").toEqual([]);
 });

@@ -7,11 +7,11 @@
 // überstehen einen Neustart und geben den Platz für andere Projekte frei. Die Antwort der App kommt über Sync.
 import { randomUUID } from "node:crypto";
 import { workspaceEvents } from "@based/brain/calendar";
-import { onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
+import { onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type RankAgentFacts, type RoutineJournal, AgentRunner, AgentStore, CALENDAR_START_WINDOW_MS, pagePathCandidates, calendarFires, nextCalendarFire, toMs, ChatStore, MAX_LEAD_MINUTES, triggerOf, mailFires, RoutineWatcher, type RoutineFire, type RoutineMailEvent, type AgentRunBackend, type AgentRunnerOptions, type Rec, type RunApproval, type RunData } from "@based/brain";
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
-import { adoptHomeTasks } from "./home-tasks.js";
+import { adoptHomeTasks, HomeWatch } from "./home-tasks.js";
 import type { EffectLedger } from "./effect-ledger.js";
 import type { Logger } from "./log.js";
 
@@ -56,7 +56,7 @@ function approvalGate(ledger: EffectLedger): NonNullable<AgentRunnerOptions["app
 export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?: RankAgentFacts): AgentRunBackend {
   const a = <T>(f: () => T) => Promise.resolve().then(f);
   return {
-    runs: () => a(() => agents.runs()), claimRun: (id, o) => a(() => agents.claimRun(id, o)), updateRun: (id, p) => a(() => agents.updateRun(id, p)),
+    runs: () => a(() => agents.runs()), run: (id) => a(() => agents.run(id)), claimRun: (id, o) => a(() => agents.claimRun(id, o)), updateRun: (id, p) => a(() => agents.updateRun(id, p)),
     createRun: (d) => a(() => agents.createRun(d)), main: () => a(() => agents.main()), projects: () => a(() => agents.projects()),
     schedules: () => a(() => agents.schedules()), claimSchedule: (id, n) => a(() => agents.claimSchedule(id, n)),
     fireDueSchedule: (id, n) => a(() => agents.fireDueSchedule(id, n)),
@@ -68,13 +68,24 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?
   };
 }
 
+/** Höchstens so viele Ereignisse legt der Server am Stück an; der Rest folgt gleich danach, dazwischen kommen Anfragen dran. */
+const EVENTS_PER_TURN = 10;
+
 export class Scheduler {
   private readonly owner: string;
   private readonly calendarFailures = new Map<string, number>();
   private activeCalendars = new Set<string>();
   private settled: ReturnType<typeof setTimeout> | undefined;
   private deadline: number | undefined;
+  /** Der Wecker zu `deadline` ist ohne Wartezeit gestellt. */
+  private immediate = false;
   private timer: ReturnType<typeof setInterval> | undefined;
+  /** Wecker für den nächsten Uhr- oder Kalender-Termin; der Takt (`timer`) bleibt für alles, was er nicht kennt. */
+  private alarm: ReturnType<typeof setTimeout> | undefined;
+  /** Bis hierhin sind Termine geprüft. Was schon davor fällig war, holt nur der Takt nach. */
+  private checkedAt = 0;
+  private calendarAt: number | undefined;
+  private alarmAt: number | undefined;
   private readonly agents: AgentStore;
   private readonly tasks: TaskRowAgents | undefined;
   /** Läufe als Zeilen der Datenbank „Runs“ (24.12.2026): der Server trägt ein, was er selbst ausführt. */
@@ -83,6 +94,7 @@ export class Scheduler {
   /** Teil 2: führt Läufe aus, wenn ein Modell eingerichtet ist. */
   readonly runner: AgentRunner | undefined;
   readonly projects: BackgroundProjects | undefined;
+  private readonly home: HomeWatch | undefined;
   /** Mit aktiver Engine zählen auch Offline-Änderungen aus dem Sync. */
   readonly routines: RoutineWatcher;
   private wake: ReturnType<typeof setImmediate> | undefined;
@@ -102,9 +114,10 @@ export class Scheduler {
         replays: opts.replays ?? configuredReplays(opts.log),
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
-        approvals: "defer", autoRetry: true, companyPathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
+        approvals: "defer", autoRetry: true, onFree: () => this.wakeRunner(), companyPathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
+    this.home = this.runner && !opts.pinnedOnly && opts.modelReady ? new HomeWatch(this.agents, () => { void this.adoptHome(); }) : undefined;
     this.routines = new RoutineWatcher(store, () => this.ownedSchedules(), {
       now: this.now, receiveRemote: !!opts.engine, ...(opts.journal ? { journal: opts.journal } : {}),
     });
@@ -123,14 +136,23 @@ export class Scheduler {
     const journal = this.opts.journal;
     if (!journal || this.store.isReadOnly || !this.executes) return;
     const active = new Set<string>();
+    const added: string[] = [];
     for (const s of this.ownedSchedules()) {
       if (!s.data.enabled || !triggerOf(s.data)?.serverCalendar) continue;
       active.add(s.id);
-      if (initial ? journal.calendarThrough(s.id) === undefined : !this.activeCalendars.has(s.id)) {
-        journal.markCalendar(s.id, this.now());
-      }
+      if (initial ? journal.calendarThrough(s.id) === undefined : !this.activeCalendars.has(s.id)) added.push(s.id);
     }
+    this.markCalendars(added, this.now());
     this.activeCalendars = active;
+  }
+
+  /** Alle Kalender-Routinen einer Runde in einem Commit statt in je einem. */
+  private markCalendars(ids: readonly string[], through: number) {
+    const journal = this.opts.journal;
+    if (!journal || !ids.length) return;
+    const write = () => { for (const id of ids) journal.markCalendar(id, through); };
+    if (journal.batch) journal.batch(write);
+    else write();
   }
 
   start() {
@@ -144,11 +166,15 @@ export class Scheduler {
       if (c.keys.some((key) => key.startsWith("block:") && this.store.blocks.get(key.slice(6))?.type === SCHEDULE_TYPE)) {
         this.routines.prime();
         this.watchCalendars();
+        this.armAlarm();
       }
       this.routines.note(c);
       this.armEvents();
       if (!this.store.isReadOnly) this.runRows.noteChange(c);
-      if (!tasks || this.store.isReadOnly) return;
+      if (this.store.isReadOnly) return;
+      this.projects?.noteChange(c);
+      this.home?.noteChange(c);
+      if (!tasks) return;
       tasks.noteChange(c);
       for (const key of c.keys) {
         const { kind, id } = parseKey(key);
@@ -170,6 +196,43 @@ export class Scheduler {
     this.timer = setInterval(() => { void this.cycle(); }, this.opts.intervalMs ?? 30_000);
     this.timer.unref?.();
     this.armEvents();
+    this.checkedAt = this.now();
+    this.armAlarm();
+  }
+
+  /**
+   * Den Wecker auf den nächsten Termin stellen: bis 25.12.2026 fand ihn erst der Takt, im Schnitt 15 s und höchstens 30 s
+   * zu spät. Was bei der letzten Prüfung schon überfällig war (Server aus, spät abgeglichen), wartet weiter auf den Takt:
+   * so kommt nach einem Neustart zuerst an, was die App inzwischen selbst ausgeführt hat.
+   */
+  private armAlarm(renew = false) {
+    if (!this.unobserve) return;
+    let next = this.calendarAt !== undefined && this.calendarAt > this.checkedAt ? this.calendarAt : undefined;
+    for (const { data } of this.ownedSchedules()) {
+      if (!data.enabled || data.nextAt === undefined) continue;
+      const at = toMs(data.nextAt);
+      if (at > this.checkedAt && (next === undefined || at < next)) next = at;
+    }
+    if (this.alarm && this.alarmAt === next && !renew) return;
+    if (this.alarm) clearTimeout(this.alarm);
+    this.alarm = undefined;
+    this.alarmAt = next;
+    if (next === undefined) return;
+    this.alarm = setTimeout(() => {
+      this.alarm = undefined;
+      if (this.store.isReadOnly) return;
+      const now = this.now();
+      let fired = this.clock(now);
+      if (this.calendarAt !== undefined && this.calendarAt <= now) fired += this.safeCalendar(now);
+      this.recorded(fired);
+      this.checkedAt = now;
+      this.armAlarm();
+    }, Math.max(1, Math.min(2_147_483_647, Math.ceil(next - this.now()))));
+    this.alarm.unref?.();
+  }
+
+  private cycleProjects() {
+    return this.projects?.cycle().catch((e: unknown) => this.opts.log?.warning("scheduler: project failed", { error: e instanceof Error ? e.name : "unknown" }));
   }
 
   // A burst of changes wakes the queue once after the transaction, without checking calendar or clock triggers.
@@ -186,7 +249,11 @@ export class Scheduler {
   private armEvents() {
     if (!this.unobserve) return;
     const next = this.routines.nextDue;
-    if (this.deadline === next) return;
+    // Schon Fälliges (Rest einer großen Menge) nicht an einen Wecker hängen, der vor einem Uhrensprung gestellt wurde.
+    // Ein sofortiger Wecker bleibt stehen: sonst schöbe ihn jede weitere Änderung im Store wieder hinaus.
+    const overdue = next !== undefined && next <= this.now();
+    if (this.deadline === next && (!overdue || this.immediate)) return;
+    this.immediate = overdue;
     if (this.settled) clearTimeout(this.settled);
     this.deadline = next;
     if (next === undefined) return;
@@ -201,7 +268,7 @@ export class Scheduler {
     let fired = 0, success = false;
     const failed = new Set<string>();
     try {
-      for (const f of this.routines.due(now)) {
+      for (const f of this.routines.due(now, EVENTS_PER_TURN)) {
         try {
           if (this.agents.fireRoutine(f.routineID, f.cause, now, { recordSkipped: true })) fired++;
         } catch (e) {
@@ -232,27 +299,33 @@ export class Scheduler {
     this.deadline = undefined;
     if (this.wake) clearImmediate(this.wake);
     this.wake = undefined;
+    if (this.alarm) clearTimeout(this.alarm);
+    this.alarm = undefined;
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     this.unobserve?.();
     this.unobserve = undefined;
     this.projects?.stop();
+    this.home?.stop();
     return this.runner?.shutdown().catch(() => this.opts.log?.warning("scheduler: could not hand over active runs"));
   }
 
   /** Eine Runde: fällige Zeitpläne anlegen, dann (mit Modell) wartende Läufe starten. */
   async cycle(): Promise<number> {
     const fired = this.tick();
-    const projects = this.projects?.cycle().catch((e: unknown) => this.opts.log?.warning("scheduler: project failed", { error: e instanceof Error ? e.name : "unknown" }));
+    const projects = this.cycleProjects();
     if (this.runner && !this.store.isReadOnly) {
-      if (!this.opts.pinnedOnly && this.opts.modelReady) {
-        await adoptHomeTasks(this.agents, this.owner, this.now(), this.opts.modelReady)
-          .catch((e: unknown) => this.opts.log?.warning("scheduler: request from Home failed", { error: e instanceof Error ? e.name : "unknown" }));
-      }
+      await this.adoptHome();
       await this.runner.tick(false).catch((e: unknown) => this.opts.log?.warning("scheduler: run failed", { error: e instanceof Error ? e.name : "unknown" }));
     }
     await projects;
     return fired;
+  }
+
+  private async adoptHome() {
+    if (!this.home || !this.opts.modelReady || this.store.isReadOnly) return;
+    await adoptHomeTasks(this.agents, this.owner, this.now(), this.opts.modelReady)
+      .catch((e: unknown) => this.opts.log?.warning("scheduler: request from Home failed", { error: e instanceof Error ? e.name : "unknown" }));
   }
 
   hasRun(id: string): boolean {
@@ -298,6 +371,7 @@ export class Scheduler {
 
   /** Only explicitly enabled server triggers read the workspace calendar. No external calendar polling. */
   private calendar(now: number): number {
+    this.calendarAt = undefined;
     if (!this.executes) return 0;
     const enabled = this.ownedSchedules().filter(({ data }) => {
       const trigger = triggerOf(data);
@@ -310,7 +384,9 @@ export class Scheduler {
     const checks = routines.map((s) => ({ s, last: journal?.calendarThrough(s.id) ?? now }));
     const fromMs = Math.min(now - CALENDAR_START_WINDOW_MS, ...checks.map(({ last }) => last));
     const events = workspaceEvents(this.store, { fromMs, toMs: now + MAX_LEAD_MINUTES * 60_000 + 1 });
+    this.calendarAt = nextCalendarFire(routines, events, now);
     let created = 0;
+    const checked: string[] = [];
     for (const { s, last } of checks) {
       let success = true;
       for (const { routineID, cause } of calendarFires([s], events, now, last)) {
@@ -333,8 +409,9 @@ export class Scheduler {
           this.opts.log?.warning("scheduler: calendar delivery failed");
         }
       }
-      if (success) journal?.markCalendar(s.id, now);
+      if (success) checked.push(s.id);
     }
+    this.markCalendars(checked, now);
     return created;
   }
 
@@ -344,6 +421,26 @@ export class Scheduler {
     if (!this.opts.pinnedOnly) this.agents.reconcileDelegations();
     if (this.executes) this.agents.announceDevice();
     const now = this.now();
+    let fired = this.clock(now);
+    if (this.routines.nextDue !== undefined && this.routines.nextDue <= now) fired += this.fireEvents(now);
+    fired += this.safeCalendar(now);
+    this.recorded(fired);
+    this.checkedAt = now;
+    this.armAlarm(true); // auch nach einem Uhrensprung oder Ruhezustand wieder richtig
+    return fired;
+  }
+
+  private recorded(count: number) {
+    if (count > 0) this.opts.log?.info("scheduler: recorded scheduled runs", { count });
+  }
+
+  private safeCalendar(now: number): number {
+    try { return this.calendar(now); }
+    catch (e) { this.opts.log?.warning("scheduler: calendar trigger failed", { error: e instanceof Error ? e.name : "unknown" }); }
+    return 0;
+  }
+
+  private clock(now: number): number {
     let fired = 0;
     for (const s of this.ownedSchedules()) {
       if (!s.data.enabled || s.data.nextAt === undefined) continue;
@@ -354,10 +451,6 @@ export class Scheduler {
         this.opts.log?.warning("scheduler: schedule failed", { error: e instanceof Error ? e.name : "unknown" });
       }
     }
-    if (this.routines.nextDue !== undefined && this.routines.nextDue <= now) fired += this.fireEvents(now);
-    try { fired += this.calendar(now); }
-    catch (e) { this.opts.log?.warning("scheduler: calendar trigger failed", { error: e instanceof Error ? e.name : "unknown" }); }
-    if (fired > 0) this.opts.log?.info("scheduler: recorded scheduled runs", { count: fired });
     return fired;
   }
 }

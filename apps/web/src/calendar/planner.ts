@@ -156,11 +156,14 @@ export function movable(e:CalendarEvent, writable:(id:string)=>boolean) {
 }
 export function eventKey(e:CalendarEvent) {return JSON.stringify([e.calendarID,e.id]);}
 
-/** Busy overlaps, including ones hidden by a source filter. Never expose the other event's name. */
+/**
+ * Busy overlaps, including ones hidden by a source filter. Never expose the other event's name. A whole day (a trip, a
+ * team week) says where someone is, not when: it would mark every meeting of that day and hide the real overlaps.
+ */
 export function clashes(events:readonly CalendarEvent[]) {
   const conflicts = new Set<string>();
   let longest:CalendarEvent|undefined;
-  for (const item of events.filter(e=>!e.free && e.endMs>e.startMs).sort((a,b)=>a.startMs-b.startMs)) {
+  for (const item of events.filter(e=>!e.free && !e.allDay && e.endMs>e.startMs).sort((a,b)=>a.startMs-b.startMs)) {
     if (longest && longest.endMs>item.startMs) {
       conflicts.add(eventKey(item));
       conflicts.add(eventKey(longest));
@@ -202,4 +205,13 @@ export function firstVisibleMinute(now: number, todayVisible: boolean, events: r
     return Math.abs(e.startMs - now) < Math.abs(best.startMs - now) ? e : best;
   });
   return Math.max(0, minutes(closest.startMs) - Math.min(75, visibleMinutes / 4));
+}
+
+const shortDate = new Intl.DateTimeFormat("en-GB", { weekday:"short", day:"numeric", month:"short" });
+/** „Fri, 26 Dec · 09:00 – 10:00“ */
+export function when(event: CalendarEvent) {
+  const {startMs, endMs, allDay} = event;
+  if (allDay) return shortDate.formatRange(startMs, endMs - 1) + " · All day";
+  const endDate = startOfDay(startMs) === startOfDay(endMs) ? "" : shortDate.format(endMs) + " ";
+  return shortDate.format(startMs) + " · " + clock(startMs) + " – " + endDate + clock(endMs);
 }

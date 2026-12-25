@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Mail schreiben in der iPhone-App: Neu, Antwort und Weiterleitung sind ein Blatt (ComposeSheet.swift). Geprüft und
+// gesendet wird mit `useComposer`, also genau wie im Browser. Das Blatt schreibt nur den eigenen Text; das Zitat steht
+// darunter und geht unverändert mit. Entwürfe mit Formatierung zeigt weiter das Web (MailScreen.tsx).
+import { invalidAddresses, splitDraftText, SIGNATURE_CONTEXTS, hasSignature, type SignatureSlot } from "@based/brain/mail";
+import { flushSync } from "react-dom";
+import { useState } from "react";
+import { attachmentProblem } from "../mail/attachments.js";
+import { fileSize } from "../mail/body.js";
+import { TITLE, useComposer } from "../mail/Composer.js";
+import type { DeliveryChoice } from "../mail/delivery.js";
+import { changeRecipients, recipientChoices, suggestRecipients } from "../mail/RecipientField.js";
+import { deliveryNote, DELIVERY_OPTIONS } from "../mail/ScheduledMail.js";
+import { draftHasText, type MailStore } from "../mail/store.js";
+import type { StoreClient } from "../worker/client.js";
+import { fileSymbol } from "./NativeMail.js";
+import { useNativePart } from "./nativeScreens.js";
+
+type Line = "to" | "cc" | "bcc";
+
+export function NativeCompose({ draftKey, store, client }: { draftKey: string; store: MailStore; client: StoreClient | undefined }) {
+  const form = useComposer(draftKey, store, client);
+  const [wrong, setWrong] = useState<Partial<Record<Line, string>>>({}), [problem, setProblem] = useState<string>();
+  const d = form?.d, parts = d && splitDraftText(d.text), files = d?.files ?? [];
+  const problems = { ...form?.problems, ...wrong };
+  const after = form?.choices.length ? { value: form.selected?.taskID ?? "none", choices: [{ id: "none", label: "Leave tasks open" }, ...form.choices.map((t) => ({ id: t.taskID, label: "Complete " + t.title, detail: t.source }))],
+    ...(form.selected ? { note: form.choice.mode === "now" ? "Updates last contact after sending." : "Choose Send now to complete the task." } : {}) } : undefined;
+  const error = problem ?? (form?.deliveryError || (form?.s.sendError ? form.s.sendError + " Your message is still here." : undefined));
+  useNativePart("compose", form && d && parts ? {
+    id: draftKey + ":" + d.mode, title: TITLE[d.mode], focus: d.mode === "new" || d.mode === "forward" ? "to" : "text",
+    ...(form.s.accounts.length > 1 ? { from: { value: d.accountId, choices: form.s.accounts.map((a) => ({ id: a.id, label: a.email })) } } : {}),
+    to: recipientChoices(d.to), cc: recipientChoices(d.cc), bcc: recipientChoices(d.bcc), copies: d.showCc, subject: d.subject, text: parts.text, ...(parts.quoted ? { quoted: parts.quoted } : {}),
+    files: files.map((f, i) => ({ id: String(i), name: f.name, size: fileSize(f.size), symbol: fileSymbol(f.name, f.type) })), ...(files.length ? { weight: fileSize(files.reduce((n, f) => n + f.size, 0)) + " of 15 MiB" } : {}),
+    ...(d.original ? { originals: { title: d.savedAs ? "Attachments saved with this draft" : "Original attachments", choices: d.original.files.map((f) => ({ id: f.id, label: f.filename, detail: fileSize(f.size), on: !!d.included?.includes(f.id) })) } } : {}),
+    ...(hasSignature(form.signature) ? { signature: { on: form.signing, text: form.signature?.text ?? "" } } : {}),
+    ...(form.options.some(({ id }) => id !== "signature") ? { signatures: { value: form.slot, choices: SIGNATURE_CONTEXTS.filter(({ id }) => id === "signature" || hasSignature(form.account?.[id])).map((o) => ({ id: o.id, label: o.id === "signature" && !form.account?.signature ? "No default" : o.label })) } } : {}),
+    ...(form.deliverable ? { delivery: { value: form.choice.mode, choices: DELIVERY_OPTIONS.map(({ id, label, description }) => ({ id, label, ...(description ? { detail: description } : {}) })), ...(form.later ? { day: form.choice.day, time: form.choice.time, note: deliveryNote(form.choice) } : {}) } } : {}),
+    ...(after ? { after } : {}), problems, ...(error ? { error } : {}), ...(form.s.sending ? { busy: true as const } : {}), ...(draftHasText(d) ? { dirty: true as const } : {}), send: form.later ? "Schedule" : "Send",
+  } : undefined, {
+    // Sofort übernommen: „Send“ kommt gleich danach und muss den Buchstaben davor schon kennen.
+    set: (name: string, value: string, on?: boolean) => flushSync(() => {
+      if (!form || !d || !parts) return;
+      setProblem(undefined); form.setDeliveryError("");
+      if (name === "text") form.set({ text: parts.quoted ? value + "\n\n" + parts.quoted : value });
+      // Am Text, der keine Adresse war, wird weitergeschrieben: Der Hinweis dazu gilt nicht mehr.
+      else if (name === "typed") setWrong(({ [value as Line]: _, ...rest }) => rest);
+      else if (name === "subject") form.set({ subject: value });
+      else if (name === "from") form.set({ accountId: value, signatureSlot: undefined });
+      else if (name === "copies") form.set({ showCc: true });
+      else if (name === "original") form.set({ included: on ? [...(d.included ?? []), value] : (d.included ?? []).filter((x) => x !== value) });
+      else if (name === "signature") form.set({ signature: !!on });
+      else if (name === "slot") form.set({ signatureSlot: value as SignatureSlot, signature: true });
+      else if (name === "delivery") form.set({ delivery: { ...form.choice, mode: value as DeliveryChoice["mode"] } });
+      else if (name === "at") { const [day, time] = value.split(" "); form.set({ delivery: { mode: "later", day: day!, time: time! } }); }
+      else if (name === "after") form.select(form.choices.find((t) => t.taskID === value));
+    }),
+    /** Eine Marke dazu oder weg. `false`: Das ist keine Adresse, der Text bleibt im Feld stehen. */
+    person: (line: Line, text: string, on: boolean) => {
+      const bad = on ? invalidAddresses(text) : [];
+      flushSync(() => { setWrong((now) => { const { [line]: _, ...rest } = now; return bad.length ? { ...rest, [line]: "Not an email address: " + bad.join(", ") } : rest; }); if (d && !bad.length) form?.set({ [line]: changeRecipients(d[line], text, on) }); });
+      return !bad.length;
+    },
+    find: (words: string) => (form ? suggestRecipients(words, form.known, client) : []),
+    attach: (name: string, type: string, data: string) => {
+      const next = [...store.getState().drafts[draftKey]?.files ?? [], new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type })], issue = attachmentProblem(next);
+      flushSync(() => { setProblem(issue && issue + " No new files were added."); if (!issue) form?.set({ files: next }); });
+    },
+    detach: (id: string) => { setProblem(undefined); form?.set({ files: files.filter((_, i) => String(i) !== id) }); },
+    send: () => { setProblem(undefined); form?.send(); }, save: () => form?.save(),
+    /** Verwerfen, oder schließen und den Text auf diesem Gerät behalten. */
+    close: (discard: boolean) => store.closeComposer(discard),
+  });
+  return null;
+}

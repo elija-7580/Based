@@ -2,7 +2,7 @@
 // ModelEngine. Portiert aus Swift `AnthropicProvider` / `AnthropicStream` (BasedBrain/AI/Anthropic.swift) – Request-
 // und Event-Format sind von dort übernommen, nicht geraten. Modelle trägt der Nutzer ein.
 import type { JSONValue } from "@based/core";
-import { AIError, type AIProvider, type AIResponse, type ChatMessage, type ProviderEvent, type StreamOptions, type ToolCall } from "../messages.js";
+import { AIError, type AIProvider, type AIResponse, type ChatMessage, type ProviderEvent, type StreamOptions, type ToolCall, type Usage } from "../messages.js";
 import { HTTPFailure, RetryPolicy, streamSSE, type FetchLike } from "../retry.js";
 import type { SSEEvent } from "../sse.js";
 
@@ -30,6 +30,49 @@ export interface AnthropicOptions {
 
 /** Swift `AnthropicProvider.supportsFallbacks`. */
 export const ANTHROPIC_FALLBACK_MODELS: readonly string[] = ["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-1"];
+
+/** `usage` zählt unter `input_tokens` nur, was nicht über den Cache lief; Budgets und Anzeige brauchen alles. */
+function usageOf(v: JSONValue | undefined): Usage {
+  const u = isObj(v) ? v : {};
+  const read = int(u.cache_read_input_tokens) ?? 0, write = int(u.cache_creation_input_tokens) ?? 0;
+  return {
+    inputTokens: (int(u.input_tokens) ?? 0) + read + write, outputTokens: int(u.output_tokens) ?? 0,
+    ...(read > 0 ? { cacheReadTokens: read } : {}), ...(write > 0 ? { cacheWriteTokens: write } : {}),
+  };
+}
+
+const CACHE = { cache_control: { type: "ephemeral" } } as const;
+
+/** Setzt die Marke an den letzten Block der Nachricht. Leerer Text und Thinking nehmen keine an. */
+function markLast(m: Obj | undefined) {
+  if (!m) return;
+  if (typeof m.content === "string") {
+    if (m.content) m.content = [{ type: "text", text: m.content, ...CACHE }];
+    return;
+  }
+  if (!Array.isArray(m.content)) return;
+  const last = m.content.at(-1);
+  if (!isObj(last) || last.type === "thinking" || last.type === "redacted_thinking" || (last.type === "text" && !last.text)) return;
+  m.content = [...m.content.slice(0, -1), { ...last, ...CACHE }];
+}
+
+/**
+ * Prompt-Cache: höchstens vier Marken (Grenze der API), jede deckt alles davor ab (Werkzeuge → System → Nachrichten).
+ * 1. Ende des festen System-Teils: gilt für jede Nachricht und jeden Chat, auch wenn Skills und Hinweise wechseln.
+ * 2. Ende des ganzen System-Prompts.
+ * 3. Die Frage davor: der Verlauf der letzten Runde kommt neu aufgebaut zurück, bis dorthin ist er gleich.
+ * 4. Ende der Anfrage: der nächste Schritt der Werkzeugschleife liest bis hier.
+ */
+function markCache(body: Obj, system: string, out: Obj[], prefix: string) {
+  if (system) {
+    const cut = prefix && system.length > prefix.length && system.startsWith(prefix) && system.slice(prefix.length).trim() ? prefix.length : 0;
+    body.system = [...(cut ? [system.slice(0, cut)] : []), system.slice(cut)].map((text) => ({ type: "text", text, ...CACHE }));
+  }
+  const asked = out.filter((m) => m.role === "user" && !(Array.isArray(m.content) && isObj(m.content[0]) && m.content[0].type === "tool_result"));
+  const last = out.at(-1), before = asked.at(-2);
+  if (before !== last) markLast(before);
+  markLast(last);
+}
 
 export class AnthropicProvider implements AIProvider {
   readonly id = "anthropic";
@@ -70,7 +113,7 @@ export class AnthropicProvider implements AIProvider {
     return acc.response();
   }
 
-  request(messages: ChatMessage[], opts: Pick<StreamOptions, "model" | "tools" | "maxTokens">): { url: string; headers: Record<string, string>; body: Obj } {
+  request(messages: ChatMessage[], opts: Pick<StreamOptions, "model" | "tools" | "maxTokens" | "cache">): { url: string; headers: Record<string, string>; body: Obj } {
     if (!this.apiKey) throw AIError.missingKey(this.displayName);
     const { model, tools, maxTokens } = opts;
     const body: Obj = { model, max_tokens: maxTokens };
@@ -100,6 +143,7 @@ export class AnthropicProvider implements AIProvider {
         case "system": break;
       }
     }
+    if (opts.cache) markCache(body, system, out, opts.cache.prefix);
     body.messages = out;
     if (tools.length > 0) body.tools = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
     const headers: Record<string, string> = { "x-api-key": this.apiKey, "anthropic-version": "2023-06-01" };
@@ -147,12 +191,10 @@ export class AnthropicProvider implements AIProvider {
       const note = "An automated safety check stopped this response" + (category ? ` (${category})` : "") + ".";
       text = text ? `${text}\n\n${note}` : note;
       const message: ChatMessage = { role: "assistant", content: text, toolCalls: [] };
-      const u = isObj(root.usage) ? root.usage : {};
-      return { message, usage: { inputTokens: int(u.input_tokens) ?? 0, outputTokens: int(u.output_tokens) ?? 0 }, thinking, stopReason: stop };
+      return { message, usage: usageOf(root.usage), thinking, stopReason: stop };
     }
-    const u = isObj(root.usage) ? root.usage : {};
     const message: ChatMessage = { role: "assistant", content: text, toolCalls: calls, rawContent: content };
-    const r: AIResponse = { message, usage: { inputTokens: int(u.input_tokens) ?? 0, outputTokens: int(u.output_tokens) ?? 0 }, thinking };
+    const r: AIResponse = { message, usage: usageOf(root.usage), thinking };
     if (stop !== undefined) r.stopReason = stop;
     return r;
   }

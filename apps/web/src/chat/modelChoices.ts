@@ -107,3 +107,11 @@ export function currentChoice(config: AiConfig, rows: ModelRow[]) {
   const active = config.activeModel()?.ref;
   return active ? config.rowRef(active) : undefined;
 }
+
+/** Übernimmt eine Zeile als Modell des Chats; `from` ist das bisherige, dessen Denkstufe bleibt. Eines aus der Liste des Anbieters wird mit der Wahl eingetragen. */
+export function applyRow(config: AiConfig, row: ModelRow, from: string | undefined) {
+  if (row.catalog && !config.addModel(row.id)) return;
+  if (row.level) config.setCompute(row.level);
+  else if (row.id === "server") config.followServer();
+  else config.setModel(config.keepThinking(row.id, from));
+}

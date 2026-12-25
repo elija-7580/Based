@@ -194,7 +194,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : tab === "runtimes" ? (
           <RuntimesView rows={runtimes} now={now} usage={usage} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         ) : tab === "runs" ? (
-          <RunsDatabase client={client} state={state} />
+          <RunsDatabase client={client} state={state} native={{ page: "runs", title: "Runs", tabs: TABS.map((t) => ({ id: t.id, label: t.label })), tab, onTab: (id) => setTab(id as Tab) }} />
         ) : tab === "plans" ? (
           <PlansView client={client} snap={snap} planID={planID} titles={state.titles} onNavigate={onNavigate} onNewPlan={() => setEditing({ kind: "plan" })} />
         ) : tab === "analytics" ? (

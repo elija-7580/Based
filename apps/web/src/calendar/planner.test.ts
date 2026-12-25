@@ -34,6 +34,7 @@ it("shows collisions with hidden sources without counting free events or adjacen
   const {clashes,eventKey,swipeDays}=await import("./planner.js");
   const a=event(300,450),b=event(360,420),c=event(450,540);
   expect(clashes([c,b,a,{...event(390,500),free:true}])).toEqual(new Set([eventKey(a),eventKey(b)]));
+  expect(clashes([{...event(0,1440),allDay:true},b,c])).toEqual(new Set());
   expect([swipeDays(90,10),swipeDays(-90,10),swipeDays(64,80),swipeDays(20,2)]).toEqual([-1,1,0,0]);
 });
 

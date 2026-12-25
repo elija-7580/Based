@@ -273,6 +273,7 @@ export function callsRequest(store: WorkspaceStore, q: CallsQuery): unknown {
     case "rename": return renameCall(store, q.id, q.title);
     case "delete": return deleteCall(store, q.id);
     case "create": return createCall(store, q.voiceNote === true);
-    case "seed": return seedCalls(store, q.count, q.longTitle === true);
+    // Eine Transaktion: 2.000 einzelne Commits kosteten in Chromium (OPFS) eine halbe Minute je Test.
+    case "seed": return store.atomic("Seed", () => seedCalls(store, q.count, q.longTitle === true), { undoable: false });
   }
 }

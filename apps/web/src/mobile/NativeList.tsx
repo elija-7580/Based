@@ -6,6 +6,7 @@
 // daraus der Teil `list` der Hülle. Gezeichnet in apps/mobile/ios/App/Screens/ListScreen.swift.
 import type { SystemCommand, SystemListProps } from "@based/database-ui";
 import { editorClient } from "../editorSlot.js";
+import { picture } from "./nativePicture.js";
 import { nativeRows, useNativePart, type NativeAction, type NativeChoice } from "./nativeScreens.js";
 import { systemSymbol } from "./systemSymbols.js";
 
@@ -24,7 +25,7 @@ const VIEW: Record<string, string> = {
   list: "list.bullet", table: "tablecells", board: "rectangle.split.3x1", gallery: "square.grid.2x2", calendar: "calendar", timeline: "chart.bar.xaxis",
   chart: "chart.bar", dashboard: "rectangle.3.group", form: "list.clipboard", map: "map",
 };
-const TOOL: Record<string, string> = { filter: "line.3.horizontal.decrease", sort: "arrow.up.arrow.down", group: "rectangle.grid.1x2", settings: "slider.horizontal.3", table: "tablecells" };
+const TOOL: Record<string, string> = { filter: "line.3.horizontal.decrease", sort: "arrow.up.arrow.down", group: "rectangle.grid.1x2", settings: "slider.horizontal.3", table: "tablecells", scale: "plus.magnifyingglass" };
 const COMMAND: Record<string, string> = { check: "checkmark.circle", day: "calendar", pick: "tag", repeat: "repeat", wait: "hourglass", more: "ellipsis", status: "circle.lefthalf.filled", priority: "flag", duplicate: "plus.square.on.square", delete: "trash" };
 
 /** Diese Seiten standen schon als Liste da: Solange sie wieder laden, bleibt ihr Schirm stehen, statt kurz leer zu sein. */
@@ -42,27 +43,30 @@ export function NativeList({ frame, list }: { frame: NativeListFrame; list: Syst
   const [one, many] = noun;
   seen.add(frame.page);
   useNativePart("list", {
-    page: frame.page, ...(list.layout === "board" ? { board: true as const } : {}), title: frame.title, ...(frame.detail ? { detail: frame.detail } : {}), ...(frame.icon ? { icon: frame.icon } : {}),
+    page: frame.page, ...(list.layout === "list" ? {} : { layout: list.layout }), title: frame.title, ...(frame.detail ? { detail: frame.detail } : {}), ...(frame.icon ? { icon: frame.icon } : {}),
     ...(frame.tabs && frame.tabs.length > 1 ? { tabs: [...frame.tabs], tab: frame.tab ?? frame.tabs[0]!.id } : {}),
     ...(frame.scopes && frame.scopes.length > 1 ? { scopes: [...frame.scopes], scope: frame.scope ?? frame.scopes[0]!.id } : {}),
     views: list.views.map((v) => ({ id: v.id, label: v.name, on: v.on, ...(VIEW[v.type] ? { symbol: VIEW[v.type]! } : {}) })),
-    tools: list.tools.map((t) => ({ id: t.id, label: t.label, on: t.on, ...(TOOL[t.id] ? { symbol: TOOL[t.id]! } : {}) })),
+    tools: list.tools.map((t) => ({ id: t.id, label: t.label, on: t.on, ...(TOOL[t.id] ? { symbol: TOOL[t.id]! } : {}), ...(t.choices ? { choices: t.choices } : {}) })),
     sections: list.groups.map((g) => ({ id: g.id, ...(g.title === undefined ? {} : { title: g.title }), ...(g.state ? { state: g.state } : {}), count: g.count, open: g.open, rows: g.rows.map((r) => rows.row({
       id: r.id, title: r.title, ...(r.detail ? { detail: r.detail } : {}),
       ...(r.due ? { end: r.due.text, ...(r.done || !r.due.tone ? {} : { tone: r.due.tone === "late" ? "danger" as const : "needs" as const }) } : {}),
       ...(r.done === undefined ? r.icon ? { lead: { emoji: r.icon } } : {} : { lead: { check: true as const, ...(r.done ? { on: true as const } : {}) } }),
+      ...(r.cover ? { cover: r.cover } : {}), ...(r.span ? { span: r.span } : {}),
     }, () => list.onOpen(r.id), r.commands.map(action))) })),
     ...(list.searching ? { searching: true as const } : {}), ...(list.more ? { more: true as const } : {}), ...(list.sortable ? { sortable: true as const } : {}),
     ...(list.locked ? {} : { create: { label: `New ${one}`, rev: list.entry } }),
+    ...(list.month ? { month: { day: list.month.day, today: list.month.today, weekStart: list.month.weekStart, marks: list.month.marks } } : {}), ...(list.axis ? { axis: list.axis } : {}), ...(list.cards ? { cards: list.cards } : {}),
     ...(note ? { note: { text: note.text, button: note.label } } : {}),
-    ...(list.count ? {} : { empty: list.searching ? { title: "No results", text: `No ${one} matches your search.` } : { title: `No ${many}`, text: list.locked ? `This view has no ${many}.` : `Tap + to add ${/^[aeiou]/.test(one) ? "an" : "a"} ${one}.` } }),
+    ...(list.count || list.month ? {} : { empty: list.searching ? { title: "No results", text: `No ${one} matches your search.` } : { title: `No ${many}`, text: list.locked ? `This view has no ${many}.` : `Tap + to add ${/^[aeiou]/.test(one) ? "an" : "a"} ${one}.` } }),
   }, {
     ...rows.on,
-    view: list.onView, tool: (id: string) => list.tools.find((t) => t.id === id)?.run(), search: list.onSearch,
+    view: list.onView, tool: (id: string, value?: string) => list.tools.find((t) => t.id === id)?.run(value ?? ""), search: list.onSearch,
     tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id),
     check: list.onCheck, toggle: list.onToggle, more: list.onMore, note: () => note?.run(),
     add: (title: string, groupID: string, top?: boolean) => { if (title.trim()) list.onAdd(title.trim(), groupID, top === true); },
     move: (id: string, at: string, side: "before" | "after", groupID: string) => list.onMove(id, !at ? undefined : side === "before" ? { before: at } : { after: at }, groupID),
+    day: (day: number) => list.month?.onDay(day), month: (day: number) => list.month?.onMonth(day), image: picture,
     refresh: () => editorClient()?.syncNow(),
   });
   return <div hidden data-native-page={"list:" + frame.page} />;

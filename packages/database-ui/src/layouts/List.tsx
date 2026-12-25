@@ -2,7 +2,7 @@
 import { cardKeys } from "../cardKeys.js";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { completionOf, dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, setCompleted, sortByHand, valueCase, type Completion, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore } from "@based/core";
+import { completionOf, dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, setCompleted, sortByHand, valueCase, type Completion, type Database, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore } from "@based/core";
 import { CellView, Check } from "../cells/CellView.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { InlineView, PhoneRows, TypeToEdit, useDB } from "../context.js";
@@ -10,7 +10,7 @@ import { dueLabel } from "../logic/due.js";
 import { scoped } from "../logic/filters.js";
 import { rowTitle } from "../logic/rowTitle.js";
 import { flatten, galleryColumns, limitRows, type FlatItem } from "../logic/layout.js";
-import { hrefOf, optionTone, storedFiles } from "../logic/values.js";
+import { cardCover } from "../logic/cover.js";
 import { Icon, type Anchor } from "../ui.js";
 import { CardBody, cardProperties, GestureNote, GroupHeader, groupProperty, hasValue, NoRows, RowMenu, useAddRow, type NoteAction } from "./shared.js";
 import { useRowDrag } from "./rowDrag.js";
@@ -295,46 +295,33 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   );
 }
 
-/** Vorschau oben auf der Karte: Seiteninhalt, Icon, Cover oder Bild aus einer Files-Property. */
-const coverKind = (view: DatabaseView) => valueCase(view.cardCover as never)?.[0] ?? (view.type === "gallery" ? "pageContent" : "none");
-/** Anfang des Seiteninhalts. Er ändert sich, ohne dass sich die Zeile ändert, und kommt deshalb als Text in die Karte. */
-const previewOf = (store: WorkspaceStore, row: Block, view: DatabaseView): string =>
-  coverKind(view) === "pageContent" ? store.children("b:" + row.id).slice(0, 6).map((id) => plainText(store.blocks.get(id)?.text)).filter(Boolean).join("\n") : "";
+/** Anfang des Seiteninhalts auf der Karte. Er ändert sich, ohne dass sich die Zeile ändert, und kommt deshalb als Text in die Karte. */
+const previewOf = (store: WorkspaceStore, db: Database, row: Block, view: DatabaseView): string => {
+  const cover = cardCover(store, db, view, row);
+  return cover && "text" in cover ? cover.text : "";
+};
 
-function Cover({ row, view, preview }: { row: Block; view: DatabaseView; preview: string }) {
-  const { db } = useDB();
-  const c = valueCase(view.cardCover as never);
-  const kind = coverKind(view);
-  if (kind === "none") return null;
-  if (kind === "property") {
-    const p = propertyOf(db, String(c?.[1]));
-    const f = p ? storedFiles(row, p).find((x) => x.url) : undefined;
-    return <div className="dbui-cover">{f?.url ? <img src={hrefOf(f.url)} alt="" loading="lazy" /> : null}</div>;
-  }
-  if (kind === "pageIcon") {
-    const icon = row.props?.icon;
-    const e = typeof icon === "string" ? icon : icon?.emoji;
-    return <div className="dbui-cover icon">{e ?? <Icon name="file" size={28} />}</div>;
-  }
-  if (kind === "pageCover") {
-    const cover = valueCase(row.props?.cover as never);
-    const url = cover?.[0] === "url" ? String(cover[1]) : undefined;
-    return <div className={"dbui-cover" + (cover?.[0] === "color" ? ` tone-${optionTone(String(cover[1]))}` : "")}>{url ? <img src={hrefOf(url)} alt="" loading="lazy" /> : null}</div>;
-  }
-  // Seite ohne Inhalt: keine leere graue Fläche – die Karte zeigt dann nur Titel und Felder.
-  return preview ? <div className="dbui-cover content">{preview}</div> : null;
+/** Vorschau oben auf der Karte (logic/cover.ts). */
+function Cover({ row, view }: { row: Block; view: DatabaseView }) {
+  const { store, db } = useDB();
+  const cover = cardCover(store, db, view, row);
+  if (!cover) return null;
+  if ("text" in cover) return <div className="dbui-cover content">{cover.text}</div>;
+  if ("emoji" in cover) return <div className="dbui-cover icon">{cover.emoji ?? <Icon name="file" size={28} />}</div>;
+  if ("color" in cover) return <div className={`dbui-cover tone-${cover.color}`} />;
+  return <div className="dbui-cover">{cover.image ? <img src={cover.image} alt="" loading="lazy" /> : null}</div>;
 }
 
 /** Karte der Galerie: beim Rollen zeichnen sich nur neu hereingerollte Karten, nicht alle sichtbaren. */
-const GalleryCard = memo(function GalleryCard({ row, view, preview, props, agent, groupID, drop, drag, onMenu, onEditTitle }: {
-  row: Block; view: DatabaseView; preview: string; props: PropertySchema[]; agent: boolean; groupID: string | null; drop: string | undefined; drag: DragRow;
+const GalleryCard = memo(function GalleryCard({ row, view, props, agent, groupID, drop, drag, onMenu, onEditTitle }: {
+  row: Block; view: DatabaseView; /** Nur damit die Karte neu zeichnet, wenn sich der Seiteninhalt ändert. */ preview: string; props: PropertySchema[]; agent: boolean; groupID: string | null; drop: string | undefined; drag: DragRow;
   onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block) => void;
 }) {
   return (
     <div className={"dbui-card gallery size-" + (view.cardSize ?? "medium")} data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} role="listitem" {...drag(row.id, groupID)}
       onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}>
       {agent ? <span className="dbui-card-bar changed" role="img" aria-label="Changed by Based" /> : <span className="dbui-card-bar" aria-hidden />}
-      <Cover row={row} view={view} preview={preview} />
+      <Cover row={row} view={view} />
       <div className="dbui-card-text">
         <CardBody row={row} props={props} onEditTitle={() => onEditTitle(row)} />
       </div>
@@ -382,7 +369,7 @@ export function GalleryLayout({ view, result, search }: { view: DatabaseView; re
         if (it.kind !== "cards") return null;
         return (
           <div className="dbui-gallery-row" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-            {it.rows.map((row) => <GalleryCard key={row.id} row={row} view={view} preview={previewOf(store, row, view)} props={props} agent={isAgentEdit(row)} groupID={it.groupID} drop={drag.marker(row.id)} drag={drag.row} onMenu={onMenu} onEditTitle={onEditTitle} />)}
+            {it.rows.map((row) => <GalleryCard key={row.id} row={row} view={view} preview={previewOf(store, db, row, view)} props={props} agent={isAgentEdit(row)} groupID={it.groupID} drop={drag.marker(row.id)} drag={drag.row} onMenu={onMenu} onEditTitle={onEditTitle} />)}
           </div>
         );
       }} />

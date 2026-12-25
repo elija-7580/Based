@@ -102,17 +102,23 @@ hoodiecrow-imap (MIT) und smtp-server (MIT-0). Alle lassen sich in das eine Bün
 
 ### Abgleich
 
-Je Konto hält der Server zwei IMAP-Verbindungen: eine für Befehle, eine, die im Posteingang wartet (IDLE).
+Je Konto hält der Server zwei IMAP-Verbindungen: eine für Befehle, eine, die im Posteingang wartet (IDLE). Öffnet jemand
+eine Mail, während die erste länger als 250 ms beschäftigt ist (Suche auf dem Mailserver, großer Anhang), kommt für
+das Lesen eine dritte dazu; ungenutzt schließt sie nach 60 s, und lehnt der Anbieter sie ab, geht es ohne sie weiter.
+Aufträge laufen je Verbindung nacheinander: Öffnen zuerst, dann Aktionen und neue Mail, dann Abgleich und Suche.
 
 1. Ordnerliste holen und Rollen zuordnen: zuerst der Hinweis des Servers (Special-Use: `\Sent`, `\Drafts`, `\Trash`,
    `\Junk`, `\Archive`, bei Gmail `\All`), sonst der Name (englisch, deutsch, `[Gmail]/…`). Jede Rolle gibt es je
    Konto höchstens einmal.
 2. Köpfe holen: die neuesten 500 im Posteingang, die neuesten 200 in den anderen Rollen-Ordnern – Absender, Betreff,
    Datum, Flags, Bezug zu anderen Mails, ob Anhänge dabei sind, und die ersten 2 KiB des Texts für die Vorschauzeile.
-   Ordner ohne Rolle werden erst abgeglichen, wenn jemand hineinschaut.
+   Ordner ohne Rolle werden erst abgeglichen, wenn jemand hineinschaut. Die neuesten 50 des Posteingangs stehen sofort
+   in der Liste, der Rest folgt.
 3. Danach: neue Mail sofort über IDLE, zusätzlich alle 60 s Nachfragen im Posteingang (Flags und Gelöschtes anderer
-   Geräte werden dabei nachgezogen), alle 15 Minuten alle Ordner.
-4. Inhalte (Text, HTML, Anhänge) holt der Server erst, wenn eine Mail geöffnet wird, und behält sie für die neuesten
+   Geräte werden dabei nachgezogen), alle 15 Minuten alle Ordner. Kennt der Mailserver CONDSTORE, liest der Abgleich die
+   Flags eines Ordners nur, wenn sich dessen Änderungsnummer bewegt hat, spätestens aber nach einer Stunde.
+4. Inhalte (Text, HTML, Anhänge) holt der Server erst, wenn eine Mail geöffnet wird – nur bei neu eingetroffener Mail im
+   Posteingang gleich im Voraus (je Abgleich höchstens 10, je höchstens 256 KiB) –, und behält sie für die neuesten
    2000 Nachrichten je Konto. Lesen in Based markiert eine Mail nicht als gelesen – das tut erst die App
    (`POST /mail/v1/messages/flags`).
 
@@ -135,6 +141,12 @@ Zwischenspeichers **und fragt zugleich den Mailserver** (IMAP `SEARCH` im abgefr
 `remoteCriteria` in `service.ts`). Die höchstens 200 neuesten Treffer außerhalb des Fensters werden als Köpfe geholt
 und mit `extra_at` markiert. Die Antwort wartet bis zu 8 s auf den Mailserver; dauert es länger, trägt sie
 `searching: true`, und die App fragt nach dem nächsten `changed` erneut.
+
+Die App wartet darauf nicht: sie fragt erst mit `atOnce=1` (zeigt sofort, was der Zwischenspeicher hat) und dann noch
+einmal ohne. Wer weitertippt, bricht die alte Anfrage ab; ihre Suche fällt aus, wenn sie auf dem Mailserver noch nicht
+begonnen hat. Der Zwischenspeicher wird von der neuesten Unterhaltung an in Häppchen von einigen Millisekunden gelesen
+(`MailStore.find`), bis die Seite voll ist; dazwischen antwortet der Server auf anderes. Gruppiert und gezählt wird nur
+über den Index `mail_messages_list`, ohne die Zeilen mit den Texten anzufassen.
 
 ### Ältere Mails (`extra_at`)
 
@@ -538,6 +550,7 @@ pnpm --filter @based/server exec vitest run test/mail
 | `apps/web/e2e/mail-apple.spec.ts` | Im Browser gegen `real-stack.ts`: ältere Mails, Sent mit Empfängern, gescheiterte Zustellung, Retry am Banner, Verbinden und Aufgabe, drei Größen hell und dunkel |
 | `apps/server/test/mail-marks.test.ts` | Erinnern (auch über einen Neustart), stumm, VIP, blockieren, abbestellen auf den drei Wegen |
 | `apps/web/e2e/mail-marks.spec.ts` | Dasselbe in der Oberfläche, dazu Anhänge ansehen und Benachrichtigungen; drei Größen hell und dunkel |
+| `apps/server/test/mail-roundtrips.test.ts` | Wie oft und in welcher Reihenfolge der Dienst den Mailserver fragt: Vorrang beim Öffnen, gebündelte Abrufe, CONDSTORE, Vorausholen |
 | `apps/server/test/mail-imap.test.ts` | Echter Transport gegen hoodiecrow-imap und smtp-server auf 127.0.0.1: TLS, STARTTLS, IDLE, UIDPLUS, Fehlerarten |
 
 Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailTransport() } })`, Postfach mit

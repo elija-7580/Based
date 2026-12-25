@@ -22,6 +22,10 @@ type Shelf = {
 const ShelfContext = createContext<Shelf | undefined>(undefined);
 /** Eigener Kontext: das Fenster daneben ist bei jedem Zeichnen neu, die Antworten hängen nur am Regal. */
 const PanelContext = createContext<ReactNode>(null);
+/** Die Artefakte dieses Gesprächs, für die iPhone-App (mobile/NativeChat.tsx). */
+export const useShelf = () => useContext(ShelfContext);
+/** Ein Artefakt steht offen (das Fenster daneben ist da). */
+export const useShelfOpen = () => !!useContext(PanelContext);
 
 export function ArtifactDock() {
   return useContext(PanelContext) ?? null;

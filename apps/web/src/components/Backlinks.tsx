@@ -29,9 +29,24 @@ function useSettled(deps: readonly unknown[]): number {
   return n;
 }
 
-export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient; pageID: string; onOpenPage: (id: string) => void }) {
+/** Seiten, die auf diese zeigen. */
+export function useBacklinks(client: StoreClient, pageID: string, tick = 0): PageInfo[] {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const [links, setLinks] = useState<PageInfo[]>([]);
+  // Backlinks kommen aus einem Index (billig) und zeigen Titel anderer Seiten: nach Titel- und Strukturänderungen neu.
+  const settled = useSettled([state.titles, state.outline]);
+  useEffect(() => {
+    let alive = true;
+    void client.backlinks(pageID).then((r) => alive && setLinks(r), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [client, pageID, tick, settled]);
+  return links;
+}
+
+export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient; pageID: string; onOpenPage: (id: string) => void }) {
+  const state = useSyncExternalStore(client.subscribe, client.getState);
   // BSD-90: unverlinkte Erwähnungen (eingeklappt wie in Obsidian; „Link“ macht die Stelle zur Erwähnung)
   const [unlinked, setUnlinked] = useState<UnlinkedMentionInfo[]>([]);
   const [showUnlinked, setShowUnlinked] = useState(false);
@@ -48,21 +63,13 @@ export function Backlinks({ client, pageID, onOpenPage }: { client: StoreClient;
     window.addEventListener("focus", again);
     return () => window.removeEventListener("focus", again);
   }, []);
-  // Backlinks kommen aus einem Index (billig) und zeigen Titel anderer Seiten: nach Titel- und Strukturänderungen neu.
-  const linksSettled = useSettled([state.titles, state.outline]);
+  const links = useBacklinks(client, pageID, tick);
   // Unverlinkte Erwähnungen hängen am Titel dieser Seite (gesucht wird er im Text der anderen, bei 20 000 Seiten
   // ~120 ms im Worker): nur neu, wenn sich dieser Titel ändert – nicht bei jedem anderen Titel im Workspace.
   const unlinkedSettled = useSettled([state.titles.get(pageID)]);
   useEffect(() => {
     let alive = true;
     last.current = Date.now();
-    void client.backlinks(pageID).then((r) => alive && setLinks(r), () => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [client, pageID, tick, linksSettled]);
-  useEffect(() => {
-    let alive = true;
     void client.unlinkedMentions(pageID).then((r) => alive && setUnlinked(r), () => undefined);
     return () => {
       alive = false;

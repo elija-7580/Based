@@ -10,6 +10,8 @@ import { silentLogger } from "../src/log.js";
 import { base32, CODE_FAILURE_LIMIT, CODE_FAILURE_WINDOW_MS, totp, TWO_FACTOR_SETUP_MS } from "../src/two-factor.js";
 import { TOKEN } from "./helpers.js";
 
+vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
+
 // Jede Anmeldung prüft ein echtes Passwort (scrypt, absichtlich langsam): auf einem ausgelasteten Rechner reichen 5 s nicht.
 vi.setConfig({ testTimeout: 30_000 });
 

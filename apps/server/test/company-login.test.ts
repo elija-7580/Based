@@ -12,6 +12,8 @@ import { silentLogger } from "../src/log.js";
 import { fakeOidc, type FakePerson } from "./fake-oidc.js";
 import { TOKEN } from "./helpers.js";
 
+vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
+
 // Jede Anmeldung prüft ein echtes Passwort (scrypt, absichtlich langsam): auf einem ausgelasteten Rechner reichen 5 s nicht.
 vi.setConfig({ testTimeout: 30_000 });
 

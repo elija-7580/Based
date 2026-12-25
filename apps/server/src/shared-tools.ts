@@ -18,7 +18,7 @@ const WAIT_MS = 8000;
 const IDLE_MS = 10 * 60_000;
 const RETRY_MS = 30_000;
 
-interface Live { url: string; name: string; conn: McpConnection; ready: Promise<unknown>; used: number }
+interface Live { url: string; name: string; conn: McpConnection; ready: Promise<unknown>; used: number; waited: boolean }
 
 /** Was der laufende Lauf gerade darf; endet er oder verschwindet sein Agent, nichts mehr. */
 export function runScope(store: WorkspaceStore, runID: string): (ConnectionScope & { agent: AgentData }) | undefined {
@@ -81,7 +81,7 @@ export class SharedConnectionTools {
     if (cur && !stale) { if (cur.conn.status !== "failed") cur.used = this.now(); return cur; }
     if (cur) this.drop(c.id);
     const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { fetch: this.shared.fetchFor(c.id) }), { timeoutMs: 60_000 });
-    const next: Live = { url: c.data.url!, name: c.name, conn, ready: conn.connect().catch(() => undefined), used: this.now() };
+    const next: Live = { url: c.data.url!, name: c.name, conn, ready: conn.connect().catch(() => undefined), used: this.now(), waited: false };
     this.live.set(c.id, next);
     return next;
   }
@@ -96,9 +96,14 @@ export class SharedConnectionTools {
     if (!now) return undefined;
     const use = new Map(connectionsFor(records, now).map((c) => [c.id, this.open(c)]));
     if (!use.size) return undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([Promise.all([...use.values()].map((l) => l.ready)), new Promise((r) => { timer = setTimeout(r, waitMs); })]);
-    clearTimeout(timer);
+    // Auf jeden Verbindungsaufbau wird nur einmal so lange gewartet: eine CLI stellt mehrere Anfragen hintereinander.
+    const open = [...use.values()].filter((l) => !l.waited && l.conn.status !== "ready");
+    if (open.length) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<void>((r) => { timer = setTimeout(() => { for (const l of open) l.waited = true; r(); }, waitMs); });
+      await Promise.race([Promise.all(open.map((l) => l.ready)), late]);
+      clearTimeout(timer);
+    }
     const conns = records.map((c) => ({ id: c.id, conn: use.get(c.id)?.conn ?? new McpConnection(c.name, () => { throw new Error("Not allowed."); }) }));
     const tools = new McpToolHost(conns.map((c) => c.conn));
     const idOf = (name: string) => conns.find((c) => tools.belongsTo(name, c.conn))?.id;

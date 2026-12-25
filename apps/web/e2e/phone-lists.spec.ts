@@ -83,7 +83,7 @@ test("„New task“ im Kopf öffnet das Feld der Hülle, der Name legt die Aufg
   expect(labels.length).toBeLessThanOrEqual(9);
 });
 
-test("Suchen, löschen mit Undo, eine Zeile öffnet ihr Blatt über der Liste", async ({ page }) => {
+test("Suchen, löschen mit Undo, eine Zeile öffnet sich als Seite", async ({ page }) => {
   await tasks(page);
   await act(page, "list", "search", "gam");
   await expect.poll(() => names(page)).toEqual(["Gamma"]);
@@ -95,9 +95,10 @@ test("Suchen, löschen mit Undo, eine Zeile öffnet ihr Blatt über der Liste", 
   await expect.poll(() => names(page)).toHaveLength(3);
   await act(page, "list", "note");
   await expect.poll(() => names(page)).toHaveLength(4);
-  await act(page, "list", "tap", (await row(page, "Gamma")).id);
-  await expect(page.getByTestId("row-peek")).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.covered).toBe(true);
+  const { id } = await row(page, "Gamma");
+  await act(page, "list", "tap", id);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
+  await expect(page.getByTestId("row-peek")).toHaveCount(0);
 });
 
 test("Filter und Sort öffnen ihr Blatt über der Liste", async ({ page }) => {
@@ -138,7 +139,7 @@ test("Ein Board steht in Spalten; eine Karte wechselt die Spalte", async ({ page
   await expect.poll(async () => (await part(page, "list"))?.title).toBe("Launch");
   const views = (await part(page, "list"))!["views"] as { id: string; label: string; symbol?: string }[];
   await act(page, "list", "view", views.find((v) => /board/i.test(v.label))!.id);
-  await expect.poll(async () => (await part(page, "list"))?.["board"]).toBe(true);
+  await expect.poll(async () => (await part(page, "list"))?.["layout"]).toBe("board");
   const columns = async () => (await part(page, "list"))!.sections!;
   // „No …“ steht nur da, wenn etwas darin liegt.
   expect((await columns()).map((c) => c.id)).not.toContain("");
@@ -148,6 +149,56 @@ test("Ein Board steht in Spalten; eine Karte wechselt die Spalte", async ({ page
   await act(page, "list", "move", (await columns())[0]!.rows[0]!.id, "", "after", second!.id);
   await expect.poll(async () => (await columns())[1]!.rows.map((r) => r.title)).toEqual(["Write the post"]);
   expect((await columns())[0]!.rows).toHaveLength(0);
+});
+
+test("Ein Kalender zeigt einen Tag, eine Zeitleiste von wann bis wann, eine Galerie Karten", async ({ page }) => {
+  await tasks(page);
+  const now = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60_000) / 86_400_000);
+  type List = { layout?: string; month: { day: number; today: number; marks: Record<number, number> }; axis: { from: number; to: number; today: number; scale: string }; tools: { id: string; choices?: { id: string }[] }[]; sections: { id: string; title?: string; count: number; open: boolean; rows: { title: string; span?: number[]; cover?: unknown }[] }[] };
+  const list = async () => (await part(page, "list")) as unknown as List;
+  /** Die gezeigte Ansicht bekommt eine andere Form. */
+  const openView = async (type: string) => {
+    const shown = ((await part(page, "list"))!["views"] as { id: string; on: boolean }[]).find((v) => v.on)!.id;
+    await page.evaluate(async ([id, to]) => {
+      type Store = { views: Map<string, Record<string, unknown>>; transact(n: string, f: (tx: { put(r: unknown): void }) => void): void };
+      const c = (window as unknown as { __based: { client: { command(x: unknown): Promise<{ blockID: string }>; openPage(id: string): Promise<{ store: Store }> } } }).__based.client;
+      const { store } = await c.openPage((await c.command({ op: "ensureTasks" })).blockID);
+      const { groupBy: _, sorts: __, ...view } = store.views.get(id!)!;
+      store.transact("Test", (tx) => tx.put({ kind: "view", data: { ...view, type: to } }));
+    }, [shown, type]);
+  };
+
+  await openView("calendar");
+  await expect.poll(async () => (await list()).layout).toBe("calendar");
+  expect((await list()).month).toMatchObject({ day: now, today: now });
+  // Heute ist Alpha fällig, gestern Beta; Delta hat keinen Tag und wartet zugeklappt.
+  expect((await list()).sections.map((s) => [s.title === "No date" ? "No date" : "day", s.open])).toEqual([["day", true], ["No date", false]]);
+  expect((await list()).sections[0]!.rows.map((r) => r.title)).toEqual(["Alpha"]);
+  expect((await list()).month.marks[now]).toBe(1);
+  await act(page, "list", "day", now - 1);
+  await expect.poll(async () => (await list()).sections[0]!.rows.map((r) => r.title)).toEqual(["Beta"]);
+  await act(page, "list", "add", "Pack the bags", (await list()).sections[0]!.id);
+  await expect.poll(async () => (await list()).month.marks[now - 1]).toBe(2);
+  // Die Suche geht über alle Tage.
+  await act(page, "list", "search", "alph");
+  await expect.poll(async () => (await list()).layout).toBeUndefined();
+  await expect.poll(() => names(page)).toEqual(["Alpha"]);
+  await act(page, "list", "search", "");
+  await expect.poll(async () => (await list()).layout).toBe("calendar");
+
+  await openView("timeline");
+  await expect.poll(async () => (await list()).layout).toBe("timeline");
+  const bar = async (title: string) => (await list()).sections.flatMap((s) => s.rows).find((r) => r.title === title)!.span;
+  expect(await bar("Alpha")).toEqual([now, now]);
+  expect(await bar("Delta")).toBeUndefined();
+  expect((await list()).axis.from).toBeLessThan(now);
+  expect((await list()).tools[0]!.choices!.map((c) => c.id)).toEqual(["day", "week", "month", "quarter"]);
+  await act(page, "list", "tool", "scale", "month");
+  await expect.poll(async () => (await list()).axis.scale).toBe("month");
+
+  await openView("gallery");
+  await expect.poll(async () => (await list()).layout).toBe("gallery");
+  expect(await names(page)).toHaveLength(5);
 });
 
 test("Library ist dieselbe Liste: Art, Ort, Sortierung, Suche, Aktionen einer Zeile", async ({ page }) => {
@@ -172,10 +223,11 @@ test("Library ist dieselbe Liste: Art, Ort, Sortierung, Suche, Aktionen einer Ze
   await act(page, "list", "action", id, "favorite");
   await expect.poll(async () => (await row(page, "Alpha plan")).actions!.find((a) => a.id === "favorite")?.label).toBe("Remove from Favorites");
   await act(page, "list", "action", id, "move");
-  await expect(page.getByRole("dialog").first()).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.covered).toBe(true);
-  await page.keyboard.press("Escape");
-  await expect.poll(async () => (await bars(page))?.covered).toBe(false);
+  // Die Auswahl kommt als Blatt von iOS, die Leisten bleiben dahinter stehen.
+  await expect.poll(async () => (await part(page, "form"))?.title).toBeTruthy();
+  expect((await bars(page))?.covered).toBe(false);
+  await act(page, "form", "close");
+  await expect.poll(() => part(page, "form")).toBeNull();
   await act(page, "list", "action", id, "trash");
   await expect.poll(() => names(page)).not.toContain("Alpha plan");
   await page.getByRole("button", { name: "Undo" }).click();
