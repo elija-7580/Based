@@ -48,7 +48,8 @@ import { aiConfig, splitModelRef, type AiConfig } from "./aiConfig.js";
 import { BrainChatContext, BrainComposerBar, brainEventsByTurn, CitationLink, TurnBrainExtras, useCitedText } from "../brain/BrainChatUI.js";
 import { brainChatOf } from "../brain/setup.js";
 import { AnswerHooksContext, AnswerMarkdown, ChatMessages, usageLine, type AnswerHooks } from "./ChatMessages.js";
-import { RESEARCH_PREFIX, researchQuestion, transcriptOf, type ChatController } from "./controller.js";
+import { RESEARCH_PREFIX, researchQuestion, type ChatController } from "./controller.js";
+import { sameList, sameLists, useSame, useTranscript } from "./transcript.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
 import { CompareDialog } from "./CompareDialog.js";
 import { PrivateActions } from "./PrivateActions.js";
@@ -59,6 +60,8 @@ import { useSnapshot } from "../shell/useSnapshot.js";
 import { ArtifactDock, ArtifactMenu, ArtifactWorkspace } from "./ArtifactWorkspace.js";
 import { answerSources } from "./artifacts.js";
 import "./chat.css";
+
+const NO_SOURCES: readonly string[] = [];
 
 /** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
 const fromSwift = (t: number) => (t + 978_307_200) * 1000;
@@ -208,8 +211,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const [pane, setPane] = useState<ChatPane>("chat");
   // BSD-251: ein Gespräch aus Claude Code/Codex, das gerade statt eines Based-Chats gezeigt wird (nur lesen).
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
-  const t = useMemo(() => transcriptOf(s.events), [s.events]);
-  const sources = useMemo(() => answerSources(t.items), [t]);
+  const t = useTranscript(s.events);
+  const sources = useSame(useMemo(() => answerSources(t.items), [t]), sameList);
   const [scheduled, setScheduled] = useState<string>();
   const [jump, setJump] = useState<{ id: string; message?: string }>();
   const reading = pane === "chat" && !cli && !s.loading;
@@ -290,7 +293,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const cliList = (after?: () => void) => <CliChatList current={cli ? cliKey(cli.session) : undefined} onOpen={(session, connection) => { setCli({ session, connection }); after?.(); }} />;
   const total = usageLine(t.usage);
   const brain = brainChatOf(controller);
-  const brainEvents = useMemo(() => brainEventsByTurn(s.events), [s.events]);
+  const brainEvents = useSame(useMemo(() => brainEventsByTurn(s.events), [s.events]), sameLists);
   const answerHooks = useMemo<AnswerHooks>(() => (brain ? {
     useText: useCitedText,
     Link: CitationLink,
@@ -488,7 +491,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   return (
     <BrainChatContext.Provider value={brain}>
     <AnswerHooksContext.Provider value={answerHooks}>
-    <ArtifactWorkspace history={history} markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={s.chatID ?? ""} sources={showHistory || showSettings || cli || s.loading ? [] : sources}
+    <ArtifactWorkspace history={history} markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={s.chatID ?? ""} sources={showHistory || showSettings || cli || s.loading ? NO_SOURCES : sources}
       inputID={s.editing === undefined ? inputID : undefined}>
     <section ref={view} onFocusCapture={touch} onPointerDownCapture={touch} className={`chat-view chat-${mode}`} data-compact={compact || undefined} aria-label="Chat with Based" data-testid={mode === "panel" ? "chat-panel" : "chat-page"}>
       <header className="chat-head">

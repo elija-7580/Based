@@ -3,12 +3,14 @@
 // Bedienung messen (25.12.2026): Tippen, Rollen, Datenbank, Wechsel zwischen Bereichen, ⌘K – an einem Workspace mit
 // 5 000 Seiten, einer Seite mit 2 000 Blöcken, einer Datenbank mit 10 000 Zeilen und 500 Aufgaben (alles erfunden).
 //   BASED_AI_DEFAULT=on BASED_PAGE_TREE_DEFAULT=on pnpm --filter @based/web exec vite build --minify false
-//   node ci/perf/interactions.mjs [--only typing,scroll,database,areas,lists,search,menus] [--out datei.json] [--port 4192]
+//   node ci/perf/interactions.mjs [--only typing,scroll,database,areas,lists,search,menus,content,database100k] [--out datei.json] [--port 4192]
 //                                 [--dist ordner] [--profile "Teil des Namens"] [--runs 1]
 // Je Handlung: `wait` = Eingabe bis zur letzten Änderung im Fenster (ms, Wanduhr), `cpu` = Rechenzeit des Hauptthreads
 // (Thread-Uhr, unter Last vergleichbar; `script`/`style`/`layout` davon), `long` = längste Aufgabe. Bei mehreren
 // Eingaben (`n`) gelten cpu/script/style/layout je Eingabe. `--profile` schreibt zu passenden Handlungen ein CPU-Profil
 // (perf-<name>.cpuprofile) und nennt die teuersten Funktionen.
+// `content` (Chat mit 200 Nachrichten, Mail mit 2 000 Unterhaltungen, Kalender mit 1 000 Terminen) legt seine Daten in
+// der eigenen Kopie des Profils an; `--part chat|mail|calendar` misst nur einen Teil.
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -128,6 +130,9 @@ const ids = JSON.parse((await import("node:fs")).readFileSync(join(profileDir, "
 async function session(fn) {
   const dir = mkdtempSync(join(tmpdir(), "based-inter-"));
   cpSync(profileDir, dir, { recursive: true });
+  // Der Zwischenspeicher des Service Workers gehört zum Bau, mit dem die Daten angelegt wurden: er lieferte sonst alte
+  // Dateien, wenn ein anderer Bau (`--dist`) gleich benannte enthält.
+  for (const cache of ["Service Worker", "Cache", "Code Cache"]) rmSync(join(dir, "Default", cache), { recursive: true, force: true });
   const { ctx, page } = await open(dir);
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Performance.enable", { timeDomain: "threadTicks" });
@@ -163,7 +168,142 @@ async function session(fn) {
 const wheel = async (page, steps, dy) => { for (let i = 0; i < steps; i++) { await page.mouse.wheel(0, dy); await page.waitForTimeout(16); } };
 const type = (page, text) => page.keyboard.type(text, { delay: 35 });
 
+// MARK: Chat, Mail und Kalender mit vielen Daten
+
+const PART = arg("part");
+const parts = {
+  chat: async ({ page, act, go, settle }) => {
+    const chat = await page.evaluate(async () => {
+      const c = globalThis.__based.client;
+      const words = "Based keeps the notes of the garden club together with the list of tools and seeds".split(" ");
+      const line = (i, n) => Array.from({ length: n }, (_, k) => words[(i * 7 + k * 3) % words.length]).join(" ");
+      const answer = (i) => [`## Part ${i}`, line(i, 40) + ` with **${line(i, 2)}** and \`code ${i}\`.`, [0, 1, 2, 3].map((k) => `- ${line(i + k, 9)}`).join("\n"),
+        ...(i % 5 === 0 ? ["| Tool | Count |\n| --- | --- |\n" + [1, 2, 3].map((k) => `| ${line(k, 2)} | ${k * i} |`).join("\n")] : []),
+        ...(i % 4 === 0 ? ["```ts\n" + Array.from({ length: 12 }, (_, k) => `const value${k} = plant(${i}, "${line(k, 3)}");`).join("\n") + "\n```"] : []), line(i + 3, 30) + "."].join("\n\n");
+      const info = await c.chatCreate("Perf chat");
+      const events = [];
+      for (let i = 0; i < 100; i++) events.push({ type: "userMessage", text: `${line(i, 12)}?`, at: Date.now() - (100 - i) * 60_000 }, { type: "started", model: "scripted" }, { type: "text", text: answer(i) }, { type: "usage", inputTokens: 900, outputTokens: 300 }, { type: "result", text: "", isError: false });
+      await c.chatSave(info.id, 0, events);
+      globalThis.__perfAnswer = Array.from({ length: 12 }, (_, i) => answer(i)).join("\n\n");
+      return info.id;
+    });
+    const script = (delay) => page.evaluate((d) => globalThis.__basedChat.useScript([{ text: globalThis.__perfAnswer, chunk: 16 }], d), delay);
+    await script(5);
+    await go("#chat"); await settle(600);
+    const messages = page.getByTestId("chat-page").getByTestId("user-message"), input = page.getByTestId("chat-page").getByLabel("Ask Based", { exact: true });
+    await act("Chat mit 200 Nachrichten öffnen", async () => { await go("#chat/" + chat); await messages.nth(99).waitFor(); }, { quiet: 500 });
+    const box = await page.getByTestId("chat-messages").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await act("Rollen im Chat (je Schritt)", () => wheel(page, 60, -400), { n: 60 });
+    await page.getByTestId("chat-messages").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await input.click();
+    await act("Tippen im Chat (je Taste)", () => type(page, "the quick brown fox jumps over the lazy dog"), { n: 43 });
+    await act("Lange Antwort strömt herein (ganz)", async () => { await page.keyboard.press("Enter"); await messages.nth(100).waitFor(); await page.getByTestId("assistant-message").nth(100).and(page.locator("[data-done]")).waitFor({ timeout: 120_000 }); }, { quiet: 600 });
+    await script(12);
+    await act("Tippen, während eine Antwort strömt (je Taste)", async () => {
+      await page.keyboard.type("go"); await page.keyboard.press("Enter"); await messages.nth(101).waitFor();
+      await type(page, "the quick brown fox jumps over the lazy dog");
+      await page.getByRole("button", { name: "Stop", exact: true }).click();
+    }, { n: 43 });
+  },
+  mail: async ({ page, act, go, settle }) => {
+    await act("Mail mit 2000 Unterhaltungen öffnen", async () => { await go("#mail"); await page.getByTestId("mail-row").first().waitFor(); }, { quiet: 500 });
+    const box = await page.getByTestId("mail-list").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    const rows = page.locator(".mail-rows");
+    // Der zweite Abruf bringt den ganzen Rest: ab hier stehen 2 000 Unterhaltungen in der Liste.
+    await act("Rest der Liste nachladen (1950 Zeilen)", async () => { await rows.evaluate((el) => { el.scrollTop = el.scrollHeight; }); await page.waitForFunction(() => globalThis.document.querySelector(".mail-rows").scrollHeight > 50_000); });
+    await rows.evaluate((el) => { el.scrollTop = 0; }); await settle(300);
+    await act("Rollen, Mail (je Schritt)", () => wheel(page, 80, 400), { n: 80 });
+    await rows.evaluate((el) => { el.scrollTop = 0; }); await settle(300);
+    await page.keyboard.press("j"); await settle(200);
+    await act("Pfeiltasten durch die Mail-Liste (je Taste)", async () => { for (let i = 0; i < 30; i++) await page.keyboard.press("ArrowDown", { delay: 25 }); }, { n: 30 });
+    await act("Mail öffnen", async () => { await page.keyboard.press("Enter"); await page.locator(".mail-reader-subject").waitFor(); });
+    await act("Offene Mails durchblättern (je Taste)", async () => { for (let i = 0; i < 20; i++) await page.keyboard.press("j", { delay: 40 }); }, { n: 20 });
+    await page.keyboard.press("r"); await page.locator(".mail-composer").waitFor(); await settle(300);
+    await act("Tippen in einer Antwort (je Taste)", () => type(page, "the quick brown fox jumps over the lazy dog"), { n: 43 });
+    await page.keyboard.press("Escape"); await settle(200); await page.keyboard.press("Escape"); await settle(200);
+    await page.keyboard.press("/"); await settle(200);
+    await act("Mail suchen (je Taste)", () => page.keyboard.type("garden club", { delay: 60 }), { n: 11, quiet: 500 });
+    await page.keyboard.press("Escape"); await page.keyboard.press("c"); await settle(400);
+    await page.locator(".mail-fill .mail-composer [contenteditable=true], .mail-fill .mail-composer textarea").last().click();
+    await act("Tippen in einer neuen Mail (je Taste)", () => type(page, "the quick brown fox jumps over the lazy dog"), { n: 43 });
+  },
+  calendar: async ({ page, act, go, settle }) => {
+    await page.evaluate(async () => {
+      const c = globalThis.__based.client, words = ["Garden club", "Seed swap", "Tool check", "Board call", "Planting day"];
+      const at = (day, min) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + day, 0, min).getTime(); };
+      const fields = Array.from({ length: 1000 }, (_, i) => {
+        const day = (i % 125) - 60, slot = Math.floor(i / 125), allDay = slot === 7, start = at(day, allDay ? 0 : 480 + slot * 75 + (i % 3) * 15);
+        return { title: `${words[i % 5]} ${i}`, startMs: start, endMs: allDay ? at(day + 1, 0) : start + (45 + (i % 4) * 15) * 60_000, allDay, location: i % 2 ? "Garden house" : "" };
+      });
+      for (let i = 0; i < fields.length; i += 250) await c.agents({ op: "calendarImport", fields: fields.slice(i, i + 250) });
+      await c.settled();
+    });
+    const events = page.locator(".cal-event");
+    await act("Kalender mit 1000 Terminen öffnen (Woche)", async () => { await go("#calendar"); await events.nth(20).waitFor(); }, { quiet: 500 });
+    await act("Woche vor und zurück (je Schritt)", async () => { for (let i = 0; i < 10; i++) { await page.keyboard.press(i % 4 < 2 ? "]" : "["); await page.waitForTimeout(120); } }, { n: 10, quiet: 400 });
+    const box = await page.locator(".cal-scroll").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await act("Rollen in der Woche (je Schritt)", () => wheel(page, 40, 60), { n: 40 });
+    await act("Termine mit J durchgehen (je Taste)", async () => { for (let i = 0; i < 20; i++) await page.keyboard.press("j", { delay: 25 }); }, { n: 20 });
+    await page.keyboard.press("Escape"); await settle(200);
+    const chip = page.locator(".cal-hours .cal-event[draggable=true]");
+    /** Sichtbarer Termin in der Mitte des Rasters. */
+    const visible = () => chip.evaluateAll((els) => els.findIndex((el) => { const r = el.getBoundingClientRect(), b = el.closest(".cal-scroll").getBoundingClientRect(); return r.top > b.top + 160 && r.bottom < b.bottom - 160 && r.left > b.left + 200; }));
+    const grip = await chip.nth(await visible()).locator(".cal-resize").boundingBox();
+    await act("Ende eines Termins ziehen (je Bewegung)", async () => {
+      await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2); await page.mouse.down();
+      for (let i = 1; i <= 30; i++) { await page.mouse.move(grip.x + grip.width / 2, grip.y + i * 4); await page.waitForTimeout(16); }
+      await page.keyboard.press("Escape"); await page.mouse.up();
+    }, { n: 30, quiet: 500 });
+    const from = await chip.nth(await visible()).boundingBox();
+    await act("Termin in einen anderen Tag ziehen (je Bewegung)", async () => {
+      await page.mouse.move(from.x + 20, from.y + 8); await page.mouse.down();
+      for (let i = 1; i <= 30; i++) { await page.mouse.move(from.x + 20 - i * 5, from.y + 8 + i * 4); await page.waitForTimeout(16); }
+      await page.mouse.up();
+    }, { n: 30, quiet: 500 });
+    await act("Ansicht Monat", () => page.keyboard.press("m"), { quiet: 500 });
+    await act("Monat vor und zurück (je Schritt)", async () => { for (let i = 0; i < 6; i++) { await page.keyboard.press(i % 2 ? "[" : "]"); await page.waitForTimeout(150); } }, { n: 6, quiet: 400 });
+    await act("Ansicht Liste", () => page.keyboard.press("l"), { quiet: 500 });
+    await act("Ansicht Jahr", () => page.keyboard.press("y"), { quiet: 500 });
+  },
+};
+
+/** 2 000 Unterhaltungen über der Attrappe der Mail-Specs: Listen kommen fertig aus dem Speicher, damit nicht sie gemessen wird. */
+const manyMails = () => {
+  const words = "Based keeps the notes of the garden club together with the list of tools and seeds".split(" "), now = Date.now();
+  const line = (i, n) => Array.from({ length: n }, (_, k) => words[(i * 7 + k * 3) % words.length]).join(" ");
+  const who = (i) => ({ name: `${["Lena", "Jonas", "Mara", "Tom"][i % 4]} ${["Hoffmann", "Weber", "Lind"][i % 3]}`, address: `person${i % 40}@northwind.example` });
+  const all = Array.from({ length: 2000 }, (_, i) => ({ id: `p-${i}`, accountId: "work", subject: line(i, 6), participants: [who(i), who(i + 1)], snippet: line(i + 2, 24), date: now - i * 5_400_000, count: 1 + (i % 4), unread: i % 6 === 0, flagged: i % 17 === 0, hasAttachments: i % 5 === 0, messageIds: [`pm-${i}`] }));
+  const patch = (api) => {
+    api.threads = async (q = {}) => {
+      const needle = q.q?.toLowerCase();
+      const list = all.filter((t) => (!needle || `${t.subject} ${t.snippet}`.toLowerCase().includes(needle)) && (q.before === undefined || t.date < q.before));
+      return structuredClone(q.before === undefined ? { threads: list.slice(0, 50), more: list.length > 50 } : { threads: list, more: false });
+    };
+    api.thread = async (id) => {
+      const t = all.find((x) => x.id === id), i = all.indexOf(t);
+      return structuredClone({ ...t, messages: [0, 1, 2].map((k) => ({ id: `pm-${i}-${k}`, accountId: "work", folder: "INBOX", threadId: id, from: who(i + k), to: [{ name: "Ann Lee", address: "ann@work.example" }], cc: [], bcc: [], replyTo: [], subject: t.subject, snippet: t.snippet, date: t.date - (3 - k) * 60_000, unread: false, flagged: t.flagged, answered: false, hasAttachments: false, text: `Hello Ann,\n\n${line(i + k, 120)}\n\n${who(i + k).name}`, remoteImages: false, attachments: [] })) });
+    };
+    api.setFlags = async (ids, flags) => { for (const t of all) if (t.messageIds.some((m) => ids.includes(m))) Object.assign(t, flags); };
+  };
+  const was = Object.getOwnPropertyDescriptor(globalThis, "__based");
+  Object.defineProperty(globalThis, "__based", { configurable: true, get: was.get, set: (v) => { was.set(v); patch(was.get().mailApi); } });
+};
+
 const groups = {
+  content: async (tools) => {
+    const { installMailFake } = await import(new URL("e2e/mail-fake.ts", new URL("../../apps/web/", import.meta.url)).href);
+    await tools.page.addInitScript(installMailFake, { accounts: 1 });
+    await tools.page.addInitScript(manyMails);
+    for (const [name, run] of Object.entries(parts)) {
+      if (PART && !PART.split(",").includes(name)) continue;
+      await tools.go("#home"); await tools.page.reload();
+      await tools.page.waitForSelector('[data-testid="based-root"][data-ready]'); await tools.settle(800, 8000);
+      try { await run(tools); } catch (e) { console.error(`content/${name}: ${String(e.message).split("\n").slice(0, 4).join(" ")}`); process.exitCode = 1; }
+    }
+  },
   typing: ({ page, act, go, settle }) => (async () => {
     const into = async (id, nth) => {
       await go("#page-" + id);

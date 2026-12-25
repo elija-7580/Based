@@ -18,12 +18,13 @@ type Shelf = {
   parts: Map<string, ReturnType<typeof splitArtifacts>>;
   items: Artifact[];
   open: (item: Artifact, mode: Mode, trigger?: HTMLElement) => void;
-  panel: ReactNode;
 };
 const ShelfContext = createContext<Shelf | undefined>(undefined);
+/** Eigener Kontext: das Fenster daneben ist bei jedem Zeichnen neu, die Antworten hängen nur am Regal. */
+const PanelContext = createContext<ReactNode>(null);
 
 export function ArtifactDock() {
-  return useContext(ShelfContext)?.panel ?? null;
+  return useContext(PanelContext) ?? null;
 }
 
 export function ArtifactMenu() {
@@ -72,10 +73,10 @@ export function ArtifactWorkspace({ scope, sources, client, children, inputID, h
   useLayoutEffect(() => { previous.current = parts; }, [parts]);
   const index = selected?.scope === scope ? items.findIndex(a => a.format === selected.item.format && a.source === selected.item.source) : -1;
   useEffect(() => { if (index < 0 && selected) select(undefined); }, [index, selected]);
-  const open = (item: Artifact, mode: Mode, at?: HTMLElement) => {
+  const shelf = useMemo<Shelf>(() => ({ parts, items, open: (item, mode, at) => {
     trigger.current = at ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     select({ item, mode, scope });
-  };
+  } }), [parts, items, scope]);
   const close = () => {
     select(undefined);
     const el = trigger.current;
@@ -94,5 +95,5 @@ export function ArtifactWorkspace({ scope, sources, client, children, inputID, h
       history={history} markdown={markdown} items={items} index={index} client={client}
       mode={selected.mode} setMode={mode => select({ ...selected, mode })}
       choose={(item, mode) => select({ item, mode: mode ?? (selected.mode === "preview" ? "preview" : "source"), scope })} close={close} revise={revise} />;
-  return <ShelfContext.Provider value={{ parts, items, open, panel }}>{children}</ShelfContext.Provider>;
+  return <ShelfContext.Provider value={shelf}><PanelContext.Provider value={panel}>{children}</PanelContext.Provider></ShelfContext.Provider>;
 }
