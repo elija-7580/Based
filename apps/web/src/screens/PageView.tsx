@@ -14,7 +14,7 @@ import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { BoardView, EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { dueRule } from "@based/brain/home";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isChatPanelOpen, subscribeChatPanel, toggleChatPanel } from "../chat/panel.js";
 import { BlockView } from "../components/BlockView.js";
@@ -309,6 +309,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const dbID = page?.type === "databasePage" || page?.type === "databaseInline" ? page.props?.databaseID : undefined;
   const editedAt = useLastEdited(store, pageID, revision);
   const edited = store && page ? editedLabel(editedAt) : undefined;
+  // Datumstexte sind teuer (~0,4 ms), und die Seite zeichnet bei jeder Taste.
+  const created = useMemo(() => (page ? longDate(fromSwift(page.createdAt)) : ""), [page?.createdAt]);
 
   const board = isBoardPage(page);
   const canAssign = !!page && !parentID && !readOnly && !guest && ai && state.ready;
@@ -562,7 +564,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             )} />
             {page ? (
               <div className="meta-line t-desc">
-                <span>Created {longDate(fromSwift(page.createdAt))}</span>
+                <span>Created {created}</span>
                 {!dbID && <span className="page-links-jump"><BasedButton variant="ghost" label="Backlinks" keys="Mod+Alt+B" onClick={() => jumpTo(".backlinks button")} /></span>}
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
