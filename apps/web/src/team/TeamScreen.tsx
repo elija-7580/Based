@@ -19,6 +19,7 @@ import { RuntimesView } from "./RuntimesView.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
+import { EmptyDesk } from "../screens/Desk.js";
 import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedEmpty, BasedField, BasedInlineForm, BasedTextArea, BasedListRow } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -199,7 +200,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : tab === "analytics" ? (
           stats && heat ? <AnalyticsView a={stats} heat={heat} period={period} onPeriod={setPeriod} metric={metric} onMetric={setMetric} /> : null
         ) : squads.length === 0 ? (
-          <BasedEmpty testID="team-squads-empty" icon={<Icon name="teamspace" />} title="No squads yet" description="A squad is a group of agents with a lead. Give it a task and the lead shares it out."
+          <BasedEmpty testID="team-squads-empty" figure={<EmptyDesk area="squads" />} title="No squads yet" description="A squad is a group of agents with a lead. Give it a task and the lead shares it out."
             action={{ label: "New squad", keys: "N", onClick: () => setEditing({ kind: "squad" }) }} />
         ) : (
           <ul className="team-rows" aria-label="Squads" data-testid="team-squads">

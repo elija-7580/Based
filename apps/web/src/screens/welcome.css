@@ -4,11 +4,6 @@
 
 /* Tisch (Desk.tsx): farbige Fläche von Rand zu Rand, die Figur steht auf der unteren Kante. Die Farben sind die der
    Website und stehen nur hier; darauf gelten immer die hellen Werte (data-theme="light"). */
-[data-tone="sun"] { --desk: var(--desk-sun); }
-[data-tone="mint"] { --desk: var(--desk-mint); }
-[data-tone="sky"] { --desk: var(--desk-sky); }
-[data-tone="peach"] { --desk: var(--desk-peach); }
-[data-tone="lilac"] { --desk: var(--desk-lilac); }
 .desk, .workspace-start { --muted: color-mix(in srgb, var(--ink) 76%, var(--desk)); --color-text-secondary: var(--muted); --unit: 0.05rem; color: var(--ink); color-scheme: light; }
 .desk { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: var(--space-5); min-height: 19.75rem; box-sizing: border-box; padding-top: calc(var(--space-8) + var(--space-3)); }
 /* von Rand zu Rand ohne waagrechten Rollweg: der Schatten zählt nicht zur Größe */
@@ -22,7 +17,6 @@
 .desk .tour-dots { margin-bottom: auto; padding-bottom: var(--space-3); }
 .desk .tour-dots li { background: var(--ink); opacity: 0.25; }
 .desk .tour-dots li[aria-current="step"] { opacity: 1; }
-.desk-figure { display: block; flex: 0 1 auto; min-width: 0; width: calc(var(--figure) * var(--unit)); max-width: 100%; height: auto; user-select: none; pointer-events: none; }
 
 /* Blauer Kugelschreiber: so hoch wie die Schrift daneben */
 .pen-struck { position: relative; white-space: nowrap; }

@@ -65,7 +65,7 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
   return (
     <section ref={root} role="form" className="based-form" aria-labelledby={heading} aria-busy={busy || undefined} tabIndex={-1} data-testid={testID}>
       <header className="based-form-head">
-        <h2 id={heading} className="t-section">{title}</h2>
+        <h2 id={heading} className="t-heading">{title}</h2>
         {subtitle ? <p className="t-desc">{subtitle}</p> : null}
       </header>
       {children}

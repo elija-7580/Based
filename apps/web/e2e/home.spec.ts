@@ -365,7 +365,7 @@ test("Home ganz mit der Tastatur: i zum Composer, Esc zurück, Home/End, e und z
 for (const theme of ["light", "dark"] as const) {
   test(`Good morning: Liste, Woche und Vorschau in drei Größen (${theme})`, async ({ page, browserName }) => {
     // Mit Kalender zeigt die Agenda die Woche; ohne ihn steht hier der Überblick „fällig je Tag“
-    await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false, calendar: false })));
+    await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ recent: true, lastMeeting: false, calendar: false })));
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);
@@ -599,7 +599,7 @@ for (const theme of ["light", "dark"] as const) {
 // zuletzt geöffnet. Die Notizen gehören zur Hauptspalte, der Composer steht daneben.
 for (const theme of ["light", "dark"] as const) {
   test(`Home: Notizen neben der Liste – neu anlegen, zuletzt geöffnet (${theme})`, async ({ page }) => {
-    await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false })));
+    await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ recent: true, lastMeeting: false })));
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });
     await open(page);

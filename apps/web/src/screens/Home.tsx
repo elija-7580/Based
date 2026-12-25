@@ -4,6 +4,7 @@
 // erledigt, Enter öffnet, Esc hebt die Auswahl auf. Rechts die Vorschau des gewählten Eintrags; ohne Auswahl steht
 // dort „Good morning“: ein Satz aus echten Ereignissen, die Woche als Grafik, neue Seite/Suche und der Composer mit
 // der Auftragskarte. Gerechnet wird rein in @based/brain/home (list.ts, model.ts, brief.ts).
+import { pageTone } from "../home/pageTone.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import { assignSteps, assignTaskTo, unassignTask } from "../team/unassign.js";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
@@ -36,7 +37,7 @@ import { Composer } from "../components/Composer.js";
 import type { PaletteCommand } from "../components/NewPalette.js";
 import { homeCommands } from "../components/useComposeCommands.js";
 import { dismissedCards, doneItems, useDismissed, useDoneItems, useNow } from "../home/hooks.js";
-import { WorkStage, type StageView } from "../home/WorkStage.js";
+import { ago, WorkStage, type StageView } from "../home/WorkStage.js";
 import { RequestView, StepView } from "../home/RequestView.js";
 import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js";
 import { PlannerControls } from "../home/PlannerControls.js";
@@ -78,7 +79,7 @@ import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedActionStrip, BasedButton, BasedEmpty, BasedLinkRow, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedJumpCard, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { homeVisit, recentPages, startPage, WELCOME_TITLE } from "../shell/storage.js";
 import { PagePickerDialog } from "../components/MoveDialog.js";
@@ -103,8 +104,7 @@ interface Props {
 /** Wie viele zuletzt geöffnete Seiten Home zeigt. */
 const RECENT_SHOWN = 4;
 /** Am Rechner steht „Recent“ als Liste in der rechten Spalte. */
-const RECENT_DESKTOP = 6;
-const shortTitle = (t: string) => (t.length > 28 ? t.slice(0, 27).trimEnd() + "…" : t);
+const RECENT_DESKTOP = 5;
 /** Jede Abfrage der fälligen Zeilen liefert höchstens so viele. */
 const DUE_LIMIT = 50;
 /** So viele Kästchen aus Seiten holt Home, wenn die älteren aufgeklappt sind. */
@@ -858,10 +858,6 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const request = selected?.needs?.kind === "approval" ? selected.needs : undefined;
   const pending = request && ui.approvals.find((a) => a.runID === request.runID && a.callID === request.callID);
 
-  const pageButton = (r: typeof recent[number]) => (
-    <BasedButton key={r.id} label={shortTitle(r.title)} ariaLabel={`Open ${r.title}`} variant="ghost"
-      icon={<IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} />} onClick={() => onOpenPage(r.id)} />
-  );
   const agenda = prefs.calendar && <HomeAgenda lastMeeting={prefs.lastMeeting} events={events} client={client} state={state} onNavigate={onNavigate} now={now} all={allItems} day={day}
           onDay={(value) => { if (prefs.view === "agents") showEvents(true); setFocusDay(value); setSelectedKey(undefined); }} />;
   const hints = [
@@ -919,11 +915,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
                   ) : null}
                 </div>
   );
-  const recentStrip = recent.length ? (
-                  <BasedActionStrip label="Recent" testID="home-recent">
-                    {recent.map(pageButton)}
-                  </BasedActionStrip>
-                ) : null;
+  // „Jump back in“ wie am iPhone (Elija, 25. 12. 2026: „Es soll halt stimmig sein“): zuletzt Geöffnetes mit der Farbe der Seite.
+  // Im leeren Workspace steht hier der Schnellstart (Elija 24.12.2026).
+  const recentCards = <section className="home-jump" aria-label={resume ? "Jump back in" : "Start here"} data-testid="home-notes">
+    <header className="home-section-head"><h2 className="t-heading">{resume ? "Jump back in" : "Start here"}</h2></header>
+    {recent.length ? <div className="based-jump-row" data-testid="home-recent">{recent.map((r) => <BasedJumpCard key={r.id} tone={pageTone(r.id)} title={r.title} ariaLabel={`Open ${r.title}`}
+      icon={<IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} />} end={ago(recentList.find((e) => e.id === r.id)?.at ?? now, now)} onClick={() => onOpenPage(r.id)} />)}</div> : null}
+    {resume ? null : quickActions}
+  </section>;
   // Eine Anfrage steht als Ablauf in ihrem Projekt, solange sie offen ist oder ihre Agenten daran arbeiten.
   const handed = useMemo(() => {
     const newest = snap && !composer.id ? [...snap.tasks].sort((a, b) => b.data.createdAt - a.data.createdAt)[0] : undefined;
@@ -1077,6 +1076,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       ) : step && snap ? <StepView step={step} snap={snap} client={client} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label="Your day">
             <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval} />
+            {prefs.recent && !phone ? recentCards : null}
             {projects && requestCard ? <section className="home-request" aria-label="Your request" data-testid="home-request-section">
               <header className="home-section-head"><h2 className="t-heading">Your request</h2></header>
               {requestCard}
@@ -1091,11 +1091,6 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
             {projects}
             {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
             {prefs.briefing && !prefs.calendar && <MorningBrief brief={brief} capped={briefDue.capped} chart />}
-            {prefs.notes ? <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
-              {recentStrip}
-              {/* Elija 24.12.2026: „New page“, „Import from Notion“ … sind ein Schnellstart für den leeren Workspace. */}
-              {resume ? null : quickActions}
-            </section> : null}
 
           </section>
       )}

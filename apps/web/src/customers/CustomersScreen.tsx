@@ -5,6 +5,7 @@
 // gewöhnliche Datenbanken (worker/customers.ts); hier stehen die Listen mit Suche, Filter und Sortierung, je
 // Pipeline das Board der Datenbank-Ansicht und „Sales“: Prognose je Pipeline, Deals, die einen Schritt brauchen, und
 // Personen, bei denen es Zeit für einen Kontakt ist – alles gerechnet, nichts davon gespeichert.
+import { EmptyDesk } from "../screens/Desk.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -352,12 +353,12 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
     );
     // Leerer Bereich: derselbe Baustein wie in Calendar, Drive, Mail (Polish 12.12.).
     return at.list === "people" ? (
-      <BasedEmpty testID="customers-empty" icon={<Icon name="agent" />} title="No people yet" description="Add a person, or connect the contacts of your Google, iCloud or Infomaniak account."
+      <BasedEmpty testID="customers-empty" figure={<EmptyDesk area="people" />} title="No people yet" description="Add a person, or connect the contacts of your Google, iCloud or Infomaniak account."
         action={{ label: "New person", onClick: () => setEditing({ kind: "contact" }) }}
         // Abnahme K2 (22.12.2026): der leere Bereich führt mit einem Klick zu dem, was Kontakte verbindet.
         secondary={{ label: "Connect contacts…", onClick: () => { connectIntent.set("part:contacts"); onNavigate({ name: "connections" }); } }} />
     ) : (
-      <BasedEmpty testID="customers-empty" icon={<Icon name="buildings" />} title="No companies yet" description="Add a company, or import a list of companies from a CSV file."
+      <BasedEmpty testID="customers-empty" figure={<EmptyDesk area="people" />} title="No companies yet" description="Add a company, or import a list of companies from a CSV file."
         action={{ label: "New company", onClick: () => setEditing({ kind: "company" }) }} secondary={{ label: "Import companies…", onClick: () => pickFile("companies") }} />
     );
   };

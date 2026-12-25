@@ -234,16 +234,18 @@ test("Overview is discoverable from plain Home and respects a local AI opt-in", 
   await expect(page.getByTestId("home-current")).toHaveText("Welcome to Based");
   await page.getByRole("button", { name: "Enable AI and open Today" }).click();
   await expect(page.getByTestId("home-planner")).toBeVisible();
-  // Zuletzt geöffnete Seiten stehen immer da, die Schnellaktionen erst auf Wunsch
+  // Im leeren Workspace stehen „Start here“ und die Schnellaktionen da, bis man den Abschnitt ausschaltet
   const quick = page.getByTestId("home-notes").getByRole("button", { name: "New page", exact: true });
-  await expect(quick).toHaveCount(0);
+  await expect(quick).toBeVisible();
   await expect(page.getByTestId("home-last-meeting")).toHaveCount(0);
   await expect(nav(page)).toBeVisible();
   await areaMore(page, /^Customize this page/);
   const settings = page.getByTestId("overview-layout");
   await settings.getByText("Recent pages").click();
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(quick).toBeVisible();
+  await expect(page.getByTestId("home-planner")).toBeVisible();
+  await expect(quick).toHaveCount(0);
   await page.reload();
-  await expect(quick).toBeVisible();
+  await expect(page.getByTestId("home-planner")).toBeVisible();
+  await expect(quick).toHaveCount(0);
 });

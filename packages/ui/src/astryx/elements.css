@@ -29,6 +29,15 @@
 
 /* Leerzustand (BasedEmpty): Icon-Kachel über dem Titel; Abstand nach oben, damit er nicht am Kopf klebt. */
 .based-empty { display: flex; justify-content: center; padding: var(--space-7) var(--space-3); user-select: none; }
+/* Die fünf Tische: Einstieg, leere Bereiche, „Jump back in“ und Gesichter der Agenten. */
+[data-tone="sun"] { --desk: var(--desk-sun); }
+[data-tone="mint"] { --desk: var(--desk-mint); }
+[data-tone="sky"] { --desk: var(--desk-sky); }
+[data-tone="peach"] { --desk: var(--desk-peach); }
+[data-tone="lilac"] { --desk: var(--desk-lilac); }
+.desk-figure { display: block; flex: 0 1 auto; min-width: 0; width: calc(var(--figure) * var(--unit)); max-width: 100%; height: auto; user-select: none; pointer-events: none; }
+/* Tisch mit Figur im Leerzustand: derselbe wie im Einstieg und am iPhone. */
+.based-empty-desk { display: flex; align-items: flex-end; justify-content: center; box-sizing: border-box; width: 20rem; max-width: 100%; height: 9rem; border-radius: var(--radius-lg); background: var(--desk); --unit: 0.032rem; }
 .based-empty-icon { width: var(--control-lg); height: var(--control-lg); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink-2); }
 
 /* Tastenkappe an einem Knopf (`keys`): erst solange ⌘ gehalten wird (24.12.2026), dann halb über der unteren rechten Ecke.
@@ -52,6 +61,11 @@
 .based-approval-dot { display: grid; flex: none; }
 .based-approval-text { flex: 1 1 14rem; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 /* Zweizeilig (BasedApprovalText): der Titel öffnet die Einzelheiten, darunter wer was will. */
+/* Mit Einzelheiten steht der Wunsch als Titel darüber und die Antwort darunter. */
+.based-approval[data-details] { width: 100%; align-items: baseline; padding: 0; }
+.based-approval[data-details] > .based-approval-dot { align-self: flex-start; margin-block-start: .1875rem; }
+.based-approval[data-details] > .based-approval-text { flex-basis: 0; font-weight: var(--weight-heading); }
+.based-approval-details { flex: 1 0 100%; min-width: 0; display: grid; gap: var(--space-2); }
 .based-approval-lines { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .based-approval-title { max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-weight: var(--weight-heading); text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .based-approval-title:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -260,6 +274,7 @@
 .based-step-mark { display: grid; place-items: center; flex: none; }
 .based-faces { display: inline-flex; flex: none; }
 .based-faces > span { display: grid; place-items: center; box-sizing: border-box; width: var(--space-5); height: var(--space-5); border-radius: var(--radius-pill); box-shadow: 0 0 0 var(--space-half) var(--bg); background: var(--surface-raised); color: var(--ink-2); font-size: var(--type-meta-size); font-weight: var(--weight-heading); }
+.based-faces > span[data-tone] { background: var(--desk); color: var(--ink); }
 .based-faces > span + span { margin-inline-start: calc(-1 * var(--space-1)); }
 
 /* Projektbaum: Projekt, darunter eingerückt seine Schritte; Spalten für Stand, Fortschritt, wer, wann. */
@@ -339,6 +354,18 @@
 /* Zuletzt Geöffnetes (Vorbild Notion): oben ein ruhiger Streifen, das Zeichen sitzt auf seiner Kante. */
 .based-menu-source { display: contents; }
 .based-jump { position: relative; flex: none; display: flex; flex-direction: column; box-sizing: border-box; width: 8.75rem; height: 5.75rem; padding: 2.625rem var(--space-3) var(--space-2); overflow: hidden; border: 0; border-radius: .875rem; background: var(--surface-card); box-shadow: var(--shadow-card, var(--shadow-panel)); color: var(--ink); font: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+/* Mit Farbe: oben ihre Fläche, das Zeichen halb darauf, darunter Name und Zeit (wie „Jump back in“ am iPhone). */
+.based-jump[data-tone] { width: auto; min-width: 0; height: 7rem; padding-top: 4rem; background: linear-gradient(var(--desk) 2.75rem, var(--surface-card) 0); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
+.based-jump[data-tone]:hover { box-shadow: inset 0 0 0 1px var(--control-border); }
+.based-jump[data-tone] > .based-jump-icon { inset-block-start: 1.75rem; width: var(--control-md); height: var(--control-md); border-radius: var(--radius-md); background: var(--surface-card); }
+.based-jump[data-tone] > .based-jump-icon svg { width: 1.125rem; height: 1.125rem; }
+.based-jump[data-tone] > .based-jump-icon > * { font-size: 1.125rem; }
+.home-jump { display: grid; gap: var(--space-2); }
+.home .home-idle > .home-jump > .home-section-head { margin: 0; }
+.home-jump { container: jump / inline-size; }
+.based-jump-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); }
+@container jump (max-width: 46rem) { .based-jump-row { grid-template-columns: repeat(4, minmax(0, 1fr)); } .based-jump-row > :nth-child(n + 5) { display: none; } }
+@container jump (max-width: 36rem) { .based-jump-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .based-jump-row > :nth-child(n + 4) { display: none; } }
 .based-jump-icon { position: absolute; inset-block-start: .75rem; inset-inline-start: var(--space-3); display: grid; place-items: center; width: 1.625rem; height: 1.625rem; --bg: var(--surface-card); }
 .based-jump-icon > * { font-size: 1.5rem; }
 .based-jump-icon svg { width: 1.5rem; height: 1.5rem; fill: var(--surface-card); }

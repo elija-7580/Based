@@ -13,7 +13,7 @@ import { commentBody, commentText } from "../shell/composeMention.js";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
-import { BasedButton, BasedConfirm, BasedMenu, BasedTextArea, BasedToolbar } from "@based/ui/astryx";
+import { BasedFaces, BasedButton, BasedConfirm, BasedMenu, BasedTextArea, BasedToolbar } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { RowActivityProps } from "../slots.js";
 import type { StoreClient } from "../worker/client.js";
@@ -101,7 +101,7 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
         <ol className="task-activity-list">
           {items.map((it) => it.kind === "comment" ? (
             <li key={it.id} ref={it.id === focusPost ? target : undefined} tabIndex={-1} className="task-activity-comment" data-author={it.author === "me" ? "me" : it.author.startsWith("github:") ? "github" : "agent"} data-testid="task-comment">
-              <span className="task-activity-avatar" aria-hidden="true">{it.who.slice(0, 1).toUpperCase()}</span>
+              <span className="task-activity-avatar" aria-hidden="true"><BasedFaces names={[it.who]} /></span>
               <span className="task-activity-main">
                 <span className="task-activity-head"><strong>{it.who}</strong><span className="t-meta">{ago(now, it.atMs)}{it.edited ? " · edited" : ""}</span>
                   {it.own && !readOnly && editing?.id !== it.id && <span className="task-activity-more"><BasedMenu label="Comment actions" icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={[

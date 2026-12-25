@@ -49,7 +49,7 @@ import { linkOf } from "../shell/objects.js";
 import { copyWithNote } from "./CopyNote.js";
 
 /** Nur geschlossene Formen werden im aktiven Zustand gefüllt (Lupe und Zahnrad nicht). */
-const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell"]);
+const FILLABLE = new Set<IconName>(["home", "graph", "trash", "chat", "settings", "library", "search", "bulb", "bell", "inbox"]);
 const PRIVATE = "private";
 const DRAG_TYPE = "application/x-based-page";
 const NAV_DRAG_TYPE = "application/x-based-nav";
@@ -505,7 +505,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     trash: { id: "trash", name: "Trash", icon: "trash", active: route.name === "trash", ...(trashCount ? { badge: String(trashCount) } : {}), go: () => onNavigate({ name: "trash" }) },
     settings: { id: "settings", name: "Settings", icon: "settings", active: route.name === "settings", key: keyLabel(","), go: () => onNavigate({ name: "settings" }) },
     foryou: { id: "foryou", name: "For you", icon: "bulb", active: route.name === "foryou", go: () => onNavigate({ name: "foryou" }) },
-    notifications: { id: "notifications", name: "Inbox", icon: "bell", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
+    notifications: { id: "notifications", name: "Inbox", icon: "inbox", active: route.name === "notifications", ...(unread ? { badge: unreadLabel(unread), badgeLabel: `${unread} unread` } : {}), go: () => onNavigate({ name: "notifications" }) },
   };
   const columnRoom = useAreaColumnRoom();
   const subFilled = useAreaSubFilled();

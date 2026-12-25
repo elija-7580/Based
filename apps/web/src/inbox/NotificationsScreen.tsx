@@ -6,6 +6,7 @@
 // gewählten Zeile. All, Needs you, Ideas, dazu ein Filter, „Clear“ für mehrere auf einmal. Tasten wie bei Macro: j/k wandern,
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
+import { EmptyDesk } from "../screens/Desk.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -16,7 +17,7 @@ import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js
 import { FileCapture } from "./FileCapture.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { BasedButton, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { StatusCircle } from "@based/ui";
 import { showMenu, useRowGestures } from "@based/ui/native";
@@ -355,10 +356,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         ) : null}
       {view === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} frame={nativeFrame} /> : <div ref={panesRef} className="inbox-panes" onDoubleClick={(e) => { if (fresh.current && e.target === e.currentTarget) open(fresh.current); }}>
         {rows.length === 0 ? (
-          <div className="inbox-empty" data-testid="notifications-empty">
-            <span className="tile"><Icon name="check" /></span>
-            <strong>{snap ? empty.title : "Loading…"}</strong>
-            {snap ? <p className="t-desc">{empty.text}</p> : null}
+          <div className="inbox-empty">
+            {snap ? <BasedEmpty testID="notifications-empty" figure={<EmptyDesk area="inbox" />} title={empty.title} description={empty.text} /> : <p className="t-desc" role="status">Loading…</p>}
           </div>
         ) : (
           <>

@@ -47,8 +47,8 @@ export function BasedAskField({ label, note, onClick, testID }: { label: string;
 }
 
 /** Zuletzt Geöffnetes als Karte (Vorbild Notion, „Jump back in“): Streifen oben, Zeichen auf der Kante, Name. */
-export function BasedJumpCard({ title, icon, end, onClick, testID }: { title: string; icon: ReactNode; end?: string | undefined; onClick: () => void; testID?: string }) {
-  return <button type="button" className="based-jump" onClick={onClick} {...(testID ? { "data-testid": testID } : {})}>
+export function BasedJumpCard({ title, icon, end, tone, ariaLabel, onClick, testID }: { title: string; ariaLabel?: string | undefined; /** Farbe der Karte (`desk-*`). */ tone?: string | undefined; icon: ReactNode; end?: string | undefined; onClick: () => void; testID?: string }) {
+  return <button type="button" className="based-jump" onClick={onClick} {...(tone ? { "data-tone": tone } : {})} {...(ariaLabel ? { "aria-label": ariaLabel } : {})} {...(testID ? { "data-testid": testID } : {})}>
     <span className="based-jump-icon" aria-hidden="true">{icon}</span>
     <span className="based-jump-title">{title}</span>
     {end ? <span className="based-jump-end">{end}</span> : null}

@@ -1140,6 +1140,8 @@ html:not([data-shell="desktop"]) .shell:not([data-phone]):has(.sidebar-show) .to
 /* Der Pfad über einem Bereich ist kurz („Library / Pages“) – er kürzt nicht schon bei viel Platz zu „Libra…“. */
 .area-topbar .crumb { flex: none; }
 .area-title { margin: 0; font: inherit; font-weight: var(--type-label-weight); min-width: 0; }
+/* Der Bereich nennt sich so groß wie am iPhone und wie eine Seite, in derselben Zeile: kein zweiter Titel, keine Höhe mehr. */
+html:not([data-phone]) .area-topbar .crumb-current:has(> .area-title), html:not([data-phone]) .area-topbar .area-title { font-size: var(--type-heading-size); line-height: var(--type-heading-leading); letter-spacing: var(--type-heading-tracking); font-weight: var(--weight-heading); }
 /* Aktionen des Bereichs stehen rechts in derselben Zeile (shell/AreaActions.tsx). */
 .area-actions { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
 /* Telefon: nur die Hauptaktion; das andere Anlegen steht unter „+“. */
