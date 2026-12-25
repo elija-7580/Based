@@ -164,7 +164,7 @@ struct HoldMenu: ViewModifier {
                         Menu {
                             ForEach(choices) { choice in
                                 Button { store.run(action, on: row, in: part, choice: choice.id) } label: {
-                                    if choice.on == true { Label(choice.label, systemImage: "checkmark") } else { Text(choice.label) }
+                                    if choice.on == true { Label(choice.label, systemImage: "checkmark") } else if let symbol = choice.symbol { Label(choice.label, systemImage: symbol) } else { Text(choice.label) }
                                 }
                             }
                         } label: { Label(action.label, systemImage: action.symbol ?? "circle") }

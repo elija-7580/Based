@@ -62,7 +62,7 @@ export function GestureNote({ note, onDone }: { note: NoteAction; onDone: () => 
 /** Neue Zeile anlegen; gibt die ID zurück. */
 export function useAddRow(view: DatabaseView) {
   const { store, db, scope, engine } = useDB();
-  return (groupID: string | null, option?: { before: string } | { after: string } | { title: string }) => {
+  return (groupID: string | null, option?: { before: string } | { after: string } | { title: string; position?: { before: string } | { after: string } | "start" }) => {
     const shown = scoped(view, scope);
     const id = addRow(store, db.id, { values: newRowValues(db, shown, groupProperty(db, view), groupID),
       ...(option && ("title" in option ? option : { position: option })) });

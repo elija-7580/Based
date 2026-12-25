@@ -330,7 +330,7 @@ struct ListScreen: View {
         let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { close(); return }
         Haptics.shared.play(.light)
-        store.act(.list, "add", title, group)
+        store.act(.list, "add", title, group, entry == Self.top)
         draft = ""
         stays = true
         focus = .entry
@@ -345,7 +345,7 @@ struct ListScreen: View {
     private func close() {
         guard let group = entry else { return }
         let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !title.isEmpty { store.act(.list, "add", title, group == Self.top ? (list?.sections.first { $0.title != nil }?.id ?? "") : group) }
+        if !title.isEmpty { store.act(.list, "add", title, group == Self.top ? (list?.sections.first { $0.title != nil }?.id ?? "") : group, group == Self.top) }
         draft = ""
         withAnimation(.snappy) { entry = nil }
     }

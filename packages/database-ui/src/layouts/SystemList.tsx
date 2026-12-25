@@ -4,7 +4,7 @@
 // Liste einer Datenbank, die das System zeichnet (iPhone-App, SwiftUI). Abfrage, Gruppen, neue Zeilen und jede Änderung
 // laufen wie in der gezeichneten Liste (List.tsx); hier entsteht daraus eine Beschreibung ohne Aussehen. Die Shell
 // schickt sie an die Hülle (`renderSystemList`, apps/web/src/mobile/NativeList.tsx).
-import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   cellText, completionOf, deleteRows, duplicateRow, formatDateShort, formatValue, isCompleted, moveRow, moveRowToGroup, pv, setCompleted, setTaskRepeat, setValue, TASK_REPEATS, valueCase,
   type Block, type Database, type DatabaseView, type DateValue, type PropertySchema, type QueryEngine, type TaskRepeat,
@@ -27,6 +27,8 @@ export interface SystemCommand {
   choices?: SystemChoice[];
   /** Ein Tag wird gewählt („2026-12-25“, leer: noch keiner); `run` bekommt ihn, leer löscht ihn. */
   day?: string;
+  /** Woran man sie erkennt, wenn die Kennung es nicht sagt. */
+  kind?: "status" | "priority";
   danger?: true;
   /** Seite, auf der die Handlung auch gewischt wird; `leaves`: danach ist die Zeile nicht mehr in dieser Liste. */
   edge?: "leading" | "trailing"; leaves?: true;
@@ -62,7 +64,8 @@ export interface SystemListProps {
   onOpen: (rowID: string) => void;
   onCheck: (rowID: string, done: boolean) => void;
   onToggle: (groupID: string) => void;
-  onAdd: (title: string, groupID: string | null) => void;
+  /** `top`: aus dem Feld über der Liste. Dort landet die Zeile auch, die nächste gleich darunter. */
+  onAdd: (title: string, groupID: string | null, top: boolean) => void;
   onMove: (rowID: string, to: { before: string } | { after: string } | undefined, groupID: string | null) => void;
   onMore: () => void;
 }
@@ -111,6 +114,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     const t = setTimeout(() => setNote(undefined), NOTE_MS);
     return () => clearTimeout(t);
   }, [note]);
+  const above = useRef<{ entry: number; id: string }>(undefined);
   const undoable = (text: string) => setNote({ text, label: "Undo", run: () => { store.undo(); setNote(undefined); } });
 
   const props = useMemo(() => cardProperties(view, db), [view, db]);
@@ -145,12 +149,14 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
           if (next !== undefined) setValue(store, row.id, p.id, next && pv("date", next));
         } };
       }),
-      ...can.picks.map((pick): SystemCommand => ({ id: "pick:" + pick.prop.id, label: pick.prop.name, choices: (pick.prop.options ?? []).map((o) => ({ id: o.id, label: o.name, on: o.id === pick.current })), run: (id) => pickOption(store, row.id, pick, id) })),
+      ...can.picks.map((pick): SystemCommand => ({ id: "pick:" + pick.prop.id, label: pick.prop.name, ...(pick.prop.type === "status" ? { kind: "status" as const } : pick.prop.name === "Priority" ? { kind: "priority" as const } : {}), choices: (pick.prop.options ?? []).map((o) => ({ id: o.id, label: o.name, on: o.id === pick.current })), run: (id) => pickOption(store, row.id, pick, id) })),
       ...(can.repeat ? [{ id: "repeat", label: "Repeat", choices: [{ id: "", label: "Never", on: !can.repeat.current }, ...TASK_REPEATS.map((r) => ({ id: r, label: r, on: r === can.repeat!.current }))], run: (rule: string) => setTaskRepeat(store, row.id, (rule || undefined) as TaskRepeat | undefined) }] : []),
       ...(can.waits?.ids.slice(0, 4).map((id): SystemCommand => ({ id: "wait:" + id, label: `Stop waiting for “${rowTitle(store.blocks.get(id)!)}”`, run: () => stopWaiting(store, row.id, can.waits!, id) })) ?? []),
     ];
     const shared = rowActions?.menu?.(row.id) ?? [];
-    commands.push(...shared.map((a, i): SystemCommand => ({ id: "shared:" + i, label: a.label, run: a.run })));
+    // Was jedes Objekt kann (verknüpfen, Link kopieren …), steht gesammelt: Das Menü bleibt kurz, „Delete“ in Sicht.
+    if (shared.length > 2) commands.push({ id: "more", label: "More", choices: shared.map((a, i) => ({ id: String(i), label: a.label, on: false })), run: (i) => shared[Number(i)]?.run() });
+    else commands.push(...shared.map((a, i): SystemCommand => ({ id: "shared:" + i, label: a.label, run: a.run })));
     if (!locked) commands.push({ id: "duplicate", label: "Duplicate", run: () => { duplicateRow(store, row.id); } },
       { id: "delete", label: "Delete", danger: true, leaves: true, ...(completion ? {} : { edge: "trailing" as const }), run: () => { deleteRows(store, [row.id]); undoable("Deleted"); } });
     return { id: row.id, title: rowTitle(row), ...(emoji ? { icon: emoji } : {}), ...(detail ? { detail } : {}), ...(when && completion ? { due: dueLabel(when, date) } : {}), ...(done === undefined ? {} : { done }), commands };
@@ -178,7 +184,11 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     sortable: !locked && !view.sorts?.length && !search,
     onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => check(id, done, true),
     onToggle: (id) => setClosed((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; }),
-    onAdd: (title, groupID) => { addRow(result.groups ? groupID : null, { title }); },
+    onAdd: (title, groupID, top) => {
+      const after = above.current?.entry === entry ? above.current.id : undefined;
+      const id = addRow(result.groups ? groupID : null, { title, ...(top ? { position: after && store.blocks.has(after) ? { after } : "start" as const } : {}) });
+      if (top && id) above.current = { entry, id };
+    },
     onMove: (rowID, to, groupID) => {
       const from = result.groups?.find((g) => g.rows.some((r) => r.id === rowID))?.id;
       if (group && groupID !== null && from !== undefined && from !== groupID) moveRowToGroup(store, rowID, group.id, from, groupID, view.sorts?.length ? undefined : to);

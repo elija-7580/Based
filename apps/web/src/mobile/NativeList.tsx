@@ -25,15 +25,15 @@ const VIEW: Record<string, string> = {
   chart: "chart.bar", dashboard: "rectangle.3.group", form: "list.clipboard", map: "map",
 };
 const TOOL: Record<string, string> = { filter: "line.3.horizontal.decrease", sort: "arrow.up.arrow.down", group: "rectangle.grid.1x2", settings: "slider.horizontal.3", table: "tablecells" };
-const COMMAND: Record<string, string> = { check: "checkmark.circle", day: "calendar", pick: "tag", repeat: "repeat", wait: "hourglass", duplicate: "plus.square.on.square", delete: "trash" };
+const COMMAND: Record<string, string> = { check: "checkmark.circle", day: "calendar", pick: "tag", repeat: "repeat", wait: "hourglass", more: "ellipsis", status: "circle.lefthalf.filled", priority: "flag", duplicate: "plus.square.on.square", delete: "trash" };
 
 /** Diese Seiten standen schon als Liste da: Solange sie wieder laden, bleibt ihr Schirm stehen, statt kurz leer zu sein. */
 const seen = new Set<string>();
 export const nativeListPage = (page: string) => (seen.has(page) ? { "data-native-page": "list:" + page } : {});
 
-const action = ({ id, label, choices, day, danger, edge, leaves, run }: SystemCommand): NativeAction & { run: (value?: string) => void } => {
-  const symbol = COMMAND[id.split(":")[0]!] ?? systemSymbol(undefined, label);
-  return { id, label, ...(symbol ? { symbol } : {}), ...(choices ? { choices } : {}), ...(day === undefined ? {} : { day }), ...(danger ? { danger } : {}), ...(edge ? { edge } : {}), ...(leaves ? { leaves } : {}), run: (value) => run(value ?? "") };
+const action = ({ id, label, kind, choices, day, danger, edge, leaves, run }: SystemCommand): NativeAction & { run: (value?: string) => void } => {
+  const symbol = COMMAND[kind ?? id.split(":")[0]!] ?? systemSymbol(undefined, label);
+  return { id, label, ...(symbol ? { symbol } : {}), ...(choices ? { choices: choices.map((c) => { const s = id === "more" ? systemSymbol(undefined, c.label) : undefined; return s ? { ...c, symbol: s } : c; }) } : {}), ...(day === undefined ? {} : { day }), ...(danger ? { danger } : {}), ...(edge ? { edge } : {}), ...(leaves ? { leaves } : {}), run: (value) => run(value ?? "") };
 };
 
 export function NativeList({ frame, list }: { frame: NativeListFrame; list: SystemListProps }) {
@@ -61,7 +61,7 @@ export function NativeList({ frame, list }: { frame: NativeListFrame; list: Syst
     view: list.onView, tool: (id: string) => list.tools.find((t) => t.id === id)?.run(), search: list.onSearch,
     tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id),
     check: list.onCheck, toggle: list.onToggle, more: list.onMore, note: () => note?.run(),
-    add: (title: string, groupID: string) => { if (title.trim()) list.onAdd(title.trim(), groupID); },
+    add: (title: string, groupID: string, top?: boolean) => { if (title.trim()) list.onAdd(title.trim(), groupID, top === true); },
     move: (id: string, at: string, side: "before" | "after", groupID: string) => list.onMove(id, !at ? undefined : side === "before" ? { before: at } : { after: at }, groupID),
     refresh: () => editorClient()?.syncNow(),
   });

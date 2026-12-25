@@ -76,6 +76,11 @@ test("„New task“ im Kopf öffnet das Feld der Hülle, der Name legt die Aufg
   await expect.poll(() => names(page)).toContain("Call the printer");
   await act(page, "list", "add", "   ", first);
   await expect.poll(() => names(page)).toHaveLength(5);
+  // Was jedes Objekt kann, steht gesammelt; „Delete“ bleibt in Sicht.
+  const labels = (await row(page, "Call the printer")).actions!.map((x) => x.label);
+  expect(labels).toEqual(expect.arrayContaining(["Status", "Priority", "More", "Delete"]));
+  expect(labels).not.toContain("Copy link");
+  expect(labels.length).toBeLessThanOrEqual(9);
 });
 
 test("Suchen, löschen mit Undo, eine Zeile öffnet ihr Blatt über der Liste", async ({ page }) => {
@@ -118,6 +123,10 @@ test("Eine Datenbankseite ist dieselbe Liste; als Tabelle zeichnet sie das Web",
   const before = await rows(page), last = before.find((r) => r.title === "Last")!;
   await act(page, "list", "move", last.id, before[0]!.id, "before", "");
   await expect.poll(async () => (await names(page))[0]).toBe("Last");
+  // Aus dem Feld über der Liste: oben, und die nächste gleich darunter.
+  await act(page, "list", "add", "First", "", true);
+  await act(page, "list", "add", "Second", "", true);
+  await expect.poll(async () => (await names(page)).slice(0, 3)).toEqual(["First", "Second", "Last"]);
   await act(page, "list", "tool", "table");
   await expect(page.locator("[role=grid]")).toBeVisible();
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
