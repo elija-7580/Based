@@ -6,6 +6,7 @@
 // Pipeline das Board der Datenbank-Ansicht und „Sales“: Prognose je Pipeline, Deals, die einen Schritt brauchen, und
 // Personen, bei denen es Zeit für einen Kontakt ist – alles gerechnet, nichts davon gespeichert.
 import { LibraryTabs } from "../components/LibraryTabs.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { LoadFailure } from "../shell/useSnapshot.js";
@@ -227,6 +228,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const { data, failed, reload } = useOverview(client, state);
   // Steht die Leiste des Bereichs (Companies, People, Follow-ups, Pipelines), fällt derselbe Umschalter im Kopf weg.
   const sideShown = useAreaSidebarShown();
+  const isPhone = useIsPhone();
   // Etappe 4b: eigene Personen-Datenbank verknüpfen
   const [peopleDB, setPeopleDB] = useState(false);
   // Telefonregister fürs iPhone (CardDAV vom Server)
@@ -455,7 +457,8 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
         {editing?.kind === "entry" && data ? <AddEntryDialog client={client} pipeline={editing.pipeline} data={data} onClose={() => setEditing(undefined)} onDone={(text) => { setEditing(undefined); setNotice(text); reload(); }} /> : null}
         <div className="form-behind" hidden={!!editing}>
         <div className="cust-bar">
-          {sideShown ? null : <LibraryTabs value="customers" onNavigate={to => { if (to !== "customers") onNavigate({ name: to }); }} />}
+          {/* Am Rechner führt der Pfad im Kopf zur Library. Am Telefon fehlt er neben „Back“, dort bleibt der Weg nach oben hier. */}
+          {isPhone && !sideShown ? <LibraryTabs value="customers" onNavigate={to => { if (to !== "customers") onNavigate({ name: to }); }} /> : null}
           {sideShown ? null : <BasedSwitcher label="Show" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />}
           {at.list === "pipelines" ? (
             pipeline ? (

@@ -138,19 +138,24 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
   const elsewhere = searching && !pending && !rows.length ? callRows(calls ?? [], other, hits?.hits ?? []).length : 0;
   const searchLabel = meetings ? "Search meetings" : "Search voice notes";
 
+  const newMeeting = [
+    { label: "New meeting notes", description: "Start with notes only", onSelect: () => void create(false, false) },
+    { label: "Record a meeting", description: "Transcript when you stop, summary when you ask for it", onSelect: () => void create(false, true), disabled: !canRecord },
+  ];
+  const recordVoice = { label: "Record a voice note", description: "Capture an idea by talking", onSelect: toggleVoiceNote, disabled: !canRecord };
+  const importFileItem = { label: "Import a recording", description: "An audio file from your phone or another app", onSelect: () => picker.current?.click() };
+
   return (
     <div className="content" data-testid="calls-screen" data-loaded={calls ? "" : undefined} ref={root} data-arrow-nav="off">
       <AreaKeys testID="calls-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.search, label: "search" }, { keys: "1 / 2", label: "meetings, voice notes" }]} />
       <CallsSidebar client={client} state={state} calls={calls} filter={filter} onFilter={setFilter} onNavigate={onNavigate} />
       <div className="column">
         <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="calls-count">{calls ? countLabel((calls ?? []).filter((c) => matchesFilter(c, filter)).length, filter) : ""}</p>}
-          // Meetings und Voice notes sind Filter derselben Liste: das Anlegen heißt überall gleich.
-          main={{ label: "New meeting", items: [
-            { label: "New meeting notes", description: "Start with notes only", onSelect: () => void create(false, false) },
-            { label: "Record a meeting", description: "Transcript when you stop, summary when you ask for it", onSelect: () => void create(false, true), disabled: !canRecord },
-            { label: "Record a voice note", description: "Capture an idea by talking", onSelect: toggleVoiceNote, disabled: !canRecord },
-            { label: "Import a recording", description: "An audio file from your phone or another app", onSelect: () => picker.current?.click() },
-          ] }} />
+          // Die Hauptaktion legt an, was die Liste zeigt; das andere steht daneben im Menü (25.12.2026).
+          main={meetings ? { label: "New meeting", items: [...newMeeting, recordVoice, importFileItem] }
+            : canRecord ? { label: "Record a voice note", icon: <Icon name="mic" size={16} />, onClick: toggleVoiceNote }
+            : { label: "Import a recording", onClick: () => picker.current?.click() }}
+          more={meetings ? undefined : canRecord ? [importFileItem, ...newMeeting] : newMeeting} />
         <div className="calls-bar">
           {sideShown ? null : <BasedSwitcher label="Show" value={filter} onChange={(v) => setFilter(FILTERS.find((f) => f.id === v)?.id ?? "meetings")} items={[...FILTERS]} />}
           <span className="calls-search">

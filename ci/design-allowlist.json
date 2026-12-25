@@ -3,7 +3,7 @@
   "totals": {
     "px": 121,
     "button": 227,
-    "astryx": 146
+    "astryx": 145
   },
   "files": {
     "apps/web/src/assets.css": {
@@ -183,7 +183,7 @@
       "px": 22
     },
     "apps/web/src/tasks/AgentSettingsSection.tsx": {
-      "astryx": 8
+      "astryx": 7
     },
     "apps/web/src/tasks/TasksScreen.tsx": {
       "astryx": 8

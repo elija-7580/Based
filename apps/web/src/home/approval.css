@@ -6,6 +6,8 @@
 .approval-details dt { color: var(--muted); overflow-wrap: anywhere; }
 .approval-details dt::first-letter { text-transform: uppercase; }
 .approval-details dd { margin: 0; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.approval-where, .approval-excerpt { display: block; }
+.approval-excerpt { margin-block-start: var(--space-1); padding-block-start: var(--space-1); border-block-start: 1px solid var(--line); }
 /* Eine Mail vor dem Senden: Angaben in einer Zeile, damit auch der Text ohne Rollen zu sehen ist. */
 .approval-details[data-mail] { gap: var(--space-1); max-height: 18rem; }
 .approval-details[data-mail] > div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }

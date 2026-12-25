@@ -285,7 +285,7 @@ export function CalendarGrid(p:GridProps) {
         }} />:null}
     </div>;
   }
-  const dayButton=(d:number, short=false)=><BasedButton label={short?(p.flow && new Date(d).getDate()===1?monthDay.format(d):String(new Date(d).getDate())):(p.narrow?dayOnly:shortDate).format(d)} ariaLabel={keyForDay(d)}
+  const dayButton=(d:number, short=false)=><BasedButton label={short?(p.flow && new Date(d).getDate()===1?monthDay.format(d):String(new Date(d).getDate())):(p.narrow||days.length>=7?dayOnly:shortDate).format(d)} ariaLabel={keyForDay(d)}
     variant={d===today?"primary":"ghost"} onClick={()=>p.go(d,"day")} />;
   if(view==="month") return <div ref={month} className="cal-month" style={{"--weeks":weeks.map(n=>`minmax(calc(var(--month-head) + var(--month-line) * ${n}), 1fr)`).join(" ")} as CSSProperties} role="grid" aria-label="Month">
     {days.slice(0,7).map(d=><span key={d} role="columnheader" className="t-meta">{weekday.format(d)}</span>)}

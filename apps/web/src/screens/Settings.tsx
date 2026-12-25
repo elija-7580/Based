@@ -49,7 +49,7 @@ export interface SettingsProps {
 const navIcons: Record<string, IconName> = {
   overview: "home", workspace: "buildings", sync: "sync", connections: "link", people: "person", teamspaces: "teamspace", security: "lock",
   agents: "model", "agent-work": "agent", "agent-skills": "tutor", "ai-apps": "terminal",
-  appearance: "palette", sidebar: "sidebar", editor: "page", meetings: "mic", about: "bulb",
+  appearance: "palette", sidebar: "sidebar", editor: "page", meetings: "mic", notifications: "bell", about: "bulb",
   activity: "history", account: deviceIcon(), "sync-advanced": "settings", "agent-privacy": "perm", diagnostics: "auto",
 };
 

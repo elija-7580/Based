@@ -145,7 +145,7 @@ export function PageOutline(props: { store: WorkspaceStore; pageID: string; cont
       <ul className="bx-outline-list">
         {headings.map((h, i) => (
           <li key={h.id} data-depth={Math.min(h.depth, 3)}>
-            <button type="button" className="bx-outline-item" aria-current={i === active ? "location" : undefined} title={h.title}
+            <button type="button" className="bx-outline-item" aria-current={i === active ? "location" : undefined} title={h.title} aria-label={h.title}
               onClick={() => {
                 setActive(i);
                 scrollToHeading(container, h.id);
