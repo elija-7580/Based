@@ -12,7 +12,8 @@ struct PropertyModel: Decodable, Equatable, Identifiable {
     let on: Bool?; let choices: [ChoiceModel]?; let many: Bool?; let date: Day?; let link: String?; let pages: [Linked]?
     let pills: [Pill]?; let state: String?
 
-    var empty: Bool { text.isEmpty && on != true && pills == nil }
+    /// A box without its tick is an answer too: taken away it would be gone right after the tap.
+    var empty: Bool { text.isEmpty && on == nil && pills == nil }
     var address: URL? { link.flatMap { URL(string: $0) }.flatMap { ["https", "http", "mailto", "tel"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil } }
 }
 struct FieldsModel: Decodable, Equatable { let page: String; let fields: [PropertyModel]; let failed: String? }

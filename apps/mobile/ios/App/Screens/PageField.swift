@@ -279,7 +279,6 @@ final class PageHeader: UIView, UITextViewDelegate {
 final class PageBar: UIView {
     enum Tool: Hashable { case insert, turn, todo, mark(String), link, color, outdent, indent, up, down, mention, undo, redo, more, close }
     var tapped: ((Tool) -> Void)?
-    var turned: ((String) -> Void)?
     var colored: ((String) -> Void)?
     var picked: ((String) -> Void)?
     private var buttons: [Tool: UIButton] = [:]
@@ -337,8 +336,6 @@ final class PageBar: UIView {
         add(.more, "ellipsis", "More")
         let close = button(.close, "keyboard.chevron.compact.down", "Hide keyboard")
         plate.contentView.addSubview(close)
-        buttons[.turn]?.menu = UIMenu(title: "Turn into", children: Self.kinds.map { kind in UIAction(title: kind.title, image: UIImage(systemName: kind.symbol)) { [weak self] _ in self?.turned?(kind.id) } })
-        buttons[.turn]?.showsMenuAsPrimaryAction = true
         func palette(_ title: String, _ tail: String, _ of: [String: UIColor]) -> UIMenu {
             UIMenu(title: title, options: .displayInline, children: Self.colors.map { name in
                 let dot = UIImage(systemName: tail.isEmpty ? "textformat" : "square.fill")?.withTintColor(of[name] ?? .label, renderingMode: .alwaysOriginal)
@@ -429,6 +426,8 @@ final class PageBar: UIView {
 struct SuggestionList: View {
     let rows: [PageSuggestion]
     let pick: (String) -> Void
+    @Environment(\.colorScheme) private var scheme
+    private static let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
@@ -448,9 +447,10 @@ struct SuggestionList: View {
             }
         }
         .foregroundStyle(.primary)
-        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 16))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color(uiColor: .separator).opacity(0.5), lineWidth: 0.5))
+        .clipShape(Self.shape)
+        // In light the paper below is as white as the list. In dark its surface is lighter than the page.
+        .background { Self.shape.fill(Palette.panel).shadow(color: scheme == .dark ? .clear : Palette.quiet.opacity(0.3), radius: 10, y: 2) }
+        .overlay(Self.shape.strokeBorder(Palette.raised, lineWidth: 1))
     }
 }
 

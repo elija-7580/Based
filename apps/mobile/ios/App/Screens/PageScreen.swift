@@ -89,7 +89,6 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         header.iconPicked = { [weak self] in self?.store.act(.page, "icon", $0) }
         header.resized = { [weak self] in self?.fit() }
         bar.tapped = { [weak self] in self?.use($0) }
-        bar.turned = { [weak self] in self?.edit(on: "turn", ["type": $0]) }
         bar.colored = { [weak self] in self?.color($0) }
         bar.picked = { [weak self] in self?.edit(["op": "pick", "id": $0]) }
         bar.menu(more: [
@@ -113,7 +112,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         header.above = view.safeAreaInsets.top
-        if size != view.bounds.size { size = view.bounds.size; fit() }
+        if size != view.bounds.size { size = view.bounds.size; turning(false); fit() }
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -188,7 +187,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         linksHeight = tall(links)
         let room = UIEdgeInsets(top: height + (fieldsHeight > 0 ? fieldsHeight + 16 : 0), left: margin, bottom: 32 + (linksHeight > 0 ? linksHeight + 8 : 0), right: margin)
         if field.textContainerInset != room { field.textContainerInset = room }
-        field.frames = [header, fields, links].compactMap { $0 }
+        field.frames = ([header, fields, links] as [UIView?]).compactMap { $0 }
         laidOut()
     }
 
@@ -394,6 +393,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             return
         }
         marks = nil
+        // A tap into the text wants to write there.
+        if at != sent { turning(false) }
         if !doc.suggest.isEmpty, at != sent { edit(["op": "close"]) }
         settle()
     }
@@ -418,6 +419,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             field.typingAttributes = PageInk.attributes(now.block, next)
             for mark in next.marks { on.insert(.mark(String(mark))) }
             if now.block.look.kind == "todo" { on.insert(.todo) }
+            if let panel = field.inputView as? TurnPanel { on.insert(.turn); panel.show(kind: now.block.look.kind) }
             let code = now.block.look.kind == "code"
             let wanted: UITextAutocorrectionType = code ? .no : .default
             if field.autocorrectionType != wanted {
@@ -432,6 +434,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     func textViewDidEndEditing(_ view: UITextView) {
         flush()
+        turning(false)
         if !doc.suggest.isEmpty { edit(["op": "close"]) }
     }
 
@@ -440,6 +443,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private func use(_ tool: PageBar.Tool) {
         switch tool {
         case .insert, .mention:
+            // What they offer is filtered by typing.
+            turning(false)
             let at = field.selectedRange.location, text = field.textStorage.string as NSString
             let sign = tool == .insert ? "/" : "@"
             let free = at == 0 || at > text.length || [10, 32, 40, 0x2028].contains(Int(text.character(at: at - 1)))
@@ -455,8 +460,20 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         case .undo: edit(["op": "undo"])
         case .redo: edit(["op": "redo"])
         case .close: self.view.endEditing(true)
-        case .turn, .color, .more: break
+        case .turn: turning(field.inputView == nil)
+        case .color, .more: break
         }
+    }
+
+    /// "Turn into" takes the place of the keyboard, so the line stays in sight. After a choice the keyboard is back.
+    private func turning(_ on: Bool) {
+        guard on != (field.inputView != nil) else { return }
+        field.inputView = on ? TurnPanel(kind: style()?.block.look.kind ?? "text", window: view.window) { [weak self] type in
+            self?.edit(on: "turn", ["type": type])
+            self?.turning(false)
+        } : nil
+        if field.isFirstResponder { field.reloadInputViews() }
+        settle()
     }
 
     func format(_ mark: String) {

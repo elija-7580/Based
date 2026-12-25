@@ -42,14 +42,15 @@ struct MonthView: UIViewRepresentable {
                 view.setVisibleDateComponents(DateComponents(calendar: calendar, year: parts.year, month: parts.month), animated: old != nil)
             }
         }
-        if let old, old.marks != model.marks {
-            let days = Set(old.marks.keys).union(model.marks.keys).filter { old.marks[$0] != model.marks[$0] }.compactMap { Int($0) }
+        if old?.marks != model.marks {
+            let old = old?.marks ?? [:], days = Set(old.keys).union(model.marks.keys).filter { old[$0] != model.marks[$0] }.compactMap { Int($0) }
             view.reloadDecorations(forDateComponents: days.map(parts), animated: false)
         }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UICalendarView, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        // iOS does not press its month together: with less height it cuts off the last week.
         let size = uiView.systemLayoutSizeFitting(CGSize(width: width, height: UIView.layoutFittingCompressedSize.height), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
         return CGSize(width: width, height: size.height)
     }
@@ -74,18 +75,7 @@ struct MonthView: UIViewRepresentable {
 
         func calendarView(_ calendarView: UICalendarView, decorationFor dateComponents: DateComponents) -> UICalendarView.Decoration? {
             guard let day = DayNumber.of(dateComponents), let count = shown?.marks[String(day)], count > 0 else { return nil }
-            return .customView {
-                let dots = UIStackView(arrangedSubviews: (0..<min(count, 3)).map { _ in
-                    let dot = UIView()
-                    dot.backgroundColor = Palette.quietColor
-                    dot.layer.cornerRadius = 2.5
-                    dot.widthAnchor.constraint(equalToConstant: 5).isActive = true
-                    dot.heightAnchor.constraint(equalToConstant: 5).isActive = true
-                    return dot
-                })
-                dots.spacing = 3
-                return dots
-            }
+            return .customView { DayDots(count: min(count, 3)) }
         }
 
         func calendarView(_ calendarView: UICalendarView, didChangeVisibleDateComponentsFrom previousDateComponents: DateComponents) {
@@ -100,6 +90,28 @@ struct MonthView: UIViewRepresentable {
             Haptics.shared.play(.selection)
             choose(day)
         }
+    }
+}
+
+/// The dots of a day. iOS asks a decoration for its size, and a stack of views has none to tell.
+private final class DayDots: UIView {
+    private static let size: CGFloat = 5, gap: CGFloat = 3
+    private let count: Int
+
+    init(count: Int) {
+        self.count = count
+        super.init(frame: .zero)
+        frame.size = intrinsicContentSize
+        backgroundColor = .clear
+        isOpaque = false
+    }
+    required init?(coder: NSCoder) { nil }
+
+    override var intrinsicContentSize: CGSize { CGSize(width: CGFloat(count) * (Self.size + Self.gap) - Self.gap, height: Self.size) }
+    override func sizeThatFits(_ size: CGSize) -> CGSize { intrinsicContentSize }
+    override func draw(_ rect: CGRect) {
+        Palette.quietColor.setFill()
+        for at in 0..<count { UIBezierPath(ovalIn: CGRect(x: CGFloat(at) * (Self.size + Self.gap), y: 0, width: Self.size, height: Self.size)).fill() }
     }
 }
 
@@ -241,9 +253,12 @@ struct SpanChart: View {
             }
             LazyHStack(spacing: 0) {
                 ForEach(stretches(axis.minor)) { step in
-                    Text(step.label).font(.caption.weight(step.now ? .bold : .regular)).monospacedDigit()
-                        .foregroundStyle(step.now ? Palette.action : Palette.quiet).lineLimit(1).fixedSize()
-                        .frame(width: step.width, height: 24)
+                    // A week is named after its first day, so the number stands there. Only a day of its own can be today.
+                    let single = step.width <= day, today = step.now && single
+                    Text(step.label).font(.caption.weight(today ? .bold : .regular)).monospacedDigit()
+                        .foregroundStyle(today ? Palette.action : Palette.quiet).lineLimit(1).fixedSize()
+                        .padding(.leading, single ? 0 : 4)
+                        .frame(width: step.width, height: 24, alignment: single ? .center : .leading)
                 }
             }
             .frame(height: 24)
@@ -299,10 +314,11 @@ struct SpanChart: View {
                     Text(row.title).font(.body).lineLimit(1).strikethrough(row.lead?.on == true, color: Palette.quiet)
                         .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary)
                     Text(row.end ?? "No date").font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet).lineLimit(1).layoutPriority(1)
-                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 16).padding(.top, 8)
-                .frame(width: seen, height: Self.height, alignment: .top).contentShape(Rectangle())
+                // The lines of today and of the months pass behind the words, not through them.
+                .padding(.horizontal, 4).background(Palette.card)
+                .padding(.horizontal, 12).padding(.top, 8)
+                .frame(width: seen, height: Self.height, alignment: .topLeading).contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
             .modifier(HoldMenu(store: store, part: .list, row: row))

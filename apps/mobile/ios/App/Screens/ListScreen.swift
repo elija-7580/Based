@@ -45,7 +45,19 @@ struct ListScreen: View {
         } else { rows }
     }
 
+    /// The month fills the screen. Once a day is chosen, its rows come into sight below it.
     private var rows: some View {
+        ScrollViewReader { reader in
+            listing.onChange(of: list?.month?.day) { old, day in
+                guard old != nil, day != nil, let list, let shown = list.sections.first else { return }
+                // Without "New" (locked, or its field is open) the last row ends the day.
+                let end = list.create != nil && entry != shown.id ? Self.dayEnd : shown.rows.last?.id
+                if let end { withAnimation(.snappy) { reader.scrollTo(end, anchor: .bottom) } }
+            }
+        }
+    }
+
+    private var listing: some View {
         List {
             if let list {
                 Section {
@@ -185,7 +197,7 @@ struct ListScreen: View {
                 ForEach(rows) { ListRow(store: store, part: .list, row: $0, lines: 1) }
                     .onMove(perform: list.sortable == true ? { move(rows, from: $0, to: $1, in: section.id) } : nil)
                 if let create = list.create, section.open != false {
-                    if entry == section.id { entryField(create, group: section.id) } else { newButton(create, in: section.id) }
+                    if entry == section.id { entryField(create, group: section.id) } else { newButton(create, in: section.id).id(list.month != nil && section.id == list.sections.first?.id ? Self.dayEnd : "new-" + section.id) }
                 }
             } header: {
                 if let month = list.month, section.id == list.sections.first?.id { dayHeader(section, month) } else if let title = section.title { header(title, section) }
@@ -196,7 +208,7 @@ struct ListScreen: View {
     /// The chosen day of a calendar. It doesn't fold, it leads back to today.
     private func dayHeader(_ section: SectionModel, _ month: ListModel.Month) -> some View {
         HStack(spacing: 6) {
-            Text(section.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+            Text(section.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
             Text(String(section.count ?? section.rows.count)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
             Spacer(minLength: 8)
             if month.day != month.today {
@@ -379,6 +391,8 @@ struct ListScreen: View {
     // MARK: A new row
 
     private static let top = "\u{0}"
+    /// The last row of the chosen day in a calendar.
+    private static let dayEnd = "day-end"
 
     private func newButton(_ create: ListModel.Create, in group: String) -> some View {
         Button { Haptics.shared.play(.soft); write(in: group) } label: {
