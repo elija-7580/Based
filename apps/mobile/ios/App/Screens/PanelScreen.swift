@@ -79,7 +79,7 @@ struct PanelScreen: View {
                     Haptics.shared.play(.soft)
                     searches.toggle()
                     if !searches { store.act(.panel, "search", "") }
-                } label: { ControlSymbol(name: searches ? "xmark" : "magnifyingglass") }
+                } label: { ControlSymbol(name: searches ? "xmark" : "text.magnifyingglass") }
                     .accessibilityLabel(searches ? "Close search" : search.placeholder).accessibilityIdentifier("panel-search")
             }
             if let tools = panel.tools, !tools.isEmpty {
@@ -180,7 +180,8 @@ struct FormLine: View {
             RowLine(row: row, lines: 3).fontWeight(.semibold)
         } else {
             HStack(spacing: 8) {
-                RowLine(row: row, lines: 4)
+                // What a connection may read and write stands at the end of its description: never cut short.
+                RowLine(row: row, lines: 12)
                 if let actions = row.actions, let first = actions.first {
                     if actions.count == 1 { single(first) } else { more(actions) }
                 }

@@ -247,6 +247,7 @@ struct HoldMenu: ViewModifier {
 
 /// The agents as round faces, to push sideways. A ring says that one is at work.
 struct FaceShelf: View {
+    var title: String?
     let rows: [RowModel]
     let open: (RowModel) -> Void
     @ScaledMetric(relativeTo: .footnote) private var width = 72.0
@@ -259,7 +260,7 @@ struct FaceShelf: View {
             .contentMargins(.horizontal, max(0, EdgeToEdge.margin - 4), for: .scrollContent)
             .scrollClipDisabled()
             .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
-        }
+        } header: { SectionTitle(title: title).padding(.leading, EdgeToEdge.margin) }
         .modifier(EdgeToEdge())
     }
 

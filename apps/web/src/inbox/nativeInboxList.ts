@@ -18,6 +18,9 @@ const leadOf = (row: InboxRow): NativeLead => {
   return h.actor && h.actor.kind !== "system" ? { letter: h.actor.name.slice(0, 1).toUpperCase() } : symbolLead(categoryIcon(h.category));
 };
 
+/** Wartet auf ein Ja: Das sagt ein Wort, das Blau des Kreises trägt auch, was nur ungelesen ist (Astra, 25.12.2026). */
+const asks = (row: InboxRow) => row.head.kind === "needsYou" && !!row.head.body?.startsWith("Wants to ");
+
 export function inboxSections(lines: readonly InboxLine[], now: number, captures: ReadonlyMap<string, { data: NotificationData }>) {
   const out: { id: string; title: string; rows: (NativeRow & { of: InboxRow })[] }[] = [];
   for (const line of lines) {
@@ -25,7 +28,7 @@ export function inboxSections(lines: readonly InboxLine[], now: number, captures
     const row = line.row, capture = captures.get(row.head.id)?.data, text = inboxText(row.head);
     const stage = capture?.captureIdea?.status === "failed" ? "Failed" : capture && ideaLabel(capture);
     const more = row.items.length - 1;
-    const detail = [stage, text.detail, more > 0 ? `${more} earlier` : undefined].filter(Boolean).join(" · ");
+    const detail = [stage, asks(row) ? "Needs approval" : undefined, text.detail, more > 0 ? `${more} earlier` : undefined].filter(Boolean).join(" · ");
     out.at(-1)?.rows.push({ of: row, id: row.key, title: text.title, ...(detail ? { detail } : {}), end: shortAge(row.atMs, now), lead: leadOf(row), ...(row.unseen ? { unread: true as const } : {}) });
   }
   return out;

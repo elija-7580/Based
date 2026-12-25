@@ -222,7 +222,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     const entries = more && systemMenuOf(more), first = more && entries ? systemItems(entries).flatMap((m, i) => m.label && m.label !== "Open" ? [{ id: id(more) + "#" + i, label: m.label }] : []) : [];
     open(el);
     put({ kind: "row", id: key, label: title, tap: true, row: { id: key, title, ...(goal ? { detail: goal } : {}), ...(stand ? { end: stand, ...(waits ? { tone: "needs" as const } : {}) } : {}), ...(lead ? { lead } : {}), strong: true, ...(first.length ? { actions: first } : {}) } }, head);
-    if (next) { const to = id(next), sign: NativeLead | undefined = waits ? { state: "needs" } : leadOf(next); put({ kind: "row", id: to, label: nameOf(next), tap: true, row: { id: to, title: nameOf(next), ...(under ? { detail: under } : {}), ...(sign ? { lead: sign } : {}) } }, next); }
+    if (next) { const to = id(next), sign: NativeLead | undefined = waits ? { state: "needs" } : /^Stopped\b/.test(step) ? { state: "failed" } : /^Running\b/.test(step) ? { state: "running" } : leadOf(next); put({ kind: "row", id: to, label: nameOf(next), tap: true, row: { id: to, title: nameOf(next), ...(under ? { detail: under } : {}), ...(sign ? { lead: sign } : {}) } }, next); }
     section = undefined;
   };
 
@@ -326,6 +326,9 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     for (const x of el.children) walk(x);
   };
   walk(root);
+  // Was auf den Menschen wartet, steht auch in einer langen Fläche oben.
+  const ahead = new Set([...root.querySelectorAll("[data-native-first]")].flatMap((x) => [x, ...x.querySelectorAll("*")]).map(idOf));
+  if (ahead.size) view.sections.sort((a, b) => Number(ahead.has(b.id)) - Number(ahead.has(a.id)));
   view.sections = view.sections.filter((s) => s.items.length || s.fold && s.count !== "0" || s.note || s.title && s.count === undefined);
   return view;
 }

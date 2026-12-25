@@ -410,7 +410,7 @@ final class ScreenEdge: UIView {
         isUserInteractionEnabled = false
         isAccessibilityElement = false
         layer.zPosition = 1
-        (layer as? CAGradientLayer)?.locations = [0, 0.8, 1]
+        (layer as? CAGradientLayer)?.locations = [0, 0.9, 1]
         paint()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (edge: ScreenEdge, _: UITraitCollection) in edge.paint() }
     }

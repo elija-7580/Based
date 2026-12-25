@@ -140,7 +140,7 @@ test("Fragen: Erwähnung aus der Hülle, gesendet mit Link, Antwort in Stücken"
   await act(page, "home", "tap", (await rowsOf(page, "home", "answers"))[0]!.id);
   await expect.poll(async () => ((await part(page, "ask"))?.["answer"] as { kind: string }[] | undefined)?.map((b) => b.kind)).toEqual(["text", "item"]);
   const ask = (await part(page, "ask"))!;
-  expect((ask["buttons"] as { label: string }[]).map((b) => b.label)).toEqual(["Save as page", "Continue in chat", "Remove from Home"]);
+  expect((ask["buttons"] as { label: string }[]).map((b) => b.label)).toEqual(["Save as page", "Open in Chat", "Remove from Home"]);
   await expect.poll(async () => ((await part(page, "ask"))?.["sources"] as Row[]).map((r) => r.title)).toEqual(["Launch plan"]);
   await act(page, "ask", "link", "based://page/" + id);
   await expect.poll(async () => (await part(page, "page"))?.title).toBe("Launch plan");

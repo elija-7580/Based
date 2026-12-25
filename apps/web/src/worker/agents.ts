@@ -332,10 +332,10 @@ export class AgentHost {
       case "searchRuns": {
         const q = a.q.trim().toLowerCase();
         if (!q) return [];
-        const hits: Array<{ id: string; title: string; updatedAt: number }> = [];
+        const hits: Array<{ id: string; title: string; updatedAt: number; result?: string }> = [];
         for (const r of s.runs()) {
           const title = r.data.title || r.name;
-          if (title.toLowerCase().includes(q)) hits.push({ id: r.id, title, updatedAt: r.updatedAt });
+          if (title.toLowerCase().includes(q)) hits.push({ id: r.id, title, updatedAt: r.updatedAt, ...(r.data.result ? { result: r.data.result.slice(0, 400) } : {}) });
           if (hits.length >= (a.limit ?? 20)) break;
         }
         return hits;

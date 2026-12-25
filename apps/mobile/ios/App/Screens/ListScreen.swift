@@ -147,7 +147,7 @@ struct ListScreen: View {
 
     @ViewBuilder private func section(_ list: ListModel, _ section: SectionModel) -> some View {
         let rows = store.rows(section.rows)
-        if section.faces == true { FaceShelf(rows: rows) { store.tap(.list, $0) } }
+        if section.faces == true { FaceShelf(title: section.title, rows: rows) { store.tap(.list, $0) } }
         else if section.title != nil || !rows.isEmpty {
             Section {
                 ForEach(rows) { ListRow(store: store, part: .list, row: $0, letter: page == "mail") }

@@ -199,7 +199,7 @@ export function AgentsView(p: Props) {
             <div className="agents-cols t-meta" aria-hidden="true"><span>Task</span>{agent ? null : <span>Agent</span>}<span>When</span></div>
             <div ref={list} className="agents-groups" role="group" aria-label="Tasks by status" tabIndex={0} data-list-keys="" data-arrow-nav="off" data-testid="team-work" data-one={agent ? "" : undefined}>
               {groups.map((g) => (
-                <section key={g.id} aria-label={g.label}>
+                <section key={g.id} aria-label={g.label} data-native-first={g.id === "needsYou" && g.total && !agent ? "" : undefined}>
                   <BasedGroupHead label={g.label} count={g.total} open={!closed.includes(g.id)} controls={`agents-${g.id}`} tone={g.id === "needsYou" && g.total ? "danger" : "muted"}
                     onToggle={() => setClosed((c) => (c.includes(g.id) ? c.filter((x) => x !== g.id) : [...c, g.id]))} />
                   {closed.includes(g.id) || !g.items.length ? null : (

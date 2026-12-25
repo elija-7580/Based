@@ -150,6 +150,11 @@ test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die
     await c.agents({ op: "createRun", data: { kind: "request", agentID: agent, status: "needsYou", title: "Book the studio", projectID: site, approval: { name: "calendar_create_event", callID: "r", arguments: { title: "Studio", start: "2027-01-14T10:00" } } } });
     return { site, letter };
   });
+  // Astra P6: was wartet, steht vor den Agenten und vor allem, was sich einrichten lässt.
+  await go(page, "team");
+  await item(page, "Book the studio");
+  expect((await panel(page))!.sections[0]!.items[0]!.label).toBe("Book the studio");
+
   await go(page, "team-projects");
   const letter = await item(page, "Newsletter"), site = await item(page, "Website relaunch");
   expect((await panel(page))).toMatchObject({ page: "projects", title: "Projects", search: { placeholder: "Search goals and steps" }, tools: [{ label: "Status", value: "All" }] });
@@ -180,6 +185,16 @@ test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die
   await act(page, "panel", "set", amount.id, "20");
   await act(page, "panel", "submit", amount.id);
   await expect.poll(async () => (await item(page, "Budget")).value).toContain("20.00 €");
+  // Astra P5: neben einer falschen Eingabe steht, was weiter gilt.
+  await act(page, "panel", "press", (await item(page, "Budget")).id);
+  await expect.poll(async () => (await items(page)).find((x) => /budget/i.test(x.label))?.kind).toBe("text");
+  const wrong = await item(page, /budget/i);
+  await act(page, "panel", "set", wrong.id, "abc");
+  await act(page, "panel", "submit", wrong.id);
+  await expect.poll(async () => JSON.stringify(await items(page))).toContain("The limit is still 20.00 €.");
+  await act(page, "panel", "set", (await item(page, /budget/i)).id, "20");
+  await act(page, "panel", "submit", (await item(page, /budget/i)).id);
+  await expect.poll(async () => (await item(page, "Budget")).kind).toBe("info");
   // Unten nur das Feld und Senden: Diktieren kann die Tastatur.
   const last = (await panel(page))!.sections.at(-1)!.items;
   expect(last.map((x) => x.label)).toEqual(["Tell Based about Newsletter", "Send"]);
