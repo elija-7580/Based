@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ready } from "./crawl-tools.js";
 import { fillWorkspace } from "./full-workspace.js";
+import { test as stored } from "./replay/fixture.js";
 
 // Befunde aus dem Bild-Durchgang (Elijá, 25. 12. 2026): Freigaben nennen Agent und Seite, Zähler stimmen, eine leere
 // Suche sagt, warum nichts da ist, Analytics steht auf einer Linie, nichts rollt doppelt.
@@ -21,7 +22,8 @@ async function open(page: Page, theme: "light" | "dark") {
 }
 const go = (page: Page, hash: string) => page.evaluate((h) => { location.hash = h; }, hash);
 
-test("Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents", async ({ page }) => {
+// Mit festem Profil: WebKit verliert den gefüllten Workspace sonst beim Neuladen.
+stored("Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents", async ({ page }) => {
   await open(page, "light");
   // Erst nach einem Neustart hängen die gefüllten Freigaben am Läufer und lassen sich beantworten.
   await page.reload();
