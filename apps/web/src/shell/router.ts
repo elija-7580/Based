@@ -194,7 +194,8 @@ const areaOf = (r: Route): Route["name"] =>
 
 /**
  * Wohin im Verlauf „Back“ oder Escape einer Ansicht gehört (`up`, 22.12.2026): zurück auf ihre Liste, damit man nicht
- * zwischen Liste und Sache pendelt. Ein Klick auf einen Bereich ist dagegen immer ein neuer Schritt (Elijá 25.12.2026:
+ * zwischen Liste und Sache pendelt. Home aus einer Seite heraus gilt ebenso als Rückkehr (Elijá 22.12.2026: „zurück mit
+ * Wischen geht immer in die zuletzt geöffnete Seite hinein“). Ein Klick auf jeden anderen Bereich ist dagegen immer ein neuer Schritt (Elijá 25.12.2026:
  * „vor und zurück … sollte immer zur letzten Ansicht gehen, manchmal geht das zu weit zurück“). Ergebnis: Platz des Eintrags, auf den der Tab zurückgeht; "replace", wenn man aus einer Sache in
  * ihre Liste geht, ohne von dort gekommen zu sein; sonst `undefined` (ein gewöhnlicher neuer Schritt).
  */
@@ -441,7 +442,7 @@ export class History {
   private go(r: Route, opts: { replace?: boolean; up?: boolean } = {}) {
     if (sameRoute(r, this.route) && !opts.replace) return;
     const tab = this.active;
-    const at = opts.replace || sameStop(r, this.route) ? "replace" : opts.up ? returnTo(tab.entries, tab.index, r) : undefined;
+    const at = opts.replace || sameStop(r, this.route) ? "replace" : opts.up || r.name === "home" ? returnTo(tab.entries, tab.index, r) : undefined;
     if (typeof at === "number") {
       tab.index = at;
       this.syncURL();

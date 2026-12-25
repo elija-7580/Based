@@ -334,6 +334,15 @@ describe("Zurück führt dorthin, wo man herkam (22.12.2026)", () => {
     return h;
   };
 
+  it("Home → Seite → Home ist eine Rückkehr: Zurück öffnet die Seite nicht noch einmal", () => {
+    const h = at(page("a"), page("b"), { name: "home" });
+    expect(h.route).toEqual({ name: "home" });
+    expect(h.canBack).toBe(false);
+    // Vor führt weiter in die Seite, die man verlassen hat
+    h.forward();
+    expect(h.route).toEqual(page("a"));
+  });
+
   it("ein Klick auf einen schon besuchten Bereich ist ein neuer Schritt: Zurück führt auf das, was man zuletzt sah", () => {
     const h = at({ name: "mail" }, page("a"), { name: "mail" }, { name: "home" });
     const seen: Route[] = [];

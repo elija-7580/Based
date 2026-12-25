@@ -116,6 +116,7 @@ die Leiste zeichnet sie, nicht der Screen). Eigene Listen (Chats, Projekte als F
 **Zurück und Vor gehen immer genau eine Ansicht.** Jeder Klick auf einen Bereich, einen Reiter, ein Postfach, eine
 Liste oder einen Chat ist ein Schritt und steht in der Adresse (`#tasks~requests`, `#mail~sent`; `useAreaView`). Nur
 „Back“ und Escape einer Ansicht führen auf ihre Liste, ohne einen neuen Schritt anzulegen (`navigate(r, { up: true })`).
+Aus einer Seite nach Home ist ebenfalls eine Rückkehr: Zurück öffnet die Seite nicht wieder (Elijá, 22. 12. 2026).
 Die Einstellungen bleiben zusammen ein Halt. Die Knöpfe dafür stehen in jedem Kopf, auch im Chat. Test:
 `apps/web/e2e/back-and-sidebar.spec.ts`.
 
