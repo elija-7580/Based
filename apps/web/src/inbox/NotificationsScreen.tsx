@@ -26,8 +26,10 @@ import { CaptureDialog } from "./CaptureDialog.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { desktopAlerts } from "./alerts.js";
-import { MAIL_ALERT_OPTIONS, mailAlerts, type MailAlertMode } from "../mail/alerts.js";
+import { PaneDivider } from "../shell/PaneDivider.js";
+import { askedPage } from "../home/ApprovalDetails.js";
+import { approvalText } from "@based/brain/home";
+import { NotifyAbout, NotifyDevice } from "./NotificationOptions.js";
 import { featureVisible } from "../shell/beta.js";
 import { asSplit } from "../shell/newTabIntent.js";
 import { idleFocus } from "../shell/idleFocus.js";
@@ -107,6 +109,12 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const unread = useMemo(() => unreadCount(notifications), [notifications]);
   const waiting = useMemo(() => inboxRows(notifications, { categories: ["approvals"] }).length, [notifications]);
   const total = useMemo(() => inboxRows(notifications).length, [notifications]);
+  // Die Nachricht nennt nur die Handlung („Wants to move a page to the Trash“); welche Seite, sagt der Lauf.
+  const asks = (h: InboxRow["head"]) => {
+    const run = h.kind === "needsYou" && h.target?.type === "run" ? snap?.runs.find((r) => r.id === h.target?.id) : undefined;
+    const ask = run?.data.status === "needsYou" ? run.data.approval : undefined;
+    return ask ? approvalText(ask.name, ask.arguments, askedPage(ask.arguments)) : undefined;
+  };
   const current = rows.find((r) => r.key === selected);
   // In der iPhone-App zeichnet SwiftUI die Liste (mobile/nativeScreens.ts). Eine Freigabe kommt dort als Blatt darüber,
   // jede andere Nachricht öffnet sich hier.
@@ -346,11 +354,12 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               {lines.map((line) => line.kind === "divider" ? (
                 <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
               ) : (
-                <Row capture={captures.get(line.row.head.id)?.data} key={line.row.key} row={line.row} now={now} selected={line.row.key === selected} picked={picked.has(line.row.key)} expanded={expanded.has(line.row.key)}
+                <Row asks={asks(line.row.head)} capture={captures.get(line.row.head.id)?.data} key={line.row.key} row={line.row} now={now} selected={line.row.key === selected} picked={picked.has(line.row.key)} expanded={expanded.has(line.row.key)}
                   onSelect={() => setSelected(line.row.key)} onOpen={() => open(line.row)} onDone={() => done(line.row)}
                   onToggle={() => setExpanded((x) => { const n = new Set(x); if (n.has(line.row.key)) n.delete(line.row.key); else n.add(line.row.key); return n; })} />
               ))}
             </ul>
+            {current && !sheet ? <PaneDivider initial={0.4} label="Resize list and preview" storageKey="based.inbox.share" /> : null}
             <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
               {sheet && state.agents ? <PhoneRequest key={"sheet-" + sheet.id} client={client} snap={state.agents} runID={sheet.id} approvals={sheet.approvals} writable={writable} onOpen={() => { setSelected(undefined); onNavigate({ name: "agent", id: sheet.id }); }} onClose={() => setSelected(undefined)} /> : current ? <Preview row={current} client={client} state={state} onNavigate={onNavigate} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={ideaFiling.open} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
                 const route = targetRoute(current.head.target);
@@ -376,11 +385,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   );
 }
 
-function Row({ capture, row, now, selected, picked, expanded, onSelect, onOpen, onDone, onToggle }: { capture: NotificationData | undefined; row: InboxRow; now: number; selected: boolean; picked: boolean; expanded: boolean; onSelect: () => void; onOpen: () => void; onDone: () => void; onToggle: () => void }) {
+function Row({ asks, capture, row, now, selected, picked, expanded, onSelect, onOpen, onDone, onToggle }: { /** Worum die Freigabe bittet, mit dem Namen der Seite. */ asks: string | undefined; capture: NotificationData | undefined; row: InboxRow; now: number; selected: boolean; picked: boolean; expanded: boolean; onSelect: () => void; onOpen: () => void; onDone: () => void; onToggle: () => void }) {
   const h = row.head;
   const more = row.items.length - 1;
   const stage = capture?.captureIdea?.status === "failed" ? "Failed" : capture && ideaLabel(capture);
-  const text = inboxText(h);
+  const text = inboxText(asks ? { ...h, body: asks } : h);
   // Zwei Zeilen wie bei Linear (Elijá, 22. 12. 2026): oben worum es geht, darunter was passiert ist; links wer es war.
   const who = h.actor && h.actor.kind !== "system" ? h.actor.name : undefined;
   const circle = inboxCircle(h.kind);
@@ -465,26 +474,16 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
 }
 
 function Settings({ client, muted, onClose }: { client: StoreClient; muted: readonly InboxCategory[]; onClose: () => void }) {
-  const alerts = useSyncExternalStore(desktopAlerts.subscribe, desktopAlerts.get);
-  const toggle = (id: InboxCategory, on: boolean) => void client.agents({ op: "inboxMute", categories: on ? muted.filter((m) => m !== id) : [...muted, id] }).catch(() => undefined);
-  const blocked = desktopAlerts.blocked();
-  const mail = useSyncExternalStore(mailAlerts.subscribe, mailAlerts.get);
   return (
     <BasedInlineForm onClose={onClose} title="Notification settings" subtitle="Choose what shows up here. What you turn off creates no notification at all." testID="notifications-settings"
       actions={<BasedButton label="Done" variant="primary" onClick={onClose} />}>
       <fieldset className="team-members">
         <legend className="t-meta">Notify me about</legend>
-        <BasedCheck label="Approvals and questions" description="An agent waits for your answer" checked={!muted.includes("approvals")} onChange={(v) => toggle("approvals", v)} />
-        <BasedCheck label="Agents" description="A task finished or failed, or an agent pings you" checked={!muted.includes("agents")} onChange={(v) => toggle("agents", v)} />
-        <BasedCheck label="Routines" description="A routine ran" checked={!muted.includes("routines")} onChange={(v) => toggle("routines", v)} />
-        <BasedCheck label="Due tasks" description="A row in a database is due today or overdue" checked={!muted.includes("tasks")} onChange={(v) => toggle("tasks", v)} />
-        <BasedCheck label="Calendar" description="An event starts within 15 minutes" checked={!muted.includes("calendar")} onChange={(v) => toggle("calendar", v)} />
-        <BasedCheck label="Comments" description="Someone comments on a page you share" checked={!muted.includes("comments")} onChange={(v) => toggle("comments", v)} />
+        <NotifyAbout client={client} muted={muted} />
       </fieldset>
       <fieldset className="team-members">
         <legend className="t-meta">On this device</legend>
-        <BasedCheck label="Desktop notifications" description={!desktopAlerts.supported() ? "Not available here" : blocked ? "Blocked in the system settings for Based" : "While Based is in the background"} checked={alerts} disabled={!desktopAlerts.supported() || blocked} onChange={(v) => void desktopAlerts.set(v)} />
-        {featureVisible("mail") ? <div className="row"><span className="grow t-desc">Also sets the unread number on the app icon</span><BasedPicker label="Mail" options={MAIL_ALERT_OPTIONS} value={mail} onChange={(id) => mailAlerts.set(id as MailAlertMode)} testID="mail-alerts" /></div> : null}
+        <NotifyDevice />
       </fieldset>
     </BasedInlineForm>
   );

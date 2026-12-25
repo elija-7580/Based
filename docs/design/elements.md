@@ -230,6 +230,24 @@ keine Vorschau. Inhalt und Regeln des Prompts: `docs/connections.md`, „Setup p
 `BasedChoiceRow` (wessen Arbeit sieht man) · `BasedGroupHead` (zuklappbare Gruppe mit Anzahl) · Vorschau. Gebaut in
 Agents (`packages/ui/src/astryx/workspace.tsx`). Aufgaben und Agenten stehen nie gemischt in einer Liste.
 
+### Platz, Zähler und Teiler (25. 12. 2026)
+
+Aus einem Durchgang über alle Bereiche in 900 × 600, 1280 × 820 und 1728 × 1000:
+
+- **„Needs you“ zählt überall gleich:** nur Freigaben und Fragen, auf Home wie im Eingang. Mail-Antworten und Ideen zum
+  Durchsehen stehen in der Gruppe „To review“ darunter.
+- **Eine Freigabe nennt ihre Seite:** in den Einzelheiten (`ApprovalDetails`) Titel als Link, Ort („In Haus / Garten“,
+  „Top level“), Zahl der Unterseiten und der Anfang des Textes, bevor „Allow“ kommt. Die Vorschau daneben ist mindestens 22.5rem breit.
+- **Knöpfe bleiben bei ihrer Bitte:** die Zeilen unter „Needs you“ sind höchstens 46rem breit; was übrig ist, bekommt die Agenda.
+- **Eingabefeld auf Home:** in niedrigen Fenstern (≤ 43rem) in Ruhe eine Zeile, mit Fokus oder Text wieder ganz.
+- **Reiter einer Datenbank:** passt nicht jede Ansicht, steht der Rest mit Namen im Menü „More views“; die gezeigte bleibt stehen.
+- **Runs im schmalen Fenster:** unter 720 px Liste mit denselben Gruppen statt Board (`narrowList`). Es rollt nur die Liste.
+- **Agents:** reicht es nicht für drei Spalten, stehen die Agenten als Zeile über den Aufgaben.
+- **Liste und Vorschau:** ohne Auswahl gehört die Fläche der Liste (höchstens 64rem). Mit Auswahl trennt `PaneDivider` beide
+  (ziehen, Pfeiltasten, Doppelklick setzt zurück); die Teilung merkt sich das Gerät.
+- **Leere Suche:** Satz mit dem Suchtext und „Clear search“ (`ghost`); der Fokus geht zurück ins Feld.
+- **Prozent nur mit Nenner:** „4 of 11“, die Prozentzahl daneben in `meta`.
+
 ### Arbeit im Überblick (Home)
 
 Entwurf vom 22. 12. 2026 nach Vorbildern, die Elija ausgewählt hat (Linear, Notion, Amie). Der Überblick mit dem Main

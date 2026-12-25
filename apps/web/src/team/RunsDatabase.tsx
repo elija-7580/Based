@@ -61,7 +61,7 @@ export function RunsDatabase({ client, state }: { client: StoreClient; state: Sh
   return (
     <div className="page-body" data-testid="runs-database" data-letters="free">
       {home?.waiting ? <p className="t-desc" role="status">New runs appear here after you update your Based server.</p> : null}
-      <View store={store} blockID={blockID} databaseID={databaseID} readOnly={state.status.state === "readonly"} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage />
+      <View store={store} blockID={blockID} databaseID={databaseID} readOnly={state.status.state === "readonly"} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage narrowList />
     </div>
   );
 }

@@ -51,19 +51,22 @@
 /* Spalten: Projekt, Nächstes, Personen, Fortschritt, Menü. Schmal stehen sie untereinander. Die erste Zeile jeder
    Spalte ist so hoch wie eine BasedLinkRow, die zweite beginnt unter dem Text der ersten (Icon 16 px und Abstand). */
 .portfolio { --row: var(--control-lg); --under: calc(var(--space-4) + var(--space-2)); }
-.portfolio-row, .portfolio-cols { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 11fr) minmax(0, 5fr) minmax(0, 5fr) var(--control-md); column-gap: var(--space-4); align-items: start; }
+.portfolio-row, .portfolio-cols { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 10fr) minmax(6.5rem, 5fr) minmax(7rem, 5fr) var(--control-md); column-gap: var(--space-4); align-items: start; }
 .portfolio-cols { padding-block: var(--space-2); }
 .portfolio-row { min-width: 0; padding-block: var(--space-2); border-top: thin solid color-mix(in srgb, var(--ink) 10%, transparent); }
 .portfolio-row > * { min-width: 0; }
 .portfolio-row > :last-child { margin-block-start: var(--space-1); }
 .portfolio-name > :first-child { font-weight: 600; }
 .portfolio-goal, .portfolio-sub, .portfolio-none { display: block; padding-inline-start: var(--under); }
-.portfolio-goal, .portfolio-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.portfolio-goal { color: var(--ink-2); }
+/* Name, Ziel und nächster Schritt haben zwei Zeilen: abgeschnitten sagte die Zeile von allem nur den Anfang (25.12.2026). */
+.portfolio-goal, .portfolio-row .backlink-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; }
+.portfolio-row .backlink { height: auto; min-height: var(--row); align-items: flex-start; }
+.portfolio-row .backlink-title { margin-block: calc((var(--row) - 1lh) / 2); }
+.portfolio-row .backlink-icon { height: var(--row); display: inline-flex; align-items: center; }
+.portfolio-goal { margin-block: calc(-1 * var(--space-1)) var(--space-1); color: var(--ink-2); }
 .portfolio-none { line-height: var(--row); }
-.portfolio-people { display: flex; gap: var(--space-1); line-height: var(--row); white-space: nowrap; }
+.portfolio-people { display: flex; flex-wrap: wrap; column-gap: var(--space-1); padding-block: calc((var(--row) - 1lh) / 2); }
 .portfolio-people > .t-meta { line-height: inherit; }
-.portfolio-people > :first-child { overflow: hidden; text-overflow: ellipsis; }
 .portfolio-progress { display: grid; font-variant-numeric: tabular-nums; }
 .portfolio-progress > :first-child { line-height: var(--row); }
 .portfolio-start { max-width: 25rem; margin: var(--space-8) auto; text-align: center; display: grid; justify-items: center; gap: var(--space-3); }

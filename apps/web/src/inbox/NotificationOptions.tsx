@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Worüber Based Bescheid sagt und wie sich dieses Gerät meldet: dieselben Bedienelemente im Eingang („Notification
+// settings“) und in den Einstellungen (#prefs-notifications, seit 25.12.2026 eine eigene Seite).
+import { useSyncExternalStore } from "react";
+import type { InboxCategory } from "@based/brain";
+import { BasedCheck, BasedPicker } from "@based/ui/astryx";
+import { isTauri } from "../desktop.js";
+import { MAIL_ALERT_OPTIONS, mailAlerts, type MailAlertMode } from "../mail/alerts.js";
+import { featureVisible } from "../shell/beta.js";
+import type { StoreClient } from "../worker/client.js";
+import { desktopAlerts } from "./alerts.js";
+
+const ABOUT: readonly { id: InboxCategory; label: string; description: string }[] = [
+  { id: "approvals", label: "Approvals and questions", description: "An agent waits for your answer" },
+  { id: "agents", label: "Agents", description: "A task finished or failed, or an agent pings you" },
+  { id: "routines", label: "Routines", description: "A routine ran" },
+  { id: "tasks", label: "Due tasks", description: "A row in a database is due today or overdue" },
+  { id: "calendar", label: "Calendar", description: "An event starts within 15 minutes" },
+  { id: "comments", label: "Comments", description: "Someone comments on a page you share" },
+];
+
+export function NotifyAbout({ client, muted, disabled = false }: { client: StoreClient; muted: readonly InboxCategory[]; disabled?: boolean }) {
+  const toggle = (id: InboxCategory, on: boolean) => void client.agents({ op: "inboxMute", categories: on ? muted.filter((m) => m !== id) : [...muted, id] }).catch(() => undefined);
+  return <>{ABOUT.map((c) => <BasedCheck key={c.id} label={c.label} description={c.description} checked={!muted.includes(c.id)} disabled={disabled} onChange={(v) => toggle(c.id, v)} />)}</>;
+}
+
+/** Warum es hier geht oder nicht, und wo man es freigibt. */
+export function alertsHint(at: { supported: boolean; blocked: boolean; app: boolean }): string {
+  if (!at.supported) return "This browser can’t show notifications. Open Based in the Mac app or in another browser.";
+  if (at.blocked) return at.app ? "Blocked. Allow Based in System Settings → Notifications, then reopen this page."
+    : "Blocked by your browser. Allow notifications for this site in the browser’s site settings, then reload.";
+  return "While Based is in the background. Your system asks once for permission.";
+}
+
+export function NotifyDevice() {
+  const alerts = useSyncExternalStore(desktopAlerts.subscribe, desktopAlerts.get);
+  const mail = useSyncExternalStore(mailAlerts.subscribe, mailAlerts.get);
+  const supported = desktopAlerts.supported(), blocked = desktopAlerts.blocked();
+  return <>
+    <BasedCheck label="Desktop notifications" description={alertsHint({ supported, blocked, app: isTauri() })} checked={alerts && supported && !blocked} disabled={!supported || blocked} onChange={(v) => void desktopAlerts.set(v)} />
+    {featureVisible("mail") ? <div className="row"><span className="grow t-desc">Also sets the unread number on the app icon</span><BasedPicker label="Mail" options={MAIL_ALERT_OPTIONS} value={mail} onChange={(id) => mailAlerts.set(id as MailAlertMode)} testID="mail-alerts" /></div> : null}
+  </>;
+}

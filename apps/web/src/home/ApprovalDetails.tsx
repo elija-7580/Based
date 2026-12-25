@@ -2,6 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useEffect, useState } from "react";
+import { plainText } from "@based/core";
+import { BasedObjectLink } from "@based/ui/astryx";
+import { ancestorsInOutline } from "../shell/sidebarModel.js";
 import { memoryFacts } from "@based/brain/home";
 import { mailEnvelope, type MailApi, type MailEnvelope } from "@based/brain/mail";
 import { editorClient } from "../editorSlot.js";
@@ -47,7 +50,43 @@ export function askedPage(input: unknown): string | undefined {
 const fieldName = (key: string, pages: readonly string[] | undefined) =>
   pages && (key === "id" || key === "ids") ? (pages.length === 1 ? "page" : `${pages.length} pages`) : key.replace(/_/g, " ").replace(/ ids?$/, "");
 
-export interface DetailRow { key: string; label: string; values: string[]; /** Kennung, die `values` in Worten sagt. */ raw?: string }
+export interface DetailRow { key: string; label: string; values: string[]; /** Kennung, die `values` in Worten sagt. */ raw?: string; /** Seiten hinter `values`, mit ihrem Platz und dem, was in ihnen liegt. */ pages?: AskedPage[] }
+interface AskedPage { id: string; title: string; path: string; inside: number }
+
+/** Wo die Seiten liegen und wie viele darunter hängen: „Trash“ nimmt sie alle mit. */
+function askedPages(value: unknown, titles: readonly string[]): AskedPage[] {
+  const state = editorClient()?.getState(), outline = state?.outline;
+  const count = (id: string, depth = 0): number => (depth > 50 ? 0 : (outline?.children[id] ?? []).reduce((n, c) => n + 1 + count(c, depth + 1), 0));
+  return (Array.isArray(value) ? value : [value]).map((id: string, i) => ({
+    id, title: titles[i] ?? id, inside: count(id),
+    path: outline ? ancestorsInOutline(outline, id).map((p) => state?.titles.get(p)?.trim() || "Untitled").join(" / ") : "",
+  }));
+}
+
+const EXCERPT_MAX = 180;
+/** Der Anfang des Textes einer Seite, damit man sie vor der Antwort erkennt. */
+function useExcerpt(id: string | undefined): string | undefined {
+  const [found, setFound] = useState<{ id: string; text: string }>();
+  useEffect(() => {
+    const client = editorClient();
+    if (!id || !client) return;
+    let live = true;
+    void client.openPage(id).then((page) => {
+      const text: string[] = [];
+      for (const child of page.store.children("b:" + id)) {
+        const line = plainText(page.store.blocks.get(child)?.text).trim();
+        if (line) text.push(line);
+        if (text.join(" ").length > EXCERPT_MAX) break;
+      }
+      page.close();
+      const all = text.join(" ");
+      if (live) setFound({ id, text: all.length > EXCERPT_MAX ? all.slice(0, EXCERPT_MAX).trimEnd() + "…" : all });
+    }, () => undefined);
+    return () => { live = false; };
+  }, [id]);
+  return found && found.id === id ? found.text : undefined;
+}
+
 interface Details { newcomers?: string; memories?: string[]; rows: DetailRow[] }
 
 /** Was zu lesen ist, als Daten: Hier zeichnet es das Web, in der iPhone-App SwiftUI (mobile/nativeScreens.ts). */
@@ -71,7 +110,7 @@ export function useApprovalDetails(input: unknown, envelope?: MailEnvelope): Det
   const known = editorClient()?.getState().titles;
   return { ...(target?.newcomers ? { newcomers: target.newcomers } : {}), rows: fields.map(([key, value]): DetailRow => {
     const pages = pageTitles(value, known);
-    if (pages) return { key, label: fieldName(key, pages), values: pages };
+    if (pages) return { key, label: fieldName(key, pages), values: pages, pages: askedPages(value, pages) };
     const label = key.replace(/_/g, " ");
     if (key === "reply_to" && reply && target) return { key, label, values: [target.line], raw: reply };
     if (key === "text" && target) return { key, label, values: [target.text] };
@@ -82,6 +121,8 @@ export function useApprovalDetails(input: unknown, envelope?: MailEnvelope): Det
 /** Keep every input inspectable. Even a mail body or Markdown snippet is plain text here. `envelope`: the caller already checked this mail. */
 export function ApprovalDetails({ input, envelope, mail }: { input: unknown; envelope?: MailEnvelope | undefined; /** Eine Mail: Angaben eng, damit der Text zu sehen ist. */ mail?: boolean }) {
   const { newcomers, memories, rows } = useApprovalDetails(input, envelope);
+  const asked = rows.filter((r) => r.pages).flatMap((r) => r.pages!);
+  const excerpt = useExcerpt(asked.length === 1 ? asked[0]!.id : undefined);
   if (memories) return <dl aria-label="Request details" data-testid="approval-details" className="approval-details">
     <div>
       <dt className="t-meta">{memories.length === 1 ? "Memory" : "Memories"}</dt>
@@ -94,7 +135,11 @@ export function ApprovalDetails({ input, envelope, mail }: { input: unknown; env
     {newcomers ? <div><dt className="t-meta">New here</dt><dd className="t-ui">{newcomers} did not get the quoted mail</dd></div> : null}
     {rows.map((r) => <div key={r.key} data-field={r.key}>
       <dt className="t-meta">{r.label}</dt>
-      {r.values.map((value, i) => <dd key={i} className="t-ui" title={r.raw}>{value}</dd>)}
+      {r.pages ? r.pages.map((p) => <dd key={p.id} className="t-ui" data-testid="approval-page">
+        <BasedObjectLink href={`#page-${p.id}`} label={p.title} />
+        <span className="t-desc approval-where">{[p.path ? `In ${p.path}` : "Top level", p.inside ? `${p.inside} ${p.inside === 1 ? "page" : "pages"} inside` : ""].filter(Boolean).join(" · ")}</span>
+        {excerpt ? <span className="t-desc approval-excerpt">{excerpt}</span> : null}
+      </dd>) : r.values.map((value, i) => <dd key={i} className="t-ui" title={r.raw}>{value}</dd>)}
     </div>)}
   </dl>;
 }

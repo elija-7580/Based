@@ -28,7 +28,7 @@ describe("Einstellungen: Modell", () => {
   it("die Leiste nennt, was man sucht; Seltenes liegt eine Ebene tiefer, Kleines steht auf einer anderen Seite", () => {
     const nav = settingsNavigation(SETTINGS_PAGES).map((g) => g.pages.map((p) => p.title));
     expect(nav).toEqual([["Overview"], ["General", "Sync & server", "Connections", "People", "Teamspaces", "Security"],
-      ["Models", "Agents", "Skills & memories", "Based MCP"], ["Appearance", "Sidebar", "Home & pages", "Meeting notes", "About"]]);
+      ["Models", "Agents", "Skills & memories", "Based MCP"], ["Appearance", "Sidebar", "Home & pages", "Notifications", "Meeting notes", "About"]]);
     const page = (id: string) => SETTINGS_PAGES.find((p) => p.id === id)!;
     const deeper = (id: string, pages: readonly SettingsPageDef[] = SETTINGS_PAGES) => settingsDeeper(page(id), pages).map((p) => p.id);
     const parts = (id: string) => settingsParts(page(id), SETTINGS_PAGES).map((p) => p.id);
@@ -38,7 +38,7 @@ describe("Einstellungen: Modell", () => {
     // Das Protokoll gehört zum Server: ohne ihn gibt es die Zeile nicht.
     expect(deeper("sync", visibleSettingsPages(SETTINGS_PAGES, { server: false }))).toEqual(["account", "sync-advanced"]);
     expect(parts("workspace")).toEqual(["workspace", "import"]);
-    expect(parts("agent-work")).toEqual(["agent-work", "notifications"]);
+    expect(parts("agent-work")).toEqual(["agent-work"]);
     expect(parts("agent-skills")).toEqual(["agent-skills", "agent-memories"]);
     expect(parts("editor")).toEqual(["editor", "language"]);
     expect(parts("about")).toEqual(["about", "updates", "billing"]);

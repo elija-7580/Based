@@ -9,6 +9,7 @@ import { circleOf, StatusCircle } from "@based/ui";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { isRunFinished, toMs, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
 import { agentDetail, approvalText, runLanes } from "@based/brain/home";
+import { askedPage } from "../home/ApprovalDetails.js";
 import { BasedButton, BasedChoiceRow, BasedEmpty, BasedGroupHead, BasedIconButton, BasedListRow, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ModelState } from "../components/ModelState.js";
@@ -295,7 +296,7 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     <RunWait run={r} now={now} running={snap.runs.filter((x) => x.data.status === "running" && x.data.kind !== "chat" && x.data.kind !== "main").length} />
     {approvals.length ? approvals.map((a) => <section key={a.callID} aria-label="Needs you" className="agents-approval">
       <RunApproval client={client} snap={snap} run={d.run} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />
-    </section>) : r.status === "needsYou" && r.approval ? <p>{approvalText(r.approval.name, r.approval.arguments)}. Open the run to decide.</p> : null}
+    </section>) : r.status === "needsYou" && r.approval ? <p>{approvalText(r.approval.name, r.approval.arguments, askedPage(r.approval.arguments))}. Open the run to decide.</p> : null}
     {r.result && ended ? <section aria-label={r.status === "failed" ? "What went wrong" : "Result"}>
       <h3 className="t-label">{r.status === "failed" ? "What went wrong" : "Result"}</h3>
       <AgentText text={r.result} testID="agents-result" />

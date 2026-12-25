@@ -449,15 +449,13 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const permissionOptions: ComposerOption[] = PERMISSIONS.map((p) => ({ name: p.name, short: p.short, desc: p.desc, icon: p.mode === "free" ? "free" : p.mode === "ask" || p.mode === "plan" ? "ask" : "perm" }));
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
 
+  // Ohne Modell steht die Einrichtung einmal da: über dem Feld, neben der Modellwahl (25.12.2026). Vorher sagten es die
+  // Mitte, ein Hinweis und die Wahl zugleich.
+  const needsSetup = !s.ready && mode === "page" && !compact && !serverMissing && !s.error && !modelState.checking && !models.length;
   const empty = s.ready ? (
     <BasedEmpty icon={<Icon name="chat" />} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
-  ) : mode === "page" && !compact && !serverMissing && !s.error && !modelState.checking && !models.length ? (
-    <div className="chat-setup" data-testid="chat-setup">
-      <h2 className="t-heading">Choose a model for chat</h2>
-      <p className="t-desc">Connect a subscription, use a local model or add an API key. Your draft stays here.</p>
-      <QuickModelSetup onChoose={kind => { setSetupKind(kind); setPane("settings"); }} />
-      <BasedButton variant="ghost" label="All providers" icon={<Icon name="settings" size={16} />} onClick={openModelSettings} />
-    </div>
+  ) : needsSetup ? (
+    <BasedEmpty icon={<Icon name="chat" />} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
   ) : null;
 
   const showSettings = pane === "settings";
@@ -631,7 +629,11 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                 {/* Keep model setup immediately before the draft for Shift+Tab. */}
                 {!showSettings && <div className="chat-contexts">{mode === "panel" ? <ViewContextBar /> : null}{scope}
                   {client.getState().status.state !== "readonly" && <><ConnectedDevices /><PrivateActions client={client} /></>}</div>}
-                {!showSettings && <ModelState context="chat" ready={s.ready} config={config} onSetup={openModelSettings} />}
+                {showSettings ? null : needsSetup ? <div className="chat-setup" data-testid="chat-setup">
+                  <p className="t-desc">Draft now. Connect a model to send.</p>
+                  <QuickModelSetup onChoose={kind => { setSetupKind(kind); setPane("settings"); }} />
+                  <BasedButton variant="ghost" label="Set up a model" onClick={openModelSettings} />
+                </div> : <ModelState context="chat" ready={s.ready} config={config} onSetup={openModelSettings} />}
                 {config.needsApproval() && <BasedInlineStatus message="The server default uses a separately billed API."
                   action={<BasedButton variant="ghost" label="Review model" onClick={openModelPicker} />} />}
                 <SlashMenu items={slash.items} active={slash.active} onPick={pickCommand} />

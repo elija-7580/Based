@@ -13,12 +13,13 @@ import type { AgentStore } from "../agents/store.js";
 import { approvalText } from "../agents/approvalText.js";
 import { completedCards, type ArcCard, type HomeModel, type NeedsYou, type RingCard } from "./model.js";
 
-export type HomeGroupID = "needs" | "running" | "queued" | "overdue" | "today" | "tomorrow" | "week" | "open" | "finished" | "earlier";
+/** „review“: Mail und Ideen zum Durchsehen. „needs“ zählt wie „Needs you“ im Eingang nur Freigaben und Fragen. */
+export type HomeGroupID = "needs" | "review" | "running" | "queued" | "overdue" | "today" | "tomorrow" | "week" | "open" | "finished" | "earlier";
 
 export const HOME_GROUP_LABEL: Record<HomeGroupID, string> = {
-  needs: "Needs you", running: "Running", queued: "Queued", overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", week: "Next 7 days", open: "No date", finished: "Finished", earlier: "Earlier",
+  needs: "Needs you", review: "To review", running: "Running", queued: "Queued", overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", week: "Next 7 days", open: "No date", finished: "Finished", earlier: "Earlier",
 };
-const GROUP_ORDER: readonly HomeGroupID[] = ["needs", "running", "overdue", "today", "queued", "tomorrow", "week", "open", "finished", "earlier"];
+const GROUP_ORDER: readonly HomeGroupID[] = ["needs", "review", "running", "overdue", "today", "queued", "tomorrow", "week", "open", "finished", "earlier"];
 
 /** So weit zurück steht Fertiges in der Liste. */
 export const HOME_FINISHED_MS = 24 * 3_600_000;
@@ -320,13 +321,13 @@ export function selectionAfterDone(items: readonly Pick<HomeItem, "key">[], done
 export function homeListSummary(l: HomeList): string {
   if (!l.items.length) return "You are all caught up";
   const count = (id: HomeGroupID) => l.items.filter((it) => it.group === id).length;
-  const needs = count("needs"), overdue = count("overdue");
-  return [needs ? `${needs} ${needs === 1 ? "needs" : "need"} you` : "", overdue ? `${overdue} overdue` : "", `${l.items.filter((it) => it.kind !== "more").length} in your list`].filter(Boolean).join(" · ");
+  const needs = count("needs"), review = count("review"), overdue = count("overdue");
+  return [needs ? `${needs} ${needs === 1 ? "needs" : "need"} you` : "", review ? `${review} to review` : "", overdue ? `${overdue} overdue` : "", `${l.items.filter((it) => it.kind !== "more").length} in your list`].filter(Boolean).join(" · ");
 }
 
 /** Zeit rechts an der Zeile: Uhrzeit heute/morgen, sonst „Fri 12 Dec“; ganztägig ohne Uhrzeit. */
 export function homeItemTime(it: Pick<HomeItem, "group" | "atMs" | "allDay" | "kind">, nowMs: number, short = false): string {
-  if (it.group === "needs" || it.group === "open") return "";
+  if (it.group === "needs" || it.group === "review" || it.group === "open") return "";
   const d = new Date(it.atMs);
   const clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   if (it.group === "running" || it.group === "queued") {

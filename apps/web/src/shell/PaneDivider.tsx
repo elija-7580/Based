@@ -4,12 +4,14 @@
 import { useLayoutEffect, useRef } from "react";
 
 /** Resize the two panels without re-rendering either document on pointer moves. */
-export function PaneDivider() {
+export function PaneDivider({ initial = 0.5, label = "Resize panes", storageKey }: { initial?: number; label?: string; /** Merkt sich die Teilung auf diesem Gerät. */ storageKey?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const handle = ref.current!;
     const container = handle.parentElement!;
-    let ratio = 0.5;
+    const saved = storageKey ? Number(localStorage.getItem(storageKey)) : 0;
+    let ratio = saved > 0 && saved < 1 ? saved : initial;
+    const keep = () => { if (storageKey) try { localStorage.setItem(storageKey, String(ratio)); } catch { /* nur für diese Sitzung */ } };
     const update = (next: number) => {
       const room = container.clientWidth - handle.offsetWidth;
       if (room <= 0) return;
@@ -34,17 +36,19 @@ export function PaneDivider() {
       e.preventDefault();
       e.stopPropagation();
       const value = Number(handle.getAttribute("aria-valuenow")) / 100;
-      update(e.key === "Home" ? 0 : e.key === "End" ? 1 : e.key === "Enter" ? 0.5 : value + (e.key === "ArrowRight" ? 0.05 : -0.05));
+      update(e.key === "Home" ? 0 : e.key === "End" ? 1 : e.key === "Enter" ? initial : value + (e.key === "ArrowRight" ? 0.05 : -0.05));
+      keep();
     };
-    handle.ondblclick = () => update(0.5);
+    handle.onlostpointercapture = keep;
+    handle.ondblclick = () => { update(initial); keep(); };
     return () => {
       observer.disconnect();
       container.style.removeProperty("--pane-share");
-      handle.onpointermove = handle.onkeydown = handle.ondblclick = null;
+      handle.onpointermove = handle.onkeydown = handle.ondblclick = handle.onlostpointercapture = null;
     };
-  }, []);
-  return <div ref={ref} className="pane-divider" role="separator" aria-label="Resize panes" aria-orientation="vertical" aria-valuenow={50}
-    tabIndex={0} title="Resize panes · Double-click to reset" onPointerDown={(e) => {
+  }, [initial, storageKey]);
+  return <div ref={ref} className="pane-divider" role="separator" aria-label={label} aria-orientation="vertical" aria-valuenow={Math.round(initial * 100)}
+    tabIndex={0} title={label + " · Double-click to reset"} onPointerDown={(e) => {
       if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId);
     }} />;
 }

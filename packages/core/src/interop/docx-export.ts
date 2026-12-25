@@ -129,6 +129,12 @@ class DocxWriter {
       `</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`);
   }
 
+  /** Bildunterschrift unter Bild, Video, Datei, Einbettung oder Code (Word-Formatvorlage „Caption“). */
+  private caption(b: Block) {
+    const runs = runsOf(b.props?.caption);
+    if (runs.length > 0) this.para(runs, ['<w:pStyle w:val="Caption"/>']);
+  }
+
   private table(b: Block) {
     const rows = this.kids(b.id).filter((r) => r.type === "tableRow");
     if (rows.length === 0) return;
@@ -163,18 +169,26 @@ class DocxWriter {
         case "column": case "columnList": this.blocks(b.id, level); continue;
         case "heading1": case "heading2": case "heading3": this.para(runs, [`<w:pStyle w:val="${HEADING[b.type]}"/>`]); break;
         case "quote": this.para(runs, ['<w:pStyle w:val="Quote"/>']); break;
-        case "code": this.para([{ t: plain(runs), m: {} }], ['<w:pStyle w:val="SourceCode"/>']); break;
+        case "code": this.para([{ t: plain(runs), m: {} }], ['<w:pStyle w:val="SourceCode"/>']); this.caption(b); break;
         case "divider": this.body.push('<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr></w:pPr></w:p>'); continue;
         case "bulletedList": case "numberedList":
           this.para(runs, [`<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="${lvl}"/><w:numId w:val="${b.type === "numberedList" ? ORDERED_NUM : BULLET_NUM}"/></w:numPr>`]);
           this.blocks(b.id, level + 1);
           continue;
         case "todo": this.para(runs, level > 0 ? [`<w:ind w:left="${360 * level}"/>`] : [], b.props?.checked ? "☑ " : "☐ "); break;
-        case "image": if (b.props?.asset) this.image(b.props.asset); break;
-        case "file": case "pdf": case "video": case "audio": this.para([{ t: b.props?.asset?.name ?? (plain(runs) || b.type), m: {} }]); break;
+        case "image": case "file": case "pdf": case "video": case "audio": {
+          // Ohne eigene Datei (Bild oder Video aus dem Netz) steht die Adresse da, sonst fehlte der Block ganz.
+          const url = typeof b.props?.url === "string" ? b.props.url : "";
+          if (b.type === "image" && b.props?.asset) this.image(b.props.asset);
+          else if (b.props?.asset || !url) { if (b.type !== "image") this.para([{ t: b.props?.asset?.name ?? (plain(runs) || b.type), m: {} }]); }
+          else this.para([{ t: plain(runs) || url, m: { link: url } }]);
+          this.caption(b);
+          break;
+        }
         case "bookmark": case "embed": {
           const url = typeof b.props?.url === "string" ? b.props.url : "";
           if (url) this.para([{ t: plain(runs) || url, m: { link: url } }]);
+          this.caption(b);
           break;
         }
         case "table": this.table(b); continue;
@@ -212,6 +226,7 @@ class DocxWriter {
       style("Heading2", "heading 2", '<w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="30"/></w:rPr>') +
       style("Heading3", "heading 3", '<w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="60"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/></w:rPr>') +
       style("Quote", "Quote", '<w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:ind w:left="567"/><w:pBdr><w:left w:val="single" w:sz="18" w:space="8" w:color="999999"/></w:pBdr></w:pPr><w:rPr><w:i/></w:rPr>') +
+      style("Caption", "caption", '<w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="200"/></w:pPr><w:rPr><w:i/><w:color w:val="595959"/><w:sz w:val="18"/></w:rPr>') +
       style("SourceCode", "Source Code", '<w:basedOn w:val="Normal"/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New" w:cs="Courier New"/><w:sz w:val="20"/></w:rPr>') +
       style("ListParagraph", "List Paragraph", '<w:basedOn w:val="Normal"/><w:qFormat/>') +
       style("Hyperlink", "Hyperlink", '<w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr>', "character") +

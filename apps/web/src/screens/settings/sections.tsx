@@ -27,6 +27,7 @@ import { localServer } from "../../desktop/localServer.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
 import { parsePairingLink } from "../../shell/pairing.js";
 import { deviceDenied } from "../../shell/syncProblem.js";
+import { NotifyAboutSection, NotifyDeviceSection, NotifyMoreSection } from "./NotificationsSection.js";
 import { TriageSettings } from "../../inbox/TriageSettings.js";
 import { BackgroundWork } from "../../home/BackgroundWork.js";
 import { DetailsSection, DeveloperSection, OverviewSection } from "./diagnostics.js";
@@ -875,7 +876,10 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "diagnostics-dev", page: "diagnostics", title: "For developers", order: 50, component: DeveloperSection, keywords: ["Developer view", "Editor recording", "Design kit"] });
   if (AI_OPTION) registerSettingsSection({ id: "ai-switch", page: "agents", title: "AI", order: 5, component: AiSwitchSection, keywords: ["AI features", "Turn AI off"] });
   // BSD-159: Anbieter, Schlüssel, Modelle und Freigaben aus dem Chat-Bereich.
-  registerSettingsSection({ id: "capture-triage", page: "notifications", title: "Inbox captures", order: 20, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
+  registerSettingsSection({ id: "notify-about", page: "notifications", title: "Notify me about", order: 10, ai: true, component: NotifyAboutSection, keywords: ["Approvals", "Agents", "Routines", "Due tasks", "Calendar", "Comments", "Mute", "Inbox"] });
+  registerSettingsSection({ id: "notify-device", page: "notifications", title: "On this device", order: 20, ai: true, component: NotifyDeviceSection, keywords: ["Desktop notifications", "Alerts", "Banner", "Mail", "Badge", "Permission"] });
+  registerSettingsSection({ id: "notify-more", page: "notifications", title: "Related", order: 30, ai: true, component: NotifyMoreSection });
+  registerSettingsSection({ id: "capture-triage", page: "agent-work", title: "Inbox captures", order: 40, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
   registerSettingsSection({ id: "background-work", page: "agent-work", title: "Background work", order: 30, ai: true, component: (p: SettingsSectionProps) => <Group><BackgroundWork {...p} /></Group>, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
   registerSettingsSection({ id: "ai-providers", page: "agents", title: "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
   registerSettingsSection({ id: "about", page: "about", title: "Licenses and source", order: 40, component: AboutSection, keywords: ["License", "Third-party licenses", "Source code", "Fonts", "Icons", "Open source"] });
