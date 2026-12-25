@@ -46,12 +46,17 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
 | `lib/html.mjs` | Rahmen, Kopf, Fuß, strukturierte Daten, Bausteine für Abschnitte |
 | `lib/look.mjs`, `lib/ink.mjs` | Farbe und Zeichnung je Seite; die Zeichnungen selbst. Neue Seite: hier eintragen |
 | `lib/pen.mjs` | der blaue Stift: durchstreichen, unterstreichen, einkreisen, verbessern. Das gedruckte Wort bleibt im Text stehen |
+| `lib/pairs.mjs` | Gegenüberstellungen, siehe unten |
 | `lib/paper.mjs`, `client/paper.mjs` | Laufzettel mit Brief, Aufzug, Arbeitsvertrag, Rechnung, Liste zum Durchstreichen. Eine Unterschrift bleibt im Speicher der Seite und wird nirgends gesichert |
 | `demo/` | die bedienbare kleine App: `world` (Beispieldaten), `views` (Zustand zu HTML), `act` (Zustand ändern), `scenes` und `minis` (kleine Beispiele neben einem Absatz) |
 | `client/` | im Browser: `morph` (Dinge wandern von ihrem alten an ihren neuen Platz), `demo`, `site` |
 | `shots/` | Bilder aus der echten App, nur Beispieldaten: `<name>-light.webp`, `-dark.webp`, `-1360.webp`; tauschen = Datei ersetzen |
 | `og/` | ein Bild je Seite für geteilte Links |
 
+- **Aufzählungen:** Eine Liste steht nur allein, wenn ihr nichts gegenübersteht. Sonst sagt sie beide Seiten: gedacht und
+  gemacht (`thoughts`), getippt und bekommen (`typed`), zwei Blätter (`facing`), geht noch nicht und bis dahin (`gaps`),
+  Aufgabe und Zuständiger (`matrix`). Handschrift ist der Mensch, Druck die Maschine. Kein Baustein zweimal hintereinander
+  auf einer Seite.
 - **Schriften:** Special Gothic Expanded One (Überschriften) und Nothing You Could Do (Handschrift), beide SIL OFL 1.1,
   aus `@fontsource` übernommen und selbst ausgeliefert. Die Lizenztexte liegen daneben und gehen mit online. Fließtext
   ist die Systemschrift.

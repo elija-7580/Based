@@ -3,7 +3,8 @@
 //
 // Comparison pages. Facts about other products come from their own pages (listed under `sources`), looked up on the
 // day in CHECKED. If something can't be found there, it isn't on the page. No partnership, no invented numbers.
-import { cols, demo, open, sec, table } from "../lib/html.mjs";
+import { demo, open, sec, table } from "../lib/html.mjs";
+import { desk, facing, matrix } from "../lib/pairs.mjs";
 import { PRICE } from "../lib/facts.mjs";
 import { crossout } from "../lib/paper.mjs";
 
@@ -252,17 +253,17 @@ export const compare = [
     description: "Eleven honest comparisons: Notion, Macro, Linear, Multica, Plane, AppFlowy, Anytype, Obsidian, Superhuman, BusyCal and Things, with sources.",
     body: open("Based next to the apps you know.", "Based took something from each of these. Every page says where the other one is better and links to where the facts come from.") +
       sec("What do you use today?", "Cross it out and read where its work would go.", crossout()) +
-      sec("All comparisons", `Facts checked on ${CHECKED}.`, `<ul class="big-list">${C.map((c) => `<li><strong>${c.name}</strong><p>${c.description.split(". ")[0]}.</p><a href="/compare/${c.id}/">Based and ${c.name}</a></li>`).join("")}</ul>`),
+      desk("The short version", `One reason for each side. Facts checked on ${CHECKED}.`, matrix(["", "Take the other one if", "Take Based if"], C.map((c) => [`<a href="/compare/${c.id}/">${c.name}</a>`, `${c.them[0]}.`, `${c.us[0]}.`]))),
     faq: [["Are you affiliated with any of these products?", "No. The names belong to their owners, and nobody paid for or approved these pages."], ["Something is wrong or out of date. What now?", `Write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a> with a link and I will correct it.`]],
     next: [["/inspirations/", "Inspirations", "What I learned from whom."], ["/import/", "Import", "How to bring your data."], ["/pricing/", "Pricing", "What the tools cost together."]],
   },
   ...C.map((c) => ({
     path: `/compare/${c.id}/`, name: c.name, crumbs: [["/compare/", "Compare"]], date: D, article: true, title: c.title, description: c.description,
     body: open(c.h1, c.lead) +
-      sec("Side by side", `Facts about ${c.name} are from its own pages, checked on ${CHECKED}. Prices without tax.`, table(["", c.name, "Based"], c.rows, { cmp: true }), { cls: "flush" }) +
+      sec("Side by side", `Facts about ${c.name} are from its own pages, checked on ${CHECKED}. Prices without tax.`, table(["", c.name, "Based"], c.rows, { cls: "vs" }), { cls: "flush" }) +
       sec("Which one fits", "", `<div class="verdict"><div><h3>Take ${c.name} if</h3>${list(c.them)}</div><div data-yes><h3>Take Based if</h3>${list(c.us)}</div></div><p class="cap">${OURS.maturity}</p>`) + tryIt(c) +
-      sec("Between the two", "", cols([[`What I took from ${c.name}`, c.took], ["Moving over", c.move]], true)) +
-      sec("Sources", "", `<ul class="src" style="margin:0">${c.sources.map(([h, t]) => `<li><a href="${h}" rel="noopener">${t}</a></li>`).join("")}<li>${c.name} is a trademark or product name of its owner. Based is not affiliated with it.</li></ul>`),
+      desk("Between the two", "", facing({ h: "What I took", inner: `<p>${c.took}</p>`, foot: `Thank you, ${c.name}.` }, { h: "If you move", inner: `<p>${c.move}</p>` })) +
+      `<section class="band part"><div class="wrap"><h2>Sources</h2><ul class="src">${c.sources.map(([h, t]) => `<li><a href="${h}" rel="noopener">${t}</a></li>`).join("")}<li>${c.name} is a trademark or product name of its owner. Based is not affiliated with it.</li></ul></div></section>`,
     faq: c.faq, next: c.next,
   })),
 ];

@@ -17,6 +17,8 @@ import { world } from "../src/next/demo/world.mjs";
 import { MARK } from "../src/next/lib/brand.mjs";
 import { NAMES, art } from "../src/next/lib/ink.mjs";
 import { DESK, drawing, tone } from "../src/next/lib/look.mjs";
+import { VIEW_NAMES } from "../src/next/lib/pairs.mjs";
+import { SENTENCES } from "../src/next/pages/product.mjs";
 
 /** The sentence the server stores with every address. Reading the file keeps the server out of this test. */
 const CONSENT = /const CONSENT = "basednotes\.app [\d-]+: ([^"]+)"/.exec(readFileSync(new URL("../server/waitlist.mjs", import.meta.url), "utf8"))[1];
@@ -147,11 +149,23 @@ test("The demo draws every screen and changes only its own copy", () => {
   assert.deepEqual(b.runs, world().runs);
 });
 
-test("The calendar demo reads a sentence with the parser of the app", () => {
-  const { parseQuickEntry } = parse(quickEntry());
-  const r = parseQuickEntry("Lunch with Joe Wednesday 12:30 at Cafe Blue", new Date(2027, 0, 11, 9, 40));
-  assert.match(JSON.stringify(r), /Lunch with Joe/);
-  assert.match(JSON.stringify(r), /Cafe Blue/);
+test("The calendar page shows what the parser of the app makes of each sentence", () => {
+  const { parseQuickEntry } = parse(quickEntry()), day = (ms) => new Date(ms).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(",", ""), time = (ms) => new Date(ms).toTimeString().slice(0, 5);
+  const main = text(pages.find((p) => p.path === "/calendar/").html);
+  for (const [sentence, title, when, more] of SENTENCES) {
+    const r = parseQuickEntry(sentence, new Date(2027, 0, 11, 9, 40)), span = `${time(r.startMs)} to ${time(r.endMs)}`, rule = r.recurrence;
+    assert.equal(r.title, title, sentence);
+    if (rule) assert.equal(when, `Every ${day(r.startMs).split(" ")[0]} until ${day(new Date(`${rule.until}T12:00`).getTime()).split(" ").slice(1).join(" ")}, ${span}`); else assert.equal(when, `${day(r.startMs)}, ${span}`);
+    assert.equal(more?.toLowerCase(), r.location ? `at ${r.location.toLowerCase()}` : r.calendar ? `in the calendar ${r.calendar}` : undefined, sentence);
+    assert.ok(main.includes(title) && main.includes(when), `${sentence} is missing on the page`);
+  }
+});
+
+test("Comparisons say on both sides what they mean, also without the pen", () => {
+  each((p) => attrs(p.html, /<div class="gp"[^>]*>([\s\S]*?)<\/div><\/div><\/section>/g).flatMap((g) => g.split('<div role="row">').slice(1)).map((row) => /\w/.test(text(row.split('role="cell">')[1] ?? "")) ? null : `a gap without a way around it: ${text(row).slice(0, 50)}`));
+  each((p) => attrs(p.html, /(<td[^>]*class="mx-m"[^>]*>[\s\S]*?<\/td>)/g).map((c) => text(c) ? null : "a tick or a cross that a screen reader can't read"));
+  const db = pages.find((p) => p.path === "/databases/").html;
+  assert.equal(VIEW_NAMES.length, 10); for (const v of VIEW_NAMES) assert.ok(db.includes(`<h3>${v}</h3>`), v);
 });
 
 test("The four small examples do what the paragraph next to them says", () => {
@@ -173,7 +187,7 @@ test("Drawings exist, are used and stay out of the way of a screen reader", () =
   for (const n of NAMES) assert.match(art(n), /^<svg[^>]* aria-hidden="true"/, n);
   for (const p of PAGES) if (drawing(p.path)) assert.ok(NAMES.includes(drawing(p.path)), p.path);
   each((p) => p.html.includes("<!--art-->") ? "the place for the drawing is still empty" : null);
-  const files = ["lib/look.mjs", "lib/html.mjs", "lib/paper.mjs", "pages/home.mjs", "pages/product.mjs", "pages/more.mjs"].map((f) => readFileSync(new URL(`../src/next/${f}`, import.meta.url), "utf8")).join();
+  const files = ["lib/look.mjs", "lib/html.mjs", "lib/paper.mjs", "lib/pairs.mjs", "pages/home.mjs", "pages/product.mjs", "pages/more.mjs"].map((f) => readFileSync(new URL(`../src/next/${f}`, import.meta.url), "utf8")).join();
   assert.deepEqual(NAMES.filter((n) => !files.includes(`"${n}"`)), [], "drawn but shown nowhere");
 });
 
