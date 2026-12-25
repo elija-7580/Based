@@ -211,6 +211,7 @@ function termHaving(terms: SearchQuery): { having: string[]; values: SqlValue[] 
 
 export class MailStore {
   constructor(readonly db: SqlDatabase) {
+    // Der Index mail_messages_list trägt alles, was die Listen zum Gruppieren und Zählen brauchen: sie fassen die Zeilen mit den Texten nicht an.
     db.exec(`
       CREATE TABLE IF NOT EXISTS mail_triage (
         run TEXT PRIMARY KEY, source TEXT NOT NULL, account_id TEXT NOT NULL, sender TEXT NOT NULL, message_id TEXT, delivery TEXT UNIQUE NOT NULL,
@@ -250,7 +251,6 @@ export class MailStore {
       CREATE INDEX IF NOT EXISTS mail_messages_thread ON mail_messages (thread_id, date);
       CREATE INDEX IF NOT EXISTS mail_messages_folder ON mail_messages (account_id, folder, date);
       CREATE INDEX IF NOT EXISTS mail_messages_mid ON mail_messages (account_id, message_id);
-      -- Trägt alles, was die Listen zum Gruppieren und Zählen brauchen: sie fassen die Zeilen mit den Texten nicht an.
       CREATE INDEX IF NOT EXISTS mail_messages_list ON mail_messages (account_id, folder, thread_id, date, unread, flagged);
     `);
     db.exec(MARKS_SCHEMA);
