@@ -116,6 +116,9 @@ was schwebt. Schatten nur für das, was wirklich darüber liegt; Flächen haben 
 **14 · Schrift.** Titel fett (700) und groß, Überschriften 650, Bedienung 500. Hierarchie entsteht durch Größe und Gewicht,
 nicht durch Farbe oder Versalien. Lose Sätze ohne Aufgabe („1 agent is working …“) entfallen.
 
+**15 · Einstieg.** Beim ersten Start und in der Tour steht der Titel auf einem farbigen Tisch mit einer Figur der Website
+(`Desk`, Tokens `desk-*`). Nur dort; Regeln in `README.md`, „Einstieg“.
+
 ### Fenster nur im Notfall (seit 22. 12. 2026)
 
 Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor ein `BasedDialog` entsteht, gilt diese Reihenfolge:
@@ -228,7 +231,7 @@ nichts läuft in einem Chat zum Scrollen auf.
 - **Agenda** rechts: heute ist ein voller blauer Kreis, Überfälliges trägt sein Datum in `ink` und kräftig statt rot,
   Aufgaben haben den offenen Kreis. Was links steht (Needs you, laufende Schritte), steht hier nicht ein zweites Mal. In der schmalen
   Spalte gehört die Zeile bei Aufgaben dem Titel, die Quelle („Content plan“) steht erst in der Vorschau. Was
-  die Liste zeigt (All, Agents, Tasks), wählt man in „Customize overview“.
+  die Liste zeigt (All, Agents, Tasks), wählt man in „Customize this page“.
 - **Eingabe** am Fuß: eine runde Zeile so breit wie der Inhalt darüber: Text, @, „No project“, Modell, Diktat, runder
   Sendeknopf. Das Modell steht mit seinem kurzen Namen da („Auto“, „ChatGPT“, beim Namen gewählt „GPT A“; mit
   „Show agent details“ auch die Denkstufe oder ihre Pille), alles Weitere im Menü. Keine Technik-Zeile daneben. Ein

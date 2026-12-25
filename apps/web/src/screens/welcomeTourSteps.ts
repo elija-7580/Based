@@ -3,6 +3,7 @@
 // Gedankenstriche. Kein Wort über AI: auf beta gibt es sie nicht, und der Einstieg ist für Tester.
 import type { IconName } from "../icons.js";
 import { CHANNEL, type Channel } from "../shell/beta.js";
+import type { PenText } from "./Desk.js";
 import type { TourStepID } from "../shell/firstRun.js";
 
 export interface TourEnv {
@@ -16,6 +17,8 @@ export interface TourEnv {
 
 export interface TourPoint {
   icon: IconName;
+  /** Absatz eines Vertrags („§ 1“) statt des Icons */
+  clause?: string;
   title: string;
   text: string;
   /** Tastenkürzel in der Schreibweise des Registers („Mod+K“), als Tastenkappe neben dem Titel */
@@ -24,6 +27,8 @@ export interface TourPoint {
 
 export interface TourStepText {
   title: string;
+  /** gedruckt und mit dem Kugelschreiber berichtigt; zusammen gelesen ergibt es `title` */
+  fix?: { before: string; wrong: string; right: PenText };
   lead: string;
   points: TourPoint[];
 }
@@ -80,19 +85,21 @@ export function tourStepText(step: Exclude<TourStepID, "start">, env: TourEnv, c
     case "data":
       return {
         title: `Your data stays on ${place}`,
+        fix: { before: "Your data stays on", wrong: "our server", right: place },
         lead: `No account and no server. Your workspace is a file on ${place}, and nothing leaves it unless you ask.`,
-        points: [
+        points: ([
+          ...(env.mac ? [] : [{ icon: "page", title: "It works without us", text: "You can write, sort and search without a connection." }] satisfies TourPoint[]),
           ...(env.mac ? [
             { icon: "history", title: "A copy before every update", text: "Based saves your whole workspace before it installs an update." },
             { icon: "sync", title: "Hourly backups", text: "Turn on the local server in Settings → Sync & server and let this app sync with it. Based then backs up every hour and when you quit, to a folder you choose." },
           ] satisfies TourPoint[] : []),
           { icon: "export", title: "Export any time", text: "Export a page or the whole workspace as Markdown, HTML or a Based archive." },
-        ],
+        ] satisfies TourPoint[]).map((p, i) => ({ ...p, clause: `§ ${i + 1}` })),
       };
     case "meetings":
       return {
         title: "Meeting notes",
-        lead: "Record a meeting, take notes while it runs and get a transcript. Recording and transcript stay on this Mac.",
+        lead: "You do the talking, Based takes the minutes. Recording and transcript stay on this Mac.",
         points: [
           { icon: "mic", title: "Start on any page", keys: "/", text: "Type /meet and press Start. After Stop you get the transcript; click a line to hear that moment." },
         ],
@@ -100,7 +107,8 @@ export function tourStepText(step: Exclude<TourStepID, "start">, env: TourEnv, c
     case "beta":
       return {
         title: "This is a beta",
-        lead: "Most of Based is here and some things are still missing. Keep a copy of anything you can’t afford to lose.",
+        fix: { before: "This is", wrong: "finished", right: "a beta" },
+        lead: "Mind the wet paint: most of Based is here, some things are still missing. Keep a copy of anything you can’t afford to lose.",
         points: [
           { icon: "check", title: "In this beta", text: scope(env, channel).now },
           { icon: "close", title: "Not yet", text: scope(env, channel).notYet },

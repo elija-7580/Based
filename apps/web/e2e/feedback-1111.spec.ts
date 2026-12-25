@@ -75,12 +75,12 @@ test("Home kann eine Seite sein: Set as Home, Home öffnet sie, Dashboard bleibt
   // neuer Tab startet dort; das Dashboard bleibt erreichbar
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByLabel("Search pages").fill("dashboard");
-  await page.getByRole("option", { name: "Dashboard" }).click();
+  await page.getByRole("option", { name: /^Today/ }).click();
   await expect(page).toHaveURL(/#home/);
 
   // Einstellungen zeigen die Wahl; zurück aufs Dashboard über das Seitenmenü
   await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Use dashboard as Home" }).click();
+  await page.getByRole("menuitem", { name: "Use Today as Home" }).click();
   await nav(page).getByRole("button", { name: "Library" }).click();
   await nav(page).getByRole("button", { name: "Home" }).click();
   await expect(page).toHaveURL(/#home/);

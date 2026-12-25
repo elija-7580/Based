@@ -1,6 +1,7 @@
 // Seite: Vor/Zurück, Breadcrumb, Titel, Metazeile; Inhalt im Steckplatz für @based/editor (bis dahin Lese-Darstellung),
 // Datenbankseiten im Steckplatz für @based/database-ui (bis dahin Platzhalter). Die Inhalte kommen aus einer
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
+import { TODAY_NAME } from "../shell/names";
 import { PageAssignment } from "../components/PageAssignment.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
 import { BasedButton, BasedKeys, BasedPageHeader, BasedDetailPanel, SystemMenuSource } from "@based/ui/astryx";
@@ -21,6 +22,7 @@ import { assets } from "../assetBridge.js";
 import { EmbeddedPage } from "../components/Embedded.js";
 import { pickPage } from "../shell/pagePick.js";
 import { aiSetting } from "../shell/ai.js";
+import { startPage } from "../shell/storage.js";
 import { openPageWindow } from "../desktop.js";
 import { FindBar } from "../components/FindBar.js";
 import { ExportDialog } from "../components/ImportExport.js";
@@ -300,6 +302,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const phone = useIsPhone();
   const chatOpen = useSyncExternalStore(subscribeChatPanel, isChatPanelOpen);
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  const isHome = useSyncExternalStore(startPage.subscribe, ai ? startPage.withAgents : startPage.get) === pageID;
   // BSD-391: Inline-Datenbanken stehen in der Gliederung unter ihrer Seite, sind aber keine Unterseiten.
   const subpages = (outline?.children[pageID] ?? []).filter((id) => store?.blocks.get(id)?.type !== "databaseInline").length;
   // BSD-255: eine Inline-Datenbank lässt sich per „Open as full page“ wie eine Datenbankseite öffnen.
@@ -374,6 +377,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       duplicate: guestReadOnly ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
       move: guestReadOnly ? undefined : () => setMoving(true),
       favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
+      home: guest ? undefined : { on: isHome, dashboard: ai, toggle: () => startPage.set(isHome ? undefined : pageID) },
       share: phone && !guest && featureVisible("sharing") ? () => setSharing(true) : undefined,
       tree: phone ? () => document.querySelector<HTMLElement>("[data-testid=sidebar-show]")?.click() : undefined,
       exportPage: () => setExporting(true),
@@ -700,6 +704,8 @@ interface PageActions {
   move?: (() => void) | undefined;
   /** BSD-402: Gäste haben keine Favoriten (der Gast-Arbeitsbereich lebt nur im Speicher). */
   favorite?: { on: boolean; toggle: () => void } | undefined;
+  /** Elija 24.12.2026: Home dort wählen, wo die Seite offen ist – dieselben Worte wie im Rechtsklick der Seitenleiste. */
+  home?: { on: boolean; dashboard: boolean; toggle: () => void } | undefined;
   /** Nur am Telefon: dort stehen „Share“ und der Seitenbaum im Menü statt im Kopf. */
   share?: (() => void) | undefined;
   tree?: (() => void) | undefined;
@@ -775,6 +781,7 @@ function pageCommands(actions: PageActions | undefined) {
     if (actions.duplicate) commands.push({ label: "Duplicate", icon: "duplicate", run: actions.duplicate });
     if (actions.move) commands.push({ label: "Move to…", icon: "move", run: actions.move });
     if (actions.favorite) commands.push({ label: actions.favorite.on ? "Remove from Favorites" : "Add to Favorites", icon: "star", run: actions.favorite.toggle });
+    if (actions.home) commands.push({ label: actions.home.on ? (actions.home.dashboard ? `Use ${TODAY_NAME} as Home` : "Remove as Home") : "Set as Home", icon: "home", run: actions.home.toggle });
     for (const job of actions.jobs) {
       if (job === "recall") continue;
       commands.push({ label: jobs[job] + "…", icon: "history", run: () => actions.run(job) });

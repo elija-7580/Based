@@ -593,3 +593,56 @@ test("First launch opens the workspace directly, with bottom navigation and proj
     await close();
   }
 });
+
+// Charakter der Website im Einstieg (Elija, 25.12.2026): Der Tisch bleibt auch in Dunkel hell, darauf muss alles lesbar
+// sein. Durchgestrichenes wird nicht vorgelesen, und Punkte und Unterkante des Tischs springen nicht von Schritt zu Schritt.
+test("Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt", async ({ playwright, browserName, baseURL }) => {
+  const { page, close } = await fresh(playwright, browserName, baseURL!, true, false);
+  try {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.addInitScript(() => localStorage.setItem("based.appearance", JSON.stringify({ theme: "system" })));
+    await page.goto("/");
+    const start = page.getByTestId("workspace-start");
+    const light = (sel: string) => page.locator(sel).first().evaluate((el) => {
+      const c = document.createElement("canvas").getContext("2d")!;
+      c.fillStyle = getComputedStyle(el).color;
+      c.fillRect(0, 0, 1, 1);
+      return Math.max(...c.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    });
+    await expect(start.getByRole("heading", { level: 1 })).toBeVisible();
+    for (const sel of ["h1", ".welcome-lead", ".welcome-choices button:nth-child(2)"]) expect(await light(`.workspace-start ${sel}`), sel).toBeLessThan(110);
+    // Auch die Hinweise unter den Feldern der Anmeldung sind auf dem Tisch lesbar (vorher Grau auf Gelb, 25.12.)
+    await start.getByRole("button", { name: "Open an existing workspace" }).click();
+    await start.getByRole("button", { name: "Sign in with email" }).click();
+    await start.getByRole("button", { name: "Have a code?" }).click();
+    await expect(start.getByText("At least 12 characters.")).toBeVisible();
+    expect(await light('.workspace-start span:text-is("At least 12 characters.")'), "hint").toBeLessThan(90);
+    await start.getByRole("button", { name: "Back", exact: true }).click();
+    await start.getByRole("button", { name: "Start on this device" }).click();
+    await ready(page);
+    const places: string[] = [];
+    for (const [s, title] of [["welcome", "Welcome to Based"], ["data", "Your data stays on this device"], ["beta", "This is a beta"], ["start", "How do you want to start?"]] as const) {
+      await expect(step(page)).toHaveAttribute("data-step", s);
+      await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
+      for (const sel of ["h1", ".welcome-lead"]) expect(await light(`.desk ${sel}`), `${s} ${sel}`).toBeLessThan(110);
+      expect(await welcome(page).evaluate((el) => el.scrollWidth - el.clientWidth), s).toBeLessThanOrEqual(0);
+      if (s === "welcome") {
+        // Breitere Systemschrift oder „Based Notes“ im Titel: der Text bekommt den Platz, die Figur gibt nach (WebKit-CI, 25.12.)
+        const heights = await page.evaluate(() => {
+          const desk = document.querySelector(".desk")!, title = desk.querySelector("h1")!, before = desk.getBoundingClientRect().height;
+          title.style.letterSpacing = "0.12em";
+          const wide = desk.getBoundingClientRect().height, over = desk.scrollWidth - desk.clientWidth;
+          title.style.letterSpacing = "";
+          return { before, wide, over };
+        });
+        expect(heights.wide).toBe(heights.before);
+        expect(heights.over).toBeLessThanOrEqual(0);
+      }
+      places.push(await page.evaluate(() => [Math.round(document.querySelector(".tour-dots")!.getBoundingClientRect().top), Math.round(document.querySelector(".desk")!.getBoundingClientRect().bottom)].join(" ")));
+      if (s !== "start") await welcome(page).locator(".tour-next button").click();
+    }
+    expect(new Set(places).size, places.join(" | ")).toBe(1);
+  } finally {
+    await close();
+  }
+});

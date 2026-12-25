@@ -3,6 +3,7 @@
 // Connections) steht unter „More“, Coding nur im erweiterten Agenten-Modus = „Show agent details“. Jeder Eintrag lässt sich per Rechtsklick oben anpinnen oder ausblenden und per Ziehen umsortieren oder
 // zwischen oben und Fuß verschieben (moveNav); das gilt pro Gerät (localStorage). Alles bleibt über ⌘K erreichbar (NAV_COMMANDS). Rein, ohne DOM.
 
+import { TODAY_NAME } from "./names";
 import { CHANNEL, commandVisible, type Channel } from "./beta.js";
 import { guestAllowsCommand } from "./guestScope.js";
 import type { Route } from "./router.js";
@@ -262,7 +263,7 @@ export const NAV_COMMANDS: readonly NavCommand[] = [
   { id: "notifications", label: "Inbox", keywords: ["notifications", "unread", "alerts", "updates"] },
   { id: "home", label: "Home", keywords: ["start"] },
   // immer das Dashboard (Zeitbogen), auch wenn als Home eine Seite gewählt ist
-  { id: "dashboard", label: "Dashboard", keywords: ["arc", "agents", "overview", "home dashboard"] },
+  { id: "dashboard", label: TODAY_NAME, keywords: ["arc", "agents", "overview", "dashboard", "home dashboard"] },
   { id: "chat", label: "Chat", keywords: ["ask", "ai"] },
   { id: "tasks", label: "All tasks", keywords: ["tasks", "agents", "inbox"] },
   { id: "projects", label: "Projects", keywords: ["goals", "roadmap", "timeline"] },

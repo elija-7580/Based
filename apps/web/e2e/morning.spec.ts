@@ -158,19 +158,18 @@ for (const away of ["library", "hidden tab"]) test("Home shows work completed wh
   await expect(run).not.toContainText("Since last visit");
 });
 
-test("Home shows the history limit after a weekend and opens Inbox", async ({ page }) => {
+test("Home keeps older finished work under More after a weekend", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.homeVisit", String(Date.now() - 72 * 3600_000)));
   await page.goto("/");
-  const older = page.getByTestId("home-history");
-  await expect(older).toContainText("24h");
+  // 24.12.2026: Auf die Begrüßung folgt, was einen braucht; älteres Fertiges steht unter „More“.
+  await expect(page.getByTestId("home-history")).toHaveCount(0);
   await expect(page.getByTestId("home-summary")).toHaveCount(0);
-  await page.getByRole("button", { name: "View completed work" }).click();
+  await page.getByTestId("area-topbar").getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Completed work/ }).click();
   const history = page.getByTestId("finished-history");
   await expect(history).toContainText("No completed work in this period.");
   await page.keyboard.press("Escape");
   await expect(history).toHaveCount(0);
-  await older.press("Enter");
-  await expect(page.getByTestId("notifications-screen")).toBeVisible();
 });
 
 test("all four long recent names stay reachable by keyboard on a phone", async ({ page }) => {

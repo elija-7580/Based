@@ -1,6 +1,7 @@
 // Seitenleiste auf echten Daten (seit 22.12.2026 eine beschriftete Leiste): die Bereiche mit ihren Unterseiten, dann
 // Favoriten, Teamspaces und Private als virtualisierter Baum (nur sichtbare Zeilen im DOM, Titel getrennt von der
 // Struktur), unten Sync-Status, Papierkorb und Einstellungen. Eingeklappt bleibt eine Symbolspalte. Seiten: auf-/zuklappen, neue Seite, umbenennen, Favorit, Papierkorb, Ziehen zum Umsortieren.
+import { TODAY_NAME } from "../shell/names";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { VirtualList } from "@based/ui";
@@ -774,13 +775,13 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       {!guest && options.create ? <HeadAction id="create" className="sidebar-create" size={options.actions} title="Create (C)" testID={railOnly ? "sidebar-create" : "rail-create"} onClick={onCreate}>
         <Icon name="plus" size={16} />Create
       </HeadAction> : null}
-      {AI_OPTION && !guest && (!ai || homePage) && !todayBeside ? <BasedNavRow label="Overview" current={ai && route.name === "home"} icon={<Icon name="board" size={16} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" /> : null}
+      {AI_OPTION && !guest && (!ai || homePage) && !todayBeside ? <BasedNavRow label={TODAY_NAME} current={ai && route.name === "home"} icon={<Icon name="board" size={16} />} onClick={() => onNavigate(ai ? { name: "home" } : { name: "settings", page: "editor" })} testID="sidebar-dashboard" /> : null}
       <RecordingPill onOpenPage={onOpenPage} />
       {!rail && !guest && navigation}
       {todayBeside && entries.home.active ? (
         <AreaFamily label="Home">
           <BasedNavRow label="Home" icon={<Icon name="home" size={16} />} current={route.name !== "home"} onClick={entries.home.go} testID="family-home" />
-          <BasedNavRow label="Today" icon={<Icon name="board" size={16} />} current={route.name === "home"} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" />
+          <BasedNavRow label={TODAY_NAME} icon={<Icon name="board" size={16} />} current={route.name === "home"} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" />
         </AreaFamily>
       ) : null}
       {familyOf && (familyRows.length || (familyOf.own && openChild && familyHead)) ? (
@@ -1324,7 +1325,7 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
   return (
     <div ref={ref} role="menu" aria-label="Page actions" className="menu" style={pos}>
       {guest ? null : item(favorite ? "Remove from Favorites" : "Add to Favorites", "star", () => onFavorite(!favorite))}
-      {guest ? null : item(isHome ? (dashboard ? "Use dashboard as Home" : "Remove as Home") : "Set as Home", "home", () => onHome(!isHome))}
+      {guest ? null : item(isHome ? (dashboard ? `Use ${TODAY_NAME} as Home` : "Remove as Home") : "Set as Home", "home", () => onHome(!isHome))}
       {guest === "read" ? null : item("Rename", "page", onRename)}
       {canNest && guest !== "read" ? item("Add a page inside", "plus", onAdd) : null}
       {guest === "read" ? null : item("Duplicate", "duplicate", onDuplicate)}

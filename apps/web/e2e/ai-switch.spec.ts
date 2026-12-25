@@ -138,9 +138,9 @@ test("ohne AI: kein Ask AI im Block-Editor", async ({ page }) => {
   await expect(page.getByTestId("format-bar").getByRole("button", { name: "Ask AI" })).toHaveCount(0);
 });
 
-// BSD-504: Ohne AI gibt es kein Dashboard – an der Home-Seite fehlt „Use dashboard as Home“ (der Klick tat nichts);
+// BSD-504: Ohne AI gibt es kein Dashboard – an der Home-Seite fehlt „Use Today as Home“ (der Klick tat nichts);
 // eine andere Seite lässt sich weiter als Home setzen.
-test("ohne AI: Rechtsklick auf die Home-Seite ohne „Use dashboard as Home“, andere Seite „Set as Home“", async ({ page, browserName }) => {
+test("ohne AI: Rechtsklick auf die Home-Seite ohne „Use Today as Home“, andere Seite „Set as Home“", async ({ page, browserName }) => {
   await ready(page);
   await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click({ button: "right" });
@@ -233,16 +233,16 @@ test("Overview is discoverable from plain Home and respects a local AI opt-in", 
   await page.getByTestId("sidebar-dashboard").click();
   await expect(nav(page)).toBeHidden();
   await expect(page.getByTestId("home-current")).toHaveText("Welcome to Based");
-  await page.getByRole("button", { name: "Enable AI and open overview" }).click();
+  await page.getByRole("button", { name: "Enable AI and open Today" }).click();
   await expect(page.getByTestId("home-planner")).toBeVisible();
   // Zuletzt geöffnete Seiten stehen immer da, die Schnellaktionen erst auf Wunsch
   const quick = page.getByTestId("home-notes").getByRole("button", { name: "New page", exact: true });
   await expect(quick).toHaveCount(0);
   await expect(page.getByTestId("home-last-meeting")).toHaveCount(0);
   await expect(nav(page)).toBeVisible();
-  await areaMore(page, /^Customize overview/);
+  await areaMore(page, /^Customize this page/);
   const settings = page.getByTestId("overview-layout");
-  await settings.getByText("Quick actions for pages").click();
+  await settings.getByText("Recent pages").click();
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await expect(quick).toBeVisible();
   await page.reload();
