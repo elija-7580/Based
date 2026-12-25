@@ -47,6 +47,8 @@ export function GoogleMailForm({ accountID, email, target, calendar: wantCalenda
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const active = useRef<AbortController | undefined>(undefined);
+  // Drive braucht einen Server, der auch die Dateiansicht bedient, und ein Gerät, das dort ablegen darf.
+  const drive = sharedAccounts().getState().drive && sharedAccounts().canShare();
   const ask = manual || !configured;
   const problem = ask ? googleClientProblem(clientID) : undefined;
   const redirect = server ? googleRedirect(server) : "";
@@ -133,12 +135,12 @@ export function GoogleMailForm({ accountID, email, target, calendar: wantCalenda
             : "Your Google calendars in Calendar and on Home, to read and change. Same sign-in."} />}
         {workspace && <>
           <BasedCheck label="Include Workspace chat tools" disabled={busy} checked={showTools}
-            description={hadTools ? "Signing in again replaces previous tool links for this mailbox." : "Use the same sign-in through this server. Drive connects separately."}
+            description={hadTools ? "Signing in again replaces previous tool links for this mailbox." : drive ? "Use the same sign-in through this server." : "Use the same sign-in through this server. Drive connects separately."}
             onChange={on => { setShowTools(on); if (!on) setWorkspace([]); }} />
           {showTools && <>
             <p className="t-desc">Choose tools for {sharedAccounts().canShare() ? "all your devices" : "this device"}. New tools start in chat only. Enable the selected APIs and AI agent access in Google Cloud.</p>
             <div className="conn-google-options" role="group" aria-label="Tools with Gmail">
-              {serverServices.map(s => <BasedCheck key={s.id} label={s.name.replace(" (Google Workspace)", "")}
+              {serverServices.filter(s => drive || s.id !== "google-drive").map(s => <BasedCheck key={s.id} label={s.name.replace(" (Google Workspace)", "")}
                 description={googlePermissions(s.scopes!)} checked={workspace.includes(s.id)} disabled={busy}
                 onChange={on => setWorkspace(on ? [...workspace, s.id] : workspace.filter(id => id !== s.id))} />)}
             </div>

@@ -15,7 +15,8 @@ import { systemSymbol } from "./systemSymbols.js";
 type Theme = Appearance["theme"];
 export interface BarTab { id: string; label: string; symbol: string; badge?: number }
 export interface BarAction { id: string; label: string; symbol?: string; menu?: boolean; on?: boolean; disabled?: boolean }
-export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean }
+export interface BarRect { x: number; y: number; width: number; height: number }
+export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean; /** Schirm, den SwiftUI zeichnet (nativeScreens.ts); was dort noch vom Web kommt, liegt in `islands`. */ screen?: string; islands?: BarRect[] }
 export interface BarRecording { label: string; time?: string; action?: string; live: boolean }
 export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme; /** Haptik abgeschaltet. */ still?: true }
 export interface BarHandlers { tab(id: string): void; ask(): void; speak(kind: "voice" | "text"): void; create(): readonly MenuEntry[] }
@@ -36,6 +37,8 @@ export function installSystemUI(port = barsPort()) {
 
 const HEAD_BUTTONS = ":is(.area-actions, .area-more, .page-tools, .phone-home-tools) button";
 const MODAL = "dialog[open], [aria-modal=true]";
+/** Was über einem Schirm aus SwiftUI liegt und einen Tipp braucht: Hinweise mit „Undo“, wartende Aufnahmen. */
+const ISLAND = ".based-toast, .phone-pending, .app-notice";
 const ids = new WeakMap<Element, string>();
 let count = 0;
 const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el, id = "b" + ++count); return id; };
@@ -53,7 +56,7 @@ const nameOf = (el: Element) => {
 /** Was der Kopf des offenen Bereichs gerade sagt. `buttons` merkt sich, welcher Knopf zu welcher Kennung gehört. */
 export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: Document = document): BarHead {
   buttons.clear();
-  const panel = doc.querySelector(".shell[data-phone] .panel");
+  const panel = doc.querySelector(".shell[data-phone] .panel:not([data-slide])");
   const home = panel?.querySelector(".phone-home-head");
   const add = (el: HTMLElement) => { const id = idOf(el); buttons.set(id, el); return id; };
   // Eine offene Nachricht hat ihre Knöpfe bei sich; „New idea“ und „More“ gehören zur Liste.
@@ -75,9 +78,11 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
   const big = home?.querySelector("h1") ?? panel?.querySelector(".topbar .area-title, .project-page-title h1") ?? panel?.querySelector(".title-input") ?? [...panel?.querySelectorAll(".settings-leave strong, .settings-title h1") ?? []].find(drawn);
   const small = home?.querySelector("small");
   const title = home ? text(big).slice(0, text(big).length - text(small).length) : text(big) || text(panel?.querySelector(".topbar .crumb-current"));
+  const screen = doc.querySelector<HTMLElement>("[data-native-page=search]") ?? panel?.querySelector<HTMLElement>("[data-native-page]");
+  const islands = !screen ? [] : [...doc.querySelectorAll(ISLAND)].filter(drawn).map((el) => el.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }));
   const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;
   return { title, ...(small ? { subtitle: text(small) } : {}), showsTitle: !drawn(big) || big.getBoundingClientRect().bottom <= top + 4,
-    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) };
+    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(islands.length ? { islands } : {}) };
 }
 
 export function readRecording(doc: Document = document): BarRecording | undefined {
@@ -102,6 +107,9 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     const head = readHead(buttons, !!now.ask);
     // Ein Projekt und der Chat haben ihr eigenes Eingabefeld samt Mikrofon: kein zweites darunter.
     if (drawn(document.querySelector(".shell[data-phone] .panel .composer-field"))) { delete now.ask; delete now.speak; }
+    // Die Suche ist in SwiftUI ein eigener Tab mit ihrem Feld, darunter steht kein zweites.
+    if (head.screen === "search") { now.tab = "search"; delete now.ask; delete now.speak; }
+    if (head.screen) root.dataset.nativeScreen = head.screen; else delete root.dataset.nativeScreen;
     // Unter einem Blatt verschwinden die Leisten; der Inhalt dahinter soll dabei nicht springen.
     if (head.covered !== root.hasAttribute("data-bars-covered")) {
       const css = getComputedStyle(root);
@@ -143,7 +151,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   root.setAttribute("data-native-bars", "");
   (window as Window & { basedBars?: typeof api }).basedBars = api;
   const seen = new MutationObserver(soon);
-  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal"] });
+  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal", "data-native-page"] });
   const theme = new MutationObserver(soon);
   theme.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   document.addEventListener("scroll", soon, { capture: true, passive: true });
@@ -160,7 +168,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     window.removeEventListener("resize", soon);
     delete (window as Window & { basedBars?: typeof api }).basedBars;
     for (const key of ["--bar-top", "--bar-bottom"]) root.style.removeProperty(key);
-    root.removeAttribute("data-native-bars"); root.removeAttribute("data-bars-covered");
+    root.removeAttribute("data-native-bars"); delete root.dataset.nativeScreen; root.removeAttribute("data-bars-covered");
     void port.postMessage({ op: "bars", state: null }).catch(() => undefined);
   } };
 }

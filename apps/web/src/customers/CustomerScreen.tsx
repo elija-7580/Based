@@ -28,7 +28,7 @@ import { EmbeddedPage } from "../components/Embedded.js";
 import { useNow } from "../home/hooks.js";
 import { Icon } from "../icons.js";
 import { aiEnabled } from "../shell/ai.js";
-import type { CustomerTab, Route } from "../shell/router.js";
+import type { CustomerTab, Navigate, Route } from "../shell/router.js";
 import { useObjectRevision } from "../shell/useObjectRevision.js";
 import { runUndoable } from "../shell/pageUndo.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -59,7 +59,7 @@ function draftOf(d: RecordDetail): Draft {
 const entryDetail = (e: PipelineEntry) => [e.stage, e.outcome, e.revenue !== undefined ? amount(e.revenue) : undefined].filter(Boolean).join(" · ");
 
 export const CustomerScreen = guarded("CustomerScreen", CustomerScreenContent);
-function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; recordID: string; /** Offener Reiter aus der Adresse: „Zurück“ landet wieder auf ihm. */ tabID?: CustomerTab | undefined; onSettle?: (r: Route) => void; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; recordID: string; /** Offener Reiter aus der Adresse: „Zurück“ landet wieder auf ihm. */ tabID?: CustomerTab | undefined; onSettle?: (r: Route) => void; onNavigate: Navigate; onOpenPage: (id: string) => void }) {
   const { data, failed: overviewFailed, reload: reloadOverview } = useOverview(client, state);
   const [recordFailed, setRecordFailed] = useState(false);
   const [detail, setDetail] = useState<RecordDetail | null>();
@@ -129,7 +129,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   const person = detail?.kind === "person";
   // Etappe 4b: Zeile deiner eigenen Personen-Datenbank – Deals, Beziehungen und „In Kontakt bleiben“ gehören zur CRM-Liste
   const fromDB = detail?.kind === "person" ? detail.person.source : undefined;
-  const goBack = useCallback(() => onNavigate({ name: "customers", view: person ? "people" : "companies" }), [onNavigate, person]);
+  const goBack = useCallback(() => onNavigate({ name: "customers", view: person ? "people" : "companies" }, { up: true }), [onNavigate, person]);
   useDetailKeys(goBack);
   // Ungespeicherte Angaben: Esc, Zurück und jede Navigation fragen (Save / Discard / Keep editing), wie in Drive.
   const saveRef = useRef<() => Promise<boolean>>(async () => true);

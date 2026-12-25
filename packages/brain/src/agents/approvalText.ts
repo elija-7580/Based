@@ -36,16 +36,17 @@ const PHRASES: Record<string, string> = {
   "crm save": "save a contact", "crm merge": "merge contacts", "crm link": "link a contact", "crm deal": "change a deal", "undo last": "undo the last change",
 };
 
-/** Was ein Agent darf, wenn man zustimmt. Eine Formulierung für Home, Eingang, Tasks, Agents und Runs. */
-export function approvalText(tool: string, args?: unknown): string {
+/** Was ein Agent darf, wenn man zustimmt. Eine Formulierung für Home, Eingang, Tasks, Agents und Runs. `page`: welche
+ * Seite gemeint ist („“Budget”“, „3 pages“), sonst bleibt es bei „a page“ (25.12.2026). */
+export function approvalText(tool: string, args?: unknown, page?: string): string {
   if (tool === "remember") {
     const n = memoryFacts(args).length;
     return n > 1 ? `Wants to save ${n} memories` : "Wants to save a memory";
   }
   const words = tool.replace(/_+/g, " ").trim();
-  if (Object.hasOwn(PHRASES, words)) return `Wants to ${PHRASES[words]!}`;
+  if (Object.hasOwn(PHRASES, words)) return `Wants to ${page ? PHRASES[words]!.replace(/\ba page\b/, () => page) : PHRASES[words]!}`;
   return VERBS.has(words.split(" ")[0]!) ? `Wants to ${words}` : `Wants to use ${words}`;
 }
 
 /** Derselbe Text als ganzer Satz über den Knöpfen: „Writer wants to create a page.“ */
-export const approvalSentence = (who: string, tool: string, args?: unknown): string => `${who} w${approvalText(tool, args).slice(1)}.`;
+export const approvalSentence = (who: string, tool: string, args?: unknown, page?: string): string => `${who} w${approvalText(tool, args, page).slice(1)}.`;

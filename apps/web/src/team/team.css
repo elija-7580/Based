@@ -13,13 +13,16 @@
 .team-routines h2, .team-stats h2 { margin: var(--space-2) 0 0; }
 .team-routines p, .team-stats p { margin: 0; }
 .team-routines .row[data-off] strong { color: var(--muted); }
-.team-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: var(--space-2); margin: 0; }
+.team-stats { container-type: inline-size; }
+/* Sechs Kacheln: alle nebeneinander oder zwei volle Reihen, nie eine allein (25.12.2026). */
+.team-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
 .team-tile { display: flex; flex-direction: column; gap: var(--space-half); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); min-width: 0; }
 .team-tile dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 46rem) { .team-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .team-chart { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); user-select: none; }
 .team-chart-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
-.team-chart-day .t-meta { min-height: var(--type-meta-leading); white-space: nowrap; }
-.team-chart-track { display: flex; align-items: flex-end; width: 100%; max-width: var(--space-6); height: calc(var(--space-6) * 3); border-radius: var(--radius-xs); background: var(--surface-raised); overflow: hidden; }
+.team-chart-day .t-meta { white-space: nowrap; }
+.team-chart-track { display: flex; align-items: flex-end; width: 100%; max-width: var(--space-6); height: calc(var(--space-6) * 3); border-bottom: 1px solid var(--line); }
 .team-chart-bar { display: block; width: 100%; background: var(--muted); border-radius: var(--radius-xs); }
 .team-chart-day[data-today] .team-chart-bar { background: var(--ink); }
 .team-chart-day[data-today] .t-meta { color: var(--ink); }
@@ -88,6 +91,9 @@
 /* Squad als Bild: Leitung oben, Mitglieder darunter; Linien wie ein Organigramm (1-px-Linie), eine laufende Übergabe als Marker. */
 .squad-map { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); min-width: 0; }
 .squad-map h2 { margin: 0; }
+.squad-map-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.squad-none { box-sizing: border-box; width: 100%; margin: 0; padding: var(--space-5); border: 1px dashed var(--line); border-radius: var(--radius-lg); text-align: center; user-select: none; }
+.squad-none[data-drop] { background: var(--selected); }
 .squad-canvas { display: flex; flex-direction: column; align-items: center; padding: var(--space-4) 0; overflow-x: auto; }
 .squad-top { display: flex; justify-content: center; padding-bottom: var(--space-4); position: relative; }
 .squad-top::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 1px; height: var(--space-4); background: var(--line); }
@@ -102,12 +108,11 @@
 .squad-branch[data-live] .squad-edge { background: var(--ink); }
 .squad-handoffs { user-select: none; white-space: nowrap; }
 .squad-branch[data-live] .squad-handoffs { color: var(--ink); }
-.squad-node { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-2); box-sizing: border-box; width: 18rem; max-width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); color: var(--ink); text-align: left; }
+.squad-node { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-1) var(--space-2); box-sizing: border-box; width: 18rem; max-width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); color: var(--ink); text-align: left; }
 .squad-node:hover { border-color: var(--control-edge); }
 .squad-node .team-text { min-width: 0; }
 .squad-state[data-presence="needsYou"] { color: var(--danger); }
 .squad-task { grid-column: 1 / -1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.squad-lead-tag { color: var(--muted); font-weight: normal; }
 /* Plans (Agenten-Graph): oben die Pläne als Auswahlliste wie auf Home, darunter der Graph – Spalten = Wellen,
    Kacheln = Schritte, Pfeile = Abhängigkeiten. Lage in Rastereinheiten (--x, --y, --w, --h; 1 = --space-1),
    dieselbe Rechnung für Kacheln und Pfeile (planGraph.ts). */
@@ -313,7 +318,6 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .agents-preview-head .t-desc { display: flex; align-items: center; gap: var(--space-2); }
 .agents-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .agents-follow { display: flex; flex-direction: column; gap: var(--space-2); }
-.agents-result { white-space: pre-wrap; }
 .agents-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-1); }
 .agents-steps li { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
 .agents-steps li[data-failed] { color: var(--danger); }

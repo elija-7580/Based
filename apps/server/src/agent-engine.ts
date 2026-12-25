@@ -7,7 +7,7 @@ import { mailToolHost, type MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
 import { serverPrivateTools } from "./private-actions.js";
 import { serverStationTools } from "./stations/transport.js";
-import { backgroundFolderTools } from "./cloud-agent-tools.js";
+import { backgroundFolderTools, runAllows } from "./cloud-agent-tools.js";
 import type { CloudSource } from "./cloud-folders.js";
 import { LocalRunTools } from "./local-run-tools.js";
 import { planMemory } from "./plan-memory.js";
@@ -103,8 +103,7 @@ export interface ServerAgentConfig {
   fetch?: FetchLike;
   /**
    * Mail des Servers (docs/mail.md): Läufe über einen API-Anbieter lesen und sortieren Mails. `mail_send` wartet
-   * auf die Freigabe in Based. Die Abo-Anbieter (CLIs)
-   * nehmen keine Werkzeuge aus diesem Prozess an und bleiben ohne.
+   * auf die Freigabe in Based. Die Abo-Anbieter (CLIs) bekommen dieselben Werkzeuge über `/mcp?run=` (app.ts).
    */
   mail?: MailApi | undefined;
   /** Kalender mit Schreibrecht (CalDAV-Werkzeuge des Servers). Einladen und Löschen brauchen eine Freigabe. */
@@ -308,25 +307,8 @@ export class ServerAgents {
       const agents = new AgentStore(this.store);
       const name = id === MAIN_AGENT_ID ? "Main agent" : (agents.agents().find((a) => a.id === id)?.name ?? "Agent");
       const { runID, agentID } = req;
-      const folders = this.c.cloudRoots && runID && agentID ? await backgroundFolderTools(this.c.cloudRoots, agentID, root => {
-        const run = agents.run(runID)?.data;
-        if (!run || run.status !== "running" || run.agentID !== agentID) return false;
-        if (agentID !== MAIN_AGENT_ID && !agents.agents().some(a => a.id === agentID)) return false;
-        if (!run.projectID) return !req.project;
-        const project = agents.projects().find(p => p.id === run.projectID)?.data;
-        return project?.status === "active" && (!project.connections || project.connections.includes(root)) &&
-          (!req.project?.connections || req.project.connections.includes(root));
-      }) : undefined;
-      const permitted = (device: string) => {
-        if (!runID || !agentID) return false;
-        const run = agents.run(runID)?.data;
-        if (!run || run.status !== "running" || run.agentID !== agentID) return false;
-        if (agentID !== MAIN_AGENT_ID && !agents.agents().some(a => a.id === agentID)) return false;
-        if (!run.projectID) return !req.project;
-        const project = agents.projects().find(p => p.id === run.projectID)?.data;
-        return project?.status === "active" && (!project.connections || project.connections.includes(device)) &&
-          (!req.project?.connections || req.project.connections.includes(device));
-      };
+      const permitted = (id: string) => !!runID && !!agentID && runAllows(this.store, runID, agentID, id, req.project);
+      const folders = this.c.cloudRoots && runID && agentID ? await backgroundFolderTools(this.c.cloudRoots, agentID, permitted) : undefined;
       const stations = runID && agentID ? await serverStationTools(this.c.env.BASED_STATIONS_FILE, agentID, permitted) : undefined;
       const actions = runID && agentID ? await serverPrivateTools(this.c.env.BASED_PRIVATE_ACTIONS_FILE, agentID, action => permitted("private:" + action), runID) : undefined;
       const linked = runID ? await this.c.connections?.host(() => runScope(this.store, runID)) : undefined;

@@ -303,6 +303,9 @@ describe("Detailseiten", () => {
     expect(d.tree.map((n) => [n.label, n.depth])).toEqual([["Main agent", 0], ["r", 1], ["child", 2]]);
     expect(d.lands).toEqual([{ label: "Project Publit", projectID: "proj" }]);
     expect(d.live.map((l) => l.verb)).toEqual(["Received", "Done", "Started"]);
+    // Das Ergebnis steht auf der Seite des Laufs; das Protokoll wiederholt es nicht und zeigt kein Markdown (25.12.2026)
+    s.runs.push(run("md", { status: "done", startMs: NOW - 5 * min, endMs: NOW - 4 * min, instructions: "## Venue\n\nFind a **venue**", result: "**What I checked:**\n- **Mail:** nothing" }));
+    expect(agentDetail("md", s, NOW)!.live.map((l) => [l.verb, l.text])).toEqual([["Started", "Find a venue"], ["Done", "after 1m 00s"]]);
     expect(d.timeline.lanes.map((l) => l.label)).toEqual(["Main agent", "r", "child"]);
     expect(d.timeline.now).toBeGreaterThan(80);
     expect(d.timeline.now).toBeLessThanOrEqual(100);

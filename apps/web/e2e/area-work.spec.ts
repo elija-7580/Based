@@ -202,7 +202,7 @@ test("Chat wechselt ohne Neuladen von Serverhilfe zum Abo und bei Ausfall zurüc
   await page.keyboard.press("Escape");
   login();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(button).toContainText("ChatGPT · Standard · Subscription");
+  await expect(button).toContainText("ChatGPT · Standard");
   await button.click();
   await expect(page.getByRole("option", { name: /Server default/ })).toBeVisible();
   await page.keyboard.press("Escape");

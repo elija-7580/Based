@@ -23,10 +23,17 @@ on:
     branches: [main, "nightly/**"]
     paths-ignore: ["replica/**", "**/*.md"]
   pull_request:
+  # Von Hand ohne Angaben: der volle Lauf. Mit „only“: nur diese Fälle, oft hintereinander und ohne zweiten Versuch,
+  # um einen Test einzugrenzen, der nur manchmal scheitert (Job „repeat“).
   workflow_dispatch:
+    inputs:
+      only: { description: "Nur diese Specs (Dateiname), leer = voller Lauf", default: "", type: string }
+      title: { description: "Dazu ein Muster für den Titel", default: ".", type: string }
+      browser: { description: "Browser", default: webkit, type: choice, options: [webkit, chromium] }
+      times: { description: "Wie oft jeder Fall läuft", default: "20", type: string }
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ inputs.only && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -40,6 +47,7 @@ env:
 jobs:
   ts-fast:
     name: Merge-Check (typecheck, lint, unit, Smoke, Beta)
+    if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
     # BSD-612: +5 für den Beta-Build-Durchgang (eigener vite build + Specs); +4 für die Unit-Tests (22.12.2026)
     timeout-minutes: 36
@@ -102,7 +110,7 @@ jobs:
     # 24.12.2026: erst der Merge-Check, dann der volle Lauf (auch nach einem roten Merge-Check). Bei vielen offenen PRs
     # standen die Merge-Checks sonst stundenlang hinter den neun Browser-Jobs der anderen an.
     needs: ts-fast
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.only }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
     runs-on: ubuntu-24.04
     # BSD-548: Browser holen (≤ 16) + Tests (≤ 25) + Rest – das Job-Limit liegt darüber, damit „Log sichern“ noch läuft
@@ -179,7 +187,7 @@ jobs:
   perf:
     name: Zeitmessungen (@perf, nicht blockierend)
     needs: ts-fast
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.only }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -236,10 +244,35 @@ jobs:
           path: out/
           retention-days: 7
 
+  repeat:
+    name: Wiederholen (${{ inputs.browser }})
+    if: ${{ inputs.only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 8
+      - name: Browser holen (BSD-548)
+        timeout-minutes: 16
+        run: bash ci/playwright-install.sh ${{ inputs.browser }}
+      - name: Fälle wiederholen
+        timeout-minutes: 30
+        env: { ONLY: "${{ inputs.only }}", TITLE: "${{ inputs.title }}", TIMES: "${{ inputs.times }}", BROWSER: "${{ inputs.browser }}" }
+        run: CI=1 pnpm --filter @based/web exec playwright test "$ONLY" --project="$BROWSER" --grep "$TITLE" --repeat-each="$TIMES" --retries=0
+      - name: Was beim Fehler auf der Seite stand
+        if: failure()
+        run: find apps/web/test-results -name error-context.md | head -n 3 | while read -r f; do echo "== $f"; head -n 120 "$f"; done
+
   report:
     name: Status (ts/status.txt)
     needs: [ts-fast, e2e, perf]
-    if: always()
+    if: ${{ always() && !inputs.only }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -273,6 +306,7 @@ jobs:
   # BSD-168: Swift-Code nur noch als Fixture-Quelle (legacy/). Läuft nur, wenn sich legacy/ oder fixtures/ ändern.
   fixtures:
     name: Golden-Fixture-Quelle (legacy/Swift/BasedCore, Linux, Swift 6.2)
+    if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 30

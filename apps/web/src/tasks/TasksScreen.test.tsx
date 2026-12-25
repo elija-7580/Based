@@ -22,7 +22,6 @@ vi.mock("./runtime.js", () => {
 async function withTracker(tab: string, run: (host: HTMLElement, rows: () => string[], store: WorkspaceStore) => Promise<void>) {
   const previousAI = aiSetting.get();
   aiSetting.set(true);
-  sessionStorage.setItem("based.tasks.tab", tab);
   const store = new WorkspaceStore({ persistence: new MemoryPersistence([]), node: "test", now: () => 1000 });
   const tracker = createTaskTracker(store, { parent: "w" });
   const rows = () => store.children("d:" + tracker.databaseID);
@@ -43,7 +42,7 @@ async function withTracker(tab: string, run: (host: HTMLElement, rows: () => str
   const scroll = HTMLElement.prototype.scrollIntoView;
   HTMLElement.prototype.scrollIntoView = vi.fn();
   const render = (active: boolean) => flushSync(() => root.render(
-    <ActivePane.Provider value={active}><TasksScreen onSetup={vi.fn()} client={client} state={state} onReview={vi.fn()} /></ActivePane.Provider>
+    <ActivePane.Provider value={active}><TasksScreen {...(tab === "requests" ? { request: "x" } : {})} onSetup={vi.fn()} client={client} state={state} onReview={vi.fn()} /></ActivePane.Provider>
   ));
   try {
     render(false);
@@ -56,7 +55,6 @@ async function withTracker(tab: string, run: (host: HTMLElement, rows: () => str
   } finally {
     root.unmount();
     host.remove();
-    sessionStorage.removeItem("based.tasks.tab");
     aiSetting.set(previousAI);
     HTMLElement.prototype.scrollIntoView = scroll;
     if (previous) slots.DatabaseView = previous;

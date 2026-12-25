@@ -683,8 +683,8 @@ export class StoreHost {
         return made.rowID;
       }
       case "agents": {
-        this.agents.remove(c.q);
-        return true;
+        const value = this.agents.remove(c.q);
+        return c.q.op === "saveTeam" ? value : true;
       }
       case "completeDue": return this.completeDue(c.rowID);
       case "completeDueMany": return this.completeDueMany(c.rowIDs);

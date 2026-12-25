@@ -337,3 +337,33 @@ it("does not save a mailbox when Google omits a requested chat permission", asyn
     expect(await app.mail.accounts()).toEqual([]);
   } finally { await app.close(); }
 });
+
+it("Google Drive uses the mailbox sign-in for its file view, only with its own grant", async () => {
+  const google = provider([fullMail, ...["drive.file", "drive.readonly", "documents"].map(s => "https://www.googleapis.com/auth/" + s)].join(" "));
+  const files: string[] = [];
+  const googleFetch: typeof fetch = async (url, init) => {
+    if (!String(url).startsWith("https://www.googleapis.com/drive/")) return google.fetch(url, init);
+    files.push(String(url));
+    expect(new Headers(init?.headers).get("authorization")).toMatch(/^Bearer /);
+    return Response.json({ files: [] });
+  };
+  const transport = new GoogleTransport();
+  transport.mailbox(ME, "");
+  const app = await startApp({ mail: { transport, googleFetch } });
+  try {
+    const drive = { service: "google-drive", key: crypto.randomUUID() }, docs = { service: "google-docs", key: crypto.randomUUID() };
+    const grant = app.mail.startGmail({ ...client, redirect, workspace: [drive, docs] });
+    const scopes = new URL(grant.url).searchParams.get("scope")!;
+    expect(scopes).toContain("https://www.googleapis.com/auth/drive.readonly");
+    await app.mail.finishGmail(grant.state, "code");
+    const accountID = (await app.mail.accounts())[0]!.id;
+    const url = "https://www.googleapis.com/drive/v3/files";
+    const ask = (g: { service: string; key: string }) => app.mail.driveFile({ accountID, ...g, url }, new AbortController().signal);
+    expect((await ask(drive)).status).toBe(200);
+    await expect(ask(docs)).rejects.toMatchObject({ status: 403 });
+    await expect(ask({ ...drive, key: docs.key })).rejects.toMatchObject({ status: 403 });
+    await app.mail.updateAccount(accountID, { paused: true });
+    await expect(ask(drive)).rejects.toMatchObject({ status: 403 });
+    expect(files).toEqual([url]);
+  } finally { await app.close(); }
+});

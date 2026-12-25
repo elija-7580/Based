@@ -21,6 +21,7 @@ import { keyHints } from "../shell/keyHints.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
 import { settingsRegistry } from "../screens/settings/registry.js";
+import { nativeRows, nativeScreens, pageLead, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
 import { quickCommands, type QuickCommand } from "../shell/quickCommands.js";
 import type { PaletteCommand } from "./NewPalette.js";
 import { contactRows, objectDirectory, objectNoun } from "../shell/objectDirectory.js";
@@ -377,6 +378,31 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
     : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
     : q ? "Searching…" : pages.length ? "Recent" : jumps.length || further.length ? "Go to" : "";
+  const none = !incomplete && !waiting && !!hits && hits.length === 0 && first.length + functions.length === 0 && others.length === 0;
+  const native = !desktop && !!onCommand && nativeScreens();
+  const nativeList = nativeRows();
+  const nativeRow = (it: Item, i: number) => {
+    const text = (s: string | undefined) => s?.replace(/\s+/g, " ").trim();
+    const command = "command" in it ? it.command : undefined, object = "object" in it ? it.object : undefined;
+    const page = !command && !object ? it as QuickFindHit : undefined, ref = object && parseObjectLink(object.link);
+    const detail = page ? text(page.snippet) || page.path : object ? text(object.detail) : undefined;
+    const kind: string | undefined = command ? ("noun" in command ? String(command.noun) : undefined) : object ? object.noun : page!.task ? "Task" : page!.libraryType?.name ?? KIND_NOUN[page!.kind];
+    const place = command && further.find((p) => p.id === command.id);
+    return nativeList.row({ id: identity(it), title: (command?.label ?? object?.title ?? page!.title) || "Untitled", ...(detail ? { detail } : {}), ...(q && kind ? { end: kind } : {}),
+      lead: page ? pageLead(outline?.nodes[page.pageID]?.icon, page.kind !== "page") : symbolLead(object ? OBJECT_ICON[ref?.type ?? ""] ?? "page" : place ? place.icon : command && "icon" in command ? command.icon as IconName : COMMAND_ICON[command!.id] ?? "right", command?.label) }, () => open(i));
+  };
+  const nativeItems = native ? items.map(nativeRow) : [], split = items.length - further.length;
+  useNativePart("search", !native ? undefined : {
+    sections: q ? (nativeItems.length ? [{ id: "hits", title: head, rows: nativeItems }] : [])
+      : [{ id: "recent", title: "Recent", rows: nativeItems.slice(0, split) }, { id: "places", title: "Go to", rows: nativeItems.slice(split) }].filter((s) => s.rows.length),
+    chips: q || narrowed ? [{ id: "titleOnly", label: "Title only", on: filters.titleOnly }, ...(currentPage ? [{ id: "inPage", label: "In this page", on: filters.inPage }] : []),
+      ...DATE_OPTIONS.filter((o) => o.id !== "any").map((o) => ({ id: "date:" + o.id, label: o.label, on: filters.date === o.id }))] : [],
+    ...(q && !nativeItems.length && !none && !incomplete ? { status: "Searching…" } : {}),
+    ...(none ? { empty: { title: `No results for “${q}”`, text: narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words." } } : {}),
+    ...(incomplete ? { retry: true as const, status: `Couldn’t load ${problem}.` } : {}),
+  }, { ...nativeList.on, close: onClose, retry, query: (value: string) => { setQuery(value); setSelected(undefined); pendingEnter.current = undefined; }, go: () => enter(),
+    chip: (id: string) => change(id === "titleOnly" ? { titleOnly: !filters.titleOnly } : id === "inPage" ? { inPage: !filters.inPage } : { date: filters.date === id.slice(5) ? "any" : id.slice(5) as QuickFindFilters["date"] }) });
+  if (native) return <div data-native-page="search" hidden />;
   return (
     <div className="qf-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label="Quick Find" className="qf quick-find" data-desktop={desktop || undefined} onKeyDown={(e) => {
@@ -526,7 +552,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
               </li>
             )}
           </Fragment>)}
-          {!incomplete && !waiting && hits && hits.length === 0 && first.length + functions.length === 0 && others.length === 0 ? (
+          {none ? (
             <li className="qf-none" data-testid="qf-none">
               <strong>No results for “{query.trim()}”</strong>
               <span className="t-desc">{narrowed ? "The filters above narrow the search." : "Check the spelling, or try fewer or different words."}</span>

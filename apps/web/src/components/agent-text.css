@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+/* Text eines Agenten (AgentText.tsx): Größe und Farbe der Stelle, an der er steht; Aufbau wie eine Antwort im Chat. */
+.agent-text { min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: inherit; line-height: var(--leading-body); color: inherit; }
+.agent-text :where(p, li, td, th) { font-size: inherit; line-height: inherit; }
+.agent-text-plain { white-space: pre-wrap; }

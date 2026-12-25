@@ -246,6 +246,19 @@
       "texts": [
         "jan(?:uary|uar)?|jän(?:ner)?|feb(?:ruary|ruar|er)?|mar(?:ch)?|märz?|apr(?:il)?|may|mai|june?|juni|july?|juli|aug(?:ust)?|sept?(?:ember)?|o[ck]t(?:ober)?|nov(?:ember)?|de[cz](?:ember)?"
       ]
+    },
+    "apps/web/src/team/squadSuggest.ts": {
+      "reason": "Suchwörter, an denen eine deutsche Beschreibung eines Squads erkannt wird",
+      "texts": [
+        "fehler",
+        "prüf",
+        "antwort",
+        "kalender",
+        "termin",
+        "buchung",
+        "datei",
+        "rechnung"
+      ]
     }
   }
 }

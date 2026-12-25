@@ -500,7 +500,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
             onPointerLeave={() => { if (!drag.current) setHover(-1); }}
           />
           {source !== undefined && nodes === 0 ? (
-            <p className="gx-empty t-desc">{source.totalNodes === 0 ? "No pages yet." : "No pages match these filters."}</p>
+            <p className="gx-empty t-desc">{source.totalNodes === 0 ? "No pages yet." : !kinds.length && connectedOnly ? "All link types are off. Turn one on to see connected pages." : "No pages match these filters."}</p>
           ) : null}
         </div>
       </section>

@@ -45,6 +45,22 @@ final class BasedScene: UIResponder, UIWindowSceneDelegate {
 /// bar of its own there, so the system bar is left out. WKWebView asks itself for the view, overriding it is enough.
 final class BasedWebView: WKWebView {
     override var inputAccessoryView: UIView? { nil }
+
+    /// Over a screen of SwiftUI the workspace is transparent and lets taps through, except where it shows something.
+    var gives = false
+    var islands: [CGRect] = []
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        givesWay(at: point) ? nil : super.hitTest(point, with: event)
+    }
+
+    /// VoiceOver asks on its own way. Without this it finds the empty workspace instead of the row below the finger.
+    @available(iOS 18, *)
+    override func accessibilityHitTest(_ point: CGPoint, event: UIEvent?) -> Any? {
+        givesWay(at: point) ? nil : super.accessibilityHitTest(point, event: event)
+    }
+
+    private func givesWay(at point: CGPoint) -> Bool { gives && !islands.contains { $0.contains(point) } }
 }
 
 final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
@@ -52,7 +68,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     private let bars = NativeBars()
     private let host = BundleHost()
     private var downloads: [ObjectIdentifier: URL] = [:]
-    private var browser: WKWebView!
+    private var browser: BasedWebView!
     private let message = UILabel()
     private let retry = UIButton(type: .system)
     private let progress = UIActivityIndicatorView(style: .medium)
@@ -64,6 +80,9 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(inbox, contentWorld: .page, name: "basedCapture")
         config.userContentController.addScriptMessageHandler(bars, contentWorld: .page, name: "basedBars")
+        // Known before the workspace loads: this shell draws Home, Inbox, Ask and Search itself (App/Screens).
+        config.userContentController.addUserScript(WKUserScript(source: "window.basedShell = { screens: true };",
+                                                                injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.allowsInlineMediaPlayback = true
         config.websiteDataStore = .default()
         browser = BasedWebView(frame: .zero, configuration: config)
@@ -74,6 +93,10 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         browser.uiDelegate = self
         browser.scrollView.contentInsetAdjustmentBehavior = .never
         browser.scrollView.bounces = false
+        browser.isOpaque = false
+        browser.backgroundColor = .clear
+        browser.scrollView.backgroundColor = .clear
+        browser.underPageBackgroundColor = .clear
         browser.translatesAutoresizingMaskIntoConstraints = false
         message.numberOfLines = 0
         message.font = .preferredFont(forTextStyle: .body)
@@ -163,6 +186,8 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         message.text = "Based couldn’t load the local workspace. Your data is still on this device."
         retry.isHidden = false
     }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { bars.pageReset() }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         inbox.pageReset()

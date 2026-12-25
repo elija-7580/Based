@@ -29,6 +29,7 @@ import { MemberAccount } from "../screens/settings/MemberAccount.js";
 import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, recentPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
 import { AreaFamily, useAreaColumnRoom, useAreaSubFilled } from "../shell/areaSidebar.js";
+import { TasksPlaces, TeamPlaces } from "../shell/areaPlaces.js";
 import { AREA_FAMILY, areaParent, cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navPlace, navRoute, pinNav, shownLayout, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
@@ -537,7 +538,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const familyOf = familyMode ? AREA_FAMILY.find((f) => f.parent === openTop) : undefined;
   const familyRows = (familyOf?.own ? [] : familyOf?.children ?? []).flatMap((id) => (id === "calls" ? (meetings ? [meetings] : []) : listed(id) ? [entries[id]] : []));
   // Die Zeile zurück zum Bereich nur, wenn es ihn auf diesem Kanal und mit diesen Einstellungen gibt.
-  const familyHead = !!familyOf && !subFilled && navAvailable(familyOf.parent, { advanced, ai });
+  const ownPlaces = familyOf?.parent === "team" || familyOf?.parent === "tasks";
+  const familyHead = !!familyOf && !subFilled && !ownPlaces && navAvailable(familyOf.parent, { advanced, ai });
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
     ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"], ["projects", "tasks"],
@@ -784,11 +786,12 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           <BasedNavRow label={TODAY_NAME} icon={<Icon name="board" size={16} />} current={route.name === "home"} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" />
         </AreaFamily>
       ) : null}
+      {familyOf?.parent === "team" ? <TeamPlaces snap={state.agents} route={route} onNavigate={onNavigate} /> : familyOf?.parent === "tasks" ? <TasksPlaces snap={state.agents} route={route} onNavigate={onNavigate} ai={ai} /> : null}
       {familyOf && (familyRows.length || (familyOf.own && openChild && familyHead)) ? (
         <AreaFamily label={entries[familyOf.parent].name}>
           {!familyHead ? null : <BasedNavRow label={familyOf.label} icon={<Icon name={entries[familyOf.parent].icon} size={16} />} current={!openChild} onClick={entries[familyOf.parent].go} testID={"family-" + familyOf.parent} />}
           {/* Neben Unterseiten ohne Zeichen (Reiter von Tasks und Agents) stehen auch diese Zeilen ohne. */}
-          {familyRows.map((n) => <BasedNavRow key={n.id} label={n.name} {...(subFilled ? {} : { icon: <Icon name={n.icon} size={16} /> })} current={n.active} onClick={n.go} testID={"family-" + n.id} />)}
+          {familyRows.map((n) => <BasedNavRow key={n.id} label={n.name} {...(subFilled || ownPlaces ? {} : { icon: <Icon name={n.icon} size={16} /> })} current={n.active} onClick={n.go} testID={"family-" + n.id} />)}
         </AreaFamily>
       ) : null}
       {/* Elija 24.12.2026: Die Leiste bleibt in jedem Bereich gleich. Was ein Bereich selbst braucht (Unterseiten,

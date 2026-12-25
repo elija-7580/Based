@@ -6,10 +6,12 @@ import { isGuest } from "../shell/guest.js";
 import { ChatSchedule } from "./ChatSchedule.js";
 import { taskCard } from "@based/brain/home";
 import { BasedButton, BasedEmpty, BasedLinkRow, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
+import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
 import { Composer } from "../components/Composer.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { Icon } from "../icons.js";
+import { HistoryButtons } from "../shell/AreaTopbar.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { relative } from "../shell/format.js";
 import type { History } from "../shell/router.js";
@@ -71,6 +73,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
       </AreaSection>
     </AreaSidebar>
     <header className="chat-head">
+      {document.documentElement.hasAttribute("data-phone") ? null : <span className="chat-history-buttons"><HistoryButtons history={history} /></span>}
       <ChatMark />
       <span className="chat-title t-section">Main agent</span>
       <ArtifactMenu />
@@ -96,6 +99,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
           <BasedShowMore items={entries} limit={8} noun="requests">
             {(shown) => shown.map(({ request, runs, key, updatedAt, needsYou }) => {
               const card = request && taskCard(request, runs, projectName);
+              const said = card && (card.answer || card.result || card.error);
               const deciding = card?.phase === "question" || card?.phase === "proposal";
               return <article key={key} className="thread-entry" data-needs={needsYou || undefined} aria-busy={pending === request?.id && !!pending}>
                 <div className="thread-meta t-meta">
@@ -114,10 +118,10 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
                   onClick={() => history.navigate(data.kind === "request" ? { name: "notifications", request: id } : { name: "agent", id })} />)}
                 {card && <>
                   {request?.data.state === "done" && (card.answer || card.result)
-                    ? <ArtifactText text={card.answer || card.result!} render={text => <p className="thread-result">{text}</p>} />
-                    : (card.answer || card.result || card.error) && <p className="thread-result">{card.answer || card.result || card.error}</p>}
-                  {request?.data.goalReview?.state === "complete" && <p className="thread-result">{request.data.goalReview.text}</p>}
-                  {card.question && card.phase === "question" && <strong>{card.question.text}</strong>}
+                    ? <ArtifactText text={card.answer || card.result!} render={text => <AgentText text={text} className="thread-result" />} />
+                    : said && !(card.phase === "question" && card.question?.text.includes(said)) && <AgentText text={said} className="thread-result" />}
+                  {request?.data.goalReview?.state === "complete" && <AgentText text={request.data.goalReview.text} className="thread-result" />}
+                  {card.question && card.phase === "question" && <AgentQuestion text={card.question.text} />}
                   {writable && <div className="thread-actions">
                     {card.phase === "question" && card.question?.options.filter((o) => o !== "File as note").map((o) =>
                       <BasedButton key={o} label={o} disabled={disabled} onClick={() => void act(card.id, () => rt.runner.answer(card.id, o))} />)}

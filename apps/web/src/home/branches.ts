@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { agentName, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
+import { agentName, MAIN_AGENT_ID, resultLine, type AgentSnapshot } from "@based/brain";
 import type { HomeItem, HomeList } from "@based/brain/home";
 
 export interface ProjectBranch {
@@ -23,7 +23,7 @@ export function projectFlow(snap: AgentSnapshot, list: HomeList): ProjectBranch[
     const run = item.runID ? runs.get(item.runID) : undefined;
     const who = run && run.data.agentID !== MAIN_AGENT_ID ? agentName(run.data.agentID, snap.agents ?? []) : "";
     const description = item.kind === "queued" && item.ring?.waitingFor ? item.title + " · " + item.ring.waitingFor
-      : item.needs?.kind === "task" ? item.needs.card.result || item.needs.card.question?.text || item.title
+      : item.needs?.kind === "task" ? resultLine(item.needs.card.result || item.needs.card.question?.text) || item.title
       : item.needs?.kind === "approval" ? item.needs.tool.replace(/_/g, " ") + " · " + item.title
       : item.title;
     const status = item.group === "needs" ? "Needs you" : item.kind === "running" ? "Running"

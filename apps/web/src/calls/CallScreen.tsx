@@ -19,7 +19,7 @@ import { chatWrite, loadChatRuntime } from "../chat/load.js";
 import { meetingHost } from "../editorSlot.js";
 import { aiEnabled } from "../shell/ai.js";
 import { readDeadline } from "../shell/readDeadline.js";
-import type { Route } from "../shell/router.js";
+import type { Navigate, Route } from "../shell/router.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import { takeJump, type CallJump } from "./jump.js";
 import { Attendees } from "./Attendees.js";
@@ -72,7 +72,7 @@ function useWide(): [(el: HTMLDivElement | null) => void, boolean] {
 }
 
 export const CallScreen = guarded("CallScreen", CallScreenContent);
-function CallScreenContent({ client, state, callID, viewID, onSettle, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; callID: string; /** Offener Reiter aus der Adresse: „Zurück“ landet wieder auf ihm. */ viewID?: "transcript" | undefined; onSettle?: ((r: Route) => void) | undefined; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+function CallScreenContent({ client, state, callID, viewID, onSettle, onNavigate, onOpenPage }: { client: StoreClient; state: ShellState; callID: string; /** Offener Reiter aus der Adresse: „Zurück“ landet wieder auf ihm. */ viewID?: "transcript" | undefined; onSettle?: ((r: Route) => void) | undefined; onNavigate: Navigate; onOpenPage: (id: string) => void }) {
   const [found, setFound] = useState<Found>();
   const revision = useObjectRevision(client);
   useEffect(() => {
@@ -84,7 +84,7 @@ function CallScreenContent({ client, state, callID, viewID, onSettle, onNavigate
   const pageID = typeof found === "object" ? found.pageID : undefined;
   const store = useReplica(client, pageID);
   const [ref, wide] = useWide();
-  const back = () => onNavigate({ name: "meetings" });
+  const back = () => onNavigate({ name: "meetings" }, { up: true });
   const block = store?.blocks.get(callID);
 
   return (

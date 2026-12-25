@@ -1,6 +1,6 @@
 # Gmail in Based
 
-Die Google-Anmeldung öffnet das Postfach über IMAP und SMTP. Optional verwendet Google Contacts dieselbe Anmeldung. Sechs Chatwerkzeuge können dieselbe Serveranmeldung verwenden. Drive nutzt weiterhin eine eigene Anmeldung auf dem Gerät. Ein vorhandenes Gmail-Konto mit App-Passwort lässt sich im Kontoeditor umstellen. Dabei bleiben Kennung, Signaturen und der bisherige Abgleich erhalten.
+Die Google-Anmeldung öffnet das Postfach über IMAP und SMTP. Optional verwendet Google Contacts dieselbe Anmeldung. Sieben Chatwerkzeuge, darunter Google Drive, können dieselbe Serveranmeldung verwenden. Ein vorhandenes Gmail-Konto mit App-Passwort lässt sich im Kontoeditor umstellen. Dabei bleiben Kennung, Signaturen und der bisherige Abgleich erhalten.
 
 ## Postfach verbinden
 
@@ -30,8 +30,8 @@ ein Satz mit **Sign in again**.
 ## Chatwerkzeuge mit derselben Anmeldung
 
 Mit eingeschalteter KI und aktualisiertem Server beim Anmelden **Include Workspace chat tools** auswählen.
-Jedes Werkzeug einzeln bestätigen. Docs, Sheets, Slides, Gmail, Calendar und Tasks stehen zur Auswahl.
-Die Freigabe für Kontakte ist davon unabhängig. Für Drive mit seinen Ordnerrechten die direkte Anmeldung
+Jedes Werkzeug einzeln bestätigen. Drive, Docs, Sheets, Slides, Gmail, Calendar und Tasks stehen zur Auswahl. Drive gilt dabei für das ganze Drive.
+Die Freigabe für Kontakte ist davon unabhängig. Für ein auf Ordner begrenztes Drive die direkte Anmeldung
 unter **Google Workspace** verwenden. Bestehende direkte Zugänge bleiben unverändert.
 
 In Google Cloud die jeweiligen APIs aktivieren und den Web-Client für KI-Agenten konfigurieren.

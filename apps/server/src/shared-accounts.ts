@@ -13,6 +13,8 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Connection } from "@based/brain";
 import { BasedOAuthProvider, oauthRefFor, renewSignIn, SignInRequired, type OAuthRecord, type StaticClient } from "@based/brain/mcp";
+import { MailError } from "@based/brain/mail";
+import { DRIVE_MCP_URL, driveFileURL, driveRequest, type DriveAccess, type DriveUpload } from "./google-drive.js";
 import { MailVault } from "./mail/store.js";
 
 /** Nach so langer Zeit ohne Record im Arbeitsbereich wird die Anmeldung dazu vergessen. */
@@ -26,9 +28,9 @@ export type ConnectionGrant =
   | { auth: "oauth"; oauth: OAuthRecord; client?: StaticClient | undefined; scopes?: string[] | undefined }
   | { auth: "google"; accountID: string; service: string; key: string };
 
-interface ConnectionRow { google?: { accountID: string; service: string }; id: string; url: string; auth: ConnectionGrant["auth"]; sealed: string; savedAt: number; signIn?: true; missingSince?: number }
+interface ConnectionRow { google?: { accountID: string; service: string }; id: string; url: string; auth: ConnectionGrant["auth"]; sealed: string; savedAt: number; signIn?: true; missingSince?: number; access?: DriveAccess }
 interface ModelRow { kind: string; baseURL?: string; models: string[]; sealed: string; savedAt: number }
-interface CalendarRow { id: string; name: string; host: string; paused?: true; sealed: string; savedAt: number }
+interface CalendarRow { id: string; name: string; host: string; zone?: string; paused?: true; sealed: string; savedAt: number }
 interface FileData { v: 1; connections: ConnectionRow[]; models: ModelRow[]; calendars: CalendarRow[] }
 
 export interface SharedConnectionInfo {
@@ -39,13 +41,18 @@ export interface SharedConnectionInfo {
   at: number;
   /** Bei `google`: für welches Gmail-Konto und welchen Dienst. */
   google?: { accountID: string; service: string };
+  /** Nur Google Drive: was KI dort darf, auf jedem Gerät und am Server. */
+  access?: DriveAccess;
 }
 export interface SharedModelInfo { kind: string; baseURL?: string; models: string[] }
-export interface SharedCalendarInfo { id: string; name: string; host: string; paused?: true }
+/** `zone`: Zeitzone des Geräts, das den Link abgelegt hat; ohne Angabe unbekannt. */
+export interface SharedCalendarInfo { id: string; name: string; host: string; zone?: string; paused?: true }
 
 /** Anfrage an ein Google-Workspace-Werkzeug über das Gmail-Konto (MailService.workspaceTool). */
 export type GoogleRelay = (input: { accountID: string; service: string; key: string; message: unknown; session?: string | undefined; version?: string | undefined }, signal: AbortSignal) =>
   Promise<{ status: number; type?: string | undefined; session?: string | undefined; body: string }>;
+/** Eine Anfrage der Dateiansicht an Google Drive über das Gmail-Konto (MailService.driveFile). */
+export type GoogleDriveRelay = (input: { accountID: string; service: string; key: string; url: string; upload?: DriveUpload | undefined }, signal: AbortSignal) => Promise<Response>;
 
 export interface SharedAccountsOptions {
   /** Ohne Datei: nur im Speicher (Tests, `:memory:`). */
@@ -66,7 +73,7 @@ export class SharedAccountError extends Error {
   constructor(message: string, readonly status: number, readonly signIn = false) { super(message); }
 }
 
-const info = (r: ConnectionRow): SharedConnectionInfo => ({ id: r.id, url: r.url, auth: r.auth, signIn: r.signIn === true, at: r.savedAt, ...(r.google ? { google: { ...r.google } } : {}) });
+const info = (r: ConnectionRow): SharedConnectionInfo => ({ id: r.id, url: r.url, auth: r.auth, signIn: r.signIn === true, at: r.savedAt, ...(r.google ? { google: { ...r.google } } : {}), ...(r.url === DRIVE_MCP_URL ? { access: r.access ?? "read" } : {}) });
 
 const empty = (): FileData => ({ v: 1, connections: [], models: [], calendars: [] });
 
@@ -79,6 +86,7 @@ export class SharedAccounts {
   private readonly listeners = new Set<() => void>();
   /** Gesetzt von app.ts, sobald es den Mail-Dienst gibt. */
   google: GoogleRelay | undefined;
+  googleDrive: GoogleDriveRelay | undefined;
 
   constructor(private readonly o: SharedAccountsOptions = {}) {
     this.vault = new MailVault(o.keyFile);
@@ -128,14 +136,30 @@ export class SharedAccounts {
   }
   has(c: Connection): boolean { return this.data.connections.some((r) => r.id === c.id && r.url === c.data.url); }
 
-  putConnection(id: string, url: string, grant: ConnectionGrant): SharedConnectionInfo {
+  /** `access` nur für Google Drive; fehlt es beim erneuten Anmelden, bleibt die bisherige Einstellung. */
+  putConnection(id: string, url: string, grant: ConnectionGrant, access?: DriveAccess): SharedConnectionInfo {
     const problem = this.addressProblem(url);
     if (problem) throw new SharedAccountError(problem, 400);
     if (grant.auth === "oauth" && !grant.oauth.tokens?.access_token) throw new SharedAccountError("Sign in first.", 400);
-    const row: ConnectionRow = { id, url, auth: grant.auth, sealed: this.seal(`mcp:${id}:${url}`, grant), savedAt: this.now(), ...(grant.auth === "google" ? { google: { accountID: grant.accountID, service: grant.service } } : {}) };
+    const kept = url === DRIVE_MCP_URL ? access ?? this.data.connections.find((r) => r.id === id && r.url === url)?.access : undefined;
+    const row: ConnectionRow = { ...(kept ? { access: kept } : {}), id, url, auth: grant.auth, sealed: this.seal(`mcp:${id}:${url}`, grant), savedAt: this.now(), ...(grant.auth === "google" ? { google: { accountID: grant.accountID, service: grant.service } } : {}) };
     this.data.connections = [...this.data.connections.filter((r) => r.id !== id), row];
     this.save();
     return info(row);
+  }
+
+  /** Was KI in Google Drive darf. Gilt sofort, auch für laufende Agenten (shared-tools.ts prüft jeden Aufruf). */
+  setDriveAccess(id: string, access: DriveAccess): SharedConnectionInfo {
+    const row = this.data.connections.find((r) => r.id === id && r.url === DRIVE_MCP_URL);
+    if (!row) throw new SharedAccountError("This connection is not on the server.", 404);
+    row.access = access;
+    this.save();
+    return info(row);
+  }
+  /** `undefined`: keine Drive-Verbindung. */
+  driveAccess(id: string): DriveAccess | undefined {
+    const row = this.data.connections.find((r) => r.id === id);
+    return row?.url === DRIVE_MCP_URL ? row.access ?? "read" : undefined;
   }
 
   removeConnection(id: string): boolean {
@@ -224,29 +248,51 @@ export class SharedAccounts {
       const signal = AbortSignal.any([...(init?.signal ? [init.signal] : []), AbortSignal.timeout(CALL_TIMEOUT_MS)]);
       const headers = new Headers(init?.headers);
       if (grant.auth === "google") return this.viaGoogle(grant, headers, String(init?.body ?? ""), signal);
-      const send = (token: string) => {
+      return this.signed(row, grant, (token) => {
         const h = new Headers(headers);
         if (!token) return this.request(row.url, { method: "POST", headers: h, body: init?.body ?? null, signal, redirect: "error" });
         const name = (grant.auth === "token" && grant.headerName?.trim()) || "Authorization";
         h.set(name, name.toLowerCase() === "authorization" ? `Bearer ${token}` : token);
         return this.request(row.url, { method: "POST", headers: h, body: init?.body ?? null, signal, redirect: "error" });
-      };
-      let token = grant.auth === "token" ? grant.token : grant.auth === "oauth" ? grant.oauth.tokens?.access_token ?? "" : "";
-      let res = await send(token);
-      if (res.status === 401 && grant.auth === "oauth") {
-        await res.body?.cancel();
-        try { token = await this.renew(row, token); }
-        catch (e) {
-          if (!(e instanceof SignInRequired)) throw new SharedAccountError("The provider could not be reached to renew the sign-in. Try again.", 502);
-          this.flag(row, true);
-          throw this.needsSignIn();
-        }
-        res = await send(token);
-      }
-      if (res.status === 401) { await res.body?.cancel(); this.flag(row, true); throw this.needsSignIn(); }
-      if (res.ok) this.flag(row, false);
-      return res;
+      });
     };
+  }
+
+  /** Mit der Anmeldung einer Verbindung anfragen; ist sie abgelaufen, einmal erneuern. */
+  private async signed(row: ConnectionRow, grant: ConnectionGrant, send: (token: string) => Promise<Response>): Promise<Response> {
+    let token = grant.auth === "token" ? grant.token : grant.auth === "oauth" ? grant.oauth.tokens?.access_token ?? "" : "";
+    let res = await send(token);
+    if (res.status === 401 && grant.auth === "oauth") {
+      await res.body?.cancel();
+      try { token = await this.renew(row, token); }
+      catch (e) {
+        if (!(e instanceof SignInRequired)) throw new SharedAccountError("The provider could not be reached to renew the sign-in. Try again.", 502);
+        this.flag(row, true);
+        throw this.needsSignIn();
+      }
+      res = await send(token);
+    }
+    if (res.status === 401) { await res.body?.cancel(); this.flag(row, true); throw this.needsSignIn(); }
+    if (res.ok) this.flag(row, false);
+    return res;
+  }
+
+  /** Eine Anfrage der Dateiansicht an Google Drive. Nur Drive-Verbindungen, nur die Adressen aus google-drive.ts. */
+  async driveFile(id: string, path: string, signal: AbortSignal, upload?: DriveUpload): Promise<Response> {
+    const row = this.data.connections.find((r) => r.id === id && r.url === DRIVE_MCP_URL);
+    if (!row) throw new SharedAccountError("Google Drive is not on the server.", 404);
+    const url = driveFileURL(path, upload !== undefined);
+    if (!url) throw new SharedAccountError("Check the file.", 400);
+    const grant = this.grant(row);
+    if (!grant) { this.flag(row, true); throw this.needsSignIn(); }
+    const within = AbortSignal.any([signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]);
+    if (grant.auth === "google") {
+      if (!this.googleDrive) throw new SharedAccountError("Mail is off on this server. Google tools need it.", 409);
+      return this.googleDrive({ accountID: grant.accountID, service: grant.service, key: grant.key, url, upload }, within)
+        .catch((e: unknown) => { throw e instanceof MailError ? new SharedAccountError(e.message, 409) : e; });
+    }
+    if (grant.auth !== "oauth") throw this.needsSignIn();
+    return this.signed(row, grant, (token) => driveRequest(this.request, url, token, within, upload));
   }
   private needsSignIn() { return new SharedAccountError("Sign in again.", 409, true); }
 
@@ -287,17 +333,17 @@ export class SharedAccounts {
 
   // MARK: Kalender-Links
 
-  calendars(): SharedCalendarInfo[] { return this.data.calendars.map((r) => ({ id: r.id, name: r.name, host: r.host, ...(r.paused ? { paused: true as const } : {}) })); }
+  calendars(): SharedCalendarInfo[] { return this.data.calendars.map((r) => ({ id: r.id, name: r.name, host: r.host, ...(r.zone ? { zone: r.zone } : {}), ...(r.paused ? { paused: true as const } : {}) })); }
   calendarURL(id: string): string | undefined {
     const r = this.data.calendars.find((x) => x.id === id);
     return r ? this.open<string>(`calendar:${r.id}`, r.sealed) : undefined;
   }
-  putCalendar(id: string, input: { name: string; url?: string | undefined; paused?: boolean | undefined }): SharedCalendarInfo {
+  putCalendar(id: string, input: { name: string; url?: string | undefined; paused?: boolean | undefined; zone?: string | undefined }): SharedCalendarInfo {
     const prev = this.data.calendars.find((r) => r.id === id);
     if (input.url && this.data.calendars.some((r) => r.id !== id && this.calendarURL(r.id) === input.url)) throw new SharedAccountError("That calendar is already connected.", 409);
     const url = input.url ?? this.calendarURL(id);
     if (!url || !URL.canParse(url)) throw new SharedAccountError("That is not a calendar link.", 400);
-    const row: CalendarRow = { id, name: input.name, host: new URL(url).hostname, sealed: prev && !input.url ? prev.sealed : this.seal(`calendar:${id}`, url), savedAt: this.now(), ...(input.paused ? { paused: true as const } : {}) };
+    const row: CalendarRow = { id, name: input.name, host: new URL(url).hostname, sealed: prev && !input.url ? prev.sealed : this.seal(`calendar:${id}`, url), savedAt: this.now(), ...(input.zone ?? prev?.zone ? { zone: input.zone ?? prev!.zone! } : {}), ...(input.paused ? { paused: true as const } : {}) };
     this.data.calendars = prev ? this.data.calendars.map((r) => (r === prev ? row : r)) : [...this.data.calendars, row];
     this.save();
     return this.calendars().find((c) => c.id === id)!;

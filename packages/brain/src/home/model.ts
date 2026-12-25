@@ -621,11 +621,13 @@ export interface LiveEntry {
 export function liveEntries(run: Rec<RunData>, task: TaskView | undefined): LiveEntry[] {
   const out: LiveEntry[] = [];
   for (const l of task?.data.log ?? []) {
-    const [verb] = l.text.split(/[:\s]/);
-    out.push({ atMs: toMs(l.at), verb: verb ?? "", text: l.text.slice((verb ?? "").length).replace(/^:\s*/, "").trim() });
+    const line = resultLine(l.text);
+    const [verb] = line.split(/[:\s]/);
+    out.push({ atMs: toMs(l.at), verb: verb ?? "", text: line.slice((verb ?? "").length).replace(/^:\s*/, "").trim() });
   }
-  out.push({ atMs: toMs(run.data.startedAt), verb: "Started", text: run.data.instructions ? run.data.instructions.slice(0, 160) : run.data.title });
-  if (run.data.endedAt !== undefined) out.push({ atMs: toMs(run.data.endedAt), verb: run.data.status === "done" ? "Done" : run.data.status === "cancelled" ? "Stopped" : "Failed", text: run.data.result ?? "" });
+  out.push({ atMs: toMs(run.data.startedAt), verb: "Started", text: resultLine(run.data.instructions, 160) || run.data.title });
+  // Das Ergebnis steht schon formatiert auf der Seite des Laufs; hier nur, wie lange es gedauert hat (Elija 25.12.2026).
+  if (run.data.endedAt !== undefined) out.push({ atMs: toMs(run.data.endedAt), verb: run.data.status === "done" ? "Done" : run.data.status === "cancelled" ? "Stopped" : "Failed", text: `after ${duration(toMs(run.data.endedAt) - toMs(run.data.startedAt))}` });
   else if (run.data.status === "needsYou") out.push({ atMs: toMs(run.data.startedAt), verb: "Ask", text: "waiting for your approval" });
   return out.sort((a, b) => a.atMs - b.atMs);
 }

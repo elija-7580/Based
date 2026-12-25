@@ -7,6 +7,7 @@
 // kommentieren. Gibt es die Zeile nicht (Papierkorb, nur lesbar), steht der Text des Laufs da.
 import { BasedButton } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
+import { AgentText } from "../components/AgentText.js";
 import { slots } from "../slots.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
 
@@ -30,7 +31,7 @@ export function RunResultPage({ client, runID, fallback, plain, readOnly, onOpen
 
   const Editor = slots.PageEditor;
   if (rowID === undefined || (rowID && !replica)) return <p className="t-desc" aria-busy="true">Opening…</p>;
-  if (!rowID || !replica || !Editor) return <p className="detail-result" data-testid="agent-result">{fallback}</p>;
+  if (!rowID || !replica || !Editor) return <AgentText text={fallback} testID="agent-result" />;
   return (
     <div className="run-result-page" data-testid="agent-result">
       <Editor key={rowID} store={replica.store} pageID={rowID} readOnly={readOnly} onOpenPage={onOpenPage} />

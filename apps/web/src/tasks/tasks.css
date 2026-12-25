@@ -79,7 +79,6 @@
 .issues .runs-card[data-status="needsYou"] .runs-card-state { color: var(--ink); }
 .issues .runs-card:hover { background: var(--surface-raised); }
 .issue-detail { display: flex; flex-direction: column; gap: var(--space-4); }
-.issue-result { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* GitHub an der Aufgabe (TaskGithub.tsx): eine Zeile Kopf, Labels, Pull Requests als Linienliste. */
 .task-github{display:flex;flex-direction:column;gap:var(--space-2);margin-top:var(--space-6);padding-top:var(--space-4);border-top:1px solid var(--line);min-width:0}

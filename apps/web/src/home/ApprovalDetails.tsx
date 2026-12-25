@@ -33,11 +33,25 @@ export function pageTitles(value: unknown, titles: ReadonlyMap<string, string> |
   if (!titles || !ids.length || !ids.every((id): id is string => typeof id === "string") || !ids.some((id) => titles.has(id))) return undefined;
   return ids.map((id) => titles.get(id)?.trim() || (titles.has(id) ? "Untitled" : id));
 }
+/** So viel Titel passt in den Satz, ohne dass sein Ende („… to the Trash“) in einer Zeile abgeschnitten wird. */
+const ASKED_MAX = 28;
+/** Die Seite, um die eine Freigabe bittet, für den Satz darüber: „“Budget”“ oder „3 pages“. Der ganze Titel steht in den Einzelheiten. */
+export function askedPage(input: unknown): string | undefined {
+  if (input === null || typeof input !== "object") return undefined;
+  const { id, ids } = input as { id?: unknown; ids?: unknown };
+  const pages = pageTitles(id ?? ids, editorClient()?.getState().titles);
+  if (!pages) return undefined;
+  const [first] = pages as [string];
+  return pages.length > 1 ? `${pages.length} pages` : `“${first.length > ASKED_MAX ? first.slice(0, ASKED_MAX - 1).trimEnd() + "…" : first}”`;
+}
 const fieldName = (key: string, pages: readonly string[] | undefined) =>
   pages && (key === "id" || key === "ids") ? (pages.length === 1 ? "page" : `${pages.length} pages`) : key.replace(/_/g, " ").replace(/ ids?$/, "");
 
-/** Keep every input inspectable. Even a mail body or Markdown snippet is plain text here. `envelope`: the caller already checked this mail. */
-export function ApprovalDetails({ input, envelope, mail }: { input: unknown; envelope?: MailEnvelope | undefined; /** Eine Mail: Angaben eng, damit der Text zu sehen ist. */ mail?: boolean }) {
+export interface DetailRow { key: string; label: string; values: string[]; /** Kennung, die `values` in Worten sagt. */ raw?: string }
+interface Details { newcomers?: string; memories?: string[]; rows: DetailRow[] }
+
+/** Was zu lesen ist, als Daten: Hier zeichnet es das Web, in der iPhone-App SwiftUI (mobile/nativeScreens.ts). */
+export function useApprovalDetails(input: unknown, envelope?: MailEnvelope): Details {
   const fields = input == null ? [] : typeof input === "object" && !Array.isArray(input)
     ? Object.entries(input) : [["Request", input] as const];
   const reply = fields.find(([key, value]) => key === "reply_to" && typeof value === "string" && value.trim())?.[1] as string | undefined;
@@ -53,26 +67,34 @@ export function ApprovalDetails({ input, envelope, mail }: { input: unknown; env
   const target = envelope ? targetOf(envelope) : found && found.asked === asked ? found : undefined;
   // Gesammelte Merksätze eines Laufs: die Sätze selbst, einer je Zeile, statt des JSON.
   const facts = input != null && typeof input === "object" && Array.isArray((input as { facts?: unknown }).facts) ? memoryFacts(input) : [];
-  if (facts.length) return <dl aria-label="Request details" data-testid="approval-details" className="approval-details">
+  if (facts.length) return { memories: facts, rows: [] };
+  const known = editorClient()?.getState().titles;
+  return { ...(target?.newcomers ? { newcomers: target.newcomers } : {}), rows: fields.map(([key, value]): DetailRow => {
+    const pages = pageTitles(value, known);
+    if (pages) return { key, label: fieldName(key, pages), values: pages };
+    const label = key.replace(/_/g, " ");
+    if (key === "reply_to" && reply && target) return { key, label, values: [target.line], raw: reply };
+    if (key === "text" && target) return { key, label, values: [target.text] };
+    return { key, label, values: [typeof value === "string" && value.trim() ? value : JSON.stringify(value, null, 2)] };
+  }) };
+}
+
+/** Keep every input inspectable. Even a mail body or Markdown snippet is plain text here. `envelope`: the caller already checked this mail. */
+export function ApprovalDetails({ input, envelope, mail }: { input: unknown; envelope?: MailEnvelope | undefined; /** Eine Mail: Angaben eng, damit der Text zu sehen ist. */ mail?: boolean }) {
+  const { newcomers, memories, rows } = useApprovalDetails(input, envelope);
+  if (memories) return <dl aria-label="Request details" data-testid="approval-details" className="approval-details">
     <div>
-      <dt className="t-meta">{facts.length === 1 ? "Memory" : "Memories"}</dt>
-      {facts.map((fact, i) => <dd key={i} className="t-ui">{fact}</dd>)}
+      <dt className="t-meta">{memories.length === 1 ? "Memory" : "Memories"}</dt>
+      {memories.map((fact, i) => <dd key={i} className="t-ui">{fact}</dd>)}
     </div>
   </dl>;
-  if (!fields.length) return null;
-  const known = editorClient()?.getState().titles;
+  if (!rows.length) return null;
   return <dl aria-label="Request details" data-testid="approval-details" className="approval-details" data-mail={mail || undefined}>
     {/* Before the long text, where it is seen without scrolling. */}
-    {target?.newcomers ? <div><dt className="t-meta">New here</dt><dd className="t-ui">{target.newcomers} did not get the quoted mail</dd></div> : null}
-    {fields.map(([key, value]) => {
-      const pages = pageTitles(value, known);
-      return <div key={key} data-field={key}>
-        <dt className="t-meta">{pages ? fieldName(key, pages) : key.replace(/_/g, " ")}</dt>
-        {pages ? pages.map((name, i) => <dd key={i} className="t-ui">{name}</dd>) : key === "reply_to" && reply && target
-          ? <dd className="t-ui" title={reply}>{target.line}</dd>
-          : key === "text" && target ? <dd className="t-ui">{target.text}</dd>
-          : <dd className="t-ui">{typeof value === "string" && value.trim() ? value : JSON.stringify(value, null, 2)}</dd>}
-      </div>;
-    })}
+    {newcomers ? <div><dt className="t-meta">New here</dt><dd className="t-ui">{newcomers} did not get the quoted mail</dd></div> : null}
+    {rows.map((r) => <div key={r.key} data-field={r.key}>
+      <dt className="t-meta">{r.label}</dt>
+      {r.values.map((value, i) => <dd key={i} className="t-ui" title={r.raw}>{value}</dd>)}
+    </div>)}
   </dl>;
 }
