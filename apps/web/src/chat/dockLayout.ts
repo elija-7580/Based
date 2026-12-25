@@ -13,6 +13,17 @@ export const MAIN_MIN = 480;
 /** Fensterbreite, ab der das Panel das ganze Fenster deckt (chat.css, @media max-width: 760px). */
 export const FULL_WINDOW = "(max-width: 760px)";
 
+/** So schmal darf das Panel werden, um neben der Hauptspalte zu bleiben, bevor es schwebt. */
+export const DOCK_MIN = 360;
+
+/** Breite, die das Panel neben der Hauptspalte bekommt. Wird es breiter gezogen (oder das Fenster kleiner), endet es dort,
+ *  wo der Hauptspalte MAIN_MIN bleibt (25. 12. 2026): vorher sprang es über den Inhalt, verlor den Griff und ließ sich
+ *  nicht mehr schmaler ziehen. Reicht der Platz nicht einmal für DOCK_MIN, gilt die gewünschte Breite, und es schwebt. */
+export function dockWidth(windowWidth: number, sidebar: number, chat: number, fullWindow = false): number {
+  const room = windowWidth - sidebar - MAIN_MIN;
+  return fullWindow || room < DOCK_MIN ? chat : Math.min(chat, room);
+}
+
 /** Schwebt das Panel? `sidebar` ist die Breite, die die Seitenleiste gerade einnimmt (0 = eingeklappt). */
 export function chatFloats(windowWidth: number, sidebar: number, chat: number, fullWindow = false): boolean {
   if (fullWindow) return false;
@@ -27,16 +38,19 @@ export function sidebarSpace(root: HTMLElement): number {
   return Number.isFinite(w) ? w : 0;
 }
 
-/** Liest Fensterbreite und Seitenleiste laufend nach und meldet, ob das Panel der Breite `chat` schwebt. */
-export function useChatFloats(chat: number): boolean {
+/** Liest Fensterbreite und Seitenleiste laufend nach und meldet, wie breit das Panel wird, das `chat` breit sein will,
+ *  und ob es schwebt. */
+export function useChatDock(chat: number): { width: number; floats: boolean } {
   const compute = () => {
     const doc = globalThis.document;
-    if (!doc) return false;
-    return chatFloats(globalThis.innerWidth, sidebarSpace(doc.documentElement), chat, globalThis.matchMedia?.(FULL_WINDOW).matches ?? false);
+    if (!doc) return { width: chat, floats: false };
+    const sidebar = sidebarSpace(doc.documentElement), full = globalThis.matchMedia?.(FULL_WINDOW).matches ?? false;
+    const width = dockWidth(globalThis.innerWidth, sidebar, chat, full);
+    return { width, floats: chatFloats(globalThis.innerWidth, sidebar, width, full) };
   };
-  const [floats, setFloats] = useState(compute);
+  const [dock, setDock] = useState(compute);
   useEffect(() => {
-    const f = () => setFloats(compute());
+    const f = () => setDock((old) => { const next = compute(); return next.width === old.width && next.floats === old.floats ? old : next; });
     f();
     globalThis.addEventListener("resize", f);
     const mo = new MutationObserver(f);
@@ -46,5 +60,5 @@ export function useChatFloats(chat: number): boolean {
       mo.disconnect();
     };
   }, [chat]);
-  return floats;
+  return dock;
 }

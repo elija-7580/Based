@@ -178,7 +178,7 @@ test("Subscription models come from the CLI; model and thinking level are separa
     await expect(panel.getByTestId("chat-model-thinking")).toBeVisible();
     for (const size of [{ width: 900, height: 600 }, wide]) {
       await page.setViewportSize(size);
-      await expect.poll(async () => (await panel.getByRole("button", { name: /^Model:/ }).boundingBox())!.width).toBeGreaterThan(120);
+      await expect.poll(() => panel.getByRole("button", { name: /^Model:/ }).locator("span").first().evaluate(el => el.scrollWidth - el.clientWidth), "Name des Modells ganz lesbar").toBeLessThanOrEqual(0);
       expect(await panel.locator(".composer-bar").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
       await expect(panel.getByRole("button", { name: /^Permission: / })).toBeInViewport({ ratio: 1 });
     }

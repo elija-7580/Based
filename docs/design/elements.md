@@ -894,12 +894,27 @@ danach weiter; hat er neu gestartet, steht „The answer was interrupted“ mit 
 Antwort ohne Ende (App geschlossen) zeigt „This answer didn’t finish“. Arbeitet ein anderer Chat weiter, trägt seine Zeile im
 Verlauf den Statuskreis mit „Working…“ oder „Needs approval“; eine wartende Freigabe dort meldet eine Zeile über dem Feld.
 
+### Eingabefeld an Based (25.12.2026)
+
+Elijá: „das caht feld vom home ding ist arsch gemacht“. Home, Projektseite und Chat haben dasselbe Feld (`components/Composer.tsx`,
+Form in `styles.css` „Ein Eingabefeld überall“); die runde Zeile mit Knöpfen neben dem Text gibt es nicht mehr.
+
+- **Oben der Text** über die ganze Breite, **darunter die Knöpfe**: links „@“ und Weiteres, dann Projekt, Modell und Denkstufe,
+  am rechten Ende immer Diktat, Stop und Senden. Reicht eine Zeile nicht, brechen die Auswahlen um, kein Name wird dafür gekürzt.
+- Alle Auswahlen darin sind ruhige Knöpfe ohne Rand und Fläche in `muted`; Senden ist der eine gefüllte.
+- Radius `radius-xl`, feine Kante, auf Home und Projektseite dazu `shadow-float`. Der Fokusrahmen gehört dem Text; hat ein Knopf
+  den Fokus, trägt nur er ihn.
+- Das Feld wächst bis acht Zeilen, höchstens 28 % der Fensterhöhe, immer auf ganze Zeilen; danach rollt der Text. Ändert sich die
+  Breite, wird die Höhe neu gemessen. Was auf Home dahinter liegt, lässt sich ganz darüber hinaus rollen.
+- Im schmalen Chat steht der kurze Name des Modells („Opus 5.6“), was es kostet und woher es kommt im Menü.
+
 ### Chat als Fläche (24.12.2026)
 
 Das Chat-Panel ist eine volle Fläche bis zum Fensterrand mit einer Linie zur Hauptspalte, keine Karte. Sein Kopf ist so hoch
 wie die Kopfzeile daneben, die Linien treffen sich. Im Kopf: Titel, Verlauf, neu, „More“, „Open full size“ (zurück:
 „Open as side panel“, Taste Shift+Mod+J) und Schließen. Der Griff für die Breite liegt auf der Linie und zeigt sich erst unter
-dem Zeiger. Direkt über dem Eingabefeld steht eine Zeile: links „Looking at“ mit Art und Namen des Geöffneten
+dem Zeiger. Er endet, wo der Hauptspalte 480 px bleiben; das Panel springt beim Ziehen nie über den Inhalt (dafür gibt es
+„Open full size“). Schweben tut es nur, wenn daneben nicht einmal 360 px frei sind. Direkt über dem Eingabefeld steht eine Zeile: links „Looking at“ mit Art und Namen des Geöffneten
 („Mail “Betreff”“, `useViewDetail` in `chat/viewContext.ts`), ohne Aktionen daneben. „Schedule“ ist ein Symbol in der Werkzeugzeile neben „@“. Das Eingabefeld hat einen Rahmen wie auf Home;
 Modell und Erlaubnis sind Knöpfe ohne eigene Fläche, Senden ist der eine gefüllte runde Knopf, Stop sein leeres Gegenstück.
 Im schmalen Panel steht die Erlaubnis als kurzes Wort neben dem Schild („Ask first“), nie nur als Symbol. Unter einer

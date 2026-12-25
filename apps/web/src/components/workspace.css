@@ -100,10 +100,6 @@
 .shell:not([data-phone]) .settings-page { max-width: 50rem; }
 .shell:not([data-phone]) .settings-section .settings-row { min-height: var(--control-lg); }
 .shell:not([data-phone]) .chat-page .chat-head { padding-inline: var(--space-4); min-height: var(--control-lg); }
-.shell:not([data-phone]) :is(.chat-page,.home-dock) .composer-field {
-  background: var(--surface-soft);
-  border-radius: var(--radius-lg);
-}
 .shell:not([data-phone]) .chat-page .chat-scroll[aria-label="Chat settings"] {
   width: min(100%,50rem);
   margin-inline: auto;
