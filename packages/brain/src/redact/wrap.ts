@@ -96,6 +96,7 @@ export class RedactingProvider implements AIProvider {
     const onEvent = opts.onEvent;
     const res = await this.inner.stream(masked, {
       ...opts,
+      ...(opts.cache ? { cache: { prefix: r.redact(opts.cache.prefix).text } } : {}),
       onEvent: onEvent && ((e) => {
         if (e.type === "textDelta") {
           const t = text.push(e.text);

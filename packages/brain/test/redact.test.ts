@@ -231,6 +231,14 @@ describe("placeholders stay inside their request (second review, 24.12.2026)", (
       expect(searches()).toBe(1);
       expect(second.slice(0, 50)).toEqual(first);
       expect(second[50]!.content).toBe("Jonas asks <EMAIL_51>");
+      matchAll.mockClear();
+      const names = ["Anna Schmidt"];
+      r.configure({ names });
+      redactMessages(r, history);
+      expect(searches(), "gleiche Regeln: nichts neu durchsuchen").toBe(0);
+      names.push("Jonas Weber");
+      r.configure({ names });
+      expect(redactMessages(r, history.slice(0, 1))[0]!.content).toBe("Note 0: <PERSON_1> wrote to <EMAIL_1>, <PERSON_2> did not.");
       r.configure({ names: ["Anna Schmidt", "Jonas Weber"], kinds: new Set(["PERSON"]), except: new Set(["Anna Schmidt"]) });
       expect(redactMessages(r, history.slice(0, 1))[0]!.content).toBe("Note 0: Anna Schmidt wrote to a0@example.org, <PERSON_2> did not.");
     } finally {

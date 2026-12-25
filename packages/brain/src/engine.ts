@@ -321,10 +321,12 @@ export class ModelEngine implements ChatEngine {
   }
 
   /** Ein Modellaufruf; `thinking: false` verwirft Thinking-Deltas (eine Fortsetzung hängt an den gezeigten Text an). */
-  private async step(messages: ChatMessage[], tools: ToolSpec[], signal: AbortSignal, emit: (e: ChatEvent) => void, thinking: boolean): Promise<AIResponse> {
+  private async step(messages: ChatMessage[], tools: ToolSpec[], prefix: string, signal: AbortSignal, emit: (e: ChatEvent) => void, thinking: boolean): Promise<AIResponse> {
     const { provider, model } = this.o;
     const r = await provider.stream(messages, {
       model, tools, maxTokens: this.maxTokensPerReply, signal,
+      // Ohne Werkzeuge bleibt es meist bei einem Aufruf: Ablegen kostete dann nur extra.
+      ...(tools.length > 0 ? { cache: { prefix } } : {}),
       onEvent: (e) => {
         if (e.type === "thinkingDelta" && !thinking) return;
         emit(e);
@@ -341,7 +343,8 @@ export class ModelEngine implements ChatEngine {
     const policy: ToolPolicy = this.o.policy ?? { mode: "askEdits" };
     const specs = listedSpecs(host);
     const today = (this.o.today ?? (() => new Date().toISOString().slice(0, 10)))();
-    let system = `${this.o.system ?? BASED_SYSTEM_PROMPT}\n\nToday is ${today}.`;
+    const prefix = `${this.o.system ?? BASED_SYSTEM_PROMPT}\n\nToday is ${today}.`;
+    let system = prefix;
     if (request.system) system += "\n\n# Agent instructions\n" + request.system;
     if (this.o.policy?.mode === "plan") system += "\n\n" + PLAN_MODE_PROMPT;
     let messages: ChatMessage[] = [{ role: "system", content: system }, ...(request.history ?? []), { role: "user", content: request.prompt }];
@@ -376,12 +379,12 @@ export class ModelEngine implements ChatEngine {
       messages = await compacted(messages, false);
       let r: AIResponse;
       try {
-        r = await this.step(messages, specs, signal, emit, true);
+        r = await this.step(messages, specs, prefix, signal, emit, true);
       } catch (e) {
         if (!ContextBudget.isContextOverflow(e)) throw e;
         // Unsere Schätzung war für dieses Modell zu optimistisch: stärker verdichten und einmal neu versuchen.
         messages = await compacted(messages, true);
-        r = await this.step(messages, specs, signal, emit, true);
+        r = await this.step(messages, specs, prefix, signal, emit, true);
       }
       let reply = r.message;
       // BSD-46: eine vom Längenlimit abgeschnittene Antwort wird einmal fortgesetzt (die Deltas der Fortsetzung
@@ -389,7 +392,7 @@ export class ModelEngine implements ChatEngine {
       if (isTruncated(r) && (r.message.toolCalls ?? []).length === 0) {
         emit({ type: "notice", text: "The answer hit the length limit and was continued." });
         const more: ChatMessage[] = [r.message, { role: "user", content: CONTINUE_PROMPT }];
-        const r2 = await this.step([...messages, ...more], specs, signal, emit, false);
+        const r2 = await this.step([...messages, ...more], specs, prefix, signal, emit, false);
         if (isTruncated(r2)) emit({ type: "notice", text: "The answer was cut off at the length limit." });
         messages.push(...more);
         reply = r2.message;

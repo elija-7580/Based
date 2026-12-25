@@ -38,6 +38,8 @@ export function hasStrayPlaceholder(answer: string, asked: string): boolean {
 /** Zeichen, deren Fundstellen gemerkt bleiben (zweimal: neue und alte Hälfte). */
 const FOUND_LIMIT = 4_000_000;
 
+const rulesKey = (o: RedactorOptions) => JSON.stringify([o.names ?? [], o.kinds ? [...o.kinds].sort() : null]);
+
 export class Redactor {
   private byValue = new Map<string, string>();
   private byPlaceholder = new Map<string, { kind: RedactKind; value: string }>();
@@ -59,7 +61,11 @@ export class Redactor {
   private foundBefore = new Map<string, readonly Detection[]>();
   private foundSize = 0;
 
-  constructor(private opts: RedactorOptions = {}) {}
+  private foundRules: string;
+
+  constructor(private opts: RedactorOptions = {}) {
+    this.foundRules = rulesKey(opts);
+  }
 
   private detect(text: string): readonly Detection[] {
     const known = this.found.get(text);
@@ -78,6 +84,10 @@ export class Redactor {
   /** Namen/Arten ändern (z. B. neue Workspace-Personen); die Zuordnung bleibt. */
   configure(opts: RedactorOptions) {
     this.opts = opts;
+    // Jede Nachricht stellt neu ein, meist dasselbe: verworfen wird nur, wenn sich Namen oder Arten geändert haben.
+    const rules = rulesKey(opts);
+    if (rules === this.foundRules) return;
+    this.foundRules = rules;
     this.found.clear();
     this.foundBefore.clear();
     this.foundSize = 0;

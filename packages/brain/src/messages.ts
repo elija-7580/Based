@@ -36,8 +36,12 @@ export interface ToolSpec {
 }
 
 export interface Usage {
+  /** Alle Eingabe-Tokens, auch die aus dem Prompt-Cache gelesenen und dort abgelegten. */
   inputTokens: number;
   outputTokens: number;
+  /** Davon aus dem Prompt-Cache gelesen bzw. dort abgelegt (nur Anthropic, nur wenn > 0). */
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
 }
 
 export interface AIResponse {
@@ -128,6 +132,12 @@ export interface StreamOptions {
   maxTokens: number;
   signal?: AbortSignal | undefined;
   onEvent?: ((e: ProviderEvent) => void) | undefined;
+  /**
+   * Die Anfrage kommt mit demselben Anfang wieder (Werkzeugschleife, nächste Nachricht im Chat): Anbieter mit
+   * Prompt-Cache sollen ihn ablegen. `prefix`: der Teil des System-Prompts, der über Nachrichten hinweg gleich bleibt.
+   * Ändert nie, was das Modell liest.
+   */
+  cache?: { prefix: string } | undefined;
 }
 
 export type ProviderEvent =
