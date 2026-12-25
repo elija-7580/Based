@@ -1,61 +1,61 @@
-failure e9cb45ea30623117cba6b1b63654a8a565528f40
+success d836386c5246bd811eda16c75eca72cff6db8b04
+  ✓  405 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · home: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.8s)
+  ✓  406 [chromium] › e2e/interop.spec.ts:432:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (5.3s)
+  ✓  407 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · inbox: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.5s)
+  ✓  408 [chromium] › e2e/keyboard-everywhere.spec.ts:43:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke (2.3s)
+  ✓  410 [chromium] › e2e/keyboard-everywhere.spec.ts:121:1 › ⇧F10 öffnet das Menü am fokussierten Eintrag; nach Esc holt die nächste Pfeiltaste den Fokus zurück (2.5s)
+  ✓  409 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · mail-list: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.0s)
+  ✓  411 [chromium] › e2e/keyboard-everywhere.spec.ts:134:1 › Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück (2.0s)
+  ✓  413 [chromium] › e2e/keyboard-everywhere.spec.ts:155:1 › Übersicht aller Kürzel: ⇧⌘/ öffnet, Suche filtert, Esc schließt; auch über ⌘K @smoke (3.3s)
+  ✓  412 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · mail-open: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.8s)
+  ✓  415 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · tasks: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.7s)
+  ✓  414 [chromium] › e2e/keyboard-everywhere.spec.ts:183:1 › ⌘ halten zeigt die Tasten der Stelle: überall, Seitenleiste, Text, Blöcke, Datenbank (6.8s)
+  ✓  416 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · agents: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.7s)
+  ✓  417 [chromium] › e2e/keyboard-everywhere.spec.ts:208:1 › Editor: ⌘/ öffnet das Blockmenü, Pfeile und Enter wählen (1.9s)
+  ✓  419 [chromium] › e2e/keyboard-everywhere.spec.ts:225:1 › Mac-Menü: ein Befehl aus dem Register läuft über dieselbe Taste (based:command) (3.3s)
+  ✓  418 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · runs: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (5.1s)
+  ✓  420 [chromium] › e2e/keyboard-everywhere.spec.ts:245:1 › Graph: ⌘ halten auf der Fläche zeigt die Graph-Tasten (3.2s)
+  ✓  421 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · projects: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.4s)
+  ✓  422 [chromium] › e2e/keyboard-select.spec.ts:41:1 › Einfache Tabelle: Tab, ⇧Tab, Pfeile, Enter, Tab am Ende legt eine Zeile an (2.4s)
+  ✓  424 [chromium] › e2e/keyboard-select.spec.ts:79:1 › Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Einfügen, Leeren, Ziehen (3.4s)
+  ✓  423 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · project: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (5.2s)
+  ✓  425 [chromium] › e2e/keyboard-select.spec.ts:137:1 › @smoke Blockauswahl: Rechteck aus dem Seitenrand außerhalb der Textspalte, ⇧-Klick erweitert (2.9s)
+  ✓  426 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · calendar: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.8s)
+  ✓  427 [chromium] › e2e/keyboard-select.spec.ts:174:1 › ⌫ ohne Textfeld im Fokus geht nicht zur vorigen Seite zurück (2.0s)
+  ✓  429 [chromium] › e2e/keyboard.spec.ts:13:1 › F6 / ⇧F6: Seitenleiste → Kopfzeile → Seite @smoke (2.7s)
+  ✓  428 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · drive: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.1s)
+  ✓  430 [chromium] › e2e/keyboard.spec.ts:28:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen (2.9s)
+  ✓  431 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · people: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.4s)
+  ✓  433 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · calls: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.2s)
+  ✓  432 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) (5.1s)
+  ✓  434 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · chat: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.7s)
+  ✓  435 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Felder, Tabs, Pillen (light) (6.2s)
+  ✓  436 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · page: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.8s)
+  ✓  437 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (dark) (4.9s)
+  ✓  438 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · database: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.9s)
+  ✓  440 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · settings: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.7s)
+  ✓  439 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Felder, Tabs, Pillen (dark) (6.2s)
+  ✓  441 [chromium] › e2e/key-hints.spec.ts:208:1 › Im Textfeld zeigt langes Halten die Tasten; ⌘A wirkt weiter und blendet sie aus (2.8s)
+  ✓  442 [chromium] › e2e/kit-states.spec.ts:209:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (light) (4.4s)
+  ✓  443 [chromium] › e2e/key-hints.spec.ts:231:1 › Klick und Fensterwechsel blenden die Tasten aus; ein gesperrter Knopf zeigt keine Kappe (4.5s)
+  ✓  444 [chromium] › e2e/kit-states.spec.ts:209:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (dark) (3.5s)
+  ✓  445 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (light) (7.0s)
+  ✓  446 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (dark) (6.5s)
+  ✓  447 [chromium] › e2e/kit-states.spec.ts:497:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, light) (8.2s)
+  ✓  448 [chromium] › e2e/kit-states.spec.ts:497:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, light) (7.0s)
+  ✓  449 [chromium] › e2e/kit-states.spec.ts:497:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, dark) (7.4s)
+  ✓  450 [chromium] › e2e/kit-states.spec.ts:497:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, dark) (7.6s)
+  ✓  451 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, light) (1.9s)
+  ✓  452 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, light) (1.9s)
+  ✓  453 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, dark) (1.9s)
+  ✓  454 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, dark) (1.8s)
+  ✓  455 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, light) (2.4s)
+  ✓  456 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, light) (2.4s)
+  ✓  457 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, dark) (2.5s)
+  ✓  458 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, dark) (2.4s)
+  ✓  459 [chromium] › e2e/kit-states.spec.ts:635:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe (1.3s)
+  ✓  460 [chromium] › e2e/kit-states.spec.ts:649:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (light) (7.1s)
+  ✓  461 [chromium] › e2e/kit-states.spec.ts:649:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (dark) (7.3s)
 
-
-      137 |     await row(page, "Offer 2026.pdf").click({ button: "right" });
-      138 |     await menuItem(page, "Move to…").click();
-    > 139 |     await menuItem(page, "Contracts").click();
-          |                                       ^
-      140 |     await expect(row(page, "Offer 2026.pdf")).toHaveCount(0);
-      141 |
-      142 |     // in den Ordner: Pfad, Suche gilt dort; hochladen landet dort
-        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:139:39
-
-    Error Context: test-results/drive-Drive-hochladen-Ordner-öffnen-Papierkorb-light--chromium/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Test timeout of 120000ms exceeded.
-
-    Error: locator.click: Test timeout of 120000ms exceeded.
-    Call log:
-      - waiting for locator('.nf-menu').last().getByRole('menuitem', { name: 'Move to…' })
-        - locator resolved to <div class="nf-item" role="menuitem" data-nf-act="2">…</div>
-      - attempting click action
-        2 × waiting for element to be visible, enabled and stable
-          - element is not stable
-        - retrying click action
-        - waiting 20ms
-        - waiting for element to be visible, enabled and stable
-        - element is not stable
-      - retrying click action
-        - waiting 100ms
-        - waiting for element to be visible, enabled and stable
-        - element is visible, enabled and stable
-        - scrolling into view if needed
-        - done scrolling
-        - performing click action
-        - <html lang="en" data-theme="light" data-native-free="" data-astryx-theme="based" writingsuggestions="false">…</html> intercepts pointer events
-      - retrying click action
-        - waiting 100ms
-        - waiting for element to be visible, enabled and stable
-      - element was detached from the DOM, retrying
-
-
-      136 |     await expect(row(page, "Offer 2026.pdf")).toBeVisible();
-      137 |     await row(page, "Offer 2026.pdf").click({ button: "right" });
-    > 138 |     await menuItem(page, "Move to…").click();
-          |                                      ^
-      139 |     await menuItem(page, "Contracts").click();
-      140 |     await expect(row(page, "Offer 2026.pdf")).toHaveCount(0);
-      141 |
-        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:138:38
-
-    Error Context: test-results/drive-Drive-hochladen-Ordner-öffnen-Papierkorb-light--chromium-retry1/error-context.md
-
-  1 failed
-    [chromium] › e2e/drive.spec.ts:81:3 › Drive: hochladen, Ordner, öffnen, Papierkorb (light) ─────
   8 skipped
-  452 passed (26.0m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/4 --grep-invert @perf
+  453 passed (19.6m)

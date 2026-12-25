@@ -1,61 +1,61 @@
-failure e9cb45ea30623117cba6b1b63654a8a565528f40
-  ✓  342 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (7.9s)
-  ✓  344 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (4.7s)
-  ✓  345 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (5.6s)
-  ✓  346 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (5.3s)
-  ✓  348 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (3.5s)
-  ✓  347 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (7.6s)
-  ✓  349 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (4.8s)
-  ✓  350 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (6.5s)
-  ✓  351 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (6.3s)
-  ✓  352 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (3.2s)
-  ✓  353 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (5.2s)
+success d836386c5246bd811eda16c75eca72cff6db8b04
+(node:31595) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  338 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (3.6s)
+  ✓  339 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (dark) (6.3s)
+  ✓  340 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (light) (4.7s)
+  ✓  341 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (4.7s)
+  ✓  343 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (2.6s)
+  ✓  342 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (5.9s)
+  ✓  344 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (2.9s)
+  ✓  345 [webkit] › e2e/screen-keys.spec.ts:261:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (3.3s)
+  ✓  346 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (3.3s)
+  ✓  348 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.5s)
+  ✓  347 [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (5.5s)
+  ✓  349 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (2.5s)
+  ✓  350 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (4.7s)
+  ✓  351 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (6.2s)
+  ✓  353 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (2.8s)
+  ✓  352 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (6.0s)
+(node:32675) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  355 [webkit] › e2e/screen-keys.spec.ts:261:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (3.5s)
+  ✓  354 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (7.1s)
+(node:32978) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  356 [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (5.3s)
+  ✓  358 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (3.2s)
+  ✓  359 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (2.5s)
+  ✓  357 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (6.7s)
+  ✓  360 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (1.8s)
 
 
-  1) [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark 
+  1) [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - light 
 
-    Test timeout of 30000ms exceeded.
+    Error: expect(locator).toBeFocused() failed
 
-    Error: locator.evaluate: Test timeout of 30000ms exceeded.
+    Locator: getByLabel('Search options')
+    Expected: focused
+    Timeout: 5000ms
+    Error: element(s) not found
+
     Call log:
-      - waiting for locator('dialog:has(.row-peek-body)')
+      - Expect "toBeFocused" getByLabel('Search options') with timeout 5000ms
+      - waiting for getByLabel('Search options')
 
 
-      86 |       await expect(detail.getByLabel("Row title")).toHaveValue("Die Verwandlung");
-      87 |       // Auf dem ganzen Schirm wird nichts aufgezogen: keine Skalierung beim Öffnen (docs/design/elements.md, Abschnitt 5).
-    > 88 |       if (center) expect(await detail.evaluate(el => getComputedStyle(el).animationName)).toBe("fade-in");
-         |                                       ^
-      89 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(width);
-      90 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0);
-      91 |       await expect(detail.locator("h2").first()).toHaveText("Leseliste");
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-properties.spec.ts:88:39
+      208 |       await page.getByRole("button", { name: "Edit Tags" }).tap();
+      209 |       const options = page.getByLabel("Search options");
+    > 210 |       await expect(options).toBeFocused();
+          |                             ^
+      211 |       await page.keyboard.type("Morgen");
+      212 |       await page.getByText("Create", { exact: true }).filter({ visible: true }).first().tap();
+      213 |       await page.getByLabel("Row title").tap();
+        at /home/runner/work/Based/Based/apps/web/e2e/phone.spec.ts:210:29
 
-    Error Context: test-results/phone-properties-Zeilensei-42ad6-tion-per-Touch-·-844-·-dark-webkit/error-context.md
+    Error Context: test-results/phone-Nachschlagen-Zeile-ä-55a03-fgabe-abhaken---430---light-webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Test timeout of 30000ms exceeded.
-
-    Error: locator.evaluate: Test timeout of 30000ms exceeded.
-    Call log:
-      - waiting for locator('dialog:has(.row-peek-body)')
-
-
-      86 |       await expect(detail.getByLabel("Row title")).toHaveValue("Die Verwandlung");
-      87 |       // Auf dem ganzen Schirm wird nichts aufgezogen: keine Skalierung beim Öffnen (docs/design/elements.md, Abschnitt 5).
-    > 88 |       if (center) expect(await detail.evaluate(el => getComputedStyle(el).animationName)).toBe("fade-in");
-         |                                       ^
-      89 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(width);
-      90 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0);
-      91 |       await expect(detail.locator("h2").first()).toHaveText("Leseliste");
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-properties.spec.ts:88:39
-
-    Error Context: test-results/phone-properties-Zeilensei-42ad6-tion-per-Touch-·-844-·-dark-webkit-retry1/error-context.md
-
-  1 failed
-    [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark 
+  1 flaky
+    [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - light 
   14 skipped
-  337 passed (20.4m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=4/5 --grep-invert @perf
+  344 passed (13.3m)

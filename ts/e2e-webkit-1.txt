@@ -1,61 +1,61 @@
-success e9cb45ea30623117cba6b1b63654a8a565528f40
-  ✓  351 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (light) (4.4s)
-  ✓  350 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1728, dark) (5.2s)
-  ✓  352 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (dark) (3.9s)
-  ✓  353 [webkit] › e2e/chat.spec.ts:40:1 › ⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da @smoke (8.2s)
-  ✓  354 [webkit] › e2e/chat.spec.ts:126:1 › Stop bricht ab; Nachricht während der Antwort wartet und folgt (2.8s)
-  ✓  355 [webkit] › e2e/chat.spec.ts:148:1 › Fehler mit Retry (3.3s)
-  ✓  356 [webkit] › e2e/chat.spec.ts:160:1 › Vollseite und zurück ins Panel (3.0s)
-  ✓  357 [webkit] › e2e/chat.spec.ts:181:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (3.7s)
-  -  358 [webkit] › e2e/chat.spec.ts:209:1 › Screenshots web-chat-*
-  ✓  359 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (5.4s)
-  ✓  360 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (5.6s)
-  ✓  361 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (3.6s)
-  ✓  362 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (3.2s)
-  ✓  363 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 900 · light (4.2s)
-  ✓  364 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 900 · dark (4.9s)
-  ✓  365 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 1280 · light (4.8s)
-  ✓  366 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 1280 · dark (4.4s)
-  ✓  367 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 1728 · light (4.9s)
-  ✓  368 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 1728 · dark (4.8s)
-  ✓  369 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 390 · light (4.6s)
-  ✓  370 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 390 · dark (4.1s)
-  ✓  371 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 430 · light (4.2s)
-  ✓  372 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 430 · dark (4.6s)
-  ✓  373 [webkit] › e2e/chat.spec.ts:452:1 › model setup paths preserve a request and show one action on Home (2.9s)
-  ✓  374 [webkit] › e2e/chat.spec.ts:474:1 › model setup paths return to the unsent assignment (2.4s)
+success d836386c5246bd811eda16c75eca72cff6db8b04
+  ✓  321 [webkit] › e2e/chat-focus.spec.ts:90:1 › long answers follow the stream until the reader scrolls up (4.4s)
+  ✓  323 [webkit] › e2e/chat-focus.spec.ts:109:1 › a paid task requires separate approval and switching cadence resets it (4.2s)
+  ✓  322 [webkit] › e2e/chat-mail-approval.spec.ts:38:3 › Empfänger, Text und neue Empfänger stehen auf der Karte (1728, light) (6.4s)
+  ✓  324 [webkit] › e2e/chat-focus.spec.ts:131:1 › thinking shows elapsed time and stops without leaving a live indicator (4.5s)
+  ✓  325 [webkit] › e2e/chat-mail-approval.spec.ts:38:3 › Empfänger, Text und neue Empfänger stehen auf der Karte (1280, dark) (6.7s)
+  ✓  326 [webkit] › e2e/chat-focus.spec.ts:146:1 › reviewing a request jumps to the approval without allowing the write (4.3s)
+  ✓  327 [webkit] › e2e/chat-mail-approval.spec.ts:38:3 › Empfänger, Text und neue Empfänger stehen auf der Karte (900, dark) (6.0s)
+  ✓  328 [webkit] › e2e/chat-project.spec.ts:6:3 › chat model list stays reachable and preserves manual selection (390) (5.2s)
+  ✓  330 [webkit] › e2e/chat-project.spec.ts:6:3 › chat model list stays reachable and preserves manual selection (1280) (5.3s)
+  ✓  329 [webkit] › e2e/chat-mail-approval.spec.ts:38:3 › Empfänger, Text und neue Empfänger stehen auf der Karte (1728, dark) (7.2s)
+  ✓  331 [webkit] › e2e/chat-project.spec.ts:38:1 › project requests and drafts remain separate from general chat (6.4s)
+  ✓  332 [webkit] › e2e/chat-mail-approval.spec.ts:64:1 › Wächst der Verlauf genau beim eigenen Rollen, bleibt sein Ende im Bild; wer hochrollt, bleibt dort (5.5s)
+  ✓  333 [webkit] › e2e/chat-project.spec.ts:76:1 › an assignment from a page links its task and run back to that page (4.3s)
+  ✓  335 [webkit] › e2e/chat-project.spec.ts:101:1 › databases and boards delegate inline to a squad or main agent, once per submit (4.7s)
+  ✓  336 [webkit] › e2e/chat-project.spec.ts:135:1 › pages, databases and boards never offer assignments with AI disabled (2.4s)
+  ✓  334 [webkit] › e2e/chat-mail-approval.spec.ts:83:1 › ohne geprüfte Empfänger wartet Allow, auch per Taste; Deny geht (11.4s)
+(node:31652) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  337 [webkit] › e2e/chat-release.spec.ts:38:1 › angelegte Seite lässt sich aus dem Schritt öffnen (5.4s)
+  ✓  339 [webkit] › e2e/chat-release.spec.ts:51:1 › Bezug: unter der Nachricht steht, was offen war, und führt dorthin zurück (7.3s)
+  ✓  338 [webkit] › e2e/chat-restart.spec.ts:103:1 › Verbindung setzt mitten in der Antwort aus: sie läuft danach weiter (13.9s)
+  ✓  340 [webkit] › e2e/chat-release.spec.ts:69:1 › HTML-Ergebnis: Standbild ohne Skripte, ein Klick öffnet die Vorschau (4.8s)
+  ✓  342 [webkit] › e2e/chat-release.spec.ts:82:1 › nach mehreren Fehlern gibt es genau ein Retry (6.4s)
+(node:32100) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  343 [webkit] › e2e/chat-release.spec.ts:95:1 › zwei Chats zugleich: der erste arbeitet weiter und steht im Verlauf als „Working…“ (6.9s)
+  ✓  341 [webkit] › e2e/chat-restart.spec.ts:115:1 › Server startet mitten in der Antwort neu: gesagt, ein Retry, und die nächste Nachricht geht durch (18.3s)
+  ✓  344 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1280, light) (5.2s)
+  ✓  345 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (light) (5.3s)
+  ✓  346 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1280, dark) (7.6s)
+  ✓  347 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (dark) (5.1s)
+  ✓  348 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (900, light) (7.3s)
+  ✓  350 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (900, dark) (5.7s)
+  ✓  349 [webkit] › e2e/chat.spec.ts:40:1 › ⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da @smoke (13.2s)
+  ✓  351 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1728, light) (7.2s)
+  ✓  352 [webkit] › e2e/chat.spec.ts:126:1 › Stop bricht ab; Nachricht während der Antwort wartet und folgt (6.4s)
+  ✓  354 [webkit] › e2e/chat.spec.ts:148:1 › Fehler mit Retry (5.3s)
+  ✓  353 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1728, dark) (7.2s)
+  ✓  355 [webkit] › e2e/chat.spec.ts:160:1 › Vollseite und zurück ins Panel (4.0s)
+  ✓  356 [webkit] › e2e/chat.spec.ts:181:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (4.8s)
+  -  357 [webkit] › e2e/chat.spec.ts:209:1 › Screenshots web-chat-*
+  ✓  358 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (8.0s)
+  ✓  359 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (6.8s)
+  ✓  360 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (5.0s)
+  ✓  361 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (4.9s)
+  ✓  362 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 900 · light (6.0s)
+  ✓  363 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 900 · dark (5.9s)
+  ✓  364 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 1280 · light (6.0s)
+  ✓  365 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 1280 · dark (5.8s)
+  ✓  366 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 1728 · light (5.5s)
+  ✓  367 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 1728 · dark (5.8s)
+  ✓  368 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 390 · light (5.6s)
+  ✓  369 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 390 · dark (5.2s)
+  ✓  370 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 430 · light (5.7s)
+  ✓  371 [webkit] › e2e/chat.spec.ts:393:5 › Draft through setup · 430 · dark (5.8s)
+  ✓  372 [webkit] › e2e/chat.spec.ts:452:1 › model setup paths preserve a request and show one action on Home (3.2s)
+  ✓  373 [webkit] › e2e/chat.spec.ts:474:1 › model setup paths return to the unsent assignment (2.3s)
 
-
-  1) [webkit] › e2e/area-work.spec.ts:216:1 › Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beide Seiten 
-
-    Error: expect(locator).toContainText(expected) failed
-
-    Locator: getByTestId('notifications-detail')
-    Expected substring: "Transcribed · Filing failed · Keine Verbindung."
-    Received string:    "BackCaptureFri, 25 Dec, 19:47SkizzeNote · InboxSaved locally · Automatic filing is off, so this stays in Inbox.Set up filingOpen pageMark doneE"
-    Timeout: 5000ms
-
-    Call log:
-      - Expect "toContainText" getByTestId('notifications-detail') with timeout 5000ms
-      - waiting for getByTestId('notifications-detail')
-        - locator resolved to <article class="inbox-detail" data-testid="notifications-detail">…</article>
-        - unexpected value "BackCaptureFri, 25 Dec, 19:47SkizzeNote · InboxSaved locallyOpen pageMark doneE"
-        13 × locator resolved to <article class="inbox-detail" data-testid="notifications-detail">…</article>
-           - unexpected value "BackCaptureFri, 25 Dec, 19:47SkizzeNote · InboxSaved locally · Automatic filing is off, so this stays in Inbox.Set up filingOpen pageMark doneE"
-
-
-      250 |   await expect(row).toContainText("Synced");
-      251 |   await progress("failed", ids.destination);
-    > 252 |   await expect(detail).toContainText("Transcribed · Filing failed · Keine Verbindung.");
-          |                        ^
-      253 |   expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-      254 |   const retry = detail.getByRole("button", { name: "Retry filing" });
-      255 |   await retry.click();
-        at /home/runner/work/Based/Based/apps/web/e2e/area-work.spec.ts:252:24
-
-    Error Context: test-results/area-work-Ablage-zeigt-For-aef77-rag-und-öffnet-beide-Seiten-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/area-work.spec.ts:216:1 › Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beide Seiten 
   21 skipped
-  351 passed (17.3m)
+  352 passed (22.6m)
