@@ -49,9 +49,13 @@ export function goKeyStep(state: GoState, key: string, visible: (id: JumpTarget)
 export function ownsPlainKeys(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
   // Ein natives <dialog> trägt kein role-Attribut: ohne diese Prüfung hielten N, R, E, A … hinter ihm jeden Bereich in Gang.
-  if (t.closest("dialog") || modalOpen(t.ownerDocument)) return true;
+  // Die Suche nach einem offenen Dialog geht durch das ganze Dokument und kommt deshalb nach allem, was das Ziel selbst
+  // beantwortet: Beim Tippen auf einer langen Seite kostete sie sonst je Hörer und Taste mehrere Millisekunden.
+  if (t.closest("dialog")) return true;
   if (t.isContentEditable || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return true;
-  if (t instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(t.type);
+  if (t instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(t.type)) return true;
+  if (modalOpen(t.ownerDocument)) return true;
+  if (t instanceof HTMLInputElement) return false;
   // In Tasks schreiben Buchstaben nicht in die Zellen (`typeToEdit` aus): c, /, ?, g, s und W gelten auch auf der Tabelle.
   if (t.matches("[role=grid]:not([data-editing])") && t.closest("[data-letters=free]")) return ownsPlainKeys(t.parentElement);
   // Eine Bereichsliste (data-list-keys) ist kein Menü und kein Zellenraster: dort gelten g, c, / und s weiter.
@@ -98,7 +102,7 @@ export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: 
       && !ownsPlainKeys(e.target.parentElement);
     // Retargeted keyboard events can report a custom element instead of its inner input.
     const origin = e.composedPath()[0] ?? e.target;
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || modalOpen(win.document) || (!idleGridJump && (ownsPlainKeys(origin) || (origin !== e.target && ownsPlainKeys(e.target))))) { state = {}; show(undefined); return; }
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || (!idleGridJump && (ownsPlainKeys(origin) || (origin !== e.target && ownsPlainKeys(e.target)))) || modalOpen(win.document)) { state = {}; show(undefined); return; }
     if (e.key === "Shift" || (e.repeat && e.key.toLowerCase() === "g")) return;
     const r = goKeyStep(state, e.key.toLowerCase(), visible);
     state = r.state;

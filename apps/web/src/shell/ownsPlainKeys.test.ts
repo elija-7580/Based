@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { KEYMAP } from "./keymap.js";
-import { ownsPlainKeys } from "./goKeys.js";
+import { installActionKeys } from "./actionKeys.js";
+import { installArrowNav } from "./arrowNav.js";
+import { installGoKeys, ownsPlainKeys } from "./goKeys.js";
 
 afterEach(() => document.body.replaceChildren());
 const at = (html: string, sel: string) => { document.body.innerHTML = html; return document.querySelector<HTMLElement>(sel)!; };
@@ -24,4 +26,24 @@ it("in Tasks sind Buchstaben auch auf der Tabelle Befehle, in anderen Tabellen u
 it("Drive: das Register nennt die Tasten, die der Bereich kennt (N lädt hoch, Shift+N legt einen Ordner an)", () => {
   const keys = (id: string) => KEYMAP.find((e) => e.id === id)!.keys;
   expect([keys("drive.newFolder"), keys("drive.upload")]).toEqual(["Shift+N", "N"]);
+});
+
+it("beim Tippen sucht niemand im ganzen Dokument: das Feld antwortet selbst (lange Seiten, 25.12.2026)", () => {
+  const field = at(`<textarea></textarea>`, "textarea");
+  const search = vi.spyOn(document, "querySelector");
+  const stop = [installGoKeys(window, () => undefined), installActionKeys(window), installArrowNav(window)];
+  try {
+    field.focus();
+    search.mockClear();
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true }));
+    expect(search).not.toHaveBeenCalled();
+    // Ohne Textfeld wird weiter nach einem offenen Dialog gesehen.
+    const button = at(`<button>Row</button><div role="dialog" aria-modal="true"></div>`, "button");
+    search.mockClear();
+    expect(ownsPlainKeys(button)).toBe(true);
+    expect(search).toHaveBeenCalled();
+  } finally {
+    stop.forEach((f) => f());
+    search.mockRestore();
+  }
 });

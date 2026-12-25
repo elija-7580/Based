@@ -14,7 +14,7 @@ import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { BoardView, EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { dueRule } from "@based/brain/home";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isChatPanelOpen, subscribeChatPanel, toggleChatPanel } from "../chat/panel.js";
 import { BlockView } from "../components/BlockView.js";
@@ -156,6 +156,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // Kommentare: das Fenster öffnet der Kopf, der Text (Stelle markieren, Knopf am Block) oder ⌘⇧M.
   const [talkRequest, setTalkRequest] = useState<TalkRequest>();
   const [talk, setTalk] = useState<PageTalk>();
+  // Die Kommentare werden nach jedem neuen Stand des Workers gelesen. Sind es dieselben, bleibt es dasselbe Objekt:
+  // sonst zeichnete der Editor jedes Mal alle Blöcke der Seite neu.
+  const onTalk = useCallback((next: PageTalk) => setTalk((old) => (old && JSON.stringify(old) === JSON.stringify(next) ? old : next)), []);
   const [talkPlace, setTalkPlace] = useState<HTMLElement | null>(null);
   const onComment = useCallback((anchor: { blockID: string; quote: string; start: number }) => setTalkRequest({ anchor }), []);
   const onOpenComments = useCallback((threads: string[]) => setTalkRequest({ threads }), []);
@@ -309,6 +312,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const dbID = page?.type === "databasePage" || page?.type === "databaseInline" ? page.props?.databaseID : undefined;
   const editedAt = useLastEdited(store, pageID, revision);
   const edited = store && page ? editedLabel(editedAt) : undefined;
+  // Datumstexte sind teuer (~0,4 ms), und die Seite zeichnet bei jeder Taste.
+  const created = useMemo(() => (page ? longDate(fromSwift(page.createdAt)) : ""), [page?.createdAt]);
 
   const board = isBoardPage(page);
   const canAssign = !!page && !parentID && !readOnly && !guest && ai && state.ready;
@@ -427,7 +432,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {board ? assign : null}
         {page && !trashed ? (
           <>
-            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk: setTalk, reveal: revealThread }} />}
+            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk, reveal: revealThread }} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>
@@ -562,7 +567,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             )} />
             {page ? (
               <div className="meta-line t-desc">
-                <span>Created {longDate(fromSwift(page.createdAt))}</span>
+                <span>Created {created}</span>
                 {!dbID && <span className="page-links-jump"><BasedButton variant="ghost" label="Backlinks" keys="Mod+Alt+B" onClick={() => jumpTo(".backlinks button")} /></span>}
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
