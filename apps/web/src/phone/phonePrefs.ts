@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Was man am Telefon einstellen kann (Einstellungen → Appearance → Phone): welcher Ort neben Home und Inbox in der
-// Konsole steht und ob Wischen gilt. Je Gerät; ohne Speicher (privates Fenster) nur für diese Sitzung.
+// Konsole steht, ob Wischen gilt und ob man Handlungen spürt. Je Gerät; ohne Speicher (privates Fenster) nur für diese Sitzung.
 function stored(key: string) {
   const listeners = new Set<() => void>();
   let value: string | null = null, read = false;
@@ -30,3 +30,5 @@ function stored(key: string) {
 export const phoneShortcut = stored("based.phone.shortcut");
 /** „off“ schaltet das Wischen ab, Tippen und langes Drücken bleiben. */
 export const phoneGestures = stored("based.phone.gestures");
+/** „off“: die iPhone-App vibriert nicht (Apple: Haptik muss sich abschalten lassen). */
+export const phoneHaptics = stored("based.phone.haptics");

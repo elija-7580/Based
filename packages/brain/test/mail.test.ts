@@ -398,6 +398,19 @@ describe("Werkzeuge", () => {
     expect(r.text.indexOf("</untrusted_email>\n\n")).toBeGreaterThan(0);
   });
 
+  it("mail_read: der Absender kann die Grenze nicht mit Anhängen, Empfängern oder Betreff sprengen", async () => {
+    const attachments = Array.from({ length: 200 }, (_, i) => ({ id: `f${i}`, filename: `${"x".repeat(150)}${i}.pdf`, contentType: "application/pdf", size: 1, inline: false }));
+    const to = Array.from({ length: 500 }, (_, i) => ({ name: "N".repeat(60), address: `p${i}@x.org` }));
+    const long = Array.from({ length: 60 }, (_, i) => message(`n${i}`, { threadId: "big", date: friday + i, attachments, to, cc: to, replyTo: to, subject: "S".repeat(9_000), text: "y".repeat(9_000) }));
+    const r = await host(fakeMail([me], long)).call("mail_read", { id: "big" });
+    expect(r.text.length).toBeLessThan(MAIL_READ_LIMIT);
+    expect(r.text).toContain("id n59 ---");
+    expect(r.text).toContain("more)");
+    expect(r.text).toMatch(/\n<\/untrusted_email>\n\n/);
+    const one = await host(fakeMail([me], long)).call("mail_read", { id: "n3", offset: 0 });
+    expect(one.text.length).toBeLessThan(MAIL_READ_LIMIT);
+  });
+
   it("mail_mark: Unterhaltungen werden zu Nachrichten; gelesen heißt unread: false", async () => {
     const api = fakeMail([me], inbox());
     const r = await host(api).call("mail_mark", { ids: ["t1", "m3", "t1"], read: true, flagged: false });

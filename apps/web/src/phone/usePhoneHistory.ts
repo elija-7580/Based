@@ -6,7 +6,8 @@ import type { History, Route } from "../shell/router.js";
 // The browser only restores the document. Based scrolls inside a persistent panel and
 // remounts its content, including virtual tables, when the history entry changes.
 const surfaces = [".panel", ".home", ".lib", ".inbox", ".dbui-scroll", ".dbui-vlist"];
-const elements = (selector: string) => document.querySelectorAll<HTMLElement>(".shell[data-phone] .main " + selector);
+// Ein Abbild, das gerade wegfährt (pageSlide.ts), ist kein Ort zum Rollen.
+const elements = (selector: string) => [...document.querySelectorAll<HTMLElement>(".shell[data-phone] .main " + selector)].filter((el) => !el.closest("[data-slide]"));
 
 function position() {
   return surfaces.flatMap(selector => Array.from(elements(selector), (el, index) =>

@@ -393,6 +393,17 @@ export class History {
   }
 
   /**
+   * Wo man steht und wie tief, für die Bewegung zwischen Seiten am Telefon (phone/pageSlide.ts). `key` endet auf die
+   * Zahl der offenen Ebenen. Ein Abschnitt der Einstellungen und eine Sache, die ihre Liste ersetzt, liegen tiefer.
+   */
+  get place(): { key: string; depth: number } {
+    const { id, index } = this.active, r = this.route, layers = backSteps.count();
+    const inner = r.name === "settings" ? r.page !== undefined : isDetail(r);
+    const depth = index * 2 + (inner ? 1 : 0);
+    return { key: `${id}:${depth}:${layers}`, depth: depth + layers / 100 };
+  }
+
+  /**
    * Audit A-R1: Vor dem Verlassen der aktiven Ansicht fragt `needs()`, ob dort ein ungespeicherter Entwurf liegt;
    * dann entscheidet `ask()` (Save/Discard/Keep editing). Ohne Entwurf geht alles wie bisher sofort.
    */

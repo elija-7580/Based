@@ -50,6 +50,12 @@ final class BasedUITests: XCTestCase {
         app.webViews.firstMatch.swipeUp(velocity: .slow)
         pause(0.8)
         photo("02-home-scrolled")
+        // A tap on the clock leads to the top, like in every app of iOS.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 20)).tap()
+        pause(1)
+        photo("02b-home-clock")
+        app.webViews.firstMatch.swipeUp(velocity: .slow)
+        pause(0.8)
         // A second tap on the tab leads back to the top; pulling Home down would open Search.
         tab("Home")
 
@@ -73,7 +79,15 @@ final class BasedUITests: XCTestCase {
         photo("07-database")
         bar("native-back")
         row("Launch plan")
+        // A cold simulator draws seconds behind. Swipe the page that is on the screen, not the one before.
+        XCTAssertTrue(app.navigationBars.buttons["native-Page comments"].waitForExistence(timeout: 15), "The page did not open")
         photo("08-page")
+        // From the edge, held halfway: the page follows the finger and Home lies below.
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.navigationBars.buttons["native-back"].waitForNonExistence(timeout: 8), "The swipe from the edge did not go back")
+        photo("08b-swiped-back")
+        row("Launch plan")
         bar("native-Page menu")
         XCTAssertTrue(app.buttons["Version history"].waitForExistence(timeout: 5), "The page menu of iOS did not open")
         photo("11-page-menu")
@@ -91,6 +105,9 @@ final class BasedUITests: XCTestCase {
 
         tab("Search")
         photo("10-search")
+        let keys = app.keyboards.firstMatch
+        XCTAssertTrue(keys.waitForExistence(timeout: 5), "Search opened without the keyboard")
+        XCTAssertLessThan(app.webViews.buttons["Close search"].firstMatch.frame.midY, app.frame.height / 4, "Search does not use the room above the keyboard")
         row("Calendar")
         photo("13-calendar")
         bar("native-back")

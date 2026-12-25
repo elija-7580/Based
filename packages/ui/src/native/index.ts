@@ -21,7 +21,8 @@ export { installNoWritingTools } from "./writingTools.js";
 export { useReturnCaret, useReturnFocus } from "./returnFocus.js";
 export { openSystemMenu, pickEntry, registerSystemMenu, setSystemUI, systemItems, systemMenuOf, systemUI, type SystemConfirm, type SystemMenuItem, type SystemUI } from "./systemUI.js";
 export { openOverlay } from "./openOverlay.js";
-export { GESTURE_TICK, installHold, useRowGestures, type RowGesture, type RowSort, type SwipeAction } from "./rowGestures.js";
+export { FEEL, feel, feelOf, type Feel } from "./feel.js";
+export { installHold, useRowGestures, type RowGesture, type RowSort, type SwipeAction } from "./rowGestures.js";
 
 let uninstall: (() => void) | undefined;
 

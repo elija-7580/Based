@@ -17,6 +17,12 @@
 /* Was seitlich herausgezogen wird, darf keinen Rollbalken erzeugen. */
 .shell[data-phone] :is(.mail-rows, .inbox-list, .dbui-body[data-view-type="list"], .dbui-vlist) { overflow-x: clip; }
 
+/* Gedrückt: Was unter dem Finger liegt, färbt sich, solange er liegt, wie eine Zelle bei iOS. Beim Rollen soll nichts
+   aufblitzen, deshalb blendet die Farbe ein. Das graue Kästchen des Browsers entfällt. */
+html[data-phone] { -webkit-tap-highlight-color: transparent; }
+.shell[data-phone] :is(.based-phone-row, .based-row, .lib-row, .drive-row, .mail-row, .inbox-row, .foryou-row, .nav-row, .dbui-vrow, .dbui-card, .based-choice-button):not([data-swipe], [data-lifted]):active:not(:has(:is(button, input, [role="checkbox"], a):active)) { background-color: var(--phone-panel-well); transition: background-color var(--duration-fast) var(--ease-out); }
+html[data-phone] :is(.astryx-button, .based-jump, .based-ask, .based-phone-check, [role="checkbox"], [role="switch"]):active { opacity: .55; transition: none; }
+
 /* Nach dem Wischen rückt der Fokus zur nächsten Mail; ohne Tastatur wäre der Rahmen dort nur ein Rätsel. */
 @media (hover: none) { .shell[data-phone] .mail-row:focus-visible { outline: none; } }
 
