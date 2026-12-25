@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { editorFields, focusEditorEnd } from "./editor-helpers.js";
+import { keyboard, openAgenda, openAsk } from "./phone-helpers.js";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 type Client = { command(c: unknown): Promise<string>; agents(c: unknown): Promise<unknown> };
@@ -16,7 +17,7 @@ test("Continue opens the last page and formatting works above the keyboard", asy
   await page.goto("/#home");
   const lead = page.getByTestId("phone-today");
   await expect(lead).toContainText("A quiet morning");
-  await lead.getByRole("button", { name: "Open A quiet morning" }).tap();
+  await lead.getByRole("button", { name: /^A quiet morning/ }).tap();
   await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
   await focusEditorEnd(page);
   await page.evaluate(() => {
@@ -25,9 +26,16 @@ test("Continue opens the last page and formatting works above the keyboard", asy
   });
   const tools = page.getByTestId("phone-writing");
   const tap = (name: string) => tools.getByRole("button", { name, exact: true }).tap();
-  await tap("Formatting");
+  const bold = tools.getByRole("button", { name: "Bold", exact: true });
   await tap("Bold");
+  // iOS reports a selection change after every tap, even when the caret stays where it was.
+  await page.evaluate(async () => {
+    document.dispatchEvent(new Event("selectionchange"));
+    await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  });
+  await expect(bold).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.insertText("First light");
+  await expect(bold).toHaveAttribute("aria-pressed", "true");
   const field = editorFields(page).last();
   await expect(field).toHaveText("First light");
   await expect.poll(() => field.evaluate(el => Number(getComputedStyle(el.firstElementChild ?? el).fontWeight))).toBeGreaterThanOrEqual(600);
@@ -37,29 +45,109 @@ test("Continue opens the last page and formatting works above the keyboard", asy
   await expect(field).toHaveClass(/bx2-t-text/);
   await tap("Bulleted list");
   await expect(field).toHaveClass(/bx2-t-bulletedList/);
-  await tap("Finish writing");
+  await tap("Hide keyboard");
   await expect(tools).toBeHidden();
   await expect(page.getByTestId("phone-tabs")).toBeVisible();
 });
 
-test("A request takes priority and opens the full one-time review", async ({ page }) => {
+const request = (page: Page, title: string, to: string) => page.evaluate(async ({ title, to }) => {
+  const client = (window as unknown as Harness).__based.client;
+  await client.agents({ op: "createRun", data: {
+    kind: "request", status: "needsYou", title, agentID: "test",
+    approval: { name: "mail_send", callID: "request", arguments: { to, subject: "Friday", text: "See you at ten." } },
+  } });
+  await client.agents({ op: "inboxSync" });
+}, { title, to });
+const pending = (page: Page) => page.evaluate(() => (window as unknown as Harness).__based.client.agents({ op: "pendingReviews" }));
+
+test("A request is read and decided on Home without a detour", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
+  await request(page, "Review the editorial email", "sample@example.invalid");
+  const card = page.getByTestId("phone-today").getByTestId("phone-approval");
+  // Who gets the mail and what it says stand there before anyone decides.
+  await expect(card).toContainText("Review the editorial email");
+  await expect(card).toContainText("sample@example.invalid");
+  await expect(card).toContainText("See you at ten.");
+  const deny = card.getByRole("button", { name: "Deny", exact: true }), allow = card.getByRole("button", { name: "Allow", exact: true });
+  const [left, right] = [(await deny.boundingBox())!, (await allow.boundingBox())!];
+  expect(Math.min(left.height, right.height)).toBeGreaterThanOrEqual(44);
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+  await expect(allow).toBeInViewport({ ratio: 1 });
+  await deny.tap();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Denied: Review the editorial email" })).toHaveCount(1);
+  await expect.poll(() => pending(page)).toEqual([]);
+  await expect(page).toHaveURL(/#home$/);
+});
+
+test("A reply to all names the sending account and every Cc before it is allowed", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
   await page.evaluate(async () => {
-    const client = (window as unknown as Harness).__based.client;
-    await client.agents({ op: "createRun", data: {
-      kind: "request", status: "needsYou", title: "Review the editorial email", agentID: "test",
-      approval: { name: "mail_send", callID: "request", arguments: { to: "sample@example.invalid" } },
-    } });
-    await client.agents({ op: "inboxSync" });
+    const based = (window as unknown as Harness & { __based: { mailApi?: unknown } }).__based;
+    const mail = { id: "m1", accountId: "a1", threadId: "t1", folder: "INBOX", subject: "Offer", text: "The price is 900.", date: 0, from: { address: "lena@example.invalid" },
+      to: [{ address: "me@example.invalid" }], cc: [{ address: "boss@example.invalid" }], bcc: [], replyTo: [] };
+    based.mailApi = { accounts: async () => [{ id: "a1", name: "Me", email: "me@example.invalid", state: "connected", unread: 0 }], thread: async () => ({ messages: [mail] }), message: async () => mail,
+      threads: async () => ({ threads: [], more: false }), folders: async () => [], wait: () => new Promise(() => undefined) };
+    await based.client.agents({ op: "createRun", data: { kind: "request", status: "needsYou", title: "Answer Lena", agentID: "test",
+      approval: { name: "mail_send", callID: "request", arguments: { to: "lena@example.invalid", reply_to: "t1", reply_all: true, text: "See you at ten." } } } });
+    await based.client.agents({ op: "inboxSync" });
   });
-  const lead = page.getByTestId("phone-today");
-  await expect(lead.getByTestId("phone-now")).toContainText("Needs you");
-  await lead.getByTestId("phone-now").getByRole("button", { name: /Review the editorial email/ }).tap();
-  const dialog = page.getByTestId("inbox-requests");
-  await expect(dialog).toContainText("sample@example.invalid");
-  await dialog.getByRole("button", { name: "Decline" }).tap();
-  await expect(dialog).toContainText("Request declined.");
+  const fields = page.getByTestId("phone-approval").locator(".based-review-fields > div");
+  await expect(fields).toHaveText(["Fromme@example.invalid", "Tolena@example.invalid", "Ccboss@example.invalid", "SubjectRe: Offer", "IncludesThe mail it answers, from lena@example.invalid"]);
+  await expect(page.getByTestId("phone-approval").getByRole("button", { name: "Allow", exact: true })).toBeEnabled();
+  await page.getByTestId("phone-approval").getByRole("button", { name: "Show all", exact: true }).tap();
+  await expect(page.getByTestId("phone-approval")).toContainText("> The price is 900.");
+});
+
+test("A mail nobody could check yet can be denied, not allowed", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
+  await page.evaluate(() => {
+    const based = (window as unknown as Harness & { __based: { mailApi?: unknown } }).__based, shell = window as Window & { reachable?: boolean };
+    const offline = async (value: unknown) => { if (!shell.reachable) throw new Error("offline"); return value; };
+    based.mailApi = { accounts: () => offline([{ id: "a1", name: "Me", email: "me@example.invalid", state: "connected", unread: 0 }]), thread: () => offline({ messages: [] }), message: () => offline(null),
+      threads: async () => ({ threads: [], more: false }), folders: async () => [], wait: () => new Promise(() => undefined) };
+  });
+  await request(page, "Answer Lena", "lena@example.invalid");
+  const card = page.getByTestId("phone-approval"), allow = card.getByRole("button", { name: "Allow", exact: true });
+  await expect(card.getByRole("alert")).toContainText("Could not check who gets this mail.");
+  await expect(allow).toBeDisabled();
+  await expect(card.getByRole("button", { name: "Deny", exact: true })).toBeEnabled();
+  // Sobald die Mail wieder erreichbar ist, prüft die Karte von selbst nach.
+  await page.evaluate(() => { (window as Window & { reachable?: boolean }).reachable = true; });
+  await expect(allow).toBeEnabled({ timeout: 15000 });
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await expect(card).toContainText("me@example.invalid");
+});
+
+test("Several requests wait behind the first and the Inbox shows the same card", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
+  await request(page, "First email", "one@example.invalid");
+  await request(page, "Second email", "two@example.invalid");
+  const card = page.getByTestId("phone-approval");
+  await expect(card).toHaveCount(1);
+  // Die zweite steht als Zeile darunter; ein Tipp holt sie an die Stelle der ersten.
+  const row = page.getByTestId("phone-approval-row");
+  await expect(row).toHaveCount(1);
+  const [top, next] = (await card.innerText()).includes("First email") ? ["First email", "Second email"] : ["Second email", "First email"];
+  await expect(row).toContainText(next);
+  await row.tap();
+  await expect(card).toContainText(next);
+  await expect(row).toContainText(top);
+  await row.tap();
+  const first = await card.innerText();
+  await card.getByRole("button", { name: "Deny", exact: true }).tap();
+  await expect(card).toHaveCount(1);
+  await expect(card).toContainText(first.includes("First email") ? "Second email" : "First email");
+  await expect(row).toHaveCount(0);
+  await page.getByTestId("phone-notifications").tap();
+  await page.getByRole("option", { name: first.includes("First email") ? /Second email/ : /First email/ }).first().tap();
+  await expect(card).toHaveCount(1);
+  await card.getByRole("button", { name: "Deny", exact: true }).tap();
+  await expect.poll(() => pending(page)).toEqual([]);
 });
 
 test("The iPhone bridge declines only the reviewed revision and never replays a decision", async ({ playwright, browserName, baseURL }) => {
@@ -100,7 +188,7 @@ test("The iPhone bridge declines only the reviewed revision and never replays a 
   }
 });
 
-test("Start, Agenda and Ask share a stable switcher and Quick note keeps the draft", async ({ page }) => {
+test("Home leads to the agenda and back, the plus creates and a quick note keeps its draft", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
   const id = await page.evaluate(async () => {
@@ -109,39 +197,71 @@ test("Start, Agenda and Ask share a stable switcher and Quick note keeps the dra
     await client.command({ op: "favorite", ids: [id], on: true });
     return id;
   });
-  const tabs = page.getByTestId("phone-sections");
-  const position = () => tabs.evaluate(node => node.getBoundingClientRect().top);
   const favorite = page.getByTestId("home-recent").getByText("Weekend in Lisbon");
   await expect(favorite).toBeVisible();
-  const top = await position();
-  await tabs.getByText("Agenda").tap();
+  await openAgenda(page);
   await expect(page.getByTestId("home-agenda")).toBeVisible();
   await expect(page.getByTestId("home-recent")).toBeHidden();
-  expect(await position()).toBe(top);
-  await tabs.getByText("Ask").tap();
-  await expect(page.locator("#home-ask")).toBeVisible();
-  expect(await position()).toBe(top);
-  await tabs.getByText("Start").tap();
-  await page.getByTestId("phone-create").tap();
-  await page.getByTestId("new-palette").getByTestId("new-text").tap();
+  await page.getByTestId("phone-sections").getByRole("radio", { name: "Home" }).tap();
+  const plus = page.getByTestId("phone-head-create");
+  await plus.tap();
+  const menu = page.getByRole("menu", { name: "New", exact: true });
+  await expect(menu.getByRole("menuitem")).toHaveText(["New page", "New task", "New event", "New project", "Quick note"]);
+  await menu.getByRole("menuitem", { name: "Quick note" }).tap();
   const note = page.getByTestId("phone-note");
   await note.getByRole("textbox").fill("Buy a train ticket");
   await note.getByRole("button", { name: "Close" }).tap();
   await favorite.tap();
   await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
-  await page.getByTestId("phone-create").tap();
-  const palette = page.getByTestId("new-palette");
-  await expect(palette.getByRole("combobox")).not.toBeFocused();
-  await palette.getByTestId("new-text").tap();
+  await page.getByTestId("phone-home").tap();
+  await plus.tap();
+  await menu.getByRole("menuitem", { name: "Quick note" }).tap();
   await expect(note.getByRole("textbox")).toHaveValue("Buy a train ticket");
   await note.getByRole("button", { name: "Close" }).tap();
-  await page.getByTestId("phone-create").tap();
-  await palette.getByRole("button", { name: "All actions" }).tap();
-  await expect(palette.getByText("New database", { exact: true })).toBeVisible();
-  await palette.getByRole("combobox").fill("import");
-  await expect(palette.getByRole("option").first()).toContainText("Import");
-  await palette.getByRole("button", { name: "Close" }).tap();
+  // A second tap closes the menu. Everything rarer is in Search.
+  await plus.tap();
+  await expect(menu).toBeVisible();
+  await plus.tap();
+  await expect(menu).toBeHidden();
+  await page.getByTestId("phone-search").tap();
+  await page.getByRole("combobox", { name: "Search pages" }).fill("new database");
+  await expect(page.getByRole("option", { name: /New database/ })).toBeVisible();
+  await page.getByRole("button", { name: "Close search" }).tap();
   await page.getByTestId("phone-home").tap();
   await expect(favorite).toBeVisible();
   await expect(page.getByTestId("home-recent").getByText("Weekend in Lisbon")).toHaveCount(1);
+});
+
+test("Typing / or @ in Ask Based opens a list on the keyboard", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
+  await page.evaluate(() => (window as unknown as Harness).__based.client.command({ op: "createPage", title: "Weekend in Lisbon" }));
+  const { sheet, ask } = await openAsk(page);
+  await expect(ask).toBeFocused();
+  await keyboard(page, 480);
+  const commands = page.getByTestId("compose-commands");
+  await page.keyboard.type("/");
+  await expect(commands.getByRole("option").first()).toHaveText("New page");
+  // Field and list are both above the keyboard, the rows are finger sized.
+  await expect.poll(() => ask.evaluate(el => el.closest(".composer")!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(480);
+  // Das Blatt wächst beim Öffnen auf seine Größe; gemessen wird, wenn es steht.
+  await expect.poll(async () => Math.round((await commands.getByRole("option").first().boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+  const row = (await commands.getByRole("option").first().boundingBox())!;
+  expect(row.y).toBeGreaterThanOrEqual(0);
+  await page.keyboard.press("Escape");
+  await expect(commands).toBeHidden();
+  await ask.fill("Plan the @week");
+  await ask.fill("");
+  await page.keyboard.type("Plan @Lis");
+  await page.getByTestId("mention-list").getByRole("option", { name: /Weekend in Lisbon/ }).tap();
+  await expect(ask).toHaveValue(/Weekend in Lisbon/);
+  await expect(ask).toBeFocused();
+  await ask.fill("");
+  await page.keyboard.type("/new pa");
+  await commands.getByRole("option", { name: "New page" }).tap();
+  await expect(page).toHaveURL(/#page-/);
+  await expect(sheet).toHaveCount(0);
+  await page.goto("/#home");
+  await openAsk(page);
+  await expect(ask).toHaveValue("");
 });

@@ -200,6 +200,7 @@ export function combineToolHosts(...hosts: readonly ToolHost[]): ToolHost {
     },
     isWrite: (name) => owner(name)?.isWrite(name) ?? true,
     recordsWrites: (name) => owner(name)?.recordsWrites?.(name) ?? false,
+    settle: async (name, input, signal) => await owner(name)?.settle?.(name, input, signal) ?? input,
     call: (name, input, signal) => {
       const h = owner(name);
       return h ? h.call(name, input, signal) : Promise.resolve({ text: `Unknown tool ${name}`, isError: true });

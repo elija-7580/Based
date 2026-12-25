@@ -6,6 +6,7 @@ import { BasedIconButton } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 import { useDictation } from "./useDictation.js";
 import { useComposeMention } from "./useComposeMention.js";
+import { useComposeCommands, type ComposeCommand } from "./useComposeCommands.js";
 import { composerDraft, draftDelivery } from "../shell/composerDraft.js";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons.js";
@@ -83,13 +84,15 @@ export interface ComposerProps {
   submitRequest?: number;
   /** Hinweis im Feld über dem Text (z. B. kein Modell eingerichtet). */
   notice?: ReactNode;
+  /** Was „/“ am Anfang des Felds anbietet. Der Chat lässt es weg: er hat eigene Befehle und sein eigenes Menü. */
+  commands?: readonly ComposeCommand[];
   /** Weitere Symbol-Knöpfe in der Werkzeugzeile, gleich nach „@“. */
   tools?: ReactNode;
   /** Anhängen (Knopf „+“ erscheint nur damit). */
   onAttach?: () => void;
 }
 
-export function Composer({ client, modelPicker, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, tools, onAttach }: ComposerProps) {
+export function Composer({ client, modelPicker, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
   const [open, setOpen] = useState<Menu["key"] | null>(null);
   const [pickedState, setPicked] = useState<Record<Menu["key"], string>>({ agent: "Main", compute: "Auto", permission: "Ask before edits" });
   const picked = { ...pickedState, ...pickedProp };
@@ -109,6 +112,7 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
     trigger.current?.focus({ preventScroll: true });
   };
   const mention = useComposeMention(client, setText, "inline");
+  const slash = useComposeCommands(text, commands, setText, disabled);
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
   // Codex-Review F25: im echten Eingabefeld nur Pillen mit echten Wahlen (von außen); die Vorschau-Optionen
@@ -218,6 +222,7 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
     <div className="composer" ref={ref}>
       {mention.dialog}
       {mention.list}
+      {slash.list}
       {dictation.status}
       <form className="composer-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <label htmlFor={inputID} className="sr-only">{label}</label>
@@ -232,14 +237,17 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
             value={text}
             disabled={disabled}
             autoFocus={autoFocus}
+            data-autofocus={autoFocus || undefined}
             onChange={(e) => {
               dictation.cancel();
               setText(e.target.value);
               mention.onInput(e);
             }}
-            onBlur={mention.dismiss}
+            {...(slash.controls ? { "aria-controls": slash.controls } : {})}
+            onFocus={slash.onFocus}
+            onBlur={() => { mention.dismiss(); slash.onBlur(); }}
             onKeyDown={(e) => {
-              if (mention.onKeyDown(e)) return;
+              if (mention.onKeyDown(e) || slash.onKeyDown(e)) return;
               if (modelPicker && (e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "m") {
                 e.preventDefault();
                 e.stopPropagation();

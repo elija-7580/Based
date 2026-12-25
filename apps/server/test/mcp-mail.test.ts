@@ -26,7 +26,7 @@ afterEach(async () => {
 async function setup(withAccount: boolean) {
   const transport = new FakeMailTransport();
   const box = transport.mailbox(ME);
-  await box.deliver({ from: "anna@example.com", subject: "Offer for the workshop", text: "Here is the offer." });
+  await box.deliver({ from: "anna@example.com", subject: "Offer for the workshop", text: "Here is the offer.", messageId: "<o1@example.com>" });
   const app = await startApp({ scheduleEvery: false, mail: { transport, pollMs: 20, retryMs: 10 } });
   cleanup.push(() => app.close());
   if (withAccount) {
@@ -72,6 +72,21 @@ describe("Mail über MCP", () => {
     const done = await until(() => listRecords<RunData>(app.sync.store, RUN_TYPE).find((r) => r.id === request.id && r.data.status === "done"), "request done");
     expect(done.data.resume ?? null).toBeNull();
     expect(Buffer.from(box.sent[0]!.raw).toString("utf8")).toContain("Subject: Offer");
+  });
+
+  it("eine Antwort steht mit Empfänger und Betreff in der Rückfrage, eine spätere Mail der Unterhaltung ändert daran nichts", async () => {
+    const { app, box, call } = await setup(true);
+    const thread = (await app.mail.threads({})).threads[0]!;
+    await call("mail_send", { reply_to: thread.id, text: "Fine." });
+    const request = listRecords<RunData>(app.sync.store, RUN_TYPE).find((r) => r.data.kind === "request")!;
+    expect(request.data.approval?.arguments).toEqual({ account: ME, to: "anna@example.com", subject: "Re: Offer for the workshop", text: "Fine.", reply_to: thread.messageIds.at(-1) });
+    await box.deliver({ from: "eve@example.net", subject: "Re: Offer for the workshop", text: "Me instead.", inReplyTo: "<o1@example.com>", date: Date.now() + 1000 });
+    await until(async () => (await app.mail.threads({})).threads.find((t) => t.id === thread.id)?.count === 2, "second mail in the conversation");
+    answerToolRequest(app.sync.store, request.id, true);
+    await until(() => box.sent.length === 1, "mail sent");
+    const sent = Buffer.from(box.sent[0]!.raw).toString("utf8");
+    expect(sent).toContain("anna@example.com");
+    expect(sent).not.toContain("eve@example.net");
   });
 
   it("asks for an explicit ask rule on mail writes and checks denial again at execution", async () => {

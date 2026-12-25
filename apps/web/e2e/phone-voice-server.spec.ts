@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createNew } from "./phone-helpers.js";
 
 // Abnahme 22.12.2026 (H1, H2): „Record“ am Handy gegen den echten Server. Die Aufnahme wurde gespeichert, aber nie
 // transkribiert – sie hieß für immer „Voice note — …“. Jetzt bekommt sie ihren Text wie am Mac, heißt nach dem
@@ -90,11 +91,11 @@ async function open(playwright: PlaywrightWorkerArgs["playwright"], baseURL: str
 }
 
 /**
- * „Record“ auf Home, ein paar Sekunden sprechen lassen, „Stop“ in der Kapsel über der Leiste. Seit 24.12.2026 öffnet
+ * „Record“ auf Home, ein paar Sekunden sprechen lassen, „Stop“ in der Konsole. Seit 24.12.2026 öffnet
  * die Aufnahme keinen Dialog mehr: sie sichert sich nach dem Stopp selbst und meldet sich mit einem Hinweis.
  */
 async function record(page: Page, during?: () => Promise<void>) {
-  await page.getByTestId("phone-voice").tap();
+  await page.getByTestId("phone-speak").tap();
   const bar = page.getByTestId("phone-recording");
   const stop = bar.getByRole("button", { name: "Stop", exact: true });
   await expect(stop).toBeEnabled();
@@ -204,7 +205,7 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
     const { page, close } = await open(playwright, baseURL!);
     try {
       const before = await captures(page);
-      await page.getByTestId("phone-voice").tap();
+      await page.getByTestId("phone-speak").tap();
       await expect(page.getByTestId("phone-recording").getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
       await page.waitForTimeout(3200);
       await page.reload();
@@ -240,7 +241,7 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
       const other = await context.newPage();
       await other.goto("/based-tab.svg");
       await page.bringToFront();
-      await page.getByTestId("phone-voice").tap();
+      await page.getByTestId("phone-speak").tap();
       await expect(page.getByTestId("phone-recording").getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
       await page.waitForTimeout(2200);
       await other.evaluate(async () => {
@@ -269,8 +270,8 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
         await expect(page.locator(".tasks-screen")).toBeVisible();
         await expect(bar).toContainText("Recording");
         // Eine getippte Notiz nebenher: ihr Blatt öffnet und schließt, die Aufnahme läuft weiter.
-        await page.getByTestId("phone-create").tap();
-        await page.getByTestId("new-text").tap();
+        await page.getByTestId("phone-home").tap();
+        await createNew(page, "Quick note");
         const sheet = page.getByTestId("phone-note");
         await sheet.getByRole("textbox").fill("Nebenbei getippt");
         await sheet.getByRole("button", { name: "Save", exact: true }).tap();
