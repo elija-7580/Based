@@ -5,9 +5,9 @@
 // solche Aufrufe ab, statt `<EMAIL_1>` in eine Seite, eine Mail oder einen Termin zu schreiben.
 
 const KIND = "PERSON|EMAIL|PHONE|IBAN|CARD|ADDRESS|SECRET";
-const MARKED = new RegExp(`<(${KIND})_(\\d{1,4})>`, "g");
+const MARKED = new RegExp(`<(${KIND})_(\\d{1,6})>`, "g");
 /** Wie Modelle ihn abwandeln: klein, ohne Klammern, Unterstrich maskiert (`EMAIL\_1`, im JSON doppelt). */
-const LOOSE = new RegExp(`(?<![\\p{L}\\p{N}_])(${KIND})\\\\*_(\\d{1,4})(?![\\p{L}\\p{N}_])`, "giu");
+const LOOSE = new RegExp(`(?<![\\p{L}\\p{N}_])(${KIND})\\\\*_(\\d{1,6})(?![\\p{L}\\p{N}_])`, "giu");
 
 /** Platzhalter, die Based in diese Nachricht gesetzt hat (nur in seiner eigenen Schreibweise). */
 export function placeholdersIn(prompt: string): string[] {

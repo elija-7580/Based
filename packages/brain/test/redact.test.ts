@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  detectSensitive, ibanValid, luhnValid, redactionPlan, RedactingEngine, RedactingProvider, Redactor, ModelEngine, ScriptedEngine,
+  detectSensitive, ibanValid, luhnValid, placeholdersIn, redactionPlan, redactMessages, RedactingEngine, RedactingProvider, Redactor, ModelEngine, ScriptedEngine,
   type RedactKind,
 } from "../src/index.js";
 import { collect, ScriptedProvider } from "./helpers.js";
@@ -152,5 +152,58 @@ describe("privacyGate (BSD-184)", () => {
     expect(privacyGate({ hits: 2, reach: "external", redactAlways: false, decision: "redact" })).toBe("redact");
     expect(privacyGate({ hits: 2, reach: "external", redactAlways: false, decision: "raw" })).toBe("send");
     expect(privacyGate({ hits: 2, reach: "cli", redactAlways: false, decision: "redact" })).toBe("send");
+  });
+});
+
+describe("placeholders stay inside their request (second review, 24.12.2026)", () => {
+  const user = (content: string) => ({ role: "user" as const, content });
+
+  it("a real address around something that looks like a placeholder is still redacted, and comes back whole", () => {
+    const r = new Redactor();
+    const out = r.redact("Write to eva+PERSON_1@example.org").text;
+    expect(out).toBe("Write to <EMAIL_1>");
+    expect(r.restore(out)).toBe("Write to eva+PERSON_1@example.org");
+  });
+
+  it("a number the person typed themselves is never handed out, wherever in the request it stands", () => {
+    const r = new Redactor();
+    const out = redactMessages(r, [user("Mail anna@example.org"), user("What does <EMAIL_1> mean?")]);
+    expect(out.map((m) => m.content)).toEqual(["Mail <EMAIL_2>", "What does <EMAIL_1> mean?"]);
+    expect(out.map((m) => r.restore(m.content))).toEqual(["Mail anna@example.org", "What does <EMAIL_1> mean?"]);
+  });
+
+  it("more than 9,999 details of one kind come back, also when streamed", () => {
+    const r = new Redactor();
+    for (let i = 0; i < 10_000; i++) r.redact(`p${i}@example.org`);
+    const p = r.redact("last@example.org").text;
+    expect(p).toBe("<EMAIL_10001>");
+    const s = r.streamRestorer();
+    expect(s.push("To <EMAIL_100") + s.push("01> now") + s.flush()).toBe("To last@example.org now");
+    expect(placeholdersIn(p)).toEqual(["EMAIL_10001"]);
+  });
+
+  it("JSON keys that are content are redacted too; field names stay, equal keys lose nothing", () => {
+    const r = new Redactor({ names: ["Anna Schmidt"] });
+    const input = { page_id: "x", values: { "anna@example.org": 1, "Anna Schmidt": 2 } };
+    const out = r.redactJSON(input);
+    expect(out).toEqual({ page_id: "x", values: { "<EMAIL_1>": 1, "<PERSON_1>": 2 } });
+    expect(r.restoreJSON(out)).toEqual(input);
+    expect(Object.values(r.restoreJSON({ "<EMAIL_1>": 1, "EMAIL_1": 2 }) as object)).toEqual([1, 2]);
+  });
+
+  it("an invented placeholder brings back nothing from another request, and no tool runs with it", async () => {
+    const r = new Redactor();
+    r.redact("secret@example.org");
+    const inner = new ScriptedProvider([{ text: "It is <EMAIL_1>.", calls: [{ id: "1", name: "create_page", arguments: { title: "<EMAIL_1>" } }] }]);
+    const p = new RedactingProvider(inner, r);
+    const res = await p.stream([user("Hello")], { model: "m", tools: [], maxTokens: 100 });
+    expect(JSON.stringify(res.message)).not.toContain("secret@example.org");
+    const ran: unknown[] = [];
+    const host = p.guard({ specs: [], isWrite: () => true, call: async (_n, input) => { ran.push(input); return { text: "ok", isError: false }; } });
+    expect((await host.call("create_page", res.message.toolCalls![0]!.arguments)).isError).toBe(true);
+    expect(ran).toEqual([]);
+    // Stand er so in einer Nachricht oder Seite, ist er Inhalt.
+    await p.stream([user("Explain <PHONE_7>")], { model: "m", tools: [], maxTokens: 100 }).catch(() => undefined);
+    expect((await host.call("create_page", { title: "<PHONE_7>" })).isError).toBe(false);
   });
 });
