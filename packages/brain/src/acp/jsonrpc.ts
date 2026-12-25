@@ -61,13 +61,16 @@ export class JsonRpcPeer {
 
   /** Rohe Daten vom Transport; vollständige Zeilen werden verarbeitet, der Rest wartet auf mehr. */
   receive(chunk: string): void {
-    this.buffer += chunk;
+    // Nur das neue Stück nach Zeilenenden absuchen: eine lange Zeile (große Werkzeug-Ausgabe) kommt in vielen Stücken.
+    let start = 0;
     let nl: number;
-    while ((nl = this.buffer.indexOf("\n")) >= 0) {
-      const line = this.buffer.slice(0, nl).trim();
-      this.buffer = this.buffer.slice(nl + 1);
+    while ((nl = chunk.indexOf("\n", start)) >= 0) {
+      const line = (this.buffer + chunk.slice(start, nl)).trim();
+      this.buffer = "";
+      start = nl + 1;
       if (line !== "") this.dispatch(line);
     }
+    this.buffer += chunk.slice(start);
   }
 
   /** Transport ist weg: offene Anfragen schlagen fehl statt ewig zu hängen (Swift BSD-36). */

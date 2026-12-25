@@ -11,7 +11,7 @@ import { AssetStore } from "./assets.js";
 import { readFileSync } from "node:fs";
 import { isAgentDeviceID, CLI_AGENTS, CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type ChatConnections, type AgentDefinition, type ToolHost } from "@based/brain";
 import { spawnAgent, which } from "@based/brain/acp-node";
-import { homedir } from "node:os";
+import { homedir, totalmem } from "node:os";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { revertPropertyRecords } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
@@ -24,6 +24,8 @@ import { OwnerDevices } from "./devices.js";
 import { createApp } from "./app.js";
 import { githubOptions } from "./github.js";
 import { ServerAgents } from "./agent-engine.js";
+import { CliChecks } from "./cli-checks.js";
+import type { CodingHost } from "./plan-backend.js";
 import type { MailApi } from "@based/brain/mail";
 import type { WorkspaceStore } from "@based/core";
 import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
@@ -228,7 +230,7 @@ export function mergeAgents(defaults: readonly AgentDefinition[], extra: unknown
 }
 
 /** Coding-Agenten (Standard plus `--coding-agents`); Prozesse über `@based/brain/acp-node`. */
-function codingSessions(opts: Options, log: Logger, self: (connections?: ChatConnections, sessionID?: string) => AcpMcpServer[] = () => []): CodingSessions {
+function codingSessions(opts: Options, log: Logger, host: CodingHost, self: (connections?: ChatConnections, sessionID?: string) => AcpMcpServer[] = () => []): CodingSessions {
   // Weitere CLIs (Copilot, Cursor, Goose …) stehen nur in der Liste, solange ihr Befehl im PATH liegt.
   const extra = new Set(CLI_AGENTS.map((a) => a.id));
   const base = [...DEFAULT_AGENTS.filter((a) => !extra.has(a.id)), ...CLI_AGENTS.map(({ signIn: _s, ...a }) => a)];
@@ -244,6 +246,9 @@ function codingSessions(opts: Options, log: Logger, self: (connections?: ChatCon
     roots: opts.codingRoots,
     // BSD-257: Chat-Sitzungen (ChatGPT über Codex) bekommen die Werkzeuge des Workspaces über das eigene /mcp.
     chatMcpServers: self,
+    // Eine bereite CLI kostet rund 100–200 MB: auf kleinen Rechnern keine.
+    spareMs: Math.min(totalmem(), process.constrainedMemory() || Infinity) >= 3 * 2 ** 30 ? 5 * 60_000 : 0,
+    loginKey: (id) => CliChecks.of(host).loginKey(id),
     connect: (agent, cwd, roots, permissions) =>
       spawnAgent(agent, { cwd, allowedRoots: roots, permissions, approvedEnv: opts.codingEnv[agent.id] ?? [], onLog: (l) => log.debug("coding agent stderr", { agent: agent.id, bytes: l.length }) }),
   });
@@ -404,8 +409,8 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     if (!bound.port) return [];
     return [selfMcpServer(`http://${selfHost(opts.host)}:${bound.port}`, selfAccess, c, session)];
   };
-  const coding: CodingSessions | undefined = opts.codingRoots.length > 0 ? codingSessions(opts, log, selfMcp) : undefined;
-  const codingHost = { home: homedir(), env: process.env, approvedEnv: opts.codingEnv };
+  const codingHost: CodingHost = { home: homedir(), env: process.env, approvedEnv: opts.codingEnv };
+  const coding: CodingSessions | undefined = opts.codingRoots.length > 0 ? codingSessions(opts, log, codingHost, selfMcp) : undefined;
   // Outside the desktop sidecar, only an explicit private host file can grant background access.
   const cloudRoots = opts.local || process.env.BASED_CLOUD_ROOTS_FILE ? cloudSource(process.env) : undefined;
   const agentEnv = {
