@@ -17,6 +17,7 @@ import { createCommands, NewPalette, type PaletteCommand } from "./components/Ne
 import { requestCreate } from "./shell/createIntent.js";
 import { holdTyping } from "./shell/holdTyping.js";
 import { OPEN_LINK, QuickFind } from "./components/QuickFind.js";
+import { createOverlay, Shown } from "./shell/overlay.js";
 import { pagePick } from "./shell/pagePick.js";
 import { DevOverlay } from "./components/DevOverlay.js";
 import { ReportProblemDialog } from "./components/ReportProblem.js";
@@ -148,7 +149,9 @@ export function App({ client, history }: { client: StoreClient; history: History
   const route = useSyncExternalStore(history.subscribe, () => history.route);
   const [assignmentError, setAssignmentError] = useState<{ id: number; message: string }>();
   const dismissAssignmentError = useCallback(() => setAssignmentError(undefined), []);
-  const [quickFind, setQuickFind] = useState(false);
+  // Offen oder zu steht neben der App (shell/overlay.tsx): ⌘K zeichnet sonst den ganzen Bildschirm dahinter neu.
+  const [{ quickFind, palette, sheet }] = useState(() => ({ quickFind: createOverlay(), palette: createOverlay(), sheet: createOverlay() }));
+  const setQuickFind = quickFind.set, setPalette = palette.set, setSheet = sheet.set;
   // Seite wählen wie mit ⌘K (Board: Seite aufs Board legen) – dieselbe Suche, die gewählte Seite geht an den Fragenden.
   const pick = useSyncExternalStore(pagePick.subscribe, pagePick.get);
   const [recent, setRecent] = useState<RecentEntry[]>(recentPages.get);
@@ -340,7 +343,6 @@ export function App({ client, history }: { client: StoreClient; history: History
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => { window.removeEventListener(COMMAND_EVENT, onCommand); commands.dispose(); };
   }, []);
-  const [sheet, setSheet] = useState(false);
   useEffect(() => installHistoryGestures(window, history, (p) => {
     const el = swipeHint.current;
     if (!el) return;
@@ -463,7 +465,6 @@ export function App({ client, history }: { client: StoreClient; history: History
   }), [history, newPage, objectCtx]);
   // BSD-204: Kürzel (shell/shortcuts.ts) und Befehlspalette „New…“ (⌘N).
   const [captureOpen, setCaptureOpen] = useState(false);
-  const [palette, setPalette] = useState(false);
   const newShortcut = useRef<() => void>(() => {});
   const [importing, setImporting] = useState<false | "pick" | "notion">(false);
   // BSD-317: unfertigen Notion-Import nach dem Start anbieten (Seitenleiste zeigt „Import paused“).
@@ -574,7 +575,7 @@ export function App({ client, history }: { client: StoreClient; history: History
 
   // The sidebar and C always open the palette, including after assigning a direct action.
   newShortcut.current = () => {
-    if (!palette && !quickFind && !document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) {
+    if (!palette.get() && !quickFind.get() && !document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) {
       const { direct } = readBindings(commands);
       const command = direct && commands.find(c => c.id === direct);
       if (command) { command.run(); return; }
@@ -746,9 +747,9 @@ export function App({ client, history }: { client: StoreClient; history: History
       <EventReminders client={client} enabled={state.ready && !isGuest()} onOpen={(event) => navigate({ name: "calendar", event: event.id })} />
       <ServerChangeDialog client={client} status={state.status} />
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
-      {palette ? <NewPalette commands={commands} onClose={() => setPalette(false)} /> : null}
+      <Shown when={palette}>{() => <NewPalette commands={commands} onClose={() => setPalette(false)} />}</Shown>
       <DevOverlay />
-      {sheet ? <ShortcutSheet ai={ai} commands={commands} onClose={() => setSheet(false)} /> : null}
+      <Shown when={sheet}>{() => <ShortcutSheet ai={ai} commands={commands} onClose={() => setSheet(false)} />}</Shown>
       <ShortcutHud ai={ai} commands={commands} />
       <ReportProblemDialog onOpenDiagnostics={() => history.navigate({ name: "settings", page: "diagnostics" })} />
       <PageUndo client={client} onOpenPage={openPage} />
@@ -756,7 +757,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
       {isGuest() ? null : <IdeaFilingHost client={client} />}
       {pick ? <QuickFind client={client} titles={state.titles} outline={state.outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
-      {quickFind ? <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
+      <Shown when={quickFind}>{() => <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
         // Gast-Tab: die Suche findet nur die geteilten Seiten – keine Befehle, keine anderen Dinge des Workspace.
         {...(guest ? {} : { objects: objectCtx, create: state.status.state === "readonly" ? [] : commands })}
         onCommand={(id) => {
@@ -796,7 +797,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "welcomeTour") welcomeTour.show();
           else if (id === "projects") navigate(navRoute(id));
           else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "drive" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
-        }} /> : null}
+        }} />}</Shown>
     </div>
   );
 }
