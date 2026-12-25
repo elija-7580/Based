@@ -19,7 +19,7 @@ import { BasedButton, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
-import type { Route } from "../shell/router.js";
+import type { Navigate } from "../shell/router.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { TeamSidebar } from "../team/TeamSidebar.js";
 import { tasksRuntime } from "../tasks/runtime.js";
@@ -38,7 +38,7 @@ interface Props {
   client: StoreClient;
   state: ShellState;
   runID: string;
-  onNavigate: (r: Route) => void;
+  onNavigate: Navigate;
   onOpenPage: (id: string) => void;
 }
 
@@ -137,7 +137,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const canFollowUp = finished && (r.kind === "subagent" || r.kind === "schedule");
   // Läufe aus Home (mit Auftragskarte, Chat) kommen aus Home zurück, alle anderen vom Lauf-Board (Agents → Runs)
   const fromHome = !!d.task || r.kind === "chat" || r.kind === "request";
-  const back = () => onNavigate(fromHome ? { name: "home" } : { name: "team", tab: "runs" });
+  const back = () => onNavigate(fromHome ? { name: "home" } : { name: "team", tab: "runs" }, { up: true });
   const retry = () => act(() => client.agents({ op: "retryRun", id: runID, attempt: info!.attempt }));
   const stop = () => act(async () => { rt.agents.cancel(runID); await client.agents({ op: "updateRun", id: runID, patch: { status: "cancelled", lease: null } }); });
   const askFocus = () => root.current?.querySelector<HTMLTextAreaElement>("[data-testid=agent-follow-up] textarea")?.focus();
@@ -145,7 +145,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
 
   return (
     <div className="detail" data-object={"run:" + runID} data-testid="agent-detail" ref={root}>
-      {fromHome ? null : <TeamSidebar snap={snap} now={now} current="runs" onTab={(t) => onNavigate(t === "agents" ? { name: "team" } : { name: "team", tab: t })} />}
+      {fromHome ? null : <TeamSidebar current="runs" onTab={(t) => onNavigate(t === "agents" ? { name: "team" } : { name: "team", tab: t })} />}
       <div className="detail-inner">
         <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
           <span className="t-meta" data-testid="agent-status" style={{ display: "inline-flex", gap: "var(--space-2)", alignItems: "center" }}>

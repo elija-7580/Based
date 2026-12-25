@@ -20,6 +20,7 @@ import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedToast } fr
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { clock, useNow } from "../home/hooks.js";
 import { Icon, type IconName } from "../icons.js";
+import { useAreaView } from "../shell/areaView.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
@@ -37,14 +38,18 @@ const press = (run: () => void) => (e: KeyboardEvent) => {
   run();
 };
 
+const TOPIC = "topic/";
 export const ForYouScreen = guarded("ForYouScreen", ForYouScreenContent);
 function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
   const snap = state.agents;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const now = useNow(30_000);
-  const [list, setList] = useState<SuggestionList>("today");
-  const [topic, setTopic] = useState<string>();
+  // Liste oder Thema steht in der Adresse: Zurück geht durch sie.
+  const place = useAreaView();
+  const topic = place.at?.startsWith(TOPIC) ? place.at.slice(TOPIC.length) : undefined;
+  const list = SUGGESTION_LISTS.find((l) => l.id === place.at)?.id ?? "today";
+  const setList = (l: SuggestionList) => place.go(l === "today" ? undefined : l);
   const { held, openID, setOpenID, toast, setToast, lastSettled, act, undo, settle, primary } = useSuggestionActions(client, onNavigate, ui.ready);
   const [refreshing, setRefreshing] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -104,7 +109,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
       case "done": if (waiting && focused.data.kind !== "routine") settle(focused, "done"); else return; break;
       case "dismiss": if (waiting) settle(focused, "dismissed"); else return; break;
       case "undo": if (lastSettled.current) undo(lastSettled.current.id); else return; break;
-      case "list": setTopic(undefined); setList(k.list); break;
+      case "list": setList(k.list); break;
       case "refresh": if (snap && !refreshing) refresh(); else return; break;
       case "leave": if (at >= 0) rootRef.current?.focus({ preventScroll: true }); else return; break;
     }
@@ -120,11 +125,11 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
           <BasedNavRow label="Your routines" count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team", tab: "routines" })} />
         </>}>
           <AreaSection label="For you">
-            {SUGGESTION_LISTS.map((l) => <BasedNavRow key={l.id} label={l.label} icon={<Icon name={LIST_ICON[l.id]} size={16} filled={false} />} count={counts[l.id]} current={!topic && list === l.id} onClick={() => { setTopic(undefined); setList(l.id); }} testID={`foryou-list-${l.id}`} />)}
+            {SUGGESTION_LISTS.map((l) => <BasedNavRow key={l.id} label={l.label} icon={<Icon name={LIST_ICON[l.id]} size={16} filled={false} />} count={counts[l.id]} current={!topic && list === l.id} onClick={() => setList(l.id)} testID={`foryou-list-${l.id}`} />)}
           </AreaSection>
           {topics.length ? (
             <AreaSection label="Topics">
-              {topics.map((t) => <BasedNavRow key={t.key} label={t.name} icon={<Icon name="pick" size={16} />} count={t.count} current={topic === t.key} onClick={() => setTopic(t.key)} />)}
+              {topics.map((t) => <BasedNavRow key={t.key} label={t.name} icon={<Icon name="pick" size={16} />} count={t.count} current={topic === t.key} onClick={() => place.go(TOPIC + t.key)} />)}
             </AreaSection>
           ) : null}
         </AreaSidebar>

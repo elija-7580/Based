@@ -10,6 +10,7 @@ import { MentionText } from "../components/MentionText.js";
 import { Composer } from "../components/Composer.js";
 import { PlannerControls } from "../home/PlannerControls.js";
 import { Icon } from "../icons.js";
+import { HistoryButtons } from "../shell/AreaTopbar.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { relative } from "../shell/format.js";
 import type { History } from "../shell/router.js";
@@ -71,6 +72,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
       </AreaSection>
     </AreaSidebar>
     <header className="chat-head">
+      {document.documentElement.hasAttribute("data-phone") ? null : <span className="chat-history-buttons"><HistoryButtons history={history} /></span>}
       <ChatMark />
       <span className="chat-title t-section">Main agent</span>
       <ArtifactMenu />

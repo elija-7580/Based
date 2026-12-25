@@ -150,7 +150,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
 
   return (
     <div className="content" data-testid="team-screen" data-fill={tab === "agents" && !form ? "" : undefined} ref={root}>
-      <TeamSidebar snap={snap} now={now} current={tab} onTab={setTab} />
+      <TeamSidebar current={tab} onTab={setTab} />
       <div className="column">
         {/* Titel und Aktionen stehen in der einen Kopfzeile der Fläche (AreaTopbar); „N“ drückt die Hauptaktion. */}
         <AreaActions main={!snap || form || (readOnly && (tab === "agents" || tab === "runs")) ? undefined

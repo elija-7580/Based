@@ -75,13 +75,13 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
       const mod = e.metaKey || e.ctrlKey;
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        if (onPage) history.back({ leave: true });
+        if (onPage) history.leaveArea("chat");
         else setOpenSaved(!open);
       }
       // Ganz öffnen und zurück (24.12.2026): dieselbe Taste mit Shift, derselbe Weg wie der Knopf im Chat-Kopf.
       if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        if (onPage) { setOpenSaved(true); history.back({ leave: true }); }
+        if (onPage) { setOpenSaved(true); history.leaveArea("chat"); }
         else { setOpenSaved(false); history.navigate({ name: "chat" }); }
       }
     };
@@ -154,7 +154,7 @@ function ChatPageContent({ client, history, route = history.route }: { client: S
   return (
     <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
       {projectID ? <ProjectChat key={projectID} client={client} history={history} projectID={projectID} /> :
-        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" history={history} onToggleMode={() => { openChatPanel(); history.back({ leave: true }); }} />}
+        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" history={history} onToggleMode={() => { openChatPanel(); history.leaveArea("chat"); }} />}
     </Suspense>
   );
 }

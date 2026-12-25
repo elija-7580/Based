@@ -332,7 +332,7 @@ test("Inbox → Suggestions: Vorschläge im Eingang verwerfen und zurückholen",
   const queue = page.getByTestId("inbox-suggestions");
   const row = queue.locator(".foryou-row", { hasText: "waiting for your approval" });
   await expect(row).toBeVisible();
-  await expect(page).toHaveURL(/#notifications$/);
+  await expect(page).toHaveURL(/#notifications~suggestions$/);
   if (shots(browserName)) {
     for (const theme of ["light", "dark"] as const) {
       // open() setzt das Aussehen bei jedem Laden; ein späteres Init-Skript gewinnt

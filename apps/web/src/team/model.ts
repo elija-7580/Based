@@ -218,3 +218,9 @@ export function squadMap(snap: AgentSnapshot, squadID: string, nowMs = Date.now(
   const label = `${q.name}: lead ${lead.name} (${PRESENCE_LABEL[lead.presence].toLowerCase()}), ${members.map((m) => `${m.name} ${PRESENCE_LABEL[m.presence].toLowerCase()}, ${m.handoffs} ${m.handoffs === 1 ? "handoff" : "handoffs"}`).join("; ") || "no members"}. ${working} working.`;
   return { id: q.id, name: q.name, lead, members, label };
 }
+
+/** Offene Läufe (wie im Board): braucht dich, läuft, eingereiht; ohne Chat-Läufe und Aufträge aus Home. */
+export function openRunCount(snap: AgentSnapshot): number {
+  return snap.runs.filter((r) => r.data.kind !== "chat" && r.data.kind !== "request" && r.data.loopGuard !== true
+    && (r.data.status === "needsYou" || r.data.status === "running" || r.data.status === "queued")).length;
+}
