@@ -32,6 +32,7 @@ import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
+import { atMost, preloadAfterReady, preloadHome } from "./shell/startParts.js";
 import { StoreClient } from "./worker/client.js";
 
 /** BSD-416: Journal unbestätigter Editor-Änderungen (localStorage; gesperrt → ohne). */
@@ -262,6 +263,11 @@ function showGuestRevoked(removed = false, member?: { login: string; server: Syn
 function start(guest: GuestBoot | undefined) {
   if (guest) setGuestAccess(guest.me, guest.start);
   const devices = guest ? guestDeviceNode(guest.id) : deviceNode;
+  // Einstellungen einmal lesen, für die Startwerte des Workers und das erste Zeichnen.
+  let settings: Promise<SyncConfig | undefined> | undefined = syncConfig.load().catch(() => undefined);
+  const firstSettings = settings;
+  let paramsSent: () => void = () => undefined;
+  const storeStarted = new Promise<void>((resolve) => (paramsSent = resolve));
   const link = new StoreLink({
     ...browserLinkOptions(guest ? `based-guest-${guest.id}` : undefined),
     ...(guest ? { lockName: `based-guest-${guest.id}` } : {}),
@@ -269,12 +275,21 @@ function start(guest: GuestBoot | undefined) {
       // BSD-330 (Test-Haken): ?based-fail-store=history|ydocs lässt diese Nebendatei absichtlich in den Speicher fallen.
       const fail = new URLSearchParams(location.search).get("based-fail-store");
       const worker = new Worker(new URL("./worker/store.worker.ts", import.meta.url), { type: "module", name: fail && /^(history|ydocs)$/.test(fail) ? `based-store fail-${fail}` : "based-store" });
-      return { endpoint: worker as unknown as Endpoint<Event, RequestMessage>, terminate: () => worker.terminate() };
+      const endpoint = worker as unknown as Endpoint<Event, RequestMessage>;
+      return {
+        endpoint: {
+          postMessage: (m) => { endpoint.postMessage(m); paramsSent(); },
+          addEventListener: (type, fn) => endpoint.addEventListener(type, fn),
+          removeEventListener: (type, fn) => endpoint.removeEventListener(type, fn),
+        },
+        terminate: () => worker.terminate(),
+      };
     },
     async initParams() {
       // bei jeder Übernahme frisch: ein anderer Tab kann Server oder Gerätekennung inzwischen gesetzt haben
+      // (beim Start selbst: das eben begonnene Lesen, nicht noch einmal)
       const device = devices.get();
-      const sync = await syncConfig.load();
+      const sync = await (settings ?? syncConfig.load());
       // BSD-235: ein Gast läuft nur im Speicher (der OPFS-Pool gehört dem Store-Tab des Besitzers) und synct mit dem Link.
       // BSD-30: ein Gast richtet sich nach dem Server (sein Store lebt nur im Speicher und muss dessen Protokoll sprechen)
       // BSD-579: ein Gast schreibt nie als „me“ (das ist der Besitzer), sondern als Gast mit seinem Namen bzw. Link
@@ -359,6 +374,7 @@ function start(guest: GuestBoot | undefined) {
     const id = guest ? guest.start : aiSetting.get() ? startPage.withAgents() : startPage.get();
     return id ? { name: "page", id } : { name: "home" };
   });
+  if (!guest && history.route.name === "home" && aiSetting.get()) preloadHome();
   // Audit A-R1: Navigation fragt den ungespeicherten Entwurf der aktiven Ansicht (Save/Discard/Keep editing).
   history.setLeaveGuard({ needs: () => !!dirtyDraft(), ask: () => confirmLeave() });
   if (!guest && !isPageWindow()) {
@@ -426,7 +442,7 @@ function start(guest: GuestBoot | undefined) {
   function Root() {
     const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
     const [, bump] = useState(0);
-    useEffect(() => bootMark("first render"), []);
+    useEffect(() => { bootMark("first render"); if (!guest) preloadAfterReady(); }, []);
     useEffect(() => (appearance.theme === "system" ? onSystemThemeChange(() => bump((n) => n + 1)) : undefined), [appearance.theme]);
     return (
       <Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>
@@ -440,7 +456,8 @@ function start(guest: GuestBoot | undefined) {
   if (!root) throw new Error("#root is missing");
   // Sync-Server erst aus IndexedDB lesen (wenige ms), damit die Einstellungen ihn beim ersten Zeichnen kennen.
   bootMark("shell started");
-  void Promise.all([syncConfig.load().catch(() => undefined), fontsBeforeFirstPaint]).finally(() => {
+  void Promise.all([firstSettings, fontsBeforeFirstPaint, atMost(storeStarted, 60)]).finally(() => {
+    settings = undefined; // ab hier liest eine Übernahme des Stores die Einstellungen frisch
     bootMark("settings read");
     createRoot(root).render(<StrictMode><Root /></StrictMode>);
   });

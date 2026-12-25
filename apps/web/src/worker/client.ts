@@ -14,6 +14,7 @@ import {
 } from "@based/core";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import { LayeredMap } from "./titleMap.js";
+import { reuse } from "./reuse.js";
 import type { ExportFile, PageExportFormat, HTMLExportChoice, ImportSummary, PrintDocument, WorkspaceExportFormat } from "./interop.js";
 import type { DatedPage, DatedSource, DueItem } from "@based/brain/home";
 import type { CallsQuery } from "./calls.js";
@@ -66,6 +67,8 @@ function isWrite(req: Request): boolean {
 }
 
 const SLOW_REQUEST_MS = 1000;
+/** So lange sammelt der Client beim Öffnen Meldungen für ein gemeinsames Zeichnen (`ready` wartet nicht darauf). */
+const OPENING_MS = 50;
 const now = () => globalThis.performance?.now() ?? Date.now();
 /** BSD-418: Name einer Anfrage für die Hänger-Analyse – Art und Operation, nie Inhalte. */
 export function requestName(req: Request): string {
@@ -112,6 +115,8 @@ export class StoreClient {
     for (const p of this.pending.values()) p.reject(new RequestCancelled());
     this.pending.clear();
     this.writes.clear();
+    if (this.soon !== undefined) clearTimeout(this.soon);
+    this.soon = undefined;
     this.checkSettled();
   }
 
@@ -208,8 +213,34 @@ export class StoreClient {
   };
 
   private set(patch: Partial<ShellState>) {
+    const opening = !this.state.ready && !patch.ready && patch.error === undefined;
     this.state = { ...this.state, ...patch };
+    if (opening) this.notifySoon();
+    else this.notify();
+  }
+
+  private notify() {
+    if (this.soon !== undefined) clearTimeout(this.soon);
+    this.soon = undefined;
     for (const fn of this.listeners) fn();
+  }
+
+  private soon: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Beim Öffnen schickt der Worker Struktur, Titel, Status und die Antwort auf `init` direkt hintereinander. Jede
+   * Nachricht einzeln gemeldet zeichnete die ganze Hülle vier- bis fünfmal neu, bevor sie zu gebrauchen ist. Bis
+   * `ready` wartet die Meldung deshalb einen Augenblick auf die nächsten (`getState` hat jede sofort); `ready` und
+   * Fehler melden gleich.
+   */
+  private notifySoon() {
+    this.soon ??= setTimeout(() => { this.soon = undefined; this.notify(); }, OPENING_MS);
+  }
+
+  /** Stand der Agenten übernehmen; was gleich geblieben ist, behält seine Objekte, ein gleicher Stand meldet nichts. */
+  private setAgents(snapshot: AgentSnapshot): AgentSnapshot {
+    const agents = reuse(this.state.agents, snapshot);
+    if (agents !== this.state.agents) this.set({ agents });
+    return agents;
   }
 
   /** Hinweis der Hülle an derselben Stelle wie die des Workers (components/Notice.tsx). */
@@ -255,13 +286,17 @@ export class StoreClient {
         this.set({ titles: this.titleMap });
         return;
       }
-      case "status": this.set({ status: ev.status }); return;
+      case "status": {
+        const status = reuse(this.state.status, ev.status);
+        if (status !== this.state.status) this.set({ status });
+        return;
+      }
       case "busy": this.onBusy?.(ev.op, ev.ms, ev.at); return;
       case "device": this.onDevice?.(ev.node); return;
       case "liveText": this.onLiveText?.(ev.discard, ev.at); return;
       case "objects": this.objectRevision += 1; this.objectListeners.forEach((f) => f()); return;
       case "chats": this.set({ chats: ev.chats }); return;
-      case "agents": this.set({ agents: ev.snapshot }); return;
+      case "agents": this.setAgents(ev.snapshot); return;
       case "drive": this.set({ drive: ev.snapshot }); return;
       case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message } }); return;
       case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions); return;
@@ -506,9 +541,7 @@ export class StoreClient {
 
   /** Stand laden; danach hält der Worker ihn über `agents`-Ereignisse aktuell. */
   async agentSnapshot(): Promise<AgentSnapshot> {
-    const snapshot = await this.agents<AgentSnapshot>({ op: "snapshot" });
-    this.set({ agents: snapshot });
-    return snapshot;
+    return this.setAgents(await this.agents<AgentSnapshot>({ op: "snapshot" }));
   }
 
   // MARK: Drive (Dateien und Ordner, worker/drive.ts)
