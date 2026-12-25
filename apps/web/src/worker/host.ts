@@ -145,6 +145,8 @@ export interface HostOptions {
   /** Dateien aus Importen (IndexedDB, Schlüssel = Asset-ID der Records). Anzeige und Exporte lesen hier zuerst, dann im
    *  Blob-Speicher des Syncs (BSD-78). Ohne: nur der Blob-Speicher. */
   importedAssets?: AssetStore;
+  /** Wie lange nach dem Start der Suchindex im Hintergrund entsteht (ms); `false`: erst bei der ersten Suche. */
+  prepareDelayMs?: number | false;
   /** BSD-230: Verzögerung der Migration alter Import-Dateien nach dem Start (Tests: 0). */
   migrateDelayMs?: number;
   /** Aufschub für Quick Find, damit neuere Eingaben ältere abbrechen (Tests: synchron über 0). */
@@ -171,6 +173,9 @@ function placeOf(store: WorkspaceStore, id: string): string[] {
 }
 
 const ASSET_URL_MIGRATED = "migration.assetURLBlocks";
+
+/** Vorbereitung im Hintergrund (`prepareStep`): Dauer eines Stücks, Ruhe nach einer Anfrage, Zeilen je Nachlade-Schritt. */
+const SLICE_MS = 10, QUIET_MS = 60, LOAD_ROWS = 1024;
 
 /** Was die Replik einer offenen Seite außer ihrem Teilbaum führt (siehe `syncedDeps`). */
 interface PageDeps {
@@ -288,14 +293,14 @@ export class StoreHost {
     const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
     this.currentRequest = msg.type === "command" ? `command ${msg.command.op}` : msg.type;
     const op = this.currentRequest, began = Date.now();
+    this.lastRequest = performance.now();
     try {
       switch (msg.type) {
         case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID)); break;
         case "command": reply(this.command(msg.command)); break;
         case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort); break;
-        // ADR 0017 Stufe B: Der Suchindex braucht heute den ganzen Inhalt im Speicher. Mit Laden nach Bedarf wird er
-        // deshalb nicht vorab gebaut, sondern erst bei der ersten Suche (bis die Suche über SQLite läuft).
-        case "warmSearch": if (!this.store.isPartial) this.searchIndex(); reply(true); break;
+        // Quick Find geht auf: der Index hat jetzt Vorrang, aber weiter in Stücken (die Liste fragt daneben schon nach).
+        case "warmSearch": this.whenPrepared(() => reply(true)); break;
         case "openPage": reply(this.openPage(msg.pageID)); break;
         case "closePage": this.openPages.delete(msg.pageID); this.pageDelta.delete(msg.pageID); this.syncedDeps.delete(msg.pageID); this.syncedDirty.delete(msg.pageID); this.history?.pageClosed(msg.pageID); reply(true); break;
         case "pageInfo": reply(this.pageInfos(msg.ids)); break;
@@ -547,6 +552,7 @@ export class StoreHost {
     const warnings = this.ws.persistent ? this.ws.storageWarnings ?? [] : [];
     if (warnings.length) this.opts.post({ type: "notice", message: `${warnings.join(" ")} It is lost when you reload — see Settings → Diagnostics.` });
     this.startSync(sync);
+    if (this.opts.prepareDelayMs !== false) this.prepareSoon(this.opts.prepareDelayMs ?? 1000);
     // BSD-230: alte Import-Dateien in den synchronisierten Speicher (im Leerlauf, Fehler nur im Log).
     setTimeout(() => { void this.migrateImportedAssets().catch(() => undefined); }, this.opts.migrateDelayMs ?? 2000);
     const out: InitResult = { node: store.clock.node, persistent: this.ws.persistent, created };
@@ -972,6 +978,7 @@ export class StoreHost {
         else if (kind === "block") this.pullRelationTargets(pageID, id);
       }
     }
+    if (this.indexDirty.size > 500) this.prepareSoon(1000);
     this.chatHost?.noteChange(change);
     // Immer (nicht nur, wenn die Agenten-Ansicht offen war): eine Aufgabe mit einem Agenten als Zuständigem wird ein Lauf.
     this.agents.noteChange(change);
@@ -1802,22 +1809,89 @@ export class StoreHost {
 
   /** Index auf dem Stand des Stores: beim ersten Mal gebaut, danach nur geänderte Blöcke/Datenbanken eingearbeitet. */
   searchIndex(): SearchIndex {
-    const store = this.store;
+    const index = this.startIndex();
+    index.continueLoad(); // läuft der Aufbau im Hintergrund noch: jetzt den Rest
+    this.applyIndexChanges(this.indexDirty.size);
+    return index;
+  }
+
+  /** Den Index beginnen, falls es noch keinen gibt. Ab hier sammelt `onChange`, was sich seitdem ändert. */
+  private startIndex(): SearchIndex {
     if (!this.index) {
-      this.index = SearchIndex.fromSource(store);
+      const index = new SearchIndex();
+      index.beginLoad(this.store);
+      this.index = index;
       this.indexDirty.clear();
-    } else if (this.indexDirty.size) {
-      const upserts: WireRecord[] = [];
-      const deletions: RecordKeyString[] = [];
-      for (const key of this.indexDirty) {
-        const r = store.logicalRecord(key);
-        if (r) upserts.push(r);
-        else deletions.push(key);
-      }
-      this.indexDirty.clear();
-      this.index.apply({ upserts, deletions });
     }
     return this.index;
+  }
+
+  /** Bis zu `limit` gesammelte Änderungen einarbeiten. */
+  private applyIndexChanges(limit: number): void {
+    if (!this.index || this.indexDirty.size === 0) return;
+    const upserts: WireRecord[] = [];
+    const deletions: RecordKeyString[] = [];
+    for (const key of this.indexDirty) {
+      if (limit-- <= 0) break;
+      this.indexDirty.delete(key);
+      const r = this.store.logicalRecord(key);
+      if (r) upserts.push(r);
+      else deletions.push(key);
+    }
+    this.index.apply({ upserts, deletions });
+  }
+
+  // MARK: Vorbereitung im Hintergrund
+  //
+  // Die erste Suche baute den Index über den ganzen Workspace (1,3 s bei 151 000 Einträgen). Er entsteht jetzt kurz nach
+  // dem Start in Stücken von höchstens `SLICE_MS`; dazwischen kommen Anfragen der Oberfläche dran. Mit „Fast start“
+  // wird davor auf demselben Weg der übrige Inhalt geladen. Eine Suche vor dem Ende macht den Rest sofort fertig.
+
+  private lastRequest = 0;
+  private prepareTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Wartet jemand auf den Index (Quick Find ist offen)? Dann ohne Rücksicht auf den Leerlauf weiter. */
+  private preparedWaiters: (() => void)[] = [];
+
+  private whenPrepared(done: () => void): void {
+    this.preparedWaiters.push(done);
+    clearTimeout(this.prepareTimer);
+    this.prepareTimer = undefined;
+    this.prepareStep();
+  }
+
+  private prepareSoon(ms: number): void {
+    if (this.stopped || this.prepareTimer !== undefined) return;
+    this.prepareTimer = setTimeout(() => {
+      this.prepareTimer = undefined;
+      this.prepareStep();
+    }, ms);
+  }
+
+  private prepareStep(): void {
+    if (this.stopped || !this.ws) return;
+    const urgent = this.preparedWaiters.length > 0;
+    // Gerade kam eine Anfrage (Seite öffnen, Tippen): erst Ruhe abwarten. Der Abgleich hat ebenso Vorrang.
+    if (!urgent && performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
+    if (!urgent && this.syncState === "syncing") return this.prepareSoon(1000);
+    const end = performance.now() + SLICE_MS;
+    let done = true;
+    try {
+      while (this.store.isPartial && done) {
+        this.store.loadMore(LOAD_ROWS);
+        done = performance.now() < end;
+      }
+      // Sehr viel Neues seit dem Aufbau (erster Abgleich, Import): neu aufbauen ist billiger als nachtragen.
+      if (done && this.index && this.indexDirty.size > Math.max(5000, this.index.blocks.size / 4)) this.index = undefined;
+      if (done) done = this.startIndex().continueLoad(Math.max(1, end - performance.now()));
+      while (done && this.indexDirty.size > 0) {
+        this.applyIndexChanges(200);
+        done = performance.now() < end;
+      }
+    } catch {
+      done = true; // Datei gerade nicht lesbar: die erste Suche versucht es wieder und meldet den Fehler
+    }
+    if (!done) return this.prepareSoon(0);
+    for (const ready of this.preparedWaiters.splice(0)) ready();
   }
 
   /** Neuere Suchen brechen ältere ab, die noch nicht liefen (Tippen). */
@@ -2108,6 +2182,8 @@ export class StoreHost {
 
   stop() {
     this.stopped = true;
+    clearTimeout(this.prepareTimer);
+    for (const ready of this.preparedWaiters.splice(0)) ready();
     this.writes?.stop();
     this.agentHost?.dispose();
     this.assets?.stop();

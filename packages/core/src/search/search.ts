@@ -72,7 +72,25 @@ export interface SearchDelta {
 
 /** Groß/klein und Akzente falten (Swift `folding([.caseInsensitive, .diacriticInsensitive])`). */
 export function fold(s: string): string {
-  return s.normalize("NFD").replace(/\p{M}/gu, "").normalize("NFC").toLowerCase().replaceAll("ß", "ss");
+  // Der Aufbau des Index faltet jeden Text des Workspaces. Reines ASCII braucht nur Kleinbuchstaben; bei lateinischem
+  // Text (Umlaute, Akzente, übliche Satzzeichen) steht jedes Zeichen für sich – Ergebnis je Zeichen aus einer Tabelle.
+  // Alles andere (kombinierende Zeichen, andere Schriften, Emoji) geht den ganzen Weg. test/search-build.test.ts
+  // vergleicht beide Wege.
+  if (ASCII.test(s)) return s.toLowerCase();
+  if (LATIN.test(s)) return s.replace(LATIN_LETTER, foldLetter).toLowerCase();
+  return foldAny(s);
+}
+const foldAny = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").normalize("NFC").toLowerCase().replaceAll("ß", "ss");
+// eslint-disable-next-line no-control-regex
+const ASCII = /^[\x00-\x7f]*$/;
+// eslint-disable-next-line no-control-regex
+const LATIN = /^[\x00-\u017f\u2010-\u2027\u20ac]*$/;
+const LATIN_LETTER = /[\u0080-\u017f]/g;
+const foldedLetters = new Map<string, string>();
+function foldLetter(c: string): string {
+  let f = foldedLetters.get(c);
+  if (f === undefined) foldedLetters.set(c, (f = foldAny(c)));
+  return f;
 }
 
 const isPageLike = (b: Block) => b.type === "page" || b.type === "databasePage";
@@ -313,7 +331,38 @@ export const typoBudget = (term: string): number => (/\p{N}/u.test(term) || term
 const WORDS = /[^\p{L}\p{N}]+/u;
 // Wörter mit Ziffern (Nummern, IDs, Daten) gehören nicht ins Wörterbuch: sie werden nie ungefähr gesucht, wären aber
 // in großen Workspaces der größte Teil davon.
-const vocabWords = (folded: string) => folded.split(WORDS).filter((w) => w.length >= 3 && w.length <= 40 && !/\p{N}/u.test(w));
+/** Je Zeichen (UTF-16-Einheit): 1 Buchstabe, 2 Ziffer, 3 weder noch, 0 noch nicht bestimmt. Wie `\p{L}` und `\p{N}`. */
+const CHAR_KIND = new Uint8Array(0x10000);
+function charKind(c: number): number {
+  const s = String.fromCharCode(c);
+  return (CHAR_KIND[c] = /\p{L}/u.test(s) ? 1 : /\p{N}/u.test(s) ? 2 : 3);
+}
+const SURROGATE = /[\ud800-\udfff]/;
+/**
+ * Ruft `each` je Wort (Folge aus Buchstaben und Ziffern) – dasselbe wie `split(WORDS)` ohne leere Teile, aber ohne
+ * regulären Ausdruck über jeden Text: Der Aufbau des Index zerlegt so den ganzen Workspace.
+ */
+export function eachWord(text: string, each: (word: string, hasDigit: boolean) => void): void {
+  if (SURROGATE.test(text)) {
+    for (const w of text.split(WORDS)) if (w) each(w, /\p{N}/u.test(w));
+    return;
+  }
+  let start = -1, digit = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    const kind = CHAR_KIND[c] || charKind(c);
+    if (kind === 3) {
+      if (start >= 0) each(text.slice(start, i), digit);
+      start = -1;
+      digit = false;
+      continue;
+    }
+    if (start < 0) start = i;
+    if (kind === 2) digit = true;
+  }
+  if (start >= 0) each(start === 0 ? text : text.slice(start), digit);
+}
+const isVocabWord = (w: string, hasDigit: boolean) => !hasDigit && w.length >= 3 && w.length <= 40;
 
 /** BSD-425: Wort ≈ Begriff – höchstens eine Änderung (fehlend, zusätzlich, falsch, vertauscht); kurze Begriffe genau. */
 export function nearWord(word: string, term: string): boolean {
@@ -331,13 +380,40 @@ export function nearWord(word: string, term: string): boolean {
 
 // MARK: Index
 
-interface ContentEntry {
-  blockID: string;
-  page: string;
-  folded: string;
-  /** Weg von der Seite zum Block: (sk, id) je Ebene – vergleichbar in Dokumentreihenfolge. */
-  path: string[];
+class ContentEntry {
+  private own: string[] | undefined;
+  /** `above`: Weg von der Seite zum Elternteil – ein Feld für alle Geschwister. */
+  constructor(readonly blockID: string, readonly page: string, readonly folded: string, private readonly above: readonly string[], private readonly sk: string) {}
+  /** Weg von der Seite zum Block: (sk, id) je Ebene – vergleichbar in Dokumentreihenfolge. Erst bei einem Treffer gebaut. */
+  get path(): string[] {
+    return (this.own ??= [...this.above, this.sk + "\u0000" + this.blockID]);
+  }
 }
+
+/** Was alle Kinder eines Elternteils gemeinsam haben (nur während eines Aufbaus gemerkt: der Stand ändert sich dabei nicht). */
+interface Surroundings {
+  /** Seite, in der die Kinder liegen, falls sie da und nicht im Papierkorb ist. */
+  page: string | undefined;
+  /** Weg von dieser Seite zum Elternteil. */
+  above: readonly string[];
+  /** Kein Elternteil im Papierkorb. */
+  live: boolean;
+}
+
+/** Ein Aufbau in Stücken (`beginLoad`): was noch einzuarbeiten ist. */
+interface Loading {
+  blocks: readonly Block[];
+  /** Erst alle Blöcke eintragen, dann (`false`) ihre Texte. */
+  placing: boolean;
+  next: number;
+  around: Map<string, Surroundings>;
+  /** Wort → Platz in `counts`; am Ende wird daraus das Wörterbuch. */
+  words: Map<string, number>;
+  counts: number[];
+  /** Titelwörter kommen in vielen Titeln vor: je Wort ein Text. */
+  shared: Map<string, string>;
+}
+const NOWHERE: readonly string[] = [];
 
 /**
  * Die ersten `k` Einträge nach `cmp`, in dieser Reihenfolge – dasselbe wie `[...items].sort(cmp).slice(0, k)`, wenn
@@ -403,13 +479,64 @@ export class SearchIndex implements SearchSource {
 
   /** Ersetzt den Inhalt durch einen vollständigen Stand. */
   load(src: SearchSource) {
+    this.beginLoad(src);
+    this.continueLoad();
+  }
+
+  private loading: Loading | undefined;
+  /** Läuft ein Aufbau, der noch nicht fertig ist? Bis dahin findet `run` nur einen Teil. */
+  get isLoading(): boolean {
+    return this.loading !== undefined;
+  }
+
+  /**
+   * Wie `load`, aber in Stücken: danach `continueLoad(ms)` rufen, bis es `true` liefert. Der Stand ist der bei
+   * `beginLoad`; was sich seitdem ändert, danach über `apply` nachtragen (`apply` macht einen offenen Aufbau erst fertig).
+   */
+  beginLoad(src: SearchSource): void {
     for (const m of [this.blocks, this.databases, this.children, this.mentionedBy, this.mentionsOf, this.titles, this.contentEntries, this.rows, this.extraEntries, this.extraRows, this.titleWords]) m.clear();
     this.vocabulary.clear();
     this.spelling.clear();
     for (const d of src.databases.values()) this.databases.set(d.id, d);
-    for (const b of src.blocks.values()) this.putBlock(b);
-    for (const id of this.blocks.keys()) this.recompute(id);
+    this.loading = { blocks: [...src.blocks.values()], placing: true, next: 0, around: new Map(), words: new Map(), counts: [], shared: new Map() };
+  }
+
+  /** Arbeitet etwa `budgetMs` lang am Aufbau weiter (ohne Angabe: bis zum Ende). `true`: fertig. */
+  continueLoad(budgetMs = Infinity): boolean {
+    const l = this.loading;
+    if (!l) return true;
+    const end = budgetMs === Infinity ? Infinity : performance.now() + budgetMs;
+    while (true) {
+      const stop = Math.min(l.next + 64, l.blocks.length);
+      if (l.placing) while (l.next < stop) this.putBlock(l.blocks[l.next++]!);
+      else while (l.next < stop) this.loadEntries(l.blocks[l.next++]!, l);
+      if (l.next === l.blocks.length) {
+        if (!l.placing) break;
+        l.placing = false;
+        l.next = 0;
+      }
+      if (end !== Infinity && performance.now() >= end) return false;
+    }
+    for (const [word, i] of l.words) this.vocabulary.set(word, l.counts[i]!);
+    this.loading = undefined;
     this.revision += 1;
+    return true;
+  }
+
+  /** Einträge eines Blocks beim Aufbau: wie `recompute`, aber es gibt noch keine alten, und Geschwister teilen sich die Umgebung. */
+  private loadEntries(b: Block, l: Loading): void {
+    let around = l.around.get(b.parent);
+    if (!around) l.around.set(b.parent, (around = this.surroundings(b)));
+    const count = (w: string, hasDigit: boolean) => {
+      if (!isVocabWord(w, hasDigit)) return;
+      const i = l.words.get(w);
+      if (i !== undefined) l.counts[i]! += 1;
+      else {
+        l.words.set(w, l.counts.length);
+        l.counts.push(1);
+      }
+    };
+    this.setEntries(b, around, count, l.shared);
   }
 
   get entryCount() {
@@ -423,6 +550,7 @@ export class SearchIndex implements SearchSource {
 
   /** Arbeitet Änderungen ein (Records anderer Arten werden übergangen). */
   apply(delta: SearchDelta) {
+    this.continueLoad();
     const dirty = new Set<string>();
     const subtree = (root: string) => {
       const stack = [root];
@@ -531,12 +659,25 @@ export class SearchIndex implements SearchSource {
   /** Einträge eines Blocks neu (Swift `SearchCorpus.build` für einen Block). */
   private recompute(id: string) {
     for (const old of [this.titles.get(id), this.contentEntries.get(id)?.folded, this.rows.get(id), this.extraEntries.get(id)?.folded, this.extraRows.get(id)]) {
-      if (old) this.countWords(old, -1);
+      if (old) eachWord(old, (w, hasDigit) => { if (isVocabWord(w, hasDigit)) this.countWord(w, -1); });
     }
-    this.recomputeEntries(id);
-    for (const cur of [this.titles.get(id), this.contentEntries.get(id)?.folded, this.rows.get(id), this.extraEntries.get(id)?.folded, this.extraRows.get(id)]) {
-      if (cur) this.countWords(cur, 1);
-    }
+    this.titles.delete(id);
+    this.contentEntries.delete(id);
+    this.rows.delete(id);
+    this.extraEntries.delete(id);
+    this.extraRows.delete(id);
+    this.titleWords.delete(id);
+    const b = this.blocks.get(id);
+    if (b) this.setEntries(b, this.surroundings(b), (w, hasDigit) => { if (isVocabWord(w, hasDigit)) this.countWord(w, 1); });
+  }
+
+  /** Die Umgebung der Kinder von `b.parent`. */
+  private surroundings(b: Block): Surroundings {
+    const parent = parentBlock(this, b);
+    const live = b.parent === "w" || (parent !== undefined && !isTrashedIn(this, parent.id));
+    const page = parent && containingPage(this, parent.id);
+    if (page === undefined || isTrashedIn(this, page)) return { page: undefined, above: NOWHERE, live };
+    return { page, above: this.pathFromPage(parent!.id, page), live };
   }
 
   /** Wörter (ab 4 Zeichen) aller Einträge mit ihrer Häufigkeit – das Wörterbuch für die Suche mit Tippfehlern. */
@@ -555,12 +696,10 @@ export class SearchIndex implements SearchSource {
     return words;
   }
 
-  private countWords(folded: string, by: 1 | -1) {
-    for (const w of vocabWords(folded)) {
-      const n = (this.vocabulary.get(w) ?? 0) + by;
-      if (n > 0) this.vocabulary.set(w, n);
-      else this.vocabulary.delete(w);
-    }
+  private countWord(w: string, by: 1 | -1) {
+    const n = (this.vocabulary.get(w) ?? 0) + by;
+    if (n > 0) this.vocabulary.set(w, n);
+    else this.vocabulary.delete(w);
   }
 
   /**
@@ -611,39 +750,49 @@ export class SearchIndex implements SearchSource {
     return out.slice(0, max).map(({ word, distance }) => ({ word, distance }));
   }
 
-  private recomputeEntries(id: string) {
-    this.titles.delete(id);
-    this.contentEntries.delete(id);
-    this.rows.delete(id);
-    this.extraEntries.delete(id);
-    this.extraRows.delete(id);
-    this.titleWords.delete(id);
-    const b = this.blocks.get(id);
-    if (!b) return;
-    let live: boolean | undefined;
-    const isLive = () => (live ??= !isTrashedIn(this, id));
-    if ((isPageLike(b) || (b.type === "databaseInline" && ownsDatabase(this, b))) && isLive()) {
+  /** Trägt die Texte eines Blocks ein, der noch keine Einträge hat; `count` bekommt jedes Wort daraus. */
+  private setEntries(b: Block, around: Surroundings, count: (word: string, hasDigit: boolean) => void, shared?: Map<string, string>) {
+    const id = b.id;
+    const live = b.trashedAt === undefined && around.live;
+    if (live && (isPageLike(b) || (b.type === "databaseInline" && ownsDatabase(this, b)))) {
       const t = fold(searchTitle(this, id));
+      const words: string[] = [];
+      eachWord(t, (w, hasDigit) => {
+        const known = shared?.get(w);
+        if (known === undefined) shared?.set(w, w);
+        words.push(known ?? w);
+        count(w, hasDigit);
+      });
       this.titles.set(id, t);
-      this.titleWords.set(id, t.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+      this.titleWords.set(id, words);
     }
-    if (!isPageLike(b) && b.trashedAt === undefined) {
+    if (!isPageLike(b) && b.trashedAt === undefined && around.page !== undefined) {
       const text = contentText(this, b);
-      const page = text ? containingPage(this, id) : undefined;
-      if (text && page !== undefined && this.blocks.has(page) && !isTrashedIn(this, page)) {
-        this.contentEntries.set(id, { blockID: id, page, folded: fold(text), path: this.pathFromPage(id, page) });
+      if (text) {
+        const folded = fold(text);
+        this.contentEntries.set(id, new ContentEntry(id, around.page, folded, around.above, b.sk));
+        eachWord(folded, count);
       }
       const extra = blockExtraText(b);
-      const extraPage = extra ? page ?? containingPage(this, id) : undefined;
-      if (extra && extraPage !== undefined && this.blocks.has(extraPage) && !isTrashedIn(this, extraPage)) {
-        this.extraEntries.set(id, { blockID: id, page: extraPage, folded: fold(extra), path: this.pathFromPage(id, extraPage) });
+      if (extra) {
+        const folded = fold(extra);
+        this.extraEntries.set(id, new ContentEntry(id, around.page, folded, around.above, b.sk));
+        eachWord(folded, count);
       }
     }
-    if (isRowBlock(b) && b.values && Object.keys(b.values).length > 0 && isLive()) {
+    if (live && b.values && isRowBlock(b) && Object.keys(b.values).length > 0) {
       const text = rowText(b);
-      if (text) this.rows.set(id, fold(text));
+      if (text) {
+        const folded = fold(text);
+        this.rows.set(id, folded);
+        eachWord(folded, count);
+      }
       const extra = rowExtraText(b, this.databases.get(b.parent.slice(2)), this);
-      if (extra) this.extraRows.set(id, fold(extra));
+      if (extra) {
+        const folded = fold(extra);
+        this.extraRows.set(id, folded);
+        eachWord(folded, count);
+      }
     }
   }
 
