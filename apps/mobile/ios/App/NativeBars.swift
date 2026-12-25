@@ -257,7 +257,7 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
         let before = old?.screen ?? left.flatMap { $0.tab == next.tab && -$0.at.timeIntervalSinceNow < 0.35 ? $0.screen : nil }
         let step = before == nil || old?.tab != next.tab || next.screen == "search" || before == "search" ? 0
             : next.screen?.hasPrefix("list:") == true ? 1 : before?.hasPrefix("list:") == true ? -1 : 0
-        stage.back = next.screen == nil ? nil : next.back.map { id in { [weak self] in self?.send("press", [id]) } }
+        if next.screen != nil, let id = next.back { stage.back = { [weak self] in self?.send("press", [id]) } } else { stage.back = nil }
         stage.show(next.screen, step: step)
         browser.gives = next.screen != nil && !next.covered
         browser.islands = (next.islands ?? []).map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height).insetBy(dx: -4, dy: -4) }
