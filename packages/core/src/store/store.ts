@@ -675,6 +675,7 @@ export class WorkspaceStore {
     if (!source) return;
     for (const b of source.loadRemaining((id) => this.blocks.peek(id) !== undefined || this.gone.has(id))) this.adopt(b);
     this.finishLoading();
+    this.rebuildChildIndex();
     this.fullLoads += 1;
     this.onFullLoad?.(why);
   }
@@ -685,25 +686,39 @@ export class WorkspaceStore {
     this.loadedParents.clear();
     this.strays.clear();
     this.gone.clear();
-    this.rebuildChildIndex();
   }
 
-  private restAt = 0;
+  /** Wie weit `loadMore` in der Datei ist; `undefined`: alles gelesen, es fehlen nur noch Kinderlisten. */
+  private restAt: number | undefined = 0;
   /**
-   * Den Rest im Hintergrund holen: je Aufruf ein Stück von etwa `limit` Zeilen. `true`: alles liegt im Speicher, der
+   * Den Rest im Hintergrund holen: je Aufruf ein Stück von etwa `limit` Blöcken. `true`: alles liegt im Speicher, der
    * Store ist wie ohne Laden nach Bedarf. Dazwischen darf beliebig gelesen und geschrieben werden: Was schon im Speicher
    * liegt oder hier entfernt wurde, übergeht das Nachladen; Geändertes liegt immer schon im Speicher. Eine Kinderliste
-   * bleibt bis zum Schluss ganz da oder gar nicht (`loadGroups` fragt weiter die Datei). Zählt nicht als `fullLoads`.
+   * ist weiter ganz da oder gar nicht; erst wenn alle Blöcke da sind, entstehen die fehlenden. Zählt nicht als `fullLoads`.
    */
   loadMore(limit = 512): boolean {
     const source = this.lazySource;
     if (!source) return true;
-    if (!source.loadRemainingChunk) return false;
-    const { blocks, next } = source.loadRemainingChunk(this.restAt, limit, (id) => this.blocks.peek(id) !== undefined || this.gone.has(id));
-    for (const b of blocks) this.adopt(b);
-    if (next !== undefined) this.restAt = next;
-    else this.finishLoading();
-    return next === undefined;
+    if (this.restAt !== undefined) {
+      if (!source.loadRemainingChunk) return false;
+      const { blocks, next } = source.loadRemainingChunk(this.restAt, limit, (id) => this.blocks.peek(id) !== undefined || this.gone.has(id));
+      for (const b of blocks) if (this.adopt(b)) this.stray(b);
+      this.restAt = next;
+      return false;
+    }
+    // Jeder Block ohne fertige Kinderliste wartet in `strays`; jetzt sind es alle Kinder dieser Eltern.
+    let n = 0;
+    for (const [parent, ids] of this.strays) {
+      if (n >= limit) return false;
+      n += ids.size + 1;
+      const group: Block[] = [];
+      for (const id of ids) { const b = this.blocks.peek(id); if (b?.parent === parent) group.push(b); }
+      if (group.length > 0) this.childIndex.set(parent, sortedIDs(group));
+      this.loadedParents.add(parent);
+      this.strays.delete(parent);
+    }
+    this.finishLoading();
+    return true;
   }
 
   /**

@@ -152,7 +152,7 @@ describe("Laden nach Bedarf (ADR 0017 Stufe B)", () => {
           } else if (!upsert) both((s) => void s.applyRemote([], [keyOf("block", id) as RecordKeyString], new Map([[keyOf("block", id) as RecordKeyString, stamp]])));
         } else ({ eager, lazy } = open()); // neu öffnen: wieder nur das Gerüst
         // Den Rest im Hintergrund holen, während weiter geändert wird (auch mitten in einer Sitzung)
-        if (rest && step % 40 === 39) { expect(lazy.loadMore()).toBe(true); expect(lazy.isPartial).toBe(false); }
+        if (rest && step % 40 === 39) { while (!lazy.loadMore(3)) expect(lazy.isPartial).toBe(true); expect(lazy.isPartial).toBe(false); }
         expect(lazy.clock.current, `Uhr nach Schritt ${step} (op ${op.toFixed(2)}, ${id} → ${target})`).toEqual(eager.clock.current);
         if (step % 7 === 0) sameView(eager, lazy, [pick(ids), pick(ids), pick(ids)], [pick(parents), pick(parents), "w"], `Schritt ${step}`);
       }
