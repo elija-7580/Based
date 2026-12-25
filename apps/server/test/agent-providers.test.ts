@@ -134,6 +134,30 @@ describe("Agenten auf dem Server mit Abo", () => {
     expect(JSON.parse(requests[0]!)).toMatchObject({ model: "mock" });
   });
 
+  it("der Hinweis für den Prompt-Cache kommt aus der App beim Anbieter an; Unsinn darin stört nicht", async () => {
+    const requests: string[] = [];
+    const app = await startApp({
+      agentModels: store => new ServerAgents(store, {
+        env: { BASED_ANTHROPIC_API_KEY: "fixture-secret", BASED_AGENT_MODEL: "anthropic/mock" },
+        fetch: async (_url, init) => {
+          requests.push(String(init.body));
+          return new Response('event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":3,"cache_read_input_tokens":40}}}\n\nevent: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":"Hi"}}\n\nevent: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}\n\n', { headers: { "Content-Type": "text/event-stream" } });
+        },
+      }),
+    });
+    apps.push(app);
+    const messages = [{ role: "system" as const, content: "Fixed. Varies." }, { role: "user" as const, content: "Hello" }];
+    const client = serverProvider({ url: app.url, token: TOKEN }, "anthropic/mock");
+    const result = await client.stream(messages, { model: "mock", tools: [], maxTokens: 10, cache: { prefix: "Fixed." } });
+    expect(result.usage).toEqual({ inputTokens: 43, outputTokens: 1, cacheReadTokens: 40 });
+    const mark = { cache_control: { type: "ephemeral" } };
+    expect(JSON.parse(requests[0]!)).toMatchObject({ system: [{ text: "Fixed.", ...mark }, { text: " Varies.", ...mark }], messages: [{ content: [{ text: "Hello", ...mark }] }] });
+    for (const cache of [null, "x", { prefix: 5 }]) {
+      expect((await post(app.url + "/agents/v1/model", { ref: "anthropic/mock", messages, tools: [], maxTokens: 10, cache })).status).toBe(200);
+      expect(requests.at(-1)).not.toContain("cache_control");
+    }
+  });
+
   it("uses the signed-in subscription for an assigned task even with a server key", async () => {
     const { app, now } = await server({ claude: true, env: { BASED_ANTHROPIC_API_KEY: "fixture", BASED_ANTHROPIC_BASE_URL: "http://127.0.0.1:1" } });
     const store = app.sync.store;
