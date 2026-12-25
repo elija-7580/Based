@@ -8,10 +8,13 @@
 // wie die Bewegung dauert. Nur in der iPhone-App; Regeln: docs/design/elements.md, „In der iPhone-App“.
 import type { History } from "../shell/router.js";
 import { MOTION, reducedMotion } from "../shell/motion.js";
+import { NATIVE_TAP } from "../mobile/nativeScreens.js";
 
 const LIVE = ".shell[data-phone] .panel:not([data-slide])";
 /** Bereiche, in denen sich etwas ohne eigene Adresse über die Liste legt (shell/backSteps.ts). */
 const LAYERED = ".inbox, .agents-view, .chat-page";
+/** Diese Seite zeichnet SwiftUI hinter dem Web (mobile/nativeScreens.ts): ihr Abbild ist durchsichtig. */
+const NATIVE = "[data-native-page]";
 /** Die Seite darunter rückt nur ein Stück mit, wie bei iOS. */
 const PARALLAX = -30;
 const KEPT = 6;
@@ -136,6 +139,8 @@ export function installPageSlide(history: History): PageSlide {
       moves[1]!.finished.then(end, () => undefined);
     };
     if (direction > 0) {
+      // Durch ein durchsichtiges Abbild sähe man die neue Seite, bevor sie kommt.
+      if (waits && old.node.querySelector(NATIVE)) live.dataset.sliding = "waiting";
       // Bis die neue Seite steht, deckt das Abbild der alten den Wechsel zu.
       show(live, old, "over");
       if (waits) cancel = ready(live, 300, forward); else forward();
@@ -175,6 +180,7 @@ export function installPageSlide(history: History): PageSlide {
     if (!finish && !drag && live?.querySelector(LAYERED)) fresh = { shot: capture(live), time: performance.now() };
   };
   document.addEventListener("click", tapped, true);
+  window.addEventListener(NATIVE_TAP, tapped);
   const unsubscribe = history.subscribe(changed);
 
   const slide: PageSlide = {
@@ -230,6 +236,7 @@ export function installPageSlide(history: History): PageSlide {
       finish?.();
       unsubscribe();
       document.removeEventListener("click", tapped, true);
+      window.removeEventListener(NATIVE_TAP, tapped);
       if (current === slide) current = undefined;
     },
   };

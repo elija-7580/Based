@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import SwiftUI
+
+/// What the workspace says about a screen (apps/web/src/mobile/nativeScreens.ts). Data and rules stay there: these types
+/// only hold what is to be seen, and every tap goes back with the id of its row.
+struct RowModel: Decodable, Equatable, Identifiable {
+    struct Lead: Decodable, Equatable { let symbol: String?; let emoji: String?; let letter: String?; let state: String?; let check: Bool? }
+    struct Action: Decodable, Equatable, Identifiable {
+        let id: String; let label: String; let symbol: String?
+        let danger: Bool?; let edge: String?; let leaves: Bool?
+    }
+    let id: String; let title: String; let detail: String?; let end: String?; let tone: String?
+    let lead: Lead?; let unread: Bool?; let actions: [Action]?
+}
+
+struct SectionModel: Decodable, Equatable, Identifiable { let id: String; let title: String?; let cards: Bool?; let rows: [RowModel] }
+struct FieldModel: Decodable, Equatable { let label: String; let value: String }
+struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let on: Bool? }
+struct EmptyModel: Decodable, Equatable { let title: String; let text: String }
+
+struct HomeModel: Decodable, Equatable { let title: String; let date: String; let sections: [SectionModel]; let note: String? }
+struct WaitingModel: Decodable, Equatable { let rows: [RowModel] }
+
+struct ApprovalModel: Decodable, Equatable {
+    let key: String; let who: String; let action: String; let title: String
+    let fields: [FieldModel]; let body: String?; let details: [FieldModel]; let note: String?
+    let busy: Bool; let checked: Bool; let error: String?; let decide: Bool; let always: Bool?; let open: String?
+}
+
+struct InboxModel: Decodable, Equatable {
+    let title: String; let views: [ChoiceModel]; let view: String; let filters: [ChoiceModel]?; let filter: String?
+    let sections: [SectionModel]; let empty: EmptyModel?
+}
+
+struct AskModel: Decodable, Equatable {
+    struct About: Decodable, Equatable { let title: String; let on: Bool }
+    struct Draft: Decodable, Equatable { let text: String; let rev: Int }
+    struct Status: Decodable, Equatable { let state: String; let text: String }
+    struct Choice: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool? }
+    struct Notice: Decodable, Equatable { let text: String; let button: String? }
+    struct Block: Decodable, Equatable {
+        let kind: String; let text: String?; let level: Int?; let mark: String?; let depth: Int?; let cells: [String]?; let head: Bool?
+    }
+    let title: String; let placeholder: String; let ideas: [RowModel]; let about: About?; let suggest: [RowModel]
+    let draft: Draft; let status: Status?; let steps: [RowModel]; let lines: [String]; let answer: [Block]
+    let buttons: [Choice]; let sources: [RowModel]; let notice: Notice?; let error: String?
+    let writable: Bool; let sending: Bool; let working: Bool
+}
+
+struct SearchModel: Decodable, Equatable {
+    let sections: [SectionModel]; let chips: [ChoiceModel]; let status: String?; let empty: EmptyModel?; let retry: Bool?
+}
+
+/// The screens SwiftUI draws, always as the workspace last described them.
+@MainActor @Observable
+final class ScreenStore {
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search }
+
+    private(set) var home: HomeModel?
+    private(set) var approval: ApprovalModel?
+    private(set) var waiting: WaitingModel?
+    private(set) var inbox: InboxModel?
+    private(set) var request: ApprovalModel?
+    private(set) var ask: AskModel?
+    private(set) var search: SearchModel?
+    /// Rows swiped or ticked away. The workspace takes a moment to agree, and until then they must not come back.
+    private(set) var gone: Set<String> = []
+    @ObservationIgnored var call: (_ part: String, _ name: String, _ values: [Any], _ done: ((Any?) -> Void)?) -> Void = { _, _, _, done in done?(nil) }
+
+    /// False when the message can't be read, so the workspace learns that this shell is older than it is.
+    func take(_ name: String, _ value: Any?) -> Bool {
+        guard let part = Part(rawValue: name) else { return false }
+        let empty = value == nil || value is NSNull
+        func read<T: Decodable>(_ type: T.Type) -> T? { empty ? nil : BarsController.decode(type, value) }
+        switch part {
+        // A page that slides away uncovers the screen it came from, so these three keep their last state.
+        case .home: if let next = read(HomeModel.self) { home = next; settle(next.sections) } else { return empty }
+        case .inbox: if let next = read(InboxModel.self) { inbox = next; settle(next.sections) } else { return empty }
+        case .search: if let next = read(SearchModel.self) { search = next } else { return empty }
+        case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
+        case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
+        case .request: request = read(ApprovalModel.self); return empty || request != nil
+        case .ask: ask = read(AskModel.self); return empty || ask != nil
+        }
+        return true
+    }
+
+    /// A page that loads again starts from nothing: no sheet may stay that nobody answers.
+    func reset() { approval = nil; waiting = nil; request = nil; ask = nil; gone = [] }
+
+    func act(_ part: Part, _ name: String, _ values: Any...) { call(part.rawValue, name, values, nil) }
+
+    func tap(_ part: Part, _ row: RowModel) {
+        Haptics.shared.play(.soft)
+        act(part, "tap", row.id)
+    }
+
+    func run(_ action: RowModel.Action, on row: RowModel, in part: Part) {
+        Haptics.shared.play(action.leaves == true ? .medium : .soft)
+        if action.leaves == true {
+            withAnimation { _ = gone.insert(row.id) }
+            Task { try? await Task.sleep(for: .seconds(3)); withAnimation { _ = gone.remove(row.id) } }
+        }
+        act(part, "action", row.id, action.id)
+    }
+
+    /// Pulled down. The spinner stays until the workspace has looked, but never longer than a few seconds.
+    func refresh(_ part: Part) async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            var open = true
+            let finish = { if open { open = false; done.resume() } }
+            call(part.rawValue, "refresh", []) { _ in finish() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { finish() }
+        }
+    }
+
+    func rows(_ rows: [RowModel]) -> [RowModel] { gone.isEmpty ? rows : rows.filter { !gone.contains($0.id) } }
+
+    private func settle(_ sections: [SectionModel]) {
+        guard !gone.isEmpty else { return }
+        gone.formIntersection(sections.flatMap { $0.rows.map(\.id) })
+    }
+}

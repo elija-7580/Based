@@ -84,6 +84,8 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [
       await row.tap();
       const detail = page.locator("dialog:has(.row-peek-body)");
       await expect(detail.getByLabel("Row title")).toHaveValue("Die Verwandlung");
+      // Auf dem ganzen Schirm wird nichts aufgezogen: keine Skalierung beim Öffnen (docs/design/elements.md, Abschnitt 5).
+      if (center) expect(await detail.evaluate(el => getComputedStyle(el).animationName)).toBe("fade-in");
       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(width);
       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0);
       await expect(detail.locator("h2").first()).toHaveText("Leseliste");

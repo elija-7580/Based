@@ -19,6 +19,7 @@ import type { StoreClient } from "../worker/client.js";
 import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
 import { barsPort, followBars } from "../mobile/nativeBars.js";
+import { closeNativeSearch, nativeScreens } from "../mobile/nativeScreens.js";
 import { systemSymbol } from "../mobile/systemSymbols.js";
 import { scrollBehavior } from "../shell/motion.js";
 import "./phone.css";
@@ -29,7 +30,7 @@ import "./native.css";
 
 // Das Blatt zum Fragen lädt nach dem Start im Hintergrund, damit es beim ersten Tipp sofort da ist.
 const loadAsk = () => import("./PhoneAsk.js");
-const PhoneAsk = lazy(() => loadAsk().then((m) => ({ default: m.PhoneAsk })));
+const PhoneAsk = lazy(() => loadAsk().then((m) => ({ default: nativeScreens() ? m.NativeAsk : m.PhoneAsk })));
 // Lässt sich der Hinweis nicht laden, fehlt nur er; die Leiste bleibt.
 const ModelMissing = lazy(() => import("./ModelMissing.js").catch((): Pick<typeof import("./ModelMissing.js"), "default"> => ({ default: () => null })));
 
@@ -172,6 +173,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
     tab: last.current, ...(ai && writable ? { ask: missing ? "Ask Based… (no model yet)" : "Ask Based…" } : {}), ...(writable ? { speak: quickNote ? "Record an idea" : "Record a voice note" } : {}),
   }));
   const barTab = useEffectEvent((id: string) => {
+    if (id !== "search") closeNativeSearch();
     // Wie in jeder iPhone-App: ein zweiter Tipp auf denselben Ort führt an seinen Anfang.
     if (id === active) document.querySelector(".shell[data-phone] .panel")?.scrollTo({ top: 0, behavior: scrollBehavior() });
     withoutSlide(() => go(id as Area));

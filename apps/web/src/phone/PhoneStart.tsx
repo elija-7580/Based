@@ -15,12 +15,13 @@ import { Icon } from "../icons.js";
 import { useDismissed } from "../home/hooks.js";
 import { ago } from "../home/WorkStage.js";
 import { routeIcon } from "../components/TabBar.js";
+import { nativeRows, nativeScreens, pageLead, symbolLead, useNativePart, type NativeRow, type NativeSection } from "../mobile/nativeScreens.js";
 import type { Route } from "../shell/router.js";
 import { openPhoneAsk, questionOnly } from "./phoneEvents.js";
 import { PHONE_CREATE } from "./phoneNew.js";
 import "./console.css";
 
-export interface StartPage { id: string; title: string; kind: string; tile: ReactNode; at?: number | undefined }
+export interface StartPage { id: string; title: string; kind: string; icon?: string | undefined; tile: ReactNode; at?: number | undefined }
 
 export interface PhoneStartProps {
   /** Name des Workspace, wie in der Seitenleiste am Desktop. */
@@ -31,6 +32,12 @@ export interface PhoneStartProps {
   onAgenda: () => void; onStart?: (() => void) | undefined; onCustomize: () => void;
   /** Opens the briefing for printing. Missing when it is turned off for Home. */
   onBriefing?: (() => void) | undefined;
+  /** Nach unten gezogen (nur in der iPhone-App): beim Server nachsehen. */
+  onRefresh: () => Promise<unknown>;
+  /** Fertige Antworten auf Mails, die nur noch jemand ansehen muss. */
+  mail?: { label: string; review: () => void } | undefined;
+  /** Was gerade nicht ging. */
+  error?: string | undefined;
 }
 
 const DAY = 86_400_000;
@@ -48,6 +55,9 @@ export function answers(snap: AgentSnapshot | undefined, now: number, dismissed:
     .filter((x) => x.card.phase === "answered" && !!x.card.answer).slice(0, 3);
 }
 
+/** Eine Angabe nur, wenn es sie gibt. */
+const given = <K extends string>(key: K, value: string | undefined) => (value ? { [key]: value } : {}) as Partial<Record<K, string>>;
+
 const plain = (markdown: string) => markdown.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
 
 // The keyboard can reach a card that is cut off at the edge: bring it in whole. A tap moves nothing.
@@ -55,7 +65,7 @@ const showFocused = (e: { target: Element }) => {
   if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" });
 };
 
-export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpenPage, onNavigate, onItem, onDone, onAgenda, onStart, onCustomize, onBriefing }: PhoneStartProps) {
+export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpenPage, onNavigate, onItem, onDone, onAgenda, onStart, onCustomize, onBriefing, onRefresh, mail, error }: PhoneStartProps) {
   const minute = Math.floor(now / 60_000);
   const dismissed = useDismissed();
   const answered = useMemo(() => answers(snap, now, dismissed), [snap, minute, dismissed]);
@@ -70,10 +80,30 @@ export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpe
     { label: "Customize Home…", onSelect: onCustomize },
     { label: "Settings", onSelect: () => onNavigate({ name: "settings" }) },
   ];
-  return <div className="phone-home" data-testid="phone-today">
+  const date = new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
+  const native = nativeScreens(), rows = nativeRows();
+  const section = (id: string, title: string, list: NativeRow[], cards?: true): NativeSection[] => list.length ? [{ id, rows: list, ...(title ? { title } : {}), ...(cards ? { cards } : {}) }] : [];
+  const over = today.length - 4;
+  useNativePart("home", native ? { title: name, date, ...(error ? { note: error } : {}), sections: [
+    ...section("mail", "", mail ? [rows.row({ id: "mail", title: mail.label, lead: symbolLead("mail") }, mail.review)] : []),
+    ...section("recent", "Jump back in", [
+      ...pages.slice(0, 6).map((p) => rows.row({ id: "page:" + p.id, title: p.title, lead: pageLead(p.icon, p.kind === "database"), ...given("end", seen(p.at)) }, () => onOpenPage(p.id))),
+      ...(onStart ? [rows.row({ id: "write", title: "Start writing", lead: symbolLead("edit") }, onStart)] : []),
+    ], true),
+    ...section("answers", "Answers", answered.map((a) => rows.row({ id: "answer:" + a.id, title: questionOnly(a.card.input), detail: plain(a.card.answer!), lead: symbolLead("chat"), ...given("end", seen(a.at)) }, () => openPhoneAsk(a.id)))),
+    ...section("running", "Running", running.slice(0, 3).map((it) => rows.row({ id: it.key, title: questionOnly(it.title), detail: agentName(it), end: homeItemTime(it, now), lead: { state: "running" } }, () => onItem(it)))),
+    ...section("today", "Today", [
+      ...today.slice(0, 4).map((it) => rows.row({ id: it.key, title: it.title, ...given("end", when(it)), ...(it.group === "overdue" ? { tone: "danger" as const } : {}),
+        lead: it.kind === "event" ? symbolLead("calendar") : it.canDone ? { check: true } : { state: "open" } }, () => onItem(it),
+      it.canDone ? [{ id: "done", label: "Complete", symbol: "checkmark", edge: "trailing", leaves: true, run: () => onDone(it) }] : [])),
+      ...(over > 0 ? [rows.row({ id: "agenda", title: `${over} more today` }, onAgenda)] : []),
+    ]),
+    ...section("places", "Places", PLACES.filter((p) => ai || !p.ai).map((p) => rows.row({ id: "place:" + p.label, title: p.label, lead: symbolLead(routeIcon(p.route)) }, () => onNavigate(p.route)))),
+  ] } : undefined, { ...rows.on, refresh: onRefresh });
+  return <div className="phone-home" data-testid="phone-today" {...(native ? { "data-native-page": "home" } : {})}>
     <header className="phone-home-head">
       <span className="phone-home-mark" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
-      <h1>{name}<small>{new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}</small></h1>
+      <h1>{name}<small>{date}</small></h1>
       <div className="phone-home-tools">
         <BasedIconButton label="Create" testID="phone-head-create" icon={<Icon name="plus" size={24} />}
           onClick={() => window.dispatchEvent(new CustomEvent(PHONE_CREATE, { detail: document.querySelector("[data-testid=phone-head-create]") }))} />
@@ -81,6 +111,7 @@ export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpe
       </div>
     </header>
     {approvals}
+    {native ? null : <>
     {pages.length || onStart ? <section data-testid="home-recent"><h2>Jump back in</h2><div className="phone-jump" onFocus={showFocused}>
       {pages.slice(0, 6).map((p) => <BasedJumpCard key={p.id} icon={p.tile} title={p.title} end={seen(p.at)} onClick={() => onOpenPage(p.id)} />)}
       {onStart ? <BasedJumpCard icon={<Icon name="edit" size={20} />} title="Start writing" onClick={onStart} /> : null}</div></section> : null}
@@ -95,5 +126,6 @@ export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpe
       {today.length > 4 ? <BasedPhoneRow title={`${today.length - 4} more today`} testID="phone-all-agenda" onClick={onAgenda} /> : null}</div></section> : null}
     <section aria-label="Places"><h2>Places</h2><div className="phone-group">{PLACES.filter((p) => ai || !p.ai).map((p) =>
       <BasedPhoneRow key={p.label} lead={<Icon name={routeIcon(p.route)} size={20} />} title={p.label} onClick={() => onNavigate(p.route)} />)}</div></section>
+    </>}
   </div>;
 }

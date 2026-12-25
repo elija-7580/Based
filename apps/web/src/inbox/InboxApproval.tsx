@@ -10,13 +10,22 @@ import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 
+const waitingRun = (state: ShellState, target: NotificationTarget | undefined) =>
+  state.agents?.runs.find((r) => r.data.status === "needsYou" && (target?.type === "task" ? r.data.taskID === target.id : r.id === target?.id));
+
 /** Was gerade auf eine Antwort wartet, zu einer Zeile des Eingangs. */
 export function useInboxApproval(client: StoreClient, state: ShellState, target: NotificationTarget | undefined) {
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
-  const run = state.agents?.runs.find((r) => r.data.status === "needsYou" && (target?.type === "task" ? r.data.taskID === target.id : r.id === target?.id));
+  const run = waitingRun(state, target);
   const approvals = run ? ui.approvals.filter((a) => a.runID === run.id) : [];
   return run && approvals.length ? { run, approvals } : undefined;
+}
+
+/** Der Lauf hinter einer Zeile, wenn er auf ein Ja oder Nein wartet: seine Freigabe kommt in der iPhone-App als Blatt. */
+export function useAskedRun(client: StoreClient, state: ShellState, target: NotificationTarget | undefined) {
+  const pending = useInboxApproval(client, state, target), run = waitingRun(state, target);
+  return run && (pending || (run.data.kind === "request" && run.data.approval)) ? { id: run.id, approvals: pending?.approvals ?? [] } : undefined;
 }
 
 export function InboxApproval({ client, state, pending, onNavigate }: { client: StoreClient; state: ShellState; pending: NonNullable<ReturnType<typeof useInboxApproval>>; onNavigate: (r: Route) => void }) {
