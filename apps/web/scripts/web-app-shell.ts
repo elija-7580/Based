@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 
-const publicFiles = ["index.html", "manifest.webmanifest", "apple-touch-icon.png", "based-192.png", "based-512.png", "based-maskable-512.png", "favicon.svg"];
+const publicFiles = ["index.html", "manifest.webmanifest", "apple-touch-icon.png", "based-192.png", "based-512.png", "based-maskable-512.png", "based-tab.svg"];
 const digest = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("base64");
 
 /** Only immutable shell modules, fonts, workers and SQLite belong here. Exclude optional ONNX image processing,

@@ -154,6 +154,8 @@ export type Assignee = { agentID: string } | { squadID: string };
 
 /** Was eine Routine über Zeit und Auftrag hinaus tragen kann. */
 export interface RoutineOptions {
+  /** Feste Record-ID, wenn derselbe Anlass nur einen Zeitplan ergeben darf (`InboxStore.turnOn`). */
+  id?: string;
   deviceID?: string;
   budgetEUR?: number;
   projectID?: string;
@@ -1238,7 +1240,7 @@ export class AgentStore {
     const next = parsed ? nextFire(parsed, this.nowMs(), tz) : undefined;
     const agentID = this.routineAgent(opts.agentID);
     const condition = opts.condition?.trim().slice(0, ROUTINE_CONDITION_MAX);
-    const id = makeRecordID();
+    const id = opts.id ?? makeRecordID();
     const data: ScheduleData = {
       ...(opts.deviceID !== undefined ? { deviceID: opts.deviceID } : {}),
       v: 1, ...(opts.budgetEUR !== undefined ? { budgetEUR: opts.budgetEUR } : {}), when: trigger ? "" : when, prompt, agentID, enabled: opts.enabled ?? true,
@@ -1282,7 +1284,8 @@ export class AgentStore {
     const retime = triggerChanged || (!trigger && when.trim() !== s.data.when.trim()) || (patch.timeZone !== undefined && patch.timeZone !== s.data.timeZone);
     const tz = trigger ? undefined : retime ? zoneFor(patch.timeZone ?? (isTimeZone(s.data.timeZone) ? s.data.timeZone : undefined)) : isTimeZone(s.data.timeZone) ? s.data.timeZone : undefined;
     const parsed = trigger ? undefined : parseSchedule(when, tz);
-    if (!trigger && !parsed) throw new Error(`Can't read the time “${when}”.${scheduleTooOften(when)}`);
+    // Zeitform aus einer neueren Version: Name, Auftrag und Pause lassen sich trotzdem ändern, `when` bleibt stehen.
+    if (retime && !trigger && !parsed) throw new Error(`Can't read the time “${when}”.${scheduleTooOften(when)}`);
     const next = parsed ? nextFire(parsed, this.nowMs(), tz) : undefined;
     const agentID = patch.agentID !== undefined && patch.agentID !== s.data.agentID ? this.routineAgent(patch.agentID) : undefined;
     if (patch.enabled && !this.agentExists(agentID ?? s.data.agentID)) throw new Error("The agent of this routine was removed. Edit the routine and choose who runs it.");

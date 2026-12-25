@@ -26,7 +26,7 @@ export function bookingPage() {
 body{margin:0;color:var(--ink);background:var(--bg);font:1rem/1.5 system-ui,-apple-system,sans-serif;padding:clamp(1rem,6vw,5rem) 1rem}
 main{max-width:36rem;margin:auto}
 header{display:flex;align-items:center;gap:.5rem;font-size:1.16rem;letter-spacing:-.03em;font-weight:650;margin-bottom:1rem}
-header svg{width:1.7rem;height:1.7rem}
+header svg{width:2.25rem;height:2.25rem}
 section{padding:clamp(1.25rem,5vw,2.5rem);background:var(--surface);border-radius:1.5rem}
 h1{margin:0 0 .35rem;font-size:clamp(1.5rem,5vw,2rem);line-height:1.2;letter-spacing:-.04em;overflow-wrap:anywhere}
 p{margin:.45rem 0 0;color:var(--dim);font-size:.9rem}
@@ -44,7 +44,7 @@ button,a{font-weight:600;margin-top:1.25rem;text-decoration:none;text-align:cent
 #status:not(:empty){font-weight:550;color:var(--ink);margin-top:1rem}#status:focus{outline:none}
 [hidden]{display:none!important}
 </style></head>
-<body><main><header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><path d="M29.5 14.5V65a20.5 20.5 0 1 0 20.5 -20.5H29.5" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="65" r="8" fill="#0A66F0"/></svg>Based</header>
+<body><main><header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true"><path d="M38.3 63.8Q35.5 78.8 19.5 79.8" fill="none" stroke="currentColor" stroke-width="6.6" stroke-linecap="round"/><path transform="translate(16.7 80.2) rotate(56) scale(.75)" d="M-5 -6L5 -6C9 -1 19 -1 20 5Q20 7 17 7L-5 7Z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M58 63.8Q74.9 71.3 76.8 85.4" fill="none" stroke="currentColor" stroke-width="6.6" stroke-linecap="round"/><path transform="translate(76.8 88.2) rotate(-16) scale(.75)" d="M-5 -6L5 -6C9 -1 19 -1 20 5Q20 7 17 7L-5 7Z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M21.1 62.9 29.9 7.2 62.8 12.4Q73.7 14.2 79.2 18.8Q84.7 23.3 83.5 30.9Q82.8 34.9 80.3 37.8Q77.7 40.7 72.8 41.9Q77.9 44.5 79.7 47.9Q81.4 51.4 80.7 55.8Q79.5 63.8 72.7 66.9Q65.9 70 54.6 68.3ZM61 23.8 43.8 21.1 42.1 31.9 59.3 34.7Q67.2 35.9 68 30.8L68.1 30.1Q68.9 25.1 61 23.8ZM38.6 53.8 56.5 56.7Q64.6 57.9 65.4 52.5L65.5 51.8Q66.3 46.8 58.2 45.5L40.4 42.7Z" fill="currentColor"/></svg>Based</header>
 <section><h1 id="title">Choose a time</h1><p id="zone"></p>
 <form id="booking" hidden>
 <label>Day<select id="day"></select></label>

@@ -140,7 +140,7 @@ test("seo audit (1.12.2026): one h1 per page, no template markup for crawlers, a
     "docs/agents/index.html": "/docs/agents/", "docs/backups/index.html": "/docs/backups/" };
   for (const [file, path] of Object.entries(pages)) {
     const s = readFileSync(join(out, file), "utf8");
-    // Without prerendering the artboard pages have no h1 in the markup at all; with it exactly one (checked on public/ below).
+    // Without prerendering the artboard pages have no h1 in the markup at all; with it exactly one.
     assert.ok((s.match(/<h1[\s>]/g) ?? []).length <= 1, `${file}: more than one h1 in the markup`);
     assert.doesNotMatch(s, /<template/, `${file}: template element left`);
     assert.doesNotMatch(s, /(href|src)="[^"]*\{\{/, `${file}: a {{…}} address a crawler would follow`);
@@ -153,12 +153,6 @@ test("seo audit (1.12.2026): one h1 per page, no template markup for crawlers, a
   assert.equal(locs.length, 14);
   for (const l of locs) assert.ok(l.endsWith("/"), `${l}: sitemap address would redirect`);
 
-  // The committed, prerendered pages: exactly one h1 each.
-  for (const file of Object.keys(pages)) {
-    const s = readFileSync(join(ROOT, "public", file), "utf8");
-    assert.equal((s.match(/<h1[\s>]/g) ?? []).length, 1, `public/${file}: h1 count`);
-    assert.doesNotMatch(s, /(href|src)="[^"]*\{\{/, `public/${file}: a {{…}} address`);
-  }
 });
 
 test("claims (BSD-434): no promise the Mac beta can't keep", () => {

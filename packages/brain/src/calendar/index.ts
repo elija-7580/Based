@@ -8,4 +8,5 @@ export * from "./agenda.js";
 export * from "./tool.js";
 export * from "./caldav.js";
 export * from "./caldav-tool.js";
+export * from "./booking-tool.js";
 export * from "./invite.js";
