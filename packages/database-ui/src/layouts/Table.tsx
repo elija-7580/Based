@@ -113,7 +113,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
       {onTool && (
         <div className="dbui-row-tools" role="gridcell" aria-label="Row tools">
           <span className="dbui-row-tools-in" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-            <RowTools active={activeCol >= 0} tools={[
+            <RowTools tools={[
               { label: `Duplicate ${rowTitle(row)}`, tooltip: range ? "Duplicate" : `Duplicate (${visibleKeys("Mod+D")})`, icon: "copy", run: () => onTool(row, "duplicate") },
               { label: `Delete ${rowTitle(row)}`, tooltip: `Delete (${visibleKeys("Mod+Backspace")})`, icon: "trash", run: () => onTool(row, "delete") },
             ]} />

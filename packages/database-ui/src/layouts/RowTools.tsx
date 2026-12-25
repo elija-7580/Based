@@ -5,7 +5,8 @@
 // Fokus hat. Zwei Astryx-Knöpfe mit Tooltip sind aber je Zeile rund 20 Elemente samt Popover und Ankern, und beim Rollen
 // kommen je Bild viele Zeilen neu (25.12.2026: gut ein Drittel der Elemente einer Zeile). Deshalb stehen in einer
 // ruhenden Zeile einfache Knöpfe mit denselben Namen und derselben Wirkung (Vorlesen, Tabulator, Klick); die
-// eigentlichen kommen mit dem Zeiger, dem Fokus oder der aktiven Zelle und bleiben dann.
+// eigentlichen kommen mit dem Zeiger oder dem Fokus und bleiben dann. Die Zeile der aktiven Zelle behält die einfachen
+// (sie sehen gleich aus): Sonst käme mit jeder Pfeiltaste ein Tausch dazu.
 import { useEffect, useRef, useState, type FocusEvent } from "react";
 import { flushSync } from "react-dom";
 import { BasedIconButton } from "@based/ui/astryx";
@@ -17,15 +18,13 @@ const WAKE = "dbui:tools";
 /** Werkzeuge dieser Zeile fertig machen (Tabelle: die Zeile unter dem Zeiger bestimmt sie selbst, auch beim Rollen). */
 export const wakeRowTools = (row: HTMLElement) => { row.dispatchEvent(new Event(WAKE)); };
 
-export function RowTools({ tools, active = false }: { tools: readonly RowToolButton[]; active?: boolean }) {
-  const [woken, setWoken] = useState(active);
+export function RowTools({ tools }: { tools: readonly RowToolButton[] }) {
+  const [live, setLive] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
-  const live = woken || active;
-  useEffect(() => { if (active) setWoken(true); }, [active]);
   useEffect(() => {
     const row = live ? null : ref.current?.closest<HTMLElement>("[data-row-id]");
     if (!row) return;
-    const wake = () => setWoken(true);
+    const wake = () => setLive(true);
     row.addEventListener("pointerenter", wake);
     row.addEventListener(WAKE, wake);
     return () => { row.removeEventListener("pointerenter", wake); row.removeEventListener(WAKE, wake); };
@@ -34,7 +33,7 @@ export function RowTools({ tools, active = false }: { tools: readonly RowToolBut
   // Der Fokus (Tabulator) geht auf denselben Knopf der eigentlichen Werkzeuge über.
   const onFocus = (e: FocusEvent<HTMLSpanElement>) => {
     const at = [...e.currentTarget.children].indexOf(e.target);
-    flushSync(() => setWoken(true));
+    flushSync(() => setLive(true));
     ref.current?.querySelectorAll<HTMLElement>("button")[at]?.focus({ preventScroll: true });
   };
   return (

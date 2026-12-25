@@ -256,15 +256,23 @@ test("Rollen und Pfeiltasten: ruhende Zeilen tragen einfache Werkzeuge; Zeiger u
   await expect(rest.locator(".dbui-tool-rest")).toHaveCount(0);
   expect(await names(rest)).toEqual(before);
   expect(await size()).toEqual(at);
-  // Rollen: neue Zeilen kommen ohne Tooltip-Elemente.
+  // Pfeiltasten: Die Zeile der aktiven Zelle zeigt ihre Werkzeuge, ohne sie zu tauschen – und sie sehen aus wie die eigentlichen.
   await page.mouse.move(2, 2);
+  await grid.focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowDown");
+  const active = grid.locator(".dbui-vrow[data-active]"), tools = active.locator(".dbui-row-tools-in");
+  await expect(active.locator(".dbui-tool-rest")).toHaveCount(before.length);
+  await expect(tools).toHaveCSS("opacity", "1");
+  const quietShot = await tools.screenshot();
+  await active.evaluate(el => el.dispatchEvent(new Event("dbui:tools")));
+  await expect(active.locator(".dbui-tool-rest")).toHaveCount(0);
+  await expect.poll(async () => quietShot.equals(await tools.screenshot())).toBe(true);
+  // Rollen: neue Zeilen kommen ohne Tooltip-Elemente.
   await scroll.evaluate(el => { el.scrollTop = 1500; });
-  await expect.poll(() => grid.locator(".dbui-vrow[data-row-id]").evaluateAll(rows => rows.filter(r => r.querySelector(".dbui-tool-rest")).length > 5)).toBe(true);
+  const quiet = grid.locator(".dbui-vrow[data-row-id]", { has: page.getByRole("button", { name: "Delete Row 50", exact: true, includeHidden: true }) });
+  await expect(quiet.locator(".dbui-tool-rest")).toHaveCount(before.length);
   // Fokus auf einen ruhenden Knopf (Tabulator, Vorlesen): derselbe Knopf der eigentlichen Werkzeuge hat ihn danach.
-  const quiet = grid.locator(".dbui-vrow[data-row-id]:has(.dbui-tool-rest)").nth(3);
-  const id = await quiet.getAttribute("data-row-id");
-  const label = await quiet.locator(".dbui-tool-rest").last().getAttribute("aria-label");
   await quiet.locator(".dbui-tool-rest").last().focus();
-  await expect(grid.locator(`.dbui-vrow[data-row-id="${id}"] .dbui-tool-rest`)).toHaveCount(0);
-  await expect(grid.locator(`.dbui-vrow[data-row-id="${id}"] .dbui-row-tools-in button:focus`)).toHaveAttribute("aria-label", label!);
+  await expect(quiet.locator(".dbui-tool-rest")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete Row 50", exact: true })).toBeFocused();
 });
