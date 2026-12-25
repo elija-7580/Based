@@ -131,7 +131,8 @@ for (const theme of ["light", "dark"] as const) {
     // Der Text bleibt daneben beschreibbar, nichts liegt übereinander.
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const text = page.locator("[data-editable-id]").filter({ hasText: "We deliver" });
-    await text.press("End");
+    await text.press("ControlOrMeta+a");
+    await page.keyboard.press("ArrowRight");
     await page.keyboard.type(" Agreed.");
     await expect(text).toContainText("Agreed.");
     await expect(talk).toBeVisible();
