@@ -405,7 +405,8 @@ export function createApp(opts: AppOptions): App {
     }
   });
   if (queued.size) requestTimer = setTimeout(runRequests, 50);
-  const collectAssets = (nowMillis?: number) => assets.collect(referencedAssets(sync.store), TOMBSTONE_RETENTION_DAYS, nowMillis);
+  // Das Verzeichnis folgt den Änderungen; vor einem Löschen zählt trotzdem, was die Records selbst sagen.
+  const collectAssets = (nowMillis?: number) => assets.collect(share.assets.referenced(), TOMBSTONE_RETENTION_DAYS, nowMillis, () => referencedAssets(sync.store));
 
   // 400 statt 500 für kaputte Anfragen; Meldungen ohne Inhalte.
   const handle = <T>(f: () => T) => {
@@ -569,7 +570,7 @@ export function createApp(opts: AppOptions): App {
   if (opts.sandbox) registerSandboxRoutes(router, opts.sandbox, log);
   const transcribe = opts.whisper ? registerTranscribeRoutes(router, opts.whisper, log) : undefined;
   // Bilder im Abruf: läuft nur, wenn ein Modell übergeben wird (noch keines im Katalog).
-  const images: ImageIndex = new ImageIndex({ store: sync.store, pages, assets, log, referenced: () => referencedAssets(sync.store), onText: (id) => brain.reindexPage(id), ...(opts.images ?? {}) });
+  const images: ImageIndex = new ImageIndex({ store: sync.store, pages, assets, log, referenced: () => share.assets.referenced(), onText: (id) => brain.reindexPage(id), ...(opts.images ?? {}) });
   const brain: BrainIndex = new BrainIndex({ store: sync.store, pages, log, imageText: images.imageText, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, { ...opts.calendar, shared });
@@ -659,7 +660,7 @@ export function createApp(opts: AppOptions): App {
   const backups = opts.backupDir ? new Backups(opts.backupDir, sync.store, assets, log, opts.backupCreate ?? true) : undefined;
   // BSD-334: Ordner-Sync – nach Backups, damit ein Stand vor dem ersten Einmischen gesichert werden kann
   const folderSync = opts.folderSync
-    ? new FolderSyncService({ ...opts.folderSync, store: sync.store, persistence: sync.persistence, assets, log, referencedAssets: () => referencedAssets(sync.store), assetsOf: (r) => assetHashesIn(r.data) })
+    ? new FolderSyncService({ ...opts.folderSync, store: sync.store, persistence: sync.persistence, assets, log, referencedAssets: () => share.assets.referenced(), assetsOf: (r) => assetHashesIn(r.data) })
     : undefined;
   if (folderSync) {
     folderSync.start();

@@ -12,7 +12,8 @@
     "station": "node --import tsx src/stations/start.ts",
     "typecheck": "tsc -p .",
     "test": "vitest run",
-    "bench": "node --import tsx bench/load.ts"
+    "bench": "node --import tsx bench/load.ts",
+    "bench:share": "node --import tsx bench/share.ts"
   },
   "dependencies": {
     "@based/brain": "workspace:*",

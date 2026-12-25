@@ -55,6 +55,8 @@ export class AuditLog {
 
   constructor(private readonly db: SqlDatabase, private readonly now: () => number = Date.now, private readonly log?: Logger) {
     db.exec("CREATE TABLE IF NOT EXISTS audit_log (seq INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, action TEXT NOT NULL, actor_kind TEXT NOT NULL, actor_id TEXT, actor_label TEXT NOT NULL, actor_account TEXT, target_kind TEXT, target_id TEXT, target_label TEXT, detail TEXT)");
+    // Nach Bereich blättern, ohne das ganze Protokoll zu lesen (die Nummer steht in jedem Index mit).
+    db.exec("CREATE INDEX IF NOT EXISTS audit_log_action ON audit_log(action)");
     db.exec("CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END");
     db.exec("CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log BEGIN SELECT RAISE(ABORT, 'the audit log is append-only'); END");
   }
@@ -118,8 +120,12 @@ export class AuditLog {
 
   /** Neueste zuerst; `before` = Nummer des ältesten schon gezeigten Eintrags. */
   list(o: { before?: number | undefined; limit?: number | undefined; category?: AuditCategory | undefined } = {}): { entries: AuditEntry[]; more: boolean } {
-    const limit = Math.min(AUDIT_PAGE_MAX, Math.max(1, o.limit ?? AUDIT_PAGE)), w = this.where(o.category);
-    const rows = this.db.all(`SELECT * FROM audit_log WHERE ${w.sql} AND seq < ? ORDER BY seq DESC LIMIT ?`, [...w.params, o.before ?? Number.MAX_SAFE_INTEGER, limit + 1]);
+    const limit = Math.min(AUDIT_PAGE_MAX, Math.max(1, o.limit ?? AUDIT_PAGE)), before = o.before ?? Number.MAX_SAFE_INTEGER;
+    // Je Art die neuesten aus dem Index, dann zusammenlegen: mit `action IN (…)` liest SQLite das Protokoll rückwärts,
+    // bei einem seltenen Bereich bis zum Anfang.
+    const rows = o.category
+      ? AUDIT_ACTIONS[o.category].flatMap((a) => this.db.all("SELECT * FROM audit_log INDEXED BY audit_log_action WHERE action = ? AND seq < ? ORDER BY seq DESC LIMIT ?", [a, before, limit + 1])).sort((a, b) => Number(b.seq) - Number(a.seq)).slice(0, limit + 1)
+      : this.db.all("SELECT * FROM audit_log WHERE seq < ? ORDER BY seq DESC LIMIT ?", [before, limit + 1]);
     return { entries: rows.slice(0, limit).map((r) => this.entry(r)), more: rows.length > limit };
   }
 
@@ -127,6 +133,17 @@ export class AuditLog {
   all(category?: AuditCategory): AuditEntry[] {
     const w = this.where(category);
     return this.db.all(`SELECT * FROM audit_log WHERE ${w.sql} ORDER BY seq`, w.params).map((r) => this.entry(r));
+  }
+
+  /** Wie `all`, in Stücken; dazwischen kommen andere Anfragen dran. Endet beim jüngsten Eintrag von jetzt. */
+  async *pages(category?: AuditCategory, size = 1_000): AsyncGenerator<AuditEntry[]> {
+    const w = this.where(category), last = Number(this.db.all("SELECT COALESCE(MAX(seq), 0) AS n FROM audit_log")[0]!.n);
+    // `+action`: der Reihe nach lesen statt über den Index; ein Bereich ist meist ein großer Teil des Protokolls.
+    for (let from = 0; from < last; from += size) {
+      const rows = this.db.all(`SELECT * FROM audit_log WHERE seq > ? AND seq <= ? AND ${w.sql.replace("action", "+action")} ORDER BY seq`, [from, Math.min(last, from + size), ...w.params]);
+      if (rows.length) yield rows.map((r) => this.entry(r));
+      await new Promise((next) => setImmediate(next));
+    }
   }
 
   /** Wer diese Rückfrage eines Agenten erlaubt hat (für Freigaben, die daraus entstehen). */
@@ -192,11 +209,34 @@ export function csvCell(value: string | number | undefined): string {
   return `"${s.replace(/"/g, '""')}"`;
 }
 
-export function auditCSV(entries: readonly AuditEntry[]): string {
+/** Kopfzeile mit BOM: ohne sie liest Excel Umlaute falsch. */
+const CSV_HEAD = "\uFEFF" + AUDIT_COLUMNS.map(csvCell).join(",") + "\r\n";
+function csvRows(entries: readonly AuditEntry[]): string {
   const rows = entries.map((e) => [e.seq, new Date(e.at).toISOString(), e.action, e.actor.kind, e.actor.label, e.actor.id, e.target?.kind, e.target?.label, e.target?.id,
     Object.entries(e.detail ?? {}).map(([k, v]) => `${k}=${v}`).join("; ")]);
-  // BOM: ohne sie liest Excel Umlaute falsch.
-  return "\uFEFF" + [AUDIT_COLUMNS, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  return rows.map((r) => r.map(csvCell).join(",") + "\r\n").join("");
+}
+
+export const auditCSV = (entries: readonly AuditEntry[]): string => CSV_HEAD + csvRows(entries);
+
+/** Die Datei des Exports in Stücken: zusammen dasselbe wie `auditCSV` bzw. `JSON.stringify({ exportedAt, entries }, null, 2)`. */
+export async function auditFile(format: "csv" | "json", pages: AsyncIterable<AuditEntry[]>, exportedAt: string): Promise<Buffer[]> {
+  const parts: Buffer[] = [];
+  if (format === "csv") {
+    parts.push(Buffer.from(CSV_HEAD));
+    for await (const page of pages) parts.push(Buffer.from(csvRows(page)));
+    return parts;
+  }
+  parts.push(Buffer.from(`{\n  "exportedAt": ${JSON.stringify(exportedAt)},\n  "entries": [`));
+  let any = false;
+  for await (const page of pages) {
+    // Eine Seite als Liste, zwei Stufen eingerückt: ohne ihre Klammern steht sie so in der ganzen Datei.
+    const list = JSON.stringify({ x: page.map((e) => ({ ...e, at: new Date(e.at).toISOString() })) }, null, 2);
+    parts.push(Buffer.from((any ? "," : "") + list.slice(list.indexOf("[") + 1, list.lastIndexOf("\n  ]"))));
+    any = true;
+  }
+  parts.push(Buffer.from((any ? "\n  ]" : "]") + "\n}\n"));
+  return parts;
 }
 
 const isCategory = (value: string): value is AuditCategory => Object.hasOwn(AUDIT_ACTIONS, value);
@@ -215,18 +255,24 @@ export function registerAudit(router: Router, audit: AuditLog, manage: (caller: 
     return { status: 200, json: audit.list({ category: c.value, ...(before !== null ? { before: Number(before) } : {}), ...(limit !== null ? { limit: Number(limit) } : {}) }), headers: { "Cache-Control": "no-store" } };
   });
 
-  router.add("GET", "/audit/v1/export", ({ caller, url }): RouteResult => {
+  router.add("GET", "/audit/v1/export", async ({ caller, url, res, signal }): Promise<RouteResult> => {
     if (!manage(caller)) return refused();
     const format = url.searchParams.get("format") ?? "csv", c = category(url);
     if (!c.ok || (format !== "csv" && format !== "json")) return error("format must be csv or json", 400);
     // Der Export steht selbst im Protokoll, vor dem Lesen: auch in der Datei, die gerade entsteht.
     audit.add("log_exported", { detail: { format, category: c.value } });
-    const entries = audit.all(c.value);
-    const text = format === "csv" ? auditCSV(entries) : JSON.stringify({ exportedAt: new Date(now()).toISOString(), entries: entries.map((e) => ({ ...e, at: new Date(e.at).toISOString() })) }, null, 2) + "\n";
-    return { status: 200, body: Buffer.from(text), headers: {
+    const parts = await auditFile(format, audit.pages(c.value), new Date(now()).toISOString());
+    // Inzwischen kamen andere Anfragen dran: ein Widerruf zählt auch für diese Datei.
+    if (!manage(caller)) return refused();
+    if (signal.aborted) return undefined;
+    res.writeHead(200, {
+      "Content-Length": parts.reduce((n, p) => n + p.length, 0),
       "Content-Type": format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
       "Content-Disposition": `attachment; filename="based-activity-${new Date(now()).toISOString().slice(0, 10)}.${format}"`,
       "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-    } };
+    });
+    for (const p of parts) res.write(p);
+    res.end();
+    return undefined;
   });
 }

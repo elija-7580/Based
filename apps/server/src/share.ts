@@ -98,8 +98,49 @@ export function principalLabel(p: SharePrincipal): string {
   return p.kind === "owner" ? "Owner" : p.kind === "user" ? p.user.name : (p.link.label ?? "Link");
 }
 
+/** Schneller Zugriff auf `ShareState`; gilt, bis `save` ihn verwirft. Die Einträge selbst sind dieselben Objekte. */
+interface ShareIndex {
+  /** Die Listen, aus denen er entstand (dieselbe Liste in derselben Länge, sonst wird neu gebaut). */
+  users: ShareUser[];
+  grants: ShareGrant[];
+  links: SharingLink[];
+  sizes: readonly [number, number, number];
+  userByID: Map<string, ShareUser>;
+  userByToken: Map<string, ShareUser>;
+  linkByID: Map<string, SharingLink>;
+  linkBySecret: Map<string, SharingLink>;
+  grantsOf: Map<string, ShareGrant[]>;
+}
+
+/** Was unter einem Elternverweis gilt: höchste Rolle bis ganz oben, wer dort gelöscht hat, ob der Weg nach oben abreißt. */
+interface Place {
+  role: ShareRole | undefined;
+  trash: "none" | "own" | "foreign";
+  lost: boolean;
+  depth: number;
+}
+const TOP: Place = { role: undefined, trash: "none", lost: false, depth: 0 };
+const LOST: Place = { role: undefined, trash: "none", lost: true, depth: 0 };
+/** Tiefer als das (oder im Kreis) rechnet der gründliche Weg mit seinen eigenen Grenzen (`chainOfParent`, `isTrashed`). */
+const MAX_DEPTH = 400;
+
+/** Bereich eines Principals, solange sich nichts ändert (siehe `ShareService.area`). */
+interface Area {
+  of: ShareUser | SharingLink;
+  /** Stand des Stores (`revision`), für den er gilt. */
+  revision: number;
+  direct: ReadonlyMap<string, ShareRole>;
+  who: string | undefined;
+  places: Map<string, Place>;
+}
+
+/** Den Ersten behalten, wie `find` auf der Liste. */
+const first = <K, V>(map: Map<K, V>, key: K, value: V) => { if (!map.has(key)) map.set(key, value); };
+
 export class ShareService {
   state: ShareState;
+  private known: ShareIndex | undefined;
+  private near: Area | undefined;
 
   /** BSD-284: Elternverweis je Block (zum Erkennen von Verschiebungen). */
   private readonly parents = new Map<string, string>();
@@ -148,6 +189,7 @@ export class ShareService {
     for (const [id, p] of store.properties) this.propertyDatabases.set(id, p.databaseID);
     this.assets = new SharedAssets(store, persistence.db);
     this.unobserve = store.observe((change) => {
+      this.near = undefined;
       this.noteMoves(change.keys);
       this.assets.changed(change.keys);
     });
@@ -281,12 +323,25 @@ export class ShareService {
     return { users: [], grants: [], links: [] };
   }
 
+  /** Nach jeder Änderung an Nutzern, Freigaben oder Links. Zuerst fällt weg, was daraus abgeleitet ist. */
   private save() {
+    this.known = undefined;
+    this.near = undefined;
     this.persistence.setMeta(META_KEY, JSON.stringify(this.state));
   }
 
   private get now(): SwiftDate {
     return toSwiftDate(this.nowMillis());
+  }
+
+  private index(): ShareIndex {
+    const { users, grants, links } = this.state, k = this.known;
+    if (k && k.users === users && k.grants === grants && k.links === links && k.sizes[0] === users.length && k.sizes[1] === grants.length && k.sizes[2] === links.length) return k;
+    const made: ShareIndex = { users, grants, links, sizes: [users.length, grants.length, links.length], userByID: new Map(), userByToken: new Map(), linkByID: new Map(), linkBySecret: new Map(), grantsOf: new Map() };
+    for (const u of users) { first(made.userByID, u.id, u); for (const t of u.tokenHashes) first(made.userByToken, t, u); }
+    for (const l of links) { first(made.linkByID, l.id, l); first(made.linkBySecret, l.secretHash, l); }
+    for (const g of grants) { const own = made.grantsOf.get(g.userID); if (own) own.push(g); else made.grantsOf.set(g.userID, [g]); }
+    return (this.known = made);
   }
 
   isActive(l: SharingLink): boolean {
@@ -300,13 +355,13 @@ export class ShareService {
     if (!token) return undefined;
     const h = sha256(token);
     if (token.startsWith("bdu_")) {
-      const user = this.state.users.find((u) => u.tokenHashes.includes(h));
+      const user = this.index().userByToken.get(h);
       if (!user) return undefined;
       user.lastSeen = this.now; // nur im Speicher; gespeichert mit der nächsten Änderung
       return { kind: "user", user };
     }
     if (token.startsWith("bdl_")) {
-      const link = this.state.links.find((l) => l.secretHash === h);
+      const link = this.index().linkBySecret.get(h);
       return link && link.kind === "access" && this.isActive(link) ? { kind: "link", link } : undefined;
     }
     return undefined;
@@ -314,12 +369,12 @@ export class ShareService {
 
   link(secret: string): SharingLink | undefined {
     if (!secret) return undefined;
-    const h = sha256(secret);
-    return this.state.links.find((l) => l.secretHash === h);
+    return this.index().linkBySecret.get(sha256(secret));
   }
 
   publishedLink(id: string): SharingLink | undefined {
-    return this.state.links.find((l) => l.id === id && l.kind === "publish" && this.isActive(l));
+    const l = this.index().linkByID.get(id);
+    return l && l.kind === "publish" && this.isActive(l) ? l : undefined;
   }
 
   // MARK: Rollen
@@ -328,9 +383,75 @@ export class ShareService {
     const out = new Map<string, ShareRole>();
     if (p.kind === "link") out.set(p.link.pageID, p.link.role);
     else if (p.kind === "user") {
-      for (const g of this.state.grants) if (g.userID === p.user.id) out.set(g.pageID, maxRole(out.get(g.pageID), g.role)!);
+      for (const g of this.grantsOf(p.user.id)) out.set(g.pageID, maxRole(out.get(g.pageID), g.role)!);
     }
     return out;
+  }
+
+  /**
+   * Rechte eines Principals, mit einem Gedächtnis je Elternverweis: Geschwister teilen sich den Weg nach oben, sonst
+   * liefe jede Prüfung ihn neu (ein erstes Laden prüft alle Records des Workspace). Gemerkt wird nur bis zum Ende des
+   * laufenden Schritts im Event-Loop und höchstens bis zur nächsten Änderung an Records (`observe`), Freigaben (`save`)
+   * oder am Papierkorb der Gäste: Die nächste Anfrage rechnet immer neu, ein Widerruf gilt sofort.
+   */
+  private area(p: Exclude<SharePrincipal, { kind: "owner" }>): Area {
+    const of = p.kind === "user" ? p.user : p.link;
+    if (this.near?.of === of && this.near.revision === this.store.revision) return this.near;
+    const made: Area = { of, revision: this.store.revision, direct: this.directRoles(p), who: ShareService.who(p), places: new Map() };
+    this.near = made;
+    queueMicrotask(() => { if (this.near === made) this.near = undefined; });
+    return made;
+  }
+
+  /** `undefined`: ungewöhnlich (Kreis, sehr tief, unbekannter Verweis) – dann entscheidet der gründliche Weg. */
+  private place(area: Area, parent: string): Place | undefined {
+    const known = area.places.get(parent);
+    if (known) return known;
+    const path: string[] = [];
+    let cur = parent, base: Place | undefined;
+    while (!(base = area.places.get(cur))) {
+      if (cur === "w") { base = TOP; break; }
+      const id = cur.slice(2);
+      let up: string | undefined;
+      if (cur.startsWith("b:")) up = this.store.blocks.get(id)?.parent;
+      else if (cur.startsWith("d:")) { const db = this.store.databases.get(id); up = db && "b:" + db.blockID; }
+      else return undefined;
+      path.push(cur);
+      if (path.length > MAX_DEPTH) return undefined;
+      if (up === undefined) { base = LOST; break; }
+      cur = up;
+    }
+    if (base.depth + path.length > MAX_DEPTH) return undefined;
+    for (let i = path.length - 1; i >= 0; i--) {
+      const ref = path[i]!;
+      base = ref.startsWith("b:") ? this.under(area, base, ref.slice(2)) : { ...base, depth: base.depth + 1 };
+      area.places.set(ref, base);
+    }
+    return base;
+  }
+
+  /** Was für den Block selbst gilt, wenn über ihm `above` gilt. */
+  private under(area: Area, above: Place, id: string): Place {
+    const own = area.direct.get(id), at = this.store.blocks.get(id)?.trashedAt;
+    let trash = above.trash;
+    if (at !== undefined && trash !== "foreign") {
+      const mark = this.trashedBy.get(id);
+      trash = mark && mark.who === area.who && mark.at === at ? "own" : "foreign";
+    }
+    return { role: own === undefined ? above.role : maxRole(above.role, own), trash, lost: above.lost, depth: above.depth + 1 };
+  }
+
+  /** Wo der Record für den Principal liegt; gleiches Ergebnis wie `chainOf` samt `trashOf` und `isTrashed`. */
+  private standing(area: Area, r: WireRecord): Place | undefined {
+    switch (r.kind) {
+      case "block": {
+        const above = this.place(area, r.data.parent);
+        return above && this.under(area, above, r.data.id);
+      }
+      case "database": case "view": return this.place(area, "b:" + r.data.blockID);
+      case "property": return this.place(area, "d:" + r.data.databaseID);
+      default: return undefined;
+    }
   }
 
   /** Seiten mit direkter Rolle (ohne solche, die in einer anderen liegen). */
@@ -380,8 +501,11 @@ export class ShareService {
   role(p: SharePrincipal, r: WireRecord, pending?: Map<RecordKeyString, WireRecord>): ShareRole | undefined {
     if (p.kind === "owner") return "full";
     if (r.kind === "workspace") return undefined;
-    const direct = this.directRoles(p);
+    const area = this.area(p), direct = area.direct;
     if (direct.size === 0) return undefined;
+    // Mit Records, die erst angelegt werden, gilt der Baum im Store nicht: Weg einzeln gehen.
+    const at = pending && pending.size > 0 ? undefined : this.standing(area, r);
+    if (at) return at.role;
     let best: ShareRole | undefined;
     for (const id of this.chainOf(r, pending)) best = maxRole(best, direct.get(id));
     return best;
@@ -401,8 +525,18 @@ export class ShareService {
   canRead(p: SharePrincipal, r: WireRecord): boolean {
     if (p.kind === "owner") return true;
     if (r.kind === "workspace") return false;
-    const direct = this.directRoles(p);
+    const area = this.area(p), direct = area.direct;
     if (direct.size === 0) return false;
+    // Das meiste eines Workspace liegt außerhalb: ohne Rolle für den Block und alles darüber ist nichts weiter zu fragen.
+    if (r.kind === "block" && !direct.has(r.data.id)) {
+      const above = this.place(area, r.data.parent);
+      if (above && above.role === undefined) return false;
+    }
+    // Der Papierkorb eines Blocks zählt so, wie er im Store liegt; ein Record mit anderem Stand geht den gründlichen Weg.
+    if (r.kind !== "block" || this.store.blocks.get(r.data.id)?.parent === r.data.parent) {
+      const at = this.standing(area, r);
+      if (at) return at.role !== undefined && (at.trash === "none" ? !(r.kind === "block" && at.lost) : at.trash === "own" && canEdit(at.role));
+    }
     const chain = this.chainOf(r);
     let role: ShareRole | undefined;
     for (const id of chain) role = maxRole(role, direct.get(id));
@@ -437,11 +571,13 @@ export class ShareService {
   }
 
   private markTrashed(id: string, who: string, at: number) {
+    this.near = undefined;
     this.trashedBy.set(id, { who, at });
     this.persistence.db.run("INSERT OR REPLACE INTO share_trashed(id, who, at) VALUES(?, ?, ?)", [id, who, at]);
   }
 
   private forgetTrashed(id: string) {
+    this.near = undefined;
     this.trashedBy.delete(id);
     this.persistence.db.run("DELETE FROM share_trashed WHERE id = ?", [id]);
   }
@@ -622,7 +758,15 @@ export class ShareService {
 
   /** Anzeigename eines eingeladenen Nutzers. */
   userName(id: string): string | undefined {
-    return this.state.users.find((u) => u.id === id)?.name;
+    return this.user(id)?.name;
+  }
+
+  user(id: string): ShareUser | undefined {
+    return this.index().userByID.get(id);
+  }
+
+  grantsOf(userID: string): readonly ShareGrant[] {
+    return this.index().grantsOf.get(userID) ?? [];
   }
 
   /** Alle Freigaben einer Seite, auch die von Seiten darüber geerbten. */
