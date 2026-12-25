@@ -37,6 +37,8 @@ export const MAX_PAGE = 5_000;
 export const DEFAULT_PAGE = 500;
 /** ADR 0017 A2: Obergrenze für `bytes` einer Pull-Seite (eine Seite ist beim Empfänger eine Transaktion). */
 export const MAX_PAGE_BYTES = 8 * 1024 * 1024;
+/** So viele Einträge des Change-Logs liest eine Seite mit Byte-Grenze auf einmal. */
+const PULL_LOG_CHUNK = 1024;
 export const MAX_WAIT_SECONDS = 55;
 
 const KINDS = new Set<RecordKind>(["workspace", "block", "database", "view", "property"]);
@@ -73,6 +75,17 @@ export interface PullPage {
   unreadable?: { kind: RecordKind; id: string }[];
   /** Nur für Gäste (ShareService): im Bereich fehlt etwas Unlesbares, ohne dass der Schlüssel genannt wird. */
   incomplete?: boolean;
+}
+
+/** JSON-Texte der Records einer Seite, in derselben Reihenfolge: `pull` braucht sie für die Byte-Grenze, `pageJSON` für die Antwort. */
+const pageTexts = new WeakMap<WireRecord[], string[]>();
+
+/** Dasselbe wie `JSON.stringify({ ...page, ...extra })`, ohne die Records ein zweites Mal zu schreiben. */
+export function pageJSON(page: PullPage, extra: Record<string, unknown> = {}): string {
+  const { records, ...rest } = page;
+  const known = pageTexts.get(records);
+  const texts = known?.length === records.length ? known : records.map((r) => JSON.stringify(r));
+  return `{"records":[${texts.join(",")}],${JSON.stringify({ ...rest, ...extra }).slice(1)}`;
 }
 
 /** Ungültige Anfrage (→ 400). Die Meldung enthält nie Nutzerinhalte. */
@@ -161,7 +174,7 @@ export class WaitLimit extends Error {
 export class SyncService {
   readonly store: WorkspaceStore;
   readonly persistence: SqlitePersistence;
-  private readonly waiters = new Set<() => void>();
+  private readonly waiters = new Set<(seq?: number) => void>();
   private readonly perClient = new Map<string, number>();
   private readonly maxWaitsPerClient: number;
   private readonly maxWaits: number;
@@ -296,10 +309,11 @@ export class SyncService {
     const deleted = [...merge.tombstoned.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, s]) => wireDeletion(k, s));
     // BSD-427: neu gestempelte Records mit ihrer Server-Kopie zurück (das Gerät übernimmt sie erzwungen)
     const back: WireDeletion[] = [];
+    const stale = new Set(restamped.length > 0 ? merge.stale : []);
     for (const k of restamped) {
       const r = this.store.record(k);
       if (!r) continue;
-      if (!merge.stale.includes(k)) newer.push(r);
+      if (!stale.has(k)) newer.push(r);
       back.push(wireDeletion(k, undefined));
     }
     this.wake();
@@ -423,13 +437,25 @@ export class SyncService {
   pull(after: number, limit = DEFAULT_PAGE, maxBytes?: number): PullPage {
     const n = Math.max(1, Math.min(Math.floor(limit), MAX_PAGE));
     const budget = maxBytes !== undefined && Number.isFinite(maxBytes) && maxBytes > 0 ? Math.min(Math.floor(maxBytes), MAX_PAGE_BYTES) : undefined;
-    const entries = this.persistence.changes(after, n + 1);
+    // Mit Byte-Grenze in Stücken: bei großen Records endet die Seite lange vor `n` Einträgen, und der Rest des Logs wäre
+    // für jede Seite umsonst gelesen. Alles hier läuft synchron, dazwischen kann sich nichts ändern.
+    const step = budget === undefined ? n + 1 : Math.min(n + 1, PULL_LOG_CHUNK);
+    let entries = this.persistence.changes(after, step), full = entries.length === step;
     const records: WireRecord[] = [];
     const deletions: WireDeletion[] = [];
     const unreadable: { kind: RecordKind; id: string }[] = [];
+    const texts: string[] = [];
     let taken = 0, bytes = 0;
-    for (const e of entries.slice(0, n)) {
+    while (taken < n) {
       if (budget !== undefined && taken > 0 && bytes >= budget) break;
+      // Einen Eintrag voraus: `more` braucht zu wissen, ob nach dem letzten genommenen noch einer kommt.
+      if (taken + 1 >= entries.length && full) {
+        const next = this.persistence.changes(entries[entries.length - 1]!.seq, step);
+        full = next.length === step;
+        entries = entries.concat(next);
+      }
+      const e = entries[taken];
+      if (!e) break;
       taken += 1;
       // Nur eine ausdrückliche Löschung ist eine Löschung; eine nicht lesbare Zeile wird übersprungen (BSD-16).
       if (e.deleted) { deletions.push(wireDeletion(e.key, e.deletedStamp)); bytes += 120; }
@@ -437,7 +463,11 @@ export class SyncService {
         const r = this.store.record(e.key);
         if (r) {
           records.push(r);
-          if (budget !== undefined) bytes += JSON.stringify(r).length;
+          if (budget !== undefined) {
+            const text = JSON.stringify(r);
+            texts.push(text);
+            bytes += text.length;
+          }
         } else if (this.persistence.rawStamp(e.key)) {
           // Die Zeile gibt es, nur lesen kann dieser Server sie nicht: ausliefern geht nicht, verschweigen darf er
           // sie nicht – ein Gerät im Voll-Pull hielte den Record sonst für gelöscht.
@@ -448,6 +478,7 @@ export class SyncService {
     }
     const page: PullPage = { records, deletions, next: taken > 0 ? entries[taken - 1]!.seq : after, more: entries.length > taken };
     if (unreadable.length > 0) page.unreadable = unreadable;
+    if (budget !== undefined) pageTexts.set(records, texts);
     return page;
   }
 
@@ -464,14 +495,14 @@ export class SyncService {
       if (mine >= this.maxWaitsPerClient) return reject(new WaitLimit("client"));
       if (this.waiters.size >= this.maxWaits) return reject(new WaitLimit("server"));
       this.perClient.set(client, mine + 1);
-      const done = () => {
-        if (this.seq <= after && !signal?.aborted && !timedOut && !this.closed) return; // noch nichts Neues: weiter warten
+      const done = (seq = this.seq) => {
+        if (seq <= after && !signal?.aborted && !timedOut && !this.closed) return; // noch nichts Neues: weiter warten
         this.waiters.delete(done);
         const n = (this.perClient.get(client) ?? 1) - 1;
         if (n <= 0) this.perClient.delete(client); else this.perClient.set(client, n);
         clearTimeout(timer);
         signal?.removeEventListener("abort", onAbort);
-        resolve(this.seq);
+        resolve(seq);
       };
       let timedOut = false;
       const onAbort = () => done();
@@ -486,7 +517,9 @@ export class SyncService {
 
   /** Alle wartenden Long-Polls prüfen lassen. */
   wake() {
-    for (const w of [...this.waiters]) w();
+    if (this.waiters.size === 0) return;
+    const seq = this.seq; // einmal lesen, nicht je Wartendem
+    for (const w of [...this.waiters]) w(seq);
   }
 
   /** Anzahl offener Long-Polls (Diagnose, Tests). */

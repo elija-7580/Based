@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { canonicalStringify, compareStamps, dateFromSwift, dateToSwift, encodeRecord, ENUMS, KNOWN_KEYS, parseRecord, safeParseRecord } from "../src/index.js";
+import { record } from "../src/model/schema.js";
 
 const fixtures = fileURLToPath(new URL("../../../fixtures/records/", import.meta.url));
 const lines = (text: string) => text.split("\n").filter((l) => l.length > 0);
@@ -109,5 +110,24 @@ describe.runIf(Boolean(real))("echter Workspace (BASED_RECORDS)", () => {
       else if (encodeRecord(r.record) !== line) failures.push(line.slice(0, 160) + " → nicht byte-gleich");
     }
     expect(failures.slice(0, 20), `${failures.length}/${all.length} fehlerhaft`).toEqual([]);
+  });
+});
+
+describe("safeParseRecord: kurzer Weg für {kind, data}", () => {
+  it("sagt dasselbe wie die Prüfung über alle Arten, auch für Ungültiges und Unbekanntes", () => {
+    const data = { id: "b", type: "page", parent: "w", sk: "a", text: "t", createdAt: 0, updatedAt: 0, future: { x: [1] } };
+    const values: unknown[] = [
+      { kind: "block", data }, { data, kind: "block" }, { kind: "block", data, extra: 1 }, { kind: "block" }, { kind: "block", other: 1 }, { kind: "block", data: { ...data, sk: 5 } },
+      { kind: "future", data }, { kind: "toString", data }, { kind: 1, data }, { data }, null, undefined, "x", [], ["block", data],
+      { kind: "view", data }, { kind: "property", data },
+    ];
+    for (const v of values) {
+      const got = safeParseRecord(v), want = record.safeParse(v);
+      expect(got.ok).toBe(want.success);
+      if (got.ok) {
+        expect(got.record).toEqual(want.data);
+        expect(Object.keys(got.record.data)).toEqual(Object.keys(want.data!.data));
+      } else expect(got.error.issues).toEqual(want.error!.issues);
+    }
   });
 });

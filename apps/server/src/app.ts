@@ -1,6 +1,7 @@
 // Der TS-based-server als Ganzes: Routen (Sync v2, v1-Kompatibilität, MCP, Health) über einem SyncService.
 import type { PlanUsage } from "./plan-usage.js";
 import { createReadStream, mkdtempSync } from "node:fs";
+import { pipeline } from "node:stream";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -75,7 +76,7 @@ import { registerContactRoutes } from "./contacts-routes.js";
 import { ContactsSync, contactsFile, registerContactsSyncRoutes } from "./contacts-sync.js";
 import { principalOf, registerShareRoutes } from "./share-routes.js";
 import type { SharePrincipal } from "./share.js";
-import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
+import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, DEFAULT_PAGE, pageJSON, SyncService, TOMBSTONE_RETENTION_DAYS, type SyncServiceOptions } from "./sync.js";
 
 export interface AppOptions extends SyncServiceOptions {
   cloudRoots?: CloudSource;
@@ -434,7 +435,7 @@ export function createApp(opts: AppOptions): App {
   /** Kennung des Serverstarts, nur auf Wunsch (`boot=1`): ältere Clients bekommen dieselbe Antwort wie immer. */
   const bootFor = (url: URL) => sync.boot && url.searchParams.get("boot") === "1" ? { boot: sync.boot } : {};
   router.add("GET", "/sync/v2/pull", ({ url, caller, req }) =>
-    handle(() => (sameProtocol(req), json({ ...share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined), ...bootFor(url) }))), { access: "shared" });
+    handle(() => (sameProtocol(req), ({ status: 200, jsonText: pageJSON(share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined), bootFor(url)) }))), { access: "shared" });
   router.add("POST", "/sync/v2/push", ({ url, body, caller, req }) =>
     handle(() => {
       sameProtocol(req);
@@ -460,7 +461,7 @@ export function createApp(opts: AppOptions): App {
       throw e;
     }
     // BSD-75: Grenze je Client (Owner bzw. geteilter Principal); darüber 429 mit Retry-After statt offener Verbindung.
-    const client = caller?.kind === "shared" ? "shared:" + JSON.stringify(caller.principal).slice(0, 200) : "owner";
+    const client = caller?.kind === "shared" ? "shared:" + (ShareService.who(principalOf(caller)) ?? "guest") : "owner";
     try {
       return json({ seq: await sync.wait(after, timeout, signal, client) });
     } catch (e) {
@@ -550,7 +551,8 @@ export function createApp(opts: AppOptions): App {
         ...(range ? { "Content-Range": `bytes ${start}-${end}/${found.size}` } : {}),
       });
       if (found.size === 0) res.end();
-      else createReadStream(found.path, { start, end }).on("error", () => res.destroy()).pipe(res);
+      // `pipeline` schließt die Datei auch, wenn der Empfänger mittendrin auflegt.
+      else pipeline(createReadStream(found.path, { start, end }), res, () => {});
       return undefined;
     }), { access: "shared" },
   );
