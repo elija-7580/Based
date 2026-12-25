@@ -14,6 +14,7 @@ import { isTrashed, titleOf } from "@based/core";
 import { changePageComment, commentOwner, pageDiscussion, postPageComment, type CommentViewer } from "@based/brain";
 import type { AssetStore } from "./assets.js";
 import { ASSET_HASH } from "./assets.js";
+import type { AuditLog } from "./audit.js";
 import type { Logger } from "./log.js";
 import type { SyncService } from "./sync.js";
 import { htmlBlockResponse, htmlBlockSource, htmlResponse, invitePage, joinedPage, linkGone, notPublished, renderShared, renderSharedPage } from "./publish.js";
@@ -70,6 +71,9 @@ export interface ShareRouteOptions {
   serverURL?: string | undefined;
   /** BSD-235: Web-Client (Gast-Modus); Access-Links zeigen dann „Open in Based“. */
   webURL?: string | undefined;
+  /** Konto des Admins hinter einer Anfrage (members.ts): seine Links enden mit ihm. */
+  account?: ((caller: Caller<unknown> | undefined) => string | undefined) | undefined;
+  audit?: AuditLog | undefined;
 }
 
 /**
@@ -89,8 +93,11 @@ function withOpenInBased(html: string, href: string, role: string): string {
 
 const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-export function registerShareRoutes(router: Router, { share, sync, assets, log, serverURL: publicURL, webURL }: ShareRouteOptions) {
+export function registerShareRoutes(router: Router, { share, sync, assets, log, serverURL: publicURL, webURL, account, audit }: ShareRouteOptions) {
   const store = share.store;
+
+  const accepted = (r: ReturnType<ShareService["acceptInvite"]>, link: SharingLink | undefined) =>
+    audit?.add("share_invite_accepted", { actor: { kind: "guest", id: r.user.id, label: r.user.name }, target: { kind: "page", id: r.pageID }, detail: { role: link?.role, link: link?.id } });
 
   // MARK: Veröffentlichte Seiten
   const published = (id: string, target: string | undefined) => {
@@ -164,6 +171,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     try {
       const r = share.acceptInvite(secret, name);
       log.info("share: invite accepted", { role: link.role });
+      accepted(r, link);
       const base = serverURL(ctx, publicURL);
       // Der Gast-Modus des Web-Clients nimmt auch den Personen-Token: `<web>/#/share/<Server>/s/<Token>`.
       return joinedPage(titleOf(store, r.pageID), r.token, base, webURL ? guestURL(webURL, `${base}/s/${encodeURIComponent(r.token)}`) : undefined);
@@ -175,6 +183,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   router.add("POST", "/share/v1/invites/accept", (ctx) => guarded(() => {
     const b = body(ctx);
     const r = share.acceptInvite(String(b.secret ?? ""), String(b.name ?? ""));
+    accepted(r, share.link(String(b.secret ?? "")));
     return json({ token: r.token, user: r.user.name, pageID: r.pageID });
   }), { access: "public", bodyLimit: 4096 });
 
@@ -277,8 +286,10 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     if (typeof b.pageID !== "string" || !LINK_KINDS.has(kind) || !isRole(role)) return error("pageID, kind (access|invite|publish), role (view|comment|edit|full)", 400);
     const days = b.expiresInDays === undefined || b.expiresInDays === null ? undefined : Number(b.expiresInDays);
     const uses = b.uses === undefined || b.uses === null ? undefined : Number(b.uses);
-    const created = share.createLink(kind, b.pageID, role, principalOf(ctx.caller), { label: typeof b.label === "string" ? b.label : undefined, expiresInDays: days, uses });
+    const created = share.createLink(kind, b.pageID, role, principalOf(ctx.caller), { label: typeof b.label === "string" ? b.label : undefined, expiresInDays: days, uses, creator: account?.(ctx.caller) });
     log.info("share: link created", { kind, role });
+    // Erneutes Veröffentlichen gibt denselben Link zurück und ist kein neuer Eintrag.
+    if (created.secret) audit?.add("share_link_created", { target: { kind: "page", id: b.pageID }, detail: { kind, role, link: created.link.id, expiresInDays: days, uses } });
     // Das Geheimnis gibt es nur in dieser Antwort; gespeichert ist allein sein Hash.
     const path = kind === "publish" ? `/p/${created.link.id}` : created.secret ? `/s/${created.secret}` : undefined;
     return json({ ...linkJSON(created.link, true), ...(path ? { path } : {}), ...(created.secret && kind !== "publish" ? { secret: created.secret } : {}) });
@@ -289,19 +300,23 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     if (typeof b.allow !== "boolean") return error("allow (true|false)", 400);
     const l = share.setLinkEmbeds(ctx.params.id!, b.allow, principalOf(ctx.caller));
     log.info("share: embeds", { allow: b.allow });
+    audit?.add("share_link_changed", { target: { kind: "page", id: l.pageID }, detail: { kind: l.kind, embeds: b.allow, link: l.id } });
     return json(linkJSON(l, share.isActive(l)));
   }), { access: "shared", bodyLimit: 1024 });
   // Rolle eines Links an Ort und Stelle ändern: der Link bleibt derselbe, wer ihn hat, bekommt die neue Rolle.
   router.add("POST", "/share/v1/links/:id/role", (ctx) => guarded(() => {
     const b = body(ctx);
     if (!isRole(b.role)) return error("role (view|comment|edit|full)", 400);
-    const l = share.setLinkRole(ctx.params.id!, b.role, principalOf(ctx.caller));
+    const l = share.setLinkRole(ctx.params.id!, b.role, principalOf(ctx.caller), account?.(ctx.caller));
     log.info("share: link role", { role: b.role });
+    audit?.add("share_link_changed", { target: { kind: "page", id: l.pageID }, detail: { kind: l.kind, role: b.role, link: l.id } });
     return json(linkJSON(l, share.isActive(l)));
   }), { access: "shared", bodyLimit: 1024 });
   router.add("POST", "/share/v1/links/:id/revoke", ({ caller, params }) => guarded(() => {
     share.revokeLink(params.id!, principalOf(caller));
     log.info("share: link revoked");
+    const l = share.state.links.find((x) => x.id === params.id);
+    audit?.add("share_link_revoked", { target: { kind: "page", id: l?.pageID }, detail: { kind: l?.kind, link: l?.id } });
     return json({ ok: true });
   }), { access: "shared" });
   router.add("POST", "/share/v1/grants", (ctx) => guarded(() => {
@@ -310,6 +325,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     const role = b.role === null || b.role === undefined ? null : b.role;
     if (role !== null && !isRole(role)) return error("role must be view, comment, edit, full or null", 400);
     share.setGrant(b.userID, b.pageID, role, principalOf(ctx.caller));
+    audit?.add(role === null ? "share_access_removed" : "share_access_set", { target: { kind: "page", id: b.pageID }, detail: { person: share.userName(b.userID), role: role ?? undefined } });
     return json({ ok: true });
   }), { access: "shared", bodyLimit: 4096 });
 

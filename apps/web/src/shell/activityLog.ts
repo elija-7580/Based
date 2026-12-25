@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Protokoll des eigenen Servers (apps/server/src/audit.ts, docs/server.md „Protokoll“): lesen, in Worte fassen,
+// als Datei holen. Lesen dürfen nur Besitzer und Admins; ändern kann es hier niemand.
+import type { SyncConfig } from "../worker/protocol.js";
+import { call, failure } from "./account.js";
+
+export interface ActivityEntry {
+  seq: number; at: number; action: string;
+  actor: { kind: string; label: string };
+  target?: { kind: string; id?: string; label?: string };
+  detail?: Record<string, string | number | boolean>;
+}
+/** `refused`: dieses Gerät darf nicht; `missing`: der Server kennt das Protokoll noch nicht. */
+export type ActivityPage = { state: "ok"; entries: ActivityEntry[]; more: boolean } | { state: "refused" } | { state: "missing" };
+
+export const ACTIVITY_FILTERS = [
+  { id: "", label: "All" },
+  { id: "sign_in", label: "Sign-in" },
+  { id: "members", label: "Members" },
+  { id: "devices", label: "Devices and apps" },
+  { id: "sharing", label: "Sharing" },
+  { id: "agents", label: "Agents" },
+  { id: "log", label: "Exports" },
+] as const;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const text = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+
+function entry(raw: unknown): ActivityEntry | undefined {
+  if (!isRecord(raw) || typeof raw.seq !== "number" || typeof raw.at !== "number" || typeof raw.action !== "string") return undefined;
+  const actor = isRecord(raw.actor) ? raw.actor : {}, target = isRecord(raw.target) ? raw.target : undefined;
+  const id = text(target?.id), label = text(target?.label);
+  return {
+    seq: raw.seq, at: raw.at, action: raw.action, actor: { kind: text(actor.kind) ?? "unknown", label: text(actor.label) ?? "Someone" },
+    ...(target ? { target: { kind: text(target.kind) ?? "", ...(id ? { id } : {}), ...(label ? { label } : {}) } } : {}),
+    ...(isRecord(raw.detail) ? { detail: Object.fromEntries(Object.entries(raw.detail).filter((e): e is [string, string | number | boolean] => ["string", "number", "boolean"].includes(typeof e[1]))) } : {}),
+  };
+}
+
+export async function readActivity(server: SyncConfig, opts: { category?: string; before?: number } = {}): Promise<ActivityPage> {
+  const q = new URLSearchParams({ ...(opts.category ? { category: opts.category } : {}), ...(opts.before !== undefined ? { before: String(opts.before) } : {}) }).toString();
+  const r = await call(server.url, "/audit/v1" + (q ? "?" + q : ""), { token: server.token });
+  if (r.status === 401 || r.status === 403) return { state: "refused" };
+  if (r.status === 404 || r.status === 405) return { state: "missing" };
+  if (!r.ok) throw await failure(r, "Could not load the activity log.");
+  const data = await r.json() as { entries?: unknown; more?: unknown };
+  return { state: "ok", entries: (Array.isArray(data.entries) ? data.entries : []).map(entry).filter((e): e is ActivityEntry => !!e), more: data.more === true };
+}
+
+/** Das ganze Protokoll (oder ein Bereich) als Datei; der Export steht danach selbst im Protokoll. */
+export async function exportActivity(server: SyncConfig, format: "csv" | "json", category = "", day = new Date()): Promise<{ name: string; data: Uint8Array; mime: string }> {
+  const r = await call(server.url, `/audit/v1/export?format=${format}${category ? "&category=" + encodeURIComponent(category) : ""}`, { token: server.token });
+  if (!r.ok) throw await failure(r, "Could not export the activity log.");
+  return { name: `based-activity-${day.toISOString().slice(0, 10)}.${format}`, data: new Uint8Array(await r.arrayBuffer()), mime: format === "csv" ? "text/csv" : "application/json" };
+}
+
+const ROLE: Record<string, string> = { view: "can view", comment: "can comment", edit: "can edit", full: "full access" };
+const LINK: Record<string, string> = { access: "a link", invite: "an invitation", publish: "a public page" };
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Ein Satz ohne den Handelnden (der steht darunter). `titleOf` löst Seiten auf: das Protokoll kennt nur ihre Kennung. */
+export function activityText(e: ActivityEntry, titleOf: (id: string) => string | undefined = () => undefined): string {
+  const d = e.detail ?? {}, name = e.target?.label;
+  const page = (e.target?.id && titleOf(e.target.id)) || "a page";
+  const quoted = page === "a page" ? page : `“${page}”`;
+  const link = LINK[String(d.kind)] ?? "a link", role = ROLE[String(d.role)];
+  const ended = [typeof d.signedOut === "number" && d.signedOut ? plural(d.signedOut, "sign-in ended", "sign-ins ended") : "", typeof d.linksEnded === "number" && d.linksEnded ? plural(d.linksEnded, "link ended", "links ended") : ""].filter(Boolean).join(", ");
+  const and = ended ? ` (${ended})` : "";
+  const from = d.codeFrom ? ` from ${d.codeFrom}` : "";
+  switch (e.action) {
+    case "sign_in": return `Signed in on ${name ?? "a device"}`;
+    case "sign_in_failed": return name ? `Failed sign-in for ${name}` : "Failed sign-in with an unknown email";
+    case "sign_out": return `Signed out on ${name ?? "a device"}`;
+    case "account_created": return `Created the owner account ${name ?? ""}`.trim();
+    case "account_recovered": return "Recovered the owner account with a code";
+    case "account_reset": return "Reset the owner account on the server";
+    case "password_changed": return `Changed the password${and}`;
+    case "recovery_codes_created": return "Created new recovery codes";
+    case "server_token_access_changed": return d.fromOtherDevices ? "Allowed the server token from other devices" : "Blocked the server token from other devices";
+    case "member_invited": return `Invited ${name ?? "someone"} as ${d.role === "admin" ? "admin" : "member"}`;
+    case "member_code_withdrawn": return `Withdrew the code for ${name ?? "someone"}`;
+    case "member_joined": return `Joined as ${d.role === "admin" ? "admin" : "member"}${d.codeFrom ? ` with a code from ${d.codeFrom}` : ""}`;
+    case "member_role_changed": return `Made ${name ?? "someone"} ${d.to === "admin" ? "an admin" : "a member"}${and}`;
+    case "member_reset_code_created": return `Created a password reset code for ${name ?? "someone"}`;
+    case "member_password_reset": return `Set a new password with a code${from}`;
+    case "member_removed": return `Removed ${name ?? "someone"}${and}`;
+    case "device_added": return `Added the device ${name ?? ""}`.trim();
+    case "device_paired": return `Paired the device ${name ?? ""}`.trim();
+    case "device_revoked": return `Removed the device ${name ?? ""}`.trim();
+    case "app_added": return `Connected the app ${name ?? ""}`.trim();
+    case "app_commands_changed": return `Changed what the app ${name ?? ""} may do`.replace("  ", " ");
+    case "app_revoked": return name ? `Disconnected the app ${name}` : "Disconnected an app";
+    case "share_link_created": return d.kind === "publish" ? `Published ${quoted} to the web` : `Created ${link} to ${quoted}${role ? ` (${role})` : ""}`;
+    case "share_link_changed": return `Changed ${link} to ${quoted}${role ? ` (${role})` : ""}`;
+    case "share_link_revoked": return d.kind === "publish" ? `Unpublished ${quoted}` : `Ended ${link} to ${quoted}`;
+    case "share_invite_accepted": return `Accepted an invitation to ${quoted}`;
+    case "share_access_set": return `Gave ${d.person ?? "someone"} access to ${quoted}${role ? ` (${role})` : ""}`;
+    case "share_access_removed": return `Removed access to ${quoted} from ${d.person ?? "someone"}`;
+    case "agent_request_allowed": return `Allowed an agent to use ${d.tool ?? "a tool"}`;
+    case "agent_request_denied": return `Declined an agent's request to use ${d.tool ?? "a tool"}`;
+    case "agent_request_closed": return `An agent's request to use ${d.tool ?? "a tool"} ended without an answer`;
+    case "log_exported": return `Exported this log as ${String(d.format ?? "a file").toUpperCase()}`;
+    // Ein neuerer Server kennt mehr: lesbar statt verschwiegen.
+    default: return e.action.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  }
+}
+
+const KIND: Record<string, string> = { owner: "Owner", admin: "Admin", member: "Member", guest: "Guest", device: "Paired device", app: "App" };
+
+/** Wer es war: „mara@example.org · Admin“. Der Server und das Server-Token nennen sich selbst. */
+export const activityActor = (e: ActivityEntry): string => (KIND[e.actor.kind] ? `${e.actor.label} · ${KIND[e.actor.kind]}` : e.actor.label);

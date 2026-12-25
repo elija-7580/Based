@@ -13,6 +13,8 @@ import { spawnAgent } from "@based/brain/acp-node";
 import { createPage, addRow, agentPerson, createTaskTracker, pv, setValue, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { ServerAgents, type ServerProviderStatus } from "../src/agent-engine.js";
 import { serverProvider } from "../../web/src/ai/serverProvider.js";
+import { selfMcpServer } from "../src/main.js";
+import { liveSession, SelfAccess } from "../src/self-access.js";
 import { get, post, startApp, TOKEN } from "./helpers.js";
 
 const FAKE = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
@@ -42,19 +44,22 @@ function host(o: { claude?: boolean; codex?: "chatgpt" | "none" }) {
 
 const connectionsAsked: (ChatConnections | undefined)[] = [];
 
-async function server(o: { claude?: boolean; codex?: "chatgpt" | "none"; env?: Record<string, string> }) {
+async function server(o: { claude?: boolean; codex?: "chatgpt" | "none"; env?: Record<string, string>; mcp?: boolean }) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "agents-")));
-  const coding = new CodingSessions({
+  const at = { url: "" };
+  const selfAccess: SelfAccess = new SelfAccess((id) => liveSession(coding, id));
+  const coding: CodingSessions = new CodingSessions({
     agents: () => [agent("claude"), agent("codex"), agent("gemini"), { ...agent("goose"), command: "goose-not-installed" }],
     roots: [root],
-    chatMcpServers: (c) => { connectionsAsked.push(c); return []; },
+    chatMcpServers: (c, session) => { connectionsAsked.push(c); return o.mcp ? [selfMcpServer(at.url, selfAccess, c, session)] : []; },
     connect: (a, cwd, roots, permissions) => spawnAgent(a, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }),
   });
   const codingHost = host(o);
   const now = Date.now();
   const make = (store: WorkspaceStore) => new ServerAgents(store, { env: o.env ?? {}, coding, codingHost });
-  const app = await startApp({ nowMillis: () => now, scheduleEvery: false, coding, codingHost, agentEngine: (store) => make(store).engine(), agentModels: make });
+  const app = await startApp({ nowMillis: () => now, scheduleEvery: false, coding, codingHost, selfAccess, agentEngine: (store) => make(store).engine(), agentModels: make });
   apps.push(app);
+  at.url = app.url;
   return { app, now, coding };
 }
 
@@ -186,6 +191,33 @@ describe("Agenten auf dem Server mit Abo", () => {
     const run = runsOf(app)[0]!;
     expect(run.data).toMatchObject({ status: "done", result: "Hi there", model: "Claude plan (Claude Code)" });
     await waitFor(() => coding.list().every((s) => s.state === "closed"));
+  });
+
+  it("die Verbindung einer Sitzung verrät nie das Haupt-Token; ihr eigenes gilt nur für ihr /mcp und endet mit ihr", async () => {
+    const { app, coding } = await server({ claude: true, codex: "none", mcp: true });
+    const view = await coding.create({ agentId: "claude", cwd: coding.roots[0]!, purpose: "chat", connections: { run: "r1" } });
+    const say = async (text: string) => {
+      const from = coding.get(view.id)!.eventCount;
+      coding.prompt(view.id, text);
+      await waitFor(() => coding.get(view.id)!.state === "idle");
+      return (await coding.events(view.id, from, 0)).events.map((e) => (e.type === "text" ? e.text : "")).join("");
+    };
+    // Was das Modell sieht und ausgeben kann.
+    const seen = await say("mcp-access");
+    expect(seen).not.toContain(TOKEN);
+    const { url, headers } = (JSON.parse(seen) as { url: string; headers: { name: string; value: string }[] }[])[0]!;
+    const authorization = headers.find((h) => h.name === "Authorization")!.value;
+    expect(authorization).toMatch(/^Bearer bds_/);
+    expect(await say('mcp-call create_page {"title":"From the run"}')).toContain("From the run");
+
+    const list = (to: string, extra: Record<string, string> = {}) => fetch(to, { method: "POST", headers: { Authorization: authorization, "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...extra }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) }).then((r) => r.status);
+    expect(await list(url)).toBe(200);
+    // Andere Parameter (fremder Lauf, alle Verbindungen), über einen Proxy von außen, andere Routen: nein.
+    for (const other of [url.replace("run=r1", "run=r2"), url.replace("run=r1", "connections=chat"), `${app.url}/mcp`]) expect(await list(other), other).toBe(401);
+    expect(await list(url, { "X-Forwarded-For": "203.0.113.9" })).toBe(401);
+    for (const path of ["/members/v1", "/server/info", "/devices", "/contacts/v1/phone", "/coding/sessions"]) expect((await fetch(app.url + path, { headers: { Authorization: authorization } })).status, path).toBe(401);
+    coding.close(view.id);
+    expect(await list(url)).toBe(401);
   });
 
   it("nur ChatGPT angemeldet: Codex übernimmt als Standard; Zustand nennt beide Abos und alle Key-Anbieter", async () => {

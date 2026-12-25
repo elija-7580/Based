@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { CodexChatEngine, CodingClient, CodingSessions, RedactingEngine, Redactor, runTurn, type AgentDefinition, type ChatEvent } from "@based/brain";
 import { spawnAgent } from "@based/brain/acp-node";
-import { chatMcpAddress } from "../src/main.js";
+import { selfMcpServer } from "../src/main.js";
+import { liveSession, SelfAccess } from "../src/self-access.js";
 import { startApp, TOKEN } from "./helpers.js";
 
 const FAKE = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
@@ -20,12 +21,13 @@ afterEach(async () => { for (const a of apps.splice(0)) await a.close(); });
 async function setup() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "redacted-chat-")));
   let base = "";
-  const coding = new CodingSessions({
+  const selfAccess: SelfAccess = new SelfAccess((id) => liveSession(coding, id));
+  const coding: CodingSessions = new CodingSessions({
     agents: () => [codex], roots: [root],
-    chatMcpServers: (connections, session) => [{ name: "based", url: chatMcpAddress(base, connections, session), headers: { Authorization: `Bearer ${TOKEN}` } }],
+    chatMcpServers: (connections, session) => [selfMcpServer(base, selfAccess, connections, session)],
     connect: (agent, cwd, roots, permissions) => spawnAgent(agent, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }),
   });
-  const app = await startApp({ coding, codingLongPollMs: 1_000 });
+  const app = await startApp({ selfAccess, coding, codingLongPollMs: 1_000 });
   apps.push(app);
   base = app.url;
   const client = new CodingClient({ url: app.url, token: TOKEN });
