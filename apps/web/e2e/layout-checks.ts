@@ -44,8 +44,8 @@ export async function overflows(page: Page): Promise<string[]> {
       const cs = getComputedStyle(el);
       if (cs.visibility === "hidden" || cs.opacity === "0" || cs.clipPath !== "none" || (cs.clip !== "auto" && cs.clip !== "")) continue;
       if (inScroller(el)) continue;
-      // Mit „…“ gekürzt, aber auf fast nichts (weniger als drei Zeichen Platz)
-      if (cs.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1 && el.clientWidth < parseFloat(cs.fontSize) * 2) out.push(`auf fast nichts gekürzt: ${label(el)} (${el.clientWidth} px)`);
+      // Mit „…“ gekürzt, aber auf fast nichts (weniger als drei Zeichen Platz; der Titel einer Zeile braucht mehr, er ist das Einzige, woran man sie erkennt)
+      if (cs.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1 && el.clientWidth < parseFloat(cs.fontSize) * (el.matches(".based-row-title") ? 5 : 2)) out.push(`auf fast nichts gekürzt: ${label(el)} (${el.clientWidth} px)`);
       // Toleranz 4 px: WebKit zählt das Leerzeichen am Zeilenende umbrochener Zeilen mit (unsichtbar).
       if (el.scrollWidth > el.clientWidth + 4 && cs.display !== "inline") {
         const clipped = cs.overflowX === "hidden" || cs.overflowX === "clip";
@@ -121,6 +121,12 @@ export async function overlaps(page: Page): Promise<string[]> {
         const top = hit && (a.el.contains(hit) || hit.contains(a.el) ? a : b.el.contains(hit) || hit.contains(b.el) ? b : undefined);
         if (!top) continue; // etwas Drittes liegt darüber
         const other = top === a ? b : a;
+        // Eine Leiste mit Verlauf als Grund (Eingabefeld auf Home) lässt den Text dahinter auslaufen: auch verdeckt.
+        const veiled = (el: Element, from: Element) => {
+          for (let p: Element | null = el; p && !p.contains(from); p = p.parentElement) if (getComputedStyle(p).backgroundImage.includes("gradient")) return true;
+          return false;
+        };
+        if (veiled(a.el, b.el) || veiled(b.el, a.el)) continue;
         let covered = false;
         for (let p: Element | null = top.el; p && !p.contains(other.el); p = p.parentElement) {
           const bg = getComputedStyle(p).backgroundColor;

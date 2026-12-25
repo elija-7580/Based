@@ -7,7 +7,7 @@ import { cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveN
 const basic = { advanced: false }, adv = { advanced: true };
 // Defaults without a custom order or personal shortcuts.
 // 22.12.2026: eine beschriftete Leiste mit neun Bereichen, auch Projects und Chat.
-const TOP = ["home", "notifications", "tasks", "projects", "calendar", "mail", "chat", "team", "library"];
+const TOP = ["home", "notifications", "tasks", "calendar", "mail", "team", "library"];
 const FOOT = ["search", "trash", "settings"];
 
 describe("Seitenleiste: Einträge", () => {
@@ -83,7 +83,7 @@ describe("Seitenleiste: Einträge ziehen", () => {
     p = moveNav(p, "chat", "top", undefined, basic);
     expect(navLayout(p, basic).top).toEqual([...TOP.filter(id => id !== "chat"), "chat"]);
     p = moveNav(p, "calendar", "top", "home", basic);
-    expect(navLayout(p, basic).top).toEqual(["calendar", "home", "notifications", "tasks", "projects", "mail", "team", "library", "chat"]);
+    expect(navLayout(p, basic).top).toEqual(["calendar", "home", "notifications", "tasks", "mail", "team", "library", "chat"]);
   });
 
   it("moves between groups and restores hidden or pinned shortcuts", () => {

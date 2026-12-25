@@ -833,7 +833,8 @@ export class StoreHost {
     const rows: [string, number, boolean, string][] = [
       ["Pay rent", sw(day.getTime()), false, open!],
       ["Call the dentist", sw(day.getTime()), false, done!],
-      ["Ship the release", sw(Date.now() + 2 * 3_600_000), true, open!],
+      // Höchstens 23:59: nach 22 Uhr läge „in zwei Stunden“ sonst schon auf morgen.
+      ["Ship the release", sw(Math.min(Date.now() + 2 * 3_600_000, new Date(day).setHours(23, 59))), true, open!],
       // „Good morning“-Überblick (11.12.2026): eine überfällige und eine Zeile in drei Tagen (liegen außerhalb des Bogens von heute)
       ["File the tax return", sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() - 3).getTime()), false, open!],
       ["Plan the offsite", sw(new Date(day.getFullYear(), day.getMonth(), day.getDate() + 3).getTime()), false, open!],

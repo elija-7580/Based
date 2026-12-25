@@ -158,7 +158,7 @@ export function selectionAfterDone(keys: readonly string[], gone: string): strin
 
 /** Zwei Zeilen je Eintrag: oben worum es geht, darunter was passiert ist („Main agent finished · Three phases …“). */
 export function inboxText(h: { title: string; subject?: string; body?: string; kind?: string; actor?: { name: string } }): { title: string; detail?: string } {
-  // „Writer wants to create page“ statt „Writer needs your approval · Wants to create page“
+  // „Writer wants to create a page“ statt „Writer needs your approval · Wants to create a page“
   if (h.kind === "needsYou" && h.subject && h.actor && h.body?.startsWith("Wants to ")) return { title: h.subject, detail: `${h.actor.name} w${h.body.slice(1)}` };
   const detail = [h.subject ? h.title : undefined, h.body].filter(Boolean).join(" · ");
   return { title: h.subject ?? h.title, ...(detail ? { detail } : {}) };
