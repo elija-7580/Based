@@ -442,8 +442,9 @@ for (const theme of ["light", "dark"] as const) {
         const current = bar.getByRole("navigation", { name: "Breadcrumb", exact: true }).locator('[aria-current="page"]');
         await expect(current).toHaveText("Untitled board");
         expect(await current.evaluate(el => el.scrollWidth - el.clientWidth), "full board title").toBeLessThanOrEqual(1);
-        for (const label of ["Back", "Share", "AI chat", "Page menu"]) {
-          const button = bar.getByRole("button", { name: label === "Share" ? /^Share(?:\s|$)/ : label, exact: true });
+        // On the phone "Share" is an entry of the page menu (elements.md, "Telefon").
+        for (const label of ["Back", "Ask about this page", "Page menu"]) {
+          const button = bar.getByRole("button", { name: label, exact: true });
           await expect(button).toBeVisible();
           const rect = (await button.boundingBox())!;
           expect(Math.min(rect.width, rect.height), label).toBeGreaterThanOrEqual(44);

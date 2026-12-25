@@ -11,11 +11,12 @@
 // kein Knopf ist (Hinweis beim Leeren des Papierkorbs) oder auf eine Entscheidung wartet (Mail: „Review 3“).
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { BasedButton, BasedMenu, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedIconButton, BasedMenu, type BasedMenuItem } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { ActivePane } from "./areaSidebar.js";
 import { ACTION_KEYS } from "./actionKeys.js";
 import { ownsPlainKeys } from "./goKeys.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 
 const SLOT = "[data-area-actions]";
 const MORE = "[data-area-more]";
@@ -45,6 +46,7 @@ export function AreaActions({ count, main, more, children }: { count?: ReactNode
     setSlot(panel?.querySelector<HTMLElement>(SLOT) ?? null);
     setEnd(panel?.querySelector<HTMLElement>(MORE) ?? null);
   }, []);
+  const phone = useIsPhone();
   const plainN = !!main && (main.keys ?? ACTION_KEYS.create) === ACTION_KEYS.create;
   useEffect(() => {
     if (!active || !plainN) return;
@@ -63,6 +65,8 @@ export function AreaActions({ count, main, more, children }: { count?: ReactNode
     {children}
     {main ? <span className="area-action-main" data-key-n="" ref={button}>
       {main.items ? <BasedMenu label={main.label} variant="secondary" align="end" keys={main.keys ?? ACTION_KEYS.create} items={main.items} />
+        // Am Telefon ist die Hauptaktion das Plus oben rechts, ohne Textknopf im Kopf (elements.md, „Telefon“).
+        : phone && main.icon === undefined ? <BasedIconButton label={main.label} icon={<Icon name="plus" size={24} />} {...(main.disabled ? { disabled: true } : {})} onClick={() => main.onClick?.()} />
         : <BasedButton label={main.label} variant="secondary" keys={main.keys ?? ACTION_KEYS.create} {...(main.icon === undefined ? { icon: <Icon name="plus" size={16} /> } : main.icon ? { icon: main.icon } : {})}
             {...(main.disabled ? { disabled: true } : {})} {...(main.busy ? { busy: true } : {})} onClick={() => main.onClick?.()} />}
     </span> : null}

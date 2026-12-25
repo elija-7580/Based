@@ -13,7 +13,7 @@ Test `packages/brain/test/routines-reliability.test.ts`.
 | Zeitzone | „daily 07:00“ wurde in der Zone des **ausführenden** Geräts gerechnet. Der Server (UTC) startete eine Berliner 07:00-Routine um 08:00 bzw. 09:00 Ortszeit | Neues optionales Feld `ScheduleData.timeZone` (IANA). Neue und neu getaktete Routinen halten die Zone fest; `claimSchedule` rechnet in ihr. Ohne Feld wie bisher |
 | Sommerzeit | `Date.setHours` des Geräts | Mit Zone: Uhrzeit in der Lücke (02:30 im März) eine Stunde später, doppelte Stunde (Oktober) einmal, beim ersten Auftreten. 07:00 bleibt über die Umstellung 07:00 |
 | Wiederholte Ereignisse | `row.changed` mit `updatedAt` im Schlüssel, Mail mit Message-ID, Termin mit Beginn | unverändert; dazu feste Lauf-ID |
-| Gelöschte Agenten | `deleteAgent` hängt Routinen an den Hauptagenten. Kam ein Lauf vor dem Abgleich zustande, lief er mit unbekanntem Agenten | Fehlt der Agent: abgebrochener Lauf mit Grund „the agent of this routine no longer exists“, nie still als Hauptagent (der mehr Rechte haben kann). „Run now“ meldet einen Fehler |
+| Gelöschte Agenten | `deleteAgent` hängte Routinen an den Hauptagenten (bis 25.12.2026). Kam ein Lauf vor dem Abgleich zustande, lief er mit unbekanntem Agenten | Fehlt der Agent: abgebrochener Lauf mit Grund „the agent of this routine no longer exists“, nie still als Hauptagent (der mehr Rechte haben kann). „Run now“ meldet einen Fehler. Seit 25.12.2026 pausiert `deleteAgent` die Routinen des Agenten; einschalten geht erst, wenn jemand einen anderen Agenten wählt. Wartende Läufe eines gelöschten Agenten enden beim Start mit Grund |
 | Fehlerhafte Ausführung | Lauf `failed`, Benachrichtigung, Vorschlag „Try again“ | Vorübergehende Fehler wiederholen sich selbst (nächster Abschnitt), der Rest wie bisher |
 | Abbruch und Wiederaufnahme | Lease je Lauf (5 min), Freigaben überstehen Neustart (`resume`) | unverändert |
 | Endlosschleifen | 20 Läufe je Routine und Stunde. Zwei Routinen mit `by: "anyone"`, die einander auslösen, kamen zusammen auf 40 und mehr | Zusätzlich höchstens 60 Ereignis-Läufe aller Routinen zusammen je Stunde (`ROUTINE_MAX_EVENT_RUNS_PER_HOUR`), danach ein Vermerk je Routine |
@@ -136,3 +136,22 @@ Ein Typ-Index im Store (`store.childrenOfType("w", type)`, nachgeführt in `_set
 der nächste Schritt, wenn 50.000 Records realistisch werden; eine eigene Datenbank ist nach diesen Zahlen nicht nötig.
 Ein Cache über `store.revision` in brain wurde verworfen: Lesezugriffe innerhalb einer laufenden Transaktion würden
 veraltete Listen sehen.
+
+## Abgeschaltet heißt abgeschaltet (25.12.2026)
+
+Vor dem Start prüft `AgentStore.claimRun` jeden wartenden Lauf noch einmal (`startStop`), auf dem Server und in der App:
+
+- **Routine pausiert oder gelöscht:** Der Lauf endet als „Skipped“ mit Grund. Pausieren und Löschen beenden wartende
+  Läufe schon selbst; die Prüfung beim Start fängt Änderungen von anderen Geräten ab. „Run now“, „Retry“ und eine
+  erteilte Freigabe sind ausdrücklich gewollt und laufen weiter. Ein Lauf, der schon arbeitet, wird nicht abgebrochen.
+- **Agent gelöscht:** Der Lauf endet mit Grund, statt mit den Verbindungen des Hauptagenten zu laufen. Fehlt der Agent
+  oder die Routine nur, weil der Abgleich noch aussteht (kein Löschvermerk), wartet der Lauf.
+- **Dieselbe Routine arbeitet schon:** Der Lauf wartet. Nach der Uhr wartet höchstens einer; ein neuerer Termin ersetzt
+  ihn. Läufe aus Ereignissen (Mail, Zeile) werden nie ersetzt, sie laufen nacheinander.
+
+`updateSchedule` rechnet den nächsten Termin nur neu, wenn sich Zeit, Zeitzone oder Auslöser wirklich ändern. Der Dialog
+schickt sie bei jedem Speichern mit. Eine wartende Mail-Zustellung wird vor dem Start neu zugeordnet: Passt die Routine
+nicht mehr zur Mail, entfällt sie.
+
+**Grenze:** Zwei Geräte, die sich nicht erreichen, sehen den laufenden Lauf des anderen nicht. Ein Lauf, der auf eine
+Freigabe wartet, sperrt die Routine nicht.

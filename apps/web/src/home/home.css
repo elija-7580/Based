@@ -12,11 +12,10 @@
 .home-greet { display: flex; flex-direction: column; gap: var(--space-1); padding: 0 var(--space-2); }
 .home-date { user-select: none; font-variant-numeric: tabular-nums; }
 .home-sentence { margin: 0; color: var(--muted); text-wrap: pretty; }
-.home-sentence mark, .home-mark {
+.home-sentence mark {
   background: transparent; color: inherit; padding: 0 1px;
   box-shadow: inset 0 -0.42em 0 color-mix(in srgb, var(--marker) 85%, transparent);
 }
-.home-sentence button.home-mark { border: 0; font: inherit; cursor: pointer; color: var(--ink); }
 
 /* Die Liste: ein Tab-Stopp, Gruppen nach Zeit, Zeilen in Standardhöhe. Ein Rahmen zur Zeit: die Liste zeigt den
    Fokusrahmen nur ohne Auswahl, sonst trägt ihn die gewählte Zeile (innen). */
@@ -48,6 +47,9 @@
 .home-preview-title { margin: 0; overflow-wrap: anywhere; }
 .home-preview-sub { margin: 0; overflow-wrap: anywhere; }
 .home-preview-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.home-preview-approval { display: grid; justify-items: start; gap: var(--space-3); min-width: 0; }
+.home-preview-approval > * { max-width: 100%; }
+.home-preview-approval > .approval-details { width: 100%; }
 .home-preview-page { flex: 1; min-height: 8rem; overflow: auto; padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--bg); }
 
 /* Notizen (Elija 22.11.2026): neu anlegen, importieren, suchen, zuletzt geöffnet */
@@ -285,7 +287,6 @@ html[data-phone] .project-overview .task-actions { flex-basis: 100%; }
 html[data-phone] .project-overview .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 html[data-phone] .project-overview .metric { overflow-wrap: anywhere; }
 html[data-phone] .project-overview .timeline { grid-template-columns: minmax(0, 28%) minmax(0, 1fr); }
-html[data-phone] .project-overview .timeline .axis span:nth-child(2) { position: static !important; transform: none !important; }
 html[data-phone] :is(.project-overview, [role="dialog"], dialog) :is(kbd,.keycap) { display: none; }
 
 /* Projekt als Seite (24.12.2026): eine Spalte, eine linke Kante; nur der Inhalt rollt, das Eingabefeld steht unten fest wie auf Home. */

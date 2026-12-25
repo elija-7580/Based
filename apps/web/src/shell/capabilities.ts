@@ -21,6 +21,7 @@ export const creation = {
   squad: { title: "New squad", icon: "teamspace", keywords: "agents team squad", route: { name: "team", tab: "squads" } },
   routine: { title: "New routine", icon: "history", keywords: "agents team routine", route: { name: "team", tab: "routines" } },
   plan: { title: "New plan", icon: "graph", keywords: "agents team plan", route: { name: "team", tab: "plans" } },
+  project: { title: "New project", icon: "folder", keywords: "goal projekt vorhaben", route: { name: "team", tab: "projects" } },
 } as const satisfies Record<CreateKind, { title: string; icon: IconName; keywords: string; route: Route }>;
 
 export const capabilities = new Map(OBJECT_TYPES.map(type => {

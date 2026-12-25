@@ -2,7 +2,7 @@ import { buildOutline, createPage, createTeamspace, MemoryPersistence, setFavori
 import { describe, expect, it, vi } from "vitest";
 import { backSteps } from "./backSteps.js";
 import { browserTabsStorage, History, routeFromHash, routeToHash, type Route, type SavedTabs, type TabsStorage } from "./router.js";
-import { ancestorsInOutline, dropZone, flattenSidebar, openPages, rowIndexOf, steadyRecent } from "./sidebarModel.js";
+import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRows, recentRows, rowIndexOf, steadyRecent } from "./sidebarModel.js";
 
 // Passing undefined selects browserTabsStorage(), shared between tests on Node 26.
 
@@ -61,6 +61,21 @@ describe("Seitenleisten-Zeilen", () => {
     expect(steadyRecent(["a", "b", "c"], ["d", "c", "a", "b"], 3)).toEqual(["a", "d", "c"]);
     expect(steadyRecent(["a", "b"], ["c", "b", "a"], 3)).toEqual(["a", "b", "c"]);
     expect(steadyRecent([], ["x", "y"], 3)).toEqual(["x", "y"]);
+  });
+
+  it("Recent: neu Geöffnetes erscheint sofort, auch wenn der Verlauf länger ist als die Zeilen", () => {
+    const { o, a, b, c, d } = outline(); // b ist Favorit
+    expect(recentRows([], ["weg", b, a, c], o, 2)).toEqual([a, c]);
+    expect(recentRows([a, c], [d, a, c], o, 2)).toEqual([a, d]);
+    expect(recentRows([a, d], [d, a, c], o, 2)).toEqual([a, d]);
+  });
+
+  it("⇧-Auswahl geht nach Zeilen, auch wenn eine Seite zweimal dasteht", () => {
+    const rows = ["a", "b", "c", "c/b", "d"].map((key) => ({ key, id: key.split("/").at(-1)! }));
+    expect(pickRows(rows, { id: "d", key: "d" }, { id: "b", key: "c/b" })).toEqual(["b", "d"]);
+    expect(pickRows(rows, { id: "a" }, { id: "b", key: "b" })).toEqual(["a", "b"]);
+    expect(pickRows(rows, { id: "a" }, { id: "b", key: "c/b" })).toEqual(["a", "b", "c"]);
+    expect(pickRows(rows, { id: "x" }, { id: "b", key: "b" })).toEqual([]);
   });
 
   it("ohne Teamspaces: kein leerer Abschnitt, „Private“ bietet das Anlegen an", () => {

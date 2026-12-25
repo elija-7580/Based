@@ -1,4 +1,5 @@
 // Reine Abbildungen der Based-Wrapper auf Astryx-Props (ohne React, darum hier und getestet).
+import { tidyEntries, type MenuEntry } from "../native/logic.js";
 
 /** Based kennt vier Button-Rollen; „primary“ = Tinte, höchstens eine pro Ansicht. */
 export type BasedButtonVariant = "primary" | "secondary" | "ghost" | "danger";
@@ -56,6 +57,14 @@ export function menuItems<K = never>(items: readonly BasedMenuItem[], cap?: (key
   const last = out[out.length - 1];
   if (last && "type" in last) out.pop();
   return out;
+}
+
+/** Dieselben Einträge für ein Menü des Systems (native/systemUI.ts). */
+export function menuEntries(items: readonly BasedMenuItem[]): MenuEntry[] {
+  return tidyEntries(items.map((it): MenuEntry => it.label === undefined ? { separator: true } : {
+    label: it.label, run: () => it.onSelect?.(),
+    ...(it.description ? { hint: it.description } : {}), ...(it.disabled ? { disabled: true } : {}), ...(it.danger ? { danger: true } : {}),
+  }));
 }
 
 export interface BasedPickerOption {

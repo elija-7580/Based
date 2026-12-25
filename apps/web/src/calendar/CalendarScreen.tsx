@@ -11,6 +11,7 @@ import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, cal
 import { derivedID, weekStartForLocale } from "@based/core";
 import { CalendarFiles } from "./CalendarFiles.js";
 import { BookingDialog } from "./BookingDialog.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { BasedCheck, BasedInlineForm, BasedButton, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedSwitcher, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { commandVisible } from "../shell/beta.js";
@@ -93,6 +94,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   /** Termin aus der Adresse (Meldung, ⌘K, Link): wird gezeigt und geöffnet, danach steht wieder #calendar da. */ eventID?: string | undefined; onSettle?: (r: Route) => void }) {
   const now=useNow(60_000);
   const today=startOfDay(now);
+  const phone=useIsPhone();
   const [day,setDay]=useState(today);
   const [view,setView]=useState<View>(()=>(calendarViewPref.get()|| (window.innerWidth<620?"day":"week")) as View);
   const rolling=useSyncExternalStore(calendarRolling.subscribe,calendarRolling.get);
@@ -516,8 +518,10 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         </div>
       </header>
       <div className="cal-toolbar cal-controls">
-        <BasedSwitcher label="Calendar view" value={view} items={modes} onChange={v=>go(day,v as View)} />
+        {phone?null:<BasedSwitcher label="Calendar view" value={view} items={modes} onChange={v=>go(day,v as View)} />}
         <div className="cal-actions">
+          {/* Am Telefon eine Zeile Bedienung vor dem ersten Termin, die Ansicht steckt in einem Menü. */}
+          {phone?<BasedPicker label="Calendar view" brief value={view} options={modes} onChange={v=>go(day,v as View)} />:null}
           {canWrite?<BasedIconButton label="Quick entry" tooltip="Quick entry (Q)" keys="Q" icon={<Icon name="edit" size={16}/>} pressed={quick} testID="calendar-quick-toggle" onClick={()=>{setQuick(!quick);setSearch(false);setQuery("");}} />:null}
           <span data-area-search=""><BasedIconButton label="Search events" tooltip="Search events (/)" keys={ACTION_KEYS.search} icon={<Icon name="search" size={16}/>} pressed={search} onClick={()=>{setSearch(!search);setQuery("");setQuick(false);}} /></span>
           {hasLocal?<BasedIconButton label="Schedule a task" icon={<Icon name="tasks" size={16}/>} pressed={showTasks} onClick={()=>setShowTasks(!showTasks)} />:null}

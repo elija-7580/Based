@@ -35,6 +35,8 @@ import { browserKeep, keepRow } from "../../shell/storagePersist.js";
 import { weekStartForLocale } from "@based/core";
 import { Group, Note, Row, Value } from "./parts.js";
 import { AccountGroup } from "./AccountGroup.js";
+import { PhoneSection } from "./PhoneSection.js";
+import { PHONE_LAYOUT_QUERY } from "../../phone/usePhoneLayout.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn, type AccountInfo } from "../../shell/account.js";
 import { clockSkewText } from "./clockSkew.js";
 import { AiSettingsSection } from "../../chat/AiSettingsSection.js";
@@ -43,7 +45,7 @@ import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
 import { AI_OPTION, aiSetting } from "../../shell/ai.js";
 import { LayoutOptionsPanel, updateLayout, useLayoutOptions } from "../../shell/layoutOptions.js";
-import { NAV, cleanNavPrefs, hideNav, navAvailable, navLayout, showNav, type NavID } from "../../shell/sidebarNav.js";
+import { NAV, cleanNavPrefs, hideNav, navAvailable, shownLayout, showNav, type NavID } from "../../shell/sidebarNav.js";
 
 type ChoiceKey = "theme" | "font" | "style" | "marker" | "density";
 interface Choice { key: ChoiceKey; label: string; hint?: string; options: { value: string; label: string; swatch?: string }[] }
@@ -741,14 +743,14 @@ function AreasSection({ appearance }: SettingsSectionProps) {
   const raw = useSyncExternalStore(sidebarNavPrefs.subscribe, () => JSON.stringify(sidebarNavPrefs.get() ?? null));
   const prefs = cleanNavPrefs(JSON.parse(raw));
   const opts = { advanced: appearance.agentDetails, ai };
-  const layout = navLayout(prefs, opts);
-  const shown = new Set<NavID>([...layout.top, ...layout.footer]);
   const shortcuts = useLayoutOptions();
+  const layout = shownLayout(prefs, { ...opts, pageTree: shortcuts.pageTree });
+  const shown = new Set<NavID>([...layout.top, ...layout.footer]);
   const custom = shortcuts.railLabels || !shortcuts.create || shortcuts.actions !== "regular" || prefs.pinned.length || prefs.hidden.length || prefs.lowered?.length || prefs.order?.length || prefs.footerOrder?.length;
   return (
     <Group>
       <LayoutOptionsPanel area="sidebar" />
-      {NAV.filter((n) => n.id !== "settings" && navAvailable(n.id, opts)).map((n) => (
+      {NAV.filter((n) => n.id !== "settings" && !(n.id === "library" && layout.libraryFixed) && navAvailable(n.id, opts)).map((n) => (
         <Switch key={n.id} label={n.name} description={AREA_HINTS[n.id]} value={shown.has(n.id)} data-testid={`area-switch-${n.id}`}
           onChange={(on) => sidebarNavPrefs.set(on ? showNav(prefs, n.id) : hideNav(prefs, n.id))}
           labelPosition="start" labelSpacing="spread" width="100%" />
@@ -771,6 +773,9 @@ export function registerBuiltinSettings() {
   const marks = featureVisible("agentMarks");
   registerSettingsSection({ id: "appearance", page: "appearance", title: "Appearance", order: 10, component: AppearanceSection,
     keywords: ["Theme", "Dark mode", "Light mode", "Font", "Typeface", "Style", "Density", "Compact", ...(marks ? ["Marker color", "Calm mode"] : [])] });
+  // Nur am Telefon: was dort früher unter „More“ in der Leiste stand.
+  if (window.matchMedia?.(PHONE_LAYOUT_QUERY).matches) registerSettingsSection({ id: "phone", page: "appearance", title: "Phone", order: 20, component: PhoneSection,
+    keywords: ["Gestures", "Swipe", "Bar", "Pinned tab", "Shortcut"] });
   // Auf beta (ohne AI-Schalter) bleibt die Seite unverändert: dort gibt es diesen Abschnitt nicht.
   registerSettingsSection({ id: "areas", page: "sidebar", title: "Areas", order: 30, component: AreasSection,
     // Nur Bereiche, die es in diesem Kanal gibt (auf beta findet die Suche keine Agenten oder People).

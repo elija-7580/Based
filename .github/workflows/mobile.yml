@@ -18,13 +18,17 @@ on:
         description: "Nur TestFlight-Status einer vorhandenen iOS-Buildnummer prüfen"
         type: string
         required: false
+      simulator:
+        description: "Nur im Simulator bedienen: UI-Tests hell und dunkel, Bilder auf den Branch ci-logs"
+        type: boolean
+        default: false
       testflight:
         description: "Signieren und als internen iOS- und Watch-Build zu TestFlight hochladen"
         type: boolean
         default: false
 
 concurrency:
-  group: mobile-${{ inputs.inspect_build && 'status' || inputs.testflight && 'testflight' || github.ref }}
+  group: mobile-${{ inputs.inspect_build && 'status' || inputs.testflight && 'testflight' || inputs.simulator && format('simulator-{0}', github.ref) || github.ref }}
   cancel-in-progress: ${{ !inputs.testflight }}
 
 permissions:
@@ -47,8 +51,47 @@ jobs:
           BASED_IOS_BUILD: ${{ inputs.inspect_build }}
         run: node ci/testflight-status.mjs
 
+  simulator:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.simulator && !inputs.inspect_build && !inputs.testflight }}
+    name: Based im Simulator (Leiste, Kopf, Menüs)
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: write # Bilder und Protokoll nach ci-logs
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode und XcodeGen
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun simctl list devicetypes | grep "iPhone 17" || true
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @based/web build
+        env:
+          BASED_AI_DEFAULT: "on"
+      - name: Bedienen und fotografieren
+        env:
+          BASED_PHOTOS: /tmp/out
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/out
+          apps/mobile/ios/ui-test.sh 2>&1 | tee /tmp/ui-test.log
+      - name: Bilder und Protokoll ablegen
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          grep -E "error:|warning: .*NativeBars|Test Case|\\*\\* |Assertion|failed" /tmp/ui-test.log | tail -n 200 > /tmp/out/summary.txt || true
+          tail -n 300 /tmp/ui-test.log > /tmp/out/log.txt || true
+          bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME//\//-}/simulator"
+
   ios:
-    if: ${{ !inputs.inspect_build }}
+    if: ${{ !inputs.inspect_build && !inputs.simulator }}
     name: Based (iPhone, Share, Watch, Complication)
     runs-on: macos-15-intel
     timeout-minutes: 50

@@ -385,6 +385,7 @@ export class MailStore {
       this.set({ availability: "no-server", localOff: local.status !== "unavailable", serverStarting: local.status === "starting", error: local.status === "failed" ? local.error : undefined });
       return;
     }
+    const listed = this.listRun;
     this.set({ availability: this.state.availability === "ready" ? "ready" : "loading", localOff: false, serverStarting: false, error: undefined });
     try {
       const accounts = await this.api.accounts();
@@ -400,7 +401,10 @@ export class MailStore {
     if (this.state.accounts.length) {
       await this.restoreDrafts(generation);
       if (generation !== this.generation) return;
-      await Promise.all([this.loadFolders(), this.loadList(), this.loadSenders(), this.loadSaved()]);
+      // Mail wurde geöffnet, während die Entwürfe noch aus IndexedDB kamen: dann steht die Liste schon (`connect`), und
+      // jemand kann schon auf einer Zeile sein. Nur auffrischen, sonst leert sie sich und Zeiger und Fokus gehen verloren.
+      const shown = this.listRun !== listed && this.serverThreads.length > 0;
+      await Promise.all([this.loadFolders(), this.loadList(shown), this.loadSenders(), this.loadSaved()]);
     }
     this.runLoop();
   }

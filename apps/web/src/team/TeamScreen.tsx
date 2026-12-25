@@ -324,7 +324,7 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
         </fieldset>
       </BasedInlineForm>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "agent"}?`}
-        description="Completed tasks stay. The main agent takes over any squads this agent leads." actionLabel="Remove agent"
+        description="Completed tasks stay. Its routines are paused until you choose who runs them. The main agent takes over any squads this agent leads." actionLabel="Remove agent"
         onConfirm={async () => { await runUndoable(client, { op: "agents", q: { op: "deleteAgent", id: id! } }, `Removed ${cur?.name ?? "agent"}`); onClose(); }} />
     </>
   );

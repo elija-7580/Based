@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+# Das App-Projekt plus UI-Tests im Simulator: `xcodegen generate --spec uitests.yml`. Getrennt von project.yml, damit
+# Archiv, TestFlight und das Quellpaket sie nie enthalten. Aufruf: ios/ui-test.sh.
+include: [project.yml]
+name: Based
+targets:
+  BasedUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+        excludes: ["*.js"]
+      - path: UITests/seed.js
+        buildPhase: resources
+    dependencies:
+      - target: Based
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BASED_BUNDLE_ID).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Based
+schemes:
+  BasedUITests:
+    build:
+      targets:
+        BasedUITests: [test]
+    test:
+      config: Debug
+      targets: [BasedUITests]

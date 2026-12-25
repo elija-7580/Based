@@ -13,6 +13,7 @@ import {
 import type { ChatController, TurnContext, TurnPrep, TurnReach } from "../chat/controller.js";
 import type { ResolvedCitation } from "../worker/brain.js";
 import type { BrainClient } from "./client.js";
+import { NAMES_UNAVAILABLE } from "./mask.js";
 import { brainSettings, type BrainSettingsStore } from "./settings.js";
 
 export interface SkillChip {
@@ -43,6 +44,16 @@ export interface BrainChatState {
 export interface SkillsEvent { type: "skills"; skills: SkillChip[]; corrected?: boolean; [k: string]: unknown }
 export interface RedactionEvent { type: "redaction"; count: number; kinds: Record<string, number>; [k: string]: unknown }
 
+/** Was beim Senden zu einer Nachricht gewählt war. Reist mit ihr durch die Warteschlange. */
+export interface SendChoice {
+  routing: SkillRouting | undefined;
+  chips: SkillChip[];
+  edited: boolean;
+  redactOnce: boolean;
+  /** Angaben, die der Mensch mit „Send anyway“ im Klartext freigegeben hat. */
+  raw: string[];
+}
+
 const chip = (m: Pick<SkillMatch, "id" | "name" | "description">): SkillChip => ({ id: m.id, name: m.name, description: m.description });
 const userText = (turn: readonly StoredChatEvent[]) => (turn.find((e) => e.type === "userMessage") as Extract<ChatEvent, { type: "userMessage" }> | undefined)?.text ?? "";
 
@@ -52,14 +63,13 @@ export class BrainChat {
   private redactors = new Map<string, Redactor>();
   /** Chats, in denen der Hinweis zu Abo-Agenten schon steht (einmal je Chat genügt). */
   private warned = new Set<string>();
-  private names: string[] = [];
+  /** Zuletzt geladene Namen; `undefined`, solange es noch nie geklappt hat. */
+  private names: string[] | undefined;
   private routeSeq = 0;
   private routeTimer: ReturnType<typeof setTimeout> | undefined;
   private resolving = new Set<string>();
   /** Für Tests/E2E: Antwort des Memory-Extraktors statt eines Modellaufrufs. */
   extractor: ((system: string, prompt: string) => Promise<string>) | undefined;
-  /** Beim Senden festgehaltene Chips je Nachricht (der Composer leert den Entwurf sofort, der Turn startet später). */
-  private sent: { text: string; routing: SkillRouting | undefined; chips: SkillChip[]; edited: boolean; redactOnce: boolean }[] = [];
   /** Was der letzte Redact-Schritt der Engine gezeigt hat (E2E prüft, dass nur Platzhalter rausgehen). */
   lastRedacted: string | undefined;
 
@@ -88,16 +98,27 @@ export class BrainChat {
   async refreshNames() {
     try {
       this.names = await this.client.personNames();
-    } catch {
-      this.names = [];
-    }
+    } catch { /* Die zuletzt geladenen gelten weiter; fehlen sie ganz, verweigert `rules` das Schwärzen. */ }
+  }
+
+  private find(text: string): Detection[] {
+    const s = this.settings.getState().redact;
+    return detectSensitive(text, { names: [...(this.names ?? []), ...s.names], kinds: new Set(s.kinds) });
+  }
+
+  /** Was zu schwärzen ist, mit frischen Namen. Ohne sie ginge womöglich einer im Klartext raus: dann lieber gar nicht senden. */
+  private async rules(raw: readonly string[] = []) {
+    await this.refreshNames();
+    const s = this.settings.getState().redact;
+    if (!this.names && s.kinds.includes("PERSON")) throw new Error(NAMES_UNAVAILABLE);
+    return { names: [...(this.names ?? []), ...s.names], kinds: new Set(s.kinds), except: new Set(raw) };
   }
 
   // MARK: Entwurf → Chips
 
   setDraft(text: string) {
     const s = this.settings.getState();
-    const sensitive = text.trim() ? detectSensitive(text, { names: [...this.names, ...s.redact.names], kinds: new Set(s.redact.kinds) }) : [];
+    const sensitive = text.trim() ? this.find(text) : [];
     if (text.trim() === "") {
       if (this.routeTimer) clearTimeout(this.routeTimer);
       this.routeSeq += 1;
@@ -144,6 +165,7 @@ export class BrainChat {
   }
 
   private decision: "raw" | "redact" | undefined;
+  private raw: string[] = [];
 
   /**
    * BSD-184: Privacy-Check vor dem Senden (Einstellung „Ask before sending sensitive details“). `false` = nicht
@@ -151,9 +173,11 @@ export class BrainChat {
    */
   gate(text: string, reach: TurnReach): boolean {
     const s = this.settings.getState().redact;
+    this.raw = [];
     if (!s.check) return true;
-    const hits = detectSensitive(text, { names: [...this.names, ...s.names], kinds: new Set(s.kinds) });
+    const hits = this.find(text);
     const g = privacyGate({ hits: hits.length, reach, redactAlways: s.enabled || this.state.redactOnce, decision: this.decision });
+    if (g === "send" && this.decision === "raw" && reach !== "local") this.raw = hits.map((h) => h.value);
     this.decision = undefined;
     if (g === "ask") {
       this.set({ privacyCheck: { text, hits } });
@@ -175,12 +199,27 @@ export class BrainChat {
     this.set({ privacyCheck: undefined });
   }
 
-  /** Vor dem Senden aufrufen: Chips und Redact-Wahl gehören zu dieser Nachricht. */
-  captureSend(text: string) {
+  /** Beim Senden aufrufen und mitgeben: Chips und Redact-Wahl gehören zu dieser Nachricht (der Turn startet später). */
+  captureSend(text: string): SendChoice {
     const st = this.state;
     const same = st.draft.trim() === text.trim();
-    this.sent.push({ text: text.trim(), routing: same ? st.routing : undefined, chips: same ? st.chips : [], edited: same && st.edited, redactOnce: st.redactOnce });
-    if (this.sent.length > 20) this.sent.shift();
+    const raw = this.raw;
+    this.raw = [];
+    return { routing: same ? st.routing : undefined, chips: same ? st.chips : [], edited: same && st.edited, redactOnce: st.redactOnce, raw };
+  }
+
+  /**
+   * Schwärzen? Eingeschaltet, für diese Nachricht gewählt, im Gespräch schon einmal geschehen (der Verlauf geht jedes
+   * Mal mit raus), oder es ist „erst fragen“ gewählt und niemand wurde gefragt (beim Senden lief noch ein lokales Modell).
+   */
+  private hides(text: string, choice: SendChoice | undefined, redacted: boolean | undefined): boolean {
+    const s = this.settings.getState().redact;
+    return s.enabled || !!redacted || !!choice?.redactOnce || (!!s.check && this.find(text).some((d) => !choice?.raw.includes(d.value)));
+  }
+
+  /** „Send anyway“ gilt nicht mehr, wenn das Schwärzen inzwischen ganz eingeschaltet ist. */
+  private released(choice: SendChoice | undefined): string[] {
+    return this.settings.getState().redact.enabled ? [] : choice?.raw ?? [];
   }
 
   // MARK: Turn
@@ -194,37 +233,27 @@ export class BrainChat {
    * Für Aufrufe neben dem Turn. Eine Recherche folgt der Wahl für ihre Nachricht; beim Zusammenfassen geht der ganze
    * Verlauf noch einmal raus, deshalb schwärzt es auch, wenn der Mensch darin schon einmal geschwärzt hat.
    */
-  private async mask(o: { text?: string; redacted?: boolean }) {
+  private async mask(o: { text?: string; redacted?: boolean; choice?: SendChoice }) {
     const s = this.settings.getState().redact;
-    const on = s.enabled || (o.text !== undefined ? this.takeSent(o.text)?.redactOnce : s.check || o.redacted);
-    return on ? this.newMask() : undefined;
+    const on = o.text !== undefined ? this.hides(o.text, o.choice, o.redacted) : s.enabled || s.check || o.redacted;
+    return on ? this.newMask(this.released(o.choice)) : undefined;
   }
 
-  private takeSent(text: string) {
-    const i = this.sent.findIndex((x) => x.text === text.trim());
-    return i >= 0 ? this.sent.splice(i, 1)[0] : undefined;
+  private async newMask(raw: readonly string[] = []) {
+    return new Redactor(await this.rules(raw));
   }
 
-  private async newMask() {
-    const s = this.settings.getState().redact;
-    await this.refreshNames();
-    const mask = new Redactor();
-    mask.configure({ names: [...this.names, ...s.names], kinds: new Set(s.kinds) });
-    mask.beginTurn();
-    return mask;
-  }
-
-  private redactor(chatID: string): Redactor {
+  private async redactor(chatID: string, raw: readonly string[]): Promise<Redactor> {
+    const rules = await this.rules(raw);
     let r = this.redactors.get(chatID);
     if (!r) this.redactors.set(chatID, (r = new Redactor()));
-    const s = this.settings.getState().redact;
-    r.configure({ names: [...this.names, ...s.names], kinds: new Set(s.kinds) });
+    r.configure(rules);
     return r;
   }
 
   private async prepare(text: string, ctx: TurnContext): Promise<TurnPrep> {
     const s = this.settings.getState();
-    const st = this.takeSent(text) ?? { text, routing: undefined, chips: [] as SkillChip[], edited: false, redactOnce: false };
+    const st: SendChoice = ctx.choice ?? { routing: undefined, chips: [], edited: false, redactOnce: false, raw: [] };
     const prep: TurnPrep = {};
     const events: StoredChatEvent[] = [];
     let system = "";
@@ -253,10 +282,12 @@ export class BrainChat {
     prep.system = system;
 
     // Redact.
-    const plan = redactionPlan(s.redact.enabled || st.redactOnce, ctx.reach);
+    if (ctx.reach !== "local" && s.redact.check) await this.refreshNames();
+    const plan = redactionPlan(this.hides(text, st, ctx.redacted), ctx.reach);
     if (plan === "redact") {
-      await this.refreshNames();
-      const r = this.redactor(ctx.chatID);
+      const raw = this.released(st);
+      const r = await this.redactor(ctx.chatID, raw);
+      const side = await this.newMask(raw);
       r.beginTurn();
       if (ctx.planAgent && !this.warned.has(ctx.chatID)) {
         this.warned.add(ctx.chatID);
@@ -264,6 +295,8 @@ export class BrainChat {
       }
       prep.wrapEngine = (e) => new RedactingEngine(e, r);
       prep.wrapProvider = (p) => new RedactingProvider(p, r);
+      // Eine Sitzung ohne den Verlauf (Titel) soll auch keine Angaben daraus zurückbekommen.
+      prep.wrapSide = (e) => new RedactingEngine(e, side);
       prep.finish = () => {
         const sum = r.turnSummary();
         this.lastRedacted = r.redact(text).text;

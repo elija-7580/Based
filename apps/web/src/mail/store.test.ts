@@ -665,6 +665,29 @@ describe("Angefangene Mails bleiben auf dem Gerät", () => {
     second.dispose();
   });
 
+  // Fund aus der WebKit-CI (24.12.2026): kam IndexedDB langsam, leerte der Start die Liste ein zweites Mal. Zeiger und
+  // Fokus waren weg, und „#“ löschte nichts mehr.
+  it("leert die Liste nicht, wenn Mail schon offen ist, während die Entwürfe noch laden", async () => {
+    const k = keeper(), f = fake();
+    let loaded = () => {};
+    const waiting = new Promise<void>((r) => { loaded = r; });
+    const store = new MailStore({ api: f.api, hidden: () => false, onVisibility: () => () => undefined, sleep: async () => undefined, drafts: { ...k.drafts, load: async () => { await waiting; return {}; } } });
+    const start = store.init();
+    await tick();
+    const leave = store.connect();
+    await tick();
+    expect(store.getState().threads).toHaveLength(5);
+    store.setCursor("t2");
+    const lengths: number[] = [];
+    store.subscribe(() => { lengths.push(store.getState().threads.length); });
+    loaded();
+    await start;
+    expect(Math.min(...lengths)).toBe(5);
+    expect(store.getState().cursor).toBe("t2");
+    leave();
+    store.dispose();
+  });
+
   // Abnahme D2: wer in dieser Sitzung sein erstes Konto anlegt, dessen Entwürfe wurden bis zum nächsten Start nicht behalten.
   it("behält Entwürfe auch, wenn das erste Konto erst nach dem Start dazukommt", async () => {
     const k = keeper();

@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { openPages } from "./phone-helpers.js";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 import { overflows, overlaps, primaryVisible } from "./layout-checks.js";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -78,8 +79,8 @@ async function check(page: Page, screens: Screen[], shotPrefix: string, browserN
 test.describe.configure({ timeout: 180_000 });
 
 // BSD-301 Teil 4: wichtigste Bedienung je Screen – muss ohne Scrollen ganz im Fenster liegen.
-// Schmal (Telefonaufbau) beginnt Home mit „Pages“; das Eingabefeld steht dort hinter „Ask“, der Umschalter bleibt sichtbar.
-const HOME_COMPOSER = ":is(.home-dock .composer, [data-testid=phone-sections])";
+// Schmal (Telefonaufbau) steht das Feld zum Fragen in der Konsole unten.
+const HOME_COMPOSER = ":is(.home-dock .composer, [data-testid=phone-ask])";
 const LIBRARY_SEARCH = "[data-testid=library] input[type=search]";
 const PAGE_TITLE = "[aria-label='Page title']";
 
@@ -283,15 +284,14 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
     }
     await expect(tree).toBeHidden();
     // Home-Kopf in einer Zeile: alle Knöpfe auf derselben Höhe
-    const tops = await page.locator(".home-notes-row").first().locator(":scope > *").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
+    const tops = await page.locator(w === 640 ? ".phone-home-tools" : ".home-notes-row").first().locator(":scope > *").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => Math.round(e.getBoundingClientRect().top + e.getBoundingClientRect().height / 2)));
     expect(Math.max(...tops) - Math.min(...tops), `Home-Kopf ${w}`).toBeLessThan(6);
     if (w === 640) {
-      await page.getByTestId("phone-create").click();
-      const palette = page.getByTestId("new-palette");
-      await palette.getByRole("button", { name: "All actions" }).click();
-      await expect(palette.getByRole("option", { name: "New database", exact: true })).toBeVisible();
+      await page.getByTestId("phone-head-create").click();
+      const menu = page.getByRole("menu", { name: "New", exact: true });
+      await expect(menu.getByRole("menuitem", { name: "New page" })).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(palette).toBeHidden();
+      await expect(menu).toBeHidden();
     } else {
       await expect(page.getByRole("button", { name: "New database" })).toBeVisible();
     }
@@ -302,7 +302,8 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
       await expect(page.getByLabel("Page title")).toHaveValue("Second page");
     }
     // Show sidebar → Seitenbaum schwebt; Seite öffnen schließt ihn
-    await page.getByTestId("sidebar-show").click();
+    if (w === 640) await openPages(page);
+    else await page.getByTestId("sidebar-show").click();
     await expect(sidebar).toHaveClass(w === 640 ? /\bsidebar peek\b/ : /view-peek/);
     await expect(tree).toBeVisible();
     if (SHOTS && test.info().project.name === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-narrow-sidebar-light-${w}x${h}.png` });
@@ -330,7 +331,8 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
       await page.reload();
       await ready(page);
       await page.mouse.move(w / 2, h / 2);
-      await page.getByTestId("sidebar-show").click();
+      if (w === 640) await openPages(page);
+      else await page.getByTestId("sidebar-show").click();
       await page.waitForTimeout(300);
       await page.screenshot({ path: `../../docs/design/screens/web-narrow-sidebar-dark-${w}x${h}.png` });
       await page.keyboard.press("Escape");

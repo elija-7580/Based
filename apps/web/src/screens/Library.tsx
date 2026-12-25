@@ -21,7 +21,8 @@ import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { LIBRARY_PRESETS, duplicateTitleKeys, filterLibrary, type LibraryItem, type LibraryType, type LibraryKind, type LibraryQuery, type LibrarySort } from "@based/core";
 import { VirtualList } from "@based/ui";
-import { BasedEmpty, BasedField } from "@based/ui/astryx";
+import { BasedEmpty, BasedField, SystemMenuButton } from "@based/ui/astryx";
+import { systemUI, type MenuEntry } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { Icon, type IconName } from "../icons.js";
@@ -62,6 +63,15 @@ function rowHeight(): number {
 
 const check = <Icon name="check" size={16} />;
 const none = <span className="lib-nocheck" aria-hidden="true" />;
+
+/** Auswahl in der Werkzeugleiste. In der iPhone-App öffnet iOS das Menü, und in der Kapsel steht nur der Wert. */
+function FilterMenu({ label, value, items }: { label: string; value: string; items: DropdownMenuOption[] }) {
+  const name = `${label}: ${value}`;
+  if (!systemUI()) return <DropdownMenu button={{ label: name, variant: "secondary" }} items={items} menuWidth={240} alignment="start" />;
+  const entries = () => items.map((i): MenuEntry => "onClick" in i && typeof i.label === "string"
+    ? { label: i.label, checked: i.icon === check, run: i.onClick as () => void } : { separator: true });
+  return <SystemMenuButton label={name} variant="secondary" entries={entries}>{value}</SystemMenuButton>;
+}
 
 interface Props {
   client: StoreClient;
@@ -273,10 +283,10 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
         startContent={
           <>
             {onSwitch && !sideShown ? <LibraryTabs value="library" onNavigate={onSwitch} /> : null}
-            <DropdownMenu button={{ label: `Type: ${typeLabel}`, variant: "secondary" }} items={typeItems} menuWidth={240} alignment="start" />
-            <DropdownMenu button={{ label: `In: ${locationLabel}`, variant: "secondary" }} items={locationItems} menuWidth={240} alignment="start" />
+            <FilterMenu label="Type" value={typeLabel} items={typeItems} />
+            <FilterMenu label="In" value={locationLabel} items={locationItems} />
             <ToggleButton label="Favorites" icon={<Icon name="star" size={16} />} isPressed={favoritesOnly} onPressedChange={setFavoritesOnly} />
-            <DropdownMenu button={{ label: `Sort: ${sortLabel}`, variant: "secondary" }} items={sortItems} menuWidth={240} alignment="start" />
+            <FilterMenu label="Sort" value={sortLabel} items={sortItems} />
             {sameTitle ? <ToggleButton label="Same title" icon={<Icon name="duplicate" size={16} />} isPressed onPressedChange={() => setSameTitle(false)} /> : null}
           </>
         }

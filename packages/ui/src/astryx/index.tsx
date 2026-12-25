@@ -12,10 +12,13 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Popover } from "@astryxdesign/core/Popover";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { systemUI } from "../native/systemUI.js";
+import { SystemMenuButton } from "./systemMenu.js";
+export { SystemMenuButton, SystemMenuSource } from "./systemMenu.js";
 import { BasedHints } from "./hints.js";
 import { SearchGlyph } from "./mediaIcons.js";
-import { buttonVariant, dialogPurpose, fieldStatus, menuItems, type BasedButtonVariant, type BasedMenuItem } from "./variants.js";
+import { buttonVariant, dialogPurpose, fieldStatus, menuEntries, menuItems, type BasedButtonVariant, type BasedMenuItem } from "./variants.js";
 
 export { buttonVariant, dialogPurpose, fieldStatus, menuItems, pickerText } from "./variants.js";
 export type { BasedButtonVariant, BasedMenuItem, BasedPickerOption } from "./variants.js";
@@ -24,7 +27,7 @@ export { BasedNavRow, type BasedNavRowDrop, type BasedNavRowProps } from "./navr
 export { BasedLinkRow, type BasedLinkRowProps } from "./linkrow.js";
 export { BasedEmbed, BasedFaces, BasedMoment, BasedStepMark, BasedWorkBar, BasedWorkRow, STEP_LABEL, type BasedStepState, type BasedWorkRowProps } from "./steps.js";
 export { BasedListRow, type BasedListRowProps } from "./listrow.js";
-export { BasedJumpCard, BasedPhoneRow, BasedRecordingBar, BasedRing, type BasedPhoneRowProps } from "./phone.js";
+export { BasedAskField, BasedJumpCard, BasedPhoneRow, BasedRecordingBar, BasedReviewCard, BasedRing, type BasedPhoneRowProps, type BasedReviewCardProps } from "./phone.js";
 export { BasedChoiceRow, BasedGroupHead, type BasedChoiceRowProps, type BasedGroupHeadProps } from "./workspace.js";
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
 export { BasedButton, type BasedButtonProps } from "./button.js";
@@ -44,7 +47,7 @@ import "./elements.css";
 export { BasedHints, type BasedHint, type BasedHintsProps } from "./hints.js";
 export { BasedEmpty, type BasedEmptyAction, type BasedEmptyProps } from "./empty.js";
 export { BasedShowMore, useBasedShowMore, type BasedShowMoreState } from "./more.js";
-export { approvalKey, BasedApproval, BasedApprovalText, ownsKeys, resetApprovalKeys, type BasedApprovalChoice, type BasedApprovalProps } from "./approval.js";
+export { approvalKey, BasedApproval, BasedApprovalText, ownsKeys, resetApprovalKeys, useChecked, type BasedApprovalChoice, type BasedApprovalProps } from "./approval.js";
 export { BasedToken, tokenColor, type BasedTokenColor, type BasedTokenProps } from "./token.js";
 
 export interface BasedIconButtonProps {
@@ -154,7 +157,28 @@ export interface BasedConfirmProps {
 }
 
 /** Rückfrage vor einer Aktion, die sich nicht zurücknehmen lässt. Schließt nach `onConfirm` selbst. */
-export function BasedConfirm({ open, onClose, title, description, actionLabel, onConfirm, danger = true, busy = false }: BasedConfirmProps) {
+export function BasedConfirm(props: BasedConfirmProps) {
+  return systemUI() ? <SystemConfirmHost {...props} /> : <DrawnConfirm {...props} />;
+}
+
+/** In der iPhone-App fragt das System selbst (`UIAlertController`); hier ist dann nichts zu zeichnen. */
+function SystemConfirmHost({ open, onClose, title, description, actionLabel, onConfirm, danger = true }: BasedConfirmProps) {
+  const ask = useEffectEvent(async (live: () => boolean) => {
+    const yes = await systemUI()!.confirm({ title, message: description, action: actionLabel, danger }).catch(() => false);
+    if (!live()) return;
+    if (yes) await onConfirm();
+    onClose();
+  });
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void ask(() => live);
+    return () => { live = false; };
+  }, [open]);
+  return null;
+}
+
+function DrawnConfirm({ open, onClose, title, description, actionLabel, onConfirm, danger = true, busy = false }: BasedConfirmProps) {
   return (
     <AlertDialog
       isOpen={open}
@@ -194,7 +218,15 @@ const MENU_MAX_H = 480;
 const menuCap = (keys: string) => <span className="based-menu-keys" aria-hidden="true"><BasedKeys keys={keys} /></span>;
 
 /** Menü an einem Button: Einträge mit optionaler Beschreibung, Trennlinien (`{}`), zerstörende Einträge in danger. */
-export function BasedMenu({ label, items, title, icon, variant = "secondary", size = "md", align = "start", keys }: BasedMenuProps) {
+export function BasedMenu(props: BasedMenuProps) {
+  if (!systemUI()) return <DrawnMenu {...props} />;
+  const { label, items, title, icon, variant = "secondary", size = "md" } = props;
+  return <SystemMenuButton label={label} entries={() => menuEntries(items)} variant={variant} size={size} wide={!!title} {...(icon ? { icon } : {})}>
+    {title ? <span className="based-menu-title">{title}</span> : null}
+  </SystemMenuButton>;
+}
+
+function DrawnMenu({ label, items, title, icon, variant = "secondary", size = "md", align = "start", keys }: BasedMenuProps) {
   const cap = keys ? <ButtonKeys keys={keys} /> : null;
   const content = icon ? { icon: cap ? <>{icon}{cap}</> : icon, isIconOnly: true, tooltip: label } : title ? { width: "100%" as const, children: <span className="based-menu-title">{title}{cap}</span> } : cap ? { children: <>{label}{cap}</> } : {};
   return <DropdownMenu button={{ label, variant: buttonVariant(variant), size, ...content, ...(keys ? { "aria-keyshortcuts": ariaKeys(keys) } : {}) }} items={menuItems(items, menuCap)} alignment={align} menuMaxHeight={MENU_MAX_H} />;

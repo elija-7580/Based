@@ -5,11 +5,12 @@
 // der Agent genau tun will, und schreibt „Always allow“ als Regel in die Einstellungen des Hauptagenten.
 import type { AgentSnapshot, Rec, RunData } from "@based/brain";
 import { approvalSentence } from "@based/brain/home";
-import { BasedApproval, BasedButton } from "@based/ui/astryx";
+import { BasedButton } from "@based/ui/astryx";
 import type { Route } from "../shell/router.js";
 import type { TasksRuntime, TasksUiState } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { ApprovalDetails } from "./ApprovalDetails.js";
+import { ApprovalRequest } from "./ApprovalRequest.js";
 import { canAlwaysAllow } from "./projectPolicy.js";
 
 export function RunApproval({ client, snap, run, title, approval, agents, onNavigate, onError }: {
@@ -25,10 +26,9 @@ export function RunApproval({ client, snap, run, title, approval, agents, onNavi
   const rules = snap.main.permissions.rules;
   const canRemember = run.data.approval?.callID === approval.callID && canAlwaysAllow(run, approval.name, rules);
   return <>
-    <ApprovalDetails input={approval.input} />
     {run.data.kind === "request"
-      ? <BasedButton label="Review in Inbox" onClick={() => onNavigate({ name: "notifications", request: run.id })} />
-      : <BasedApproval testID="run-approval"
+      ? <><ApprovalDetails input={approval.input} /><BasedButton label="Review in Inbox" onClick={() => onNavigate({ name: "notifications", request: run.id })} /></>
+      : <ApprovalRequest testID="run-approval" tool={approval.name} input={approval.input}
         always={canRemember}
         text={approvalSentence(title, approval.name, approval.input)}
         onAnswer={async (choice) => {

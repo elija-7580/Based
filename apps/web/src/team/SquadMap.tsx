@@ -15,7 +15,9 @@ import type { StoreClient } from "../worker/client.js";
 import { useMemo, useState } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { approvalText, memoryFacts } from "@based/brain/home";
-import { BasedButton } from "@based/ui/astryx";
+import { BasedButton, useChecked } from "@based/ui/astryx";
+import { ApprovalDetails } from "../home/ApprovalDetails.js";
+import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { objectAttr } from "../shell/objects.js";
@@ -30,13 +32,14 @@ interface Actions {
   decide: (run: string, call: string, ok: boolean) => void;
 }
 
-function Decision({ id, title, input, preview, answer }: {
-  id: string; title: string; input: string; preview?: string | undefined; answer(ok: boolean): Promise<unknown>;
+function Decision({ id, title, tool, args, input, preview, answer }: {
+  id: string; title: string; tool: string; args: unknown; input: string; preview?: string | undefined; answer(ok: boolean): Promise<unknown>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const mail = useMailEnvelope(tool, args), free = useChecked(!mail.needed || !!mail.envelope);
   const submit = (allow: boolean) => {
-    if (busy) return;
+    if (busy || (allow && !free)) return;
     setBusy(true);
     void answer(allow).catch(() => { setError(true); setBusy(false); });
   };
@@ -48,9 +51,10 @@ function Decision({ id, title, input, preview, answer }: {
       submit(e.key === ACTION_KEYS.allow.toLowerCase());
     }}>
     <strong>{title}</strong>
-    <pre tabIndex={0} aria-label="Request details">{input}</pre>
-    <ChangePreview text={preview} />
-    <BasedButton label="Allow" keys={ACTION_KEYS.allow} disabled={busy} onClick={() => submit(true)} />
+    {mail.needed ? <ApprovalDetails input={args} envelope={mail.envelope} mail /> : <pre tabIndex={0} aria-label="Request details">{input}</pre>}
+    {mail.failed ? <p role="alert">{MAIL_UNCHECKED}</p> : null}
+    {mail.needed ? null : <ChangePreview text={preview} />}
+    <BasedButton label="Allow" keys={ACTION_KEYS.allow} disabled={busy || !free} onClick={() => submit(true)} />
     <BasedButton label="Deny" keys={ACTION_KEYS.deny} variant="ghost" disabled={busy} onClick={() => submit(false)} />
     {error && <p role="alert">Could not confirm. Check the latest request in Inbox.</p>}
   </section>;
@@ -85,12 +89,12 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Act
       {approvals.map(a => {
         const owner = runs.find(r => r.id === a.runID && r.data.agentID === n.id && r.data.kind !== "request");
         return owner && <Decision key={JSON.stringify([a.runID, a.callID])} id={owner.id}
-          title={owner.data.title + " · " + approvalText(a.name, a.input)}
+          title={owner.data.title + " · " + approvalText(a.name, a.input)} tool={a.name} args={a.input}
           input={a.name === "remember" && memoryFacts(a.input).length ? memoryFacts(a.input).join("\n") : JSON.stringify(a.input, null, 2)}
           answer={async ok => decide(a.runID, a.callID, ok)} />;
       })}
       {pendingReviews(runs.filter(r => r.data.agentID === n.id)).map(r =>
-        <Decision key={r.revision + r.id} id={r.id} title={r.app + " · " + r.question}
+        <Decision key={r.revision + r.id} id={r.id} title={r.app + " · " + r.question} tool={r.tool} args={r.input}
           preview={r.preview} input={[r.tool, r.effect, r.details].filter(Boolean).join("\n")}
           answer={ok => client.agents({ op: "reviewRequest", id: r.id, revision: r.revision, ok })} />)}
     </section>

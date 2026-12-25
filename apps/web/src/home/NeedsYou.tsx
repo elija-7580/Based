@@ -9,6 +9,7 @@ import type { HomeItem } from "@based/brain/home";
 import { BasedApproval, BasedApprovalText, BasedButton } from "@based/ui/astryx";
 import { objectAttr } from "../shell/objects.js";
 import { MAIL_REVIEW } from "./today.js";
+import { MAIL_TOOLS } from "./useMailEnvelope.js";
 
 /** So viele stehen gleich da; der Rest ist einen Klick entfernt. */
 const SHOWN = 3;
@@ -29,6 +30,7 @@ function actionLabel(item: HomeItem): string {
   if (item.key === MAIL_REVIEW) return "Review";
   const card = item.needs?.kind === "task" ? item.needs.card : undefined;
   if (card?.phase === "proposal" || card?.reviewSteps) return "Review";
+  if (item.needs?.kind === "approval") return "Review";
   return card?.phase === "question" ? "Answer" : "Open";
 }
 
@@ -47,7 +49,8 @@ export function NeedsYou({ items, writable, inInbox, agentName, onSelect, onOpen
         data-object={item.runID ? objectAttr("run", item.runID) : undefined}
         // Die ganze Zeile öffnet die Einzelheiten, nicht nur der Titel; Deny und Allow antworten nur.
         onClick={(e) => { if (!(e.target as Element).closest("button")) show(); }}>
-        {item.needs?.kind === "approval" && writable && !request
+        {/* Die Zeile zeigt weder Empfänger noch Text: Eine Mail wird deshalb in der Vorschau freigegeben. */}
+        {item.needs?.kind === "approval" && writable && !request && !MAIL_TOOLS.has(item.needs.tool)
           ? <BasedApproval always={false} text={text} onAnswer={(choice) => onAnswer(item, choice !== "deny")} />
           : <BasedApproval text={text} onAnswer={() => undefined}
               action={<BasedButton label={request ? "Review in Inbox" : actionLabel(item)} ariaLabel={`${request ? "Review in Inbox" : actionLabel(item)}: ${item.title}`} onClick={request || mail ? () => onOpen(item) : show} />} />}

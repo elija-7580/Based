@@ -47,7 +47,7 @@ import { aiConfig, splitModelRef, type AiConfig } from "./aiConfig.js";
 import { BrainChatContext, BrainComposerBar, brainEventsByTurn, CitationLink, TurnBrainExtras, useCitedText } from "../brain/BrainChatUI.js";
 import { brainChatOf } from "../brain/setup.js";
 import { AnswerHooksContext, AnswerMarkdown, ChatMessages, usageLine, type AnswerHooks } from "./ChatMessages.js";
-import { researchQuestion, transcriptOf, type ChatController } from "./controller.js";
+import { RESEARCH_PREFIX, researchQuestion, transcriptOf, type ChatController } from "./controller.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
 import { CompareDialog } from "./CompareDialog.js";
 import { PrivateActions } from "./PrivateActions.js";
@@ -212,7 +212,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const [scheduled, setScheduled] = useState<string>();
   const [jump, setJump] = useState<{ id: string; message?: string }>();
   const reading = pane === "chat" && !cli && !s.loading;
-  const { messages, away, latest } = useChatScroll(s.chatID, reading, !!jump?.message, t.items);
+  const { messages, away, latest } = useChatScroll(s.chatID, reading, !!jump?.message, t.items, s.approvals.length > 0);
   const openHit = useCallback((id: string, message?: string) => {
     setPane("chat");
     setCli(undefined);
@@ -382,7 +382,9 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
         break;
       }
       case "chats": setPane("history"); break;
-      case "research": if (cmd.arg) controller.research(cmd.arg); else toast.show("Write your question after /research, for example: /research best CRM for a small agency"); break;
+      case "research":
+        if (cmd.arg) return false; // Wie eine Nachricht, samt Rückfrage zu privaten Angaben.
+        toast.show("Write your question after /research, for example: /research best CRM for a small agency"); break;
       case "remember":
         if (!brain) toast.show("Memories need the Agent Brain. Turn it on in Settings → Agents & AI.");
         else if (!cmd.arg) toast.show("Write what Based should remember after /remember.");
@@ -611,16 +613,17 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                   autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
                   placeholder={!s.ready ? "Draft a message…" : s.running ? "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask Based anything · / for commands"}
                   submitRequest={submitRequest}
-                  onSubmit={(text) => {
+                  onSubmit={(typed) => {
                     setPane("chat");
+                    const cmd = parseChatCommand(typed);
+                    const text = cmd?.name === "research" && cmd.arg ? RESEARCH_PREFIX + cmd.arg : typed;
                     if (parseChatCommand(text)?.name === "schedule") { slash.dismiss(); schedule(text); return false; }
                     if (runCommand(text)) return;
                     if (config.needsApproval()) return false;
                     // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
                     // Eine Recherche läuft immer über das eingestellte Modell, nicht über das je Aufgabe gewählte.
                     if (brain && !brain.gate(text, controller.reach(researchQuestion(text) === undefined ? text : undefined))) return false;
-                    brain?.captureSend(text);
-                    void controller.send(text);
+                    void controller.send(text, brain?.captureSend(text));
                   }}
                   busy={s.running}
                   onStop={() => controller.stop()}
