@@ -52,6 +52,13 @@ export interface ToolHost {
   isWrite(name: string): boolean;
   /** Fragt in jedem Modus, wie `mustAsk`, nur kennt der Host den Grund (Google Drive: apps/server/src/shared-tools.ts). */
   asks?(name: string): boolean;
+  /**
+   * Reines Lesen über das Netz, dessen Ergebnis nicht davon abhängt, was gleichzeitig läuft: mehrere solche Aufrufe
+   * derselben Antwort laufen zusammen (`ModelEngine`). Fehlt es oder sagt es nein, läuft alles nacheinander; `isWrite`
+   * allein reicht nicht als Zusage. Nicht für Werkzeuge, die für spätere Aufrufe die Regeln ändern (Mail, GitHub und
+   * Kalender: danach fragt jeder Abruf im Web, siehe `readsForeign`).
+   */
+  parallel?(name: string): boolean;
   /** The host itself records the intent synchronously after validating the target, before mutating. */
   recordsWrites?(name: string): boolean;
   /**
@@ -279,6 +286,21 @@ export interface ModelEngineOptions {
   today?: () => string;
 }
 
+/** So viele lesende Aufrufe laufen höchstens zusammen. */
+export const PARALLEL_READS = 4;
+
+/**
+ * Darf der Aufruf neben anderen laufen? Nur, wenn das Werkzeug es ausdrücklich erlaubt und niemand gefragt würde.
+ * Das ist nur die Vorauswahl: jede Prüfung läuft in `executeTool` direkt vor der Ausführung noch einmal.
+ */
+async function runsAlongside(host: ToolHost, call: ToolCall, policy: ToolPolicy): Promise<boolean> {
+  const { name } = call;
+  if (!host.parallel?.(name) || host.isWrite(name) || policy.mode === "ask" || mustAsk(name) !== undefined || host.asks?.(name)) return false;
+  const verdict = await policy.rules?.(call);
+  if (verdict === "ask" || verdict === "deny") return false;
+  return (await companyCheck(name, call.arguments, false, policy.paths))?.verdict === undefined;
+}
+
 export class ModelEngine implements ChatEngine {
   readonly label: string;
   maxSteps: number;
@@ -410,16 +432,39 @@ export class ModelEngine implements ChatEngine {
         return;
       }
       let frame: string | undefined;
-      for (const raw of calls) {
-        const call = unwrapCall(raw); // run_tool zeigt und prüft das gemeinte Werkzeug
+      const unwrapped = calls.map(unwrapCall); // run_tool zeigt und prüft das gemeinte Werkzeug
+      // Aufeinanderfolgende Lese-Aufrufe starten schon, während der erste noch läuft. Ergebnisse, Ereignisse und
+      // Verlauf bleiben in der Reihenfolge der Aufrufe; ein Aufruf hinter einer Änderung startet nie vor ihr.
+      const early = new Map<number, { result: Promise<ToolResult>; show: () => void }>();
+      const startReads = async (from: number) => {
+        if (local || !host?.parallel) return;
+        const group: number[] = [];
+        for (let i = from; i < Math.min(unwrapped.length, from + PARALLEL_READS); i++) {
+          if (early.has(i)) continue;
+          if (!await runsAlongside(host, unwrapped[i]!, policy)) break;
+          group.push(i);
+        }
+        if (early.size === 0 && group.length < 2) return;
+        for (const i of group) {
+          let held: ChatEvent[] | undefined = [];
+          const result = this.dispatch(host, unwrapped[i]!, policy, signal, (e) => { if (held) held.push(e); else emit(e); });
+          result.catch(() => undefined); // bricht der Turn vorher ab, wartet niemand mehr darauf
+          early.set(i, { result, show: () => { held?.forEach(emit); held = undefined; } });
+        }
+      };
+      for (const [index, call] of unwrapped.entries()) {
         const key = local ? canonicalStringify([call.name, call.arguments]) : "";
         if (previous?.key === key && (previous.repeated || host?.isWrite(call.name))) {
           throw new Error("The local model repeated the same action. Stopped before running it again. Review the previous result before retrying.");
         }
         emit({ type: "toolUse", id: call.id, name: call.name, input: call.arguments });
-        const res = host
+        await startReads(index);
+        const started = early.get(index);
+        started?.show();
+        const res = started ? await started.result : host
           ? await this.dispatch(host, call, policy, signal, emit)
           : { text: `Unknown tool ${call.name}`, isError: true };
+        early.delete(index);
         if (local) previous = { key, text: res.text, repeated: previous?.key === key && previous.text === res.text };
         if (res.jpeg && !res.isError) frame = res.jpeg;
         messages.push({ role: "tool", content: clip(res.text, TOOL_OUTPUT_MODEL_LIMIT), toolCallID: call.id });
