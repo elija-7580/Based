@@ -341,7 +341,6 @@ struct PageBelow: View {
     }
 }
 
-/// Something written into a sheet: a value, a comment, sub-tasks one after the other.
 /// The box of a property: soft corners like everything else, large enough to be seen as something to tap.
 private struct CheckBox: View {
     let on: Bool
@@ -353,6 +352,7 @@ private struct CheckBox: View {
     }
 }
 
+/// Something written into a sheet: a value, a comment, sub-tasks one after the other.
 struct WriteSheet: View {
     enum Outcome { case done, again, refused(String) }
     let title: String
@@ -370,6 +370,7 @@ struct WriteSheet: View {
     let send: (String, @escaping (Outcome) -> Void) -> Void
     @State private var error: String?
     @State private var busy = false
+    @State private var next = false
     @FocusState private var writing: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -408,13 +409,21 @@ struct WriteSheet: View {
     }
 
     private func go() {
-        guard !busy else { return }
+        // Return while the last one is still on its way: it goes right after it.
+        guard !busy else { next = true; return }
         busy = true
-        send(text) { outcome in
+        next = false
+        let sent = text
+        send(sent) { outcome in
             busy = false
             switch outcome {
             case .done: Haptics.shared.play(.success); dismiss()
-            case .again: Haptics.shared.play(.soft); text = ""; writing = true
+            case .again:
+                Haptics.shared.play(.soft)
+                // What was written meanwhile belongs to the next one.
+                text = text.hasPrefix(sent) ? String(text.dropFirst(sent.count)) : text
+                writing = true
+                if next, !text.isEmpty { go() }
             case .refused(let why): Haptics.shared.play(.error); error = why
             }
         }

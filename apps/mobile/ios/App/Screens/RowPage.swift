@@ -53,8 +53,7 @@ extension PageScreen: RowPartsHost {
         sheet(WriteSheet(title: "New sub-task", button: "Add", hint: "Name", text: "", send: { [store] text, done in
             // Return on an empty line ends it, as in a list.
             guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { done(.done); return }
-            store.act(.subtasks, "add", text)
-            done(.again)
+            store.call("subtasks", "add", [text]) { done($0 as? Bool == true ? .again : .refused("Couldn’t add this. It stays here.")) }
         }))
     }
 
