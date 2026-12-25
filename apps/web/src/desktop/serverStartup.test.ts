@@ -7,7 +7,7 @@ vi.mock("../desktop.js", () => ({ isTauri: () => true, DESKTOP_PREVIEW: true }))
 vi.mock("../shell/pairing.js", () => ({ pairingLink: vi.fn(), parsePairingLink: vi.fn() }));
 vi.mock("../shell/storage.js", () => ({ secretVault: () => ({ getSecret: async () => "stored-in-vault" }) }));
 vi.mock("@tauri-apps/api/path", () => ({
-  appDataDir: async () => "/preview", homeDir: async () => "/home", documentDir: async () => "/documents",
+  appDataDir: async () => "/preview", homeDir: async () => "/home", documentDir: async () => "/documents", appCacheDir: async () => "/caches",
   resolveResource: async (resource: string) => "/app/" + resource, join: async (...parts: string[]) => parts.join("/"),
 }));
 vi.mock("@tauri-apps/plugin-shell", () => ({
@@ -37,7 +37,7 @@ it("waits for authenticated readiness and ignores close events from a previous s
   expect(server.getState().status).toBe("starting");
   const credentials = server.syncConfig();
   const first = children[0]!;
-  expect(first.env).toMatchObject({ BASED_PORT: "47823", BASED_DB: "/preview/local-server.sqlite", BASED_TOKEN: "stored-in-vault", BASED_TAILNET: "0" });
+  expect(first.env).toMatchObject({ BASED_PORT: "47823", BASED_DB: "/preview/local-server.sqlite", BASED_TOKEN: "stored-in-vault", BASED_TAILNET: "0", NODE_COMPILE_CACHE: "/caches/server-code" });
   first.output?.(readyLine);
   await running;
   expect(await credentials).toEqual({ url: "http://127.0.0.1:47823", token: "stored-in-vault" });

@@ -5,7 +5,7 @@
 //   `assets/<asset-id>/<name>` (gespeichert, nicht komprimiert).
 // Import mit Herkunft „import“: Stempel bleiben, kein Undo, wird aber wie eine lokale Änderung an den Sync gemeldet.
 import type { ByteSource } from "./files.js";
-import { canonicalStringify } from "../json.js";
+import { canonicalEqual, canonicalStringify } from "../json.js";
 import { compareStamps, ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { Block, BlockProps, Database, Workspace, WireRecord } from "../model/records.js";
 import { safeParseRecord } from "../model/records.js";
@@ -43,14 +43,27 @@ const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
 const rank = (k: string) => (k === "workspace" ? 0 : k === "database" ? 1 : k === "view" ? 2 : 3);
 const enc = new TextEncoder();
 
-/** Archivtext aus Records (Kopf, dann Workspace, Datenbanken, Ansichten, Blöcke; je nach ID). */
-export function encodeArchive(records: WireRecord[], workspaceName: string, version: number, assets: number | undefined, exportedAt = new Date()): string {
-  const sorted = [...records].sort((a, b) => rank(a.kind) - rank(b.kind) || (a.data.id < b.data.id ? -1 : a.data.id > b.data.id ? 1 : 0));
-  const header: ArchiveHeader = { format: ARCHIVE_FORMAT, version, exportedAt: iso(exportedAt), records: sorted.length };
+/** Reihenfolge im Archiv: Workspace, Datenbanken, Ansichten, Blöcke; je nach ID. */
+export function compareArchiveRecords(a: WireRecord, b: WireRecord): number {
+  return rank(a.kind) - rank(b.kind) || (a.data.id < b.data.id ? -1 : a.data.id > b.data.id ? 1 : 0);
+}
+
+/** Kopfzeile des Archivs (mit Zeilenende). */
+export function archiveHeaderLine(records: number, workspaceName: string, version: number, assets: number | undefined, exportedAt: Date): string {
+  const header: ArchiveHeader = { format: ARCHIVE_FORMAT, version, exportedAt: iso(exportedAt), records };
   if (workspaceName !== "") header.workspaceName = workspaceName;
   if (assets !== undefined) header.assets = assets;
-  let out = canonicalStringify(header) + "\n";
-  for (const r of sorted) out += `{"kind":"${r.kind}","data":${canonicalStringify(r.data)}}\n`;
+  return canonicalStringify(header) + "\n";
+}
+
+/** Zeile eines Records im Archiv (mit Zeilenende). */
+export const archiveRecordLine = (r: WireRecord): string => `{"kind":"${r.kind}","data":${canonicalStringify(r.data)}}\n`;
+
+/** Archivtext aus Records (Kopf, dann Workspace, Datenbanken, Ansichten, Blöcke; je nach ID). */
+export function encodeArchive(records: WireRecord[], workspaceName: string, version: number, assets: number | undefined, exportedAt = new Date()): string {
+  const sorted = [...records].sort(compareArchiveRecords);
+  let out = archiveHeaderLine(sorted.length, workspaceName, version, assets, exportedAt);
+  for (const r of sorted) out += archiveRecordLine(r);
   return out;
 }
 
@@ -142,28 +155,48 @@ function parseHeader(v: unknown): ArchiveHeader | undefined {
   return h as unknown as ArchiveHeader;
 }
 
-/** Archivtext lesen; unlesbare Zeilen werden gezählt, nicht abgebrochen (Swift `WorkspaceArchive.read`). */
-export function readArchive(text: string): ArchiveReadResult {
-  let header: ArchiveHeader | undefined;
-  const records: WireRecord[] = [];
-  let skipped = 0;
-  for (const line of text.split("\n")) {
-    if (line === "") continue;
+/** Archiv zeilenweise lesen (für `readArchive` und Backup-Stände, die in Portionen gelesen werden). */
+export class ArchiveReader {
+  private header: ArchiveHeader | undefined;
+  private readonly records: WireRecord[] = [];
+  private skipped = 0;
+
+  /**
+   * `known`: Records, die ohnehin im Speicher liegen. Sagt eine Zeile dasselbe (`same`), kommt der vorhandene Record
+   * statt einer zweiten Kopie; ist sie samt Stempel gleich, erübrigt sich die Prüfung gegen das Schema.
+   */
+  constructor(private readonly known?: { find(kind: string, id: string): WireRecord | undefined; same(a: WireRecord, b: WireRecord): boolean }) {}
+
+  line(line: string): void {
+    if (line === "") return;
     let v: unknown;
-    try { v = JSON.parse(line); } catch { skipped += 1; continue; }
-    if (header === undefined) {
+    try { v = JSON.parse(line); } catch { this.skipped += 1; return; }
+    if (this.header === undefined) {
       const h = parseHeader(v);
       if (h && h.format === ARCHIVE_FORMAT) {
         if (h.version > ARCHIVE_VERSION) throw new ArchiveError("newerVersion", h.version);
-        header = h;
-        continue;
+        this.header = h;
+        return;
       }
     }
+    const raw = v as { kind?: unknown; data?: { id?: unknown } | null } | null;
+    const have = this.known && typeof raw?.kind === "string" && typeof raw.data?.id === "string" ? this.known.find(raw.kind, raw.data.id) : undefined;
+    if (have && canonicalEqual(raw, have)) { this.records.push(have); return; }
     const r = safeParseRecord(v);
-    if (r.ok) records.push(r.record); else skipped += 1;
+    if (r.ok) this.records.push(have && this.known!.same(have, r.record) ? have : r.record); else this.skipped += 1;
   }
-  if (header === undefined) throw new ArchiveError("notAnArchive");
-  return { header, records, skipped };
+
+  finish(): ArchiveReadResult {
+    if (this.header === undefined) throw new ArchiveError("notAnArchive");
+    return { header: this.header, records: this.records, skipped: this.skipped };
+  }
+}
+
+/** Archivtext lesen; unlesbare Zeilen werden gezählt, nicht abgebrochen (Swift `WorkspaceArchive.read`). */
+export function readArchive(text: string): ArchiveReadResult {
+  const reader = new ArchiveReader();
+  for (const line of text.split("\n")) reader.line(line);
+  return reader.finish();
 }
 
 /**

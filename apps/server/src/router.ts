@@ -2,7 +2,7 @@
 // Body-Grenze (413) → Authentifizierung (nur Header, nie `?token=`) → Handler. Eine neue Route ist damit
 // standardmäßig geschützt. Node-HTTP ohne Framework.
 import { createHash, timingSafeEqual } from "node:crypto";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzip, gunzipSync, gzip, gzipSync } from "node:zlib";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { AuthGuard, clientAddress, type AuthResult } from "./auth-guard.js";
 import type { Logger } from "./log.js";
@@ -32,12 +32,15 @@ export interface RouteContext {
 }
 
 /** Antwort eines Handlers; `undefined` = der Handler hat selbst geantwortet (MCP-Transport). */
-export type RouteResult = { status: number; json?: unknown; text?: string; html?: string; body?: Buffer; headers?: Record<string, string> } | undefined;
+export type RouteResult = { status: number; json?: unknown; /** Fertiger JSON-Text statt `json`. */ jsonText?: string; text?: string; html?: string; body?: Buffer; headers?: Record<string, string> } | undefined;
 
 /** Passt `path` auf das Muster (`/a/:name/b`)? Gibt die Parameter zurück. Ohne `:` nur exakter Vergleich. */
 export function matchPath(pattern: string, path: string): Record<string, string> | undefined {
   if (!pattern.includes(":")) return pattern === path ? {} : undefined;
-  const a = pattern.split("/"), b = path.split("/");
+  return matchParts(pattern.split("/"), path.split("/"));
+}
+
+function matchParts(a: readonly string[], b: readonly string[]): Record<string, string> | undefined {
   if (a.length !== b.length) return undefined;
   const params: Record<string, string> = {};
   for (let i = 0; i < a.length; i++) {
@@ -58,6 +61,41 @@ export interface Route {
   handler: (ctx: RouteContext) => Promise<RouteResult> | RouteResult;
 }
 
+/** Eine Route, die zum Pfad einer Anfrage passt, mit ihren Parametern. */
+export interface RouteMatch { route: Route; params: Record<string, string> }
+interface Entry { at: number; route: Route; parts: readonly string[] }
+
+/**
+ * Nachschlagen statt jede Anfrage mit allen Routen zu vergleichen: feste Pfade direkt, Muster nur unter denen mit
+ * gleich vielen Abschnitten und gleichem Anfang. Bei mehreren Treffern gilt weiter die Reihenfolge der Anmeldung.
+ */
+export class RouteTable {
+  private readonly fixed = new Map<string, Entry[]>();
+  private readonly patterns = new Map<string, Entry[]>();
+  readonly size: number;
+
+  constructor(routes: readonly Route[]) {
+    this.size = routes.length;
+    routes.forEach((route, at) => {
+      const parts = route.path.split("/"), start = parts[1] ?? "", fixed = !route.path.includes(":");
+      const map = fixed ? this.fixed : this.patterns, key = fixed ? route.path : `${parts.length}/${start.startsWith(":") ? ":" : start}`;
+      const list = map.get(key);
+      if (list) list.push({ at, route, parts }); else map.set(key, [{ at, route, parts }]);
+    });
+  }
+
+  /** Alle Routen zu diesem Pfad, gleich welcher Methode, in der Reihenfolge der Anmeldung. */
+  find(path: string): RouteMatch[] {
+    const parts = path.split("/"), found: (RouteMatch & { at: number })[] = [];
+    for (const { at, route } of this.fixed.get(path) ?? []) found.push({ at, route, params: {} });
+    for (const start of new Set([parts[1] ?? "", ":"])) for (const e of this.patterns.get(`${parts.length}/${start}`) ?? []) {
+      const params = matchParts(e.parts, parts);
+      if (params) found.push({ at: e.at, route: e.route, params });
+    }
+    return found.length > 1 ? found.sort((a, b) => a.at - b.at) : found;
+  }
+}
+
 export const json = (value: unknown, status = 200): RouteResult => ({ status, json: value });
 export const error = (message: string, status: number): RouteResult => ({ status, json: { error: message } });
 
@@ -66,10 +104,9 @@ export const tooMany = (seconds: number): RouteResult => ({ status: 429, json: {
 
 /** Konstante Laufzeit: beide Seiten erst hashen (gleich lang), dann vergleichen. */
 export function tokenEquals(a: string, b: string): boolean {
-  const ha = createHash("sha256").update(a).digest();
-  const hb = createHash("sha256").update(b).digest();
-  return timingSafeEqual(ha, hb) && a.length === b.length;
+  return timingSafeEqual(digest(a), digest(b)) && a.length === b.length;
 }
+const digest = (s: string) => createHash("sha256").update(s).digest();
 
 export function bearer(req: IncomingMessage): string | undefined {
   const h = req.headers.authorization;
@@ -138,16 +175,32 @@ export function isPublicGateRoute(route: Pick<Route, "access" | "path">, path: s
   return path === "/health" || PUBLIC_GATE_PREFIXES.some((p) => path.startsWith(p));
 }
 
+/** Grund für `signal`, einmal gebaut: `abort()` ohne Grund legt am Ende jeder Anfrage eine Ausnahme samt Aufrufliste an. */
+const CLOSED = new DOMException("This operation was aborted", "AbortError");
+
 export class Router {
   readonly routes: Route[] = [];
   readonly guard: AuthGuard;
+  private table: RouteTable | undefined;
+  private readonly tokenDigest: Buffer;
   constructor(readonly config: RouterConfig) {
     if (!config.token) throw new Error("Router needs a token");
+    this.tokenDigest = digest(config.token);
     this.guard = config.guard ?? new AuthGuard(config.log);
   }
 
   add(method: string, path: string, handler: Route["handler"], opts: { access?: RouteAccess; bodyLimit?: number } = {}) {
     this.routes.push({ method, path, handler, access: opts.access ?? "owner", bodyLimit: opts.bodyLimit ?? DEFAULT_BODY_LIMIT });
+  }
+
+  private find(path: string): RouteMatch[] {
+    if (this.table?.size !== this.routes.length) this.table = new RouteTable(this.routes);
+    return this.table.find(path);
+  }
+
+  /** Das Haupt-Token? Wie `tokenEquals`, dessen eigene Seite nur einmal gerechnet wird. */
+  private isMain(token: string): boolean {
+    return timingSafeEqual(digest(token), this.tokenDigest) && token.length === this.config.token.length;
   }
 
   /**
@@ -160,20 +213,20 @@ export class Router {
     const url = new URL(req.url ?? "/", "http://localhost");
     const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
     const method = req.method ?? "GET";
-    const route = method === "OPTIONS" ? this.routes.find((r) => matchPath(r.path, path)) : this.routes.find((r) => (r.method === method || (method === "HEAD" && r.method === "GET")) && matchPath(r.path, path));
+    const route = this.find(path).find(({ route: r }) => method === "OPTIONS" || r.method === method || (method === "HEAD" && r.method === "GET"))?.route;
     if (!route || !isPublicGateRoute(route, path)) {
-      send(res, error("not found", 404)!, method === "HEAD", false);
+      await send(res, error("not found", 404)!, method === "HEAD", false);
       return;
     }
     const token = bearer(req);
     // Auch hier zählt ein falsches Token: 403 statt 200 verriete sonst beliebig oft, ob es das Owner-Token ist.
     const auth = token ? this.authenticate(req, token, route) : undefined;
     if (auth && !auth.ok && auth.retryAfter !== undefined) {
-      send(res, tooMany(auth.retryAfter)!, method === "HEAD", false);
+      await send(res, tooMany(auth.retryAfter)!, method === "HEAD", false);
       return;
     }
     if (auth?.ok && auth.value?.kind === "owner" && !auth.value.device) {
-      send(res, error("the owner token is not accepted here; use your tailnet address", 403)!, method === "HEAD", false);
+      await send(res, error("the owner token is not accepted here; use your tailnet address", 403)!, method === "HEAD", false);
       return;
     }
     return this.handle(req, res);
@@ -193,19 +246,19 @@ export class Router {
       res.setHeader("Access-Control-Expose-Headers", "Date");
     }
     const controller = new AbortController();
-    res.on("close", () => controller.abort());
+    res.on("close", () => controller.abort(CLOSED));
     let result: RouteResult;
     // Ins Log kommt das Muster der Route, nie der konkrete Pfad mit Kennungen.
-    const matched = this.routes.find((r) => matchPath(r.path, path));
-    const logPath = matched ? matched.path : "(unmatched)";
+    const matches = this.find(path);
+    const logPath = matches[0]?.route.path ?? "(unmatched)";
     try {
-      result = await this.dispatch(req, res, url, path, controller.signal);
+      result = await this.dispatch(req, res, url, matches, controller.signal);
     } catch (e) {
       // Fehlermeldung ohne Inhalte: nur der Typ.
       this.config.log.error("handler failed", { method: req.method, path: logPath, error: e instanceof Error ? e.name : "unknown" });
       result = error("internal error", 500);
     }
-    if (result && !res.headersSent && !res.writableEnded) send(res, result, req.method === "HEAD", /\bgzip\b/i.test(String(req.headers["accept-encoding"] ?? "")));
+    if (result && !res.headersSent && !res.writableEnded) await send(res, result, req.method === "HEAD", /\bgzip\b/i.test(String(req.headers["accept-encoding"] ?? "")));
     const status = result?.status ?? res.statusCode;
     this.config.log.log(status >= 500 ? "error" : "debug", "request", {
       method: req.method,
@@ -220,12 +273,12 @@ export class Router {
    * Based-Tokens (`bd?_`) sind dort erlaubt, aber ohne Wirkung und kein Rateversuch.
    */
   private authenticate(req: IncomingMessage, token: string, route: Route): AuthResult<Caller<unknown> | undefined> {
-    if (route.access === "public" && /^bd[a-z]_/.test(token) && !tokenEquals(token, this.config.token)) return { ok: true, value: undefined };
+    if (route.access === "public" && /^bd[a-z]_/.test(token) && !this.isMain(token)) return { ok: true, value: undefined };
     return this.guard.check(clientAddress(req), token, route.path, () => this.identify(req, token, route), (c) => ({ kind: c.kind === "shared" ? "guest" : c.kind, device: c.kind === "shared" ? undefined : c.device }));
   }
 
   private identify(req: IncomingMessage, token: string, route: Route): Caller<unknown> | undefined {
-    if (tokenEquals(token, this.config.token)) return this.config.mainToken && !this.config.mainToken(req) ? undefined : { kind: "owner" };
+    if (this.isMain(token)) return this.config.mainToken && !this.config.mainToken(req) ? undefined : { kind: "owner" };
     if (route.access === "public") return undefined;
     // Agenten-Sitzung dieses Servers (self-access.ts): nur sein eigenes /mcp.
     if (token.startsWith("bds_")) return route.path === "/mcp" && route.method === "POST" && this.config.selfMcp?.(token, req) ? { kind: "owner" } : undefined;
@@ -241,7 +294,7 @@ export class Router {
     return principal === undefined ? undefined : { kind: "shared", principal };
   }
 
-  private async dispatch(req: IncomingMessage, res: ServerResponse, url: URL, path: string, signal: AbortSignal): Promise<RouteResult> {
+  private async dispatch(req: IncomingMessage, res: ServerResponse, url: URL, candidates: readonly RouteMatch[], signal: AbortSignal): Promise<RouteResult> {
     const method = req.method ?? "GET";
     if (method === "OPTIONS") {
       return {
@@ -253,12 +306,12 @@ export class Router {
         },
       };
     }
-    const candidates = this.routes.filter((r) => matchPath(r.path, path));
     if (candidates.length === 0) return error("not found", 404);
-    const route = candidates.find((r) => r.method === method);
-    if (!route) {
-      return { status: 405, json: { error: "method not allowed" }, headers: { Allow: [...new Set(candidates.map((r) => r.method))].sort().join(", ") } };
+    const match = candidates.find((c) => c.route.method === method);
+    if (!match) {
+      return { status: 405, json: { error: "method not allowed" }, headers: { Allow: [...new Set(candidates.map((c) => c.route.method))].sort().join(", ") } };
     }
+    const { route, params } = match;
     const token = bearer(req);
     const auth = token ? this.authenticate(req, token, route) : undefined;
     const caller = auth?.ok ? auth.value : undefined;
@@ -283,7 +336,7 @@ export class Router {
       const encoding = String(req.headers["content-encoding"] ?? "").trim().toLowerCase();
       if (encoding === "gzip" && body.length > 0) {
         try {
-          body = gunzipSync(body, { maxOutputLength: route.bodyLimit });
+          body = await unpack(body, route.bodyLimit);
         } catch (e) {
           if ((e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") {
             res.setHeader("Connection", "close");
@@ -299,7 +352,7 @@ export class Router {
       }
       throw e;
     }
-    const run = () => route.handler({ req, res, url, body, signal, caller, params: matchPath(route.path, path) ?? {} });
+    const run = () => route.handler({ req, res, url, body, signal, caller, params });
     return this.config.within ? this.config.within(caller, run) : run();
   }
 }
@@ -308,18 +361,32 @@ export class Router {
 export const GZIP_MIN_BYTES = 1024;
 export const GZIP_MAX_BYTES = 16 * 1024 * 1024;
 
-function send(res: ServerResponse, r: NonNullable<RouteResult>, head = false, acceptsGzip = false) {
+/** Ab dieser Größe packt ein eigener Thread: der Server beantwortet währenddessen andere Anfragen. */
+const GZIP_THREAD_BYTES = 64 * 1024;
+
+const unpack = (body: Buffer, maxOutputLength: number): Buffer | Promise<Buffer> =>
+  body.length < GZIP_THREAD_BYTES / 4
+    ? gunzipSync(body, { maxOutputLength })
+    : new Promise((resolve, reject) => gunzip(body, { maxOutputLength }, (e, out) => (e ? reject(e) : resolve(out))));
+
+const pack = (data: Buffer): Buffer | Promise<Buffer> =>
+  data.length < GZIP_THREAD_BYTES
+    ? gzipSync(data, { level: 5 })
+    : new Promise((resolve, reject) => gzip(data, { level: 5 }, (e, out) => (e ? reject(e) : resolve(out))));
+
+async function send(res: ServerResponse, r: NonNullable<RouteResult>, head = false, acceptsGzip = false): Promise<void> {
   for (const [k, v] of Object.entries(r.headers ?? {})) res.setHeader(k, v);
   if (head) {
     res.writeHead(r.status);
     res.end();
-  } else if (r.json !== undefined) {
-    const data = Buffer.from(JSON.stringify(r.json));
+  } else if (r.json !== undefined || r.jsonText !== undefined) {
+    const data = Buffer.from(r.jsonText ?? JSON.stringify(r.json));
     // ADR 0017 A2: JSON-Antworten selbst komprimieren (der lokale Server hat keinen Caddy davor; ein Proxy lässt eine
     // schon komprimierte Antwort unverändert). Sync-Seiten schrumpfen auf rund ein Fünftel.
-    // Über 16 MiB unkomprimiert: gzipSync hielte den Server sonst spürbar an (Sync-Seiten sind auf 8 MiB begrenzt).
+    // Über 16 MiB unkomprimiert (Sync-Seiten sind auf 8 MiB begrenzt).
     if (acceptsGzip && data.length >= GZIP_MIN_BYTES && data.length <= GZIP_MAX_BYTES && !res.hasHeader("Content-Encoding")) {
-      const packed = gzipSync(data, { level: 5 });
+      const packed = await pack(data);
+      if (res.destroyed) return; // inzwischen aufgelegt
       const vary = res.getHeader("Vary"); // CORS setzt schon „Origin“ – ergänzen, nicht ersetzen
       res.writeHead(r.status, { "Content-Type": "application/json", "Content-Encoding": "gzip", Vary: vary ? `${String(vary)}, Accept-Encoding` : "Accept-Encoding", "Content-Length": packed.length });
       res.end(packed);

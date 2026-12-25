@@ -168,7 +168,8 @@ test("4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „Mor
 test("6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite", async ({ page }) => {
   await open(page, "light");
   await go(page, "voice-notes");
-  await expect(page.getByRole("button", { name: "Record a voice note" }).first()).toBeVisible();
+  // Ohne Aufnahme im Browser (WebKit der CI) ist das Importieren die Hauptaktion.
+  await expect(page.getByRole("button", { name: /^(Record a voice note|Import a recording)$/ }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "New meeting" })).toHaveCount(0);
   await go(page, "prefs-notifications");
   await expect(page.getByRole("checkbox", { name: "Approvals and questions" })).toBeChecked();
@@ -242,6 +243,18 @@ test("15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt", async ({
   await go(page, "notifications");
   await list.getByRole("option").first().click();
   await expect(divider).toHaveAttribute("aria-valuenow", "45");
+});
+
+stored("15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht", async ({ page }) => {
+  await open(page, "light");
+  await page.reload();
+  await ready(page);
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await go(page, "notifications");
+  const row = page.getByTestId("notifications-list").getByRole("option").filter({ hasText: "to the Trash" }).first();
+  const box = (await row.boundingBox())!;
+  await page.mouse.dblclick(box.x + box.width * 0.75, box.y + box.height / 2);
+  await expect(page).not.toHaveURL(/#notifications$/);
 });
 
 test("19: ohne Modell steht die Einrichtung einmal, am Eingabefeld", async ({ page }) => {

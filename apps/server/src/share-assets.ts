@@ -7,20 +7,41 @@
 // der Gast die Datei schon lesen durfte oder ihren ganzen Inhalt selbst hochgeladen hat. Der Record wird trotzdem
 // angenommen: Ein Gerät schickt ihn oft vor der Datei.
 // Verweise aus der Zeit davor und alles, was der Besitzer schreibt, zählen ohne Weiteres.
-import { keyOf, type RecordKeyString, type WireRecord, type WorkspaceStore } from "@based/core";
+import { keyOf, type Block, type RecordKeyString, type WireRecord, type WorkspaceStore } from "@based/core";
 import { asText, type SqlDatabase } from "@based/sync";
+import { assetHashesIn } from "./assets.js";
+
+const isHex = (c: number) => (c >= 48 && c <= 57) || (c >= 97 && c <= 102);
+
+/** Jede Folge aus genau 64 Hex-Zeichen. Sie trifft immer genau eine der Stellen 63, 127, 191 …: nur dort nachsehen. */
+function hashesInText(text: string, out: Set<string>) {
+  for (let i = 63; i < text.length; i += 64) {
+    if (!isHex(text.charCodeAt(i))) continue;
+    let from = i, to = i + 1;
+    while (from > 0 && i - from < 64 && isHex(text.charCodeAt(from - 1))) from--;
+    while (to < text.length && to - from <= 64 && isHex(text.charCodeAt(to))) to++;
+    if (to - from === 64) out.add(text.slice(from, to));
+  }
+}
 
 /** Hashes, die ein Record nennt, auch innerhalb längerer Texte (`based-asset:<hash>` auf einem Board). */
-function namedIn(value: unknown, out: Set<string> = new Set()): Set<string> {
+export function namedIn(value: unknown, out: Set<string> = new Set()): Set<string> {
   if (typeof value === "string") {
-    if (value.length >= 64) for (const m of value.matchAll(/(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])/g)) out.add(m[0]);
+    if (value.length >= 64) hashesInText(value, out);
   } else if (Array.isArray(value)) for (const x of value) namedIn(x, out);
-  else if (typeof value === "object" && value !== null) for (const [k, x] of Object.entries(value)) { namedIn(k, out); namedIn(x, out); }
+  else if (typeof value === "object" && value !== null) {
+    for (const k of Object.keys(value)) {
+      if (k.length >= 64) hashesInText(k, out);
+      // Zahlen, Ja/Nein und kurze Texte gleich hier überspringen: das Verzeichnis entsteht aus allen Records.
+      const x = (value as Record<string, unknown>)[k];
+      if (typeof x === "string" ? x.length >= 64 : typeof x === "object") namedIn(x, out);
+    }
+  }
   return out;
 }
 
 export class SharedAssets {
-  /** Hash → Records, die ihn nennen. Entsteht mit der ersten Anfrage eines Gastes und folgt danach dem Store. */
+  /** Hash → Records, die ihn nennen. Entsteht mit der ersten Frage danach (Gast, Aufräumen) und folgt danach dem Store. */
   private byHash: Map<string, Set<RecordKeyString>> | undefined;
   private readonly byKey = new Map<RecordKeyString, Set<string>>();
 
@@ -34,7 +55,10 @@ export class SharedAssets {
   private index(): Map<string, Set<RecordKeyString>> {
     if (this.byHash) return this.byHash;
     this.byHash = new Map();
-    for (const r of this.store.allRecords()) if (r.kind !== "workspace") this.set(keyOf(r.kind, r.data.id), namedIn(r.data));
+    for (const r of this.store.allRecords()) {
+      const hashes = r.kind === "workspace" ? undefined : namedIn(r.data);
+      if (hashes?.size) this.set(keyOf(r.kind, r.data.id), hashes);
+    }
     return this.byHash;
   }
 
@@ -73,6 +97,20 @@ export class SharedAssets {
       this.set(key, now);
       for (const h of before ?? []) if (!now.has(h)) this.db.run("DELETE FROM share_asset_unproven WHERE key = ? AND hash = ?", [key, h]);
     }
+  }
+
+  /** Alle Dateien, die irgendein Record nennt: dasselbe wie `referencedAssets`, ohne jedes Mal alle Records zu lesen. */
+  referenced(): Set<string> {
+    this.index();
+    const out = assetHashesIn(this.store.workspace);
+    // Nur Records mit einem Hash kommen in Frage; was als Verweis zählt, sagt weiter `assetHashesIn`.
+    for (const key of this.byKey.keys()) assetHashesIn(this.store.record(key)?.data, out);
+    return out;
+  }
+
+  /** Blöcke, die die Datei nennen, auch solche, deren Verweis noch nicht zählt. */
+  blocksNaming(hash: string): Block[] {
+    return [...(this.index().get(hash) ?? [])].map((k) => this.store.record(k)).flatMap((r) => (r?.kind === "block" ? [r.data] : []));
   }
 
   /** Records, deren Verweis auf die Datei zählt. */

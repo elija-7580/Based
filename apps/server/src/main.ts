@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { isAgentDeviceID, CLI_AGENTS, CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type ChatConnections, type AgentDefinition, type ToolHost } from "@based/brain";
 import { spawnAgent, which } from "@based/brain/acp-node";
 import { homedir } from "node:os";
+import nodeModule from "node:module";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { revertPropertyRecords } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
@@ -52,6 +53,9 @@ export function logFolder(env: string | undefined, o: { db: string; local: boole
   if (env) return resolve(env);
   return o.local || o.db === ":memory:" ? undefined : join(dirname(resolve(o.db)), "logs");
 }
+
+/** Ab Node 22.10; mit der Node des Nutzers (≥ 22) kann sie fehlen. */
+const flushCompileCache = (nodeModule as { flushCompileCache?: () => void }).flushCompileCache;
 
 export interface Options {
   db: string;
@@ -318,7 +322,8 @@ function sandboxManager(opts: Options): SandboxManager {
   return new SandboxManager(opts.sandbox === "docker" ? new DockerSandboxProvider({ snapshotDirectory }) : new LocalSandboxProvider({ snapshotDirectory }));
 }
 
-export async function main(argv: string[] = process.argv.slice(2)) {
+/** `loginPath`: PATH der Login-Shell, wenn der Aufrufer die Shell schon gestartet hat (Beilage der Mac-App). */
+export async function main(argv: string[] = process.argv.slice(2), loginPath?: Promise<string | undefined>) {
   let toFile: ((line: string) => void) | undefined;
   const log = createLogger({ minimum: parseLogLevel(process.env.BASED_LOG_LEVEL) ?? "info", write: (line) => { process.stderr.write(line + "\n"); toFile?.(line); } });
   let opts: Options;
@@ -381,7 +386,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
 
   if (!opts.token && opts.local) opts.token = newLocalToken();
   // BSD-138: als Beilage aus dem Finder gestartet → PATH der Login-Shell, damit Coding-Agenten gefunden werden.
-  if (opts.local) process.env.PATH = mergePath(loginShellPath(process.env.SHELL), process.env.PATH);
+  if (opts.local) process.env.PATH = mergePath(await (loginPath ?? loginShellPath(process.env.SHELL)), process.env.PATH);
   if (!opts.token) {
     process.stderr.write("based-server: no token. Set BASED_TOKEN or pass --token <secret>; the server does not start without one.\n");
     process.exit(2);
@@ -433,7 +438,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     ...(opts.local && cloudRoots ? { cloudRoots } : {}),
     runFolders: cloudRoots,
     ...(opts.assetsDir ? { assetsDir: opts.assetsDir } : {}),
-    ...(opts.backupDir ? { backupDir: opts.backupDir, backupCreate: opts.backupCreate } : {}),
+    ...(opts.backupDir ? { backupDir: opts.backupDir, backupCreate: opts.backupCreate, ...(peerFile ? { backupDelay: 0 } : {}) } : {}),
     // BSD-334: Gerätekennung im Ordner – ohne Angabe der Knotenname (nur erlaubte Zeichen)
     ...(opts.folderSync ? { folderSync: { dir: opts.folderSync, device: opts.folderDevice ?? (opts.node.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 64) || "server") } } : {}),
     ...(opts.maxAssetMB !== undefined ? { maxAssetBytes: Math.floor(opts.maxAssetMB * (1 << 20)) } : {}),
@@ -458,11 +463,15 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   }
   const { port } = listening;
   bound.port = port;
+  // Übersetzten Code für den nächsten Start ablegen (nur mit NODE_COMPILE_CACHE). Node tut das sonst erst beim Beenden,
+  // und die Mac-App beendet ihre Beilage oft hart.
+  setTimeout(() => flushCompileCache?.(), 20_000).unref();
   const peer = peerFile ? await startPeerSync(app, peerFile, log).catch(async error => {
     await app.close();
     throw error;
   }) : undefined;
   log.info("based-server listening", { host: opts.host, port, db: opts.db, routes: app.router.routes.length, impl: "ts" });
+  app.pages.warm();
   if (opts.sharePort !== undefined && Number.isInteger(opts.sharePort) && opts.sharePort > 0) {
     // Etappe 6: nur Teilen; der Port hängt an Loopback, öffentlich wird er erst durch `tailscale funnel`
     const gate = await app.listenPublic(opts.sharePort, process.env.BASED_SHARE_HOST ?? "127.0.0.1");

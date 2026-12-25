@@ -29,6 +29,15 @@ export function parseRecord(value: unknown): WireRecord {
 
 /** Wie `parseRecord`, aber ohne Ausnahme: für empfangene Listen (ein kaputter Record wird übersprungen). */
 export function safeParseRecord(value: unknown): { ok: true; record: WireRecord } | { ok: false; error: z.ZodError } {
+  // Der Normalfall auf dem Draht, genau `{kind, data}`: gleich gegen das Schema der Art, ohne den Umweg über die
+  // Vereinigung aller Arten. Alles andere (weitere Felder, unbekannte Art, ungültig) prüft sie wie bisher.
+  if (typeof value === "object" && value !== null) {
+    const { kind, data } = value as { kind?: unknown; data?: unknown };
+    if (typeof kind === "string" && Object.hasOwn(byKind, kind) && Object.keys(value).length === 2) {
+      const fast = byKind[kind as RecordKind].safeParse(data);
+      if (fast.success) return { ok: true, record: { kind, data: fast.data } as WireRecord };
+    }
+  }
   const r = S.record.safeParse(value);
   return r.success ? { ok: true, record: r.data } : { ok: false, error: r.error };
 }

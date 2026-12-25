@@ -20,13 +20,13 @@ describe("BSD-138 based-server --local", () => {
     expect(() => parseOptions(["--local", "--stdio"], {})).toThrow("--stdio");
   });
 
-  it("PATH der Login-Shell vorn, ohne Doppelte; Fehler lassen den PATH", () => {
-    expect(loginShellPath("/bin/zsh", () => "motd noise\n__BASED_PATH__/opt/homebrew/bin:/usr/bin")).toBe("/opt/homebrew/bin:/usr/bin");
-    expect(loginShellPath("/bin/zsh", () => { throw new Error("timeout"); })).toBeUndefined();
-    expect(loginShellPath("/bin/zsh", () => "no marker")).toBeUndefined();
+  it("PATH der Login-Shell vorn, ohne Doppelte; Fehler lassen den PATH", async () => {
+    expect(await loginShellPath("/bin/zsh", () => "motd noise\n__BASED_PATH__/opt/homebrew/bin:/usr/bin")).toBe("/opt/homebrew/bin:/usr/bin");
+    expect(await loginShellPath("/bin/zsh", () => { throw new Error("timeout"); })).toBeUndefined();
+    expect(await loginShellPath("/bin/zsh", () => "no marker")).toBeUndefined();
     expect(mergePath("/opt/homebrew/bin:/usr/bin", "/usr/bin:/bin")).toBe("/opt/homebrew/bin:/usr/bin:/bin");
     expect(mergePath(undefined, "/usr/bin")).toBe("/usr/bin");
-    if (process.platform !== "win32") expect(loginShellPath("/bin/sh")).toContain("/");
+    if (process.platform !== "win32") expect(await loginShellPath("/bin/sh")).toContain("/");
   });
 
   it("Start meldet die Adresse, schreibt Discovery + Token (0600), endet mit stdin und räumt auf", async () => {

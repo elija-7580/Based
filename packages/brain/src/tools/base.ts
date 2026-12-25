@@ -198,9 +198,14 @@ export function checkArgs(def: ToolDef, input: JSONValue): Args {
 // MARK: Text
 
 /** Liste mit `limit`/`offset`, Rest als „… N more (offset: K)“. */
-export function paged(lines: string[], limit: number, offset: number): string {
-  const slice = lines.slice(offset, offset + limit);
-  const rest = lines.length - offset - slice.length;
+export function paged(lines: readonly string[], limit: number, offset: number): string {
+  return pagedBy(lines, (l) => l, limit, offset);
+}
+
+/** Wie `paged`, die Zeile wird nur für die gezeigten Einträge gebaut. */
+export function pagedBy<T>(items: readonly T[], line: (item: T) => string, limit: number, offset: number): string {
+  const slice = items.slice(offset, offset + limit).map((x) => line(x));
+  const rest = items.length - offset - slice.length;
   const out = slice.length > 0 ? slice.join("\n") : "(none)";
   return rest > 0 ? `${out}\n… ${rest} more (offset: ${offset + slice.length})` : out;
 }

@@ -151,7 +151,7 @@ describe.each([
     const real = b.db.run.bind(b.db);
     let broken = true;
     b.db.run = (sql, params) => {
-      if (broken && sql.startsWith("INSERT OR REPLACE INTO records")) throw new Error("disk I/O error");
+      if (broken && sql.startsWith("INSERT INTO records")) throw new Error("disk I/O error");
       real(sql, params);
     };
     await expect(client(b, server).syncOnce()).rejects.toBeInstanceOf(StoreReadOnlyError);

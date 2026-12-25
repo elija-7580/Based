@@ -11,7 +11,7 @@
 //   weitergeschrieben hat; was seither geändert wurde, bleibt).
 import {
   canonicalEqual,
-  attachSearchIndex, backlinksTo, isPageLike, parseObjectLink, isTrashed, MarkdownExporter, MarkdownImporter, markdownWithDateMentions, pageFormat, titleOf,
+  attachSearchIndex, heldBacklinks, isPageLike, parseObjectLink, isTrashed, MarkdownExporter, MarkdownImporter, markdownWithDateMentions, pageFormat, titleOf,
   type Author, type Block, type BoardFileInfo, type BookmarkMeta, type JSONValue, type SearchFilters, type SearchIndex, type WorkspaceStore,
 } from "@based/core";
 import { mayAppend, routineTarget } from "./agents/writeScope.js";
@@ -459,7 +459,7 @@ export class WorkspaceTools implements ToolHost {
         // Mail und Dateiinhalte leben in eigenen Werkzeug-Hosts (Server, Drive): die KI ruft sie selbst
         if (!def) return `This is a ${ref.type}. Read it with ${tool} {"${arg}": ${JSON.stringify(ref.id)}}.`;
         const body = await def.run(checkArgs(def, { [arg]: ref.id }), ctx);
-        const from = backlinksTo(this.store, ref.id);
+        const from = heldBacklinks(this.store, ref.id);
         return from.length ? `${body}\n\nMentioned in:\n${from.slice(0, 20).map(this.ctx.line).join("\n")}` : body;
       },
     };

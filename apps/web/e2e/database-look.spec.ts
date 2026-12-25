@@ -3,6 +3,7 @@ import { seedRows } from "./editor-helpers.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pickView } from "./pick-view.js";
 
 // Entscheidungen 14. 11. (Datenbank-Ansichten im Notion-Aufbau): inline ohne einzelnen „Table“-Tab, Werkzeuge gedimmt,
 // Daten nicht in Monospace, Fußzeile ohne Linie; „Section“ = Toggle-Überschrift mit Fläche, die eine Datenbank aufnimmt.
@@ -122,7 +123,7 @@ test("Tabelle wie auf der Website: Linien, Breite, Kopf, Status, Datum, Ansichts
   const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<string> } } }).__based.client.command({ op: "addStarterTemplate", template: "tasks" }));
   await page.goto(`/#page-${id}`);
   const db = page.locator(".shell-database.full");
-  await db.getByRole("tab", { name: "All tasks" }).click();
+  await pickView(db, "All tasks");
   const table = db.locator(".dbui-table");
   await expect(table.locator(".dbui-vrow[data-row-id]")).toHaveCount(4);
 
@@ -179,7 +180,7 @@ test("Tabelle wie auf der Website: Linien, Breite, Kopf, Status, Datum, Ansichts
       await page.setViewportSize({ width: w, height: h });
       await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
       await page.reload();
-      await db.getByRole("tab", { name: "All tasks" }).click();
+      await pickView(db, "All tasks");
       await expect(table.locator(".dbui-vrow[data-row-id]")).toHaveCount(4);
       await page.mouse.move(4, 4);
       await page.waitForTimeout(400);
@@ -207,7 +208,7 @@ test("Tabelle wie auf der Website: Linien, Breite, Kopf, Status, Datum, Ansichts
   await expect.poll(widths).toEqual([before[0]! - 60, ...before.slice(1)]);
   // … und bleiben nach dem Neuladen so
   await page.reload();
-  await db.getByRole("tab", { name: "All tasks" }).click();
+  await pickView(db, "All tasks");
   await expect.poll(widths).toEqual([before[0]! - 60, ...before.slice(1)]);
 });
 
@@ -250,7 +251,7 @@ test("Board, Timeline, Kalender, Liste, Galerie: eine Kante, volle Breite, Statu
   await page.goto(`/#page-${id}`);
   const db = page.locator(".shell-database.full");
   // ein Klick auf die schon aktive Ansicht öffnet ihr Menü, deshalb nur wechseln
-  const show = async (name: string) => { const tab = db.getByRole("tab", { name }); if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click(); await expect(db.locator(".dbui-body")).toHaveAttribute("data-view-type", name.toLowerCase()); };
+  const show = async (name: string) => { if (!await db.getByRole("tab", { name, selected: true }).count()) await pickView(db, name); await expect(db.locator(".dbui-body")).toHaveAttribute("data-view-type", name.toLowerCase()); };
   // linke und rechte Kante eines Elements gegen Kopf und Werkzeuge der Datenbank
   const edges = (sel: string) => db.evaluate((el, s) => {
     const t = el.querySelector(".dbui-actions")!.getBoundingClientRect(), title = el.querySelector(".dbui-head")!.getBoundingClientRect(), r = el.querySelector(s)!.getBoundingClientRect();
@@ -453,7 +454,7 @@ test("Ansichts-Einstellungen: kurze Übersicht, Unterseiten mit Zurück, alles i
       await page.setViewportSize({ width: w, height: h });
       await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
       await page.reload();
-      await db.getByRole("tab", { name: "Board" }).click();
+      await pickView(db, "Board");
       await expect(db.locator(".dbui-board-col").first()).toBeVisible();
       await db.getByRole("button", { name: "View settings" }).click();
       await page.waitForTimeout(300);

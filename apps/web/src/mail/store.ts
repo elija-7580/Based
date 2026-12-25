@@ -10,6 +10,7 @@ import { offerUndo, type UndoOptions } from "../shell/pageUndo.js";
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
 import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { reopenRich } from "./richText.js";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { imageDataUrl, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
@@ -1245,9 +1246,10 @@ export class MailStore {
     const files = m.attachments.filter((f) => !f.inline);
     // Entwurf einer Antwort: weiter an die letzte Nachricht der Unterhaltung hängen, die kein Entwurf ist.
     const answered = this.state.open?.messages.filter((x) => x.folder !== m.folder && x.date <= m.date).at(-1);
+    const rich = reopenRich(m.html, m.text);
     const draft: MailDraft = {
       mode: "new", accountId: m.accountId, to: addressText(m.to), cc: addressText(m.cc), bcc: addressText(m.bcc), showCc: m.cc.length + m.bcc.length > 0,
-      subject: m.subject, text: m.text, initial: "", signature: false, savedAs: m.id,
+      subject: m.subject, text: rich?.text ?? m.text, ...(rich ? { html: rich.html } : {}), initial: "", signature: false, savedAs: m.id,
       ...(files.length ? { original: { id: m.id, files }, included: files.map((f) => f.id) } : {}), ...(answered ? { replyTo: answered.id } : {}),
     };
     this.set({ drafts: { ...this.state.drafts, [NEW_DRAFT]: draft }, composing: NEW_DRAFT, sendError: undefined });
