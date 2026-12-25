@@ -16,7 +16,7 @@ export const SITE = "https://basednotes.app";
 export const GITHUB = "https://github.com/elija-7580/Based";
 export const SPONSORS = "https://github.com/sponsors/elija-7580";
 /** Word for word what server/waitlist.mjs stores with an address. */
-export const CONSENT = "We only use your email to tell you when the beta opens. Unsubscribe any time.";
+export const CONSENT = "We only use your email to confirm this and to tell you when the beta opens. Unsubscribe any time.";
 
 /** Fonts of the page, with their hash filled in by build-next.mjs. */
 export const FONTS = { display: "/fonts/display.woff2", pen: "/fonts/pen.woff2" };
@@ -71,7 +71,7 @@ const footer = () => `<footer class="foot"><div class="wrap"><div class="foot-c"
 export const join = ({ blue = true, id = "" } = {}) => `<form class="join" data-waitlist${id ? ` id="${id}"` : ""} novalidate><label class="sr" for="email-${id || "a"}">Email</label><input type="email" id="email-${id || "a"}" name="email" placeholder="you@example.com" autocomplete="email" required><input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><button class="btn big${blue ? " primary" : ""}" type="submit">Join the waitlist</button><p class="note" aria-live="polite">${CONSENT}</p></form>`;
 
 /** The closing band of every page: the one place that waits for the reader, so it is blue. */
-const end = (h = "Sign here.") => `<section class="end"><div class="wrap"><h2>${h}</h2><div><p class="end-p">Based is in a private beta. You get one mail when it opens for you.</p>${join({ blue: false, id: "end" })}</div>${art("wait")}</div></section>`;
+const end = (h = "Sign here.") => `<section class="end"><div class="wrap"><h2>${h}</h2><div><p class="end-p">The beta isn't open yet. You get a confirmation now, and another mail when it opens for you.</p>${join({ blue: false, id: "end" })}</div>${art("wait")}</div></section>`;
 
 /** Areas with a column of their own next to the sidebar. A crop starts after both. */
 const COLUMN = new Set(["agents", "runs", "squads", "tasks", "tasks-board", "tasks-gantt", "graph", "mail", "calendar", "call", "person", "project"]);
