@@ -216,14 +216,16 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
     const fit = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; };
     fit();
     if (typeof ResizeObserver === "undefined") return;
-    let width = el.clientWidth;
+    let width = el.clientWidth, frame = 0;
+    // Erst im nächsten Bild messen: die Höhe im Beobachter selbst zu ändern, meldet Safari als Fehler („ResizeObserver loop“).
     const observer = new ResizeObserver(() => {
       if (el.clientWidth === width) return;
       width = el.clientWidth;
-      fit();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(fit);
     });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, [shown, placeholder]);
 
   useEffect(() => {

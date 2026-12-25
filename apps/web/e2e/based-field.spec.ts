@@ -103,6 +103,8 @@ test("Home hinter einem langen Text lässt sich ganz hervorrollen", async ({ pag
 
 test("Chat breiter ziehen: bleibt neben Home, behält den Griff und geht wieder zurück", async ({ page }) => {
   await page.setViewportSize({ width: 1512, height: 982 });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
   await setup(page);
   await page.keyboard.press("ControlOrMeta+j");
   const dock = page.getByTestId("chat-dock"), grip = page.getByRole("separator", { name: "Resize chat" });
@@ -128,4 +130,5 @@ test("Chat breiter ziehen: bleibt neben Home, behält den Griff und geht wieder 
   await drag(1512 - 340);
   await expect.poll(async () => Math.round((await dock.boundingBox())!.width)).toBeLessThanOrEqual(345);
   await wellFormed(panel(page).locator(".composer-field"), 982, "schmales Panel");
+  expect(errors, "Messen beim Ziehen meldet keinen Fehler (Safari: „ResizeObserver loop“)").toEqual([]);
 });

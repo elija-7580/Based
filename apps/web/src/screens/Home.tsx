@@ -676,9 +676,13 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Das Feld liegt über der Spalte und wächst mit dem Text: so weit lässt sich die Spalte darunter hervorrollen (overview.css).
   const bottomRef = useCallback((el: HTMLDivElement | null) => {
     if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => homeRef.current?.style.setProperty("--home-dock-height", `${el.offsetHeight}px`));
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => homeRef.current?.style.setProperty("--home-dock-height", `${el.offsetHeight}px`));
+    });
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, []);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
