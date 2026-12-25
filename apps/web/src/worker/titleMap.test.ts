@@ -70,6 +70,20 @@ describe("LayeredMap (Titel-Tabelle)", () => {
     for (const s of states) expect(new Map(s.m)).toEqual(s.ref);
   });
 
+  it("entfernt und setzt über alle Schichten hinweg richtig (Grundtabelle, mittlere, oberste)", () => {
+    const ref = new Map<string, string>(Array.from({ length: 20_000 }, (_, i) => [`id${i}`, `t${i}`] as const));
+    let m = LayeredMap.of<string, string>(ref);
+    const apply = (list: [string, string | undefined][]) => { m = m.with(list); for (const [k, v] of list) if (v === undefined) ref.delete(k); else ref.set(k, v); };
+    // 600 auf einmal liegen in der mittleren Schicht; danach einzeln ändern, zurücksetzen und wieder entfernen
+    apply(Array.from({ length: 600 }, (_, i) => [`id${i}`, i % 3 ? `new${i}` : undefined]));
+    apply([["fresh", "1"], ["id1", "t1"], ["id2", undefined], ["id0", "back"]]);
+    apply([["fresh", undefined], ["id3", "t3"], ["id0", undefined]]);
+    for (let i = 0; i < 600; i++) apply([[`id${i}`, i % 2 ? `t${i}` : undefined]]);
+    expect(m.size).toBe(ref.size);
+    expect(new Map(m)).toEqual(ref);
+    for (const k of ["fresh", "id0", "id1", "id2", "id3", "id19999"]) { expect(m.get(k)).toBe(ref.get(k)); expect(m.has(k)).toBe(ref.has(k)); }
+  });
+
   it("kopiert bei einer Änderung nicht die ganze Tabelle (120 000 Titel)", () => {
     const big = LayeredMap.of<string, string>(Array.from({ length: 120_000 }, (_, i) => [`id${i}`, `Title ${i}`] as const));
     const t0 = performance.now();
