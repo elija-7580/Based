@@ -145,6 +145,16 @@ final class BasedUITests: XCTestCase {
         open("Trash")
         pause(1)
         photo("82-trash")
+        // A project says what it is for, how far it is and what comes next. Its budget turns into a field where it stands.
+        open("Projects")
+        row("Newsletter")
+        XCTAssertTrue(find("Status").waitForExistence(timeout: 12), "The project does not say its state")
+        pause(1)
+        photo("83-project")
+        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Budget,")).firstMatch, "the budget")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "The budget does not become a field to write in")
+        pause(0.6)
+        photo("83b-project-budget")
     }
 
     /// Home with large text and lying on its side: nothing is lost and the bars stay in reach.

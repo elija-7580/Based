@@ -5,7 +5,7 @@ import SwiftUI
 /// What the workspace says about a screen (apps/web/src/mobile/nativeScreens.ts). Data and rules stay there: these types
 /// only hold what is to be seen, and every tap goes back with the id of its row.
 struct RowModel: Decodable, Equatable, Identifiable {
-    struct Lead: Decodable, Equatable { let symbol: String?; let emoji: String?; let letter: String?; let state: String?; let check: Bool?; let on: Bool? }
+    struct Lead: Decodable, Equatable { let symbol: String?; let emoji: String?; let letter: String?; let state: String?; let part: Double?; let check: Bool?; let on: Bool? }
     struct Action: Decodable, Equatable, Identifiable {
         let id: String; let label: String; let symbol: String?
         let danger: Bool?; let edge: String?; let leaves: Bool?
@@ -15,7 +15,7 @@ struct RowModel: Decodable, Equatable, Identifiable {
     /// What a card of a gallery shows above its name.
     struct Cover: Decodable, Equatable { let image: String?; let text: String?; let emoji: String?; let color: String? }
     let id: String; let title: String; let detail: String?; let end: String?; let tone: String?
-    let lead: Lead?; let unread: Bool?; let actions: [Action]?
+    let lead: Lead?; let unread: Bool?; let strong: Bool?; let actions: [Action]?
     let cover: Cover?
     /// First and last day on a timeline.
     let span: [Int]?

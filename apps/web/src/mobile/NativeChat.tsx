@@ -24,7 +24,7 @@ import { GithubReview } from "../chat/GithubReview.js";
 import { githubLink } from "../chat/githubLink.js";
 import { applyRow, currentChoice, modelChoices, shortTitle, type ModelRow } from "../chat/modelChoices.js";
 import { groupChats } from "../chat/projectThread.js";
-import { acpKind, approvalDetail, basedTool, stepLabel, stepPage, stepTarget, type StepGroup } from "../chat/steps.js";
+import { acpKind, approvalDetail, basedTool, stepLabel, stepPage, stepTarget, targetName, type StepGroup } from "../chat/steps.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
 import { routeOfView } from "../chat/viewContext.js";
 import { cliDetail, cliKey, useCliChats, useCliTranscript } from "../coding/CliChats.js";
@@ -159,7 +159,7 @@ const ARTIFACT_SYMBOL = { html: "macwindow", svg: "photo", markdown: "doc.richte
 
 interface TurnsInput {
   s: Pick<ChatViewState, "running" | "reconnecting" | "approvals" | "undone" | "undoSession" | "compacting">; items: readonly TranscriptItem[]; chat: string;
-  /** Eine letzte Antwort ohne Ende gilt als unterbrochen und lässt sich wiederholen. */ resumable: boolean;
+  /** Eine letzte Antwort ohne Ende gilt als unterbrochen und lässt sich wiederholen. */ resumable: boolean; /** Titel einer Seite, die ein Schritt nur mit ihrer Kennung nennt. */ title?: (id: string) => string | undefined;
   actions?: MessageActions | undefined; brain?: BrainChat | undefined; brainEvents?: ReadonlyMap<number, StoredChatEvent[]> | undefined;
   onRetry: () => void; onUndo: (id: string, token: string) => void; onOpenArtifact: (a: Artifact) => void; onGithub: (text: string) => void;
 }
@@ -185,9 +185,10 @@ function useNativeTurns(input: TurnsInput) {
     const waits = (id: string) => s.approvals.some((a) => a.call.id === id);
     const step = (g: StepGroup): NativeStep => {
       const part = g.parts[0]!, many = g.parts.length > 1, same = g.parts.every((p) => stepTarget(p) === stepTarget(part)), ask = s.approvals.find((a) => a.call.id === part.id);
-      const target = many && !same ? "" : ask && basedTool(ask.call.name) && !acpKind(ask.call.arguments) ? stepTarget({ ...part, input: ask.call.arguments }) : stepTarget(part);
+      const named = (at: string) => targetName(at, input.title ?? (() => undefined));
+      const target = named(many && !same ? "" : ask && basedTool(ask.call.name) && !acpKind(ask.call.arguments) ? stepTarget({ ...part, input: ask.call.arguments }) : stepTarget(part));
       const token = !many && part.status === "done" && s.undoSession && part.undo?.startsWith(s.undoSession + ":") ? part.undo : undefined;
-      const result = many ? undefined : s.undone[part.id], failed = part.status === "failed", targets = many && !same ? g.parts.map(stepTarget).filter(Boolean) : [];
+      const result = many ? undefined : s.undone[part.id], failed = part.status === "failed", targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
       return { id: g.id, label: g.label, state: STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output || "This step failed." } : {}),
         ...(targets.length ? { items: targets } : {}), ...((!many || same) && part.output && !failed ? { output: part.output.slice(0, 4000) } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
         ...(token && (!result || result.pending) ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
@@ -363,7 +364,7 @@ export function NativeConversation(p: NativeConversationProps) {
 
   // Beantwortet ist beantwortet: Die nächste Freigabe rückt nach, noch bevor der Agent weitermacht.
   const ask = s.approvals.find((a) => !answered.has(chat + "|" + a.call.id)), approval = useToolApproval(chat, ask);
-  const turns = useNativeTurns({ s, items: s.loading ? [] : p.items, chat, resumable: p.resumable, actions: p.actions, brain, brainEvents: p.brainEvents, onRetry: p.onRetry,
+  const turns = useNativeTurns({ s, items: s.loading ? [] : p.items, chat, resumable: p.resumable, title: (id) => client.getState().titles.get(id), actions: p.actions, brain, brainEvents: p.brainEvents, onRetry: p.onRetry,
     onUndo: (id, token) => void controller.undoTool(id, token), onOpenArtifact: showArtifact, onGithub: p.onGithub });
 
   const choices = modelChoices(config, undefined, true), value = currentChoice(config, choices), selected = choices.find((r) => r.id === value);

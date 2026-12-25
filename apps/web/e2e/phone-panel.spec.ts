@@ -141,3 +141,46 @@ test("Was sich nicht sagen lässt, zeigt das Web selbst", async ({ page }) => {
   await expect(page.getByTestId("graph")).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as Shell).bars?.screen)).toBeUndefined();
 });
+
+test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die Projektseite nennt Name und Wert in einer Zeile", async ({ page }) => {
+  const ids = await page.evaluate(async () => {
+    const c = (window as unknown as Shell).__based.client, agent = (await c.agents({ op: "createAgent", input: { name: "Researcher", role: "Research", instructions: "Research." } })).id;
+    const site = (await c.agents({ op: "createProject", name: "Website relaunch", goal: "Ship the new site" })).id, letter = (await c.agents({ op: "createProject", name: "Newsletter", goal: "One issue every second Friday" })).id;
+    await c.agents({ op: "createRun", data: { kind: "request", agentID: agent, status: "queued", title: "Write the January issue", projectID: letter } });
+    await c.agents({ op: "createRun", data: { kind: "request", agentID: agent, status: "needsYou", title: "Book the studio", projectID: site, approval: { name: "calendar_create_event", callID: "r", arguments: { title: "Studio", start: "2027-01-14T10:00" } } } });
+    return { site, letter };
+  });
+  await go(page, "team-projects");
+  const letter = await item(page, "Newsletter"), site = await item(page, "Website relaunch");
+  expect((await panel(page))).toMatchObject({ page: "projects", title: "Projects", search: { placeholder: "Search goals and steps" }, tools: [{ label: "Status", value: "All" }] });
+  // Jede Karte ist eine Gruppe für sich: zuerst, was auf jemanden wartet.
+  expect((await panel(page))!.sections.map((s) => s.items[0]!.label)).toEqual(["Website relaunch", "Newsletter"]);
+  expect(site.row).toMatchObject({ detail: "Ship the new site", end: "Needs you", tone: "needs", strong: true, lead: { part: 0 }, actions: [{ label: "Open chat" }, { label: "Edit project…" }] });
+  expect(letter.row).not.toHaveProperty("end");
+  expect((await item(page, /Write the January issue/)).row).toMatchObject({ detail: "Queued" });
+
+  await act(page, "panel", "search", "studio");
+  await expect.poll(async () => (await panel(page))!.sections.length).toBe(1);
+  await act(page, "panel", "search", "nothing like this");
+  await expect.poll(async () => (await panel(page))!.empty).toMatchObject({ title: "No matching projects.", button: "Show all projects" });
+  await act(page, "panel", "press", (await panel(page))!.empty!.press);
+
+  await act(page, "panel", "tap", (await item(page, "Newsletter")).id);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:project/" + ids.letter);
+  await item(page, "Status");
+  expect(await panel(page)).toMatchObject({ title: "Newsletter", detail: "One issue every second Friday" });
+  expect(await item(page, "Status")).toMatchObject({ kind: "menu", value: "Active" });
+  const budget = await item(page, "Budget");
+  expect(budget).toMatchObject({ kind: "info", value: "No limit", link: true });
+  await act(page, "panel", "press", budget.id);
+  await expect.poll(async () => (await items(page)).find((x) => /budget/i.test(x.label))).toMatchObject({ kind: "text", focus: true });
+  const amount = await item(page, /budget/i);
+  await act(page, "panel", "set", amount.id, "20");
+  await act(page, "panel", "submit", amount.id);
+  await expect.poll(async () => (await item(page, "Budget")).value).toContain("20.00 €");
+  // Unten nur das Feld und Senden: Diktieren kann die Tastatur.
+  const last = (await panel(page))!.sections.at(-1)!.items;
+  expect(last.map((x) => x.label)).toEqual(["Tell Based about Newsletter", "Send"]);
+  await act(page, "panel", "set", last[0]!.id, "Collect three topics");
+  await expect.poll(async () => (await item(page, "Send")).disabled).toBeUndefined();
+});

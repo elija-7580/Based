@@ -31,6 +31,7 @@ function follow(root: Element, read: () => void) {
 
 /** Reiter und Filter eines Bereichs bleiben derselbe Schirm; ein anderes Ding ist ein anderer. */
 export function panelPage(route: Route): string {
+  if (route.name === "team" && route.tab === "projects" && !route.item) return "projects";
   const rest = route.name === "settings" ? route.page : route.name === "drive" ? JSON.stringify({ ...route, name: undefined }) : "id" in route ? route.id : route.name === "team" ? route.item : undefined;
   return route.name + (rest && rest !== "{}" ? "/" + rest : "");
 }
@@ -48,11 +49,16 @@ function Mirror({ page, own }: { page: string; own: boolean }) {
     let last = "";
     return follow(panel, () => {
       const seen = panel.querySelector("[data-native-page]:not([data-native-mirror])") ? undefined : readMirror(panel, pressed);
-      const loading = !!panel.querySelector(".screen-loading") || seen && !seen.sections.length && !seen.empty && !seen.detail;
+      // „Loading…“ allein ist kein Satz zum Lesen, sondern das Rad von iOS.
+      const waits = !!seen && !seen.sections.length && /^Loading/.test(seen.detail ?? "");
+      if (waits) delete seen.detail;
+      const loading = waits || !!panel.querySelector(".screen-loading") || seen && !seen.sections.length && !seen.empty && !seen.detail;
       const title = seen?.title ?? [...panel.querySelectorAll(".settings-leave strong, .topbar .area-title, .topbar .crumb-current")].map((x) => x.textContent?.trim() ?? "").find(Boolean) ?? "";
+      // Bis ein Projekt da ist, nennt der Kopf noch die Liste, aus der es kommt.
+      const name = !seen?.title && page.startsWith("project/") ? "" : title;
       // Ein Lauf ist ein Ding für sich: Die Reiter von „Agents“ gehören nicht über ihn.
       if (seen && page.startsWith("agent/")) delete seen.tabs;
-      const next = !seen || own && loading ? undefined : { ...seen, title, ...(loading ? { loading: true as const } : {}) };
+      const next = !seen || own && loading ? undefined : { ...seen, title: name, ...(loading ? { loading: true as const } : {}) };
       const text = JSON.stringify(next) ?? "";
       if (text !== last) { last = text; setView(next); }
     });

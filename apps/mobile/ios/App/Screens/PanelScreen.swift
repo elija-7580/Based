@@ -48,8 +48,12 @@ struct PanelScreen: View {
         }
         .screenList()
         .scrollDismissesKeyboard(.interactively)
+        // A name or an amount turns into a field where it stands: the hand writes on.
+        .onChange(of: writes) { _, field in if let field { focus = field } }
         .accessibilityIdentifier("panel-\(page)")
     }
+
+    private var writes: String? { store.panels[page]?.sections.lazy.flatMap(\.items).first { $0.focus == true }?.id }
 
     /// Nothing here yet: who stands there says what belongs here.
     private var figure: (name: String, tone: String) {

@@ -33,7 +33,7 @@ const CONTROL = "button, a[href], input, select, textarea, [role=button], [role=
 const HEADING = ".settings-subhead, h1, h2, h3, h4, legend, .t-section, .t-label, .panel-box > strong, .settings-nav-head, .conn-title, section > .t-meta:first-child, .drive-sources-head";
 const ROW = "li, tr, .based-row, .based-choice, .settings-row, .backlink-with-action, .backlink, .tree-row, [role=option], [role=row], .squad-node, .seat-card";
 /** Leiste über einer Liste: Reiter, Suche und was die Ansicht ändert. */
-const BAR = ".conn-bar, .drive-bar, .calls-bar, .cust-bar, .trash-bar, .panel-tools";
+const BAR = ".conn-bar, .drive-bar, .calls-bar, .cust-bar, .trash-bar, .panel-tools, .portfolio-tools";
 
 const ids = new WeakMap<Element, string>();
 let count = 0;
@@ -74,6 +74,7 @@ const fullName = (el: Element) => el.getAttribute("aria-label") || nameOf(el);
 function leadOf(el: Element): NativeLead | undefined {
   const at = [...el.querySelectorAll("svg, img")].find((x) => !x.closest("[data-native-skip]"));
   if (!at) return undefined;
+  if (at.hasAttribute("data-part")) return { part: Number(at.getAttribute("data-part")) };
   if (at.classList.contains("status-circle")) return { state: (at.getAttribute("data-state") ?? "open") as CircleState };
   const symbol = systemSymbol((at as SVGElement).dataset["icon"], "");
   return symbol ? { symbol } : undefined;
@@ -132,7 +133,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     if (el.type === "checkbox") return { ...base, kind: "toggle", on: el.checked };
     if (el.type === "date" || el.type === "datetime-local") { const [day = "", time] = el.value.split("T"); return { ...base, kind: "date", value: day, ...(el.type === "date" ? {} : { time: time ?? "09:00" }), ...(el.required ? {} : { none: "No date" }) }; }
     const keys = el.type === "password" ? "secret" as const : el.type === "url" || el.inputMode === "url" ? "url" as const : el.type === "email" ? "email" as const : el.type === "number" || /numeric|decimal/.test(el.inputMode) ? "number" as const : undefined;
-    return { ...base, kind: "text", ...named(el, label), value: el.value, placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.hasAttribute("data-autofocus") ? { focus: true as const } : {}) };
+    return { ...base, kind: "text", ...named(el, label), value: el.value, placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") ? { focus: true as const } : {}) };
   };
   const button = (el: HTMLElement): PanelItem => {
     const label = nameOf(el), symbol = el.querySelector("svg") ? symbolOf(el) : undefined, dim = off(el) ? { disabled: true as const } : {};
@@ -211,6 +212,28 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     return true;
   };
 
+  /** Ein Projekt ist eine eigene Karte: oben Name, Ziel und wie weit es ist, darunter, was als Nächstes kommt. */
+  const project = (el: Element) => {
+    const head = el.querySelector<HTMLElement>(".portfolio-name button")!, next = el.querySelector<HTMLElement>(".portfolio-next button"), more = el.querySelector<HTMLElement>("[aria-haspopup]");
+    const said = (at: string) => { const x = el.querySelector(at); return x ? tidy(wordsOf(x)) : ""; };
+    const title = nameOf(head), goal = said(".portfolio-goal"), how = said(".portfolio-progress > .t-ui"), key = id(head), lead = leadOf(head), waits = el.hasAttribute("data-waiting");
+    // Was unten beim nächsten Schritt steht, sagt die Karte oben nicht noch einmal.
+    const step = said(".portfolio-sub"), stand = waits ? "Needs you" : how === "No tasks" || step.split(" · ").includes(how) ? "" : how, under = [...step.split(" · ").filter((x) => x !== stand), said(".portfolio-people")].filter(Boolean).join(" · ");
+    const entries = more && systemMenuOf(more), first = more && entries ? systemItems(entries).flatMap((m, i) => m.label && m.label !== "Open" ? [{ id: id(more) + "#" + i, label: m.label }] : []) : [];
+    open(el);
+    put({ kind: "row", id: key, label: title, tap: true, row: { id: key, title, ...(goal ? { detail: goal } : {}), ...(stand ? { end: stand, ...(waits ? { tone: "needs" as const } : {}) } : {}), ...(lead ? { lead } : {}), strong: true, ...(first.length ? { actions: first } : {}) } }, head);
+    if (next) { const to = id(next), sign: NativeLead | undefined = waits ? { state: "needs" } : leadOf(next); put({ kind: "row", id: to, label: nameOf(next), tap: true, row: { id: to, title: nameOf(next), ...(under ? { detail: under } : {}), ...(sign ? { lead: sign } : {}) } }, next); }
+    section = undefined;
+  };
+
+  /** Name und Wert einer Eigenschaft stehen in einer Zeile; wo ein Tipp den Wert ändert, sagt es der Pfeil. */
+  const property = (el: Element) => {
+    const label = tidy(wordsOf(el.querySelector(".based-property-label")!)), at = el.querySelector(".based-property-value")!, [first, ...more] = controls(at);
+    if (!first) { put({ kind: "info", id: idOf(el), label, value: textsOf(at).join(" ") }, el); return; }
+    put(first.matches(".based-editable") ? { kind: "info", id: id(first), label, value: nameOf(first), link: true } : control(first, label), first);
+    for (const x of more) put(control(x), x);
+  };
+
   const editor = (el: Element) => {
     const blocks: NativeBlock[] = [...el.querySelectorAll<HTMLElement>("[data-editable-id]")].filter(drawn).map((x): NativeBlock => {
       const kind = /bx2-t-(\w+)/.exec(x.className)?.[1] ?? "text", text = (x.textContent ?? "").trim(), depth = Number(x.closest<HTMLElement>("[data-depth]")?.dataset["depth"] ?? 0);
@@ -226,6 +249,11 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     if (el.matches(".based-empty, .astryx-empty-state")) {
       const act = el.querySelector<HTMLElement>("button"), title = tidy(wordsOf(el.querySelector(".astryx-empty-state-title") ?? el)), text = tidy(wordsOf(el.querySelector(".astryx-empty-state-description") ?? el)), icon = systemSymbol(el.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"], "");
       view.empty = { title, text: text === title ? "" : text, ...(icon ? { symbol: icon } : {}), ...(act ? { button: nameOf(act), press: id(act) } : {}) };
+      return;
+    }
+    if (el.matches(".portfolio-start")) {
+      const [title = "", ...more] = textsOf(el, new Set(controls(el))), act = el.querySelector<HTMLElement>("button"), icon = el.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"], symbol = icon && systemSymbol(icon, "");
+      view.empty = { title, text: more.join(" "), ...(symbol ? { symbol } : {}), ...(act ? { button: nameOf(act), press: id(act) } : {}) };
       return;
     }
     if (el.matches("h1") && !view.title) { view.title = tidy(wordsOf(el)); return; }
@@ -260,6 +288,21 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
       const tools = rows.items.filter((x) => x.kind === "menu" || x.kind === "pick" || x.kind === "segments" || x.kind === "toggle");
       if (tools.length) view.tools = [...view.tools ?? [], ...tools];
       if (tools.length < rows.items.length) view.sections.push({ ...rows, items: rows.items.filter((x) => !tools.includes(x)) });
+      return;
+    }
+    if (el.matches(".portfolio-row")) { project(el); return; }
+    if (el.matches(".based-property")) { property(el); return; }
+    // Das Ziel steht unter dem Namen, zu ändern im Menü („Edit project…“).
+    if (el.matches(".project-subtitle") && !view.detail && !el.querySelector("[data-empty], input")) { view.detail = tidy(wordsOf(el)); return; }
+    if (el.matches(".project-page-body")) { open(el, "Notes"); for (const x of el.children) walk(x); section = undefined; return; }
+    // Diktieren kann die Tastatur von iOS, erwähnen das Blatt „Ask Based“: Hier bleiben Feld und Senden.
+    if (el.matches(".composer")) {
+      const write = el.querySelector("textarea"), send = el.querySelector<HTMLElement>("button[type=submit]"), wrong = el.querySelector(".composer-error");
+      open(el);
+      if (write) { const item = field(write); if (item?.kind === "text") delete item.named; put(item, write); }
+      if (send) put(button(send), send);
+      if (wrong) words(tidy(wordsOf(wrong)), wrong);
+      section = undefined;
       return;
     }
     if (el.matches(ROW) && line(el)) return;

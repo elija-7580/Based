@@ -623,7 +623,10 @@ test("Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen", a
       await page.screenshot({ path: SHOTS + `phone-welcome-data-${width}.png` });
       await welcome(page).getByRole("button", { name: "Continue" }).click();
       await expect(step(page)).toHaveAttribute("data-step", "beta");
-      expect(await main()).toEqual(data);
+      const beta = await main();
+      expect(beta.end).toBe(data.end);
+      // Rollt nur einer der Schritte, nimmt der Rollbalken eines Browsers am Rechner ihm 8 px. Am Telefon liegt er darüber.
+      expect(Math.abs(beta.width - data.width)).toBeLessThanOrEqual(8);
       if (browserName === "webkit") { // WebKit lässt Skripte keine Touch-Ereignisse bauen.
         for (const name of ["data", "welcome"]) { await welcome(page).getByRole("button", { name: "Back" }).click(); await expect(step(page)).toHaveAttribute("data-step", name); }
         continue;

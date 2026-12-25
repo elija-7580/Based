@@ -20,7 +20,7 @@ import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
 import { activityOf, blocksOf, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
-import { acpKind, approvalDetail, basedTool, stepPage, stepTarget, type StepGroup } from "./steps.js";
+import { acpKind, approvalDetail, basedTool, stepPage, stepTarget, targetName, type StepGroup } from "./steps.js";
 import { Icon } from "../icons.js";
 import { speakableText } from "./commands.js";
 import { researchQuestion, type RewriteKind } from "./controller.js";
@@ -204,21 +204,25 @@ export interface ToolUndo {
   run: (callID: string, token: string) => void;
 }
 
+/** Titel einer Seite zu ihrer Kennung; ohne Angabe bleibt die Kennung weg. */
+const StepTitles = createContext<(id: string) => string | undefined>(() => undefined);
+
 /**
  * Eine Zeile je Schritt (v13, Punkt 7): Kreis, was der Agent tat, woran. Gleiche Leseschritte stehen einmal mit
  * Anzahl. Das Ergebnis klappt auf; Freigabe, Fehler und „Undo“ stehen an ihrer Zeile.
  */
 export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup; approval: PendingApproval | undefined; onAnswer: (id: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
   const [open, setOpen] = useState(false);
+  const title = useContext(StepTitles);
   const part = group.parts[0]!;
   const many = group.parts.length > 1;
   const same = group.parts.every(p => stepTarget(p) === stepTarget(part));
   // Wartet der Schritt, gilt der festgelegte Aufruf (bei einer Antwort steht erst dort der Betreff).
-  const target = many && !same ? "" : approval && basedTool(approval.call.name) && !acpKind(approval.call.arguments) ? stepTarget({ ...part, input: approval.call.arguments }) : stepTarget(part);
+  const target = targetName(many && !same ? "" : approval && basedTool(approval.call.name) && !acpKind(approval.call.arguments) ? stepTarget({ ...part, input: approval.call.arguments }) : stepTarget(part), title);
   const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
   const result = many ? undefined : undo?.results[part.id];
   const failed = part.status === "failed";
-  const targets = many && !same ? group.parts.map(stepTarget).filter(Boolean) : [];
+  const targets = many && !same ? group.parts.map((p) => targetName(stepTarget(p), title)).filter(Boolean) : [];
   const more = many && !same ? targets.length > 0 : !!part.output && (!failed || part.output.length > 160);
   const what = group.label.toLowerCase() + (target ? ` “${target}”` : "");
   const page = many ? undefined : stepPage(part);
@@ -350,9 +354,12 @@ function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, a
   );
 }
 
-export function ChatMessages({ items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions }: {
+const none = () => undefined;
+export function ChatMessages({ items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, title = none }: {
   /** Nachrichtenaktionen (Edit, Regenerate …); ohne: keine. */
   actions?: MessageActions | undefined;
+  /** Titel einer Seite, die ein Schritt nur mit ihrer Kennung nennt. */
+  title?: ((id: string) => string | undefined) | undefined;
   /** „Undo“ an Agenten-Aktionen; ohne: kein Knopf (z. B. Coding-Sitzungen, die nicht in den Workspace schreiben). */
   undo?: ToolUndo | undefined;
   items: readonly TranscriptItem[];
@@ -383,6 +390,7 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
     return m;
   }, 0);
   return (
+    <StepTitles value={title}>
     <ChatMessageList isStreaming={running} density="compact" emptyState={empty} align="top">
       {items.map((item, i) =>
         item.kind === "user" ? (
@@ -403,5 +411,6 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
         ),
       )}
     </ChatMessageList>
+    </StepTitles>
   );
 }

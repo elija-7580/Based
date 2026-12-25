@@ -57,6 +57,20 @@ struct StateDisc: View {
     }
 }
 
+/// How far a project is: the circle closes. The same ring as in the workspace (packages/ui, ProgressCircle).
+struct PartRing: View {
+    let part: Double
+    @ScaledMetric(relativeTo: .body) private var size = 21.0
+    var body: some View {
+        ZStack {
+            Circle().stroke(Palette.raised, lineWidth: 3.5)
+            Circle().trim(from: 0, to: min(1, max(0, part))).stroke(Color.primary, style: StrokeStyle(lineWidth: 3.5, lineCap: .round)).rotationEffect(.degrees(-90))
+        }
+        .frame(width: size, height: size)
+        .animation(.snappy, value: part)
+    }
+}
+
 struct LetterMark: View {
     let letter: String
     var body: some View {
@@ -72,6 +86,7 @@ struct LeadView: View {
             if let symbol = lead?.symbol { SignView(name: symbol).foregroundStyle(Palette.quiet) }
             else if let emoji = lead?.emoji { Text(emoji) }
             else if let letter = lead?.letter { LetterMark(letter: letter) }
+            else if let part = lead?.part { PartRing(part: part) }
             else if let state = lead?.state { StateMark(state: state) }
         }
         .font(.title3)
@@ -125,7 +140,7 @@ struct RowLine: View {
             if showsLead, row.lead != nil { LeadView(lead: row.lead) }
             if let tint = row.tint { Capsule().fill(Color(uiColor: Palette.inks[tint] ?? Palette.quietColor)).frame(width: 4).padding(.vertical, 2).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).font(.body).fontWeight(row.unread == true ? .semibold : .regular)
+                Text(row.title).font(.body).fontWeight(row.unread == true || row.strong == true ? .semibold : .regular)
                     .strikethrough(row.lead?.on == true, color: Palette.quiet)
                     .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary).lineLimit(row.detail == nil ? max(2, limit) : limit)
                 if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(limit) }
