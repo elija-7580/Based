@@ -89,7 +89,7 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
           {g.items.map((it) => {
             const mail = it.key === MAIL_REVIEW;
             const more = it.kind === "more";
-            const time = mail ? "Review" : homeItemTime(it, nowMs);
+            const time = mail ? "Review" : homeItemTime(it, nowMs, true);
             // Gescheiterte Läufe stehen unter „Finished“, sollen aber nicht wie erledigt aussehen.
             const failed = it.card?.state === "failed";
             const fresh = it.kind === "finished" && since !== undefined && it.atMs > since;
