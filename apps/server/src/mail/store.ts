@@ -174,6 +174,11 @@ export interface ThreadFilter {
   threadIds?: readonly string[] | undefined;
 }
 
+/** Fällige Erinnerungen an Unterhaltungen außerhalb des Posteingangs (nur gesendet, schon archiviert) stehen mit da. */
+const LIFTED = "thread_id IN (SELECT thread_id FROM mail_reminders WHERE due = 1 AND anywhere = 1) AND folder NOT IN (SELECT path FROM mail_folders f WHERE f.account_id = mail_messages.account_id AND f.role IN ('trash', 'junk', 'drafts'))";
+/** Eine Textsuche liest so viele Unterhaltungen zuerst und danach so viele, wie in etwa so viele Millisekunden passen. */
+const SEARCH_STEP = 64, SEARCH_SLICE_MS = 8, SEARCH_FIRST = 400;
+
 /** Bedingungen für eine Gruppe von Nachrichten (`HAVING`), auf die eine Suche passt. */
 function termHaving(terms: SearchQuery): { having: string[]; values: SqlValue[] } {
   const having: string[] = [], hv: SqlValue[] = [];
@@ -245,6 +250,8 @@ export class MailStore {
       CREATE INDEX IF NOT EXISTS mail_messages_thread ON mail_messages (thread_id, date);
       CREATE INDEX IF NOT EXISTS mail_messages_folder ON mail_messages (account_id, folder, date);
       CREATE INDEX IF NOT EXISTS mail_messages_mid ON mail_messages (account_id, message_id);
+      -- Trägt alles, was die Listen zum Gruppieren und Zählen brauchen: sie fassen die Zeilen mit den Texten nicht an.
+      CREATE INDEX IF NOT EXISTS mail_messages_list ON mail_messages (account_id, folder, thread_id, date, unread, flagged);
     `);
     db.exec(MARKS_SCHEMA);
     this.migrate();
@@ -515,12 +522,27 @@ export class MailStore {
     this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ? AND extra_at IS NOT NULL AND id NOT IN (SELECT source FROM mail_triage WHERE active=1 UNION SELECT source FROM mail_reply_review WHERE state IN ('pending','uncertain')) AND thread_id NOT IN (SELECT thread_id FROM mail_reminders)", [accountId, folder]);
     return true;
   }
-  /** Köpfe für die Adressvorschläge: neueste zuerst, mit der Rolle des Ordners (an Sent hängt das Gewicht). */
-  addressRows(limit: number): { from: MailAddress; to: MailAddress[]; cc: MailAddress[]; date: number; role: string; accountId: string }[] {
-    return this.db.all(`SELECT m.sender, m.recipients, m.cc, m.date, m.account_id, f.role FROM mail_messages m
-      LEFT JOIN mail_folders f ON f.account_id = m.account_id AND f.path = m.folder ORDER BY m.date DESC LIMIT ?`, [limit])
-      .map((r) => ({ from: parse<MailAddress>(r.sender, { address: "" }), to: parse<MailAddress[]>(r.recipients, []), cc: parse<MailAddress[]>(r.cc, []),
-        date: num(r.date), role: str(r.role) || "other", accountId: str(r.account_id) }));
+  /** Woran sich zeigt, dass Köpfe dazukamen oder wegfielen (sie selbst ändern sich nie) oder ein Ordner eine andere Rolle hat. */
+  addressState(): string {
+    return JSON.stringify([this.db.all("SELECT COUNT(*) AS n, MAX(rowid) AS top, TOTAL(rowid) AS sum FROM mail_messages")[0], this.db.all("SELECT account_id, path, role FROM mail_folders ORDER BY account_id, path")]);
+  }
+  /** Köpfe für die Adressvorschläge in Häppchen: neueste zuerst, mit der Rolle des Ordners (an Sent hängt das Gewicht). */
+  *addressRows(limit: number): Generator<{ from: MailAddress; to: MailAddress[]; cc: MailAddress[]; date: number; role: string; accountId: string }[], void> {
+    const ids = parse<number[]>(this.db.all("SELECT json_group_array(id) AS ids FROM (SELECT rowid AS id FROM mail_messages ORDER BY date DESC LIMIT ?)", [limit])[0]?.ids, []);
+    yield [];
+    // Dieselben Menschen stehen in vielen Köpfen: jede Schreibweise nur einmal lesen.
+    const seen = new Map<string, unknown>();
+    const read = <T>(v: SqlValue | undefined, fallback: T): T => {
+      const key = str(v);
+      if (!seen.has(key)) seen.set(key, parse<T>(v, fallback));
+      return seen.get(key) as T;
+    };
+    for (let i = 0; i < ids.length; i += 500) {
+      yield this.db.all(`SELECT m.sender, m.recipients, m.cc, m.date, m.account_id, f.role FROM json_each(?) j CROSS JOIN mail_messages m ON m.rowid = j.value
+        LEFT JOIN mail_folders f ON f.account_id = m.account_id AND f.path = m.folder ORDER BY j.key`, [JSON.stringify(ids.slice(i, i + 500))])
+        .map((r) => ({ from: read<MailAddress>(r.sender, { address: "" }), to: read<MailAddress[]>(r.recipients, []), cc: read<MailAddress[]>(r.cc, []),
+          date: num(r.date), role: str(r.role) || "other", accountId: str(r.account_id) }));
+    }
   }
   countMessages(accountId?: string): number {
     return num((accountId === undefined ? this.db.all("SELECT COUNT(*) AS n FROM mail_messages") : this.db.all("SELECT COUNT(*) AS n FROM mail_messages WHERE account_id = ?", [accountId]))[0]?.n);
@@ -528,53 +550,128 @@ export class MailStore {
 
   // MARK: Unterhaltungen
 
+  /** Woraus eine Liste besteht, je Ordner eine Bedingung (und je Konto eine für gehobene Erinnerungen); eine Nachricht kann zwei erfüllen. */
+  private static parts(filter: ThreadFilter): { where: string; values: SqlValue[] }[] {
+    return [...filter.folders.map((f) => ({ where: "account_id = ? AND folder = ?", values: [f.accountId, f.path] })), ...(filter.reminders?.lift ?? []).map((id) => ({ where: `account_id = ? AND ${LIFTED}`, values: [id] }))];
+  }
+  /** Alle Teile in einer Bedingung. `+`: der Index über die Unterhaltung soll führen, nicht der Ordner. */
+  private static scope(filter: ThreadFilter): { where: string; values: SqlValue[] } {
+    const parts = MailStore.parts(filter);
+    return { where: `(${parts.map((p) => `(+${p.where})`).join(" OR ")})`, values: parts.flatMap((p) => p.values) };
+  }
+
+  /** Kennungen neueste zuerst, nur nach dem, was in `mail_messages_list` steht (ohne Suchwörter und Absender). */
+  private heads(filter: ThreadFilter, limit?: number): string[] {
+    const only = filter.threadIds && JSON.stringify(filter.threadIds), parts = MailStore.parts(filter);
+    // Doppelte Zeilen (gehoben und zugleich im Ordner) ändern an MAX und „mindestens eine“ nichts.
+    const rows = parts
+      .map((p) => `SELECT thread_id, account_id, date, unread, flagged FROM mail_messages WHERE ${p.where}${only ? " AND thread_id IN (SELECT value FROM json_each(?))" : ""}`).join(" UNION ALL ");
+    const values: SqlValue[] = parts.flatMap((p) => [...p.values, ...(only ? [only] : [])]);
+    const newest = filter.reminders ? "max(MAX(date), COALESCE((SELECT at FROM mail_reminders r WHERE r.thread_id = m.thread_id AND r.account_id = m.account_id AND r.due = 1), 0))" : "MAX(date)";
+    const having = [...(filter.unread ? ["SUM(unread) > 0"] : []), ...(filter.flagged ? ["SUM(flagged) > 0"] : [])];
+    const where: string[] = [];
+    if (filter.reminders?.hide) where.push("thread_id NOT IN (SELECT thread_id FROM mail_reminders WHERE due = 0 AND kind = 'later')");
+    if (filter.before !== undefined) {
+      where.push(filter.beforeId ? "(newest < ? OR (newest = ? AND thread_id > ?))" : "newest < ?");
+      values.push(filter.before, ...(filter.beforeId ? [filter.before, filter.beforeId] : []));
+    }
+    // Als eine Zeichenkette: Zehntausende einzelne Zeilen kosten mehr als die Abfrage selbst.
+    return parse<string[]>(this.db.all(
+      `SELECT json_group_array(thread_id) AS ids FROM (SELECT thread_id FROM (SELECT thread_id, ${newest} AS newest FROM (${rows}) m GROUP BY thread_id${having.length ? " HAVING " + having.join(" AND ") : ""})${where.length ? " WHERE " + where.join(" AND ") : ""} ORDER BY newest DESC, thread_id LIMIT ?)`,
+      [...values, limit ?? -1],
+    )[0]?.ids, []);
+  }
+
+  /**
+   * Kennungen der passenden Unterhaltungen, eine mehr als `limit`, wenn es weitere gibt. Suchwörter stehen nur in den
+   * Texten: die werden von der neuesten Unterhaltung an in Häppchen gelesen, bis die Seite voll ist. Zwischen zwei
+   * Häppchen ist keine Abfrage offen, der Aufrufer darf dort den Server weiterarbeiten lassen.
+   */
+  private *findIds(filter: ThreadFilter): Generator<void, string[]> {
+    const wanted = filter.limit + 1;
+    if (filter.folders.length === 0) return [];
+    // Eine Unterhaltung passt, wenn eine ihrer Nachrichten im Ordner passt.
+    if (filter.senders) {
+      const from = new Set<string>();
+      for (const p of MailStore.parts(filter)) {
+        for (const r of this.db.all(`SELECT DISTINCT thread_id FROM mail_messages WHERE ${p.where} AND lower(json_extract(sender, '$.address')) IN (SELECT value FROM json_each(?))`, [...p.values, JSON.stringify(filter.senders)])) from.add(str(r.thread_id));
+        yield;
+      }
+      filter = { ...filter, threadIds: filter.threadIds ? filter.threadIds.filter((id) => from.has(id)) : [...from] };
+    }
+    if (!filter.terms?.length) return this.heads(filter, wanted);
+    const { where, values } = MailStore.scope(filter);
+    const { having, values: hv } = termHaving(filter.terms);
+    values.push(...hv);
+    const sql = `SELECT thread_id FROM mail_messages WHERE thread_id IN (SELECT value FROM json_each(?)) AND ${where} GROUP BY thread_id HAVING ${having.join(" AND ")}`;
+    const found: string[] = [];
+    let size = SEARCH_STEP;
+    // Meist reicht der neueste Teil; erst danach die ganze Reihe.
+    let candidates = this.heads(filter, SEARCH_FIRST), all = candidates.length < SEARCH_FIRST;
+    yield;
+    for (let at = 0; found.length < wanted;) {
+      if (at >= candidates.length) {
+        if (all) break;
+        const done = new Set(candidates);
+        candidates = this.heads(filter).filter((id) => !done.has(id));
+        [at, all] = [0, true];
+        yield;
+        continue;
+      }
+      const part = candidates.slice(at, at + size), started = performance.now();
+      const hits = new Set(this.db.all(sql, [JSON.stringify(part), ...values]).map((r) => str(r.thread_id)));
+      found.push(...part.filter((id) => hits.has(id)));
+      at += part.length;
+      size = Math.min(1024, Math.max(16, Math.round((size * SEARCH_SLICE_MS) / Math.max(1, performance.now() - started))));
+      yield;
+    }
+    return found.slice(0, wanted);
+  }
+
+  /** Die Nachrichten dieser Unterhaltungen in den Ordnern, in der Reihenfolge der Kennungen, je Unterhaltung älteste zuerst. */
+  private groups(ids: readonly string[], filter: ThreadFilter): MessageRow[][] {
+    if (!ids.length) return [];
+    const { where, values } = MailStore.scope(filter);
+    const groups = new Map<string, MessageRow[]>(ids.map((id) => [id, []]));
+    for (const r of this.db.all(`SELECT ${MESSAGE_COLUMNS} FROM mail_messages WHERE thread_id IN (SELECT value FROM json_each(?)) AND ${where} ORDER BY date, uid`, [JSON.stringify(ids), ...values])) groups.get(str(r.thread_id))!.push(this.message(r));
+    // Zwischen zwei Häppchen der Suche kann eine Unterhaltung verschwunden sein.
+    return [...groups.values()].filter((rows) => rows.length > 0);
+  }
+
   /** Unterhaltungen in den Ordnern, neueste zuerst: je Unterhaltung ihre Nachrichten dort, älteste zuerst. Eine mehr als `limit`, wenn es weitere gibt. */
   threads(filter: ThreadFilter): MessageRow[][] {
-    if (filter.folders.length === 0) return [];
-    const lift = filter.reminders?.lift ?? [];
-    // Fällige Erinnerungen an Unterhaltungen außerhalb des Posteingangs (nur gesendet, schon archiviert) stehen mit da.
-    const lifted = "SELECT thread_id FROM mail_reminders WHERE due = 1 AND anywhere = 1";
-    const where = "(" + [...filter.folders.map(() => "(account_id = ? AND folder = ?)"), ...lift.map(() => `(account_id = ? AND thread_id IN (${lifted}) AND folder NOT IN (SELECT path FROM mail_folders f WHERE f.account_id = mail_messages.account_id AND f.role IN ('trash', 'junk', 'drafts')))`)].join(" OR ") + ")";
-    const scope: SqlValue[] = [...filter.folders.flatMap((f) => [f.accountId, f.path]), ...lift];
-    const newest = filter.reminders ? "max(MAX(date), COALESCE((SELECT at FROM mail_reminders r WHERE r.thread_id = mail_messages.thread_id AND r.account_id = mail_messages.account_id AND r.due = 1), 0))" : "MAX(date)";
-    const having: string[] = [], hv: SqlValue[] = [];
-    // Eine Unterhaltung passt, wenn eine ihrer Nachrichten im Ordner passt.
-    if (filter.unread) having.push("SUM(unread) > 0");
-    if (filter.flagged) having.push("SUM(flagged) > 0");
-    if (filter.reminders?.hide) having.push("thread_id NOT IN (SELECT thread_id FROM mail_reminders WHERE due = 0 AND kind = 'later')");
-    if (filter.threadIds) {
-      having.push(`thread_id IN (${filter.threadIds.map(() => "?").join(", ")})`);
-      hv.push(...filter.threadIds);
+    const steps = this.findIds(filter);
+    for (;;) { const s = steps.next(); if (s.done) return this.groups(s.value, filter); }
+  }
+  /** Wie `threads`, gibt den Server aber alle paar Millisekunden frei. Nach einem Abbruch wird nicht weitergesucht. */
+  async findThreads(filter: ThreadFilter, signal?: AbortSignal): Promise<MessageRow[][]> {
+    return this.groups(await this.find(filter, signal), filter);
+  }
+  /** Zahl der passenden Unterhaltungen, höchstens `limit + 1`. */
+  async countThreads(filter: ThreadFilter): Promise<number> {
+    return (await this.find(filter)).length;
+  }
+  private async find(filter: ThreadFilter, signal?: AbortSignal): Promise<string[]> {
+    signal?.throwIfAborted();
+    const steps = this.findIds(filter);
+    for (let since = performance.now(); ;) {
+      const s = steps.next();
+      if (s.done) return s.value;
+      if (performance.now() - since < SEARCH_SLICE_MS) continue;
+      await new Promise((r) => setImmediate(r));
+      signal?.throwIfAborted();
+      since = performance.now();
     }
-    if (filter.senders) {
-      having.push(`SUM(lower(json_extract(sender, '$.address')) IN (${filter.senders.map(() => "?").join(", ")})) > 0`);
-      hv.push(...filter.senders);
-    }
-    if (filter.terms?.length) {
-      const match = termHaving(filter.terms);
-      having.push(...match.having);
-      hv.push(...match.values);
-    }
-    if (filter.before !== undefined) {
-      if (filter.beforeId) {
-        having.push(`(${newest} < ? OR (${newest} = ? AND thread_id > ?))`);
-        hv.push(filter.before, filter.before, filter.beforeId);
-      } else {
-        having.push(`${newest} < ?`);
-        hv.push(filter.before);
-      }
-    }
-    const heads = this.db.all(
-      `SELECT thread_id, ${newest} AS newest FROM mail_messages WHERE ${where} GROUP BY thread_id ${having.length ? "HAVING " + having.join(" AND ") : ""} ORDER BY newest DESC, thread_id LIMIT ?`,
-      [...scope, ...hv, filter.limit + 1],
-    );
-    return heads.map((h) => this.db.all(`SELECT ${MESSAGE_COLUMNS} FROM mail_messages WHERE thread_id = ? AND ${where} ORDER BY date, uid`, [str(h.thread_id), ...scope]).map((r) => this.message(r)));
   }
   /** Welche dieser Nachrichten zu einer Suche passen, jede für sich. */
   matching(ids: readonly string[], terms: SearchQuery): string[] {
     if (!ids.length || !terms.length) return [];
     const { having, values } = termHaving(terms);
     return this.db.all(`SELECT id FROM mail_messages WHERE id IN (${ids.map(() => "?").join(", ")}) GROUP BY id HAVING ${having.join(" AND ")}`, [...ids, ...values]).map((r) => str(r.id));
+  }
+  /** Wie `threadMessages`, ohne die Inhalte zu lesen. */
+  threadHeads(threadId: string): MessageRow[] {
+    return this.db.all(`SELECT ${MESSAGE_COLUMNS} FROM mail_messages WHERE thread_id = ? ORDER BY date, uid`, [threadId]).map((r) => this.message(r));
   }
   /** Alle Nachrichten einer Unterhaltung in allen Ordnern, älteste zuerst, mit Inhalt (soweit gespeichert). */
   threadMessages(threadId: string): MessageRow[] {
