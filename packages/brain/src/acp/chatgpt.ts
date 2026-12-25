@@ -93,7 +93,8 @@ export interface CodexChatBackend {
   create(input: { agent: string; cwd: string; mode?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView>;
   session(id: string): Promise<CodingSessionView>;
   prompt(id: string, prompt: string): Promise<void>;
-  events(id: string, since: number, waitMs?: number, signal?: AbortSignal): Promise<{ events: StoredChatEvent[]; next: number; state: CodingSessionState }>;
+  /** `eventsOnly`: die Sitzung selbst wird nicht gebraucht. */
+  events(id: string, since: number, waitMs?: number, signal?: AbortSignal, eventsOnly?: boolean): Promise<{ events: StoredChatEvent[]; next: number; state: CodingSessionState }>;
   inbox(since?: number, waitMs?: number, signal?: AbortSignal): Promise<{ version: number; items: InboxItem[] }>;
   answer(itemId: string, optionId: string | undefined): Promise<void>;
   cancel(id: string): Promise<void>;
@@ -204,7 +205,13 @@ export class CodexChatEngine implements ChatEngine {
     const status: PlanStatus = await this.reach<PlanStatus>(() => this.o.plan ? this.o.plan.status() : b.chatgpt(), signal, START_WAIT_MS);
     if (!status.ready || !status.cwd) throw new Error(status.summary + (status.fix ? ` (${status.fix})` : ""));
     if (signal.aborted) throw new AbortError();
-    const view = await b.create({ agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.beforeWrite && this.o.policy.mode === "free" ? "askEdits" : this.o.policy?.mode), effort: this.o.level, ...(this.o.model ? { model: this.o.model } : {}), ...(this.o.thinking ? { thinking: this.o.thinking } : {}), purpose: "chat", ...(this.o.connections ? { connections: this.o.connections } : {}) });
+    const starting = b.create({ agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.beforeWrite && this.o.policy.mode === "free" ? "askEdits" : this.o.policy?.mode), effort: this.o.level, ...(this.o.model ? { model: this.o.model } : {}), ...(this.o.thinking ? { thinking: this.o.thinking } : {}), purpose: "chat", ...(this.o.connections ? { connections: this.o.connections } : {}) });
+    // Stopp, während die CLI noch startet: nicht darauf warten, und die Sitzung danach gleich beenden.
+    const view = await Promise.race([starting, aborted(signal)]);
+    if (!view) {
+      void starting.then((v) => b.close(v.id)).catch(() => undefined);
+      throw new AbortError();
+    }
     if (view.state === "failed") throw new Error(`${this.agentName} could not start: ${view.error ?? "unknown error"}`);
     if (key !== undefined) {
       this.o.sessions.set(key, view.id);
@@ -251,13 +258,14 @@ export class CodexChatEngine implements ChatEngine {
     const stop = new AbortController();
     const onAbort = () => { stop.abort(); void b.cancel(view.id).catch(() => undefined); };
     signal.addEventListener("abort", onAbort, { once: true });
+    if (signal.aborted) onAbort(); // Stopp, während der Prompt unterwegs war
     const approvals = this.answerPermissions(view, stop.signal);
     try {
       for (;;) {
         if (signal.aborted) throw new AbortError();
         let r: Awaited<ReturnType<CodexChatBackend["events"]>>;
         try {
-          r = await this.reach(() => b.events(view.id, since, this.o.waitMs ?? 20_000, stop.signal), stop.signal);
+          r = await this.reach(() => b.events(view.id, since, this.o.waitMs ?? 20_000, stop.signal, true), stop.signal);
         } catch (e) {
           // Der Server ist wieder da, kennt die Sitzung aber nicht mehr: er wurde neu gestartet.
           if ((e as { status?: unknown }).status === 404) { this.forget(view.id); throw new Error(SERVER_RESTARTED); }

@@ -249,6 +249,8 @@ export interface RoutineJournal {
   remove(key: string): void;
   calendarThrough(id: string): number | undefined;
   markCalendar(id: string, through: number): void;
+  /** Mehrere Schreibvorgänge in einer Transaktion (auf dem Server sonst je Eintrag ein eigener Commit). */
+  batch?(write: () => void): void;
 }
 
 export interface PendingRoutineEvent { routineID: string; event: RoutineEvent | typeof CAPTURE_EVENT; subjectID: string; dueAt: number; since: number; before?: string; failures?: number }
@@ -265,6 +267,8 @@ export class RoutineWatcher {
   private pending = new Map<string, PendingRoutineEvent>();
   private removed = new Map<string, PendingRoutineEvent>();
   private earliest: number | undefined;
+  /** Was der laufende Schritt am Journal ändert: je Schlüssel nur der letzte Stand (`null` = entfernen). */
+  private writes: Map<string, PendingRoutineEvent | null> | undefined;
   /** Je Routine mit `row.changed`: Zeile → letzter Stand. */
   private baseline = new Map<string, { sig: string; rows: Map<string, string> }>();
   // Arm only on local processing. Renames, imports of completed records and sync must not replay old calls.
@@ -279,11 +283,25 @@ export class RoutineWatcher {
     for (const p of this.pending.values()) if (p.dueAt === Number.MAX_SAFE_INTEGER && this.store.blocks.has(p.subjectID)) p.dueAt = this.now();
   }
 
+  /** Führt `f` aus und schreibt danach alles, was es am Journal geändert hat, in einem Zug. */
+  private journaled<T>(f: () => T): T {
+    const journal = this.o.journal;
+    if (!journal || this.writes) return f();
+    const writes = this.writes = new Map<string, PendingRoutineEvent | null>();
+    try { return f(); }
+    finally {
+      this.writes = undefined;
+      const write = () => { for (const [key, event] of writes) if (event) journal.put(key, event); else journal.remove(key); };
+      if (writes.size > 1 && journal.batch) journal.batch(write);
+      else write();
+    }
+  }
+
   private save(key: string, event: PendingRoutineEvent) {
     if (this.pending.get(key)?.dueAt === this.earliest) this.earliest = undefined;
     else if (this.earliest !== undefined) this.earliest = Math.min(this.earliest, event.dueAt);
     this.pending.set(key, event);
-    this.o.journal?.put(key, event);
+    this.writes?.set(key, event);
   }
 
   private take(key: string) {
@@ -295,11 +313,13 @@ export class RoutineWatcher {
 
   /** Ack only after the run commit. Replaying the journal finds the same run ID after a crash. */
   acknowledge(success: boolean, failed: ReadonlySet<string>) {
-    for (const [key, event] of this.removed) {
-      if (this.pending.has(key)) continue;
-      if (success && !failed.has(key)) this.o.journal?.remove(key);
-      else this.save(key, { ...event, failures: (event.failures ?? 0) + 1, dueAt: this.now() + (event.failures ? 30_000 : 5000) });
-    }
+    this.journaled(() => {
+      for (const [key, event] of this.removed) {
+        if (this.pending.has(key)) continue;
+        if (success && !failed.has(key)) this.writes?.set(key, null);
+        else this.save(key, { ...event, failures: (event.failures ?? 0) + 1, dueAt: this.now() + (event.failures ? 30_000 : 5000) });
+      }
+    });
     this.removed.clear();
   }
 
@@ -324,8 +344,16 @@ export class RoutineWatcher {
     return out;
   }
 
+  /** `rowPrint`, für Routinen ohne Property je Zeile nur einmal gerechnet (`prints` gilt für einen Schritt). */
+  private print(row: Block, t: RoutineTrigger, prints: Map<string, string>): string {
+    if (t.propertyID) return rowPrint(this.store, row, t);
+    let print = prints.get(row.id);
+    if (print === undefined) prints.set(row.id, print = rowPrint(this.store, row, t));
+    return print;
+  }
+
   /** Stand der beobachteten Zeilen einer `row.changed`-Routine (neu, wenn sich der Auslöser geändert hat). */
-  private rowsFor(id: string, t: RoutineTrigger): Map<string, string> {
+  private rowsFor(id: string, t: RoutineTrigger, prints = new Map<string, string>()): Map<string, string> {
     const sig = `${t.databaseID ?? "*"}/${t.propertyID ?? "*"}`;
     let b = this.baseline.get(id);
     if (!b || b.sig !== sig) {
@@ -334,7 +362,7 @@ export class RoutineWatcher {
       for (const dbID of t.databaseID ? [t.databaseID] : [...this.store.databases.keys()]) {
         for (const rowID of this.store.children("d:" + dbID)) {
           const row = this.store.blocks.get(rowID);
-          if (row) b.rows.set(rowID, rowPrint(this.store, row, t));
+          if (row) b.rows.set(rowID, this.print(row, t, prints));
         }
       }
       this.baseline.set(id, b);
@@ -344,36 +372,47 @@ export class RoutineWatcher {
 
   /** Einmal nach dem Laden des Stores: den Stand der beobachteten Zeilen festhalten. */
   prime() {
-    for (const r of this.active()) if (r.trigger.event === "row.changed") this.rowsFor(r.id, r.trigger);
+    const prints = new Map<string, string>();
+    for (const r of this.active()) if (r.trigger.event === "row.changed") this.rowsFor(r.id, r.trigger, prints);
   }
 
   /** Page replicas may combine processing and done into one edit. The recorder signals completion explicitly. */
   transcribed(id: string) {
     const now = this.now();
-    for (const r of this.active()) if (r.trigger.event === "call.transcribed") {
-      this.save(`${r.id}/${id}/call`, { routineID: r.id, event: "call.transcribed", subjectID: id, dueAt: now + this.settleChanged, since: now });
-    }
+    this.journaled(() => {
+      for (const r of this.active()) if (r.trigger.event === "call.transcribed") {
+        this.save(`${r.id}/${id}/call`, { routineID: r.id, event: "call.transcribed", subjectID: id, dueAt: now + this.settleChanged, since: now });
+      }
+    });
   }
 
   note(change: StoreChange) {
     if (change.origin === "load" || change.origin === "derived") return;
+    this.journaled(() => this.observe(change));
+  }
+
+  private observe(change: StoreChange) {
     const routines = this.active();
     if (routines.length === 0) {
       this.baseline.clear();
       this.processing.clear();
-      for (const k of this.pending.keys()) this.o.journal?.remove(k);
+      for (const k of this.pending.keys()) this.writes?.set(k, null);
       this.pending.clear();
       this.earliest = undefined;
       return;
     }
     if (change.keys.some((key) => key.startsWith("block:") && this.store.blocks.get(key.slice(6))?.type === SCHEDULE_TYPE)) for (const [key, event] of this.pending) {
       if (routines.some((r) => r.id === event.routineID && r.trigger.event === event.event)) continue;
-      this.o.journal?.remove(key);
+      this.writes?.set(key, null);
       this.pending.delete(key);
       this.earliest = undefined;
     }
     const local = change.origin === "local" || (this.o.receiveRemote && change.origin === "remote");
     const now = this.now();
+    const prints = new Map<string, string>();
+    // Seiten, die noch auf Ruhe warten. Was in diesem Schritt erst dazukommt, hat dieselbe Frist schon.
+    const settling = new Set<string>();
+    if (local) for (const p of this.pending.values()) if (p.event !== "row.changed" && p.event !== "call.transcribed") settling.add(p.subjectID);
     for (const key of change.keys) {
       const { kind, id } = parseKey(key);
       if (kind !== "block") continue;
@@ -402,8 +441,8 @@ export class RoutineWatcher {
         continue;
       }
       // Inhalt einer wartenden Seite ändert sich: weiter warten
-      const page = b.type === "page" ? b.id : containingPage(this.store, b.id);
-      if (page && local && this.pending.size) for (const r of routines) {
+      const page = !settling.size ? undefined : b.type === "page" ? b.id : containingPage(this.store, b.id);
+      if (page && settling.has(page)) for (const r of routines) {
         const key = `${r.id}/${page}/${r.trigger.event === CAPTURE_EVENT ? "capture" : "created"}`;
         const p = this.pending.get(key);
         if (p) this.save(key, { ...p, dueAt: p.event === CAPTURE_EVENT ? now : now + this.settleCreated });
@@ -417,9 +456,9 @@ export class RoutineWatcher {
         const mine = local && (t.by === "anyone" || !byAgent(b));
         if (t.event === "row.changed") {
           if (!isRow(b) || (t.databaseID && b.parent !== "d:" + t.databaseID)) continue;
-          const rows = this.rowsFor(r.id, t);
+          const rows = this.rowsFor(r.id, t, prints);
           const before = rows.get(b.id);
-          const after = rowPrint(this.store, b, t);
+          const after = this.print(b, t, prints);
           rows.set(b.id, after);
           // eine Zeile, die es eben erst gibt, hat noch keinen Stand davor: festhalten, ab jetzt zählt jede Änderung
           if (before === undefined || !mine || b.trashedAt !== undefined || before === after) continue;
@@ -438,11 +477,16 @@ export class RoutineWatcher {
     }
   }
 
-  /** Was jetzt feuert (und damit nicht mehr wartet). */
-  due(nowMs = this.now()): RoutineFire[] {
+  /** Was jetzt feuert (und damit nicht mehr wartet), höchstens `max`; der Rest bleibt fällig (`nextDue`). */
+  due(nowMs = this.now(), max = Infinity): RoutineFire[] {
+    return this.journaled(() => this.collect(nowMs, max));
+  }
+
+  private collect(nowMs: number, max: number): RoutineFire[] {
     const out: RoutineFire[] = [];
     const routines = new Map(this.active().map((r) => [r.id, r.trigger]));
     for (const [k, p] of this.pending) {
+      if (out.length >= max) break;
       const t = routines.get(p.routineID);
       const b = this.store.blocks.get(p.subjectID);
       if (p.event === "call.transcribed" && p.dueAt > nowMs) continue;
@@ -527,6 +571,23 @@ export function calendarFires(routines: readonly Rec<ScheduleData>[], events: re
     }
   }
   return out;
+}
+
+/** Nächster Zeitpunkt nach `nowMs`, zu dem eine dieser Routinen wegen eines dieser Termine startet (Wecker des Servers). */
+export function nextCalendarFire(routines: readonly Rec<ScheduleData>[], events: readonly CalendarEvent[], nowMs: number): number | undefined {
+  let next: number | undefined;
+  for (const s of routines) {
+    const t = triggerOf(s.data);
+    if (!t || !s.data.enabled || t.event !== "calendar.event") continue;
+    const lead = (t.leadMinutes ?? DEFAULT_LEAD_MINUTES) * 60_000;
+    const title = t.titleContains?.toLocaleLowerCase();
+    for (const e of events) {
+      const at = e.startMs - lead;
+      if (e.allDay || !(at > nowMs) || (next !== undefined && at >= next)) continue;
+      if (!title || e.title.toLocaleLowerCase().includes(title)) next = at;
+    }
+  }
+  return next;
 }
 
 // MARK: Mail

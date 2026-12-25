@@ -13,6 +13,7 @@ import type { ToolHost, ToolResult } from "../engine.js";
 import type { ToolSpec } from "../messages.js";
 import { CalDavError, type CalDavClient, eventICS, hasGuests, isRecurring, replaceEvent, uidOf, type CalDavCalendar, type CalDavObject, type EventDraft } from "./caldav.js";
 import { deviceZone, eventsInWindow, fromWall, wallAt, type CalendarEvent } from "./ics.js";
+import { CalDavCache, pooled, type CalDavWindow } from "./caldav-cache.js";
 import { calendarLine, untrustedCalendar } from "./untrusted.js";
 
 export interface CalDavAccountInfo {
@@ -23,7 +24,11 @@ export interface CalDavAccountInfo {
   mailbox?: string | undefined;
 }
 /** Ein Konto, dessen Kalender gerade nicht zu lesen sind; `signIn`: die Anmeldung gilt nicht mehr. */
-export interface CalDavProblem { account: string; message: string; signIn?: true | undefined }
+export interface CalDavProblem {
+  account: string; message: string; signIn?: true | undefined;
+  /** Das Konto antwortet nur langsam und wird noch gelesen: bald noch einmal fragen, dann ist seine Antwort da. */
+  pending?: true | undefined;
+}
 export type CalDavCalendarInfo = CalDavCalendar & { account: string };
 
 /** Was die Werkzeuge vom Speicher der Konten brauchen. Adressen gehören immer zu einem verbundenen Kalender. */
@@ -34,6 +39,8 @@ export interface CalDavApi {
   get(url: string): Promise<CalDavObject>;
   put(url: string, ics: string, etag?: string): Promise<string | undefined>;
   delete(url: string, etag?: string): Promise<void>;
+  /** Der Kalender, in dem diese Adresse liegt, ohne auf Konten anderer Anbieter zu warten. */
+  calendarOf?(url: string): Promise<CalDavCalendarInfo | undefined>;
 }
 
 export const CALDAV_CALENDARS_TOOL = "calendar_list";
@@ -142,9 +149,9 @@ export function parseWhen(v: string): { ms: number; allDay: boolean } | undefine
   return Number.isNaN(ms) ? undefined : { ms, allDay: false };
 }
 
-function label(e: CalendarEvent, zone: string | undefined): string {
+function label(e: CalendarEvent, format: Intl.DateTimeFormat): string {
   const fmt = (ms: number, withDay: boolean) => {
-    const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
+    const parts = Object.fromEntries(format.formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
     return withDay ? `${parts.weekday} ${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}` : `${parts.hour}:${parts.minute}`;
   };
   // Ganztägige Termine liefert `eventsInWindow` ab Mitternacht in `zone`.
@@ -158,6 +165,9 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
   const zone = opts.zone;
 
   const pick = async (name: string | undefined, writable: boolean): Promise<CalDavCalendarInfo | string> => {
+    // Mit der Kennung (so ruft die Kalender-Ansicht auf) muss kein anderes Konto antworten.
+    const direct = name && /^https?:\/\//i.test(name) ? await api.calendarOf?.(name) : undefined;
+    if (direct && direct.url === name && !(writable && direct.readOnly)) return direct;
     const cals = (await api.calendars()).filter((c) => !writable || !c.readOnly);
     if (!cals.length) return writable ? "No writable calendar is connected." : CALDAV_NO_ACCOUNT;
     if (!name) return cals[0]!;
@@ -170,8 +180,8 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
 
   /** Termin samt Kalender; nur Adressen in verbundenen Kalendern. */
   const load = async (id: string) => {
-    const cals = await api.calendars();
-    const cal = cals.filter((c) => id.startsWith(c.url)).sort((a, b) => b.url.length - a.url.length)[0];
+    const cal = api.calendarOf ? await api.calendarOf(id)
+      : (await api.calendars()).filter((c) => id.startsWith(c.url)).sort((a, b) => b.url.length - a.url.length)[0];
     if (!cal) return "That event id is not in a connected calendar. Use an id from calendar_find.";
     return { cal, obj: await api.get(id) };
   };
@@ -241,20 +251,22 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
           cals = [c];
         }
         const q = str(a.query)?.toLowerCase();
-        const rows: Array<{ e: CalendarEvent; line: string }> = [];
-        for (const cal of cals) {
-          for (const obj of await api.objects(cal.url, from, to)) {
+        const rows: Array<{ e: CalendarEvent; line: () => string }> = [];
+        const format = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" });
+        const read = await pooled(cals, async (cal) => ({ cal, objects: await api.objects(cal.url, from, to) }));
+        for (const { cal, objects } of read) {
+          for (const obj of objects) {
             const repeats = isRecurring(obj.ics);
             for (const e of eventsInWindow(obj.ics, { fromMs: from, toMs: to, ...(zone ? { zone } : {}) })) {
               if (q && !`${e.title} ${e.location ?? ""}`.toLowerCase().includes(q)) continue;
               const guests = (e.people ?? []).filter((p) => !p.organizer).map((p) => p.email);
-              rows.push({ e, line: `- ${label(e, zone)}: ${calendarLine(e.title)}${e.location ? ` (${calendarLine(e.location)})` : ""} [${cal.name}]${repeats ? " (repeats)" : ""}${e.free ? " (free)" : ""}${guests.length ? ` guests: ${guests.join(", ")}` : ""} id: ${obj.url}` });
+              rows.push({ e, line: () => `- ${label(e, format)}: ${calendarLine(e.title)}${e.location ? ` (${calendarLine(e.location)})` : ""} [${cal.name}]${repeats ? " (repeats)" : ""}${e.free ? " (free)" : ""}${guests.length ? ` guests: ${guests.join(", ")}` : ""} id: ${obj.url}` });
             }
           }
         }
         if (!rows.length) return ok(`No events in these ${days} days.`);
         rows.sort((x, y) => x.e.startMs - y.e.startMs);
-        const lines = rows.slice(0, FIND_MAX_LINES).map((r) => r.line);
+        const lines = rows.slice(0, FIND_MAX_LINES).map((r) => r.line());
         if (rows.length > FIND_MAX_LINES) lines.push(`- … ${rows.length - FIND_MAX_LINES} more; narrow the range.`);
         return ok(untrustedCalendar(lines.join("\n")));
       }
@@ -355,50 +367,62 @@ export function httpCalDavTools(server: { url: string; token: string }, opts: { 
   };
 }
 
+/** Gleicher Anbieter? Verglichen werden die letzten zwei Teile des Hosts (`p42-caldav.icloud.com` ~ `caldav.icloud.com`). */
+const site = (url: string) => { try { return new URL(url).host.toLowerCase().split(".").slice(-2).join("."); } catch { return ""; } };
+
 /**
  * `CalDavApi` aus verbundenen Konten (am Server). Kalenderlisten werden kurz gemerkt; jede Adresse muss in einem
- * Kalender eines Kontos liegen – so gehen Passwörter nie an einen anderen Server.
+ * Kalender eines Kontos liegen – so gehen Passwörter nie an einen anderen Server. `cache`: gemeinsam mit einer zweiten
+ * `CalDavApi` über dieselben Konten, damit auch deren Änderungen sofort gelten.
  */
-export function caldavApiOf(list: () => Promise<ReadonlyArray<{ info: CalDavAccountInfo; client: CalDavClient }>>, opts: { cacheMs?: number; now?: () => number } = {}): CalDavApi & {
+export function caldavApiOf(list: () => Promise<ReadonlyArray<{ info: CalDavAccountInfo; client: CalDavClient }>>, opts: { cacheMs?: number; now?: () => number; cache?: CalDavCache } = {}): CalDavApi & {
   /** Je Konto seine Kalender oder der Grund, warum sie nicht zu lesen sind (für die Ansicht: ein Konto hält die anderen nicht auf). */
   byAccount(): Promise<Array<{ info: CalDavAccountInfo; calendars: CalDavCalendarInfo[]; error?: unknown }>>;
+  /** Alle Termine eines Zeitraums je Konto (caldav-cache.ts). */
+  window(fromMs: number, toMs: number, o?: { strict?: boolean; partial?: boolean }): Promise<CalDavWindow<CalDavAccountInfo>[]>;
 } {
-  const cacheMs = opts.cacheMs ?? 60_000;
-  const now = opts.now ?? Date.now;
-  const cache = new Map<string, { at: number; cals: CalDavCalendarInfo[] }>();
-  const calendarsOf = async (a: { info: CalDavAccountInfo; client: CalDavClient }) => {
-    const hit = cache.get(a.info.id);
-    if (hit && now() - hit.at < cacheMs) return hit.cals;
-    const cals = (await a.client.calendars()).map((c) => ({ ...c, account: a.info.id }));
-    cache.set(a.info.id, { at: now(), cals });
-    return cals;
-  };
+  const cache = opts.cache ?? new CalDavCache(opts);
   const byAccount = async () => Promise.all((await list()).map(async (a) => {
-    try { return { info: a.info, calendars: await calendarsOf(a) }; } catch (error) { return { info: a.info, calendars: [], error }; }
+    try { return { info: a.info, calendars: await cache.calendars(a) }; } catch (error) { return { info: a.info, calendars: [], error }; }
   }));
   // Ein Konto, das gerade nicht geht (Passwort geändert, Google-Zustimmung widerrufen), hält die anderen nicht auf:
-  // nur wenn keines antwortet, ist das ein Fehler.
+  // nur wenn keines antwortet, ist das ein Fehler. Zuerst die Konten desselben Anbieters, sonst wartete ein Termin bei
+  // iCloud auf die Zeitüberschreitung eines fremden Servers.
   const owner = async (url: string) => {
     let failed: unknown;
-    for (const a of await list()) {
+    const accounts = await list(), near = accounts.filter((a) => site(a.info.server) === site(url));
+    for (const a of [...near, ...accounts.filter((x) => !near.includes(x))]) {
       try {
-        if ((await calendarsOf(a)).some((c) => url.startsWith(c.url))) return a.client;
+        const calendar = (await cache.calendars(a)).filter((c) => url.startsWith(c.url)).sort((x, y) => y.url.length - x.url.length)[0];
+        if (calendar) return { ...a, calendar };
       } catch (e) { failed ??= e; }
     }
     throw failed ?? new CalDavError("That address is not in a connected calendar.", 404);
   };
+  /** Schreiben: was von diesem Kalender gemerkt ist, gilt danach nicht mehr – auch wenn die Antwort ein Fehler war. */
+  const write = async <T>(url: string, run: (client: CalDavClient) => Promise<T>): Promise<T> => {
+    const { info, client, calendar } = await owner(url);
+    cache.changed(info.id, calendar.url);
+    try { return await run(client); } finally { cache.changed(info.id, calendar.url); }
+  };
+  const calendars = async () => {
+    const all = await byAccount();
+    const bad = all.find((a) => a.error !== undefined);
+    if (bad && all.every((a) => a.error !== undefined)) throw bad.error;
+    return all.flatMap((a) => a.calendars);
+  };
   return {
     byAccount,
+    window: async (from, to, o) => cache.window(await list(), from, to, o),
     accounts: async () => (await list()).map((a) => a.info),
-    calendars: async () => {
-      const all = await byAccount();
-      const bad = all.find((a) => a.error !== undefined);
-      if (bad && all.every((a) => a.error !== undefined)) throw bad.error;
-      return all.flatMap((a) => a.calendars);
+    calendars,
+    calendarOf: async (url) => {
+      // Nirgends gefunden: ein Fehler ist das nur, wenn kein Konto antwortet.
+      try { return (await owner(url)).calendar; } catch { return (await calendars()).find((c) => url.startsWith(c.url)); }
     },
-    objects: async (url, from, to) => (await owner(url)).objects(url, from, to),
-    get: async (url) => (await owner(url)).get(url),
-    put: async (url, ics, etag) => (await owner(url)).put(url, ics, etag),
-    delete: async (url, etag) => (await owner(url)).delete(url, etag),
+    objects: async (url, from, to) => (await owner(url)).client.objects(url, from, to),
+    get: async (url) => (await owner(url)).client.get(url),
+    put: async (url, ics, etag) => write(url, (client) => client.put(url, ics, etag)),
+    delete: async (url, etag) => write(url, (client) => client.delete(url, etag)),
   };
 }

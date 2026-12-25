@@ -117,6 +117,51 @@ describe("pickServer", () => {
 });
 
 describe("MailStore", () => {
+  it("zeigt bei einer Suche erst die Treffer des Based-Servers, dann die vom Mailserver, und bricht überholte Fragen ab", async () => {
+    const f = fake();
+    const asked: { q?: string | undefined; atOnce?: boolean | undefined; signal?: AbortSignal | undefined; answer(ids: number[], searching?: boolean): void; fail(e: Error): void }[] = [];
+    const list = f.api.threads;
+    f.api.threads = (q = {}, o = {}) => q.q ? new Promise((resolve, reject) => {
+      asked.push({ q: q.q, atOnce: o.atOnce, signal: o.signal, fail: reject, answer: (ids, searching) => void list({}).then((all) => resolve({ threads: all.threads.filter((t) => ids.includes(Number(t.id.slice(1)))), more: false, ...(searching ? { searching } : {}) })) });
+    }) : list(q);
+    const store = await ready(f);
+    const shown = () => { const s = store.getState(); return [s.threads.map((t) => t.id), s.listLoading, !!s.searching]; };
+    store.select({ q: "sub" });
+    store.select({ q: "subject" });
+    expect(asked.map((a) => [a.q, a.atOnce, a.signal?.aborted])).toEqual([["sub", true, true], ["subject", true, false]]);
+    asked[0]!.answer([5]);
+    asked[1]!.answer([1, 2], true);
+    await tick();
+    expect(shown()).toEqual([["t1", "t2"], false, true]);
+    expect(asked.map((a) => a.atOnce)).toEqual([true, true, undefined]);
+    asked[2]!.answer([1, 2, 4]);
+    await tick();
+    expect(shown()).toEqual([["t1", "t2", "t4"], false, false]);
+    // Der Rest kommt nicht: die ersten Treffer bleiben stehen. Ohne `searching` gibt es keine zweite Frage.
+    store.select({ q: "text" });
+    asked[3]!.answer([3], true);
+    await tick();
+    asked[4]!.fail(new Error("offline"));
+    await tick();
+    expect([shown(), store.getState().error]).toEqual([[["t3"], false, false], undefined]);
+    store.select({ q: "last" });
+    asked[5]!.answer([3]);
+    await tick();
+    expect([asked.length, shown()]).toEqual([6, [["t3"], false, false]]);
+  });
+
+  it("frischt in einem Rutsch auf, statt erst auf die Konten zu warten", async () => {
+    const f = fake();
+    const store = await ready(f);
+    f.calls.length = 0;
+    f.hold("accounts");
+    const done = store.refresh();
+    await tick();
+    expect(f.calls).toEqual(expect.arrayContaining(["accounts", "folders", "threads"]));
+    f.release("accounts");
+    await done;
+  });
+
   it("lädt Konten, Ordner und die Liste des Posteingangs", async () => {
     const f = fake();
     const store = await ready(f);

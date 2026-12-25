@@ -44,6 +44,7 @@ export type AgentAction =
   | { op: "addExample"; example: PlannerExample }
   | { op: "clearExamples" }
   | { op: "runs" }
+  | { op: "run"; id: string }
   /** Elijá 13.12.: „Assign task“ legt immer eine Aufgabe an oder nimmt eine bestehende (Antwort: DelegateResult). */
   /** Home-Vorschau: wer an der Aufgabe arbeitet (Antwort: TaskAssignees), und Agenten/Squads aus ihrem Feld nehmen (Antwort: entfernte Werte). */
   | { op: "taskAssignees"; rowID: string }
@@ -313,6 +314,7 @@ export class AgentHost {
       case "addExample": return s.addExample(a.example);
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
+      case "run": return s.run(a.id);
       case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.source ? { source: a.source } : {}), ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
       case "taskAssignees": return taskAssignees(this.store, a.rowID);
       case "unassignTask": return this.checked(() => unassignTask(this.store, a.rowID));

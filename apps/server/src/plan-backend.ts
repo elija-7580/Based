@@ -6,7 +6,8 @@
 // Aufbau nach dem Vorbild von Orca (stablyai/orca, MIT): jeder Agent ist die unveränderte CLI des Anbieters mit
 // der Anmeldung ihres Besitzers. Kein Code von dort übernommen.
 import { chatgptStatus, claudePlanStatus, CodingError, toolCatalog, type ChatGPTStatus, type ClaudePlanStatus, type CodexChatBackend, type CodexLogin, type CodingSessions } from "@based/brain";
-import { claudeLoggedIn, codexLoginState, toolVersion, which } from "@based/brain/acp-node";
+import { claudeLoggedIn, which } from "@based/brain/acp-node";
+import { CliChecks } from "./cli-checks.js";
 
 /** Rechner, auf dem die Agenten laufen: Home (CLI-Verlauf, Logins), Umgebung, freigegebene Variablen je Agent. */
 export interface CodingHost {
@@ -22,10 +23,10 @@ export function approvedValues(host: CodingHost, agentId: string): Record<string
   return out;
 }
 
-/** Zustand „ChatGPT über Codex“ (`GET /coding/chatgpt`). */
-export async function chatgptStatusOf(coding: CodingSessions, host: CodingHost): Promise<ChatGPTStatus> {
-  const path = await which("codex", host.env);
-  const [version, login] = path ? await Promise.all([toolVersion(path, host.env), codexLoginState(path, host.env)]) : [undefined, "none" as CodexLogin];
+/** Zustand „ChatGPT über Codex“ (`GET /coding/chatgpt`). `overview`: nicht auf eine CLI warten, die gerade hängt. */
+export async function chatgptStatusOf(coding: CodingSessions, host: CodingHost, overview = false): Promise<ChatGPTStatus> {
+  const path = await which("codex", host.env), checks = CliChecks.of(host);
+  const [version, login] = path ? await Promise.all([checks.version(path), checks.codex(path, overview)]) : [undefined, "none" as CodexLogin];
   const install = toolCatalog(process.platform).find((t) => t.id === "codex")?.install ?? "npm install -g @openai/codex";
   const status = chatgptStatus({ agentEnabled: coding.agents().some((a) => a.id === "codex"), path, version, login, cwd: coding.roots[0], install });
   const approved = approvedValues(host, "codex");
@@ -38,7 +39,7 @@ export async function chatgptStatusOf(coding: CodingSessions, host: CodingHost):
 /** Zustand „Claude-Abo über Claude Code“ (`GET /coding/claude`). */
 export async function claudeStatusOf(coding: CodingSessions, host: CodingHost): Promise<ClaudePlanStatus> {
   const [path, npx] = await Promise.all([which("claude", host.env), which("npx", host.env)]);
-  const [version, loggedIn] = path ? await Promise.all([toolVersion(path, host.env), claudeLoggedIn(host.home, approvedValues(host, "claude"))]) : [undefined, false];
+  const [version, loggedIn] = path ? await Promise.all([CliChecks.of(host).version(path), claudeLoggedIn(host.home, approvedValues(host, "claude"))]) : [undefined, false];
   const install = toolCatalog(process.platform).find((t) => t.id === "claude")?.install ?? "npm install -g @anthropic-ai/claude-code";
   // Der Adapter kann fest installiert sein (Docker-Image): dann braucht es kein npx.
   const agent = coding.agents().find((a) => a.id === "claude");

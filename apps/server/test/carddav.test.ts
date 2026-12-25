@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { afterEach, describe, expect, it } from "vitest";
-import { createContact } from "@based/brain/crm";
-import { carddavPassword, vcardOf } from "../src/carddav.js";
+import { createContact, updateRecord } from "@based/brain/crm";
+import { CardDav, carddavPassword, vcardOf } from "../src/carddav.js";
 import { auth, get, startApp, TOKEN } from "./helpers.js";
 
 // Telefonregister fürs iPhone: Personen als CardDAV-Adressbuch (nur Lesen, nur im Tailnet, eigenes Passwort).
@@ -64,6 +64,19 @@ describe("CardDAV phone directory", () => {
     const r = await dav(`http://127.0.0.1:${gate.port}/carddav/principal/`, "PROPFIND", basic(carddavPassword(TOKEN)));
     expect(r.status).toBe(404);
     expect((await fetch(`http://127.0.0.1:${gate.port}/contacts/v1/profile/${carddavPassword(TOKEN)}.mobileconfig`)).status).toBe(404);
+  });
+
+  it("builds the cards once per change, not once per request", async () => {
+    const app = await startApp();
+    apps.push(app);
+    const store = app.sync.store, id = createContact(store, { name: "Anna", phone: "+43 660 1" }).id;
+    const book = new CardDav({ store: () => store, ownerToken: TOKEN, guard: undefined as never });
+    const first = book.cards();
+    expect(book.cards()).toBe(first);
+    updateRecord(store, id, { phone: "+43 660 2" });
+    expect(book.cards()[0]!.vcard).toContain("TEL;TYPE=CELL:+43 660 2");
+    updateRecord(store, id, { archived: true });
+    expect(book.cards()).toHaveLength(0);
   });
 
   it("escapes vCard text", () => {

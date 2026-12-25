@@ -167,6 +167,15 @@ export class MailMarks {
     const r = this.db.all("SELECT * FROM mail_reminders WHERE account_id = ? AND thread_id = ?", [accountId, threadId])[0];
     return r && MailMarks.reminder(r);
   }
+  /** Erinnerungen und Stummschaltungen für eine Liste, auf einmal statt je Zeile. Schlüssel: `threadKey`. */
+  of(threadIds: readonly string[]): { reminders: Map<string, MailReminder>; muted: Set<string> } {
+    const ids = [JSON.stringify(threadIds)], here = "thread_id IN (SELECT value FROM json_each(?))";
+    return {
+      reminders: new Map(this.db.all(`SELECT * FROM mail_reminders WHERE ${here}`, ids).map((r) => [MailMarks.threadKey(String(r.account_id), String(r.thread_id)), MailMarks.reminder(r)])),
+      muted: new Set(this.db.all(`SELECT account_id, thread_id FROM mail_muted WHERE ${here}`, ids).map((r) => MailMarks.threadKey(String(r.account_id), String(r.thread_id)))),
+    };
+  }
+  static threadKey(accountId: string, threadId: string): string { return accountId + "\n" + threadId; }
   waiting(accountId: string): number {
     return Number(this.db.all("SELECT COUNT(*) AS n FROM mail_reminders WHERE account_id = ? AND due = 0", [accountId])[0]!.n);
   }

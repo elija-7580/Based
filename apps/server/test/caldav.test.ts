@@ -89,6 +89,31 @@ describe("CalDAV am Server", () => {
     expect((await again.tools.call("calendar_list", {})).text).toContain("Home (icloud.com)");
   });
 
+  it("ein Konto, dessen Server nicht antwortet: mit `partial` stehen die Termine der anderen sofort da, seine kommen nach", async () => {
+    const live = fake(), slow = fake();
+    let open = () => {};
+    const gate: { held?: Promise<void> } = {};
+    const accounts = new CalDavAccounts({ graceMs: 20, fetch: async (url, init) => {
+      if (!url.startsWith("https://slow.example")) return live.fetch(url, init);
+      await gate.held;
+      return slow.fetch(url, init);
+    } });
+    await accounts.add({ server: "https://slow.example/", user: "me@icloud.com", password: "app-pw" });
+    await accounts.add({ server: "https://caldav.icloud.com/", user: "me@icloud.com", password: "app-pw" });
+    for (const [title, calendar] of [["Slow one", "https://slow.example/h/home/"], ["Live one", "https://caldav.icloud.com/h/home/"]])
+      expect((await accounts.viewTools.call("calendar_create_event", { title: title!, calendar: calendar!, start: "2026-12-13T18:00:00Z" })).isError).toBe(false);
+    gate.held = new Promise((r) => { open = r; });
+    const from = Date.parse("2026-12-13T00:00:00Z"), look = async () => accounts.events(from, from + 86_400_000, "UTC", { partial: true });
+    const first = await look();
+    expect(first.events.map((e) => e.title)).toEqual(["Live one"]);
+    expect(first.problems).toMatchObject([{ pending: true }]);
+    open();
+    await new Promise((r) => setTimeout(r, 10));
+    const second = await look();
+    expect(second.events.map((e) => e.title).sort()).toEqual(["Live one", "Slow one"]);
+    expect(second.problems).toBeUndefined();
+  });
+
   it("ohne Anmeldung: 401", async () => {
     const app = await startApp({ caldav: { fetch: fake().fetch } });
     apps.push(app);

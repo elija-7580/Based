@@ -24,6 +24,8 @@ interface State {
   problems: readonly CalDavProblem[];
 }
 const NONE: readonly CalDavProblem[] = [];
+/** So bald wird nach einem Konto, das nur langsam antwortet, noch einmal gefragt – und höchstens so oft nacheinander. */
+const PENDING_MS = 3000, PENDING_TRIES = 12;
 const problemsOf = (e: unknown): readonly CalDavProblem[] => {
   const list = (e as { problems?: unknown } | undefined)?.problems;
   return Array.isArray(list) ? list.filter((p): p is CalDavProblem => typeof p?.account === "string" && typeof p?.message === "string") : NONE;
@@ -34,6 +36,10 @@ class CalDavStore {
   private readonly listeners = new Set<() => void>();
   private generation = 0;
   private loading: Promise<void> | undefined;
+  /** Laufende Abfragen von Terminen: dieselbe Frage wird nicht zugleich zweimal gestellt (Kalender öffnen, nach dem Speichern). */
+  private readonly asking = new Map<string, Promise<unknown>>();
+  private late: ReturnType<typeof setTimeout> | undefined;
+  private tries = 0;
 
   getState = () => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -48,10 +54,34 @@ class CalDavStore {
     return data;
   }
 
+  private events<T extends { problems?: CalDavProblem[] }>(fromMs: number, toMs: number, partial: boolean): Promise<T> {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // `partial`: ein langsames Konto hält die anderen nicht auf. Ältere Server kennen es nicht und warten wie bisher.
+    const path = `/calendar/v1/events?from=${fromMs}&to=${toMs}&zone=${encodeURIComponent(zone)}${partial ? "&partial=1" : ""}`;
+    const running = this.asking.get(path) as Promise<T> | undefined;
+    if (running) return running;
+    const generation = this.generation;
+    const asked = this.call<T>("GET", path).then((r) => {
+      if (generation === this.generation && r.problems?.some((p) => p?.pending)) this.askAgain();
+      return r;
+    }).finally(() => { if (this.asking.get(path) === asked) this.asking.delete(path); });
+    this.asking.set(path, asked);
+    return asked;
+  }
+
+  /** Ein Konto wird am Server noch gelesen: gleich noch einmal fragen. Die Ansicht lädt ihren Zeitraum dann mit. */
+  private askAgain() {
+    if (this.late !== undefined || this.tries >= PENDING_TRIES) return;
+    this.tries += 1;
+    this.late = setTimeout(() => { this.late = undefined; void this.loadEvents(); }, PENDING_MS);
+  }
+
   /** Konten vom Server holen (einmal; `force` erneut). Ohne Server bleibt die Liste leer. */
   load(force = false): Promise<void> {
     if (this.loading && !force) return this.loading;
     const generation = ++this.generation;
+    this.asking.clear();
+    this.tries = 0;
     this.loading = (async () => {
       const server = await serverAccess().catch(() => undefined);
       if (generation !== this.generation) return;
@@ -78,9 +108,8 @@ class CalDavStore {
     if (!this.state.accounts.length) { calendarStore().setWritable([], []); if (this.state.problems.length) this.set({ problems: NONE }); return; }
     const generation = this.generation;
     const { fromMs, toMs } = agendaWindow(Date.now());
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     try {
-      const r = await this.call<{ calendars: CalendarState["writable"]; events: CalendarEvent[]; problems?: CalDavProblem[] }>("GET", `/calendar/v1/events?from=${fromMs}&to=${toMs}&zone=${encodeURIComponent(zone)}`);
+      const r = await this.events<{ calendars: CalendarState["writable"]; events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, true);
       if (generation !== this.generation) return;
       this.set({ failed: false, problems: problemsOf(r) });
       calendarStore().setWritable([...r.calendars].sort((a, b) => Number(a.readOnly) - Number(b.readOnly)), r.events);
@@ -96,21 +125,24 @@ class CalDavStore {
 
   /** Für `calendarStore().refresh()`: den Stand der nächsten Tage neu holen, auch ohne geöffneten Kalender. */
   refreshEvents(): Promise<void> {
+    this.tries = 0;
     return this.state.loaded && !this.state.failed ? this.loadEvents() : this.load(this.state.loaded);
   }
 
-  /** Termine der verbundenen Konten in einem beliebigen Fenster (andere Wochen in der Kalender-Ansicht). */
-  async eventsBetween(fromMs: number, toMs: number): Promise<CalendarEvent[]> {
+  /**
+   * Termine der verbundenen Konten in einem beliebigen Fenster (andere Wochen in der Kalender-Ansicht). `partial`: ohne
+   * auf ein langsames Konto zu warten; seine Termine kommen mit dem nächsten `loadEvents`, das dann von selbst läuft.
+   */
+  async eventsBetween(fromMs: number, toMs: number, partial = false): Promise<CalendarEvent[]> {
     if (!this.state.accounts.length) return [];
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const r = await this.call<{ events: CalendarEvent[] }>("GET", `/calendar/v1/events?from=${fromMs}&to=${toMs}&zone=${encodeURIComponent(zone)}`);
-    return r.events;
+    return (await this.events<{ events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, partial)).events;
   }
 
   /** Ein Werkzeug des Servers ausführen (Anlegen, Ändern, Löschen aus der Ansicht); danach neu laden. */
   async run(name: string, input: Record<string, string | boolean>): Promise<string> {
     // `view`: aus der Ansicht, von einem Menschen – der Server lässt dann auch Google Calendar zu (für Agenten nicht).
-    const r = await this.call<{ text: string; isError: boolean }>("POST", "/calendar/v1/tool", { name, input, view: true });
+    // Was vorher oder währenddessen gefragt wurde, kennt die Änderung womöglich nicht: danach neu fragen statt mitlesen.
+    const r = await this.call<{ text: string; isError: boolean }>("POST", "/calendar/v1/tool", { name, input, view: true }).finally(() => { this.asking.clear(); });
     // Auch nach einem Fehler neu laden: wurde der Termin woanders geändert, steht danach die neue Fassung im Kalender.
     if (r.isError) { void this.loadEvents().catch(() => undefined); throw new Error(r.text.replace(/^Calendar failed: /, "")); }
     await this.loadEvents();
@@ -119,6 +151,7 @@ class CalDavStore {
 
   async add(input: { name?: string; server: string; user: string; password: string }): Promise<{ account: CalDavAccountInfo; calendars: number }> {
     const r = await this.call<{ account: CalDavAccountInfo; calendars: number }>("POST", "/calendar/v1/accounts", input);
+    this.asking.clear();
     this.set({ accounts: [...this.state.accounts.filter((a) => a.id !== r.account.id), r.account] });
     void this.loadEvents();
     return r;
@@ -135,6 +168,7 @@ class CalDavStore {
       const { accounts } = await this.call<{ accounts: CalDavAccountInfo[] }>("GET", "/calendar/v1/accounts");
       if (accounts.some((a) => a.id === id)) throw e;
     }
+    this.asking.clear();
     this.set({ accounts: this.state.accounts.filter((a) => a.id !== id) });
     await this.loadEvents();
   }
