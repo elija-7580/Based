@@ -50,8 +50,11 @@ export async function targets(page: Page, scope: string): Promise<Target[]> {
   }, [scope, CLICKABLE] as const);
 }
 
-/** Klickt ein Element und meldet, ob sich etwas getan hat. */
-export async function probe(page: Page, scope: string, t: Target): Promise<"ok" | "dead" | "missing"> {
+/**
+ * Klickt ein Element und meldet, ob sich etwas getan hat. Hat sich etwas getan und ist das DOM seither `still` ms ruhig, geht es
+ * weiter; „es tut sich nichts“ gilt erst nach der vollen Viertelsekunde.
+ */
+export async function probe(page: Page, scope: string, t: Target, still = 60): Promise<"ok" | "dead" | "missing"> {
   const found = await page.evaluate(([scope, sel, t]) => {
     document.querySelector("[data-crawl-target]")?.removeAttribute("data-crawl-target");
     const root = document.querySelector(scope);
@@ -88,11 +91,13 @@ export async function probe(page: Page, scope: string, t: Target): Promise<"ok" 
   const observation = await page.evaluateHandle(() => {
     const noise = new Set<Node>();
     const learnUntil = performance.now() + 200;
+    let last = 0;
     let pressed: Element | null = null;
     let focus: Element | null = null;
     let href = "";
     let changed = false;
     const observe = (records: MutationRecord[]) => {
+      last = performance.now();
       for (const m of records) {
         if (m.type === "attributes" && m.attributeName === "data-crawl-target") continue;
         if (pressed) {
@@ -111,7 +116,18 @@ export async function probe(page: Page, scope: string, t: Target): Promise<"ok" 
       pressed = button;
     };
     window.addEventListener("pointerdown", start, true);
-    return () => {
+    const learned = () => new Promise<void>((done) => setTimeout(done, learnUntil + 10 - performance.now()));
+    // Höchstens `max` ms: früher nur, wenn eine Änderung feststeht und seit `still` ms nichts mehr nachkommt.
+    const settled = ([still, max]: readonly [number, number]) => new Promise<void>((done) => {
+      const end = performance.now() + max;
+      const look = () => {
+        const now = performance.now();
+        if (now >= end || (changed && now - last >= still)) done();
+        else setTimeout(look, 10);
+      };
+      look();
+    });
+    const finish = () => {
       window.removeEventListener("pointerdown", start, true);
       observer.disconnect();
       if (!pressed) return false;
@@ -119,27 +135,39 @@ export async function probe(page: Page, scope: string, t: Target): Promise<"ok" 
       const focusMoved = active !== focus && active !== pressed && active !== document.body;
       return changed || location.href !== href || focusMoved;
     };
+    return { learned, settled, finish };
   });
-  await page.waitForTimeout(220);
-  let events = 0;
+  await observation.evaluate((o) => o.learned());
+  let events = 0, loading = 0;
   const count = () => { events += 1; };
+  const request = () => { loading += 1; };
+  const answered = () => { loading -= 1; };
   page.on("download", count);
   page.on("filechooser", count);
   page.on("popup", count);
   page.on("dialog", count);
+  page.on("request", request);
+  page.on("requestfinished", answered);
+  page.on("requestfailed", answered);
   try {
     // Unter Last kann ein beim Überfahren eingeblendeter Knopf noch animieren („stable“): dann einmal direkt klicken.
     await target.click({ timeout: 1000, noWaitAfter: true })
       .catch(() => target.click({ timeout: 1000, noWaitAfter: true, force: true }))
       .catch((e: Error) => { if (process.env.CRAWL_DEBUG) console.log("click failed:", String(e).split("\n").slice(0, 12).join(" | ")); });
-    await page.waitForTimeout(250);
-    const changed = await observation.evaluate(finish => finish());
+    const clicked = Date.now();
+    await observation.evaluate((o, times) => o.settled(times), [still, 250] as const);
+    // Der Klick lädt noch etwas nach (ein Dialog als eigenes Stück der App): dann die ganze Viertelsekunde.
+    if (loading > 0) await page.waitForTimeout(Math.max(0, 250 - (Date.now() - clicked)));
+    const changed = await observation.evaluate((o) => o.finish());
     return changed || events > 0 ? "ok" : "dead";
   } finally {
     page.off("download", count);
     page.off("filechooser", count);
     page.off("popup", count);
     page.off("dialog", count);
+    page.off("request", request);
+    page.off("requestfinished", answered);
+    page.off("requestfailed", answered);
     await observation.dispose();
   }
 }
@@ -156,6 +184,12 @@ export async function quiet(page: Page, ms = 400, max = 5000) {
     function finish() { obs.disconnect(); clearTimeout(timer); clearTimeout(stop); done(); }
     obs.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   }), [ms, max] as const);
+}
+
+/** Nach einer neuen Fenstergröße: zwei Bilder (Größe ist angekommen, Beobachter haben gemeldet), dann `ms` Ruhe, höchstens `max`. */
+export async function resized(page: Page, ms = 80, max = 500) {
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  await quiet(page, ms, max);
 }
 
 export async function ready(page: Page) {
@@ -185,7 +219,16 @@ export async function reset(page: Page, hash: string) {
 
 export async function crawl(page: Page, screen: { name: string; hash: string; scope: string; limit?: number }, dead: string[], skipped: string[], after?: (name: string) => Promise<void>) {
   await reset(page, screen.hash);
-  const list = await targets(page, screen.scope);
+  // Erst zählen, wenn der Bereich steht: beim ersten Öffnen lädt er noch, und eine leere Liste hieße „nichts zu klicken“.
+  let list = await targets(page, screen.scope);
+  for (const until = Date.now() + 5000; Date.now() < until;) {
+    await page.waitForTimeout(250);
+    const again = await targets(page, screen.scope), same = again.length > 0 && JSON.stringify(again) === JSON.stringify(list);
+    list = again;
+    if (same) break;
+  }
+  // Prüft der Aufrufer nach dem Klick den Aufbau, muss auch fertig sein, was aufgegangen ist.
+  const still = after ? 100 : 60;
   let clicked = 0;
   for (const t of list) {
     if (clicked >= (screen.limit ?? 25)) break;
@@ -195,9 +238,9 @@ export async function crawl(page: Page, screen: { name: string; hash: string; sc
       continue;
     }
     const t0 = Date.now();
-    let r = await probe(page, screen.scope, t);
+    let r = await probe(page, screen.scope, t, still);
     // Zeichnete die Fläche gerade noch, zählt ihre Änderung als Rauschen: erst ein zweiter Klick ohne Wirkung ist ein toter Knopf.
-    if (r === "dead") { await reset(page, screen.hash); r = await probe(page, screen.scope, t); }
+    if (r === "dead") { await reset(page, screen.hash); r = await probe(page, screen.scope, t, still); }
     clicked += 1;
     if (process.env.CRAWL_DEBUG) console.log(screen.name, JSON.stringify(t.name), r, Date.now() - t0, "ms");
     if (r === "dead") dead.push(`${screen.name}: „${t.name || "(ohne Namen)"}“ #${t.nth}`);

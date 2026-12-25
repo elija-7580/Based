@@ -5,6 +5,7 @@
 // (team/RunRow.tsx). Dieser Teil liegt im Start-Paket und bleibt deshalb klein: der Abschnitt selbst hängt an Chat und
 // Agenten und wird erst für eine solche Zeile nachgeladen (BSD-595: die Beta lädt keinen Chat- oder Agenten-Code).
 import { lazy, Suspense, useEffect, useState } from "react";
+import { nativeRows, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
 import type { RowActivityProps } from "../slots.js";
 import type { StoreClient } from "../worker/client.js";
 
@@ -15,7 +16,7 @@ let client: StoreClient | undefined;
 export function connectRunRow(c: StoreClient) { client = c; }
 
 /** Für Zeilen der Datenbank „Runs“: der Lauf dahinter. Für jede andere Zeile nichts. */
-export function RunRow({ rowID, readOnly }: RowActivityProps) {
+export function RunRow({ rowID, readOnly, drawn }: RowActivityProps) {
   const c = client;
   const [runID, setRunID] = useState<string>();
   useEffect(() => {
@@ -24,5 +25,8 @@ export function RunRow({ rowID, readOnly }: RowActivityProps) {
     c?.agents<string | undefined>({ op: "runOfRow", rowID }).then((id) => { if (alive) setRunID(id); }, () => undefined);
     return () => { alive = false; };
   }, [c, rowID]);
-  return c && runID ? <Suspense fallback={null}><Body client={c} runID={runID} readOnly={readOnly} /></Suspense> : null;
+  // In der iPhone-App führt eine Zeile zum Lauf: Dort stehen seine Schritte und was er braucht.
+  const rows = nativeRows();
+  useNativePart("run", drawn && runID ? { page: rowID, row: rows.row({ id: runID, title: "Open run", lead: symbolLead("agent") }, () => { location.hash = "agent-" + runID; }) } : undefined, rows.on);
+  return c && runID && !drawn ? <Suspense fallback={null}><Body client={c} runID={runID} readOnly={readOnly} /></Suspense> : null;
 }

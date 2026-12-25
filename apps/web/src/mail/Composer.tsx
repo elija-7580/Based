@@ -24,7 +24,7 @@ import { draftHasText, mailStore, NEW_DRAFT, type MailDraft, type MailStore } fr
 import type { StoreClient } from "../worker/client.js";
 import type { domain } from "@based/brain";
 
-const TITLE: Record<MailDraft["mode"], string> = { new: "New message", reply: "Reply", replyAll: "Reply all", forward: "Forward" };
+export const TITLE: Record<MailDraft["mode"], string> = { new: "New message", reply: "Reply", replyAll: "Reply all", forward: "Forward" };
 
 interface Problems { to?: string; cc?: string; bcc?: string }
 
@@ -56,8 +56,8 @@ export function draftInput(d: MailDraft, signature?: MailSignature | undefined):
   };
 }
 
-/** Das Formular. `draftKey`: Unterhaltung oder `NEW_DRAFT`. */
-export function Composer({ draftKey, store = mailStore(), onClose, client }: { client?: StoreClient | undefined; draftKey: string; store?: MailStore; onClose: () => void }) {
+/** Stand und Handgriffe eines Entwurfs. Der Browser und die iPhone-App (mobile/NativeCompose.tsx) prüfen und senden damit gleich. */
+export function useComposer(draftKey: string, store: MailStore, client: StoreClient | undefined) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const d = s.drafts[draftKey];
   const [deliveryError, setDeliveryError] = useState("");
@@ -66,9 +66,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
     mode: store.deliveryApi() && s.accounts.some(a => a.id === d?.accountId && a.delivery) ? "10" : "now",
   }));
   const [problems, setProblems] = useState<Problems>({});
-  const root = useRef<HTMLDivElement>(null);
   const known = useMemo(() => (q: string) => store.correspondents(q), [store]);
-  const mode = d?.mode;
   const recipients = d && !d.cc && !d.bcc ? parseAddressList(d.to) : [];
   const email = recipients.length === 1 ? recipients[0]!.address.toLowerCase() : "";
   const [choices, setChoices] = useState<domain.OpenCallTask[]>([]);
@@ -82,16 +80,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
     }, 250);
     return () => { active = false; clearTimeout(timer); };
   }, [client, email, d?.accountId]);
-  // Antwort: die Einfügemarke steht oben, über dem Zitat – dort wird geschrieben.
-  useEffect(() => {
-    if (mode !== "reply" && mode !== "replyAll") return;
-    const area = root.current?.querySelector("textarea");
-    area?.setSelectionRange(0, 0);
-    if (area) area.scrollTop = 0;
-  }, [mode]);
-  const mention = useComposeMention(client, text => set({ text }), "mail");
-  if (!d) return null;
-  const quotedPart = d.html !== undefined ? splitDraftText(d.text).quoted : "";
+  if (!d) return undefined;
   const account = s.accounts.find((a) => a.id === d.accountId);
   const options = SIGNATURE_CONTEXTS.filter(({ id }) => hasSignature(account?.[id]));
   const slot = d.signatureSlot ?? signatureSlot(account, d.mode);
@@ -126,6 +115,25 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
       ? () => client.agents<boolean>({ op: "finishCallTask", email, task: selected }) : undefined);
   };
   const save = () => { void store.saveDraft(draftKey, draftInput(d, signature)); };
+  return { s, d, account, known, set, send, save, problems, choices, selected, select, options, slot, signature, signing, choice, later, deliveryError, setDeliveryError, deliverable: !!(available || d.delivery || initialChoice.mode !== "now") };
+}
+
+/** Das Formular. `draftKey`: Unterhaltung oder `NEW_DRAFT`. */
+export function Composer({ draftKey, store = mailStore(), onClose, client }: { client?: StoreClient | undefined; draftKey: string; store?: MailStore; onClose: () => void }) {
+  const form = useComposer(draftKey, store, client);
+  const root = useRef<HTMLDivElement>(null);
+  const mode = form?.d.mode;
+  // Antwort: die Einfügemarke steht oben, über dem Zitat – dort wird geschrieben.
+  useEffect(() => {
+    if (mode !== "reply" && mode !== "replyAll") return;
+    const area = root.current?.querySelector("textarea");
+    area?.setSelectionRange(0, 0);
+    if (area) area.scrollTop = 0;
+  }, [mode]);
+  const mention = useComposeMention(client, text => form?.set({ text }), "mail");
+  if (!form) return null;
+  const { s, d, account, known, set, send, save, problems, choices, selected, select, options, slot, signature, signing, choice, later, deliveryError, setDeliveryError } = form;
+  const quotedPart = d.html !== undefined ? splitDraftText(d.text).quoted : "";
   // In der Einfangphase: steht der Fokus auf dem Knopf „Delivery“, öffnete ⌘Enter sonst zugleich dessen Menü.
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!s.sending) send(); }
@@ -197,7 +205,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
             </div>
           ) : null}
         </div>
-        {(available || d.delivery || initialChoice.mode !== "now") && <DeliveryPicker choice={choice} busy={s.sending} error={deliveryError}
+        {form.deliverable && <DeliveryPicker choice={choice} busy={s.sending} error={deliveryError}
           onChange={delivery => { setDeliveryError(""); set({ delivery }); }} />}
         {s.sendError ? <p className="mail-form-alert" role="alert" data-testid="mail-send-error">{s.sendError} Your message is still here.</p> : null}
       </div>

@@ -29,14 +29,14 @@ const state = (page: Page) => page.evaluate(() => (window as Shell).nativeState)
 const call = (page: Page, name: string, ...values: unknown[]) => page.evaluate(([n, v]) => (window as Shell).basedBars![n]!(...v), [name, values] as const);
 
 test("schickt Orte, Titel und Knöpfe, zeichnet sie selbst nicht mehr", async ({ page }) => {
-  await expect.poll(async () => (await state(page))?.tabs.map((t) => t.label)).toEqual(["Home", "Inbox", "Tasks", "Search"]);
+  await expect.poll(async () => (await state(page))?.tabs.map((t) => t.label)).toEqual(["Home", "Inbox", "Tasks", "Chat"]);
   await expect.poll(async () => (await state(page))?.actions.map((a) => a.label)).toEqual(["Create", "More"]);
   const now = (await state(page))!;
   expect(now.tabs.every((t) => t.symbol)).toBe(true);
   expect(now.actions.every((a) => a.symbol && a.menu)).toBe(true);
   expect(now.showsTitle).toBe(false);
   // Ohne Modell sagt es das Feld, bevor man tippt.
-  await expect.poll(async () => (await state(page))?.ask).toBe("Ask Based… (no model yet)");
+  await expect.poll(async () => (await state(page))?.ask).toBe("No model yet");
   await expect(page.getByTestId("phone-search")).toBeHidden();
   await expect(page.getByTestId("phone-head-create")).toBeHidden();
 });

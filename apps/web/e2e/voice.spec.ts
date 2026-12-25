@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fullShell } from "./full-shell.js";
 
 // Same PCM fixture as editor-polish, with an audible tone. Playwright's Linux WebKit
 // omits MediaRecorder. Exercise its unavailable path, then supply the device end only.
@@ -25,6 +26,7 @@ for (const [width, height] of [[390, 844], [430, 932], [900, 600], [1280, 820], 
         ...(browserName === "chromium" ? { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"], permissions: ["microphone"] } : {}),
       });
       try {
+        await fullShell(ctx);
         await ctx.addInitScript(({ theme, webkit }) => {
           localStorage.setItem("based.appearance", JSON.stringify({ theme }));
           if (webkit && typeof MediaRecorder !== "undefined") Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => {
@@ -206,6 +208,7 @@ test("Voice note survives the window closing before Stop", async ({ playwright, 
     args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
   });
   try {
+    await fullShell(ctx);
     const page = ctx.pages()[0] ?? await ctx.newPage();
     await page.goto("/#library");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");

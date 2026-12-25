@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Den Chat zeichnet in der iPhone-App SwiftUI (Elijá, 25.12.2026: „Die gesamte iPhone App gehört in Swift ui gebaut“).
+// Geprüft wird, was das Web beschreibt und was ein Tipp dort bewirkt.
+import { expect, test, type Page } from "@playwright/test";
+import { act, bars, openShell, part, type Row, type Shell } from "./native-shell.js";
+
+test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
+
+type Choice = { id: string; label: string; on?: boolean; disabled?: true; choices?: Choice[] };
+type Note = { id: string; title?: string; lines: string[]; buttons: Choice[] };
+type Step = { id: string; label: string; state: string; target?: string; open?: true; undo?: string; note?: string };
+type Turn = { id: string; kind: string; runs?: { t: string; link?: string }[]; tag?: string; label?: string; pieces?: { id: string; blocks?: { kind: string; text?: string }[]; steps?: Step[]; artifact?: { title: string } }[]; version?: { at: number; count: number; label?: string }; activity?: { label: string; live?: true; open?: boolean }; lines?: string[]; notes?: Note[]; tools?: Choice[] };
+type Chat = { title: string; notes: Note[]; queue: { id: string; text: string }[]; empty?: { title: string }; approval?: { key: string; action: string; title: string; checked: boolean }; field: { draft: { id: string; text: string; rev: number }; suggest: Row[]; menu: Choice[]; model: string; running?: true; send: boolean; placeholder: string } };
+type List = { page: string; empty?: { title: string; button?: string }; sections: { id: string; title?: string; rows: Row[] }[] };
+
+const chat = (page: Page) => part(page, "chat") as unknown as Promise<Chat | null>;
+const list = (page: Page) => part(page, "list") as unknown as Promise<List | null>;
+const turns = async (page: Page) => ((await part(page, "turns")) as unknown as { all: Turn[] } | undefined)?.all ?? [];
+const answer = async (page: Page) => (await turns(page)).findLast((t) => t.kind === "answer");
+const words = async (page: Page) => (await answer(page))?.pieces?.flatMap((p) => p.blocks ?? []).map((b) => b.text).join("\n") ?? "";
+const rows = async (page: Page) => (await list(page))?.sections.flatMap((s) => s.rows) ?? [];
+const ask = <T,>(page: Page, ...values: unknown[]) => page.evaluate((v) => (window as unknown as Shell).basedScreens!.act(...v) as T, values);
+const press = (page: Page, label: string) => page.evaluate((l) => { const s = window as unknown as Shell; s.basedBars!["press"]!(s.bars!.actions.find((a) => a.label === l)!.id); }, label);
+const back = (page: Page) => page.evaluate(() => { const s = window as unknown as Shell; s.basedBars!["press"]!(s.bars!.back!); });
+const pick = (page: Page, label: string) => page.evaluate((l) => {
+  const s = window as unknown as Shell, id = s.bars!.actions.find((a) => a.label === "More")!.id;
+  const items = s.basedBars!["menu"]!(id) as { label?: string }[];
+  s.basedBars!["pick"]!(id, items.findIndex((i) => i.label === l));
+}, label);
+const script = (page: Page, steps: unknown, delay = 0) => page.evaluate(([s, d]) => (globalThis as unknown as { __basedChat: { useScript(s: unknown, d: number): void } }).__basedChat.useScript(s, d as number), [steps, delay] as const);
+
+async function openChats(page: Page) {
+  await openShell(page);
+  await page.evaluate(() => { location.hash = "chat"; });
+  await expect.poll(async () => (await list(page))?.page, { timeout: 20000 }).toBe("chats");
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+}
+async function newChat(page: Page, steps: unknown, delay = 0) {
+  await openChats(page);
+  await script(page, steps, delay);
+  await act(page, "list", "clear");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
+}
+
+test("Ohne Gespräch: Liste, neues Gespräch, Frage und Antwort", async ({ page }) => {
+  await openChats(page);
+  expect((await list(page))!.empty).toMatchObject({ title: "No chats yet", button: "New chat" });
+  expect((await bars(page))!).toMatchObject({ screen: "list:chats", covered: false });
+  expect((await bars(page))!.actions.map((a) => a.label)).toContain("New chat");
+  await script(page, [{ text: "Lisbon is **sunny**.\n\n- Pack light\n- Bring sunscreen" }]);
+  await press(page, "New chat");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
+  expect((await bars(page))!.ask).toBeUndefined();
+  expect((await chat(page))!.empty).toMatchObject({ title: "Ask Based" });
+  await act(page, "chat", "type", "How is Lisbon?", 14);
+  await act(page, "chat", "send", "How is Lisbon?");
+  await expect.poll(() => words(page)).toBe("Lisbon is **sunny**.\nPack light\nBring sunscreen");
+  expect((await turns(page))[0]).toMatchObject({ kind: "ask", runs: [{ t: "How is Lisbon?" }] });
+  expect((await chat(page))!.field.draft.text).toBe("");
+  expect((await answer(page))!.tools!.map((t) => t.id)).toEqual(expect.arrayContaining(["copy", "again", "shorter", "simpler", "page", "fork"]));
+  await expect(page.locator(".chat-main, .chat-composer")).toHaveCount(0);
+  // Zurück führt zur Liste, dort steht das Gespräch.
+  await back(page);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("list:chats");
+  await expect.poll(async () => (await rows(page)).length).toBe(1);
+  const [row] = await rows(page);
+  await act(page, "list", "tap", row!.id);
+  await expect.poll(async () => (await turns(page)).length).toBe(2);
+});
+
+test("Eine laufende Antwort schickt nur sich selbst; Stop und Warteschlange", async ({ page }) => {
+  await newChat(page, [[{ text: "First answer." }], [{ text: "one two three four five six seven" }, { hold: true }], [{ text: "Third." }]], 5);
+  await act(page, "chat", "send", "First");
+  await expect.poll(() => words(page)).toBe("First answer.");
+  await page.evaluate(() => { (window as unknown as { turnsSent: string[][] }).turnsSent = []; });
+  await act(page, "chat", "send", "Second");
+  await expect.poll(() => words(page)).toContain("seven");
+  await expect.poll(async () => (await chat(page))!.field.running).toBe(true);
+  expect((await answer(page))!.activity).toMatchObject({ label: "Writing", live: true });
+  const first = (await turns(page))[0]!.id;
+  const sent = await page.evaluate(() => (window as unknown as { turnsSent: string[][] }).turnsSent);
+  expect(sent.length).toBeGreaterThan(0);
+  expect(sent.flat().filter((id) => id === first).length).toBeLessThanOrEqual(2);
+  await act(page, "chat", "send", "Third");
+  await expect.poll(async () => (await chat(page))!.queue.map((q) => q.text)).toEqual(["Third"]);
+  await act(page, "chat", "drop", (await chat(page))!.queue[0]!.id);
+  await expect.poll(async () => (await chat(page))!.queue).toEqual([]);
+  await act(page, "chat", "stop");
+  await expect.poll(async () => (await answer(page))?.lines).toContain("Stopped.");
+  await expect.poll(async () => (await chat(page))!.field.running).toBeUndefined();
+});
+
+test("Freigabe: ein Schritt wartet, Allow führt ihn aus, Undo nimmt ihn zurück", async ({ page }) => {
+  await newChat(page, [{ tool: "create_page", input: { title: "Trip plan", markdown: "Flights booked" } }, { text: "Done." }]);
+  await act(page, "chat", "send", "Plan the trip");
+  await expect.poll(async () => (await chat(page))?.approval?.action).toBe("wants to create page");
+  const { key, title } = (await chat(page))!.approval!;
+  expect(title).toBe("Trip plan");
+  expect((await answer(page))!.pieces![0]!.steps![0]).toMatchObject({ label: "Create page", state: "needs", target: "Trip plan" });
+  // Ein Tipp, der etwas anderes gelesen hat, zählt nicht.
+  await act(page, "chat", "answer", "other|x", true, false);
+  expect((await chat(page))!.approval).toBeDefined();
+  await act(page, "chat", "answer", key, true, false);
+  await expect.poll(async () => (await answer(page))?.pieces?.[0]?.steps?.[0]?.state).toBe("done");
+  expect((await chat(page))!.approval).toBeUndefined();
+  await expect.poll(() => words(page)).toBe("Done.");
+  const at = (await answer(page))!, step = at.pieces![0]!.steps![0]!;
+  expect(step).toMatchObject({ open: true, undo: "ready" });
+  await act(page, "chat", "undo", at.id, step.id);
+  await expect.poll(async () => (await answer(page))?.pieces?.[0]?.steps?.[0]?.note).toBeTruthy();
+});
+
+test("Fehler, Retry, neue Fassung und Blättern", async ({ page }) => {
+  await newChat(page, [[{ fail: "HTTP 529: Overloaded" }], [{ text: "Here you go." }], [{ text: "Shorter now." }]]);
+  await act(page, "chat", "send", "Try this");
+  await expect.poll(async () => (await answer(page))?.notes?.[0]).toMatchObject({ title: "The answer failed", lines: ["HTTP 529: Overloaded"] });
+  await act(page, "chat", "note", (await answer(page))!.id, "error", "retry");
+  await expect.poll(() => words(page)).toBe("Here you go.");
+  await act(page, "chat", "tool", (await answer(page))!.id, "shorter");
+  await expect.poll(() => words(page)).toBe("Shorter now.");
+  const id = (await answer(page))!.id, version = (await answer(page))!.version!;
+  expect(version).toMatchObject({ label: "Shorter" });
+  await act(page, "chat", "version", id, version.at - 1);
+  await expect.poll(() => words(page)).toBe("Here you go.");
+  expect(await ask(page, "chat", "tool", id, "copy")).toEqual({ copy: "Here you go." });
+});
+
+test("Befehle, Bearbeiten und das Menü am Feld", async ({ page }) => {
+  await newChat(page, [{ text: "Fine." }]);
+  await act(page, "chat", "type", "/re", 3);
+  await expect.poll(async () => (await chat(page))!.field.suggest.map((r) => r.id)).toEqual(expect.arrayContaining(["/research", "/remember", "/retry"]));
+  await act(page, "chat", "tap", "/research");
+  await expect.poll(async () => (await chat(page))!.field.draft.text).toBe("/research ");
+  await act(page, "chat", "send", "/research best CRM");
+  await expect.poll(async () => (await turns(page))[0]).toMatchObject({ tag: "Deep research", runs: [{ t: "best CRM" }] });
+  // Ohne Websuche scheitert sie, und das steht da.
+  await expect.poll(async () => (await answer(page))?.tools?.length || (await answer(page))?.notes?.length || 0).toBeGreaterThan(0);
+  await act(page, "chat", "tool", (await turns(page))[0]!.id, "edit");
+  await expect.poll(async () => (await chat(page))!.notes.map((n) => n.id)).toContain("editing");
+  expect((await chat(page))!.field.draft.text).toContain("best CRM");
+  await act(page, "chat", "button", "editing", "cancel");
+  await expect.poll(async () => (await chat(page))!.field.draft.text).toBe("");
+  const permission = (await chat(page))!.field.menu.find((m) => m.id === "permission")!;
+  const other = permission.choices!.find((c) => !c.on)!;
+  await act(page, "chat", "menu", "permission", other.id);
+  await expect.poll(async () => (await chat(page))!.field.menu.find((m) => m.id === "permission")!.choices!.find((c) => c.on)!.id).toBe(other.id);
+  await act(page, "chat", "model");
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Model");
+});
+
+test("Umbenennen, Anheften, Suchen und Löschen", async ({ page }) => {
+  await newChat(page, [{ text: "Zebra crossing" }]);
+  await act(page, "chat", "send", "Where is it?");
+  await expect.poll(() => words(page)).toBe("Zebra crossing");
+  await expect.poll(async () => (await bars(page))!.actions.map((a) => a.label)).toContain("More");
+  await pick(page, "Rename…");
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Rename chat");
+  await act(page, "form", "set", "name", "Street signs");
+  await act(page, "form", "save");
+  await expect.poll(async () => (await chat(page))!.title).toBe("Street signs");
+  await back(page);
+  await expect.poll(async () => (await rows(page))[0]?.title).toBe("Street signs");
+  await act(page, "list", "action", (await rows(page))[0]!.id, "pin");
+  await expect.poll(async () => (await list(page))!.sections[0]!.title).toBe("Pinned");
+  await act(page, "list", "search", "zebra");
+  await expect.poll(async () => (await list(page))!.sections[0]?.id).toBe("hits");
+  await act(page, "list", "tap", (await rows(page))[0]!.id);
+  await expect.poll(async () => (await part(page, "chat"))?.["focus"]).toMatchObject({ at: (await answer(page))!.id });
+  await back(page);
+  // Zurück steht wieder die ganze Liste, die Suche ist vorbei.
+  await expect.poll(async () => (await list(page))?.sections[0]?.id).toBe("pinned");
+  await act(page, "list", "action", (await rows(page))[0]!.id, "delete");
+  await expect.poll(async () => (await list(page))!.empty?.title).toBe("No chats yet");
+  await expect(page.locator(".based-toast")).toBeVisible();
+});
+
+test("Artefakt: eine Karte im Gespräch, offen zeigt es das Web, danach steht das Gespräch wieder da", async ({ page }) => {
+  await newChat(page, [{ text: "Here it is.\n\n```html\n<!doctype html><title>Budget</title><p>Hi</p>\n```" }]);
+  await act(page, "chat", "send", "/artifact a budget");
+  await expect.poll(async () => (await answer(page))?.pieces?.at(-1)?.artifact?.title).toBe("Budget");
+  const at = (await answer(page))!;
+  await act(page, "chat", "artifact", at.id, at.pieces!.at(-1)!.id);
+  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+  await expect(page.getByTestId("artifact-close")).toBeVisible();
+  await page.getByTestId("artifact-close").click();
+  await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
+});

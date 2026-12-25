@@ -32,6 +32,8 @@ export interface SpawnAgentOptions extends AcpClientOptions {
   approvedEnv?: readonly string[];
   /** stderr-Zeilen (Diagnose). */
   onLog?: (line: string) => void;
+  /** So lange darf die CLI bis zur Antwort auf `initialize` brauchen; danach wird sie beendet (Standard 3 min, npx lädt beim ersten Mal). */
+  initializeMs?: number;
 }
 
 export interface SpawnedAgent {
@@ -61,11 +63,17 @@ export async function spawnAgent(agent: AgentDefinition, o: SpawnAgentOptions): 
   await spawned;
   const client = new AcpClient(peer, { fs: nodeFileSystem, ...o });
   const stop = () => { if (child.exitCode === null) child.kill(); peer.close(); };
+  const limit = o.initializeMs ?? 180_000;
+  let timer: NodeJS.Timeout | undefined;
   try {
-    await client.initialize();
+    await Promise.race([client.initialize(), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${agent.name} did not answer within ${Math.round(limit / 1000)} s.`)), limit);
+    })]);
   } catch (e) {
     stop();
     throw e;
+  } finally {
+    clearTimeout(timer);
   }
   return { client, process: child, stop };
 }
@@ -97,14 +105,30 @@ async function isExecutable(p: string): Promise<boolean> {
   }
 }
 
-/** Erste Zeile von `<pfad> --version` (höchstens 8 s, gefilterte Umgebung). */
-export function toolVersion(path: string, env: Readonly<Record<string, string | undefined>> = process.env, timeoutMs = 8000): Promise<string | undefined> {
+/**
+ * Eine kurze Abfrage der CLI. Nach `timeoutMs` steht das Ergebnis fest, auch wenn sie SIGTERM übergeht oder ein
+ * Kindprozess ihre Ausgabe offen hält (`execFile` allein wartet dann, bis alle Enden zu sind, notfalls ewig).
+ */
+function ask(path: string, args: string[], env: Record<string, string>, timeoutMs: number): Promise<{ stdout: string; stderr: string; code: number | null } | undefined> {
   return new Promise((resolve) => {
-    execFile(path, ["--version"], { timeout: timeoutMs, env: childEnvironment(env), shell: process.platform === "win32" }, (err, stdout, stderr) => {
-      const line = `${stdout || stderr || ""}`.split("\n")[0]?.trim() ?? "";
-      resolve(err && !line ? undefined : line ? line.slice(0, 60) : undefined);
+    const child = execFile(path, args, { env, shell: process.platform === "win32" }, (err, stdout, stderr) => {
+      clearTimeout(timer);
+      const code = (err as { code?: unknown } | null)?.code;
+      resolve({ stdout: `${stdout ?? ""}`, stderr: `${stderr ?? ""}`, code: err ? (typeof code === "number" ? code : null) : 0 });
     });
+    const timer = setTimeout(() => {
+      resolve(undefined);
+      child.kill();
+      setTimeout(() => { child.kill("SIGKILL"); child.stdout?.destroy(); child.stderr?.destroy(); }, 2000).unref();
+    }, timeoutMs);
   });
+}
+
+/** Erste Zeile von `<pfad> --version` (höchstens 8 s, gefilterte Umgebung). */
+export async function toolVersion(path: string, env: Readonly<Record<string, string | undefined>> = process.env, timeoutMs = 8000): Promise<string | undefined> {
+  const r = await ask(path, ["--version"], childEnvironment(env), timeoutMs);
+  const line = (r?.stdout || r?.stderr || "").split("\n")[0]?.trim() ?? "";
+  return line ? line.slice(0, 60) : undefined;
 }
 
 /** Alle Werkzeuge des Katalogs prüfen. */
@@ -126,14 +150,9 @@ export async function claudeLoggedIn(home: string, approvedEnv: Readonly<Record<
  * BSD-257: Login der Codex-CLI über `codex login status` (höchstens 8 s, gefilterte Umgebung plus `CODEX_HOME`).
  * Based liest dabei keine Token-Datei; es zählt nur, was die CLI selbst meldet.
  */
-export function codexLoginState(path: string, env: Readonly<Record<string, string | undefined>> = process.env, timeoutMs = 8000): Promise<CodexLogin> {
-  return new Promise((resolve) => {
-    execFile(path, ["login", "status"], { timeout: timeoutMs, env: childEnvironment(env, { agentId: "codex" }), shell: process.platform === "win32" }, (err, stdout, stderr) => {
-      const code = err ? (typeof (err as { code?: unknown }).code === "number" ? ((err as { code: number }).code) : null) : 0;
-      if (err && (err as { killed?: boolean }).killed) return resolve("unknown");
-      resolve(parseCodexLoginStatus(`${stdout ?? ""}\n${stderr ?? ""}`, code));
-    });
-  });
+export async function codexLoginState(path: string, env: Readonly<Record<string, string | undefined>> = process.env, timeoutMs = 8000): Promise<CodexLogin> {
+  const r = await ask(path, ["login", "status"], childEnvironment(env, { agentId: "codex" }), timeoutMs);
+  return r ? parseCodexLoginStatus(`${r.stdout}\n${r.stderr}`, r.code) : "unknown";
 }
 
 /** Agent starten und den ACP-Handshake abwarten (beweist die ganze Kette). */
@@ -143,7 +162,7 @@ export async function testAgent(agent: AgentDefinition, o: SpawnAgentOptions & {
   let timer: NodeJS.Timeout | undefined;
   try {
     spawned = await Promise.race([
-      spawnAgent(agent, o),
+      spawnAgent(agent, { ...o, initializeMs: timeout }),
       new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`No answer within ${Math.round(timeout / 1000)} s (the first npx start can take a while – try again).`)), timeout); }),
     ]);
     const info = spawned.client.agentInfo;

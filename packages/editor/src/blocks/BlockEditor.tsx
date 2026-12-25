@@ -4,7 +4,7 @@
 // eigenen Schicht: der Griff sitzt an der ersten Zeile, Ziehziele werden beim Start einmal vermessen und danach nur
 // gegen diesen Zwischenspeicher geprüft (höchstens einmal pro Frame), Auswahl ist eine Menge von Block-IDs.
 import { convertCalloutIcon, importedCalloutIcon } from "@based/core";
-import { boardEmbedView, setBoardEmbedView, type Camera, isBoardPage, blockCommands as cmd, blocksToMarkdown, containingPage, trashedRoot, unsyncCopy, type SyncedPasteProblem, noteBreadcrumb, textStats, BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, effectiveButtonActions, isKnownButtonAction, runButton, setButton, type ButtonAction, type ButtonEffect, type ButtonPause, insertPage, dateParts, withDateParts, type DateParts, CODE_LANGUAGES, codeLanguageID, codePreviewKind, codeView, type CodeView, createLinkedView, wikilinkBefore, pageIDOfLink, dateMentionValue, dateSuggestions, embedTarget, syncedOriginal, syncedPasteProblem, plainText, previewFile, previewKind, type FilePreview, type Block, type RichText, type BlockDropZone, type EditorFocus, type EditorTextRange, type WorkspaceStore } from "@based/core";
+import { boardEmbedView, setBoardEmbedView, type Camera, isBoardPage, blockCommands as cmd, blocksToMarkdown, containingPage, trashedRoot, unsyncCopy, type SyncedPasteProblem, noteBreadcrumb, textStats, BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, effectiveButtonActions, isKnownButtonAction, runButton, setButton, type ButtonAction, type ButtonEffect, type ButtonPause, dateParts, withDateParts, type DateParts, CODE_LANGUAGES, codeLanguageID, codePreviewKind, codeView, type CodeView, createLinkedView, wikilinkBefore, pageIDOfLink, embedTarget, syncedOriginal, syncedPasteProblem, plainText, previewFile, previewKind, type FilePreview, type Block, type RichText, type BlockDropZone, type EditorFocus, type EditorTextRange, type WorkspaceStore } from "@based/core";
 import { mermaidPreview } from "./mermaid.js";
 import { appearanceKey, watchAppearance } from "./hostAppearance.js";
 import { HTML_DOCUMENT_HEIGHT, HTML_PREVIEW_HEIGHT, htmlPreviewDoc, htmlPreviewHeight, htmlThemeAt, hostFontFaces, hostScheme, isHtmlDocument, rememberHeight, rememberedHeight } from "./htmlPreview.js";
@@ -29,6 +29,7 @@ import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, objectMenuIcon
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
 import { SELECTION_ACTIONS, WRITE_ACTIONS, readableDiff, type AIAction, type AITurn, type EditorAI } from "../ui/ai.js";
+import { findMentions, placeMention, type MentionItem } from "./mentions.js";
 import { PresenceLayer, useRealtime } from "./realtime.js";
 import { highlightCode } from "./highlight.js";
 import { MeetingBlock } from "./meeting.js";
@@ -712,20 +713,7 @@ export function BlockEditor(props: PageEditorProps) {
     void searchMention(st);
   };
   const searchMention = async (st: MentionState) => {
-    const [found, things] = await Promise.all([
-      (props.pages?.search(st.query) ?? Promise.resolve([] as PageRef[])).catch(() => [] as PageRef[]),
-      // Etappe 3: Aufgaben, Personen, Calls, Mails, Dateien, Agenten … (nur hinter „@“, nicht in „[[“)
-      st.trigger === "@" && props.objects ? props.objects.search(st.query).catch(() => [] as ObjectMentionRef[]) : Promise.resolve([] as ObjectMentionRef[]),
-    ]);
-    // wie im alten Editor: die eigene Seite, Papierkorb und gelöschte Seiten werden nicht vorgeschlagen
-    // Ein Ding, das zugleich eine Datenbankzeile ist (Person, Firma), steht nur einmal da: als Ding, das an seiner Heimat öffnet.
-    // Eine archivierte ist kein Vorschlag, auch nicht als ihre Datenbankzeile
-    const typed = new Set(things.map((t) => decodeURIComponent(t.link.slice(t.link.lastIndexOf("/") + 1))));
-    const pages = found.filter((p) => p.id !== pageID && !p.trashed && !p.missing && !typed.has(p.id) && !props.objects?.hidden?.(p.id)).slice(0, 8);
-    const items: MentionItem[] = [...pages.map((ref) => ({ kind: "page" as const, ref })), ...groupByKind(things.slice(0, 8)).map((ref) => ({ kind: "object" as const, ref })), ...(st.trigger === "[[" ? [] : mentionDates(st.query, new Date()))];
-    // BSD-407 Teil 6.4: „New page“ legt eine Unterseite dieser Seite an und erwähnt sie (wie im alten Editor)
-    const title = st.query.trim();
-    if (editable && title && !/^remind\b/i.test(title)) items.push({ kind: "new", title });
+    const items = await findMentions(store, pageID, st.query, { pages: props.pages, objects: props.objects, wiki: st.trigger === "[[", mayCreate: editable });
     setMention((cur) => (cur && cur.id === st.id && cur.at === st.at && cur.query === st.query ? { ...cur, items, index: 0 } : cur));
   };
   const updateMention = (id: string) => {
@@ -769,13 +757,7 @@ export function BlockEditor(props: PageEditorProps) {
     let to = s.at + s.trigger.length + s.query.length;
     if (s.trigger === "[[" && text.slice(to, to + 2) === "]]") to += 2; // automatisch geschlossene Klammern mitnehmen
     const range = { blockId: s.id, from: s.at, to };
-    if (item.kind === "page") run(cmd.insertMention(store, range, { page: { _0: item.ref.id } }, item.ref.title || "Untitled"));
-    else if (item.kind === "object") run(cmd.insertMention(store, range, { link: { _0: item.ref.link } }, item.ref.title || "Untitled"));
-    else if (item.kind === "new") {
-      let id: string | undefined;
-      store.transact("New page", (tx) => { id = insertPage(store, tx, { parent: pageID, title: item.title }); });
-      if (id) run(cmd.insertMention(store, range, { page: { _0: id } }, item.title));
-    } else run(cmd.insertMention(store, range, { date: { _0: dateMentionValue(item.date, item.remind === true) } }, "@" + item.label));
+    run(placeMention(store, pageID, range, item));
   };
 
   // MARK: Datums-Erwähnung bearbeiten (BSD-407 Teil 6.4: Tag, Ende, Uhrzeit, Erinnerung – wie im alten Editor)
@@ -3722,31 +3704,6 @@ function FormatBar({ x, y, caret, onMark, onColor, onAI, onComment, onLink, onEq
       ) : null}
     </div>
   );
-}
-
-/** Etappe 3: Treffer im @-Menü nach Art gruppiert (Reihenfolge der Arten nach ihrem besten Treffer). */
-function groupByKind(refs: ObjectMentionRef[]): ObjectMentionRef[] {
-  const order: string[] = [];
-  for (const r of refs) if (!order.includes(r.noun)) order.push(r.noun);
-  return order.flatMap((n) => refs.filter((r) => r.noun === n));
-}
-
-type MentionItem = { kind: "page"; ref: PageRef } | { kind: "object"; ref: ObjectMentionRef } | { kind: "date"; label: string; date: Date; remind?: boolean } | { kind: "new"; title: string };
-
-/**
- * Datumsvorschläge hinter „@“ (BSD-407 Teil 6.4, wie im alten Editor): Today/Tomorrow, Wochentage, getippte Daten; „remind
- * …“ (z. B. „@remind fri“) setzt die Erinnerungs-Flagge. Ohne Eingabe kommt dazu „Remind me tomorrow“.
- */
-export function mentionDates(query: string, now: Date): Extract<MentionItem, { kind: "date" }>[] {
-  const q = query.trim();
-  const remind = /^remind(?:\s+me)?(?:\s+(.*))?$/i.exec(q);
-  if (remind) return dateSuggestions(remind[1] ?? "tomorrow", now).slice(0, 4).map((d) => ({ kind: "date", label: "Remind me · " + d.label, date: d.date, remind: true }));
-  const out: Extract<MentionItem, { kind: "date" }>[] = dateSuggestions(q, now).slice(0, q ? 4 : 2).map((d) => ({ kind: "date", label: d.label, date: d.date }));
-  if (q === "") {
-    const t = dateSuggestions("tomorrow", now)[0];
-    if (t) out.push({ kind: "date", label: "Remind me · Tomorrow", date: t.date, remind: true });
-  }
-  return out;
 }
 
 interface DateMentionValue { start: number; end?: number; includeTime?: boolean; remind?: boolean }

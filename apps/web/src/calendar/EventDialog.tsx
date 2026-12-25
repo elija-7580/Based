@@ -13,8 +13,11 @@ import { changeEventUndoable } from "../shell/pageUndo.js";
 import { calendarRemind } from "../shell/storage.js";
 import { leadLabel, REMIND_CHOICES } from "./reminders.js";
 import { caldavStore } from "./caldav.js";
-import { caldavTimes, displayZone, eventURL, meetingLink, readRange, readTime } from "./eventTime.js";
-import { EventChoice, EventTiming, initRepeat, LocalTime, readRepeat, repeatLabel, RepeatPicker, type Choice } from "./EventTiming.js";
+import { caldavTimes, displayZone, durationUnits, eventURL, meetingLink, readRange, readTime, toggleAllDay, type TimeDraft } from "./eventTime.js";
+import { EventChoice, EventTiming, initRepeat, LocalTime, localTimeText, readRepeat, repeatLabel, RepeatPicker, type Choice, type RepeatDraft } from "./EventTiming.js";
+import { useNativeForm, type NativeForm } from "../mobile/nativeForm.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
+import { eventDetails, eventForm, eventTimes, matching, zones } from "../mobile/nativeEvent.js";
 import "./eventEditor.css";
 
 export { localISO } from "./eventTime.js";
@@ -94,6 +97,14 @@ function EventDetails({ event, close, onMeetingNotes }: { event: CalendarEvent; 
   </BasedInlineForm>;
 }
 
+/** Dasselbe in der iPhone-App, als Blatt von iOS. */
+function NativeDetails({ event, close, onMeetingNotes }: { event: CalendarEvent; close: () => void; onMeetingNotes?: Props["onMeetingNotes"] }) {
+  const [error, setError] = useState("");
+  const { form, press } = eventDetails(event, { notes: !!onMeetingNotes, error });
+  useNativeForm(form, { close, press: (id) => (id === "notes" ? onMeetingNotes!() : press(id)).catch((e: unknown) => setError(e instanceof Error ? e.message : "Could not open this link.")) });
+  return null;
+}
+
 function initialFields(props: Props, scope: Scope): CalendarEventFields {
   const event = props.event;
   if (event) return scope === "series" ? event.seriesFields ?? event : event;
@@ -107,13 +118,17 @@ function initialFields(props: Props, scope: Scope): CalendarEventFields {
 export function EventDialog(props: Props) {
   const { event, calendars, readOnly, onClose } = props;
   const [scope, setScope] = useState<Scope>("occurrence");
+  const native = nativeScreens();
+  // Am iPhone liest man einen Termin zuerst; „Edit“ macht daraus das Formular.
+  const [reading, setReading] = useState(native && !!event);
   if (event && (readOnly || event.locked || !event.ref || !calendars.some((c) => c.id === event.calendarID && !c.readOnly))) {
+    if (native) return <NativeDetails event={event} onMeetingNotes={props.onMeetingNotes} close={() => onClose()} />;
     return <EventDetails event={event} onMeetingNotes={props.onMeetingNotes} close={() => onClose()} />;
   }
-  return <EventForm key={JSON.stringify([event?.ref, scope])} {...props} scope={scope} switchScope={setScope} />;
+  return <EventForm key={JSON.stringify([event?.ref, scope])} {...props} scope={scope} switchScope={setScope} reading={reading} edit={() => setReading(false)} />;
 }
 
-function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => void }) {
+function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => void; reading: boolean; edit: () => void }) {
   const { event, client, onClose, preferred, calendars, scope, switchScope } = props;
   const writable = calendars.filter((c) => !c.readOnly);
   const schedule = !!props.scheduleTask || !!props.defaultTask;
@@ -242,6 +257,77 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     : { title: "Discard changes?", action: "Discard", body: "Your unsaved edits will be lost.",
       accept: () => confirm === "switch" ? switchScope(nextScope) : onClose() };
 
+  const native = nativeScreens();
+  const remindChoices = [{ id: "default", label: "Default (" + (deviceRemind < 0 ? "off" : leadLabel(deviceRemind).toLowerCase()) + ")" },
+    ...REMIND_CHOICES.map((n) => ({ id: String(n), label: leadLabel(n) })),
+    ...(remind !== "default" && !REMIND_CHOICES.includes(+remind as typeof REMIND_CHOICES[number]) ? [{ id: remind, label: leadLabel(+remind) }] : [])];
+  const pickCalendar = (id: string) => {
+    if (local && id !== calendar && (task || repeat.frequency !== "none")) {
+      setError("Unlink the task and turn off repeats before switching calendars.");
+    } else modify(setCalendar, id);
+  };
+  const pickRemind = (v: string) => {
+    modify(setRemind, v);
+    if (v !== "default" && +v >= 0 && typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission().catch(() => undefined);
+  };
+  const pickTask = (id: string) => {
+    const next = tasks?.find((it) => it.id === id);
+    if (next && (!title.trim() || title === tasks?.find((it) => it.id === task)?.label)) setTitle(next.label);
+    modify(setTask, id);
+  };
+  const pickScope = (value: string) => { if (value !== scope) { if (changed) setConfirm("switch"); else switchScope(nextScope); } };
+  const scopeNote = instance ? event?.recurrence && repeatLabel(event.recurrence) : "Dates apply to the first event. Edited occurrences keep their details.";
+  const showAs = [{ id: "busy", label: "Busy" }, { id: "free", label: "Free" }];
+  const canPickTask = local && !loadError && (schedule || !!task || !!tasks?.length);
+
+  // In der iPhone-App zeichnet iOS das Blatt (mobile/nativeEvent.ts). Werte, Prüfung und Speichern sind dieselben.
+  const lasts = useRef(durationUnits(time) || 60);
+  const setTimes = (next: TimeDraft) => { const n = durationUnits(next); if (n) lasts.current = n; modify(setTime, next); };
+  const setRule = (next: Partial<RepeatDraft>) => modify(setRepeat, { ...repeat, ...next });
+  const wrong = native ? readRange(time) : undefined;
+  const reads = props.reading && event ? eventDetails(event, { edit: !busy, remove: removeLabel, notes: !!props.onMeetingNotes, busy, error }) : undefined;
+  const sheet = (): NativeForm => reads?.form ?? eventForm({
+    id: JSON.stringify(["edit", event?.id, scope]), name: event ? "Edit event" : schedule ? "Schedule a task" : "New event", save: event ? "Save" : "Add",
+    title, time, repeat, location, url, notes, disabled: disabled || !title.trim() || typeof wrong === "string", busy, dirty: changed, canRepeat,
+    error: target ? error || (local ? loadError : "") : "Choose an available calendar.", ...(typeof wrong === "string" ? { wrongTime: wrong } : {}), localTime: localTimeText(time),
+    ...(series ? { scope: { value: scope, note: scopeNote || undefined } } : {}),
+    picks: [...(canChangeCalendar ? [{ id: "calendar", label: "Calendar", symbol: "calendar", value: calendar, choices: writable.map((c) => ({ id: c.id, label: c.name })) }] : []),
+      { id: "free", label: "Show as", symbol: "circle.lefthalf.filled", value: free ? "free" : "busy", choices: showAs },
+      ...(local && !time.allDay ? [{ id: "remind", label: "Reminder", symbol: "bell", value: remind, choices: remindChoices }] : [])],
+    ...(canPickTask ? { task: { label: taskChoices.find((it) => it.id === task)?.label ?? "No linked task", ...(taskLabel ? { note: taskLabel } : {}) } } : {}),
+    where: !target || canChangeCalendar ? "" : local ? "In the Based calendar." : "Syncs to " + target.name + ".", remove: event?.ref ? removeLabel : undefined,
+  });
+  useNativeForm(native ? sheet() : undefined, {
+    close, save: () => (reads ? props.edit() : save()),
+    find: (id, words) => (id === "zone" ? zones(time, words) : matching(taskChoices, words, task)),
+    press: async (id) => {
+      if (id === "delete") { if (!busy && target) setConfirm("delete"); return; }
+      try { await (id === "notes" ? props.onMeetingNotes?.() : reads?.press(id)); }
+      catch (e) { setError(e instanceof Error ? e.message : "Could not open this link."); }
+    },
+    set: (id, value, on) => {
+      const text = String(value);
+      if (id === "title") modify(setTitle, text);
+      else if (id === "location") modify(setLocation, text);
+      else if (id === "url") modify(setURL, text);
+      else if (id === "notes") modify(setNotes, text.slice(0, 16000));
+      else if (id === "allDay") { if (value !== time.allDay) setTimes(toggleAllDay(time)); }
+      else if (id === "start" || id === "end" || id === "zone") setTimes(eventTimes(time, id, text, lasts.current));
+      else if (id === "repeat") setRule({ frequency: text as RepeatDraft["frequency"] });
+      else if (id === "interval") setRule({ interval: text });
+      else if (id === "until") setRule({ until: text });
+      else if (id === "weekdays") setRule({ additionalDays: on ? [...new Set([...repeat.additionalDays, +text])] : repeat.additionalDays.filter((n) => n !== +text) });
+      else if (id === "calendar") pickCalendar(text);
+      else if (id === "free") modify(setFree, text === "free");
+      else if (id === "remind") pickRemind(text);
+      else if (id === "task") pickTask(text);
+      else if (id === "scope") pickScope(text);
+    },
+  });
+  const ask = confirm ? <BasedConfirm open title={modal.title} description={modal.body} actionLabel={modal.action} busy={busy}
+    onClose={() => setConfirm(undefined)} onConfirm={modal.accept} /> : null;
+  if (native) return ask;
+
   return <BasedInlineForm busy={busy} onClose={close} onSubmit={confirm ? undefined : () => save()}
     title={event ? "Edit event" : schedule ? "Schedule a task" : "New event"} testID="event-dialog"
     actions={<>
@@ -252,34 +338,19 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     <div className="event-editor form-stacked">
       {series ? <>
         <BasedSwitcher label="Edit scope" value={scope} fill items={[{ id: "occurrence", label: "This occurrence" }, { id: "series", label: "Entire series" }]}
-          onChange={(value) => { if (value !== scope) { if (changed) setConfirm("switch"); else switchScope(nextScope); } }} />
-        <span className="t-desc">{instance ? event?.recurrence && repeatLabel(event.recurrence)
-          : "Dates apply to the first event. Edited occurrences keep their details."}</span>
+          onChange={pickScope} />
+        <span className="t-desc">{scopeNote}</span>
       </> : null}
       <BasedField label="Title" value={title} onChange={(v) => modify(setTitle, v)} onEnter={() => save()} autoFocus required />
       <div className="event-strip">
         {canChangeCalendar ? <BasedPicker label="Calendar" value={calendar} options={writable.map((c) => ({ id: c.id, label: c.name }))}
-          onChange={(id) => {
-            if (local && id !== calendar && (task || repeat.frequency !== "none")) {
-              setError("Unlink the task and turn off repeats before switching calendars.");
-            } else modify(setCalendar, id);
-          }} /> : <span className="t-desc">{target?.name ?? "Calendar unavailable"}</span>}
-        <BasedPicker label="Show as" value={free ? "free" : "busy"} options={[{ id: "busy", label: "Busy" }, { id: "free", label: "Free" }]}
+          onChange={pickCalendar} /> : <span className="t-desc">{target?.name ?? "Calendar unavailable"}</span>}
+        <BasedPicker label="Show as" value={free ? "free" : "busy"} options={showAs}
           onChange={(v) => modify(setFree, v === "free")} />
         {local && !time.allDay ? <BasedPicker label="Reminder" value={remind}
-          options={[{ id: "default", label: "Default (" + (deviceRemind < 0 ? "off" : leadLabel(deviceRemind).toLowerCase()) + ")" },
-            ...REMIND_CHOICES.map((n) => ({ id: String(n), label: leadLabel(n) })),
-            ...(remind !== "default" && !REMIND_CHOICES.includes(+remind as typeof REMIND_CHOICES[number]) ? [{ id: remind, label: leadLabel(+remind) }] : [])]}
-          onChange={(v) => {
-            modify(setRemind, v);
-            if (v !== "default" && +v >= 0 && typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission().catch(() => undefined);
-          }} /> : null}
-        {local && !loadError && (schedule || task || !!tasks?.length) ?
-          <EventChoice label="Task" selected={task} items={taskChoices} pick={(id) => {
-            const next = tasks?.find((it) => it.id === id);
-            if (next && (!title.trim() || title === tasks?.find((it) => it.id === task)?.label)) setTitle(next.label);
-            modify(setTask, id);
-          }} /> : null}
+          options={remindChoices} onChange={pickRemind} /> : null}
+        {canPickTask ?
+          <EventChoice label="Task" selected={task} items={taskChoices} pick={pickTask} /> : null}
       </div>
       {local && taskLabel && !loadError ? <span className="t-desc">{taskLabel}</span> : null}
       <EventTiming time={time} change={(next) => modify(setTime, next)} onEditing={setEditingDuration} />
@@ -296,8 +367,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
       {!local && target ? <span className="t-desc">Syncs to {target.name}.</span> : null}
       {!target || error || (local && loadError) ? <p className="event-warning" role="alert">{!target
         ? "Choose an available calendar." : error || loadError}</p> : null}
-      {confirm ? <BasedConfirm open title={modal.title} description={modal.body} actionLabel={modal.action} busy={busy}
-        onClose={() => setConfirm(undefined)} onConfirm={modal.accept} /> : null}
+      {ask}
     </div>
   </BasedInlineForm>;
 }

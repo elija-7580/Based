@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Bereiche ohne eigenen Schirm in der iPhone-App: Was sie zeichnen, kommt als `panel` in der Hülle an, jeder Dialog als
+// `form`, und ein Tipp dort bewirkt dasselbe wie im Browser (mobile/nativeMirror.ts, mobile/NativePanel.tsx).
+import { expect, test, type Page } from "@playwright/test";
+import { act, bars, openShell, part, type Shell } from "./native-shell.js";
+
+test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
+
+interface Item { id: string; kind: string; label: string; value?: string; on?: boolean; tap?: true; disabled?: true; detail?: string; choices?: { id: string; label: string }[]; items?: { label?: string }[]; row?: { id: string; title: string; detail?: string; lead?: object; actions?: { id: string; label: string }[] }; points?: { label: string; value: number }[] }
+interface Panel { page: string; title: string; detail?: string; search?: { placeholder: string }; tabs?: { id: string; choices: { id: string; label: string; on?: true }[] }; tools?: Item[]; empty?: { title: string; press?: string }; sections: { title?: string; fold?: string; open?: boolean; count?: string; items: Item[] }[] }
+
+const go = (page: Page, hash: string) => page.evaluate((h) => { location.hash = h; }, hash);
+const panel = async (page: Page) => (await part(page, "panel")) as unknown as Panel | null | undefined;
+const items = async (page: Page, name = "panel") => ((await part(page, name)) as unknown as Panel | null | undefined)?.sections.flatMap((s) => s.items) ?? [];
+/** Das erste Element mit diesem Namen, sobald es da ist. */
+async function item(page: Page, label: string | RegExp, name = "panel") {
+  const fits = (x: Item) => (typeof label === "string" ? x.label === label : label.test(x.label));
+  await expect.poll(async () => (await items(page, name)).some(fits), { message: String(label) }).toBe(true);
+  return (await items(page, name)).find(fits)!;
+}
+const choice = (x: Item, label: string) => x.choices!.find((c) => c.label === label)!.id;
+
+test.beforeEach(async ({ page }) => { await openShell(page); });
+
+test("Einstellungen: Seiten als Zeilen, eine Auswahl gilt sofort @smoke", async ({ page }) => {
+  await go(page, "settings");
+  const row = await item(page, "Appearance");
+  expect(row).toMatchObject({ kind: "row", tap: true, row: { lead: { symbol: "paintpalette" } } });
+  expect((await panel(page))!.search).toMatchObject({ placeholder: "Search settings" });
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:settings");
+  // Das Web liegt durchsichtig davor und fängt nichts ab.
+  await expect(page.locator(".settings-screen").first()).toBeHidden();
+
+  await act(page, "panel", "tap", row.id);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:settings/appearance");
+  const theme = await item(page, "Theme");
+  expect(theme.choices!.map((c) => c.label)).toEqual(["Light", "Dark", "System"]);
+  await act(page, "panel", "set", theme.id, choice(theme, "Dark"));
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect.poll(async () => { const now = await item(page, "Theme"); return now.value === choice(now, "Dark"); }).toBe(true);
+
+  const calm = await item(page, "Calm mode");
+  expect(calm).toMatchObject({ kind: "toggle", on: false });
+  await act(page, "panel", "set", calm.id, true);
+  await expect.poll(async () => (await item(page, "Calm mode")).on).toBe(true);
+  // Zweimal dieselbe Antwort dreht den Schalter nicht zurück.
+  await act(page, "panel", "set", calm.id, true);
+  await expect.poll(async () => (await item(page, "Calm mode")).on).toBe(true);
+});
+
+test("Die Suche in den Einstellungen findet, was man tippt", async ({ page }) => {
+  await go(page, "settings");
+  await item(page, "Appearance");
+  await act(page, "panel", "search", "density");
+  await expect.poll(async () => (await items(page)).filter((x) => x.kind === "row").map((x) => x.label).join()).toMatch(/density|appearance/i);
+  await act(page, "panel", "search", "");
+  await item(page, "General");
+});
+
+test("Agenten: Reiter, ein neuer Agent und sein Platz in der Liste", async ({ page }) => {
+  await go(page, "team");
+  await item(page, "Main agent");
+  const tabs = (await panel(page))!.tabs!;
+  expect(tabs.choices.map((c) => c.label)).toEqual(expect.arrayContaining(["Agents", "Squads", "Routines", "Runs"]));
+  await act(page, "panel", "tap", (await item(page, "New agent")).id);
+  const name = await item(page, /^name$/i);
+  await act(page, "panel", "set", name.id, "Archivist");
+  await expect.poll(async () => (await item(page, /^name$/i)).value).toBe("Archivist");
+  const save = (await items(page)).find((x) => x.kind === "button" && /create|save|add/i.test(x.label) && !x.disabled)!;
+  await act(page, "panel", "press", save.id);
+  await item(page, "Archivist");
+
+  await act(page, "panel", "set", tabs.id, tabs.choices.find((c) => c.label === "Routines")!.id);
+  await expect.poll(async () => (await panel(page))!.title).toBe("Routines");
+  expect((await item(page, "Weekly review")).row!.actions!.map((a) => a.label)).toEqual(["Add"]);
+  // Derselbe Schirm: Ein Reiter schiebt nichts herein.
+  expect((await bars(page))!.screen).toBe("panel:team");
+});
+
+test("Runs ist eine Datenbank und kommt als Liste mit denselben Reitern", async ({ page }) => {
+  await go(page, "team-runs");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("list:runs");
+  expect((await part(page, "list")) as unknown as { title: string; tab: string }).toMatchObject({ page: "runs", title: "Runs", tab: "runs" });
+  await act(page, "list", "tab", "agents");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:team");
+});
+
+test("Zahlen: Kacheln als Werte, das Diagramm als Balken", async ({ page }) => {
+  await go(page, "team-analytics");
+  expect(await item(page, "Runs")).toMatchObject({ kind: "info", value: "0" });
+  await expect.poll(async () => (await items(page)).find((x) => x.kind === "chart")?.points?.length ?? 14).toBeGreaterThanOrEqual(7);
+});
+
+test("Verbindungen: Filter im Menü, Suche, und der Weg zur Anmeldung als Blatt", async ({ page }) => {
+  await go(page, "connections");
+  const github = await item(page, "GitHub");
+  const tool = (await panel(page))!.tools!.find((x) => x.label === "Category")!;
+  expect(tool).toMatchObject({ kind: "menu", value: "All" });
+  const at = tool.items!.findIndex((x) => x.label === "Mail");
+  await act(page, "panel", "pick", tool.id, at, "Mail");
+  await expect.poll(async () => (await items(page)).some((x) => x.label === "GitHub")).toBe(false);
+  await item(page, "Gmail");
+  const now = (await panel(page))!.tools!.find((x) => x.label === "Category")!;
+  await act(page, "panel", "pick", now.id, 0, "All");
+  await act(page, "panel", "search", "github");
+  await expect.poll(async () => (await items(page)).some((x) => x.label === "Gmail")).toBe(false);
+  await act(page, "panel", "action", github.id, (await item(page, "GitHub")).row!.actions![0]!.id);
+  await expect.poll(async () => JSON.stringify([await part(page, "form"), await panel(page)])).toMatch(/token/i);
+});
+
+test("Ein Dialog kommt als Blatt, Wegziehen schließt ihn", async ({ page }) => {
+  await page.evaluate(() => {
+    const box = document.createElement("dialog");
+    box.setAttribute("aria-label", "Rename squad");
+    box.innerHTML = '<h2>Rename squad</h2><div class="astryx-field"><label class="astryx-field-label" for="zz">Name</label><input id="zz" placeholder="Desk" value="Old"></div><button type="button">Cancel</button><button type="button" data-variant="primary">Rename</button>';
+    box.querySelector("button")!.onclick = () => box.close();
+    box.querySelector<HTMLElement>("[data-variant]")!.onclick = () => { (window as unknown as { renamed: string }).renamed = box.querySelector("input")!.value; box.close(); };
+    document.body.append(box);
+    box.showModal();
+  });
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Rename squad");
+  expect(await part(page, "form")).toMatchObject({ save: { label: "Rename" } });
+  await expect(page.locator("dialog[data-native-sheet]")).toBeHidden();
+  expect((await bars(page))!.covered).toBe(false);
+  await act(page, "form", "set", (await item(page, "Name", "form")).id, "Newsroom");
+  await act(page, "form", "save");
+  await expect.poll(() => page.evaluate(() => (window as unknown as { renamed?: string }).renamed)).toBe("Newsroom");
+  await expect.poll(() => part(page, "form")).toBeNull();
+
+  await page.evaluate(() => document.querySelector<HTMLDialogElement>("dialog[aria-label='Rename squad']")!.showModal());
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Rename squad");
+  await act(page, "form", "close");
+  await expect.poll(() => part(page, "form")).toBeNull();
+  await expect(page.locator("dialog[aria-label='Rename squad']")).not.toHaveAttribute("open", "");
+});
+
+test("Was sich nicht sagen lässt, zeigt das Web selbst", async ({ page }) => {
+  await go(page, "graph");
+  await expect(page.getByTestId("graph")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as Shell).bars?.screen)).toBeUndefined();
+});
+
+test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die Projektseite nennt Name und Wert in einer Zeile", async ({ page }) => {
+  const ids = await page.evaluate(async () => {
+    const c = (window as unknown as Shell).__based.client, agent = (await c.agents({ op: "createAgent", input: { name: "Researcher", role: "Research", instructions: "Research." } })).id;
+    const site = (await c.agents({ op: "createProject", name: "Website relaunch", goal: "Ship the new site" })).id, letter = (await c.agents({ op: "createProject", name: "Newsletter", goal: "One issue every second Friday" })).id;
+    await c.agents({ op: "createRun", data: { kind: "request", agentID: agent, status: "queued", title: "Write the January issue", projectID: letter } });
+    await c.agents({ op: "createRun", data: { kind: "request", agentID: agent, status: "needsYou", title: "Book the studio", projectID: site, approval: { name: "calendar_create_event", callID: "r", arguments: { title: "Studio", start: "2027-01-14T10:00" } } } });
+    return { site, letter };
+  });
+  await go(page, "team-projects");
+  const letter = await item(page, "Newsletter"), site = await item(page, "Website relaunch");
+  expect((await panel(page))).toMatchObject({ page: "projects", title: "Projects", search: { placeholder: "Search goals and steps" }, tools: [{ label: "Status", value: "All" }] });
+  // Jede Karte ist eine Gruppe für sich: zuerst, was auf jemanden wartet.
+  expect((await panel(page))!.sections.map((s) => s.items[0]!.label)).toEqual(["Website relaunch", "Newsletter"]);
+  expect(site.row).toMatchObject({ detail: "Ship the new site", end: "Needs you", tone: "needs", strong: true, lead: { part: 0 }, actions: [{ label: "Open chat" }, { label: "Edit project…" }] });
+  expect(letter.row).not.toHaveProperty("end");
+  expect((await item(page, /Write the January issue/)).row).toMatchObject({ detail: "Queued" });
+
+  await act(page, "panel", "search", "studio");
+  await expect.poll(async () => (await panel(page))!.sections.length).toBe(1);
+  await act(page, "panel", "search", "nothing like this");
+  await expect.poll(async () => (await panel(page))!.empty).toMatchObject({ title: "No matching projects.", button: "Show all projects" });
+  await act(page, "panel", "press", (await panel(page))!.empty!.press);
+
+  await act(page, "panel", "tap", (await item(page, "Newsletter")).id);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:project/" + ids.letter);
+  await item(page, "Status");
+  expect(await panel(page)).toMatchObject({ title: "Newsletter", detail: "One issue every second Friday" });
+  expect(await item(page, "Status")).toMatchObject({ kind: "menu", value: "Active" });
+  const budget = await item(page, "Budget");
+  expect(budget).toMatchObject({ kind: "info", value: "No limit", link: true });
+  await act(page, "panel", "press", budget.id);
+  await expect.poll(async () => (await items(page)).find((x) => /budget/i.test(x.label))).toMatchObject({ kind: "text", focus: true, keys: "number" });
+  const amount = await item(page, /budget/i);
+  await act(page, "panel", "set", amount.id, "20");
+  await act(page, "panel", "submit", amount.id);
+  await expect.poll(async () => (await item(page, "Budget")).value).toContain("20.00 €");
+  // Unten nur das Feld und Senden: Diktieren kann die Tastatur.
+  const last = (await panel(page))!.sections.at(-1)!.items;
+  expect(last.map((x) => x.label)).toEqual(["Tell Based about Newsletter", "Send"]);
+  await act(page, "panel", "set", last[0]!.id, "Collect three topics");
+  await expect.poll(async () => (await item(page, "Send")).disabled).toBeUndefined();
+});

@@ -12,6 +12,8 @@ import { caldavStore } from "./caldav.js";
 import { clock, isoDay, remoteTimes } from "./planner.js";
 import { matchCalendar, parseQuickEntry, type QuickEntry as Parsed } from "./quickEntry.js";
 import { repeatLabel } from "./EventTiming.js";
+import { useNativeForm } from "../mobile/nativeForm.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 
 const dayText = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 type Calendar = { id: string; name: string; readOnly: boolean };
@@ -40,13 +42,17 @@ export function QuickEntry({ client, calendars, preferred, now, day, onJump, onC
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  const native = nativeScreens();
   const entry = useMemo(() => parseQuickEntry(text, now, day), [text, now, day]);
   const target = entry.kind === "event" ? quickTarget(entry, calendars, preferred) : undefined;
   const blocked = typeof target === "string" ? target : "";
 
+  // Am iPhone ist das ein Blatt: Es geht zu, damit man sieht, was entstanden ist.
+  const done = () => { setText(""); if (native) onClose(); };
+
   async function submit() {
     if (sending.current) return;
-    if (entry.kind === "jump") { onJump(entry.startMs); setText(""); return; }
+    if (entry.kind === "jump") { onJump(entry.startMs); done(); return; }
     if (entry.kind === "task") {
       sending.current = true;
       setBusy(true);
@@ -56,7 +62,7 @@ export function QuickEntry({ client, calendars, preferred, now, day, onJump, onC
         const { value } = await runUndoableResult<string | undefined>(client, { op: "newTask", title: entry.title,
           ...(entry.dated ? { due: isoDay(entry.startMs), ...(entry.allDay ? {} : { dueTime: clock(entry.startMs) }) } : {}) }, () => "Task added");
         if (!value) throw new Error("Couldn’t add the task. Close other Based windows and reload.");
-        setText("");
+        done();
         onTask(entry.dated ? entry.startMs : undefined);
       } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
       finally { sending.current = false; setBusy(false); }
@@ -76,20 +82,36 @@ export function QuickEntry({ client, calendars, preferred, now, day, onJump, onC
         await caldavStore().run("calendar_create_event", { title, location, url, notes: "", free: false, calendar: target.id,
           ...remoteTimes(allDay, startMs, endMs) });
       }
-      setText("");
+      done();
       onCreated({ title, startMs });
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { sending.current = false; setBusy(false); }
   }
 
   const when = entry.allDay ? dayText.format(entry.startMs) + " · All day" : dayText.format(entry.startMs) + " · " + clock(entry.startMs) + " – " + clock(entry.endMs);
+  const hint = "Type an event as a sentence, or only a date such as “next week” to go there. Start with “todo” to add a task.";
+  const action = entry.kind === "jump" ? "Go" : "Add";
+  useNativeForm(!native ? undefined : {
+    id: "quick-entry", title: "Quick entry", half: true, save: { label: action, ...(entry.kind === "empty" || blocked ? { disabled: true as const } : {}) }, ...(busy ? { busy: true as const } : {}), ...(error || blocked ? { error: error || blocked } : {}),
+    sections: [
+      { id: "text", ...(entry.kind === "empty" ? { note: hint } : {}), items: [{ kind: "text", id: "text", label: "Quick entry", value: text, placeholder: "Lunch with Joe Tuesday 12:00", focus: true }] },
+      // Was Based aus dem Satz liest.
+      ...(entry.kind === "empty" ? [] : [{ id: "read", items: [
+        ...(entry.kind === "jump" ? [{ kind: "info" as const, id: "day", label: "Go to", value: dayText.format(entry.startMs) }] : [{ kind: "info" as const, id: "title", label: entry.kind === "task" ? "Task" : "Event", value: entry.title }]),
+        ...(entry.kind === "event" ? [{ kind: "info" as const, id: "when", label: "When", value: when }] : entry.kind === "task" ? [{ kind: "info" as const, id: "when", label: "Due", value: !entry.dated ? "No due date" : dayText.format(entry.startMs) + (entry.allDay ? "" : " · " + clock(entry.startMs)) }] : []),
+        ...(entry.kind === "event" && entry.recurrence ? [{ kind: "info" as const, id: "repeat", label: "Repeats", value: repeatLabel(entry.recurrence).replace(/^Repeats /, "") }] : []),
+        ...(entry.kind === "event" && entry.location ? [{ kind: "info" as const, id: "place", label: "Location", value: entry.location }] : []),
+        ...(typeof target === "object" ? [{ kind: "info" as const, id: "calendar", label: "Calendar", value: target.name }] : []),
+      ] }])],
+  }, { close: onClose, set: (_, value) => { setText(String(value)); setError(""); }, save: () => submit() });
+  if (native) return null;
   return <div className="cal-quick" data-testid="calendar-quick">
     <div className="cal-quick-row">
       <BasedField label="Quick entry" labelHidden value={text} autoFocus disabled={busy}
         placeholder="Lunch with Joe Tuesday 12:00 [45m] at Cafe Blue /work"
         onChange={(v) => { setText(v); setError(""); }} onEnter={() => void submit()}
         onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }} />
-      <BasedButton label={entry.kind === "jump" ? "Go" : "Add"} keys="Enter" variant="secondary" busy={busy}
+      <BasedButton label={action} keys="Enter" variant="secondary" busy={busy}
         disabled={entry.kind === "empty" || !!blocked} onClick={() => void submit()} />
     </div>
     <div className="cal-quick-preview t-desc" aria-live="polite" data-testid="calendar-quick-preview">
@@ -104,7 +126,7 @@ export function QuickEntry({ client, calendars, preferred, now, day, onJump, onC
           {entry.location ? <span>{entry.location}</span> : null}
           {entry.url ? <span>{entry.url.replace(/^https?:\/\//, "")}</span> : null}
           {typeof target === "object" ? <span>{target.name}</span> : null}
-        </> : <>Type an event as a sentence, or only a date such as “next week” to go there. Start with “todo” to add a task.</>}
+        </> : hint}
     </div>
   </div>;
 }

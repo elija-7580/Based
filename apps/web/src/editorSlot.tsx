@@ -111,6 +111,14 @@ const blockLink = (pageID: string) => (blockID: string) => {
   return u.toString();
 };
 
+/** Echtzeit-Text einer Seite, `undefined` ohne. */
+export function usePageCollab(pageID: string) {
+  // BSD-220: Echtzeit-Text nur, wenn eingeschaltet (beim Öffnen der Seite entschieden).
+  const collabOn = syncConfig.get()?.collab === true;
+  // ADR 0016 (E7): der Block-Editor hat sein eigenes Dokument je Seite (Synced Blocks laufen dort über Records).
+  return useMemo(() => (textCollab && collabOn ? pageCollab(textCollab, pageID, () => false) : undefined), [pageID, collabOn]);
+}
+
 export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBlock, embedded, comments, onComment, onOpenComments }: PageEditorProps) {
   const theme = useRootTheme();
   const client = shellClient;
@@ -134,10 +142,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
     list: async (q: string) => (await client.listDatabases(q)).map((d) => ({ id: d.id, title: d.title, path: d.path })),
     include: (id: string) => client.includeDatabase(pageID, id),
   } : undefined), [client, pageID]);
-  // BSD-220: Echtzeit-Text nur, wenn eingeschaltet (beim Öffnen der Seite entschieden).
-  const collabOn = syncConfig.get()?.collab === true;
-  // ADR 0016 (E7): der Block-Editor hat sein eigenes Dokument je Seite (Synced Blocks laufen dort über Records).
-  const pageCollabSource = useMemo(() => (textCollab && collabOn ? pageCollab(textCollab, pageID, () => false) : undefined), [pageID, collabOn]);
+  const pageCollabSource = usePageCollab(pageID);
   // BSD-225: „Ask AI“ über die Chat-Engine (Modell aus Einstellungen → Models; in Tests die Skript-Engine).
   // AI-Schalter (shell/ai.ts): ohne AI kein „Ask AI“ (Slash, Leertaste, Formatleiste).
   const aiOn = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);

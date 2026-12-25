@@ -71,9 +71,21 @@ export class CardDav {
     return path === "/.well-known/carddav" || path === "/carddav" || path.startsWith(ROOT);
   }
 
-  /** Alle Karten: Personen mit Telefon oder E-Mail (ohne Archivierte). */
-  cards(): Card[] {
-    return allPeople(this.o.store()).filter((p) => !p.archived && (p.phone || p.email)).map((p) => {
+  /** Zuletzt gebaute Karten; gelten, solange sich im Arbeitsbereich nichts geändert hat. */
+  private built: { store: WorkspaceStore; revision: number; cards: Card[] } | undefined;
+
+  /**
+   * Alle Karten: Personen mit Telefon oder E-Mail (ohne Archivierte). Das iPhone holt sie in Paketen (2.000 Kontakte:
+   * rund 40 Anfragen); ohne das Gemerkte baut jede davon alle Karten neu.
+   */
+  cards(): readonly Card[] {
+    const store = this.o.store();
+    if (this.built?.store !== store || this.built.revision !== store.revision) this.built = { store, revision: store.revision, cards: this.build(store) };
+    return this.built.cards;
+  }
+
+  private build(store: WorkspaceStore): Card[] {
+    return allPeople(store).filter((p) => !p.archived && (p.phone || p.email)).map((p) => {
       const vcard = vcardOf(p);
       return { id: p.id, href: BOOK + fileOf(p.id), vcard, etag: etag(vcard) };
     });

@@ -15,7 +15,8 @@ import type { RunPatch } from "./store.js";
 export function meteredEngine(
   engine: ChatEngine,
   update: (patch: RunPatch) => Promise<Rec<RunData> | undefined>,
-  book: (usage: Usage3, model: string) => Promise<unknown>,
+  /** `settled`: die Anfrage ist zu Ende, ihre Reservierung kann mit der Buchung in einem Schreiben enden. */
+  book: (usage: Usage3, model: string, settled?: boolean) => Promise<unknown>,
 ) {
   const state = { started: false, refusal: "" };
   const reserve = async (usd: number | "remaining") => {
@@ -42,7 +43,7 @@ export function meteredEngine(
         const response = await provider.stream(messages, opts);
         // Vor dem nächsten Tool oder Modellaufruf verbuchen, nicht erst beim späteren Auslesen des Ereignisstroms.
         const usage = response.usage;
-        await book({ ...usage, costUSD: estimateCost(model, usage) }, model);
+        await book({ ...usage, costUSD: estimateCost(model, usage) }, model, true);
         return response;
       } finally {
         if (amount > 0) await release();

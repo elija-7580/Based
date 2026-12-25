@@ -200,6 +200,20 @@ export class ChatStore {
     return this.store.children("b:" + id).map((c) => this.store.blocks.get(c)).filter((b): b is Block => b?.type === CHUNK_TYPE);
   }
 
+  /**
+   * Geprüfte Ereignisse eines Segments, gemerkt zur gespeicherten Liste selbst: ein laufender Turn speichert alle paar
+   * hundert Millisekunden, und dabei ändert sich nur das letzte Segment. Wird ein Segment neu geschrieben (auch per
+   * Sync), ist es eine andere Liste. Nur für `save`, das die Ereignisse nicht verändert.
+   */
+  private parsed = new WeakMap<object, readonly StoredChatEvent[]>();
+  private eventsOf(chunk: Block): readonly StoredChatEvent[] {
+    const raw = (chunk.props as { events?: unknown } | undefined)?.events;
+    if (!Array.isArray(raw)) return [];
+    let events = this.parsed.get(raw);
+    if (!events) this.parsed.set(raw, (events = parseChatEvents(raw)));
+    return events;
+  }
+
   /** Das ganze Transkript in Reihenfolge. */
   load(id: string): StoredChatEvent[] {
     this.chat(id);
@@ -214,14 +228,14 @@ export class ChatStore {
   save(id: string, base: number, tail: readonly StoredChatEvent[], meta?: ChatMeta): { written: number; removed: number; events: number } {
     this.chat(id);
     const chunks = this.chunks(id);
-    const lists = chunks.map((c) => parseChatEvents((c.props as { events?: unknown } | undefined)?.events));
+    const lists = chunks.map((c) => this.eventsOf(c));
     // Erstes Segment, das Ereignisse ab `base` enthält (oder das letzte, wenn angehängt wird und dort noch Platz ist).
     let first = 0, before = 0;
     while (first < lists.length && before + lists[first]!.length <= base) {
       before += lists[first]!.length;
       first += 1;
     }
-    let keep: StoredChatEvent[] = [];
+    let keep: readonly StoredChatEvent[] = [];
     if (first < lists.length) keep = lists[first]!.slice(0, Math.max(0, base - before));
     else if (first > 0 && base === before) {
       // Anhängen: das letzte Segment weiter füllen, statt für jedes Ereignis ein neues anzulegen.

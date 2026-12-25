@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import SwiftUI
 
-/// Results under the search field of iOS. The workspace searches, this list shows.
+/// Results under the search field in the bar (NativeBars.swift). The workspace searches, this list shows.
 struct SearchScreen: View {
     let store: ScreenStore
 

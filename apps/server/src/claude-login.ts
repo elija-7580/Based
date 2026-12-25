@@ -110,7 +110,7 @@ export function registerClaudeLogin(router: Router, coding: CodingSessions, host
     const cancel = () => entry.controller.abort();
     signal.addEventListener("abort", cancel, { once: true });
     try {
-      entry.grant = await signIn(path, host, entry.controller.signal, ok => { entry.state = ok ? "complete" : "failed"; });
+      entry.grant = await signIn(path, host, entry.controller.signal, ok => { entry.state = ok ? "complete" : "failed"; if (ok) coding.forgetLogin("claude"); });
       return { status: 200, headers, json: { url: entry.grant.url, ticket: entry.ticket } };
     } catch {
       // On a Mac the browser may finish the sign-in before an address was read.

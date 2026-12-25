@@ -11,7 +11,7 @@ const repeats = [
   { id: "monthly", label: "Monthly" }, { id: "yearly", label: "Yearly" },
 ];
 const units = { daily: "days", weekly: "weeks", monthly: "months", yearly: "years" };
-const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** Touch devices use the system's localized picker. On desktop the time field accepts
  * keyboard adjustments and partially typed values before validation. */
@@ -121,7 +121,7 @@ export function EventChoice({ label, selected, items, pick }: {
   </>;
 }
 
-function zoneOptions(current: string): Choice[] {
+export function zoneOptions(current: string): Choice[] {
   const zones = new Set([deviceZone(), "UTC", "Europe/London", "America/New_York", "America/Los_Angeles", current,
     "Europe/Vienna", "Europe/Berlin", "Europe/Zurich", "Asia/Tokyo", "Asia/Kolkata", "Australia/Sydney"]);
   for (const id of Intl.supportedValuesOf?.("timeZone") ?? []) zones.add(id);
@@ -190,10 +190,15 @@ export function EventTiming({ time, change, onEditing }: {
   </>;
 }
 
-export function LocalTime({ time }: { time: TimeDraft }) {
-  if (time.allDay || time.zone === deviceZone()) return null;
+export function localTimeText(time: TimeDraft) {
+  if (time.allDay || time.zone === deviceZone()) return undefined;
   const actual = readRange(time);
-  if (typeof actual === "string") return null;
+  if (typeof actual === "string") return undefined;
   const own = readTime({ ...actual, allDay: false });
-  return <p className="t-desc">{displayZone(own.zone)} · {own.day} {own.from} – {own.day !== own.endDay ? own.endDay + " " : ""}{own.to}</p>;
+  return `${displayZone(own.zone)} · ${own.day} ${own.from} – ${own.day !== own.endDay ? own.endDay + " " : ""}${own.to}`;
+}
+
+export function LocalTime({ time }: { time: TimeDraft }) {
+  const text = localTimeText(time);
+  return text ? <p className="t-desc">{text}</p> : null;
 }

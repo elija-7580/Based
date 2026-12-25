@@ -186,14 +186,14 @@ export function ReplyReviewDialog({ store, client, initialAccount, onClose }: {
   </BasedDialog>;
 }
 
-/** `quiet`: ohne wartende Antworten kein Knopf; geöffnet wird dann über das Menü „More“ (open/onOpen). */
-export function ReplyReviewButton({ store, client, open, onOpen, quiet }: { store: MailStore; client?: StoreClient; open: boolean; onOpen: (open: boolean) => void; quiet: boolean }) {
+/** `quiet`: ohne wartende Antworten kein Knopf; geöffnet wird dann über das Menü „More“ (open/onOpen). `drawn`: Den Knopf zeichnet iOS. */
+export function ReplyReviewButton({ store, client, open, onOpen, quiet, drawn }: { store: MailStore; client?: StoreClient; open: boolean; onOpen: (open: boolean) => void; quiet: boolean; drawn?: boolean }) {
   const state = store.getState();
   const targets = state.accounts.filter(a => !state.selection.accountId || a.id === state.selection.accountId);
   const count = targets.reduce((total, a) => total + (a.replyReviewCount ?? 0), 0);
   const selected = open ? targets.find(a => a.replyReviewCount)?.id ?? targets[0]?.id : undefined;
   return <>
-    {quiet && !count ? null : <BasedButton label={count ? "Review " + count : "Review"} ariaLabel={count ? "Review replies, " + count + " waiting" : "Review replies"}
+    {drawn || (quiet && !count) ? null : <BasedButton label={count ? "Review " + count : "Review"} ariaLabel={count ? "Review replies, " + count + " waiting" : "Review replies"}
       onClick={() => onOpen(true)} />}
     {selected && <ReplyReviewDialog store={store} client={client} initialAccount={selected} onClose={() => onOpen(false)} />}
   </>;

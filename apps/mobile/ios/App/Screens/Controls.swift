@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import SwiftUI
+
+/// The one line of controls: what is shown on the left, search and what changes the view on the right. No screen has a
+/// second one; tabs lie in the same menu as the views.
+struct ScreenControls<Extra: View>: View {
+    let store: ScreenStore
+    let part: ScreenStore.Part
+    var name: String?
+    /// In place of a name, where the bar has said it already.
+    var note: String?
+    var tabs: [ChoiceModel] = []
+    var tab: String?
+    let views: [ChoiceModel]
+    let tools: [ChoiceModel]
+    var find: String?
+    var searches = false
+    var search: () -> Void = {}
+    @ViewBuilder var extra: Extra
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if let name { Text(name).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader).padding(.leading, 4) }
+            else if let note { Text(note).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1).padding(.leading, 4) }
+            else { ShowMenu(store: store, part: part, tabs: tabs, tab: tab, views: views) }
+            Spacer(minLength: 8)
+            extra
+            if name != nil { ShowMenu(store: store, part: part, tabs: tabs, tab: tab, views: views, small: true) }
+            if let find {
+                Button { Haptics.shared.play(.soft); search() } label: { ControlSymbol(name: searches ? "xmark" : "magnifyingglass") }
+                    .accessibilityLabel(searches ? "Close search" : find).accessibilityIdentifier("\(part.rawValue)-search")
+            }
+            if !tools.isEmpty {
+                Menu { ForEach(tools) { ToolEntry(store: store, part: part, tool: $0) } } label: { ControlSymbol(name: "line.3.horizontal.decrease", on: tools.contains { $0.on == true }) }
+                    .accessibilityLabel("View options").accessibilityValue(tools.contains { $0.on == true } ? "Changed" : "").accessibilityIdentifier("\(part.rawValue)-options")
+            }
+        }
+        .buttonStyle(.borderless).tint(.primary)
+    }
+}
+
+/// What the screen shows: its tabs and its views in one menu. The name on it is the more special one of the two.
+struct ShowMenu: View {
+    let store: ScreenStore
+    let part: ScreenStore.Part
+    var tabs: [ChoiceModel] = []
+    var tab: String?
+    let views: [ChoiceModel]
+    /// Only the sign, where a name stands beside it already.
+    var small = false
+
+    private var view: ChoiceModel? { views.first { $0.on == true } }
+    private var open: ChoiceModel? { tabs.first { $0.id == tab } ?? tabs.first }
+    private var label: String {
+        guard let open, tabs.count > 1 else { return view?.label ?? open?.label ?? "View" }
+        return open.id == tabs.first?.id ? view?.label ?? open.label : open.label
+    }
+
+    var body: some View {
+        if tabs.count > 1 || views.count > 1 {
+            Menu {
+                if tabs.count > 1 {
+                    Picker("Show", selection: Binding(get: { open?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(part, "tab", $0) })) {
+                        ForEach(tabs) { entry($0) }
+                    }
+                }
+                if !views.isEmpty {
+                    Picker("View", selection: Binding(get: { view?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(part, "view", $0) })) {
+                        ForEach(views) { entry($0) }
+                    }
+                }
+            } label: {
+                if small { ControlSymbol(name: view?.symbol ?? "list.bullet") } else {
+                    HStack(spacing: 7) {
+                        if let symbol = view?.symbol ?? open?.symbol { SignView(name: symbol, size: 18) }
+                        Text(label).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
+                    }
+                    .modifier(PillLook())
+                }
+            }
+            .accessibilityLabel("View").accessibilityValue(label).accessibilityIdentifier("\(part.rawValue)-view")
+        } else if !small, let only = view ?? open {
+            Text(only.label).font(.title2.bold()).lineLimit(1).padding(.leading, 4).accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    @ViewBuilder private func entry(_ choice: ChoiceModel) -> some View {
+        if let symbol = choice.symbol { Label(choice.label, sign: symbol).tag(choice.id) } else { Text(choice.label).tag(choice.id) }
+    }
+}
+
+struct PillLook: ViewModifier {
+    func body(content: Content) -> some View {
+        content.font(.callout.weight(.semibold)).foregroundStyle(.primary)
+            .padding(.horizontal, 14).frame(minHeight: 36).background(Palette.raised, in: Capsule())
+            .frame(minHeight: 44).contentShape(Rectangle())
+    }
+}
+
+/// A sign to press. On, it carries a small blue dot instead of turning into another sign.
+struct ControlSymbol: View {
+    let name: String
+    var on = false
+    var body: some View {
+        SignView(name: name, size: 23).foregroundStyle(.primary)
+            .overlay(alignment: .topTrailing) { if on { Circle().fill(Palette.action).frame(width: 8, height: 8).offset(x: 3, y: -2) } }
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+}
+
+/// A tool in the menu: it acts at once, asks for one of a few answers, or keeps several of them on.
+private struct ToolEntry: View {
+    let store: ScreenStore
+    let part: ScreenStore.Part
+    let tool: ChoiceModel
+
+    var body: some View {
+        if let choices = tool.choices, tool.many == true {
+            Menu {
+                ForEach(choices) { choice in
+                    Toggle(choice.label, isOn: Binding(get: { choice.on == true }, set: { _ in Haptics.shared.play(.selection); store.act(part, "tool", tool.id, choice.id) }))
+                }
+            } label: { Label(tool.label, sign: tool.symbol ?? "circle") }
+            .menuActionDismissBehavior(.disabled)
+        } else if let choices = tool.choices {
+            let chosen = choices.first { $0.on == true }
+            Picker(selection: Binding(get: { chosen?.id ?? "\u{0}" }, set: { Haptics.shared.play(.selection); store.act(part, "tool", tool.id, $0) })) {
+                ForEach(choices) { Text($0.label).tag($0.id) }
+            } label: {
+                Label(tool.label, sign: tool.symbol ?? "circle")
+                Text(chosen?.label ?? "")
+            }
+            .pickerStyle(.menu)
+        } else {
+            Button { Haptics.shared.play(.soft); store.act(part, "tool", tool.id) } label: {
+                Label(tool.label, sign: tool.symbol ?? "circle")
+                if tool.on == true { Text("On") }
+            }
+        }
+    }
+}
+
+/// The field that opens under the controls.
+struct ScreenSearch: View {
+    let store: ScreenStore
+    let part: ScreenStore.Part
+    let prompt: String
+    /// Takes the keyboard as soon as it stands there.
+    var starts = true
+    @State private var words = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(sign: "magnifyingglass").foregroundStyle(Palette.quiet)
+            TextField(prompt, text: $words).focused($focused).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
+                .accessibilityIdentifier("\(part.rawValue)-words")
+        }
+        .padding(.horizontal, 12).frame(minHeight: 44).background(Palette.raised, in: Capsule())
+        .onAppear { focused = starts }
+        .onChange(of: words) { store.act(part, "search", words) }
+    }
+}
