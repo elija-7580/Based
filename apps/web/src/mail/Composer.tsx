@@ -12,7 +12,7 @@ import { MentionText } from "../components/MentionText.js";
 import { BasedButton, BasedCheck, BasedConfirm, BasedInlineForm, BasedField, BasedIconButton, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { RichBody } from "./RichBody.js";
-import { textToRich } from "./richText.js";
+import { reopenRich, textToRich } from "./richText.js";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { RecipientField } from "./RecipientField.js";
 import { deliveryPreset, deliveryTime, deliveryZone, type DeliveryChoice } from "./delivery.js";
@@ -204,8 +204,8 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
       <div className="mail-form-actions">
         <span className="mail-form-extra">
           <BasedButton label="Discard" variant="ghost" disabled={s.sending} onClick={() => { store.closeComposer(true); onClose(); }} />
-          <BasedIconButton label="Format" tooltip={d.html !== undefined ? "Back to plain text" : "Format text: bold, lists, links"} icon={<Icon name="textSize" size={16} />} pressed={d.html !== undefined} disabled={s.sending}
-            onClick={() => set(d.html !== undefined ? { html: undefined } : { html: textToRich(splitDraftText(d.text).text) })} testID="mail-format-toggle" />
+          <BasedIconButton label="Format" tooltip={d.html !== undefined ? "Back to plain text" : "Format text: bold, colour, lists, images"} icon={<Icon name="textSize" size={16} />} pressed={d.html !== undefined} disabled={s.sending}
+            onClick={() => set(d.html !== undefined ? { html: undefined } : reopenRich(d.restoredHTML, d.text) ?? { html: textToRich(splitDraftText(d.text).text) })} testID="mail-format-toggle" />
         </span>
         <BasedButton label="Save draft" variant="ghost" disabled={s.sending} onClick={save} />
         <span className="mail-composer-send">

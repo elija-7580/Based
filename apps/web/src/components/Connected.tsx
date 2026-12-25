@@ -73,6 +73,8 @@ export interface ConnectedProps {
    * verbundene Aufgabe an und gibt ihre Kennung zurück; `taskTitle` ist der Vorschlag für ihren Titel.
    */
   via?: { link(targetID: string): Promise<{ ok: true; existed: boolean } | { ok: false; error: string }>; task(title: string): Promise<string>; taskTitle?: string | undefined } | undefined;
+  /** Ist nichts verbunden, steht hier gar nichts (Mail: „Link to…“ und „New task“ stehen schon in der Leiste oben). */
+  quiet?: boolean;
   /** Lässt Einträge weg, die der Bereich schon an anderer Stelle zeigt (Projektseite: Läufe, eigene Aufgaben). */
   hide?: ((item: ConnectedItem) => boolean) | undefined;
   /** Zählt hoch, wenn ein Knopf außerhalb „Link…“ (`link`) oder „New task“ (`task`) auslöst. */
@@ -80,7 +82,7 @@ export interface ConnectedProps {
 }
 
 export const Connected = guarded("Connected", ConnectedContent);
-function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false, via, ask, hide }: ConnectedProps) {
+function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false, via, ask, hide, quiet = false }: ConnectedProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const active = useContext(ActivePane);
   const [loadedItems, setItems] = useState<ConnectedItem[]>();
@@ -142,14 +144,14 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
   const items = hide ? loadedItems.filter((c) => !hide(c)) : loadedItems;
   if (items.length === 0 && (postsOnly || (!empty && readOnly))) return null;
   return (
-    <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected">
-      <div className="connected-head">
+    <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected" data-empty={quiet && !items.length && !addingTask ? "" : undefined}>
+      {quiet && !items.length ? null : <div className="connected-head">
         <h2 className="t-section">Connected</h2>
         {readOnly || postsOnly ? null : <BasedButton label="Link…" variant="ghost" keys={LINK_KEYS} icon={<Icon name="link" size={20} />} onClick={() => setPicking(true)} />}
         {!postsOnly && !readOnly && <BasedMenu label="Link options" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[{ label: "Create linked task…", description: "A new task that points back here", onSelect: () => setAddingTask(true) }]} />}
-      </div>
+      </div>}
       {addingTask && <LinkedTask inline key={id} id={id} client={client} close={() => setAddingTask(false)} {...(via ? { create: via.task, suggest: via.taskTitle } : {})} />}
-      {items.length === 0 ? (empty === "" ? null : <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p>) : groupConnected(items).map((g) => (
+      {items.length === 0 ? (quiet || empty === "" ? null : <p className="t-desc">{empty ?? "Nothing linked yet. Link a page, task, person, file or project."}</p>) : groupConnected(items).map((g) => (
         <div key={g.type} className="connected-group" role="group" aria-label={g.label}>
           <h3 className="t-meta backlinks-head">{g.label}</h3>
           <ul className="backlinks-list">

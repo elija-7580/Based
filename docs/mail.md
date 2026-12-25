@@ -354,15 +354,20 @@ Zeile unter der Leiste (kein Fenster); erlaubt sind http, https und mailto. Noch
 bleibt (Listen als „- “, Links als „Text (Adresse)“).
 
 - `RichBody.tsx` ist ein `contenteditable`; alles, was hineinkommt (Tippen, Einfügen), läuft durch `sanitizeRich`
-  (`richText.ts`): nur `b i u s a ul ol li br div p blockquote`, kein Attribut außer `href`. Bilder und Stile aus der
-  Zwischenablage fallen weg. Der Server bereinigt beim Senden noch einmal.
+  (`richText.ts`): nur `b i u s a ul ol li br div p blockquote font img`, als Attribute `href`, bei `font` Größe und Farbe aus der festen
+  Auswahl, bei `img` nur kleine Rasterbilder als `data:`. Bilder aus dem Netz und Stile aus der Zwischenablage fallen weg. Der Server bereinigt beim Senden noch einmal.
 - Der Entwurf hält `html` (eigener Teil) und weiter `text` (Textfassung aus `richToText`); alles Übrige (behalten auf dem
   Gerät, Entwurf sichern, Zitat erkennen) arbeitet wie bisher mit `text`. Bearbeitet wird nur der eigene Teil, das Zitat
   einer Antwort steht darunter und geht unverändert mit.
 - Gesendet wird `multipart/alternative`: `withSignature` (brain) setzt eigenen Teil, Signatur und Zitat zusammen, mit
   `html` auch ohne HTML-Signatur.
-- Noch nicht: Schriftgröße und Farbe, Bilder im Text, Erwähnungen mit „@“ im formatierten Feld, Formatierung eines im
-  Postfach gesicherten Entwurfs wieder öffnen (er kommt als Text zurück).
+- **Größe und Farbe** (25. 12. 2026): vier Größen, fünf Farben und „Default“ über Menüs in der Leiste, als `<font>`.
+- **Bilder im Text** (25. 12. 2026): Knopf „Image“, Einfügen oder Hineinziehen. `richImage.ts` rechnet sie klein (höchstens
+  1200 px breit, 600 px in der Mail, 512 KiB; alle zusammen 2 MiB, die Grenzen des Servers beim Zurücklesen) und zeichnet
+  sie neu, damit Ort und Kamera eines Fotos nicht mitgehen. Der Server hängt sie als eingebettete Anhänge (`cid:`) an.
+- **Entwürfe öffnen wieder formatiert** (`reopenRich`): das Zitat wird im HTML abgetrennt und steht weiter nur im Text.
+  Lässt es sich nicht finden, bleibt es beim Textfeld.
+- Noch nicht: Erwähnungen mit „@“ im formatierten Feld.
 
 ### Eigene Ordner verwalten
 

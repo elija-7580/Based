@@ -2,13 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Schreibfeld mit Formatierung (Maßstab Apple Mail, „Format“): fett, kursiv, unterstrichen, durchgestrichen, Listen,
-// Zitat, Link. Ein `contenteditable` mit der Formatleiste darüber; die Tasten ⌘B, ⌘I, ⌘U bringt der Browser mit.
+// Zitat, Link, Größe, Farbe und Bilder im Text. Ein `contenteditable` mit der Formatleiste darüber; die Tasten ⌘B, ⌘I, ⌘U bringt der Browser mit.
 // Alles, was hineinkommt (Tippen, Einfügen), läuft durch `sanitizeRich`; der Entwurf bekommt das bereinigte HTML und
 // die Textfassung. Bearbeitet wird nur der eigene Teil; das Zitat einer Antwort steht darunter und bleibt, wie es ist.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BasedButton, BasedField, BasedIconButton } from "@based/ui/astryx";
+import { BasedButton, BasedField, BasedIconButton, BasedMenu } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
-import { richToText, safeHref, sanitizeRich } from "./richText.js";
+import { imageForText } from "./richImage.js";
+import { RICH_COLORS, RICH_IMAGES_CHARS, RICH_SIZES, richToText, safeHref, sanitizeRich } from "./richText.js";
 
 type Command = "bold" | "italic" | "underline" | "strikeThrough" | "insertUnorderedList" | "insertOrderedList";
 const MARKS: { command: Command; label: string; icon: IconName; key?: string }[] = [
@@ -39,6 +40,8 @@ export function RichBody({ html, onChange, disabled = false, autoFocus = false }
   const [on, setOn] = useState<Record<string, boolean>>({});
   const [link, setLink] = useState<string>();
   const [linkError, setLinkError] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+  const files = useRef<HTMLInputElement>(null);
 
   // Von außen gesetzt (Umschalten, behaltener Entwurf): ins Feld schreiben. Was wir selbst gemeldet haben, nicht – sonst spränge die Einfügemarke.
   useEffect(() => {
@@ -54,6 +57,8 @@ export function RichBody({ html, onChange, disabled = false, autoFocus = false }
   const linkAt = useCallback(() => { const n = document.getSelection()?.anchorNode; const el = n?.nodeType === 1 ? n as Element : n?.parentElement; const a = el?.closest("a"); return a && box.current?.contains(a) ? a : null; }, []);
   const refresh = useCallback(() => {
     if (!inside()) return;
+    // Menüs und die Dateiauswahl nehmen dem Feld den Fokus: die letzte Stelle im Text gilt weiter.
+    range.current = document.getSelection()!.getRangeAt(0).cloneRange();
     const next: Record<string, boolean> = { quote: !!quoteAt(), link: !!linkAt() };
     for (const m of MARKS) next[m.command] = state(m.command);
     setOn((old) => (Object.keys(next).every((k) => !!old[k] === next[k]) ? old : next));
@@ -85,6 +90,27 @@ export function RichBody({ html, onChange, disabled = false, autoFocus = false }
     setLink(linkAt()?.getAttribute("href") ?? "");
   };
   const restore = () => { const sel = document.getSelection(); box.current?.focus(); if (sel && range.current) { sel.removeAllRanges(); sel.addRange(range.current); } };
+  const applyAt = (command: string, value: string) => { if (disabled) return; restore(); run(command, value); settle(); emit(); };
+  /** „Normal“ und „Default“ sind keine Angabe: im Feld steht dann wieder die Schrift der App, auch dunkel. */
+  const settle = () => {
+    for (const f of box.current?.querySelectorAll("font") ?? []) {
+      if (f.getAttribute("size") === "3") f.removeAttribute("size");
+      if (f.getAttribute("color")?.toLowerCase() === RICH_COLORS[0]!.value) f.removeAttribute("color");
+    }
+  };
+  const addImages = async (list: readonly File[]) => {
+    if (disabled || !list.length) return;
+    setProblem(undefined);
+    let issue: string | undefined;
+    for (const file of list) {
+      const image = await imageForText(file).catch(() => undefined);
+      if (!image) { issue = "This image can’t be placed in the text. Attach it as a file instead."; continue; }
+      if ((box.current?.innerHTML.length ?? 0) + image.src.length > RICH_IMAGES_CHARS) { issue = "The images in this message are too large together. Attach more as files instead."; continue; }
+      const alt = file.name.replace(/[&<>"]/g, "");
+      applyAt("insertHTML", `<img src="${image.src}" alt="${alt}" width="${image.width}">`);
+    }
+    setProblem(issue);
+  };
   const saveLink = () => {
     const raw = (link ?? "").trim();
     if (!raw) { restore(); if (linkAt()) apply("unlink"); setLink(undefined); return; }
@@ -101,8 +127,12 @@ export function RichBody({ html, onChange, disabled = false, autoFocus = false }
     <div className="mail-rich" data-testid="mail-rich">
       <div className="mail-rich-bar" role="toolbar" aria-label="Format" onPointerDown={(e) => { if (!(e.target as HTMLElement).closest("input")) e.preventDefault(); }}>
         {MARKS.map((m) => <BasedIconButton key={m.command} label={m.label} tooltip={m.key ? `${m.label} (${m.key})` : m.label} icon={<Icon name={m.icon} size={16} />} pressed={!!on[m.command]} disabled={disabled} onClick={() => apply(m.command)} testID={`mail-format-${m.command}`} />)}
+        <BasedMenu label="Text size" icon={<Icon name="textSize" size={16} />} variant="ghost" items={RICH_SIZES.map((z) => ({ label: z.label, disabled, onSelect: () => applyAt("fontSize", z.value) }))} />
+        <BasedMenu label="Text colour" icon={<Icon name="palette" size={16} />} variant="ghost" items={RICH_COLORS.map((c) => ({ label: c.label, disabled, onSelect: () => applyAt("foreColor", c.value) }))} />
         <BasedIconButton label="Quote" tooltip="Quote" icon={<Icon name="quote" size={16} />} pressed={!!on.quote} disabled={disabled} onClick={quote} testID="mail-format-quote" />
         <BasedIconButton label="Link" tooltip="Link" icon={<Icon name="link" size={16} />} pressed={!!on.link || link !== undefined} disabled={disabled} onClick={() => (link === undefined ? openLink() : setLink(undefined))} testID="mail-format-link" />
+        <BasedIconButton label="Image" tooltip="Image in the text" icon={<Icon name="image" size={16} />} disabled={disabled} onClick={() => files.current?.click()} testID="mail-format-image" />
+        <input ref={files} hidden multiple type="file" accept="image/*" aria-label="Choose images for the text" disabled={disabled} onChange={(e) => { const picked = [...(e.target.files ?? [])]; e.target.value = ""; void addImages(picked); }} />
         <BasedIconButton label="Remove formatting" tooltip="Remove formatting" icon={<Icon name="clearFormat" size={16} />} disabled={disabled} onClick={() => apply("removeFormat")} testID="mail-format-clear" />
       </div>
       {link !== undefined ? (
@@ -112,13 +142,23 @@ export function RichBody({ html, onChange, disabled = false, autoFocus = false }
           <BasedButton label={link.trim() ? "Apply" : "Remove link"} variant="secondary" onClick={saveLink} />
         </div>
       ) : null}
+      {problem ? <p role="alert" className="mail-form-alert">{problem}</p> : null}
       <div ref={box} className="mail-rich-text" role="textbox" aria-multiline="true" aria-label="Message" data-placeholder="Write your message" contentEditable={!disabled} suppressContentEditableWarning
-        onInput={emit} onKeyUp={refresh} onMouseUp={refresh}
+        onInput={() => { setProblem(undefined); emit(); }} onKeyUp={refresh} onMouseUp={refresh}
         onPaste={(e) => {
           e.preventDefault();
+          const images = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+          if (images.length && !e.clipboardData.getData("text/plain")) { void addImages(images); return; }
           const rich = e.clipboardData.getData("text/html"), plain = e.clipboardData.getData("text/plain");
           if (rich) run("insertHTML", sanitizeRich(rich)); else if (plain) run("insertText", plain);
           emit();
+        }}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
+        onDrop={(e) => {
+          const images = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
+          if (!e.dataTransfer.files.length) return;
+          e.preventDefault();
+          if (images.length) { e.stopPropagation(); void addImages(images); }
         }} />
     </div>
   );
