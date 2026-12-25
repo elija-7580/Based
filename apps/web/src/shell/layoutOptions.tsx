@@ -95,7 +95,7 @@ export function LayoutOptionsPanel({ area }: { area: "sidebar" | "overview" }) {
       {check("projects", "Projects")}
       {prefs.calendar && check("lastMeeting", "Last meeting")}
       {check("notes", "Quick actions for pages")}
-      <div className="form-pull"><BasedButton label="Restore overview" variant="ghost" onClick={() => updateLayout({ ...defaults, create: prefs.create, actions: prefs.actions, railLabels: prefs.railLabels })} /></div>
+      <div className="form-pull"><BasedButton label="Restore overview" variant="ghost" onClick={() => updateLayout({ ...defaults, create: prefs.create, actions: prefs.actions, railLabels: prefs.railLabels, pageTree: prefs.pageTree })} /></div>
     </>}
   </section>;
 }
