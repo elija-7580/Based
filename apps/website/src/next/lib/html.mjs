@@ -6,6 +6,7 @@
 import { world } from "../demo/world.mjs";
 import { MINIS } from "../demo/minis.mjs";
 import { app, circle, esc } from "../demo/views.mjs";
+import { MARK } from "./brand.mjs";
 import { NAME, PRICE } from "./facts.mjs";
 import { art } from "./ink.mjs";
 import { DESK, drawing, tone } from "./look.mjs";
@@ -19,7 +20,6 @@ export const CONSENT = "We only use your email to tell you when the beta opens. 
 
 /** Fonts of the page, with their hash filled in by build-next.mjs. */
 export const FONTS = { display: "/fonts/display.woff2", pen: "/fonts/pen.woff2" };
-export const MARK = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M29.5 14.5V65a20.5 20.5 0 1 0 20.5 -20.5H29.5" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="65" r="8" fill="var(--button)"/></svg>`;
 
 /** Every page in the menus, with the line that stands under its name. */
 export const NAV = {
@@ -60,8 +60,9 @@ const header = () => `<header class="top"><div class="wrap top-in">
 <details class="burger"><summary aria-label="Menu"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6.5h14"/><path d="M3 13.5h14"/></svg></summary><div class="bg-p">${Object.entries(NAV).map(([n, g]) => `<details><summary>${n}</summary><div>${g.flatMap(([, l]) => l).map(([h, t]) => `<a href="${h}">${t}</a>`).join("")}</div></details>`).join("")}<a href="/pricing/">Pricing</a><a href="${GITHUB}">GitHub</a></div></details></div>
 </div></header>`;
 
+/** At the end of the page the mark is the first letter of the name, and it is already leaving. */
 const footer = () => `<footer class="foot"><div class="wrap"><div class="foot-c">${FOOT.map(([h, l]) => `<section><h2>${h}</h2><ul>${l.map((x) => `<li>${link(x)}</li>`).join("")}</ul></section>`).join("")}</div>
-<div class="foot-b"><p>${NAME.full} is made in Vienna by Elija Friedrich-Ulrich. Open source under the AGPL-3.0. Product names on this site belong to their owners; Based is not affiliated with any of them.</p><p><a href="mailto:hello@basednotes.app">hello@basednotes.app</a></p></div><a class="foot-l" href="/" aria-label="${NAME.full}, home">${MARK}<span>${NAME.full}</span></a></div></footer>`;
+<div class="foot-b"><p>${NAME.full} is made in Vienna by Elija Friedrich-Ulrich. Open source under the AGPL-3.0. Product names on this site belong to their owners; Based is not affiliated with any of them.</p><p><a href="mailto:hello@basednotes.app">hello@basednotes.app</a></p></div><a class="foot-l" href="/" aria-label="${NAME.full}, home">${MARK}<span><span class="sr">${NAME.full[0]}</span>${NAME.full.slice(1)}</span></a></div></footer>`;
 
 /** Waitlist form. `blue`: the one blue button of a page. */
 export const join = ({ blue = true, id = "" } = {}) => `<form class="join" data-waitlist${id ? ` id="${id}"` : ""} novalidate><label class="sr" for="email-${id || "a"}">Email</label><input type="email" id="email-${id || "a"}" name="email" placeholder="you@example.com" autocomplete="email" required><input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"><button class="btn big${blue ? " primary" : ""}" type="submit">Join the waitlist</button><p class="note" aria-live="polite">${CONSENT}</p></form>`;

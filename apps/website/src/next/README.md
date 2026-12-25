@@ -17,8 +17,10 @@ neben der Überschrift. Papiere sind eckig, Bedienelemente rund wie in der App (
 - **Zeichnungen:** Büropapiere mit Beinen, die die Botengänge machen (`lib/ink.mjs`). Eigene Zeichnungen aus dem
   Generator, kein fremdes Material. Alle im selben Maßstab, jede steht auf der Unterkante ihres Kastens. Sie zeigen nur,
   was daneben auch in Worten steht.
-- **Logo:** Das Zeichen ist unverändert. Oben steht es wie ein Briefkopf, zweizeilig neben dem Namen, am Seitenende als
-  Firmenschild über die ganze Breite.
+- **Logo:** Das schwarze B der Überschriften, mitten im Schritt (Elija, 25.12.2026). Quelle ist `lib/brand.mjs`; Kopf,
+  Fuß, Browser-Tab, `mark.svg` und die Bilder zum Teilen nehmen es von dort. Oben steht es wie auf einem Briefkopf neben
+  dem Namen, am Seitenende als Firmenschild über die ganze Breite. Im Browser-Tab hat es keine Beine, dort wären sie
+  nicht zu erkennen. Mac, iPhone, Watch und die Website, die online ist, behalten das Zeichen aus `docs/design/logo`.
 
 **Nicht online.** Online ist, was `scripts/build.mjs` nach `public/` schreibt und auf dem Branch `deploy` liegt. Beides
 kennt diesen Ordner nicht.

@@ -14,6 +14,7 @@ import { act } from "../src/next/demo/act.mjs";
 import { MINIS } from "../src/next/demo/minis.mjs";
 import { SCREENS, app } from "../src/next/demo/views.mjs";
 import { world } from "../src/next/demo/world.mjs";
+import { MARK } from "../src/next/lib/brand.mjs";
 import { NAMES, art } from "../src/next/lib/ink.mjs";
 import { DESK, drawing, tone } from "../src/next/lib/look.mjs";
 
@@ -176,7 +177,12 @@ test("Drawings exist, are used and stay out of the way of a screen reader", () =
   assert.deepEqual(NAMES.filter((n) => !files.includes(`"${n}"`)), [], "drawn but shown nowhere");
 });
 
-test("The letterhead carries the unchanged mark and says where it leads", () => {
-  const mark = attrs(readFileSync(new URL("../src/next/based-mark.svg", import.meta.url), "utf8"), /\sd="([^"]+)"/g);
-  each((p) => { const brand = /<a class="brand"[^>]*aria-label="Based Notes, home"[^>]*>([\s\S]*?)<\/a>/.exec(p.html)?.[1]; return brand && mark.every((d) => brand.includes(d)) ? null : "brand missing or drawn differently"; });
+test("One mark everywhere: header, footer, browser tab and the files for others", () => {
+  const outline = attrs(MARK, /\sd="([^"]+)"/g);
+  assert.ok(outline.length > 3);
+  each((p) => { const brand = /<a class="brand"[^>]*aria-label="Based Notes, home"[^>]*>([\s\S]*?)<\/a>/.exec(p.html)?.[1]; return brand && outline.every((d) => brand.includes(d)) ? null : "brand missing or drawn differently"; });
+  each((p) => (p.html.split(outline.at(-1)).length === 3 ? null : "the mark belongs in the header and at the end of the footer"));
+  for (const f of ["mark.svg", "mark-dark.svg"]) assert.ok(outline.every((d) => readFileSync(join(OUT, f), "utf8").includes(d)), `${f} shows another mark`);
+  // The tab icon sits on light and dark browser frames.
+  assert.match(readFileSync(join(OUT, "favicon.svg"), "utf8"), /prefers-color-scheme:dark/);
 });

@@ -86,9 +86,14 @@ main:focus-visible, [data-demo]:focus-visible { outline: none; }
 /* Kopfzeile */
 .top { position: sticky; top: 0; z-index: 10; background: var(--desk); }
 .top-in { display: flex; align-items: center; gap: 28px; height: 76px; }
-/* Name wie auf einem Briefkopf: zwei Zeilen, daneben das Zeichen in derselben Höhe */
+/* Name wie auf einem Briefkopf: zwei Zeilen, daneben das B aus der Überschrift, das gerade losgeht */
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 400 19px/.95 var(--display); letter-spacing: -.02em; }
-.brand svg { width: 50px; height: 50px; margin-inline-start: -12px; margin-inline-end: -8px; }
+.brand svg { width: 60px; height: 60px; margin: -6px -1px -6px -9px; }
+.mark { overflow: visible; }
+/* Zeigt man auf das Zeichen, geht es zwei Schritte und steht wieder wie vorher. */
+.leg-b { transform-origin: 38px 64px; --to: -58deg; } .leg-f { transform-origin: 58px 64px; --to: 52deg; }
+@keyframes walk { 50% { transform: rotate(var(--to)); } }
+@media (hover: hover) { a:hover > .mark g { animation: walk .42s ease-in-out 2; } }
 .top nav { display: flex; align-items: center; gap: 2px; margin-inline-end: auto; }
 .top nav > a, .mn > summary { display: flex; align-items: center; gap: 5px; height: 34px; padding: 0 11px; border-radius: var(--r-md); text-decoration: none; font-size: 15px; font-weight: 500; cursor: pointer; list-style: none; user-select: none; }
 .mn > summary::-webkit-details-marker, .burger > summary::-webkit-details-marker { display: none; }
@@ -350,7 +355,7 @@ pre code { padding: 0 !important; background: none !important; font: inherit !im
 .foot li a, .foot-b a { color: var(--muted); text-decoration: none; }
 .foot a:hover { color: var(--ink); }
 /* Das Firmenschild unten: Zeichen und Name über die ganze Breite */
-.foot-l { display: flex; align-items: center; margin-top: 56px; font: 400 min(11.6vw, 146px)/1 var(--display); letter-spacing: -.045em; text-decoration: none; white-space: nowrap; } .foot-l svg { flex: none; width: 1.36em; height: 1.36em; margin: 0 -.16em 0 -.34em; }
+.foot-l { display: flex; align-items: center; margin-top: 56px; font: 400 min(12.7vw, 160px)/1 var(--display); letter-spacing: -.045em; text-decoration: none; white-space: nowrap; } .foot-l svg { flex: none; width: 1.259em; height: 1.259em; margin: 0 -.2em -.06em -.13em; }
 .foot-b { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); }
 .foot-b p { max-width: 62em; }
 

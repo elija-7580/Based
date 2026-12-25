@@ -26,7 +26,7 @@ const html = (p) => {
   const who = drawing(p.path) ?? (p.path === "/" ? "run" : "notes");
   return `<!doctype html><html lang="en"><meta charset="utf-8"><style>${css}
 body{position:relative;width:1200px;height:630px;overflow:hidden;background:var(--desk)}
-.brand{position:absolute;left:60px;top:44px}
+.brand{position:absolute;left:40px;top:26px;zoom:1.5}
 h1{position:absolute;left:60px;top:148px;width:1080px;font-size:${small ? 62 : 74}px;line-height:1.06}h1 .pk:has(.pen-ring){margin-inline-start:.14em}
 .lead{position:absolute;left:60px;bottom:52px;width:560px;font-size:24px;line-height:1.42;max-width:none}
 .ink{--u:1.42px;position:absolute;right:64px;bottom:0;max-height:330px}</style>

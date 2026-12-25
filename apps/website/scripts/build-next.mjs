@@ -22,6 +22,7 @@ import { product } from "../src/next/pages/product.mjs";
 import { compare } from "../src/next/pages/compare.mjs";
 import { guides } from "../src/next/pages/guides.mjs";
 import { more } from "../src/next/pages/more.mjs";
+import { MARKS } from "../src/next/lib/brand.mjs";
 import { NAME } from "../src/next/lib/facts.mjs";
 import { tone } from "../src/next/lib/look.mjs";
 
@@ -94,8 +95,9 @@ export function build(out) {
   }
   if (existsSync(join(NEXT, "og"))) cpSync(join(NEXT, "og"), join(out, "og"), { recursive: true });
   put(out, "sitemap.xml", sitemap()); put(out, "llms.txt", llms());
-  // Files the site already has: favicon, marks, robots.txt, the picture for shared links, the Search Console proof.
+  // Files the site already has: robots.txt, the picture for shared links, the Search Console proof.
   for (const f of readdirSync(join(ROOT, "public"), { withFileTypes: true })) if (f.isFile() && !/^(index|404)\.html$|^sitemap\.xml$/.test(f.name)) cpSync(join(ROOT, "public", f.name), join(out, f.name));
+  for (const [f, svg] of Object.entries(MARKS)) put(out, f, svg);
   // Mails that were already sent load their picture from here.
   cpSync(join(ROOT, "public", "mail"), join(out, "mail"), { recursive: true });
   return PAGES.length;
