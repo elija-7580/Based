@@ -196,6 +196,8 @@ test("11, 12: Woche zeigt sieben Tage, Runs rollt im schmalen Fenster nur nach u
   await go(page, "calendar");
   await expect(page.locator(".cal-day")).toHaveCount(7);
   await expect(page.locator(".cal-day").last()).toBeInViewport({ ratio: 1 });
+  // Wochentag und Tag stehen ganz da; den Monat nennt die Überschrift.
+  expect(await page.locator(".cal-day button, .cal-day button *").evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible").length)).toBe(0);
   await go(page, "team-runs");
   const runs = page.getByTestId("team-runs-database").or(page.locator(".shell-database")).first();
   await expect(runs.getByRole("listitem").first()).toBeVisible();
