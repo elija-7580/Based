@@ -379,19 +379,13 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
   // (docs/mcp.md „Prompts“). Name klein mit Bindestrichen; optionales Argument `input` wird angehängt.
   {
     const used = new Set<string>();
-    const brain = new AgentBrain(pages.store);
-    // Über HTTP entsteht der Server je Anfrage neu: der Text eines Skills wird erst gebaut, wenn ihn jemand abruft.
-    for (const skill of brain.skillList(true)) {
+    for (const skill of new AgentBrain(pages.store).skills(true)) {
       const base = skill.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "skill";
       let name = base;
       for (let i = 2; used.has(name); i++) name = `${base}-${i}`;
       used.add(name);
       server.registerPrompt(name, { title: skill.name, description: skill.description || `Skill “${skill.name}” from Based`, argsSchema: { input: z.string().optional().describe("What to apply the skill to") } },
-        ({ input }: { input?: string | undefined }) => {
-          const now = brain.skill(skill.id);
-          if (!now?.enabled) throw new Error(`Skill “${skill.name}” is no longer available.`);
-          return { messages: [{ role: "user" as const, content: { type: "text" as const, text: now.body + (input?.trim() ? `\n\n---\n${input.trim()}` : "") } }] };
-        });
+        ({ input }: { input?: string | undefined }) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text: skill.body + (input?.trim() ? `\n\n---\n${input.trim()}` : "") } }] }));
     }
   }
 
