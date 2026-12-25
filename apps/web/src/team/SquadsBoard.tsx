@@ -68,7 +68,7 @@ export function SquadsBoard({ client, snap, now, readOnly, approvals, decide, on
   };
   if (!squads.length) return null;
   return <>
-    {readOnly ? null : <section className="squad-tray" data-seat-drop="out" data-drop={drag.held?.from ? drag.mark(undefined, "out") : undefined} aria-label="Your agents" data-testid="squad-tray">
+    {readOnly ? null : <section className="squad-tray" data-native-skip="" data-seat-drop="out" data-drop={drag.held?.from ? drag.mark(undefined, "out") : undefined} aria-label="Your agents" data-testid="squad-tray">
       <h2 className="t-section">Your agents</h2>
       <p className="t-desc">{drag.held?.from ? "Drop here to take the agent out of the squad." : "Drag an agent into a squad, or onto the lead to hand it over."}</p>
       <ul className="squad-tray-list">

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Was von einer Antwort zu sehen ist, ohne zu zeichnen: für den Verlauf im Web (ChatMessages.tsx) und für die
+// iPhone-App (mobile/NativeChat.tsx).
+import type { ChatPart, ChatTurnBuilder } from "@based/brain";
+import type { CircleState } from "@based/ui";
+import { groupSteps, isReadStep, stepLabel, type StepGroup } from "./steps.js";
+
+export const STEP_STATE: Record<string, CircleState> = { running: "running", waiting: "needs", failed: "failed", done: "done" };
+
+const LABEL_OF_VARIANT: Record<string, string> = { again: "Regenerated", shorter: "Shorter", simpler: "Simpler" };
+/** Wie eine Fassung heißt; `viewing` ist eine frühere, sonst gilt die neueste. */
+export const versionLabel = (turn: ChatTurnBuilder, viewing?: { label?: string }) =>
+  viewing ? `${viewing.label ? LABEL_OF_VARIANT[viewing.label] ?? viewing.label : "Original"} · earlier version` : turn.variantLabel ? LABEL_OF_VARIANT[turn.variantLabel] ?? turn.variantLabel : undefined;
+
+/** Teile einer Antwort in ihrer Reihenfolge; Schritte hintereinander bilden eine Liste. */
+export function blocksOf(parts: readonly ChatPart[]): (ChatPart | ChatPart[])[] {
+  const out: (ChatPart | ChatPart[])[] = [];
+  for (const p of parts) {
+    const last = out.at(-1);
+    if (p.kind !== "tool") out.push(p);
+    else if (Array.isArray(last)) last.push(p);
+    else out.push([p]);
+  }
+  return out;
+}
+
+/** Eingeklappt bleiben nur fertige Leseschritte weg; was wartet, scheiterte oder etwas änderte, steht da. */
+export const shownSteps = (block: readonly ChatPart[], all: boolean, waits: (p: ChatPart) => boolean): StepGroup[] =>
+  groupSteps(block, waits).filter((g) => all || g.parts.some((p) => p.status !== "done" || !!p.undo || !isReadStep(p) || waits(p)));
+
+/** Die eine Zeile über einer Antwort: was gerade geschieht, danach wie viele Schritte es waren. */
+export function activityOf(turn: ChatTurnBuilder, active: boolean, reconnecting: boolean, meta: string) {
+  const steps = turn.parts.filter((p) => p.kind === "tool");
+  const pending = steps.some((p) => p.status === "waiting");
+  const working = steps.findLast((p) => p.status === "running");
+  const thinking = turn.parts.some((p) => p.kind === "thinking");
+  const phase = reconnecting ? "Waiting for your server" : pending ? "Needs approval" : working ? stepLabel(working.toolName, working.input)
+    : turn.parts.at(-1)?.kind === "text" ? "Writing" : turn.isThinking || turn.parts.at(-1)?.kind === "thinking" ? "Thinking" : "Working";
+  if (!active && !steps.length && !thinking) return undefined;
+  const count = steps.length + (steps.length === 1 ? " step" : " steps");
+  return {
+    phase, pending, label: active ? phase : steps.length ? count : thinking ? "Thought" : "Details", count: steps.length ? count : undefined,
+    canExpand: !!meta || thinking || steps.some((step) => isReadStep(step) && step.status === "done"),
+  };
+}

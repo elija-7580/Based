@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Bereiche ohne eigenen Schirm (Agenten, Einstellungen, Verbindungen, Drive …) zeichnet in der iPhone-App trotzdem
+// SwiftUI: Sie bestehen aus den Bausteinen von @based/ui, und diese Datei liest daraus, was dort steht. Überschriften
+// werden Abschnitte, Zeilen werden Zeilen, Felder, Schalter und Auswahlen die von iOS (PanelScreen.swift). Ein Tipp
+// drückt das Element, das er meint; was gilt und was gespeichert wird, bleibt im Bereich. Dasselbe gilt für Dialoge und
+// Auswahlen über einem Schirm: Sie werden Blätter (FormSheet.swift).
+// Steht dort etwas, das sich so nicht sagen lässt (Zeichenfläche, Video, Terminal), liefert `readMirror` nichts, und
+// das Web zeigt die Fläche selbst. Regeln: docs/design/elements.md, „In SwiftUI“.
+import type { CircleState } from "@based/ui";
+import { pickEntry, systemItems, systemMenuOf, type SystemMenuItem } from "@based/ui/native";
+import type { NativeItem } from "./nativeForm.js";
+import type { NativeAction, NativeBlock, NativeChoice, NativeLead, NativeRow } from "./nativeScreens.js";
+import { systemSymbol } from "./systemSymbols.js";
+
+export type PanelItem = NativeItem
+  /** Eine Zeile. `tap`: Sie führt irgendwohin; `actions` stehen in einem Menü an ihrem Ende, eine einzelne als Knopf. */
+  | { kind: "row"; id: string; label: string; row: NativeRow; tap?: true; on?: boolean; /** Name einer Gruppe von Knöpfen darunter. */ bold?: true }
+  /** Ein Absatz. */ | { kind: "words"; id: string; label: string; tone?: "quiet" | "danger" }
+  /** Text mit Aufbau (Ergebnis eines Laufs). */ | { kind: "blocks"; id: string; label: string; blocks: NativeBlock[] }
+  /** Balken je Tag oder Gruppe. */ | { kind: "chart"; id: string; label: string; points: { label: string; value: number }[] }
+  /** Öffnet ein Menü von iOS, `value` ist, was gerade gilt. */ | { kind: "menu"; id: string; label: string; value?: string; items: SystemMenuItem[]; disabled?: true };
+export interface PanelSection { id: string; title?: string; note?: string; count?: string; /** Lässt sich auf- und zuklappen: Kennung des Knopfs dafür. */ fold?: string; open?: boolean; items: PanelItem[] }
+export interface PanelView {
+  /** Es wird noch geladen. */ loading?: true; title?: string; detail?: string; tabs?: { id: string; choices: NativeChoice[] }; search?: { id: string; placeholder: string; value: string }; /** Was die Ansicht ändert (Filter, Sortierung), im Menü neben dem Titel. */ tools?: PanelItem[];
+  sections: PanelSection[]; empty?: { title: string; text: string; symbol?: string; button?: string; press?: string };
+}
+
+const SKIP = "[hidden], [aria-hidden=true], template, script, style, kbd, .keycaps, .based-button-keys, [role=tooltip], [popover]:not(:popover-open), .topbar, .area-keys, .based-hints, .agents-back, .settings-back, .settings-leave, .inbox-back, [data-native-back], [data-native-page], .astryx-tab-scroll-button, .sr-only, [data-native-skip]";
+const UNREADABLE = "canvas, iframe, video, audio, .xterm, [data-native-web]";
+const CONTROL = "button, a[href], input, select, textarea, [role=button], [role=switch], [role=radiogroup], [role=tablist], [role=combobox], [role=checkbox]";
+const HEADING = ".settings-subhead, h1, h2, h3, h4, legend, .t-section, .t-label, .panel-box > strong, .settings-nav-head, .conn-title, section > .t-meta:first-child, .drive-sources-head";
+const ROW = "li, tr, .based-row, .based-choice, .settings-row, .backlink-with-action, .backlink, .tree-row, [role=option], [role=row], .squad-node, .seat-card";
+/** Leiste über einer Liste: Reiter, Suche und was die Ansicht ändert. */
+const BAR = ".conn-bar, .drive-bar, .calls-bar, .cust-bar, .trash-bar, .panel-tools, .portfolio-tools";
+
+const ids = new WeakMap<Element, string>();
+let count = 0;
+export const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el, id = "m" + ++count); return id; };
+const drawn = (el: Element) => el.getClientRects().length > 0;
+const off = (el: Element) => (el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true";
+const skipped = (el: Element) => el.matches(SKIP) || !drawn(el) && getComputedStyle(el).display !== "contents";
+const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** Text eines Elements ohne das, was nur am Desktop zählt (Tasten) oder nicht vorgelesen wird. */
+function wordsOf(el: Element): string {
+  let out = "";
+  for (const node of el.childNodes) {
+    if (node.nodeType === Node.TEXT_NODE) out += node.nodeValue ?? "";
+    else if (node instanceof Element && !node.matches(SKIP)) out += node.tagName === "BR" ? "\n" : wordsOf(node);
+  }
+  return out;
+}
+/** Name eines Felds. „Required“ dahinter sagt in iOS der Knopf oben: Er geht erst, wenn alles Nötige dasteht. */
+function labelWords(el: Element): string {
+  const mark = [...el.children].find((x) => x.firstElementChild?.matches("[aria-hidden=true]") && /^\s*∙/.test(x.textContent ?? ""));
+  return tidy(mark ? wordsOf(el).slice(0, -wordsOf(mark).length) : wordsOf(el));
+}
+const inline = (el: Element) => /^(inline|contents)$/.test(getComputedStyle(el).display);
+/** Die Texte eines Elements, so getrennt, wie sie gezeichnet stehen: was in einer Zeile fließt, bleibt ein Stück. */
+function textsOf(el: Element, except: ReadonlySet<Element> = new Set()): string[] {
+  if (except.has(el) || skipped(el)) return [];
+  const kids = [...el.children].filter((x) => !x.matches(SKIP));
+  const flows = !/flex|grid|table-row/.test(getComputedStyle(el).display) && kids.every((x) => inline(x) && !except.has(x));
+  if (flows || !kids.length) { const text = tidy(wordsOf(el)); return text ? [text] : []; }
+  const own = tidy([...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.nodeValue).join(" "));
+  return [...(own ? [own] : []), ...kids.flatMap((x) => textsOf(x, except))];
+}
+export const nameOf = (el: Element) => { const seen = tidy(wordsOf(el)), label = el.getAttribute("aria-label"); return seen || label || tidy(el.textContent ?? ""); };
+/** Der volle Name, wo der kurze allein nichts sagt („Connect“ in einer Liste von Diensten). */
+const fullName = (el: Element) => el.getAttribute("aria-label") || nameOf(el);
+
+function leadOf(el: Element): NativeLead | undefined {
+  const at = [...el.querySelectorAll("svg, img")].find((x) => !x.closest("[data-native-skip]"));
+  if (!at) return undefined;
+  if (at.hasAttribute("data-part")) return { part: Number(at.getAttribute("data-part")) };
+  if (at.classList.contains("status-circle")) return { state: (at.getAttribute("data-state") ?? "open") as CircleState };
+  const symbol = systemSymbol((at as SVGElement).dataset["icon"], "");
+  return symbol ? { symbol } : undefined;
+}
+/** „12 Dec 0, 13 Dec 4“ → Balken. So beschreiben die Diagramme sich im Web für Screenreader. */
+function chartOf(text: string) {
+  const cut = text.indexOf(": "), points = text.slice(cut + 2).split(", ").map((x) => /^(.+) (\d+(?:\.\d+)?)$/.exec(x));
+  return cut > 0 && points.length > 2 && points.every(Boolean) ? { label: text.slice(0, cut), points: points.map((x) => ({ label: x![1]!, value: Number(x![2]) })) } : undefined;
+}
+const symbolOf = (el: Element) => { const icon = el.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"]; return systemSymbol(icon, nameOf(el)); };
+/** Führt ein Tipp auf das Element selbst irgendwohin? */
+const taps = (el: Element) => el.matches("button, a[href], [role=button], [role=option], [data-tap]");
+
+/** Kennung → Element, für den Tipp danach. */
+export type Pressed = Map<string, HTMLElement>;
+
+/** Liest eine Fläche. `undefined`: Sie lässt sich nicht als Liste sagen. */
+export function readMirror(root: Element, pressed: Pressed): PanelView | undefined {
+  pressed.clear();
+  if ([...root.querySelectorAll(UNREADABLE)].some((x) => drawn(x) && !x.closest("[hidden]"))) return undefined;
+  const view: PanelView = { sections: [] };
+  let section: PanelSection | undefined;
+  const id = (el: Element) => { const key = idOf(el); pressed.set(key, el as HTMLElement); return key; };
+  const open = (el: Element, title?: string): PanelSection => { const made: PanelSection = { id: idOf(el), ...(title ? { title } : {}), items: [] }; view.sections.push(made); section = made; return made; };
+  const put = (item: PanelItem | undefined, el: Element) => { if (item) (section ?? open(el)).items.push(item); };
+  const words = (text: string, el: Element) => {
+    const last = section?.items.at(-1);
+    // Die Beschriftung eines Schalters steht schon bei ihm.
+    if (!text || last && "label" in last && (last.label === text || "detail" in last && last.detail === text)) return;
+    const quiet = el.matches(".t-desc, .t-meta, [data-color=secondary]") || !!el.closest(".t-desc, .t-meta, [data-color=secondary]");
+    // Ein Satz gleich unter der Überschrift gehört zu ihr.
+    if (section && !section.items.length && quiet && !section.note && section.title) { section.note = text; return; }
+    if (!section && !view.sections.length && quiet && !view.detail) { view.detail = text; return; }
+    // Name und darunter, was dazu zu sagen ist: eine Zeile.
+    if (quiet && last?.kind === "row" && last.row.id === last.id && last.bold && !last.row.detail) { last.row.detail = text; return; }
+    if (!quiet && text.length < 60 && Number(getComputedStyle(el).fontWeight) >= 600) { const key = idOf(el); put({ kind: "row", id: key, label: text, bold: true, row: { id: key, title: text } }, el); return; }
+    put({ kind: "words", id: idOf(el), label: text, ...(el.closest("[role=alert]") || el.matches(".routine-error") ? { tone: "danger" as const } : quiet ? { tone: "quiet" as const } : {}) }, el);
+  };
+
+  const choices = (el: Element): NativeChoice[] => [...el.querySelectorAll<HTMLElement>("[role=radio], [role=tab]")].filter((x) => drawn(x) || x.matches("[role=tab]")).map((x) => ({
+    id: id(x), label: tidy(wordsOf(x)) || x.getAttribute("aria-label") || "", ...(x.getAttribute("aria-checked") === "true" || x.getAttribute("aria-selected") === "true" ? { on: true } : {}) }));
+  const oneOf = (el: Element, label: string, detail?: string): PanelItem => {
+    const all = choices(el), value = all.find((x) => x.on)?.id ?? "";
+    // Nebeneinander steht nur, was ohne Kürzung in eine Zeile passt.
+    const side = !detail && all.length <= 4 && all.reduce((n, x) => n + x.label.length + 3, 0) <= 36 && !label;
+    return { kind: side ? "segments" : "pick", id: id(el), label: label || el.getAttribute("aria-label") || "", ...(detail ? { detail } : {}), value, choices: all.map(({ on: _, ...x }) => x) };
+  };
+  const labelOf = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) => tidy([...el.labels ?? []].map(labelWords).join(" ")) || el.getAttribute("aria-label") || el.getAttribute("placeholder") || "";
+  const named = (el: HTMLInputElement | HTMLTextAreaElement, label: string) => (label && el.placeholder !== label ? { named: true as const } : {});
+  const hintOf = (el: Element) => tidy((el.getAttribute("aria-describedby") ?? "").split(" ").map((x) => x && el.ownerDocument.getElementById(x)).filter((x): x is HTMLElement => !!x && !x.matches("[role=tooltip]")).map((x) => wordsOf(x)).join(" "));
+  const field = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, given = "", under?: string): PanelItem | undefined => {
+    const label = given || labelOf(el), hint = under || hintOf(el), base = { id: id(el), label, ...(hint ? { detail: hint } : {}), ...(off(el) ? { disabled: true as const } : {}) };
+    if (el instanceof HTMLSelectElement) return { ...base, kind: "pick", value: el.value, choices: [...el.options].map((o) => ({ id: o.value, label: o.label })) };
+    if (el instanceof HTMLTextAreaElement) return { ...base, kind: "text", long: true, ...named(el, label), value: el.value, placeholder: el.placeholder || label };
+    if (el.type === "file") return undefined;
+    if (el.type === "checkbox") return { ...base, kind: "toggle", on: el.checked };
+    if (el.type === "date" || el.type === "datetime-local") { const [day = "", time] = el.value.split("T"); return { ...base, kind: "date", value: day, ...(el.type === "date" ? {} : { time: time ?? "09:00" }), ...(el.required ? {} : { none: "No date" }) }; }
+    const keys = el.type === "password" ? "secret" as const : el.type === "url" || el.inputMode === "url" ? "url" as const : el.type === "email" ? "email" as const : el.type === "number" || /numeric|decimal/.test(el.inputMode) ? "number" as const : undefined;
+    return { ...base, kind: "text", ...named(el, label), value: el.value, placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") ? { focus: true as const } : {}) };
+  };
+  const button = (el: HTMLElement): PanelItem => {
+    const label = nameOf(el), symbol = el.querySelector("svg") ? symbolOf(el) : undefined, dim = off(el) ? { disabled: true as const } : {};
+    if (el.getAttribute("role") === "switch") return { kind: "toggle", id: id(el), label: fullName(el), on: el.getAttribute("aria-checked") === "true", ...dim };
+    if (el.getAttribute("role") === "checkbox" || el.hasAttribute("aria-pressed")) return { kind: "toggle", id: id(el), label, on: (el.getAttribute("aria-checked") ?? el.getAttribute("aria-pressed")) === "true", ...dim };
+    if (/^(menu|listbox|true)$/.test(el.getAttribute("aria-haspopup") ?? "") || el.getAttribute("role") === "combobox") {
+      // „Sort: Name“ sagt zweierlei: was gewählt wird und was gilt.
+      const cut = label.indexOf(": "), own = el.getAttribute("role") === "combobox" ? tidy([...(el as HTMLInputElement).labels ?? []].map(labelWords).join(" ")) || el.getAttribute("aria-label") || "" : "";
+      const entries = systemMenuOf(el);
+      // Öffnet der Knopf kein Menü, sondern ein Blatt, bleibt er ein Knopf mit seinem Stand.
+      const said = own && own !== label ? { label: own, value: label } : cut > 0 ? { label: label.slice(0, cut), value: label.slice(cut + 2) } : { label };
+      return entries ? { kind: "menu", id: id(el), ...said, items: systemItems(entries), ...dim } : { kind: "info", id: id(el), ...said, link: true, ...dim };
+    }
+    const variant = el.dataset["variant"];
+    return { kind: "button", id: id(el), label, ...(symbol ? { symbol } : {}), ...(variant === "primary" ? { role: "primary" as const } : variant === "danger" || variant === "destructive" ? { role: "danger" as const } : {}), ...dim };
+  };
+  const control = (el: Element, named = "", under?: string): PanelItem | undefined => {
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return el.getAttribute("role") === "combobox" && el instanceof HTMLInputElement && el.readOnly ? button(el) : field(el, named, under);
+    if (el.matches("[role=radiogroup], [role=tablist]")) return oneOf(el, named, under);
+    const made = button(el as HTMLElement);
+    return named && made.kind === "toggle" ? { ...made, label: named, ...(under ? { detail: under } : {}) } : named && made.kind === "menu" ? { ...made, label: named, value: made.value ?? made.label } : made;
+  };
+  /** Die äußersten Bedienelemente: der Knopf, nicht das Feld in ihm. */
+  const controls = (el: Element) => [...el.querySelectorAll(CONTROL)].filter((x) => drawn(x) && !x.closest(SKIP) && !(x.parentElement?.closest(CONTROL) && el.contains(x.parentElement.closest(CONTROL)) && x.parentElement.closest(CONTROL) !== el) && !(x.closest(".astryx-field") && /^Clear /.test(x.getAttribute("aria-label") ?? "")));
+
+  /** Eine Zeile. `false`: Darin steht mehr als eine Zeile, dann wird sie wie eine Fläche gelesen. */
+  const line = (el: Element): boolean => {
+    const inside = controls(el), inputs = inside.filter((x) => x.matches("input:not([type=file]), select, textarea, [role=radiogroup], [role=tablist], [role=switch]" + (el.matches(".settings-row") ? ", [aria-haspopup=menu], [role=combobox]" : "")));
+    if (inputs.length) {
+      if (inside.length > 1 || el.querySelector("textarea")) return false;
+      const [label = "", ...rest] = textsOf(el, new Set(inside));
+      const item = control(inputs[0]!, label || undefined, rest.join(" ") || undefined);
+      put(item, el);
+      return true;
+    }
+    if (el.querySelector("pre, table, .bx2-editor, [role=img]:not(span)")) return false;
+    // Mehrere Wege in einer Einstellung stehen einzeln darunter, jeder mit seinem Namen.
+    if (el.matches(".settings-row") && inside.length > 1) {
+      const [label = "", ...rest] = textsOf(el, new Set(inside)), key = idOf(el);
+      if (label) put({ kind: "row", id: key, label, bold: true, row: { id: key, title: label, ...(rest.length ? { detail: rest.join(" ") } : {}) } }, el);
+      for (const x of inside) put(control(x), x);
+      return true;
+    }
+    const nested = [...el.querySelectorAll(ROW)].filter((x) => x !== el && drawn(x) && !x.closest(SKIP));
+    if (nested.length > 1 || nested.length === 1 && !el.matches("li")) return false;
+    if (nested.length === 1) return line(nested[0]!);
+    const title = el.querySelector(".based-row-title, .based-choice-title, .backlink-title, strong");
+    // Ein Knopf, der alles sagt, was hier steht, ist die Zeile selbst.
+    const whole = inside.length === 1 && !title && !textsOf(el, new Set(inside)).length ? inside[0] : undefined;
+    const main = taps(el) ? el : whole ?? inside.find((x) => title ? x.contains(title) : x === inside[0] && (nameOf(x).length > 0 && textsOf(el)[0]?.startsWith(nameOf(x).slice(0, 12))));
+    if (whole && main === whole && /^(primary|secondary)$/.test((whole as HTMLElement).dataset["variant"] ?? "")) return false;
+    const others = inside.filter((x) => x !== main && !main?.contains(x) || (main === el && x !== el));
+    const apart = new Set<Element>(others), end = el.querySelector(".based-row-meta, .based-choice-count, .connected-label, .foryou-side .t-meta, time");
+    if (end) apart.add(end);
+    const texts = textsOf(el, apart).map((x) => x.replace(/^[·\s]+|[·\s]+$/g, "")).filter(Boolean), time = !title && /^\d{1,2}:\d{2}$/.test(texts[0] ?? "") && texts.length > 1 ? texts.shift() : undefined;
+    const name = title ? tidy(wordsOf(title)) : texts[0] ?? el.getAttribute("aria-label") ?? "";
+    const rest = texts.filter((x) => x !== name), known = leadOf(el.querySelector(".based-row-icon, .based-choice-dot, [data-icon], .status-circle")?.parentElement ?? el);
+    // Ein Logo oder Bild, das iOS nicht kennt: Dort steht der Anfangsbuchstabe.
+    const lead = known ?? (name && el.querySelector(".based-row-icon svg, .based-row-icon img, .conn-logo, .avatar, [class*=avatar]") ? { letter: name[0]!.toUpperCase() } : undefined);
+    const actions = others.filter((x) => nameOf(x) && !off(x)).flatMap((x): NativeAction[] => {
+      const key = id(x), entries = x.hasAttribute("aria-haspopup") ? systemMenuOf(x) : undefined, symbol = symbolOf(x);
+      // „More“ in einer Zeile: Seine Einträge stehen gleich in ihrem Menü.
+      if (entries) return systemItems(entries).flatMap((m, i) => m.label && !m.disabled ? [{ id: key + "#" + i, label: m.label, ...(m.symbol ? { symbol: m.symbol } : {}), ...(m.danger ? { danger: true as const } : {}) }] : []);
+      return [{ id: key, label: nameOf(x).replace(": " + name, ""), ...(symbol ? { symbol } : {}), ...(/danger|destructive/.test((x as HTMLElement).dataset["variant"] ?? "") ? { danger: true as const } : {}), ...(main && /^(dismiss|delete|remove|archive)/i.test(nameOf(x)) ? { edge: "trailing" as const } : {}) }];
+    });
+    if (!name && !actions.length) return true;
+    if (el.matches(".settings-row")) {
+      // Ein Satz ist kein Wert: Er steht unter dem Namen.
+      if (!inside.length && rest.length === 1 && rest[0]!.length > 32) { put({ kind: "row", id: idOf(el), label: name, row: { id: idOf(el), title: name, detail: rest[0]! } }, el); return true; }
+      if (!inside.length) { put({ kind: "info", id: idOf(el), label: name, ...(rest.length > 1 ? { detail: rest.slice(0, -1).join(" ") } : {}), ...(rest.length ? { value: rest.at(-1)! } : {}) }, el); return true; }
+    }
+    const tone = el.querySelector(".based-row-meta[data-tone=danger]") ? { tone: "danger" as const } : {}, ended = end ? tidy(wordsOf(end)) : time, selected = el.getAttribute("aria-current") === "true" || el.querySelector("[aria-current=true]") || el.getAttribute("aria-checked") === "true";
+    const key = main ? id(main) : idOf(el);
+    put({ kind: "row", id: key, label: name, ...(main ? { tap: true as const } : {}), ...(selected ? { on: true } : {}),
+      row: { id: key, title: name, ...(rest.length ? { detail: rest.join(" · ") } : {}), ...(ended ? { end: ended, ...tone } : {}), ...(lead ? { lead } : {}), ...(el.matches("[data-unread]") ? { unread: true } : {}), ...(actions.length ? { actions } : {}) } }, el);
+    return true;
+  };
+
+  /** Ein Projekt ist eine eigene Karte: oben Name, Ziel und wie weit es ist, darunter, was als Nächstes kommt. */
+  const project = (el: Element) => {
+    const head = el.querySelector<HTMLElement>(".portfolio-name button")!, next = el.querySelector<HTMLElement>(".portfolio-next button"), more = el.querySelector<HTMLElement>("[aria-haspopup]");
+    const said = (at: string) => { const x = el.querySelector(at); return x ? tidy(wordsOf(x)) : ""; };
+    const title = nameOf(head), goal = said(".portfolio-goal"), how = said(".portfolio-progress > .t-ui"), key = id(head), lead = leadOf(head), waits = el.hasAttribute("data-waiting");
+    // Was unten beim nächsten Schritt steht, sagt die Karte oben nicht noch einmal.
+    const step = said(".portfolio-sub"), stand = waits ? "Needs you" : how === "No tasks" || step.split(" · ").includes(how) ? "" : how, under = [...step.split(" · ").filter((x) => x !== stand), said(".portfolio-people")].filter(Boolean).join(" · ");
+    const entries = more && systemMenuOf(more), first = more && entries ? systemItems(entries).flatMap((m, i) => m.label && m.label !== "Open" ? [{ id: id(more) + "#" + i, label: m.label }] : []) : [];
+    open(el);
+    put({ kind: "row", id: key, label: title, tap: true, row: { id: key, title, ...(goal ? { detail: goal } : {}), ...(stand ? { end: stand, ...(waits ? { tone: "needs" as const } : {}) } : {}), ...(lead ? { lead } : {}), strong: true, ...(first.length ? { actions: first } : {}) } }, head);
+    if (next) { const to = id(next), sign: NativeLead | undefined = waits ? { state: "needs" } : leadOf(next); put({ kind: "row", id: to, label: nameOf(next), tap: true, row: { id: to, title: nameOf(next), ...(under ? { detail: under } : {}), ...(sign ? { lead: sign } : {}) } }, next); }
+    section = undefined;
+  };
+
+  /** Name und Wert einer Eigenschaft stehen in einer Zeile; wo ein Tipp den Wert ändert, sagt es der Pfeil. */
+  const property = (el: Element) => {
+    const label = tidy(wordsOf(el.querySelector(".based-property-label")!)), at = el.querySelector(".based-property-value")!, [first, ...more] = controls(at);
+    if (!first) { put({ kind: "info", id: idOf(el), label, value: textsOf(at).join(" ") }, el); return; }
+    put(first.matches(".based-editable") ? { kind: "info", id: id(first), label, value: nameOf(first), link: true } : control(first, label), first);
+    for (const x of more) put(control(x), x);
+  };
+
+  const editor = (el: Element) => {
+    const blocks: NativeBlock[] = [...el.querySelectorAll<HTMLElement>("[data-editable-id]")].filter(drawn).map((x): NativeBlock => {
+      const kind = /bx2-t-(\w+)/.exec(x.className)?.[1] ?? "text", text = (x.textContent ?? "").trim(), depth = Number(x.closest<HTMLElement>("[data-depth]")?.dataset["depth"] ?? 0);
+      const level = /^heading(\d)/.exec(kind)?.[1], mark = tidy(x.parentElement?.querySelector(".bx2-marker")?.textContent ?? "");
+      return level ? { kind: "heading", text, level: Number(level) } : kind === "code" ? { kind: "code", text } : kind === "quote" ? { kind: "quote", text } : mark ? { kind: "item", text, mark, depth } : { kind: "text", text };
+    }).filter((b) => "text" in b && b.text);
+    if (blocks.length) put({ kind: "blocks", id: idOf(el), label: "", blocks }, el);
+  };
+
+  const walk = (el: Element) => {
+    if (skipped(el)) return;
+    if (el.matches(".bx2-editor")) { editor(el); return; }
+    if (el.matches(".based-empty, .astryx-empty-state")) {
+      const act = el.querySelector<HTMLElement>("button"), title = tidy(wordsOf(el.querySelector(".astryx-empty-state-title") ?? el)), text = tidy(wordsOf(el.querySelector(".astryx-empty-state-description") ?? el)), icon = systemSymbol(el.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"], "");
+      view.empty = { title, text: text === title ? "" : text, ...(icon ? { symbol: icon } : {}), ...(act ? { button: nameOf(act), press: id(act) } : {}) };
+      return;
+    }
+    if (el.matches(".portfolio-start")) {
+      const [title = "", ...more] = textsOf(el, new Set(controls(el))), act = el.querySelector<HTMLElement>("button"), icon = el.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"], symbol = icon && systemSymbol(icon, "");
+      view.empty = { title, text: more.join(" "), ...(symbol ? { symbol } : {}), ...(act ? { button: nameOf(act), press: id(act) } : {}) };
+      return;
+    }
+    if (el.matches("h1") && !view.title) { view.title = tidy(wordsOf(el)); return; }
+    if (el.matches(".based-group-head")) {
+      const head = el.querySelector("button"), made = open(el, tidy([...(head ?? el).children].filter((x) => !x.matches(".t-meta, .based-group-arrow")).map(wordsOf).join(" "))), n = el.querySelector(".t-meta");
+      if (n) made.count = tidy(wordsOf(n));
+      if (head) { made.fold = id(head); made.open = head.getAttribute("aria-expanded") !== "false"; }
+      return;
+    }
+    if (el.matches("[role=tablist]") && !view.tabs || el.matches(".settings-tabs, .conn-bar .based-switcher, .calls-bar .based-switcher, .cust-bar .based-switcher") && !view.tabs) { const at = el.matches("[role=tablist]") ? el : el.querySelector("[role=radiogroup]"); if (at) view.tabs = { id: id(at), choices: choices(at) }; return; }
+    if (el instanceof HTMLInputElement && el.type === "search" && !view.search) { view.search = { id: id(el), placeholder: el.placeholder || labelOf(el), value: el.value }; return; }
+    if (el.matches(".metrics, .team-tiles, dl")) {
+      open(el);
+      for (const x of el.children) { const [label = "", value = "", ...rest] = textsOf(x); if (label) put({ kind: "info", id: idOf(x), label, value: [value, ...rest].join(" · ") }, x); }
+      section = undefined;
+      return;
+    }
+    if (el.matches(HEADING) && !controls(el).length) { const text = tidy(wordsOf(el)); if (text) open(el, text); return; }
+    if (el.matches("table")) {
+      const heads = [...el.querySelectorAll("thead th")].map((x) => tidy(wordsOf(x)));
+      for (const row of el.querySelectorAll("tbody tr")) {
+        const cells = [...row.children], act = controls(row)[0], name = tidy(wordsOf(cells[0] ?? row)), key = act ? id(act) : idOf(row);
+        put({ kind: "row", id: key, label: name, ...(act ? { tap: true as const } : {}), row: { id: key, title: name, detail: cells.slice(1).map((x, i) => [heads[i + 1], tidy(wordsOf(x))]).filter(([, value]) => value).map(([head, value]) => (head ? head + " " : "") + value).join(" · ") } }, row);
+      }
+      return;
+    }
+    if (el.matches(BAR)) {
+      const own = section, rows: PanelSection = { id: idOf(el), items: [] };
+      section = rows;
+      for (const x of el.children) walk(x);
+      section = own;
+      const tools = rows.items.filter((x) => x.kind === "menu" || x.kind === "pick" || x.kind === "segments" || x.kind === "toggle");
+      if (tools.length) view.tools = [...view.tools ?? [], ...tools];
+      if (tools.length < rows.items.length) view.sections.push({ ...rows, items: rows.items.filter((x) => !tools.includes(x)) });
+      return;
+    }
+    if (el.matches(".portfolio-row")) { project(el); return; }
+    if (el.matches(".based-property")) { property(el); return; }
+    // Das Ziel steht unter dem Namen, zu ändern im Menü („Edit project…“).
+    if (el.matches(".project-subtitle") && !view.detail && !el.querySelector("[data-empty], input")) { view.detail = tidy(wordsOf(el)); return; }
+    if (el.matches(".project-page-body")) { open(el, "Notes"); for (const x of el.children) walk(x); section = undefined; return; }
+    // Diktieren kann die Tastatur von iOS, erwähnen das Blatt „Ask Based“: Hier bleiben Feld und Senden.
+    if (el.matches(".composer")) {
+      const write = el.querySelector("textarea"), send = el.querySelector<HTMLElement>("button[type=submit]"), wrong = el.querySelector(".composer-error");
+      open(el);
+      if (write) { const item = field(write); if (item?.kind === "text") delete item.named; put(item, write); }
+      if (send) put(button(send), send);
+      if (wrong) words(tidy(wordsOf(wrong)), wrong);
+      section = undefined;
+      return;
+    }
+    if (el.matches(ROW) && line(el)) return;
+    if (el.matches(CONTROL)) { put(control(el), el); return; }
+    if (el.matches("[role=img][aria-label]")) {
+      const chart = chartOf(el.getAttribute("aria-label")!);
+      if (chart) { put({ kind: "chart", id: idOf(el), ...chart }, el); return; }
+      put({ kind: "words", id: idOf(el), label: el.getAttribute("aria-label")!, tone: "quiet" }, el); return; }
+    if (el.matches("label, .astryx-field-label")) return;
+    if (el.matches("pre")) { put({ kind: "blocks", id: idOf(el), label: "", blocks: [{ kind: "code", text: el.textContent ?? "" }] }, el); return; }
+    // Was ein Feld erklärt, steht schon bei ihm.
+    if (el.matches(".astryx-field")) {
+      const find = el.querySelector<HTMLInputElement>("input[type=search]");
+      if (find && !view.search) { walk(find); return; }
+      for (const x of controls(el)) put(control(x), x); const error = el.querySelector("[role=alert]"); if (error) words(tidy(wordsOf(error)), error); return; }
+    if (el.matches(".astryx-switch-field, .astryx-checkbox-field, .based-check")) { for (const x of controls(el)) put(control(x), x); return; }
+    if (!controls(el).length && !el.querySelector(ROW + ", " + HEADING + ", h1, table, .bx2-editor, .based-empty, pre, [role=img], .metrics, dl")) { for (const text of textsOf(el)) words(text, el); return; }
+    if (el.matches("section, .astryx-card, form, fieldset, ul, ol, [role=listbox]") && section?.items.length && !el.closest("li")) section = undefined;
+    const own = tidy([...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.nodeValue).join(" "));
+    if (own) words(own, el);
+    for (const x of el.children) walk(x);
+  };
+  walk(root);
+  view.sections = view.sections.filter((s) => s.items.length || s.fold && s.count !== "0" || s.note || s.title && s.count === undefined);
+  return view;
+}
+
+/** Schreibt in ein Feld, wie es eine Taste täte: React hört nur auf den Setzer des Elements selbst. */
+const write = (el: HTMLElement, value: string) => {
+  const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  if (el instanceof HTMLSelectElement) el.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
+/** Was ein Tipp in der Hülle an der gelesenen Fläche bewirkt. */
+export function mirrorHandlers(pressed: Pressed) {
+  const at = (id: string) => { const el = pressed.get(id); return el?.isConnected && !off(el) ? el : undefined; };
+  const press = (id: string) => { at(id)?.click(); };
+  /** Ein Eintrag aus dem Menü eines Knopfs. Es gilt der Eintrag, den man las, auch wenn sich die Liste inzwischen verschob. */
+  const pick = (id: string, index: number, label?: string) => {
+    const el = at(id), entries = el && systemMenuOf(el);
+    if (!entries) return;
+    const items = systemItems(entries);
+    pickEntry(entries, !label || items[index]?.label === label ? index : items.findIndex((x) => x.label === label));
+  };
+  return {
+    press, pick, tap: press,
+    action: (_: string, action: string) => { const [id = "", index] = action.split("#"); if (index === undefined) press(id); else pick(id, Number(index)); },
+    set: (id: string, value: string | boolean) => {
+      const el = at(id);
+      if (!el) return;
+      // Eine Auswahl nennt den Knopf, der sie ausmacht; ein Schalter dreht sich nur, wenn er anders steht.
+      if (el.matches("[role=radiogroup], [role=tablist]")) press(String(value));
+      else if (typeof value === "boolean") { const now = el instanceof HTMLInputElement ? el.checked : (el.getAttribute("aria-checked") ?? el.getAttribute("aria-pressed")) === "true"; if (now !== value) el.click(); }
+      else write(el, el instanceof HTMLInputElement && el.type === "datetime-local" ? value.replace(" ", "T") : value);
+    },
+    search: (words: string) => { const el = [...pressed.values()].find((x) => x instanceof HTMLInputElement && x.type === "search" && x.isConnected); if (el) write(el, words); },
+    /** Return im Feld, und wenn es die Tastatur abgibt: Manche Felder speichern erst dann. */
+    submit: (id: string) => { at(id)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); },
+    leave: (id: string) => { at(id)?.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); },
+  };
+}

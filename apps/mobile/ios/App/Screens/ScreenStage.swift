@@ -19,11 +19,22 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     var changed: (() -> Void)?
     /// Goes back where the workspace came from. Nil when there is nothing before.
     var back: (() -> Void)?
+    /// Goes to the place beside this one: -1 before it, 1 after it.
+    var beside: ((Int) -> Void)?
+    /// Deeper than the start of a place. Only there the edges belong to the way back.
+    var rests = false
     /// The screen a list was opened from, when SwiftUI drew that one too: it lies below while the finger pulls.
     private var from: [String: String] = [:]
-    /// The lists seen last, the newest at the end.
-    private var lists: [String] = []
-    private static let kept = 4
+    /// The lists and pages seen last, the newest at the end.
+    private var deep: [String] = []
+    private static let kept = 6
+    /// Lists, pages and conversations lie deeper than Home, the inbox and the search.
+    static func isDeep(_ screen: String?) -> Bool {
+        guard let screen else { return false }
+        return screen == "calendar" || ["list:", "page:", "thread:", "chat:", "panel:"].contains { screen.hasPrefix($0) }
+    }
+    static func isThread(_ screen: String?) -> Bool { screen?.hasPrefix("thread:") == true }
+    static func isChat(_ screen: String?) -> Bool { screen?.hasPrefix("chat:") == true }
     private var slide: UIViewPropertyAnimator?
     /// The finger has already moved the screens, the workspace only follows.
     private var pulled = false
@@ -31,6 +42,12 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     private lazy var edge: UIScreenEdgePanGestureRecognizer = {
         let made = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(pull))
         made.edges = .left
+        made.delegate = self
+        return made
+    }()
+    private lazy var far: UIScreenEdgePanGestureRecognizer = {
+        let made = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(aside))
+        made.edges = .right
         made.delegate = self
         return made
     }()
@@ -47,25 +64,32 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         view.backgroundColor = Palette.groundColor
         view.clipsToBounds = true
         view.addGestureRecognizer(edge)
+        view.addGestureRecognizer(far)
     }
 
-    /// `step` says how the workspace got there: 1 deeper, -1 back, 0 beside (another tab, or from a page of its own).
-    func show(_ name: String?, step: Int = 0) {
+    /// `step` says how the workspace got there: 1 deeper, -1 back, 0 from a page of its own. `beside`: another place, 1 to
+    /// the right of the last one and -1 to its left.
+    func show(_ name: String?, step: Int = 0, beside side: Int = 0) {
         guard let name = name ?? (screen == "search" ? base : nil) else { return }
         if name != "search" { base = name }
         guard name != screen, let host = hosts[name] ?? make(name) else { return }
         settle()
         let old = screen.flatMap { hosts[$0] }
+        old?.view.endEditing(true)
         // From one list back to the one it was opened from.
         let step = step > 0 && screen.flatMap({ from[$0] }) == name ? -1 : step
-        if step > 0, let screen { from[name] = screen } else if step == 0 { from[name] = nil }
+        // The next conversation takes the place of the last one: back leads to the same list.
+        let next = Self.isThread(screen) && Self.isThread(name)
+        if next { from[name] = screen.flatMap { from[$0] } } else if step > 0, let screen { from[name] = screen } else if step == 0 { from[name] = nil }
         screen = name
         looks = 0
         host.view.isHidden = false
-        if step != 0, !pulled, let old, !UIAccessibility.isReduceMotionEnabled { move(old.view, host.view, step) } else { rest() }
+        if step != 0 || side != 0, !next, !pulled, let old, !UIAccessibility.isReduceMotionEnabled { move(old.view, host.view, side != 0 ? side : step, whole: side != 0) } else { rest() }
         pulled = false
         remember(name)
         follow()
+        // Areas share one panel (agents and projects): opened anew it begins at its top, on the way back it stays.
+        if name.hasPrefix("panel:"), step >= 0 { settle(name, until: .now + Self.rest) }
     }
 
     /// Only the open screen, at its place.
@@ -81,10 +105,11 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     }
 
     /// Deeper comes in from the right, back leaves to the right, the one below moves a little (as in every app of iOS).
-    private func move(_ old: UIView, _ next: UIView, _ step: Int) {
+    /// Places lie side by side: there both move the `whole` way.
+    private func move(_ old: UIView, _ next: UIView, _ step: Int, whole: Bool = false) {
         let width = view.bounds.width
         view.bringSubviewToFront(step > 0 ? next : old)
-        let away = CGAffineTransform(translationX: width, y: 0), aside = CGAffineTransform(translationX: -width * 0.3, y: 0)
+        let away = CGAffineTransform(translationX: width, y: 0), aside = CGAffineTransform(translationX: -width * (whole ? 1 : 0.3), y: 0)
         next.transform = step > 0 ? away : aside
         let run = UIViewPropertyAnimator(duration: 0.38, dampingRatio: 1) {
             next.transform = .identity
@@ -95,15 +120,15 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         run.startAnimation()
     }
 
-    /// A few lists stay with their place, older ones are made anew.
+    /// A few lists and pages stay with their place, older ones are made anew.
     private func remember(_ name: String) {
-        guard name.hasPrefix("list:") else { return }
-        lists.removeAll { $0 == name }
-        lists.append(name)
-        while lists.count > Self.kept {
-            let old = lists.removeFirst()
+        guard Self.isDeep(name) else { return }
+        deep.removeAll { $0 == name }
+        deep.append(name)
+        while deep.count > Self.kept {
+            let old = deep.removeFirst()
             from[old] = nil
-            store.forget(list: String(old.dropFirst(5)))
+            store.forget(old)
             guard let host = hosts.removeValue(forKey: old) else { continue }
             host.willMove(toParent: nil)
             host.view.removeFromSuperview()
@@ -113,12 +138,24 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
 
     // MARK: Back from the edge
 
-    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool { gesture !== edge || back != nil && slide == nil }
+    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        if gesture === far { return !rests && slide == nil }
+        return gesture !== edge || (back != nil || !rests) && slide == nil
+    }
 
     /// The list and its swipes wait for the edge.
-    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { gesture === edge }
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { gesture === edge || gesture === far && !rests }
+
+    /// From the edge at the start of a place: over to the one beside it, once the finger means it.
+    @objc private func aside(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard gesture.state == .changed, abs(gesture.translation(in: view).x) > 36 else { return }
+        gesture.isEnabled = false
+        gesture.isEnabled = true
+        beside?(gesture === far ? 1 : -1)
+    }
 
     @objc private func pull(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard rests else { aside(gesture); return }
         guard let screen, let over = hosts[screen]?.view else { return }
         let width = view.bounds.width, x = max(0, gesture.translation(in: view).x)
         let below = from[screen].flatMap { hosts[$0]?.view }
@@ -161,17 +198,23 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         switch name {
         case "home": made = UIHostingController(rootView: HomeScreen(store: store))
         case "inbox": made = UIHostingController(rootView: InboxScreen(store: store))
+        case "calendar": made = UIHostingController(rootView: CalendarScreen(store: store))
         case "search": made = UIHostingController(rootView: SearchScreen(store: store))
         case let list where list.hasPrefix("list:"): made = UIHostingController(rootView: ListScreen(store: store, page: String(list.dropFirst(5))))
+        case let page where page.hasPrefix("page:"): made = PageScreen(store: store, page: String(page.dropFirst(5)))
+        case let thread where Self.isThread(thread): made = UIHostingController(rootView: ThreadScreen(store: store, page: String(thread.dropFirst(7))))
+        case let chat where Self.isChat(chat): made = UIHostingController(rootView: ChatScreen(store: store))
+        case let panel where panel.hasPrefix("panel:"): made = UIHostingController(rootView: PanelScreen(store: store, page: String(panel.dropFirst(6))))
         default: return nil
         }
         hosts[name] = made
         addChild(made)
         // While one slides over the other, each brings its own ground.
-        made.view.backgroundColor = Palette.groundColor
+        made.view.backgroundColor = made is PageScreen ? Palette.paperColor : Palette.groundColor
         made.view.frame = view.bounds
         made.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(made.view)
+        ScreenEdge.add(to: made.view, color: made.view.backgroundColor ?? Palette.groundColor)
         made.didMove(toParent: self)
         return made
     }
@@ -184,18 +227,40 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// SwiftUI makes its list when it draws, so the first look may come too early.
     private func follow() {
         guard let screen, let host = hosts[screen] else { return }
-        let found = Self.list(in: host.view)
+        let found = (host as? PageScreen)?.field ?? (Self.isThread(screen) || Self.isChat(screen) ? Self.scroll(in: host.view) : Self.list(in: host.view))
         guard found !== list || found == nil else { return }
         list = found
         watch = found?.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scroll, _ in self?.moved(scroll) }
         // A board has no list of its own: after a second nobody looks for one any more.
         looks = found == nil ? looks + 1 : 0
+        // Nor may it keep the small title of the screen before, which had been scrolled.
+        if found == nil { scrolled = false }
         if found == nil, looks < 10 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.follow() } }
         changed?()
     }
 
+    /// A panel is read in steps, and its bar comes in between: its first rows ended up below the bar before anyone touched it.
+    /// Until nothing new has come for a moment it stays at its top, unless a finger, the keyboard or VoiceOver moves it.
+    private func settle(_ name: String, until end: Date, height: CGFloat = 0) {
+        guard let host = hosts[name], !UIAccessibility.isVoiceOverRunning else { return }
+        var end = end, height = height
+        if let scroll = Self.list(in: host.view) {
+            if scroll.isTracking || scroll.isDragging || scroll.isDecelerating || Self.isWriting(in: host.view) { return }
+            let top = -scroll.adjustedContentInset.top
+            if scroll.contentOffset.y > top + 0.5 { scroll.contentOffset.y = top }
+            // Every step that comes in late moves the end.
+            if scroll.contentSize.height != height { height = scroll.contentSize.height; end = .now + Self.rest }
+        }
+        guard end > .now else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, end, height] in self?.settle(name, until: end, height: height) }
+    }
+
+    private static let rest: TimeInterval = 1.5
+
+    private static func isWriting(in view: UIView) -> Bool { view.isFirstResponder || view.subviews.contains { isWriting(in: $0) } }
+
     private func moved(_ scroll: UIScrollView) {
-        let next = scroll.contentOffset.y + scroll.adjustedContentInset.top > 44
+        let next = scroll.contentOffset.y + scroll.adjustedContentInset.top > ((screen.flatMap { hosts[$0] } as? PageScreen)?.titleEnd ?? 44)
         guard next != scrolled else { return }
         scrolled = next
         changed?()
@@ -207,21 +272,30 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         return nil
     }
 
+    /// A conversation is no list. The outermost scroll view is found first, those of its messages lie deeper.
+    private static func scroll(in view: UIView) -> UIScrollView? {
+        if let found = view as? UIScrollView { return found }
+        for child in view.subviews { if let found = scroll(in: child) { return found } }
+        return nil
+    }
+
     func toTop() {
         guard let list else { return }
         list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: !UIAccessibility.isReduceMotionEnabled)
     }
 }
 
-/// The two sheets of iOS: "Ask Based" and a request of the inbox. They open and close with what the workspace says; pulled
+/// The sheets of iOS: "Ask Based", a request of the inbox, a mail being written and a form. They open and close with what the workspace says; pulled
 /// down by hand, they tell it.
 @MainActor
 final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
-    private enum Kind { case ask, request }
+    private enum Kind { case ask, request, compose, form }
     private let store: ScreenStore
     private let top: () -> UIViewController?
     private var shown: (kind: Kind, sheet: UIViewController)?
     private var closing = false
+    /// Pulled down by hand. Until the workspace has heard of it, the form or the mail must not come back.
+    private var refused: String?
 
     init(store: ScreenStore, top: @escaping () -> UIViewController?) {
         self.store = store
@@ -229,10 +303,13 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
     }
 
     func update() {
-        let wanted: Kind? = store.ask != nil ? .ask : store.request != nil ? .request : nil
+        if let refused, store.form?.id != refused, store.compose?.id != refused { self.refused = nil }
+        let wanted: Kind? = store.ask != nil ? .ask : store.request != nil ? .request : store.compose != nil && refused != store.compose?.id ? .compose : store.form != nil && refused == nil ? .form : nil
         if let shown {
             if shown.kind == wanted {
                 if shown.kind == .ask, store.ask?.answer.isEmpty == false { grow(shown.sheet) }
+                if shown.kind == .form { fit(shown.sheet) }
+                if shown.kind == .compose { hold(shown.sheet) }
                 return
             }
             guard !closing else { return }
@@ -246,17 +323,24 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
             return
         }
         guard let wanted, let top = top() else { return }
-        let sheet: UIViewController = wanted == .ask ? UIHostingController(rootView: AskSheet(store: store)) : UIHostingController(rootView: RequestSheet(store: store))
+        let sheet: UIViewController = switch wanted {
+        case .ask: UIHostingController(rootView: AskSheet(store: store))
+        case .request: UIHostingController(rootView: RequestSheet(store: store))
+        case .compose: UIHostingController(rootView: ComposeSheet(store: store))
+        case .form: UIHostingController(rootView: FormSheet(store: store))
+        }
         sheet.modalPresentationStyle = .pageSheet
         sheet.overrideUserInterfaceStyle = top.view.window?.rootViewController?.overrideUserInterfaceStyle ?? .unspecified
         if let look = sheet.sheetPresentationController {
             // Half the screen cuts off "Deny" and "Allow", and a request is there to be decided.
             let half: UISheetPresentationController.Detent = wanted == .ask ? .medium() : .custom { $0.maximumDetentValue * 0.72 }
-            look.detents = [half, .large()]
-            look.prefersGrabberVisible = true
+            look.detents = wanted == .compose ? [.large()] : [half, .large()]
+            look.prefersGrabberVisible = wanted != .compose
             look.prefersScrollingExpandsWhenScrolledToEdge = true
             if wanted == .ask, store.ask?.answer.isEmpty == false { look.selectedDetentIdentifier = .large }
         }
+        if wanted == .form { fit(sheet, animated: false) }
+        if wanted == .compose { hold(sheet) }
         sheet.presentationController?.delegate = self
         shown = (wanted, sheet)
         top.present(sheet, animated: true)
@@ -267,6 +351,24 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         grown = true
         look.animateChanges { look.selectedDetentIdentifier = .large }
     }
+    /// What is only read begins at half height, what is filled in takes the whole one. Begun work isn't pulled away.
+    private func fit(_ sheet: UIViewController, animated: Bool = true) {
+        guard let form = store.form, let look = sheet.sheetPresentationController else { return }
+        sheet.isModalInPresentation = form.dirty == true || form.busy == true
+        let half = form.half == true
+        guard (look.detents.count > 1) != half || !animated else { return }
+        let set = { look.detents = half ? [.medium(), .large()] : [.large()] }
+        if animated { look.animateChanges(set) } else { set() }
+    }
+
+    /// What was written isn't pulled away without a question.
+    private func hold(_ sheet: UIViewController) { sheet.isModalInPresentation = store.compose?.dirty == true || store.compose?.busy == true }
+
+    func presentationControllerDidAttemptToDismiss(_ controller: UIPresentationController) {
+        if shown?.kind == .compose, store.compose?.busy != true { store.leavesCompose = true }
+        if shown?.kind == .form, store.form?.busy != true { store.act(.form, "close") }
+    }
+
     /// An answer opens the sheet fully once. Pulled down again, it stays where the hand left it.
     private var grown = false
 
@@ -274,6 +376,48 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         guard let shown else { return }
         self.shown = nil
         grown = false
-        store.act(shown.kind == .ask ? .ask : .request, "close")
+        switch shown.kind {
+        case .ask: store.act(.ask, "close")
+        case .request: store.act(.request, "close")
+        case .form: refused = store.form?.id; store.act(.form, "close")
+        case .compose: refused = store.compose?.id; store.act(.compose, "close", false)
+        }
     }
+}
+
+/// What rolls away fades into the ground behind the clock and the bar, as in the workspace (phone/native.css). The edge of
+/// iOS lets the words shine through, and the title in the bar then stands on top of other words.
+final class ScreenEdge: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+    private let color: UIColor
+
+    static func add(to host: UIView, color: UIColor) {
+        let edge = ScreenEdge(color: color)
+        edge.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(edge)
+        NSLayoutConstraint.activate([
+            edge.topAnchor.constraint(equalTo: host.topAnchor), edge.bottomAnchor.constraint(equalTo: host.safeAreaLayoutGuide.topAnchor),
+            edge.leadingAnchor.constraint(equalTo: host.leadingAnchor), edge.trailingAnchor.constraint(equalTo: host.trailingAnchor)
+        ])
+    }
+
+    private init(color: UIColor) {
+        self.color = color
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        layer.zPosition = 1
+        (layer as? CAGradientLayer)?.locations = [0, 0.8, 1]
+        paint()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (edge: ScreenEdge, _: UITraitCollection) in edge.paint() }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    private func paint() {
+        let full = color.resolvedColor(with: traitCollection)
+        (layer as? CAGradientLayer)?.colors = [full.cgColor, full.cgColor, full.withAlphaComponent(0).cgColor]
+    }
+
+    override func didMoveToWindow() { super.didMoveToWindow(); paint() }
 }

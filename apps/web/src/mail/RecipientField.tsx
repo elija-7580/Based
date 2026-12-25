@@ -39,6 +39,23 @@ export function mergeSuggestions(people: readonly MailAddress[], known: readonly
   return out;
 }
 
+// Dieselbe Zeile für die iPhone-App (mobile/NativeCompose.tsx): Marken, eine dazu oder weg, Vorschläge zum Getippten.
+export const recipientChoices = (value: string) => parseAddressList(value).map((a) => ({ id: a.address, label: a.name?.trim() || a.address }));
+export function changeRecipients(value: string, text: string, on: boolean): string {
+  const now = parseAddressList(value), same = (a: MailAddress, b: MailAddress) => a.address.toLowerCase() === b.address.toLowerCase();
+  const said = parseAddressList(text);
+  return (on ? [...now, ...said.filter((a) => !now.some((b) => same(a, b)))] : now.filter((a) => !said.some((b) => same(a, b)))).map(formatAddress).join(", ");
+}
+export async function suggestRecipients(query: string, known: (query: string) => Promise<MailAddress[]>, client: StoreClient | undefined) {
+  if (!query.trim()) return [];
+  const [people, before] = await Promise.all([peopleOf(client), known(query).catch(() => [])]);
+  return mergeSuggestions(people.filter((a) => matchesPerson(a, query)).slice(0, 5), before, query)
+    .map((a) => { const name = a.name?.trim(); return { id: formatAddress(a), label: name || a.address, ...(name && name !== a.address ? { detail: a.address } : {}) }; });
+}
+const peopleOf = (client: StoreClient | undefined): Promise<MailAddress[]> => client
+  ? client.customers<CustomersOverview>({ op: "overview" }).then((o) => o.people.flatMap((p) => (p.email ? [{ name: p.name, address: p.email }] : [])), () => [])
+  : Promise.resolve([]);
+
 export interface RecipientFieldProps {
   label: string;
   value: string;
@@ -79,9 +96,7 @@ export function RecipientField({ label, value, onChange, known, client, placehol
   };
   const people = useRef<Promise<MailAddress[]> | undefined>(undefined);
   const search = async (query: string): Promise<BasedTokenItem[]> => {
-    people.current ??= client
-      ? client.customers<CustomersOverview>({ op: "overview" }).then((o) => o.people.flatMap((p) => (p.email ? [{ name: p.name, address: p.email }] : [])), () => [])
-      : Promise.resolve([]);
+    people.current ??= peopleOf(client);
     const [local, remote] = await Promise.all([people.current, known ? known(query).catch(() => []) : []]);
     return mergeSuggestions(local.filter((a) => matchesPerson(a, query)).slice(0, 5), remote, query).map(item);
   };

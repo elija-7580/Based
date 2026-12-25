@@ -21,6 +21,8 @@ type Shelf = {
   panel: ReactNode;
 };
 const ShelfContext = createContext<Shelf | undefined>(undefined);
+/** Die Artefakte dieses Gesprächs, für die iPhone-App (mobile/NativeChat.tsx). */
+export const useShelf = () => useContext(ShelfContext);
 
 export function ArtifactDock() {
   return useContext(ShelfContext)?.panel ?? null;

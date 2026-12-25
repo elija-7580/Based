@@ -14,12 +14,12 @@ import { systemSymbol } from "./systemSymbols.js";
 
 type Theme = Appearance["theme"];
 export interface BarTab { id: string; label: string; symbol: string; badge?: number }
-export interface BarAction { id: string; label: string; symbol?: string; menu?: boolean; on?: boolean; disabled?: boolean }
+export interface BarAction { id: string; label: string; symbol?: string; menu?: boolean; on?: boolean; disabled?: boolean; /** Legt etwas an: steht in der Hülle unten rechts statt oben. */ create?: true }
 export interface BarRect { x: number; y: number; width: number; height: number }
-export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean; /** Schirm, den SwiftUI zeichnet (nativeScreens.ts); was dort noch vom Web kommt, liegt in `islands`. */ screen?: string; islands?: BarRect[] }
+export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean; /** Schirm, den SwiftUI zeichnet (nativeScreens.ts); was dort noch vom Web kommt, liegt in `islands`. */ screen?: string; islands?: BarRect[]; /** Der erste Start und die Tour: keine Leisten. */ plain?: true }
 export interface BarRecording { label: string; time?: string; action?: string; live: boolean }
-export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme; /** Haptik abgeschaltet. */ still?: true }
-export interface BarHandlers { tab(id: string): void; ask(): void; speak(kind: "voice" | "text"): void; create(): readonly MenuEntry[] }
+export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme; /** Haptik abgeschaltet. */ still?: true; /** Name des Workspace: sein Zeichen steht oben links und öffnet die übrigen Orte (`places`). */ workspace?: string; /** Der offene Schirm ist der Anfang seines Reiters: oben stehen die Kapseln statt „Zurück“. */ root?: true; /** Es lässt sich etwas anlegen (Menü `create`). */ creates?: true }
+export interface BarHandlers { tab(id: string): void; ask(): void; speak(kind: "voice" | "text"): void; create(): readonly MenuEntry[]; places(): readonly MenuEntry[] }
 
 interface Port { postMessage(message: unknown): Promise<unknown> }
 export const barsPort = (): Port | undefined =>
@@ -37,11 +37,13 @@ export function installSystemUI(port = barsPort()) {
 
 const HEAD_BUTTONS = ":is(.area-actions, .area-more, .page-tools, .phone-home-tools) button";
 /** Eine Zeile „an der Seite“ ist ein Popover ohne `open`; am Telefon nimmt auch sie den ganzen Schirm. */
-const MODAL = "dialog[open], [aria-modal=true], dialog:has(.row-peek-body)";
+const MODAL = ":is(dialog[open], [aria-modal=true]:not(dialog), dialog:has(.row-peek-body)):not([data-native-sheet])";
 /** Was über einem Schirm aus SwiftUI liegt und einen Tipp braucht: Hinweise mit „Undo“, wartende Aufnahmen. */
 const ISLAND = ".based-toast, .phone-pending, .app-notice, .vh-toast";
 /** Auswahl und Blätter einer Liste (Filter, Sort …): über einem Schirm aus SwiftUI bekommt das Web dafür alle Finger. */
 const OVER = ".dbui-popover";
+/** Am ersten Wort erkennt man, was anlegt; jeder Bereich nennt es gleich (elements.md, „Knöpfe und Menüs“). */
+const CREATES = /^(new|compose)\b/i;
 const ids = new WeakMap<Element, string>();
 let count = 0;
 const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el, id = "b" + ++count); return id; };
@@ -71,6 +73,7 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
     const symbol = base && icon?.dataset.filled !== undefined ? base + ".fill" : base;
     return { id: add(el), label, ...(symbol ? { symbol } : {}),
       ...(el.dataset.testid === "phone-head-create" || systemMenuOf(el) ? { menu: true } : {}),
+      ...(el.dataset.testid === "phone-head-create" || CREATES.test(label) ? { create: true as const } : {}),
       ...(el.getAttribute("aria-pressed") === "true" ? { on: true } : {}),
       ...((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" ? { disabled: true } : {}) };
   });
@@ -80,12 +83,14 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
   // Der große Titel steht im Inhalt. Erst wenn er unter den Kopf gerollt ist, steht der Name oben.
   const big = home?.querySelector("h1") ?? panel?.querySelector(".topbar .area-title, .project-page-title h1") ?? panel?.querySelector(".title-input") ?? [...panel?.querySelectorAll(".settings-leave strong, .settings-title h1") ?? []].find(drawn);
   const small = home?.querySelector("small");
-  const title = home ? text(big).slice(0, text(big).length - text(small).length) : text(big) || text(panel?.querySelector(".topbar .crumb-current"));
+  // Ein Gespräch zeichnet seinen Namen nirgends: In der Hülle steht er oben.
+  const named = panel?.querySelector<HTMLElement>("[data-native-title]")?.dataset.nativeTitle;
+  const title = named ?? (home ? text(big).slice(0, text(big).length - text(small).length) : text(big) || text(panel?.querySelector(".topbar .crumb-current")));
   const screen = doc.querySelector<HTMLElement>("[data-native-page=search]") ?? panel?.querySelector<HTMLElement>("[data-native-page]");
   const islands = !screen ? [] : [...doc.querySelectorAll(ISLAND)].filter(drawn).map((el) => el.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }));
   const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;
   return { title, ...(small ? { subtitle: text(small) } : {}), showsTitle: !drawn(big) || big.getBoundingClientRect().bottom <= top + 4,
-    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) || !!screen && !!doc.querySelector(OVER), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(islands.length ? { islands } : {}) };
+    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) || !!screen && !!doc.querySelector(OVER), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(islands.length ? { islands } : {}), ...(panel?.querySelector(".welcome") ? { plain: true as const } : {}) };
 }
 
 export function readRecording(doc: Document = document): BarRecording | undefined {
@@ -95,7 +100,7 @@ export function readRecording(doc: Document = document): BarRecording | undefine
   return { label: text(bar.querySelector(".based-recording-label")), ...(time ? { time } : {}), ...(action ? { action } : {}), live: bar.dataset.tone === "live" };
 }
 
-type Given = Pick<BarState, "tabs" | "tab" | "ask" | "speak">;
+type Given = Pick<BarState, "tabs" | "tab" | "ask" | "speak" | "workspace" | "root" | "creates">;
 
 /** Hält die Leisten der Hülle auf dem Stand der Seite, bis die zurückgegebene Funktion läuft. */
 export function followBars(port: Port, given: () => Given, on: BarHandlers) {
@@ -111,6 +116,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     // Ein Projekt und der Chat haben ihr eigenes Eingabefeld samt Mikrofon: kein zweites darunter.
     if (drawn(document.querySelector(".shell[data-phone] .panel .composer-field"))) { delete now.ask; delete now.speak; }
     // Die Suche ist in SwiftUI ein eigener Tab mit ihrem Feld, darunter steht kein zweites.
+    if (head.screen?.startsWith("chat:")) { delete now.ask; delete now.speak; }
     if (head.screen === "search") { now.tab = "search"; delete now.ask; delete now.speak; }
     if (head.screen) root.dataset.nativeScreen = head.screen; else delete root.dataset.nativeScreen;
     // Unter einem Blatt verschwinden die Leisten; der Inhalt dahinter soll dabei nicht springen.
@@ -137,9 +143,10 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   const api = {
     tab: on.tab, ask: on.ask, speak: on.speak,
     press: (id: string) => { const el = buttons.get(id); if (drawn(el) && el.getAttribute("aria-disabled") !== "true") el.click(); },
+    /** Knopf im Kopf, oder eines der beiden Menüs, die es überall gibt: `create` und `places`. */
     menu: (id: string): SystemMenuItem[] => {
       const el = buttons.get(id);
-      const entries = !el ? [] : el.dataset.testid === "phone-head-create" ? on.create() : systemMenuOf(el) ?? [];
+      const entries = id === "create" ? on.create() : id === "places" ? on.places() : !el ? [] : el.dataset.testid === "phone-head-create" ? on.create() : systemMenuOf(el) ?? [];
       open.set(id, entries);
       return systemItems(entries);
     },
@@ -154,7 +161,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   root.setAttribute("data-native-bars", "");
   (window as Window & { basedBars?: typeof api }).basedBars = api;
   const seen = new MutationObserver(soon);
-  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal", "data-native-page"] });
+  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal", "data-native-page", "data-native-sheet"] });
   const theme = new MutationObserver(soon);
   theme.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   document.addEventListener("scroll", soon, { capture: true, passive: true });

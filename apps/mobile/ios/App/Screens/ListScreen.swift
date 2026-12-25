@@ -19,6 +19,18 @@ struct ListScreen: View {
     private enum Field { case entry, search }
 
     private var list: ListModel? { store.lists[page] }
+    private var root: Bool { store.roots.contains("list:" + page) }
+    /// Who stands where nothing is yet.
+    private var figure: (name: String, tone: String)? {
+        switch page {
+        case "tasks": ("build", "peach")
+        case "mail": ("crew", "sky")
+        case "chats": ("call", "sky")
+        case "library": ("move", "lilac")
+        case "runs": ("run", "mint")
+        default: nil
+        }
+    }
 
     var body: some View {
         content
@@ -35,20 +47,47 @@ struct ListScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let list, list.board == true { board(list) } else { rows }
+        if let list {
+            switch list.layout {
+            case .board: board(list)
+            case .gallery: gallery(list)
+            case .timeline: timeline(list)
+            case .calendar, nil: rows
+            }
+        } else { rows }
     }
 
+    /// The month fills the screen. Once a day is chosen, its rows come into sight below it.
     private var rows: some View {
+        ScrollViewReader { reader in
+            listing.onChange(of: list?.month?.day) { old, day in
+                guard old != nil, day != nil, let list, let shown = list.sections.first else { return }
+                // Without "New" (locked, or its field is open) the last row ends the day.
+                let end = list.create != nil && entry != shown.id ? Self.dayEnd : shown.rows.last?.id
+                if let end { withAnimation(.snappy) { reader.scrollTo(end, anchor: .bottom) } }
+            }
+        }
+    }
+
+    private var listing: some View {
         List {
             if let list {
                 Section {
-                    ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) { scope(list) }
-                    if let tabs = list.tabs { tabPicker(tabs, list.tab) }
-                    controls(list)
-                    if searches { searchField }
+                    if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) }
+                    if hasControls(list) { controls(list).plainRow() }
+                    if searches { searchField.plainRow(top: 4) }
+                }
+                if let notes = list.notes, !notes.isEmpty {
+                    Section { ForEach(notes) { note in NoteCard(note: note) { store.act(.list, "button", note.id, $0.id) }.listRowBackground(Palette.card) } }
+                }
+                if let month = list.month {
+                    Section {
+                        MonthView(model: month) { store.act(.list, "day", $0) } turn: { store.act(.list, "month", $0) }
+                            .listRowBackground(Palette.card).listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8))
+                    }
                 }
                 if entry == Self.top, let create = list.create { Section { entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "") } }
-                if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle") { closeSearch(); store.act(.list, "clear") } } }
+                if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle", figure: figure) { closeSearch(); store.act(.list, "clear") } } }
                 ForEach(list.sections) { section(list, $0) }
                 if list.more == true {
                     ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -68,98 +107,39 @@ struct ListScreen: View {
 
     @ViewBuilder private func scope(_ list: ListModel) -> some View {
         if let scopes = list.scopes, let first = scopes.first {
-            let chosen = list.scope ?? first.id
+            let chosen = list.scope ?? first.id, name = list.scopeLabel ?? "Project", symbol = list.scopeSymbol ?? "folder"
             Menu {
-                Picker("Project", selection: Binding(get: { chosen }, set: { Haptics.shared.play(.selection); store.act(.list, "scope", $0) })) {
+                Picker(name, selection: Binding(get: { chosen }, set: { Haptics.shared.play(.selection); store.act(.list, "scope", $0) })) {
                     ForEach(scopes) { Text($0.label).tag($0.id) }
                 }
             } label: {
-                Image(systemName: chosen == first.id ? "folder" : "folder.fill")
-                    .font(.title3).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
+                ControlSymbol(name: symbol, on: chosen != first.id)
             }
             .buttonStyle(.borderless).tint(.primary)
-            .accessibilityLabel("Project").accessibilityValue(scopes.first { $0.id == chosen }?.label ?? "")
+            .accessibilityLabel(name).accessibilityValue(scopes.first { $0.id == chosen }?.label ?? "")
         }
     }
 
-    private func tabPicker(_ tabs: [ChoiceModel], _ tab: String?) -> some View {
-        Picker("Show", selection: Binding(get: { tab ?? tabs[0].id }, set: { Haptics.shared.play(.selection); store.act(.list, "tab", $0) })) {
-            ForEach(tabs) { Text($0.label).tag($0.id) }
-        }
-        .pickerStyle(.segmented)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
-    }
+    /// At the start of a place there is no title, the open capsule has said its name: a list without any choice says how much there is.
+    private func hasControls(_ list: ListModel) -> Bool { root || !list.views.isEmpty || (list.tabs?.count ?? 0) > 1 || list.scopes?.isEmpty == false }
 
-    /// The view on the left, what changes it on the right.
     private func controls(_ list: ListModel) -> some View {
-        let current = list.views.first { $0.on == true }
-        let active = list.tools.contains { $0.on == true }
-        return HStack(spacing: 4) {
-            Menu {
-                Picker("View", selection: Binding(get: { current?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(.list, "view", $0) })) {
-                    ForEach(list.views) { Label($0.label, systemImage: $0.symbol ?? "list.bullet").tag($0.id) }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: current?.symbol ?? "list.bullet")
-                    Text(current?.label ?? "View").lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
-                }
-                .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                .padding(.horizontal, 14).frame(minHeight: 36)
-                .background(Palette.raised, in: Capsule())
-                .frame(minHeight: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("View").accessibilityValue(current?.label ?? "").accessibilityIdentifier("list-view")
-            Spacer(minLength: 8)
-            Button {
-                if searches { closeSearch(); store.act(.list, "search", "") } else { searches = true; focus = .search }
-            } label: { symbol(searches ? "xmark" : "magnifyingglass") }
-                .accessibilityLabel(searches ? "Close search" : "Search this list")
-            Menu {
-                ForEach(list.tools) { tool in
-                    if let choices = tool.choices { pick(tool, from: choices) } else { Button { Haptics.shared.play(.soft); store.act(.list, "tool", tool.id) } label: {
-                        Label(tool.label, systemImage: tool.symbol ?? "circle")
-                        if tool.on == true { Text("On") }
-                    } }
-                }
-            } label: { symbol(active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") }
-                .accessibilityLabel("View options").accessibilityIdentifier("list-options")
-        }
-        .buttonStyle(.borderless).tint(.primary)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0))
-    }
-
-    /// A tool with a few answers asks for them right in the menu.
-    private func pick(_ tool: ChoiceModel, from choices: [ChoiceModel]) -> some View {
-        let chosen = choices.first { $0.on == true }
-        return Picker(selection: Binding(get: { chosen?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(.list, "tool", tool.id, $0) })) {
-            ForEach(choices) { Text($0.label).tag($0.id) }
-        } label: {
-            Label(tool.label, systemImage: tool.symbol ?? "circle")
-            Text(chosen?.label ?? "")
-        }
-        .pickerStyle(.menu)
+        let nameless = list.views.isEmpty && (list.tabs?.count ?? 0) < 2
+        return ScreenControls(store: store, part: .list, note: root && nameless ? list.detail ?? "" : nil, tabs: list.tabs ?? [], tab: list.tab, views: list.views, tools: list.tools,
+                              find: list.views.isEmpty ? nil : "Search this list", searches: searches) {
+            if searches { closeSearch(); store.act(.list, "search", "") } else { searches = true; focus = .search }
+        } extra: { scope(list) }
     }
 
     private func closeSearch() { words = ""; searches = false; if focus == .search { focus = nil } }
 
-    private func symbol(_ name: String) -> some View {
-        Image(systemName: name).font(.title3).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
-            .contentTransition(.symbolEffect(.replace))
-    }
-
     private var searchField: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Palette.quiet)
+            Image(sign: "magnifyingglass").foregroundStyle(Palette.quiet)
             TextField("Search this list", text: $words).focused($focus, equals: .search)
                 .submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
         }
         .padding(.horizontal, 12).frame(minHeight: 44).background(Palette.raised, in: Capsule())
-        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0))
         .onChange(of: words) { store.act(.list, "search", words) }
     }
 
@@ -167,15 +147,36 @@ struct ListScreen: View {
 
     @ViewBuilder private func section(_ list: ListModel, _ section: SectionModel) -> some View {
         let rows = store.rows(section.rows)
-        if section.title != nil || !rows.isEmpty {
+        if section.faces == true { FaceShelf(rows: rows) { store.tap(.list, $0) } }
+        else if section.title != nil || !rows.isEmpty {
             Section {
-                ForEach(rows) { ListRow(store: store, part: .list, row: $0, lines: 1) }
+                ForEach(rows) { ListRow(store: store, part: .list, row: $0, letter: page == "mail") }
                     .onMove(perform: list.sortable == true ? { move(rows, from: $0, to: $1, in: section.id) } : nil)
                 if let create = list.create, section.open != false {
-                    if entry == section.id { entryField(create, group: section.id) } else { newButton(create, in: section.id) }
+                    if entry == section.id { entryField(create, group: section.id) } else { newButton(create, in: section.id).id(list.month != nil && section.id == list.sections.first?.id ? Self.dayEnd : "new-" + section.id) }
                 }
-            } header: { if let title = section.title { header(title, section) } }
+            } header: {
+                if let month = list.month, section.id == list.sections.first?.id { dayHeader(section, month) } else if let title = section.title {
+                    // Dates of a mailbox only divide it: nothing to count, nothing to fold.
+                    if section.open == nil, section.count == nil { SectionTitle(title: title) } else { header(title, section) }
+                }
+            }
         }
+    }
+
+    /// The chosen day of a calendar. It doesn't fold, it leads back to today.
+    private func dayHeader(_ section: SectionModel, _ month: ListModel.Month) -> some View {
+        HStack(spacing: 6) {
+            Text(section.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
+            Text(String(section.count ?? section.rows.count)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
+            Spacer(minLength: 8)
+            if month.day != month.today {
+                Button("Today") { Haptics.shared.play(.selection); store.act(.list, "day", month.today) }
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Palette.action).frame(minHeight: 44).contentShape(Rectangle())
+                    .buttonStyle(.plain).accessibilityIdentifier("list-today")
+            }
+        }
+        .textCase(nil).frame(minHeight: 44).padding(.leading, -12)
     }
 
     private func header(_ title: String, _ section: SectionModel) -> some View {
@@ -209,16 +210,20 @@ struct ListScreen: View {
 
     // MARK: Board
 
+    /// Title and controls where they are no rows of a list of iOS.
+    private func top(_ list: ListModel) -> some View {
+        VStack(spacing: 0) {
+            if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon).padding(.horizontal, 4) }
+            if hasControls(list) { controls(list) }
+            if searches { searchField.padding(.top, 4) }
+        }
+        .padding(.horizontal, 16).padding(.bottom, 8)
+    }
+
     /// Columns side by side, the next one looks in from the edge. A card held can be carried to another column.
     private func board(_ list: ListModel) -> some View {
         VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) { scope(list) }.padding(.horizontal, 4)
-                if let tabs = list.tabs { tabPicker(tabs, list.tab).padding(.top, 10) }
-                controls(list).padding(.top, 4)
-                if searches { searchField.padding(.top, 4) }
-            }
-            .padding(.horizontal, 16).padding(.bottom, 8)
+            top(list)
             GeometryReader { room in
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 12) {
@@ -245,7 +250,7 @@ struct ListScreen: View {
                 Spacer(minLength: 8)
                 if let create = list.create {
                     Button { Haptics.shared.play(.soft); write(in: section.id) } label: {
-                        Image(systemName: "plus").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
+                        Image(sign: "plus").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("\(create.label) in \(section.title ?? "")")
                 }
@@ -272,6 +277,55 @@ struct ListScreen: View {
         .padding(.bottom, 8)
     }
 
+    // MARK: Gallery and timeline
+
+    private func gallery(_ list: ListModel) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                top(list)
+                if entry == Self.top, let create = list.create {
+                    entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "").padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
+                }
+                if let empty = list.empty, entry == nil { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "square.grid.2x2").padding(.top, 48) }
+                ForEach(list.sections) { section in
+                    if let title = section.title { header(title, section).padding(.leading, 32).padding(.trailing, 20) }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: list.cards == "large" ? 1 : 2), spacing: 12) {
+                        ForEach(store.rows(section.rows)) { row in
+                            GalleryCard(store: store, row: row, size: list.cards ?? "medium")
+                                .background(Palette.card).clipShape(Self.card)
+                                .contentShape(.dragPreview, Self.card).contentShape(.contextMenuPreview, Self.card)
+                                .modifier(Carried(id: list.create == nil ? nil : row.id))
+                                .dropDestination(for: String.self) { ids, _ in drop(ids, before: row.id, in: section) }
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.bottom, 20)
+                }
+                if list.more == true {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 44)
+                        .id("more-\(list.sections.reduce(0) { $0 + $1.rows.count })").onAppear { store.act(.list, "more") }
+                }
+            }
+        }
+        .background(Palette.ground.ignoresSafeArea())
+        .buttonStyle(.borderless)
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable { await store.refresh(.list) }
+    }
+
+    @ViewBuilder private func timeline(_ list: ListModel) -> some View {
+        VStack(spacing: 0) {
+            top(list)
+            if entry == Self.top, let create = list.create {
+                entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "").padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
+            }
+            if let empty = list.empty, entry == nil { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "chart.bar.xaxis").frame(maxHeight: .infinity) } else if let axis = list.axis {
+                SpanChart(store: store, list: list, axis: axis).background(Palette.card, in: Self.panel).clipShape(Self.panel).padding(.horizontal, 8).padding(.bottom, 8)
+            }
+        }
+        .background(Palette.ground.ignoresSafeArea())
+        .buttonStyle(.borderless)
+    }
+
     private static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
     private static let panel = RoundedRectangle(cornerRadius: 20, style: .continuous)
 
@@ -295,11 +349,13 @@ struct ListScreen: View {
     // MARK: A new row
 
     private static let top = "\u{0}"
+    /// The last row of the chosen day in a calendar.
+    private static let dayEnd = "day-end"
 
     private func newButton(_ create: ListModel.Create, in group: String) -> some View {
         Button { Haptics.shared.play(.soft); write(in: group) } label: {
             HStack(spacing: 12) {
-                Image(systemName: "plus").font(.body.weight(.medium)).frame(width: 28, height: 28)
+                SignView(name: "plus").frame(width: 28, height: 28)
                 Text(create.label).font(.body)
                 Spacer(minLength: 0)
             }
@@ -374,7 +430,7 @@ private struct CardRow: View {
     let store: ScreenStore
     let row: RowModel
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
+        HStack(spacing: 4) {
             if row.lead?.check == true {
                 CheckButton(title: row.title, on: row.lead?.on == true) { store.act(.list, "check", row.id, $0) }
             }
@@ -417,7 +473,7 @@ private struct DaySheet: View {
                     quick("Tomorrow", "sunrise", 1)
                     quick("Next week", "calendar.badge.clock", Self.toMonday)
                     if asked.action.day?.isEmpty == false {
-                        Button { choose("") } label: { Label("No date", systemImage: "xmark.circle") }.tint(.primary)
+                        Button { choose("") } label: { Label("No date", sign: "xmark.circle") }.tint(.primary)
                     }
                 }
                 .listRowBackground(Palette.card)
@@ -430,7 +486,7 @@ private struct DaySheet: View {
             .screenList()
             .navigationTitle(asked.action.label)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(.primary) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", sign: "xmark") { dismiss() }.tint(.primary) } }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -440,7 +496,7 @@ private struct DaySheet: View {
         let to = Calendar.current.date(byAdding: .day, value: days, to: .now) ?? .now
         return Button { choose(Self.text(to)) } label: {
             HStack {
-                Label(label, systemImage: symbol)
+                Label(label, sign: symbol)
                 Spacer(minLength: 8)
                 Text(to.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "en_US")))).foregroundStyle(Palette.quiet)
             }

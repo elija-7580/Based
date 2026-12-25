@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Text einer Seite in der iPhone-App (Elijá, 25.12.2026: „Die gesamte iPhone App gehört in Swift ui gebaut“). iOS zeigt die
+// ganze Seite in einem Textfeld und ändert sie dort sofort; was geändert wurde, kommt hierher und läuft durch dieselben
+// Befehle wie die Tastatur im Browser (packages/core, editor/commands). Zurück geht nur, was sich dadurch geändert hat.
+//
+// Zwei Stände laufen nebeneinander: Das Textfeld ist mit dem Tippen schon weiter, während hier aus „- “ ein Punkt wird oder
+// ein anderes Gerät schreibt. Deshalb steht hier auch, was das Feld gerade zeigt (`shadow`): Jede Stelle wird von dort in
+// die Seite übersetzt. Das Feld übernimmt einen Stand erst, wenn er alles enthält, was es selbst geschickt hat (`ack`).
+import { blockCommands as cmd, blocksToMarkdown, importedCalloutIcon, isBoardPage, plainText, type Block, type EditorFocus, type WorkspaceStore } from "@based/core";
+import { filterSlash, isEmojiIcon, placeMention, type MentionItem, type SlashItem } from "@based/editor";
+import type { NativeLead } from "./nativeScreens.js";
+
+/** Zeichenformat eines Stücks: Buchstaben aus „biusc“. */
+export interface NativeRun { t: string; m?: string; color?: string; link?: string; /** Erwähnung oder Formel: steht als Ganzes da. */ atom?: true }
+/** Ein Block ohne eigenen Text. */
+export interface NativeThing { title: string; detail?: string; lead?: NativeLead; /** Bild: diese Quelle holt die Hülle über `image`. */ image?: string; divider?: true; /** Was ein Tipp öffnet. */ link?: string }
+export interface NativeLine {
+  id: string; kind: "text" | "h1" | "h2" | "h3" | "h4" | "bullet" | "number" | "todo" | "toggle" | "quote" | "callout" | "code" | "thing"; depth: number;
+  runs?: NativeRun[]; /** „•“, „2.“ oder das Zeichen eines Callouts. */ mark?: string; /** Abgehakt oder aufgeklappt. */ on?: true; /** Überschrift zum Aufklappen. */ folds?: true;
+  color?: string; /** Gemeinsamer Grund (Callout, Code, Abschnitt); gleiche Kennung untereinander ist eine Fläche. */ box?: string; boxColor?: string; thing?: NativeThing;
+}
+export interface PageSuggestion { id: string; title: string; detail?: string; lead?: NativeLead }
+/** Was sich an der Seite geändert hat: ab `at` fallen `gone` Zeilen weg, `lines` kommen. */
+export interface PagePatch {
+  page: string; feed: string; rev: number; ack: number; first?: true; at: number; gone: number; lines: NativeLine[];
+  /** Schreibmarke nach dem letzten Befehl. */
+  caret?: { from: number; to: number }; /** Vorschläge zu „/“ und „@“; fehlt es, bleiben die alten. */ suggest?: PageSuggestion[];
+}
+/** Was das Textfeld meldet. Stellen zählen in UTF-16 über die ganze Seite. */
+export type PageEdit =
+  | { op: "text"; from: number; to: number; insert: string; forward?: boolean; marks?: string }
+  | { op: "format"; from: number; to: number; key: cmd.MarkKey; value?: string | boolean }
+  | { op: "turn"; from: number; to: number; type: string }
+  | { op: "color"; from: number; to: number; color?: string }
+  | { op: "indent" | "outdent" | "delete" | "duplicate" | "up" | "down"; from: number; to: number }
+  | { op: "check" | "fold"; id: string }
+  | { op: "paste"; from: number; to: number; text?: string; html?: string; based?: string; plain?: boolean }
+  | { op: "start"; text: string } | { op: "end" } | { op: "undo" | "redo" | "close" } | { op: "pick"; id: string };
+
+const TEXT: Record<string, NativeLine["kind"]> = {
+  text: "text", heading1: "h1", heading2: "h2", heading3: "h3", heading4: "h4", bulletedList: "bullet", numberedList: "number", todo: "todo", toggle: "toggle",
+  quote: "quote", callout: "callout", code: "code",
+};
+const BULLETS = ["•", "◦", "▪"], ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
+/** Wie im Browser: 1, a, i im Wechsel der Tiefe. */
+const numberMark = (n: number, depth: number) => (depth % 3 === 1 ? String.fromCharCode(97 + ((n - 1) % 26)) : depth % 3 === 2 ? ROMAN[(n - 1) % 10]! : String(n)) + ".";
+
+const imageOf = (b: Block) => (b.type === "image" && typeof b.props?.url === "string" && b.props.url ? b.props.url : undefined);
+const drawnThing = (b: Block) => b.type === "divider" || b.type === "databasePage" || (b.type === "page" && !isBoardPage(b)) || b.type === "linkToPage"
+  || (b.type === "bookmark" && !!b.props?.url) || !!imageOf(b);
+
+/** Kann iOS diese Seite ganz zeichnen? Sonst bleibt sie im Web, samt allem, was man dort damit tun kann. */
+export function nativePageFits(store: WorkspaceStore, pageID: string): boolean {
+  return cmd.flatPage(store, pageID).every(({ block: b }) => (TEXT[b.type] ? !(b.type === "code" && /^(mermaid|html)$/.test(String(b.props?.language ?? ""))) : drawnThing(b)));
+}
+
+function runsOf(b: Block): NativeRun[] {
+  return cmd.runsOf(b.text).map((r) => {
+    const m = (["b", "i", "u", "s", "c"] as const).filter((k) => r.m[k]).join("");
+    const mention = r.mention as { page?: { _0?: string }; link?: { _0?: string } } | undefined;
+    const link = mention?.page?._0 ? "based://page/" + mention.page._0 : mention?.link?._0 ?? r.m.link;
+    return {
+      t: r.t.replaceAll("\n", cmd.FLAT_BREAK), ...(m ? { m } : {}), ...(typeof r.m.color === "string" ? { color: r.m.color } : {}), ...(link ? { link } : {}),
+      ...(r.mention !== undefined || r.eq !== undefined ? { atom: true as const } : {}),
+    };
+  });
+}
+
+export interface PageTextHost {
+  store: WorkspaceStore;
+  pageID: string;
+  send(patch: PagePatch): void;
+  /** Titel und Zeichen einer anderen Seite. */
+  page(id: string): { title: string; lead: NativeLead };
+  slash: readonly SlashItem[];
+  slashLead(item: SlashItem): NativeLead;
+  mentions(query: string): Promise<MentionItem[]>;
+  mentionLead(item: MentionItem): NativeLead;
+  open(pageID: string): void;
+}
+
+interface Asking { trigger: "/" | "@"; id: string; at: number; query: string; items: (SlashItem | MentionItem)[] }
+interface Held { block: Block; depth: number; mark: string; box: string; boxColor: string; title: string; line: NativeLine }
+
+export class PageText {
+  readonly feed = Math.random().toString(36).slice(2, 10);
+  private rev = 0;
+  private ack = 0;
+  private lines: NativeLine[] = [];
+  private held = new Map<string, Held>();
+  /** Was das Textfeld zeigt, und zu welchem Stand es gehört. */
+  private shadow = "";
+  private shown = 0;
+  /** Texte der verschickten Stände, bis das Feld einen davon übernimmt. */
+  private sent = new Map<number, string>();
+  /** Schreibmarke im Feld und dieselbe Stelle in der Seite, nach der letzten Eingabe. */
+  private pin: { field: number; page: number } | undefined;
+  private asking: Asking | undefined;
+  private rows: PageSuggestion[] = [];
+  private queued = false;
+  private stopped = false;
+  private off: (() => void) | undefined;
+
+  constructor(private readonly host: PageTextHost) {}
+
+  start(): void {
+    this.off = this.host.store.observe(() => this.later());
+    this.publish({ first: true });
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.off?.();
+  }
+
+  /** Ein Titel ringsum hat sich geändert. */
+  later(): void {
+    if (this.queued || this.stopped) return;
+    this.queued = true;
+    queueMicrotask(() => { this.queued = false; if (!this.stopped) this.publish(); });
+  }
+
+  private describe(): NativeLine[] {
+    const { store, pageID } = this.host;
+    const next = new Map<string, Held>();
+    const counts: number[] = [];
+    // Kinder eines Callouts und eines farbigen Abschnitts liegen auf dessen Grund.
+    const boxes: { depth: number; id: string; color: string }[] = [];
+    const out = cmd.flatPage(store, pageID).map(({ id, block: b, depth }) => {
+      counts.length = depth + 1;
+      counts[depth] = b.type === "numberedList" ? (counts[depth] ?? 0) + 1 : 0;
+      while (boxes.length && boxes.at(-1)!.depth >= depth) boxes.pop();
+      const color = typeof b.props?.color === "string" && b.props.color !== "default" ? b.props.color : "";
+      const folds = /^heading/.test(b.type) && b.props?.toggleable === true;
+      if (b.type === "callout" || b.type === "code" || (folds && color.endsWith("Background"))) boxes.push({ depth, id, color });
+      const box = boxes[0];
+      const icon = b.type === "callout" ? importedCalloutIcon(b) ?? b.props?.icon : undefined;
+      const mark = b.type === "bulletedList" ? BULLETS[depth % 3]! : b.type === "numberedList" ? numberMark(counts[depth]!, depth)
+        : b.type === "callout" ? (typeof icon === "string" && isEmojiIcon(icon) ? icon : "💡") : "";
+      const target = b.type === "linkToPage" ? b.props?.linkTarget : b.type === "page" || b.type === "databasePage" ? id : undefined;
+      const page = target ? this.host.page(target) : undefined;
+      const title = page ? JSON.stringify(page) : "";
+      const old = this.held.get(id);
+      if (old && old.block === b && old.depth === depth && old.mark === mark && old.box === (box?.id ?? "") && old.boxColor === (box?.color ?? "") && old.title === title) {
+        next.set(id, old);
+        return old.line;
+      }
+      const kind = TEXT[b.type];
+      const line: NativeLine = {
+        id, depth, kind: kind ?? "thing", ...(mark ? { mark } : {}), ...(color && box?.id !== id ? { color } : {}), ...(box ? { box: box.id, ...(box.color ? { boxColor: box.color } : {}) } : {}),
+        ...(folds ? { folds: true as const } : {}), ...((b.type === "todo" && b.props?.checked === true) || (cmd.isToggle(b) && !cmd.isCollapsed(b)) ? { on: true as const } : {}),
+        ...(kind ? { runs: runsOf(b) } : { thing: this.thing(b, page, target) }),
+      };
+      const same = old && JSON.stringify(old.line) === JSON.stringify(line) ? old.line : line;
+      next.set(id, { block: b, depth, mark, box: box?.id ?? "", boxColor: box?.color ?? "", title, line: same });
+      return same;
+    });
+    this.held = next;
+    return out;
+  }
+
+  private thing(b: Block, page: { title: string; lead: NativeLead } | undefined, target: string | undefined): NativeThing {
+    if (b.type === "divider") return { title: "Divider", divider: true };
+    if (page) return { title: page.title || "Untitled", lead: page.lead, link: "based://page/" + target };
+    const caption = typeof b.props?.caption === "string" && b.props.caption ? b.props.caption : undefined;
+    const image = imageOf(b);
+    if (image) return { title: caption ?? "Image", ...(caption ? { detail: caption } : {}), image };
+    const url = String(b.props?.url ?? ""), meta = b.props?.bookmark as { title?: string } | undefined;
+    let place = url;
+    try { place = new URL(url).hostname.replace(/^www\./, ""); } catch { /* keine ganze Adresse */ }
+    return { title: meta?.title || caption || place, detail: place, lead: { symbol: "link" }, ...(/^https?:/i.test(url) ? { link: url } : {}) };
+  }
+
+  private publish(with_: { first?: boolean; caret?: PagePatch["caret"]; answered?: boolean } = {}): void {
+    const next = this.describe(), old = with_.first ? [] : this.lines;
+    let at = 0, tail = 0;
+    while (at < next.length && at < old.length && next[at] === old[at]) at++;
+    while (tail < next.length - at && tail < old.length - at && next[next.length - 1 - tail] === old[old.length - 1 - tail]) tail++;
+    const lines = next.slice(at, next.length - tail), gone = old.length - at - tail;
+    const suggest = this.suggestions();
+    if (!with_.first && !with_.answered && !lines.length && !gone && !suggest) return;
+    this.lines = next;
+    this.sent.set(++this.rev, this.text());
+    // Wer lange nur zusieht, sammelt keine alten Stände an.
+    if (this.sent.size > 40) this.sent.delete(this.sent.keys().next().value!);
+    this.host.send({
+      page: this.host.pageID, feed: this.feed, rev: this.rev, ack: this.ack, ...(with_.first ? { first: true as const } : {}), at, gone, lines,
+      ...(with_.caret ? { caret: with_.caret } : {}), ...(suggest ? { suggest } : {}),
+    });
+  }
+
+  private text(): string { return cmd.flatText(cmd.flatPage(this.host.store, this.host.pageID)); }
+
+  /** Stelle im Textfeld → Stelle in der Seite. */
+  private map(page: string): (pos: number) => number {
+    const field = this.shadow;
+    if (field === page) return (pos) => pos;
+    let from = 0, end = 0;
+    const most = Math.min(field.length, page.length);
+    while (from < most && field[from] === page[from]) from++;
+    while (end < most - from && field[field.length - 1 - end] === page[page.length - 1 - end]) end++;
+    return (pos) => (this.pin?.field === pos ? this.pin.page : pos <= from ? pos : pos >= field.length - end ? pos + page.length - field.length : Math.min(pos, page.length - end));
+  }
+
+  /** Eine Eingabe des Textfelds. `rev` ist der Stand, den es zuletzt übernommen hat, `seq` zählt seine Eingaben. */
+  edit(feed: string, rev: number, seq: number, e: PageEdit): void {
+    if (feed !== this.feed || seq <= this.ack || this.stopped) return;
+    const { store, pageID } = this.host;
+    const page = this.text();
+    if (rev !== this.shown) {
+      this.shadow = this.sent.get(rev) ?? page;
+      this.shown = rev;
+      this.pin = undefined;
+      for (const old of [...this.sent.keys()]) if (old <= rev) this.sent.delete(old);
+    }
+    this.ack = seq;
+    const map = this.map(page);
+    let focus: EditorFocus | undefined;
+    if (e.op === "text") {
+      focus = cmd.editFlat(store, pageID, { from: map(e.from), to: map(e.to), insert: e.insert, ...(e.forward ? { forward: true } : {}), ...(e.marks === undefined ? {} : { marks: Object.fromEntries([...e.marks].map((k) => [k, true])) }) });
+      this.shadow = this.shadow.slice(0, e.from) + e.insert + this.shadow.slice(e.to);
+      this.ask(e.insert, focus);
+    } else {
+      focus = this.command(e, map);
+      if (e.op !== "pick") this.asking = undefined;
+    }
+    const caret = cmd.flatRange(cmd.flatPage(store, pageID), focus);
+    this.pin = e.op === "text" && caret && caret.from === caret.to ? { field: e.from + e.insert.length, page: caret.from } : undefined;
+    this.publish({ answered: true, ...(caret ? { caret } : {}) });
+  }
+
+  private command(e: Exclude<PageEdit, { op: "text" }>, map: (pos: number) => number): EditorFocus | undefined {
+    const { store, pageID } = this.host;
+    const lines = cmd.flatPage(store, pageID);
+    const range = "from" in e ? { from: map(e.from), to: map(e.to) } : { from: 0, to: 0 };
+    const hit = "from" in e ? lines.filter((l) => l.start <= range.to && l.start + l.length >= range.from) : [];
+    // Reicht die Auswahl nur bis an den Anfang der nächsten Zeile, ist die nicht gemeint.
+    if (hit.length > 1 && range.to > range.from && hit.at(-1)!.start === range.to) hit.pop();
+    const ids = hit.map((l) => l.id), offset = hit[0] ? Math.max(0, range.from - hit[0].start) : 0;
+    /** Dieselbe Auswahl, wo die Blöcke danach stehen. */
+    const keep = (): EditorFocus | undefined => {
+      const first = hit[0];
+      if (!first || !cmd.isTextBlock(store.blocks.get(first.id))) return undefined;
+      return hit.length === 1 ? { blockId: first.id, range: { from: offset, to: Math.min(first.length, range.to - first.start) } } : { blockId: first.id, offset };
+    };
+    switch (e.op) {
+      case "format": cmd.formatText(store, cmd.flatRanges(lines, range.from, range.to), e.key, e.value); return hit.length === 1 ? keep() : undefined;
+      case "turn": cmd.turnInto(store, cmd.topLevel(store, ids), e.type, e.type === "toggle" ? { isOpen: true } : {}); return keep();
+      case "color": cmd.setBlockProps(store, ids, { color: e.color || undefined }, "Color"); return keep();
+      case "indent": cmd.indentBlocks(store, ids, offset); return keep();
+      case "outdent": cmd.outdentBlocks(store, ids, offset); return keep();
+      case "delete": return cmd.deleteBlocks(store, ids);
+      case "duplicate": cmd.duplicateBlocks(store, ids); return keep();
+      case "up": case "down": cmd.moveBlocksBy(store, cmd.topLevel(store, ids), e.op); return keep();
+      case "check": { const b = store.blocks.get(e.id); if (b?.type === "todo") cmd.setChecked(store, e.id, b.props?.checked !== true); return undefined; }
+      case "fold": { const b = store.blocks.get(e.id); if (b && cmd.isToggle(b)) cmd.setBlockProps(store, [e.id], { isOpen: b.props?.isOpen ? undefined : true }, "Toggle"); return undefined; }
+      case "paste": return this.paste(range, e);
+      case "start": return cmd.insertBlock(store, { inside: pageID, at: "start" }, "text", e.text ? { text: e.text } : {}) && this.top();
+      case "end": {
+        const last = lines.at(-1);
+        return last && last.depth === 0 && last.length === 0 && last.block.type === "text" ? { blockId: last.id, offset: 0 } : cmd.insertBlock(store, { inside: pageID }, "text");
+      }
+      case "undo": store.undo(); return undefined;
+      case "redo": store.redo(); return undefined;
+      case "close": return undefined;
+      case "pick": return this.pick(e.id);
+    }
+  }
+
+  private top(): EditorFocus | undefined {
+    const first = cmd.flatPage(this.host.store, this.host.pageID)[0];
+    return first ? { blockId: first.id, offset: 0 } : undefined;
+  }
+
+  private paste(range: { from: number; to: number }, e: Extract<PageEdit, { op: "paste" }>): EditorFocus | undefined {
+    const { store, pageID } = this.host;
+    let based: unknown;
+    try { based = e.based ? JSON.parse(e.based) : undefined; } catch { /* fremder Inhalt unter unserem Namen: dann gilt der Text */ }
+    return store.atomic("Paste", () => {
+      let at = range.from === range.to ? undefined : cmd.editFlat(store, pageID, { ...range, insert: "" });
+      if (!at) {
+        const line = cmd.flatPage(store, pageID).find((l) => range.from >= l.start && range.from <= l.start + l.length);
+        at = line && cmd.isTextBlock(line.block) ? { blockId: line.id, offset: range.from - line.start } : cmd.insertBlock(store, line ? { after: line.id } : { inside: pageID }, "text");
+      }
+      if (at && "selected" in at) at = cmd.insertBlock(store, { after: at.blockId }, "text");
+      if (!at || "selected" in at) return undefined;
+      const pos = "offset" in at ? at.offset : at.range.from;
+      return cmd.insertContent(store, { blockId: at.blockId, from: pos, to: pos }, { text: e.text, html: e.html, ...(cmd.isBasedClipboard(based) ? { based } : {}), ...(e.plain ? { plainOnly: true } : {}) });
+    });
+  }
+
+  /** Auswahl für die Zwischenablage. Ganze Blöcke behalten, was sie sind; ein Stück einer Zeile ist nur Text. */
+  copy(from: number, to: number): { text: string; based?: string } {
+    const { store, pageID } = this.host;
+    const page = this.text(), map = this.map(page), a = map(from), b = map(to);
+    const lines = cmd.flatPage(store, pageID).filter((l) => l.start < b && l.start + l.length > a || l.start >= a && l.start + l.length <= b);
+    const whole = lines.length > 1 || (lines.length === 1 && !cmd.isTextBlock(lines[0]!.block));
+    if (!whole) return { text: page.slice(a, b).replaceAll(cmd.FLAT_BREAK, "\n") };
+    const ids = cmd.topLevel(store, lines.map((l) => l.id));
+    return { text: blocksToMarkdown(store, ids), based: JSON.stringify(cmd.copyBlocks(store, ids)) };
+  }
+
+  // MARK: „/“ und „@“
+
+  private ask(insert: string, focus: EditorFocus | undefined): void {
+    const { store } = this.host;
+    const b = focus && store.blocks.get(focus.blockId);
+    if (!focus || !b || !("offset" in focus) || b.type === "code") { this.asking = undefined; return; }
+    const text = plainText(b.text), old = this.asking;
+    if ((insert === "/" || insert === "@") && (focus.offset === 1 || /[\s(]/.test(text[focus.offset - 2] ?? ""))) {
+      this.asking = { trigger: insert, id: b.id, at: focus.offset - 1, query: "", items: [] };
+    } else if (old) {
+      const query = text.slice(old.at + 1, focus.offset);
+      const over = old.id !== b.id || focus.offset <= old.at || text[old.at] !== old.trigger || /\s\s/.test(query) || query.length > (old.trigger === "/" ? 24 : 40);
+      this.asking = over ? undefined : { ...old, query }; // die Treffer davor bleiben stehen, bis neue da sind
+    }
+    const now = this.asking;
+    if (now?.trigger === "/") now.items = filterSlash(this.host.slash, now.query);
+    else if (now) void this.host.mentions(now.query).then((items) => { if (this.asking === now) { now.items = items; this.later(); } }, () => undefined);
+  }
+
+  /** Die Liste über der Tastatur, nur wenn sie sich geändert hat. */
+  private suggestions(): PageSuggestion[] | undefined {
+    const { host, asking } = this;
+    const rows = (asking?.items ?? []).map((item, i): PageSuggestion => {
+      if ("group" in item) return { id: String(i), title: item.label, lead: host.slashLead(item) };
+      const title = item.kind === "date" ? item.label : item.kind === "new" ? `New page “${item.title}”` : item.ref.title || "Untitled";
+      const detail = item.kind === "page" ? item.ref.path : item.kind === "object" ? item.ref.detail ?? item.ref.noun : undefined;
+      return { id: String(i), title, ...(detail ? { detail } : {}), lead: host.mentionLead(item) };
+    });
+    if (JSON.stringify(rows) === JSON.stringify(this.rows)) return undefined;
+    this.rows = rows;
+    return rows;
+  }
+
+  private pick(row: string): EditorFocus | undefined {
+    const now = this.asking, item = now?.items[Number(row)];
+    this.asking = undefined;
+    if (!now || !item) return undefined;
+    const { store, pageID } = this.host;
+    const range = { blockId: now.id, from: now.at, to: now.at + 1 + now.query.length };
+    if (!("group" in item)) return placeMention(store, pageID, range, item);
+    cmd.replaceText(store, range, "");
+    const empty = plainText(store.blocks.get(now.id)?.text) === "";
+    if (item.page) {
+      const made = item.page(store, empty ? now.id : undefined, now.id);
+      if (made) this.host.open(made);
+      return undefined;
+    }
+    if (item.columns) return cmd.insertColumns(store, now.id, item.columns, empty);
+    if (item.create) { item.create(store, now.id, empty); return undefined; }
+    return empty ? cmd.convertEmptyBlock(store, now.id, item.type, item.props ?? {}) : cmd.insertBlock(store, { after: now.id }, item.type, item.props ? { props: item.props } : {});
+  }
+}
