@@ -1,10 +1,10 @@
 // BSD-160 / BSD-196 (Aktion schedule): menschenlesbare Zeitpläne wie in Swift `Schedule` (BasedBrain/Agent/Scheduler.swift):
-// „every 15m“, „every 2h“, „hourly“, „daily 07:30“, „weekdays 18:00“, „weekly mon,thu 09:00“, „monthly 1 08:00“ und
+// „every 15m“, „every 2h“, „every 2d 08:00“ (jeden zweiten Tag zur Uhrzeit), „hourly“, „daily 07:30“, „weekdays 18:00“, „weekly mon,thu 09:00“, „monthly 1 08:00“ und
 // einmalig „2026-11-12 09:00“ / „2026-11-12“. Lokale Zeit. Rein (Uhr kommt von außen).
 
 export type ScheduleKind =
   | { kind: "every"; ms: number }
-  | { kind: "daily"; hour: number; minute: number; weekdays?: number[] }
+  | { kind: "daily"; hour: number; minute: number; weekdays?: number[]; /** Nur jeder n-te Kalendertag (Tage seit 1970 in der Zone der Routine, teilbar durch n). */ everyDays?: number }
   | { kind: "monthly"; day: number; hour: number; minute: number }
   | { kind: "once"; at: number };
 
@@ -100,6 +100,13 @@ export function parseSchedule(raw: string, timeZone?: string): Schedule | undefi
   switch (parts[0]) {
     case "hourly": return { source, rule: { kind: "every", ms: 3_600_000 } };
     case "every": {
+      // „every 2d 08:00“ (Elijá 24.12.2026: alle zwei Tage): Kalendertage zur festen Uhrzeit. Welche Tage es sind, folgt
+      // allein aus dem Datum, damit zwei Geräte und ein verspäteter Lauf denselben nächsten Termin errechnen.
+      const dm = /^(\d{1,2})\s*(?:d|days?) (\d{1,2}:\d{2})$/.exec(parts.slice(1).join(" "));
+      if (dm) {
+        const n = Number(dm[1]), t = hm(dm[2]);
+        return t && n >= 1 && n <= 31 ? { source, rule: { kind: "daily", hour: t[0], minute: t[1], ...(n > 1 ? { everyDays: n } : {}) } } : undefined;
+      }
       const m = /^(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hours?|d|days?)$/.exec(parts.slice(1).join(" "));
       if (!m) return undefined;
       const n = Number(m[1]);
@@ -143,8 +150,8 @@ export function nextFire(s: Schedule, after: number, timeZone?: string): number 
       const d = new Date(after);
       d.setSeconds(0, 0);
       d.setHours(r.hour, r.minute);
-      for (let i = 0; i < 8; i++) {
-        if (d.getTime() > after && (!r.weekdays || r.weekdays.includes(d.getDay()))) return d.getTime();
+      for (let i = 0; i < 8 + (r.everyDays ?? 0); i++) {
+        if (d.getTime() > after && (!r.weekdays || r.weekdays.includes(d.getDay())) && onInterval(r, Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))) return d.getTime();
         d.setDate(d.getDate() + 1);
         d.setHours(r.hour, r.minute);
       }
@@ -162,12 +169,15 @@ export function nextFire(s: Schedule, after: number, timeZone?: string): number 
   }
 }
 
+/** „every 2d“: zählt dieser Kalendertag (als UTC-Mitternacht seines Datums)? */
+const onInterval = (r: { everyDays?: number }, dayUTC: number): boolean => !r.everyDays || Math.round(dayUTC / 86_400_000) % r.everyDays === 0;
+
 function nextFireIn(r: Extract<ScheduleKind, { kind: "daily" | "monthly" }>, after: number, tz: string): number | undefined {
   const z = zonedParts(after, tz);
   if (r.kind === "daily") {
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 9 + (r.everyDays ?? 0); i++) {
       const day = new Date(Date.UTC(z.y, z.mo, z.d + i));
-      if (r.weekdays && !r.weekdays.includes(day.getUTCDay())) continue;
+      if ((r.weekdays && !r.weekdays.includes(day.getUTCDay())) || !onInterval(r, day.getTime())) continue;
       const t = zonedTime(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), r.hour, r.minute, tz);
       if (t > after) return t;
     }
