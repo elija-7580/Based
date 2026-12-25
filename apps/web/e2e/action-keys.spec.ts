@@ -53,9 +53,10 @@ for (const area of ["home", "notifications", "foryou", "tasks", "team", "calenda
   test(`${area}: Tasten stehen erst beim Halten von ⌘ da, und nichts verschiebt sich`, async ({ page }) => {
     await open(page, area === "projects" ? "team-projects" : area, { mail: true });
     if (area === "mail") await expect(page.getByTestId("mail-row").first()).toBeVisible();
-    await page.waitForTimeout(300);
+    // Erst messen, wenn die Fläche fertig geladen ist und steht (unter Last kommen Zeilen später als nach 300 ms)
+    let before: string[] = [];
+    await expect.poll(async () => { const was = before; await page.waitForTimeout(400); before = await places(page); return was.length > 0 && was.join() === before.join(); }).toBe(true);
     expect(await caps(page)).toEqual([]);
-    const before = await places(page);
     await hold(page, async () => {
       expect((await caps(page)).length).toBeGreaterThan(0);
       expect(await places(page)).toEqual(before);
