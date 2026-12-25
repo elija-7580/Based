@@ -4,6 +4,7 @@
 // Bereich „Team“ → Analytics (Elija 11.12.2026): was die Agenten in den letzten Tagen getan und gekostet haben –
 // rein, ohne DOM. Gerechnet aus den Läufen im Workspace (agentRun): Summen, Läufe je Tag, je Agent und je Modell.
 // Der Hauptagent im Chat zählt nicht mit (das sind Gespräche, keine Aufgaben).
+import { dateText } from "@based/core";
 import { agentName, isRunFinished, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData } from "@based/brain";
 import { dayStart } from "@based/brain/home";
 
@@ -93,7 +94,7 @@ export function analytics(snap: AgentSnapshot, nowMs: number, dayCount = ANALYTI
   const inRange = work.filter((r) => toMs(r.data.startedAt) >= from);
   const days: AnalyticsDay[] = Array.from({ length: dayCount }, (_, i) => {
     const startMs = dayStart(nowMs, i - (dayCount - 1));
-    return { startMs, label: new Date(startMs).toLocaleDateString("en-GB", { day: "numeric", month: "short" }), count: 0, today: i === dayCount - 1, done: 0, failed: 0, costEUR: 0, tokens: 0, runMs: 0 };
+    return { startMs, label: dateText(startMs, { day: "numeric", month: "short" }), count: 0, today: i === dayCount - 1, done: 0, failed: 0, costEUR: 0, tokens: 0, runMs: 0 };
   });
   for (const r of inRange) {
     const at = toMs(r.data.startedAt);
@@ -185,7 +186,7 @@ export function heatmap(snap: AgentSnapshot, nowMs: number, weeks = HEAT_WEEKS):
     if (count > (busiest?.count ?? 0)) busiest = { startMs, count };
     return { startMs, count, future, level: count === 0 ? 0 : (Math.min(4, Math.ceil((count / peak) * 4)) as 1 | 2 | 3 | 4) };
   }));
-  const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const day = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
   return { weeks: grid, total, ...(busiest ? { busiest } : {}), label: `Activity, last ${weeks} weeks: ${total} ${total === 1 ? "run" : "runs"}${busiest ? `, busiest day ${day(busiest.startMs)} with ${busiest.count}` : ""}` };
 }
 export const chartLabel = (a: Analytics) => `Runs per day, last ${a.days.length} days: ${a.days.map((d) => `${d.label} ${d.count}`).join(", ")}`;

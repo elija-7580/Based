@@ -7,7 +7,7 @@
 import { IssueReview } from "./IssueReview.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import type { AgentSnapshot } from "@based/brain";
-import { markdownPlain } from "@based/core";
+import { dateText, markdownPlain } from "@based/core";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
 import { approvalSentence } from "@based/brain/home";
 import { BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
@@ -24,7 +24,7 @@ import { KIND_LABEL } from "./HomeList.js";
 import { RunResultPage } from "./RunResultPage.js";
 import { TaskAnswer, TaskCard, type TaskCardHandlers } from "./TaskCard.js";
 
-const dayLabel = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+const dayLabel = (ms: number) => dateText(ms, { weekday: "long", day: "numeric", month: "long" });
 
 /** „Friday 11 December · 14:00–15:00“ bzw. „… · all day“. */
 function eventTime(it: HomeItem): string {
