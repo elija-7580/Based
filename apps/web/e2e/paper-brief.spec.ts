@@ -15,7 +15,8 @@ test("the Home briefing fits a phone and saves a local EPUB", async ({ playwrigh
     const page = context.pages()[0] ?? await context.newPage();
     await page.goto("/");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    await page.getByRole("button", { name: "Briefing", exact: true }).click();
+    await page.getByTestId("phone-today").getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Print briefing/ }).click();
     const sheet = page.getByTestId("paper-brief");
     const article = sheet.getByRole("article");
     await expect(article).toHaveAccessibleName("Home briefing");
@@ -28,6 +29,12 @@ test("the Home briefing fits a phone and saves a local EPUB", async ({ playwrigh
     expect(download.suggestedFilename()).toMatch(/^Based-Briefing-.*\.epub$/);
     expect(await download.failure()).toBeNull();
     await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    // Agenda and back: the sheet stays closed
+    await page.getByTestId("phone-today").getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Agenda/ }).click();
+    await page.getByTestId("phone-sections").getByText("Home", { exact: true }).click();
+    await expect(page.getByTestId("phone-today")).toBeVisible();
     await expect(sheet).toBeHidden();
   } finally {
     await context.close();

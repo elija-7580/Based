@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
  * SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 
-/* The bottom rail is in normal flow. Editors, list virtualization and chat can use their entire
+/* The console (console.css) is in normal flow. Editors, list virtualization and chat can use their entire
    measured height. Keep the notch and the home indicator clear, including landscape rotation. */
 html[data-phone] {
   --phone-hit: calc(var(--space-7) + var(--space-1));
@@ -17,7 +17,7 @@ html[data-phone] {
 }
 .shell[data-phone] > .main { padding: 0; gap: 0; }
 .shell[data-phone] .panel { --area-start: var(--phone-gutter); border-radius: 0; box-shadow: none; }
-.shell[data-phone] .panel > .area-keys, html[data-phone-typing] .phone-dock > :is(.phone-bar, .phone-capture, .phone-pending) { display: none; }
+.shell[data-phone] .panel > .area-keys { display: none; }
 html[data-phone] :is(button, a, [role="button"]) { touch-action: manipulation; }
 html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus {
   font-size: max(1rem, var(--type-body-size));
@@ -37,116 +37,6 @@ html[data-phone] :is(input:not([type="checkbox"], [type="radio"]), select, texta
 }
 /* Keep at least the current line height when Dynamic Type changes after the title was fitted. */
 .shell[data-phone] .title-wrap { min-block-size: 1lh; }
-.phone-dock {
-  flex: none;
-  align-self: center;
-  width: min(100%, 30rem);
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  padding: var(--space-1) clamp(var(--space-half), 50% - 11.5rem, var(--phone-gutter)) max(env(safe-area-inset-bottom), var(--space-2));
-  box-sizing: border-box;
-}
-.phone-tabs {
-  flex: 1;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  min-width: 0;
-  padding: var(--space-1) 0;
-}
-/* Reserve extra space for Calendar in the pinned slot between Inbox and More. */
-.phone-tabs:has([data-testid="phone-calendar"]) {
-  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(3rem, 1fr) minmax(0, 1fr);
-}
-.phone-tabs .nav-row {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: var(--space-1);
-  height: auto;
-  min-height: calc(var(--space-8) - var(--space-2));
-  border-radius: var(--radius-md);
-  padding: var(--space-1) 0;
-  color: var(--muted);
-}
-.phone-tabs .nav-row-icon, .phone-group .nav-row[aria-current] .nav-row-icon { color: inherit; }
-.phone-tabs .nav-row-label {
-  flex: none;
-  font-size: var(--type-tab-label-size);
-  font-weight: var(--type-tab-label-weight);
-  line-height: var(--type-tab-label-leading);
-  letter-spacing: var(--type-tab-label-tracking);
-}
-.phone-tabs .nav-row[aria-current], .phone-tabs .nav-row:active {
-  color: var(--ink);
-  background: var(--selected);
-  box-shadow: none;
-}
-.phone-tabs .nav-row-count {
-  position: absolute;
-  top: 0;
-  left: calc(50% + var(--space-1));
-  min-width: var(--space-4);
-  padding-inline: var(--space-1);
-  text-align: center;
-  line-height: var(--space-4);
-  font-size: var(--type-tab-label-size);
-  border-radius: var(--radius-pill);
-  background: var(--ink);
-  color: var(--bg);
-  box-shadow: 0 0 0 var(--space-half) var(--bg);
-}
-.phone-create button[data-testid="phone-create"] {
-  width: var(--phone-hit);
-  height: var(--phone-hit);
-  border-radius: var(--radius-md);
-  background: var(--button);
-  color: var(--button-ink);
-}
-.phone-create button:active { opacity: .8; }
-.phone-group:not(:has(h2)) > div {
-  background: var(--surface-raised);
-  border-radius: var(--radius-md);
-}
-.phone-group:not(:has(h2)) .nav-row:only-child { grid-column: 1 / -1; }
-.phone-group:not(:has(h2)) .nav-row:is([aria-current], :active) { background: var(--selected); }
-.phone-group:not(:has(h2)) .nav-row { font-weight: var(--weight-heading); }
-.phone-shortcut .based-picker, .phone-shortcut .astryx-button { width: 100%; }
-.phone-group h2 {
-  margin: 0 0 var(--space-1) var(--space-2);
-  font-size: var(--type-meta-size);
-  line-height: var(--type-meta-leading);
-  font-weight: var(--type-meta-weight);
-  color: var(--muted);
-}
-.phone-group > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); }
-.phone-group .nav-row {
-  display: flex;
-  align-items: center;
-  min-height: var(--phone-hit);
-  padding-inline: var(--space-2);
-  gap: var(--space-3);
-  font-size: var(--type-ui-size);
-  font-weight: var(--type-ui-weight);
-}
-.phone-group .nav-row[aria-current], .phone-group .nav-row:active {
-  background: var(--surface-raised);
-  box-shadow: none;
-  border-radius: var(--radius-lg);
-}
-@media (max-width: 23rem) {
-  .phone-group .nav-row { gap: var(--space-2); padding-inline: var(--space-1); }
-  .phone-group:not(:has(h2)) > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
-  .phone-group .nav-row-label { white-space: normal; overflow-wrap: anywhere; }
-}
-@media (max-height: 32rem) and (orientation: landscape) {
-  .phone-dock { padding-block: var(--space-1) max(env(safe-area-inset-bottom), var(--space-1)); }
-  .phone-tabs .nav-row { min-height: var(--phone-hit); gap: 0; padding-block: 0; }
-}
 
 /* Palette: align to the available viewport when the virtual keyboard opens. */
 html[data-phone] .qf-backdrop {
@@ -211,10 +101,6 @@ html[data-phone] :is(dialog, [role="dialog"]) {
   max-height: calc(var(--phone-viewport, 100dvh) - 2 * max(var(--touch-top), var(--touch-bottom)));
 }
 
-html[data-phone] dialog:has(.phone-group) {
-  margin-block-start: auto;
-  margin-block-end: max(env(safe-area-inset-bottom), var(--space-2));
-}
 html[data-phone] .based-toast {
   max-width: calc(100% - var(--space-6));
   bottom: calc(var(--space-8) + var(--space-6) + env(safe-area-inset-bottom));
@@ -250,10 +136,6 @@ html[data-phone] .based-toast {
 @container topbar (max-width: 19rem) {
   .shell[data-phone] .page-topbar .breadcrumb { order: 1; flex-basis: 100%; padding-bottom: var(--space-1); }
 }
-/* Search adds a full touch target. Keep the path readable below the controls. */
-@container topbar (max-width: 29rem) {
-  .shell[data-phone] .page-topbar:has([data-testid="phone-search"]) .breadcrumb { order: 1; flex-basis: 100%; padding-bottom: var(--space-1); }
-}
 @container topbar (max-width: 24rem) {
   .shell[data-phone] .page-topbar:has([data-testid="page-comments"]) .breadcrumb,
   .shell[data-phone] .page-topbar .breadcrumb:has(.crumb-more) { order: 1; flex-basis: 100%; }
@@ -276,8 +158,6 @@ html[data-phone] .based-toast {
 .shell[data-phone] .home .home-dock { scroll-margin-block: var(--space-3); }
 .shell[data-phone] .home .home-title { flex-wrap: wrap; gap: var(--space-1); }
 .shell[data-phone] .home .home-greet h1 { margin-inline-end: auto; }
-.shell[data-phone] .home .home-idle > .home-sentence { display: block; font-size: var(--type-ui-size); }
-.shell[data-phone] .home .home-idle > .home-brief { display: flex; }
 @media (max-width: 22rem) {
   .shell[data-phone] .home .home-greet h1 { font-size: var(--type-heading-size); }
   .shell[data-phone] .home .home-title .astryx-button { padding-inline: var(--space-1); }
@@ -516,26 +396,7 @@ html[data-phone] .dbui-option-field .dbui-pill-x { align-items: center; justify-
   }
 }
 
-/* A single row of destinations and Create. Library and Meetings retain their dedicated microphone. */
-.phone-dock {
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding-inline: var(--phone-gutter);
-}
-.phone-bar, .phone-capture {
-  display: flex;
-  align-items: center;
-}
-.phone-bar { flex: 1; min-width: 0; gap: var(--space-1); }
-.phone-capture {
-  background: var(--surface-raised);
-  border-radius: var(--radius-md);
-}
-.phone-capture button {
-  width: var(--phone-hit);
-  height: var(--phone-hit);
-  border-radius: var(--radius-pill);
-}
+/* Notizen, die noch nicht abgelegt sind: eine Zeile über den Orten im Eingang. */
 .phone-pending { order: -1; flex-basis: 100%; }
 .phone-pending .nav-row, .phone-note-row .nav-row {
   min-height: var(--phone-hit);
@@ -555,13 +416,6 @@ html[data-phone-typing] dialog[data-testid="phone-note"] {
   margin-block-start: calc(var(--phone-pan, 0rem) + var(--touch-top));
   margin-block-end: auto;
 }
-@media (max-width: 26rem) {
-  .phone-dock:has(.phone-capture), .phone-dock:has([data-testid="voice-note"]) { padding-inline: var(--space-half); }
-  .phone-dock:has([data-testid="voice-note"]), .phone-dock:has([data-testid="voice-note"]) .phone-bar { gap: var(--space-half); }
-  .phone-dock .phone-tabs { padding-inline: 0; }
-  .phone-dock .phone-create button[data-testid="phone-create"] { width: var(--phone-hit); height: var(--phone-hit); }
-}
-html[data-phone-typing] .phone-dock { padding: 0; }
 html[data-phone-typing] dialog[data-testid="phone-note"]:has(textarea) > :first-child { padding-block: 0; }
 html[data-phone-typing] dialog[data-testid="phone-note"] :is(.astryx-text-area, textarea) {
   block-size: clamp(var(--phone-hit), var(--phone-viewport) - var(--touch-top) - 10.5rem, 7rem);
@@ -584,64 +438,18 @@ html[data-phone-typing] dialog[data-testid="phone-note"] :is(.astryx-text-area, 
   html[data-phone-typing] dialog[data-testid="phone-note"] .astryx-stack:last-child { align-self: center; }
 }
 @media (orientation: landscape) and (min-width: 35rem) {
-  .phone-dock:has(.phone-pending) { width: min(100%, 45rem); }
   .phone-pending { flex-basis: min(36%, 14rem); }
 }
 
 @media (orientation: landscape) and (min-width: 35rem) and (max-width: 45rem) {
   .shell[data-phone] .inbox { padding-block: 0; gap: var(--space-1); }
-  .phone-dock:has(.phone-pending) { padding-inline: var(--space-half); gap: var(--space-1); }
   .phone-pending { flex-basis: min(31%, 12rem); }
   .phone-pending .nav-row-label { white-space: normal; }
-  .phone-dock:has(.phone-pending) .phone-tabs .nav-row { flex-direction: column; gap: var(--space-half); }
 }
 
-.phone-quick {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-.phone-quick .nav-row {
-  background: var(--surface-raised);
-  color: var(--ink);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  border-radius: var(--radius-lg);
-  padding: var(--space-2);
-  min-height: var(--phone-hit);
-}
-.phone-quick .nav-row:active { background: var(--selected); }
-.phone-quick .nav-row-icon { color: inherit; }
-.phone-quick .nav-row-label { flex: none; font-size: var(--type-ui-size); }
-.qf .phone-quick { padding: var(--space-3) var(--space-3) 0; }
 html[data-phone] [data-testid="new-palette"] { max-height: min(100%, 35rem); }
 
-html[data-phone] [data-testid="new-palette"] > .astryx-button { min-height: var(--phone-hit); margin: var(--space-2); }
-html[data-phone] [data-testid="new-palette"] .qf-field .icon-btn { min-width: var(--phone-hit); min-height: var(--phone-hit); }
-html[data-phone-typing] [data-testid="new-palette"] .phone-quick { display: none; }
-
-/* The header action slot holds workspace search on touch screens. */
-html[data-phone] .topbar :is(.area-split, .page-split):has([data-testid="phone-search"]) { display: inline-flex; }
-html[data-phone] .topbar [data-testid="phone-search"] { min-width: var(--phone-hit); min-height: var(--phone-hit); }
-.phone-menu-search { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.phone-menu-search .nav-row { min-height: var(--phone-hit); gap: var(--space-2); }
-.phone-menu-search .t-meta { flex: 1 1 9rem; color: var(--muted); }
-.phone-guide summary {
-  cursor: pointer;
-  align-content: center;
-  min-height: var(--phone-hit);
-  padding-inline: var(--space-2);
-  font-size: var(--type-ui-size);
-  color: var(--ink);
-}
-.phone-guide dl { display: grid; gap: var(--space-1); margin: var(--space-3) 0; }
-.phone-guide dt { margin-block-start: var(--space-2); font-weight: var(--type-ui-weight); }
-.phone-guide dd, .phone-guide p { margin: 0; color: var(--muted); }
-.phone-tabs:has([data-hover-tab]) .nav-row:not([data-hover-tab]) { color: var(--muted); background: transparent; }
-.phone-tabs .nav-row[data-hover-tab] { color: var(--ink); background: var(--selected); box-shadow: var(--shadow-control); }
-.phone-tabs, .phone-writing, .phone-create { user-select: none; -webkit-user-select: none; }
+.phone-writing { user-select: none; -webkit-user-select: none; }
 .phone-pull:not([hidden]) {
   position: fixed;
   pointer-events: none;
@@ -700,40 +508,23 @@ html[data-phone] .topbar [data-testid="phone-search"] { min-width: var(--phone-h
 .shell[data-phone] .area-topbar .breadcrumb { flex: 1 0 auto; max-width: 100%; }
 .shell[data-phone] .area-topbar .area-actions { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
 
-/* Schwebende Leiste (Elija, 22.12.2026, Vorbild Linear): Orte als Zeichen in einer weißen Kapsel, daneben Anlegen und
-   rechts das Mikrofon als die eine blaue Aktion. Die Namen der Orte bleiben für Screenreader. */
-.phone-dock { gap: var(--space-2); padding-block-start: var(--space-2); }
-.phone-bar { gap: var(--space-2); }
-.phone-tabs {
-  height: var(--space-8);
-  box-sizing: border-box;
-  padding: var(--space-1);
-  gap: var(--space-half);
-  border-radius: var(--radius-pill);
-  background: var(--bg);
-  box-shadow: var(--shadow-float);
+/* Menüs am Telefon (langes Drücken und das Plus): Zeilen für den Daumen, der Eintrag unter dem Finger deutlich gefüllt. */
+html[data-phone] .nf-menu { min-width: 14rem; border-radius: calc(var(--radius-xl) + var(--space-1)); }
+html[data-phone] .nf-menu .nf-item { gap: var(--space-3); padding-inline: var(--space-3); font-size: 1rem; }
+html[data-phone] .nf-menu .nf-item[data-active] { background: var(--selected); }
+[data-testid="phone-head-create"] { -webkit-touch-callout: none; }
+
+/* „/“ und „@“ in einem Eingabefeld (components/useComposeCommands.tsx, useComposeMention.tsx): dieselbe Liste wie in
+   Seiten, so breit wie das Feld und direkt darüber, Zeilen in Fingergröße, ohne Tastenhinweise. */
+html[data-phone] .mention-list {
+  max-width: none;
+  max-height: min(calc(var(--phone-viewport) * .42), calc(var(--phone-hit) * 5));
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
-.phone-tabs .nav-row { min-height: 0; height: 100%; padding: 0; border-radius: var(--radius-pill); }
-.phone-tabs .nav-row-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.phone-tabs .nav-row[aria-current], .phone-tabs .nav-row:active { color: var(--accent); background: var(--accent-soft); }
-.phone-tabs .nav-row-count { top: var(--space-1); background: var(--accent); color: var(--button-ink); }
-.phone-create button[data-testid="phone-create"], .phone-speak button, .phone-capture button {
-  width: var(--space-8);
-  height: var(--space-8);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-float);
-}
-.phone-create button[data-testid="phone-create"] { background: var(--bg); color: var(--ink); }
-.phone-speak button, .phone-capture button { background: var(--button); color: var(--button-ink); }
-.phone-capture { background: none; }
-.phone-speak button:active, .phone-capture button:active { opacity: .8; }
-.phone-speak { user-select: none; -webkit-user-select: none; }
-@media (max-width: 26rem) {
-  .phone-dock:has(.phone-capture), .phone-dock:has([data-testid="voice-note"]) { padding-inline: var(--phone-gutter); }
-  .phone-dock .phone-create button[data-testid="phone-create"] { width: var(--space-8); height: var(--space-8); }
-}
-@media (max-width: 23rem) {
-  .phone-dock { padding-inline: var(--space-2); }
-  .phone-bar { gap: var(--space-1); }
-  .phone-create button[data-testid="phone-create"], .phone-speak button, .phone-capture button, .phone-dock .phone-create button[data-testid="phone-create"] { width: var(--phone-hit); height: var(--phone-hit); }
-}
+html[data-phone] .mention-row { flex: none; min-height: var(--phone-hit); gap: var(--space-3); padding-inline: var(--space-4); border-radius: 0; font-size: 1rem; }
+html[data-phone] .mention-icon svg { width: var(--space-5); height: var(--space-5); }
+html[data-phone] .mention-empty { padding: var(--space-3) var(--space-4); }
+html[data-phone] .mention-foot { display: none; }

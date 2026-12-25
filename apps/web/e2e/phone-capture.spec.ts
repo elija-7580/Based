@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { fileURLToPath } from "node:url";
 import { expect, test, chromium, webkit, type Page } from "@playwright/test";
+import { createNew } from "./phone-helpers.js";
 
 // Linux WebKit has no MediaRecorder. Supply a short, decodable PCM tone at the device boundary.
 // The real capture, file store, offline Inbox and browser audio decoder stay in the test.
@@ -67,7 +68,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         const id = (name: string) => page.getByTestId("phone-" + name);
         const dialog = id("note");
         const action = (name: string) => dialog.getByRole("button", { name, exact: true });
-        await expect(id("text")).toBeVisible();
+        await expect(id("today")).toBeVisible();
         await expect.poll(() => page.evaluate(() => ["watch-1", "share-1"].map(id => localStorage.getItem("received-" + id)))).toEqual(["yes", "yes"]);
         // Like the WKWebView shell, serve the bundled app files locally while disconnected.
         await context.route(/^https?:/, route => {
@@ -77,16 +78,15 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
           return route.fulfill({ path: fileURLToPath(new URL("../dist" + path, import.meta.url)) });
         });
         await context.setOffline(true);
-        for (const button of [id("text"), id("voice")]) {
-          const box = (await button.boundingBox())!;
-          expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-          expect(box.x + box.width).toBeLessThanOrEqual(width);
-        }
-        const targets = await page.locator(".phone-dock button").evaluateAll(items => items.map(b => {
+        const ask = (await id("ask").boundingBox())!;
+        expect(ask.height).toBeGreaterThanOrEqual(44);
+        expect(ask.x + ask.width).toBeLessThanOrEqual(width);
+        // Four places and the microphone between them, all in one row.
+        const targets = (await page.locator(".phone-tabs button, .phone-speak button").evaluateAll(items => items.map(b => {
           const r = b.getBoundingClientRect();
           return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, size: Math.min(r.width, r.height) };
-        }));
-        expect(targets).toHaveLength(6);
+        }))).sort((a, b) => a.left - b.left);
+        expect(targets).toHaveLength(5);
         expect(Math.max(...targets.map(b => b.top)) - Math.min(...targets.map(b => b.top))).toBeLessThan(12);
         for (const [index, box] of targets.entries()) {
           expect(box.left).toBeGreaterThanOrEqual(0);
@@ -97,7 +97,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
           }
           expect(box.size).toBeGreaterThanOrEqual(44);
         }
-        await id("text").tap();
+        await createNew(page, "Quick note");
         const field = dialog.getByRole("textbox");
         await expect(field).toBeFocused();
         const visible = width === 320 ? 220 : Math.round(height * 0.45);
@@ -118,15 +118,14 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         await expect(dialog).toContainText("Waiting for filing");
         await action("Done").tap();
         if (width === 390) {
-          await id("text").tap();
+          await createNew(page, "Quick note");
           await field.fill("Unsent idea");
           await action("Close").tap();
         }
         await id("tasks").tap();
         await expect(page.locator(".tasks-screen")).toBeVisible();
-        await id("create").tap();
-        await page.getByTestId("new-voice").tap();
-        // The recording runs in a capsule above the bar. No dialog opens and the app stays usable (Elija, 24.12.2026).
+        await id("speak").tap();
+        // The recording runs in a row of the console. No dialog opens and the app stays usable (Elija, 24.12.2026).
         const bar = id("recording");
         const stop = bar.getByRole("button", { name: "Stop", exact: true });
         await expect(stop).toBeEnabled();
@@ -136,6 +135,17 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         expect(capsule.x).toBeGreaterThanOrEqual(0);
         expect(capsule.x + capsule.width).toBeLessThanOrEqual(width);
         expect((await stop.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+        // "Stop" stays readable on its red in both looks (white on the light red of dark mode was 2.4:1)
+        for (const colorScheme of ["dark", "light"] as const) {
+          await page.emulateMedia({ colorScheme });
+          await expect.poll(() => stop.evaluate((el) => {
+            const light = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number)
+              .map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+              .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+            const style = getComputedStyle(el), [a, b] = [light(style.color), light(style.backgroundColor)];
+            return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          }), colorScheme).toBeGreaterThanOrEqual(4.5);
+        }
         await id("home").tap();
         await expect(page.locator(".phone-home").first()).toBeVisible();
         await expect(bar).toContainText("Recording");
@@ -198,10 +208,11 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         await expect(page.locator(".inbox").first()).toBeVisible();
         await expect(id("pending")).toContainText("4");
         if (width === 390) {
-          await id("create").tap();
-          await page.getByTestId("new-text").tap();
+          await id("home").tap();
+          await createNew(page, "Quick note");
           await expect(field).toHaveValue("Unsent idea");
           await action("Close").tap();
+          await id("notifications").tap();
         }
         await id("pending").tap();
         const sources = width === 430 ? ["Watch.wav", "Postcard.png"] : ["From watch-1", "From share-1"];
@@ -230,7 +241,7 @@ test("Ungesicherte Aufnahme einer früheren Version kommt nach dem Update zurüc
     const page = await context.newPage();
     await page.addInitScript(devices);
     await page.goto("/#home");
-    await expect(page.getByTestId("phone-text")).toBeVisible();
+    await expect(page.getByTestId("phone-speak")).toBeVisible();
     await page.evaluate(async () => {
       const recorder = new MediaRecorder(await navigator.mediaDevices.getUserMedia({ audio: true }));
       const data = await new Promise<Blob>(resolve => { recorder.ondataavailable = e => resolve(e.data); recorder.start(); recorder.stop(); });

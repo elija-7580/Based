@@ -383,6 +383,7 @@ button.row:hover, a.row:hover { background: var(--surface-raised); }
 .mention-kind { flex: none; }
 .mention-empty { margin: 0; padding: var(--space-2); }
 .mention-foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) 0; color: var(--muted); }
+.mention-list[data-testid="compose-commands"] { max-height: 60vh; overflow-y: auto; }
 .composer-error { margin: var(--space-1) var(--space-2) 0; color: var(--danger); }
 .composer-field { background: var(--bg); border-radius: var(--radius-lg); box-shadow: var(--shadow-control), 0 0 0 1px var(--line); padding: var(--space-3) var(--space-4) var(--space-2); }
 .composer-field input { width: 100%; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--size-body); outline: none; padding: var(--space-1) 0 var(--space-3); }
