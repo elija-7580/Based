@@ -1,61 +1,61 @@
-success e9c29cb2967a0a308f2ebba787bc9edf62fd0484
-  -  462 [chromium] › e2e/mail-apple.spec.ts:376:49 › Liste neben der Lesefläche: Wahl im Menü, Zeile öffnet rechts, die Liste bleibt bedienbar (dark)
-(node:20064) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 6e8024b80fb06d6fb3d38e5a727a11467967e8e8
+  ✓  443 [chromium] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (2.7s)
+  ✓  445 [chromium] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme light bei System dark (2.1s)
+  ✓  441 [chromium] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 430 (7.4s)
+  ✓  446 [chromium] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (2.8s)
+  ✓  447 [chromium] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (2.2s)
+  ✓  448 [chromium] › e2e/tailnet.spec.ts:220:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (3.4s)
+  ✓  450 [chromium] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (3.0s)
+  ✓  451 [chromium] › e2e/tailnet.spec.ts:239:1 › Pasting a pairing link accepts only invitations and still requires review (1.9s)
+  ✓  449 [chromium] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (4.8s)
+(node:18312) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  454 [chromium] › e2e/kit-states.spec.ts:497:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, dark) (7.7s)
-  ✓  464 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, light) (2.5s)
-  ✓  463 [chromium] › e2e/mail-apple.spec.ts:63:1 › ältere Mails: Blättern lädt über das Fenster hinaus nach, die Suche findet sie auf dem Mailserver (retry #1) (6.1s)
-  ✓  465 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, light) (2.2s)
-  ✓  467 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, dark) (2.9s)
-  ✓  468 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, dark) (2.1s)
-  ✓  469 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, light) (2.5s)
-  ✓  470 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, light) (2.4s)
-  ✓  471 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, dark) (2.5s)
-  ✓  466 [chromium] › e2e/mail-apple.spec.ts:94:1 › Sent nennt die Empfänger; gescheitertes Senden steht mit Retry und Edit da (retry #1) (14.7s)
-  ✓  472 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, dark) (2.3s)
-  ✓  474 [chromium] › e2e/kit-states.spec.ts:635:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe (1.8s)
-  ✓  473 [chromium] › e2e/mail-apple.spec.ts:123:1 › Verbindungs-Banner hat Retry: nach dem Ausfall verbindet ein Klick sofort wieder (retry #1) (7.2s)
-  ✓  475 [chromium] › e2e/kit-states.spec.ts:649:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (light) (7.7s)
-  ✓  476 [chromium] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen (retry #1) (4.9s)
-  ✓  477 [chromium] › e2e/kit-states.spec.ts:649:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (dark) (7.1s)
-  ✓  478 [chromium] › e2e/mail-apple.spec.ts:172:1 › Empfänger: Vorschläge beim Tippen, jede Adresse ein Chip, Komma übernimmt (retry #1) (15.1s)
-  ✓  479 [chromium] › e2e/mail-apple.spec.ts:211:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (light) (retry #1) (6.0s)
-  ✓  480 [chromium] › e2e/mail-apple.spec.ts:211:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (dark) (retry #1) (5.6s)
-  ✓  481 [chromium] › e2e/mail-apple.spec.ts:283:1 › Ziehen: eine Mail auf einen Ordner der Leiste legen verschiebt sie, Undo holt sie zurück (retry #1) (3.3s)
-  ✓  482 [chromium] › e2e/mail-apple.spec.ts:336:3 › Feinschliff: Hinweis, Sent und verbundene Unterhaltung passen in drei Größen (light) (retry #1) (17.2s)
-  ✓  483 [chromium] › e2e/mail-apple.spec.ts:336:3 › Feinschliff: Hinweis, Sent und verbundene Unterhaltung passen in drei Größen (dark) (retry #1) (7.0s)
-  ✓  484 [chromium] › e2e/mail-apple.spec.ts:376:49 › Liste neben der Lesefläche: Wahl im Menü, Zeile öffnet rechts, die Liste bleibt bedienbar (light) (retry #1) (7.6s)
-  ✓  485 [chromium] › e2e/mail-apple.spec.ts:376:49 › Liste neben der Lesefläche: Wahl im Menü, Zeile öffnet rechts, die Liste bleibt bedienbar (dark) (retry #1) (7.5s)
+  ✓  452 [chromium] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (3.2s)
+  ✓  455 [chromium] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (3.4s)
+  ✓  454 [chromium] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (5.6s)
+  ✓  456 [chromium] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.6s)
+  ✓  457 [chromium] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (3.7s)
+  ✓  458 [chromium] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (3.7s)
+  ✓  460 [chromium] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (4.5s)
+  ✓  459 [chromium] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (9.8s)
+(node:18760) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  461 [chromium] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (4.7s)
+  ✓  463 [chromium] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.0s)
+  ✓  464 [chromium] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (2.8s)
+(node:18905) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  462 [chromium] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (9.1s)
+(node:18941) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  465 [chromium] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (5.4s)
+  ✓  467 [chromium] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.2s)
+  ✓  466 [chromium] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (7.7s)
+  ✓  468 [chromium] › e2e/tasks-area.spec.ts:493:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.4s)
+  ✓  470 [chromium] › e2e/tasks-area.spec.ts:516:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (3.5s)
+(node:19105) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  469 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (8.4s)
+  ✓  471 [chromium] › e2e/tasks-area.spec.ts:541:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (4.7s)
+  ✓  473 [chromium] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.7s)
+  ✓  474 [chromium] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.8s)
+  ✓  475 [chromium] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.9s)
+  ✓  472 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (8.3s)
+  ✓  453 [chromium] › e2e/two-devices.spec.ts:136:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (56.3s)
+  ✓  476 [chromium] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (3.6s)
+  ✓  478 [chromium] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (2.1s)
+  ✓  477 [chromium] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (7.0s)
+  ✓  479 [chromium] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (4.7s)
+  ✓  480 [chromium] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (4.2s)
+  ✓  481 [chromium] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (4.7s)
+  ✓  482 [chromium] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (5.5s)
+  ✓  483 [chromium] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (4.4s)
+  ✓  484 [chromium] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (4.9s)
+  ✓  485 [chromium] › e2e/screen-review.spec.ts:194:1 › 11, 12: Woche zeigt sieben Tage, Runs rollt im schmalen Fenster nur nach unten (5.5s)
+  ✓  486 [chromium] › e2e/screen-review.spec.ts:210:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (4.8s)
+  ✓  487 [chromium] › e2e/screen-review.spec.ts:224:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (5.3s)
+  ✓  488 [chromium] › e2e/screen-review.spec.ts:248:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (4.4s)
+  ✓  489 [chromium] › e2e/screen-review.spec.ts:260:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (4.2s)
 
-
-  1) [chromium] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen 
-
-    Error: expect(locator).toHaveValue(expected) failed
-
-    Locator: getByRole('form', { name: 'Create linked task' }).getByLabel('Task title')
-    Expected: "Contract draft v3"
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toHaveValue" getByRole('form', { name: 'Create linked task' }).getByLabel('Task title') with timeout 5000ms
-      - waiting for getByRole('form', { name: 'Create linked task' }).getByLabel('Task title')
-
-
-      158 |   await page.keyboard.press("t");
-      159 |   const task = page.getByRole("form", { name: "Create linked task" });
-    > 160 |   await expect(task.getByLabel("Task title")).toHaveValue("Contract draft v3");
-          |                                               ^
-      161 |   await task.getByLabel("Task title").fill("Review clause 7");
-      162 |   await page.keyboard.press("Enter");
-      163 |   await expect(page.getByRole("form", { name: "Task linked" })).toBeVisible({ timeout: 15_000 });
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:160:47
-
-    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-chromium/error-context.md
-
-    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen 
   8 skipped
-  464 passed (19.3m)
+  481 passed (12.5m)

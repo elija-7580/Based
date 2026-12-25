@@ -1,61 +1,61 @@
-success e9c29cb2967a0a308f2ebba787bc9edf62fd0484
-  ✓  344 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (5.4s)
-  ✓  346 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (3.7s)
-  ✓  347 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (3.9s)
-  ✓  348 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (5.8s)
-  ✓  349 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (5.4s)
-  ✓  345 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) (21.9s)
-  ✓  350 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (9.9s)
-  ✓  352 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (3.2s)
-  ✓  353 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (3.1s)
-  ✓  351 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (18.6s)
-  ✓  354 [webkit] › e2e/run-memories.spec.ts:25:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (light) (5.0s)
-  ✓  355 [webkit] › e2e/routines.spec.ts:232:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (3.5s)
-  ✓  357 [webkit] › e2e/routines.spec.ts:288:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (3.5s)
-  ✓  356 [webkit] › e2e/run-memories.spec.ts:25:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (dark) (6.2s)
-  ✓  358 [webkit] › e2e/routines.spec.ts:315:1 › Create a routine for completed call transcripts (2.6s)
-(node:33171) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  360 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (3.6s)
-  ✓  359 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (light) (7.7s)
-  ✓  361 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (light) (5.2s)
-  ✓  362 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (dark) (7.7s)
-  ✓  363 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (6.7s)
-  ✓  364 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (5.0s)
-  ✓  365 [webkit] › e2e/screen-keys.spec.ts:261:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (3.5s)
-  ✓  366 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (3.8s)
-  ✓  368 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (3.6s)
-  ✓  367 [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (6.8s)
-  ✓  369 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (3.3s)
-  ✓  371 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.7s)
-  ✓  370 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (6.4s)
-  ✓  372 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (3.4s)
-  ✓  373 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (5.6s)
-  ✓  374 [webkit] › e2e/screen-keys.spec.ts:261:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (2.7s)
-  ✓  375 [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (4.9s)
+success 6e8024b80fb06d6fb3d38e5a727a11467967e8e8
+  ✓  400 [webkit] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (9.3s)
+  ✓  401 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.3s)
+  -  403 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  404 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  405 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  406 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  407 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  408 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  409 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  410 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  411 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  412 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  413 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  414 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  415 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  416 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  417 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  418 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  419 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  420 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  421 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  422 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  423 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  424 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  425 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  426 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  427 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  428 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  429 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  430 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  431 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  432 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  433 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  434 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  435 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  436 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  437 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  438 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  439 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  440 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  441 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  442 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  443 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  402 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (6.0s)
+  ✓  444 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (5.8s)
+  ✓  445 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (5.9s)
+  ✓  446 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (5.5s)
+  ✓  447 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (5.2s)
+  ✓  448 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (7.8s)
+  ✓  449 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (6.0s)
+  ✓  450 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (5.3s)
+  ✓  451 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (7.7s)
+  ✓  452 [webkit] › e2e/screen-review.spec.ts:194:1 › 11, 12: Woche zeigt sieben Tage, Runs rollt im schmalen Fenster nur nach unten (5.6s)
+  ✓  453 [webkit] › e2e/screen-review.spec.ts:210:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (5.4s)
+  ✓  454 [webkit] › e2e/screen-review.spec.ts:224:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (6.4s)
+  ✓  455 [webkit] › e2e/screen-review.spec.ts:248:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (7.7s)
+  ✓  456 [webkit] › e2e/screen-review.spec.ts:260:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (4.9s)
 
-
-  1) [webkit] › e2e/plan-steps.spec.ts:7:1 › Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide 
-
-    Test timeout of 30000ms exceeded.
-
-    Error: locator.uncheck: Test timeout of 30000ms exceeded.
-    Call log:
-      - waiting for getByTestId('team-plan-steps-form').getByTestId('team-plan-step').nth(1).getByRole('checkbox', { name: 'Find a venue' })
-
-
-      26 |   await step(1).getByLabel("Title").fill("Draft the agenda");
-      27 |   // der neue Schritt wartet zuerst auf den vorigen; hier sollen beide parallel laufen
-    > 28 |   await step(1).getByRole("checkbox", { name: "Find a venue" }).uncheck();
-         |                                                                 ^
-      29 |   await steps.getByRole("button", { name: "Add step" }).click();
-      30 |   await step(2).getByLabel("Title").fill("Send the invite");
-      31 |   await step(2).getByRole("checkbox", { name: "Find a venue" }).check();
-        at /home/runner/work/Based/Based/apps/web/e2e/plan-steps.spec.ts:28:65
-
-    Error Context: test-results/plan-steps-Plan-frei-bauen-b0c1e-llel-einer-wartet-auf-beide-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/plan-steps.spec.ts:7:1 › Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide 
-  13 skipped
-  360 passed (15.2m)
+  81 skipped
+  375 passed (20.4m)

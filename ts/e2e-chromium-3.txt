@@ -1,61 +1,61 @@
-success e9c29cb2967a0a308f2ebba787bc9edf62fd0484
-  ✓  445 [chromium] › e2e/polish.spec.ts:938:1 › Notifications: Einstellungen mit Namen statt Sinnbild (in „More“) (1.4s)
-  ✓  446 [chromium] › e2e/polish.spec.ts:947:1 › Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster (1.6s)
-  ✓  447 [chromium] › e2e/polish.spec.ts:969:1 › Agents: Aufgabe direkt mit Enter zuweisen, Shift+Enter für eine neue Zeile (1.5s)
-  ✓  448 [chromium] › e2e/polish.spec.ts:983:1 › Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war (1.5s)
-  ✓  449 [chromium] › e2e/polish.spec.ts:998:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (1.9s)
-  ✓  450 [chromium] › e2e/polish.spec.ts:1013:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (2.1s)
-  ✓  451 [chromium] › e2e/polish.spec.ts:1038:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (1.8s)
-  ✓  452 [chromium] › e2e/polish.spec.ts:1066:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (2.0s)
-  ✓  453 [chromium] › e2e/polish.spec.ts:1079:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (2.1s)
-  ✓  454 [chromium] › e2e/polish.spec.ts:1107:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (1.4s)
-  ✓  455 [chromium] › e2e/polish.spec.ts:1114:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (2.7s)
-  ✓  456 [chromium] › e2e/polish.spec.ts:1136:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne gewählten Agenten automatisch zu (2.0s)
-  ✓  457 [chromium] › e2e/polish.spec.ts:1152:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (2.0s)
-  ✓  458 [chromium] › e2e/polish.spec.ts:1162:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (2.8s)
-  ✓  459 [chromium] › e2e/polish.spec.ts:1176:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.5s)
-  ✓  460 [chromium] › e2e/polish.spec.ts:1194:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (1.8s)
-  ✓  461 [chromium] › e2e/polish.spec.ts:1212:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (1.9s)
-  ✓  462 [chromium] › e2e/polish.spec.ts:1228:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (1.3s)
-  ✓  463 [chromium] › e2e/polish.spec.ts:1255:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (1.6s)
-  ✓  464 [chromium] › e2e/polish.spec.ts:1267:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (2.0s)
-  ✓  465 [chromium] › e2e/polish.spec.ts:1298:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (2.4s)
-  ✓  466 [chromium] › e2e/polish.spec.ts:1328:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (3.0s)
-  ✓  467 [chromium] › e2e/polish.spec.ts:1360:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (2.6s)
-  ✓  468 [chromium] › e2e/polish.spec.ts:1384:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (2.7s)
-  ✓  469 [chromium] › e2e/polish.spec.ts:1418:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (9.1s)
-  ✓  470 [chromium] › e2e/polish.spec.ts:1442:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (2.8s)
-  ✓  471 [chromium] › e2e/polish.spec.ts:1459:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.4s)
-  ✓  472 [chromium] › e2e/polish.spec.ts:1471:1 › Tasks: the switcher stays on a phone screen (1.4s)
-  ✓  473 [chromium] › e2e/polish.spec.ts:1484:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (7.3s)
+success 6e8024b80fb06d6fb3d38e5a727a11467967e8e8
+  ✓  409 [chromium] › e2e/project-page.spec.ts:113:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1280 × 820, dark) (4.1s)
+  ✓  404 [chromium] › e2e/preview-match.spec.ts:110:1 › Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit der ersten Taste (14.4s)
+  ✓  408 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 932 × 430 light › touch editing keeps the selection above the keyboard on a long page (6.8s)
+  ✓  410 [chromium] › e2e/project-page.spec.ts:113:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (900 × 600, dark) (4.4s)
+  ✓  413 [chromium] › e2e/project-page.spec.ts:113:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1728 × 1000, dark) (4.0s)
+  ✓  412 [chromium] › e2e/phone-writing.spec.ts:43:7 › Writing 932 × 430 dark › touch editing keeps the selection above the keyboard on a long page (6.8s)
+(node:17118) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  411 [chromium] › e2e/preview-match.spec.ts:157:1 › Voller Workspace: Datenbank als ganze Seite, „New“ ist die eine Haupthandlung (11.6s)
+(node:17177) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  415 [chromium] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (5.3s)
+  ✓  414 [chromium] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (7.1s)
+  ✓  417 [chromium] › e2e/settings-region.spec.ts:12:1 › Wochenbeginn: Sonntag bzw. Montag als erste Kalenderspalte, bleibt nach dem Neuladen (7.6s)
+  ✓  418 [chromium] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus (4.1s)
+  ✓  416 [chromium] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (8.5s)
+  ✓  419 [chromium] › e2e/settings-region.spec.ts:43:1 › Workspace-Name in Einstellungen → General (2.8s)
+(node:17387) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  420 [chromium] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (5.2s)
+  ✓  422 [chromium] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt sich entfernen (BSD-205) (4.9s)
+  ✓  423 [chromium] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (5.0s)
+  ✓  421 [chromium] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (8.0s)
+  ✓  424 [chromium] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (3.5s)
+  ✓  427 [chromium] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (3.8s)
+  ✓  425 [chromium] › e2e/squad-builder.spec.ts:88:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (6.1s)
+  ✓  426 [chromium] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (6.0s)
+  ✓  428 [chromium] › e2e/switch-parity.spec.ts:42:1 › AI-Knopf in der Kopfzeile öffnet und schließt das Chat-Panel (wie ⌘J) (2.9s)
+  ✓  430 [chromium] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (3.2s)
+  -  432 [chromium] › e2e/storage.spec.ts:93:1 › Screenshots web-storage-warning-*
+  ✓  431 [chromium] › e2e/switch-parity.spec.ts:55:1 › ⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts (2.7s)
+  ✓  434 [chromium] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (2.7s)
+  ✓  429 [chromium] › e2e/squad-builder.spec.ts:88:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (6.6s)
+  ✓  433 [chromium] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.6s)
+  ✓  436 [chromium] › e2e/squad-builder.spec.ts:129:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.8s)
+  ✓  435 [chromium] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (4.9s)
+  ✓  437 [chromium] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (4.5s)
+  ✓  438 [chromium] › e2e/squad-builder.spec.ts:146:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (3.1s)
+(node:18396) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  440 [chromium] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (3.2s)
+  ✓  439 [chromium] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (6.0s)
+  ✓  442 [chromium] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (3.1s)
+  -  443 [chromium] › e2e/switch-parity.spec.ts:149:1 › Bildschirmfotos: Kopfzeile mit AI-Knopf, Writing-Einstellungen, Bildansicht
+{"t":"2026-12-25T22:49:32.379Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/two-factor/v1/start","attempts":1}
+  ✓  445 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (4.1s)
+  ✓  444 [chromium] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (5.1s)
+  ✓  447 [chromium] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (3.0s)
+  ✓  446 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (4.2s)
+  ✓  448 [chromium] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.3s)
+  ✓  449 [chromium] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.7s)
+  ✓  441 [chromium] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (17.2s)
+  ✓  450 [chromium] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (2.7s)
+{"t":"2026-12-25T22:51:05.923Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  451 [chromium] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (5.7s)
+  ✓  452 [chromium] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (5.3s)
+  ✓  453 [chromium] › e2e/two-factor-company.spec.ts:273:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (204ms)
 
-
-  1) [chromium] › e2e/mail-marks.spec.ts:147:1 › Mail: neue Zustände in drei Größen, hell und dunkel 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('mail-preview').locator('img')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('mail-preview').locator('img') with timeout 5000ms
-      - waiting for getByTestId('mail-preview').locator('img')
-
-
-      171 |       await page.keyboard.press("Escape");
-      172 |       await reader(page).getByRole("button", { name: /^Open Floor plan/ }).click();
-    > 173 |       await expect(page.getByTestId("mail-preview").locator("img")).toBeVisible();
-          |                                                                     ^
-      174 |       await shot("preview");
-      175 |       if (size === SIZES[0]) expect((await new AxeBuilder({ page }).include("[data-testid=mail-preview]").analyze()).violations).toEqual([]);
-      176 |       await leave();
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-marks.spec.ts:173:69
-
-    Error Context: test-results/mail-marks-Mail-neue-Zustände-in-drei-Größen-hell-und-dunkel-chromium/error-context.md
-
-  1 flaky
-    [chromium] › e2e/mail-marks.spec.ts:147:1 › Mail: neue Zustände in drei Größen, hell und dunkel 
-  4 skipped
-  467 passed (18.0m)
+  13 skipped
+  440 passed (13.6m)
