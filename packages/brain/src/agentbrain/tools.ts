@@ -199,6 +199,7 @@ export function combineToolHosts(...hosts: readonly ToolHost[]): ToolHost {
       return [...new Set(hosts.flatMap((h) => h.listed ?? h.specs.map((s) => s.name)))];
     },
     isWrite: (name) => owner(name)?.isWrite(name) ?? true,
+    asks: (name) => owner(name)?.asks?.(name) ?? false,
     recordsWrites: (name) => owner(name)?.recordsWrites?.(name) ?? false,
     settle: async (name, input, signal) => await owner(name)?.settle?.(name, input, signal) ?? input,
     call: (name, input, signal) => {

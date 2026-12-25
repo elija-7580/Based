@@ -13,7 +13,22 @@ import { error, type Router } from "./router.js";
 /** Größter Kalender (8 MiB: mehrere Jahre mit vielen Terminen). */
 export const CALENDAR_MAX_BYTES = 8 << 20;
 
-export function registerCalendarRoutes(router: Router, opts: { lookup?: LookupFunction; allowHttp?: boolean; shared?: { calendarURL(id: string): string | undefined } } = {}) {
+export class CalendarFetchError extends Error { constructor(readonly status: number, message: string) { super(message); } }
+export interface CalendarFetchOptions { lookup?: LookupFunction; allowHttp?: boolean }
+
+/** Den Text hinter einem Kalender-Link holen; wirft `CalendarFetchError` mit einem Satz für Menschen. */
+export async function fetchCalendar(link: string, opts: CalendarFetchOptions = {}): Promise<string> {
+  const address = link.trim().replace(/^webcals?:\/\//i, "https://");
+  if (!/^https:\/\//i.test(address) && !(opts.allowHttp && /^http:\/\//i.test(address))) throw new CalendarFetchError(400, "calendar links must start with https:// or webcal://");
+  let got: Awaited<ReturnType<typeof fetchRemote>>;
+  try { got = await fetchRemote(address, CALENDAR_MAX_BYTES, 20_000, opts.lookup); }
+  catch (e) { throw e instanceof UploadError ? new CalendarFetchError(502, e.message.replace("the file is larger", "the calendar is larger")) : e; }
+  const text = got.bytes.toString("utf8");
+  if (!/^\s*BEGIN:VCALENDAR/i.test(text.replace(/^\uFEFF/, ""))) throw new CalendarFetchError(422, "that link did not return a calendar");
+  return text;
+}
+
+export function registerCalendarRoutes(router: Router, opts: CalendarFetchOptions & { shared?: { calendarURL(id: string): string | undefined } } = {}) {
   router.add("POST", "/local/calendar/fetch", async ({ body }) => {
     let url: unknown, id: unknown;
     try { ({ url, id } = JSON.parse(body.toString("utf8")) as { url?: unknown; id?: unknown }); } catch { return error("JSON body {url}", 400); }
@@ -22,15 +37,10 @@ export function registerCalendarRoutes(router: Router, opts: { lookup?: LookupFu
       if (url === undefined) return error("this calendar is no longer on the server", 404);
     }
     if (typeof url !== "string" || !url.trim()) return error("JSON body {url}", 400);
-    const address = url.trim().replace(/^webcals?:\/\//i, "https://");
-    if (!/^https:\/\//i.test(address) && !(opts.allowHttp && /^http:\/\//i.test(address))) return error("calendar links must start with https:// or webcal://", 400);
     try {
-      const got = await fetchRemote(address, CALENDAR_MAX_BYTES, 20_000, opts.lookup);
-      const text = got.bytes.toString("utf8");
-      if (!/^\s*BEGIN:VCALENDAR/i.test(text.replace(/^\uFEFF/, ""))) return error("that link did not return a calendar", 422);
-      return { status: 200, text };
+      return { status: 200, text: await fetchCalendar(url, opts) };
     } catch (e) {
-      if (e instanceof UploadError) return error(e.message.replace("the file is larger", "the calendar is larger"), 502);
+      if (e instanceof CalendarFetchError) return error(e.message, e.status);
       throw e;
     }
   });

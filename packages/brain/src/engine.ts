@@ -50,6 +50,8 @@ export interface ToolHost {
   readonly specs: readonly ToolSpec[];
   /** Ändert das Werkzeug etwas im Workspace? (für „Ask before edits“) */
   isWrite(name: string): boolean;
+  /** Fragt in jedem Modus, wie `mustAsk`, nur kennt der Host den Grund (Google Drive: apps/server/src/shared-tools.ts). */
+  asks?(name: string): boolean;
   /** The host itself records the intent synchronously after validating the target, before mutating. */
   recordsWrites?(name: string): boolean;
   /**
@@ -163,7 +165,7 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
   // in „Work freely“ nur mit ausdrücklicher allow-Regel ohne Rückfrage.
   const always = verdict === undefined && policy.mode === "free" && host.isWrite(call.name) && alwaysAsks({ tool: call.name }) !== undefined;
   // Mail senden fragt in jedem Modus, auch wenn eine Regel „allow“ sagt (`mustAsk`).
-  const needsAsk = always || company !== undefined || mustAsk(call.name) !== undefined || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name))));
+  const needsAsk = always || company !== undefined || mustAsk(call.name) !== undefined || host.asks?.(call.name) === true || verdict === "ask" || (verdict !== "allow" && (policy.mode === "ask" || (policy.mode === "askEdits" && host.isWrite(call.name))));
   if (needsAsk) {
     // Auch ein schon erlaubter Aufruf geht hier durch: Ist er inzwischen etwas anderes, wird neu gefragt.
     if (host.settle) {

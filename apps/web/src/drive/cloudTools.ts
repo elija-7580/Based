@@ -17,7 +17,9 @@ const ok = (result: object) => ({ text: JSON.stringify(result), isError: false }
  * project, agent and device policy. Never accept a file ID the tool has not presented. */
 export function cloudStorageTools(client: StoreClient, scope: StorageScope, allowKDrive = false): ToolHost | undefined {
   const mcp = mcpRuntime(client);
-  const google = mcp.googleDrive(scope);
+  const connected = mcp.googleDrive(scope);
+  // Liegt Drive am Based-Server, nutzt KI Googles eigene Werkzeuge (chat/mcp.ts), wie die Agenten dort.
+  const google = connected && !mcp.serverDrive(connected.id) ? connected : undefined;
   const policy = google && googleAccess(google.id);
   const roots = policy?.folders;
   const sources: CloudSource[] = [];

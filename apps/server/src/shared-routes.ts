@@ -7,15 +7,23 @@
 //   PUT    /connections/v1/mcp/:id         Anmeldung einer Verbindung ablegen
 //   DELETE /connections/v1/mcp/:id
 //   POST   /connections/v1/mcp/:id/relay   eine MCP-Nachricht durchreichen
+//   PUT    /connections/v1/mcp/:id/access  nur Google Drive: was KI darf (off, read, edit)
+//   GET    /connections/v1/mcp/:id/files   nur Google Drive: Anfrage der Dateiansicht (`path`), google-drive.ts
+//   POST   /connections/v1/mcp/:id/files   Datei hochladen
 //   PUT    /connections/v1/models/:kind    API-Schlüssel ablegen
 //   PUT    /connections/v1/calendars/:id   Kalender-Link ablegen
 import { listConnections } from "@based/brain";
-import type { WorkspaceStore } from "@based/core";
+import { zoneKnown } from "@based/brain/calendar";
+import { DEFAULT_MAX_ASSET_BYTES, type WorkspaceStore } from "@based/core";
+import type { ServerResponse } from "node:http";
 import { z } from "zod";
 import { error, json, type Caller, type Router, type RouteResult } from "./router.js";
+import { DRIVE_ACCESS } from "./google-drive.js";
 import { SharedAccountError, type SharedAccounts } from "./shared-accounts.js";
 
 const RELAY_BYTES = 8 << 20;
+/** Wie die größte Datei der App (DEFAULT_MAX_ASSET_BYTES), plus Rahmen des Uploads. */
+const FILE_BYTES = DEFAULT_MAX_ASSET_BYTES + 65_536;
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 /** Anbieter, deren Schlüssel der Server verwenden kann (agent-engine.ts). */
 export const SHARED_MODEL_KINDS = ["anthropic", "openai", "openrouter", "compatible"] as const;
@@ -33,9 +41,31 @@ const connectionBody = z.discriminatedUnion("auth", [
   z.object({ auth: z.literal("none"), url }),
   z.object({ auth: z.literal("google"), url, accountID: short, service: short, key: secret }),
 ]);
+const accessField = z.object({ access: z.enum(DRIVE_ACCESS).optional() });
+const accessBody = z.object({ access: z.enum(DRIVE_ACCESS) });
 const modelBody = z.object({ key: secret.optional(), baseURL: url.optional(), models: z.array(short).max(200) });
-const calendarBody = z.object({ name: short, url: url.optional(), paused: z.boolean().optional() });
+const calendarBody = z.object({ name: short, url: url.optional(), paused: z.boolean().optional(), zone: z.string().max(100).refine(zoneKnown).optional() });
 const relayBody = z.object({ message: z.unknown(), session: short.optional(), version: short.optional() });
+
+/** Die Antwort der Gegenseite an die App weitergeben. */
+async function pass(reply: Response, limit: number, res: ServerResponse, signal: AbortSignal): Promise<undefined> {
+  // Status und Kopfzeilen der Gegenseite stehen in einer ersten Zeile, der Rest ist ihr Körper: so bleiben ihre
+  // Fehler von denen dieses Servers unterscheidbar, und ein Browser braucht keine weiteren CORS-Freigaben.
+  const head = { status: reply.status, type: reply.headers.get("content-type") ?? undefined, session: reply.headers.get("mcp-session-id") ?? undefined };
+  res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
+  res.write(JSON.stringify(head) + "\n");
+  let size = 0;
+  try {
+    if (reply.body) for await (const chunk of reply.body as unknown as AsyncIterable<Uint8Array>) {
+      size += chunk.byteLength;
+      if (size > limit) { res.destroy(); return undefined; }
+      if (!res.write(chunk)) await new Promise<void>((next) => { res.once("drain", next); res.once("close", next); });
+      if (signal.aborted) return undefined;
+    }
+    res.end();
+  } catch { res.destroy(); }
+  return undefined;
+}
 
 export function registerSharedAccounts(router: Router, shared: SharedAccounts, store: WorkspaceStore, manage: (caller: Caller<unknown> | undefined) => boolean) {
   const guarded = (f: () => RouteResult | Promise<RouteResult>) => async (): Promise<RouteResult> => {
@@ -58,15 +88,18 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
 
   router.add("GET", "/connections/v1", ({ caller }) => {
     shared.prune(new Set(listConnections(store).map((c) => c.id)));
-    return json({ manage: manage(caller), connections: shared.connections(), models: shared.models(), calendars: shared.calendars() });
+    // `drive`: dieser Server kann Google Drive führen (Dateiansicht und Einstellung für KI).
+    return json({ drive: true, manage: manage(caller), connections: shared.connections(), models: shared.models(), calendars: shared.calendars() });
   });
 
   router.add("PUT", "/connections/v1/mcp/:id", ({ caller, params, body }) => guarded(() => {
     if (!manage(caller)) return denied();
     if (!ID.test(params.id!)) return error("Check the connection.", 400);
     const { url: address, ...grant } = parse(connectionBody, body);
-    return json(shared.putConnection(params.id!, address, grant as Parameters<SharedAccounts["putConnection"]>[2]));
+    return json(shared.putConnection(params.id!, address, grant as Parameters<SharedAccounts["putConnection"]>[2], parse(accessField, body).access));
   })());
+  router.add("PUT", "/connections/v1/mcp/:id/access", ({ caller, params, body }) => guarded(() =>
+    (manage(caller) ? json(shared.setDriveAccess(params.id!, parse(accessBody, body).access)) : denied()))());
   router.add("DELETE", "/connections/v1/mcp/:id", ({ params }) => removed(shared.removeConnection(params.id!)));
 
   router.add("POST", "/connections/v1/mcp/:id/relay", ({ params, body, signal, res }) => guarded(async () => {
@@ -83,23 +116,22 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
       if (e instanceof SharedAccountError || signal.aborted) throw e;
       return error("The server of this connection could not be reached. Try again.", 502);
     }
-    // Status und Kopfzeilen der Gegenseite stehen in einer ersten Zeile, der Rest ist ihr Körper: so bleiben ihre
-    // Fehler von denen dieses Servers unterscheidbar, und ein Browser braucht keine weiteren CORS-Freigaben.
-    const head = { status: reply.status, type: reply.headers.get("content-type") ?? undefined, session: reply.headers.get("mcp-session-id") ?? undefined };
-    res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
-    res.write(JSON.stringify(head) + "\n");
-    let size = 0;
-    try {
-      if (reply.body) for await (const chunk of reply.body as unknown as AsyncIterable<Uint8Array>) {
-        size += chunk.byteLength;
-        if (size > RELAY_BYTES) { res.destroy(); return undefined; }
-        if (!res.write(chunk)) await new Promise<void>((next) => { res.once("drain", next); res.once("close", next); });
-        if (signal.aborted) return undefined;
-      }
-      res.end();
-    } catch { res.destroy(); }
-    return undefined;
+    return pass(reply, RELAY_BYTES, res, signal);
   })(), { bodyLimit: RELAY_BYTES });
+
+  const driveFile: Parameters<Router["add"]>[2] = ({ params, url, req, body, signal, res }) => guarded(async () => {
+    const upload = req.method === "POST" ? { body, type: String(req.headers["content-type"] ?? "") } : undefined;
+    if (upload && !/^multipart\/related; boundary=[A-Za-z0-9_-]{1,100}$/.test(upload.type)) return error("Check the file.", 400);
+    let reply: Response;
+    try { reply = await shared.driveFile(params.id!, url.searchParams.get("path") ?? "", signal, upload); }
+    catch (e) {
+      if (e instanceof SharedAccountError || signal.aborted) throw e;
+      return error("Google Drive could not be reached. Try again.", 502);
+    }
+    return pass(reply, FILE_BYTES, res, signal);
+  })();
+  router.add("GET", "/connections/v1/mcp/:id/files", driveFile);
+  router.add("POST", "/connections/v1/mcp/:id/files", driveFile, { bodyLimit: FILE_BYTES });
 
   router.add("PUT", "/connections/v1/models/:kind", ({ caller, params, body }) => guarded(() => {
     if (!manage(caller)) return denied();
