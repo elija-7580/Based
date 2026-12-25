@@ -73,11 +73,14 @@ export const join = ({ blue = true, id = "" } = {}) => `<form class="join" data-
 /** The closing band of every page: the one place that waits for the reader, so it is blue. */
 const end = (h = "Sign here.") => `<section class="end"><div class="wrap"><h2>${h}</h2><div><p class="end-p">Based is in a private beta. You get one mail when it opens for you.</p>${join({ blue: false, id: "end" })}</div>${art("wait")}</div></section>`;
 
+/** Areas with a column of their own next to the sidebar. A crop starts after both. */
+const COLUMN = new Set(["agents", "runs", "squads", "tasks", "tasks-board", "tasks-gantt", "graph", "mail", "calendar", "call", "person", "project"]);
 /** App picture (sample data), light and dark, two sizes. `crop`: part of the window, readable in a narrow column. */
-export function shot(name, alt, { crop, x = -18.8, y = 0, eager, sizes, cap } = {}) {
+export function shot(name, alt, { crop, y = 0, eager, sizes, cap } = {}) {
+  const [x, w] = COLUMN.has(name) ? [-34.1, 151.7] : [-18.8, 178];
   const set = (t) => `/shots/${name}-${t}-1360.webp 1360w, /shots/${name}-${t}.webp 2720w`;
   const sz = sizes ?? (crop ? "(max-width: 960px) 160vw, 1160px" : "(max-width: 1240px) 94vw, 1160px");
-  return `<figure><picture class="window${crop ? " crop" : ""}"${crop ? ` style="--x:${x}%;--y:${y}%"` : ""}><source media="(prefers-color-scheme: dark)" srcset="${set("dark")}" sizes="${sz}"><img src="/shots/${name}-light-1360.webp" srcset="${set("light")}" sizes="${sz}" width="1360" height="850" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async"></picture>${cap ? `<figcaption class="cap">${cap}</figcaption>` : ""}</figure>`;
+  return `<figure><picture class="window${crop ? " crop" : ""}"${crop ? ` style="--x:${x}%;--y:${y}%;--w:${w}%"` : ""}><source media="(prefers-color-scheme: dark)" srcset="${set("dark")}" sizes="${sz}"><img src="/shots/${name}-light-1360.webp" srcset="${set("light")}" sizes="${sz}" width="1360" height="850" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async"></picture>${cap ? `<figcaption class="cap">${cap}</figcaption>` : ""}</figure>`;
 }
 export const phone = (name, alt) => `<picture class="window phone"><source media="(prefers-color-scheme: dark)" srcset="/shots/phone-${name}-dark.webp"><img src="/shots/phone-${name}-light.webp" width="780" height="1688" alt="${esc(alt)}" loading="lazy" decoding="async"></picture>`;
 

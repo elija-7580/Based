@@ -12,7 +12,7 @@ export function story(step) {
     0: `<div class="st-mail" data-f="o"><span class="ava">P</span><div><strong>Can you send the offer by Thursday?</strong><p>Priya Raman, 09:22</p><p class="st-q">We need the menu page and online reservations, the shop can wait.</p></div></div>`,
     1: `<div class="st-row" data-f="o">${circle("open", "o")}<strong>Send the offer to Harbour Café</strong><span>Urgent</span><span>Thu 14 Jan</span></div>`,
     2: `<div class="st-row" data-f="o">${circle("working", "o")}<strong>Send the offer to Harbour Café</strong><span>Writer</span><span>Working</span></div>`,
-    3: `<div class="st-ask" data-f="o"><p class="st-w">${circle("needs", "o")}<strong>Writer wants to send a mail</strong></p><blockquote>Hi Priya, the final offer is attached: menu page and reservations now, the shop later. Would Tuesday at 10:00 work for the timeline?</blockquote><p class="st-b"><button type="button" class="ab" data-story="no">Deny<kbd>D</kbd></button><button type="button" class="ab blue" data-story="yes">Allow<kbd>A</kbd></button></p></div>`,
+    3: `<div class="st-ask" data-f="o"><p class="st-w">${circle("needs", "o")}<strong>Writer wants to send a mail</strong></p><blockquote>Hi Priya, the final offer is attached: menu page and reservations now, the shop later. Would Tuesday at 10:00 work for the timeline?</blockquote><p class="st-b"><button type="button" class="ab" data-story="no">Deny<kbd>D</kbd></button><button type="button" class="ab blue" data-story="yes">Allow<kbd>Y</kbd></button></p></div>`,
     4: `<div class="st-row" data-f="o">${circle("done", "o")}<strong>Send the offer to Harbour Café</strong><span>Sent 09:41</span></div>`,
   }[step];
   const around = {
