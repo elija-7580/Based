@@ -2,7 +2,7 @@
 // Gerät, Säubern gespeicherter Werte, ⌘K-Befehle. Seit 22.12.2026 (eine beschriftete Leiste): oben Home, Inbox,
 // Tasks, Projects, Calendar, Mail, Chat, Agents, Library; unten Trash, Settings; Coding und Graph ohne Stammplatz.
 import { describe, expect, it } from "vitest";
-import { cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, showNav, unpinNav, type NavID } from "./sidebarNav.js";
+import { cleanNavPrefs, EMPTY_NAV_PREFS, foldRail, hideNav, matchCommands, moveNav, NAV, NAV_COMMANDS, navAvailable, navLayout, navPlace, pinNav, shownLayout, showNav, unpinNav, type NavID } from "./sidebarNav.js";
 
 const basic = { advanced: false }, adv = { advanced: true };
 // Defaults without a custom order or personal shortcuts.
@@ -188,4 +188,16 @@ it("preserves the former People shortcut only for an explicit order or a persona
   expect(navPlace("customers", cleanNavPrefs({ order, lowered: ["customers"] }), basic)).toBe("footer");
   expect(navPlace("customers", cleanNavPrefs({ order, hidden: ["customers"] }), basic)).toBe("none");
   expect(navPlace("customers", cleanNavPrefs(showNav(removed, "customers")), basic)).toBe("top");
+});
+
+it("Library steht ohne Seitenbaum immer bei den Bereichen, egal was gespeichert ist", () => {
+  for (const prefs of [hideNav(EMPTY_NAV_PREFS, "library"), cleanNavPrefs({ pinned: [], hidden: [], lowered: ["library"] })]) {
+    const fixed = shownLayout(prefs, { advanced: false, pageTree: false });
+    expect(fixed.top).toContain("library");
+    expect(fixed.footer).not.toContain("library");
+    expect(fixed.libraryFixed).toBe(true);
+    const own = shownLayout(prefs, { advanced: false, pageTree: true });
+    expect(own.top).not.toContain("library");
+    expect(own.libraryFixed).toBe(false);
+  }
 });

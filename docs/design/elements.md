@@ -94,7 +94,8 @@ Streifen) mit sieben Bereichen in Worten: Home, Inbox, Tasks, Calendar, Mail, Ag
 „schauen, ob man welche zusammenlegen kann“). Was zu einem Bereich gehört, steht als Zeile in dessen Spalte daneben
 (`AreaFamily`, Liste `AREA_FAMILY` in `shell/sidebarNav.ts`): Projects bei Tasks, Chat bei Agents, Meetings bei
 Calendar, People, Drive und Graph bei Library, „Today“ neben der eigenen Seite bei Home; die Leiste markiert dabei den
-Bereich. „More“ gibt es nur noch, wo die Spalte fehlt (Fenster unter 70rem, eingeklappte Leiste) oder der Bereich
+Bereich. In der Spalte ist immer nur eine Zeile gefüllt: Ist unter People oder Drive ein Ort gewählt, bleibt deren Zeile
+nur fett. „More“ gibt es nur noch, wo die Spalte fehlt (Fenster unter 70rem, eingeklappte Leiste) oder der Bereich
 ausgeblendet ist. Selbst Angeheftetes bleibt möglich. Fehlt die Spalte, stehen die Orte des Bereichs als Reiter über dem Inhalt
 (Agents: `.area-strip` mit `BasedTabs`). Neben Leiste und Spalte bleiben dem Inhalt bei 1280 px rund 816 px: Agents zeigt
 dort zwei Spalten, die Vorschau erst ab 60rem Inhalt. Darunter Favorites und Recent, ganz unten Stand des Syncs,
