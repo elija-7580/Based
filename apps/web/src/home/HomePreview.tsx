@@ -6,6 +6,7 @@
 // einen Lauf anhalten, ein Ergebnis öffnen. Ohne Auswahl steht hier der Composer (Home.tsx).
 import { IssueReview } from "./IssueReview.js";
 import type { AgentSnapshot } from "@based/brain";
+import { markdownPlain } from "@based/core";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
 import { approvalSentence } from "@based/brain/home";
 import { BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
@@ -18,6 +19,7 @@ import { clock } from "./hooks.js";
 import { ApprovalRequest } from "./ApprovalRequest.js";
 import { MAIL_REVIEW } from "./today.js";
 import { KIND_LABEL } from "./HomeList.js";
+import { RunResultPage } from "./RunResultPage.js";
 import { TaskAnswer, TaskCard, type TaskCardHandlers } from "./TaskCard.js";
 
 const dayLabel = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -102,6 +104,9 @@ export interface PreviewHandlers {
   projectName: (id: string) => string | undefined;
 }
 
+/** Fertiger Lauf mit Ergebnis, das keine eigene Seite angelegt hat: dann ist das Ergebnis die Vorschau. */
+const resultRun = (it: HomeItem) => it.kind === "finished" && it.card?.state === "done" && !!it.card.result && !!it.runID && !it.pageID;
+
 export function HomePreview({ item, client, ...h }: { item: HomeItem; client: StoreClient } & PreviewHandlers) {
   const mail = item.key === MAIL_REVIEW;
   const openable = mail || item.pageID !== undefined || item.runID !== undefined || h.notificationLinked;
@@ -110,7 +115,10 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
     : item.kind === "due" && item.due?.todoID ? `To-do in ${item.context ?? "a page"}`
     : item.kind === "due" && item.due?.undated ? `${item.context ?? ""} · no date`
     : item.kind === "due" ? `${item.context ?? ""} · due ${dayLabel(item.atMs)}${item.allDay ? "" : ` ${clock(item.atMs)}`}`
-    : item.kind === "question" ? undefined : item.context;
+    : item.kind === "question" ? undefined
+    // Ein fertiger Lauf zeigt darunter sein Ergebnis als Seite; warum einer scheiterte, steht hier ganz.
+    : item.kind === "finished" && item.card?.state === "failed" ? markdownPlain(item.card.result ?? item.context ?? "")
+    : resultRun(item) ? undefined : item.context;
   // Eine Zeile für das, was als Nächstes geht: Lauf anhalten, nachfassen, zuweisen, Aufgabe öffnen.
   const next = (item.kind === "finished" && !!h.onFollowUp) || !!h.onOpenTask || !!h.assign;
   const stop = (item.kind === "running" || item.kind === "queued") && item.runID
@@ -190,6 +198,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       {item.kind === "finished" && item.card?.canUndo && item.taskID ? (
         <div className="home-preview-actions"><BasedButton label="Undo" icon={<Icon name="restore" size={16} />} onClick={() => h.onUndoTask(item.taskID!)} /></div>
       ) : null}
+      {resultRun(item) && h.answer === undefined ? <RunResultPage client={client} runID={item.runID!} fallback={item.card?.result ?? ""} plain={false} readOnly={!h.writable} onOpenPage={(id) => h.onOpen({ ...item, pageID: id })} /> : null}
       {item.pageID ? <PagePreview client={client} pageID={item.pageID} onOpenPage={(id) => h.onOpen({ ...item, pageID: id })} /> : null}
     </section>
   );
