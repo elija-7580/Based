@@ -1,61 +1,61 @@
-success 3d7036953e79f2ba75245b207a3a68b47ff71f8b
-  ✓  272 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 light (9.4s)
-  ✓  275 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.1s)
-  ✓  277 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (2.3s)
-  ✓  278 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.4s)
-  ✓  276 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.0s)
-  ✓  279 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.1s)
-  ✓  281 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (5.8s)
-  ✓  282 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.8s)
-  ✓  280 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (9.6s)
-  ✓  283 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (2.7s)
-  ✓  285 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (3.0s)
-  ✓  286 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (2.3s)
-  ✓  284 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (10.1s)
-  -  288 [webkit] › e2e/voice.spec.ts:201:1 › Voice note survives the window closing before Stop
-  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  301 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  302 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  303 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  304 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  305 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  306 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calls
-  -  307 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  308 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  309 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  310 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  311 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  312 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  313 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  314 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  315 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  316 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  317 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  318 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  319 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  320 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  321 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  322 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  323 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  324 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  325 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  326 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  327 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  328 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  329 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  287 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.9s)
-  ✓  330 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (1.8s)
+success c9e2333284f847bc0bd4ec8ffc9b0d6f258165d0
+  ✓  273 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.9s)
+  ✓  275 [webkit] › e2e/welcome.spec.ts:563:1 › First launch opens the workspace directly, with bottom navigation and project chat (7.1s)
+  ✓  277 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (2.6s)
+  ✓  278 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.4s)
+  ✓  276 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (10.9s)
+  ✓  279 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.8s)
+  ✓  281 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.0s)
+  ✓  280 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (10.4s)
+  -  283 [webkit] › e2e/voice.spec.ts:201:1 › Voice note survives the window closing before Stop
+  ✓  282 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (5.9s)
+  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  301 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  302 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calls
+  -  303 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  304 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  305 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  306 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  307 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  308 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  309 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  310 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  311 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  312 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  313 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  314 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  315 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  316 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  317 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  318 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  319 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  320 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  321 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  322 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  323 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  324 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  325 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  284 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.8s)
+  ✓  326 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (2.1s)
+  ✓  327 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (3.0s)
+  ✓  328 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (1.9s)
+  ✓  329 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.3s)
+  ✓  330 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (2.4s)
 
   76 skipped
-  254 passed (11.2m)
+  254 passed (12.2m)
