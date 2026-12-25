@@ -12,7 +12,7 @@ export function pendingReviews(runs: readonly Run[]) {
     const run = index.get(request.id)!;
     const call = run.data.approval!;
     return {
-      ...request, tool: call.name, details: JSON.stringify(call.arguments, null, 2),
+      ...request, tool: call.name, input: call.arguments, details: JSON.stringify(call.arguments, null, 2),
       revision: JSON.stringify([run.updatedAt, run.data.title, run.data.agentID, run.data.requestedBy, call]),
     };
   });

@@ -6,7 +6,7 @@
 // Aufgabe an einen Squad wird ein Lauf der Leitung, die sie mit dem Werkzeug `delegate_task` an die Mitglieder
 // verteilt (jede Weitergabe ist wieder ein Lauf, mit `parentID` der Leitung). Hier: die reinen Texte und Prüfungen;
 // geschrieben wird im AgentStore (store.ts), ausgeführt vom AgentRunner wie jeder andere Lauf.
-import { MAIN_AGENT_ID, type AgentData, type Rec, type SquadData } from "./records.js";
+import { MAIN_AGENT_ID, type AgentData, type Rec, type RunData, type SquadData } from "./records.js";
 
 export const AGENT_NAME_MAX = 60;
 export const AGENT_ROLE_MAX = 120;
@@ -22,6 +22,18 @@ export interface TeamMember {
 
 /** Name des Agenten für Anzeige und Texte; der Hauptagent hat keinen eigenen Record nötig. */
 export const agentName = (id: string, agents: readonly Rec<AgentData>[]) => (id === MAIN_AGENT_ID ? "Main agent" : agents.find((a) => a.id === id)?.name ?? "Removed agent");
+
+/**
+ * Wer hinter einem Lauf steht, zum Anzeigen. Bei der Anfrage einer AI-App steht in `agentID` ihr Name und kein Agent aus
+ * dem Workspace; im Eingang hieß sie deshalb „Removed agent“, auf der Freigabekarte aber „claude-code“.
+ */
+export function runActorName(d: RunData, nameOf: (id: string) => string): string {
+  if (d.kind !== "request") return nameOf(d.agentID);
+  const by = (d.requestedBy as { name?: unknown } | undefined)?.name;
+  if (typeof by === "string" && by.trim() && by !== "MCP client") return by.trim();
+  const known = nameOf(d.agentID);
+  return known === "Removed agent" ? "An AI app" : known;
+}
 
 /** System-Text eines eigenen Agenten: Name, Rolle, Anweisungen. Leer für den Hauptagenten ohne Angaben. */
 export function agentSystem(name: string, d: Pick<AgentData, "role" | "instructions"> | undefined): string {

@@ -21,7 +21,7 @@
   padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-raised); color: var(--ink);
   transition: background var(--duration-fast) var(--ease-out);
 }
-.welcome-choice:hover:not(:disabled) { background: var(--selected); }
+@media (hover: hover) { .welcome-choice:hover:not(:disabled) { background: var(--selected); } }
 .welcome-choice:disabled { cursor: default; opacity: 0.6; }
 /* verschachtelte Rundung: Kachel innen = Karte außen minus Abstand */
 .welcome-choice .tile { border-radius: calc(var(--radius-xl) - var(--space-2)); }
@@ -79,3 +79,6 @@
   .welcome .welcome-choices { grid-template-columns: minmax(0, 1fr); }
   .welcome .welcome-choices.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Am Telefon gibt es keine Tasten, also auch keine Hinweise darauf. */
+html[data-phone] .tour-point-title .keycaps { display: none; }

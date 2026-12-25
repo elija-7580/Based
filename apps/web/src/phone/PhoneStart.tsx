@@ -1,83 +1,99 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Start am Telefon (Elija, 22.12.2026): eigen, „ähnlich wie Notion, aber sehr an die Startseite vom Desktop
-// angelehnt“. Zuletzt Geöffnetes als Karten, die Projekte mit Ring und nächstem Schritt, darunter was heute ansteht.
+// Start am Telefon (Elijá, 24.12.2026: „eher in den richtung linear … aber sehr an das angelehnt, was die iphone app sein
+// soll: kurze anfragen, ideen geben, sachen approven, kurz was nachschauen“). Fragen und Ideen stehen in der Konsole
+// unten (PhoneBar). Hier steht der Reihe nach: was auf eine Entscheidung wartet, das zuletzt Geöffnete als Karten zum
+// Schieben (Vorbild Notion, „Jump back in“), Antworten auf kurze Fragen, was läuft, Heute und die Orte, je als weiße
+// Gruppe mit Haarlinien. Leeres entfällt.
 import { useMemo, type ReactNode } from "react";
-import type { AgentSnapshot } from "@based/brain";
-import { homeItemTime, type HomeItem } from "@based/brain/home";
-import { BasedButton, BasedJumpCard, BasedPhoneRow, BasedRing } from "@based/ui/astryx";
+import { toMs, type AgentSnapshot } from "@based/brain";
+import { homeItemTime, taskCard, type HomeItem } from "@based/brain/home";
+import { StatusCircle } from "@based/ui";
+import { BasedIconButton, BasedJumpCard, BasedMenu, BasedPhoneRow, type BasedMenuItem } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
+import { useDismissed } from "../home/hooks.js";
 import { ago } from "../home/WorkStage.js";
-import { projectMap, type MapProject } from "../home/mapSteps.js";
+import { routeIcon } from "../components/TabBar.js";
 import type { Route } from "../shell/router.js";
-import "./today.css";
+import { openPhoneAsk, questionOnly } from "./phoneEvents.js";
+import { PHONE_CREATE } from "./phoneNew.js";
+import "./console.css";
 
-const STATUS: Record<MapProject["status"], string> = { needs: "Needs you", running: "Working", queued: "Queued", ready: "On track", paused: "Paused", done: "Done" };
-const TONE: Partial<Record<MapProject["status"], "needs" | "accent">> = { needs: "needs", running: "accent" };
-const ORDER: Partial<Record<MapProject["status"], number>> = { needs: 0, running: 1 };
-const PROJECTS = 3, TODAY = 4;
-const ICON: Partial<Record<HomeItem["kind"], string>> = { event: "calendar", due: "check", approval: "lock", question: "chat", running: "agent", finished: "agent", notification: "inbox" };
+export interface StartPage { id: string; title: string; kind: string; tile: ReactNode; at?: number | undefined }
 
-export interface StartPage { id: string; title: string; kind: string; tile: ReactNode; at?: number }
-
-/** Der Schritt, der ein Projekt gerade ausmacht: was auf dich wartet, sonst was läuft, sonst das Letzte. */
-function nextStep(p: MapProject) {
-  return p.steps.find((s) => s.state === "needs") ?? p.steps.find((s) => s.state === "running") ?? p.steps.find((s) => s.state === "queued") ?? p.steps.at(-1);
+export interface PhoneStartProps {
+  /** Name des Workspace, wie in der Seitenleiste am Desktop. */
+  name: string; pages: readonly StartPage[]; snap: AgentSnapshot | undefined; items: readonly HomeItem[]; now: number; ai: boolean;
+  /** Karten der Freigaben (PhoneApprovals). */
+  approvals: ReactNode;
+  onOpenPage: (id: string) => void; onNavigate: (r: Route) => void; onItem: (item: HomeItem) => void; onDone: (item: HomeItem) => void;
+  onAgenda: () => void; onStart?: (() => void) | undefined; onCustomize: () => void;
+  /** Opens the briefing for printing. Missing when it is turned off for Home. */
+  onBriefing?: (() => void) | undefined;
 }
 
-export function PhoneStart({ pages, snap, items, now, onOpenPage, onNavigate, onItem, onAgenda, onStart }: {
-  pages: readonly StartPage[]; snap: AgentSnapshot | undefined; items: readonly HomeItem[]; now: number;
-  onOpenPage: (id: string) => void; onNavigate: (r: Route) => void; onItem: (item: HomeItem) => void; onAgenda: () => void; onStart?: (() => void) | undefined;
-}) {
+const DAY = 86_400_000;
+const PLACES: readonly { label: string; route: Route; ai?: boolean }[] = [
+  { label: "Calendar", route: { name: "calendar" } }, { label: "Mail", route: { name: "mail" } },
+  { label: "Library", route: { name: "library" } }, { label: "Agents", route: { name: "team" }, ai: true },
+];
+
+/** Antworten des letzten Tages auf Fragen, die man selbst gestellt hat. */
+export function answers(snap: AgentSnapshot | undefined, now: number, dismissed: ReadonlySet<string>) {
+  if (!snap) return [];
+  return snap.tasks.map((t) => ({ t, id: t.id, at: toMs(t.data.createdAt) })).filter((x) => now - x.at < DAY && !dismissed.has(x.id))
+    .sort((a, b) => b.at - a.at)
+    .map(({ t, ...x }) => ({ ...x, card: taskCard(t, snap.runs) }))
+    .filter((x) => x.card.phase === "answered" && !!x.card.answer).slice(0, 3);
+}
+
+const plain = (markdown: string) => markdown.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
+
+// The keyboard can reach a card that is cut off at the edge: bring it in whole. A tap moves nothing.
+const showFocused = (e: { target: Element }) => {
+  if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+};
+
+export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpenPage, onNavigate, onItem, onDone, onAgenda, onStart, onCustomize, onBriefing }: PhoneStartProps) {
   const minute = Math.floor(now / 60_000);
-  const projects = useMemo(() => snap ? projectMap(snap, now).filter((p) => p.id || p.total)
-    .map((p, i) => ({ p, i })).sort((a, b) => (ORDER[a.p.status] ?? 2) - (ORDER[b.p.status] ?? 2) || a.i - b.i).map((x) => x.p) : [], [snap, minute]);
-  // Was gerade zählt, steht als Karte ganz oben statt als Satz unter der Begrüßung (Elija, 22.12., 15:50: „nicht so integrated“).
-  const nowRows = [...items.filter((it) => it.group === "needs").slice(0, 2), ...items.filter((it) => it.group === "running").slice(0, 2)];
-  const today = items.filter((it) => it.group === "overdue" || it.group === "today").slice(0, TODAY);
-  const lead = (it: HomeItem) => <span className="phone-lead" data-tone={it.group === "needs" ? "needs" : it.group === "running" ? "accent" : undefined}>
-    <Icon name={(ICON[it.kind] ?? "check") as never} size={20} /></span>;
+  const dismissed = useDismissed();
+  const answered = useMemo(() => answers(snap, now, dismissed), [snap, minute, dismissed]);
+  const running = items.filter((it) => it.group === "running");
+  const today = items.filter((it) => it.group === "overdue" || it.group === "today");
+  const agentName = (it: HomeItem) => snap?.agents?.find((a) => a.id === snap.runs.find((r) => r.id === it.runID)?.data.agentID)?.name ?? "Based";
+  const when = (it: HomeItem) => { const t = homeItemTime(it, now); return /^today$/i.test(t) ? undefined : t; };
+  const seen = (at?: number) => at ? ago(at, now).replace(/^now$/, "Now") : undefined;
+  const menu: BasedMenuItem[] = [
+    { label: "Agenda", description: "The week with every task and event", onSelect: onAgenda },
+    ...(onBriefing ? [{ label: "Print briefing…", description: "Today on one page, as PDF or EPUB", onSelect: onBriefing }] : []),
+    { label: "Customize Home…", onSelect: onCustomize },
+    { label: "Settings", onSelect: () => onNavigate({ name: "settings" }) },
+  ];
   return <div className="phone-home" data-testid="phone-today">
-    {nowRows.length ? <section className="phone-start" aria-label="Right now" data-testid="phone-now">
-      <div className="phone-rows">
-        {nowRows.map((it) => <BasedPhoneRow key={it.key} lead={lead(it)} title={it.title} chevron
-          detail={it.group === "needs" ? "Needs you" + (it.context ? " · " + it.context : "") : "Working · " + homeItemTime(it, now)}
-          onClick={() => onItem(it)} />)}
+    <header className="phone-home-head">
+      <span className="phone-home-mark" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
+      <h1>{name}<small>{new Date(now).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}</small></h1>
+      <div className="phone-home-tools">
+        <BasedIconButton label="Create" testID="phone-head-create" icon={<Icon name="plus" size={24} />}
+          onClick={() => window.dispatchEvent(new CustomEvent(PHONE_CREATE, { detail: document.querySelector("[data-testid=phone-head-create]") }))} />
+        <BasedMenu label="More" icon={<Icon name="more" size={22} />} variant="ghost" align="end" items={menu} />
       </div>
-    </section> : null}
-    {pages.length ? <section className="phone-start" aria-labelledby="start-jump" data-testid="home-recent">
-      <h2 id="start-jump" className="t-meta">Jump back in</h2>
-      <div className="phone-jump">
-        {pages.map((p) => <BasedJumpCard key={p.id} title={p.title} tile={p.tile} onClick={() => onOpenPage(p.id)}
-          meta={p.kind === "database" ? "Database" : p.at ? ago(p.at, now) === "now" ? "Just now" : ago(p.at, now) + " ago" : "Page"} />)}
-      </div>
-    </section> : null}
-    {onStart ? <section className="phone-start" aria-label="Get started">
-      <div className="phone-rows">
-        <BasedPhoneRow lead={<span className="phone-lead"><Icon name="edit" size={20} /></span>} title="Start writing" detail="Create your first page" chevron onClick={onStart} />
-      </div>
-    </section> : null}
-    {projects.length ? <section className="phone-start" aria-labelledby="start-projects" data-testid="phone-projects">
-      <header><h2 id="start-projects" className="t-meta">Projects</h2>
-        <BasedButton label="All" ariaLabel="All projects" variant="ghost" onClick={() => onNavigate({ name: "team", tab: "projects" })} /></header>
-      <div className="phone-rows">
-        {projects.slice(0, PROJECTS).map((p) => {
-          const step = nextStep(p);
-          return <BasedPhoneRow key={p.id || "none"} lead={<BasedRing done={p.done} total={p.total} />} title={p.name || "No project"}
-            detail={step ? step.title : p.goal} end={STATUS[p.status]} endTone={TONE[p.status]} chevron
-            onClick={() => onNavigate(p.id ? { name: "project", id: p.id } : { name: "team", tab: "runs" })} />;
-        })}
-      </div>
-    </section> : null}
-    {today.length ? <section className="phone-start" aria-labelledby="start-today" data-testid="phone-agenda">
-      <header><h2 id="start-today" className="t-meta">Today</h2>
-        <BasedButton label="All" ariaLabel="Open the agenda" variant="ghost" onClick={onAgenda} /></header>
-      <div className="phone-rows">
-        {today.map((it) => <BasedPhoneRow key={it.key} lead={lead(it)} title={it.title} detail={it.context}
-          end={homeItemTime(it, now)} endTone={it.group === "overdue" ? "danger" : "muted"}
-          onClick={() => onItem(it)} />)}
-      </div>
-    </section> : null}
+    </header>
+    {approvals}
+    {pages.length || onStart ? <section data-testid="home-recent"><h2>Jump back in</h2><div className="phone-jump" onFocus={showFocused}>
+      {pages.slice(0, 6).map((p) => <BasedJumpCard key={p.id} icon={p.tile} title={p.title} end={seen(p.at)} onClick={() => onOpenPage(p.id)} />)}
+      {onStart ? <BasedJumpCard icon={<Icon name="edit" size={20} />} title="Start writing" onClick={onStart} /> : null}</div></section> : null}
+    {answered.length ? <section data-testid="phone-answers"><h2>Answers</h2><div className="phone-group">{answered.map((a) =>
+      <BasedPhoneRow key={a.id} lead={<Icon name="chat" size={20} />} title={questionOnly(a.card.input)} detail={plain(a.card.answer!)}
+        end={seen(a.at)} onClick={() => openPhoneAsk(a.id)} />)}</div></section> : null}
+    {running.length ? <section data-testid="phone-running"><h2>Running</h2><div className="phone-group">{running.slice(0, 3).map((it) =>
+      <BasedPhoneRow key={it.key} lead={<StatusCircle state="running" size={24} />} title={questionOnly(it.title)} detail={agentName(it)} end={homeItemTime(it, now)} onClick={() => onItem(it)} />)}</div></section> : null}
+    {today.length ? <section data-testid="phone-agenda"><h2>Today</h2><div className="phone-group">{today.slice(0, 4).map((it) =>
+      <BasedPhoneRow key={it.key} title={it.title} end={when(it)} endTone={it.group === "overdue" ? "danger" : "muted"} onClick={() => onItem(it)}
+        {...(it.kind === "event" ? { lead: <Icon name="calendar" size={22} /> } : it.canDone ? { onCheck: () => onDone(it) } : { lead: <StatusCircle state="open" size={24} /> })} />)}
+      {today.length > 4 ? <BasedPhoneRow title={`${today.length - 4} more today`} testID="phone-all-agenda" onClick={onAgenda} /> : null}</div></section> : null}
+    <section aria-label="Places"><h2>Places</h2><div className="phone-group">{PLACES.filter((p) => ai || !p.ai).map((p) =>
+      <BasedPhoneRow key={p.label} lead={<Icon name={routeIcon(p.route)} size={20} />} title={p.label} onClick={() => onNavigate(p.route)} />)}</div></section>
   </div>;
 }
