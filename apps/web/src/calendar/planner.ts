@@ -154,11 +154,14 @@ export function movable(e:CalendarEvent, writable:(id:string)=>boolean) {
 }
 export function eventKey(e:CalendarEvent) {return JSON.stringify([e.calendarID,e.id]);}
 
-/** Busy overlaps, including ones hidden by a source filter. Never expose the other event's name. */
+/**
+ * Busy overlaps, including ones hidden by a source filter. Never expose the other event's name. A whole day (a trip, a
+ * team week) says where someone is, not when: it would mark every meeting of that day and hide the real overlaps.
+ */
 export function clashes(events:readonly CalendarEvent[]) {
   const conflicts = new Set<string>();
   let longest:CalendarEvent|undefined;
-  for (const item of events.filter(e=>!e.free && e.endMs>e.startMs).sort((a,b)=>a.startMs-b.startMs)) {
+  for (const item of events.filter(e=>!e.free && !e.allDay && e.endMs>e.startMs).sort((a,b)=>a.startMs-b.startMs)) {
     if (longest && longest.endMs>item.startMs) {
       conflicts.add(eventKey(item));
       conflicts.add(eventKey(longest));
