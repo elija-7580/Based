@@ -110,9 +110,9 @@
   padding: var(--space-5);
 }
 .time-navigation { margin-inline: auto; }
-.area-topbar { container: area-bar / inline-size; }
-@container area-bar (max-width: 39rem) {
-  .time-navigation { display: none; }
+/* Mit breiter Systemschrift (Windows, Linux) fehlen neben den Reitern ein paar Pixel: erst geht die Taste, nie der Titel. */
+@container topbar (max-width: 42rem) {
+  .time-navigation ~ .area-actions .based-button-keys { display: none; }
 }
 .chat-setup {
   display: grid;

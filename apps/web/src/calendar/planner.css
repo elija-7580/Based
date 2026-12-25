@@ -16,7 +16,7 @@
 .cal-body { position:relative; flex:1; min-height:0; display:flex; min-width:0; border-block:1px solid var(--line); }
 .cal-scroll, .cal-list, .cal-year, .cal-month { flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; isolation:isolate; }
 .cal-layout { --hour:3.75rem; --labels:3.75rem; display:grid; grid-template-columns:var(--labels) minmax(0,1fr); font-variant-numeric:tabular-nums; }
-.cal-layout[data-days="7"] { min-width:calc(47rem + var(--labels)); }
+.cal-layout[data-days="7"] { min-width:calc(42rem + var(--labels)); }
 .cal-layout[data-many] { min-width:calc(var(--cal-columns) * 6.7rem + var(--labels)); }
 .cal-body:has(.cal-side) .cal-layout[data-days="7"] { min-width:calc(32rem + var(--labels)); }
 .cal-layout[data-wide] { --labels:8rem; }
@@ -232,6 +232,7 @@
 .cal-due-task[data-overdue] .astryx-checkbox-indicator { border-color:var(--danger); }
 .cal-due-task > .cal-due-date { flex:none; color:var(--danger); font-variant-numeric:tabular-nums; }
 .cal-due-task > button { flex:none; }
+.cal-whole .cal-due > .astryx-button { padding-inline:var(--space-1); }
 .cal-date .cal-due-task label, .cal-whole .cal-due-task label { -webkit-line-clamp:1; }
 /* Mehr Aufgaben, als in die Zeile passen: ein Knopf zeigt alle in der Liste. */
 .cal-due > button { justify-self:start; }
