@@ -1,0 +1,563 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import SwiftUI
+import UIKit
+
+/// A page with text, all of it in one text view of iOS. What is typed stands there at once and goes to the workspace as
+/// "from–to became this". There it runs through the same commands as in the browser, and what they made of it comes back
+/// (apps/web/src/mobile/pageText.ts). The text view takes that over once it contains everything it has sent itself.
+final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDelegate, NSTextLayoutManagerDelegate, UIGestureRecognizerDelegate, PageFieldHost {
+    private let store: ScreenStore
+    private let doc: PageDoc
+    let field = PageField(usingTextLayoutManager: true)
+    private let header = PageHeader()
+    private let bar = PageBar()
+    private let hint = UILabel()
+    private var links: (UIView & UIContentView)?
+    private var linksHeight: CGFloat = 0
+    /// Our own change of the text, not one of the keyboard.
+    private var applying = false
+    /// The last state of the workspace the text view shows.
+    private var shown = 0
+    /// Typed and not sent yet: `from`–`to` of the old text is now `from`–`end`.
+    private var pending: (from: Int, to: Int, end: Int)?
+    /// Bold and the like, switched on without a selection: they hold for what is typed next.
+    private var marks: String?
+    /// The selection right after the last edit went out. If it has moved since, the answer must not pull it back.
+    private var sent: NSRange?
+    private var focused: Double = 0
+    private var found: Int?
+    private var size = CGSize.zero
+    private var fitted: CGFloat = 0
+    private lazy var press: UITapGestureRecognizer = {
+        let made = UITapGestureRecognizer(target: self, action: #selector(pressed))
+        made.delegate = self
+        return made
+    }()
+
+    init(store: ScreenStore, page: String) {
+        self.store = store
+        doc = store.doc(page)
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { nil }
+
+    /// From here on the bar shows the title.
+    var titleEnd: CGFloat { max(44, header.end - 8) }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = Palette.paperColor
+        field.host = self
+        field.bar = bar
+        field.delegate = self
+        field.textStorage.delegate = self
+        field.textLayoutManager?.delegate = self
+        field.frame = view.bounds
+        field.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        field.backgroundColor = .clear
+        field.alwaysBounceVertical = true
+        field.keyboardDismissMode = .interactive
+        field.textContainer.lineFragmentPadding = 0
+        field.allowsEditingTextAttributes = false
+        field.isFindInteractionEnabled = true
+        // "--" and "---" mean something here.
+        field.smartDashesType = .no
+        field.accessibilityIdentifier = "page-text"
+        field.isEditable = false
+        field.addGestureRecognizer(press)
+        field.addSubview(header)
+        hint.text = "Write something…"
+        hint.textColor = .tertiaryLabel
+        hint.isAccessibilityElement = false
+        field.addSubview(hint)
+        view.addSubview(field)
+
+        header.renamed = { [weak self] in self?.store.act(.page, "title", $0) }
+        header.left = { [weak self] rest in
+            guard let self else { return }
+            self.field.becomeFirstResponder()
+            self.field.selectedRange = NSRange(location: 0, length: 0)
+            self.edit(["op": "start", "text": rest])
+        }
+        header.iconPicked = { [weak self] in self?.store.act(.page, "icon", $0) }
+        header.resized = { [weak self] in self?.fit() }
+        bar.tapped = { [weak self] in self?.use($0) }
+        bar.turned = { [weak self] in self?.edit(on: "turn", ["type": $0]) }
+        bar.colored = { [weak self] in self?.color($0) }
+        bar.picked = { [weak self] in self?.edit(["op": "pick", "id": $0]) }
+        bar.menu(more: [
+            UIAction(title: "Duplicate", image: UIImage(systemName: "plus.square.on.square")) { [weak self] _ in self?.edit(on: "duplicate") },
+            UIAction(title: "Delete block", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.edit(on: "delete") }
+        ])
+        doc.modelChanged = { [weak self] in self?.describe() }
+        doc.textChanged = { [weak self] in self?.apply() }
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillHideNotification, object: nil)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]) { (screen: PageScreen, _: UITraitCollection) in
+            screen.header.fonts()
+            screen.apply(all: true)
+            screen.fit()
+        }
+        describe()
+        apply(all: true)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        header.above = view.safeAreaInsets.top
+        if size != view.bounds.size { size = view.bounds.size; fit() }
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        header.above = view.safeAreaInsets.top
+        fit()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        describe()
+    }
+
+    // MARK: What the workspace says around the text
+
+    private func describe() {
+        guard isViewLoaded, let model = doc.model else { return }
+        header.show(model, store: store)
+        field.isEditable = model.readOnly != true
+        show(model.links, model.linksTitle)
+        if let focus = model.focus, focus.rev != focused, view.window != nil {
+            focused = focus.rev
+            if focus.at == "title" { header.title.becomeFirstResponder() } else { field.becomeFirstResponder(); edit(["op": "end"]) }
+        }
+        if let find = model.find, find != found, view.window != nil {
+            found = find
+            field.findInteraction?.presentFindNavigator(showingReplace: false)
+        }
+        fit()
+    }
+
+    private func show(_ rows: [RowModel], _ title: String?) {
+        guard let title, !rows.isEmpty else {
+            links?.removeFromSuperview()
+            links = nil
+            return
+        }
+        let look = UIHostingConfiguration { PageLinks(title: title, rows: rows) { [weak self] in self?.store.tap(.page, $0) } }.margins(.all, 0)
+        if let links { links.configuration = look; return }
+        let made = look.makeContentView()
+        made.backgroundColor = .clear
+        field.addSubview(made)
+        links = made
+    }
+
+    private var margin: CGFloat { max(20, (view.bounds.width - 700) / 2) }
+
+    /// Header above, links below: the text keeps their room free.
+    private func fit() {
+        guard isViewLoaded, view.bounds.width > 0 else { return }
+        header.margin = margin
+        let width = view.bounds.width, height = header.fit(width)
+        header.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        linksHeight = links.map { ceil($0.systemLayoutSizeFitting(CGSize(width: width - margin * 2, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height) } ?? 0
+        let room = UIEdgeInsets(top: height, left: margin, bottom: 32 + (linksHeight > 0 ? linksHeight + 8 : 0), right: margin)
+        if field.textContainerInset != room { field.textContainerInset = room }
+        field.frames = [header] + (links.map { [$0] } ?? [])
+        laidOut()
+    }
+
+    func laidOut() {
+        if let links {
+            let place = CGRect(x: margin, y: field.contentSize.height - linksHeight - 32, width: view.bounds.width - margin * 2, height: linksHeight)
+            if links.frame != place { links.frame = place }
+        }
+        // A page of nothing but one empty line says what it is for.
+        hint.isHidden = !(doc.settled && (doc.lines.isEmpty || doc.lines.count == 1 && doc.lines[0].kind == "text" && doc.lines[0].text.isEmpty) && field.textStorage.length < 2)
+        if !hint.isHidden {
+            hint.font = PageInk.font("text")
+            let place = CGRect(x: margin + 1, y: field.textContainerInset.top + 1, width: 240, height: ceil(hint.font.lineHeight))
+            if hint.frame != place { hint.frame = place }
+        }
+    }
+
+    @objc private func keyboard(_ note: Notification) {
+        guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let window = view.window else { return }
+        let over = note.name == UIResponder.keyboardWillHideNotification ? 0 : max(0, view.bounds.maxY - view.convert(window.convert(frame, from: window.screen.coordinateSpace), from: window).minY)
+        let inset = max(0, over - view.safeAreaInsets.bottom)
+        guard field.contentInset.bottom != inset else { return }
+        field.contentInset.bottom = inset
+        field.verticalScrollIndicatorInsets.bottom = inset
+    }
+
+    // MARK: From the keyboard to the workspace
+
+    /// Every change of the text passes here with its exact place, autocorrection and dictation included.
+    func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorage.EditActions, range: NSRange, changeInLength delta: Int) {
+        guard !applying, mask.contains(.editedCharacters) else { return }
+        let from = range.location, now = range.upperBound, before = now - delta
+        guard var held = pending else { pending = (from, before, now); return }
+        held.from = min(held.from, from)
+        if before > held.end { held.to += before - held.end; held.end = before }
+        held.end += delta
+        pending = held
+    }
+
+    func textViewDidChange(_ view: UITextView) { flush() }
+
+    /// While a word is being composed (Japanese, an accent) it belongs to the keyboard alone.
+    private func flush() {
+        guard !applying, let held = pending, field.markedTextRange == nil else { return }
+        pending = nil
+        let text = (field.textStorage.string as NSString).substring(with: NSRange(location: held.from, length: max(0, held.end - held.from)))
+        guard held.from != held.to || !text.isEmpty else { return }
+        var edit: [String: Any] = ["op": "text", "from": held.from, "to": held.to, "insert": text]
+        if let marks, !text.isEmpty { edit["marks"] = marks; self.marks = nil }
+        send(edit)
+    }
+
+    /// A command. What was typed before it goes first.
+    private func edit(_ edit: [String: Any]) {
+        if field.markedTextRange != nil { field.unmarkText() }
+        flush()
+        send(edit)
+    }
+
+    private func edit(on op: String, _ more: [String: Any] = [:]) {
+        let at = field.selectedRange
+        edit(["op": op, "from": at.location, "to": at.upperBound].merging(more) { $1 })
+    }
+
+    private func send(_ edit: [String: Any]) {
+        guard !doc.feed.isEmpty, field.isEditable || ["check", "fold"].contains(edit["op"] as? String) else { return }
+        sent = field.selectedRange
+        store.act(.page, "edit", doc.feed, shown, doc.next(), edit)
+        laidOut()
+    }
+
+    // MARK: From the workspace into the text
+
+    private func apply(all: Bool = false) {
+        guard isViewLoaded, !applying else { return }
+        bar.suggest(doc.suggest)
+        guard doc.settled, pending == nil, field.markedTextRange == nil, let changed = all ? 0..<doc.lines.count : doc.changed else { return }
+        applying = true
+        defer { applying = false }
+        let lines = doc.lines, storage = field.textStorage
+        var starts = [Int]()
+        starts.reserveCapacity(lines.count + 1)
+        var whole = ""
+        var length = 0
+        for line in lines {
+            let text = line.text
+            starts.append(length)
+            whole += text
+            whole += "\n"
+            length += text.utf16.count + 1
+        }
+        starts.append(length)
+        let old = Array(storage.string.utf16), new = Array(whole.utf16)
+        var head = 0, tail = 0
+        let most = min(old.count, new.count)
+        while head < most, old[head] == new[head] { head += 1 }
+        if head > 0, UTF16.isLeadSurrogate(old[head - 1]) { head -= 1 }
+        while tail < most - head, old[old.count - 1 - tail] == new[new.count - 1 - tail] { tail += 1 }
+        if tail > 0, UTF16.isTrailSurrogate(new[new.count - tail]) { tail -= 1 }
+        let out = NSRange(location: head, length: old.count - head - tail), into = NSRange(location: head, length: new.count - head - tail)
+        let before = field.selectedRange
+        // Lines the difference touches, and one more on each side: a box ends where its neighbour is another.
+        var span = changed
+        if out.length > 0 || into.length > 0 {
+            let first = Self.line(at: head, starts), last = Self.line(at: into.upperBound, starts)
+            span = min(span.lowerBound, first)..<max(span.upperBound, last + 1)
+        }
+        span = max(0, span.lowerBound - 1)..<max(max(0, span.lowerBound - 1), min(lines.count, span.upperBound + 1))
+
+        let content = field.textLayoutManager?.textContentManager
+        let write = {
+            storage.beginEditing()
+            if out.length > 0 || into.length > 0 { storage.replaceCharacters(in: out, with: (whole as NSString).substring(with: into)) }
+            for at in span {
+                let want = PageInk.line(lines, at), place = NSRange(location: starts[at], length: want.length)
+                guard all || !Self.same(storage, place, want) else { continue }
+                want.enumerateAttributes(in: NSRange(location: 0, length: want.length)) { look, range, _ in
+                    storage.setAttributes(look, range: NSRange(location: place.location + range.location, length: range.length))
+                }
+            }
+            storage.endEditing()
+        }
+        if let content { content.performEditingTransaction(write) } else { write() }
+
+        for at in span { if let source = lines[at].thing?.image { load(source) } }
+        doc.shown()
+        shown = doc.rev
+        var next = before
+        if let caret = doc.caret, before == sent || sent == nil { next = NSRange(location: caret.from, length: max(0, caret.to - caret.from)) } else {
+            let move = { (at: Int) -> Int in at <= head ? at : at >= out.upperBound ? at + into.length - out.length : min(at, into.upperBound) }
+            next = NSRange(location: move(before.location), length: 0)
+            next.length = max(0, move(before.upperBound) - next.location)
+        }
+        next = NSIntersectionRange(next, NSRange(location: 0, length: length)).length > 0 ? next : NSRange(location: min(next.location, length), length: 0)
+        if field.selectedRange != next { field.selectedRange = next }
+        sent = nil
+        settle()
+        if field.isFirstResponder, next != before { field.scrollRangeToVisible(next) }
+        laidOut()
+    }
+
+    private static func line(at place: Int, _ starts: [Int]) -> Int {
+        var low = 0, high = max(0, starts.count - 2)
+        while low < high {
+            let middle = (low + high + 1) / 2
+            if starts[middle] <= place { low = middle } else { high = middle - 1 }
+        }
+        return low
+    }
+
+    /// Block and stretch say everything about how a character looks, so only they are compared.
+    private static func same(_ storage: NSTextStorage, _ place: NSRange, _ want: NSAttributedString) -> Bool {
+        guard place.upperBound <= storage.length else { return false }
+        for at in 0..<place.length {
+            guard storage.attribute(.run, at: place.location + at, effectiveRange: nil) as? String == want.attribute(.run, at: at, effectiveRange: nil) as? String,
+                  storage.attribute(.block, at: place.location + at, effectiveRange: nil) as? BlockStyle == want.attribute(.block, at: at, effectiveRange: nil) as? BlockStyle else { return false }
+        }
+        return true
+    }
+
+    private func load(_ source: String) {
+        guard PagePictures.shared.held(source) == nil else { return }
+        PagePictures.shared.load(source, from: store) { [weak self] image in
+            guard image != nil, let self else { return }
+            // The room was a guess. Now that the picture is there, its line is laid out again.
+            let storage = self.field.textStorage
+            storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                guard (value as? BlockAttachment)?.thing.image == source else { return }
+                self.applying = true
+                storage.beginEditing()
+                storage.edited(.editedAttributes, range: range, changeInLength: 0)
+                storage.endEditing()
+                self.applying = false
+            }
+        }
+    }
+
+    // MARK: Caret
+
+    func textViewDidChangeSelection(_ view: UITextView) {
+        guard !applying, pending == nil else { return }
+        let at = field.selectedRange, text = field.textStorage.string as NSString
+        // Behind the last break nothing is written yet. If the last line is empty, it is the one that is meant.
+        if at.length == 0, at.location == text.length, at.location > 0, at.location == 1 || text.character(at: at.location - 2) == 10 {
+            field.selectedRange = NSRange(location: at.location - 1, length: 0)
+            return
+        }
+        marks = nil
+        if !doc.suggest.isEmpty, at != sent { edit(["op": "close"]) }
+        settle()
+    }
+
+    /// The block at the caret, and how the text before it looks.
+    private func style() -> (block: BlockStyle, run: RunStyle)? {
+        let storage = field.textStorage, at = field.selectedRange
+        guard at.location < storage.length, let block = storage.attribute(.block, at: at.location, effectiveRange: nil) as? BlockStyle else { return nil }
+        // With a selection its first letter counts, otherwise the letter before the caret, if it is one of this line.
+        let from = at.length > 0 ? at.location : at.location > 0 && (storage.string as NSString).character(at: at.location - 1) != 10 ? at.location - 1 : at.location
+        return (block, RunStyle(word: storage.attribute(.run, at: from, effectiveRange: nil) as? String ?? ""))
+    }
+
+    /// What is typed next looks like the text before it, but never becomes part of a link. The bar shows what is on.
+    private func settle() {
+        let now = style()
+        var on: Set<PageBar.Tool> = []
+        if let now {
+            var next = now.run
+            if !next.link.isEmpty || next.atom { next.link = ""; next.atom = false }
+            if let marks { next.marks = marks }
+            field.typingAttributes = PageInk.attributes(now.block, next)
+            for mark in next.marks { on.insert(.mark(String(mark))) }
+            if now.block.look.kind == "todo" { on.insert(.todo) }
+            let code = now.block.look.kind == "code"
+            let wanted: UITextAutocorrectionType = code ? .no : .default
+            if field.autocorrectionType != wanted {
+                field.autocorrectionType = wanted
+                field.smartQuotesType = code ? .no : .default
+                field.autocapitalizationType = code ? .none : .sentences
+                if field.isFirstResponder { field.reloadInputViews() }
+            }
+        } else { field.typingAttributes = PageInk.plain }
+        bar.mark(on)
+    }
+
+    func textViewDidEndEditing(_ view: UITextView) {
+        flush()
+        if !doc.suggest.isEmpty { edit(["op": "close"]) }
+    }
+
+    // MARK: Commands
+
+    private func use(_ tool: PageBar.Tool) {
+        switch tool {
+        case .insert, .mention:
+            let at = field.selectedRange.location, text = field.textStorage.string as NSString
+            let sign = tool == .insert ? "/" : "@"
+            let free = at == 0 || at > text.length || [10, 32, 40, 0x2028].contains(Int(text.character(at: at - 1)))
+            if !free { field.insertText(" ") }
+            field.insertText(sign)
+        case .todo: edit(on: "turn", ["type": style()?.block.look.kind == "todo" ? "text" : "todo"])
+        case .mark(let mark): format(mark)
+        case .link: link()
+        case .outdent: indent("outdent")
+        case .indent: indent("indent")
+        case .up: edit(on: "up")
+        case .down: edit(on: "down")
+        case .undo: edit(["op": "undo"])
+        case .redo: edit(["op": "redo"])
+        case .close: self.view.endEditing(true)
+        case .turn, .color, .more: break
+        }
+    }
+
+    func format(_ mark: String) {
+        if field.selectedRange.length > 0 { edit(on: "format", ["key": mark]); return }
+        flush()
+        let now = marks ?? style()?.run.marks ?? ""
+        marks = now.contains(mark) ? now.replacingOccurrences(of: mark, with: "") : now + mark
+        settle()
+    }
+
+    func indent(_ op: String) { edit(on: op) }
+
+    func history(_ op: String) { edit(["op": op]) }
+
+    private func color(_ name: String) {
+        if field.selectedRange.length > 0 { edit(on: "format", ["key": "color", "value": name.isEmpty ? false as Any : name]) } else { edit(on: "color", name.isEmpty ? [:] : ["color": name]) }
+    }
+
+    /// Backspace before the first letter: a heading becomes text first, then the caret goes up to the title.
+    func backspaceAtStart() {
+        if let first = doc.lines.first, first.kind != "text", first.kind != "thing" { edit(on: "turn", ["type": "text"]); return }
+        if doc.lines.first?.kind == "text", doc.lines.first?.text.isEmpty == true, doc.lines.count > 1 { edit(on: "delete") }
+        header.title.becomeFirstResponder()
+        header.title.selectedRange = NSRange(location: (header.title.text as NSString).length, length: 0)
+    }
+
+    private func link() {
+        let at = field.selectedRange
+        guard at.length > 0 else { Haptics.shared.play(.warning); return }
+        let old = style()?.run.link ?? ""
+        let ask = UIAlertController(title: "Link", message: nil, preferredStyle: .alert)
+        ask.addTextField { input in
+            input.placeholder = "https://"
+            input.text = old
+            input.keyboardType = .URL
+            input.autocapitalizationType = .none
+            input.autocorrectionType = .no
+            input.clearButtonMode = .whileEditing
+        }
+        let set = { [weak self] (address: String) in
+            guard let self else { return }
+            self.field.becomeFirstResponder()
+            self.field.selectedRange = at
+            self.edit(["op": "format", "from": at.location, "to": at.upperBound, "key": "link", "value": address.isEmpty ? false as Any : address])
+        }
+        ask.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.field.becomeFirstResponder() })
+        if !old.isEmpty { ask.addAction(UIAlertAction(title: "Remove link", style: .destructive) { _ in set("") }) }
+        ask.addAction(UIAlertAction(title: "Done", style: .default) { [weak ask] _ in
+            let typed = (ask?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let whole = typed.isEmpty || typed.contains(":") ? typed : typed.contains("@") ? "mailto:" + typed : "https://" + typed
+            set(whole)
+        })
+        present(ask, animated: true)
+    }
+
+    // MARK: Clipboard
+
+    private static let blocks = "application/x-based-blocks"
+
+    func copyOut(cut: Bool) {
+        let at = field.selectedRange
+        guard at.length > 0 else { return }
+        flush()
+        let plain = (field.textStorage.string as NSString).substring(with: at).replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{FFFC}", with: "")
+        store.call("page", "copy", [at.location, at.upperBound]) { [weak self] value in
+            let copy = value as? [String: Any]
+            var item: [String: Any] = ["public.utf8-plain-text": copy?["text"] as? String ?? plain]
+            if let based = copy?["based"] as? String { item[Self.blocks] = Data(based.utf8) }
+            UIPasteboard.general.items = [item]
+            guard cut, let self, self.field.isEditable else { return }
+            self.edit(["op": "text", "from": at.location, "to": at.upperBound, "insert": ""])
+        }
+    }
+
+    func pasteIn(plain: Bool) {
+        let board = UIPasteboard.general, at = field.selectedRange
+        guard let text = board.string else { return }
+        var edit: [String: Any] = ["op": "paste", "from": at.location, "to": at.upperBound, "text": text]
+        if plain { edit["plain"] = true } else {
+            if let html = board.data(forPasteboardType: "public.html").flatMap({ String(data: $0, encoding: .utf8) }) { edit["html"] = html }
+            if let based = board.data(forPasteboardType: Self.blocks).flatMap({ String(data: $0, encoding: .utf8) }) { edit["based"] = based }
+        }
+        self.edit(edit)
+    }
+
+    // MARK: Taps on what is not text
+
+    private enum Target { case check(String), fold(String), open(String) }
+
+    private func target(at point: CGPoint) -> Target? {
+        guard let layout = field.textLayoutManager, !field.frames.contains(where: { $0.frame.contains(point) }) else { return nil }
+        let inside = CGPoint(x: point.x - field.textContainerInset.left, y: point.y - field.textContainerInset.top)
+        guard let line = layout.textLayoutFragment(for: inside) as? BlockFragment else { return nil }
+        let look = line.style.look, words = line.words, y = inside.y - line.layoutFragmentFrame.minY
+        guard y >= words.top - 8, y <= words.bottom + 8 else { return nil }
+        let mark = inside.x < line.style.indent && inside.x > line.style.indent - line.style.lead - 16
+        if mark, look.kind == "todo" { return .check(look.id) }
+        if mark, look.kind == "toggle" || look.folds { return .fold(look.id) }
+        if let link = look.thing?.link { return .open(link) }
+        guard look.thing == nil, let spot = field.closestPosition(to: point) else { return nil }
+        let storage = field.textStorage, at = field.offset(from: field.beginningOfDocument, to: spot)
+        for index in [at, at - 1] where index >= 0 && index < storage.length {
+            let run = RunStyle(word: storage.attribute(.run, at: index, effectiveRange: nil) as? String ?? "")
+            // A mention always leads there. A link in the text does while nobody writes, otherwise the tap places the caret.
+            guard !run.link.isEmpty, run.atom || !field.isFirstResponder,
+                  let from = field.position(from: field.beginningOfDocument, offset: index), let to = field.position(from: from, offset: 1), let range = field.textRange(from: from, to: to),
+                  field.firstRect(for: range).insetBy(dx: -4, dy: -6).contains(point) else { continue }
+            return .open(run.link)
+        }
+        return nil
+    }
+
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { gesture !== press || target(at: touch.location(in: field)) != nil }
+
+    /// The caret waits until it is clear that the tap means the circle, the chevron or the link.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        gesture === press && other is UITapGestureRecognizer
+    }
+
+    @objc private func pressed(_ gesture: UITapGestureRecognizer) {
+        switch target(at: gesture.location(in: field)) {
+        case .check(let id):
+            guard field.isEditable else { return }
+            let on = doc.lines.first { $0.id == id }?.on == true
+            Haptics.shared.play(on ? .light : .medium)
+            edit(["op": "check", "id": id])
+        case .fold(let id):
+            Haptics.shared.play(.soft)
+            edit(["op": "fold", "id": id])
+        case .open(let link):
+            Haptics.shared.play(.soft)
+            view.endEditing(true)
+            if link.hasPrefix("based:") { store.act(.page, "open", link) } else if let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased()) { UIApplication.shared.open(url) }
+        case nil: break
+        }
+    }
+
+    // MARK: Drawing
+
+    nonisolated func textLayoutManager(_ manager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in element: NSTextElement) -> NSTextLayoutFragment {
+        let made = BlockFragment(textElement: element, range: element.elementRange)
+        if let text = (element as? NSTextParagraph)?.attributedString, text.length > 0, let style = text.attribute(.block, at: 0, effectiveRange: nil) as? BlockStyle { made.style = style }
+        return made
+    }
+}

@@ -69,7 +69,7 @@ struct ListModel: Decodable, Equatable {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -82,6 +82,8 @@ final class ScreenStore {
     private(set) var search: SearchModel?
     /// By page. The screens of the lists seen last stay as they were (ScreenStage).
     private(set) var lists: [String: ListModel] = [:]
+    /// Pages with text, by id. They tell their screen themselves: SwiftUI has no part in what is typed.
+    @ObservationIgnored private var docs: [String: PageDoc] = [:]
     /// The list the workspace is showing.
     @ObservationIgnored private var page = ""
     var dating: Dating?
@@ -100,6 +102,8 @@ final class ScreenStore {
         case .inbox: if let next = read(InboxModel.self) { inbox = next; settle(next.sections) } else { return empty }
         case .search: if let next = read(SearchModel.self) { search = next } else { return empty }
         case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections) } else { return empty }
+        case .page: if let next = read(PageModel.self) { doc(next.page).take(next) } else { return empty }
+        case .text: if let next = read(PagePatch.self) { return doc(next.page).take(next) } else { return empty }
         case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
         case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
         case .request: request = read(ApprovalModel.self); return empty || request != nil
@@ -111,7 +115,17 @@ final class ScreenStore {
     /// A page that loads again starts from nothing: no sheet may stay that nobody answers.
     func reset() { approval = nil; waiting = nil; request = nil; ask = nil; dating = nil; gone = [] }
 
-    func forget(list: String) { lists[list] = nil }
+    func doc(_ page: String) -> PageDoc {
+        if let held = docs[page] { return held }
+        let made = PageDoc(id: page)
+        docs[page] = made
+        return made
+    }
+
+    /// `screen` is a list or a page: "list:…", "page:…".
+    func forget(_ screen: String) {
+        if screen.hasPrefix("page:") { docs[String(screen.dropFirst(5))] = nil } else { lists[String(screen.dropFirst(5))] = nil }
+    }
 
     func act(_ part: Part, _ name: String, _ values: Any...) { call(part.rawValue, name, values, nil) }
 

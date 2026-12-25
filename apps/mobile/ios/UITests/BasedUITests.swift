@@ -191,6 +191,67 @@ final class BasedUITests: XCTestCase {
         photo("14-home-again")
     }
 
+    /// A page with text: read it, write in it, and what iOS makes of a list, a heading, "/" and "@".
+    func testPage() throws {
+        try launch()
+        tab("Home")
+        row("Studio move")
+        let text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "The page is not drawn by iOS")
+        pause(1.5)
+        photo("20-page")
+        text.swipeUp(velocity: .slow)
+        pause(0.8)
+        photo("20b-page-below")
+        text.swipeDown(velocity: .fast)
+        pause(0.8)
+        bar("native-back")
+
+        row("Interview questions")
+        XCTAssertTrue(text.waitForExistence(timeout: 10), "The empty page is not drawn by iOS")
+        photo("21-page-empty")
+        text.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the page")
+        text.typeText("Ask about the studio\n- Light\nHeating\n\n## Costs\nRent and van")
+        pause(1)
+        photo("21b-page-written")
+        var said: String { (text.value as? String ?? "").replacingOccurrences(of: "\n", with: "|") }
+        XCTAssertEqual(said, "Ask about the studio|Light|Heating|Costs|Rent and van|")
+        text.typeText("\n/to-do")
+        pause(1)
+        photo("21c-page-slash")
+        press(app.buttons.matching(identifier: "page-suggestion").firstMatch, "the first block offered")
+        text.typeText("Call the owner")
+        press(app.buttons["page-Bold"].firstMatch, "Bold")
+        text.typeText(" today")
+        text.typeText("\nSee @Launch")
+        pause(1.2)
+        photo("21d-page-mention")
+        press(app.buttons.matching(identifier: "page-suggestion").firstMatch, "the page to mention")
+        XCTAssertEqual(said, "Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |")
+        press(app.buttons["page-Undo"].firstMatch, "Undo")
+        photo("21e-page-undone")
+        press(app.buttons["page-Turn into"].firstMatch, "Turn into")
+        photo("21f-page-turn")
+        dismissMenu("Heading 1")
+        press(app.buttons["page-Hide keyboard"].firstMatch, "Hide keyboard")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard stays")
+        photo("21g-page-read")
+        let written = said
+        bar("native-back")
+        row("Interview questions")
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        pause(1)
+        XCTAssertEqual(said, written, "What was written is not what came back")
+        let title = app.textViews["page-title"].firstMatch
+        title.tap()
+        pause(0.8)
+        title.typeText(" for Mia")
+        photo("22-page-title")
+        bar("native-back")
+        XCTAssertTrue(find("Interview questions for Mia").waitForExistence(timeout: 8), "The new title is not on Home")
+    }
+
     /// Write two tasks, tick one off and take it back, give one a day, hold one.
     private func tasks() {
         bar("native-New task")

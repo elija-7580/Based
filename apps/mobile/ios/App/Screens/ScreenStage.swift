@@ -21,9 +21,11 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     var back: (() -> Void)?
     /// The screen a list was opened from, when SwiftUI drew that one too: it lies below while the finger pulls.
     private var from: [String: String] = [:]
-    /// The lists seen last, the newest at the end.
-    private var lists: [String] = []
-    private static let kept = 4
+    /// The lists and pages seen last, the newest at the end.
+    private var deep: [String] = []
+    private static let kept = 6
+    /// Lists and pages lie deeper than Home, the inbox and the search.
+    static func isDeep(_ screen: String?) -> Bool { screen?.hasPrefix("list:") == true || screen?.hasPrefix("page:") == true }
     private var slide: UIViewPropertyAnimator?
     /// The finger has already moved the screens, the workspace only follows.
     private var pulled = false
@@ -56,6 +58,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         guard name != screen, let host = hosts[name] ?? make(name) else { return }
         settle()
         let old = screen.flatMap { hosts[$0] }
+        old?.view.endEditing(true)
         // From one list back to the one it was opened from.
         let step = step > 0 && screen.flatMap({ from[$0] }) == name ? -1 : step
         if step > 0, let screen { from[name] = screen } else if step == 0 { from[name] = nil }
@@ -95,15 +98,15 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         run.startAnimation()
     }
 
-    /// A few lists stay with their place, older ones are made anew.
+    /// A few lists and pages stay with their place, older ones are made anew.
     private func remember(_ name: String) {
-        guard name.hasPrefix("list:") else { return }
-        lists.removeAll { $0 == name }
-        lists.append(name)
-        while lists.count > Self.kept {
-            let old = lists.removeFirst()
+        guard Self.isDeep(name) else { return }
+        deep.removeAll { $0 == name }
+        deep.append(name)
+        while deep.count > Self.kept {
+            let old = deep.removeFirst()
             from[old] = nil
-            store.forget(list: String(old.dropFirst(5)))
+            store.forget(old)
             guard let host = hosts.removeValue(forKey: old) else { continue }
             host.willMove(toParent: nil)
             host.view.removeFromSuperview()
@@ -163,12 +166,13 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         case "inbox": made = UIHostingController(rootView: InboxScreen(store: store))
         case "search": made = UIHostingController(rootView: SearchScreen(store: store))
         case let list where list.hasPrefix("list:"): made = UIHostingController(rootView: ListScreen(store: store, page: String(list.dropFirst(5))))
+        case let page where page.hasPrefix("page:"): made = PageScreen(store: store, page: String(page.dropFirst(5)))
         default: return nil
         }
         hosts[name] = made
         addChild(made)
         // While one slides over the other, each brings its own ground.
-        made.view.backgroundColor = Palette.groundColor
+        made.view.backgroundColor = made is PageScreen ? Palette.paperColor : Palette.groundColor
         made.view.frame = view.bounds
         made.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(made.view)
@@ -184,7 +188,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// SwiftUI makes its list when it draws, so the first look may come too early.
     private func follow() {
         guard let screen, let host = hosts[screen] else { return }
-        let found = Self.list(in: host.view)
+        let found = (host as? PageScreen)?.field ?? Self.list(in: host.view)
         guard found !== list || found == nil else { return }
         list = found
         watch = found?.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scroll, _ in self?.moved(scroll) }
@@ -195,7 +199,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     }
 
     private func moved(_ scroll: UIScrollView) {
-        let next = scroll.contentOffset.y + scroll.adjustedContentInset.top > 44
+        let next = scroll.contentOffset.y + scroll.adjustedContentInset.top > ((screen.flatMap { hosts[$0] } as? PageScreen)?.titleEnd ?? 44)
         guard next != scrolled else { return }
         scrolled = next
         changed?()

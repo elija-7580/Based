@@ -1,0 +1,466 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import SwiftUI
+import UIKit
+
+@MainActor
+protocol PageFieldHost: AnyObject {
+    func backspaceAtStart()
+    func format(_ mark: String)
+    func indent(_ op: String)
+    func copyOut(cut: Bool)
+    func pasteIn(plain: Bool)
+    func history(_ op: String)
+    func laidOut()
+}
+
+/// The text of a page. Selection, dictation, autocorrection and the loupe are those of iOS; what has a meaning for the
+/// blocks (undo, the clipboard, Tab) goes to the workspace.
+final class PageField: UITextView {
+    weak var host: PageFieldHost?
+    var bar: UIView?
+    /// What stands above and below the text and must not place the caret when it is touched.
+    var frames: [UIView] = []
+    private lazy var history: PageHistory = {
+        let made = PageHistory()
+        made.turn = { [weak self] in self?.host?.history($0) }
+        return made
+    }()
+
+    override var inputAccessoryView: UIView? { get { isEditable ? bar : nil } set { bar = newValue } }
+    override var undoManager: UndoManager? { isEditable ? history : nil }
+
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        if !(gesture is UIPanGestureRecognizer), frames.contains(where: { !$0.isHidden && $0.frame.contains(gesture.location(in: self)) }) { return false }
+        return super.gestureRecognizerShouldBegin(gesture)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        host?.laidOut()
+    }
+
+    override func deleteBackward() {
+        if selectedRange == NSRange(location: 0, length: 0) { host?.backspaceAtStart() } else { super.deleteBackward() }
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        switch action {
+        case #selector(toggleBoldface(_:)), #selector(toggleItalics(_:)), #selector(toggleUnderline(_:)): return isEditable && selectedRange.length > 0
+        case #selector(paste(_:)), #selector(pasteAndMatchStyle(_:)): return isEditable && UIPasteboard.general.hasStrings
+        default: return super.canPerformAction(action, withSender: sender)
+        }
+    }
+
+    override func toggleBoldface(_ sender: Any?) { host?.format("b") }
+    override func toggleItalics(_ sender: Any?) { host?.format("i") }
+    override func toggleUnderline(_ sender: Any?) { host?.format("u") }
+    override func copy(_ sender: Any?) { host?.copyOut(cut: false) }
+    override func cut(_ sender: Any?) { host?.copyOut(cut: true) }
+    override func paste(_ sender: Any?) { host?.pasteIn(plain: false) }
+    override func pasteAndMatchStyle(_ sender: Any?) { host?.pasteIn(plain: true) }
+
+    override var keyCommands: [UIKeyCommand]? {
+        guard isEditable else { return super.keyCommands }
+        let own = [
+            UIKeyCommand(input: "\t", modifierFlags: [], action: #selector(tabbed)), UIKeyCommand(input: "\t", modifierFlags: .shift, action: #selector(untabbed)),
+            UIKeyCommand(input: "\r", modifierFlags: .shift, action: #selector(broke)),
+            UIKeyCommand(input: "b", modifierFlags: .command, action: #selector(toggleBoldface(_:))), UIKeyCommand(input: "i", modifierFlags: .command, action: #selector(toggleItalics(_:))),
+            UIKeyCommand(input: "u", modifierFlags: .command, action: #selector(toggleUnderline(_:)))
+        ]
+        for command in own { command.wantsPriorityOverSystemBehavior = true }
+        return own + (super.keyCommands ?? [])
+    }
+    @objc private func tabbed() { host?.indent("indent") }
+    @objc private func untabbed() { host?.indent("outdent") }
+    /// A new line inside the same block.
+    @objc private func broke() { insertText("\u{2028}") }
+}
+
+/// The workspace remembers every step, also those of other places. The text view must not keep a second memory.
+final class PageHistory: UndoManager {
+    var turn: ((String) -> Void)?
+    override init() {
+        super.init()
+        disableUndoRegistration()
+    }
+    override var canUndo: Bool { true }
+    override var canRedo: Bool { true }
+    override func undo() { turn?("undo") }
+    override func redo() { turn?("redo") }
+    override func undoNestedGroup() { turn?("undo") }
+}
+
+/// A field that opens the emoji keyboard, for the icon of a page.
+final class EmojiField: UITextField, UITextFieldDelegate {
+    var picked: ((String) -> Void)?
+    override var textInputContextIdentifier: String? { "based-emoji" }
+    override var textInputMode: UITextInputMode? { UITextInputMode.activeInputModes.first { $0.primaryLanguage == "emoji" } ?? super.textInputMode }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        delegate = self
+        alpha = 0.02
+        tintColor = .clear
+        isAccessibilityElement = false
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString text: String) -> Bool {
+        guard let first = text.first, first.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }) else { return false }
+        picked?(String(first))
+        resignFirstResponder()
+        return false
+    }
+}
+
+/// Cover, icon, title and the quiet line below it.
+final class PageHeader: UIView, UITextViewDelegate {
+    var renamed: ((String) -> Void)?
+    /// Return in the title: what stood behind the caret goes on in the text.
+    var left: ((String) -> Void)?
+    var iconPicked: ((String) -> Void)?
+    var resized: (() -> Void)?
+    let title = UITextView()
+    private let hint = UILabel()
+    private let detail = UILabel()
+    private let cover = UIImageView()
+    private let icon = UIButton(type: .system)
+    private let emoji = EmojiField()
+    private var model: PageModel?
+    /// The part of the cover that lies under the clock and the bar.
+    var above: CGFloat = 0 { didSet { if above != oldValue { setNeedsLayout() } } }
+    var margin: CGFloat = 20
+    private var editable: Bool { model?.readOnly != true }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        cover.contentMode = .scaleAspectFill
+        cover.clipsToBounds = true
+        cover.backgroundColor = Palette.wellColor
+        title.delegate = self
+        title.isScrollEnabled = false
+        title.backgroundColor = .clear
+        title.textContainerInset = .zero
+        title.textContainer.lineFragmentPadding = 0
+        title.returnKeyType = .next
+        title.adjustsFontForContentSizeCategory = false
+        title.accessibilityIdentifier = "page-title"
+        title.accessibilityLabel = "Title"
+        hint.text = "Untitled"
+        hint.textColor = .tertiaryLabel
+        hint.isAccessibilityElement = false
+        detail.textColor = Palette.quietColor
+        icon.accessibilityLabel = "Change icon"
+        icon.accessibilityIdentifier = "page-icon"
+        icon.contentHorizontalAlignment = .leading
+        emoji.picked = { [weak self] in self?.iconPicked?($0) }
+        for view in [cover, emoji, icon, hint, title, detail] { addSubview(view) }
+        fonts()
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func fonts() {
+        title.font = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: 32, weight: .bold))
+        hint.font = title.font
+        detail.font = .preferredFont(forTextStyle: .subheadline)
+    }
+
+    func show(_ next: PageModel, store: ScreenStore) {
+        let old = model
+        model = next
+        title.isEditable = next.readOnly != true
+        // Who is writing sees what they write; the answers come later than the next key.
+        if !title.isFirstResponder, title.text != next.title { title.text = next.title }
+        detail.text = next.detail
+        if old?.cover != next.cover {
+            cover.image = nil
+            if let source = next.cover { PagePictures.shared.load(source, from: store) { [weak self] in if self?.model?.cover == source { self?.cover.image = $0 } } }
+        }
+        if old?.iconImage != next.iconImage, let source = next.iconImage {
+            PagePictures.shared.load(source, from: store) { [weak self] image in
+                guard let self, self.model?.iconImage == source else { return }
+                self.icon.setImage(image?.preparingThumbnail(of: CGSize(width: 144, height: 144))?.withRenderingMode(.alwaysOriginal), for: .normal)
+                self.icon.imageView?.contentMode = .scaleAspectFit
+            }
+        }
+        sign()
+        setNeedsLayout()
+        resized?()
+    }
+
+    /// The icon. Without one there is only a quiet "Add icon", and only while the title is being written.
+    private func sign() {
+        guard let model else { return }
+        let has = model.icon != nil || model.iconImage != nil
+        icon.isHidden = !has && !(editable && title.isFirstResponder)
+        if model.iconImage == nil { icon.setImage(has ? nil : UIImage(systemName: "face.smiling", withConfiguration: UIImage.SymbolConfiguration(textStyle: .subheadline)), for: .normal) }
+        icon.setTitle(model.iconImage != nil ? nil : model.icon ?? " Add icon", for: .normal)
+        icon.titleLabel?.font = has ? .systemFont(ofSize: 52) : .preferredFont(forTextStyle: .subheadline)
+        icon.tintColor = Palette.quietColor
+        icon.isUserInteractionEnabled = editable
+        let choose = UIAction(title: "Change icon", image: UIImage(systemName: "face.smiling")) { [weak self] _ in self?.emoji.becomeFirstResponder() }
+        let remove = UIAction(title: "Remove icon", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.iconPicked?("") }
+        icon.menu = has ? UIMenu(children: [choose, remove]) : nil
+        icon.showsMenuAsPrimaryAction = has
+        icon.removeTarget(nil, action: nil, for: .touchUpInside)
+        if !has { icon.addTarget(self, action: #selector(choosing), for: .touchUpInside) }
+    }
+    @objc private func choosing() { emoji.becomeFirstResponder() }
+
+    /// Lays everything out for a width and says how high it is.
+    func fit(_ width: CGFloat) -> CGFloat {
+        let room = width - margin * 2
+        var y: CGFloat = 8
+        cover.isHidden = model?.cover == nil
+        if !cover.isHidden {
+            cover.frame = CGRect(x: 0, y: -above, width: width, height: above + 132)
+            y = 132 + 16
+        }
+        if !icon.isHidden {
+            let has = model?.icon != nil || model?.iconImage != nil
+            if has, !cover.isHidden { y -= 48 }
+            icon.frame = CGRect(x: margin, y: y, width: has ? 72 : 140, height: has ? 72 : 44)
+            y = icon.frame.maxY + (has ? 6 : 0)
+        }
+        emoji.frame = CGRect(x: margin, y: y, width: 1, height: 1)
+        let height = max(ceil(title.sizeThatFits(CGSize(width: room, height: .greatestFiniteMagnitude)).height), ceil(title.font?.lineHeight ?? 38))
+        title.frame = CGRect(x: margin, y: y, width: room, height: height)
+        hint.frame = CGRect(x: margin, y: y, width: room, height: ceil(hint.font.lineHeight))
+        hint.isHidden = !title.text.isEmpty
+        y += height + 4
+        detail.isHidden = (detail.text ?? "").isEmpty
+        if !detail.isHidden {
+            detail.frame = CGRect(x: margin, y: y, width: room, height: ceil(detail.font.lineHeight))
+            y = detail.frame.maxY
+        }
+        return y + 14
+    }
+
+    /// Where the title ends: from there on the bar shows it.
+    var end: CGFloat { title.frame.maxY }
+
+    func textViewDidBeginEditing(_ view: UITextView) { sign(); resized?() }
+    func textViewDidEndEditing(_ view: UITextView) {
+        sign()
+        if let model, title.text != model.title, title.text.isEmpty { title.text = model.title }
+        resized?()
+    }
+    func textViewDidChange(_ view: UITextView) {
+        if view.markedTextRange == nil { renamed?(view.text) }
+        resized?()
+    }
+    func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        guard text.contains("\n") else { return true }
+        let whole = view.text as NSString
+        if text == "\n" {
+            let rest = whole.substring(from: range.upperBound)
+            view.text = whole.substring(to: range.location)
+            renamed?(view.text)
+            resized?()
+            left?(rest)
+        } else {
+            // Pasted lines become one title.
+            view.text = whole.replacingCharacters(in: range, with: text.split(whereSeparator: \.isNewline).joined(separator: " "))
+            renamed?(view.text)
+            resized?()
+        }
+        return false
+    }
+}
+
+/// Above the keyboard: what can be done with the text, and what "/" and "@" offer.
+final class PageBar: UIView {
+    enum Tool: Hashable { case insert, turn, todo, mark(String), link, color, outdent, indent, up, down, mention, undo, redo, more, close }
+    var tapped: ((Tool) -> Void)?
+    var turned: ((String) -> Void)?
+    var colored: ((String) -> Void)?
+    var picked: ((String) -> Void)?
+    private var buttons: [Tool: UIButton] = [:]
+    private var rows: (UIView & UIContentView)?
+    private let plate = UIVisualEffectView(effect: PageBar.glass())
+    private let strip = UIScrollView()
+    private let stack = UIStackView()
+    private var shown: [PageSuggestion] = []
+    private static let bar: CGFloat = 48, row: CGFloat = 48
+
+    private static func glass() -> UIVisualEffect {
+        if #available(iOS 26, *) { return UIGlassEffect() }
+        return UIBlurEffect(style: .systemChromeMaterial)
+    }
+
+    /// Before iOS 26 the bar is a strip across the screen, since then a floating one.
+    private static var floats: Bool {
+        if #available(iOS 26, *) { return true }
+        return false
+    }
+
+    static let kinds: [(id: String, title: String, symbol: String)] = [
+        ("text", "Text", "textformat"), ("heading1", "Heading 1", "textformat.size.larger"), ("heading2", "Heading 2", "textformat.size"), ("heading3", "Heading 3", "textformat.size.smaller"),
+        ("todo", "To-do", "checklist"), ("bulletedList", "Bulleted list", "list.bullet"), ("numberedList", "Numbered list", "list.number"), ("toggle", "Toggle", "chevron.right.circle"),
+        ("quote", "Quote", "text.quote"), ("callout", "Callout", "exclamationmark.bubble"), ("code", "Code", "chevron.left.forwardslash.chevron.right")
+    ]
+    private static let colors = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"]
+
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 320, height: Self.bar + 8))
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(plate)
+        strip.showsHorizontalScrollIndicator = false
+        strip.contentInset = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+        plate.contentView.addSubview(strip)
+        strip.addSubview(stack)
+        if Self.floats { plate.layer.cornerRadius = Self.bar / 2; plate.clipsToBounds = true }
+        add(.insert, "plus", "Insert")
+        add(.turn, "textformat.size", "Turn into")
+        add(.todo, "checklist", "To-do")
+        add(.mark("b"), "bold", "Bold")
+        add(.mark("i"), "italic", "Italic")
+        add(.mark("u"), "underline", "Underline")
+        add(.mark("s"), "strikethrough", "Strikethrough")
+        add(.mark("c"), "chevron.left.forwardslash.chevron.right", "Code")
+        add(.link, "link", "Link")
+        add(.color, "paintpalette", "Color")
+        add(.outdent, "decrease.indent", "Outdent")
+        add(.indent, "increase.indent", "Indent")
+        add(.up, "arrow.up", "Move up")
+        add(.down, "arrow.down", "Move down")
+        add(.mention, "at", "Mention")
+        add(.undo, "arrow.uturn.backward", "Undo")
+        add(.redo, "arrow.uturn.forward", "Redo")
+        add(.more, "ellipsis", "More")
+        let close = button(.close, "keyboard.chevron.compact.down", "Hide keyboard")
+        plate.contentView.addSubview(close)
+        buttons[.turn]?.menu = UIMenu(title: "Turn into", children: Self.kinds.map { kind in UIAction(title: kind.title, image: UIImage(systemName: kind.symbol)) { [weak self] _ in self?.turned?(kind.id) } })
+        buttons[.turn]?.showsMenuAsPrimaryAction = true
+        func palette(_ title: String, _ tail: String, _ of: [String: UIColor]) -> UIMenu {
+            UIMenu(title: title, options: .displayInline, children: Self.colors.map { name in
+                let dot = UIImage(systemName: tail.isEmpty ? "textformat" : "square.fill")?.withTintColor(of[name] ?? .label, renderingMode: .alwaysOriginal)
+                return UIAction(title: name.capitalized, image: dot) { [weak self] _ in self?.colored?(name + tail) }
+            })
+        }
+        buttons[.color]?.menu = UIMenu(children: [
+            UIAction(title: "Default", image: UIImage(systemName: "textformat")) { [weak self] _ in self?.colored?("") },
+            UIMenu(title: "Text color", children: [palette("", "", Palette.inks)]), UIMenu(title: "Background", children: [palette("", "Background", Palette.grounds)])
+        ])
+        buttons[.color]?.showsMenuAsPrimaryAction = true
+    }
+    required init?(coder: NSCoder) { nil }
+
+    func menu(more items: [UIMenuElement]) {
+        buttons[.more]?.menu = UIMenu(children: items)
+        buttons[.more]?.showsMenuAsPrimaryAction = true
+    }
+
+    private func button(_ tool: Tool, _ symbol: String, _ label: String) -> UIButton {
+        var look = UIButton.Configuration.plain()
+        look.image = UIImage(systemName: symbol)
+        look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)
+        look.baseForegroundColor = .label
+        look.contentInsets = .zero
+        look.background.cornerRadius = 10
+        look.background.backgroundInsets = NSDirectionalEdgeInsets(top: 6, leading: 3, bottom: 6, trailing: 3)
+        let made = UIButton(configuration: look)
+        made.accessibilityLabel = label
+        made.accessibilityIdentifier = "page-" + label
+        made.addAction(UIAction { [weak self] _ in Haptics.shared.play(.soft); self?.tapped?(tool) }, for: .touchUpInside)
+        buttons[tool] = made
+        return made
+    }
+
+    private func add(_ tool: Tool, _ symbol: String, _ label: String) {
+        let made = button(tool, symbol, label)
+        made.widthAnchor.constraint(equalToConstant: 46).isActive = true
+        stack.addArrangedSubview(made)
+    }
+
+    /// What the text at the caret already is.
+    func mark(_ on: Set<Tool>) {
+        for (tool, button) in buttons {
+            let now = on.contains(tool)
+            guard button.isSelected != now else { continue }
+            button.isSelected = now
+            button.configuration?.background.backgroundColor = now ? Palette.wellColor : .clear
+        }
+    }
+
+    func suggest(_ next: [PageSuggestion]) {
+        guard next != shown else { return }
+        shown = next
+        if next.isEmpty {
+            rows?.removeFromSuperview()
+            rows = nil
+        } else {
+            let look = UIHostingConfiguration { SuggestionList(rows: next) { [weak self] in self?.picked?($0) } }.margins(.all, 0)
+            if let rows { rows.configuration = look } else {
+                let made = look.makeContentView()
+                made.backgroundColor = .clear
+                insertSubview(made, belowSubview: plate)
+                rows = made
+            }
+        }
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+    }
+
+    private var list: CGFloat { shown.isEmpty ? 0 : min(CGFloat(shown.count), 4.5) * Self.row + 8 }
+    override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: list + Self.bar + (Self.floats ? 8 : 0)) }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let side: CGFloat = Self.floats ? 10 : 0, top = list
+        rows?.frame = CGRect(x: 10, y: 0, width: bounds.width - 20, height: top - 8)
+        plate.frame = CGRect(x: side, y: top, width: bounds.width - side * 2, height: Self.bar)
+        buttons[.close]?.frame = CGRect(x: plate.bounds.width - 52, y: 0, width: 48, height: Self.bar)
+        strip.frame = CGRect(x: 0, y: 0, width: plate.bounds.width - 54, height: Self.bar)
+        let width = CGFloat(stack.arrangedSubviews.count) * 46
+        stack.frame = CGRect(x: 0, y: 0, width: width, height: Self.bar)
+        strip.contentSize = CGSize(width: width, height: Self.bar)
+    }
+}
+
+/// What "/" and "@" offer.
+struct SuggestionList: View {
+    let rows: [PageSuggestion]
+    let pick: (String) -> Void
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(rows) { row in
+                    Button { Haptics.shared.play(.soft); pick(row.id) } label: {
+                        HStack(spacing: 10) {
+                            LeadView(lead: row.lead)
+                            Text(row.title).font(.body).lineLimit(1)
+                            if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1) }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12).frame(height: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityIdentifier("page-suggestion")
+                }
+            }
+        }
+        .foregroundStyle(.primary)
+        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color(uiColor: .separator).opacity(0.5), lineWidth: 0.5))
+    }
+}
+
+/// The pages that lead here.
+struct PageLinks: View {
+    let title: String
+    let rows: [RowModel]
+    let tap: (RowModel) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Divider().padding(.bottom, 12)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.quiet).padding(.bottom, 4)
+            ForEach(rows) { row in
+                Button { tap(row) } label: { RowLine(row: row).frame(minHeight: 44) }.buttonStyle(PressStyle())
+            }
+        }
+        .tint(.primary)
+    }
+}

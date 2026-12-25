@@ -58,9 +58,22 @@
     try { await c.agents({ op: 'apply', id: q.id, event: { type: 'understand' } }); await c.agents({ op: 'apply', id: q.id, event: { type: 'planned', plan, decisions: { a1: 'auto' }, next: 'executing' } });
       await c.agents({ op: 'apply', id: q.id, event: { type: 'executed', applied: ['a1'], undo: [], result: 'Answered', answer: 'The lease ends on **31 March** ([Launch plan](based://page/' + o.p1 + ')). You can extend it by a year if you write to them before 31 January.' } }); } catch (e) { console.log('SEED', e.message); }
     o.pr = w.id; await c.agents({ op: 'inboxSync' });
+    // Eine Seite mit allem, was der Editor zeichnet.
+    o.p3 = await c.command({ op: 'createPage', title: 'Studio move' });
+    const { store } = await c.openPage(o.p3), now = (Date.now() - 978307200000) / 1000;
+    const block = (type, text, props, parent = o.p3) => ({ id: crypto.randomUUID(), type, parent: 'b:' + parent, text, ...(props ? { props } : {}), createdAt: now, updatedAt: now });
+    const toggle = block('toggle', 'Questions for the landlord', { isOpen: true }), list = block('bulletedList', 'Boxes and labels');
+    store.transact('Seed', (tx) => tx.update(o.p3, (page) => { page.props = { ...page.props, icon: '📦' }; }));
+    store.transact('Seed', (tx) => [
+      block('text', [{ t: 'We move on ' }, { t: '31 January', m: { b: true } }, { t: '. The plan is in ' }, { t: 'Launch plan', mention: { page: { _0: o.p1 } } }, { t: ' and on ' }, { t: 'the site', m: { link: 'https://example.invalid' } }, { t: '.' }]),
+      block('heading2', 'Before the move'), block('todo', 'Give notice to the landlord', { checked: true }), block('todo', 'Book the van for the whole weekend and ask two friends to help with the desks'), block('todo', 'Move the internet contract'),
+      block('heading3', 'What we take with us'), list, block('bulletedList', 'One colour per room', undefined, list.id), block('bulletedList', 'Plants last'), block('numberedList', 'Desks'), block('numberedList', 'Shelves'),
+      toggle, block('text', 'Who paints the walls?', undefined, toggle.id), block('callout', 'The lift is only free before ten.', { icon: '⏰' }), block('quote', 'Pack the kettle last, unpack it first.'),
+      block('code', 'van: 7.5 t\nkeys: with Mia', { language: 'plain' }), block('divider', undefined), block('text', 'Keys go back on 2 February.', { color: 'red' }), { ...block('linkToPage', undefined, { linkTarget: o.p2 }) },
+    ].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + String.fromCharCode(97 + i) } })));
   for (const title of ["Call the printer about the January issue", "Collect three quotes for the new site", "Renew the studio insurance"])
     await c.command({ op: 'linkedTask', title, from: o.p1 });
-  for (const id of [o.p2, o.db, o.p1]) { location.hash = "page-" + id; await wait(700); }
+  for (const id of [o.p2, o.db, o.p3, o.p1]) { location.hash = "page-" + id; await wait(700); }
   location.hash = "home";
   await wait(500);
   // Auf dem frischen Gerät steht an Stelle von Home noch die Tour: überspringen und leer anfangen.
