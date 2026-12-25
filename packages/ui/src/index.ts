@@ -10,4 +10,5 @@ export { PriorityIcon, priorityOf } from "./PriorityIcon.js";
 export type { PriorityLevel } from "./PriorityIcon.js";
 export * from "./holdKey.js";
 export * from "./keys.js";
+export * from "./actionKeys.js";
 export * from "./spatial.js";

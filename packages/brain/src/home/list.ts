@@ -13,12 +13,12 @@ import type { AgentStore } from "../agents/store.js";
 import { approvalText } from "../agents/approvalText.js";
 import { completedCards, type ArcCard, type HomeModel, type NeedsYou, type RingCard } from "./model.js";
 
-export type HomeGroupID = "needs" | "running" | "queued" | "overdue" | "today" | "tomorrow" | "week" | "open" | "todos" | "finished" | "earlier";
+export type HomeGroupID = "needs" | "running" | "queued" | "overdue" | "today" | "tomorrow" | "week" | "open" | "finished" | "earlier";
 
 export const HOME_GROUP_LABEL: Record<HomeGroupID, string> = {
-  needs: "Needs you", running: "Running", queued: "Queued", overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", week: "Next 7 days", open: "No date", todos: "To-dos in pages", finished: "Finished", earlier: "Earlier",
+  needs: "Needs you", running: "Running", queued: "Queued", overdue: "Overdue", today: "Today", tomorrow: "Tomorrow", week: "Next 7 days", open: "No date", finished: "Finished", earlier: "Earlier",
 };
-const GROUP_ORDER: readonly HomeGroupID[] = ["needs", "running", "overdue", "today", "queued", "tomorrow", "week", "open", "todos", "finished", "earlier"];
+const GROUP_ORDER: readonly HomeGroupID[] = ["needs", "running", "overdue", "today", "queued", "tomorrow", "week", "open", "finished", "earlier"];
 
 /** So weit zurück steht Fertiges in der Liste. */
 export const HOME_FINISHED_MS = 24 * 3_600_000;
@@ -27,7 +27,14 @@ export const HOME_FINISHED_MAX = 10;
 /** So viele Tage voraus reichen Fälliges und Termine, heute eingeschlossen. */
 export const HOME_DAYS = 7;
 
-export type HomeItemKind = "approval" | "question" | "stale" | "running" | "queued" | "due" | "event" | "finished" | "notification";
+export type HomeItemKind = "approval" | "question" | "stale" | "running" | "queued" | "due" | "event" | "finished" | "notification" | "more";
+
+/** Schlüssel der Zeile, die ältere Kästchen aus Seiten auf- und zuklappt (`kind: "more"`). */
+export const HOME_MORE_TODOS = "more:todos";
+/** Kästchen aus Seiten, die in den letzten so vielen Tagen geändert wurden, stehen offen in der Liste. */
+export const HOME_TODO_FRESH_DAYS = 14;
+/** … aber höchstens so viele: ein frischer Import soll die Liste nicht fluten. */
+export const HOME_TODO_FRESH_MAX = 8;
 
 export interface HomeItem {
   /** Stabil über Neuberechnungen: Auswahl und „erledigt“ hängen daran. */
@@ -59,6 +66,8 @@ export interface HomeItem {
   inboxIDs?: string[];
   /** Mindestens eine davon ist ungelesen (Titel kräftiger). */
   unseen?: boolean;
+  /** Zeile `kind: "more"`: die älteren Kästchen sind aufgeklappt. */
+  expanded?: boolean;
 }
 
 export interface HomeGroup {
@@ -83,8 +92,13 @@ export interface HomeListInput {
   due?: readonly DueItem[];
   /** Offene Aufgaben ohne Datum (`openTasks`), Gruppe „No date“. */
   open?: readonly DueItem[];
-  /** Offene Kästchen aus den Seiten (`openTodos`, BSD-686), eigene Gruppe „To-dos in pages“. */
+  /** Offene Kästchen aus den Seiten (`openTodos`, BSD-686). Seit 24.12.2026 (Elija: „was ist der Unterschied zwischen
+   *  To-dos und Tasks?“) stehen sie mit den Aufgaben ohne Datum in einer Gruppe; ältere sind zu einer Zeile eingeklappt. */
   todos?: readonly DueItem[];
+  /** Alle offenen Kästchen (`openTodos().total`), auch die nicht geladenen; ohne Angabe die Länge von `todos`. */
+  todosTotal?: number;
+  /** Ältere Kästchen sind aufgeklappt. */
+  todosOpen?: boolean;
   events?: readonly CalendarEvent[];
   /** Offene Benachrichtigungen als Zeilen je Entität (`inboxRows`). Was schon als Eintrag in der Liste steht (derselbe
    *  Lauf, Auftrag, dieselbe Zeile, derselbe Termin), bekommt sie angehängt; der Rest erscheint als eigener Eintrag. */
@@ -236,9 +250,21 @@ export function homeList(i: HomeListInput): HomeList {
   for (const d of i.open ?? []) {
     all.push({ key: `open:${d.rowID}`, kind: "due", group: "open", title: d.title, context: d.databaseTitle, atMs: 0, allDay: true, canDone: true, pageID: d.rowID, due: d });
   }
-  for (const d of i.todos ?? []) {
-    if (!d.todoID) continue;
-    all.push({ key: `todo:${d.todoID}`, kind: "due", group: "todos", title: d.title, context: d.databaseTitle, atMs: 0, allDay: true, canDone: true, pageID: d.rowID, due: d });
+  const todos = (i.todos ?? []).filter((d) => d.todoID);
+  const freshFrom = nowMs - HOME_TODO_FRESH_DAYS * 86_400_000;
+  const fresh = todos.filter((d) => d.changedMs === undefined || d.changedMs >= freshFrom).slice(0, HOME_TODO_FRESH_MAX);
+  const shown = i.todosOpen ? todos : fresh;
+  for (const d of shown) {
+    all.push({ key: `todo:${d.todoID}`, kind: "due", group: "open", title: d.title, context: d.databaseTitle, atMs: 0, allDay: true, canDone: true, pageID: d.rowID, due: d });
+  }
+  const todosTotal = Math.max(i.todosTotal ?? todos.length, todos.length);
+  if (todosTotal > fresh.length) {
+    const rest = todosTotal - shown.length;
+    const more: HomeItem = i.todosOpen
+      ? { key: HOME_MORE_TODOS, kind: "more", group: "open", title: "Show fewer to-dos", atMs: 0, canDone: false, expanded: true }
+      : { key: HOME_MORE_TODOS, kind: "more", group: "open", title: `${rest} more ${rest === 1 ? "to-do" : "to-dos"} in pages`, atMs: 0, canDone: false };
+    if (i.todosOpen && rest > 0) more.context = `Showing ${shown.length} of ${todosTotal}`;
+    all.push(more);
   }
   const today = dayStart(nowMs);
   for (const e of i.events ?? []) {
@@ -265,7 +291,7 @@ export function homeList(i: HomeListInput): HomeList {
     if (!items.length) continue;
     // ganztägig zuerst, dann nach Uhrzeit; Fertiges neueste zuerst
     if (id === "finished" || id === "earlier") items.sort((a, b) => b.atMs - a.atMs || (a.key < b.key ? -1 : 1));
-    else if (id !== "needs" && id !== "open" && id !== "todos") items.sort((a, b) => (id === "today" || id === "tomorrow" ? Number(!!b.allDay) - Number(!!a.allDay) : 0) || a.atMs - b.atMs || (a.key < b.key ? -1 : 1));
+    else if (id !== "needs" && id !== "open") items.sort((a, b) => (id === "today" || id === "tomorrow" ? Number(!!b.allDay) - Number(!!a.allDay) : 0) || a.atMs - b.atMs || (a.key < b.key ? -1 : 1));
     groups.push({ id, label: HOME_GROUP_LABEL[id], items });
   }
   const items = groups.flatMap((g) => g.items);
@@ -295,12 +321,12 @@ export function homeListSummary(l: HomeList): string {
   if (!l.items.length) return "You are all caught up";
   const count = (id: HomeGroupID) => l.items.filter((it) => it.group === id).length;
   const needs = count("needs"), overdue = count("overdue");
-  return [needs ? `${needs} ${needs === 1 ? "needs" : "need"} you` : "", overdue ? `${overdue} overdue` : "", `${l.items.length} in your list`].filter(Boolean).join(" · ");
+  return [needs ? `${needs} ${needs === 1 ? "needs" : "need"} you` : "", overdue ? `${overdue} overdue` : "", `${l.items.filter((it) => it.kind !== "more").length} in your list`].filter(Boolean).join(" · ");
 }
 
 /** Zeit rechts an der Zeile: Uhrzeit heute/morgen, sonst „Fri 12 Dec“; ganztägig ohne Uhrzeit. */
 export function homeItemTime(it: Pick<HomeItem, "group" | "atMs" | "allDay" | "kind">, nowMs: number): string {
-  if (it.group === "needs" || it.group === "open" || it.group === "todos") return "";
+  if (it.group === "needs" || it.group === "open") return "";
   const d = new Date(it.atMs);
   const clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   if (it.group === "running" || it.group === "queued") {

@@ -313,6 +313,13 @@ Neuer Record `agentPolicy` mit fester ID `00000000-0000-4000-8000-0000000c0a17` 
 wenn der Besitzer Regeln setzt. Verbindlich ist die Tabelle `agent_policy` des Servers, der Record ist ihr Abbild. Ältere
 Apps und Server behalten ihn, wenden ihn aber nicht an. Keine Migration.
 
+### 24.12.2026 · Datenbank zählt nicht auf Home
+
+`props.format.hideOnHome` (optional, `true`) am Block einer Datenbank: ihre Zeilen stehen nicht unter „Overdue“,
+„Today“ und „No date“ auf Home und nicht im Überblick der Agenten (`dueItems`, `openTasks`). Fehlt das Feld, zählt die
+Datenbank wie bisher. Geschrieben wird es nur, wenn jemand „Show on Home“ im Menü der Datenbank abschaltet; beim
+Einschalten wird es wieder entfernt. Ältere Versionen lassen das Feld stehen und zeigen die Zeilen weiter.
+
 ### 24.12.2026 · Läufe als Datenbank
 
 Die Läufe der Agenten stehen zusätzlich als gewöhnliche Datenbank „Runs“ im Workspace (`ensureWorkspaceRuns`, feste Kennungen

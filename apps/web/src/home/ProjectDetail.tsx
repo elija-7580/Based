@@ -4,6 +4,8 @@
 // läuft oder wartet), der Text der Projektseite zum Schreiben, Aufgaben, Meilensteine, Verbundenes und der Verlauf.
 // Das Eingabefeld an den Hauptagenten steht unten fest wie auf Home. Leere Abschnitte erklären sich nicht, sie fehlen.
 import { guarded } from "../shell/ViewBoundary.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
+import { changeProject, type ProjectPatch } from "./projectChange.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { toMs, type domain, type ProjectStatus } from "@based/brain";
@@ -58,11 +60,11 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const ask = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const active = useContext(ActivePane);
-  // E bearbeitet das Projekt (Codex-Review F22) – nicht aus einem Eingabefeld, nur im aktiven Bereich
+  // F2 bearbeitet das Projekt (Codex-Review F22) – nicht aus einem Eingabefeld, nur im aktiven Bereich
   useEffect(() => {
     if (!active || !writable) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== "e" || ownsPlainKeys(e.target)) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.key !== ACTION_KEYS.edit || ownsPlainKeys(e.target)) return;
       e.preventDefault();
       setEditing(true);
     };
@@ -116,9 +118,9 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   };
   const sameTitles = new Set(candidates.map((c) => c.trackerTitle)).size < candidates.length;
   const taskMeta = (t: domain.ProjectTaskRow) => [t.status, t.dueMs !== undefined ? `due ${fmtDay(t.dueMs)}` : undefined, t.assignees.join(", ") || undefined].filter(Boolean).join(" · ");
-  const update = (patch: Extract<Parameters<StoreClient["agents"]>[0], { op: "updateProject" }>["patch"]) => {
+  const update = (patch: ProjectPatch) => {
     setError(undefined);
-    return client.agents({ op: "updateProject", id: p.id, patch });
+    return changeProject(client, p, patch);
   };
   const say = (e: unknown) => setError(e instanceof Error ? e.message : String(e));
 
@@ -165,7 +167,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
       <div className="project-page-inner">
         <AreaActions main={canAssign ? { label: "Assign task", icon: null, onClick: () => ask.current?.querySelector("textarea")?.focus() } : undefined}
           more={[
-            ...(writable ? [{ label: "Edit project…", description: "Permissions, server work and everything else (E)", onSelect: () => setEditing(true) }] : []),
+            ...(writable ? [{ label: "Edit project…", description: "Permissions, server work and everything else", keys: ACTION_KEYS.edit, onSelect: () => setEditing(true) }] : []),
             { label: "Open chat", description: "Everything about this project so far", onSelect: () => onNavigate({ name: "chat", projectID: p.id }) },
             ...(pageID ? [{ label: "Open notes as a page", onSelect: () => onOpenPage(pageID) }] : []),
           ]} />

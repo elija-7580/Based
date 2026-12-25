@@ -92,13 +92,13 @@ test("Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß", async ({
   await page.keyboard.press("Tab");
   await expect(row.getByRole("button")).toBeFocused();
   await expect(row.locator(".based-row-actions")).toHaveCSS("opacity", "1");
-  await expect(row.locator(".keycap")).toBeVisible();
+  await expect(row.locator(".keycap")).toBeAttached();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("kit-sheet")).toBeVisible();
   await page.keyboard.press("Escape");
   await kit.getByRole("button", { name: "Rename" }).click();
   const footer = page.locator("dialog .based-dialog-footer");
-  await expect(footer.locator(".keycap")).toBeInViewport();
+  await expect(footer.locator(".keycap")).toBeAttached();
   const input = page.getByRole("dialog", { name: "Rename page" }).getByLabel("Page name");
   await expect(input).toHaveValue("Lecture notes");
   await input.fill("Discard");

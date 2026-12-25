@@ -36,12 +36,18 @@ test("g + Buchstabe springt in jeden Bereich; c öffnet Create, / die Suche", { 
   await expect(page.getByTestId("new-palette")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("new-palette")).toHaveCount(0);
+  // Bereich mit eigener Suche: / geht dorthin, im Feld sind g, c und / Text
+  await page.keyboard.press("/");
+  const own = page.getByRole("searchbox", { name: "Search the library" });
+  await expect(own).toBeFocused();
+  await page.keyboard.type("g/c");
+  await expect(own).toHaveValue("g/c");
+  await expect(page).toHaveURL(/#library$/);
+  // ohne eigene Suche öffnet / die Suche über alles
+  await page.goto("/#home");
+  await page.locator("body").click({ position: { x: 5, y: 400 } });
   await page.keyboard.press("/");
   await expect(page.getByLabel("Search pages")).toBeVisible();
-  // im Suchfeld sind g, c und / Text
-  await page.keyboard.type("g/c");
-  await expect(page.getByLabel("Search pages")).toHaveValue("g/c");
-  await expect(page).toHaveURL(/#library$/);
 });
 
 test("in Titel und Text einer Seite bleiben die Buchstaben Text", async ({ page }) => {

@@ -170,15 +170,22 @@ test("Grund in der Zeile, erneuter Versuch aus der Auswahl mit R", async ({ page
   await expect(page.getByTestId("home-flow").getByTestId("map-step").filter({ hasText: "competitors" })).toContainText("Working");
 });
 
-test("Gedrücktes E erledigt nur die bewusst gewählte Zeile", async ({ page }) => {
+// Elija, 24.12.2026: „Ich kann auch zum Beispiel nicht lange auf E gedrückt lassen, dass alle irgendwie durchgehen.“
+// Davor galt das Gegenteil (ein gehaltenes E erledigte nur die gewählte Zeile). Jetzt geht es der Reihe nach durch,
+// und die Folge hat ein gemeinsames Undo.
+test("Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück", async ({ page }) => {
   const list = await start(page);
+  const before = await list.getByTestId("home-row").count();
   await page.keyboard.press("Home");
   await page.keyboard.down("e");
+  await expect(list.getByTestId("home-row")).toHaveCount(before - 1);
   await expect(list.locator('[aria-selected="true"]')).toContainText("Pay rent");
   await page.keyboard.down("e");
   await page.keyboard.up("e");
-  await expect(list.getByTestId("home-row")).toHaveCount(3);
-  await expect(list.locator('[aria-selected="true"]')).toContainText("Pay rent");
+  await expect(list.getByTestId("home-row")).toHaveCount(before - 2);
+  await expect(list.locator('[aria-selected="true"]')).not.toContainText("Pay rent");
+  await page.keyboard.press("z");
+  await expect(list.getByTestId("home-row")).toHaveCount(before);
 });
 
 test("Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher", async ({ page }) => {

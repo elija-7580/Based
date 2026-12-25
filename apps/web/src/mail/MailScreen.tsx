@@ -11,13 +11,14 @@
 // (shell/keymap.ts, Bereich „Mail“). `c` und `/` gehören sonst der Hülle (Create, Suche); in Mail heißen sie „neue
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
 import { AssignSource } from "../components/AssignSource.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { displayName, formatAddress, mailSourceID, savedIDOf, savedView, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
 import { Connected } from "../components/Connected.js";
 import { isGuest } from "../shell/guest.js";
 import { VirtualList } from "@based/ui";
-import { BasedButton, BasedConfirm, BasedInlineForm, BasedEmpty, BasedField, BasedIconButton, BasedHints, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedInlineForm, BasedEmpty, BasedField, BasedIconButton, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem, visibleKeys } from "@based/ui/astryx";
 import { namedView, useViewDetail } from "../chat/viewContext.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext, type CSSProperties } from "react";
 import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
@@ -54,7 +55,7 @@ import { useRowGestures } from "@based/ui/native";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 
 /** Unter dieser Breite (in rem) stehen nur die ersten Ansichten als Reiter, der Rest im Menü „More“. */
-const listKeys = [{ keys: "J / K", label: "to move" }, { keys: "Enter", label: "to open" }, { keys: "X", label: "select" }, { keys: "E", label: "archive" }, { keys: "C", label: "compose" }];
+const listKeys = [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.select, label: "select" }, { keys: ACTION_KEYS.done, label: "archive" }, { keys: ACTION_KEYS.create, label: "compose" }, { keys: ACTION_KEYS.search, label: "search" }];
 const COMPACT_REM = 44;
 /** Mit der Konto-Pille davor wird es früher eng. */
 const COMPACT_REM_ACCOUNTS = 52;
@@ -91,7 +92,6 @@ export interface MailScreenProps {
 export function MailScreen({ client, onNavigate, threadId, store = mailStore() }: MailScreenProps) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const root = useRef<HTMLDivElement>(null);
-  const [narrow, setNarrow] = useState(false);
   const [compact, setCompact] = useState(false);
   // Liste neben der Lesefläche (wie in Apple Mail) ist der Standard; „Show list only“ unter More stellt je Gerät um. Greift erst ab einer Breite, in der beides Platz hat.
   const [layout, setLayout] = useState<"list" | "split">(() => { try { return localStorage.getItem(LAYOUT_KEY) === "list" ? "list" : "split"; } catch { return "split"; } });
@@ -110,7 +110,6 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
     const measure = () => {
       const rem = el.clientWidth / (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
       setCompact(rem < (several ? COMPACT_REM_ACCOUNTS : COMPACT_REM));
-      setNarrow(rem <= 36);
       setWide(rem >= SPLIT_REM);
     };
     measure();
@@ -319,10 +318,10 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       if (st.accountDialog || st.signatureDialog || st.composing === NEW_DRAFT) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod) {
-        // ⌘Z nimmt das letzte Archivieren oder Löschen zurück, solange der Hinweis steht.
-        if (e.key.toLowerCase() === "z" && !e.shiftKey && st.toast?.undo && !isText(t)) { e.preventDefault(); void store.undo(); }
-        // ⌘A wählt in der Liste alle geladenen Unterhaltungen.
-        else if (e.key.toLowerCase() === "a" && !e.shiftKey && !st.openId && !isText(t) && st.threads.length) { e.preventDefault(); st.threads.forEach((x) => { if (!st.picked?.includes(x.id)) store.togglePick(x.id); }); }
+        // ⌘A wählt in der Liste alle geladenen Unterhaltungen. ⌘Z gehört der ganzen App (shell/pageUndo.ts).
+        if (e.key.toLowerCase() === "a" && !e.shiftKey && !st.openId && !isText(t) && st.threads.length) { e.preventDefault(); st.threads.forEach((x) => { if (!st.picked?.includes(x.id)) store.togglePick(x.id); }); }
+        // ⌘F und „/“ sind dieselbe Suche; sie schließt eine offene Unterhaltung, wenn die Liste dahinter liegt.
+        else if (e.key.toLowerCase() === "f" && !e.shiftKey) { e.preventDefault(); act.search(); }
         return;
       }
       // „Redirect to“ und die Felder einer gespeicherten Suche kennen ihre Tasten selbst (Esc schließt sie).
@@ -377,7 +376,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       }
       // Gehaltene Tasten blättern (oben), sie löschen, markieren oder antworten nicht reihenweise.
       if (e.repeat && ((e.key.length === 1 && e.key !== " ") || e.key === "Backspace" || e.key === "Delete")) { done(); return; }
-      switch (e.key) {
+      // Groß oder klein sagt die Umschalttaste, nicht die Feststelltaste: sonst antwortete R bei Caps Lock allen.
+      switch (/^[a-z]$/i.test(e.key) ? (e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase()) : e.key) {
         case "Enter":
           if (inReader || !onRow) return;
           done(); act.open(); return;
@@ -392,7 +392,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         case "L": done(); act.flagColor(); return;
         case "p": if (st.openId) { done(); void printConversation(store); } return; // ⌘P gehört der Suche der Hülle
         case "r": done(); act.compose("reply"); return;
-        case "a": done(); act.compose("replyAll"); return;
+        // Allen antworten ist ⇧R: A heißt auch hier „zuweisen“ (der Knopf im Kopf der Unterhaltung, shell/actionKeys.ts).
+        case "R": done(); act.compose("replyAll"); return;
         case "f": done(); act.compose("forward"); return;
         // In Mail heißt „Create“ eine neue Nachricht und „Suche“ das Suchfeld der Mail: die Taste ist verbraucht, die Hülle schweigt.
         // „N“ steht am Knopf „Compose“ im Kopf; auf einer Zeile der Liste hört die Hülle es nicht (Zeilen besitzen ihre Buchstaben).
@@ -412,7 +413,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   }, [ready, store, act, focusRow, paneActive]);
 
   const toast = s.toast?.undoUntil ? <DeliveryToast key={s.toast.id} store={store} until={s.toast.undoUntil} /> : <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
-    action={s.toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
+    action={s.toast?.undo ? <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
   // Neue Nachricht, Konto, Signatur und Ordnername stehen anstelle der Liste, nicht in einem Fenster darüber (Elija 22.12.2026)
   const naming = s.mailboxDialog !== undefined && s.mailboxDialog.mode !== "delete";
   const filling = s.accountDialog !== undefined || s.signatureDialog !== undefined || naming || s.composing === NEW_DRAFT;
@@ -434,9 +435,9 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
 
   return (
     <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} data-layout={split ? "split" : "list"} ref={root}>
-      {s.openId ? <AreaKeys testID="mail-keys" hints={[{ keys: "Esc", label: "back" }, { keys: "J / K", label: "move" }, { keys: "E", label: "archive" }, { keys: "R", label: "reply" }, { keys: "L", label: "flag" }]} />
-        : !s.threads.length ? <AreaKeys testID="mail-keys" hints={[{ keys: "C", label: "compose" }, { keys: "/", label: "search" }]} />
-        : narrow && !s.picked?.length ? <AreaKeys testID="mail-keys" hints={listKeys} /> : null}
+      {s.openId ? <AreaKeys testID="mail-keys" hints={[{ keys: "Esc", label: "back" }, { keys: "J / K", label: "move" }, { keys: ACTION_KEYS.search, label: "search" }]} />
+        : !s.threads.length ? <AreaKeys testID="mail-keys" hints={[{ keys: ACTION_KEYS.create, label: "compose" }, { keys: ACTION_KEYS.search, label: "search" }]} />
+        : !s.picked?.length ? <AreaKeys testID="mail-keys" hints={listKeys} /> : null}
       <MailSidebar s={s} store={store} />
       {dialogs}
       <div className="mail-main" data-list-keys="open done select" hidden={filling}>
@@ -448,7 +449,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
             <PickedBar s={s} store={store} act={act} rows={pickedThreads} pane />
           </section>
         ) : null}
-        {split && !s.openId && !pickedThreads.length ? <section className="mail-reader mail-reader-none" aria-label="Conversation" data-testid="mail-reader-none"><BasedEmpty title="No conversation selected" description="Choose one from the list. J and K move, Enter opens." /></section> : null}
+        {split && !s.openId && !pickedThreads.length ? <section className="mail-reader mail-reader-none" aria-label="Conversation" data-testid="mail-reader-none"><BasedEmpty title="No conversation selected" description="Choose one from the list." /></section> : null}
         {s.openId && !(split && pickedThreads.length) ? <Reader client={client} s={s} store={store} act={act} covered={!!previewed} /> : null}
         {s.openId && s.preview && previewed ? <AttachmentPreview store={store} client={client} m={previewed} id={s.preview.attachmentId} /> : null}
       </div>
@@ -651,8 +652,8 @@ function PickedBar({ s, store, act, rows, pane = false }: { s: MailState; store:
     <div className="mail-picked" role="toolbar" aria-label="Selected conversations" data-testid="mail-picked" data-pane={pane ? "" : undefined}>
       {pane ? null : <span className="t-label mail-picked-text" role="status">{rows.length} selected</span>}
       <span className="mail-picked-group">
-        <BasedButton label="Archive" keys="E" onClick={() => act.archive()} />
-        <BasedButton label="Trash" keys="#" variant="ghost" onClick={() => act.trash()} />
+        <BasedButton label="Archive" keys={ACTION_KEYS.done} onClick={() => act.archive()} />
+        <BasedButton label="Trash" keys={ACTION_KEYS.remove} variant="ghost" onClick={() => act.trash()} />
         <BasedButton label={rows.some((t) => t.unread) ? "Mark read" : "Mark unread"} keys="U" variant="ghost" onClick={() => act.unread()} />
         <BasedButton label={rows.some((t) => !t.flagged) ? "Flag" : "Remove flag"} keys="L" variant="ghost" onClick={() => act.flag()} />
         {store.knowsMarks() ? <span data-mail-remind=""><BasedButton label="Remind me" keys="H" variant="ghost" onClick={() => act.remind()} /></span> : null}
@@ -806,10 +807,10 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
           {tools ? (
             // Werkzeuge der Zeile: stehen auf dem Platz der Zeit, die Zeile wird dadurch nicht breiter. Ein Klick darauf öffnet nicht.
             <span className="mail-row-actions" data-testid="mail-row-actions" onClick={(e) => e.stopPropagation()}>
-              <BasedIconButton label="Archive" tooltip="Archive (E)" icon={<Icon name="archive" />} onClick={() => act.archive(t.id)} testID="mail-row-archive" />
-              <BasedIconButton label="Move to Trash" tooltip="Move to Trash (#)" icon={<Icon name="trash" />} onClick={() => act.trash(t.id)} testID="mail-row-trash" />
-              <BasedIconButton label={t.unread ? "Mark as read" : "Mark as unread"} tooltip={`${t.unread ? "Mark as read" : "Mark as unread"} (U)`} icon={<Icon name="mail" filled={t.unread} />} onClick={() => act.unread(t.id)} testID="mail-row-unread" />
-              <BasedIconButton label={t.flagged ? "Remove flag" : "Flag"} tooltip={`${t.flagged ? "Remove flag" : "Flag"} (L)`} pressed={t.flagged} icon={<Icon name="flag" filled={t.flagged} />} onClick={() => act.flag(t.id)} testID="mail-row-flag" />
+              <BasedIconButton label="Archive" tooltip="Archive (E)" keys={ACTION_KEYS.done} icon={<Icon name="archive" />} onClick={() => act.archive(t.id)} testID="mail-row-archive" />
+              <BasedIconButton label="Move to Trash" tooltip={`Move to Trash (${visibleKeys(ACTION_KEYS.remove)})`} keys={ACTION_KEYS.remove} icon={<Icon name="trash" />} onClick={() => act.trash(t.id)} testID="mail-row-trash" />
+              <BasedIconButton label={t.unread ? "Mark as read" : "Mark as unread"} tooltip={`${t.unread ? "Mark as read" : "Mark as unread"} (U)`} keys="U" icon={<Icon name="mail" filled={t.unread} />} onClick={() => act.unread(t.id)} testID="mail-row-unread" />
+              <BasedIconButton label={t.flagged ? "Remove flag" : "Flag"} tooltip={`${t.flagged ? "Remove flag" : "Flag"} (L)`} keys="L" pressed={t.flagged} icon={<Icon name="flag" filled={t.flagged} />} onClick={() => act.flag(t.id)} testID="mail-row-flag" />
             </span>
           ) : null}
         </span>
@@ -848,7 +849,7 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
           <BasedSwitcher label="Show" value={sel.unreadOnly ? "unread" : "all"} onChange={(v) => store.select({ unreadOnly: v === "unread" })} items={[{ id: "all", label: "All" }, { id: "unread", label: "Unread" }]} testID="mail-filter" />
         </span>
         <div className="mail-search">
-          <BasedField label="Search mail" labelHidden type="search" value={sel.q} onChange={(q) => store.search(q)} placeholder="/  Search or from:…" autoComplete="off" />
+          <BasedField label="Search mail" labelHidden type="search" value={sel.q} onChange={(q) => store.search(q)} placeholder="Search or from:…" autoComplete="off" />
         </div>
         <AreaActions main={{ label: "Compose", icon: <Icon name="edit" size={16} />, onClick: () => store.compose("new") }} more={tabs ? undefined : [
           ...(store.deliveryApi() && s.accounts.some((a) => a.delivery) ? [{ label: "Scheduled…", description: "Mail that goes out later", onSelect: () => setScheduled(true) }] : []),
@@ -917,7 +918,6 @@ function ThreadList({ client, s, store, act, compact, tabs, split, layout, onLay
               revealIndex={cursorAt} onRangeChange={onRange} renderRow={item} />
           </div>
           <footer className="mail-foot">
-            {pickedRows.length ? null : <div className="mail-hints"><BasedHints testID="mail-hints" hints={listKeys} /></div>}
             {s.more ? <BasedButton label={s.loadingMore ? "Loading…" : "Load more"} variant="ghost" busy={s.loadingMore} onClick={() => void store.loadMore()} /> : null}
           </footer>
         </>
@@ -979,20 +979,20 @@ function Reader({ client, s, store, act, covered }: { /** Ein Anhang steht davor
   return (
     <section className="mail-reader" aria-label="Conversation" data-testid="mail-reader" inert={covered} data-covered={covered ? "" : undefined}>
       <header className="mail-reader-bar">
-        <BasedIconButton label="Back to the list" tooltip="Back (Esc)" icon={<Icon name="back" />} onClick={() => store.close()} testID="mail-back" />
+        <BasedIconButton label="Back to the list" tooltip="Back (Esc)" keys="Esc" icon={<Icon name="back" />} onClick={() => store.close()} testID="mail-back" />
         {at >= 0 ? <p className="t-meta mail-reader-pos" data-testid="mail-position">{at + 1} of {s.threads.length}{s.more ? "+" : ""}</p> : null}
-        <BasedIconButton label="Previous conversation" tooltip="Previous (K)" icon={<Icon name="up" />} disabled={at <= 0} onClick={() => act.step(-1)} testID="mail-prev" />
-        <BasedIconButton label="Next conversation" tooltip="Next (J)" icon={<Icon name="down" />} disabled={at < 0 || at >= s.threads.length - 1} onClick={() => act.step(1)} testID="mail-next" />
+        <BasedIconButton label="Previous conversation" tooltip="Previous (K)" keys="K" icon={<Icon name="up" />} disabled={at <= 0} onClick={() => act.step(-1)} testID="mail-prev" />
+        <BasedIconButton label="Next conversation" tooltip="Next (J)" keys="J" icon={<Icon name="down" />} disabled={at < 0 || at >= s.threads.length - 1} onClick={() => act.step(1)} testID="mail-next" />
         <div className="mail-reader-tools">
           {summary && <GmailLabelsButton key={id} s={s} store={store} rows={[summary]} />}
           {canLink ? <BasedIconButton label="Link to a person, page or task" tooltip="Link to… (⌥⌘L)" icon={<Icon name="link" />} onClick={() => setAsk((a) => ({ ...a, link: a.link + 1 }))} testID="mail-link" /> : null}
-          {canLink ? <BasedIconButton label="New task from this conversation" tooltip="New task (T)" icon={<Icon name="tasks" />} onClick={() => setAsk((a) => ({ ...a, task: a.task + 1 }))} testID="mail-task" /> : null}
-          {marks ? <BasedIconButton label="Remind me" tooltip="Remind me (H)" pressed={!!summary?.reminder} icon={<Icon name="history" />} menu={{ expanded: false }} onClick={() => act.remind(id)} testID="mail-remind" /> : null}
-          <BasedIconButton label="Archive" tooltip="Archive (E)" icon={<Icon name="archive" />} onClick={() => act.archive(id)} testID="mail-archive" />
-          <BasedIconButton label="Move to Trash" tooltip="Move to Trash (#)" icon={<Icon name="trash" />} onClick={() => act.trash(id)} testID="mail-trash" />
-          <BasedIconButton label={summary?.unread ? "Mark as read" : "Mark as unread"} tooltip={`${summary?.unread ? "Mark as read" : "Mark as unread"} (U)`} icon={<Icon name="mail" filled={!!summary?.unread} />} onClick={() => void store.toggleUnread(id)} testID="mail-unread" />
-          <BasedIconButton label="Flag" tooltip={`${summary?.flagged ? "Remove flag" : "Flag"} (L)`} pressed={!!summary?.flagged} icon={<span className="mail-flag-icon" style={summary?.flagColor ? { color: FLAG_TONE[summary.flagColor] } : undefined}><Icon name="flag" filled={!!summary?.flagged} /></span>} onClick={() => void store.toggleFlag(id)} testID="mail-flag" />
-          {thread ? <BasedIconButton label="More actions" tooltip="More" icon={<Icon name="more" />} menu={{ expanded: false }} testID="mail-reader-more"
+          {canLink ? <BasedIconButton label="New task from this conversation" tooltip="New task (T)" keys="T" icon={<Icon name="tasks" />} onClick={() => setAsk((a) => ({ ...a, task: a.task + 1 }))} testID="mail-task" /> : null}
+          {marks ? <BasedIconButton label="Remind me" tooltip="Remind me (H)" keys="H" pressed={!!summary?.reminder} icon={<Icon name="history" />} menu={{ expanded: false }} onClick={() => act.remind(id)} testID="mail-remind" /> : null}
+          <BasedIconButton label="Archive" tooltip="Archive (E)" keys={ACTION_KEYS.done} icon={<Icon name="archive" />} onClick={() => act.archive(id)} testID="mail-archive" />
+          <BasedIconButton label="Move to Trash" tooltip={`Move to Trash (${visibleKeys(ACTION_KEYS.remove)})`} keys={ACTION_KEYS.remove} icon={<Icon name="trash" />} onClick={() => act.trash(id)} testID="mail-trash" />
+          <BasedIconButton label={summary?.unread ? "Mark as read" : "Mark as unread"} tooltip={`${summary?.unread ? "Mark as read" : "Mark as unread"} (U)`} keys="U" icon={<Icon name="mail" filled={!!summary?.unread} />} onClick={() => void store.toggleUnread(id)} testID="mail-unread" />
+          <BasedIconButton label="Flag" tooltip={`${summary?.flagged ? "Remove flag" : "Flag"} (L)`} keys="L" pressed={!!summary?.flagged} icon={<span className="mail-flag-icon" style={summary?.flagColor ? { color: FLAG_TONE[summary.flagColor] } : undefined}><Icon name="flag" filled={!!summary?.flagged} /></span>} onClick={() => void store.toggleFlag(id)} testID="mail-flag" />
+          {thread ? <BasedIconButton label="More actions" tooltip="More" keys={ACTION_KEYS.more} icon={<Icon name="more" />} menu={{ expanded: false }} testID="mail-reader-more"
             onClick={(at) => openReaderMenu(at, { store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id),
               onFlagColor: () => act.flagColor(at), onPrint: () => void printConversation(store), onRedirect: received && store.knowsMarks() ? () => setRedirecting(received.id) : undefined })} /> : null}
         </div>
@@ -1001,7 +1001,7 @@ function Reader({ client, s, store, act, covered }: { /** Ein Anhang steht davor
         <div className="mail-reader-col">
           <div className="mail-reader-head">
             <h2 className="mail-reader-subject" tabIndex={-1} title={subject}>{subject}</h2>
-            {client && thread && <AssignSource key={thread.id} client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} variant="secondary" />}
+            {client && thread && <AssignSource key={thread.id} client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} variant="secondary" keys={ACTION_KEYS.assign} />}
           </div>
           {thread?.reminder ? <ReminderNote id={id} reminder={thread.reminder} store={store} onFollowUp={() => act.compose("replyAll")} /> : null}
           {s.openError ? (
@@ -1027,9 +1027,9 @@ function Reader({ client, s, store, act, covered }: { /** Ein Anhang steht davor
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
                   {last && store.canReview(last) ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(last)} /> : null}
-                  <span data-mail-compose="reply"><BasedButton label={draft?.mode === "reply" ? "Continue reply" : "Reply"} icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
-                  {many ? <span data-mail-compose="replyAll"><BasedButton label={draft?.mode === "replyAll" ? "Continue reply" : "Reply all"} icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
-                  <span data-mail-compose="forward"><BasedButton label={draft?.mode === "forward" ? "Continue forward" : "Forward"} variant="ghost" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>
+                  <span data-mail-compose="reply"><BasedButton label={draft?.mode === "reply" ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
+                  {many ? <span data-mail-compose="replyAll"><BasedButton label={draft?.mode === "replyAll" ? "Continue reply" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
+                  <span data-mail-compose="forward"><BasedButton label={draft?.mode === "forward" ? "Continue forward" : "Forward"} variant="ghost" keys="F" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>
                   {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}
                 </div>
               )}

@@ -90,14 +90,14 @@ for (const theme of ["light", "dark"] as const) {
     // ⌘ halten: 1 und 2 an den Listen, F im Suchfeld
     await holding(page, async () => {
       await expect(page.locator('[data-testid^="calls-view-"] [data-key-target="calls.lists"]')).toHaveText(["1", "2"]);
-      await expect(page.locator('.calls-search [data-key-target="calls.search"]')).toHaveText("F");
+      await expect(page.locator('.calls-search [data-key-target="go.search"]')).toHaveText("/");
       await shots(page, "calls", theme, browserName);
     });
     await page.keyboard.press("2");
     await expect(rows).toHaveCount(3);
     await page.keyboard.press("1");
     await expect(rows).toHaveCount(9);
-    await page.keyboard.press("f");
+    await page.keyboard.press("/");
     await expect(page.getByRole("searchbox", { name: "Search meetings" })).toBeFocused();
     await page.keyboard.type("1"); // im Feld ist die Ziffer Text
     await expect(page.getByRole("searchbox", { name: "Search meetings" })).toHaveValue("1");
@@ -115,7 +115,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("j");
     await expect(lines.nth(1)).toBeFocused();
     await expect(screen.locator('.based-button-keys[data-keys="T"]')).toHaveCount(1);
-    await expect(lines.nth(1).locator('.based-button-keys[data-keys="T"]')).toBeVisible();
+    await expect(lines.nth(1).locator('.based-button-keys[data-keys="T"]')).toBeAttached();
     await shots(page, "call", theme, browserName);
     await page.keyboard.press("t");
     await expect(page.getByRole("dialog")).toBeVisible();

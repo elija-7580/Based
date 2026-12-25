@@ -122,7 +122,7 @@ export function changePageComment(store: WorkspaceStore, pageID: string, id: str
     if (!can.canDelete) return "forbidden";
     store.transact("Delete comment", (tx) => {
       for (const x of [c, ...replies]) { notice(tx, x.id, settle); removeRecord(tx, x.id); }
-    }, { undoable: false });
+    });
     return "ok";
   }
   if ("resolved" in change) {
@@ -134,7 +134,7 @@ export function changePageComment(store: WorkspaceStore, pageID: string, id: str
       });
       // Nur was der Besitzer selbst erledigt, ist auch in seinem Eingang erledigt.
       if (change.resolved && who.author === "owner") for (const x of [c, ...replies]) notice(tx, x.id, settle);
-    }, { undoable: false });
+    });
     return "ok";
   }
   if (!can.canEdit) return "forbidden";

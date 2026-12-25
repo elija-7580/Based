@@ -5,6 +5,7 @@
 // Zusammenfassung und das Transkript, in dem ein Klick an die Stelle springt. Gelesen wird der Meeting-Block auf
 // seiner Seite (dieselben Records wie der Block im Editor); Notizen stehen weiter auf der Seite („Open notes“).
 import { ModelState } from "../components/ModelState.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Connected } from "../components/Connected.js";
 import {
@@ -273,8 +274,8 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
   };
   useScreenKeys(root, {
     ...(notesOnly ? {} : { ...(wide ? {} : { 1: () => setView("summary") }), 2: showTranscript, "<": () => rate(-1), ">": () => rate(1) }),
-    F2: () => setRenaming(true),
-    ...(recordingHere ? {} : { Backspace: () => setDeleting(true) }),
+    [ACTION_KEYS.edit]: () => setRenaming(true),
+    ...(recordingHere ? {} : { [ACTION_KEYS.remove]: () => setDeleting(true) }),
   });
   const editAttendees = !readOnly && !attendees ? <BasedButton label="Edit attendees" variant="ghost" onClick={() => setAttendees([...(info?.attendees ?? [])])} /> : null;
   const notePreview = notes ? <p className="call-result call-preview" data-testid="meeting-notes-preview">{notes}</p> : null;
@@ -357,14 +358,14 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
   return (
     <div className="call" data-wide={wide && !notesOnly ? "" : undefined} ref={root}>
       <AreaKeys testID="call-keys" hints={[{ keys: "Esc", label: "all calls" }, ...(hasRecording ? [{ keys: "Space", label: "play or pause" }, { keys: "< / >", label: "speed" }] : []),
-        ...(paragraphs.length ? [{ keys: "J / K", label: "move in the transcript" }] : []), { keys: "F2", label: "rename" }, { keys: "Backspace", label: "delete" }]} />
+        ...(paragraphs.length ? [{ keys: "J / K", label: "move in the transcript" }] : []), { keys: ACTION_KEYS.edit, label: "rename" }, { keys: ACTION_KEYS.remove, label: "delete" }]} />
       <div className="call-top">
         {/* Zurück zu Calls: über den gemeinsamen Seitenkopf (Calendar / Calls / Details) und Esc (13.12.2026). */}
         <span />
         <div className="call-actions">
-          {aiOn && (!notesOnly || notes) ? <BasedButton label="Ask Based" keys="I" onClick={() => void ask()} /> : null}
-          <BasedMenu label="More" align="end" keys="." items={[
-            { label: "Rename", keys: "F2", onSelect: () => setRenaming(true) },
+          {aiOn && (!notesOnly || notes) ? <BasedButton label="Ask Based" keys={ACTION_KEYS.ask} onClick={() => void ask()} /> : null}
+          <BasedMenu label="More" align="end" keys={ACTION_KEYS.more} items={[
+            { label: "Rename", keys: ACTION_KEYS.edit, onSelect: () => setRenaming(true) },
             ...(!readOnly ? [{ label: "Import transcript…", description: "TXT, SRT, VTT or JSON", disabled: recordingHere || processing || summarizing,
               onSelect: () => setFileAction("import") }] : []),
             ...(segments.length ? [{ label: "Export transcript…", description: "Plain text, subtitles or JSON",
@@ -376,7 +377,7 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
             ] : []),
             {},
             // Sonst nähme das Mikrofon weiter auf, in eine Aufnahme, die im Papierkorb liegt.
-            { label: "Delete", keys: "Backspace", danger: true, disabled: recordingHere, ...(recordingHere ? { description: "Stop the recording first" } : {}), onSelect: () => setDeleting(true) },
+            { label: "Delete", keys: ACTION_KEYS.remove, danger: true, disabled: recordingHere, ...(recordingHere ? { description: "Stop the recording first" } : {}), onSelect: () => setDeleting(true) },
           ]} />
         </div>
       </div>

@@ -127,6 +127,13 @@ test("Mod+D duplicates the selected event and Q opens Quick Entry", async ({ pag
   await page.keyboard.press("ControlOrMeta+d");
   await expect(chips).toHaveCount(2);
   await expect(page.getByTestId("calendar-toast")).toContainText("Event duplicated");
+  // ⌘Z nimmt erst das Duplikat, dann den angelegten Termin zurück; ⇧⌘Z holt ihn wieder.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(chips).toHaveCount(1);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(chips).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(chips).toHaveCount(1);
 });
 
 test("Keys sit on the buttons: Today shows T, the selected event shows Enter and Backspace, Backspace deletes with undo", async ({ page, browserName }) => {

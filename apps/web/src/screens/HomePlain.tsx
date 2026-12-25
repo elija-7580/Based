@@ -5,7 +5,7 @@
 // Seite nach; jetzt bleibt Home leer, bis man selbst eine Seite wählt. Kopf wie andere App-Screens (Trash), darunter
 // die drei Wege: Seite wählen, neue Seite, suchen.
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedKeys } from "@based/ui/astryx";
+import { BasedButton } from "@based/ui/astryx";
 import { useState } from "react";
 import { PagePickerDialog } from "../components/MoveDialog.js";
 import { Icon } from "../icons.js";
@@ -26,8 +26,7 @@ function HomePlainContent({ state, onNewPage, onQuickFind }: { state: ShellState
           <BasedButton label="Choose a page…" variant="primary" icon={<Icon name="home" size={16} />} onClick={() => setPicking(true)} />
           <BasedButton label="New page" icon={<Icon name="plus" size={16} />} onClick={onNewPage} />
           <span className="home-plain-search">
-            <BasedButton label="Search" variant="ghost" icon={<Icon name="search" size={16} />} onClick={onQuickFind} />
-            <BasedKeys keys="Mod+K" />
+            <BasedButton label="Search" variant="ghost" keys="Mod+K" icon={<Icon name="search" size={16} />} onClick={onQuickFind} />
           </span>
         </div>
       </div>

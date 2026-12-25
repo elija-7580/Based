@@ -204,7 +204,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
       return;
     }
     void run(() => local
-      ? client.agents({ op: "calendarChange", change: { kind: "create", fields: data } })
+      ? changeEventUndoable(client, { kind: "create", fields: data }, "Event created", true)
       : event?.ref
         ? caldavStore().run("calendar_update_event", { id: event.ref, ...input, ...seen })
         : caldavStore().run("calendar_create_event", { ...input, calendar }),
