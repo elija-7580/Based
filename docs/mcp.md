@@ -291,7 +291,7 @@ runs and approvals it handles through its own hosts (`WorkspaceToolsOptions.grou
 
 Every writing tool (`write` in its definition; MCP shows it as `readOnlyHint: false`, and `destructiveHint` for the
 ones that can discard something) checks the main agent's permission rules first (Settings →
-Agents & AI, BSD-98), the same way the chat does: tool name `based.<tool>`, the main argument, and the page paths for
+Agents, BSD-98), the same way the chat does: tool name `based.<tool>`, the main argument, and the page paths for
 `path:` rules. `deny` refuses with the reason; `ask` refuses as well, because an MCP client can't ask the user — the
 answer says so. Without rules nothing changes. Reading tools are never affected by personal rules. (TypeScript server: BSD-221 Teil 3e.)
 

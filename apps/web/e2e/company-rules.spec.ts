@@ -98,7 +98,7 @@ async function connect(page: Page, token: string) {
 }
 
 async function openAgents(page: Page) {
-  await page.getByTestId("settings-tabs").or(page.getByRole("navigation", { name: "Settings pages" })).first().waitFor();
+  await page.getByRole("navigation", { name: "Settings pages" }).waitFor();
   await page.goto("/#prefs-agent-work");
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "agent-work");
 }

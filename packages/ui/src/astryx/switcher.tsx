@@ -2,10 +2,13 @@
 // (Pages · Graph · Meetings; Summary · Notes · Transcript; Ansichten einer Datenbank). Schiene `surface-raised`,
 // Pille, Höhe `md`, aktives Segment `bg` + `shadow-control` – Aussehen aus dem Theme. Mehr als fünf Einträge: Menü.
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import type { ReactNode } from "react";
 
 export interface BasedSwitcherItem {
   id: string;
   label: string;
+  /** Bild über oder neben dem Wort (Wahl mit Vorschau, Einstellungen → Theme). Schmuck, trägt keinen Namen. */
+  icon?: ReactNode;
 }
 
 export interface BasedSwitcherProps {
@@ -24,7 +27,7 @@ export function BasedSwitcher({ label, items, value, onChange, fill = false, dis
   return (
     <span className="based-switcher" data-fill={fill ? "" : undefined} data-testid={testID}>
       <SegmentedControl label={label} value={value} onChange={onChange} layout={fill ? "fill" : "hug"} isDisabled={disabled}>
-        {items.map((it) => <SegmentedControlItem key={it.id} value={it.id} label={it.label} />)}
+        {items.map((it) => <SegmentedControlItem key={it.id} value={it.id} label={it.label} {...(it.icon ? { icon: it.icon } : {})} />)}
       </SegmentedControl>
     </span>
   );

@@ -99,8 +99,8 @@ test("Fokusrahmen per Tastatur neutral (Token focus-ring, nicht Marker – BSD-3
 test("Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite", async ({ page }) => {
   await ready(page);
   await page.keyboard.press("ControlOrMeta+Comma");
-  // ⌘, öffnet Appearance. Home liegt unter „Home & pages“.
-  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Home & pages" }).click();
+  // ⌘, öffnet die Übersicht. Home liegt unter „Home & pages“.
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Home & pages", exact: true }).click();
   await expect(page.getByTestId("settings-section-start-page")).toBeVisible();
   // Die Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();

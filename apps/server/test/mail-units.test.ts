@@ -197,6 +197,8 @@ describe("Mail: Fehlermeldungen", () => {
     expect(gmail.message).toMatch(/app password/i);
     expect(describeFailure(new MailTransportError("auth", "smtp"), ctx("imap.mail.me.com", "me@icloud.com")).message).toMatch(/app-specific password/i);
     expect(describeFailure(new MailTransportError("auth", "imap"), ctx("imap.example.org", "someone@me.com")).message).toMatch(/app-specific password/i);
+    // 25. 12. 2026: bei Infomaniak nennt die Meldung den nächsten Schritt, auch für Adressen auf eigener Domain.
+    expect(describeFailure(new MailTransportError("auth", "imap"), ctx("mail.infomaniak.com")).message).toMatch(/password was rejected\. Infomaniak needs a device password.*Devices → Add a device/);
     const other = describeFailure(new MailTransportError("auth", "imap"), ctx("imap.example.org"));
     expect(other.message).toMatch(/password was rejected/);
     expect(other.message).not.toMatch(/app/i);

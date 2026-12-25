@@ -133,8 +133,8 @@ test("⇧F10 öffnet das Menü am fokussierten Eintrag; nach Esc holt die nächs
 
 test("Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück", async ({ page }) => {
   await ready(page, "#settings");
-  // 22.12.2026: die Leiste nennt acht Einträge; nach „Preferences“ kommt „About“.
-  await page.getByRole("button", { name: "Preferences", exact: true }).focus();
+  // Nach „Meeting notes“ kommt als letzter Eintrag „About“.
+  await page.getByRole("button", { name: "Meeting notes", exact: true }).focus();
   await page.keyboard.press("ArrowDown");
   expect(await focused(page)).toBe("About");
   await page.keyboard.press("Enter");
@@ -143,7 +143,9 @@ test("Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück",
   await page.keyboard.press("ArrowRight");
   const inContent = await page.evaluate(() => document.activeElement!.getBoundingClientRect().left);
   expect(inContent).toBeGreaterThan(navRight);
-  // im Inhalt geht es mit ↓ Zeile für Zeile weiter (Schalter, Knöpfe)
+  // im Inhalt geht es mit ↓ Zeile für Zeile weiter (Schalter, Knöpfe); auf „Sidebar“, wo viele untereinander stehen
+  await page.goto("/#prefs-sidebar");
+  await page.getByRole("switch", { name: /Show Create/ }).focus();
   const top = await page.evaluate(() => document.activeElement!.getBoundingClientRect().top);
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
@@ -234,9 +236,9 @@ test("Mac-Menü: ein Befehl aus dem Register läuft über dieselbe Taste (based:
   await send("toggleSidebar");
   await expect(page.getByTestId("sidebar-show")).toHaveCount(0);
   await send("settings");
-  await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   await send("back");
-  await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toHaveCount(0);
 });
 
 // Codex-Review F24: die Tasten der Graph-Fläche stehen in der Kurzanzeige (⌘ halten) und in der Übersicht

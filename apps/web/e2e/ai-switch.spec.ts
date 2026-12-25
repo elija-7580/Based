@@ -56,7 +56,7 @@ test("ohne AI: kein Chat, keine Agenten, Home ist eine Seite", { tag: "@smoke" }
   await expect(page.getByTestId("settings-section-start-page")).not.toContainText("A new page called Home");
 });
 
-test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories, Connections nur mit Kalendern", async ({ page }) => {
+test("Einstellungen: Schalter unter Models; ohne AI nur Skills und Memories, Connections nur mit Kalendern", async ({ page }) => {
   // Seit 11.12.2026 ist „Connections“ eine Seite für alle Verbindungen: ohne AI zeigt sie nur Kalender, keine
   // Werkzeuge für Agenten und keine Modelle.
   await ready(page, "#prefs-connections");
@@ -68,14 +68,13 @@ test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories
   await page.goto("/#prefs-agents");
   const settingsNav = page.getByRole("navigation", { name: "Settings pages" });
   await expect(page.getByTestId("settings-section-ai-switch")).toBeVisible();
-  // Ohne AI bleiben drei Reiter: der Schalter, Skills und Memories; Agents und Privacy gibt es nur mit AI.
-  const tabs = page.getByTestId("settings-tabs");
-  await expect(tabs.getByRole("radio")).toHaveText(["Models", "Skills", "Memories"]);
-  await tabs.getByRole("radio", { name: "Skills" }).click();
+  // Ohne AI bleiben der Schalter, Skills und Memories; Agents und Privacy gibt es nur mit AI.
+  await expect(settingsNav.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("settings-open-agent-privacy")).toHaveCount(0);
+  await settingsNav.getByRole("button", { name: "Skills & memories", exact: true }).click();
   await expect(page.getByTestId("settings-section-brain-skills")).toBeVisible();
-  await tabs.getByRole("radio", { name: "Memories" }).click();
   await expect(page.getByTestId("settings-section-brain-memories")).toBeVisible();
-  await tabs.getByRole("radio", { name: "Models" }).click();
+  await settingsNav.getByRole("button", { name: "Models", exact: true }).click();
   await expect(page.getByTestId("settings-section-ai-providers")).toHaveCount(0);
   await expect(page.getByTestId("settings-missing")).toHaveCount(0);
 
@@ -84,7 +83,7 @@ test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories
   await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
   await settingsNav.getByRole("button", { name: "Connections", exact: true }).click();
   await expect(page.getByTestId("connections-available").getByRole("button", { name: "Connect Custom MCP server" })).toBeVisible();
-  await settingsNav.getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await settingsNav.getByRole("button", { name: "Models", exact: true }).click();
   await expect(nav(page)).toBeHidden();
   await page.reload();
   await expect(page.getByTestId("settings-section-ai-providers")).toBeVisible();
@@ -97,7 +96,7 @@ test("Einstellungen: Schalter unter Agents & AI; ohne AI nur Skills und Memories
   expect(await topNames(page)).toEqual(["Home", "Inbox", "Tasks", "Calendar", "Mail", "Library"]);
 });
 
-// Checkliste (docs/quality/checklist.md): Home als Seite und Einstellungen → Agents & AI ohne AI, drei Größen, hell/dunkel
+// Checkliste (docs/quality/checklist.md): Home als Seite und Einstellungen → Models ohne AI, drei Größen, hell/dunkel
 for (const theme of ["light", "dark"] as const) {
   test(`Screenshots ohne AI (${theme})`, async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "Screenshots nur einmal");

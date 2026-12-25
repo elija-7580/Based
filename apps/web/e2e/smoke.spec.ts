@@ -31,6 +31,7 @@ test("Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute", { tag: "@
   const html = page.locator("html");
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(html).toHaveAttribute("data-theme", "light");
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Appearance" }).click();
 
   await page.getByRole("radio", { name: "Dark" }).click();
   await expect(html).toHaveAttribute("data-theme", "dark");
@@ -58,6 +59,7 @@ test("Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute", { tag: "@
 // Bis 24. 12. 2026 stand mit dem Schalter „planner auto · ready“ im Eingabefeld; der Modellknopf sagt es jetzt selbst.
 test("Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile", { tag: "@smoke" }, async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Appearance" }).click();
   await page.getByRole("switch", { name: "Show agent details" }).click();
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
   await expect(page.getByRole("switch", { name: "Show agent details" })).toHaveCount(0);

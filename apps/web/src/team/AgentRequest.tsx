@@ -48,7 +48,7 @@ export function AgentRequest({ snap, task, runner, readOnly, onSettings }: {
       <div className="agent-request-actions">
         {!readOnly && proposal && card.canConfirm ? <BasedButton label="Go ahead" variant="primary" disabled={busy} onClick={() => void decide(() => runner.confirm(task.id))} /> : null}
         {!readOnly && question ? question.options.filter((o) => o !== "File as note").map((o) => <BasedButton key={o} label={o} disabled={busy} onClick={() => void decide(() => runner.answer(task.id, o))} />) : null}
-        {card.waiting === "no model set up" || (proposal && card.aboutBudget) ? <BasedButton label="Agents & AI" onClick={onSettings} /> : null}
+        {card.waiting === "no model set up" || (proposal && card.aboutBudget) ? <BasedButton label="AI settings" onClick={onSettings} /> : null}
         {!readOnly && (proposal || question) ? <BasedButton label="File as note" variant="ghost" disabled={busy} onClick={() => void decide(() => runner.dismiss(task.id))} /> : null}
       </div>
     </div>

@@ -13,7 +13,8 @@ import { codingErrorMessage, type ChatGPTStatus, type ClaudePlanStatus, type Per
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig, PROVIDERS, type AiConfig, type ProviderKind } from "./aiConfig.js";
 import "./chat.css";
-import { BasedButton, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
+import { Group, Row } from "../screens/settings/parts.js";
+import { BasedButton, BasedPicker } from "@based/ui/astryx";
 
 export const PERMISSIONS: { mode: PermissionMode; name: string; short: string; desc: string }[] = [
   { mode: "ask", name: "Ask every time", short: "Ask always", desc: "Confirm each action, also searching and reading" },
@@ -41,28 +42,48 @@ export function AiSettingsSection({ config = aiConfig(), compact = false, initia
   const connected = (id: Plan) => config.providers().some(p => p.id === id && p.ready);
   useEffect(() => { if (!state.loaded) void config.load(); }, [config, state.loaded]);
   const permissions = PERMISSIONS.map((x) => ({ id: x.mode, label: x.name }));
+  const permission = PERMISSIONS.find((x) => x.mode === state.settings.permission)?.desc;
+  const usable = active || config.models().some((m) => m.usable);
+  const picker = <BasedPicker label={selected ? "Provider" : "API keys and other providers"} value={selected ?? ""} onChange={(v) => setKind(v as ProviderKind)} testID="ai-provider"
+    options={PROVIDERS.map((x) => ({ id: x.kind, label: x.kind === "claude" ? "Claude subscription" : x.name,
+      ...(x.needsKey ? { description: "API key" } : {}) }))} />;
+  const provider = selected === "claude" || selected === "chatgpt" ? <>
+    {config.codingClient() && <p className="t-desc">{config.executionLocation()}{connected(selected) && " · Connected"}</p>}
+    {selected === "claude" ? <ClaudePlanPanel config={config} on={state.settings.providers.claude.models.length > 0} /> :
+      <ChatGPTPanel config={config} on={state.settings.providers.chatgpt.models.length > 0} />}
+  </> : selected ? <ProviderEditor key={selected} config={config} kind={selected} /> : null;
+  // In den Einstellungen dieselben Zeilen wie überall dort; im Chat (schmal) untereinander mit eigener Überschrift.
+  if (!compact) return (
+    <section className="ai-settings-page" aria-label="AI models" data-testid="ai-settings">
+      <Group>
+        {usable ? <Row label="Chat model" hint="All chats on this device. Agents keep their own model.">
+          <ModelPicker label="Chat model" testID="ai-active-model" config={config} />
+        </Row> : null}
+        <Row label="What Based may do alone" hint={permission}>
+          <BasedPicker label="What Based may do alone" brief value={state.settings.permission} onChange={(v) => config.setPermission(v as PermissionMode)}
+            options={PERMISSIONS.map((x) => ({ id: x.mode, label: x.name, description: x.desc }))} />
+        </Row>
+        <Row label={usable ? "Accounts and keys" : "Connect a model"} hint={usable ? "Add another subscription, provider or key." : "Use a subscription you already pay for, or Ollama. No API key needed."}>
+          <QuickModelSetup onChoose={setKind} />
+        </Row>
+        <div className="ai-settings ai-settings-provider">{picker}{provider}</div>
+      </Group>
+    </section>
+  );
   return (
     <section className="ai-settings" aria-label="AI models" data-testid="ai-settings">
       <div>
         <h2 className="t-heading">AI models</h2>
         <p className="t-desc">{active ? "Your selection applies to all chats on this device. Agent settings stay separate." : "Choose a subscription or use Ollama. No API key needed."}</p>
       </div>
-      {(active || config.models().some(m => m.usable)) && <ModelPicker label="Chat model" testID="ai-active-model" config={config} />}
+      {usable && <ModelPicker label="Chat model" testID="ai-active-model" config={config} />}
       <QuickModelSetup onChoose={setKind} />
-      <BasedPicker label={selected ? "Provider" : "API keys and other providers"} value={selected ?? ""} onChange={(v) => setKind(v as ProviderKind)} testID="ai-provider"
-        options={PROVIDERS.map((x) => ({ id: x.kind, label: x.kind === "claude" ? "Claude subscription" : x.name,
-          ...(x.needsKey ? { description: "API key" } : {}) }))} />
-      {selected === "claude" || selected === "chatgpt" ? <>
-        {config.codingClient() && <p className="t-desc">{config.executionLocation()}{connected(selected) && " · Connected"}</p>}
-        {selected === "claude" ? <ClaudePlanPanel config={config} on={state.settings.providers.claude.models.length > 0} /> :
-          <ChatGPTPanel config={config} on={state.settings.providers.chatgpt.models.length > 0} />}
-      </> : selected && <ProviderEditor key={selected} config={config} kind={selected} />}
+      {picker}
+      {provider}
       <div className="fields">
         <span className="setting-label">What Based may do alone</span>
-        {compact ? <BasedPicker label="Permission" value={state.settings.permission} options={permissions}
-          onChange={(v) => config.setPermission(v as PermissionMode)} /> :
-          <BasedSwitcher label="What Based may do alone" value={state.settings.permission} onChange={(v) => config.setPermission(v as PermissionMode)} items={permissions} />}
-        <p className="t-desc">{PERMISSIONS.find((x) => x.mode === state.settings.permission)?.desc}</p>
+        <BasedPicker label="Permission" value={state.settings.permission} options={permissions} onChange={(v) => config.setPermission(v as PermissionMode)} />
+        <p className="t-desc">{permission}</p>
       </div>
     </section>
   );

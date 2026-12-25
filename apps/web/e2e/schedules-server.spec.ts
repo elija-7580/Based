@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// BSD-243 Teil 3b: Einstellungen → Agents & AI → Schedules sagt, ob Zeitpläne auch bei geschlossener App laufen
+// BSD-243 Teil 3b: Einstellungen → Agents → Schedules sagt, ob Zeitpläne auch bei geschlossener App laufen
 // (Server mit Modellzugang meldet agents.runsOnServer in /sync/v2/info).
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
@@ -43,20 +43,18 @@ test("BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit 
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Settings", exact: true }).click();
   const nav = page.getByRole("navigation", { name: "Settings pages" });
-  const open = async (name: "Agents & AI" | "Sync & server") => {
+  const open = async (name: "Agents" | "Sync & server") => {
     await nav.getByRole("button", { name, exact: true }).click();
-    await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", name === "Agents & AI" ? "agents" : "sync");
-    // 24.12.2026: Regeln, Budget und Schedules des Hauptagenten stehen auf dem Reiter „Agents“.
-    if (name === "Agents & AI") await page.getByTestId("settings-tabs").getByRole("radio", { name: "Agents" }).click();
+    await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", name === "Agents" ? "agent-work" : "sync");
   };
-  await open("Agents & AI");
+  await open("Agents");
   await expect(page.getByTestId("schedules-where")).toHaveText("Scheduled runs start while Based is open in this browser or app.");
   await open("Sync & server");
   await page.getByLabel("Server URL").fill(serverURL);
   await page.getByLabel("Token").fill(TOKEN);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
-  await open("Agents & AI");
+  await open("Agents");
   const hint = page.getByTestId("schedules-where");
   await expect(hint).toContainText("also start when Based is closed");
   if (browserName === "chromium") {
@@ -64,7 +62,7 @@ test("BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit 
       await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
       await page.reload();
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-      await open("Agents & AI");
+      await open("Agents");
       await expect(hint).toContainText("also start when Based is closed");
       for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
         await page.setViewportSize({ width: w, height: h });

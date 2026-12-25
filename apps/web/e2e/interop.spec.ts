@@ -88,7 +88,7 @@ test("Volltextsuche findet Text aus dem Seiteninhalt, auch frisch geschriebenen"
 
 test("Import eines Notion-HTML-Exports (ZIP) legt die Seiten an", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   await expect(dialog).toBeVisible();
@@ -113,7 +113,7 @@ test("Import eines Notion-HTML-Exports (ZIP) legt die Seiten an", async ({ page 
 
 test("Import eines Obsidian-Vaults (ZIP): Ordner, Wikilinks als Erwähnungen, Bild (BSD-260)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   await expect(dialog.getByTestId("import-sources")).toContainText("ObsidianChoose the vault folder"); // BSD-567: je App eine Zeile
@@ -144,7 +144,7 @@ test("Import eines Obsidian-Vaults (ZIP): Ordner, Wikilinks als Erwähnungen, Bi
 
 test("Import eines Logseq-Graphs (ZIP): Journale, Namensräume, Alias-Links, Block-Verweise (BSD-260 Teil 8)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   await expect(dialog).toContainText("Logseq");
@@ -171,7 +171,7 @@ test("Import eines Logseq-Graphs (ZIP): Journale, Namensräume, Alias-Links, Blo
 
 test("Import eines Bear-Exports (ZIP mit TextBundles): Seiten, Link, Hervorheben (BSD-260 Teil 9)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   await expect(dialog.getByTestId("import-sources")).toContainText("Bear"); // BSD-567
@@ -197,7 +197,7 @@ test("Import eines Bear-Exports (ZIP mit TextBundles): Seiten, Link, Hervorheben
 
 test("Import von Apple-Notes-HTML (ZIP): Titel nicht doppelt, Liste und Text bleiben (BSD-260 Teil 10)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   const notes = zip([
@@ -218,7 +218,7 @@ test("Import von Apple-Notes-HTML (ZIP): Titel nicht doppelt, Liste und Text ble
 
 test("Import eines Google-Docs-HTML-Exports (ZIP): Fett aus Klassen-CSS, Link ohne Google-Umleitung (BSD-260 Teil 11)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   const doc = zip([
@@ -238,7 +238,7 @@ test("Import eines Google-Docs-HTML-Exports (ZIP): Fett aus Klassen-CSS, Link oh
 
 test("Import eines Evernote-Notizbuchs (.enex) als Datenbank (BSD-260)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   await expect(dialog).toContainText("Evernote");
@@ -258,7 +258,7 @@ test("Import eines Evernote-Notizbuchs (.enex) als Datenbank (BSD-260)", async (
 
 test("OPML: Gliederung importieren und als OPML wieder exportieren (BSD-260)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   const opml = '<?xml version="1.0"?><opml version="2.0"><head><title>Outline</title></head><body><outline text="Alpha"><outline text="Beta" _complete="true"/></outline></body></opml>';
@@ -290,7 +290,7 @@ test("OPML: Gliederung importieren und als OPML wieder exportieren (BSD-260)", a
 
 test("Word-Dokument (.docx) importieren (BSD-260)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   const docx = readFileSync(new URL("../../../fixtures/import/docx/pandoc-report.docx", import.meta.url));
@@ -308,7 +308,7 @@ test("Word-Dokument (.docx) importieren (BSD-260)", async ({ page }) => {
 
 test("JSON Lines importieren: Liste von Objekten wird Datenbank (BSD-260 Teil 7)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   const jsonl = '{"name":"Ada","age":36,"tags":["math","code"]}\n{"name":"Alan","age":41}\n';
@@ -342,7 +342,7 @@ function tar(files: { path: string; data: string }[]): Buffer {
 
 test("Import aus Joplin (.jex): Notizbuch wird Seite, Link zwischen Notizen wird Erwähnung (BSD-563)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   await expect(dialog.getByTestId("import-sources")).toContainText("JEX (.jex)"); // BSD-567
@@ -367,7 +367,7 @@ test("Import aus Joplin (.jex): Notizbuch wird Seite, Link zwischen Notizen wird
 
 test("Import eines ChatGPT-Exports (ZIP): Unterhaltungen werden eine Datenbank (BSD-563)", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   const mapping = {
@@ -416,7 +416,7 @@ test("Export: Seite als Markdown, Workspace als Based-Archiv", { tag: "@smoke" }
   await dialog.getByRole("button", { name: "Done" }).click();
 
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Export workspace…" }).click();
   const ws = page.getByRole("dialog", { name: "Export workspace" });
   await ws.getByRole("radio", { name: /Based archive/ }).click();
@@ -442,7 +442,7 @@ test("BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importi
   expect(before).toEqual(expect.arrayContaining(["Archive parent", "Archive tasks"]));
 
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Export workspace…" }).click();
   const ws = page.getByRole("dialog", { name: "Export workspace" });
   await ws.getByRole("radio", { name: /Based archive/ }).click();

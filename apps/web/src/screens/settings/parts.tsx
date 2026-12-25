@@ -1,15 +1,37 @@
-// Kleine Bausteine der Einstellungs-Abschnitte (Astryx): Gruppe = Fläche, Zeile = Beschriftung links, Bedienung rechts.
-import { Card } from "@astryxdesign/core/Card";
+// Kleine Bausteine der Einstellungs-Abschnitte (Astryx): Gruppe = Liste mit Haarlinien, Zeile = Beschriftung links,
+// Bedienung rechts, Wegzeile = führt auf eine andere Seite.
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
+import { Icon, type IconName } from "../../icons.js";
+import "./settings.css";
 
-/** Zeilen einer Gruppe in einer Haarlinie; keine graue Fläche. */
+/** Gruppen einer Seite, die ohne Überschriften auskommen (Overview), mit dem Abstand der Abschnitte. */
+export const Groups = ({ children }: { children: ReactNode }) => <VStack gap={6}>{children}</VStack>;
+
+/** Zeilen untereinander, dazwischen je eine Haarlinie. Seit 25.12.2026 ohne Kasten (Gestaltung v13: volle Fläche). */
 export function Group({ children }: { children: ReactNode }) {
+  return <VStack gap={0} className="settings-group">{children}</VStack>;
+}
+
+export interface SettingsLink { id: string; label: string; hint?: ReactNode; icon?: IconName; value?: ReactNode; onOpen: () => void }
+
+/** Wegzeilen: führen auf eine andere Seite der Einstellungen. Rechts der Stand (falls es einen gibt) und ein Pfeil. */
+export function LinkRows({ label, links }: { label: string; links: readonly SettingsLink[] }) {
   return (
-    <Card>
-      <VStack gap={4}>{children}</VStack>
-    </Card>
+    <List aria-label={label} className="settings-links">
+      {links.map((l) => (
+        <ListItem key={l.id} data-testid={"settings-open-" + l.id} onClick={l.onOpen}
+          {...(l.icon ? { startContent: <span className="settings-nav-icon" aria-hidden><Icon name={l.icon} size={16} /></span> } : {})}
+          label={<Text type="label" weight="semibold">{l.label}</Text>}
+          description={l.hint}
+          endContent={<HStack gap={2} vAlign="center">
+            {l.value !== undefined ? <Text type="body" color="secondary">{l.value}</Text> : null}
+            <span className="settings-nav-icon" aria-hidden><Icon name="right" size={16} /></span>
+          </HStack>} />
+      ))}
+    </List>
   );
 }
 

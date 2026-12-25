@@ -78,7 +78,7 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
   // Node fehlt oder ist zu alt: das muss man sehen (sonst startet nichts). Gefundene Node nur unter „Details“.
   const nodeProblem = s.node && !s.node.ok;
   return (
-    <VStack gap={4}>
+    <VStack gap={0}>
       <Group>
         <Switch
           label="Local server"
@@ -131,7 +131,7 @@ registerSettingsSection({ id: "local-server", page: "sync", title: "This compute
 /**
  * Elijá, 24.12.2026 („Sync und Connect … so unfassbar viel Zeug in den Einstellungen“): „This computer“ zeigt vorn nur
  * noch, was man täglich braucht (Server an/aus, Handy, AI-Apps, Sicherungen). Terminal-Befehl, verbundene Ordner und
- * iCloud stehen auf dem Reiter „Advanced“.
+ * iCloud stehen eine Ebene tiefer auf „Advanced“.
  */
 function ComputerToolsSection({ client }: SettingsSectionProps) {
   const ls = localServer();
@@ -144,7 +144,7 @@ function ComputerToolsSection({ client }: SettingsSectionProps) {
   }
   const chosen = target.trim() === "" || target === s.cli.target ? undefined : target.trim();
   return (
-    <VStack gap={4}>
+    <VStack gap={0}>
       <ToolCard
         testID="tool-cli"
         title="Terminal command"

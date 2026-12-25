@@ -39,7 +39,7 @@ test("Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl", a
 
 test("Handy: Einstellungen zeigen erst die Liste, dann die Seite mit Weg zurück", async ({ page }, testInfo) => {
   await fresh(page);
-  await page.goto("/#appearance");
+  await page.goto("/#prefs");
   const nav = page.getByRole("navigation", { name: "Settings pages" });
   await expect(nav).toBeVisible();
   await expect(page.getByTestId("settings-page")).toBeHidden();

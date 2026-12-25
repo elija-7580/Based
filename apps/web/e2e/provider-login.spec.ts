@@ -105,7 +105,7 @@ test(`Claude-Abo: auf dem Server anmelden, ohne Terminal (${theme})`, async ({ p
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
 
-  await nav.getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await nav.getByRole("button", { name: "Models", exact: true }).click();
   const section = page.getByTestId("settings-section-ai-providers");
   await section.getByRole("button", { name: "Claude subscription", exact: true }).click();
   const status = section.getByTestId("claude-plan-status");
@@ -158,7 +158,7 @@ test(`OpenRouter: anmelden statt API-Key kopieren (${theme})`, async ({ page, br
   await page.route("https://openrouter.ai/api/v1/models", (route) => route.request().headers().authorization === "Bearer sk-or-v1-TEST-ONLY-0123456789"
     ? route.fulfill({ json: { data: [{ id: "anthropic/claude-test" }, { id: "openai/gpt-test" }] } }) : route.fulfill({ status: 401, json: {} }));
   const nav = await openSettings(page, theme);
-  await nav.getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await nav.getByRole("button", { name: "Models", exact: true }).click();
   const section = page.getByTestId("settings-section-ai-providers");
   await section.getByRole("button", { name: "OpenRouter", exact: true }).click();
   const login = section.getByTestId("openrouter-login");

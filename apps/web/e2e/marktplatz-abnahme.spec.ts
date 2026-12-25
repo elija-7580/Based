@@ -177,6 +177,16 @@ test("Geführte Einrichtung: dieselben Namen und dieselbe Reihenfolge wie im Mar
   // Der Link zum Abonnieren heißt auch hier Link und sagt, dass Based nur liest.
   await expect.poll(options).toEqual(["Google Calendar", "Google calendar link", "iCloud calendar link", "Infomaniak Calendar", "Other calendar account", "Calendar link"]);
   await expect(setup.getByRole("listitem").filter({ hasText: "Google calendar link" })).toContainText("cannot change them");
+
+  // 25. 12. 2026: verbunden wird in der Karte auf der Seite, nicht in einem zweiten Fenster; Abbrechen führt zum selben Schritt zurück.
+  await setup.getByRole("button", { name: "Back" }).click();
+  await setup.getByRole("button", { name: "Set up Infomaniak Mail" }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  const card = page.locator('[data-row="add:mail:infomaniak"]');
+  await expect(card.getByTestId("connection-dialog")).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(card.getByTestId("connection-dialog")).toHaveCount(0);
+  await expect(setup).toContainText("Mail · 1 of 3");
 });
 
 test("Leere Bereiche führen mit einem Klick zum Passenden: People → Kontakte, Calendar → Kalender", async ({ page }) => {

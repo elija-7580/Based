@@ -87,20 +87,20 @@ test("Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil", async ({ 
   await page.goto("/#appearance");
   await ready(page);
   const html = page.locator("html");
-  const card = ".astryx-card";
-  expect(await css(page, card, "background-color")).toBe(token("bg", "light"));
+  // Seit dem 25. 12. 2026 hat Appearance keine Karten mehr: gemessen wird an der Astryx-Überschrift.
+  const probe = "[data-testid=settings-page] .astryx-heading";
+  expect(await css(page, probe, "color")).toBe(token("ink", "light"));
 
   await page.getByRole("radio", { name: "Dark" }).click();
   await expect(html).toHaveAttribute("data-theme", "dark");
-  await expect.poll(() => css(page, card, "background-color")).toBe(token("bg", "dark"));
-  await expect.poll(() => css(page, "[data-testid=settings-page] h1", "color")).toBe(token("ink", "dark"));
+  await expect.poll(() => css(page, probe, "color")).toBe(token("ink", "dark"));
 
   // Dichte: eigenes Theme mit kleineren Steuerhöhen
-  expect(await css(page, card, "--size-element-md")).toBe("32px");
+  expect(await css(page, probe, "--size-element-md")).toBe("32px");
   await page.getByRole("radiogroup", { name: "Density" }).getByRole("radio", { name: "Compact", exact: true }).click();
   await expect(html).toHaveAttribute("data-astryx-theme", "based-compact");
   await expect(html).toHaveAttribute("data-theme", "dark");
-  await expect.poll(() => css(page, card, "--size-element-md")).toBe("28px");
+  await expect.poll(() => css(page, probe, "--size-element-md")).toBe("28px");
 
   // Font Based: Astryx-Überschriften nehmen die mitgelieferte Schrift aus tokens.css
   await page.getByRole("radio", { name: "Based" }).click();
@@ -111,7 +111,7 @@ test("Appearance-Umschalter schaltet Astryx mit: Theme, Dichte, Stil", async ({ 
   await ready(page);
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(html).toHaveAttribute("data-astryx-theme", "based-compact");
-  expect(await css(page, card, "background-color")).toBe(token("bg", "dark"));
+  expect(await css(page, probe, "color")).toBe(token("ink", "dark"));
 });
 
 // Regression (Hauptlauf, 10. 11.): Mit dem alten <Theme mode="system"> erbten Seitentitel und aktive Navigation die
@@ -144,10 +144,10 @@ test("Theme „System“ folgt dem Betriebssystem", async ({ page }) => {
   await expect(html).toHaveAttribute("data-theme", "light");
   await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "System" }).click();
   await expect(html).toHaveAttribute("data-theme", "dark");
-  await expect.poll(() => css(page, ".astryx-card", "background-color")).toBe(token("bg", "dark"));
+  await expect.poll(() => css(page, "[data-testid=settings-page] .astryx-heading", "color")).toBe(token("ink", "dark"));
   await page.emulateMedia({ colorScheme: "light" });
   await expect(html).toHaveAttribute("data-theme", "light");
-  await expect.poll(() => css(page, ".astryx-card", "background-color")).toBe(token("bg", "light"));
+  await expect.poll(() => css(page, "[data-testid=settings-page] .astryx-heading", "color")).toBe(token("ink", "light"));
 });
 
 for (const style of ["default", "bold"] as const) {
