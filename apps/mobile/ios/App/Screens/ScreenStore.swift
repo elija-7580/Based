@@ -69,7 +69,7 @@ struct ListModel: Decodable, Equatable {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -104,6 +104,11 @@ final class ScreenStore {
         case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections) } else { return empty }
         case .page: if let next = read(PageModel.self) { doc(next.page).take(next) } else { return empty }
         case .text: if let next = read(PagePatch.self) { return doc(next.page).take(next) } else { return empty }
+        case .fields: if let next = read(FieldsModel.self) { doc(next.page).take(\.fields, next) } else { return empty }
+        case .run: if let next = read(RunLinkModel.self) { doc(next.page).take(\.run, next) } else { return empty }
+        case .subtasks: if let next = read(SubtasksModel.self) { doc(next.page).take(\.subtasks, next) } else { return empty }
+        case .connected: if let next = read(ConnectedModel.self) { doc(next.page).take(\.connected, next) } else { return empty }
+        case .talk: if let next = read(TalkModel.self) { doc(next.page).take(\.talk, next) } else { return empty }
         case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
         case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
         case .request: request = read(ApprovalModel.self); return empty || request != nil

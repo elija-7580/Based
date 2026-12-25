@@ -8,9 +8,11 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   addOption, personLabel, pv, rowsOf, setRelation, setValue, titleOf, valueCase, type Block, type Database, type PropertySchema, type QueryEngine, type WorkspaceStore,
 } from "@based/core";
+import type { CircleState } from "@based/ui";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
 import { ShellSlots, useDB, type Assignable, type RelationSource } from "../context.js";
 import { editText, fromInputValue, hrefOf, parseTextInput, personSuggestions, storedDate, storedIDs, toInputValue, withDate } from "../logic/values.js";
+import { circleOfOption } from "../ui.js";
 import { fieldText, type SystemChoice } from "./SystemList.js";
 
 /** `start` und `end` wie „2026-12-25“, mit `time` wie „2026-12-25T10:00“. */
@@ -28,6 +30,8 @@ export interface SystemField {
   /** Text, mit dem das Tippen beginnt. */
   source?: string;
   on?: boolean; choices?: SystemChoice[]; many?: true; date?: SystemDate;
+  /** Gewählte Optionen mit ihrer Farbe; bei einem Status steht stattdessen der Kreis davor. */
+  pills?: { label: string; color: string }[]; state?: CircleState;
   /** Adresse, die ein Tipp öffnen kann (Link, Mail, Telefon). */
   link?: string;
   /** Verknüpfte Seiten, jede für sich zu öffnen. */
@@ -61,6 +65,10 @@ const chosen = (row: Block, p: PropertySchema): string[] => {
 export function describeField(store: WorkspaceStore, engine: QueryEngine, db: Database, row: Block, p: PropertySchema, locked: boolean): SystemField {
   const raw = editText(row, p);
   const base: SystemField = { id: p.id, label: p.name, type: p.type, text: p.type === "checkbox" ? "" : fieldText(engine, db, row, p) };
+  if (p.type === "select" || p.type === "multiSelect" || p.type === "status") {
+    const picked = chosen(row, p).flatMap((id) => p.options?.find((o) => o.id === id) ?? []);
+    if (p.type === "status") { if (picked[0]) base.state = circleOfOption(p, picked[0]); } else if (picked.length) base.pills = picked.map((o) => ({ label: o.name, color: o.color }));
+  }
   if (p.type === "relation") {
     const pages = chosen(row, p).filter((id) => store.blocks.has(id)).map((id) => ({ id, label: titleOf(store, id) }));
     if (pages.length) base.pages = pages;

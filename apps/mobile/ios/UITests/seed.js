@@ -71,6 +71,17 @@
       toggle, block('text', 'Who paints the walls?', undefined, toggle.id), block('callout', 'The lift is only free before ten.', { icon: '⏰' }), block('quote', 'Pack the kettle last, unpack it first.'),
       block('code', 'van: 7.5 t\nkeys: with Mia', { language: 'plain' }), block('divider', undefined), block('text', 'Keys go back on 2 February.', { color: 'red' }), { ...block('linkToPage', undefined, { linkTarget: o.p2 }) },
     ].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + String.fromCharCode(97 + i) } })));
+    // Eine Zeile mit allen Arten von Feldern (testRow).
+    const v = (type, value) => ({ [type]: { _0: value } });
+    o.v = await seed('Movers', [
+      { id: 'st', name: 'Status', type: 'status', options: [{ id: 'as', name: 'Asked', color: 'blue' }, { id: 'bk', name: 'Booked', color: 'green' }], statusGroups: [{ id: 'g2', name: 'In progress', color: 'blue', optionIDs: ['as'] }, { id: 'g3', name: 'Complete', color: 'green', optionIDs: ['bk'] }] },
+      { id: 'du', name: 'Date', type: 'date' }, { id: 'tg', name: 'Offers', type: 'multiSelect', options: [{ id: 'va', name: 'Van', color: 'blue' }, { id: 'bx', name: 'Boxes', color: 'orange' }, { id: 'st', name: 'Storage', color: 'purple' }] },
+      { id: 'pr', name: 'Price', type: 'number', numberFormat: 'euro' }, { id: 'in', name: 'Insured', type: 'checkbox' }, { id: 'wh', name: 'Contact', type: 'person' }, { id: 'ph', name: 'Phone', type: 'phone' }, { id: 'ur', name: 'Website', type: 'url' },
+      { id: 'no', name: 'Notes', type: 'text' }, { id: 'fi', name: 'Offer', type: 'files' }, { id: 'cr', name: 'Created', type: 'createdTime' },
+    ], [['Schmid Removals', { st: st('as'), du: v('date', { start: at(9) + 9 * 3600, includeTime: true }), tg: v('multiSelect', ['va', 'bx']), pr: v('number', 480), in: v('checkbox', true), wh: v('person', ['Mia']), ph: v('phone', '+43 1 234 567'), ur: v('url', 'schmid.example.invalid') }], ['Two Men and a Van', { st: st('as') }]], [{ name: 'List' }]);
+    { const { store } = await c.openPage(o.v), id = [...store.blocks.values()].find((b) => b.text === 'Schmid Removals' || b.text?.[0]?.t === 'Schmid Removals').id, there = (await c.openPage(id)).store;
+      there.transact('Seed', (tx) => [block('text', 'Two people, one van, four hours. They bring blankets.', undefined, id), block('todo', 'Send them the floor plan', undefined, id)].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + i } })));
+      await c.linkObjects(id, o.p3); }
   for (const title of ["Call the printer about the January issue", "Collect three quotes for the new site", "Renew the studio insurance"])
     await c.command({ op: 'linkedTask', title, from: o.p1 });
   for (const id of [o.p2, o.db, o.p3, o.p1]) { location.hash = "page-" + id; await wait(700); }

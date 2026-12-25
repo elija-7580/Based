@@ -7,12 +7,16 @@ import UIKit
 /// "from–to became this". There it runs through the same commands as in the browser, and what they made of it comes back
 /// (apps/web/src/mobile/pageText.ts). The text view takes that over once it contains everything it has sent itself.
 final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDelegate, NSTextLayoutManagerDelegate, UIGestureRecognizerDelegate, PageFieldHost {
-    private let store: ScreenStore
-    private let doc: PageDoc
+    let store: ScreenStore
+    let doc: PageDoc
     let field = PageField(usingTextLayoutManager: true)
     private let header = PageHeader()
     private let bar = PageBar()
     private let hint = UILabel()
+    /// The properties of a row, between title and text.
+    private var fields: (UIView & UIContentView)?
+    private var allFields = false
+    /// Below the text: what belongs to a row, and the pages that lead here.
     private var links: (UIView & UIContentView)?
     private var linksHeight: CGFloat = 0
     /// Our own change of the text, not one of the keyboard.
@@ -127,7 +131,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard isViewLoaded, let model = doc.model else { return }
         header.show(model, store: store)
         field.isEditable = model.readOnly != true
-        show(model.links, model.linksTitle)
+        show(model.links, model.linksTitle, doc.row)
         if let focus = model.focus, focus.rev != focused, view.window != nil {
             focused = focus.rev
             if focus.at == "title" { header.title.becomeFirstResponder() } else { field.becomeFirstResponder(); edit(["op": "end"]) }
@@ -139,18 +143,35 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         fit()
     }
 
-    private func show(_ rows: [RowModel], _ title: String?) {
-        guard let title, !rows.isEmpty else {
-            links?.removeFromSuperview()
-            links = nil
-            return
+    private func show(_ rows: [RowModel], _ title: String?, _ row: RowParts) {
+        let above = row.fields.flatMap { $0.fields.isEmpty && $0.failed == nil ? nil : $0 }
+        fields = placed(fields, above.map { FieldsView(model: $0, all: allFields, host: self) })
+        let below = PageBelow(row: row, links: title == nil ? [] : rows, title: title ?? "", host: self) { [weak self] in self?.store.tap(.page, $0) }
+        links = placed(links, below.empty ? nil : below)
+    }
+
+    /// Views of SwiftUI inside the text view. They take part in its rolling, and the text keeps their room free.
+    private func placed(_ old: (UIView & UIContentView)?, _ content: (some View)?) -> (UIView & UIContentView)? {
+        guard let content else {
+            old?.removeFromSuperview()
+            return nil
         }
-        let look = UIHostingConfiguration { PageLinks(title: title, rows: rows) { [weak self] in self?.store.tap(.page, $0) } }.margins(.all, 0)
-        if let links { links.configuration = look; return }
+        let look = UIHostingConfiguration { content }.margins(.all, 0)
+        if let old { old.configuration = look; return old }
         let made = look.makeContentView()
         made.backgroundColor = .clear
         field.addSubview(made)
-        links = made
+        return made
+    }
+
+    func showAllFields() {
+        allFields = true
+        Haptics.shared.play(.soft)
+        describe()
+    }
+
+    private func tall(_ view: UIView?) -> CGFloat {
+        view.map { ceil($0.systemLayoutSizeFitting(CGSize(width: self.view.bounds.width - margin * 2, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height) } ?? 0
     }
 
     private var margin: CGFloat { max(20, (view.bounds.width - 700) / 2) }
@@ -159,12 +180,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private func fit() {
         guard isViewLoaded, view.bounds.width > 0 else { return }
         header.margin = margin
-        let width = view.bounds.width, height = header.fit(width)
+        let width = view.bounds.width, height = header.fit(width), fieldsHeight = tall(fields)
         header.frame = CGRect(x: 0, y: 0, width: width, height: height)
-        linksHeight = links.map { ceil($0.systemLayoutSizeFitting(CGSize(width: width - margin * 2, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height) } ?? 0
-        let room = UIEdgeInsets(top: height, left: margin, bottom: 32 + (linksHeight > 0 ? linksHeight + 8 : 0), right: margin)
+        fields?.frame = CGRect(x: margin, y: height, width: width - margin * 2, height: fieldsHeight)
+        linksHeight = tall(links)
+        let room = UIEdgeInsets(top: height + (fieldsHeight > 0 ? fieldsHeight + 16 : 0), left: margin, bottom: 32 + (linksHeight > 0 ? linksHeight + 8 : 0), right: margin)
         if field.textContainerInset != room { field.textContainerInset = room }
-        field.frames = [header] + (links.map { [$0] } ?? [])
+        field.frames = [header, fields, links].compactMap { $0 }
         laidOut()
     }
 

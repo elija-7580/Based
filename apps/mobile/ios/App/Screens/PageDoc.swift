@@ -43,6 +43,10 @@ final class PageDoc {
     /// Lines that changed since the text view took over the last state.
     private(set) var changed: Range<Int>?
     private var seq = 0
+    /// What stands around the text when the page is a row of a database.
+    private(set) var row = RowParts()
+    /// A comment that was written and not sent.
+    var draft = ""
     var modelChanged: (() -> Void)?
     var textChanged: (() -> Void)?
 
@@ -55,6 +59,12 @@ final class PageDoc {
         guard next != model else { return }
         model = next
         modelChanged?()
+    }
+
+    func take<Model>(_ part: WritableKeyPath<RowParts, Model?>, _ next: Model) {
+        let old = row
+        row[keyPath: part] = next
+        if row != old { modelChanged?() }
     }
 
     func take(_ patch: PagePatch) -> Bool {

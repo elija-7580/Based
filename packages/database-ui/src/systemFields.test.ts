@@ -39,7 +39,8 @@ describe("Eigenschaften einer Zeile in der iPhone-App", () => {
   it("sagt je Art, womit sich ein Feld ändern lässt, und gesperrt nur, was drinsteht", () => {
     const { field } = open({ st: pv("status", "a"), ok: pv("checkbox", true) });
     expect(Object.fromEntries(properties.slice(1).map((p) => [p.id, field(p.id).edit]))).toEqual({ st: "pick", big: "find", tags: "find", share: "line", ok: "check", due: "date", who: "find", rel: "find", url: "line", tel: "line", made: undefined, f: "web" });
-    expect(field("st")).toMatchObject({ text: "Todo", choices: [{ label: "Todo", on: true }, { label: "Done", on: false }] });
+    expect(open({ tags: pv("multiSelect", ["y"]) }).field("tags").pills).toEqual([{ label: "Work", color: "red" }]);
+    expect(field("st")).toMatchObject({ text: "Todo", state: "open", choices: [{ label: "Todo", on: true }, { label: "Done", on: false }] });
     expect(field("ok")).toMatchObject({ on: true });
     for (const p of properties.slice(1)) expect(field(p.id, true)).not.toHaveProperty("edit");
   });

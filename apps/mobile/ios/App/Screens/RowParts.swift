@@ -1,0 +1,513 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import SwiftUI
+
+/// A row of a database as a page: its properties above the text, and below it sub-tasks, what is connected and the
+/// activity (apps/web/src/mobile/NativeFields.tsx). What a field may become is decided there.
+struct PropertyModel: Decodable, Equatable, Identifiable {
+    struct Pill: Decodable, Equatable { let label: String; let color: String }
+    struct Day: Decodable, Equatable { let start: String; let end: String?; let time: Bool? }
+    struct Linked: Decodable, Equatable, Identifiable { let id: String; let label: String }
+    let id: String; let label: String; let text: String; let symbol: String; let edit: String?; let source: String?; let keys: String?
+    let on: Bool?; let choices: [ChoiceModel]?; let many: Bool?; let date: Day?; let link: String?; let pages: [Linked]?
+    let pills: [Pill]?; let state: String?
+
+    var empty: Bool { text.isEmpty && on != true && pills == nil }
+    var address: URL? { link.flatMap { URL(string: $0) }.flatMap { ["https", "http", "mailto", "tel"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil } }
+}
+struct FieldsModel: Decodable, Equatable { let page: String; let fields: [PropertyModel]; let failed: String? }
+struct RunLinkModel: Decodable, Equatable { let page: String; let row: RowModel }
+struct SubtasksModel: Decodable, Equatable { let page: String; let rows: [RowModel]; let done: Int; let create: Bool? }
+struct ConnectedModel: Decodable, Equatable {
+    struct Note: Decodable, Equatable { let text: String; let button: String? }
+    let page: String; let sections: [SectionModel]; let tools: [ChoiceModel]; let note: Note?
+}
+struct TalkModel: Decodable, Equatable {
+    struct Post: Decodable, Equatable, Identifiable {
+        let id: String; let who: String; let when: String
+        let text: [AskModel.Block]?; let source: String?; let state: String?; let line: String?
+    }
+    let page: String; let items: [Post]; let quick: [ChoiceModel]
+    let writable: Bool?; let assign: Bool?; let busy: Bool?; let error: String?; let focus: String?
+}
+/// What a search inside a field finds.
+struct FoundModel: Decodable, Equatable { let choices: [ChoiceModel]; let add: String?; let hint: String? }
+
+/// The parts of a page that is a row.
+struct RowParts: Equatable {
+    var fields: FieldsModel?
+    var run: RunLinkModel?
+    var subtasks: SubtasksModel?
+    var connected: ConnectedModel?
+    var talk: TalkModel?
+}
+
+/// What the parts of a row ask the page for: sheets belong to a screen, and these views lie in a text view.
+@MainActor
+protocol RowPartsHost: AnyObject {
+    func change(_ field: PropertyModel)
+    func pick(_ field: PropertyModel, _ choice: String)
+    func toggle(_ field: PropertyModel)
+    func follow(_ url: URL)
+    func open(page: String)
+    func showAllFields()
+    func retryFields()
+    func tap(_ part: ScreenStore.Part, _ row: RowModel)
+    func act(_ action: RowModel.Action, _ row: RowModel, _ part: ScreenStore.Part)
+    func addSubtask()
+    func connect(_ tool: String)
+    func undoConnect()
+    func comment()
+    func edit(_ post: TalkModel.Post)
+    func remove(_ post: TalkModel.Post)
+    func openRun(_ id: String)
+    func quick(_ id: String)
+    func assign()
+}
+
+/// The properties, name on the left, value on the right, as in Notion on the phone.
+struct FieldsView: View {
+    let model: FieldsModel
+    /// Empty ones stay away while there are many.
+    let all: Bool
+    weak var host: RowPartsHost?
+    @Environment(\.dynamicTypeSize) private var type
+
+    private static let few = 8
+    private var shown: [PropertyModel] { all || model.fields.count <= Self.few ? model.fields : model.fields.enumerated().filter { !$1.empty || $0 < 4 }.map(\.element) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let failed = model.failed {
+                HStack { Text(failed).foregroundStyle(Palette.quiet); Button("Try again") { host?.retryFields() }.fontWeight(.semibold).tint(.primary) }
+                    .font(.subheadline).frame(minHeight: 44)
+            }
+            ForEach(shown) { field in line(field) }
+            let rest = model.fields.count - shown.count
+            if rest > 0 {
+                Button { host?.showAllFields() } label: {
+                    Label("\(rest) empty \(rest == 1 ? "property" : "properties")", systemImage: "chevron.down").font(.subheadline).foregroundStyle(Palette.quiet)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+            }
+            if !model.fields.isEmpty { Divider().padding(.top, 10) }
+        }
+    }
+
+    @ViewBuilder private func line(_ field: PropertyModel) -> some View {
+        switch field.edit {
+        case "pick":
+            Menu {
+                ForEach(field.choices ?? []) { choice in
+                    Button { host?.pick(field, choice.id) } label: { if choice.on == true { Label(choice.label, systemImage: "checkmark") } else { Text(choice.label) } }
+                }
+                Divider()
+                Button { host?.change(field) } label: { Label("Search or create…", systemImage: "magnifyingglass") }
+            } label: { row(field) }
+            .tint(.primary).modifier(Named(field: field))
+        case "check":
+            Button { host?.toggle(field) } label: { row(field) }.buttonStyle(PressStyle()).modifier(Named(field: field)).accessibilityAddTraits(field.on == true ? .isSelected : [])
+        case nil:
+            if let url = field.address { Button { host?.follow(url) } label: { row(field) }.buttonStyle(PressStyle()).modifier(Named(field: field)) }
+            else if let page = field.pages?.first { Button { host?.open(page: page.id) } label: { row(field) }.buttonStyle(PressStyle()).modifier(Named(field: field)) }
+            else { row(field).modifier(Named(field: field)) }
+        default:
+            Button { host?.change(field) } label: { row(field) }.buttonStyle(PressStyle()).modifier(Named(field: field))
+                .contextMenu { if field.address != nil || field.pages != nil { away(field) } }
+        }
+    }
+
+    /// Where a value leads: its address, or the pages it links.
+    @ViewBuilder private func away(_ field: PropertyModel) -> some View {
+        if let url = field.address {
+            Button { host?.follow(url) } label: { Label(url.scheme == "tel" ? "Call" : url.scheme == "mailto" ? "Write a mail" : "Open link", systemImage: url.scheme == "tel" ? "phone" : url.scheme == "mailto" ? "envelope" : "safari") }
+            Button { UIPasteboard.general.string = field.source ?? field.text } label: { Label("Copy", systemImage: "doc.on.doc") }
+        }
+        ForEach(field.pages ?? []) { page in Button { host?.open(page: page.id) } label: { Label(page.label.isEmpty ? "Untitled" : page.label, systemImage: "arrow.up.forward") } }
+    }
+
+    private func row(_ field: PropertyModel) -> some View {
+        let large = type.isAccessibilitySize
+        let look = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        return look {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: field.symbol).font(.footnote).frame(width: 20)
+                Text(field.label).lineLimit(1)
+            }
+            .font(.subheadline).foregroundStyle(Palette.quiet)
+            .frame(width: large ? nil : 132, alignment: .leading)
+            value(field).font(.body).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 10).frame(minHeight: 44).contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func value(_ field: PropertyModel) -> some View {
+        if field.on != nil {
+            Image(systemName: field.on == true ? "checkmark.square.fill" : "square").foregroundStyle(field.on == true ? Palette.action : Palette.quiet)
+        } else if let pills = field.pills {
+            Flow(spacing: 6) { ForEach(Array(pills.enumerated()), id: \.offset) { _, pill in PillView(pill: pill) } }
+        } else if field.text.isEmpty {
+            Text("Empty").foregroundStyle(Color(uiColor: .tertiaryLabel))
+        } else if let state = field.state {
+            HStack(spacing: 6) { GroupMark(state: state); Text(field.text) }.foregroundStyle(.primary)
+        } else {
+            Text(field.text).foregroundStyle(.primary).multilineTextAlignment(.leading).lineLimit(4)
+        }
+    }
+
+    private struct Named: ViewModifier {
+        let field: PropertyModel
+        func body(content: Content) -> some View {
+            content.accessibilityElement(children: .ignore).accessibilityLabel(field.label)
+                .accessibilityValue(field.on.map { $0 ? "On" : "Off" } ?? (field.text.isEmpty ? "Empty" : field.text))
+                .accessibilityAddTraits(field.edit == nil && field.address == nil && field.pages == nil ? [] : .isButton)
+                .accessibilityIdentifier("field-" + field.label)
+        }
+    }
+}
+
+struct PillView: View {
+    let pill: PropertyModel.Pill
+    var body: some View {
+        Text(pill.label).font(.subheadline).lineLimit(1).foregroundStyle(.primary)
+            .padding(.horizontal, 9).padding(.vertical, 3)
+            .background(Color(uiColor: Palette.grounds[pill.color] ?? Palette.wellColor), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+}
+
+/// Everything below the text of a row.
+struct RowTail: View {
+    let parts: RowParts
+    weak var host: RowPartsHost?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            if let run = parts.run { lines([run.row], .run) }
+            if let tasks = parts.subtasks { subtasks(tasks) }
+            if let connected = parts.connected { links(connected) }
+            if let talk = parts.talk { activity(talk) }
+        }
+        .padding(.top, 12)
+        .tint(.primary)
+        .environment(\.openURL, OpenURLAction { [weak host] url in host?.follow(url); return .handled })
+    }
+
+    private func title(_ text: String, _ detail: String? = nil) -> some View {
+        HStack(spacing: 6) {
+            Text(text).font(.headline)
+            if let detail { Text(detail).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet) }
+        }
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func lines(_ rows: [RowModel], _ part: ScreenStore.Part) -> some View {
+        ForEach(rows) { row in
+            Button { host?.tap(part, row) } label: { RowLine(row: row).padding(.vertical, 6).frame(minHeight: 48) }.buttonStyle(PressStyle())
+                .contextMenu {
+                    ForEach(row.actions ?? []) { action in
+                        Button(role: action.danger == true ? .destructive : nil) { host?.act(action, row, part) } label: { Label(action.label, systemImage: action.symbol ?? "circle") }
+                    }
+                }
+        }
+    }
+
+    private func quiet(_ label: String, _ symbol: String, _ id: String, _ press: @escaping () -> Void) -> some View {
+        Button(action: press) {
+            HStack(spacing: 12) { Image(systemName: symbol).font(.title3).frame(width: 28, height: 28); Text(label) }
+                .foregroundStyle(Palette.quiet).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle()).accessibilityIdentifier(id)
+    }
+
+    private func subtasks(_ model: SubtasksModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            title("Sub-tasks", model.rows.isEmpty ? nil : "\(model.done)/\(model.rows.count)")
+            lines(model.rows, .subtasks)
+            if model.create == true { quiet("Add a sub-task", "plus", "row-add-subtask") { host?.addSubtask() } }
+        }
+    }
+
+    private func links(_ model: ConnectedModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                title("Connected")
+                if !model.tools.isEmpty {
+                    Menu {
+                        ForEach(model.tools) { tool in Button { host?.connect(tool.id) } label: { Label(tool.label, systemImage: tool.symbol ?? "link") } }
+                    } label: { Image(systemName: "plus").foregroundStyle(Palette.quiet).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle()) }
+                    .accessibilityLabel("Connect").accessibilityIdentifier("row-connect")
+                }
+            }
+            if let note = model.note {
+                HStack { Text(note.text).foregroundStyle(Palette.quiet); if let button = note.button { Button(button) { host?.undoConnect() }.fontWeight(.semibold) } }
+                    .font(.subheadline).frame(minHeight: 44)
+            }
+            if model.sections.isEmpty { Text("Nothing linked yet.").font(.subheadline).foregroundStyle(Palette.quiet).padding(.vertical, 6) }
+            ForEach(model.sections) { section in lines(section.rows, .connected) }
+        }
+    }
+
+    private func activity(_ model: TalkModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            title("Activity")
+            ForEach(model.items) { post in
+                if let line = post.line { run(post, line) } else { comment(post) }
+            }
+            if let error = model.error { Text(error).font(.subheadline).foregroundStyle(Palette.danger).padding(.vertical, 6) }
+            if model.writable == true {
+                Button { host?.comment() } label: {
+                    HStack { Text("Write a comment…").foregroundStyle(Palette.quiet); Spacer(); if model.busy == true { ProgressView() } }
+                        .padding(.horizontal, 16).frame(minHeight: 48).background(Palette.well, in: Capsule()).contentShape(Capsule())
+                }
+                .buttonStyle(PressStyle()).padding(.top, 10).accessibilityIdentifier("row-comment")
+                Flow {
+                    ForEach(model.quick) { quick in chip(quick.label, "sparkles") { host?.quick(quick.id) }.disabled(model.busy == true) }
+                    if model.assign == true { chip("Assign to agent…", "person.badge.plus") { host?.assign() } }
+                }
+                .padding(.top, 10)
+            }
+        }
+    }
+
+    private func chip(_ label: String, _ symbol: String, _ press: @escaping () -> Void) -> some View {
+        Button(action: press) {
+            Label(label, systemImage: symbol).font(.subheadline).padding(.horizontal, 14).frame(minHeight: 36)
+                .overlay(Capsule().strokeBorder(Color(uiColor: .separator)))
+                .padding(.vertical, 4).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private func run(_ post: TalkModel.Post, _ line: String) -> some View {
+        Button { host?.openRun(post.id) } label: {
+            HStack(spacing: 12) {
+                StateMark(state: post.state ?? "open").frame(width: 28)
+                Text("\(line) · \(post.when)").font(.subheadline).foregroundStyle(Palette.quiet).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color(uiColor: .tertiaryLabel)).accessibilityHidden(true)
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private func comment(_ post: TalkModel.Post) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            LetterMark(letter: post.who.prefix(1).uppercased()).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(post.who).font(.subheadline.weight(.semibold))
+                    Text(post.when).font(.subheadline).foregroundStyle(Palette.quiet)
+                    Spacer(minLength: 0)
+                    if post.source != nil {
+                        Menu {
+                            Button { host?.edit(post) } label: { Label("Edit", systemImage: "pencil") }
+                            Button(role: .destructive) { host?.remove(post) } label: { Label("Delete", systemImage: "trash") }
+                        } label: { Image(systemName: "ellipsis").foregroundStyle(Palette.quiet).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle()) }
+                        .padding(.vertical, -12).accessibilityLabel("Comment actions")
+                    }
+                }
+                AnswerView(blocks: post.text ?? [])
+            }
+        }
+        .padding(.vertical, 10)
+    }
+}
+
+/// All that stands below the text of a page.
+struct PageBelow: View {
+    let row: RowParts
+    let links: [RowModel]
+    let title: String
+    weak var host: RowPartsHost?
+    let tap: (RowModel) -> Void
+
+    private var hasRow: Bool { row.run != nil || row.subtasks != nil || row.connected != nil || row.talk != nil }
+    var empty: Bool { !hasRow && links.isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            if hasRow { RowTail(parts: row, host: host) }
+            if !links.isEmpty { PageLinks(title: title, rows: links, tap: tap) }
+        }
+    }
+}
+
+/// Something written into a sheet: a value, a comment, sub-tasks one after the other.
+struct WriteSheet: View {
+    enum Outcome { case done, again, refused(String) }
+    let title: String
+    let button: String
+    var hint = ""
+    var keys: UIKeyboardType = .default
+    /// Return makes a new line instead of sending.
+    var long = false
+    @State var text: String
+    /// Keeps what was written when the sheet is pushed away.
+    var kept: (String) -> Void = { _ in }
+    let send: (String, @escaping (Outcome) -> Void) -> Void
+    @State private var error: String?
+    @State private var busy = false
+    @FocusState private var writing: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField(hint, text: $text, axis: long ? .vertical : .horizontal).lineLimit(long ? 3...12 : 1...1)
+                        .font(.title3).focused($writing).keyboardType(keys).submitLabel(.done)
+                        .textInputAutocapitalization(keys == .default ? .sentences : .never).autocorrectionDisabled(keys != .default)
+                        .onSubmit { if !long { go() } }
+                        .accessibilityLabel(title).accessibilityIdentifier("row-write")
+                    if let error { Text(error).font(.subheadline).foregroundStyle(Palette.danger) }
+                }
+                .padding(20)
+            }
+            .background(Palette.panel.ignoresSafeArea())
+            .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.tint(.primary) }
+                ToolbarItem(placement: .confirmationAction) { Button(button) { go() }.fontWeight(.semibold).disabled(busy) }
+            }
+        }
+        .onAppear { writing = true }
+        .onChange(of: text) { _, now in error = nil; kept(now) }
+    }
+
+    private func go() {
+        guard !busy else { return }
+        busy = true
+        send(text) { outcome in
+            busy = false
+            switch outcome {
+            case .done: Haptics.shared.play(.success); dismiss()
+            case .again: Haptics.shared.play(.soft); text = ""; writing = true
+            case .refused(let why): Haptics.shared.play(.error); error = why
+            }
+        }
+    }
+}
+
+/// Search in a field and tick: options, people, linked pages.
+struct FindSheet: View {
+    let field: PropertyModel
+    let find: (String, @escaping (FoundModel?) -> Void) -> Void
+    let pick: (String) -> Void
+    let add: (String) -> Void
+    @State private var query = ""
+    @State private var found: FoundModel?
+    /// Answers come in the order the workspace finds them, not in the order of the questions.
+    @State private var asked = 0
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(found?.choices ?? []) { choice in
+                        Button { Haptics.shared.play(.selection); pick(choice.id); after() } label: {
+                            HStack {
+                                Text(choice.label.isEmpty ? "Untitled" : choice.label).frame(maxWidth: .infinity, alignment: .leading)
+                                if choice.on == true { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.action) }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityAddTraits(choice.on == true ? .isSelected : [])
+                    }
+                    if let name = found?.add { Button { Haptics.shared.play(.soft); add(name); query = ""; after() } label: { Label("Add “\(name)”", systemImage: "plus") } }
+                    if let found, found.choices.isEmpty, found.add == nil { Text(found.hint ?? "Nothing found").foregroundStyle(Palette.quiet) }
+                }
+                .tint(.primary).listRowBackground(Palette.card)
+            }
+            .screenList()
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
+            .navigationTitle(field.label).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold).tint(.primary) } }
+        }
+        .onAppear { look() }
+        .onChange(of: query) { _, _ in look() }
+    }
+
+    private func after() { if field.many == true { look() } else { dismiss() } }
+
+    private func look() {
+        asked += 1
+        let turn = asked
+        find(query.trimmingCharacters(in: .whitespaces)) { next in if turn == asked, let next { found = next } }
+    }
+}
+
+/// A date with what may belong to it: a time, an end.
+struct DateSheet: View {
+    let field: PropertyModel
+    let save: (_ start: String, _ end: String, _ time: Bool) -> Void
+    @State private var has: Bool
+    @State private var start: Date
+    @State private var end: Date
+    @State private var time: Bool
+    @State private var ends: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    init(field: PropertyModel, save: @escaping (String, String, Bool) -> Void) {
+        self.field = field
+        self.save = save
+        let from = DayText.date(field.date?.start) ?? .now
+        _has = State(initialValue: field.date != nil)
+        _start = State(initialValue: from)
+        _end = State(initialValue: DayText.date(field.date?.end) ?? from)
+        _time = State(initialValue: field.date?.time == true)
+        _ends = State(initialValue: field.date?.end != nil)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    DatePicker(field.label, selection: change($start), displayedComponents: .date).datePickerStyle(.graphical).tint(Palette.action)
+                }
+                .listRowBackground(Palette.card)
+                Section {
+                    Toggle("Time", isOn: change($time))
+                    if time { DatePicker("Starts", selection: change($start), displayedComponents: .hourAndMinute) }
+                    Toggle("End date", isOn: change($ends))
+                    if ends { DatePicker("Ends", selection: change($end), in: start..., displayedComponents: time ? [.date, .hourAndMinute] : .date) }
+                }
+                .tint(Palette.action).listRowBackground(Palette.card)
+                if has {
+                    Section { Button("Clear", role: .destructive) { Haptics.shared.play(.soft); save("", "", false); dismiss() } }.listRowBackground(Palette.card)
+                }
+            }
+            .screenList()
+            .navigationTitle(field.label).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold).tint(.primary) } }
+        }
+    }
+
+    /// Every change is saved at once, as everywhere in Based.
+    private func change<Value>(_ value: Binding<Value>) -> Binding<Value> {
+        Binding(get: { value.wrappedValue }, set: { next in
+            value.wrappedValue = next
+            Haptics.shared.play(.selection)
+            if end < start { end = start }
+            has = true
+            save(DayText.text(start, time: time), ends ? DayText.text(end, time: time) : "", time)
+        })
+    }
+}
+
+/// Days and times as the workspace writes them, whatever calendar the iPhone shows.
+enum DayText {
+    static func text(_ date: Date, time: Bool) -> String {
+        let p = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let day = String(format: "%04d-%02d-%02d", p.year ?? 0, p.month ?? 0, p.day ?? 0)
+        return time ? day + String(format: "T%02d:%02d", p.hour ?? 0, p.minute ?? 0) : day
+    }
+
+    static func date(_ text: String?) -> Date? {
+        let parts = (text ?? "").split(whereSeparator: { "-T:".contains($0) }).compactMap { Int($0) }
+        guard parts.count >= 3 else { return nil }
+        return Calendar(identifier: .gregorian).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: parts.count > 4 ? parts[3] : 12, minute: parts.count > 4 ? parts[4] : 0))
+    }
+}

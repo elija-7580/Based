@@ -378,8 +378,8 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 
 Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. Das geschieht Schirm für Schirm, die App bleibt
 dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks,
-Library, jede Datenbank, die als Liste oder Board steht (eine Tabelle steht am Telefon als Liste), und Seiten mit Text. Noch
-Web: Boards mit Bahnen, die übrigen Ansichten, Zeilen, Kalender, Mail, Chat, Agenten, Einstellungen und Seiten, in denen
+Library, jede Datenbank, die als Liste oder Board steht (eine Tabelle steht am Telefon als Liste), Seiten mit Text und die Zeilen
+der Datenbanken. Noch Web: Boards mit Bahnen, die übrigen Ansichten, Zeilen mit GitHub-Issue, Kalender, Mail, Chat, Agenten, Einstellungen und Seiten, in denen
 etwas steht, das iOS noch nicht zeichnet (Tabelle, Spalten, Datenbank, Board, Datei, Formel als Block, Embed, Meeting).
 
 | Was | Element von iOS |
@@ -404,6 +404,10 @@ etwas steht, das iOS noch nicht zeichnet (Tabelle, Spalten, Datenbank, Board, Da
 | Über der Tastatur | schwebende Leiste aus Glas (vor iOS 26 ein Streifen), rollt seitlich: Insert, Turn into, To-do, Zeichenformat, Link, Color, Einrücken, Verschieben, Mention, Undo, More; rechts fest „Hide keyboard“. Was an der Schreibmarke gilt, liegt auf `phone-panel-well` |
 | „/“ und „@“ | Liste über der Leiste, Zeilen 48 pt, höchstens viereinhalb sichtbar; sie filtert beim Tippen |
 | Backlinks | Zeilen unter dem Text |
+| Zeile einer Datenbank | eine Seite, die sich hereinschiebt (kein Peek): Titel, Eigenschaften, Text, darunter Unteraufgaben, Connected, Activity, Backlinks |
+| Eigenschaften | Name links (132 pt, leise), Wert rechts, Zeilen 44 pt; bei sehr großer Schrift untereinander. Auswahl als farbige Marke (Radius 7), Status mit Kreis, leer steht „Empty“. Ab neun Feldern stecken leere hinter „n empty properties“ |
+| Wert ändern | Status und Auswahl: `Menu`; Kästchen: ein Tipp; Datum: Blatt mit `DatePicker`, Time, End date, Clear; mehrere Optionen, Personen, Relationen: Blatt mit Suche und Haken; Text, Zahl, Link: Blatt mit Feld und Tastatur der Art; Dateien: Fenster aus dem Web |
+| Kommentar, Unteraufgabe | Blatt mit Feld; eine weggewischte Nachricht bleibt als Entwurf stehen. Return legt die nächste Unteraufgabe an, leer schließt es |
 | Freigabe | Karte mit „Deny“ und „Allow“; beide warten eine halbe Sekunde, nachdem sie erscheinen oder wechseln |
 
 - **Daten und Regeln bleiben im Web.** Ein Bereich beschreibt mit `useNativePart` (`apps/web/src/mobile/nativeScreens.ts`), was

@@ -252,6 +252,74 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(find("Interview questions for Mia").waitForExistence(timeout: 8), "The new title is not on Home")
     }
 
+    /// A row of a database as a page: every kind of property, then a task with sub-tasks and comments.
+    func testRow() throws {
+        try launch()
+        tab("Search")
+        app.searchFields.firstMatch.typeText("Schmid")
+        pause(1.5)
+        row("Schmid Removals")
+        let field = { (name: String) in self.app.descendants(matching: .any)["field-" + name].firstMatch }
+        XCTAssertTrue(field("Status").waitForExistence(timeout: 15), "The properties are not drawn by iOS")
+        pause(1)
+        photo("30-row")
+        press(field("Status"), "Status")
+        photo("30b-row-status")
+        press(app.buttons["Booked"].firstMatch, "Booked")
+        XCTAssertEqual(field("Status").value as? String, "Booked")
+        press(field("Date"), "Date")
+        photo("30c-row-date")
+        press(app.buttons["Done"].firstMatch, "Done")
+        press(field("Offers"), "Offers")
+        photo("30d-row-options")
+        press(app.buttons["Storage"].firstMatch, "Storage")
+        press(app.buttons["Done"].firstMatch, "Done")
+        XCTAssertEqual(field("Offers").value as? String, "Van, Boxes, Storage")
+        press(field("Price"), "Price")
+        let write = app.descendants(matching: .any)["row-write"].firstMatch
+        XCTAssertTrue(write.waitForExistence(timeout: 5), "No field for the price")
+        photo("30e-row-number")
+        write.typeText("x")
+        press(app.buttons["Save"].firstMatch, "Save")
+        XCTAssertTrue(app.staticTexts["Enter a number"].exists, "A word was taken for a number")
+        press(app.buttons["Cancel"].firstMatch, "Cancel")
+        press(field("Insured"), "Insured")
+        XCTAssertEqual(field("Insured").value as? String, "Off")
+        app.textViews["page-text"].firstMatch.swipeUp(velocity: .slow)
+        pause(0.8)
+        photo("30f-row-below")
+        bar("native-back")
+
+        tab("Tasks")
+        bar("native-New task")
+        let entry = app.textFields["list-entry"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new task")
+        entry.typeText("Plan the moving day\n")
+        pause(0.8)
+        entry.typeText("\n")
+        row("Plan the moving day")
+        let comment = app.descendants(matching: .any)["row-comment"].firstMatch, page = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 15), "The task is not a page of iOS")
+        pause(1.5)
+        photo("31-task")
+        for _ in 0..<4 where !(comment.exists && comment.isHittable) { page.swipeUp(velocity: .slow); pause(0.6) }
+        press(app.descendants(matching: .any)["row-add-subtask"].firstMatch, "Add a sub-task")
+        write.typeText("Label the boxes\n")
+        pause(0.8)
+        write.typeText("Empty the fridge\n")
+        pause(0.8)
+        press(app.buttons["Cancel"].firstMatch, "Cancel")
+        XCTAssertTrue(find("Empty the fridge").waitForExistence(timeout: 8), "The second sub-task is missing")
+        for _ in 0..<4 where !comment.isHittable { page.swipeUp(velocity: .slow); pause(0.6) }
+        press(comment, "Write a comment")
+        write.typeText("The van comes at nine.")
+        photo("31b-task-comment")
+        press(app.buttons["Send"].firstMatch, "Send")
+        XCTAssertTrue(app.staticTexts["The van comes at nine."].waitForExistence(timeout: 8), "The comment is missing")
+        pause(0.5)
+        photo("31c-task-below")
+    }
+
     /// Write two tasks, tick one off and take it back, give one a day, hold one.
     private func tasks() {
         bar("native-New task")
