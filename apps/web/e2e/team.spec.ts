@@ -96,10 +96,12 @@ for (const theme of ["light", "dark"] as const) {
     const squadDialog = page.getByTestId("team-squad-editor");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await squadDialog.getByLabel("Name").fill("Launch");
-    await squadDialog.getByTestId("team-squad-lead").getByRole("button").click();
-    await page.getByRole("menuitem", { name: "Researcher" }).click();
-    await squadDialog.getByTestId("team-squad-members").getByLabel("Writer").check();
-    await expect(squadDialog.getByTestId("team-squad-members").getByLabel("Researcher")).toHaveCount(0);
+    await squadDialog.getByRole("button", { name: "Add Researcher" }).click();
+    await squadDialog.getByRole("button", { name: "More for Researcher" }).click();
+    await page.getByRole("menuitem", { name: "Make lead" }).click();
+    await expect(squadDialog.getByRole("group", { name: "Researcher, lead" })).toBeVisible();
+    await squadDialog.getByRole("button", { name: "Add Writer" }).click();
+    await expect(squadDialog.getByTestId("squad-seat")).toHaveCount(2);
     if (theme === "light") await shots(page, "squad-dialog", theme, browserName);
     await squadDialog.getByRole("button", { name: "Create squad" }).click();
     await expect(page.getByTestId("team-squads").getByRole("listitem", { name: "Launch" })).toContainText("Lead: Researcher · Writer");

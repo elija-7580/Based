@@ -21,10 +21,11 @@ import { VirtualList } from "@based/ui";
 import { BasedButton, BasedConfirm, BasedInlineForm, BasedEmpty, BasedField, BasedIconButton, BasedMenu, BasedNavRow, BasedSwitcher, BasedTabs, BasedToast, type BasedMenuItem, visibleKeys } from "@based/ui/astryx";
 import { namedView, openMailPrompt, useViewDetail } from "../chat/viewContext.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext, type CSSProperties } from "react";
+import { useAreaView } from "../shell/areaView.js";
 import { ActivePane, AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { Icon, type IconName } from "../icons.js";
 import { listKeyAction } from "../shell/listKeys.js";
-import type { Route } from "../shell/router.js";
+import type { Navigate, Route } from "../shell/router.js";
 import { DeliveryToast, ScheduledMail } from "./ScheduledMail.js";
 import { GmailLabelsButton } from "./GmailLabels.js";
 import { ExportMailButton, ImportMailDialog } from "./MailArchive.js";
@@ -81,9 +82,13 @@ const rowID = (id: string) => `mail-row-${id.replace(/[^\w-]/g, "_")}`;
 
 import type { StoreClient } from "../worker/client.js";
 
+const INBOX = "inbox";
+/** Das gewählte Postfach für die Adresse: Ansicht oder Ordner, dahinter das Konto, wenn eines gewählt ist. */
+const boxOf = (sel: { view: string; accountId?: string | undefined }) => encodeURIComponent(sel.view) + (sel.accountId ? "/" + encodeURIComponent(sel.accountId) : "");
+
 export interface MailScreenProps {
   client?: StoreClient | undefined;
-  onNavigate: (r: Route) => void;
+  onNavigate: Navigate;
   /** Unterhaltung aus der Adresse (`#mail/<id>`): wird geöffnet, sobald Mail bereit ist; ohne sie steht die Liste. */
   threadId?: string | undefined;
   store?: MailStore;
@@ -91,6 +96,7 @@ export interface MailScreenProps {
 
 export function MailScreen({ client, onNavigate, threadId, store = mailStore() }: MailScreenProps) {
   const s = useSyncExternalStore(store.subscribe, store.getState);
+  const place = useAreaView();
   const root = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
   // Liste neben der Lesefläche (wie in Apple Mail) ist der Standard; „Show list only“ unter More stellt je Gerät um. Greift erst ab einer Breite, in der beides Platz hat.
@@ -124,16 +130,27 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
     const open = store.getState().openId;
     if (threadId && open !== threadId) void store.open(threadId);
     else if (!threadId && open) store.close();
-  }, [ready, threadId, store]);
+    // Das Postfach steht auch in der Adresse; über einer Unterhaltung bleibt das gewählte stehen.
+    if (!threadId && boxOf(store.getState().selection) !== (place.at ?? INBOX)) {
+      const [view, accountId] = (place.at ?? INBOX).split("/").map(decodeURIComponent);
+      store.select({ view: view!, accountId: accountId && store.getState().accounts.some((a) => a.id === accountId) ? accountId : undefined });
+    }
+  }, [ready, threadId, place.at, store]);
   // Speicher → Adresse: wer eine Unterhaltung öffnet, schließt oder weiterblättert, steht danach auf ihrer Adresse.
   const navigate = useRef(onNavigate);
   navigate.current = onNavigate;
-  const shown = useRef(s.openId);
+  const box = boxOf(s.selection);
+  const shown = useRef({ openId: s.openId, box });
   useEffect(() => {
-    if (!ready || s.openId === shown.current) return;
-    shown.current = s.openId;
-    if (s.openId !== threadId) navigate.current(s.openId ? { name: "mail", thread: s.openId } : { name: "mail" });
-  }, [ready, s.openId, threadId]);
+    const before = shown.current;
+    if (!ready || (s.openId === before.openId && box === before.box)) return;
+    shown.current = { openId: s.openId, box };
+    const at = box === INBOX ? undefined : box;
+    if (s.openId) { if (s.openId !== threadId) navigate.current({ name: "mail", thread: s.openId }); }
+    // Ein anderes Postfach ist ein neuer Schritt, das Schließen einer Unterhaltung führt auf ihre Liste zurück.
+    else if (threadId && box === before.box) navigate.current({ name: "mail", ...(at ? { at } : {}) }, { up: true });
+    else if (threadId || at !== place.at) place.go(at);
+  }, [ready, s.openId, box, threadId, place]);
 
   const focusRow = useCallback((id: string | undefined) => {
     if (!id) return;

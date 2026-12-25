@@ -20,6 +20,8 @@ import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from 
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
 import { bookingToolHost, registerBookingRoutes, type BookingApi } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
+import { RunFolders } from "./cloud-agent-tools.js";
+import { sharedCalendarTools } from "./shared-calendar-tools.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mcpChallenge, McpGrants, registerMcpOAuth, requestOrigin } from "./mcp-oauth.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
@@ -76,6 +78,8 @@ import { BadRequest, ProtocolMismatch, PROTOCOL_HEADER, WaitLimit, decodePush, D
 
 export interface AppOptions extends SyncServiceOptions {
   cloudRoots?: CloudSource;
+  /** Freigegebene Ordner für Läufe über ein Abo (CLOUD-FOLDERS.md); dieselbe Quelle wie für die API-Läufe. */
+  runFolders?: CloudSource | undefined;
   token: string;
   /** BSD-609: wo Rückfragen in Based warten (Based Notes Beta: Einstellungen → Connect AI apps), für die Antwort an die KI-App. */
   requestPlace?: string | undefined;
@@ -234,11 +238,14 @@ export function createApp(opts: AppOptions): App {
     opts.nowMillis ?? Date.now, ledger, !opts.agentPinnedOnly && opts.scheduleEvery !== false, db);
   const shared = opts.shared ?? new SharedAccounts(sharedAccountFiles(typeof opts.db === "string" ? opts.db : undefined));
   if (opts.mail !== false) shared.google = (input, signal) => mail.workspaceTool(input as Parameters<MailService["workspaceTool"]>[0], signal);
+  if (opts.mail !== false) shared.googleDrive = (input, signal) => mail.driveFile(input, signal);
   const connections = new SharedConnectionTools(sync.store, shared);
+  const sharedCalendars = sharedCalendarTools(sync.store, shared, { ...opts.calendar, ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
+  const runFolders = opts.runFolders ? new RunFolders(sync.store, opts.runFolders) : undefined;
   // Buchungslinks als Werkzeuge: die Routen (und damit `bookingApi`) entstehen weiter unten, die Agenten schon hier.
   const booking: { api?: BookingApi } = {};
   const bookingTools = bookingToolHost(() => booking.api, { ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
-  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: opts.caldav === false ? bookingTools : combineToolHosts(caldav.tools, bookingTools), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections });
+  const engine = opts.agentEngine?.(sync.store, { mail: opts.mail === false ? undefined : mail, calendar: combineToolHosts(...(opts.caldav === false ? [] : [caldav.tools]), bookingTools, sharedCalendars), ...(web ? { web: webToolHost(web) } : {}), github: github.tools, connections });
   const triage = engine && opts.mail !== false ? mailTriage(mail, sync.store, engine) : undefined;
   const rankFacts = process.env.BASED_AGENT_MEMORY_VECTORS === "1" ? rankServerFacts(pages) : undefined;
   const owners = new RunOwners(db, opts.nowMillis);
@@ -314,6 +321,13 @@ export function createApp(opts: AppOptions): App {
     if (booking.api?.list().configured) on.push(bookingTools);
     return on.length ? combineToolHosts(...on) : undefined;
   };
+  // Läufe und Chats über ein Abo holen ihre Werkzeuge hier; sie sollen dasselbe können wie Läufe über einen API-Schlüssel.
+  const planTools = async (runID: string | null): Promise<ToolHost | undefined> => {
+    const on = [sharedCalendars, ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
+    return on.length ? combineToolHosts(...on) : undefined;
+  };
+  // Zugestimmte Rückfragen: auch die aus Läufen über ein Abo.
+  const requestTools = combineToolHosts(...hostTools, github.tools);
   // Emptying the trash has no explicit arguments. Bind approval to the actual set of trash entries as well.
   const effectInput = (name: string, input: unknown) => name === "empty_trash"
     ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() }
@@ -355,8 +369,8 @@ export function createApp(opts: AppOptions): App {
           }).catch(() => failed(id));
           continue;
         }
-        if (!mcpExtra?.specs.some(s => s.name === pending.resume!.name)) { failed(id); continue; }
-        void runApprovedHostRequests(sync.store, mcpExtra, effectGate, [id]).catch(() => failed(id));
+        if (!requestTools.specs.some(s => s.name === pending.resume!.name)) { failed(id); continue; }
+        void runApprovedHostRequests(sync.store, requestTools, effectGate, [id]).catch(() => failed(id));
       } catch { failed(id); } finally { shareRun = undefined; }
     }
   };
@@ -815,14 +829,16 @@ export function createApp(opts: AppOptions): App {
       // Schwärzen kann nur die App. Läufe des Servers selbst (`run`) bekommen nie geschwärzten Text.
       const session = !run && caller?.kind === "owner" && !caller.device ? url.searchParams.get("session") : null;
       const scope = run ? () => runScope(sync.store, run) : chat ? () => ({}) : undefined;
-      const [own, linked] = await Promise.all([mcpTools(scope !== undefined), scope ? connections.host(scope) : undefined]);
-      const extra = own && linked ? combineToolHosts(own, linked) : own ?? linked;
+      const [own, linked, plan] = await Promise.all([mcpTools(scope !== undefined), scope ? connections.host(scope) : undefined, scope?.() ? planTools(run) : undefined]);
+      const hosts = [own, plan, linked].filter((h) => h !== undefined);
+      const extra = hosts.length ? combineToolHosts(...hosts) : undefined;
+      const scoped = (name: string) => name.startsWith("mcp__") || plan?.specs.some((s) => s.name === name) === true;
       const device = caller?.kind === "shared" ? undefined : caller?.device;
       const app = device && devices.list().find((d) => d.id === device);
       if (device && !app) return error("Access revoked", 401);
       const server = createMcpServer(pages, {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
-        refuse: (name, write) => scope && name.startsWith("mcp__") ? scopeRefusal(scope(), name, write) : undefined,
+        refuse: (name, write) => scope && scoped(name) ? scopeRefusal(scope(), name, write) : undefined,
         ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,

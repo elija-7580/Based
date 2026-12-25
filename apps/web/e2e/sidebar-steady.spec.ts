@@ -198,3 +198,40 @@ test("„Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist", asy
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("based.layout.v1")!).pageTree)).toBe(false);
   await expect(page.getByRole("tree", { name: "Pages" }).getByRole("treeitem", { name: "Private" })).toHaveCount(0);
 });
+
+// Elijá 25.12.2026: „wenn ich auf Chat drücke, wechselt die komplette Ansicht“, „bei Tasks, wenn ich auf Projects drücke, auch“.
+const columnPlaces = (page: Page, prefix: string) => page.getByTestId("area-column").evaluate((col, p) =>
+  [...col.querySelectorAll<HTMLElement>(p)].map((el) => el.dataset.testid + " " + Math.round(el.getBoundingClientRect().top) + " " + Math.round(el.getBoundingClientRect().left)), prefix);
+
+for (const [w, h] of [[1280, 820], [1728, 1000]] as const) {
+  test(`Chat und Projects lassen die Spalte ihres Bereichs stehen (${w}×${h})`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+    await page.setViewportSize({ width: w, height: h });
+    await ready(page, "#team");
+    const column = page.getByTestId("area-column");
+    const agents = "[data-testid^=team-tab-], [data-testid=family-chat]";
+    await expect(column.getByTestId("team-tab-memory")).toBeVisible();
+    const team = await columnPlaces(page, agents);
+    expect(team.length).toBeGreaterThan(5);
+    await column.getByTestId("family-chat").click();
+    await expect(page.locator(".chat-view")).toBeVisible();
+    await expect(column.getByTestId("family-chat")).toHaveAttribute("aria-current", /.+/);
+    await expect.poll(() => columnPlaces(page, agents)).toEqual(team);
+    await column.getByTestId("team-tab-runs").click();
+    await expect(page).toHaveURL(/#team-runs$/);
+    expect(await columnPlaces(page, agents)).toEqual(team);
+
+    await page.evaluate(() => { location.hash = "tasks"; });
+    const tasks = "[data-testid^=tasks-nav-]:not([data-testid^=tasks-nav-project]), [data-testid=family-projects]";
+    await expect(column.getByTestId("tasks-nav-requests")).toBeVisible();
+    const list = await columnPlaces(page, tasks);
+    expect(list).toHaveLength(3);
+    await column.getByTestId("family-projects").click();
+    await expect(page).toHaveURL(/#team-projects$/);
+    await expect(page.getByRole("button", { name: "New project" }).first()).toBeVisible();
+    await expect.poll(() => columnPlaces(page, tasks)).toEqual(list);
+    await column.getByTestId("tasks-nav-requests").click();
+    await expect(page.locator(".tasks-screen")).toHaveAttribute("data-tab", "requests");
+    expect(await columnPlaces(page, tasks)).toEqual(list);
+  });
+}

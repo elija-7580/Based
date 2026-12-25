@@ -11,6 +11,7 @@ import { googleAccess, setGoogleAccess } from "./googleAccess.js";
 vi.mock("../chat/mcp.js", () => ({
   mcpRuntime: () => ({
     subscribe: () => () => undefined, getState: () => 0,
+    serverDrive: () => undefined,
     googleDrive: () => ({ id: "drive-a", data: { exposeToAgents: false } }),
   }),
 }));

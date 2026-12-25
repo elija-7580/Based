@@ -112,7 +112,8 @@ export function resolveInboxText(store: WorkspaceStore, o: { run_id: string; dec
   if (isToolRequest(run.data)) throw new ToolError("Only the user can answer this request, in Based's inbox. An agent can't approve it.");
   const approval = run.data.approval;
   if (!approval) throw new ToolError(`${run.name || "This run"} waits for something else than an approval – answer it in Based.`);
-  if (run.data.projectID || approval.server !== undefined || mustAsk(approval.name) || companyVerdictIn(store, approval.name, approval.arguments, true)) throw new ToolError("Only the user can answer this approval in Based.");
+  // Änderungen über eine Verbindung (Drive, Linear …) gehen nach außen: kein Agent gibt sie einem anderen frei.
+  if (run.data.projectID || approval.server !== undefined || approval.name.startsWith("mcp__") || mustAsk(approval.name) || companyVerdictIn(store, approval.name, approval.arguments, true)) throw new ToolError("Only the user can answer this approval in Based.");
   const d = o.decision.trim().toLowerCase();
   if (d === "allow" || d === "approve" || d === "yes") {
     agents.updateRun(run.id, { status: "queued", approval: null, lease: null, resume: { ...approval, ok: true } });

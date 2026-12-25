@@ -12,7 +12,7 @@ import { rowTitle } from "../logic/rowTitle.js";
 import { flatten, galleryColumns, limitRows, type FlatItem } from "../logic/layout.js";
 import { hrefOf, optionTone, storedFiles } from "../logic/values.js";
 import { Icon, type Anchor } from "../ui.js";
-import { CardBody, cardProperties, EmptyState, GestureNote, GroupHeader, groupProperty, hasValue, RowMenu, useAddRow, type NoteAction } from "./shared.js";
+import { CardBody, cardProperties, EmptyState, GestureNote, GroupHeader, groupProperty, hasValue, noRows, RowMenu, useAddRow, type NoteAction } from "./shared.js";
 import { useRowDrag } from "./rowDrag.js";
 import { DeletedBar, touchOnly, type RowTool } from "./Table.js";
 import { BasedIconButton, BasedRowEntry } from "@based/ui/astryx";
@@ -271,7 +271,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
         if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} stacked={stacked} task={task} />;
         return null;
       }} />
-      {result.rows.length === 0 && <EmptyState>No {noun?.[1] ?? "pages"}.</EmptyState>}
+      {result.rows.length === 0 && <EmptyState>{noRows(noun, search, !!view.filter?.items.length)}</EmptyState>}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
       {editing && editRow && editProp && <CellEditor row={editRow} prop={editProp} anchor={editing.anchor} onClose={() => { const el = editing.anchor; setEditing(null); if (el instanceof HTMLElement) el.focus(); }} />}
     </div>
@@ -306,7 +306,7 @@ function Cover({ row, view }: { row: Block; view: DatabaseView }) {
 
 const CARD_HEIGHT: Record<string, number> = { small: 180, medium: 220, large: 280 };
 
-export function GalleryLayout({ view, result }: { view: DatabaseView; result: QueryResult }) {
+export function GalleryLayout({ view, result, search }: { view: DatabaseView; result: QueryResult; search?: string }) {
   const noun = useContext(RowNoun);
   const { store, db, locked, isAgentEdit } = useDB();
   const props = useMemo(() => cardProperties(view, db), [view, db]);
@@ -354,7 +354,7 @@ export function GalleryLayout({ view, result }: { view: DatabaseView; result: Qu
           </div>
         );
       }} />
-      {result.rows.length === 0 && <EmptyState>No {noun?.[1] ?? "pages"}.</EmptyState>}
+      {result.rows.length === 0 && <EmptyState>{noRows(noun, search, !!view.filter?.items.length)}</EmptyState>}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
       {editing && editRow && <CellEditor row={editRow} prop={title} anchor={editing.anchor} onClose={() => setEditing(null)} />}
     </div>

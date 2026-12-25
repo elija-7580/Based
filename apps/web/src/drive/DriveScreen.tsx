@@ -28,7 +28,7 @@ import { StoragePicker, DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
 import { countLabel, DEFAULT_VIEW, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
-import type { Route } from "../shell/router.js";
+import type { Navigate, Route } from "../shell/router.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
 import { useCreateIntent } from "../shell/createIntent.js";
@@ -57,7 +57,7 @@ function dropSecondClick() {
   setTimeout(off, 600);
 }
 
-export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle, onLibrary }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: (r: Route) => void; onConnectGoogle?: (() => void) | undefined; onLibrary?: (() => void) | undefined }) {
+export function DriveScreen({ client, state, route, onNavigate, onConnectGoogle, onLibrary }: { client: StoreClient; state: ShellState; route: DriveRoute; onNavigate: Navigate; onConnectGoogle?: (() => void) | undefined; onLibrary?: (() => void) | undefined }) {
   const google = useGoogleDrive(client, onConnectGoogle);
   const snap = state.drive;
   const loadError = useSnapshot(client, "drive", state.ready && !snap);

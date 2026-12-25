@@ -319,7 +319,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
         <GroupSection view={live} groups={groups} />
       </Popover>}
       {showsRows && (searching
-        ? <input className="dbui-input dbui-search" type="search" placeholder="Search" aria-label="Search this view" {...toolKey("L", "Search")} value={search} autoFocus onChange={(e) => setSearch(e.target.value)}
+        ? <input className="dbui-input dbui-search" type="search" placeholder="Search" aria-label="Search this view" value={search} autoFocus onChange={(e) => setSearch(e.target.value)}
             onBlur={() => { if (!search) setSearching(false); }} onKeyDown={(e) => { if (e.key === "Escape") { setSearch(""); setSearching(false); } }} />
         : <button type="button" className="dbui-icon-btn" aria-label="Search" {...toolKey("L", "Search")} onClick={() => setSearching(true)}><Icon name="search" size={14} /></button>)}
       <button type="button" className="dbui-icon-btn" aria-label="View settings" onClick={(e) => setSettings(e.currentTarget)}><Icon name="settings" size={14} /></button>

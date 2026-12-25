@@ -60,7 +60,7 @@ export async function fillWorkspace(page: Page): Promise<FullWorkspace> {
     for (let i = 0; i < 16; i++) {
       const run = await c.agents({ op: "createRun", data: { kind: "subagent", status: "running", agentID: "00000000-0000-4000-8000-0000000a6e17", title: name(i), instructions: name(i), startedAt: now } });
       const status = states[i % 4]!;
-      await c.agents({ op: "updateRun", id: run.id, patch: { status, ...(status === "needsYou" ? { approval: { callID: "c" + i, name: "trash_page", arguments: {} } } : status === "done" ? { result: "Done. Three pages changed, two sources linked." } : status === "failed" ? { result: "The model did not answer." } : {}) } });
+      await c.agents({ op: "updateRun", id: run.id, patch: { status, ...(status === "needsYou" ? { approval: { callID: "c" + i, name: "trash_page", arguments: { id: first } } } : status === "done" ? { result: "Done. Three pages changed, two sources linked." } : status === "failed" ? { result: "The model did not answer." } : {}) } });
     }
     await c.agents({ op: "inboxSync" });
     await c.settled?.();

@@ -6,11 +6,11 @@ import { MailError } from "@based/brain/mail";
 import { z } from "zod";
 import { tokenEquals } from "../router.js";
 
-// Drive's REST folder picker needs a device grant. Never return a mailbox bearer to make it work.
+// Never return a mailbox bearer. The file view of Drive goes through `driveFile` (service.ts), agents through the MCP server.
 const services = MCP_CATALOG.filter(s => s.oauthClient === "google" && s.auth === "oauth"
-  && ["google-docs", "google-sheets", "google-slides", "google-gmail", "google-calendar", "google-tasks"].includes(s.id)
+  && ["google-drive", "google-docs", "google-sheets", "google-slides", "google-gmail", "google-calendar", "google-tasks"].includes(s.id)
   && s.scopes?.length && /^https:\/\/[a-z]+mcp\.googleapis\.com\/mcp\/v1$/.test(s.url ?? ""));
-export const workspaceSelection = z.array(z.object({ service: z.string().max(64), key: z.string().uuid() }).strict()).max(6);
+export const workspaceSelection = z.array(z.object({ service: z.string().max(64), key: z.string().uuid() }).strict()).max(7);
 export type WorkspaceSelection = z.infer<typeof workspaceSelection>;
 export function workspaceScopes(items: WorkspaceSelection) {
   if (new Set(items.map(i => i.service)).size !== items.length) throw new MailError("Duplicate Google service.", 400);
@@ -33,11 +33,15 @@ export const workspaceRequest = z.object({
 }).strict();
 export type WorkspaceRequest = z.infer<typeof workspaceRequest>;
 
+/** The service of a request must be one this mailbox was granted, with the key handed out at sign-in. */
+export const grantedService = (grants: WorkspaceSelection, service: string, key: string) =>
+  services.find(s => s.id === service && grants.some(g => g.service === s.id && tokenEquals(g.key, key)));
+
 // No caller-supplied URL or arbitrary headers. The server authenticates each POST independently.
 export async function googleWorkspace(request: typeof fetch, input: WorkspaceRequest, grants: WorkspaceSelection,
   access: () => Promise<string>, active: () => boolean, signal: AbortSignal) {
-  const service = services.find(s => s.id === input.service);
-  if (!service || !grants.some(g => g.service === service.id && tokenEquals(g.key, input.key)))
+  const service = grantedService(grants, input.service, input.key);
+  if (!service)
     throw new MailError("Reconnect this tool through Gmail.", 403);
   const token = await access().catch(() => undefined);
   if (!token || !active()) throw new MailError("Reconnect Gmail.", 403);

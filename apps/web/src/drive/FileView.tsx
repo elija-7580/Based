@@ -31,7 +31,7 @@ import "./drive.css";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; fileID: string; page?: number | undefined; onNavigate: (r: DriveRoute) => void; onLibrary?: (() => void) | undefined }) {
+export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; fileID: string; page?: number | undefined; onNavigate: (r: DriveRoute, opts?: { up?: boolean }) => void; onLibrary?: (() => void) | undefined }) {
   const ix = useMemo(() => (snap ? driveIndex(snap) : undefined), [snap]);
   const found = ix?.byID.get(fileID);
   const file = found?.kind === "file" ? found : undefined;
@@ -99,7 +99,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
             <span className="tile"><Icon name="page" /></span>
             <h2 className="t-section">This file is gone</h2>
             <p className="t-desc">It was deleted forever, or it hasn't arrived from your other device yet.</p>
-            <BasedButton label="Back to Drive" onClick={() => onNavigate({ name: "drive" })} />
+            <BasedButton label="Back to Drive" onClick={() => onNavigate({ name: "drive" }, { up: true })} />
           </div>
         </div>
       </div>
@@ -129,7 +129,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
   const trash = () => void run(async () => {
     await client.drive({ op: "trash", ids: [file.id] });
     offerUndo(`“${file.name}” moved to Trash`, () => client.drive({ op: "restore", ids: [file.id] }), { redo: () => client.drive({ op: "trash", ids: [file.id] }) });
-    onNavigate(back);
+    onNavigate(back, { up: true });
   });
   const moveTo = (to: string | undefined, label: string) => void run(async () => {
     const n = await client.drive<number>({ op: "move", ids: [file.id], ...(to ? { folderID: to } : {}) });
@@ -163,7 +163,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
     if (draft) return; // beim Bearbeiten gehören die Tasten dem Textfeld
     if (e.key === "Enter" && editable && !(e.target as Element | null)?.closest?.("button, a")) { done(); startEdit(); return; }
     switch (e.key) {
-      case "Escape": case "h": done(); onNavigate(back); return;
+      case "Escape": case "h": done(); onNavigate(back, { up: true }); return;
       case "ArrowRight": sibling(1); return;
       case "ArrowLeft": sibling(-1); return;
       case "d": done(); void run(() => downloadFile(client, file, data?.ok ? data.bytes : undefined)); return;
@@ -183,7 +183,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
     <div className="drive-file" data-testid="drive-file" data-kind={kind}>
       <DriveSidebar snap={snap} route={{ name: "drive", file: file.id }} at={trashed ? undefined : parent} onNavigate={onNavigate} onLibrary={onLibrary} />
       <header className="drive-file-head">
-        <BasedIconButton label={trashed ? "Back to Trash" : path.length ? `Back to ${path[path.length - 1]!.name}` : "Back to Drive"} tooltip="Back" icon={<Icon name="back" />} onClick={() => onNavigate(back)} testID="drive-file-back" />
+        <BasedIconButton label={trashed ? "Back to Trash" : path.length ? `Back to ${path[path.length - 1]!.name}` : "Back to Drive"} tooltip="Back" icon={<Icon name="back" />} onClick={() => onNavigate(back, { up: true })} testID="drive-file-back" />
         <div className="drive-file-title">
           {renaming ? <BasedInlineName label="File name" value={file.name} select={splitExtension(file.name)[0].length} testID="drive-name"
             onClose={() => setRenaming(false)} onSave={(name) => client.drive({ op: "rename", id: file.id, name })} />

@@ -85,6 +85,14 @@ export interface SquadInput {
   instructions?: string;
 }
 
+/** Squads und ihre neuen Agenten in einem Schritt speichern (grafischer Editor, 25.12.2026). */
+export interface TeamInput {
+  /** Mit `id` ändern, ohne anlegen. `leaderID`/`memberIDs` dürfen den `key` eines neuen Agenten nennen. */
+  squads: { id?: string; patch: Partial<SquadInput> }[];
+  newAgents?: { key: string; input: AgentInput }[];
+}
+export interface TeamResult { squadIDs: string[]; agentIDs: string[] }
+
 export interface AssignOptions {
   deviceID?: string;
   projectID?: string;
@@ -637,8 +645,8 @@ export class AgentStore {
     return listRecords<SquadData>(this.store, SQUAD_TYPE).sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
   }
 
-  private squadFields(input: Partial<SquadInput>, d: SquadData) {
-    const known = new Set([MAIN_AGENT_ID, ...this.agents().map((a) => a.id)]);
+  private squadFields(input: Partial<SquadInput>, d: SquadData, created: readonly string[] = []) {
+    const known = new Set([MAIN_AGENT_ID, ...this.agents().map((a) => a.id), ...created]);
     if (input.leaderID !== undefined) {
       if (!known.has(input.leaderID)) throw new Error("Pick a lead that still exists.");
       d.leaderID = input.leaderID;
@@ -667,6 +675,44 @@ export class AgentStore {
     if (patch.name !== undefined && !name) throw new Error("Give the squad a name.");
     this.store.transact("Squad", (tx) => updateRecord<SquadData>(tx, SQUAD_TYPE, id, (d) => this.squadFields(patch, d), name), { undoable: false });
     return getRecord<SquadData>(this.store, SQUAD_TYPE, id)!;
+  }
+
+  /**
+   * Squads samt neuen Agenten speichern, alles oder nichts und ein Undo-Schritt: ein Vorschlag legt mehrere Agenten auf
+   * einmal an, ein Zug von Squad zu Squad ändert zwei. Neue Agenten bekommen wie bei `createAgent` die Berechtigung des
+   * Hauptagenten. Geprüft wird vor dem Schreiben.
+   */
+  saveTeam(input: TeamInput): TeamResult {
+    const fresh = (input.newAgents ?? []).map(({ key, input: a }) => {
+      const name = a.name.trim().slice(0, AGENT_NAME_MAX);
+      if (!name) throw new Error("Give the agent a name.");
+      const data: AgentData = { v: 1, kind: "agent", permissions: { mode: this.main().permissions.mode, rules: "" } };
+      this.agentFields(a, data);
+      return { key, id: makeRecordID(), name, data };
+    });
+    const ids = new Map(fresh.map((a) => [a.key, a.id]));
+    const created = fresh.map((a) => a.id);
+    const real = (id: string) => ids.get(id) ?? id;
+    const squads = input.squads.map(({ id, patch }) => {
+      const cur = id === undefined ? undefined : getRecord<SquadData>(this.store, SQUAD_TYPE, id);
+      if (id !== undefined && !cur) throw new Error("This squad no longer exists.");
+      const name = patch.name?.trim().slice(0, AGENT_NAME_MAX);
+      if (!name && (!cur || patch.name !== undefined)) throw new Error("Give the squad a name.");
+      const fields: Partial<SquadInput> = { ...patch,
+        ...(patch.leaderID !== undefined ? { leaderID: real(patch.leaderID) } : {}),
+        ...(patch.memberIDs !== undefined ? { memberIDs: patch.memberIDs.map(real) } : {}) };
+      const data: SquadData = cur ? structuredClone(cur.data) : { v: 1, leaderID: MAIN_AGENT_ID, memberIDs: [], createdAt: this.store.now() };
+      this.squadFields(fields, data, created);
+      return { id: id ?? makeRecordID(), isNew: !cur, name, fields, data };
+    });
+    this.store.transact("Squad", (tx) => {
+      for (const a of fresh) putRecord(this.store, tx, AGENT_TYPE, a.id, a.name, a.data);
+      for (const q of squads) {
+        if (q.isNew) putRecord(this.store, tx, SQUAD_TYPE, q.id, q.name!, q.data);
+        else updateRecord<SquadData>(tx, SQUAD_TYPE, q.id, (d) => this.squadFields(q.fields, d, created), q.name);
+      }
+    });
+    return { squadIDs: squads.map((q) => q.id), agentIDs: created };
   }
 
   deleteSquad(id: string) {

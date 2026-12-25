@@ -55,6 +55,27 @@ describe("Squads", () => {
     expect(agents.snapshot().squads!.map((x) => x.name)).toEqual(["Launch"]);
   });
 
+  it("saveTeam: neue Agenten und Squad in einem Schritt, ⌘Z nimmt beides zurück; Fehler schreiben nichts", async () => {
+    const { store, agents } = await setup();
+    const w = agents.createAgent({ name: "Writer" });
+    const out = agents.saveTeam({ newAgents: [{ key: "new:1", input: { name: " Scout ", role: "finds sources" } }],
+      squads: [{ patch: { name: "Launch", leaderID: "new:1", memberIDs: [w.id, "new:1", "gone"], instructions: "Short." } }] });
+    expect(agents.agents().map((a) => a.name)).toEqual(["Scout", "Writer"]);
+    expect(agents.squads()[0]).toMatchObject({ id: out.squadIDs[0], name: "Launch", data: { leaderID: out.agentIDs[0], memberIDs: [w.id], instructions: "Short." } });
+    store.undo();
+    expect(agents.squads()).toEqual([]);
+    expect(agents.agents().map((a) => a.name)).toEqual(["Writer"]);
+    expect(() => agents.saveTeam({ newAgents: [{ key: "k", input: { name: "Extra" } }], squads: [{ patch: { name: " " } }] })).toThrow("Give the squad a name.");
+    expect(() => agents.saveTeam({ newAgents: [{ key: "k", input: { name: "" } }], squads: [] })).toThrow("Give the agent a name.");
+    expect(() => agents.saveTeam({ squads: [{ id: "gone", patch: {} }] })).toThrow("no longer exists");
+    expect(agents.agents()).toHaveLength(1);
+    const a = agents.createSquad({ name: "A", leaderID: MAIN_AGENT_ID, memberIDs: [w.id] }), b = agents.createSquad({ name: "B", leaderID: MAIN_AGENT_ID, memberIDs: [] });
+    agents.saveTeam({ squads: [{ id: a.id, patch: { memberIDs: [] } }, { id: b.id, patch: { memberIDs: [w.id] } }] });
+    expect(agents.squads().map((q) => [q.name, q.data.memberIDs])).toEqual([["A", []], ["B", [w.id]]]);
+    store.undo();
+    expect(agents.squads().map((q) => [q.name, q.data.memberIDs])).toEqual([["A", [w.id]], ["B", []]]);
+  });
+
   it("entfernter Agent: fällt aus dem Squad, geleitete Squads übernimmt der Hauptagent", async () => {
     const { store, agents } = await setup();
     const r = agents.createAgent({ name: "Researcher" }), w = agents.createAgent({ name: "Writer" });

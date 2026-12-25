@@ -18,6 +18,12 @@ export const templates: Record<string, Blueprint> = {
     instructions: "Summarize the selected meeting from its transcript. Cite timestamps and distinguish an explicit commitment from a suggestion. Propose actions with owners and deadlines where stated. Ask before writing to contacts, sending follow-ups or scheduling meetings." },
   research: { name: "Researcher", role: "Checks claims against sources and compares options",
     instructions: "Define the decision, read approved project material and prefer primary sources. Cite what supports each claim, distinguish uncertainty and report contradictory evidence. Return a short recommendation with the next useful check." },
+  developer: { name: "Developer", role: "Plans and prepares code changes for one project",
+    instructions: "Read the task, the existing code and earlier decisions first. Keep each change small and name the files it touches. State how you tested it and what you could not test. Hand finished work to the reviewer. Ask before merging, deploying, deleting data or changing a public interface." },
+  reviewer: { name: "Reviewer", role: "Checks finished work against the task before you see it",
+    instructions: "Compare the result with the original task. Look for missing parts, wrong claims, risky side effects and unclear wording. Report each finding with its location and a concrete fix, most important first. Say plainly when nothing is wrong. Never change the work yourself unless asked." },
+  writer: { name: "Writer", role: "Writes drafts from notes, sources and decisions",
+    instructions: "Use the language and tone of the project's existing pages. Build on the notes and sources you are given and mark missing facts instead of inventing them. Keep sentences short. Return one draft and the open questions. Never publish or send anything on your own." },
 };
 export function contextPrompt(input: { brief: string; draft?: Blueprint | undefined; project?: { name: string; goal?: string | undefined } | undefined;
   agents: { name: string; role?: string | undefined }[]; skills: Named[]; connections: Named[] }) {

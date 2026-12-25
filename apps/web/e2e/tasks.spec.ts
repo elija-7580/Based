@@ -35,7 +35,7 @@ async function send(page: Page, text: string) {
 async function inTree(page: Page, text: string, count: number) {
   await page.goto("/#home");
   await expect(page.getByRole("navigation", { name: "Workspace" }).getByText(text)).toHaveCount(count);
-  await page.goto("/#tasks");
+  await page.goto("/#tasks~requests");
   await expect(page.getByTestId("tasks-screen")).toBeVisible();
 }
 

@@ -6,11 +6,14 @@
 // nur, was da ist, und lässt ihn die Anfragen stellen. Zuständig ist allein der Sync-Server des Arbeitsbereichs, nicht
 // der lokale Server der Mac-App: nur dort sehen ihn die anderen Geräte.
 import type { Connection } from "@based/brain";
+import { deviceZone } from "@based/brain/calendar";
 import type { OAuthRecord, StaticClient } from "@based/brain/mcp";
 import { syncConfig } from "../shell/storage.js";
 
+/** Was KI in Google Drive darf, wenn die Anmeldung am Server liegt (apps/server/src/google-drive.ts). */
+export type DriveAccess = "off" | "read" | "edit";
 type Server = { url: string; token: string };
-export interface SharedConnection { id: string; url: string; auth: string; signIn: boolean; at: number; google?: { accountID: string; service: string } }
+export interface SharedConnection { id: string; url: string; auth: string; signIn: boolean; at: number; google?: { accountID: string; service: string }; access?: DriveAccess }
 export interface SharedModel { kind: string; models: string[]; baseURL?: string }
 export interface SharedCalendar { id: string; name: string; host: string; paused?: boolean }
 export type SharedGrant =
@@ -24,6 +27,8 @@ export interface SharedState {
   available: boolean;
   /** Dieses Gerät darf Anmeldungen dort ablegen (angemeldet oder mit dem Server-Token verbunden, nicht nur gekoppelt). */
   manage: boolean;
+  /** Der Server kann Google Drive führen: Dateiansicht und Einstellung für KI. */
+  drive: boolean;
   /** Es gibt einen Server, er antwortet gerade nicht. */
   unreachable: boolean;
   connections: SharedConnection[];
@@ -42,14 +47,14 @@ const hostname = (url: string) => { try { return new URL(url).hostname; } catch 
 /** Ein Modellserver auf diesem Gerät ist für den Based-Server nicht erreichbar. */
 export const shareableModel = (kind: string, baseURL: string): boolean =>
   SHARED_KINDS.includes(kind) && !["", "localhost", "127.0.0.1", "[::1]", "0.0.0.0"].includes(hostname(baseURL));
-/** Google Drive bleibt am Gerät: die Dateiansicht dort braucht das Token selbst (McpRuntime.googleDriveToken). */
-export const shareableConnection = (c: Pick<Connection, "data">): boolean =>
-  c.data.transport === "http" && c.data.catalogID !== "google-drive" && /^https:\/\//i.test(c.data.url ?? "");
+/** `drive`: kann der Server Google Drive führen? Ein älterer hätte keine Dateiansicht dafür. */
+export const shareableConnection = (c: Pick<Connection, "data">, drive = false): boolean =>
+  c.data.transport === "http" && (drive || c.data.catalogID !== "google-drive") && /^https:\/\//i.test(c.data.url ?? "");
 
 /** Meldung, wenn der Dienst hinter einer Verbindung ihre Anmeldung nicht mehr annimmt. */
 export const SHARED_SIGN_IN = "Sign in again.";
 
-const NONE: SharedState = { available: false, manage: false, unreachable: false, connections: [], models: [], calendars: [] };
+const NONE: SharedState = { available: false, manage: false, drive: false, unreachable: false, connections: [], models: [], calendars: [] };
 const FRESH_MS = 30_000;
 
 export class SharedAccountsClient {
@@ -103,7 +108,7 @@ export class SharedAccountsClient {
       const r = await this.send("GET", "/connections/v1", undefined, AbortSignal.timeout(8000));
       if (r.ok) {
         const b = (await r.json()) as Partial<SharedState>;
-        next = { available: true, manage: b.manage === true, unreachable: false, connections: b.connections ?? [], models: b.models ?? [], calendars: b.calendars ?? [] };
+        next = { available: true, manage: b.manage === true, drive: b.drive === true, unreachable: false, connections: b.connections ?? [], models: b.models ?? [], calendars: b.calendars ?? [] };
       } else next = r.status >= 500 ? { ...this.state, unreachable: true } : NONE;
     } catch { next = { ...this.state, unreachable: true }; }
     if (mine !== this.asked || key !== this.key()) return;
@@ -127,7 +132,8 @@ export class SharedAccountsClient {
   find(c: Pick<Connection, "id" | "data">): SharedConnection | undefined {
     return this.state.connections.find((x) => x.id === c.id && x.url === c.data.url);
   }
-  putConnection = (id: string, url: string, grant: SharedGrant) => this.change("PUT", `/connections/v1/mcp/${encodeURIComponent(id)}`, { url, ...grant });
+  putConnection = (id: string, url: string, grant: SharedGrant, access?: DriveAccess) => this.change("PUT", `/connections/v1/mcp/${encodeURIComponent(id)}`, { url, ...grant, ...(access ? { access } : {}) });
+  setDriveAccess = (id: string, access: DriveAccess) => this.change("PUT", `/connections/v1/mcp/${encodeURIComponent(id)}/access`, { access });
   removeConnection = (id: string) => this.change("DELETE", `/connections/v1/mcp/${encodeURIComponent(id)}`);
 
   /** `fetch` für den MCP-Client: schickt jede Nachricht über den Server. */
@@ -150,13 +156,30 @@ export class SharedAccountsClient {
     };
   }
 
+  /** Eine Anfrage der Drive-Dateiansicht; `path` wie hinter `…/drive/v3/files`. */
+  async driveFile(id: string, path: string, upload?: Blob): Promise<Response> {
+    const at = `/connections/v1/mcp/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`;
+    const s = this.o.server();
+    if (!s) throw new Error("Connect your Based server first (Settings → Sync & server).");
+    let r: Response;
+    try {
+      r = await (this.o.fetch ?? fetch)(`${s.url.replace(/\/+$/, "")}${at}`, {
+        method: upload ? "POST" : "GET", headers: { Authorization: `Bearer ${s.token}`, ...(upload ? { "Content-Type": upload.type } : {}) },
+        ...(upload ? { body: upload } : {}), signal: AbortSignal.timeout(120_000),
+      });
+    } catch { throw new Error("Your Based server could not be reached. Try again."); }
+    if (r.ok) return unwrap(r);
+    const reply = (await r.json().catch(() => ({}))) as { error?: string; signIn?: boolean };
+    throw new Error(reply.signIn ? "Sign in to Google Drive again in Connections." : reply.error ?? `HTTP ${r.status}`);
+  }
+
   // MARK: API-Schlüssel
   model(kind: string): SharedModel | undefined { return this.state.models.find((m) => m.kind === kind); }
   putModel = (kind: string, input: { key?: string | undefined; baseURL?: string | undefined; models: string[] }) => this.change("PUT", `/connections/v1/models/${kind}`, input);
   removeModel = (kind: string) => this.change("DELETE", `/connections/v1/models/${kind}`);
 
   // MARK: Kalender-Links
-  putCalendar = (id: string, input: { name: string; url?: string | undefined; paused?: boolean | undefined }) => this.change("PUT", `/connections/v1/calendars/${encodeURIComponent(id)}`, input);
+  putCalendar = (id: string, input: { name: string; url?: string | undefined; paused?: boolean | undefined }) => this.change("PUT", `/connections/v1/calendars/${encodeURIComponent(id)}`, { ...input, zone: deviceZone() });
   removeCalendar = (id: string) => this.change("DELETE", `/connections/v1/calendars/${encodeURIComponent(id)}`);
   async fetchCalendar(id: string): Promise<string> {
     const r = await this.send("POST", "/local/calendar/fetch", { id }, AbortSignal.timeout(30_000));

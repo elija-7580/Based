@@ -33,6 +33,17 @@ export function pageTitles(value: unknown, titles: ReadonlyMap<string, string> |
   if (!titles || !ids.length || !ids.every((id): id is string => typeof id === "string") || !ids.some((id) => titles.has(id))) return undefined;
   return ids.map((id) => titles.get(id)?.trim() || (titles.has(id) ? "Untitled" : id));
 }
+/** So viel Titel passt in den Satz, ohne dass sein Ende („… to the Trash“) in einer Zeile abgeschnitten wird. */
+const ASKED_MAX = 28;
+/** Die Seite, um die eine Freigabe bittet, für den Satz darüber: „“Budget”“ oder „3 pages“. Der ganze Titel steht in den Einzelheiten. */
+export function askedPage(input: unknown): string | undefined {
+  if (input === null || typeof input !== "object") return undefined;
+  const { id, ids } = input as { id?: unknown; ids?: unknown };
+  const pages = pageTitles(id ?? ids, editorClient()?.getState().titles);
+  if (!pages) return undefined;
+  const [first] = pages as [string];
+  return pages.length > 1 ? `${pages.length} pages` : `“${first.length > ASKED_MAX ? first.slice(0, ASKED_MAX - 1).trimEnd() + "…" : first}”`;
+}
 const fieldName = (key: string, pages: readonly string[] | undefined) =>
   pages && (key === "id" || key === "ids") ? (pages.length === 1 ? "page" : `${pages.length} pages`) : key.replace(/_/g, " ").replace(/ ids?$/, "");
 

@@ -551,8 +551,7 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
   verschachtelten HTML-Kopf bestehen, kann sie leer sein.
 - Bei Gmail lassen sich vorhandene, über IMAP sichtbare eigene Labels vergeben und entfernen. Systemlabels und die Verwaltung der Labels bleiben in Gmail. Das Verhalten mit echten Postfächern ist noch zu prüfen.
 - Meldet der IMAP-Server einen unvollständigen Abruf oder übersteigt die Nachricht das Downloadlimit von normalerweise 25 MiB, bricht der Abruf ab.
-- Läufe auf dem Server über ein Abo (Claude Code, Codex, weitere CLIs) haben kein Mail-Werkzeug; nur Läufe über einen
-  API-Anbieter. Ein allgemeiner Agentenlauf wartet vor dem Versand auf deine ausdrückliche Freigabe.
+- Ein allgemeiner Agentenlauf wartet vor dem Versand auf deine ausdrückliche Freigabe.
 
 ### Ohne Fenster (Elija, 22.12.2026: weniger Popups)
 

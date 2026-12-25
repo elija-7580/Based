@@ -989,8 +989,8 @@ test("Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der
   await expect(field).toHaveCSS("resize", "none");
   const own = (await field.boundingBox())!.width;
   const box = (await page.locator("main .composer-field").first().boundingBox())!.width;
-  // seit v13 eine Zeile: der Text nimmt, was die Knöpfe daneben lassen, und der Platzhalter steht ganz da
-  expect(own).toBeGreaterThan(box * 0.5);
+  // seit 25. 12. 2026 hat der Text die ganze Breite, die Knöpfe stehen darunter
+  expect(own).toBeGreaterThan(box * 0.9);
   expect(await field.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
 });
 
