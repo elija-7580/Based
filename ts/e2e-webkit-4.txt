@@ -1,61 +1,61 @@
-success e362095c3d4e5251f8720fe9dc257ae9a995ea33
-  -  327 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (light)
-  -  328 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (dark)
-  ✓  319 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (9.1s)
+success 4a85924892080cb0f7469b74f4381e5298e2bd56
+  ✓  276 [webkit] › e2e/report.spec.ts:103:1 › Problem melden: mehrzeiliges Feld ist eine Fläche mit feiner Kante, ein Fokusrahmen (5.1s)
+  ✓  278 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (light) (6.9s)
+  ✓  279 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (dark) (6.1s)
+  ✓  280 [webkit] › e2e/report.spec.ts:180:1 › Settings → Diagnostics: Gruppen, Log mit Stufe und Suche, Entwickler-Ansicht (5.4s)
+  ✓  281 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (6.1s)
+  ✓  277 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) (26.6s)
+  ✓  282 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (4.1s)
+  ✓  284 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (5.2s)
+  ✓  285 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (7.2s)
+  ✓  286 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (6.4s)
+  ✓  283 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (24.4s)
+  ✓  288 [webkit] › e2e/routines.spec.ts:232:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (4.0s)
+  ✓  289 [webkit] › e2e/routines.spec.ts:288:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (3.0s)
+  ✓  287 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (11.1s)
+  ✓  290 [webkit] › e2e/routines.spec.ts:315:1 › Create a routine for completed call transcripts (2.9s)
+  ✓  291 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (4.3s)
+  ✓  293 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (3.8s)
+  ✓  292 [webkit] › e2e/run-memories.spec.ts:19:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (light) (7.1s)
+  ✓  295 [webkit] › e2e/run-memories.spec.ts:19:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (dark) (6.7s)
+  ✓  294 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) (9.4s)
+(node:29275) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  296 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (5.8s)
+  ✓  297 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (dark) (10.5s)
+  ✓  298 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (light) (6.3s)
+  ✓  299 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (5.6s)
+  ✓  301 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (4.1s)
+  ✓  300 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (7.9s)
+  ✓  302 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (4.6s)
+  ✓  303 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (4.9s)
+  ✓  304 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (4.7s)
+  ✓  306 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (3.1s)
+  ✓  305 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (7.6s)
+  ✓  307 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (4.5s)
+  ✓  308 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (6.9s)
+  ✓  309 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (7.6s)
+  ✓  310 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (7.4s)
+  ✓  311 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (4.2s)
+(node:30416) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  312 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (4.0s)
+  ✓  314 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (7.5s)
+  ✓  313 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (9.0s)
+(node:30722) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  315 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (4.0s)
+  ✓  317 [webkit] › e2e/server-runs.spec.ts:75:1 › Server führt nicht aus: die App führt den Lauf selbst aus (3.4s)
+  ✓  318 [webkit] › e2e/server-runs.spec.ts:82:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (3.9s)
+  ✓  316 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (10.3s)
+  ✓  319 [webkit] › e2e/settings-billing.spec.ts:5:1 › Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis während der Beta (3.0s)
+  ✓  320 [webkit] › e2e/settings-billing.spec.ts:21:1 › Billing: Suche in den Einstellungen findet „Donate“ (1.6s)
+  -  321 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (light)
+  -  322 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (dark)
+  -  323 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (light)
+  -  324 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (dark)
+  -  325 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (light)
+  -  326 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (dark)
 
-
-  1) [webkit] › e2e/page-work.spec.ts:182:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByTestId('slash-menu')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByTestId('slash-menu') with timeout 5000ms
-      - waiting for getByTestId('slash-menu')
-
-
-      187 |   await page.keyboard.type("Text vor der Auswahl /");
-      188 |   const menu = page.getByTestId("slash-menu");
-    > 189 |   await expect(menu).toBeVisible();
-          |                      ^
-      190 |   await page.evaluate(() => { (document.activeElement as HTMLElement).style.maxWidth = "10ch"; });
-      191 |   await expect.poll(() => menu.evaluate(el => {
-      192 |     const line = document.getSelection()?.getRangeAt(0).getBoundingClientRect();
-        at /home/runner/work/Based/Based/apps/web/e2e/page-work.spec.ts:189:22
-
-    Error Context: test-results/page-work-Menü-bleibt-auch-0e08f-m-Feld-aus-der-Schreibzeile-webkit/error-context.md
-
-  2) [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) ─────────────────
-
-    Error: expect(page).not.toHaveURL(expected) failed
-
-    Expected pattern: not /c2d8ca42-1783-4618-9cca-282c43d3998a/
-    Received string: "http://localhost:4173/#agent-c2d8ca42-1783-4618-9cca-282c43d3998a"
-    Timeout: 5000ms
-
-    Call log:
-      - Expect "not toHaveURL" with timeout 5000ms
-        14 × locator resolved to <html lang="en" data-theme="light" data-native-free="" data-material="glass" data-astryx-theme="based" writingsuggestions="false">…</html>
-           - unexpected value "http://localhost:4173/#agent-c2d8ca42-1783-4618-9cca-282c43d3998a"
-
-
-      54 |     await box.getByRole("textbox", { name: "Next step" }).press("ControlOrMeta+Enter");
-      55 |     // der neue Lauf öffnet sich; ohne Modell scheitert er, sein Auftrag trägt den Zusammenhang
-    > 56 |     await expect(page).not.toHaveURL(new RegExp(done));
-         |                            ^
-      57 |     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Now write a short summary for the team");
-      58 |     const newID = page.url().split("#agent-")[1]!;
-      59 |     const data = await page.evaluate(async (id) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/run-follow-up.spec.ts:56:28
-
-    Error Context: test-results/run-follow-up-Lauf-Nachfrage-und-Retry-light--webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/page-work.spec.ts:182:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile 
-    [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) ──────────────────
   20 skipped
-  304 passed (14.9m)
+  306 passed (18.3m)
