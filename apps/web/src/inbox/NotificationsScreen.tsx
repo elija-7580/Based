@@ -6,7 +6,7 @@
 // gewählten Zeile. All, Needs you, Ideas, dazu ein Filter, „Clear“ für mehrere auf einmal. Tasten wie bei Macro: j/k wandern,
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
-import { dateText } from "@based/core";
+import { dateText, sameJSON } from "@based/core";
 import { offerUndo } from "../shell/pageUndo.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -408,6 +408,10 @@ interface RowProps {
   picked: boolean;
 }
 
+/** Jeder neue Stand des Workers bringt lauter neue Objekte: verglichen wird der Inhalt, sonst zeichnete „gelesen“ alle Zeilen neu. */
+const sameRowProps = (a: RowProps, b: RowProps): boolean => a.asks === b.asks && a.age === b.age && a.now === b.now && a.selected === b.selected && a.picked === b.picked
+  && (a.row === b.row || sameJSON(a.row, b.row)) && (a.capture === b.capture || sameJSON(a.capture, b.capture));
+
 const Row = memo(function Row({ act, asks, capture, row, age, now, selected, picked }: RowProps) {
   const expanded = now !== undefined;
   const h = row.head;
@@ -434,7 +438,7 @@ const Row = memo(function Row({ act, asks, capture, row, age, now, selected, pic
         </span>
       )) : undefined} />
   );
-});
+}, sameRowProps);
 
 function Preview({ row, client, state, onNavigate, capture, revision, writable, onOriginal, onSetup, onFiling, onBack, onOpen, onDone }: { state: ShellState; onNavigate: (r: Route) => void; onSetup: () => void; onFiling: () => void; row: InboxRow; client: StoreClient; capture: NotificationData | undefined; revision: number; writable: boolean; onOriginal: () => void; onBack: () => void; onOpen: () => void; onDone: () => void }) {
   const h = row.head;

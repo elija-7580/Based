@@ -3,7 +3,7 @@
 //
 // Letzter Stand der Library je Workspace: beim Zurückkommen steht die Liste sofort da, während der Worker die neue
 // schickt. Hat sich nichts geändert, bleibt dieselbe Liste stehen, und Suche, Sortierung und Zeilen rechnen nicht neu.
-import type { LibraryItem } from "@based/core";
+import { sameJSON, type LibraryItem } from "@based/core";
 
 /** Mehr hält Based nicht im Speicher, wenn der Bereich zu ist. */
 const KEEP_MAX = 20_000;
@@ -11,10 +11,11 @@ const last = new WeakMap<object, LibraryItem[]>();
 
 export const lastItems = (workspace: object): LibraryItem[] | undefined => last.get(workspace);
 
+/** Ohne Umweg über Schlüssellisten: bei 15 000 Einträgen zählt das. Verschachtelt sind nur Typ und Quelle. */
 function same(a: LibraryItem, b: LibraryItem): boolean {
-  const keys = Object.keys(b) as (keyof LibraryItem)[];
-  return keys.length === Object.keys(a).length
-    && keys.every((k) => a[k] === b[k] || (typeof a[k] === "object" && typeof b[k] === "object" && JSON.stringify(a[k]) === JSON.stringify(b[k])));
+  for (const k in b) if (a[k as keyof LibraryItem] !== b[k as keyof LibraryItem] && !sameJSON(a[k as keyof LibraryItem], b[k as keyof LibraryItem])) return false;
+  for (const k in a) if (!(k in b)) return false;
+  return true;
 }
 
 /** Neuer Stand vom Worker; gibt die bisherige Liste zurück, wenn sie noch stimmt. */

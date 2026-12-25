@@ -45,6 +45,11 @@ test("J zeichnet nur die alte und die neue Zeile neu, nicht die ganze Liste", ()
     drawn.rows = 0;
     flushSync(() => root.render(<NotificationsScreen client={client} state={{ ...state, titles: new Map([["p", "New title"]]) }} onNavigate={vi.fn()} showSuggestions={false} />));
     expect(drawn.rows).toBe(0);
+    // Ein neuer Stand vom Worker (lauter neue Objekte) zeichnet nur die Zeile, die sich geändert hat.
+    const next = structuredClone(state.agents!);
+    next.notifications![7]!.data.title = "Agent could not finish";
+    flushSync(() => root.render(<NotificationsScreen client={client} state={{ ...state, agents: next }} onNavigate={vi.fn()} showSuggestions={false} />));
+    expect(drawn.rows).toBe(1);
   } finally {
     root.unmount();
     host.remove();
