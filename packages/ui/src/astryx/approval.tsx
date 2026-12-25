@@ -21,6 +21,8 @@ export interface BasedApprovalProps {
   denyLabel?: string;
   /** Statt Deny und Allow ein anderer Knopf („Answer“, „Review in Inbox“): die Zeile nimmt dann keine Tasten an. */
   action?: ReactNode;
+  /** `false`: Allow wartet noch auf eine Prüfung (Empfänger einer Mail), auch per Taste. Deny geht immer. */
+  checked?: boolean;
   testID?: string;
 }
 
@@ -46,6 +48,21 @@ const store = {
 /** So lange nach einer Antwort per Taste gilt keine weitere: ein doppeltes A soll nicht die nächste, nachgerückte Freigabe treffen. */
 const PAUSE = 1000;
 let answeredAt = -Infinity;
+const ARMING = 500;
+
+/**
+ * Wird Allow erst nach einer Prüfung frei, wartet es noch einen Moment: Ein Klick oder eine Taste, die gerade unterwegs
+ * war, soll nicht freigeben, was eben erst erschien (wie `BasedReviewCard` am iPhone).
+ */
+export function useChecked(checked: boolean): boolean {
+  const [ready, setReady] = useState(checked);
+  useEffect(() => {
+    if (!checked) { setReady(false); return; }
+    const t = setTimeout(() => setReady(true), ARMING);
+    return () => clearTimeout(t);
+  }, [checked]);
+  return checked && ready;
+}
 /** Nur für Tests: alle offenen Freigaben vergessen. */
 export function resetApprovalKeys() { open = []; answeredAt = -Infinity; emit(); }
 
@@ -72,13 +89,15 @@ export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey
   return undefined;
 }
 
-export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", action, testID }: BasedApprovalProps) {
+export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", action, checked = true, testID }: BasedApprovalProps) {
   const id = useId();
   const hasAction = !!action;
   const root = useRef<HTMLDivElement>(null);
   const [done, setDone] = useState<BasedApprovalChoice>();
   const [busy, setBusy] = useState(false);
   const active = useSyncExternalStore(store.subscribe, store.first, store.first) === id;
+
+  const free = useChecked(checked);
 
   useEffect(() => {
     if (done || hasAction) return;
@@ -88,7 +107,7 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
   }, [id, done, hasAction]);
 
   const answer = (c: BasedApprovalChoice) => {
-    if (busy || done) return;
+    if (busy || done || (!free && c !== "deny")) return;
     setBusy(true);
     Promise.resolve(onAnswer(c)).then(() => setDone(c), () => setBusy(false));
   };
@@ -120,8 +139,8 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
       ) : action ? <span className="based-approval-actions">{action}</span> : (
         <span className="based-approval-actions">
           <BasedButton label={denyLabel} {...(active ? { keys: "D" } : {})} disabled={busy} onClick={() => answer("deny")} />
-          {always ? <BasedButton label="Always allow" {...(active ? { keys: "Shift+A" } : {})} disabled={busy} onClick={() => answer("always")} /> : null}
-          <BasedButton label="Allow" variant="primary" {...(active ? { keys: "A" } : {})} busy={busy} onClick={() => answer("allow")} />
+          {always ? <BasedButton label="Always allow" {...(active ? { keys: "Shift+A" } : {})} disabled={busy || !free} onClick={() => answer("always")} /> : null}
+          <BasedButton label="Allow" variant="primary" {...(active ? { keys: "A" } : {})} busy={busy} disabled={!free} onClick={() => answer("allow")} />
         </span>
       )}
     </div>

@@ -7,9 +7,9 @@ describe("createCommands", () => {
   it("bietet jede Objektart an und öffnet den Bereich, dem sie gehört", () => {
     const seen: string[] = [];
     const cmds = createCommands(true, (r, kind) => seen.push(`${r.name}:${kind}`), "dev");
-    expect(cmds.map((c) => c.title)).toEqual(["New task", "New person", "New company", "New event", "Upload a file", "New agent", "New squad", "New routine", "New plan"]);
+    expect(cmds.map((c) => c.title)).toEqual(["New task", "New person", "New company", "New event", "Upload a file", "New agent", "New squad", "New routine", "New plan", "New project"]);
     for (const c of cmds) c.run();
-    expect(seen).toEqual(["tasks:task", "customers:person", "customers:company", "calendar:event", "drive:file", "team:agent", "team:squad", "team:routine", "team:plan"]);
+    expect(seen).toEqual(["tasks:task", "customers:person", "customers:company", "calendar:event", "drive:file", "team:agent", "team:squad", "team:routine", "team:plan", "team:project"]);
   });
 
   it("Aufgaben auch ohne KI (14.12.2026); Beta unverändert", () => {
