@@ -68,6 +68,28 @@ describe("ChatController", () => {
     expect(c.getState().events.filter((e) => e.type === "userMessage").map((e) => (e as { about?: unknown }).about)).toEqual([about, about]);
   });
 
+  it("steht der Strom still, ist das letzte Stück trotzdem zu sehen", async () => {
+    const { c } = setup([[{ event: { type: "textDelta", text: "Hel" } }, { event: { type: "textDelta", text: "lo" } }, { hold: true }]]);
+    c.send("hi");
+    await until(() => c.getState().events.filter((e) => e.type === "textDelta").length === 2);
+    c.stop();
+  });
+
+  it("Werkzeuge, die erst beim Senden geladen werden, hat schon die erste Nachricht", async () => {
+    const { c, idle } = setup([[{ tool: "late_lookup", input: {} }, { text: "Done." }]]);
+    let loaded = false;
+    c.hooks = {
+      prepare: async () => { await new Promise((r) => setTimeout(r, 5)); loaded = true; return undefined; },
+      tools: () => (loaded ? {
+        specs: [{ name: "late_lookup", description: "x", inputSchema: { type: "object" } }], isWrite: () => false,
+        call: async () => ({ text: "found", isError: false }),
+      } : undefined),
+    };
+    c.send("look it up");
+    await idle();
+    expect(c.getState().events.find((e) => e.type === "toolResult")).toMatchObject({ output: "found", isError: false });
+  });
+
   it("scheitert die Vorbereitung (Schwärzen), geht nichts ans Modell, und Retry schickt die Nachricht", async () => {
     const { c, idle } = setup([[{ text: "Hello." }]]);
     let broken = true, asked = 0;
