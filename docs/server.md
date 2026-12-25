@@ -114,7 +114,7 @@ Client-Code wiederverwendet. Eingehende Pushes werden als *remote* geloggt; `pul
 - **Wait** ist ereignisgesteuert: ein Store-Beobachter weckt wartende Anfragen (Swift fragt alle 400 ms ab).
   Schließt der Client die Verbindung, wird der Wartende sofort entfernt; beim Herunterfahren antworten alle.
 - **seq** = `max(MAX(changes.seq), oldestSeq)`: bleibt monoton, auch wenn die GC die oberste Zeile entfernt.
-- **Tombstone-GC** beim Start und stündlich: gestempelte Löschzeilen älter als 90 Tage, `meta sync.oldestSeq`
+- **Tombstone-GC** 5 s nach dem Start und dann stündlich: gestempelte Löschzeilen älter als 90 Tage, `meta sync.oldestSeq`
   steigt (gleicher Schlüssel und gleiches Format wie Swift, die Datei ist austauschbar).
 - **v1** (`/sync/push|pull`): Tombstones kommen aus dem Change-Log (nicht aus `meta sync.tombstones`). Aktuelle
   Swift-Clients nutzen v1 nur nach einem 404 auf v2, also nie gegen diesen Server.
@@ -656,6 +656,12 @@ Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich 
 - Volle Platte oder gesperrte Datei: Der Server liest weiter, lehnt Pushes mit `507` ab (Geräte behalten ihre Änderungen
   und schicken sie wieder), meldet `readOnly: true` unter `/health` und nimmt von selbst wieder an, sobald Schreiben geht.
   Kein Neustart nötig. Eine beschädigte Datei bleibt schreibgeschützt.
+- Start: Der Server lauscht, sobald der Workspace geladen ist. Was alle Records durchsieht und keine Rechte prüft, folgt
+  danach: Modell für die Suche nach Bedeutung (2 s), Tombstone-GC und Dateien aufräumen (5 s), erste Sicherung in
+  `BASED_BACKUP_DIR` (10 s; mit Ordner- oder Geräte-Sync sofort, damit der Stand vor dem Einmischen feststeht). Endet der
+  Server vorher, sichert er beim Beenden. Das Docker-Image startet ein Bündel mit fertig übersetztem Code
+  (`apps/server/scripts/bundle.mjs`, `dist/`, `NODE_COMPILE_CACHE`); fehlt es, nimmt `deploy/entrypoint.sh` den Quellcode
+  über tsx. Selten Gebrauchtes (imapflow, nodemailer, jose, pdfjs, playwright) lädt erst bei Bedarf.
 - Ende: `SIGTERM` übergibt zuerst laufende Agentenläufe und schließt dann alles; nach 8 s endet der Prozess in jedem
   Fall (`lifecycle.ts`). Ein vergessenes Promise wird protokolliert und der Server läuft weiter, eine unbehandelte
   Ausnahme beendet ihn geordnet mit Code 1, und Docker startet ihn neu. Im Log stehen Fehlerart und Codestelle, nie die Meldung.

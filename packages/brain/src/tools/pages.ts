@@ -3,12 +3,12 @@
 // Seiten: suchen, lesen, auflisten, anlegen, schreiben (Markdown), umbenennen, verschieben, duplizieren, Papierkorb,
 // Favoriten, Backlinks. Jedes Schreib-Werkzeug ist eine Transaktion (ein Undo-Schritt, alles oder nichts).
 import {
-  addStarterTemplate, COVER_COLOR_IDS, COVER_GRADIENT_COUNT, COVER_HEIGHT_MAX, COVER_HEIGHT_MIN, ICON_COLORS, parsePhosphorIcon, phosphorIcon, sectionOf, setCoverHeight, setCoverPosition,
-  setPageCover, setPageFormat, setPageIcon, setPageIconImage, STARTER_TEMPLATES, workspaceFiles, type InsertPosition, type PageCoverValue, type PageDestination, type StarterTemplateID,
-  backlinksTo, duplicatePages, putMarkdownBlocks, insertPage, isBoardPage, isPageLike, isTrashed, keyOf, MarkdownImporter, movePages, pageLocation, PRIVATE, replaceInRichText, restorePages, setFavorite, sortKeys,
+  heldBacklinks, heldWorkspaceFiles, addStarterTemplate, COVER_COLOR_IDS, COVER_GRADIENT_COUNT, COVER_HEIGHT_MAX, COVER_HEIGHT_MIN, ICON_COLORS, parsePhosphorIcon, phosphorIcon, sectionOf, setCoverHeight, setCoverPosition,
+  setPageCover, setPageFormat, setPageIcon, setPageIconImage, STARTER_TEMPLATES, type InsertPosition, type PageCoverValue, type PageDestination, type StarterTemplateID,
+  duplicatePages, putMarkdownBlocks, insertPage, isBoardPage, isPageLike, isTrashed, keyOf, MarkdownImporter, movePages, pageLocation, PRIVATE, replaceInRichText, restorePages, setFavorite, sortKeys,
   trashedPages, trashPages, deleteForever, emptyTrash, plainText, type Block,
 } from "@based/core";
-import { bool, limitSchema, needStr, obj, offsetSchema, optNum, optStr, pageID, paged, S, str, ToolError, type ToolDef } from "./base.js";
+import { bool, limitSchema, needStr, obj, offsetSchema, optNum, optStr, pageID, pagedBy, S, str, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 import { sectionFrom, sectionName } from "./workspace.js";
 
@@ -150,7 +150,7 @@ export function pageTools(ctx: ToolCtx): ToolDef[] {
         });
         const grouped = parent === undefined && only === undefined && (store.workspace.teamspaces ?? []).length > 0;
         const line = (id: string) => (grouped ? `${ctx.line(id)} · in ${sectionName(store, sectionOf(store, store.blocks.get(id)!))}` : ctx.line(id));
-        return paged(ids.map(line), Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0));
+        return pagedBy(ids, line, Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0));
       },
     },
     {
@@ -310,9 +310,9 @@ export function pageTools(ctx: ToolCtx): ToolDef[] {
         const height = typeof a.cover_height === "number" ? a.cover_height : undefined;
         const position = typeof a.cover_position === "number" ? a.cover_position : undefined;
         if (title === undefined && icon === undefined && cover === undefined && Object.keys(format).length === 0 && height === undefined && position === undefined) throw new ToolError("Nothing to change: give a title, icon, cover or a page option.");
-        let known: ReturnType<typeof workspaceFiles> | undefined;
+        let known: ReturnType<typeof heldWorkspaceFiles> | undefined;
         const asset = (ref: string) => {
-          const info = ctx.fileInfo(ref, (known ??= workspaceFiles(store)).get(ref));
+          const info = ctx.fileInfo(ref, (known ??= heldWorkspaceFiles(store)).get(ref));
           if (!info) throw new ToolError(`Unknown file ${ref.slice(0, 24)}… — list_files shows the refs.`);
           if (info.mime && !info.mime.startsWith("image/")) throw new ToolError(`“${info.name}” is not an image.`);
           return { id: ref.slice("based-asset:".length), name: info.name, ...(info.mime ? { mime: info.mime } : {}), ...(info.size ? { size: Math.round(info.size) } : {}) };
@@ -472,7 +472,7 @@ export function pageTools(ctx: ToolCtx): ToolDef[] {
     {
       group: "pages", write: false,
       spec: { name: "list_trash", description: "Pages in the Trash, most recently deleted first.", inputSchema: obj({ limit: limitSchema, offset: offsetSchema }) },
-      run: (a) => paged(trashedPages(store).filter(isPageLike).map((b) => ctx.line(b.id)), Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0)),
+      run: (a) => pagedBy(trashedPages(store).filter(isPageLike), (b) => ctx.line(b.id), Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0)),
     },
     {
       group: "pages", write: false, aliases: ID,
@@ -480,8 +480,8 @@ export function pageTools(ctx: ToolCtx): ToolDef[] {
       run: (a) => {
         const id = needStr(a, "id");
         ctx.page(id, true);
-        const ids = backlinksTo(store, id);
-        return ids.length === 0 ? "No backlinks." : paged(ids.map(ctx.line), Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0));
+        const ids = heldBacklinks(store, id);
+        return ids.length === 0 ? "No backlinks." : pagedBy(ids, ctx.line, Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0));
       },
     },
     {

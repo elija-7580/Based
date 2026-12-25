@@ -8,8 +8,8 @@
 // Die Bibliotheken schreiben nichts ins Protokoll (`logger: false`) – dort stünden Adressen und Betreffs.
 import type { ConnectionOptions } from "node:tls";
 import { TextDecoder } from "node:util";
-import { ImapFlow, type FetchMessageObject, type MessageAddressObject, type MessageStructureObject } from "imapflow";
-import { createTransport } from "nodemailer";
+// Nur Typen: imapflow und nodemailer (rund 30 MB im Speicher) lädt erst die erste Verbindung.
+import type { ImapFlow, FetchMessageObject, MessageAddressObject, MessageStructureObject } from "imapflow";
 import { messageIds } from "./message.js";
 import { type EnvelopeRange, type RemoteSearch, MailTransportError, type MailCredentials, type MailFailure, type MailSession, type MailTransport, type OutgoingMail, type RemoteAddress, type RemoteEnvelope, type RemoteFolder, type RemoteFolderStatus } from "./transport.js";
 
@@ -451,7 +451,7 @@ export function createImapSmtpTransport(opts: ImapSmtpOptions = {}): MailTranspo
   const connectTimeout = opts.connectTimeoutMs ?? 15_000;
   const commandTimeout = opts.commandTimeoutMs ?? 60_000;
   const tls: ConnectionOptions = { minVersion: "TLSv1.2", ...(opts.tls ?? {}) };
-  const imap = async (creds: MailCredentials, idle: boolean) => new ImapFlow({
+  const imap = async (creds: MailCredentials, idle: boolean) => new (await import("imapflow")).ImapFlow({
     host: creds.imap.host,
     port: creds.imap.port,
     secure: creds.imap.secure,
@@ -470,7 +470,7 @@ export function createImapSmtpTransport(opts: ImapSmtpOptions = {}): MailTranspo
     // Die wartende Verbindung führt sonst nichts aus: gleich ins IDLE (imapflow wartet sonst 15 s).
     ...(idle ? { maxIdleTime: 5 * 60_000, autoIdleDelay: 500 } : { disableAutoIdle: true }),
   });
-  const smtp = async (creds: MailCredentials) => createTransport({
+  const smtp = async (creds: MailCredentials) => (await import("nodemailer")).createTransport({
     host: creds.smtp.host,
     port: creds.smtp.port,
     secure: creds.smtp.secure,

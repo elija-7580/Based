@@ -3,8 +3,8 @@
 // BSD-93 / BSD-508: Whiteboards als Text – wenige Token; die Anordnung rechnet Based (core whiteboard/agent.ts).
 // Elija 18.11.: Agenten können auf dem Board alles, was ein Mensch kann (Farben, Stellen, Zeichnen, Bilder, Dateien).
 import {
-  boardBackground, boardFileParts, boardHandles, boardObjectFromBlock, boardObjectsOf, boardObjectToBlock, boardOutline, insertBoardPage, isBoardPage, isPageLike, keyOf,
-  makeRecordID, planBoardScript, titleOf, workspaceFiles, type Block,
+  heldWorkspaceFiles, boardBackground, boardFileParts, boardHandles, boardObjectFromBlock, boardObjectsOf, boardObjectToBlock, boardOutline, insertBoardPage, isBoardPage, isPageLike, keyOf,
+  makeRecordID, planBoardScript, titleOf, type Block,
 } from "@based/core";
 import { limitSchema, needStr, obj, offsetSchema, optNum, optStr, pageID, paged, S, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
@@ -38,7 +38,7 @@ export function boardTools(ctx: ToolCtx): ToolDef[] {
       },
       run: (a) => {
         const q = optStr(a, "query")?.toLowerCase();
-        const files = [...workspaceFiles(store).values()].map((f) => ctx.fileInfo(f.ref, f)!).filter((f) => !q || f.name.toLowerCase().includes(q));
+        const files = [...heldWorkspaceFiles(store).values()].map((f) => ctx.fileInfo(f.ref, f)!).filter((f) => !q || f.name.toLowerCase().includes(q));
         files.sort((x, y) => x.name.localeCompare(y.name));
         const lines = files.map((f) => {
           const parts = boardFileParts(f);
@@ -61,8 +61,8 @@ export function boardTools(ctx: ToolCtx): ToolDef[] {
         if (given !== undefined) { ctx.writable(given); if (!isBoardPage(store.blocks.get(given))) throw new Error("That page is not a whiteboard."); }
         else if (parent !== undefined) ctx.page(parent);
         const existing = given ? boardObjectsOf(store, given) : [];
-        let known: ReturnType<typeof workspaceFiles> | undefined;
-        const files = (ref: string) => ctx.fileInfo(ref, (known ??= workspaceFiles(store)).get(ref));
+        let known: ReturnType<typeof heldWorkspaceFiles> | undefined;
+        const files = (ref: string) => ctx.fileInfo(ref, (known ??= heldWorkspaceFiles(store)).get(ref));
         const boardObjects = (id: string) => {
           try { ctx.page(id, true); } catch { return undefined; }
           return isBoardPage(store.blocks.get(id)) ? boardObjectsOf(store, id) : undefined;

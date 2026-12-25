@@ -320,13 +320,13 @@ export function createPipeline(store: WorkspaceStore, name: string, tracks: Trac
 
 function pipelineBlocks(store: WorkspaceStore): Block[] {
   const out: Block[] = [];
-  const parent = "b:" + CRM_BLOCK_ID;
-  for (const b of store.skeletonBlocks()) {
-    if (b.type !== "databaseInline" || b.parent !== parent || b.trashedAt !== undefined) continue;
+  for (const id of store.children("b:" + CRM_BLOCK_ID)) {
+    const b = store.blocks.get(id);
+    if (b?.type !== "databaseInline" || b.trashedAt !== undefined) continue;
     if (b.id === COMPANIES_BLOCK_ID || b.id === PEOPLE_BLOCK_ID) continue;
     out.push(b);
   }
-  return out.sort((a, b) => (a.sk < b.sk ? -1 : a.sk > b.sk ? 1 : a.id < b.id ? -1 : 1));
+  return out;
 }
 
 export { pipelineBlocks };

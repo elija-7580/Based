@@ -13,7 +13,8 @@ import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
 import { RunOwners } from "./run-owners.js";
 import { EffectLedger } from "./effect-ledger.js";
-import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolList } from "./mcp.js";
+import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolHandlers, mcpToolList, type McpServerOptions } from "./mcp.js";
+import { answerDirect, directRequest } from "./mcp-direct.js";
 import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
@@ -87,7 +88,7 @@ export interface AppOptions extends SyncServiceOptions {
   db?: string | SqlDatabase;
   allowedOrigin?: string | readonly string[] | undefined;
   log?: Logger;
-  /** Tombstone-GC beim Start und dann stündlich (Standard an). */
+  /** Tombstone-GC kurz nach dem Start (`COMPACT_DELAY_MS`) und dann stündlich (Standard an). */
   compactEvery?: number | false;
   /** Y-Zustände für /collab (Standard: `<db>` mit Endung `.collab.sqlite`, bei In-Memory im Speicher). */
   collabDb?: string | SqlDatabase;
@@ -115,6 +116,8 @@ export interface AppOptions extends SyncServiceOptions {
   folderSync?: { dir: string; device: string; intervalMs?: number } | undefined;
   /** Takt der Backups in ms (Tests); Standard 1 h. */
   backupEvery?: number;
+  /** Abstand der ersten Sicherung zum Start in ms; Standard `FIRST_SNAPSHOT_MS`, mit Ordner- oder Geräte-Sync 0 (Stand vor dem Einmischen). */
+  backupDelay?: number;
   /** BSD-314: PTY-Start für Terminals (Tests); `null` = kein Terminal; ohne Angabe node-pty. */
   ptySpawn?: PtyFactory | null;
   /** BSD-235: Adresse des Web-Clients; Access-Links bieten dann „Open in Based“ (Gast-Modus) an. */
@@ -197,6 +200,11 @@ export interface App {
   listenAlso(port: number, host: string): Promise<{ port: number }>;
   close(): Promise<void>;
 }
+
+/** Aufräumen nach dem Start; vor der ersten Sicherung, damit nicht beides zugleich rechnet. */
+export const COMPACT_DELAY_MS = 5_000;
+/** Modell für die Suche nach Bedeutung: erst antworten, dann laden. */
+const MODEL_DELAY_MS = 2_000;
 
 /** Ganzzahl ≥ 0 aus der Query, sonst BadRequest. */
 function intParam(url: URL, name: string, fallback: number): number {
@@ -397,7 +405,8 @@ export function createApp(opts: AppOptions): App {
     }
   });
   if (queued.size) requestTimer = setTimeout(runRequests, 50);
-  const collectAssets = (nowMillis?: number) => assets.collect(referencedAssets(sync.store), TOMBSTONE_RETENTION_DAYS, nowMillis);
+  // Das Verzeichnis folgt den Änderungen; vor einem Löschen zählt trotzdem, was die Records selbst sagen.
+  const collectAssets = (nowMillis?: number) => assets.collect(share.assets.referenced(), TOMBSTONE_RETENTION_DAYS, nowMillis, () => referencedAssets(sync.store));
 
   // 400 statt 500 für kaputte Anfragen; Meldungen ohne Inhalte.
   const handle = <T>(f: () => T) => {
@@ -561,7 +570,7 @@ export function createApp(opts: AppOptions): App {
   if (opts.sandbox) registerSandboxRoutes(router, opts.sandbox, log);
   const transcribe = opts.whisper ? registerTranscribeRoutes(router, opts.whisper, log) : undefined;
   // Bilder im Abruf: läuft nur, wenn ein Modell übergeben wird (noch keines im Katalog).
-  const images: ImageIndex = new ImageIndex({ store: sync.store, pages, assets, log, referenced: () => referencedAssets(sync.store), onText: (id) => brain.reindexPage(id), ...(opts.images ?? {}) });
+  const images: ImageIndex = new ImageIndex({ store: sync.store, pages, assets, log, referenced: () => share.assets.referenced(), onText: (id) => brain.reindexPage(id), ...(opts.images ?? {}) });
   const brain: BrainIndex = new BrainIndex({ store: sync.store, pages, log, imageText: images.imageText, ...(opts.brain ?? {}) });
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, { ...opts.calendar, shared });
@@ -597,8 +606,9 @@ export function createApp(opts: AppOptions): App {
     mail.bindContacts((seen) => { noteMailContacts(sync.store, seen); });
     mail.start();
   }
-  void brain.start();
-  void images.start();
+  // Das Modell lädt an einem Stück; bis dahin sucht `recall` nach Wörtern und Nachbarn, wie ohne Modell.
+  const modelStart = setTimeout(() => { void brain.start(); void images.start(); }, MODEL_DELAY_MS);
+  modelStart.unref();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   const ideas = registerCaptureIdeas(router, {
@@ -650,7 +660,7 @@ export function createApp(opts: AppOptions): App {
   const backups = opts.backupDir ? new Backups(opts.backupDir, sync.store, assets, log, opts.backupCreate ?? true) : undefined;
   // BSD-334: Ordner-Sync – nach Backups, damit ein Stand vor dem ersten Einmischen gesichert werden kann
   const folderSync = opts.folderSync
-    ? new FolderSyncService({ ...opts.folderSync, store: sync.store, persistence: sync.persistence, assets, log, referencedAssets: () => referencedAssets(sync.store), assetsOf: (r) => assetHashesIn(r.data) })
+    ? new FolderSyncService({ ...opts.folderSync, store: sync.store, persistence: sync.persistence, assets, log, referencedAssets: () => share.assets.referenced(), assetsOf: (r) => assetHashesIn(r.data) })
     : undefined;
   if (folderSync) {
     folderSync.start();
@@ -658,7 +668,7 @@ export function createApp(opts: AppOptions): App {
     router.add("POST", "/folder-sync", async () => { await folderSync.round(); return json({ lastRound: folderSync.lastRound ?? null, error: folderSync.lastError ?? null }); });
   }
   if (backups) {
-    backups.start(opts.backupEvery);
+    backups.start(opts.backupEvery, opts.backupDelay ?? (folderSync ? 0 : undefined));
     const nameOK = (n: string) => /^[0-9T-]+Z\.based\.jsonl$/.test(n);
     // BSD-449: fehlt der gewählte Ordner, sagt die Antwort das (reachable: false), statt mit 500 zu scheitern
     router.add("GET", "/backups", async () => {
@@ -843,14 +853,22 @@ export function createApp(opts: AppOptions): App {
       const device = caller?.kind === "shared" ? undefined : caller?.device;
       const app = device && devices.list().find((d) => d.id === device);
       if (device && !app) return error("Access revoked", 401);
-      const server = createMcpServer(pages, {
+      const access: McpServerOptions = {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
         refuse: (name, write) => scope && scoped(name) ? scopeRefusal(scope(), name, write) : undefined,
         ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
         registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
-      });
+      };
+      // Gewöhnliche Werkzeugaufrufe ohne den Umweg über das SDK (mcp-direct.ts); Rechte und Aufrufer wie unten.
+      const direct = directRequest(req.headers, parsed);
+      if (direct) {
+        await answerDirect(res, direct, mcpToolHandlers(pages, access));
+        return undefined;
+      }
+      const messages: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
+      const server = createMcpServer(pages, access, new Set(messages.map((m) => String((m as { method?: unknown } | null)?.method ?? ""))));
       const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // ohne sessionIdGenerator: zustandslos;
       res.on("close", () => {
         void transport.close();
@@ -881,7 +899,7 @@ export function createApp(opts: AppOptions): App {
   devices.removed.add((id) => { members.forgetDevice(id); collab.recheck(); terminals?.recheck(); });
   collab.attach(server, terminals?.handle);
 
-  let gc: NodeJS.Timeout | undefined;
+  let gc: NodeJS.Timeout | undefined, firstGC: NodeJS.Timeout | undefined;
   const compact = () => {
     try {
       const n = sync.compactTombstones();
@@ -897,7 +915,9 @@ export function createApp(opts: AppOptions): App {
     }
   };
   if (opts.compactEvery !== false) {
-    compact();
+    // Sieht alle Records durch (Verweise auf Dateien): nach den ersten Anfragen, nicht vor dem Lauschen.
+    firstGC = setTimeout(compact, COMPACT_DELAY_MS);
+    firstGC.unref();
     gc = setInterval(compact, opts.compactEvery ?? 3_600_000);
     gc.unref();
   }
@@ -957,6 +977,7 @@ export function createApp(opts: AppOptions): App {
     async close() {
       clearInterval(companySweep);
       if (gc) clearInterval(gc);
+      if (firstGC) clearTimeout(firstGC);
       // Zuerst: laufende Läufe übergeben, solange Datenbank und Agenten-Sitzungen noch offen sind.
       await scheduler.stop();
       // BSD-274: beim Beenden noch einmal sichern (nur bei Änderungen)
@@ -977,6 +998,7 @@ export function createApp(opts: AppOptions): App {
       unobserveRequests();
       unwatchApprovals();
       if (requestTimer) clearTimeout(requestTimer);
+      clearTimeout(modelStart);
       brain.close();
       connections.close();
       await mail.close(); // offene Long-Polls antworten sofort, IMAP-Verbindungen schließen

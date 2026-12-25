@@ -3,7 +3,7 @@
 // Seiten-Editor für Agenten (Agent-Parität 2/7): einzelne Blöcke lesen und ändern – verschieben, Spalten, Farben,
 // Turn into, Bilder und Dateien einfügen, Tabellen. Die Logik liegt im Kern (`blockOutline`, `runBlockScript`);
 // hier stehen Name, Beschreibung und die Antwort.
-import { blockHandles, blockOutline, isBoardPage, runBlockScript, workspaceFiles } from "@based/core";
+import { heldWorkspaceFiles, blockHandles, blockOutline, isBoardPage, runBlockScript } from "@based/core";
 import { limitSchema, needStr, obj, offsetSchema, optNum, pageID, PAGE_URI, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 
@@ -53,10 +53,10 @@ export function blockTools(ctx: ToolCtx): ToolDef[] {
         const id = needStr(a, "id");
         editable(id);
         ctx.writable(id);
-        let known: ReturnType<typeof workspaceFiles> | undefined;
+        let known: ReturnType<typeof heldWorkspaceFiles> | undefined;
         const r = runBlockScript(store, id, needStr(a, "script"), {
           importer: ctx.importer(),
-          files: (ref) => ctx.fileInfo(ref, (known ??= workspaceFiles(store)).get(ref)),
+          files: (ref) => ctx.fileInfo(ref, (known ??= heldWorkspaceFiles(store)).get(ref)),
           linkPreview: ctx.linkPreview,
         });
         const did = r.added + r.changed + r.moved + r.removed;

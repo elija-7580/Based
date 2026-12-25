@@ -89,6 +89,9 @@ export interface TaskView {
 const RESULT_PREVIEW = 600;
 const clip = (s: string) => (s.length > RESULT_PREVIEW ? s.slice(0, RESULT_PREVIEW - 1) + "…" : s);
 
+/** Welche Spalten eines Trackers eine Aufgabe ausmachen (`due`: ID der Datums-Property). */
+interface TrackerColumns { status: PropertySchema | undefined; due: string | undefined; project: PropertySchema | undefined; persons: PropertySchema[]; phases: Map<string | undefined, TaskPhase> }
+
 /**
  * Was eine Abfrage einmal liest und für alle Aufgaben teilt: Läufe je Aufgabe, Namen von Agenten und Squads. Ein
  * Durchgang über die Workspace-Wurzel statt je Aufgabe einer (Auftrag 7).
@@ -103,6 +106,7 @@ export class TaskIndex {
   readonly agents = new Map<string, string>();
   readonly squads = new Map<string, string>();
   readonly requests: Rec<TaskData>[];
+  private readonly columns = new Map<Database, TrackerColumns>();
 
   constructor(readonly store: WorkspaceStore) {
     const r = listRecordsOf(store, [RUN_TYPE, AGENT_TYPE, SQUAD_TYPE, TASK_TYPE]);
@@ -117,6 +121,13 @@ export class TaskIndex {
     for (const a of r[AGENT_TYPE] as Rec<AgentData>[]) this.agents.set(a.id, a.name);
     for (const q of r[SQUAD_TYPE] as Rec<SquadData>[]) this.squads.set(q.id, q.name);
     this.requests = r[TASK_TYPE] as Rec<TaskData>[];
+  }
+
+  /** Spalten eines Trackers, je Abfrage einmal bestimmt statt je Zeile. */
+  columnsOf(db: Database): TrackerColumns {
+    let c = this.columns.get(db);
+    if (!c) this.columns.set(db, (c = { status: statusProperty(db), due: dueRule(db)?.date.id, project: projectProperty(db), persons: db.properties.filter((p) => p.type === "person"), phases: new Map() }));
+    return c;
   }
 
   agentName(id: string): string | undefined {
@@ -183,27 +194,44 @@ export function requestPhase(s: RequestState): TaskPhase {
 /** Erste Personen-Spalte und erste Auswahl „Project“ eines Trackers. */
 const projectProperty = (db: Database) => db.properties.find((p) => p.type === "select" && /^(project|projekt)$/i.test(p.name.trim()));
 
+/** Gewählte Option einer Spalte (Status oder Auswahl). */
+function optionOf(row: Block, p: PropertySchema | undefined, cases: readonly string[]): string | undefined {
+  const c = p ? valueCase(row.values?.[p.id]) : undefined;
+  return c && cases.includes(c[0]) && typeof c[1] === "string" ? c[1] : undefined;
+}
+const STATUS_CASES = ["status", "select"], PROJECT_CASES = ["select"];
+
+/** Phase einer Zeile; je Tracker und Option nur einmal gerechnet. */
+function phaseOf(ix: TaskIndex, row: Block, db: Database): TaskPhase {
+  const { status, phases } = ix.columnsOf(db);
+  const option = optionOf(row, status, STATUS_CASES);
+  let phase = phases.get(option);
+  if (phase === undefined) phases.set(option, (phase = rowPhase(status, option)));
+  return phase;
+}
+
+/** Projekt-Option einer Zeile, sofern es die Option (noch) gibt. */
+function projectOptionOf(ix: TaskIndex, row: Block, db: Database) {
+  const pp = ix.columnsOf(db).project;
+  const id = optionOf(row, pp, PROJECT_CASES);
+  return id === undefined ? undefined : pp?.options?.find((o) => o.id === id);
+}
+
 export function rowView(ix: TaskIndex, row: Block, db: Database): TaskView {
   const store = ix.store;
-  const status = statusProperty(db);
-  const sc = status ? valueCase(row.values?.[status.id]) : undefined;
-  const statusID = sc && (sc[0] === "status" || sc[0] === "select") && typeof sc[1] === "string" ? sc[1] : undefined;
+  const { status, due: dueID, project: pp, persons } = ix.columnsOf(db);
+  const statusID = optionOf(row, status, STATUS_CASES);
   const statusName = statusID ? status?.options?.find((o) => o.id === statusID)?.name : undefined;
   const assignees: AssigneeView[] = [];
-  for (const p of db.properties) {
-    if (p.type !== "person") continue;
+  for (const p of persons) {
     const c = valueCase(row.values?.[p.id]);
     if (c?.[0] !== "person" || !Array.isArray(c[1])) continue;
     for (const v of c[1] as unknown[]) if (typeof v === "string" && !assignees.some((x) => x.value === v)) assignees.push(assigneeView(ix, v));
   }
-  const rule = dueRule(db);
-  const due = rule ? (row.values?.[rule.date.id] as { date?: { _0?: { start: number } } } | undefined)?.date?._0?.start : undefined;
-  const pp = projectProperty(db);
-  const pc = pp ? valueCase(row.values?.[pp.id]) : undefined;
-  const optionID = pc?.[0] === "select" && typeof pc[1] === "string" ? pc[1] : undefined;
-  const option = optionID ? pp?.options?.find((o) => o.id === optionID) : undefined;
+  const due = dueID ? (row.values?.[dueID] as { date?: { _0?: { start: number } } } | undefined)?.date?._0?.start : undefined;
+  const option = projectOptionOf(ix, row, db);
   return {
-    ref: { kind: "row", id: row.id }, title: plainText(row.text).trim(), phase: rowPhase(status, statusID),
+    ref: { kind: "row", id: row.id }, title: plainText(row.text).trim(), phase: phaseOf(ix, row, db),
     ...(statusID ? { status: { id: statusID, name: statusName ?? "" } } : {}),
     databaseID: db.id, assignees,
     ...(typeof due === "number" ? { dueMs: toMs(due) } : {}),
@@ -327,17 +355,20 @@ export function listTasks(store: WorkspaceStore, q: TaskQuery = {}, ix = new Tas
   const kinds = new Set(q.kinds ?? ["row", "request", "assignment"]);
   const phases = q.phases ? new Set(q.phases) : undefined;
   const limit = Math.max(1, Math.min(q.limit ?? 200, 1000));
-  const out: TaskView[] = [];
+  // Von einer Zeile werden erst nur Kennung und Zeit gebraucht (sortieren, abschneiden); ihr Bild entsteht danach, nur
+  // für die Treffer innerhalb von `limit`.
+  const out: { id: string; updatedAtMs: number; view: () => TaskView }[] = [];
+  const add = (v: TaskView) => out.push({ id: v.ref.id, updatedAtMs: v.updatedAtMs, view: () => v });
   if (kinds.has("row")) {
     for (const db of taskTrackers(store)) {
       if (q.databaseID && db.id !== q.databaseID) continue;
       for (const row of rowsOf(store, db.id)) {
         if (row.trashedAt !== undefined || row.props?.isTemplate === true) continue;
+        if (phases && !phases.has(phaseOf(ix, row, db))) continue;
+        if (q.projectOptionID && projectOptionOf(ix, row, db)?.id !== q.projectOptionID) continue;
+        if (!q.assignee) { out.push({ id: row.id, updatedAtMs: toMs(row.updatedAt), view: () => rowView(ix, row, db) }); continue; }
         const v = rowView(ix, row, db);
-        if (phases && !phases.has(v.phase)) continue;
-        if (q.assignee && !v.assignees.some((a) => a.value === q.assignee)) continue;
-        if (q.projectOptionID && v.project?.optionID !== q.projectOptionID) continue;
-        out.push(v);
+        if (v.assignees.some((a) => a.value === q.assignee)) add(v);
       }
     }
   }
@@ -346,7 +377,7 @@ export function listTasks(store: WorkspaceStore, q: TaskQuery = {}, ix = new Tas
       const v = requestView(ix, t);
       if (phases && !phases.has(v.phase)) continue;
       if (q.assignee && q.assignee !== `agent:${MAIN_AGENT_ID}`) continue;
-      out.push(v);
+      add(v);
     }
   }
   if (kinds.has("assignment") && !q.databaseID && !q.projectOptionID) {
@@ -354,9 +385,9 @@ export function listTasks(store: WorkspaceStore, q: TaskQuery = {}, ix = new Tas
       const v = assignmentView(ix, r);
       if (phases && !phases.has(v.phase)) continue;
       if (q.assignee && !v.assignees.some((a) => a.value === q.assignee)) continue;
-      out.push(v);
+      add(v);
     }
   }
-  out.sort((a, b) => b.updatedAtMs - a.updatedAtMs || (a.ref.id < b.ref.id ? -1 : 1));
-  return { items: out.slice(0, limit), truncated: out.length > limit };
+  out.sort((a, b) => b.updatedAtMs - a.updatedAtMs || (a.id < b.id ? -1 : 1));
+  return { items: out.slice(0, limit).map((x) => x.view()), truncated: out.length > limit };
 }

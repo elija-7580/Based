@@ -5,12 +5,14 @@
 // `WorkspaceTools` (@based/brain); dieser Server meldet sie mit Name, Beschreibung und Schema an und reicht Aufrufe
 // durch – dazu die Berechtigungsregeln, der Autor des Clients, Prompts (Skills) und Ressourcen.
 import { createHash } from "node:crypto";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
-import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolHost, unwrap } from "@based/brain";
+import type { DirectHandlers } from "./mcp-direct.js";
+import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
@@ -144,10 +146,12 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
   return undefined;
 }
 
+const unnamedClient = (): Author => ({ kind: "agent", name: "MCP client" });
+
 /** BSD-522: Autor für Schreibzugriffe über MCP – der Name, den der Client beim Verbinden nennt. */
 export function mcpActor(server: McpServer): Author {
   const name = server.server.getClientVersion()?.name?.trim();
-  return { kind: "agent", name: name ? name.slice(0, 80) : "MCP client" };
+  return name ? { kind: "agent", name: name.slice(0, 80) } : unnamedClient();
 }
 
 /** `?tools=all` (HTTP) bzw. BASED_MCP_TOOLS=all (stdio); alles andere: die kurze Liste. */
@@ -215,44 +219,62 @@ export function mcpInventory(pages: Pages, assets: AssetStore, extra?: ToolHost)
 }
 
 /** Name in der Liste für MCP-Clients, höchstens 52 Zeichen; eindeutig durch die Prüfsumme des vollen Namens. */
-const listedName = (name: string) => name.length <= 52 ? name : `${name.slice(0, 43)}_${createHash("sha256").update(name).digest("hex").slice(0, 8)}`;
+const LISTED_NAME_MAX = 52;
+const listedName = (name: string) => name.length <= LISTED_NAME_MAX ? name : `${name.slice(0, 43)}_${createHash("sha256").update(name).digest("hex").slice(0, 8)}`;
 
-/** Ein MCP-Server über den Seiten des Workspaces. Pro HTTP-Anfrage neu (zustandslos), für stdio einmal. */
-export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpServer {
+type ListedTool = { name: string; description: string; inputSchema: { type: "object"; [k: string]: unknown }; annotations: Record<string, boolean> };
+
+/**
+ * Listeneintrag je Werkzeug, einmal gebaut und als JSON gemerkt. Er hängt nur an der festen Definition; welche
+ * Einträge ein Client sieht, entscheidet jede Anfrage neu.
+ */
+const entries = new WeakMap<ToolDef, { tool: ListedTool; json: string }>();
+function entryOf(d: ToolDef) {
+  let entry = entries.get(d);
+  if (!entry) {
+    const tool: ListedTool = {
+      name: d.spec.name,
+      description: d.spec.description,
+      inputSchema: d.spec.inputSchema as ListedTool["inputSchema"],
+      annotations: d.write ? { readOnlyHint: false, destructiveHint: d.destructive === true } : { readOnlyHint: true },
+    };
+    entries.set(d, (entry = { tool, json: JSON.stringify(tool) }));
+  }
+  return entry;
+}
+
+/** Werkzeuge einer Anfrage: Liste und Aufruf mit den Rechten und dem Autor aus `opts`. Je Anfrage neu, ohne Zustand. */
+export interface McpToolHandlers extends DirectHandlers {
+  list(): ListedTool[];
+}
+
+/** `client`: Autor, wenn `opts.appActor` fehlt (der Name, den der Client beim Verbinden genannt hat). */
+export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, client: () => Author = unnamedClient): McpToolHandlers {
   pages.canAssign = args => !mcpRuleRefusal(pages.store, "assign_task", args) && !mcpRuleRefusal(pages.store, "task_assign", args);
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: INSTRUCTIONS });
   const tools = pages.tools({ assets: opts.assets, localFiles: opts.localFiles });
 
   // MARK: Werkzeuge – aus der einen Schicht, mit ihrem JSON-Schema (keine zweite Beschreibung hier).
-  server.server.registerCapabilities({ tools: {} });
   const allowed = (name: string) => !opts.commands || opts.commands.has(name);
   const listed = () => opts.commands ? tools.all.filter(d => allowed(d.spec.name))
     : opts.toolList === "all" ? tools.all : tools.compact;
   const extra = opts.extra;
-  const extraNames = new Set(extra?.specs.map((s) => s.name) ?? []);
-  const isExtra = (name: string) => extraNames.has(name) && !tools.def(name);
-  // CLIs stellen „mcp__based__“ davor, und Modelle nehmen höchstens 64 Zeichen: lange Namen kürzt nur diese Liste.
-  const fullNames = new Map((extra?.specs ?? []).map((s) => [listedName(s.name), s.name]));
-  server.server.setRequestHandler(ListToolsRequestSchema, () => ({
-    tools: [
-      ...listed().map((d) => ({
-        name: d.spec.name,
-        description: d.spec.description,
-        inputSchema: d.spec.inputSchema as { type: "object"; [k: string]: unknown },
-        annotations: d.write ? { readOnlyHint: false, destructiveHint: d.destructive === true } : { readOnlyHint: true },
-      })),
-      ...(extra?.specs ?? []).filter((s) => isExtra(s.name) && allowed(s.name)).map((s) => ({
-        name: listedName(s.name),
-        description: s.description,
-        inputSchema: s.inputSchema as { type: "object"; [k: string]: unknown },
-        annotations: extra!.isWrite(s.name) ? { readOnlyHint: false, destructiveHint: mustAsk(s.name) !== undefined, openWorldHint: true } : { readOnlyHint: true, openWorldHint: true },
-      })),
-    ],
+  // `specs` baut der verbundene Host bei jedem Zugriff neu; je Anfrage genügt einmal.
+  const extraSpecs = extra?.specs ?? [];
+  const isExtra = (name: string) => !tools.def(name) && extraSpecs.some((s) => s.name === name);
+  // CLIs stellen „mcp__based__“ davor, und Modelle nehmen höchstens 64 Zeichen: lange Namen kürzt nur die Liste
+  // (`listedName`, dann genau 52 Zeichen). Beim Aufruf gilt wieder der volle Name.
+  const fullName = (name: string) => (name.length === LISTED_NAME_MAX ? extraSpecs.findLast((s) => listedName(s.name) === name)?.name : undefined) ?? name;
+  const listExtra = (): ListedTool[] => extraSpecs.filter((s) => isExtra(s.name) && allowed(s.name)).map((s) => ({
+    name: listedName(s.name),
+    description: s.description,
+    inputSchema: s.inputSchema as ListedTool["inputSchema"],
+    annotations: extra!.isWrite(s.name) ? { readOnlyHint: false, destructiveHint: mustAsk(s.name) !== undefined, openWorldHint: true } : { readOnlyHint: true, openWorldHint: true },
   }));
-  server.server.setRequestHandler(CallToolRequestSchema, async (req): Promise<CallToolResult> => {
+
+  const call = async (requested: string, given: Record<string, unknown> | undefined): Promise<CallToolResult> => {
     // run_tool {name, args} meint das Werkzeug darin: Regeln, Rückfragen und Herkunft gelten für dieses.
-    const { name: called, input: args } = unwrap(req.params.name, (req.params.arguments ?? {}) as JSONValue);
-    const name = fullNames.get(called) ?? called;
+    const { name: called, input: args } = unwrap(requested, (given ?? {}) as JSONValue);
+    const name = fullName(called);
     if (!allowed(name)) return fail("This command is not enabled for this MCP client.");
     const hidden = opts.placeholders && placeholderRefusal(args, opts.placeholders());
     if (hidden) return fail(hidden);
@@ -275,7 +297,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
         try { input = await extra.settle?.(name, args) ?? args; } catch (e) { return fail(e instanceof Error ? e.message : String(e)); }
         const late = mcpRuleRefusal(pages.store, name, input, true);
         if (late) return fail(late);
-        return text(createToolRequest(pages.store, { name, input, actor: opts.appActor ?? mcpActor(server), onCreated: (id) => opts.registerEffect?.(id, name, input), title: externalRequestTitle(name, input), preview: JSON.stringify(input, null, 2).slice(0, 4000), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
+        return text(createToolRequest(pages.store, { name, input, actor: opts.appActor ?? client(), onCreated: (id) => opts.registerEffect?.(id, name, input), title: externalRequestTitle(name, input), preview: JSON.stringify(input, null, 2).slice(0, 4000), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
       }
       try {
         const r = await extra.call(name, args);
@@ -308,7 +330,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
             const title = question ?? (name === "trash_page" && typeof input.id === "string"
               ? `Move to Trash: “${pages.title(input.id)}”` : `Confirm ${name.replaceAll("_", " ")}`);
             return text(createToolRequest(pages.store, {
-              name, input, title, actor: opts.appActor ?? mcpActor(server), onCreated: register(input),
+              name, input, title, actor: opts.appActor ?? client(), onCreated: register(input),
               preview: tools.preview(name, input) ?? JSON.stringify(input, null, 2).slice(0, 4000),
               ...(pages.requestPlace ? { place: pages.requestPlace } : {}),
             }));
@@ -340,7 +362,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
           }
           if (projectApproval || rule?.effect !== "allow" || input.delete === true || (schedule && schedule.data.agentID !== MAIN_AGENT_ID)) {
             return text(createToolRequest(pages.store, {
-              name, input, onCreated: register(input), actor: opts.appActor ?? mcpActor(server), title: name === "create_schedule" ? "Create a background routine" : "Change a background routine",
+              name, input, onCreated: register(input), actor: opts.appActor ?? client(), title: name === "create_schedule" ? "Create a background routine" : "Change a background routine",
               preview: JSON.stringify(input, null, 2), ...(pages.requestPlace ? { place: pages.requestPlace } : {}),
             }));
           }
@@ -358,7 +380,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
           input.project = project.id;
           const budget = input.clear_budget === true ? " · remove monthly limit" : typeof input.budget_eur === "number" ? ` · €${input.budget_eur}/month` : "";
           return text(createToolRequest(pages.store, {
-            name, input, onCreated: register(input), actor: opts.appActor ?? mcpActor(server),
+            name, input, onCreated: register(input), actor: opts.appActor ?? client(),
             title: `Change project “${project.name}”${budget}`, preview: JSON.stringify(input, null, 2),
             ...(pages.requestPlace ? { place: pages.requestPlace } : {}),
           }));
@@ -368,16 +390,41 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
       }
     }
     // BSD-522: alles, was ein MCP-Client schreibt, gilt als von einem Agenten (Seite „ai“ bzw. „mixed“, Autor je Block).
-    const r = await tools.call(name, args, undefined, opts.appActor ?? mcpActor(server));
+    const r = await tools.call(name, args, undefined, opts.appActor ?? client());
     return r.isError ? fail(r.text) : text(r.text);
-  });
+  };
+  return {
+    list: () => [...listed().map((d) => entryOf(d).tool), ...listExtra()],
+    listJSON: () => `[${[...listed().map((d) => entryOf(d).json), ...listExtra().map((t) => JSON.stringify(t))].join(",")}]`,
+    call,
+  };
+}
+
+/**
+ * Prüft nur Antworten von Clients auf Rückfragen des Servers (Elicitation, hier nie benutzt) und hält keinen Zustand
+ * einer Anfrage. Ohne diese gemeinsame Instanz baute jede Anfrage ein eigenes Ajv samt Metaschema auf.
+ */
+let validator: AjvJsonSchemaValidator | undefined;
+
+/**
+ * Ein MCP-Server über den Seiten des Workspaces. Pro HTTP-Anfrage neu (zustandslos), für stdio einmal.
+ * `methods`: nur was diese Methoden brauchen anmelden (HTTP kennt die Anfrage schon); ohne: alles.
+ */
+export function createMcpServer(pages: Pages, opts: McpServerOptions = {}, methods?: ReadonlySet<string>): McpServer {
+  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: INSTRUCTIONS, jsonSchemaValidator: (validator ??= new AjvJsonSchemaValidator()) });
+  const tools = mcpToolHandlers(pages, opts, () => mcpActor(server));
+  server.server.registerCapabilities({ tools: {} });
+  server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: tools.list() }));
+  server.server.setRequestHandler(CallToolRequestSchema, (req) => tools.call(req.params.name, req.params.arguments));
 
   // Scoped clients use tools only. Page resources and skill prompts are separate read paths.
   if (opts.commands) return server;
+  // `initialize` nennt die Fähigkeiten, `completion/complete` fragt beide: dafür muss alles angemeldet sein.
+  const needs = (prefix: string) => !methods || [...methods].some((m) => m.startsWith(prefix) || m === "initialize" || m.startsWith("completion/"));
 
   // MARK: Skills als Prompts (BSD-221 Teil 3e): jeder eingeschaltete Skill aus dem Agent Brain, wie in der Mac-App
   // (docs/mcp.md „Prompts“). Name klein mit Bindestrichen; optionales Argument `input` wird angehängt.
-  {
+  if (needs("prompts/")) {
     const used = new Set<string>();
     for (const skill of new AgentBrain(pages.store).skills(true)) {
       const base = skill.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "skill";
@@ -390,6 +437,7 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}): McpS
   }
 
   // Ressourcen
+  if (!needs("resources/")) return server;
   for (const topic of Object.keys(GUIDE)) {
     server.registerResource(`guide-${topic}`, `based://docs/${topic}`, { title: `Based guide: ${topic}`, mimeType: "text/markdown" }, (uri) => ({
       contents: [{ uri: uri.href, mimeType: "text/markdown", text: GUIDE[topic]! }],

@@ -2,7 +2,7 @@
 // und baut daraus die Werkzeug-Schicht (`WorkspaceTools`, @based/brain). Alle Werkzeuge leben dort – hier steht keines
 // (docs/agent-parity.md, Regel 1). Jede Änderung ist eine lokale Änderung des Servers und kommt per Sync v2 bei den
 // Geräten an.
-import { attachSearchIndex, isPageLike, isTrashed, titleOf, type JSONValue, type SearchIndex, type WorkspaceStore } from "@based/core";
+import { attachSearchIndex, isPageLike, isTrashed, prepareSearchIndex, titleOf, type JSONValue, type SearchIndex, type SearchIndexPreparation, type WorkspaceStore } from "@based/core";
 import { domainTools, AgentBrain, PAGE_URI, Recall, RelationGraph, ToolError, WorkspaceTools, type RecallDeps, type ToolCtx, type ToolDef } from "@based/brain";
 import type { AssetStore } from "./assets.js";
 import { assetFileInfo } from "./board-files.js";
@@ -13,8 +13,14 @@ import { importTools } from "./import-tools.js";
 
 export { PAGE_URI, ToolError };
 
+/** Ab so vielen Blöcken bereitet der Server den Suchindex vor; kleinere Workspaces sind beim ersten Gebrauch schnell genug. */
+const WARM_FROM_BLOCKS = 5_000;
+/** Höchstens so lange am Stück arbeiten, dann so lange anderen Anfragen Platz lassen (ms). */
+const WARM_WORK = 8, WARM_PAUSE = 12;
+
 export class Pages {
   private search: { index: SearchIndex; dispose: () => void } | undefined;
+  private preparing: { search: SearchIndexPreparation; timer: ReturnType<typeof setTimeout> } | undefined;
 
   private relations: { graph: RelationGraph; dispose: () => void } | undefined;
   private brainRef: AgentBrain | undefined;
@@ -40,6 +46,8 @@ export class Pages {
   dispose() {
     for (const t of this.toolSets.values()) t.dispose();
     this.toolSets.clear();
+    if (this.preparing) { clearTimeout(this.preparing.timer); this.preparing.search.dispose(); }
+    this.preparing = undefined;
     this.search?.dispose();
     this.search = undefined;
     this.relations?.dispose();
@@ -61,7 +69,35 @@ export class Pages {
   }
 
   private get index(): SearchIndex {
+    const p = this.preparing;
+    if (p) {
+      // Jemand sucht, bevor der Index fertig ist: den Rest sofort.
+      clearTimeout(p.timer);
+      this.search = { index: p.search.finish(), dispose: p.search.dispose };
+      this.preparing = undefined;
+    }
     return (this.search ??= attachSearchIndex(this.store)).index;
+  }
+
+  /**
+   * Suchindex und Graph nach dem Start in Portionen vorbereiten, damit nicht die erste Suche den ganzen Server anhält
+   * (150 000 Records: über eine halbe Sekunde am Stück). Nur für große, ganz geladene Workspaces.
+   */
+  warm(delay = 1_000): void {
+    if (this.search || this.preparing || this.store.isPartial || this.store.blocks.size < WARM_FROM_BLOCKS) return;
+    const search = prepareSearchIndex(this.store, 250);
+    const work = () => {
+      const until = performance.now() + WARM_WORK;
+      while (performance.now() < until) {
+        if (!search.step()) continue;
+        this.search = { index: search.finish(), dispose: search.dispose };
+        this.preparing = undefined;
+        void this.graph;
+        return;
+      }
+      this.preparing = { search, timer: setTimeout(work, WARM_PAUSE).unref() };
+    };
+    this.preparing = { search, timer: setTimeout(work, delay).unref() };
   }
 
   /**

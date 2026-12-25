@@ -9,11 +9,10 @@
 //   POST /share/v1/invites/accept         {secret, name} → {token, user, pageID}
 //   GET  /share/v1/me · /share/v1/snapshot · /share/v1/pages/<pageID>
 //   POST /share/v1/links · /share/v1/links/<id>/revoke · /share/v1/links/<id>/role · /share/v1/grants
-import { createReadStream } from "node:fs";
 import { isTrashed, titleOf } from "@based/core";
 import { changePageComment, commentOwner, pageDiscussion, postPageComment, type CommentViewer } from "@based/brain";
 import type { AssetStore } from "./assets.js";
-import { ASSET_HASH } from "./assets.js";
+import { ASSET_HASH, sendFile } from "./assets.js";
 import type { AuditLog } from "./audit.js";
 import type { Logger } from "./log.js";
 import type { SyncService } from "./sync.js";
@@ -119,7 +118,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     const found = assets.locate(hash);
     if (!found) return error("not found", 404);
     // Typ aus dem Verweis; nur Rasterbilder/Medien inline, alles andere als Download (nie als HTML/SVG).
-    const mime = mimeFor(store, hash);
+    const mime = mimeFor(share, hash);
     const inline = mime !== undefined && /^(image\/(png|jpeg|gif|webp|avif|bmp)|video\/|audio\/)/.test(mime);
     ctx.res.writeHead(200, {
       "Content-Type": inline ? mime! : "application/octet-stream",
@@ -130,7 +129,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
       ...(inline ? {} : { "Content-Disposition": "attachment" }),
     });
     if (found.size === 0) ctx.res.end();
-    else createReadStream(found.path).on("error", () => ctx.res.destroy()).pipe(ctx.res);
+    else sendFile(ctx.res, found.path);
     return undefined;
   };
   router.add("GET", "/p/:id/asset/:hash", (ctx) => assetFor(share.publishedLink(ctx.params.id!), ctx.params.hash!, ctx), { access: "public" });
@@ -331,7 +330,19 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
 
 }
 
-function mimeFor(store: ShareService["store"], hash: string): string | undefined {
+/** Typ einer Datei aus dem ersten Block (in der Reihenfolge des Stores), der sie mit Namen nennt. */
+function mimeFor({ store, assets }: ShareService, hash: string): string | undefined {
+  const types = new Set(assets.blocksNaming(hash).map((b) => mimeIn(b.props, hash)).filter((t) => t !== undefined));
+  if (types.size < 2) return [...types][0];
+  // Verschiedene Angaben zu derselben Datei: nur dann zählt die Reihenfolge, und nur dann alle Blöcke ansehen.
+  for (const b of store.blocks.values()) {
+    const type = mimeIn(b.props, hash);
+    if (type !== undefined) return type;
+  }
+  return undefined;
+}
+
+function mimeIn(props: unknown, hash: string): string | undefined {
   let found: string | undefined;
   const walk = (v: unknown): void => {
     if (found !== undefined || typeof v !== "object" || v === null) return;
@@ -343,10 +354,7 @@ function mimeFor(store: ShareService["store"], hash: string): string | undefined
     }
     Object.values(o).forEach(walk);
   };
-  for (const b of store.blocks.values()) {
-    walk(b.props);
-    if (found !== undefined) break;
-  }
+  walk(props);
   return found;
 }
 

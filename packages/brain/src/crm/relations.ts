@@ -12,7 +12,7 @@
 // - In Kontakt bleiben: gespeichert ist nur der Abstand (eine Auswahl an der Person); fällig = letzter Kontakt + Abstand.
 // - Dubletten: Adresse und Domain sind beim Anlegen eindeutig (customers.ts); was trotzdem doppelt ist, wird
 //   zusammengeführt – der behaltene Record gewinnt, Leeres wird gefüllt, Verweise ziehen um.
-import { FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
+import { meetingBlocks, FIRST_KEY, dbops, isTrashed, keyBetween, plainText, setRelation, trashPages, type Block, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { objectLinks } from "../domain/links.js";
 import { absorbIncoming, absorbLinks, absorbMentions, absorbPrivateNote, absorbRow } from "./absorb.js";
 import { allPeople,
@@ -311,14 +311,14 @@ function meetingsOf(store: WorkspaceStore, people: readonly PersonItem[], ids: R
     return !!w && (names.has(w) || emails.has(normalizeEmail(w) ?? ""));
   };
   const out: TimelineEvent[] = [];
-  store.scanBlocks(['"meeting"'], (b) => {
-    if (b.type !== "meeting" || isTrashed(store, b.id)) return;
+  for (const b of meetingBlocks(store)) {
+    if (isTrashed(store, b.id)) continue;
     const info = b.props?.meeting;
-    if (!linked.has(b.id) && ![...(info?.speakers ?? []).map((s) => s.name), ...(info?.attendees ?? [])].some(hit)) return;
+    if (!linked.has(b.id) && ![...(info?.speakers ?? []).map((s) => s.name), ...(info?.attendees ?? [])].some(hit)) continue;
     const e: TimelineEvent = { atMs: toMs(info?.startedAt ?? b.createdAt), kind: "call", title: plainText(b.text) || "Call", target: { kind: "call", id: b.id } };
     if (info?.duration !== undefined) e.detail = `${Math.max(1, Math.round(info.duration / 60))} min`;
     out.push(e);
-  });
+  }
   return out;
 }
 

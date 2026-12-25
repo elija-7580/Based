@@ -14,6 +14,7 @@ import { placeDisplay, richPlain } from "../query/engine.js";
 import { fromJSDate } from "../query/value.js";
 import { graphemes } from "../graphemes.js";
 import type { RecordKeyString, StoreChange, WorkspaceStore } from "../store/store.js";
+import { hasBit, setBit, WordIndex, wordRuns } from "./words.js";
 
 export interface SearchHit {
   /** Kein genauer Treffer: über einen Tippfehler, eine andere Wortform oder mit einem fehlenden Begriff gefunden. */
@@ -70,8 +71,12 @@ export interface SearchDelta {
 
 
 
+// eslint-disable-next-line no-control-regex -- reines ASCII hat keine Akzente
+const ASCII = /^[\x00-\x7f]*$/;
+
 /** Groß/klein und Akzente falten (Swift `folding([.caseInsensitive, .diacriticInsensitive])`). */
 export function fold(s: string): string {
+  if (ASCII.test(s)) return s.toLowerCase();
   return s.normalize("NFD").replace(/\p{M}/gu, "").normalize("NFC").toLowerCase().replaceAll("ß", "ss");
 }
 
@@ -310,10 +315,6 @@ export function typoDistance(a: string, b: string, max: number): number {
 
 /** Wie viele Tippfehler ein Begriff haben darf: kurze genau, ab 4 Zeichen einer, ab 8 zwei. Ziffern immer genau. */
 export const typoBudget = (term: string): number => (/\p{N}/u.test(term) || term.length < 3 ? 0 : term.length < 8 ? 1 : 2);
-const WORDS = /[^\p{L}\p{N}]+/u;
-// Wörter mit Ziffern (Nummern, IDs, Daten) gehören nicht ins Wörterbuch: sie werden nie ungefähr gesucht, wären aber
-// in großen Workspaces der größte Teil davon.
-const vocabWords = (folded: string) => folded.split(WORDS).filter((w) => w.length >= 3 && w.length <= 40 && !/\p{N}/u.test(w));
 
 /** BSD-425: Wort ≈ Begriff – höchstens eine Änderung (fehlend, zusätzlich, falsch, vertauscht); kurze Begriffe genau. */
 export function nearWord(word: string, term: string): boolean {
@@ -329,14 +330,17 @@ export function nearWord(word: string, term: string): boolean {
   return lw > lt ? word.slice(i + 1) === term.slice(i) : word.slice(i) === term.slice(i + 1);
 }
 
+/** Was für alle Kinder eines Elternteils gleich ist (siehe `SearchIndex.placeUnder`). */
+interface Place { live: boolean; page: string | undefined; pageLive: boolean }
+type Places = Map<string, Place>;
+
 // MARK: Index
 
-interface ContentEntry {
+/** Inhaltseintrag eines Blocks, wie ihn Tests und Fixtures sehen. */
+export interface ContentEntry {
   blockID: string;
   page: string;
   folded: string;
-  /** Weg von der Seite zum Block: (sk, id) je Ebene – vergleichbar in Dokumentreihenfolge. */
-  path: string[];
 }
 
 /**
@@ -368,7 +372,61 @@ function comparePaths(a: string[], b: string[]): number {
 
 const isRowBlock = (b: Block) => b.parent.startsWith("d:");
 
-/** Suchindex. Pure Datenstruktur: ohne DOM, ohne Store – im Worker benutzbar. */
+/** Arten der Einträge: Titel, Blockinhalt, Zeilenwerte, dazu (BSD-425) Dateinamen/Links in Blöcken und Optionen/Zahlen in Zeilen. */
+const TITLE = 0, CONTENT = 1, ROW = 2, EXTRA = 3, EXTRA_ROW = 4, KINDS = 5;
+
+/** Wodurch eine Seite Treffer ist (für Blocksprung und Ausschnitt, die erst für die gezeigten Treffer entstehen). */
+const NONE = 0, BY_TITLE = 1, BY_CONTENT = 2, BY_ROW = 3, BY_EXTRA = 4, BY_EXTRA_ROW = 5, BY_SPREAD = 6, BY_WORDS = 7, BY_FUZZY = 8;
+
+/** Wo ein Begriff vorkommt; gilt bis zur nächsten Änderung. */
+interface TermHits {
+  /** Einträge, deren Text ihn enthält (tote möglich – immer mit einer Art verknüpfen). */
+  entries: Uint32Array;
+  /** Seiten und Zeilen mit so einem Eintrag, alle Arten bzw. nur Titel. */
+  owners?: Uint32Array;
+  titleOwners?: Uint32Array;
+}
+
+/** Ein Begriff mit den Wörtern, die gemeint sein könnten. */
+interface Needle { term: string; alts: { word: string; distance: number }[] }
+
+/** Treffer eines Laufs: Punkte und Herkunft je Seite, in fester Reihenfolge der Entdeckung. */
+interface Found {
+  list: number[];
+  score: Float64Array;
+  by: Uint8Array;
+  /** `BY_EXTRA`: der Eintrag; `BY_FUZZY`: welcher Durchgang (`passes`). */
+  via: Int32Array;
+  passes: Needle[][];
+  /** Begriffe der Stufe „verteilt“, der seltenste zuerst. */
+  spread: string[];
+}
+
+/** So viele Begriffe bleiben zwischen zwei Änderungen gemerkt (je ein Bit pro Eintrag, 150 000 Records ≈ 30 KB). */
+const TERM_CACHE = 64;
+
+const NO_BITS = new Uint32Array(0);
+
+/** Ruft `each` für jede gesetzte Nummer auf, aufsteigend. */
+function eachBit(bits: Uint32Array, each: (i: number) => void): void {
+  for (let w = 0; w < bits.length; w++) {
+    for (let x = bits[w]!; x !== 0; x &= x - 1) each((w << 5) + 31 - Math.clz32(x & -x));
+  }
+}
+
+function countBits(bits: Uint32Array): number {
+  let n = 0;
+  for (let w = 0; w < bits.length; w++) for (let x = bits[w]!; x !== 0; x &= x - 1) n += 1;
+  return n;
+}
+
+/**
+ * Suchindex. Pure Datenstruktur: ohne DOM, ohne Store – im Worker benutzbar.
+ *
+ * Jeder gefaltete Text (Titel, Blockinhalt, Zeilenwerte …) ist ein nummerierter Eintrag, sein Ziel (Seite oder Zeile)
+ * ebenso. Eine Suche fragt das Wörterbuch (words.ts) je Begriff nach den Einträgen, rechnet mit Bitmengen weiter und
+ * sieht Texte, Pfade und Titel erst für die Treffer an, die sie zurückgibt.
+ */
 export class SearchIndex implements SearchSource {
   readonly blocks = new Map<string, Block>();
   readonly databases = new Map<string, Database>();
@@ -376,22 +434,50 @@ export class SearchIndex implements SearchSource {
   /** Erwähnungsziel → Blöcke, deren Text es erwähnt. */
   private readonly mentionedBy = new Map<string, Set<string>>();
   private readonly mentionsOf = new Map<string, string[]>();
-  private readonly titles = new Map<string, string>();
-  private readonly contentEntries = new Map<string, ContentEntry>();
-  private readonly rows = new Map<string, string>();
-  /** BSD-425: Zusatztexte für `extended` (Dateinamen/Links in Blöcken, Optionen/Zahlen in Zeilen). */
-  private readonly extraEntries = new Map<string, ContentEntry>();
-  private readonly extraRows = new Map<string, string>();
-  /** BSD-425: Wörter der Titel (für die Tippfehler-Suche, einmal beim Einarbeiten zerlegt). */
-  private readonly titleWords = new Map<string, string[]>();
+
+  // Einträge. Nummern steigen in der Reihenfolge des Einarbeitens; ein geänderter Text bekommt eine neue.
+  private words = new WordIndex();
+  private texts: string[] = [];
+  private entryBlock: string[] = [];
+  private entryOwner = new Int32Array(1024);
+  /** Lebende Einträge je Art. */
+  private live: Uint32Array[] = Array.from({ length: KINDS }, () => new Uint32Array(32));
+  private liveCount = 0;
+  private readonly contentOf = new Map<string, number>();
+  private readonly extraOf = new Map<string, number>();
+
+  // Ziele: Seiten, Datenbanken und Zeilen, auf die Einträge zeigen.
+  private readonly owners = new Map<string, number>();
+  private ownerIDs: string[] = [];
+  private ownerBlocks: (Block | undefined)[] = [];
+  /** Aus dem Block, je Suche für jeden Treffer gebraucht: zuletzt geändert; darf er überhaupt Treffer sein (keine Vorlage)? */
+  private ownerUpdated = new Float64Array(1024);
+  private ownerOpen = new Uint8Array(1024);
+  private ownerRefs = new Int32Array(1024);
+  /** Eintrag für Titel, Zeilenwerte und Zusatzwerte je Ziel, -1 keiner (Reihenfolge wie `ownerSlot`). */
+  private ownerEntries = new Int32Array(3 * 1024).fill(-1);
+  private freeOwners: number[] = [];
+
+  // Abgeleitetes, das eine Änderung verwirft.
+  private readonly termHits = new Map<string, TermHits>();
+  private titles: (string | undefined)[] = [];
+  /** Buchstabenpaare des Titels ohne Leerzeichen (64 Bit, 0 = noch nicht berechnet) für zusammengeschriebene Titel. */
+  private titlePairs = new Int32Array(0);
+  // Wiederverwendet statt je Suche neu angelegt (Suchen laufen nie ineinander).
+  private byScratch = new Uint8Array(0);
+  private scoreScratch = new Float64Array(0);
+  private viaScratch = new Int32Array(0);
   /** Zählt jede Änderung (wie Swift `revision`). */
   revision = 0;
 
   /** Index über alle Records (z. B. `store.allRecords()` oder ein Archiv). */
   static fromRecords(records: Iterable<WireRecord>): SearchIndex {
-    const index = new SearchIndex();
-    index.apply({ upserts: [...records], deletions: [] });
-    return index;
+    const blocks = new Map<string, Block>(), databases = new Map<string, Database>();
+    for (const r of records) {
+      if (r.kind === "block") blocks.set(r.data.id, r.data);
+      else if (r.kind === "database") databases.set(r.data.id, r.data);
+    }
+    return SearchIndex.fromSource({ blocks, databases });
   }
 
   /** Index über einen Store-Stand (Kopie; spätere Änderungen über `apply` oder `attachSearchIndex`). */
@@ -403,36 +489,72 @@ export class SearchIndex implements SearchSource {
 
   /** Ersetzt den Inhalt durch einen vollständigen Stand. */
   load(src: SearchSource) {
-    for (const m of [this.blocks, this.databases, this.children, this.mentionedBy, this.mentionsOf, this.titles, this.contentEntries, this.rows, this.extraEntries, this.extraRows, this.titleWords]) m.clear();
-    this.vocabulary.clear();
+    for (const step = this.loadSteps(src); !step.next().done;) { /* weiter */ }
+  }
+
+  /**
+   * Wie `load`, in Portionen von `batch` Blöcken. Bis zum Ende ist der Index unvollständig; was sich an der Quelle
+   * inzwischen ändert, arbeitet der Aufrufer danach mit `apply` ein (`prepareSearchIndex`).
+   */
+  *loadSteps(src: SearchSource, batch = Infinity): Generator<void, void> {
+    for (const m of [this.blocks, this.databases, this.children, this.mentionedBy, this.mentionsOf, this.contentOf, this.extraOf, this.owners]) m.clear();
+    this.words = new WordIndex();
+    this.texts = [];
+    this.entryBlock = [];
+    for (const bits of this.live) bits.fill(0);
+    this.liveCount = 0;
+    this.ownerIDs = [];
+    this.ownerBlocks = [];
+    this.ownerRefs.fill(0);
+    this.ownerEntries.fill(-1);
+    this.freeOwners = [];
+    this.forgetDerived(true);
     this.spelling.clear();
     for (const d of src.databases.values()) this.databases.set(d.id, d);
-    for (const b of src.blocks.values()) this.putBlock(b);
-    for (const id of this.blocks.keys()) this.recompute(id);
+    const portion = Number.isFinite(batch);
+    let n = 0;
+    // In Portionen zuerst die IDs festhalten: die Quelle darf sich zwischen zwei Schritten ändern.
+    if (portion) {
+      for (const id of [...src.blocks.keys()]) {
+        const b = src.blocks.get(id);
+        if (b) this.putBlock(b);
+        if (++n % (batch * 4) === 0) yield;
+      }
+    } else for (const b of src.blocks.values()) this.putBlock(b);
+    const places: Places = new Map();
+    for (const id of this.blocks.keys()) {
+      this.recompute(id, places);
+      if (++n % batch === 0) yield;
+    }
     this.revision += 1;
   }
 
   get entryCount() {
-    return this.titles.size + this.contentEntries.size + this.rows.size;
+    return countBits(this.live[TITLE]!) + this.contentOf.size + countBits(this.live[ROW]!);
   }
 
-  /** Inhaltseinträge in Dokumentreihenfolge innerhalb jeder Seite (für Tests und Fixtures). */
+  /** Inhaltseinträge (für Tests und Fixtures). */
   get contents(): readonly ContentEntry[] {
-    return [...this.contentEntries.values()];
+    return [...this.contentOf].map(([blockID, e]) => ({ blockID, page: this.ownerIDs[this.entryOwner[e]!]!, folded: this.texts[e]! }));
   }
 
   /** Arbeitet Änderungen ein (Records anderer Arten werden übergangen). */
   apply(delta: SearchDelta) {
     const dirty = new Set<string>();
+    // Eigene Menge für schon abgelaufene Teilbäume: ein Block kann wegen seines Textes schon in `dirty` stehen, ohne
+    // dass seine Unterblöcke es sind.
+    const walked = new Set<string>();
     const subtree = (root: string) => {
       const stack = [root];
       while (stack.length) {
         const id = stack.pop()!;
-        for (const c of this.children.get("b:" + id) ?? []) if (!dirty.has(c)) { dirty.add(c); stack.push(c); }
+        if (walked.has(id)) continue;
+        walked.add(id);
+        for (const c of this.children.get("b:" + id) ?? []) { dirty.add(c); stack.push(c); }
         const b = this.blocks.get(id);
         const db = b?.props?.databaseID;
         if (b && db !== undefined && this.databases.get(db)?.blockID === id) {
-          for (const r of this.children.get("d:" + db) ?? []) if (!dirty.has(r)) { dirty.add(r); stack.push(r); }
+          for (const r of this.children.get("d:" + db) ?? []) { dirty.add(r); stack.push(r); }
         }
       }
     };
@@ -440,6 +562,7 @@ export class SearchIndex implements SearchSource {
     const databaseRows = (dbID: string) => {
       for (const r of this.children.get("d:" + dbID) ?? []) { dirty.add(r); subtree(r); }
     };
+    let databases = false;
     for (const r of delta.upserts) {
       if (r.kind === "block") {
         const b = r.data;
@@ -454,6 +577,7 @@ export class SearchIndex implements SearchSource {
         const d = r.data;
         const old = this.databases.get(d.id);
         this.databases.set(d.id, d);
+        databases = true;
         for (const owner of new Set([d.blockID, old?.blockID])) {
           if (owner === undefined) continue;
           dirty.add(owner);
@@ -478,12 +602,19 @@ export class SearchIndex implements SearchSource {
         if (!old) continue;
         databaseRows(id);
         this.databases.delete(id);
+        databases = true;
         dirty.add(old.blockID);
         mentioning(old.blockID);
       }
     }
-    if (dirty.size) this.spelling.clear();
-    for (const id of dirty) this.recompute(id);
+    if (dirty.size || databases) {
+      this.spelling.clear();
+      this.forgetDerived(databases);
+    }
+    const places: Places = new Map();
+    for (const id of dirty) this.recompute(id, places);
+    const dead = this.texts.length - this.liveCount;
+    if (dead > 8192 && dead > this.liveCount / 2) this.compact();
     if (delta.upserts.length > 0 || delta.deletions.length > 0) this.revision += 1;
   }
 
@@ -494,6 +625,7 @@ export class SearchIndex implements SearchSource {
     let set = this.children.get(b.parent);
     if (!set) this.children.set(b.parent, (set = new Set()));
     set.add(b.id);
+    if (!old && !b.values && (b.text === undefined || typeof b.text === "string")) return; // neu, ohne Verweise
     // Relationen zählen wie Erwähnungen: ändert sich der Titel des Ziels, wird die Zeile neu eingearbeitet.
     const targets = relationTargets(b);
     this.setMentions(b.id, targets.length ? [...mentionTargets(b.text), ...targets] : mentionTargets(b.text));
@@ -518,6 +650,8 @@ export class SearchIndex implements SearchSource {
     }
   }
 
+  // MARK: Einträge und Ziele
+
   private pathFromPage(id: string, page: string): string[] {
     const out: string[] = [];
     let cur = this.blocks.get(id);
@@ -528,19 +662,200 @@ export class SearchIndex implements SearchSource {
     return out.reverse();
   }
 
-  /** Einträge eines Blocks neu (Swift `SearchCorpus.build` für einen Block). */
-  private recompute(id: string) {
-    for (const old of [this.titles.get(id), this.contentEntries.get(id)?.folded, this.rows.get(id), this.extraEntries.get(id)?.folded, this.extraRows.get(id)]) {
-      if (old) this.countWords(old, -1);
-    }
-    this.recomputeEntries(id);
-    for (const cur of [this.titles.get(id), this.contentEntries.get(id)?.folded, this.rows.get(id), this.extraEntries.get(id)?.folded, this.extraRows.get(id)]) {
-      if (cur) this.countWords(cur, 1);
-    }
+  /** Reihenfolge zweier Blöcke einer Seite im Dokument: (sk, id) je Ebene. Geschwister (der Normalfall) ohne Pfade. */
+  private compareInPage(a: string, b: string, page: string): number {
+    const x = this.blocks.get(a), y = this.blocks.get(b);
+    if (x && y && x.parent === y.parent) return x.sk !== y.sk ? (x.sk + "\u0000" < y.sk + "\u0000" ? -1 : 1) : a < b ? -1 : a > b ? 1 : 0;
+    return comparePaths(this.pathFromPage(a, page), this.pathFromPage(b, page));
   }
 
-  /** Wörter (ab 4 Zeichen) aller Einträge mit ihrer Häufigkeit – das Wörterbuch für die Suche mit Tippfehlern. */
-  private readonly vocabulary = new Map<string, number>();
+  private ownerFor(id: string): number {
+    const known = this.owners.get(id);
+    if (known !== undefined) return known;
+    const o = this.freeOwners.pop() ?? this.ownerIDs.length;
+    if (o >= this.ownerRefs.length) {
+      const refs = new Int32Array(this.ownerRefs.length * 2), entries = new Int32Array(this.ownerEntries.length * 2).fill(-1);
+      refs.set(this.ownerRefs);
+      entries.set(this.ownerEntries);
+      const updated = new Float64Array(refs.length), open = new Uint8Array(refs.length);
+      updated.set(this.ownerUpdated);
+      open.set(this.ownerOpen);
+      this.ownerUpdated = updated;
+      this.ownerOpen = open;
+      this.ownerRefs = refs;
+      this.ownerEntries = entries;
+    }
+    this.owners.set(id, o);
+    this.ownerIDs[o] = id;
+    this.setOwner(o, this.blocks.get(id));
+    return o;
+  }
+
+  private setOwner(o: number, b: Block | undefined) {
+    this.ownerBlocks[o] = b;
+    this.ownerUpdated[o] = b ? b.updatedAt : 0;
+    this.ownerOpen[o] = b && b.props?.isTemplate !== true ? 1 : 0;
+  }
+
+  private addEntry(kind: number, id: string, owner: number, text: string): number {
+    const e = this.texts.length;
+    this.texts.push(text);
+    this.entryBlock.push(id);
+    if (e >= this.entryOwner.length) {
+      const next = new Int32Array(this.entryOwner.length * 2);
+      next.set(this.entryOwner);
+      this.entryOwner = next;
+      this.live = this.live.map((bits) => { const more = new Uint32Array(next.length >>> 5); more.set(bits); return more; });
+    }
+    this.entryOwner[e] = owner;
+    setBit(this.live[kind]!, e);
+    this.liveCount += 1;
+    this.ownerRefs[owner]! += 1;
+    this.words.add(e, text);
+    return e;
+  }
+
+  private removeEntry(kind: number, e: number) {
+    const o = this.entryOwner[e]!;
+    this.live[kind]![e >>> 5]! &= ~(1 << (e & 31));
+    this.liveCount -= 1;
+    this.words.forget(this.texts[e]!);
+    this.texts[e] = "";
+    this.entryBlock[e] = "";
+    this.release(o);
+  }
+
+  /** Ein Verweis auf ein Ziel weniger; ohne Verweise wird seine Nummer frei. */
+  private release(o: number) {
+    if ((this.ownerRefs[o]! -= 1) > 0) return;
+    this.owners.delete(this.ownerIDs[o]!);
+    this.ownerIDs[o] = "";
+    this.setOwner(o, undefined);
+    this.freeOwners.push(o);
+  }
+
+  /** Neuer Text eines Eintrags; unveränderter bleibt stehen (Verschieben, Papierkorb eines Nachbarn, andere Werte). */
+  private replaceEntry(kind: number, old: number | undefined, id: string, page: string | undefined, text: string | undefined): number | undefined {
+    if (text === undefined || page === undefined) {
+      if (old !== undefined) this.removeEntry(kind, old);
+      return undefined;
+    }
+    // Zusatztexte eines Blocks behalten ihre Reihenfolge des Einarbeitens (der erste passende liefert den Ausschnitt).
+    if (old !== undefined && kind !== EXTRA && this.texts[old] === text && this.ownerIDs[this.entryOwner[old]!] === page) return old;
+    // Erst der neue, dann der alte: gemeinsame Wörter und das Ziel fallen nicht zwischendurch weg.
+    const e = this.addEntry(kind, id, this.ownerFor(page), text);
+    if (old !== undefined) this.removeEntry(kind, old);
+    return e;
+  }
+
+  /** Einträge eines Blocks neu (Swift `SearchCorpus.build` für einen Block). */
+  private recompute(id: string, places: Places) {
+    const b = this.blocks.get(id);
+    let title: string | undefined, row: string | undefined, extraRow: string | undefined;
+    let content: string | undefined, contentPage: string | undefined, extra: string | undefined, extraPage: string | undefined;
+    if (b) {
+      let live: boolean | undefined;
+      const isLive = () => (live ??= b.trashedAt === undefined && this.placeUnder(b, places).live);
+      if ((isPageLike(b) || (b.type === "databaseInline" && ownsDatabase(this, b))) && isLive()) title = fold(searchTitle(this, id));
+      if (!isPageLike(b) && b.trashedAt === undefined) {
+        const text = contentText(this, b), more = blockExtraText(b);
+        if (text || more) {
+          const { page, pageLive } = this.placeUnder(b, places);
+          if (page !== undefined && pageLive) {
+            if (text) { content = fold(text); contentPage = page; }
+            if (more) { extra = fold(more); extraPage = page; }
+          }
+        }
+      }
+      if (isRowBlock(b) && b.values && Object.keys(b.values).length > 0 && isLive()) {
+        const text = rowText(b);
+        if (text) row = fold(text);
+        const more = rowExtraText(b, this.databases.get(b.parent.slice(2)), this);
+        if (more) extraRow = fold(more);
+      }
+    }
+    const oldContent = this.contentOf.get(id);
+    if (content !== undefined || oldContent !== undefined) {
+      const e = this.replaceEntry(CONTENT, oldContent, id, contentPage, content);
+      if (e === undefined) this.contentOf.delete(id);
+      else if (e !== oldContent) this.contentOf.set(id, e);
+    }
+    const oldExtra = this.extraOf.get(id);
+    if (extra !== undefined || oldExtra !== undefined) {
+      const e = this.replaceEntry(EXTRA, oldExtra, id, extraPage, extra);
+      if (e === undefined) this.extraOf.delete(id);
+      else this.extraOf.set(id, e);
+    }
+    let o = this.owners.get(id);
+    if (o === undefined && title === undefined && row === undefined && extraRow === undefined) return;
+    if (o !== undefined) {
+      this.setOwner(o, b);
+      this.titles[o] = undefined; // auch wenn sich nur Groß/klein geändert hat
+    }
+    // Solange hier geschrieben wird, darf das Ziel nicht frei werden (sein letzter Eintrag kann gerade wechseln).
+    o ??= this.ownerFor(id);
+    this.ownerRefs[o]! += 1;
+    for (const [slot, kind, text] of [[0, TITLE, title], [1, ROW, row], [2, EXTRA_ROW, extraRow]] as const) {
+      const at = o * 3 + slot, old = this.ownerEntries[at]!;
+      if (text === undefined && old < 0) continue;
+      const e = this.replaceEntry(kind, old < 0 ? undefined : old, id, id, text) ?? -1;
+      this.ownerEntries[at] = e;
+      if (slot === 0 && e !== old && o * 2 < this.titlePairs.length) this.titlePairs[o * 2] = this.titlePairs[o * 2 + 1] = 0;
+    }
+    this.release(o);
+  }
+
+  /**
+   * Wo ein Block steht: ist alles über ihm lebendig, auf welcher Seite steht er (nur für Nicht-Seiten gefragt) und lebt
+   * sie? Hängt nur am Elternteil – Geschwister teilen sich das Ergebnis, solange sich nichts ändert (`places`).
+   */
+  private placeUnder(b: Block, places: Places): Place {
+    let place = places.get(b.parent);
+    if (!place) {
+      if (b.parent === "w") place = { live: true, page: undefined, pageLive: false };
+      else {
+        const up = parentBlock(this, b);
+        const page = up ? containingPage(this, up.id) : undefined;
+        place = { live: up !== undefined && !isTrashedIn(this, up.id), page, pageLive: page !== undefined && !isTrashedIn(this, page) };
+      }
+      places.set(b.parent, place);
+    }
+    return place;
+  }
+
+  private forgetDerived(titles: boolean) {
+    this.termHits.clear();
+    if (titles) { this.titles = []; this.titlePairs = new Int32Array(0); }
+  }
+
+  /** Nummern toter Einträge aufräumen (Reihenfolge und Texte bleiben). */
+  private compact() {
+    const n = this.texts.length, to = new Int32Array(n).fill(-1), old = this.live;
+    const size = Math.max(1024, Math.ceil((this.liveCount * 1.25) / 32) * 32);
+    const live = old.map(() => new Uint32Array(Math.ceil(size / 32))), owner = new Int32Array(live[0]!.length * 32);
+    const texts: string[] = [], blocks: string[] = [];
+    for (let e = 0; e < n; e++) {
+      const kind = old.findIndex((bits) => hasBit(bits, e));
+      if (kind < 0) continue;
+      const k = (to[e] = texts.length), o = this.entryOwner[e]!, id = this.entryBlock[e]!;
+      texts.push(this.texts[e]!);
+      blocks.push(id);
+      owner[k] = o;
+      setBit(live[kind]!, k);
+      if (kind === CONTENT) this.contentOf.set(id, k);
+      else if (kind === EXTRA) this.extraOf.set(id, k);
+      else this.ownerEntries[o * 3 + (kind === TITLE ? 0 : kind === ROW ? 1 : 2)] = k;
+    }
+    this.texts = texts;
+    this.entryBlock = blocks;
+    this.entryOwner = owner;
+    this.live = live;
+    this.words.compact(to);
+    this.termHits.clear();
+  }
+
+  // MARK: Wörter
+
   // Fixed terms recur across successive keystrokes and the passes that omit one term.
   // Memoise only their six spelling candidates, never ranked hits, filters or snippets.
   private readonly spelling = new Map<string, { word: string; distance: number }[]>();
@@ -553,14 +868,6 @@ export class SearchIndex implements SearchSource {
       this.spelling.set(term, words);
     }
     return words;
-  }
-
-  private countWords(folded: string, by: 1 | -1) {
-    for (const w of vocabWords(folded)) {
-      const n = (this.vocabulary.get(w) ?? 0) + by;
-      if (n > 0) this.vocabulary.set(w, n);
-      else this.vocabulary.delete(w);
-    }
   }
 
   /**
@@ -576,7 +883,7 @@ export class SearchIndex implements SearchSource {
       // For three letters only an adjacent swap is allowed. Look up the two
       // possible words rather than scanning the whole workspace vocabulary.
       for (const word of [term[1]! + term[0]! + term[2]!, term[0]! + term[2]! + term[1]!]) {
-        const n = this.vocabulary.get(word);
+        const n = this.words.frequencyOf(word);
         if (word !== term && n) out.push({ word, distance: 1, n });
       }
       out.sort((a, b) => b.n - a.n || (a.word < b.word ? -1 : 1));
@@ -585,11 +892,11 @@ export class SearchIndex implements SearchSource {
     // With k edits the two (k+1)-character prefixes must share at least one
     // character. Even a transposition at the boundary can remove only one.
     // The common-stem fallback is also covered. Use UTF-16 like typoDistance.
-    const prefix = term.slice(0, budget + 1);
-    for (const [word, n] of this.vocabulary) {
-      if (word.length < 4) continue;
-      if (!prefix.includes(word[0]!) && !prefix.includes(word[1]!) && (budget === 1 || !prefix.includes(word[2]!))) continue;
-      if (word.includes(term)) continue; // kurze nie ungefähr; enthaltene findet schon die genaue Suche
+    const p0 = term.charCodeAt(0), p1 = term.charCodeAt(1), p2 = budget === 2 ? term.charCodeAt(2) : p1;
+    const inPrefix = (c: number) => c === p0 || c === p1 || c === p2;
+    const distances = new Map<string, number>();
+    const ids = this.words.matching((length, c0, c1, c2) => length >= 4 && length <= 40 && (inPrefix(c0) || inPrefix(c1) || (budget === 2 && inPrefix(c2))), (word) => {
+      if (word.includes(term)) return false; // kurze nie ungefähr; enthaltene findet schon die genaue Suche
       const lw = word.length;
       let d = budget + 1;
       if (budget === 1) {
@@ -605,47 +912,69 @@ export class SearchIndex implements SearchSource {
         while (i < lt && i < lw && word[i] === term[i]) i++;
         if (i >= Math.max(5, Math.ceil(Math.min(lt, lw) * 0.7))) d = budget + 0.5;
       }
-      if (d <= budget + 0.5) out.push({ word, distance: d, n });
+      if (d > budget + 0.5) return false;
+      distances.set(word, d);
+      return true;
+    });
+    for (const w of ids) {
+      const word = this.words.word(w), n = this.words.frequency(w);
+      if (n > 0) out.push({ word, distance: distances.get(word)!, n });
     }
     out.sort((a, b) => a.distance - b.distance || b.n - a.n || (a.word < b.word ? -1 : 1));
     return out.slice(0, max).map(({ word, distance }) => ({ word, distance }));
   }
 
-  private recomputeEntries(id: string) {
-    this.titles.delete(id);
-    this.contentEntries.delete(id);
-    this.rows.delete(id);
-    this.extraEntries.delete(id);
-    this.extraRows.delete(id);
-    this.titleWords.delete(id);
-    const b = this.blocks.get(id);
-    if (!b) return;
-    let live: boolean | undefined;
-    const isLive = () => (live ??= !isTrashedIn(this, id));
-    if ((isPageLike(b) || (b.type === "databaseInline" && ownsDatabase(this, b))) && isLive()) {
-      const t = fold(searchTitle(this, id));
-      this.titles.set(id, t);
-      this.titleWords.set(id, t.split(/[^\p{L}\p{N}]+/u).filter(Boolean));
+  /** Einträge, deren Text `term` enthält – auch mitten im Wort, genau wie `text.includes(term)`. */
+  private entriesWith(term: string): TermHits {
+    const known = this.termHits.get(term);
+    if (known) return known;
+    const size = (this.texts.length + 31) >>> 5, runs = wordRuns(term);
+    let entries: Uint32Array | undefined;
+    for (const run of new Set(runs)) {
+      const bits = new Uint32Array(size);
+      this.words.mark(this.words.containing(run), bits);
+      if (entries) for (let w = 0; w < size; w++) entries[w]! &= bits[w]!;
+      else entries = bits;
     }
-    if (!isPageLike(b) && b.trashedAt === undefined) {
-      const text = contentText(this, b);
-      const page = text ? containingPage(this, id) : undefined;
-      if (text && page !== undefined && this.blocks.has(page) && !isTrashedIn(this, page)) {
-        this.contentEntries.set(id, { blockID: id, page, folded: fold(text), path: this.pathFromPage(id, page) });
-      }
-      const extra = blockExtraText(b);
-      const extraPage = extra ? page ?? containingPage(this, id) : undefined;
-      if (extra && extraPage !== undefined && this.blocks.has(extraPage) && !isTrashedIn(this, extraPage)) {
-        this.extraEntries.set(id, { blockID: id, page: extraPage, folded: fold(extra), path: this.pathFromPage(id, extraPage) });
-      }
+    if (runs.length !== 1 || runs[0] !== term) {
+      // Sonderzeichen im Begriff: seine Wörter grenzen nur ein, entscheiden muss der Text.
+      const checked = new Uint32Array(size);
+      if (entries) eachBit(entries, (e) => { if (this.texts[e]!.includes(term)) setBit(checked, e); });
+      else for (let e = 0; e < this.texts.length; e++) if (this.texts[e]!.includes(term)) setBit(checked, e);
+      entries = checked;
     }
-    if (isRowBlock(b) && b.values && Object.keys(b.values).length > 0 && isLive()) {
-      const text = rowText(b);
-      if (text) this.rows.set(id, fold(text));
-      const extra = rowExtraText(b, this.databases.get(b.parent.slice(2)), this);
-      if (extra) this.extraRows.set(id, fold(extra));
-    }
+    const hits: TermHits = { entries: entries! };
+    if (this.termHits.size >= TERM_CACHE) this.termHits.delete(this.termHits.keys().next().value!);
+    this.termHits.set(term, hits);
+    return hits;
   }
+
+  /** Lebende Einträge einer Art, die alle Begriffe enthalten. */
+  private entriesWithAll(kind: number, terms: readonly string[]): Uint32Array {
+    const live = this.live[kind]!, size = (this.texts.length + 31) >>> 5, out = live.slice(0, size);
+    for (const t of terms) {
+      const { entries } = this.entriesWith(t);
+      for (let w = 0; w < size; w++) out[w]! &= entries[w]!;
+    }
+    return out;
+  }
+
+  /** Seiten und Zeilen, bei denen irgendein Eintrag (oder der Titel) den Begriff enthält. */
+  private ownersWith(term: string, titleOnly: boolean): Uint32Array {
+    const hits = this.entriesWith(term), known = titleOnly ? hits.titleOwners : hits.owners;
+    if (known) return known;
+    const out = new Uint32Array((this.ownerIDs.length + 31) >>> 5), owner = this.entryOwner;
+    for (let w = 0; w < hits.entries.length; w++) {
+      let x = this.live[TITLE]![w]!;
+      if (!titleOnly) for (let k = 1; k < KINDS; k++) x |= this.live[k]![w]!;
+      for (x &= hits.entries[w]!; x !== 0; x &= x - 1) setBit(out, owner[(w << 5) + 31 - Math.clz32(x & -x)]!);
+    }
+    if (titleOnly) hits.titleOwners = out;
+    else hits.owners = out;
+    return out;
+  }
+
+  // MARK: Suche
 
   /** Suche; `undefined`, wenn `isCancelled` abbricht. Eine leere Anfrage liefert keine Treffer (die Shell zeigt dann zuletzt besuchte Seiten). */
   run(query: string, opts: SearchOptions = {}): SearchHit[] | undefined {
@@ -655,251 +984,287 @@ export class SearchIndex implements SearchSource {
     const q = fold(query.trim());
     if (!q) return [];
     const terms = q.split(" ").filter((t) => t.length > 0);
-    const blocks = this.blocks;
-    const allowed = (page: Block) => {
-      if (page.props?.isTemplate === true) return false;
+    const open = this.ownerOpen, updated = this.ownerUpdated, blocks = this.ownerBlocks, owner = this.entryOwner;
+    const filtered = filters.createdBy !== undefined || filters.editedAfter !== undefined || filters.editedBefore !== undefined || filters.inPage !== undefined;
+    const allowed = (o: number) => {
+      if (open[o] === 0) return false;
+      if (!filtered) return true;
+      const page = blocks[o]!;
       if (filters.createdBy !== undefined && page.createdBy !== filters.createdBy) return false;
       if (filters.editedAfter !== undefined && page.updatedAt < filters.editedAfter) return false;
       if (filters.editedBefore !== undefined && page.updatedAt > filters.editedBefore) return false;
       if (filters.inPage !== undefined && page.id !== filters.inPage && !isDescendant(this, page.id, filters.inPage)) return false;
       return true;
     };
-    const recency = (b: Block) => Math.max(0, 10 - (now - b.updatedAt) / 86_400 / 3);
-    const hits = new Map<string, SearchHit>();
-    // BSD-280: Ausschnitte erst für die zurückgegebenen Treffer bauen (sie ändern die Reihenfolge nicht); bei „p“
-    // in 27 000 Einträgen kostete das sonst den Großteil der Suche.
-    const snippetOf = new Map<string, () => string>();
-    let n = 0;
-    const tick = () => (++n & 4095) === 0 && cancelled();
-    for (const [id, folded] of this.titles) {
-      if (tick()) return undefined;
-      // Erst der Text (passt meist nicht), dann Block und Filter – gleiches Ergebnis, ein Bruchteil der Arbeit.
-      const s = titleScore(folded, q, terms);
-      if (s === undefined) continue;
-      const b = blocks.get(id);
-      if (b && allowed(b)) hits.set(id, { pageID: id, score: s + recency(b) });
+    const recency = (o: number) => Math.max(0, 10 - (now - updated[o]!) / 86_400 / 3);
+    const count = this.ownerIDs.length, large = this.texts.length > 4095;
+    /** Zwischen zwei Teilschritten (je höchstens wenige Millisekunden) nach einer neueren Eingabe fragen. */
+    const stop = () => large && cancelled();
+    if (this.byScratch.length < count) {
+      this.byScratch = new Uint8Array(this.ownerRefs.length);
+      this.scoreScratch = new Float64Array(this.ownerRefs.length);
+      this.viaScratch = new Int32Array(this.ownerRefs.length);
     }
-    // Keep the first matching block per page in document order. Reuse these
-    // references for snippets instead of allocating a closure for each hit.
-    const firstMatch = new Map<string, ContentEntry>();
+    this.byScratch.fill(0, 0, count);
+    const found: Found = { list: [], score: this.scoreScratch, by: this.byScratch, via: this.viaScratch, passes: [], spread: [] };
+    const { list, score, by } = found;
+    if (stop()) return undefined;
+    for (const t of terms) { this.entriesWith(t); if (stop()) return undefined; }
+    // Wie in der Swift-Suche: Titel, Inhalt (ein Block muss alle Begriffe enthalten), Zeilenwerte.
+    const single = terms.length === 1 && terms[0] === q && wordRuns(q)[0] === q;
+    const starts = single ? new Uint32Array((this.texts.length + 31) >>> 5) : NO_BITS;
+    if (single) this.words.mark(this.words.containing(q, true), starts);
+    eachBit(this.entriesWithAll(TITLE, terms), (e) => {
+      const o = owner[e]!;
+      if (!allowed(o)) return;
+      const text = this.texts[e]!;
+      // Ein einzelnes Wort: ob ein Titelwort damit beginnt, weiß schon das Wörterbuch.
+      const s = !single ? titleScore(text, q, terms) : !hasBit(starts, e) ? 45 : text.startsWith(q) ? (text.length === q.length ? 100 : 80) : 60;
+      if (s === undefined) return;
+      score[o] = s + recency(o);
+      by[o] = BY_TITLE;
+      list.push(o);
+    });
+    if (stop()) return undefined;
+    let content: Uint32Array | undefined;
     if (!filters.titleOnly) {
-      for (const e of this.contentEntries.values()) {
-        if (tick()) return undefined;
-        if (!terms.every((t) => e.folded.includes(t))) continue;
-        const best = firstMatch.get(e.page);
-        if (!best || comparePaths(e.path, best.path) < 0) firstMatch.set(e.page, e);
-      }
-      for (const [page, e] of firstMatch) {
-        const pb = blocks.get(page);
-        if (!pb || !blocks.has(e.blockID) || !allowed(pb)) continue;
-        const h = hits.get(page);
-        if (h) {
-          h.blockID = e.blockID;
-          h.score += 5;
-        } else {
-          hits.set(page, { pageID: page, score: 20 + recency(pb), blockID: e.blockID });
-        }
-      }
-      for (const [id, folded] of this.rows) {
-        if (tick()) return undefined;
-        if (!terms.every((t) => folded.includes(t)) || hits.has(id)) continue;
-        const b = blocks.get(id);
-        if (!b || !allowed(b)) continue;
-        hits.set(id, { pageID: id, score: 15 });
-        snippetOf.set(id, () => snippet(rowText(b), folded, terms[0]!));
-      }
+      // Welcher Block zuerst passt, zählt nicht für die Punkte – das klärt `reveal` für die gezeigten Seiten.
+      content = this.entriesWithAll(CONTENT, terms);
+      const pages = new Uint32Array((count + 31) >>> 5);
+      eachBit(content, (e) => setBit(pages, owner[e]!));
+      eachBit(pages, (o) => {
+        if (by[o] !== NONE) { score[o]! += 5; return; }
+        if (!allowed(o)) return;
+        score[o] = 20 + recency(o);
+        by[o] = BY_CONTENT;
+        list.push(o);
+      });
+      if (stop()) return undefined;
+      eachBit(this.entriesWithAll(ROW, terms), (e) => {
+        const o = owner[e]!;
+        if (by[o] !== NONE || !allowed(o)) return;
+        score[o] = 15;
+        by[o] = BY_ROW;
+        list.push(o);
+      });
+      if (stop()) return undefined;
     }
     if (opts.extended && terms.length > 0 && terms.length <= 30) {
-      if (this.extendedHits(q, terms, hits, snippetOf, allowed, recency, filters.titleOnly === true, limit, tick) === undefined) return undefined;
+      if (!this.extendedHits(q, terms, found, allowed, recency, filters.titleOnly === true, limit, stop)) return undefined;
     }
-    let out = [...hits.values()];
-    // BSD-280: Bei vielen Treffern nur die Kandidaten voll sortieren, deren Punktzahl für die ersten `limit` reicht
-    // (Gleichstände an der Grenze bleiben alle drin – das Ergebnis ist dasselbe wie bei voller Sortierung).
-    if (sort === "bestMatch" && limit > 0 && out.length > limit * 4) {
-      const scores = Float64Array.from(out, (h) => h.score).sort();
-      const cut = scores[scores.length - limit]!;
-      out = out.filter((h) => h.score >= cut);
-    }
-    const date = (h: SearchHit, created: boolean) => { const b = blocks.get(h.pageID); return b ? (created ? b.createdAt : b.updatedAt) : -Infinity; };
-    const byId = (a: SearchHit, b: SearchHit) => (a.pageID < b.pageID ? -1 : a.pageID > b.pageID ? 1 : 0);
-    const titleCache = new Map<string, string>();
-    const title = (id: string) => {
-      let t = titleCache.get(id);
-      if (t === undefined) titleCache.set(id, (t = searchTitle(this, id)));
-      return t;
-    };
-    const order = (a: SearchHit, b: SearchHit): number => {
+    const id = this.ownerIDs;
+    const byId = (a: number, b: number) => (id[a]! < id[b]! ? -1 : id[a]! > id[b]! ? 1 : 0);
+    const title = (o: number) => (this.titles[o] ??= searchTitle(this, id[o]!));
+    const created = (o: number) => blocks[o]!.createdAt;
+    const order = (a: number, b: number): number => {
       switch (sort) {
         case "bestMatch": {
-          if (a.score !== b.score) return b.score - a.score;
-          const ta = title(a.pageID), tb = title(b.pageID);
+          if (score[a] !== score[b]) return score[b]! - score[a]!;
+          const ta = title(a), tb = title(b);
           if (ta !== tb) return ta < tb ? -1 : 1;
           return byId(a, b);
         }
-        case "lastEditedNewest": return date(b, false) - date(a, false) || byId(a, b);
-        case "lastEditedOldest": return date(a, false) - date(b, false) || byId(a, b);
-        case "createdNewest": return date(b, true) - date(a, true) || byId(a, b);
-        case "createdOldest": return date(a, true) - date(b, true) || byId(a, b);
+        case "lastEditedNewest": return updated[b]! - updated[a]! || byId(a, b);
+        case "lastEditedOldest": return updated[a]! - updated[b]! || byId(a, b);
+        case "createdNewest": return created(b) - created(a) || byId(a, b);
+        case "createdOldest": return created(a) - created(b) || byId(a, b);
       }
     };
     // Gebraucht werden nur die ersten `limit`: bei vielen Treffern (kurze Anfrage, viele gleiche Punkte) nur diese
     // auswählen statt alle zu sortieren – dasselbe Ergebnis (die Ordnung ist streng: zuletzt nach ID).
-    const top = limit > 0 && Number.isFinite(limit) && out.length > limit ? firstK(out, limit, order) : out.sort(order).slice(0, limit);
-    for (const h of top) {
-      const make = snippetOf.get(h.pageID);
-      if (make) h.snippet = make();
-      else if (h.blockID !== undefined) {
-        const match = firstMatch.get(h.pageID);
-        if (match?.blockID === h.blockID) h.snippet = snippet(contentText(this, blocks.get(h.blockID)!), match.folded, terms[0]!);
-      }
-    }
-    return top;
+    const top = limit > 0 && Number.isFinite(limit) && list.length > limit ? firstK(list, limit, order) : list.sort(order).slice(0, limit);
+    return this.reveal(top, found, content, terms);
   }
 
   /**
-   * BSD-425: zusätzliche Treffer (siehe `SearchOptions.extended`). Ergänzt `hits`, ändert vorhandene nicht.
-   * `undefined` = abgebrochen.
+   * BSD-425: zusätzliche Treffer (siehe `SearchOptions.extended`). Ergänzt `found`, ändert vorhandene nicht.
+   * `false` = abgebrochen.
    */
-  private extendedHits(q: string, terms: string[], hits: Map<string, SearchHit>, snippetOf: Map<string, () => string>, allowed: (b: Block) => boolean,
-    recency: (b: Block) => number, titleOnly: boolean, limit: number, tick: () => boolean): true | undefined {
-    const blocks = this.blocks;
-    let approx = false;
-    const add = (page: string, score: number, blockID?: string, snip?: () => string, withRecency = true) => {
-      if (hits.has(page)) return;
-      const pb = blocks.get(page);
-      if (!pb || !allowed(pb)) return;
-      hits.set(page, { pageID: page, score: score + (withRecency ? recency(pb) : 0), ...(blockID ? { blockID } : {}), ...(approx ? { approx: true as const } : {}) });
-      if (snip) snippetOf.set(page, snip);
+  private extendedHits(q: string, terms: string[], found: Found, allowed: (o: number) => boolean,
+    recency: (o: number) => number, titleOnly: boolean, limit: number, stop: () => boolean): boolean {
+    const { list, score, by, via } = found, owner = this.entryOwner;
+    const add = (o: number, how: number, points: number, from = 0, withRecency = true) => {
+      if (by[o] !== NONE || !allowed(o)) return;
+      score[o] = points + (withRecency ? recency(o) : 0);
+      by[o] = how;
+      via[o] = from;
+      list.push(o);
     };
+    // Ziffern (Nummern, IDs) und lange Begriffe sind selten.
+    const rare = (t: string) => (/\p{N}/u.test(t) ? 1000 : 0) + t.length;
     if (!titleOnly) {
       // Dateinamen/Links in Blöcken und weitere Zeilenwerte, die alle Begriffe enthalten
-      for (const e of this.extraEntries.values()) {
-        if (tick()) return undefined;
-        if (!hits.has(e.page) && terms.every((t) => e.folded.includes(t))) {
-          const b = blocks.get(e.blockID);
-          add(e.page, EXTENDED_SCORES.extraContent, e.blockID, b ? () => snippet(blockExtraText(b), e.folded, terms[0]!) : undefined);
-        }
-      }
-      for (const [id, folded] of this.extraRows) {
-        if (tick()) return undefined;
-        if (hits.has(id)) continue;
-        // Terms contain no space. Check each field directly and concatenate
-        // only for a snippet that is actually going on screen.
-        const row = this.rows.get(id);
-        if (terms.every(t => folded.includes(t) || row?.includes(t))) {
-          const b = blocks.get(id);
+      eachBit(this.entriesWithAll(EXTRA, terms), (e) => add(owner[e]!, BY_EXTRA, EXTENDED_SCORES.extraContent, e));
+      // Zeilenwerte und Zusatzwerte zusammen: jeder Begriff darf in einem von beiden stehen.
+      const hits = terms.map((t) => this.entriesWith(t).entries), lead = hits[0]!;
+      for (let w = 0; w < lead.length; w++) {
+        for (let x = lead[w]! & (this.live[ROW]![w]! | this.live[EXTRA_ROW]![w]!); x !== 0; x &= x - 1) {
+          const o = owner[(w << 5) + 31 - Math.clz32(x & -x)]!;
+          if (by[o] !== NONE) continue;
+          const row = this.ownerEntries[o * 3 + 1]!, extra = this.ownerEntries[o * 3 + 2]!;
           // wie die Zeilen-Treffer der Swift-Suche ohne Aktualitäts-Punkte
-          if (b) add(id, EXTENDED_SCORES.extraRow, undefined, () => snippet(rowText(b) + " " + rowExtraText(b, this.databases.get(b.parent.slice(2)), this), (row ?? "") + " " + folded, terms[0]!), false);
+          if (extra >= 0 && hits.every((bits) => hasBit(bits, extra) || (row >= 0 && hasBit(bits, row)))) add(o, BY_EXTRA_ROW, EXTENDED_SCORES.extraRow, 0, false);
         }
       }
-      // Begriffe über Titel, Blöcke und Zeilenwerte einer Seite verteilt. Begriff für Begriff (der längste, meist
-      // seltenste zuerst): Seiten mit dem ersten Begriff, dann nur noch deren Einträge prüfen (BSD-280: billig).
+      if (stop()) return false;
+      // Begriffe über Titel, Blöcke und Zeilenwerte einer Seite verteilt.
       if (terms.length > 1) {
-        // Ziffern (Nummern, IDs) und lange Begriffe sind selten – zuerst, dann bleiben wenige Kandidaten.
-        const rare = (t: string) => (/\p{N}/u.test(t) ? 1000 : 0) + t.length;
-        const sorted = [...terms].sort((a, b) => rare(b) - rare(a));
-        let cand: Set<string> | undefined;
-        const firstEntry = new Map<string, ContentEntry>();
-        for (const [k, t] of sorted.entries()) {
-          const next = new Set<string>();
-          const visit = (page: string, folded: string, entry?: ContentEntry) => {
-            if (hits.has(page) || (cand && !cand.has(page))) return;
-            if (next.has(page) && (k > 0 || !entry)) return;
-            if (!folded.includes(t)) return;
-            next.add(page);
-            if (k === 0 && entry) {
-              const best = firstEntry.get(page);
-              if (!best || comparePaths(entry.path, best.path) < 0) firstEntry.set(page, entry);
-            }
-          };
-          for (const [id, folded] of this.titles) { if (tick()) return undefined; visit(id, folded); }
-          for (const map of [this.contentEntries, this.extraEntries]) {
-            for (const e of map.values()) { if (tick()) return undefined; visit(e.page, e.folded, e); }
-          }
-          for (const [id, folded] of this.rows) { if (tick()) return undefined; visit(id, folded); }
-          for (const [id, folded] of this.extraRows) { if (tick()) return undefined; visit(id, folded); }
-          cand = next;
-          if (cand.size === 0) break;
+        found.spread = [...terms].sort((a, b) => rare(b) - rare(a));
+        const pages = this.ownersWith(terms[0]!, false).slice();
+        for (const t of terms) {
+          const more = this.ownersWith(t, false);
+          for (let w = 0; w < pages.length; w++) pages[w]! &= more[w]!;
+          if (stop()) return false;
         }
-        for (const page of cand ?? []) {
-          const entry = firstEntry.get(page);
-          const b = entry ? blocks.get(entry.blockID) : undefined;
-          add(page, EXTENDED_SCORES.spread, entry?.blockID, entry && b ? () => snippet(this.extraEntries.get(b.id) === entry ? blockExtraText(b) : contentText(this, b), entry.folded, sorted[0]!) : undefined);
-        }
+        eachBit(pages, (o) => add(o, BY_SPREAD, EXTENDED_SCORES.spread));
       }
     }
-    approx = true; // ab hier: ungefähre Treffer
+    // Ab hier ungefähre Treffer.
     // Ein Tippfehler bzw. Plural-s in Titelwörtern – nur für kurze Anfragen (ein, zwei Wörter, ohne Ziffern) und
     // solange die genauen Treffer die Liste nicht füllen (BSD-280: lange Anfragen sind Volltext, keine Titel).
-    if (hits.size < limit && q.length >= 4 && terms.length <= 2 && !/\p{N}/u.test(q)) {
-      for (const [id, words] of this.titleWords) {
-        if (tick()) return undefined;
-        if (hits.has(id)) continue;
-        if (words.length && terms.every((t) => words.some((w) => w.startsWith(t) || nearWord(w, t) || (w.length > t.length && nearWord(w.slice(0, t.length + 1), t)))))
-          add(id, EXTENDED_SCORES.fuzzyTitle);
+    if (list.length < limit && q.length >= 4 && terms.length <= 2 && !/\p{N}/u.test(q)) {
+      const size = (this.texts.length + 31) >>> 5, all = this.live[TITLE]!.slice(0, size);
+      for (const t of terms) {
+        const bits = new Uint32Array(size), lt = t.length, t0 = t.charCodeAt(0), t1 = t.charCodeAt(1);
+        // Erste Zeichen: gleich, oder die eine Änderung liegt ganz vorn.
+        this.words.mark(this.words.matching((length, c0, c1) => length >= lt - 1 && (c0 === t0 || c0 === t1 || c1 === t1 || c1 === t0),
+          (w) => w.startsWith(t) || nearWord(w, t) || (w.length > lt && nearWord(w.slice(0, lt + 1), t))), bits);
+        for (let w = 0; w < size; w++) all[w]! &= bits[w]!;
       }
+      eachBit(all, (e) => add(owner[e]!, BY_WORDS, EXTENDED_SCORES.fuzzyTitle));
+      if (stop()) return false;
     }
     // Zusammengeschrieben getippt („syncarchitecture“): Titel ohne Leerzeichen.
-    if (hits.size < limit && terms.length === 1 && q.length >= 8) {
-      for (const [id, folded] of this.titles) {
-        if (tick()) return undefined;
-        if (!hits.has(id) && folded.includes(" ") && folded.replaceAll(" ", "").includes(q)) add(id, EXTENDED_SCORES.joinedTitle);
-      }
+    if (list.length < limit && terms.length === 1 && q.length >= 8) {
+      this.joinedTitles(q, (o) => add(o, BY_WORDS, EXTENDED_SCORES.joinedTitle));
+      if (stop()) return false;
     }
     // Tippfehler und andere Wortformen im ganzen Text: Jeder Begriff darf auch eines der Wörter aus dem Workspace
     // sein, die er gemeint haben könnte. Nur wenn die genauen Treffer die Liste nicht füllen; je weniger Abweichung,
     // desto weiter oben.
     // `skip`: ein Begriff, der fehlen darf (letzte Stufe: bei drei und mehr Begriffen passt einer vielleicht gar nicht).
-    const fuzzyPass = (use: string[], penalty: number): true | undefined => {
-      const needles = use.map((t) => ({ term: t, alts: this.spellingFor(t) }));
+    const fuzzyPass = (use: string[], penalty: number): boolean => {
+      const needles: Needle[] = use.map((t) => ({ term: t, alts: this.spellingFor(t) }));
+      if (stop()) return false;
       if (penalty === 0 && !needles.some((x) => x.alts.length > 0)) return true;
-      const rare = (t: string) => (/\p{N}/u.test(t) ? 1000 : 0) + t.length;
       needles.sort((a, b) => rare(b.term) - rare(a.term));
-      let cand: Map<string, number> | undefined; // Seite → Summe der Abweichungen
-      const firstEntry = new Map<string, { entry: ContentEntry; word: string }>();
+      let pages: Uint32Array | undefined;
       for (const { term, alts } of needles) {
-        const next = new Map<string, number>();
-        const visit = (page: string, folded: string, entry?: ContentEntry) => {
-          if (hits.has(page) || (cand && !cand.has(page))) return;
-          let d: number | undefined, word = term;
-          if (folded.includes(term)) d = 0;
-          else for (const a of alts) if (folded.includes(a.word)) { d = a.distance; word = a.word; break; }
-          if (d === undefined) return;
-          const before = next.get(page);
-          if (before === undefined || d < before) next.set(page, d);
-          if (entry) {
-            const best = firstEntry.get(page);
-            if (!best || comparePaths(entry.path, best.entry.path) < 0) firstEntry.set(page, { entry, word });
-          }
-        };
-        for (const [id, folded] of this.titles) { if (tick()) return undefined; visit(id, folded); }
-        if (!titleOnly) {
-          for (const map of [this.contentEntries, this.extraEntries]) {
-            for (const e of map.values()) { if (tick()) return undefined; visit(e.page, e.folded, e); }
-          }
-          for (const [id, folded] of this.rows) { if (tick()) return undefined; visit(id, folded); }
-          for (const [id, folded] of this.extraRows) { if (tick()) return undefined; visit(id, folded); }
+        const any = this.ownersWith(term, titleOnly).slice();
+        for (const a of alts) {
+          const more = this.ownersWith(a.word, titleOnly);
+          for (let w = 0; w < any.length; w++) any[w]! |= more[w]!;
         }
-        if (cand) for (const [page, d] of next) next.set(page, d + (cand.get(page) ?? 0));
-        cand = next;
-        if (cand.size === 0) break;
+        if (pages) for (let w = 0; w < any.length; w++) any[w]! &= pages[w]!;
+        pages = any;
+        if (stop()) return false;
+        if (!pages.some((w) => w !== 0)) return true;
       }
-      for (const [page, d] of cand ?? []) {
-        const first = firstEntry.get(page);
-        const b = first ? blocks.get(first.entry.blockID) : undefined;
-        add(page, Math.max(1, EXTENDED_SCORES.fuzzy - d - penalty), first?.entry.blockID,
-          first && b ? () => snippet(this.extraEntries.get(b.id) === first.entry ? blockExtraText(b) : contentText(this, b), first.entry.folded, first.word) : undefined);
-      }
+      const pass = found.passes.push(needles) - 1;
+      const ways = needles.map(({ term, alts }) => [{ d: 0, on: this.ownersWith(term, titleOnly) }, ...alts.map((a) => ({ d: a.distance, on: this.ownersWith(a.word, titleOnly) }))]);
+      if (pages) eachBit(pages, (o) => {
+        if (by[o] !== NONE) return;
+        let d = 0; // Summe der Abweichungen; je Begriff zählt der nächste Fund auf der Seite
+        for (const way of ways) d += way.find((x) => hasBit(x.on, o))!.d;
+        add(o, BY_FUZZY, Math.max(1, EXTENDED_SCORES.fuzzy - d - penalty), pass);
+      });
       return true;
     };
-    if (hits.size < limit && terms.length <= 8 && fuzzyPass(terms, 0) === undefined) return undefined;
+    if (list.length < limit && terms.length <= 8 && !fuzzyPass(terms, 0)) return false;
     // Immer noch nichts: Bei drei und mehr Begriffen darf einer fehlen (ein Wort, das auf der Seite gar nicht steht).
-    if (hits.size === 0 && terms.length >= 3 && terms.length <= 6) {
+    if (list.length === 0 && terms.length >= 3 && terms.length <= 6) {
       for (let i = 0; i < terms.length; i++) {
-        if (fuzzyPass(terms.filter((_, j) => j !== i), 3) === undefined) return undefined;
+        if (!fuzzyPass(terms.filter((_, j) => j !== i), 3)) return false;
       }
     }
     return true;
+  }
+
+  /** Titel, die ohne ihre Leerzeichen `q` enthalten. Buchstabenpaare sieben vor, damit kaum ein Titel angesehen wird. */
+  private joinedTitles(q: string, each: (owner: number) => void) {
+    const n = this.ownerIDs.length;
+    if (this.titlePairs.length < n * 2) {
+      const next = new Int32Array(Math.max(1024, n + (n >>> 2)) * 2);
+      next.set(this.titlePairs);
+      this.titlePairs = next;
+    }
+    const pairs = this.titlePairs;
+    const sign = (text: string): [number, number] => {
+      let a = 0, b = 0, last = -1;
+      for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i);
+        if (c === 32) continue;
+        if (last >= 0) { const h = Math.imul(last * 31 + c, 0x9e3779b1) >>> 26; if (h < 32) a |= 1 << h; else b |= 1 << (h - 32); }
+        last = c;
+      }
+      return [a, b];
+    };
+    const [qa, qb] = sign(q);
+    eachBit(this.live[TITLE]!, (e) => {
+      const o = this.entryOwner[e]!, text = this.texts[e]!;
+      let a = pairs[o * 2]!, b = pairs[o * 2 + 1]!;
+      if (a === 0 && b === 0) {
+        [a, b] = sign(text);
+        pairs[o * 2] = a;
+        pairs[o * 2 + 1] = b;
+      }
+      if ((a & qa) === qa && (b & qb) === qb && text.includes(" ") && text.replaceAll(" ", "").includes(q)) each(o);
+    });
+  }
+
+  /** Macht aus den gewählten Zielen Treffer: passender Block (der erste im Dokument) und Ausschnitt. */
+  private reveal(top: readonly number[], found: Found, content: Uint32Array | undefined, terms: readonly string[]): SearchHit[] {
+    const { by, via, score } = found, blocks = this.blocks;
+    const at = new Int32Array(this.ownerIDs.length); // Stelle in `top` + 1
+    top.forEach((o, i) => { at[o] = i + 1; });
+    const entry = new Int32Array(top.length).fill(-1), word: string[] = [];
+    /** Merkt sich je Seite den ersten passenden Block; bei gleicher Stelle bleibt der frühere Fund. */
+    const visit = (bits: Uint32Array, kind: number, wanted: (o: number) => boolean, needle?: (e: number) => string) => {
+      const live = this.live[kind]!;
+      for (let w = 0; w < bits.length; w++) {
+        for (let x = bits[w]! & live[w]!; x !== 0; x &= x - 1) {
+          const e = (w << 5) + 31 - Math.clz32(x & -x), o = this.entryOwner[e]!, i = at[o]! - 1;
+          if (i < 0 || !wanted(o)) continue;
+          const best = entry[i]!;
+          if (best >= 0 && this.compareInPage(this.entryBlock[e]!, this.entryBlock[best]!, this.ownerIDs[o]!) >= 0) continue;
+          entry[i] = e;
+          if (needle) word[i] = needle(e);
+        }
+      }
+    };
+    if (content) visit(content, CONTENT, (o) => by[o] === BY_TITLE || by[o] === BY_CONTENT);
+    if (top.some((o) => by[o] === BY_SPREAD)) {
+      const bits = this.entriesWith(found.spread[0]!).entries;
+      for (const kind of [CONTENT, EXTRA]) visit(bits, kind, (o) => by[o] === BY_SPREAD);
+    }
+    // Ohne `content` (nur Titel gefragt) gibt es keine Blöcke.
+    if (content) found.passes.forEach((needles, pass) => {
+      if (!top.some((o) => by[o] === BY_FUZZY && via[o] === pass)) return;
+      for (const { term, alts } of needles) {
+        const words = [term, ...alts.map((a) => a.word)].map((text) => ({ text, bits: this.entriesWith(text).entries }));
+        const any = words[0]!.bits.slice();
+        for (const { bits } of words) for (let w = 0; w < any.length; w++) any[w]! |= bits[w]!;
+        for (const kind of [CONTENT, EXTRA]) visit(any, kind, (o) => by[o] === BY_FUZZY && via[o] === pass, (e) => words.find((x) => hasBit(x.bits, e))!.text);
+      }
+    });
+    return top.map((o, i): SearchHit => {
+      const pageID = this.ownerIDs[o]!, how = by[o]!, b = blocks.get(pageID)!;
+      const hit: SearchHit = { pageID, score: score[o]! };
+      if (how === BY_WORDS || how === BY_FUZZY) hit.approx = true;
+      if (how === BY_ROW) hit.snippet = snippet(rowText(b), this.texts[this.ownerEntries[o * 3 + 1]!]!, terms[0]!);
+      else if (how === BY_EXTRA_ROW) {
+        const row = this.ownerEntries[o * 3 + 1]!, extra = this.ownerEntries[o * 3 + 2]!;
+        hit.snippet = snippet(rowText(b) + " " + rowExtraText(b, this.databases.get(b.parent.slice(2)), this), (row >= 0 ? this.texts[row]! : "") + " " + this.texts[extra]!, terms[0]!);
+      } else {
+        const e = how === BY_EXTRA ? via[o]! : entry[i]!;
+        if (e >= 0) {
+          const inside = blocks.get((hit.blockID = this.entryBlock[e]!))!;
+          const needle = how === BY_FUZZY ? word[i]! : how === BY_SPREAD ? found.spread[0]! : terms[0]!;
+          hit.snippet = snippet(hasBit(this.live[EXTRA]!, e) ? blockExtraText(inside) : contentText(this, inside), this.texts[e]!, needle);
+        }
+      }
+      return hit;
+    });
   }
 
   /** Wie `run`, ohne Abbruch (Signatur wie Swift `SearchCorpus.search`). */
@@ -955,6 +1320,40 @@ export function attachSearchIndex(store: WorkspaceStore): { index: SearchIndex; 
   return { index, dispose };
 }
 
+export interface SearchIndexPreparation {
+  /** Eine Portion weiter; `true`, wenn der Index fertig ist. */
+  step: () => boolean;
+  /** Der Index auf dem Stand des Stores – baut den Rest sofort, wenn er noch nicht fertig ist. */
+  finish: () => SearchIndex;
+  dispose: () => void;
+}
+
+/**
+ * Wie `attachSearchIndex`, aber in Portionen aufgebaut (Server: niemand wartet auf den ganzen Aufbau). Änderungen am
+ * Store während des Aufbaus werden gesammelt und am Ende eingearbeitet.
+ */
+export function prepareSearchIndex(store: WorkspaceStore, batch = 2_000): SearchIndexPreparation {
+  const index = new SearchIndex(), steps = index.loadSteps(store, batch), changed = new Set<RecordKeyString>();
+  let ready = false;
+  const dispose = store.observe((change) => {
+    if (!ready) for (const key of change.keys) changed.add(key);
+    else {
+      const d = searchDeltaFrom(store, change);
+      if (d.upserts.length > 0 || d.deletions.length > 0) index.apply(d);
+    }
+  });
+  const step = () => {
+    if (ready) return true;
+    if (!steps.next().done) return false;
+    ready = true;
+    const d = searchDeltaFrom(store, { keys: [...changed], origin: "local" });
+    changed.clear();
+    if (d.upserts.length > 0 || d.deletions.length > 0) index.apply(d);
+    return true;
+  };
+  return { step, finish: () => { while (!step()) { /* weiter */ } return index; }, dispose };
+}
+
 // MARK: Worker-Protokoll
 
 export type SearchRequest =
@@ -971,8 +1370,12 @@ export type SearchResponse = { type: "result"; id: number; hits: SearchHit[]; re
 export function handleSearchMessage(index: SearchIndex, msg: SearchRequest, isCancelled?: () => boolean): SearchResponse | undefined {
   switch (msg.type) {
     case "load": {
-      const fresh = SearchIndex.fromRecords(msg.delta.upserts);
-      index.load(fresh);
+      const blocks = new Map<string, Block>(), databases = new Map<string, Database>();
+      for (const r of msg.delta.upserts) {
+        if (r.kind === "block") blocks.set(r.data.id, r.data);
+        else if (r.kind === "database") databases.set(r.data.id, r.data);
+      }
+      index.load({ blocks, databases });
       return undefined;
     }
     case "apply":

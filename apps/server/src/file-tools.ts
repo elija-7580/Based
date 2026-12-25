@@ -3,7 +3,7 @@
 // Werkzeuge, die nur der Server bauen kann, weil sie Netz, Dateisystem und den Dateispeicher brauchen. Sie stehen in
 // derselben Werkzeug-Schicht wie alle anderen (`WorkspaceToolsOptions.extra`), mit den Schutzregeln aus board-files.ts.
 import { ToolError, type ToolCtx, type ToolDef } from "@based/brain";
-import { LINK_PREVIEW_MAX_BYTES, parseLinkPreview, workspaceFiles, type BookmarkMeta, type JSONValue, type WorkspaceStore } from "@based/core";
+import { LINK_PREVIEW_MAX_BYTES, heldWorkspaceFiles, parseLinkPreview, type BookmarkMeta, type JSONValue, type WorkspaceStore } from "@based/core";
 import type { AssetStore } from "./assets.js";
 import { assetFileInfo, fetchRemote, prepareFiles, readLocalFile, storeBytes, UploadError } from "./board-files.js";
 
@@ -20,7 +20,7 @@ export function prepareForTool(assets: AssetStore, store: WorkspaceStore, previe
     if ((name === "draw_board" || name === "edit_blocks") && typeof a.script === "string") await prepareFiles(assets, a.script.match(/[0-9a-f]{64}/g) ?? []);
     else if (name === "list_files") {
       const q = typeof a.query === "string" ? a.query.toLowerCase() : undefined;
-      await prepareFiles(assets, [...workspaceFiles(store).values()].filter((f) => !q || f.name.toLowerCase().includes(q)).map((f) => f.ref));
+      await prepareFiles(assets, [...heldWorkspaceFiles(store).values()].filter((f) => !q || f.name.toLowerCase().includes(q)).map((f) => f.ref));
     }
   };
 }
