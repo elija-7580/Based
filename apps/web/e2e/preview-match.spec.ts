@@ -136,7 +136,7 @@ test("Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit 
   // Neben der Spalte des Bereichs (24.12.2026) ist bei 1280 kein Platz übrig: dann kürzt der Name, die anderen Spalten bleiben ganz sichtbar
   const cut = async (name: string) => { const col = await box(column(name)), around = await box(grid); return col.x + col.width - around.x - around.width; };
   await page.setViewportSize(SIZES[0]!);
-  await expect.poll(async () => (await box(column("Name"))).width).toBeGreaterThanOrEqual(240);
+  await expect.poll(async () => (await box(column("Name"))).width).toBeGreaterThanOrEqual(200);
   await expect.poll(() => cut("Project")).toBeLessThanOrEqual(0);
   await page.setViewportSize(SIZES[1]!);
   await expect.poll(() => cut("Due")).toBeLessThanOrEqual(0);

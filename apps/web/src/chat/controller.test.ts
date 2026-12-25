@@ -104,6 +104,17 @@ describe("ChatController", () => {
     expect([asked, c.answerText(1)]).toEqual([1, "Hello."]);
   });
 
+  it("viel Text auf einmal zeichnet die Antwort nicht für jedes Stück neu, und nichts fehlt", async () => {
+    const long = "A sentence of the answer. ".repeat(400);
+    const { c, idle } = setup([[{ text: long }]]);
+    let shown = 0, last: unknown;
+    c.subscribe(() => { const { events } = c.getState(); if (events !== last) shown += 1; last = events; });
+    c.send("write a lot");
+    await idle();
+    expect(c.answerText(1)).toBe(long.trim());
+    expect(shown).toBeLessThan(40);
+  });
+
   it("Retry gilt auch, solange der gescheiterte Versuch noch gespeichert wird", async () => {
     const { c, idle } = setup([[{ fail: "overloaded" }], [{ text: "Here you go." }]]);
     let retried: Promise<void> | undefined;
