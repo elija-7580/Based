@@ -99,7 +99,7 @@ export function caldavConnectionSource(): ConnectionSource {
       const google = a.auth === "google";
       const problem = problems.find((p) => p.account === a.id);
       // Ein Grund je Konto geht vor: dann ist nur dieses Konto gestört, nicht alle.
-      const broken = problem !== undefined || (failed === true && !problems.length);
+      const broken = (problem !== undefined && !problem.pending) || (failed === true && !problems.length);
       return {
         offerID: caldavOffer(a.server, a.auth),
         id: `caldav:${a.id}`, group: "accounts", account: a.user.toLowerCase(), name: a.name, detail: `${a.user} · ${serverLabel(server?.url)}`, icon: "calendar",

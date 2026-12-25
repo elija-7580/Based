@@ -33,6 +33,8 @@ export interface CalDavCalendar {
   color?: string | undefined;
   /** Nur lesen (abonniert, geteilt ohne Schreibrecht). */
   readOnly: boolean;
+  /** Stand des Inhalts (CTag und Sync-Token, soweit der Server sie nennt): ein anderer Wert heißt, etwas hat sich geändert. */
+  tag?: string | undefined;
 }
 
 export interface CalDavObject {
@@ -123,7 +125,7 @@ export function unreachableHint(e: unknown): string {
 
 // MARK: Anfragen
 
-const PROPFIND = (props: string) => `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:prop>${props}</d:prop></d:propfind>`;
+const PROPFIND = (props: string) => `<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/" xmlns:cs="http://calendarserver.org/ns/"><d:prop>${props}</d:prop></d:propfind>`;
 
 /** UTC im iCalendar-Format: 20261211T153000Z */
 export const icsUTC = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
@@ -180,8 +182,29 @@ export class CalDavClient {
     return parseMultistatus(await res.text());
   }
 
-  /** Alle Kalender des Kontos (nur Sammlungen mit Terminen; Erinnerungen und Adressbücher nicht). */
-  async calendars(): Promise<CalDavCalendar[]> {
+  /** Wo die Kalender des Kontos liegen (calendar-home-set), nach `calendars()`. */
+  home: string | undefined;
+
+  /**
+   * Alle Kalender des Kontos (nur Sammlungen mit Terminen; Erinnerungen und Adressbücher nicht). `home`: die zuletzt
+   * gefundene Adresse, dann genügt eine Anfrage statt drei. Gibt es sie nicht mehr oder liegt dort nichts, wird neu gesucht.
+   */
+  async calendars(home?: string): Promise<CalDavCalendar[]> {
+    if (home) {
+      try {
+        const found = await this.collections(home);
+        if (found.length) { this.home = home; return found; }
+      } catch (e) {
+        if (!(e instanceof CalDavError) || [0, 401, 403].includes(e.status) || e.status >= 500) throw e;
+      }
+    }
+    const homeURL = await this.findHome();
+    const found = await this.collections(homeURL);
+    this.home = homeURL;
+    return found;
+  }
+
+  private async findHome(): Promise<string> {
     const start = this.creds.server;
     const who = await this.propfind(start, "<d:current-user-principal/>", "0");
     const principalHref = decode((first(who[0]?.props ?? "", "current-user-principal")?.match(/<href>([\s\S]*?)<\/href>/)?.[1] ?? "").trim());
@@ -189,8 +212,11 @@ export class CalDavClient {
     const home = await this.propfind(principal, "<c:calendar-home-set/>", "0");
     const homeHref = decode((first(home[0]?.props ?? "", "calendar-home-set")?.match(/<href>([\s\S]*?)<\/href>/)?.[1] ?? "").trim());
     if (!homeHref) throw new CalDavError("This server does not offer calendars for this account.", 404);
-    const homeURL = absolute(homeHref, principal);
-    const list = await this.propfind(homeURL, "<d:displayname/><d:resourcetype/><c:supported-calendar-component-set/><a:calendar-color/><d:current-user-privilege-set/>", "1");
+    return absolute(homeHref, principal);
+  }
+
+  private async collections(homeURL: string): Promise<CalDavCalendar[]> {
+    const list = await this.propfind(homeURL, "<d:displayname/><d:resourcetype/><c:supported-calendar-component-set/><a:calendar-color/><d:current-user-privilege-set/><cs:getctag/><d:sync-token/>", "1");
     const out: CalDavCalendar[] = [];
     for (const r of list) {
       if (!/<calendar\s*\/?>/.test(first(r.props, "resourcetype") ?? "")) continue;
@@ -199,15 +225,18 @@ export class CalDavClient {
       const privs = first(r.props, "current-user-privilege-set");
       const readOnly = privs !== undefined && privs.trim() !== "" && !/<(write|write-content|all)\s*\/?>/.test(privs);
       const color = first(r.props, "calendar-color")?.trim();
-      out.push({ url: absolute(r.href, homeURL), name: decode(first(r.props, "displayname")?.trim() || "Calendar"), ...(color ? { color: color.slice(0, 7) } : {}), readOnly });
+      const ctag = first(r.props, "getctag")?.trim(), sync = first(r.props, "sync-token")?.trim();
+      out.push({ url: absolute(r.href, homeURL), name: decode(first(r.props, "displayname")?.trim() || "Calendar"), ...(color ? { color: color.slice(0, 7) } : {}), readOnly, ...(ctag || sync ? { tag: `${ctag ?? ""} ${sync ?? ""}` } : {}) });
     }
     return out;
   }
 
-  /** Termine (Dateien) mit einem Vorkommen im Zeitraum. */
-  async objects(calendarURL: string, fromMs: number, toMs: number): Promise<CalDavObject[]> {
+  /** Termine (Dateien) mit einem Vorkommen im Zeitraum. `whole`: hat der Server die Antwort gekürzt (507), ist das ein Fehler. */
+  async objects(calendarURL: string, fromMs: number, toMs: number, o: { whole?: boolean } = {}): Promise<CalDavObject[]> {
     const res = await this.request("REPORT", calendarURL, { body: calendarQuery(fromMs, toMs), depth: "1" });
-    return parseMultistatus(await res.text()).filter((r) => r.ok).map((r) => {
+    const xml = await res.text();
+    if (o.whole && /<(?:[\w.-]+:)?status(?:\s[^>]*)?>\s*HTTP\/[\d.]+\s+507\b/i.test(xml)) throw new CalDavError("The calendar server shortened its answer.", 507);
+    return parseMultistatus(xml).filter((r) => r.ok).map((r) => {
       const etag = first(r.props, "getetag")?.trim();
       return { url: absolute(r.href, calendarURL), ...(etag ? { etag: decode(etag) } : {}), ics: decode(first(r.props, "calendar-data") ?? "") };
     }).filter((o) => o.ics.includes("BEGIN:VCALENDAR"));
@@ -252,9 +281,9 @@ export function googleCalDavClient(email: string, bearer: CalDavBearer, fetch: C
 
 class GoogleCalDavClient extends CalDavClient {
   constructor(private readonly account: CalDavBearerCredentials, fetch: CalDavFetch) { super(account, fetch); }
-  override async calendars(): Promise<CalDavCalendar[]> {
+  override async calendars(home?: string): Promise<CalDavCalendar[]> {
     try {
-      const found = await super.calendars();
+      const found = await super.calendars(home);
       if (found.length) return found;
     } catch (e) {
       // Anmeldung, Freigabe und Netz sind echte Gründe; nur „hier gibt es keine Suche“ führt zum Hauptkalender.
