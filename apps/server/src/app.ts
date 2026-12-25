@@ -311,9 +311,11 @@ export function createApp(opts: AppOptions): App {
   const calendarTools = opts.caldav === false ? undefined : caldav.tools;
   const hostTools: ToolHost[] = [...(mailTools ? [mailTools] : []), ...(calendarTools ? [calendarTools] : []), bookingTools];
   const mcpExtra = hostTools.length ? combineToolHosts(...hostTools) : undefined;
-  const mcpTools = async (): Promise<ToolHost | undefined> => {
+  // `session`: eigene Chats und Läufe über ein Abo. Ihre CLI liest die Liste nur beim Start; ein später verbundenes
+  // Postfach fehlte bis zum nächsten Chat. Ohne Konto sagt das Werkzeug selbst, dass keines verbunden ist.
+  const mcpTools = async (session = false): Promise<ToolHost | undefined> => {
     const on: ToolHost[] = [];
-    if (mailTools && (await mail.accounts()).length) on.push(mailTools);
+    if (mailTools && (session || (await mail.accounts()).length)) on.push(mailTools);
     if (calendarTools && caldav.accounts().length) on.push(calendarTools);
     // Buchungslinks brauchen die öffentliche Adresse des Servers; ohne sie stünden Werkzeuge da, die nur scheitern.
     if (booking.api?.list().configured) on.push(bookingTools);
@@ -827,7 +829,7 @@ export function createApp(opts: AppOptions): App {
       // Schwärzen kann nur die App. Läufe des Servers selbst (`run`) bekommen nie geschwärzten Text.
       const session = !run && caller?.kind === "owner" && !caller.device ? url.searchParams.get("session") : null;
       const scope = run ? () => runScope(sync.store, run) : chat ? () => ({}) : undefined;
-      const [own, linked, plan] = await Promise.all([mcpTools(), scope ? connections.host(scope) : undefined, scope?.() ? planTools(run) : undefined]);
+      const [own, linked, plan] = await Promise.all([mcpTools(scope !== undefined), scope ? connections.host(scope) : undefined, scope?.() ? planTools(run) : undefined]);
       const hosts = [own, plan, linked].filter((h) => h !== undefined);
       const extra = hosts.length ? combineToolHosts(...hosts) : undefined;
       const scoped = (name: string) => name.startsWith("mcp__") || plan?.specs.some((s) => s.name === name) === true;

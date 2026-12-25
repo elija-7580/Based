@@ -44,6 +44,15 @@ function update() {
 
 const quote = (title: string | undefined) => `“${title?.trim() || "Untitled"}”`;
 
+const NO_MAIL_TOOLS = "If you have no mail tools, or they fail, say that Based can't reach the mailbox right now and what the tool reported.";
+
+/**
+ * Der Satz fürs Modell zur offenen Mail: die Kennung genügt, `mail_read` liest sie direkt. Der Betreff steht nicht darin,
+ * er kommt von fremden Leuten und gehört nicht in die Anweisungen.
+ */
+export const openMailPrompt = (thread: string): string =>
+  `The user has a mail conversation open. Read it with mail_read and id ${JSON.stringify(thread)} before you answer questions about it; do not search for it with mail_list. To answer it, use mail_draft with reply_to set to that id. Never send mail without asking. ${NO_MAIL_TOOLS}`;
+
 /** Was die Route allein über den offenen Bereich sagt. Der Vollseiten-Chat und die Einstellungen haben keinen. */
 export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>, projectName?: (id: string) => string | undefined): ViewContext | undefined {
   switch (route.name) {
@@ -69,8 +78,8 @@ export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>
     case "customers": return { key: "customers", label: "Customers", prompt: "The user is looking at their customers: companies, people and pipelines. crm_search finds them; crm_summary gives the overview." };
     case "customer": return { key: `customer:${route.id}`, label: "Customer", prompt: `The user has a company or person open (id: ${route.id}). Read it with crm_get.` };
     case "mail": return route.thread
-      ? { key: `mail:${route.thread}`, label: "Mail conversation", prompt: `The user has a mail conversation open (thread: ${route.thread}). Find and read it with mail_list and mail_read. Never send mail without asking.` }
-      : { key: "mail", label: "Mail", prompt: "The user is looking at their mail. mail_list shows the inbox and mail_read reads a message. Never send mail without asking." };
+      ? { key: `mail:${route.thread}`, label: "Mail conversation", prompt: openMailPrompt(route.thread) }
+      : { key: "mail", label: "Mail", prompt: "The user is looking at their mail, with no conversation open. mail_list shows the inbox and mail_read reads a message. Never send mail without asking. " + NO_MAIL_TOOLS };
     case "foryou": return { key: "foryou", label: "For you", prompt: "The user is looking at “For you”, the list of suggestions. list_suggestions shows them; add_suggestion adds one." };
     case "notifications": return { key: "notifications", label: "Notifications", prompt: "The user is looking at their notifications. The tool overview lists the unread ones." };
     case "connections": return { key: "connections", label: "Connections", prompt: "The user is looking at their connections: calendars, mail accounts, agent tools and AI providers." };
@@ -147,8 +156,11 @@ export function viewContextAbout(s: ViewContextState = state): { key: string; la
 }
 
 /** Nach „Regenerate“ oder „Retry“ gibt es nur noch Name und Kennung: der Satz fürs Modell daraus. */
-export const pastViewPrompt = (about: { key: string; label: string }): string =>
-  `When the user wrote this message they had this open in Based: ${about.label} (${about.key}). When they say “this”, “here” or “it” without naming something, they mean this.`;
+export const pastViewPrompt = (about: { key: string; label: string }): string => {
+  const view = routeOfView(about.key);
+  if (view?.name === "mail" && view.thread) return `This is about what was open in Based when the user wrote the message. ${openMailPrompt(view.thread)} When they say “this”, “here” or “it” without naming something, they mean this.`;
+  return `When the user wrote this message they had this open in Based: ${about.label} (${about.key}). When they say “this”, “here” or “it” without naming something, they mean this.`;
+};
 
 /** Die Adresse zu einem gemerkten Stand; `undefined` für ganze Bereiche („Mail“), die nichts Bestimmtes meinen. */
 export function routeOfView(key: string): Route | undefined {
