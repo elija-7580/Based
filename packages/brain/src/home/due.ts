@@ -3,7 +3,7 @@
 // Property und einer Status- oder Checkbox-Property. Eine Zeile ist fällig, wenn ihr Datum (erste Datums-Property,
 // Beginn) im Fenster liegt und sie nicht erledigt ist (Status in der Gruppe „Complete“ bzw. Checkbox angehakt).
 // Überfälliges von heute (Uhrzeit vorbei, ganztägig heute) liegt auf „now“, damit es rechts sichtbar bleibt.
-import { containingPage, isTrashed, parseKey, plainText, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type RecordKeyString, type WorkspaceStore } from "@based/core";
+import { containingPage, isRunsDatabase, isTrashed, parseKey, plainText, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type RecordKeyString, type WorkspaceStore } from "@based/core";
 import { SWIFT_EPOCH_MS } from "../agents/records.js";
 import { CRM_BLOCK_ID } from "../crm/customers.js";
 
@@ -63,6 +63,8 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
     if (!store.blocks.has(db.blockID) || isTrashed(store, db.blockID)) continue;
     // Firmen, Personen und Pipelines (Customers) haben Datumsfelder wie „Last interacted“, aber nichts wird dort fällig.
     if (store.blocks.get(db.blockID)?.parent === "b:" + CRM_BLOCK_ID) continue;
+    // Läufe der Agenten (24.12.2026): „Started“ ist ein Zeitpunkt, keine Fälligkeit; was dich braucht, meldet der Lauf selbst.
+    if (isRunsDatabase(store.blocks.get(db.blockID))) continue;
     if (hiddenOnHome(store, db)) continue;
     const rule = dueRule(db);
     if (!rule) continue;

@@ -10,7 +10,10 @@ export const MOTION = {
   fast: parseFloat(token("duration-fast")),
   /** Menüs, Paneele, Karten, die ihren Platz wechseln */
   base: parseFloat(token("duration")),
-  /** jede Bewegung: ohne Federn, ohne Schleifen */
+  /** iPhone-App: eine Seite oder ein Blatt über den ganzen Schirm */
+  page: parseFloat(token("duration-page")),
+  easePage: token("ease-page"),
+  /** jede andere Bewegung: ohne Federn, ohne Schleifen */
   ease: token("ease-out"),
 } as const;
 

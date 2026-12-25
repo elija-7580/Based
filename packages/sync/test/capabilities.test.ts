@@ -1,7 +1,7 @@
 // ADR 0017 A2: Ein Server, der nichts ankündigt (ältere TS-Server, Swift), bekommt genau die bisherigen Anfragen.
 import { describe, expect, it } from "vitest";
 import { WorkspaceStore } from "@based/core";
-import { gzipText, PULL_PAGE_BYTES, SqlitePersistence, syncCapabilities, SyncClient } from "../src/index.js";
+import { gzipText, PULL_PAGE_BYTES, SqlitePersistence, syncCapabilities, SERVER_RUNS_KEY, SyncClient } from "../src/index.js";
 import { openNodeDatabase } from "../src/drivers/node.js";
 import { FakeServer } from "./fake-server.js";
 
@@ -72,5 +72,30 @@ describe("Sync-Fähigkeiten", () => {
     await client.syncOnce();
     expect(pushes).toEqual(["gzip", null, null]);
     expect(server.store.blocks.size).toBe(2);
+  });
+
+  it("merkt sich, ob der Server die Datenbank „Runs“ kennt; ohne Antwort gilt die letzte", async () => {
+    const server = new FakeServer();
+    const persistence = new SqlitePersistence(openNodeDatabase());
+    let runs: boolean | "offline" = false;
+    const client = new SyncClient(new WorkspaceStore({ persistence, node: "client" }), persistence, {
+      baseURL: "http://server/", token: server.token,
+      fetch: async (input, init) => {
+        if (!String(input).includes("/sync/v2/info")) return server.fetch(input, init);
+        if (runs === "offline") return new Response("", { status: 503 });
+        return new Response(JSON.stringify({ ...((await (await server.fetch(input, init)).json()) as object), sync: runs ? { runs: true } : {} }), { status: 200 });
+      },
+    });
+    await client.syncOnce();
+    expect(persistence.meta(SERVER_RUNS_KEY)).toBeUndefined();
+    runs = true;
+    await client.syncOnce();
+    expect(persistence.meta(SERVER_RUNS_KEY)).toBe("http://server");
+    runs = "offline";
+    await client.syncOnce();
+    expect(persistence.meta(SERVER_RUNS_KEY)).toBe("http://server");
+    runs = false;
+    await client.syncOnce();
+    expect(persistence.meta(SERVER_RUNS_KEY)).toBeUndefined();
   });
 });

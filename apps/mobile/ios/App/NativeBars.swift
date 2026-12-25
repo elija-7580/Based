@@ -23,6 +23,8 @@ struct BarsState: Decodable, Equatable {
     let speak: String?
     let recording: Recording?
     let look: String
+    /// Settings > Phone > Haptics is off.
+    let still: Bool?
 }
 
 struct BarsMenuItem: Decodable {
@@ -157,7 +159,7 @@ final class AskAccessory: UIView {
 
 /// The tab bar, the navigation bar and the accessory of Based on iPhone. Real UIKit elements, so they look and behave
 /// like the installed iOS: Liquid Glass on 26, the flat bars before.
-final class BarsController: UITabBarController, UITabBarControllerDelegate {
+final class BarsController: UITabBarController, UITabBarControllerDelegate, UIScrollViewDelegate {
     private let browser: WKWebView
     private let send: (String, [Any]) -> Void
     private let ask: (String, [Any], @escaping (Any?) -> Void) -> Void
@@ -167,6 +169,10 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate {
     private weak var visible: BarsPage?
     private var pages: [UINavigationController] = []
     private var pinned: NSKeyValueObservation?
+    /// A tap on the clock scrolls to the top. iOS offers it to the one scroll view that asks for it, and the workspace
+    /// scrolls inside its page, so an empty one behind it takes the tap and passes it on. It lies behind the pages, not
+    /// inside one: UIKit takes the first scroll view of a page for its content and ties bars and safe area to it.
+    private let clock = UIScrollView()
 
     init(browser: WKWebView, send: @escaping (String, [Any]) -> Void, ask: @escaping (String, [Any], @escaping (Any?) -> Void) -> Void) {
         self.browser = browser
@@ -174,7 +180,7 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate {
         self.ask = ask
         super.init(nibName: nil, bundle: nil)
         delegate = self
-        accessory.ask = { [weak self] in self?.send("ask", []) }
+        accessory.ask = { [weak self] in Haptics.shared.play(.soft); self?.send("ask", []) }
         accessory.speak = { [weak self] kind in self?.send("speak", [kind]) }
         accessory.stop = { [weak self] in self?.send("recording", []) }
     }
@@ -186,11 +192,31 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate {
         // Ink like the rest of Based; blue stays for what waits for a decision.
         tabBar.tintColor = .label
         if #available(iOS 18, *) { mode = .tabBar }
+        browser.scrollView.scrollsToTop = false
+        clock.delegate = self
+        clock.isAccessibilityElement = false
+        clock.showsVerticalScrollIndicator = false
+        clock.contentInsetAdjustmentBehavior = .never
+        view.insertSubview(clock, at: 0)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard clock.frame != view.bounds else { return }
+        clock.frame = view.bounds
+        clock.contentSize = CGSize(width: 1, height: view.bounds.height + 1)
+        clock.contentOffset.y = 1
+    }
+
+    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        send("top", [])
+        return false
     }
 
     func show(_ next: BarsState) {
         let old = state
         state = next
+        Haptics.shared.enabled = next.still != true
         if old?.tabs.map(\.id) != next.tabs.map(\.id) { buildTabs(next) }
         select(next.tab)
         if #available(iOS 18, *) {
@@ -248,6 +274,7 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate {
     private func chose(_ index: Int?) -> Bool {
         guard let index, let state, state.tabs.indices.contains(index) else { return false }
         let id = state.tabs[index].id
+        Haptics.shared.play(.selection)
         send("tab", [id])
         return id != "search"
     }
@@ -283,7 +310,7 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate {
         item.largeTitleDisplayMode = .never
         if old?.back != state.back || old == nil {
             item.leftBarButtonItem = state.back.map { id in
-                let back = UIBarButtonItem(primaryAction: UIAction(title: "", image: UIImage(systemName: "chevron.backward")) { [weak self] _ in self?.send("press", [id]) })
+                let back = UIBarButtonItem(primaryAction: UIAction(title: "", image: UIImage(systemName: "chevron.backward")) { [weak self] _ in Haptics.shared.play(.soft); self?.send("press", [id]) })
                 back.accessibilityLabel = "Back"
                 back.accessibilityIdentifier = "native-back"
                 back.tintColor = .label
@@ -309,6 +336,7 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate {
             made = UIBarButtonItem(title: image == nil ? action.label : nil, image: image, menu: UIMenu(children: [children]))
         } else {
             made = UIBarButtonItem(primaryAction: UIAction(title: image == nil ? action.label : "", image: image) { [weak self] _ in
+                Haptics.shared.play(.soft)
                 self?.send("press", [action.id])
             })
         }
@@ -423,6 +451,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             choose(items, at: at, in: webView) { reply($0, nil) }
         case "confirm":
             guard let ask = BarsController.decode(BarsConfirm.self, body["ask"]), let host else { reply(false, nil); return }
+            if ask.danger { Haptics.shared.play(.warning) }
             let alert = UIAlertController(title: ask.title, message: ask.message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply(false, nil) })
             alert.addAction(UIAlertAction(title: ask.action, style: ask.danger ? .destructive : .default) { _ in reply(true, nil) })

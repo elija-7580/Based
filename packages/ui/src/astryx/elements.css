@@ -320,7 +320,6 @@
 .based-recording > .astryx-button { flex: none; margin-inline-start: auto; min-height: calc(var(--phone-hit, var(--control-lg)) - var(--space-2)); padding-inline: var(--space-4); border-radius: var(--radius-pill); border-color: transparent; background: var(--bg); color: var(--ink); font-weight: var(--type-heading-weight); box-shadow: none; }
 .based-recording[data-tone="live"] > .astryx-button { background: var(--danger); color: var(--surface-card); }
 .based-phone-row { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: 2.875rem; padding: .375rem 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; transition: opacity var(--duration-fast) var(--ease-out); }
-.based-phone-row:active { opacity: .55; }
 .based-phone-row-lead { flex: none; display: grid; place-items: center; min-width: 1.5rem; color: var(--muted); }
 .based-phone-row-text { flex: 1; min-width: 0; display: grid; }
 .based-phone-row-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -340,7 +339,6 @@
 /* Zuletzt Geöffnetes (Vorbild Notion): oben ein ruhiger Streifen, das Zeichen sitzt auf seiner Kante. */
 .based-menu-source { display: contents; }
 .based-jump { position: relative; flex: none; display: flex; flex-direction: column; box-sizing: border-box; width: 8.75rem; height: 5.75rem; padding: 2.625rem var(--space-3) var(--space-2); overflow: hidden; border: 0; border-radius: .875rem; background: var(--surface-card); box-shadow: var(--shadow-card, var(--shadow-panel)); color: var(--ink); font: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.based-jump:active { opacity: .7; }
 .based-jump-icon { position: absolute; inset-block-start: .75rem; inset-inline-start: var(--space-3); display: grid; place-items: center; width: 1.625rem; height: 1.625rem; --bg: var(--surface-card); }
 .based-jump-icon > * { font-size: 1.5rem; }
 .based-jump-icon svg { width: 1.5rem; height: 1.5rem; fill: var(--surface-card); }

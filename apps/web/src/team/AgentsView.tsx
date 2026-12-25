@@ -144,7 +144,7 @@ export function AgentsView(p: Props) {
     if (e.key === "f") return press("follow");
     // A gehört der offenen Freigabe, solange eine in der Vorschau steht
     if (e.key === "a" && !readOnly && !approving) { assign(); return true; }
-    if (e.key === "w" && watch) { onNavigate({ name: "agent", id: watch.runID }); return true; }
+    if (e.key === "w" && watch) { onNavigate(agent?.now ? { name: "agent", id: watch.runID, log: true } : { name: "agent", id: watch.runID }); return true; }
     return false;
   };
 
@@ -178,7 +178,7 @@ export function AgentsView(p: Props) {
             {agent ? <>
               <Spark a={agent} />
               <span className="agents-bar-actions">
-                {agent.now ? <BasedButton key="watch" label="Watch" variant="ghost" keys="W" ariaLabel={`Open what ${agent.name} is working on`} onClick={() => onNavigate({ name: "agent", id: agent.now!.runID })} /> : null}
+                {agent.now ? <BasedButton key="watch" label="Watch" variant="ghost" keys="W" ariaLabel={`Open what ${agent.name} is working on`} onClick={() => onNavigate({ name: "agent", id: agent.now!.runID, log: true })} /> : null}
                 {agent.last ? <BasedButton key="last" label="Last run" variant="ghost" {...(agent.now ? {} : { keys: "W" })} ariaLabel={`Last run of ${agent.name}`} onClick={() => onNavigate({ name: "agent", id: agent.last!.runID })} /> : null}
                 <BasedIconButton label={`What ${agent.name} remembers`} tooltip="Memory" icon={<Icon name="bulb" size={16} />} onClick={() => p.onMemory(agent.id)} />
                 {agent.main

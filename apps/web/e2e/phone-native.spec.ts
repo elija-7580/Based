@@ -65,7 +65,8 @@ test("Tab, Menü und Zurück gehen durch die Seite", async ({ page }) => {
   await page.locator(".title-input").fill("Lease");
   await expect.poll(async () => (await state(page))?.title).toBe("Lease");
   await call(page, "press", (await state(page))!.back);
-  await expect(page.locator(".phone-home-head")).toBeVisible();
+  // Solange die Seite wegfährt, liegt daneben ihr Abbild (phone-feel.spec.ts).
+  await expect(page.locator(".panel:not([data-slide]) .phone-home-head")).toBeVisible();
 });
 
 test("ein Blatt nimmt die Leisten weg und gibt sie zurück", async ({ page }) => {

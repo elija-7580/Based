@@ -222,18 +222,6 @@
 .run-step[data-running] .run-step-mark { background: var(--button); }
 .run-step-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-step-time, .run-step-dur { white-space: nowrap; font-variant-numeric: tabular-nums; }
-/* Ergebnis prüfen (11.12.2026, Vorbild Orca): Zeilen des Ergebnisses mit „Note“ beim Überfahren; Notizen auf `surface-raised`. */
-.result-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-half); }
-.result-part { display: flex; flex-direction: column; gap: var(--space-1); border-radius: var(--radius-md); }
-.result-part-line { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-md); padding: 0 var(--space-2); border-radius: var(--radius-md); }
-.result-part-line:hover, .result-part-line:focus-within, .result-part[data-noted] .result-part-line { background: var(--surface-raised); }
-.result-part-text { flex: 1 1 auto; min-width: 0; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.result-part-line .astryx-button, .result-part-line button { opacity: 0; transition: opacity var(--duration-fast) var(--ease-out); }
-.result-part-line:hover button, .result-part-line:focus-within button, .result-part[data-noted] .result-part-line button { opacity: 1; }
-.result-note { display: flex; align-items: center; gap: var(--space-2); margin-left: var(--space-4); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); }
-.result-note-text { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; }
-.result-note-edit { display: flex; flex-direction: column; gap: var(--space-2); margin-left: var(--space-4); }
-@media (hover: none) { .result-part-line button { opacity: 1; } }
 
 .home-agenda-head, .home-agenda-head nav, .home-planner { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex-wrap: wrap; }
 .home-agenda-head h2 { margin: 0 auto 0 0; }
@@ -290,6 +278,14 @@ html[data-phone] .project-overview .metric { overflow-wrap: anywhere; }
 html[data-phone] .project-overview .timeline { grid-template-columns: minmax(0, 28%) minmax(0, 1fr); }
 html[data-phone] :is(.project-overview, [role="dialog"], dialog) :is(kbd,.keycap) { display: none; }
 
+/* Der Lauf unter seiner Seite (team/RunRow.tsx) */
+.run-row-state { display: inline-flex; align-items: center; gap: var(--space-2); }
+.run-row-error { color: var(--danger); margin: 0; }
+.run-row-reason { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Ergebnis als Seite auf der Lauf-Ansicht (RunResultPage.tsx): der Editor endet mit dem Text, nicht mit einer Schreibfläche */
+.run-result-page { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.run-result-page .bx2-editor { padding-bottom: 0; }
+.run-result-page .bx2-editor > .bx2-tail { min-height: var(--space-6); }
 /* Projekt als Seite (24.12.2026): eine Spalte, eine linke Kante; nur der Inhalt rollt, das Eingabefeld steht unten fest wie auf Home. */
 .project-page { height: 100%; min-height: 0; display: flex; flex-direction: column; container: project / inline-size; }
 .project-page-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--space-6) var(--space-6) var(--space-5); }

@@ -92,7 +92,7 @@ import {
   type Stamp,
   isTaskTracker,
 } from "@based/core";
-import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_CHANGE_PAUSED, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
+import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
 import { commitImportPayload, exportPage, exportWorkspace, printPage, type ImportSummary } from "./interop.js";
 import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
@@ -258,7 +258,13 @@ export class StoreHost {
   }
 
   private get agents(): AgentHost {
-    return (this.agentHost ??= new AgentHost(this.store, () => this.chat.tools(), { autoSync: true }));
+    return (this.agentHost ??= new AgentHost(this.store, () => this.chat.tools(), { autoSync: true, runRows: () => this.serverKnowsRuns() }));
+  }
+
+  /** Ohne Server ja; sonst erst, wenn dieser Server „Runs“ kennt (`info.sync.runs`): ein älterer löste mit jeder Zeile Routinen aus. */
+  private serverKnowsRuns(): boolean {
+    const url = this.syncURL?.replace(/\/+$/, "");
+    return !url || this.ws?.persistence.meta(SERVER_RUNS_KEY) === url;
   }
 
   private get drive(): DriveHost {

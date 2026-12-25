@@ -74,7 +74,7 @@ async function insertInline(page: Page, field: Locator) {
   await expect(list).toHaveCount(0);
   await expect(field).toBeFocused();
   await page.keyboard.type("x");
-  await expect(field).toHaveValue(/^ann@example.org \[Weekend .*\]\(based:\/\/page\/[^)]+\)x!$/);
+  await expect(field).toHaveValue("ann@example.org @Weekend planx!");
 }
 
 for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844], [430, 932]] as const) {
@@ -152,6 +152,39 @@ test("a submitted chat reference opens its target", async ({ page }) => {
   await expect(link).toHaveAttribute("href", "#page-" + id);
   await link.click();
   await expect(page).toHaveURL(new RegExp("#page-" + id + "$"));
+});
+
+test("the chat field shows a mention as @title, deletes it as a whole and sends the link", async ({ page }) => {
+  const id = await start(page, "chat");
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  await page.evaluate(() => (globalThis as unknown as { __basedChat: { useScript(steps: unknown[], ms: number): void } }).__basedChat.useScript([{ text: "Done." }], 0));
+  const field = page.getByLabel("Ask Based", { exact: true }).first();
+  const mention = async () => {
+    await page.keyboard.type("@Weekend");
+    await page.getByTestId("mention-list").getByRole("option", { name: /Weekend plan/ }).first().waitFor();
+    await page.keyboard.press("Enter");
+  };
+  await field.focus();
+  await page.keyboard.type("Pack for  today");
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowLeft");
+  await mention();
+  await expect(field).toHaveValue("Pack for @Weekend plan today");
+  // Die Schreibmarke steht hinter dem Titel, auch mitten im Satz.
+  await page.keyboard.type("!");
+  await expect(field).toHaveValue("Pack for @Weekend plan! today");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await expect(field).toHaveValue("Pack for  today");
+  await mention();
+  await expect(field).toHaveValue("Pack for @Weekend plan today");
+  // Der Entwurf übersteht einen Wechsel und zeigt weiter den Titel.
+  await page.evaluate(() => { location.hash = "#home"; });
+  await expect(page.getByTestId("home")).toBeVisible();
+  await page.evaluate(() => { location.hash = "#chat"; });
+  await expect(field).toHaveValue("Pack for @Weekend plan today");
+  await field.press("Enter");
+  await expect(page.getByTestId("user-message").getByRole("link", { name: "Weekend plan" })).toHaveAttribute("href", "#page-" + id);
+  await expect(field).toHaveValue("");
 });
 
 test("a request can reference all seven kinds through one picker", async ({ page }) => {

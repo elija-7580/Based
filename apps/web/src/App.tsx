@@ -1,6 +1,7 @@
 // BSD-153: die Shell auf echten Daten – Seitenleiste (Struktur aus dem Store-Worker), Quick Find, Seiten, Papierkorb,
 // Einstellungen. Home ist die Startseite nach Mockup v10 (Zeitbogen, Auftragskarten; BSD-162/197) mit Agent- und
 // Projekt-Detail (BSD-133).
+import { RunRoute } from "./team/RunRoute.js";
 import { ViewBoundary } from "./shell/ViewBoundary.js";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
@@ -645,7 +646,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
-    screen = <AgentDetailScreen key={route.id} client={client} state={state} runID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
+    const detail = <AgentDetailScreen key={route.id} client={client} state={state} runID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = route.log ? detail : <RunRoute key={route.id} client={client} runID={route.id} onRow={(id) => history.navigate({ name: "page", id }, { replace: true })}>{detail}</RunRoute>;
   } else if (route.name === "project") {
     screen = <ProjectDetailScreen key={route.id} client={client} state={state} projectID={route.id} showDetails={appearance.agentDetails} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "library") {
@@ -740,7 +742,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           setQuickFind(false);
           const team = parseTeamCommand(id, state.agents);
           if (team) {
-            if (team.kind === "watch") navigate({ name: "agent", id: team.runID });
+            if (team.kind === "watch") navigate({ name: "agent", id: team.runID, log: true });
             else if (team.kind === "run") void client.agents({ op: "runSchedule", id: team.scheduleID }).then(() => navigate({ name: "team" }), () => undefined);
             else if (team.kind === "hand" && ai && !isGuest() && state.status.state !== "readonly") {
               void client.agents<DelegateResult>({ op: "delegate", to: { agentID: MAIN_AGENT_ID }, text: team.task }).then(result => {

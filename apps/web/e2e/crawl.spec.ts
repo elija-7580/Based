@@ -297,7 +297,8 @@ test("Home mentions keep the caret and literal email text through keyboard selec
   await expect(list).toHaveCount(0);
   await expect(input).toBeFocused();
   await input.pressSequentially("x");
-  await expect(input).toHaveValue(/^name@ \[Mention target ü\]\(based:\/\/page\/[^)]+\)x$/);
+  // Das Feld zeigt „@Titel“; dass Entwurf und Nachricht den Link behalten, prüft compose-mention.spec.ts.
+  await expect(input).toHaveValue("name@ @Mention target üx");
   await input.pressSequentially(" @");
   await expect(list).toBeVisible();
   await page.keyboard.press("Escape");

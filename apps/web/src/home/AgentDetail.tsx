@@ -28,8 +28,7 @@ import { Connected } from "../components/Connected.js";
 import { clock, useNow, useRunEvents } from "./hooks.js";
 import { Timeline } from "./Timeline.js";
 import { RunLanesView } from "./RunLanes.js";
-import { ResultReview } from "./ResultReview.js";
-import { composeFollowUp, type ResultNote } from "./resultNotes.js";
+import { RunResultPage } from "./RunResultPage.js";
 import { runPages } from "./runPages.js";
 import { RunWait } from "./RunWait.js";
 import { RunApproval } from "./RunApproval.js";
@@ -53,9 +52,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   /** Nachfrage an den beendeten Lauf (Vorbild Orca): Text und ob sie gerade abgeschickt wird. */
   const [ask, setAsk] = useState("");
   const [asking, setAsking] = useState(false);
-  /** Notizen an Stellen des Ergebnisses (Vorbild Orca „Review AI output“), gehen mit der Nachfrage hinaus. */
-  const [notes, setNotes] = useState<ResultNote[]>([]);
-  useEffect(() => { setNotes([]); setAsk(""); }, [runID]);
+  useEffect(() => { setAsk(""); }, [runID]);
 
   useEffect(() => {
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
@@ -130,11 +127,11 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
   const info = reviewRun(snap, runID);
   const retryable = state.status.state !== "readonly" && info?.retry;
   const followUp = () => {
-    const text = composeFollowUp(ask, notes);
+    const text = ask.trim();
     if (!text || asking) return;
     setAsking(true);
     setError(undefined);
-    client.agents({ op: "followUp", id: runID, text }).then((n) => { setAsk(""); setNotes([]); onNavigate({ name: "agent", id: (n as { id: string }).id }); })
+    client.agents({ op: "followUp", id: runID, text }).then((n) => { setAsk(""); onNavigate({ name: "agent", id: (n as { id: string }).id }); })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))).finally(() => setAsking(false));
   };
   const canFollowUp = finished && (r.kind === "subagent" || r.kind === "schedule");
@@ -204,7 +201,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
             {r.result && finished ? (
               <section className="detail-part" aria-label="Result">
                 <h2 className="t-section">Result</h2>
-                {canFollowUp ? <ResultReview result={r.result} notes={notes} onChange={setNotes} /> : <p className="detail-result" data-testid="agent-result">{r.result}</p>}
+                <RunResultPage client={client} runID={runID} fallback={r.result} plain={r.status !== "done"} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} />
               </section>
             ) : null}
             {canFollowUp ? (
@@ -212,9 +209,8 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
                 onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); followUp(); } }}>
                 <h2 className="t-section">Follow up</h2>
                 <span className="t-desc">{r.status === "done" ? "Give the agent a next step. It gets this task and its result as context." : "Tell the agent what to do differently. It gets this task and what went wrong."}</span>
-                {notes.length ? <span className="t-meta" data-testid="agent-follow-up-notes">{notes.length === 1 ? "1 note on the result goes along" : `${notes.length} notes on the result go along`}</span> : null}
                 <BasedTextArea label="Next step" value={ask} onChange={setAsk} rows={3} placeholder={r.status === "done" ? "Now turn this into a short summary for the team" : "Try again with only the first part"} />
-                <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={asking} disabled={!ask.trim() && !notes.length} onClick={followUp} /></span>
+                <span className="task-actions"><BasedButton label="Send follow-up" variant="primary" keys="Mod+Enter" busy={asking} disabled={!ask.trim()} onClick={followUp} /></span>
               </form>
             ) : null}
             <section aria-label="Live" className="detail-part">

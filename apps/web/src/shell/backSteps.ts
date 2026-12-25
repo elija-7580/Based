@@ -33,6 +33,8 @@ export const backSteps = {
     for (let i = steps.length - 1; i >= 0; i -= 1) if (steps[i]!.covers?.() ?? true) return steps[i];
     return undefined;
   },
+  /** Wie viele Ebenen gerade etwas verdecken. */
+  count(): number { return steps.filter((s) => s.covers?.() ?? true).length; },
   subscribe(fn: () => void): () => void {
     listeners.add(fn);
     return () => { listeners.delete(fn); };

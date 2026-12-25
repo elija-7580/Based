@@ -8,6 +8,8 @@
 // Regeln: docs/design/elements.md, „Telefon“.
 import { pickEntry, setSystemUI, systemItems, systemMenuOf, type MenuEntry, type SystemMenuItem } from "@based/ui/native";
 import { appearanceStore, type Appearance } from "../appearance.js";
+import { scrollBehavior } from "../shell/motion.js";
+import { phoneHaptics } from "../phone/phonePrefs.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 type Theme = Appearance["theme"];
@@ -15,7 +17,7 @@ export interface BarTab { id: string; label: string; symbol: string; badge?: num
 export interface BarAction { id: string; label: string; symbol?: string; menu?: boolean; on?: boolean; disabled?: boolean }
 export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean }
 export interface BarRecording { label: string; time?: string; action?: string; live: boolean }
-export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme }
+export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme; /** Haptik abgeschaltet. */ still?: true }
 export interface BarHandlers { tab(id: string): void; ask(): void; speak(kind: "voice" | "text"): void; create(): readonly MenuEntry[] }
 
 interface Port { postMessage(message: unknown): Promise<unknown> }
@@ -110,7 +112,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
       root.toggleAttribute("data-bars-covered", head.covered);
     }
     const recording = readRecording();
-    const state: BarState = { ...now, ...head, ...(recording ? { recording } : {}), look: appearanceStore.get().theme };
+    const state: BarState = { ...now, ...head, ...(recording ? { recording } : {}), look: appearanceStore.get().theme, ...(phoneHaptics.get() === "off" ? { still: true as const } : {}) };
     const next = JSON.stringify(state);
     if (next === sent) return;
     sent = next;
@@ -131,6 +133,11 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
       return systemItems(entries);
     },
     pick: (id: string, index: number) => { const entries = open.get(id); open.delete(id); if (entries) pickEntry(entries, index); },
+    // Ein Tipp auf die Uhr führt an den Anfang. Based rollt in Flächen der Seite, die iOS nicht kennt.
+    top: () => {
+      const at = [...document.querySelectorAll("dialog[open]")].at(-1) ?? document.querySelector(".shell[data-phone] .panel");
+      for (const el of at ? [at, ...at.querySelectorAll("*")] : []) if (el.scrollTop > 0) el.scrollTo({ top: 0, behavior: scrollBehavior() });
+    },
     recording: () => document.querySelector<HTMLElement>(".based-recording button")?.click(),
   };
   root.setAttribute("data-native-bars", "");
@@ -142,8 +149,10 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   document.addEventListener("scroll", soon, { capture: true, passive: true });
   document.addEventListener("input", soon, { capture: true, passive: true });
   window.addEventListener("resize", soon);
+  const quiet = phoneHaptics.subscribe(soon);
   send();
   return { update: soon, stop() {
+    quiet();
     cancelAnimationFrame(frame); clearTimeout(again);
     seen.disconnect(); theme.disconnect();
     document.removeEventListener("scroll", soon, { capture: true });

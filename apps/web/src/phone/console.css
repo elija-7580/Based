@@ -9,7 +9,7 @@ html[data-phone] { --phone-round: 1.125rem; }
 
 /* Grund: ein Verlauf für den ganzen Schirm, darauf liegt alles andere. Nur Textseiten bleiben Papier. */
 .shell[data-phone] { --muted: var(--phone-quiet); --line: var(--phone-line); --surface-card: var(--phone-card); --shadow-card: var(--phone-shadow); --phone-fade: var(--phone-ground-end); --bg: var(--phone-ground); background: linear-gradient(var(--phone-ground), var(--phone-ground-end)); }
-.shell[data-phone]:has(.panel > .page:not(.page-database)) { --bg: var(--phone-paper); --phone-fade: var(--phone-paper); background: var(--phone-paper); }
+.shell[data-phone]:has(.panel:not([data-slide]) > .page:not(.page-database)) { --bg: var(--phone-paper); --phone-fade: var(--phone-paper); background: var(--phone-paper); }
 .shell[data-phone] :is(.main, .panel, .topbar, .page-database) { background: transparent; }
 .shell[data-phone] .topbar { border-block-end-color: transparent; }
 

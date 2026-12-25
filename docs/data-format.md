@@ -311,3 +311,24 @@ Neue serverseitige SQLite-Tabelle `share_trashed` (`id`, `who`, `at`), angelegt 
 „Today“ und „No date“ auf Home und nicht im Überblick der Agenten (`dueItems`, `openTasks`). Fehlt das Feld, zählt die
 Datenbank wie bisher. Geschrieben wird es nur, wenn jemand „Show on Home“ im Menü der Datenbank abschaltet; beim
 Einschalten wird es wieder entfernt. Ältere Versionen lassen das Feld stehen und zeigen die Zeilen weiter.
+
+### 24.12.2026 · Läufe als Datenbank
+
+Die Läufe der Agenten stehen zusätzlich als gewöhnliche Datenbank „Runs“ im Workspace (`ensureWorkspaceRuns`, feste Kennungen
+`00000000-0000-4000-8000-0000A6E5xxxx` für Block, Datenbank, Eigenschaften, Optionen und Ansichten, damit zwei Geräte dieselben
+Records anlegen; `props.tracker: "runs"` am Block). Sie entsteht erst, wenn jemand Agents → Runs öffnet oder ein Lauf sich auf
+diesem Gerät ändert; kein Update legt sie für einen bestehenden Workspace von selbst an oder schreibt ihn um. Der Record
+`agentRun` bleibt unverändert und bleibt die Quelle: die Zeile ist ein Abbild (Status, Agent, Summary, Started, Minutes, Cost,
+Source, Follows, bei Aufgabenläufen die später angelegte Relation „Task“), geschrieben nur dort, wo sich der Lauf lokal ändert
+(Herkunft „local“), und nur die Werte, die sich geändert haben. Zeile eines Laufs: `derivedID("run-row", runID)`, neues
+optionales Feld `props.runID` an der Zeile. Das Ergebnis eines fertigen Laufs wird einmal je Versuch als Blöcke in die Zeilenseite
+geschrieben (erster Block `derivedID("run-row-result", runID, retryCount)`, jeder weitere mit seiner Stelle dahinter, z. B. „2.1“,
+damit zwei Geräte ohne Verbindung dieselben Blöcke anlegen; genannte Seiten sind Erwähnungen ohne Titel); was jemand danach auf der Seite ändert, bleibt.
+Der zuletzt geschriebene Versuch steht als neues optionales Feld `props.runResult` (Zahl) an der Zeile, damit ein gekürztes
+Ergebnis nicht noch einmal angehängt wird. Eine endgültig gelöschte Zeile (Tombstone) entsteht nicht neu, die endgültig
+gelöschte Datenbank erst wieder beim Öffnen des Reiters „Runs“. Zeilen der Datenbank „Runs“ lösen keine Routine aus. Ein älterer Server wüsste
+das nicht: die App legt Zeilen erst an, wenn der verbundene Server `sync.runs` meldet (docs/sync-protocol.md).
+Beim ersten Öffnen werden höchstens die 300 neuesten Läufe nachgetragen. Eine Zeile im Papierkorb wird nicht wieder angelegt,
+eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normale Datenbank mit normalen Zeilen; `tracker: "runs"`
+und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein
+Feld ändert seine Bedeutung, kein Versionswechsel, keine Migration.

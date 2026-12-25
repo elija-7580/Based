@@ -12,7 +12,7 @@
 // der Aufgabe steht, sagt der Block mit der aus dem Lauf abgeleiteten Kennung. So entsteht auch mit zwei Geräten
 // nichts doppelt, und kein Record wird wegen dieser Funktion umgeschrieben (docs/data-format.md).
 import {
-  cellText, derivedID, databaseOfRow, isTaskTracker, isTrashed, MarkdownImporter, parseKey, personRef, plainText, pv, QueryEngine, setValue, sortKeys, valueCase,
+  cellText, derivedID, databaseOfRow, isRunsDatabase, isTaskTracker, isTrashed, MarkdownImporter, parseKey, personRef, plainText, pv, QueryEngine, setValue, sortKeys, valueCase,
   type Block, type Database, type PropertySchema, type StoreChange, type WorkspaceStore,
 } from "@based/core";
 import { taskGrant } from "./writeScope.js";
@@ -53,6 +53,8 @@ export function taskRowDatabase(store: WorkspaceStore, row: Block | undefined): 
   if (!isRow(row)) return undefined;
   const db = databaseOfRow(store, row.id);
   if (!db || !store.blocks.has(db.blockID) || isTrashed(store, row.id)) return;
+  // Die Datenbank der Läufe (runRows.ts) trägt Agenten im Feld „Agent“; daraus entsteht nie ein neuer Lauf.
+  if (isRunsDatabase(store.blocks.get(db.blockID))) return undefined;
   if (isTaskTracker(store.blocks.get(db.blockID))) return db;
   // Other databases never become trackers. A personal grant plus an actual agent assignment opts in one row.
   for (const value of rowAgents(row, db)) {

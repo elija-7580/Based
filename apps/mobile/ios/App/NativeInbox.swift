@@ -51,13 +51,12 @@ final class WatchReceiver: NSObject, WCSessionDelegate {
     }
 }
 
-/// Expose the durable queue, one-time pairing URL and selection feedback, only to the bundled main frame.
+/// Expose the durable queue, one-time pairing URL and haptics, only to the bundled main frame.
 /// Reply values go through WebKit's serializer. No untrusted strings are interpolated into scripts.
 final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
     @MainActor static weak var active: NativeInbox?
     private let worker = DispatchQueue(label: "based.delivery", qos: .userInitiated)
     private var link: String?
-    private var lastSelection: TimeInterval = 0
     private let recording = RecordingStatus()
     weak var webView: WKWebView?
     var enabled = false
@@ -99,12 +98,9 @@ final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
             reply(nil, "Invalid request.")
             return
         }
-        if op == "selection" {
-            let now = ProcessInfo.processInfo.systemUptime
-            if now - lastSelection >= 0.08, UIApplication.shared.applicationState == .active {
-                lastSelection = now
-                UISelectionFeedbackGenerator().selectionChanged()
-            }
+        if op == "feel" {
+            // The workspace sends nothing while haptics are off, so a kind that arrives says they are on.
+            if let kind = Haptics.Kind(rawValue: body["kind"] as? String ?? "") { Haptics.shared.enabled = true; Haptics.shared.play(kind) }
             reply(true, nil)
             return
         }
