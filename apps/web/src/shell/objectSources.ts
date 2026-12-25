@@ -3,6 +3,7 @@
 //
 // Quellen des Objekt-Verzeichnisses (Etappe 3, 12.12.2026): je Art eine, aus den Daten, die die Bereiche schon
 // lesen (Worker-Abfragen, Mail-Server). Seiten und Aufgaben-Zeilen sucht das Seitenverzeichnis, darum fehlen sie hier.
+import type { DriveSnapshot } from "@based/core";
 import { aiEnabled } from "./ai.js";
 import type { CallListItem } from "../worker/calls.js";
 import type { StoreClient } from "../worker/client.js";
@@ -30,7 +31,9 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
     return crm;
   };
   const agents = async () => client.getState().agents ?? await client.agentSnapshot();
-  const drive = async () => client.getState().drive ?? await client.driveSnapshot();
+  // Dateien und Ordner fragen gleichzeitig: ein Schnappschuss für beide, denn jeder zeichnet die App einmal neu.
+  let driving: Promise<DriveSnapshot> | undefined;
+  const drive = async () => client.getState().drive ?? await (driving ??= client.driveSnapshot().finally(() => { driving = undefined; }));
   const offs = [
     registerObjectSource({
       type: "chat",
