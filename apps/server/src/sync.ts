@@ -15,6 +15,7 @@ import {
   type Stamp,
   type WireRecord,
 } from "@based/core";
+import { AgentPolicy } from "./agent-policy.js";
 import { asInt, asText, decodeStamp, openWorkspace, recoverWrites, SqlitePersistence, type SqlDatabase, type WriteRecovery } from "@based/sync";
 
 export const PROTOCOL = 2;
@@ -190,6 +191,9 @@ export class SyncService {
     throw new ProtocolMismatch(409, `This server still uses sync protocol ${this.protocol}. Switch the server to property records before this device syncs.`, this.protocol);
   }
 
+  /** Regeln des Besitzers für alle Agenten: jeder Weg zu dieser Datei (HTTP, stdio, Peer) läuft hier durch. */
+  readonly agentPolicy: AgentPolicy;
+
   /** Kann der Server gerade speichern? Prüft dabei, ob es inzwischen wieder geht. */
   readonly writes: WriteRecovery;
 
@@ -202,6 +206,7 @@ export class SyncService {
     this.persistence = ws.persistence;
     this.writes = recoverWrites(this.store, opts.onReadOnly);
     this.nowMillis = opts.nowMillis ?? Date.now;
+    this.agentPolicy = new AgentPolicy(db, this.store, this.nowMillis);
     this.boot = this.recordBoot();
     this.maxWaitsPerClient = opts.maxWaitsPerClient ?? 16;
     this.maxWaits = opts.maxWaits ?? 1024;
@@ -212,6 +217,7 @@ export class SyncService {
   close() {
     this.closed = true;
     this.writes.stop();
+    this.agentPolicy.close();
     this.unobserve();
     this.wake();
   }
@@ -263,9 +269,10 @@ export class SyncService {
   }
 
   /** Push nach dem Dekodieren (Teilen: die Freigabeprüfung filtert dazwischen). */
-  pushDecoded(p: DecodedPush): PushReply {
+  pushDecoded(p: DecodedPush, trusted = false, owner = false): PushReply {
+    const policy = this.agentPolicy.guard(p, trusted, owner);
     for (const k of p.deletions) if (!p.stamps.has(k)) p.stamps.set(k, this.store.clock.now());
-    const restamped = this.restampFuture(p);
+    const restamped = [...this.restampFuture(p), ...policy];
     // Preserve the server filing receipt while still accepting a device's read/dismiss action.
     for (const record of p.records) {
       if (record.kind !== "block" || record.data.type !== NOTIFICATION_TYPE) continue;

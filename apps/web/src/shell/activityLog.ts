@@ -110,6 +110,10 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
     case "agent_request_allowed": return `Allowed an agent to use ${d.tool ?? "a tool"}`;
     case "agent_request_denied": return `Declined an agent's request to use ${d.tool ?? "a tool"}`;
     case "agent_request_closed": return `An agent's request to use ${d.tool ?? "a tool"} ended without an answer`;
+    case "agent_rules_changed": {
+      const parts = [d.blocked ? `${d.blocked} blocked` : "", d.asked ? `${d.asked} always asked` : "", d.everyChange ? "every change asked" : "", d.toolRules ? `${d.toolRules} for single tools` : ""].filter(Boolean);
+      return parts.length ? `Changed the rules for all agents (${parts.join(", ")})` : "Removed the rules for all agents";
+    }
     case "log_exported": return `Exported this log as ${String(d.format ?? "a file").toUpperCase()}`;
     // Ein neuerer Server kennt mehr: lesbar statt verschwiegen.
     default: return e.action.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());

@@ -293,7 +293,11 @@ Every writing tool (`write` in its definition; MCP shows it as `readOnlyHint: fa
 ones that can discard something) checks the main agent's permission rules first (Settings →
 Agents & AI, BSD-98), the same way the chat does: tool name `based.<tool>`, the main argument, and the page paths for
 `path:` rules. `deny` refuses with the reason; `ask` refuses as well, because an MCP client can't ask the user — the
-answer says so. Without rules nothing changes. Reading tools are never affected. (TypeScript server: BSD-221 Teil 3e.)
+answer says so. Without rules nothing changes. Reading tools are never affected by personal rules. (TypeScript server: BSD-221 Teil 3e.)
+
+The owner of a server can also set rules for all agents (`docs/server.md`, „Regeln für alle Agenten“). They only ever
+tighten: a forbidden tool answers “Not allowed on this server”, a change that must be asked becomes a request in the
+inbox, and a reading tool that must be asked is refused. These rules do cover reading tools, and no MCP tool can change them.
 
 ## Resources
 

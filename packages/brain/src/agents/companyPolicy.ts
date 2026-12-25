@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Regeln des Besitzers für alle Agenten eines Servers (24.12.2026). Die persönlichen Berechtigungen (permissions.ts)
+// kann jeder für sich lockern; diese hier gelten darüber und können nur verschärfen: das Ergebnis ist immer das
+// strengere von beiden. Ohne gesetzte Regeln ändert sich nichts.
+// Die Wahrheit liegt am Server (Tabelle, apps/server/src/agent-policy.ts). Ein Record mit fester ID trägt sie per Sync
+// in jede App, weil Chat und Läufe dort auch ohne Server arbeiten.
+import type { WorkspaceStore } from "@based/core";
+import { getRecord } from "./records.js";
+import { mainArgument, pagePathCandidates, parseLayer, ruleArguments, ruleMatches, ruleText, touchedPages, type PermissionCall, type PermissionRule } from "./permissions.js";
+
+export const COMPANY_POLICY_TYPE = "agentPolicy";
+/** Feste ID je Workspace, wie die des Hauptagenten. */
+export const COMPANY_POLICY_ID = "00000000-0000-4000-8000-0000000c0a17";
+export const COMPANY_RULES_MAX = 20_000;
+
+export type CompanyEffect = "ask" | "deny";
+
+export interface CompanyPolicy {
+  v: 1;
+  /** Vor jeder Änderung fragen, auch wo jemand „Work freely“ oder eine Erlaubt-Regel gesetzt hat. */
+  askBeforeChanges?: boolean;
+  /** Bereiche (siehe `COMPANY_GROUPS`); fehlt einer, gilt dort nur die persönliche Einstellung. */
+  groups?: Partial<Record<CompanyGroup, CompanyEffect>>;
+  /** Weitere Regeln, eine je Zeile; nur `ask` und `deny`. */
+  rules?: string;
+}
+
+/** So liegt die Regel im Record: `updatedAt` (ms) entscheidet unter mehreren Servern, welche Fassung gilt. */
+export interface CompanyPolicyData extends CompanyPolicy {
+  updatedAt: number;
+}
+
+// Ganze Namen, keine Endungen: `github_close_issue` endet wie das lesende `github_issue`.
+const CALENDAR_READS = /^(?:workspace_)?calendar_(?:events|find|free|list|read|search|status)$/;
+const GITHUB_READS = /^github_(?:issues?|(?:list|read|search|find)(?:_\w+)?|status)$/;
+const external = (n: string) => n.startsWith("mcp__");
+// Ein Buchungslink ist beides: eine Seite, die andere öffnen, und ein Weg, Termine in den Kalender zu schreiben.
+// Der Name steht hier und nicht als Import, damit diese Datei ohne das Kalender-Modul auskommt (Test hält beide gleich).
+const BOOKING_CREATE_TOOL = "booking_link_create";
+
+/**
+ * Bereiche, die der Besitzer mit einem Klick einschränkt. Die Zuordnung steht im Code, nicht in den Daten: ein neues
+ * Werkzeug fällt damit auch bei schon gesetzten Regeln in seinen Bereich. `n` ist der bloße Name in Kleinschrift.
+ */
+export const COMPANY_GROUPS = {
+  mail: { label: "Send messages", hint: "Emails, replies and calendar invitations", match: (n: string) => n === "mail_send" || n === "calendar_invite" || (external(n) && /(?:^|_)(?:send|reply|forward|invite)/.test(n.replace(/^mcp__.+?__/, ""))) },
+  calendar: { label: "Change calendars", hint: "Create, move and delete events", match: (n: string) => (/^(?:workspace_)?calendar_/.test(n) && !CALENDAR_READS.test(n)) || n === BOOKING_CREATE_TOOL },
+  github: { label: "Change GitHub", hint: "Comments, labels and closing issues", match: (n: string) => n.startsWith("github_") && !GITHUB_READS.test(n) },
+  connections: { label: "Use connected apps", hint: "Every tool of a connection, reading included", match: external },
+  web: { label: "Use the web", hint: "Search, open pages and work in a browser", match: (n: string) => ["web", "webfetch", "websearch", "fetch"].includes(n) || n.startsWith("web_") || n.startsWith("browser_") },
+  code: { label: "Run commands and code", hint: "Terminal, Python and control of apps on a computer", match: (n: string) => ["bash", "shell", "execute", "python", "device_run", "desktop_control", "local_app_control"].includes(n) },
+  files: { label: "Change files on computers", hint: "Files in the folders of Claude Code, Codex and connected computers", match: (n: string) => ["edit", "write", "multiedit", "notebookedit", "delete", "move", "device_files"].includes(n) || (n.startsWith("cloud_drive_") && !/_(?:list|read_text)$/.test(n)) },
+  share: { label: "Share pages", hint: "Links that others can open", match: (n: string) => (/^share_|_share$/.test(n) && n !== "revoke_share") || n === BOOKING_CREATE_TOOL },
+  delete: { label: "Delete", hint: "Move pages and files to the trash, or remove them for good", match: (n: string) => /^(?:delete$|delete_|trash_)|_delete(?:_|$)|^(?:drive_trash|empty_trash|crm_merge)$/.test(n) },
+  automation: { label: "Start other agents", hint: "New routines, plans and tasks for agents", match: (n: string) => ["create_schedule", "update_schedule", "schedule", "create_plan", "start_plan", "plan_graph", "spawn_agent", "create_run", "delegate_task", "assign_task", "task_assign", "ask_main_agent"].includes(n) },
+} as const satisfies Record<string, { label: string; hint: string; match: (name: string) => boolean }>;
+
+export type CompanyGroup = keyof typeof COMPANY_GROUPS;
+export const COMPANY_GROUP_IDS = Object.keys(COMPANY_GROUPS) as CompanyGroup[];
+
+/** Regeltext des Besitzers: nur `ask` und `deny`; alles andere steht in `errors`. */
+export function parseCompanyRules(text: string): { rules: PermissionRule[]; errors: string[] } {
+  const layer = parseLayer(text);
+  const errors = [...layer.errors];
+  if (layer.mode) errors.push(`mode ${layer.mode}`);
+  for (const r of layer.rules) if (r.effect === "allow") errors.push(ruleText(r));
+  return { rules: layer.rules.filter((r) => r.effect !== "allow"), errors };
+}
+
+/** Eingabe streng prüfen (Server). Unbekanntes wird abgelehnt, statt still nicht zu gelten. */
+export function checkCompanyPolicy(input: unknown): { ok: true; policy: CompanyPolicy } | { ok: false; error: string } {
+  const bad = (error: string) => ({ ok: false as const, error });
+  if (!input || typeof input !== "object" || Array.isArray(input)) return bad("expected rules as an object");
+  const { v, askBeforeChanges, groups, rules, ...rest } = input as Record<string, unknown>;
+  const unknown = Object.keys(rest)[0];
+  if (unknown !== undefined) return bad(`unknown field: ${unknown}`);
+  if (v !== undefined && v !== 1) return bad("this server does not know these rules yet; update it first");
+  if (askBeforeChanges !== undefined && typeof askBeforeChanges !== "boolean") return bad("askBeforeChanges must be true or false");
+  if (groups !== undefined && (!groups || typeof groups !== "object" || Array.isArray(groups))) return bad("groups must be an object");
+  const out: Partial<Record<CompanyGroup, CompanyEffect>> = {};
+  for (const [k, e] of Object.entries(groups ?? {})) {
+    if (!Object.hasOwn(COMPANY_GROUPS, k)) return bad(`unknown area: ${k}`);
+    if (e !== "ask" && e !== "deny") return bad(`${k} must be ask or deny`);
+    out[k as CompanyGroup] = e;
+  }
+  if (rules !== undefined && typeof rules !== "string") return bad("rules must be text");
+  const text = (rules ?? "").trim();
+  if (text.length > COMPANY_RULES_MAX) return bad("too many rules");
+  const errors = parseCompanyRules(text).errors;
+  if (errors.length) return bad(`only ask and deny rules are possible here: ${errors[0]!.slice(0, 200)}`);
+  return { ok: true, policy: { v: 1, ...(askBeforeChanges ? { askBeforeChanges: true } : {}), ...(Object.keys(out).length ? { groups: out } : {}), ...(text ? { rules: text } : {}) } };
+}
+
+/** Schränkt diese Fassung überhaupt etwas ein? */
+export const limitsAnything = (p: CompanyPolicy | undefined): p is CompanyPolicy =>
+  !!p && (p.askBeforeChanges === true || Object.keys(p.groups ?? {}).length > 0 || !!p.rules?.trim());
+
+export function companyPolicyRecord(store: WorkspaceStore): CompanyPolicyData | undefined {
+  return getRecord<CompanyPolicyData>(store, COMPANY_POLICY_TYPE, COMPANY_POLICY_ID)?.data;
+}
+
+// MARK: die gerade geltenden Regeln
+
+type Source = () => CompanyPolicy | undefined;
+const sources = new Set<Source>();
+
+/**
+ * Quelle der Regeln anmelden (Server: seine Tabelle, App: der Record). Sie wird bei jeder Prüfung neu gelesen, also
+ * gilt eine Änderung auch für schon laufende Agenten. Mehrere Quellen: das Strengste aus allen. Gibt das Abmelden zurück.
+ */
+export function addCompanyPolicySource(source: Source): () => void {
+  const own: Source = () => source();
+  sources.add(own);
+  return () => { sources.delete(own); };
+}
+
+export function companyPolicies(): CompanyPolicy[] {
+  return [...sources].map((s) => s()).filter(limitsAnything);
+}
+
+/** Fassung der geltenden Regeln, um eine Änderung zu erkennen. */
+export const companyPolicyKey = (): string => JSON.stringify(companyPolicies());
+
+export interface CompanyVerdict { effect: CompanyEffect; reason: string }
+
+const parsedRules = new Map<string, readonly PermissionRule[]>();
+function rulesOf(text: string | undefined): readonly PermissionRule[] {
+  if (!text?.trim()) return [];
+  let r = parsedRules.get(text);
+  if (!r) {
+    if (parsedRules.size > 20) parsedRules.clear();
+    r = parseCompanyRules(text).rules;
+    parsedRules.set(text, r);
+  }
+  return r;
+}
+
+/** Namen eines Aufrufs: wie in den Regeln (`based.x`, `mcp__app__x`) und bloß (für die Bereiche). */
+function namesOf(tool: string): { rule: string[]; bare: string } {
+  const own = /^(?:based\.|mcp__based__)(.+)$/i.exec(tool)?.[1];
+  // `based.mcp__linear__x`: ein Werkzeug einer Verbindung, dem ein Lauf „based.“ voranstellt.
+  if (own && !/^mcp__/i.test(own)) return { rule: ["based." + own, own], bare: own.toLowerCase() };
+  return { rule: [own ?? tool], bare: (own ?? tool).toLowerCase() };
+}
+
+/** Diese Bereiche ließen sich mit einem Befehl umgehen (`rm`, `curl`, `gh`): sind sie eingeschränkt, fragt auch jeder Befehl. */
+const SHELL_REACHES = ["web", "files", "delete", "github"] as const satisfies readonly CompanyGroup[];
+const isShell = (name: string) => ["bash", "shell", "execute"].includes(name);
+
+/** Bereich, wegen dem Befehle fragen, obwohl sie selbst nicht eingeschränkt sind. */
+const aroundOf = (p: CompanyPolicy) => SHELL_REACHES.find((g) => p.groups?.[g]);
+export const companyAsksCommands = (): boolean => companyPolicies().some((p) => aroundOf(p) !== undefined);
+
+const inside = (g: CompanyGroup, name: string) => COMPANY_GROUPS[g].match(name);
+
+function verdictOf(p: CompanyPolicy, call: PermissionCall, write: boolean): CompanyVerdict | undefined {
+  const names = [call.tool, ...(call.names ?? [])].map(namesOf);
+  const rules = rulesOf(p.rules).filter((r) => names.some((n) => n.rule.some((tool) =>
+    ruleMatches(r, { ...call, tool }) || (call.args ?? []).some((argument) => ruleMatches(r, { ...call, tool, argument })))));
+  const groups = COMPANY_GROUP_IDS.filter((g) => p.groups?.[g] && names.some((n) => inside(g, n.bare)));
+  for (const effect of ["deny", "ask"] as const) {
+    const group = groups.find((g) => p.groups![g] === effect);
+    if (group) return { effect, reason: `rule for everyone: “${COMPANY_GROUPS[group].label}” is ${effect === "deny" ? "blocked" : "always asked"}` };
+    const rule = rules.find((r) => r.effect === effect);
+    if (rule) return { effect, reason: `rule for everyone “${ruleText(rule)}”` };
+  }
+  const around = names.some((n) => isShell(n.bare)) ? aroundOf(p) : undefined;
+  if (around) return { effect: "ask", reason: `rule for everyone: commands could get around “${COMPANY_GROUPS[around].label}”` };
+  return p.askBeforeChanges && write ? { effect: "ask", reason: "rule for everyone: ask before changes" } : undefined;
+}
+
+/** Was die Regeln für alle zu diesem Aufruf sagen; `undefined`: nichts, dann gilt die persönliche Einstellung allein. */
+export function companyVerdict(call: PermissionCall, write: boolean): CompanyVerdict | undefined {
+  let ask: CompanyVerdict | undefined;
+  for (const p of companyPolicies()) {
+    const v = verdictOf(p, call, write);
+    if (v?.effect === "deny") return v;
+    ask ??= v;
+  }
+  return ask;
+}
+
+/**
+ * Aufruf mit allem, worauf eine Regel für alle zielen kann. Jede Stelle, die einen echten Aufruf prüft, baut ihn hier:
+ * fehlte einer der Name, die Adresse oder der Pfad, griffe eine Regel mit Muster dort nicht. `paths` weglassen, wenn
+ * sie sich nicht ermitteln ließen; nennt der Aufruf Seiten, gelten einschränkende Pfad-Regeln dann als getroffen.
+ */
+export function companyCall(tool: string, input: unknown, paths?: readonly string[]): PermissionCall {
+  const args = ruleArguments(input);
+  const unknown = paths === undefined && (touchedPages(input).length > 0 || namesOf(tool).bare === "empty_trash");
+  return { tool: ruleName(tool), argument: mainArgument(input as Record<string, unknown>) ?? args[0], args, ...(paths ? { paths } : {}), ...(unknown ? { pathsUnknown: true } : {}) };
+}
+
+/** Wie `companyVerdict`, dort wo der Store selbst da ist. `ids`: weitere Seiten, die der Aufruf berührt. */
+export function companyVerdictIn(store: WorkspaceStore, tool: string, input: unknown, write: boolean, ids?: readonly string[]): CompanyVerdict | undefined {
+  if (companyPolicies().length === 0) return undefined;
+  const pages = [...new Set([...touchedPages(input), ...(ids ?? [])])];
+  const whole = namesOf(tool).bare === "empty_trash" && ids === undefined;
+  return companyVerdict(companyCall(tool, input, whole ? undefined : pages.flatMap((id) => pagePathCandidates(store, id))), write);
+}
+
+/** Wie `companyVerdictIn`, wenn die Pfade erst erfragt werden müssen. Scheitert das, gelten sie als unbekannt. */
+export async function companyCheck(tool: string, input: unknown, write: boolean, pathsOf?: (ids: readonly string[]) => Promise<readonly string[]> | readonly string[]): Promise<{ call: PermissionCall; verdict: CompanyVerdict | undefined } | undefined> {
+  if (companyPolicies().length === 0) return undefined;
+  const ids = touchedPages(input);
+  let paths: readonly string[] | undefined;
+  if (ids.length && pathsOf) try { paths = await pathsOf(ids); } catch { /* unbekannt */ }
+  const call = companyCall(tool, input, paths);
+  return { call, verdict: companyVerdict(call, write) };
+}
+
+export const companyAsksBeforeChanges = () => companyPolicies().some((p) => p.askBeforeChanges === true);
+
+/** Aufruf eines Based-Werkzeugs unter seinem Namen in den Regeln (`create_page` → `based.create_page`). */
+export const ruleName = (tool: string) => (/^(?:based\.|mcp__)/i.test(tool) ? tool : "based." + tool);
+
+// MARK: Abo-Agenten (Claude Code, Codex …)
+
+/** Strengster Stand eines Bereichs über alle Quellen. */
+export function companyGroup(g: CompanyGroup): CompanyEffect | undefined {
+  const all = companyPolicies().map((p) => p.groups?.[g]);
+  return all.includes("deny") ? "deny" : all.includes("ask") ? "ask" : undefined;
+}
+
+/** Betreffen die Regeln, was eine Agenten-CLI auf ihrem Rechner selbst tut (nicht über die Werkzeuge von Based)? */
+export function companyLimitsCli(): boolean {
+  return companyPolicies().some((p) => p.askBeforeChanges === true || !!p.rules?.trim()
+    || (["web", "code", "files", "connections", "delete", "github"] as const).some((g) => p.groups?.[g]));
+}

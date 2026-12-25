@@ -82,7 +82,7 @@ export class BackgroundProjects {
       const main = a.main();
       if (parseLayer(main.permissions.rules).errors.length || parseLayer(p.permissions ?? "").errors.length) return;
       const permission = Permissions.from(main.permissions.rules, main.permissions.mode).layered(p.permissions)
-        .ruleVerdict({ tool: "based.background_tasks", argument: projectID });
+        .ruleVerdict({ tool: "based.background_tasks", argument: projectID }, false);
       if (permission && permission.effect !== "allow") return;
       return data;
     };

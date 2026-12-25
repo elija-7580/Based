@@ -306,6 +306,13 @@ Systemton der Mac-App über 15 Minuten besteht aus mehreren Spuren `system` mit 
 
 Neue serverseitige SQLite-Tabelle `share_trashed` (`id`, `who`, `at`), angelegt mit `CREATE TABLE IF NOT EXISTS` neben `share_moves` und `share_deleted`. Sie hält fest, welcher Gast (`link:<Link-ID>` oder `user:<Nutzer-ID>`) eine Seite in den Papierkorb gelegt hat und mit welchem `trashedAt`; der Eintrag gilt nur, solange der Record genau dieses `trashedAt` trägt. Sie gehört dem Server und geht nicht in den Sync. Ohne Eintrag (ältere Datei, gelöschte Tabelle) gilt das bisherige Verhalten: Gelöschtes verschwindet beim Gast. `GET /share/v1/me` nennt zusätzlich `ownTrash: true`; fehlt das Feld (älterer Server, Swift-Server), zeigt die Gast-Ansicht keinen Papierkorb. Kein neuer Record, kein neues Feld an Records, kein Versionswechsel.
 
+### Regeln für alle Agenten · 24.12.2026
+
+Neuer Record `agentPolicy` mit fester ID `00000000-0000-4000-8000-0000000c0a17` unter `w`, Feld `props.policy`:
+`{ v: 1, askBeforeChanges?, groups?, rules?, updatedAt }` (`docs/server.md`, „Regeln für alle Agenten“). Er entsteht erst,
+wenn der Besitzer Regeln setzt. Verbindlich ist die Tabelle `agent_policy` des Servers, der Record ist ihr Abbild. Ältere
+Apps und Server behalten ihn, wenden ihn aber nicht an. Keine Migration.
+
 ### 24.12.2026 · Datenbank zählt nicht auf Home
 
 `props.format.hideOnHome` (optional, `true`) am Block einer Datenbank: ihre Zeilen stehen nicht unter „Overdue“,

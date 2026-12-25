@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Regeln für alle (agents/companyPolicy.ts) bei Agenten, die als fremdes Programm laufen. Eine CLI fragt nur, wenn ihre
+// eigenen Einstellungen das verlangen: „auto-accept“, ihre Erlaubt-Liste oder ein Prüfer-Modell gehen an der Rückfrage
+// vorbei. Deshalb bekommt sie beim Start eine strenge Einstellung mit. Welche, ist je CLI anders; für eine CLI, bei
+// der Based das nicht kann, startet keine Sitzung, solange die Regeln ihre Arbeit betreffen.
+import type { JSONValue } from "@based/core";
+import { companyAsksBeforeChanges, companyAsksCommands, companyGroup, companyLimitsCli, companyPolicies, parseCompanyRules } from "../agents/companyPolicy.js";
+import { PATH_PREFIX, type PermissionRule } from "../agents/permissions.js";
+import type { AgentDefinition } from "./agents.js";
+
+/** Modi, in denen die CLI vor Änderungen fragt; der erste wird gesetzt. */
+const ASKING_MODES: Readonly<Record<string, readonly string[]>> = { claude: ["default", "plan"], codex: ["read-only"] };
+
+/** `undefined`: keine Regel betrifft diese CLI, alles wie ohne Regeln. */
+export function askingModes(agentID: string): readonly string[] | undefined {
+  return companyLimitsCli() ? ASKING_MODES[agentID] ?? [] : undefined;
+}
+
+export function cliRefusal(agent: AgentDefinition): string | undefined {
+  return askingModes(agent.id)?.length === 0
+    ? `${agent.name} can't be used here: the rules for all agents on this server limit what it may do, and Based can only enforce them for Claude Code and Codex.`
+    : undefined;
+}
+
+// Der ACP-Adapter von Claude Code ersetzt einige Werkzeuge durch eigene (`mcp__acp__…`): beide Namen.
+const CLAUDE = {
+  code: ["Bash", "BashOutput", "KillShell", "Monitor", "mcp__acp__Bash"],
+  files: ["Edit", "Write", "MultiEdit", "NotebookEdit", "mcp__acp__Edit", "mcp__acp__Write"],
+  web: ["WebFetch", "WebSearch"],
+} as const;
+
+const claudeRule = (r: PermissionRule) => (r.pattern === undefined ? r.tool : `${r.tool}(${r.pattern})`);
+
+/** `_meta` für `session/new`: Claude Code sperrt und fragt damit selbst, unabhängig von den Einstellungen des Nutzers. */
+export function companySessionMeta(agentID: string): Record<string, JSONValue> | undefined {
+  if (agentID !== "claude" || !companyLimitsCli()) return undefined;
+  const deny: string[] = [], ask: string[] = [];
+  for (const g of ["code", "files", "web"] as const) {
+    const effect = companyGroup(g) ?? ((g !== "web" && companyAsksBeforeChanges()) || (g === "code" && companyAsksCommands()) ? "ask" : undefined);
+    if (effect) (effect === "deny" ? deny : ask).push(...CLAUDE[g]);
+  }
+  for (const p of companyPolicies()) for (const r of parseCompanyRules(p.rules ?? "").rules) {
+    if (r.tool.toLowerCase().startsWith("based.") || r.pattern?.toLowerCase().startsWith(PATH_PREFIX)) continue;
+    (r.effect === "deny" ? deny : ask).push(claudeRule(r));
+  }
+  return { claudeCode: { options: {
+    disallowedTools: deny,
+    // Eigene MCP-Server der CLI kennt Based nicht; bei eingeschränkten Verbindungen bleiben nur die von Based.
+    ...(companyGroup("connections") ? { strictMcpConfig: true } : {}),
+    settings: { permissions: { deny, ask, defaultMode: "default", disableBypassPermissionsMode: "disable", disableAutoMode: "disable" } },
+  } } };
+}
+
+/** Codex: Sandbox nur lesend, Rückfragen an den Menschen statt an ein Prüfer-Modell. Andere Agenten unverändert. */
+export function companyAgent(agent: AgentDefinition): AgentDefinition {
+  if (agent.id !== "codex" || !companyLimitsCli()) return agent;
+  const config: Record<string, JSONValue> = {
+    sandbox_mode: "read-only", approval_policy: "untrusted", approvals_reviewer: "user",
+    ...(companyGroup("web") ? { web_search: "disabled" } : {}),
+    ...(companyGroup("code") === "deny" ? { features: { shell_tool: false, unified_exec: false } } : {}),
+  };
+  let own: Record<string, JSONValue> = {};
+  try { own = JSON.parse(agent.env.CODEX_CONFIG ?? "{}") as Record<string, JSONValue>; } catch { /* unlesbar: nur unsere */ }
+  const table = (v: JSONValue | undefined) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const features = { ...table(own.features), ...table(config.features) };
+  const flags = Object.entries(config).flatMap(([k, v]) => v && typeof v === "object" && !Array.isArray(v)
+    ? Object.entries(v).map(([sub, x]) => `${k}.${sub}=${JSON.stringify(x)}`) : [`${k}=${JSON.stringify(v)}`]);
+  return {
+    ...agent,
+    args: [...agent.args, ...flags.flatMap((f) => ["-c", f])],
+    env: { ...agent.env, INITIAL_AGENT_MODE: "read-only", CODEX_CONFIG: JSON.stringify({ ...own, ...config, ...(Object.keys(features).length ? { features } : {}) }) },
+  };
+}
