@@ -48,7 +48,7 @@ export function OverviewPage({ client, state, appearance, setAppearance, navigat
   const broken = connections?.filter((c) => c.state === "reconnect") ?? [];
   const needs: SettingsLink[] = [
     ...(PROBLEM.has(status.state) && !isGuest() ? [{ id: "needs-sync", icon: "sync" as const, label: SYNC_LABEL[status.state], hint: syncText(status), onOpen: open("sync") }] : []),
-    ...(ai && models.loaded && !usable ? [{ id: "needs-model", icon: "model" as const, label: "Choose a model", hint: "Chat and agents need one. A subscription or Ollama is enough.", onOpen: open("agents") }] : []),
+    ...(ai && models.loaded && !usable ? [{ id: "needs-model", icon: "model" as const, label: "Choose a model", hint: "Connect a subscription, a key or Ollama.", onOpen: open("agents") }] : []),
     ...(broken.length ? [{ id: "needs-connections", icon: "link" as const, label: broken.length === 1 ? `Reconnect ${broken[0]!.name}` : `Reconnect ${broken.length} connections`,
       hint: broken.length === 1 ? broken[0]!.stateText : broken.map((c) => c.name).join(", "), onOpen: open("connections") }] : []),
   ];

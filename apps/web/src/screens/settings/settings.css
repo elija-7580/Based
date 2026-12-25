@@ -123,6 +123,8 @@
 /* Am Handy sind Umschalter Pillen (phone/console.css); eine Vorschau bleibt ein Rechteck. */
 .shell[data-phone] .theme-choice .astryx-segmented-control-item.astryx-segmented-control-item { border-radius: var(--radius-lg); padding: var(--space-2); }
 .shell[data-phone] .theme-choice .astryx-segmented-control-item[aria-checked="true"]::before { inset: 0; }
+/* Nichts schneidet die Ecken der äußeren Vorschauen ab. */
+html body .theme-choice :is(.based-switcher, .astryx-segmented-control) { overflow: visible; border-radius: 0; }
 .theme-thumb { display: flex; inline-size: 5.5rem; block-size: 3.5rem; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--line); }
 .theme-pane { flex: 1; min-inline-size: 0; display: flex; background: var(--bg); }
 .theme-pane-side { flex: none; inline-size: 30%; background: var(--sidebar); border-inline-end: 1px solid var(--line); }
