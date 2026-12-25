@@ -325,7 +325,7 @@ export function homeListSummary(l: HomeList): string {
 }
 
 /** Zeit rechts an der Zeile: Uhrzeit heute/morgen, sonst „Fri 12 Dec“; ganztägig ohne Uhrzeit. */
-export function homeItemTime(it: Pick<HomeItem, "group" | "atMs" | "allDay" | "kind">, nowMs: number, weekday = false): string {
+export function homeItemTime(it: Pick<HomeItem, "group" | "atMs" | "allDay" | "kind">, nowMs: number, short = false): string {
   if (it.group === "needs" || it.group === "open") return "";
   const d = new Date(it.atMs);
   const clock = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -336,6 +336,6 @@ export function homeItemTime(it: Pick<HomeItem, "group" | "atMs" | "allDay" | "k
   const sameDay = dayStart(it.atMs) === dayStart(nowMs);
   if (it.group === "earlier") return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
   if (it.group === "today" || it.group === "tomorrow" || (it.group === "finished" && sameDay)) return it.allDay ? "" : clock;
-  const day = d.toLocaleDateString("en-GB", weekday && it.group === "week" ? { weekday: "short" } : { weekday: "short", day: "numeric", month: "short" });
+  const day = d.toLocaleDateString("en-GB", short && it.group === "week" ? { weekday: "short" } : short && it.group === "overdue" ? { day: "numeric", month: "short" } : { weekday: "short", day: "numeric", month: "short" });
   return it.allDay || it.group === "overdue" ? day : `${day} ${clock}`;
 }

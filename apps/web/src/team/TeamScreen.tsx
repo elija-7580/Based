@@ -360,7 +360,7 @@ function AnalyticsTable({ title, rows, testID, metric }: { title: string; rows: 
 const WEEKDAYS = ["Mon", "", "Wed", "", "Fri", "", ""];
 function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Analytics; heat: ReturnType<typeof heatmap>; period: string; onPeriod: (id: string) => void; metric: Metric; onMetric: (m: Metric) => void }) {
   const tiles = [
-    { label: "Runs", value: String(a.runs) },
+    { label: "Runs", value: a.unfinished ? `${a.runs} · ${a.unfinished} open` : String(a.runs) },
     { label: "Done", value: a.successRate === undefined ? String(a.done) : `${a.done} · ${Math.round(a.successRate * 100)} %` },
     { label: "Failed", value: a.failureRate === undefined || !a.failed ? String(a.failed) : `${a.failed} · ${Math.round(a.failureRate * 100)} %` },
     { label: "Run time", value: duration(a.runMs) },
@@ -391,7 +391,7 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
                 {d.failed ? <span className="team-chart-failed" style={{ height: `${Math.round((d.failed / d.value) * 100)}%` }} /> : null}
               </span>
             </span>
-            <span className="t-meta">{i === 0 || d.today || i === mid ? d.label : ""}</span>
+            <span className="t-meta">{i === 0 || d.today || i === mid ? d.label : "\u00a0"}</span>
           </span>
         ))}
       </div>

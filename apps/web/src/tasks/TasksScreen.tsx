@@ -5,7 +5,9 @@
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
 import { composerDraft } from "../shell/composerDraft.js";
 import { ModelState, type ModelSetup } from "../components/ModelState.js";
+import { askedPage } from "../home/ApprovalDetails.js";
 import { ApprovalRequest } from "../home/ApprovalRequest.js";
+import { askingAgent } from "../home/RunApproval.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
@@ -280,7 +282,7 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
                     <HStack gap={2} vAlign="center"><StatusDot variant="warning" label="Needs you" /><Text type="label">Needs you</Text></HStack>
                     {snap?.runs.find(r => r.id === a.runID)?.data.kind === "request"
                       ? <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} />
-                      : <ApprovalRequest tool={a.name} input={a.input} always={false} text={approvalSentence(snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent", a.name, a.input)}
+                      : <ApprovalRequest tool={a.name} input={a.input} always={false} text={approvalSentence(askingAgent(snap?.runs.find((r) => r.id === a.runID), snap), a.name, a.input, askedPage(a.input))}
                       onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} />}
                   </VStack>
                 </Card>

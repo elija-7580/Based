@@ -33,6 +33,8 @@ export interface Analytics {
   open: number;
   costEUR: number;
   tokens: number;
+  /** Davon noch nicht beendet: laufen, warten in der Reihe oder brauchen dich. */
+  unfinished: number;
   /** Anteil erledigter an den beendeten Läufen (0…1), ohne beendete Läufe `undefined`. */
   successRate?: number;
   days: AnalyticsDay[];
@@ -112,6 +114,7 @@ export function analytics(snap: AgentSnapshot, nowMs: number, dayCount = ANALYTI
   const worst = [...byAgent].sort((a, b) => b.failed - a.failed)[0];
   return {
     runs: inRange.length, done, failed,
+    unfinished: inRange.filter((r) => !isRunFinished(r.data.status)).length,
     open: work.filter((r) => !isRunFinished(r.data.status)).length,
     costEUR: Math.round(inRange.reduce((n, r) => n + (r.data.costEUR || 0), 0) * 100) / 100,
     tokens: inRange.reduce((n, r) => n + tokensOf(r), 0),
