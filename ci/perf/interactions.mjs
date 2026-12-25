@@ -165,8 +165,8 @@ const wheel = async (page, steps, dy) => { for (let i = 0; i < steps; i++) { awa
 const type = (page, text) => page.keyboard.type(text, { delay: 35 });
 
 async function database({ page, act, go, settle }, id, size) {
-  await act(`Datenbank mit ${size} öffnen`, () => go("#page-" + id), { quiet: 500 });
-  await page.locator(".dbui-vrow[data-row-id]").first().waitFor({ timeout: 60_000 });
+  // Bis zur ersten Zeile: Beim Laden aus dem Speicher ist das DOM länger still, als `quiet` dauert.
+  await act(`Datenbank mit ${size} öffnen`, async () => { await go("#page-" + id); await page.locator(".dbui-vrow[data-row-id]").first().waitFor({ timeout: 60_000 }); }, { quiet: 500 });
   await settle(500);
   const table = page.getByTestId("table-scroll"), over = () => page.mouse.move(800, 500);
   await over();
