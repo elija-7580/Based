@@ -9,7 +9,7 @@ import { act, bars, openShell, part, type Shell } from "./native-shell.js";
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
 
 interface Item { id: string; kind: string; label: string; value?: string; on?: boolean; tap?: true; disabled?: true; detail?: string; choices?: { id: string; label: string }[]; items?: { label?: string }[]; row?: { id: string; title: string; detail?: string; lead?: object; actions?: { id: string; label: string }[] }; points?: { label: string; value: number }[] }
-interface Panel { page: string; title: string; detail?: string; search?: { placeholder: string }; tabs?: { id: string; choices: { id: string; label: string; on?: true }[] }; tools?: Item[]; empty?: { title: string; press?: string }; sections: { title?: string; fold?: string; open?: boolean; count?: string; items: Item[] }[] }
+interface Panel { page: string; title: string; detail?: string; search?: { placeholder: string }; tabs?: { id: string; choices: { id: string; label: string; on?: true }[] }; tools?: Item[]; empty?: { title: string; press?: string; pressOther?: string }; sections: { title?: string; fold?: string; open?: boolean; count?: string; items: Item[] }[] }
 
 const go = (page: Page, hash: string) => page.evaluate((h) => { location.hash = h; }, hash);
 const panel = async (page: Page) => (await part(page, "panel")) as unknown as Panel | null | undefined;
@@ -170,10 +170,12 @@ test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die
   await item(page, "Status");
   expect(await panel(page)).toMatchObject({ title: "Newsletter", detail: "One issue every second Friday" });
   expect(await item(page, "Status")).toMatchObject({ kind: "menu", value: "Active" });
+  // Astra P2: ein Lauf ist keine Aufgabe.
+  expect((await item(page, /Write the January issue/)).row).toMatchObject({ end: "Agent · Queued" });
   const budget = await item(page, "Budget");
   expect(budget).toMatchObject({ kind: "info", value: "No limit", link: true });
   await act(page, "panel", "press", budget.id);
-  await expect.poll(async () => (await items(page)).find((x) => /budget/i.test(x.label))).toMatchObject({ kind: "text", focus: true, keys: "number" });
+  await expect.poll(async () => (await items(page)).find((x) => /budget/i.test(x.label))).toMatchObject({ label: "Monthly budget in euro", kind: "text", focus: true, keys: "number" });
   const amount = await item(page, /budget/i);
   await act(page, "panel", "set", amount.id, "20");
   await act(page, "panel", "submit", amount.id);
@@ -183,4 +185,12 @@ test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die
   expect(last.map((x) => x.label)).toEqual(["Tell Based about Newsletter", "Send"]);
   await act(page, "panel", "set", last[0]!.id, "Collect three topics");
   await expect.poll(async () => (await item(page, "Send")).disabled).toBeUndefined();
+});
+
+// Astra 39: Wer noch keine Kontakte hat, findet beide Wege, einen neuen und die aus einem Konto.
+test("Leere Personen: neu anlegen oder Kontakte verbinden", async ({ page }) => {
+  await go(page, "customers");
+  await expect.poll(async () => (await panel(page))?.empty).toMatchObject({ title: "No people yet", button: "New person", other: "Connect contacts…" });
+  await act(page, "panel", "press", (await panel(page))!.empty!.pressOther);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:connections");
 });

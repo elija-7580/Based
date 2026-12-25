@@ -16,9 +16,9 @@ extension PageScreen: RowPartsHost {
             sheet(DateSheet(field: field) { [store] start, end, time in store.act(.fields, "date", field.id, start, end, time) }, tall: true)
         case "line", "text":
             let keys: UIKeyboardType = switch field.keys { case "number": .numbersAndPunctuation; case "url": .URL; case "email": .emailAddress; case "phone": .phonePad; default: .default }
-            sheet(WriteSheet(title: field.label, button: "Save", hint: "Empty", keys: keys, long: field.edit == "text", text: field.source ?? "", send: { [store] text, done in
+            sheet(WriteSheet(title: field.label, about: doc.model?.title ?? "", button: "Save", unit: field.unit ?? "", hint: "Empty", keys: keys, long: field.edit == "text", text: field.source ?? "", send: { [store] text, done in
                 store.call("fields", "text", [field.id, text]) { done($0 as? Bool == true ? .done : .refused(field.keys == "number" ? "Enter a number" : "Couldn’t save this.")) }
-            }))
+            }), low: field.edit == "line")
         case "web": store.act(.fields, "web", field.id)
         default: break
         }
@@ -67,7 +67,7 @@ extension PageScreen: RowPartsHost {
 
     func comment() {
         Haptics.shared.play(.soft)
-        sheet(WriteSheet(title: "Comment", button: "Send", hint: "@Main agent to ask an agent", long: true, text: doc.draft, kept: { [doc] in doc.draft = $0 }, send: { [store, doc] text, done in
+        sheet(WriteSheet(title: "Comment", about: doc.model?.title ?? "", button: "Send", hint: "@Main agent to ask an agent", long: true, text: doc.draft, kept: { [doc] in doc.draft = $0 }, send: { [store, doc] text, done in
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { done(.refused("Write something first.")); return }
             store.call("talk", "post", [text]) { value in
                 guard value as? Bool == true else { done(.refused("Couldn’t send this. It stays here.")); return }
@@ -104,11 +104,11 @@ extension PageScreen: RowPartsHost {
 
     func assign() { store.act(.talk, "assign") }
 
-    private func sheet(_ content: some View, tall: Bool = false) {
+    private func sheet(_ content: some View, tall: Bool = false, low: Bool = false) {
         field.endEditing(true)
         let made = UIHostingController(rootView: content)
         if let sheet = made.sheetPresentationController {
-            sheet.detents = tall ? [.large()] : [.medium(), .large()]
+            sheet.detents = tall ? [.large()] : low && !traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? [.custom { _ in 170 }, .large()] : [.medium(), .large()]
             sheet.prefersGrabberVisible = true
         }
         present(made, animated: true)

@@ -125,7 +125,7 @@ final class BasedUITests: XCTestCase {
             self.press(self.app.buttons["native-places"].firstMatch, "the sign of the workspace")
             self.press(self.app.buttons[name].firstMatch, name)
         }
-        for (name, page) in [("Agents", "team"), ("Projects", "projects"), ("Connections", "connections"), ("Contacts", "customers"), ("Settings", "settings")] {
+        for (name, page) in [("Agents", "team"), ("Projects", "projects"), ("Connections", "connections"), ("People", "customers"), ("Settings", "settings")] {
             open(name)
             let shown = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "panel-")).firstMatch
             XCTAssertTrue(shown.waitForExistence(timeout: 12), "\(name) is not drawn by SwiftUI")
@@ -156,7 +156,7 @@ final class BasedUITests: XCTestCase {
         pause(0.6)
         photo("83b-project-budget")
         // A wrong amount says so below. Correcting it keeps the keyboard, and the row says the new limit.
-        let amount = app.textFields["Budget"].firstMatch
+        let amount = app.textFields["Monthly budget in euro"].firstMatch
         amount.typeText("abc\n")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Enter an amount")).firstMatch.waitForExistence(timeout: 5), "A wrong amount is not explained")
         pause(0.6)
@@ -241,9 +241,9 @@ final class BasedUITests: XCTestCase {
             // Held halfway the actions stay open, a full swipe would finish the row.
             read.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
                 .press(forDuration: 0.05, thenDragTo: read.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
-            XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 3), "The swipe shows no action")
+            XCTAssertTrue(app.buttons["Hide"].waitForExistence(timeout: 3), "The swipe shows no action")
             photo("04b-inbox-swipe")
-            press(app.buttons["Done"].firstMatch, "Done")
+            press(app.buttons["Hide"].firstMatch, "Hide")
             photo("04c-inbox-done")
         } else { XCTFail("Missing: the second request in the inbox") }
         row("Send the issue to 240 readers")

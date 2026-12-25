@@ -214,7 +214,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
           {hasNow ? <section className="project-page-section" aria-label="Now" data-testid="project-now">
             <h2 className="t-section">Now</h2>
             {running.map((r) => (
-              <BasedLinkRow key={r.id} label={plain(r.data.title || r.name, p.name)} meta={RUN_WORD[r.data.status] ?? "Running"} icon={<StatusCircle state={circleOf(r.data.status)} />}
+              <BasedLinkRow key={r.id} label={plain(r.data.title || r.name, p.name)} meta={"Agent · " + (RUN_WORD[r.data.status] ?? "Running")} icon={<StatusCircle state={circleOf(r.data.status)} />}
                 onClick={() => onNavigate({ name: "agent", id: r.id })} />
             ))}
             {asked.map(({ t, card }) => (

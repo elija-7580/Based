@@ -7,7 +7,7 @@ import SwiftUI
 /// area holds (apps/web/src/mobile/nativeMirror.ts), and it is drawn here with the elements of iOS. A tap goes back with
 /// the id of the element it means.
 struct PanelModel: Decodable, Equatable {
-    struct Empty: Decodable, Equatable { let title: String; let text: String; let symbol: String?; let button: String?; let press: String? }
+    struct Empty: Decodable, Equatable { let title: String; let text: String; let symbol: String?; let button: String?; let press: String?; let other: String?; let pressOther: String? }
     let page: String; let title: String; let detail: String?; let loading: Bool?
     let tabs: FormModel.Tabs?; let search: FormModel.Search?; let tools: [FormModel.Item]?
     let sections: [FormModel.Part]; let empty: Empty?
@@ -39,6 +39,11 @@ struct PanelScreen: View {
                     Section {
                         EmptyScreen(model: EmptyModel(title: empty.title, text: empty.text, symbol: empty.symbol, button: empty.button), symbol: searches ? "magnifyingglass" : "tray", figure: figure) {
                             if let press = empty.press { store.act(.panel, "press", press) }
+                        }
+                        if let other = empty.other, let press = empty.pressOther {
+                            Button(other) { Haptics.shared.play(.soft); store.act(.panel, "press", press) }
+                                .font(.body.weight(.medium)).tint(.primary).frame(maxWidth: .infinity, minHeight: 44)
+                                .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         }
                     }
                 }

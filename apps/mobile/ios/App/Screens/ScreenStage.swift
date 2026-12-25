@@ -227,7 +227,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// SwiftUI makes its list when it draws, so the first look may come too early.
     private func follow() {
         guard let screen, let host = hosts[screen] else { return }
-        let found = (host as? PageScreen)?.field ?? (Self.isThread(screen) || Self.isChat(screen) ? Self.scroll(in: host.view) : Self.list(in: host.view))
+        let found = (host as? PageScreen)?.field ?? (Self.isThread(screen) || Self.isChat(screen) || isGallery(screen) ? Self.scroll(in: host.view) : Self.list(in: host.view))
         guard found !== list || found == nil else { return }
         list = found
         watch = found?.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scroll, _ in self?.moved(scroll) }
@@ -258,6 +258,9 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     private static let rest: TimeInterval = 1.5
 
     private static func isWriting(in view: UIView) -> Bool { view.isFirstResponder || view.subviews.contains { isWriting(in: $0) } }
+
+    /// Cards lie in a scroll view, not in a list. Without it the name of the database was gone once they moved.
+    private func isGallery(_ name: String) -> Bool { name.hasPrefix("list:") && store.lists[String(name.dropFirst(5))]?.layout == .gallery }
 
     private func moved(_ scroll: UIScrollView) {
         let next = scroll.contentOffset.y + scroll.adjustedContentInset.top > ((screen.flatMap { hosts[$0] } as? PageScreen)?.titleEnd ?? 44)

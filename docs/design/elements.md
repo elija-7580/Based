@@ -458,7 +458,11 @@ formatierte Entwürfe in Mail, der erste Start mit seiner Tour und Seiten, in de
 | „Ask Based…“, Anfrage in der Inbox | Blatt (`UISheetPresentationController`), halb oder ganz; eine Antwort öffnet es ganz |
 | Suche | `UISearchTextField` im Kopf an Stelle der Kapseln, daneben „Cancel“; Ergebnisse als `List` |
 | Tasks, Liste einer Datenbank | `List` in Gruppen; Gruppenkopf klappt auf und zu. Links die Ansicht als Kapsel (`Menu`), rechts Suche und „View options“ (Filter, Sort, Group …) |
-| Abhaken | Kreis, 44 pt; die Zeile bleibt durchgestrichen stehen, „Completed · Undo“ sechs Sekunden über der Leiste |
+| Abhaken | Kreis, 44 pt; die Zeile bleibt durchgestrichen stehen, „Completed · Undo“ sechs Sekunden über der Leiste, so breit wie sein Text, auf derselben Fläche wie die schwebenden Knöpfe |
+| Wischen an einer offenen Freigabe | „Hide“ in Grau, nie der blaue Haken: Beiseitelegen entscheidet nichts. Der Hinweis sagt, wo sie weiter wartet |
+| Blaue Wörter und gewählter Tag | `accent` (nachts heller); `button` nur als Fläche hinter weißer Schrift |
+| Kästchen einer Eigenschaft | 26 pt, Radius 8, gefüllt mit `button`; die ganze Zeile schaltet |
+| Kurzer Wert (Zahl, Link, Telefon) | niedriges Blatt; im Kopf steht unter dem Namen des Feldes, wozu er gehört, neben der Zahl ihre Währung |
 | Datum einer Zeile | Blatt mit Today, Tomorrow, Next week, No date und `DatePicker` (graphical); ein Tipp setzt und schließt |
 | Status, Priority, Repeat | Untermenüs im `contextMenu` der Zeile |
 | Board | Spalten nebeneinander auf `phone-panel-well` (Radius 20), rund 82 % breit, die nächste schaut herein; Karten auf `phone-card` (Radius 14), Titel zweizeilig. Karte halten und ziehen: andere Spalte oder andere Stelle; halten ohne Ziehen: ihr Menü. „+“ im Kopf der Spalte legt dort an |

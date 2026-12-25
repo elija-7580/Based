@@ -20,7 +20,7 @@ export function askButtons(card: TaskCardView, projectName: (id: string) => stri
       ...card.question.options.filter((o) => o !== "File as note").map((o) => ({ id: "option:" + o, label: o })),
       ...(card.runID && !card.reviewSteps?.length ? [{ id: "run", label: "Review work" }] : []), file];
     case "proposal": return [...(card.canConfirm ? [{ id: "confirm", label: "Go ahead", primary: true as const }] : []), ...(card.aboutBudget ? [{ id: "budget", label: "Raise budget" }] : []), file];
-    case "answered": return card.answer === undefined ? [] : [{ id: "save", label: "Save as page" }, { id: "chat", label: "Continue in chat" }, { id: "dismiss", label: "Put away", quiet: true }];
+    case "answered": return card.answer === undefined ? [] : [{ id: "save", label: "Save as page" }, { id: "chat", label: "Continue in chat" }, { id: "dismiss", label: "Remove from Home", quiet: true }];
     case "done": case "undone": case "handedOff": {
       const project = card.projectID && projectName(card.projectID), done = card.phase === "done";
       return [...(done && card.pageID ? [{ id: "page", label: "Open page" }] : []), ...(done && card.taskRowID ? [{ id: "row", label: "Open task" }] : []),

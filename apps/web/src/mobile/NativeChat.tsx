@@ -32,7 +32,8 @@ import type { CodingConnection } from "../coding/connection.js";
 import { useApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { answerBlocks } from "../phone/answerBlocks.js";
-import { approvalSummary } from "../phone/approvalSummary.js";
+import { approvalSummary, newPageSummary, readablePreview } from "../phone/approvalSummary.js";
+import { editorClient } from "../editorSlot.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { readMentions } from "../shell/composeMention.js";
 import { relative } from "../shell/format.js";
@@ -326,7 +327,7 @@ function useToolApproval(chat: string, ask: PendingApproval | undefined): Native
   const details = useApprovalDetails(!ask ? undefined : sends && envelope ? { from: envelope.from, to: envelope.to, ...(envelope.cc ? { cc: envelope.cc } : {}), subject: envelope.subject, text: envelope.text } : args);
   if (!ask) return undefined;
   const target = stepTarget({ toolName: ask.call.name, detail: toolSummary(args!), input: args! }), label = stepLabel(ask.call.name, args);
-  const { fields, body } = sends || !ask.preview && !command ? approvalSummary(args, sends ? envelope : undefined) : { fields: [], body: ask.preview ?? command };
+  const { fields, body } = sends || !ask.preview && !command ? approvalSummary(args, sends ? envelope : undefined) : tool === "create_page" && newPageSummary(args, (id) => editorClient()?.getState().titles.get(id)) || { fields: [], body: ask.preview ? readablePreview(ask.preview) : command };
   return {
     key: chat + "|" + ask.call.id, who: "Based", action: "wants to " + label.toLowerCase(), title: target || label, fields, ...(body && body !== target ? { body } : {}),
     details: [...(details.memories ? [{ label: details.memories.length === 1 ? "Memory" : "Memories", value: details.memories.join("\n") }] : []), ...details.rows.map((r) => ({ label: upper(r.label), value: r.values.join("\n") }))],

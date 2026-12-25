@@ -24,7 +24,7 @@ export type PanelItem = NativeItem
 export interface PanelSection { id: string; title?: string; note?: string; count?: string; /** Lässt sich auf- und zuklappen: Kennung des Knopfs dafür. */ fold?: string; open?: boolean; items: PanelItem[] }
 export interface PanelView {
   /** Es wird noch geladen. */ loading?: true; title?: string; detail?: string; tabs?: { id: string; choices: NativeChoice[] }; search?: { id: string; placeholder: string; value: string }; /** Was die Ansicht ändert (Filter, Sortierung), im Menü neben dem Titel. */ tools?: PanelItem[];
-  sections: PanelSection[]; empty?: { title: string; text: string; symbol?: string; button?: string; press?: string };
+  sections: PanelSection[]; empty?: { title: string; text: string; symbol?: string; button?: string; press?: string; /** Der zweite Weg, wenn es einen gibt. */ other?: string; pressOther?: string };
 }
 
 const SKIP = "[hidden], [aria-hidden=true], template, script, style, kbd, .keycaps, .based-button-keys, [role=tooltip], [popover]:not(:popover-open), .topbar, .area-keys, .based-hints, .agents-back, .settings-back, .settings-leave, .inbox-back, [data-native-back], [data-native-page], .astryx-tab-scroll-button, .sr-only, [data-native-skip]";
@@ -230,7 +230,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
   const property = (el: Element) => {
     const label = tidy(wordsOf(el.querySelector(".based-property-label")!)), at = el.querySelector(".based-property-value")!, [first, ...more] = controls(at);
     if (!first) { put({ kind: "info", id: idOf(el), label, value: textsOf(at).join(" ") }, el); return; }
-    put(first.matches(".based-editable") ? { kind: "info", id: id(first), label, value: nameOf(first), link: true } : control(first, label), first);
+    put(first.matches(".based-editable") ? { kind: "info", id: id(first), label, value: nameOf(first), link: true } : control(first, first instanceof HTMLInputElement && labelOf(first).toLowerCase().includes(label.toLowerCase()) ? labelOf(first) : label), first);
     for (const x of more) put(control(x), x);
   };
 
@@ -247,8 +247,8 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     if (skipped(el)) return;
     if (el.matches(".bx2-editor")) { editor(el); return; }
     if (el.matches(".based-empty, .astryx-empty-state")) {
-      const act = el.querySelector<HTMLElement>("button"), title = tidy(wordsOf(el.querySelector(".astryx-empty-state-title") ?? el)), text = tidy(wordsOf(el.querySelector(".astryx-empty-state-description") ?? el)), icon = systemSymbol(el.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"], "");
-      view.empty = { title, text: text === title ? "" : text, ...(icon ? { symbol: icon } : {}), ...(act ? { button: nameOf(act), press: id(act) } : {}) };
+      const [act, other] = el.querySelectorAll<HTMLElement>("button"), title = tidy(wordsOf(el.querySelector(".astryx-empty-state-title") ?? el)), text = tidy(wordsOf(el.querySelector(".astryx-empty-state-description") ?? el)), icon = systemSymbol(el.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"], "");
+      view.empty = { title, text: text === title ? "" : text, ...(icon ? { symbol: icon } : {}), ...(act ? { button: nameOf(act), press: id(act) } : {}), ...(other ? { other: nameOf(other), pressOther: id(other) } : {}) };
       return;
     }
     if (el.matches(".portfolio-start")) {

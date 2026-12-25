@@ -12,7 +12,7 @@ import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js"
 import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { reopenRich } from "./richText.js";
 import { whenText, type ReminderChoice } from "./remind.js";
-import { imageDataUrl, remoteImageUrls } from "./body.js";
+import { imageDataUrl, recipientLine, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
@@ -56,7 +56,7 @@ export interface MailDraft {
   signature?: boolean | undefined;
   signatureSlot?: import("@based/brain/mail").SignatureSlot | undefined;
 }
-export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number }
+export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number; /** Wer die Mail bekommt, für den Rückweg vor dem Senden. */ to?: string }
 export type AccountDialog = { mode: "add" } | { mode: "edit"; id: string };
 
 /** Ein Ordner, den man selbst angelegt hat: anlegen in einem Konto, sonst der Ordner, um den es geht. */
@@ -1398,7 +1398,7 @@ export class MailStore {
       this.offer(delay ? "Send" : "Scheduled send", cancel, { valid: () => Date.now() < until });
       this.set({ toast: { id: ++this.toastSeq, kind: "info", undo: true,
         text: delay ? "Sending shortly · Scheduled" : "Scheduled · " + deliveryDate(entry.at),
-        ...(delay ? { undoUntil: until } : {}),
+        ...(delay ? { undoUntil: until, to: recipientLine([...input.to, ...(input.cc ?? [])], input.bcc ?? [], new Set()) } : {}),
       } });
       return true;
     } catch (e) {

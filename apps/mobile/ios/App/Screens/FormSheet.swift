@@ -315,7 +315,8 @@ private struct FormText: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(item.label).lineLimit(1).accessibilityHidden(true)
-                    field.multilineTextAlignment(.trailing).frame(minWidth: 120)
+                    field.multilineTextAlignment(.trailing).padding(.horizontal, 10).padding(.vertical, 5).frame(minWidth: 96)
+                        .background(Palette.well, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet) }
             }

@@ -40,7 +40,7 @@ struct ApprovalCard: View {
                     .font(.subheadline.weight(.medium)).foregroundStyle(Palette.quiet).buttonStyle(.borderless)
                     .frame(minHeight: 32)
             }
-            if let note = model.note, !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Palette.quiet) }
+            if let note = model.note, !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(.primary) }
             if let error = model.error, !error.isEmpty {
                 Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger)
             }

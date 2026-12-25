@@ -46,7 +46,8 @@ struct ComposeSheet: View {
         .confirmationDialog("Keep this message?", isPresented: Binding(get: { store.leavesCompose }, set: { store.leavesCompose = $0 }), titleVisibility: .visible) {
             Button("Save draft") { focus = nil; store.act(.compose, "save") }
             Button("Discard", role: .destructive) { Haptics.shared.play(.medium); store.act(.compose, "close", true) }
-            Button("Keep writing", role: .cancel) {}
+            // Without the role: iOS 26 leaves a cancel button out of this window and only a tap beside it would lead back.
+            Button("Keep writing") {}
         }
         .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { attach(urls) } }
         .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 10, matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible)
@@ -78,9 +79,14 @@ struct ComposeSheet: View {
         }
         ToolbarItem(placement: .confirmationAction) {
             if model.busy == true { ProgressView() } else {
-                Button(model.send) { send(model) }.fontWeight(.semibold).tint(Palette.action).disabled(reading > 0).accessibilityIdentifier("compose-send")
+                Button(model.send) { send(model) }.fontWeight(.semibold).tint(ready(model) ? Palette.action : Palette.quiet).disabled(reading > 0).accessibilityIdentifier("compose-send")
             }
         }
+    }
+
+    /// Grey as long as it cannot go out. A tap still says what is missing.
+    private func ready(_ model: ComposeModel) -> Bool {
+        model.problems.isEmpty && !(model.to + model.cc + model.bcc).isEmpty || model.problems.isEmpty && typed.values.contains { $0.contains("@") }
     }
 
     /// Whoever types an address and presses "Send" means it.
@@ -307,7 +313,13 @@ struct ComposeSheet: View {
             } label: { sign("paperclip") }
                 .accessibilityLabel("Attach").accessibilityIdentifier("compose-attach")
             if let delivery = model.delivery {
-                menu("Delivery", delivery, "delivery", symbol: delivery.value == "later" ? "clock.fill" : "clock")
+                Menu {
+                    // When it goes out, and how long "Undo" stays, are two questions.
+                    let when = delivery.choices.filter { Int($0.id) == nil }, undo = delivery.choices.filter { Int($0.id) != nil }
+                    entries("When", ComposeModel.Pick(value: delivery.value, choices: when, day: nil, time: nil, note: nil), "delivery")
+                    Section("Send, with time to undo") { entries("Undo", ComposeModel.Pick(value: delivery.value, choices: undo, day: nil, time: nil, note: nil), "delivery") }
+                } label: { sign(delivery.value == "later" ? "clock.fill" : "clock") }
+                    .accessibilityLabel("Delivery").accessibilityValue(delivery.choices.first { $0.id == delivery.value }?.label ?? "").accessibilityIdentifier("compose-delivery")
             }
             if let signature = model.signature {
                 Menu {

@@ -149,7 +149,7 @@ struct RowLine: View {
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             if let end = row.end {
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(end).foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.action : row.until == nil ? Palette.quiet : Color.primary)
+                    Text(end).foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.accent : row.until == nil ? Palette.quiet : Color.primary)
                     if let until = row.until { Text(until).foregroundStyle(Palette.quiet) }
                 }
                 .font(.subheadline).monospacedDigit().lineLimit(1).layoutPriority(1)
@@ -215,7 +215,7 @@ struct ListRow: View {
     @ViewBuilder private func buttons(on edge: String) -> some View {
         ForEach((row.actions ?? []).filter { $0.edge == edge }) { action in
             Button { store.run(action, on: row, in: part) } label: { Label(action.label, sign: action.symbol ?? "circle") }
-                .tint(action.danger == true ? Palette.danger : edge == "leading" ? Palette.swipeQuiet : Palette.action)
+                .tint(action.danger == true ? Palette.danger : edge == "leading" || action.quiet == true ? Palette.swipeQuiet : Palette.action)
         }
     }
 }
@@ -379,6 +379,10 @@ struct NoteCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let title = note.title { Text(title).font(.body.weight(.semibold)) }
                 ForEach(Array(note.lines.enumerated()), id: \.offset) { Text($1).font(.subheadline).foregroundStyle(note.title == nil ? Color.primary : Palette.quiet) }
+                if let warn = note.warn {
+                    Label(warn, sign: "exclamationmark.triangle").font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Color(uiColor: Palette.grounds["orange"] ?? Palette.wellColor), in: RoundedRectangle(cornerRadius: 14, style: .continuous)).padding(.top, 4)
+                }
                 if !note.buttons.isEmpty { Flow(spacing: 8) { ForEach(note.buttons) { button($0) } }.padding(.top, 2) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
