@@ -37,13 +37,9 @@ struct PanelScreen: View {
                 }
                 if let empty = panel.empty {
                     Section {
-                        EmptyScreen(model: EmptyModel(title: empty.title, text: empty.text, symbol: empty.symbol, button: empty.button), symbol: searches ? "magnifyingglass" : "tray", figure: figure) {
+                        EmptyScreen(model: EmptyModel(title: empty.title, text: empty.text, symbol: empty.symbol, button: empty.button), symbol: searches ? "magnifyingglass" : "tray", figure: figure,
+                                    other: second(empty)) {
                             if let press = empty.press { store.act(.panel, "press", press) }
-                        }
-                        if let other = empty.other, let press = empty.pressOther {
-                            Button(other) { Haptics.shared.play(.soft); store.act(.panel, "press", press) }
-                                .font(.body.weight(.medium)).tint(.primary).frame(maxWidth: .infinity, minHeight: 44)
-                                .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         }
                     }
                 }
@@ -59,6 +55,11 @@ struct PanelScreen: View {
     }
 
     private var writes: String? { store.panels[page]?.sections.lazy.flatMap(\.items).first { $0.focus == true }?.id }
+
+    private func second(_ empty: PanelModel.Empty) -> (label: String, press: () -> Void)? {
+        guard let label = empty.other, let id = empty.pressOther else { return nil }
+        return (label: label, press: { store.act(.panel, "press", id) })
+    }
 
     /// Nothing here yet: who stands there says what belongs here.
     private var figure: (name: String, tone: String) {

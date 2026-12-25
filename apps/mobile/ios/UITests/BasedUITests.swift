@@ -516,6 +516,7 @@ final class BasedUITests: XCTestCase {
         app.swipeUp(velocity: .slow)
         pause(0.8)
         photo("41b-cards-below")
+        XCTAssertTrue(app.navigationBars.staticTexts["Content plan"].waitForExistence(timeout: 5), "The name of the database is gone below the cards")
         app.swipeDown(velocity: .fast)
         pause(1)
         show("Plan")

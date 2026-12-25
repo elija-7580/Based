@@ -151,7 +151,8 @@ struct FieldsView: View {
 
     @ViewBuilder private func value(_ field: PropertyModel) -> some View {
         if field.on != nil {
-            CheckBox(on: field.on == true)
+            // Like the sign: a box has no baseline and would stand above its name.
+            CheckBox(on: field.on == true).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
         } else if let pills = field.pills {
             Flow(spacing: 6) { ForEach(Array(pills.enumerated()), id: \.offset) { _, pill in PillView(pill: pill) } }
         } else if field.text.isEmpty {
@@ -401,7 +402,7 @@ struct WriteSheet: View {
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.tint(.primary) }
-                ToolbarItem(placement: .confirmationAction) { Button(button) { go() }.fontWeight(.semibold).disabled(busy) }
+                ToolbarItem(placement: .confirmationAction) { Button(button) { go() }.fontWeight(.semibold).tint(Palette.accent).disabled(busy) }
             }
         }
         .onAppear { writing = true }

@@ -17,7 +17,7 @@ enum Palette {
     static let quiet = Color(uiColor: quietColor)
     static let action = Color(uiColor: pair(0x0A66F0, 0x1470F5)) // button
     /// Blue words and marks on the ground. `action` is for what stands behind white text, too dark for words at night.
-    static let accent = Color(uiColor: pair(0x0A66F0, 0x5CA3FF)) // accent
+    static let accent = Color(uiColor: pair(0x0A66F0, 0x5CA3FF)) // accent: blue words, `action` is for blue areas with white on them
     static let dangerColor = pair(0xB3261E, 0xF2867E) // danger
     static let danger = Color(uiColor: dangerColor)
     /// Behind white text on the leading swipe.

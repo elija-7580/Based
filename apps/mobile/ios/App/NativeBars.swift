@@ -209,6 +209,8 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private let stage: ScreenStage
     private let send: (String, [Any]) -> Void
     private let ask: (String, [Any], @escaping (Any?) -> Void) -> Void
+    /// The workspace has sent something new: a database may look different now.
+    func redrawn() { stage.redrawn() }
     private let page = BarsPage()
     private let capsules = CapsuleRow()
     private let row = BottomRow()
@@ -603,6 +605,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         case "part":
             guard let part = body["part"] as? String, store.take(part, body["model"]) else { reply(nil, "Unreadable part."); return }
             sheets.update()
+            controller?.redrawn()
             reply(true, nil)
         case "menu":
             guard let items = BarsController.decode([BarsMenuItem].self, body["items"]),

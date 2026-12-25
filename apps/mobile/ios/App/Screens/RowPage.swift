@@ -107,7 +107,8 @@ extension PageScreen: RowPartsHost {
         field.endEditing(true)
         let made = UIHostingController(rootView: content)
         if let sheet = made.sheetPresentationController {
-            sheet.detents = tall ? [.large()] : low && !traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? [.custom { _ in 170 }, .large()] : [.medium(), .large()]
+            // One height only: with a second one iOS pulls the sheet up as soon as the keyboard comes.
+            sheet.detents = tall ? [.large()] : low && !traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? [.custom { _ in 170 }] : [.medium(), .large()]
             sheet.prefersGrabberVisible = true
         }
         present(made, animated: true)

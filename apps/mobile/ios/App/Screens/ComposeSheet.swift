@@ -79,7 +79,7 @@ struct ComposeSheet: View {
         }
         ToolbarItem(placement: .confirmationAction) {
             if model.busy == true { ProgressView() } else {
-                Button(model.send) { send(model) }.fontWeight(.semibold).tint(ready(model) ? Palette.action : Palette.quiet).disabled(reading > 0).accessibilityIdentifier("compose-send")
+                Button(model.send) { send(model) }.fontWeight(.semibold).tint(ready(model) ? Palette.accent : Palette.quiet).disabled(reading > 0).accessibilityIdentifier("compose-send")
             }
         }
     }
@@ -234,7 +234,7 @@ struct ComposeSheet: View {
                         Toggle(isOn: on) {
                             HStack(spacing: 8) { Text(file.label).lineLimit(1).truncationMode(.middle); Text(file.detail ?? "").foregroundStyle(Palette.quiet).lineLimit(1).layoutPriority(1) }.font(.subheadline)
                         }
-                        .tint(Palette.action).frame(minHeight: 44)
+                        .tint(Palette.accent).frame(minHeight: 44)
                     }
                 }
             }
@@ -316,8 +316,8 @@ struct ComposeSheet: View {
                 Menu {
                     // When it goes out, and how long "Undo" stays, are two questions.
                     let when = delivery.choices.filter { Int($0.id) == nil }, undo = delivery.choices.filter { Int($0.id) != nil }
-                    entries("When", ComposeModel.Pick(value: delivery.value, choices: when, day: nil, time: nil, note: nil), "delivery")
-                    Section("Send, with time to undo") { entries("Undo", ComposeModel.Pick(value: delivery.value, choices: undo, day: nil, time: nil, note: nil), "delivery") }
+                    group("When", when, delivery.value)
+                    group("Send, with time to undo", undo, delivery.value)
                 } label: { sign(delivery.value == "later" ? "clock.fill" : "clock") }
                     .accessibilityLabel("Delivery").accessibilityValue(delivery.choices.first { $0.id == delivery.value }?.label ?? "").accessibilityIdentifier("compose-delivery")
             }
@@ -348,6 +348,15 @@ struct ComposeSheet: View {
     private func menu(_ label: String, _ pick: ComposeModel.Pick, _ name: String, symbol: String) -> some View {
         Menu { entries(label, pick, name) } label: { sign(symbol) }
             .accessibilityLabel(label).accessibilityValue(pick.choices.first { $0.id == pick.value }?.label ?? "").accessibilityIdentifier("compose-" + name)
+    }
+
+    /// Its choices stand directly in the section: a picker in between takes the heading away.
+    private func group(_ title: String, _ choices: [ChoiceModel], _ value: String) -> some View {
+        Section(title) {
+            ForEach(choices) { choice in
+                Toggle(choice.label, isOn: Binding(get: { choice.id == value }, set: { _ in Haptics.shared.play(.selection); store.act(.compose, "set", "delivery", choice.id) }))
+            }
+        }
     }
 
     private func entries(_ label: String, _ pick: ComposeModel.Pick, _ name: String) -> some View {

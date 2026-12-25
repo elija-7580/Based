@@ -137,7 +137,7 @@ struct GalleryCard: View {
                     if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1) }
                     if let end = row.end {
                         Text(end).font(.subheadline).monospacedDigit().lineLimit(1)
-                            .foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.action : Palette.quiet)
+                            .foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.accent : Palette.quiet)
                     }
                 }
                 .padding(12)
@@ -256,7 +256,7 @@ struct SpanChart: View {
                     // A week is named after its first day, so the number stands there. Only a day of its own can be today.
                     let single = step.width <= day, today = step.now && single
                     Text(step.label).font(.caption.weight(today ? .bold : .regular)).monospacedDigit()
-                        .foregroundStyle(today ? Palette.action : Palette.quiet).lineLimit(1).fixedSize()
+                        .foregroundStyle(today ? Palette.accent : Palette.quiet).lineLimit(1).fixedSize()
                         .padding(.leading, single ? 0 : 4)
                         .frame(width: step.width, height: 24, alignment: single ? .center : .leading)
                 }

@@ -39,6 +39,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// The finger has already moved the screens, the workspace only follows.
     private var pulled = false
     private var looks = 0
+    private var layout: ListModel.Layout?
     private lazy var edge: UIScreenEdgePanGestureRecognizer = {
         let made = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(pull))
         made.edges = .left
@@ -222,6 +223,16 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         follow()
+    }
+
+    /// A database shown another way brings another list, without the screens being laid out anew.
+    func redrawn() {
+        let next = screen.flatMap { $0.hasPrefix("list:") ? store.lists[String($0.dropFirst(5))]?.layout : nil }
+        guard next != layout else { return }
+        layout = next
+        looks = 0
+        // The old one stays in place until SwiftUI has drawn.
+        for wait in [0.05, 0.4] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.follow() } }
     }
 
     /// SwiftUI makes its list when it draws, so the first look may come too early.
