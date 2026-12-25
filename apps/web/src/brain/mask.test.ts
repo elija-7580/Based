@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { runTurn } from "@based/brain";
-import { beforeEach, describe, expect, it } from "vitest";
+import { Redactor, runTurn } from "@based/brain";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AiConfig } from "../chat/aiConfig.js";
 import { ChatController, type ChatBackend } from "../chat/controller.js";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
@@ -85,5 +85,48 @@ describe("Schwärzen an der Stelle, an der jede Anfrage an ein Modell entsteht",
     brainSettings().update((s) => ({ ...s, redact: { ...s.redact, enabled: false } }));
     await run();
     expect(t.sent.at(-1)).toContain("Anna Schmidt");
+  });
+
+  it("sind die Namen nicht zu laden, geht nichts raus; einmal geladene gelten weiter", async () => {
+    const t = setup((s) => s);
+    await t.use("openai/away");
+    let ok = false;
+    maskPeople(async () => { if (!ok) throw new Error("worker"); return ["Anna Schmidt"]; });
+    await expect(t.controller.write("", TEXT, signal())).rejects.toThrow("names it should hide");
+    expect(t.sent).toEqual([]);
+    ok = true;
+    await t.controller.write("", TEXT, signal());
+    ok = false;
+    await t.controller.write("", TEXT, signal());
+    expect(t.sent).toHaveLength(2);
+    expect(t.sent.join()).not.toContain("Anna Schmidt");
+  });
+
+  it("wechselt das Modell, während die Nachricht vorbereitet wird, antwortet das geprüfte", async () => {
+    const t = setup(() => "Hello");
+    await t.use("ollama/here");
+    const events: unknown[] = [];
+    const backend = {
+      chatList: async () => [], chatCreate: async () => ({ id: "c", title: "" }), chatLoad: async () => ({ info: { id: "c", title: "Named" }, events: [] }),
+      chatSave: async (_id: string, _base: number, e: unknown[]) => { events.splice(0, events.length, ...e); return { events: e.length }; },
+      chatDelete: async () => undefined, chatToolSpecs: async () => ({ specs: [], write: [] }), chatTool: async () => ({ text: "", isError: false }),
+    } as unknown as ChatBackend;
+    const c = new ChatController({ backend, config: t.config, fetch: t.fetch });
+    const reached: string[] = [];
+    c.hooks = { prepare: async (_text, ctx) => { reached.push(ctx.reach); t.config.setModel("openai/away"); return {}; } };
+    c.send(TEXT);
+    await vi.waitFor(() => expect(c.getState().running).toBe(false));
+    expect(reached).toEqual(["local"]);
+    expect(t.sent.map((x) => (JSON.parse(x) as { model: string }).model)).toEqual(["here"]);
+  });
+
+  it("Texte aus dem Chat (Zusammenfassen, Recherche) schwärzt genau eine Zuordnung, auch in der Anweisung", async () => {
+    const t = setup((s) => "Written: " + s);
+    await t.use("openai/away");
+    t.controller.hooks = { mask: async () => new Redactor({ names: ["Anna Schmidt", "Jonas Weber"] }) };
+    const write = await t.controller.maskedWrite({ redacted: true });
+    expect(await write("About Jonas Weber", TEXT, signal())).toBe("Written: " + TEXT);
+    for (const s of SECRETS) expect(t.sent.join()).not.toContain(s);
+    expect(new Set(t.sent.join().match(/PERSON_\d+/g))).toEqual(new Set(["PERSON_1", "PERSON_2"]));
   });
 });

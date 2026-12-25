@@ -337,15 +337,15 @@ export function installArrowNav(win: Window = window): () => void {
     if (e.key === "F10" && e.shiftKey) { e.preventDefault(); openContextMenu(active); return; }
     if (isText(active) || active.closest("[data-arrow-nav=off]")) return;
     const sidebar = active.closest<HTMLElement>("nav.sidebar");
-    if (sidebar && e.key === "Escape") { if (focusRegion(doc, "page")) e.preventDefault(); return; }
+    // Spalte eines Bereichs (shell/areaSidebar.tsx, seit 24.12.2026 neben der Leiste): Esc geht wie aus der Leiste in die
+    // Seite, → aus der Leiste führt auf die gewählte Zeile, ← zurück.
+    const column = active.closest<HTMLElement>(".area-column");
+    if ((sidebar || column) && e.key === "Escape") { if (focusRegion(doc, "page")) e.preventDefault(); return; }
     const tree = active.closest<HTMLElement>("[role=tree]");
     if (sidebar && tree && treeKey(e, active, tree, before)) { e.preventDefault(); return; }
     const dir = DIRS[e.key];
     if (!dir || e.shiftKey) return;
     if (!sidebar && active.closest(OWN_KEYS)) return;
-    // Spalte eines Bereichs (shell/areaSidebar.tsx, seit 24.12.2026 neben der Leiste): → aus der Leiste führt auf die
-    // gewählte Zeile, ← zurück.
-    const column = active.closest<HTMLElement>(".area-column");
     if ((sidebar || column) && (dir === "right" || dir === "left")) {
       // Keep the horizontal axis available inside a two-column row.
       const nav = sidebar ?? doc.querySelector<HTMLElement>("nav.sidebar");
@@ -354,15 +354,17 @@ export function installArrowNav(win: Window = window): () => void {
         const next = spatialTarget(active, dir);
         // „More“ neben einem dort offenen Bereich ist kein Halt auf dem Weg nach rechts: → führt in die Spalte des Bereichs.
         const beyond = dir === "right" && !!next?.closest(".rail-more-open") && !!doc.querySelector(".area-column:not([hidden]) .nav-row");
-        if (next && !beyond && grid.contains(next) && Math.abs(next.getBoundingClientRect().top - active.getBoundingClientRect().top) < 1) {
+        // Ein Bereich im Fuß (Trash und Settings stehen daneben): → führt in seine Spalte, wie oben.
+        const own = dir === "right" && active.matches(".workspace-tools button[aria-current=page]") && !!doc.querySelector(".area-column:not([hidden]) .nav-row");
+        if (next && !beyond && !own && grid.contains(next) && Math.abs(next.getBoundingClientRect().top - active.getBoundingClientRect().top) < 1) {
           e.preventDefault(); focusTo(next); return;
         }
       }
       const shown = doc.querySelector<HTMLElement>(".area-column:not([hidden])");
       const area = shown && visible(shown) ? shown : undefined;
       const to = !area ? undefined
-        : dir === "right" && active.closest(".rail, .workspace-nav") ? area.querySelector<HTMLElement>(".nav-row[aria-current=page]") ?? area.querySelector<HTMLElement>(".nav-row")
-        : dir === "left" && area.contains(active) ? nav?.querySelector<HTMLElement>(":is(.rail,.workspace-nav) button[aria-current=page]") ?? nav?.querySelector<HTMLElement>(":is(.rail,.workspace-nav) button")
+        : dir === "right" && active.closest(".rail, .workspace-nav, .workspace-tools button[aria-current=page]") ? area.querySelector<HTMLElement>(".nav-row[aria-current=page]") ?? area.querySelector<HTMLElement>(".nav-row")
+        : dir === "left" && area.contains(active) ? nav?.querySelector<HTMLElement>(":is(.rail,.workspace-nav,.workspace-tools) button[aria-current=page]") ?? nav?.querySelector<HTMLElement>(":is(.rail,.workspace-nav) button")
         : undefined;
       if (to) { e.preventDefault(); focusTo(to); return; }
       // → am rechten Rand der Bereichsleiste geht in den Inhalt (erstes Bedienelement unter dem Kopf), wie in Linear;

@@ -32,6 +32,35 @@ describe("Willkommensseite beim Verbinden", () => {
     expect(r.asked).toHaveLength(2);
   });
 
+  it("erkennt auch die unberührte Seite früherer Fassungen, eine geänderte Zeile darin nicht", () => {
+    const former: Record<string, string> = {
+      "Create a page with Create at the top of the sidebar": "Create a page with + next to Private in the sidebar",
+      "Find all your pages in the Library": "Drag pages in the sidebar to reorder or nest them",
+      "People and files, next to your pages in the Library. Meetings are in the Calendar.": "People, calls and files, under More in the sidebar.",
+      "Based works without an account. Your workspace lives in a file on this device and nothing leaves it unless you ask.": "Based works without an account. Your workspace lives in a file on this Mac and nothing leaves it unless you ask.",
+    };
+    for (const section of [true, false]) {
+      const { store, id } = fresh();
+      const guides = addWelcomeGuides(store, id);
+      const seen = new Set<string>();
+      store.transact("t", (tx) => {
+        for (const p of [id, ...guides]) {
+          let drop = false;
+          for (const c of [...store.children("b:" + p)]) {
+            const text = String(store.blocks.get(c)!.text ?? "");
+            if (text === "Work and other people") drop = !section;
+            if (drop) { tx.remove(`block:${c}`); continue; }
+            if (former[text]) { seen.add(text); tx.update(c, (b) => { b.text = former[text]!; }); }
+          }
+        }
+      });
+      expect(seen.size).toBe(section ? 4 : 3);
+      expect(untouchedWelcome(store)).toBe(id);
+      store.transact("t", (tx) => tx.update(store.children("b:" + guides[0]!)[1]!, (b) => { b.text = "Mine"; }));
+      expect(untouchedWelcome(store)).toBeUndefined();
+    }
+  });
+
   it("bleibt am leeren Server, bei nur gelöschten Seiten und wenn er nicht antwortet", async () => {
     for (const get of [reply([]).get, reply([page({ trashedAt: 1 })]).get, (async () => new Response("", { status: 500 })) as unknown as typeof fetch]) {
       const { store, id } = fresh();

@@ -12,6 +12,8 @@ export interface RedactModel {
 }
 
 export interface RedactorOptions extends RuleOptions {
+  /** Angaben, die der Mensch für diese Nachricht ausdrücklich im Klartext freigegeben hat. */
+  except?: ReadonlySet<string>;
   model?: RedactModel | undefined;
 }
 
@@ -22,7 +24,9 @@ export interface RedactResult {
 
 // Auch ohne spitze Klammern (Modelle lassen sie gern weg) oder mit maskierten (Markdown `\\<`, HTML `&lt;`), aber nie
 // mitten in einem Wort.
-const PLACEHOLDER = /(?:\\?<|&lt;)?\b(PERSON|EMAIL|PHONE|IBAN|CARD|ADDRESS|SECRET)_(\d{1,4})\b(?:\\?>|&gt;)?/g;
+const PLACEHOLDER = /(?:\\?<|&lt;)?\b(PERSON|EMAIL|PHONE|IBAN|CARD|ADDRESS|SECRET)_(\d{1,6})\b(?:\\?>|&gt;)?/g;
+
+const placeholders = (text: string): string[] => [...text.matchAll(PLACEHOLDER)].map((m) => `<${m[1]}_${m[2]}>`);
 
 /** Steht in `answer` ein Platzhalter, der nicht schon in `asked` stand? Dann fehlen dort echte Angaben. */
 export function hasStrayPlaceholder(answer: string, asked: string): boolean {
@@ -37,6 +41,10 @@ export class Redactor {
   private counters = new Map<RedactKind, number>();
   /** Platzhalter, die seit `beginTurn` benutzt wurden (für „n details redacted“). */
   private used = new Set<string>();
+  /** Standen schon so im Text des Menschen: diese Nummern vergibt der Redactor nicht. */
+  private taken = new Set<string>();
+  /** Davon kamen diese nicht vom Modell: aus der Nachricht, einer Seite oder einem Werkzeug. */
+  private given = new Set<string>();
 
   constructor(private opts: RedactorOptions = {}) {}
 
@@ -68,7 +76,8 @@ export class Redactor {
     const key = kind + "\u0000" + (kind === "EMAIL" ? value.toLowerCase() : value.replace(/\s+/g, " "));
     let p = this.byValue.get(key);
     if (!p) {
-      const n = (this.counters.get(kind) ?? 0) + 1;
+      let n = (this.counters.get(kind) ?? 0) + 1;
+      while (this.taken.has(`<${kind}_${n}>`)) n += 1;
       this.counters.set(kind, n);
       p = `<${kind}_${n}>`;
       this.byValue.set(key, p);
@@ -82,7 +91,8 @@ export class Redactor {
     let out = "";
     let last = 0;
     for (const d of detections) {
-      out += text.slice(last, d.start) + this.placeholderFor(d.kind, d.value);
+      // Umfasst die Fundstelle einen schon gesetzten Platzhalter, gehört dessen Wert zur Zuordnung.
+      out += text.slice(last, d.start) + this.placeholderFor(d.kind, this.restore(d.value));
       last = d.end;
     }
     return out + text.slice(last);
@@ -91,7 +101,7 @@ export class Redactor {
   /** Nur Regeln (synchron). Bereits gesetzte Platzhalter bleiben unangetastet. */
   redact(text: string): RedactResult {
     if (!text) return { text, detections: [] };
-    const detections = detectSensitive(text, this.opts).filter((d) => !this.isPlaceholderSpan(text, d));
+    const detections = this.open(text, detectSensitive(text, this.opts));
     return { text: this.apply(text, detections), detections };
   }
 
@@ -100,49 +110,75 @@ export class Redactor {
     if (!text || !this.opts.model) return this.redact(text);
     const rules = detectSensitive(text, this.opts);
     const fromModel = (await this.opts.model.detect(text, signal)).map((d) => ({ ...d, value: text.slice(d.start, d.end) }));
-    const detections = resolveOverlaps([...rules, ...fromModel]).filter((d) => d.value.trim() && !this.isPlaceholderSpan(text, d));
+    const detections = this.open(text, resolveOverlaps([...rules, ...fromModel]).filter((d) => d.value.trim()));
     return { text: this.apply(text, detections), detections };
   }
 
-  private isPlaceholderSpan(text: string, d: Detection): boolean {
-    PLACEHOLDER.lastIndex = 0;
-    for (const m of text.matchAll(PLACEHOLDER)) if (d.start < m.index + m[0].length && m.index < d.end) return true;
-    return false;
+  /**
+   * Was davon noch zu ersetzen ist. Ausgenommen ist nur, was ganz in einem Platzhalter liegt: In
+   * `eva+PERSON_1@example.org` steht einer mitten in einer echten Adresse, und die bleibt eine Fundstelle.
+   */
+  private open(text: string, found: Detection[]): Detection[] {
+    this.reserve(text);
+    const spans = [...text.matchAll(PLACEHOLDER)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+    return found.filter((d) => !this.opts.except?.has(d.value) && !spans.some((s) => s.start <= d.start && d.end <= s.end));
   }
 
-  /** Platzhalter zurück in echte Werte; unbekannte bleiben stehen. */
-  restore(text: string): string {
+  /** Was in `text` schon wie ein Platzhalter aussieht, wird nicht noch einmal vergeben. `given`: Das Modell schrieb es nicht. */
+  reserve(text: string, given = false) {
+    for (const p of placeholders(text)) {
+      if (this.byPlaceholder.has(p)) continue;
+      this.taken.add(p);
+      if (given) this.given.add(p);
+    }
+  }
+
+  /** Steht in `text` ein Platzhalter, zu dem es keine Angabe gibt und der auch nicht aus den Unterlagen stammt? */
+  hasStray(text: string): boolean {
+    return placeholders(text).some((p) => !this.given.has(p));
+  }
+
+  /** Die Platzhalter dieses Redactors, die in `text` stehen: nur sie darf die Antwort darauf zurückbekommen. */
+  issuedIn(text: string): Set<string> {
+    return new Set(placeholders(text).filter((p) => this.byPlaceholder.has(p)));
+  }
+
+  /** Platzhalter zurück in echte Werte; unbekannte bleiben stehen, mit `allowed` auch alle anderen. */
+  restore(text: string, allowed?: ReadonlySet<string>): string {
     if (!text || this.byPlaceholder.size === 0) return text;
-    return text.replace(PLACEHOLDER, (all, kind: string, n: string) => this.byPlaceholder.get(`<${kind}_${n}>`)?.value ?? all);
+    return text.replace(PLACEHOLDER, (all, kind: string, n: string) => {
+      const p = `<${kind}_${n}>`;
+      return allowed && !allowed.has(p) ? all : this.byPlaceholder.get(p)?.value ?? all;
+    });
   }
 
   /** Strings in JSON (Tool-Argumente) ersetzen bzw. zurücktauschen. */
   redactJSON(v: JSONValue): JSONValue {
     return mapStrings(v, (s) => this.redact(s).text);
   }
-  restoreJSON(v: JSONValue): JSONValue {
-    return mapStrings(v, (s) => this.restore(s));
+  restoreJSON(v: JSONValue, allowed?: ReadonlySet<string>): JSONValue {
+    return mapStrings(v, (s) => this.restore(s, allowed));
   }
 
   /**
    * Rücktausch für gestreamte Teilstücke: ein Platzhalter, der über zwei Deltas geht („<PERS“ + „ON_1>“), wird
    * zurückgehalten, bis er vollständig ist.
    */
-  streamRestorer(): { push(delta: string): string; flush(): string } {
+  streamRestorer(allowed?: ReadonlySet<string>): { push(delta: string): string; flush(): string } {
     let pending = "";
     return {
       push: (delta: string) => {
         pending += delta;
         // Ab dem letzten möglichen Anfang eines Platzhalters zurückhalten.
-        const m = /<?[A-Z]{0,7}(?:_\d{0,4})?>?$/.exec(pending);
+        const m = /<?[A-Z]{0,7}(?:_\d{0,6})?>?$/.exec(pending);
         let cut = pending.length;
         if (m && m[0].length > 0 && !/>$/.test(m[0])) cut = m.index;
         const ready = pending.slice(0, cut);
         pending = pending.slice(cut);
-        return this.restore(ready);
+        return this.restore(ready, allowed);
       },
       flush: () => {
-        const out = this.restore(pending);
+        const out = this.restore(pending, allowed);
         pending = "";
         return out;
       },
@@ -150,12 +186,19 @@ export class Redactor {
   }
 }
 
+const FIELD = /^[a-z][A-Za-z0-9_]*$/;
+
 function mapStrings(v: JSONValue, f: (s: string) => string): JSONValue {
   if (typeof v === "string") return f(v);
   if (Array.isArray(v)) return v.map((x) => mapStrings(x, f));
   if (v !== null && typeof v === "object") {
     const out: { [k: string]: JSONValue } = {};
-    for (const [k, x] of Object.entries(v)) out[k] = mapStrings(x, f);
+    for (const [k, x] of Object.entries(v)) {
+      // Schlüssel können Inhalt sein („anna@example.org“: …). Feldnamen eines Werkzeugs bleiben, wie sie sind.
+      let key = FIELD.test(k) ? k : f(k);
+      for (let n = 2; Object.hasOwn(out, key); n++) key = `${f(k)} (${n})`;
+      out[key] = mapStrings(x, f);
+    }
     return out;
   }
   return v;
