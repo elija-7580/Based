@@ -15,7 +15,7 @@
 .cal-heading h2 { margin:0; text-wrap:balance; }
 .cal-body { position:relative; flex:1; min-height:0; display:flex; min-width:0; border-block:1px solid var(--line); }
 .cal-scroll, .cal-list, .cal-year, .cal-month { flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; isolation:isolate; }
-.cal-layout { --hour:3.75rem; --labels:3.75rem; display:grid; grid-template-columns:var(--labels) minmax(0,1fr); font-variant-numeric:tabular-nums; }
+.cal-layout { --hour:calc(3.75rem * var(--zoom,1)); --labels:3.75rem; display:grid; grid-template-columns:var(--labels) minmax(0,1fr); font-variant-numeric:tabular-nums; }
 .cal-layout[data-days="7"] { min-width:calc(42rem + var(--labels)); }
 .cal-layout[data-many] { min-width:calc(var(--cal-columns) * 6.7rem + var(--labels)); }
 .cal-body:has(.cal-side) .cal-layout[data-days="7"] { min-width:calc(32rem + var(--labels)); }
@@ -35,6 +35,7 @@
 .cal-zone { min-height:var(--control-md); position:sticky; left:0; z-index:2; background:var(--bg); }
 .cal-zone span:first-child { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .cal-time-labels { position:sticky; left:0; z-index:3; background:var(--bg); }
+.cal-time-labels { cursor:ns-resize; user-select:none; }
 .cal-time-labels > div { height:var(--hour); align-items:flex-start; }
 .cal-time-labels span { transform:translateY(-50%); }
 .cal-time-labels span + span { color:var(--ink); }
@@ -46,6 +47,9 @@
 }
 .cal-hours[data-editable] { cursor:cell; }
 .cal-hours[data-weekend], .cal-date[data-weekend] { background-color:color-mix(in srgb,var(--surface-soft) 60%,transparent); }
+/* Vor und nach der Arbeitszeit: dieselbe Tönung wie am Wochenende. Klicks gehen durch zum Raster. */
+.cal-off { position:absolute; inset-inline:0; pointer-events:none; background-color:color-mix(in srgb,var(--surface-soft) 60%,transparent); }
+.cal-layout:not([data-days="1"]) .cal-hours[data-today] .cal-off { background-color:color-mix(in srgb,var(--ink) 3%,transparent); }
 /* In der Tagesansicht gibt es nur diese eine Spalte: dort keine Tönung. */
 .cal-layout:not([data-days="1"]) .cal-hours[data-today], .cal-date[data-today] { background-color:color-mix(in srgb,var(--selected) 42%,transparent); }
 .cal-event {
@@ -73,10 +77,15 @@
 .cal-event[data-compact] { position:relative; padding-block:var(--space-1); white-space:nowrap; text-overflow:ellipsis; }
 .cal-event[data-compact] .t-meta { display:inline; }
 .cal-event:is(:hover,:focus-visible,[data-selected]), .cal-list-item[data-selected] { z-index:1; outline:1px solid var(--ink); outline-offset:-1px; }
+/* Mehrere gewählt: kräftigere Farbe des Kalenders, damit sie sich von der einen Stelle der Tasten unterscheiden. */
+.cal-event[data-picked] { background:color-mix(in srgb,var(--marker) 34%,var(--bg)); }
+.cal-list-item[data-picked] { background:var(--accent-soft); }
 .cal-resize { position:absolute; bottom:0; left:0; right:0; height:var(--space-2); cursor:ns-resize; }
 .cal-now, .cal-selection { position:absolute; inset-inline:0; pointer-events:none; z-index:2; }
 .cal-now { border-top:1px solid var(--danger); }
 .cal-now span { position:absolute; top:0; left:0; transform:translateY(-50%); background:var(--bg); color:var(--danger); padding-inline:var(--space-1); font-size:var(--type-meta-size); border-radius:var(--radius-pill); }
+/* Bei niedrigen Stunden läge die Uhrzeit auf den Titeln; die Linie sagt dort genug. */
+.cal-layout[data-low] .cal-now span { display:none; }
 .cal-selection, .cal-whole[data-over], .cal-date[data-over] { background:var(--selected); color:var(--ink); outline:1px dashed var(--ink-2); outline-offset:-1px; }
 .cal-selection { padding-inline:var(--space-1); border-radius:var(--radius-sm); }
 .cal-mini-bar { display:flex; align-items:center; justify-content:space-between; }
@@ -141,7 +150,7 @@
   .cal-actions > button, .cal-step > button, .cal-day > button, .cal-date > button, .cal-controls [role="radio"] { min-height:2.75rem; min-width:2.75rem; }
   .cal-scroll[data-count="1"] .cal-day, .cal-scroll[data-count="1"] .cal-zone:first-child { display:none; }
   .cal-scroll[data-count="1"] .cal-layout[data-wide] .cal-day, .cal-scroll[data-count="1"] .cal-layout[data-wide] .cal-zone:first-child { display:flex; }
-  .cal-layout { --hour:5.5rem; }
+  .cal-layout { --hour:calc(5.5rem * var(--zoom,1)); }
   .cal-grid-head .cal-whole { min-height:2.75rem; }
   .cal-event { min-height:2.75rem; }
   .cal-resize { display:none; }
