@@ -258,7 +258,8 @@ Wörter und Reihenfolge; die Anordnung gehört dem Gerät. Am Rechner keine wei�
 - **„Jump back in“** auf Home (`BasedJumpCard` mit `tone`): zuletzt Geöffnetes als fünf, vier oder drei Karten je nach Breite, nie
   zum Schieben. Farbe je Seite aus ihrer Kennung (`home/pageTone.ts`), oben die Farbfläche, das Zeichen halb darauf, Name, Zeit.
   Abschaltbar („Recent pages“). Im leeren Workspace heißt der Abschnitt „Start here“ und trägt den Schnellstart.
-- **Gesichter der Agenten** (`BasedFaces`): Anfangsbuchstabe auf einem der fünf Tische, derselbe Agent überall in derselben Farbe.
+- **Gesichter der Agenten** (`BasedFaces`): Anfangsbuchstabe auf einem der fünf Tische, derselbe Agent überall in derselben Farbe
+  (`faceTone`, auch am iPhone).
 - **Leere Bereiche** zeigen `EmptyDesk` (siehe **Leerzustand**), überall in derselben Höhe unter dem Kopf.
 - **Inbox** trägt überall die Ablage (`inbox`). Die Glocke gehört Benachrichtigungen des Systems (Einstellung, Stummschalten).
 - **Freigabe mit Einzelheiten** (`ApprovalRequest`, `details` an `BasedApproval`): wer möchte was (fett), dann die Angaben, dann

@@ -15,12 +15,13 @@ export const BasedStepMark = ({ state, size }: { state: BasedStepState; size?: n
   <span className="based-step-mark" data-state={state} aria-hidden="true"><StatusCircle state={state === "queued" ? "open" : state} {...(size ? { size } : {})} /></span>;
 
 const TONES = ["sky", "mint", "peach", "lilac", "sun"] as const;
-const tint = (name: string) => [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % 5;
+/** Farbe eines Agenten, aus seinem Namen: am Rechner und am iPhone (NativeChat) dieselbe. */
+export const faceTone = (name: string) => TONES[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length]!;
 
 /** Wer daran arbeitet: Anfangsbuchstaben, höchstens drei. */
 export function BasedFaces({ names }: { names: readonly string[] }) {
   return names.length ? <span className="based-faces" role="img" aria-label={names.join(", ")} data-tip={names.join(", ")}>
-    {names.slice(0, 3).map((n) => <span key={n} data-tone={TONES[tint(n)]} data-theme="light" aria-hidden="true">{n.slice(0, 1).toUpperCase()}</span>)}
+    {names.slice(0, 3).map((n) => <span key={n} data-tone={faceTone(n)} data-theme="light" aria-hidden="true">{n.slice(0, 1).toUpperCase()}</span>)}
     {names.length > 3 ? <span aria-hidden="true">+{names.length - 3}</span> : null}
   </span> : <span className="based-faces" />;
 }
