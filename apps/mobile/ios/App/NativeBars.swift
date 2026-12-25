@@ -248,6 +248,8 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
         browser.gives = next.screen != nil && !next.covered
         browser.islands = (next.islands ?? []).map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height).insetBy(dx: -4, dy: -4) }
         if old?.screen == "search", next.screen != "search" { endSearch() }
+        // Typed before the workspace had opened its search.
+        if old?.screen != "search", next.screen == "search", !asked.isEmpty { store.act(.search, "query", asked) }
         if #available(iOS 18, *) {
             for (tab, item) in zip(next.tabs, tabs) { item.badgeValue = tab.badge.map(String.init) }
         } else {

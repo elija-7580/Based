@@ -363,6 +363,33 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 - Durch Halten geöffnete Menüs an Zeilen bleiben gezeichnet: nur so zieht der Finger ohne abzusetzen zum Eintrag (Punkt 8).
 - In der Pille eines Pickers steht am Telefon nur der Wert (`brief`), der volle Name bleibt für VoiceOver.
 
+#### In SwiftUI: Home, Inbox, Fragen und Suche (seit 25. 12. 2026)
+
+Elija, 25. 12. 2026: „Ja, vier Schirme in SwiftUI“. In der App (nicht im Browser am Handy) zeichnet SwiftUI diese vier
+Schirme, samt Freigaben. Editor, Datenbanken, Tasks, Kalender, Mail und Einstellungen bleiben Web.
+
+| Was | Element von iOS |
+|---|---|
+| Home, Inbox, Suche | `List` in Gruppen (`insetGrouped`) auf `--phone-ground`, Gruppen auf `--phone-card` |
+| Titel | groß im Inhalt; unter den Kopf gerollt steht er klein in der Mitte |
+| Zeile wischen, halten | `swipeActions`, `contextMenu`. Settings > Appearance > Phone > „Gestures“ aus: nur das Wischen entfällt |
+| Nach unten ziehen | aktualisiert (im Browser öffnet es die Suche; dafür gibt es hier den eigenen Tab) |
+| Ansichten und Filter der Inbox | `Picker` als Segmente, `Menu` neben dem Titel |
+| „Ask Based…“, Anfrage in der Inbox | Blatt (`UISheetPresentationController`), halb oder ganz; eine Antwort öffnet es ganz |
+| Suche | `UISearchTab` mit `UISearchController`, Ergebnisse als `List` |
+| Freigabe | Karte mit „Deny“ und „Allow“; beide warten eine halbe Sekunde, nachdem sie erscheinen oder wechseln |
+
+- **Daten und Regeln bleiben im Web.** Ein Bereich beschreibt mit `useNativePart` (`apps/web/src/mobile/nativeScreens.ts`), was
+  zu sehen ist; SwiftUI (`apps/mobile/ios/App/Screens`) zeichnet es und meldet, welche Zeile angetippt wurde. In Swift steht
+  keine Entscheidung: kein Empfänger, keine Sortierung, kein Text außer Namen von Bedienelementen.
+- Eine Freigabe meldet den Schlüssel dessen, was gelesen wurde. Ist im Web inzwischen die nächste dran, geschieht nichts.
+- SwiftUI liegt **hinter** dem Web, das dort durchsichtig ist (`data-native-page`). Blätter, Hinweise mit „Undo“ und
+  Übergänge des Webs liegen deshalb weiter darüber, und eine zurückgewischte Seite gibt den Schirm darunter frei.
+- Neue Angaben sind optional, damit eine ältere Hülle sie überliest. Farben: `Palette.swift`, geprüft gegen `tokens.json`.
+- Ohne `window.basedShell.screens` zeichnet das Web dieselben Schirme wie bisher. Beide Fassungen zeigen dasselbe: Wer Home,
+  Inbox, Fragen oder Suche ändert, ändert auch das Modell.
+- Geprüft: `e2e/phone-swiftui.spec.ts` (was das Web beschreibt), `apps/mobile/ios/UITests` (was man sieht und tippt).
+
 #### Gefühl und Bewegung in der iPhone-App (seit 25. 12. 2026)
 
 Elija, 25. 12. 2026, 03:16: „Die ist bis jetzt nicht nativ, die spielt sich nicht nativ an. Kein Feedback, keine

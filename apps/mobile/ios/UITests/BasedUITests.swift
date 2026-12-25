@@ -78,7 +78,7 @@ final class BasedUITests: XCTestCase {
 
         tab("Inbox")
         photo("04-inbox")
-        let read = find("Outline the January issue")
+        let read = find("Book the studio for 14 January")
         if read.waitForExistence(timeout: 5) {
             // Held halfway the actions stay open, a full swipe would finish the row.
             read.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
@@ -87,7 +87,7 @@ final class BasedUITests: XCTestCase {
             photo("04b-inbox-swipe")
             press(app.buttons["Done"].firstMatch, "Done")
             photo("04c-inbox-done")
-        } else { XCTFail("Missing: a result in the inbox") }
+        } else { XCTFail("Missing: the second request in the inbox") }
         row("Send the issue to 240 readers")
         photo("05-request")
         XCTAssertTrue(app.buttons["Allow"].firstMatch.isEnabled, "Allow stays off")

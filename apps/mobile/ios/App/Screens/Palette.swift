@@ -3,7 +3,7 @@
 import SwiftUI
 
 /// The colours of Based on iPhone. The values come from packages/design-tokens/tokens.json, and a test compares them
-/// (apps/web/test/native-palette.test.ts). Text is `.primary`: ink of iOS and of Based are the same.
+/// (apps/web/src/mobile/nativePalette.test.ts). Text is `.primary`: ink of iOS and of Based are the same.
 enum Palette {
     static let groundColor = pair(0xF7F7F6, 0x141517) // phone-ground
     static let ground = Color(uiColor: groundColor)

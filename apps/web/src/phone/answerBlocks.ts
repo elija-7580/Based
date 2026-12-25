@@ -6,7 +6,7 @@
 import type { NativeBlock } from "../mobile/nativeScreens.js";
 
 const ITEM = /^(\s*)(?:([-*+])|(\d{1,9})[.)])\s+(.*)$/;
-const RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const cellsOf = (line: string) => line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
 /** Nackte Adressen werden Links; Bilder zeigt das Telefon als Namen. */
 const inline = (s: string) => s.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/(?<![\w/(<[])(based:\/\/[a-z][a-z0-9-]*\/[^\s)<>"'\]]*[^\s)<>"'\].,;:!?])/g, "[$1]($1)");
@@ -36,7 +36,7 @@ export function answerBlocks(markdown: string): NativeBlock[] {
       out.push({ kind: "item", mark: box ? (box[1] === " " ? "☐" : "☑") : item[3] ? item[3] + "." : "•", depth: Math.min(3, Math.floor(item[1]!.replace(/\t/g, "    ").length / 2)), text: inline(box ? box[2]! : item[4]!) });
       continue;
     }
-    if (line.includes("|") && RULE.test(lines[i + 1] ?? "") && lines[i + 1]!.includes("-")) {
+    if (line.includes("|") && lines[i + 1]?.includes("|") && RULE.test(lines[i + 1]!)) {
       flush();
       out.push({ kind: "row", cells: cellsOf(line).map(inline), head: true });
       for (i++; lines[i + 1]?.includes("|"); i++) out.push({ kind: "row", cells: cellsOf(lines[i + 1]!).map(inline) });
