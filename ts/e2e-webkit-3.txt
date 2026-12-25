@@ -1,9 +1,21 @@
-success c9e2333284f847bc0bd4ec8ffc9b0d6f258165d0
-  ✓  331 [webkit] › e2e/navigation-work.spec.ts:234:1 › Lange Seitennamen behalten ihre Endung (2.6s)
-  ✓  332 [webkit] › e2e/morning.spec.ts:126:47 › Home shows work completed while away and Enter opens the result · library (2.5s)
-  ✓  333 [webkit] › e2e/morning.spec.ts:126:47 › Home shows work completed while away and Enter opens the result · hidden tab (1.8s)
-  ✓  334 [webkit] › e2e/morning.spec.ts:161:1 › Home shows the history limit after a weekend and opens Inbox (1.7s)
-  ✓  335 [webkit] › e2e/morning.spec.ts:176:1 › all four long recent names stay reachable by keyboard on a phone (1.6s)
+success cd92a3d009a383420b6055a2270af7f62fe97a9e
+  ✓  314 [webkit] › e2e/morning.spec.ts:12:44 › Home 430 › reopens an answer and keeps fast typing · light (8.4s)
+  ✓  317 [webkit] › e2e/native-free.spec.ts:190:1 › Glas wie die übrigen Menüs: Kontextmenü und Blockmenü sehen aus wie „…“ oben rechts (3.8s)
+  ✓  319 [webkit] › e2e/native-free.spec.ts:221:1 › Writing Tools und Schreibvorschläge sind überall aus, Rechtschreibprüfung bleibt (2.8s)
+  ✓  318 [webkit] › e2e/morning.spec.ts:12:44 › Home 430 › reopens an answer and keeps fast typing · dark (8.3s)
+  ✓  320 [webkit] › e2e/native-free.spec.ts:244:1 › Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unverändert (2.9s)
+  ✓  321 [webkit] › e2e/morning.spec.ts:99:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (4.5s)
+  ✓  322 [webkit] › e2e/native-free.spec.ts:269:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) (5.2s)
+  ✓  323 [webkit] › e2e/morning.spec.ts:99:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (4.0s)
+  ✓  324 [webkit] › e2e/native-free.spec.ts:269:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) (4.6s)
+  ✓  325 [webkit] › e2e/morning.spec.ts:99:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (4.1s)
+  ✓  326 [webkit] › e2e/native-free.spec.ts:327:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (2.7s)
+  ✓  327 [webkit] › e2e/morning.spec.ts:99:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (4.0s)
+  ✓  328 [webkit] › e2e/native-free.spec.ts:327:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (3.0s)
+  ✓  329 [webkit] › e2e/morning.spec.ts:126:47 › Home shows work completed while away and Enter opens the result · library (2.5s)
+  ✓  330 [webkit] › e2e/morning.spec.ts:126:47 › Home shows work completed while away and Enter opens the result · hidden tab (2.0s)
+  ✓  331 [webkit] › e2e/morning.spec.ts:161:1 › Home shows the history limit after a weekend and opens Inbox (2.2s)
+  ✓  332 [webkit] › e2e/morning.spec.ts:176:1 › all four long recent names stay reachable by keyboard on a phone (1.8s)
 
 
   1) [webkit] › e2e/graph-overview.spec.ts:7:1 › Large graph keeps the controls clear, groups leaves and reveals search hits 
@@ -27,35 +39,23 @@ success c9e2333284f847bc0bd4ec8ffc9b0d6f258165d0
 
     Error Context: test-results/graph-overview-Large-graph-a6bb6-ves-and-reveals-search-hits-webkit/error-context.md
 
-  2) [webkit] › e2e/morning.spec.ts:12:44 › Home 1728 › reopens an answer and keeps fast typing · dark 
+  2) [webkit] › e2e/mail.spec.ts:1607:1 › Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platzhalter in Zeilenform 
 
-    Error: expect(locator).toHaveAttribute(expected) failed
+    TypeError: Cannot read properties of null (reading 'x')
 
-    Locator:  getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
-    Expected: "true"
-    Received: "false"
-    Timeout:  5000ms
+      1617 |   await expect(page.getByTestId("mail-hints")).toHaveCount(0);
+      1618 |   const e = (await empty.locator(".t-label").boundingBox())!, l = (await page.getByTestId("mail-list").boundingBox())!;
+    > 1619 |   expect(Math.abs(e.x + e.width / 2 - (l.x + l.width / 2))).toBeLessThanOrEqual(16);
+           |                     ^
+      1620 |   await page.getByTestId("mail-filter").getByText("Unread").click();
+      1621 |   await expect(empty).toContainText("Nothing unread");
+      1622 |   await page.getByTestId("mail-filter").getByText("All", { exact: true }).click();
+        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1619:21
 
-    Call log:
-      - Expect "toHaveAttribute" getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' }) with timeout 5000ms
-      - waiting for getByTestId('home').getByTestId('home-list').getByTestId('home-row').filter({ hasText: 'What is the capital of Portugal?' })
-        14 × locator resolved to <div role="option" data-agent="" data-unread="" data-unseen="" data-kind="finished" aria-selected="false" data-testid="home-row" class="based-row home-row" data-key="finished:task:f4e383f4-35f8-4303-9026-6970341b2495" id="home-row-finished_task_f4e383f4-35f8-4303-9026-6970341b2495">…</div>
-           - unexpected value "false"
-
-
-      68 |       await list.focus();
-      69 |       await page.keyboard.press("End");
-    > 70 |       await expect(row).toHaveAttribute("aria-selected", "true");
-         |                         ^
-      71 |       await page.keyboard.press("Enter");
-      72 |       await expect(answer).toHaveText(text);
-      73 |       await expect(answer).toBeFocused();
-        at /home/runner/work/Based/Based/apps/web/e2e/morning.spec.ts:70:25
-
-    Error Context: test-results/morning-Home-1728-reopens--943af-nd-keeps-fast-typing-·-dark-webkit/error-context.md
+    Error Context: test-results/mail-Mail-leere-und-warten-afc27-r-Platzhalter-in-Zeilenform-webkit/error-context.md
 
   2 flaky
     [webkit] › e2e/graph-overview.spec.ts:7:1 › Large graph keeps the controls clear, groups leaves and reveals search hits 
-    [webkit] › e2e/morning.spec.ts:12:44 › Home 1728 › reopens an answer and keeps fast typing · dark 
+    [webkit] › e2e/mail.spec.ts:1607:1 › Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platzhalter in Zeilenform 
   29 skipped
-  302 passed (13.8m)
+  299 passed (15.1m)
