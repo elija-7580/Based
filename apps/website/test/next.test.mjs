@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // The new website (src/next). Builds it once and checks what a visitor, a search engine and the server rely on.
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -220,6 +221,25 @@ test("One mark everywhere: header, footer, browser tab and the files for others"
   each((p) => { const brand = /<a class="brand"[^>]*aria-label="Based Notes, home"[^>]*>([\s\S]*?)<\/a>/.exec(p.html)?.[1]; return brand && outline.every((d) => brand.includes(d)) ? null : "brand missing or drawn differently"; });
   each((p) => (p.html.split(outline.at(-1)).length === 3 ? null : "the mark belongs in the header and at the end of the footer"));
   for (const f of ["mark.svg", "mark-dark.svg"]) assert.ok(outline.every((d) => readFileSync(join(OUT, f), "utf8").includes(d)), `${f} shows another mark`);
-  // The tab icon sits on light and dark browser frames.
-  assert.match(readFileSync(join(OUT, "favicon.svg"), "utf8"), /prefers-color-scheme:dark/);
+});
+
+test("Tab icons bring their own background and get a new address with every new picture", () => {
+  const links = (h) => attrs(h, /<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g), want = links(readFileSync(join(OUT, "index.html"), "utf8"));
+  assert.equal(want.length, 3);
+  each((p) => links(p.html).join() === want.join() ? null : "other icons than the home page");
+  for (const f of want) {
+    const [, sum] = /^\/assets\/(?:tab|touch)\.([0-9a-f]{10})\.(?:svg|png)$/.exec(f);
+    assert.equal(createHash("sha256").update(readFileSync(join(OUT, f))).digest("hex").slice(0, 10), sum, f);
+  }
+  // Safari ignores prefers-color-scheme inside an icon: a bare black B would vanish in its dark address bar.
+  const svg = readFileSync(join(OUT, "favicon.svg"), "utf8");
+  assert.match(svg, /<rect width="100" height="100"[^>]*fill="#FFFFFF"/); assert.doesNotMatch(svg, /prefers-color-scheme/);
+  // Asked for by name, without reading the page.
+  assert.equal(readFileSync(join(OUT, "favicon.ico")).readUInt16LE(2), 1);
+  assert.equal(readFileSync(join(OUT, "apple-touch-icon.png")).readUInt32BE(16), 180);
+});
+
+test("The key for IndexNow lies where Bing looks for it", () => {
+  const [key] = readdirSync(OUT).filter((f) => /^[0-9a-f]{32}\.txt$/.test(f));
+  assert.equal(readFileSync(join(OUT, key), "utf8"), key.slice(0, -4));
 });

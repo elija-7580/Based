@@ -16,9 +16,16 @@ export const MARK = `<svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
 
 const INK = "#1D1D1F", SNOW = "#F5F5F7";
 const file = (label, body, style = "") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="${label}"${style}>${body}</svg>\n`;
+/** The B on a white tile. Safari ignores prefers-color-scheme inside a tab icon (WebKit bug 309949), and a bare black B
+ *  would disappear in its dark address bar. */
+const TAB = `<rect width="100" height="100" rx="23" fill="#FFFFFF"/><rect x="1" y="1" width="98" height="98" rx="22" fill="none" stroke="#000000" stroke-opacity=".12" stroke-width="2"/><path transform="translate(11 11) scale(.78)" d="${STILL}" fill="${INK}"/>`;
+/** Home screens and bookmarks cut the corners themselves and have room for the legs. */
+const TOUCH = `<rect width="100" height="100" fill="#FFFFFF"/><g transform="translate(14 14) scale(.72)">${WALK}</g>`;
+/** What scripts/icons-next.mjs draws from. */
+export const ICONS = { tab: file("Based Notes", TAB), touch: file("Based Notes", TOUCH, ` color="${INK}"`) };
 /** Files next to the pages: browser tab, and the mark for whoever links to the site. */
 export const MARKS = {
-  "favicon.svg": file("Based Notes", `<style>path{fill:${INK}}@media(prefers-color-scheme:dark){path{fill:${SNOW}}}</style><path d="${STILL}"/>`),
+  "favicon.svg": ICONS.tab,
   "mark.svg": file("Based Notes", WALK, ` color="${INK}"`),
   "mark-dark.svg": file("Based Notes", WALK, ` color="${SNOW}"`),
 };

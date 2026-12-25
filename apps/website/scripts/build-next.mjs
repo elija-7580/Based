@@ -21,7 +21,7 @@ import { product } from "../src/next/pages/product.mjs";
 import { compare } from "../src/next/pages/compare.mjs";
 import { guides } from "../src/next/pages/guides.mjs";
 import { more } from "../src/next/pages/more.mjs";
-import { MARKS } from "../src/next/lib/brand.mjs";
+import { ICONS, MARKS } from "../src/next/lib/brand.mjs";
 import { NAME } from "../src/next/lib/facts.mjs";
 import { tone } from "../src/next/lib/look.mjs";
 
@@ -33,6 +33,7 @@ const QUICK_ENTRY = join(ROOT, "..", "web", "src", "calendar", "quickEntry.ts");
 export const PAGES = [home, ...product, ...compare, ...guides, ...more];
 export const outFile = (p) => p.path.endsWith("/") ? p.path.slice(1) + "index.html" : p.path.slice(1);
 export const ogName = (p) => p.path === "/" ? "home" : p.path.replace(/^\/|\/$/g, "").replace(/\W/g, "-");
+const INDEXNOW = "caa95b75dee849c39bf1585e3ee8f906";
 const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 10);
 const read = (f) => readFileSync(join(NEXT, f), "utf8");
 
@@ -79,6 +80,16 @@ function fonts(out) {
   for (const f of ["display-OFL.txt", "pen-OFL.txt"]) put(out, `assets/${f}`, readFileSync(join(NEXT, "fonts", f)));
   return css;
 }
+/** Browsers keep a tab icon for weeks and never ask again under the same name. With the hash in the name a new icon is a new
+ *  address. The plain names stay for everyone who asks for them without reading the page. */
+function icons(out) {
+  const to = {}, png = (f) => readFileSync(join(NEXT, "icons", f));
+  for (const [k, name, ext, data] of [["svg", "tab", "svg", ICONS.tab], ["png", "tab", "png", png("tab-96.png")], ["touch", "touch", "png", png("touch-180.png")]]) {
+    to[k] = `/assets/${name}.${hash(data)}.${ext}`; put(out, to[k].slice(1), data);
+  }
+  put(out, "favicon.ico", png("favicon.ico")); put(out, "apple-touch-icon.png", png("touch-180.png"));
+  return to;
+}
 const FILES = {};
 const named = (html) => Object.entries(FILES).reduce((h, [a, b]) => h.replaceAll(a, b), html);
 
@@ -87,14 +98,16 @@ export function build(out) {
   const css = fonts(out), js = `${bundle()}M.site.start();\nM.visits.start();\n`;
   const cssPath = `/assets/site.${hash(css)}.css`, jsPath = `/assets/site.${hash(js)}.js`;
   put(out, cssPath.slice(1), css); put(out, jsPath.slice(1), js);
-  const pics = pictures(out);
+  const pics = pictures(out), tab = icons(out);
   for (const p of PAGES) {
     const og = `/og/${ogName(p)}.jpg`;
-    put(out, outFile(p), pics(named(document(p, { css: cssPath, js: jsPath, og: existsSync(join(NEXT, og)) ? og : "/og.png" }))));
+    put(out, outFile(p), pics(named(document(p, { css: cssPath, js: jsPath, og: existsSync(join(NEXT, og)) ? og : "/og.png", icons: tab }))));
   }
   if (existsSync(join(NEXT, "og"))) cpSync(join(NEXT, "og"), join(out, "og"), { recursive: true });
   put(out, "sitemap.xml", sitemap()); put(out, "llms.txt", llms());
   put(out, "robots.txt", `User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`);
+  // IndexNow (Bing and others) takes notes about changed pages only from whoever can put this file here. The key is public.
+  put(out, `${INDEXNOW}.txt`, INDEXNOW);
   // The proof for the Search Console, and the picture for links that were shared before each page had its own.
   cpSync(join(ROOT, "src", "static", "googleabce878e470a9194.html"), join(out, "googleabce878e470a9194.html"));
   cpSync(join(NEXT, "og.png"), join(out, "og.png"));

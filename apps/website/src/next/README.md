@@ -20,7 +20,8 @@ neben der Überschrift. Papiere sind eckig, Bedienelemente rund wie in der App (
 - **Logo:** Das schwarze B der Überschriften, mitten im Schritt (Elija, 25.12.2026). Quelle ist `lib/brand.mjs`; Kopf,
   Fuß, Browser-Tab, `mark.svg` und die Bilder zum Teilen nehmen es von dort. Oben steht es wie auf einem Briefkopf neben
   dem Namen, am Seitenende als Firmenschild über die ganze Breite. Im Browser-Tab hat es keine Beine, dort wären sie
-  nicht zu erkennen. Mac, iPhone und Watch haben noch das Zeichen aus `docs/design/logo`.
+  nicht zu erkennen, dafür eine weiße Kachel: Safari beachtet `prefers-color-scheme` in Symbolen nicht. Symbole tragen
+  ihre Prüfsumme im Namen, weil Browser sie sonst wochenlang behalten. Mac, iPhone und Watch haben noch das Zeichen aus `docs/design/logo`.
 
 **Online** ist `public/` auf dem Branch `deploy`. Ein Merge nach main stellt nichts online.
 
@@ -31,6 +32,7 @@ node apps/website/scripts/build-next.mjs                 # nach apps/website/pub
 pnpm --filter @based/website serve                       # http://localhost:4321
 node apps/website/scripts/build-next.mjs --preview DIR   # eine einzige index.html mit allen Seiten, ohne Server
 node apps/website/scripts/og-next.mjs                    # Bilder für geteilte Links neu zeichnen (braucht Playwright)
+node apps/website/scripts/icons-next.mjs                 # Symbole als PNG und ICO neu zeichnen, nach jeder Änderung am Zeichen
 node --test apps/website/test/next.test.mjs
 ```
 
@@ -51,6 +53,7 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
 | `client/` | im Browser: `morph` (Dinge wandern von ihrem alten an ihren neuen Platz), `demo`, `site` |
 | `shots/` | Bilder aus der echten App, nur Beispieldaten: `<name>-light.webp`, `-dark.webp`, `-1360.webp`; tauschen = Datei ersetzen |
 | `og/` | ein Bild je Seite für geteilte Links |
+| `icons/` | Symbole für Startbildschirm, Lesezeichen und ältere Browser |
 
 - **Aufzählungen:** Eine Liste steht nur allein, wenn ihr nichts gegenübersteht. Sonst sagt sie beide Seiten: gedacht und
   gemacht (`thoughts`), getippt und bekommen (`typed`), zwei Blätter (`facing`), geht noch nicht und bis dahin (`gaps`),

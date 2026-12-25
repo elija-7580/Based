@@ -132,7 +132,7 @@ const letterhead = (p) => p.path === "/" ? "" : `<div class="desk"><div class="w
 /** What stands inside <main>. */
 export const main = (p) => `${letterhead(p)}${p.body.replace(ART, drawing(p.path) ? `<div class="fig">${art(drawing(p.path))}</div>` : "")}${p.faq && p.path !== "/faq/" ? faq(p.faq) : ""}${p.next ? next(p.next) : ""}${p.end === false ? "" : end(p.end)}`;
 
-export function document(p, { css, js, og }) {
+export function document(p, { css, js, og, icons }) {
   const url = SITE + p.path;
   return `<!doctype html>
 <html lang="en">
@@ -148,7 +148,7 @@ ${p.index === false ? `<meta name="robots" content="noindex">` : `<link rel="can
 <meta property="og:type" content="website"><meta property="og:site_name" content="${NAME.full}"><meta property="og:url" content="${url}">
 <meta property="og:title" content="${esc(p.title)}"><meta property="og:description" content="${esc(p.description)}">
 <meta property="og:image" content="${SITE}${og}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(p.title)}"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="${icons.png}" type="image/png" sizes="96x96"><link rel="icon" href="${icons.svg}" type="image/svg+xml" sizes="any"><link rel="apple-touch-icon" href="${icons.touch}">
 <link rel="preload" href="${FONTS.display}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${css}">
 <script type="module" src="${js}"></script>
