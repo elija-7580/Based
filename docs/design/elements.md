@@ -378,8 +378,9 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 
 Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. Das geschieht Schirm für Schirm, die App bleibt
 dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks,
-Library und jede Datenbank, die als Liste oder Board steht (eine Tabelle steht am Telefon als Liste). Noch Web: Boards mit Bahnen, die übrigen Ansichten, Zeilen und
-Seiten mit dem Editor, Kalender, Mail, Chat, Agenten, Einstellungen.
+Library, jede Datenbank, die als Liste oder Board steht (eine Tabelle steht am Telefon als Liste), und Seiten mit Text. Noch
+Web: Boards mit Bahnen, die übrigen Ansichten, Zeilen, Kalender, Mail, Chat, Agenten, Einstellungen und Seiten, in denen
+etwas steht, das iOS noch nicht zeichnet (Tabelle, Spalten, Datenbank, Board, Datei, Formel als Block, Embed, Meeting).
 
 | Was | Element von iOS |
 |---|---|
@@ -398,11 +399,20 @@ Seiten mit dem Editor, Kalender, Mail, Chat, Agenten, Einstellungen.
 | Neue Zeile | Feld in der Liste (Knopf im Kopf: ganz oben; „New“ unter der Gruppe: dort). Return legt an und lässt das Feld offen, leer schließt es. Nichts Leeres bleibt zurück |
 | Umsortieren | Zeile halten und ziehen (`onMove`), solange die Ansicht nicht sortiert ist |
 | Von Home in eine Liste | schiebt sich herein; Wischen vom linken Rand führt zurück, Home liegt darunter |
+| Seite | Ein Textfeld (`UITextView`, TextKit 2) für die ganze Seite auf `phone-paper`: Auswahl über Absätze, Diktat, Lupe und Autokorrektur wie überall. Jeder Block ist ein Absatz; Punkte, Zahlen, Kreise, Kästen und Bilder zeichnet `PageInk.swift` daneben |
+| Titel, Zeichen, Cover | rollen mit der Seite. Ohne Zeichen steht „Add icon“ nur da, während der Titel geschrieben wird; ein Tipp öffnet die Emoji-Tastatur |
+| Über der Tastatur | schwebende Leiste aus Glas (vor iOS 26 ein Streifen), rollt seitlich: Insert, Turn into, To-do, Zeichenformat, Link, Color, Einrücken, Verschieben, Mention, Undo, More; rechts fest „Hide keyboard“. Was an der Schreibmarke gilt, liegt auf `phone-panel-well` |
+| „/“ und „@“ | Liste über der Leiste, Zeilen 48 pt, höchstens viereinhalb sichtbar; sie filtert beim Tippen |
+| Backlinks | Zeilen unter dem Text |
 | Freigabe | Karte mit „Deny“ und „Allow“; beide warten eine halbe Sekunde, nachdem sie erscheinen oder wechseln |
 
 - **Daten und Regeln bleiben im Web.** Ein Bereich beschreibt mit `useNativePart` (`apps/web/src/mobile/nativeScreens.ts`), was
   zu sehen ist; SwiftUI (`apps/mobile/ios/App/Screens`) zeichnet es und meldet, welche Zeile angetippt wurde. In Swift steht
   keine Entscheidung: kein Empfänger, keine Sortierung, kein Text außer Namen von Bedienelementen.
+- **Text schreibt iOS, Regeln hat das Web.** Das Textfeld ändert sich sofort und meldet „von–bis wurde zu …“ (`PageScreen.swift`).
+  `apps/web/src/mobile/pageText.ts` macht daraus dieselben Befehle wie im Browser („- “ wird ein Punkt, Return teilt) und schickt
+  nur zurück, was sich dadurch geändert hat. Das Feld übernimmt das erst, wenn alles eigene Getippte darin ist. Neue
+  Blockarten: zuerst `nativePageFits` und `PageInk.swift`, bis dahin zeigt sie das Web.
 - Eine Freigabe meldet den Schlüssel dessen, was gelesen wurde. Ist im Web inzwischen die nächste dran, geschieht nichts.
 - SwiftUI liegt **hinter** dem Web, das dort durchsichtig ist (`data-native-page`). Blätter, Hinweise mit „Undo“ und
   Übergänge des Webs liegen deshalb weiter darüber, und eine zurückgewischte Seite gibt den Schirm darunter frei.
