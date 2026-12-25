@@ -366,11 +366,14 @@
   border-radius: var(--radius-sm);
 }
 .dbui-list-row:hover { background: var(--surface-soft); }
+/* Gewählt (layouts/rowPick.tsx): dieselbe Fläche wie eine gewählte Zeile der Tabelle. */
+.dbui-list-row[data-picked], .dbui-card[data-picked] { background: var(--selected); }
+.dbui-card[data-picked] { box-shadow: inset 0 0 0 1px var(--ink-2); }
+.dbui-board-wrap, .dbui-list-wrap { display: contents; }
 /* 22. 12. 2026 (v12, Punkt 2): ganzseitig trennt eine Haarlinie die Zeilen, wie in den übrigen Listen der App. */
 .dbui-root:not(.inline) .dbui-list-row { border-radius: 0; border-bottom: 1px solid var(--line); min-height: var(--dbui-row); }
 .dbui-list-row .dbui-agent-bar { left: 0; }
 /* Werkzeuge der Listenzeile (15.12.2026): wie in der Tabelle „Duplicate“ und „Delete“, vor dem Menü; nur Deckkraft, 120 ms. */
-.dbui-list-wrap { display: contents; }
 .dbui-list-tools { flex: none; display: inline-flex; align-items: center; opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out); }
 .dbui-list-row:hover .dbui-list-tools, .dbui-list-row:focus-within .dbui-list-tools { opacity: 1; pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .dbui-list-tools { transition: none; } }

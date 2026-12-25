@@ -6,6 +6,7 @@
 import { containingPage, isRunsDatabase, isTrashed, parseKey, plainText, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, type Block, type Database, type PropertySchema, type RecordKeyString, type WorkspaceStore } from "@based/core";
 import { SWIFT_EPOCH_MS } from "../agents/records.js";
 import { CRM_BLOCK_ID } from "../crm/customers.js";
+import { isDayTitle } from "./dayPage.js";
 
 export interface DueItem {
   rowID: string;
@@ -79,7 +80,9 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
       if (!v) continue;
       const at = toMs(v.start);
       if (at < fromMs || at > toMs_ || rule.isDone(row)) continue;
-      out.push({ rowID: row.id, title: titleOf(store, row.id) || "Untitled", databaseID: db.id, databaseTitle: dbTitle, dueMs: at, allDay: !v.includeTime });
+      const title = titleOf(store, row.id) || "Untitled";
+      if (isDayTitle(title)) continue;
+      out.push({ rowID: row.id, title, databaseID: db.id, databaseTitle: dbTitle, dueMs: at, allDay: !v.includeTime });
     }
   }
   out.sort((a, b) => a.dueMs - b.dueMs || (a.rowID < b.rowID ? -1 : 1));

@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { DueItem } from "@based/brain/home";
 import type { CalendarEvent } from "@based/brain/calendar";
-import { taskHint, tasksByDay } from "./dayTasks.js";
+import { listStops, taskHint, tasksByDay } from "./dayTasks.js";
 import { dueReminders, leadLabel, leadOf, reminderText } from "./reminders.js";
 import { eventKey } from "./planner.js";
 
@@ -23,6 +23,11 @@ describe("fällige Aufgaben im Kalender", () => {
     const map = tasksByDay([item("a", at(23)), item("a", at(23)), item("t", at(23), { todoID: "x" }), item("u", 0, { undated: true })], at(22));
     expect(map.get(at(23))!.map((t) => t.rowID)).toEqual(["a"]);
     expect(map.size).toBe(1);
+  });
+  it("in der Liste gehen die Tasten je Tag erst durch die Aufgaben, dann durch die Termine", () => {
+    const tasks = tasksByDay([item("a", at(18)), item("b", at(23))], at(22));
+    const events = [{ key: "early", startMs: at(20) }, { key: "today", startMs: at(22, 9) }, { key: "later", startMs: at(24, 9) }];
+    expect(listStops([at(22), at(23), at(24)], tasks, events)).toEqual(["task:a", "early", "today", "task:b", "later"]);
   });
 });
 

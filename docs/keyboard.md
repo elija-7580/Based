@@ -77,6 +77,8 @@ In der Tabelle öffnet ⌥C den Spaltentyp. ⇧ und Pfeile markieren Zellen. ⇧
 Auf Home öffnet Q „New idea“. Tippen und mit ⌘Enter oder Strg+Enter im Eingang speichern. H stellt den ausgewählten erledigbaren Eintrag auf Home in diesem Tab für eine Stunde zurück. Die Fälligkeit bleibt unverändert. ⌘Z holt ihn zurück. Auf einer Mailfreigabe öffnet Enter die Prüfung, ohne zu senden.
 
 Mehrere Einträge auf Home (seit 24. 12. 2026): X wählt die Zeile, ⇧X wählt von der ersten gewählten bis hierher, ⇧J und ⇧K erweitern um eine Zeile, ⌘A wählt alles, was sich erledigen lässt, Esc hebt die Auswahl auf. Mit der Maus: ⇧Klick für einen Bereich, ⌘Klick für einzelne Zeilen. E erledigt die Auswahl. E gedrückt halten erledigt Zeile für Zeile. In beiden Fällen holt ein ⌘Z alles zurück.
+
+Dasselbe gilt seit 25. 12. 2026 für Aufgaben in Calendar → List, für Tasks und für Listen, Boards und Tabellen jeder Datenbank mit Status: ⌘A, X, ⇧X, ⌘-Klick und ⇧-Klick wählen, E erledigt alle Gewählten, Esc hebt auf. Ein ⌘Z nimmt alles zurück.
 Bei einem gescheiterten Unteragenten, einer Routine oder einem Schritt im laufenden Plan startet R den gewählten Lauf erneut.
 
 ### Schnellsuche am Desktop
