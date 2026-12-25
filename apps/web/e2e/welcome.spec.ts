@@ -613,11 +613,14 @@ test("Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen", a
         el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: to }));
       }, by);
       const main = async () => { const box = (await welcome(page).locator(".tour-actions [data-variant=primary]").boundingBox())!; return { width: box.width, end: Math.round(box.y + box.height) }; };
+      // Auf dem iPhone SE stand die letzte Zeile unter dem Knopf. 20 px gehören dort noch der Statuszeile.
+      const room = async () => (await welcome(page).locator(".tour-actions").boundingBox())!.y - Math.max(...await step(page).locator(".tour-point").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().bottom)));
       await expect(step(page)).toHaveAttribute("data-step", "welcome");
       await page.screenshot({ path: SHOTS + `phone-welcome-${width}.png` });
       if (browserName === "webkit") await welcome(page).getByRole("button", { name: /^Continue/ }).click(); else await swipe(-120);
       await expect(step(page)).toHaveAttribute("data-step", "data");
       const data = await main();
+      expect(await room()).toBeGreaterThanOrEqual(20);
       expect(data.width).toBeGreaterThanOrEqual(width - 40); // 2 × 16 Rand und in WebKit am Rechner 8 für den Rollbalken
       // Darunter nur „Back“ und „Skip“, dann endet der Schirm: Vor dem ersten Ort gibt es keine Leiste.
       await expect(page.locator(".phone-dock")).toBeHidden();
@@ -628,6 +631,7 @@ test("Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen", a
       await welcome(page).getByRole("button", { name: "Continue" }).click();
       await expect(step(page)).toHaveAttribute("data-step", "beta");
       const beta = await main();
+      expect(await room()).toBeGreaterThanOrEqual(20);
       expect(beta.end).toBe(data.end);
       // Rollt nur einer der Schritte, nimmt der Rollbalken eines Browsers am Rechner ihm 8 px. Am Telefon liegt er darüber.
       expect(Math.abs(beta.width - data.width)).toBeLessThanOrEqual(8);

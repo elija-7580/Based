@@ -355,7 +355,7 @@ private struct CheckBox: View {
 
 /// Something written into a sheet: a value, a comment, sub-tasks one after the other.
 struct WriteSheet: View {
-    enum Outcome { case done, again, refused(String) }
+    enum Outcome { case done, refused(String) }
     let title: String
     /// What it belongs to: the sheet covers the page it came from.
     var about = ""
@@ -365,13 +365,14 @@ struct WriteSheet: View {
     var keys: UIKeyboardType = .default
     /// Return makes a new line instead of sending.
     var long = false
+    /// One after the other: Return frees the field at once, so what is typed while the last one is on its way stays whole.
+    var many = false
     @State var text: String
     /// Keeps what was written when the sheet is pushed away.
     var kept: (String) -> Void = { _ in }
     let send: (String, @escaping (Outcome) -> Void) -> Void
     @State private var error: String?
     @State private var busy = false
-    @State private var next = false
     @FocusState private var writing: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -410,23 +411,29 @@ struct WriteSheet: View {
     }
 
     private func go() {
-        // Return while the last one is still on its way: it goes right after it.
-        guard !busy else { next = true; return }
+        if many, !text.trimmingCharacters(in: .whitespaces).isEmpty { return goOn() }
+        guard !busy else { return }
         busy = true
-        next = false
-        let sent = text
-        send(sent) { outcome in
+        send(text) { outcome in
             busy = false
             switch outcome {
             case .done: Haptics.shared.play(.success); dismiss()
-            case .again:
-                Haptics.shared.play(.soft)
-                // What was written meanwhile belongs to the next one.
-                text = text.hasPrefix(sent) ? String(text.dropFirst(sent.count)) : text
-                writing = true
-                if next, !text.isEmpty { go() }
             case .refused(let why): Haptics.shared.play(.error); error = why
             }
+        }
+    }
+
+    private func goOn() {
+        let sent = text
+        text = ""
+        writing = true
+        Haptics.shared.play(.soft)
+        send(sent) { outcome in
+            guard case .refused(let why) = outcome else { return }
+            Haptics.shared.play(.error)
+            text = text.isEmpty ? sent : sent + " " + text
+            // After the text: a change of it takes the message away.
+            DispatchQueue.main.async { error = why }
         }
     }
 }

@@ -81,7 +81,9 @@ struct ApprovalCard: View {
     @ViewBuilder private var decision: some View {
         if type.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 10) {
-                Text(model.title).font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet).lineLimit(2).accessibilityHidden(true)
+                Text(model.title).font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet).lineLimit(2)
+                    // A list would press it into one line.
+                    .fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
                 buttons
             }
         } else { HStack(spacing: 10) { buttons } }

@@ -230,9 +230,9 @@ final class BasedUITests: XCTestCase {
         dismissMenu("Settings")
 
         create()
-        XCTAssertTrue(app.buttons["Quick note"].waitForExistence(timeout: 5), "The menu of iOS did not open")
+        XCTAssertTrue(app.buttons["New project"].waitForExistence(timeout: 5), "The menu of iOS did not open")
         photo("03-new-menu")
-        dismissMenu("Quick note")
+        dismissMenu("New project")
 
         tab("Inbox")
         photo("04-inbox")
@@ -464,12 +464,11 @@ final class BasedUITests: XCTestCase {
         photo("31-task")
         for _ in 0..<4 where !(comment.exists && comment.isHittable) { page.swipeUp(velocity: .slow); pause(0.6) }
         press(app.descendants(matching: .any)["row-add-subtask"].firstMatch, "Add a sub-task")
-        write.typeText("Label the boxes\n")
-        pause(0.8)
-        write.typeText("Empty the fridge\n")
+        // Without a pause: what is typed while the first one is on its way must stay whole.
+        write.typeText("Label the boxes\nWrap the glasses\nEmpty the fridge\n")
         pause(0.8)
         press(app.buttons["Cancel"].firstMatch, "Cancel")
-        XCTAssertTrue(find("Empty the fridge").waitForExistence(timeout: 8), "The second sub-task is missing")
+        for name in ["Label the boxes", "Wrap the glasses", "Empty the fridge"] { XCTAssertTrue(find(name).waitForExistence(timeout: 8), "The sub-task “\(name)” is missing") }
         for _ in 0..<4 where !comment.isHittable { page.swipeUp(velocity: .slow); pause(0.6) }
         press(comment, "Write a comment")
         write.typeText("The van comes at nine.")

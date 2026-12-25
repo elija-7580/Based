@@ -145,6 +145,7 @@ html[data-phone] .shell .desk { padding-top: calc(env(safe-area-inset-top, 0rem)
 html[data-phone] .shell .desk .logo-intro { margin-left: 0; }
 /* Auf dem iPhone SE gehört die Höhe dem Text: Er war über den Knöpfen abgeschnitten. */
 @media (max-height: 44em) and (max-width: 40rem) { html[data-phone] .shell .welcome-tour .desk { --unit: 0.03rem; padding-top: calc(env(safe-area-inset-top, 0rem) + var(--space-3)); } }
+@media (max-height: 44em) and (max-width: 40rem) { html[data-phone] .shell .welcome-tour { gap: var(--space-3); } html[data-phone] .shell .tour-point { padding-block: var(--space-2); } }
 html[data-phone] .shell .tour-actions {
   position: sticky; bottom: 0; z-index: 1; margin: auto calc(var(--space-4) * -1) 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1) var(--space-2);
   padding: var(--space-3) var(--space-4) calc(env(safe-area-inset-bottom, 0rem) + var(--space-2)); background: var(--phone-fade);

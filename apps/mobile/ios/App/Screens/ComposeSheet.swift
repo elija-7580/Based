@@ -319,6 +319,8 @@ struct ComposeSheet: View {
                     group("When", when, delivery.value)
                     group("Send, with time to undo", undo, delivery.value)
                 } label: { sign(delivery.value == "later" ? "clock.fill" : "clock") }
+                    // Opened upwards, iOS would turn the order around.
+                    .menuOrder(.fixed)
                     .accessibilityLabel("Delivery").accessibilityValue(delivery.choices.first { $0.id == delivery.value }?.label ?? "").accessibilityIdentifier("compose-delivery")
             }
             if let signature = model.signature {

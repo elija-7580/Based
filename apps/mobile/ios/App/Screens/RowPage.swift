@@ -50,10 +50,10 @@ extension PageScreen: RowPartsHost {
 
     func addSubtask() {
         Haptics.shared.play(.soft)
-        sheet(WriteSheet(title: "New sub-task", button: "Add", hint: "Name", text: "", send: { [store] text, done in
+        sheet(WriteSheet(title: "New sub-task", button: "Add", hint: "Name", many: true, text: "", send: { [store] text, done in
             // Return on an empty line ends it, as in a list.
             guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { done(.done); return }
-            store.call("subtasks", "add", [text]) { done($0 as? Bool == true ? .again : .refused("Couldn’t add this. It stays here.")) }
+            store.call("subtasks", "add", [text]) { done($0 as? Bool == true ? .done : .refused("Couldn’t add this. It stays here.")) }
         }))
     }
 
