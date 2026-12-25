@@ -100,7 +100,7 @@ struct AskSheet: View {
         let press = { Haptics.shared.play(.soft); store.act(.ask, "press", choice.id) }
         if choice.primary == true { Button(choice.label, action: press).buttonStyle(.borderedProminent).controlSize(.large).tint(Palette.action) }
         else if choice.quiet == true { Button(choice.label, action: press).buttonStyle(.borderless).controlSize(.large).tint(Palette.quiet).frame(minHeight: 44).padding(.horizontal, 8) }
-        else { Button(choice.label, action: press).buttonStyle(.bordered).controlSize(.large).tint(.primary) }
+        else { Button(choice.label, action: press).buttonStyle(SoftStyle()) }
     }
 
     private func composer(_ model: AskModel) -> some View {

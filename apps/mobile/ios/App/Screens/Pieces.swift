@@ -215,6 +215,17 @@ struct PressStyle: ButtonStyle {
     }
 }
 
+/// The quiet button next to the blue one. The grey of `.bordered` weighs more than the decision beside it.
+struct SoftStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.foregroundStyle(Color.primary.opacity(enabled ? 1 : 0.4))
+            .padding(.horizontal, 20).frame(minHeight: 50)
+            .background(Palette.raised.opacity(configuration.isPressed ? 0.6 : 1), in: Capsule())
+            .contentShape(Capsule())
+    }
+}
+
 /// Buttons side by side; what doesn't fit goes to the next line.
 struct Flow: Layout {
     var spacing: CGFloat = 8

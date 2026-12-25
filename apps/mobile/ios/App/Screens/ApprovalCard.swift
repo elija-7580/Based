@@ -79,7 +79,7 @@ struct ApprovalCard: View {
     private var decision: some View {
         HStack(spacing: 10) {
             Button { answer(false) } label: { Text("Deny").frame(maxWidth: .infinity) }
-                .buttonStyle(.bordered).tint(.primary).disabled(!armed || model.busy)
+                .buttonStyle(SoftStyle()).disabled(!armed || model.busy)
             Button { answer(true) } label: {
                 ZStack { Text("Allow").opacity(model.busy ? 0 : 1); if model.busy { ProgressView() } }.frame(maxWidth: .infinity)
             }
