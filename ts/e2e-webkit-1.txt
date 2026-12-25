@@ -1,61 +1,61 @@
-success 706a404781bb691342dbad599e4b32b8f49c16bc
-  ✓  308 [webkit] › e2e/chat-release.spec.ts:38:1 › angelegte Seite lässt sich aus dem Schritt öffnen (2.8s)
-  ✓  309 [webkit] › e2e/chat-mail-approval.spec.ts:64:1 › Wächst der Verlauf genau beim eigenen Rollen, bleibt sein Ende im Bild; wer hochrollt, bleibt dort (3.9s)
-  ✓  310 [webkit] › e2e/chat-release.spec.ts:51:1 › Bezug: unter der Nachricht steht, was offen war, und führt dorthin zurück (3.5s)
-  ✓  312 [webkit] › e2e/chat-release.spec.ts:69:1 › HTML-Ergebnis: Standbild ohne Skripte, ein Klick öffnet die Vorschau (3.6s)
-  ✓  313 [webkit] › e2e/chat-release.spec.ts:82:1 › nach mehreren Fehlern gibt es genau ein Retry (2.4s)
-  ✓  311 [webkit] › e2e/chat-mail-approval.spec.ts:83:1 › ohne geprüfte Empfänger wartet Allow, auch per Taste; Deny geht (9.5s)
-  ✓  314 [webkit] › e2e/chat-release.spec.ts:95:1 › zwei Chats zugleich: der erste arbeitet weiter und steht im Verlauf als „Working…“ (3.6s)
-(node:29384) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  316 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1280, light) (4.1s)
-  ✓  317 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1280, dark) (3.4s)
-  ✓  318 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (900, light) (2.8s)
-  ✓  315 [webkit] › e2e/chat-restart.spec.ts:103:1 › Verbindung setzt mitten in der Antwort aus: sie läuft danach weiter (11.3s)
-  ✓  319 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (900, dark) (3.6s)
-  ✓  321 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1728, light) (3.7s)
-(node:29894) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  322 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1728, dark) (3.5s)
-  ✓  323 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (light) (2.2s)
-  ✓  320 [webkit] › e2e/chat-restart.spec.ts:115:1 › Server startet mitten in der Antwort neu: gesagt, ein Retry, und die nächste Nachricht geht durch (13.6s)
-  ✓  324 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (dark) (2.8s)
-(node:30175) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  325 [webkit] › e2e/chat.spec.ts:40:1 › ⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da @smoke (7.9s)
-  ✓  327 [webkit] › e2e/chat.spec.ts:126:1 › Stop bricht ab; Nachricht während der Antwort wartet und folgt (2.3s)
-  ✓  326 [webkit] › e2e/chatgpt.spec.ts:78:1 › ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn (8.1s)
-(node:30625) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  328 [webkit] › e2e/chat.spec.ts:148:1 › Fehler mit Retry (2.6s)
-  ✓  330 [webkit] › e2e/chat.spec.ts:160:1 › Vollseite und zurück ins Panel (3.7s)
-  ✓  329 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (6.1s)
-  ✓  331 [webkit] › e2e/chat.spec.ts:181:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (4.2s)
-  -  333 [webkit] › e2e/chat.spec.ts:209:1 › Screenshots web-chat-*
-  ✓  332 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (6.3s)
-  ✓  335 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (3.4s)
-  ✓  336 [webkit] › e2e/clean-text.spec.ts:57:1 › Überdeckte Texte: verdeckt zählt nicht, sichtbar schon (210ms)
-  ✓  334 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (5.9s)
-  ✓  337 [webkit] › e2e/clean-text.spec.ts:67:1 › Kalender um 6:04: die Uhrzeit-Marke überdeckt die Tageszeile nicht (1.7s)
-  ✓  338 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (7.2s)
-  ✓  339 [webkit] › e2e/clean-text.spec.ts:77:1 › In keinem Bereich überdecken sich Texte: 1280 × 820, 900 × 600 und schmal (7.3s)
-  ✓  340 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (3.7s)
-  ✓  341 [webkit] › e2e/clean-text.spec.ts:93:1 › Köpfe, Spaltennamen und Erklärtexte lassen sich nicht markieren, Fehler und Eingaben schon (4.5s)
-  ✓  342 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (3.4s)
-  ✓  343 [webkit] › e2e/clean-text.spec.ts:116:1 › Einstellungen: „Back“ führt nach mehreren Seiten dorthin, wo man war, ohne die Leiste des Workspace daneben (2.4s)
-  ✓  345 [webkit] › e2e/clean-text.spec.ts:128:1 › Datumszelle: der Kalender steht sofort da, ein Klick oder die Tasten setzen den Tag (3.9s)
-  ✓  344 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 900 · light (5.5s)
-  ✓  346 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 900 · dark (3.6s)
-  ✓  347 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1280 · light (3.7s)
-  ✓  348 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1280 · dark (3.5s)
-  ✓  349 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1728 · light (3.8s)
-  ✓  350 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1728 · dark (3.6s)
-  ✓  351 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 390 · light (3.4s)
-  ✓  352 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 390 · dark (3.6s)
-  ✓  353 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 430 · light (3.6s)
-  ✓  354 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 430 · dark (3.4s)
-  ✓  355 [webkit] › e2e/chat.spec.ts:450:1 › model setup paths preserve a request and show one action on Home (2.5s)
-  ✓  356 [webkit] › e2e/chat.spec.ts:472:1 › model setup paths return to the unsent assignment (1.6s)
+success ba1212a80a6085211c775f3c74c28a77800d5b1b
+  ✓  333 [webkit] › e2e/chat.spec.ts:181:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (5.2s)
+  ✓  332 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (7.2s)
+  -  334 [webkit] › e2e/chat.spec.ts:209:1 › Screenshots web-chat-*
+  ✓  336 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (7.0s)
+  ✓  335 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (8.2s)
+  ✓  338 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (3.9s)
+  ✓  339 [webkit] › e2e/clean-text.spec.ts:57:1 › Überdeckte Texte: verdeckt zählt nicht, sichtbar schon (442ms)
+  ✓  340 [webkit] › e2e/clean-text.spec.ts:67:1 › Kalender um 6:04: die Uhrzeit-Marke überdeckt die Tageszeile nicht (2.5s)
+  ✓  337 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (8.4s)
+  ✓  342 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (6.1s)
+  ✓  341 [webkit] › e2e/clean-text.spec.ts:77:1 › In keinem Bereich überdecken sich Texte: 1280 × 820, 900 × 600 und schmal (9.8s)
+  ✓  343 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (5.6s)
+  ✓  344 [webkit] › e2e/clean-text.spec.ts:93:1 › Köpfe, Spaltennamen und Erklärtexte lassen sich nicht markieren, Fehler und Eingaben schon (4.6s)
+  ✓  346 [webkit] › e2e/clean-text.spec.ts:116:1 › Einstellungen: „Back“ führt nach mehreren Seiten dorthin, wo man war, ohne die Leiste des Workspace daneben (3.3s)
+  ✓  345 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 900 · light (6.5s)
+  ✓  347 [webkit] › e2e/clean-text.spec.ts:128:1 › Datumszelle: der Kalender steht sofort da, ein Klick oder die Tasten setzen den Tag (4.3s)
+  ✓  348 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 900 · dark (5.3s)
+  ✓  349 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1280 · light (4.0s)
+  ✓  350 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1280 · dark (4.4s)
+  ✓  351 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1728 · light (4.4s)
+  ✓  352 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1728 · dark (4.5s)
+  ✓  353 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 390 · light (3.9s)
+  ✓  354 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 390 · dark (4.2s)
+  ✓  355 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 430 · light (3.9s)
+  ✓  356 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 430 · dark (3.9s)
+  ✓  357 [webkit] › e2e/chat.spec.ts:450:1 › model setup paths preserve a request and show one action on Home (2.3s)
+  ✓  358 [webkit] › e2e/chat.spec.ts:472:1 › model setup paths return to the unsent assignment (1.7s)
 
+
+  1) [webkit] › e2e/chain-agents.spec.ts:78:1 › A3: Mailkonto verbinden, Routine „When mail arrives“, Mail trifft ein, Senden erst nach Allow 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('agents-preview').getByTestId('run-approval')
+    Expected substring: "wants to draft an email"
+    Timeout: 30000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByTestId('agents-preview').getByTestId('run-approval') with timeout 30000ms
+      - waiting for getByTestId('agents-preview').getByTestId('run-approval')
+
+
+      121 |   };
+      122 |   await open();
+    > 123 |   await expect(approval).toContainText("wants to draft an email", { timeout: 30_000 });
+          |                          ^
+      124 |   await approval.getByRole("button", { name: /^Allow/ }).click();
+      125 |   await expect(approval).toContainText("wants to send an email", { timeout: 30_000 });
+      126 |   // Wer freigibt, sieht, an wen die Antwort geht und was darin steht (vorher stand dort nur die Kennung der Mail).
+        at /home/runner/work/Based/Based/apps/web/e2e/chain-agents.spec.ts:123:26
+
+    Error Context: test-results/chain-agents-A3-Mailkonto--bddf4--ein-Senden-erst-nach-Allow-webkit/error-context.md
+
+    Error Context: test-results/chain-agents-A3-Mailkonto--bddf4--ein-Senden-erst-nach-Allow-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/chain-agents.spec.ts:78:1 › A3: Mailkonto verbinden, Routine „When mail arrives“, Mail trifft ein, Senden erst nach Allow 
   21 skipped
-  335 passed (13.7m)
+  334 passed (16.2m)
