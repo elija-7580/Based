@@ -72,7 +72,9 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
     "[mail:triage]" + (events ? " [calendar:review]" : "") + (ollama ? " [model:ollama]" : "") + " " + text;
   const rowEvent = form.start === "row.created" || form.start === "row.changed";
   const agents = snap.agents ?? [];
-  const withAgent = agents.length > 0;
+  // Am gespeicherten Agenten gemessen: die Auswahl bleibt stehen, auch wenn schon ein anderer gewählt ist.
+  const goneID = cur && cur.data.agentID && cur.data.agentID !== MAIN_AGENT_ID && !agents.some((a) => a.id === cur.data.agentID) ? cur.data.agentID : undefined;
+  const withAgent = agents.length > 0 || goneID !== undefined;
   const config = aiConfig();
   useSyncExternalStore(config.subscribe, config.getState);
   const agentModel = agents.find(a => a.id === form.agentID)?.data.model;
@@ -257,7 +259,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
             ) : null}
             {withAgent ? (
               <div className="routine-pickers">
-                <BasedPicker label="Run by" options={[{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map((a) => ({ id: a.id, label: a.name }))]} value={form.agentID} onChange={(v) => set({ agentID: v })} defaultValue={MAIN_AGENT_ID} testID="routine-agent" />
+                <BasedPicker label="Run by" options={[{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map((a) => ({ id: a.id, label: a.name })), ...(goneID ? [{ id: goneID, label: "Removed agent" }] : [])]} value={form.agentID} onChange={(v) => set({ agentID: v })} defaultValue={MAIN_AGENT_ID} testID="routine-agent" />
               </div>
             ) : null}
             <DevicePicker snap={snap} value={deviceID} onChange={setDeviceID} />

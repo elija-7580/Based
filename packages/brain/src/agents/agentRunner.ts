@@ -13,7 +13,7 @@ import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
 import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
 import { reviewDenied } from "../mail/review.js";
-import { causeOf, MAIL_EVENT, routineInstructions } from "./routines.js";
+import { busyRoutines, causeOf, MAIL_EVENT, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
 import type { AgentReplays } from "./replay.js";
 import { autoRetry, interruptedText, retryWaits } from "./recovery.js";
@@ -272,8 +272,16 @@ export class AgentRunner {
       return r.data.result !== BUDGET_BUSY || !holds.some(({ data }) => data.agentID === r.data.agentID ||
         (r.data.projectID && data.projectID === r.data.projectID) || (r.data.planID && data.planID === r.data.planID));
     });
+    // Je Routine höchstens ein Lauf zur Zeit; ein wartender belegt keinen Platz, den ein anderer nutzen könnte.
+    const busy = busyRoutines(runs, this.now());
+    const ready = queued.filter(({ data }) => {
+      if (!data.scheduleID) return true;
+      if (busy.has(data.scheduleID)) return false;
+      busy.add(data.scheduleID);
+      return true;
+    });
     const free = (this.o.concurrency ?? 2) - this.running.size;
-    for (const r of queued.slice(0, Math.max(0, free))) void this.start(r.id);
+    for (const r of ready.slice(0, Math.max(0, free))) void this.start(r.id);
   }
 
   /** Stand nach einem Fehler: von selbst wieder eingereiht, wenn das sicher ist und helfen kann, sonst gescheitert. */
