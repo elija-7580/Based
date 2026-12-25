@@ -6,7 +6,7 @@ import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { AgentBrain } from "../agentbrain/store.js";
 import { pagePathCandidates, Permissions } from "./permissions.js";
-import { canonicalEqual, databaseOfRow, derivedID, isTrashed, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type WorkspaceStore } from "@based/core";
+import { canonicalEqual, databaseOfRow, derivedID, isTrashed, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type Tx, type WorkspaceStore } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import type { NotificationData } from "../inbox/notifications.js";
 import type { InboxPrefs } from "../inbox/store.js";
@@ -20,7 +20,7 @@ import {
   AGENT_TYPE, DEVICE_TYPE, isAgentDeviceID, onAgentDevice, type AgentDeviceData, defaultMainAgent, isRunFinished, isServerOwner, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
   type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
 } from "./records.js";
-import { cleanTrigger, causeOf, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
+import { busyRoutines, cleanTrigger, causeOf, isAutomaticRun, loopGuardNoted, ROUTINE_CONDITION_MAX, ROUTINE_MAX_RUNS_PER_HOUR, routineInstructions, runsLastHour, triggerOf, type RoutineTrigger, type RunCause } from "./routines.js";
 import { deviceTimeZone, isTimeZone, nextFire, parseSchedule, scheduleTooOften } from "./schedule.js";
 import { scheduledRun } from "./agentRunner.js";
 import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, agentSystem, assignmentTitle, SQUAD_MEMBERS_MAX, squadLeadSystem, squadMembers } from "./squads.js";
@@ -599,7 +599,10 @@ export class AgentStore {
     return getRecord<AgentData>(this.store, AGENT_TYPE, id)!;
   }
 
-  /** Agent entfernen; seine Läufe bleiben (mit „Removed agent“), aus Squads fällt er heraus, geleitete Squads übernimmt der Hauptagent. */
+  /**
+   * Agent entfernen; seine Läufe bleiben (mit „Removed agent“), aus Squads fällt er heraus, geleitete Squads übernimmt der
+   * Hauptagent. Seine Routinen pausieren (25.12.2026): der Hauptagent darf oft mehr, also übernimmt er sie nicht still.
+   */
   deleteAgent(id: string) {
     if (id === MAIN_AGENT_ID) throw new Error("The main agent can't be removed.");
     const squads = this.squads().filter((s) => s.data.leaderID === id || s.data.memberIDs.includes(id));
@@ -609,8 +612,10 @@ export class AgentStore {
         if (d.leaderID === id) d.leaderID = MAIN_AGENT_ID;
         d.memberIDs = d.memberIDs.filter((m) => m !== id);
       });
-      // seine Routinen laufen beim Hauptagenten weiter
-      for (const r of routines) updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, r.id, (d) => { d.agentID = MAIN_AGENT_ID; });
+      for (const r of routines) {
+        if (r.data.enabled) updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, r.id, (d) => { d.enabled = false; });
+        this.dropWaiting(tx, r.id, ROUTINE_AGENT_GONE);
+      }
       removeRecord(tx, id);
     }, { undoable: false });
   }
@@ -851,8 +856,50 @@ export class AgentStore {
     }
     const leased = r.data.lease && r.data.lease.until > now;
     if (leased || (r.data.status !== "queued" && r.data.status !== "running")) return false;
+    if (r.data.status === "queued") {
+      const stop = this.startStop(r);
+      if (stop) {
+        if (stop.result) this.updateRun(id, { status: "cancelled", result: stop.result, lease: null });
+        return false;
+      }
+    }
     this.updateRun(id, { status: "running", lease: { owner, until: now + ttlSeconds } });
     return true;
+  }
+
+  /**
+   * Darf ein wartender Lauf jetzt noch beginnen (25.12.2026)? Zwischen Einreihen und Start können Agent und Routine
+   * gelöscht oder pausiert worden sein, auch auf einem anderen Gerät. Mit `result` endet der Lauf mit diesem Grund, ohne
+   * wartet er weiter: Der Record fehlt nur noch (Abgleich steht aus), oder dieselbe Routine arbeitet gerade.
+   */
+  private startStop(r: Rec<RunData>): { result?: string } | undefined {
+    const gone = (id: string) => this.store.persistence?.tombstone(`block:${id}`) !== undefined;
+    if (r.data.agentID && !this.agentExists(r.data.agentID)) return gone(r.data.agentID) ? { result: RUN_AGENT_GONE } : {};
+    const id = r.data.scheduleID;
+    if (r.data.kind !== "schedule" || !id) return undefined;
+    if (isAutomaticRun(r.data)) {
+      const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
+      if (!s) return gone(id) ? { result: ROUTINE_DELETED } : {};
+      if (!s.data.enabled) return { result: ROUTINE_PAUSED };
+    }
+    return busyRoutines(this.runs(), this.nowMs()).has(id) ? {} : undefined;
+  }
+
+  /** Von selbst entstandene, noch nicht begonnene Läufe einer Routine beenden. `clockOnly`: nur die nach der Uhr. */
+  private dropWaiting(tx: Tx, scheduleID: string, result: string, clockOnly = false) {
+    const now = this.store.now();
+    for (const r of this.runs()) {
+      if (r.data.scheduleID !== scheduleID || r.data.status !== "queued" || !isAutomaticRun(r.data)) continue;
+      if (clockOnly && causeOf(r.data)?.kind === "event") continue;
+      updateRecord<RunData>(tx, RUN_TYPE, r.id, (d) => {
+        d.status = "cancelled";
+        d.result = result;
+        d.endedAt = now;
+        delete d.retryAt;
+        delete d.lease;
+        delete d.budgetHold;
+      });
+    }
   }
 
   /**
@@ -1228,16 +1275,20 @@ export class AgentStore {
     if (!s) throw new Error("This schedule no longer exists.");
     if (patch.budgetEUR !== undefined) checkRoutineBudget(patch.budgetEUR);
     if (patch.timeZone !== undefined && !isTimeZone(patch.timeZone)) throw new Error("Choose a valid IANA time zone.");
-    const trigger = patch.trigger === null ? undefined : patch.trigger ? cleanTrigger(patch.trigger) : triggerOf(s.data);
+    const before = triggerOf(s.data);
+    const trigger = patch.trigger === null ? undefined : patch.trigger ? cleanTrigger(patch.trigger) : before;
     const when = trigger ? "" : patch.when ?? s.data.when;
     // Zeitzone nur festhalten, wenn sich die Uhrzeit ändert (kein Umschreiben bestehender Routinen, data-format.md)
-    const retime = patch.when !== undefined || patch.trigger !== undefined || patch.timeZone !== undefined;
+    // Der Dialog schickt Zeit und Auslöser bei jedem Speichern mit: Es zählt, ob sie anders sind (25.12.2026).
+    const triggerChanged = trigger ? !before || (!!patch.trigger && !sameTrigger(before, trigger)) : !!before;
+    const retime = triggerChanged || (!trigger && when.trim() !== s.data.when.trim()) || (patch.timeZone !== undefined && patch.timeZone !== s.data.timeZone);
     const tz = trigger ? undefined : retime ? zoneFor(patch.timeZone ?? (isTimeZone(s.data.timeZone) ? s.data.timeZone : undefined)) : isTimeZone(s.data.timeZone) ? s.data.timeZone : undefined;
     const parsed = trigger ? undefined : parseSchedule(when, tz);
     // Zeitform aus einer neueren Version: Name, Auftrag und Pause lassen sich trotzdem ändern, `when` bleibt stehen.
     if (retime && !trigger && !parsed) throw new Error(`Can't read the time “${when}”.${scheduleTooOften(when)}`);
     const next = parsed ? nextFire(parsed, this.nowMs(), tz) : undefined;
-    const agentID = patch.agentID !== undefined ? this.routineAgent(patch.agentID) : undefined;
+    const agentID = patch.agentID !== undefined && patch.agentID !== s.data.agentID ? this.routineAgent(patch.agentID) : undefined;
+    if (patch.enabled && !this.agentExists(agentID ?? s.data.agentID)) throw new Error("The agent of this routine was removed. Edit the routine and choose who runs it.");
     const name = patch.name?.trim();
     if (patch.name !== undefined && !name) throw new Error("Give the routine a name.");
     const target = patch.target && "pageID" in patch.target ? this.targetPage(patch.target.pageID) : undefined;
@@ -1257,11 +1308,11 @@ export class AgentStore {
         if (c) d.condition = c;
         else delete d.condition;
       }
-      if (patch.trigger !== undefined || patch.when !== undefined) {
+      if (triggerChanged) {
         if (trigger) d.trigger = trigger;
         else delete d.trigger;
       }
-      d.when = when;
+      if (retime) d.when = when;
       if (retime) {
         if (tz) d.timeZone = tz;
         else delete d.timeZone;
@@ -1269,6 +1320,7 @@ export class AgentStore {
         else delete d.nextAt;
       }
       }, name);
+      if (patch.enabled === false) this.dropWaiting(tx, id, ROUTINE_PAUSED);
     }, { undoable: false });
   }
 
@@ -1289,6 +1341,7 @@ export class AgentStore {
     const key = cause.kind !== "manual" && cause.key;
     const runID = key ? routineRunID(id, key) : makeRecordID();
     if (cause.kind !== "manual" && !s.data.enabled) return undefined;
+    if (!stillTriggers(s.data, cause)) return undefined;
     if (key && (this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`))) return undefined;
     const runs = this.runs();
     const base = { kind: "schedule" as const, ...(s.data.deviceID !== undefined ? { deviceID: s.data.deviceID } : {}), budgetEUR: s.data.budgetEUR ?? this.main().perTaskEUR ?? 0.5, agentID: s.data.agentID, title: s.name || "Routine", scheduleID: s.id, ...(s.data.projectID ? { projectID: s.data.projectID } : {}) };
@@ -1323,7 +1376,7 @@ export class AgentStore {
   /** Surface repeated delivery errors under the same event ID without invoking an engine. */
   failRoutineDelivery(id: string, cause: RunCause) {
     const s = getRecord<ScheduleData>(this.store, SCHEDULE_TYPE, id);
-    if (!s || !cause.key) return;
+    if (!s || !cause.key || !s.data.enabled || !stillTriggers(s.data, cause)) return;
     const runID = routineRunID(id, cause.key);
     if (this.store.blocks.has(runID) || this.store.persistence?.tombstone(`block:${runID}`)) return;
     this.createRun({
@@ -1371,6 +1424,8 @@ export class AgentStore {
     data.trigger = { kind: "schedule", dueAt: slot, ...(advance.missed ? { missed: advance.missed, coveredThrough: fromMs(nowMs) } : {}) };
     const run = this.prepareRun(data);
     this.store.transact("Schedule", (tx) => {
+      // Dauert ein Lauf länger als der Abstand der Termine, wartet höchstens einer dahinter: der neueste.
+      if (data.status === "queued") this.dropWaiting(tx, id, ROUTINE_REPLACED, true);
       putRecord(this.store, tx, RUN_TYPE, runID, data.title, run);
       updateRecord<ScheduleData>(tx, SCHEDULE_TYPE, id, advance.apply);
     }, { undoable: false });
@@ -1402,7 +1457,10 @@ export class AgentStore {
   }
 
   deleteSchedule(id: string) {
-    this.store.transact("Delete schedule", (tx) => removeRecord(tx, id), { undoable: false });
+    this.store.transact("Delete schedule", (tx) => {
+      this.dropWaiting(tx, id, ROUTINE_DELETED);
+      removeRecord(tx, id);
+    }, { undoable: false });
   }
 
   /**
@@ -1428,11 +1486,26 @@ export class AgentStore {
   }
 }
 
-/** Zeitzone für eine neue Uhrzeit: die angegebene, sonst die des Geräts; ungültige fallen weg. */
+const RUN_AGENT_GONE = "Skipped: the agent of this task was removed.";
+const ROUTINE_AGENT_GONE = "Skipped: the agent of this routine was removed.";
+const ROUTINE_PAUSED = "Skipped: the routine was paused before this run started.";
+const ROUTINE_DELETED = "Skipped: the routine was deleted before this run started.";
+const ROUTINE_REPLACED = "Skipped: a newer run of this routine took its place.";
+
+/** Gleicher Auslöser? Unbekannte Felder einer neueren App zählen nicht, sie bleiben am Record stehen. */
+function sameTrigger(stored: RoutineTrigger, next: RoutineTrigger): boolean {
+  try { return canonicalEqual(cleanTrigger(stored), next); }
+  catch { return false; }
+}
+
+/** Ein verspätet zugestelltes Ereignis gilt nur, solange die Routine noch auf diese Art Ereignis hört. */
+const stillTriggers = (d: ScheduleData, cause: RunCause) => cause.kind !== "event" || !cause.event || triggerOf(d)?.event === cause.event;
+
 function checkRoutineBudget(eur: number) {
   if (!Number.isFinite(eur) || eur < 0) throw new Error("Use a non-negative routine budget.");
 }
 
+/** Zeitzone für eine neue Uhrzeit: die angegebene, sonst die des Geräts; ungültige fallen weg. */
 const zoneFor = (tz: string | undefined): string | undefined => (isTimeZone(tz) ? tz : isTimeZone(deviceTimeZone()) ? deviceTimeZone() : undefined);
 
 /** Feste Lauf-ID für einen Termin eines Zeitplans (zwei Geräte → derselbe Record). */

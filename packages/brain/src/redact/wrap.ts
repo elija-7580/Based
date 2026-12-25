@@ -3,7 +3,7 @@
 // (Text, Thinking, Tool-Argumente) zurück – so führen Werkzeuge mit echten Werten aus. `RedactingEngine` macht
 // dasselbe für Engines ohne Anbieter-Schnittstelle (ScriptedEngine; später Server-Engines, die Text bekommen).
 // CLI-Engines (Claude Code, Codex) schicken selbst an ihren Anbieter: dort nur Warnung (`redactionPlan`).
-import type { ChatEngine, ChatRequest } from "../engine.js";
+import type { ChatEngine, ChatRequest, ToolHost } from "../engine.js";
 import type { ChatEvent } from "../events.js";
 import type { AIProvider, AIResponse, ChatMessage, StreamOptions } from "../messages.js";
 import type { Redactor } from "./redactor.js";
@@ -43,6 +43,7 @@ export const CLI_REDACT_WARNING = "Redaction is on, but this engine sends your t
 export const PLAN_REDACT_WARNING = "Redaction is on. Your messages go out with placeholders, but this agent reads your pages itself, unredacted. Use an API model for private content.";
 
 export function redactMessages(r: Redactor, messages: readonly ChatMessage[]): ChatMessage[] {
+  for (const m of messages) r.reserve(m.content, m.role !== "assistant");
   return messages.map((m) => {
     const out: ChatMessage = { ...m, content: r.redact(m.content).text };
     if (m.toolCalls) out.toolCalls = m.toolCalls.map((c) => ({ ...c, arguments: r.redactJSON(c.arguments) }));
@@ -58,12 +59,32 @@ export class RedactingProvider implements AIProvider {
   get displayName() { return this.inner.displayName; }
   get models() { return this.inner.models; }
 
+  /**
+   * Werkzeuge für dieses Modell: Steht nach dem Rücktausch noch ein Platzhalter in den Angaben, hat das Modell ihn
+   * erfunden. Dann wird nichts gespeichert. Was so in der Nachricht oder in einer gelesenen Seite stand, darf bleiben.
+   */
+  guard(host: ToolHost): ToolHost {
+    const r = this.redactor;
+    return {
+      get specs() { return host.specs; },
+      get listed() { return host.listed; },
+      isWrite: (name) => host.isWrite(name),
+      ...(host.recordsWrites ? { recordsWrites: (name: string) => host.recordsWrites!(name) } : {}),
+      call: async (name, input, signal) => r.hasStray(JSON.stringify(input) ?? "")
+        ? { text: "Nothing was saved or run. The call contains a placeholder that stands for no detail in this chat. Don't guess the value; ask the user for it.", isError: true }
+        : host.call(name, input, signal),
+    };
+  }
+
   async stream(messages: ChatMessage[], opts: StreamOptions): Promise<AIResponse> {
     const r = this.redactor;
-    const text = r.streamRestorer();
-    const thinking = r.streamRestorer();
+    const masked = redactMessages(r, messages);
+    // Zurück kommt nur, was in dieser Anfrage stand: Ein erfundenes `<EMAIL_1>` holt keine Angabe aus einer anderen.
+    const sent = r.issuedIn(JSON.stringify(masked));
+    const text = r.streamRestorer(sent);
+    const thinking = r.streamRestorer(sent);
     const onEvent = opts.onEvent;
-    const res = await this.inner.stream(redactMessages(r, messages), {
+    const res = await this.inner.stream(masked, {
       ...opts,
       onEvent: onEvent && ((e) => {
         if (e.type === "textDelta") {
@@ -81,9 +102,9 @@ export class RedactingProvider implements AIProvider {
       const th = thinking.flush();
       if (th) onEvent({ type: "thinkingDelta", text: th });
     }
-    const message: ChatMessage = { ...res.message, content: r.restore(res.message.content) };
-    if (res.message.toolCalls) message.toolCalls = res.message.toolCalls.map((c) => ({ ...c, arguments: r.restoreJSON(c.arguments) }));
-    return { ...res, message, thinking: r.restore(res.thinking) };
+    const message: ChatMessage = { ...res.message, content: r.restore(res.message.content, sent) };
+    if (res.message.toolCalls) message.toolCalls = res.message.toolCalls.map((c) => ({ ...c, arguments: r.restoreJSON(c.arguments, sent) }));
+    return { ...res, message, thinking: r.restore(res.thinking, sent) };
   }
 }
 
@@ -137,6 +158,7 @@ export class RedactingEngine implements ChatEngine {
 
   run(request: ChatRequest, signal: AbortSignal): AsyncIterable<ChatEvent> {
     const r = this.redactor;
+    for (const t of [request.system ?? "", request.prompt]) r.reserve(t, true);
     const redacted: ChatRequest = { prompt: r.redact(request.prompt).text };
     if (request.history) redacted.history = redactMessages(r, request.history);
     if (request.system) redacted.system = r.redact(request.system).text;

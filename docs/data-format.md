@@ -216,7 +216,7 @@ Ausführung am Server ein. Alte Datensätze bleiben unverändert.
 
 Das optionale Serververzeichnis `mcp_commands` enthält pro MCP-Gerät eine Liste der zugelassenen Befehle. Ein fehlender Eintrag behält das bisherige Verhalten. Eine leere Liste sperrt alle Befehle. Es werden keine Token gespeichert.
 
-Im lokalen Mailcache ergänzen `mail_routine_pending` und `mail_triage` die Zustellung. Ein Lauf kann `trigger.mailAccountID`, `trigger.mailTriage` und `mailTaskID` tragen. Die Kennung neuer Mailereignisse bezieht sich auf Konto und Message-ID. Bestehende Läufe, Seiten und Importkennungen bleiben unverändert.
+Im lokalen Mailcache ergänzen `mail_routine_pending` und `mail_triage` die Zustellung. Ein Lauf kann `trigger.mailAccountID`, `trigger.mailTriage` und `mailTaskID` tragen. Seit dem 25.12.2026 enthält `mail_routine_pending.fire` zusätzlich `mail` (Betreff, Absender, Anfang), damit die Zuordnung vor dem Start erneut geprüft wird; Einträge ohne das Feld prüfen nur die Art des Auslösers. Die Kennung neuer Mailereignisse bezieht sich auf Konto und Message-ID. Bestehende Läufe, Seiten und Importkennungen bleiben unverändert.
 
 ### 18.12.2026 · Sprachideen
 
