@@ -1,5 +1,33 @@
-failure 4a85924892080cb0f7469b74f4381e5298e2bd56
-  ✓  411 [chromium] › e2e/kit-states.spec.ts:648:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (dark) (7.0s)
+success 3d7036953e79f2ba75245b207a3a68b47ff71f8b
+  ✓  398 [chromium] › e2e/kit-states.spec.ts:209:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (dark) (3.2s)
+  ✓  396 [chromium] › e2e/mail-apple.spec.ts:94:1 › Sent nennt die Empfänger; gescheitertes Senden steht mit Retry und Edit da (13.5s)
+  ✓  399 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (light) (6.2s)
+  ✓  400 [chromium] › e2e/mail-apple.spec.ts:123:1 › Verbindungs-Banner hat Retry: nach dem Ausfall verbindet ein Klick sofort wieder (6.2s)
+  ✓  401 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (dark) (6.2s)
+  ✓  402 [chromium] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen (4.7s)
+  ✓  403 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, light) (8.4s)
+  ✓  405 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, light) (6.0s)
+  ✓  404 [chromium] › e2e/mail-apple.spec.ts:170:1 › Empfänger: Vorschläge beim Tippen, jede Adresse ein Chip, Komma übernimmt (14.7s)
+  ✓  407 [chromium] › e2e/mail-apple.spec.ts:209:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (light) (5.9s)
+  ✓  406 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, dark) (8.7s)
+  ✓  408 [chromium] › e2e/mail-apple.spec.ts:209:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (dark) (6.2s)
+  ✓  409 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, dark) (8.6s)
+  ✓  410 [chromium] › e2e/mail-apple.spec.ts:281:1 › Ziehen: eine Mail auf einen Ordner der Leiste legen verschiebt sie, Undo holt sie zurück (4.0s)
+  ✓  411 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, light) (2.3s)
+  ✓  413 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, light) (2.4s)
+  ✓  414 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, dark) (1.8s)
+  ✓  415 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, dark) (1.8s)
+  ✓  416 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, light) (2.4s)
+  ✓  417 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, light) (2.3s)
+  ✓  418 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, dark) (2.4s)
+  ✓  419 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, dark) (2.4s)
+  ✓  420 [chromium] › e2e/kit-states.spec.ts:634:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe (1.4s)
+  ✓  412 [chromium] › e2e/mail-apple.spec.ts:334:3 › Feinschliff: Hinweis, Sent und verbundene Unterhaltung passen in drei Größen (light) (18.5s)
+  ✓  421 [chromium] › e2e/kit-states.spec.ts:648:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (light) (7.3s)
+  ✓  422 [chromium] › e2e/mail-apple.spec.ts:334:3 › Feinschliff: Hinweis, Sent und verbundene Unterhaltung passen in drei Größen (dark) (7.0s)
+  ✓  423 [chromium] › e2e/kit-states.spec.ts:648:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (dark) (7.7s)
+  ✓  424 [chromium] › e2e/mail-apple.spec.ts:374:49 › Liste neben der Lesefläche: Wahl im Menü, Zeile öffnet rechts, die Liste bleibt bedienbar (light) (7.7s)
+  ✓  425 [chromium] › e2e/mail-apple.spec.ts:374:49 › Liste neben der Lesefläche: Wahl im Menü, Zeile öffnet rechts, die Liste bleibt bedienbar (dark) (7.5s)
 
 
   1) [chromium] › e2e/go-keys.spec.ts:59:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
@@ -27,35 +55,7 @@ failure 4a85924892080cb0f7469b74f4381e5298e2bd56
 
     Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: locator('.panel[data-pane=right]').getByTestId('calendar-screen')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" locator('.panel[data-pane=right]').getByTestId('calendar-screen') with timeout 5000ms
-      - waiting for locator('.panel[data-pane=right]').getByTestId('calendar-screen')
-
-
-      75 |   await page.keyboard.press("g");
-      76 |   await page.keyboard.press("d");
-    > 77 |   await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
-         |                                                                                        ^
-      78 |   await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
-      79 |   await page.keyboard.press("s");
-      80 |   await page.keyboard.press("c");
-        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:77:88
-
-    Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium-retry1/error-context.md
-
-  1 failed
+  1 flaky
     [chromium] › e2e/go-keys.spec.ts:59:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
   8 skipped
-  401 passed (13.8m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=2/4 --grep-invert @perf
+  415 passed (14.9m)
