@@ -20,7 +20,8 @@ class FakeIDB {
   lostConnections = 0;
   constructor(private readonly plan: Opening[] = []) {}
 
-  databases = async () => (this.created ? [{ name: "based-secrets", version: 1 }] : []);
+  looks = 0;
+  databases = async () => (this.looks++, this.created ? [{ name: "based-secrets", version: 1 }] : []);
 
   open = () => {
     this.opens += 1;
@@ -112,6 +113,14 @@ describe("Ablage antwortet nicht", () => {
     expect(await kvOn(idb).get("sync")).toBeTruthy();
   });
 
+  it("neues Gerät: mehrere Schlüssel lesen fragt nur einmal, und ein eigenes Schreiben ist sofort zu sehen", async () => {
+    const f = new FakeIDB();
+    const kv = indexedDBKV("based-secrets", { factory: f as unknown as IDBFactory, answerMs: 50, mayBeMissing: () => true });
+    expect([await kv.get("a"), await kv.get("b"), ...(await Promise.all([kv.get("c"), kv.get("d")]))]).toEqual([undefined, undefined, undefined, undefined]);
+    expect([f.looks, f.opens]).toEqual([1, 0]);
+    await kv.set("a", 1);
+    expect(await kv.get("a")).toBe(1);
+  });
   it("neues Gerät: zum Lesen wird keine Datenbank angelegt, zum Schreiben schon", async () => {
     const idb = new FakeIDB();
     const store = new SecretStore(kvOn(idb, { mayBeMissing: () => true }));

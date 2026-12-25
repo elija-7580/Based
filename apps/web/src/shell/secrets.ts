@@ -269,11 +269,18 @@ export function indexedDBKV(name = "based-secrets", opts: IndexedDBKVOptions = {
     }
   };
 
+  let looked: { at: number; absent: Promise<boolean> } | undefined;
   /** Wer nie einen Server oder Schlüssel gespeichert hat, hat keine Datenbank. Sie nur zum Lesen anzulegen kostet in
    *  WebKit rund 20 fsync, und der Start wartet darauf (300 ms je fsync: 23 s leeres Fenster, 25.12.2026). Bleibt die
    *  Antwort aus, länger warten als bei `open`: das stünde in derselben Schlange und täte noch mehr. */
   const missing = async (): Promise<boolean> => {
     if (opened || !opts.mayBeMissing?.()) return false;
+    // Der Start liest mehrere Schlüssel nacheinander: einmal fragen genügt. Speichert inzwischen dieses Fenster, ist
+    // `opened` gesetzt; speichert ein anderes, sagt es `mayBeMissing`.
+    if (!looked || Date.now() - looked.at > 2000) looked = { at: Date.now(), absent: look() };
+    return (await looked.absent) && !opened;
+  };
+  const look = async (): Promise<boolean> => {
     const f = factory();
     if (typeof f.databases !== "function") return false;
     let timer: ReturnType<typeof setTimeout> | undefined;
