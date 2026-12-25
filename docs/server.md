@@ -484,7 +484,78 @@ Server lässt die Tabellen liegen.
 | POST | `/members/v1/me/logout` | Mitglied, Admin | meldet dieses Gerät ab |
 
 Noch nicht gebaut: eigene Mail-, Kalender- und Agenten-Bereiche je Mitglied (ein Mitglied arbeitet heute nur an
-freigegebenen Seiten), zweiter Faktor, Anmeldung über den Firmen-Login (OIDC).
+freigegebenen Seiten).
+
+## Zweiter Faktor (24.12.2026)
+
+Nach dem Passwort fragt Based zusätzlich nach dem sechsstelligen Code einer Authenticator-App (TOTP, RFC 6238). Jede
+Person schaltet ihn für sich ein: Besitzer und Admins unter Settings → Sync & server → „Based account“ → „Turn on two-step
+sign-in…“, Mitglieder im Menü mit ihrer Adresse unten links. Ohne diesen Schritt ändert sich an einem Server nichts.
+
+- **Wo der Code verlangt wird:** beim Anmelden in der App, auf der Anmeldeseite für Claude (OAuth) und überall, wo die App
+  das Passwort noch einmal verlangt (Passwort ändern, neue Codes, Server-Token, Firmen-Login einrichten, ausschalten). Der Server
+  sagt erst nach dem richtigen Passwort, dass ein Code fehlt (`secondFactor: true`). Jeder Code gilt einmal; falsche
+  Codes zählen wie falsche Passwörter zur Sperre.
+- **Telefon weg:** Beim Einschalten entstehen neue Wiederherstellungs-Codes, frühere verfallen. Einer davon ersetzt den Code aus der
+  App. Sind auch die weg: Der Besitzer schaltet den zweiten Faktor eines Mitglieds in der Mitgliederliste aus (Admins
+  dürfen das nicht); für den Besitzer selbst hilft `--account-reset` an der Konsole.
+- **Was er nicht schützt:** Das Haupt-Token des Servers und gekoppelte Geräte brauchen keinen Code. Wer den zweiten
+  Faktor ernst meint, schaltet „Server token from other devices“ ab, sobald alle Geräte angemeldet sind.
+- **Schlüsseldatei:** Die Geheimnisse liegen mit AES-256-GCM verschlüsselt in der Datenbank, der Schlüssel daneben in
+  `<db>.signin.key` (nur für den Server lesbar, entsteht erst beim ersten Bedarf). `backup.sh` und `update-server.sh`
+  sichern ihn mit. Eine Sicherung ohne diese Datei stellt den zweiten Faktor und den Firmen-Login nicht wieder her.
+
+| Methode | Pfad | Wer | |
+| --- | --- | --- | --- |
+| GET | `/two-factor/v1` | Konto | `{available, enabled, recoveryCodes?}` |
+| POST | `/two-factor/v1/start` | Konto | `{current, secondFactor?}` → `{secret, uri}`; noch nicht aktiv |
+| POST | `/two-factor/v1/confirm` | Konto | `{code}` → `{recoveryCodes}`; ab hier aktiv |
+| POST | `/two-factor/v1/codes`, `/two-factor/v1/off` | Konto | `{current, secondFactor}` |
+| POST | `/members/v1/accounts/:id/two-factor/remove` | nur Besitzer | schaltet ihn für ein Mitglied aus |
+
+Noch nicht gebaut: den zweiten Faktor für alle verlangen, Passkeys.
+
+## Firmen-Login (OIDC, 24.12.2026)
+
+Angestellte melden sich mit ihrem Firmenkonto an, über OpenID Connect (Authorization Code mit PKCE, `nonce`, geprüfte
+Signatur; Bibliothek `jose`, MIT). Einrichten kann nur der Besitzer, mit Passwort und gegebenenfalls Code: Settings → Sync & server →
+„Company sign-in“. Geprüft ist das gegen einen Test-Anbieter (`apps/server/test/fake-oidc.ts`), noch nicht gegen echte
+Konten bei Microsoft oder Google. Der Server braucht dafür seine öffentliche Adresse (`--public-url`).
+
+Beim Anbieter wird Based als Web-App eingetragen, mit der Rückkehradresse `https://<server>/company/callback`:
+
+- **Microsoft 365 / Entra ID:** [entra.microsoft.com](https://entra.microsoft.com) → Entra ID → App registrations → New
+  registration → „Single tenant only“, Redirect URI vom Typ „Web“. Danach unter „Certificates & secrets“ ein Client Secret
+  anlegen. In Based: Issuer `https://login.microsoftonline.com/<Tenant-ID>/v2.0`, die Application (client) ID und das
+  Secret. Sammeladressen (`common`, `organizations`, `consumers`) lehnt der Server ab, sonst käme jedes Microsoft-Konto
+  der Welt durch. Das Secret läuft ab und muss dann erneuert werden.
+- **Google Workspace:** Google Cloud Console → OAuth-Client vom Typ „Web application“, Zustimmungsbildschirm „Internal“.
+  Issuer `https://accounts.google.com`.
+- **Keycloak, Okta, Authentik und andere:** Issuer ist die Adresse, unter der `/.well-known/openid-configuration` liegt.
+
+**Wer hereinkommt:** Eingeladene mit ihrem Einmal-Code, dazu auf Wunsch jede Person mit einer bestätigten Adresse der
+eingetragenen Domains („People with these addresses can join on their own“), immer nur als `member`, das nichts sieht, bis
+jemand etwas freigibt. Gehört die Adresse schon zu einem Konto, wird sie nie von selbst verknüpft: Die Person meldet sich
+mit Passwort an und wählt „Connect …“. Ein entferntes Mitglied kommt erst mit einer neuen Einladung wieder herein.
+
+**Wer die Firma verlässt:** Based erfährt das nicht sofort. Konten ohne eigenes Passwort müssen sich spätestens nach der
+eingestellten Zahl von Tagen (30, wählbar 1–90) neu anmelden; bis dahin gilt ihr Gerät. Schneller geht es mit „Remove…“
+in der Mitgliederliste. Den zweiten Schritt verlangt hier die Firma, nicht Based.
+
+**Ablauf in der App:** Die App öffnet ein zweites Fenster und geht danach von selbst weiter. In Mac- und iPhone-App zeigt
+der Browser einen kurzen Code zum Abtippen. Kein Token steht je in einer Adresse.
+
+| Methode | Pfad | Wer | |
+| --- | --- | --- | --- |
+| GET | `/company/v1/status` | öffentlich | `{configured, label?}` |
+| GET, POST | `/company/v1/config`, POST `…/remove` | nur Besitzer | lesen (ohne Secret), speichern, entfernen |
+| GET | `/company/v1/me` | Konto | verbunden? einziger Weg? |
+| POST | `/company/v1/connect`, `/company/v1/disconnect` | Konto | `{current, secondFactor?}` |
+| POST | `/company/v1/start` | öffentlich | `{invite?, return?}` → `{url, state, ticket, …}` |
+| GET | `/company/callback` | Browser | Rückkehr vom Anbieter |
+| POST | `/company/v1/finish` | öffentlich | `{ticket, code, name}` → Geräte-Token |
+
+Noch nicht gebaut: SAML, automatisches Entfernen über SCIM, Rollen aus Firmengruppen.
 
 ## Protokoll (24.12.2026)
 

@@ -24,12 +24,16 @@ export async function call(url: string, path: string, init: { method?: string; t
   }).catch(() => { throw new Error("Could not reach the server. Check the address and your network."); });
 }
 
+/** Das Passwort stimmt, der Code aus der Authenticator-App fehlt oder ist falsch (components/SecondFactor.tsx fragt danach). */
+export class SecondFactorNeeded extends Error {}
+
 /** Meldung des Servers (kurz, englisch) oder ein allgemeiner Satz. */
 export async function failure(r: Response, fallback: string): Promise<Error> {
   if (r.status === 429) return new Error("Too many attempts. Wait 15 minutes and try again.");
   if (r.status === 404 || r.status === 405) return new Error("This server has no account sign-in yet. Update the server first.");
-  const data = await r.json().catch(() => undefined) as { error?: unknown } | undefined;
-  return new Error(typeof data?.error === "string" && data.error.length < 200 ? data.error : fallback);
+  const data = await r.json().catch(() => undefined) as { error?: unknown; secondFactor?: unknown } | undefined;
+  const text = typeof data?.error === "string" && data.error.length < 300 ? data.error : fallback;
+  return data?.secondFactor === true ? new SecondFactorNeeded(text) : new Error(text);
 }
 
 /** Name dieses Geräts in der Geräteliste. */
@@ -50,23 +54,24 @@ export async function accountConfigured(url: string, request?: typeof fetch): Pr
   } catch { return undefined; }
 }
 
-function session(url: string, data: unknown): SyncConfig {
+/** Antwort einer Anmeldung → Verbindung dieses Geräts. */
+export function sessionFrom(url: string, data: unknown): SyncConfig {
   const token = (data as { token?: unknown } | undefined)?.token;
   // `bdo_`: Besitzer oder Admin. `bdu_`: Mitglied, das nur Freigegebenes sieht (apps/server/src/members.ts).
   if (typeof token !== "string" || !/^bd[ou]_[\w-]+$/.test(token)) throw new Error("Invalid response from the server.");
   return { url: base(url), token };
 }
 
-export async function signIn(url: string, login: string, password: string, request?: typeof fetch): Promise<SyncConfig> {
-  const r = await call(url, "/account/v1/login", { body: { login, password, name: thisDeviceName() }, ...(request ? { request } : {}) });
+export async function signIn(url: string, login: string, password: string, request?: typeof fetch, secondFactor?: string): Promise<SyncConfig> {
+  const r = await call(url, "/account/v1/login", { body: { login, password, name: thisDeviceName(), secondFactor }, ...(request ? { request } : {}) });
   if (!r.ok) throw await failure(r, "Could not sign in.");
-  return session(url, await r.json().catch(() => undefined));
+  return sessionFrom(url, await r.json().catch(() => undefined));
 }
 
-export async function recoverAccount(url: string, login: string, code: string, password: string, request?: typeof fetch): Promise<SyncConfig> {
-  const r = await call(url, "/account/v1/recover", { body: { login, code, password, name: thisDeviceName() }, ...(request ? { request } : {}) });
+export async function recoverAccount(url: string, login: string, code: string, password: string, request?: typeof fetch, secondFactor?: string): Promise<SyncConfig> {
+  const r = await call(url, "/account/v1/recover", { body: { login, code, password, name: thisDeviceName(), secondFactor }, ...(request ? { request } : {}) });
   if (!r.ok) throw await failure(r, "Could not reset the password.");
-  return session(url, await r.json().catch(() => undefined));
+  return sessionFrom(url, await r.json().catch(() => undefined));
 }
 
 export async function accountInfo(server: SyncConfig): Promise<AccountInfo | undefined> {
@@ -89,12 +94,12 @@ async function owner<T>(server: SyncConfig, path: string, body: unknown, fallbac
 
 export const createAccount = (server: SyncConfig, login: string, password: string) =>
   owner<{ login: string; recoveryCodes: string[] }>(server, "/account/v1/setup", { login, password }, "Could not create the account.");
-export const changePassword = (server: SyncConfig, current: string, password: string, signOutOthers: boolean) =>
-  owner<{ signedOut: number }>(server, "/account/v1/password", { current, password, signOutOthers }, "Could not change the password.");
-export const newRecoveryCodes = (server: SyncConfig, current: string) =>
-  owner<{ recoveryCodes: string[] }>(server, "/account/v1/recovery-codes", { current }, "Could not create recovery codes.");
-export const setTokenAccess = (server: SyncConfig, current: string, remote: boolean) =>
-  owner<{ tokenRemote: boolean }>(server, "/account/v1/token-access", { current, remote }, "Could not change the setting.");
+export const changePassword = (server: SyncConfig, current: string, password: string, signOutOthers: boolean, secondFactor?: string) =>
+  owner<{ signedOut: number }>(server, "/account/v1/password", { current, password, signOutOthers, secondFactor }, "Could not change the password.");
+export const newRecoveryCodes = (server: SyncConfig, current: string, secondFactor?: string) =>
+  owner<{ recoveryCodes: string[] }>(server, "/account/v1/recovery-codes", { current, secondFactor }, "Could not create recovery codes.");
+export const setTokenAccess = (server: SyncConfig, current: string, remote: boolean, secondFactor?: string) =>
+  owner<{ tokenRemote: boolean }>(server, "/account/v1/token-access", { current, remote, secondFactor }, "Could not change the setting.");
 export const signOut = (server: SyncConfig) => owner<{ ok: true }>(server, "/account/v1/logout", {}, "Could not sign out.");
 
 /** Gleiche Regeln wie der Server (account.ts), damit der Fehler schon im Formular steht. */

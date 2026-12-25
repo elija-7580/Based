@@ -17,6 +17,8 @@ import { revertPropertyRecords } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { AuditLog } from "./audit.js";
 import { OwnerAccount } from "./account.js";
+import { CompanyLogin } from "./company-login.js";
+import { OWNER_ACCOUNT, SignInVault, signInKeyFile, TwoFactor } from "./two-factor.js";
 import { McpGrants } from "./mcp-oauth.js";
 import { OwnerDevices } from "./devices.js";
 import { createApp } from "./app.js";
@@ -347,7 +349,11 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     const resetDevices = new OwnerDevices(db);
     // Apps, die sich mit dem Konto verbunden haben (claude.ai), verlieren ihren Zugang mit.
     new McpGrants(db, resetDevices).removeAll();
-    const had = new OwnerAccount(db).reset(resetDevices);
+    const resetAccount = new OwnerAccount(db), vault = new SignInVault(signInKeyFile(opts.db));
+    const had = resetAccount.reset(resetDevices);
+    // Zweiter Faktor und Firmen-Login des Besitzers gehen mit: Handy verloren ist ein Grund für diesen Befehl.
+    new TwoFactor(db, resetAccount, vault).remove(OWNER_ACCOUNT);
+    new CompanyLogin(db, vault).disconnect(OWNER_ACCOUNT);
     if (had) new AuditLog(db).add("account_reset", { actor: { kind: "server", label: "Server console" } });
     db.close();
     process.stderr.write(had ? `based-server: the account is removed (${opts.db}). The main token works from anywhere again; restart the server and set up a new account.\n` : `based-server: ${opts.db} has no account.\n`);

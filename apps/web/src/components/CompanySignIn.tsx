@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Anmelden über die Firma (24.12.2026): Knopf und Wartezustand, gleich auf dem Startbildschirm, in Settings und beim
+// Verbinden eines Kontos. Der Ablauf steht in shell/companySignIn.ts.
+import { BasedButton, BasedField } from "@based/ui/astryx";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { companyLabel, finishCompanySignIn, reserveCompanyWindow, showCompanyPage, waitForCompanyCode, type CompanyFlow } from "../shell/companySignIn.js";
+import type { SyncConfig } from "../worker/protocol.js";
+
+/** Bietet der Server unter dieser Adresse einen Firmen-Login an? Fragt erst, wenn die Adresse steht. */
+export function useCompanyLabel(url: string, active: boolean): string | undefined {
+  const [found, setFound] = useState<{ url: string; label: string }>();
+  useEffect(() => {
+    if (!active || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
+    let live = true;
+    const timer = setTimeout(() => void companyLabel(url).then((label) => { if (live) setFound(label ? { url, label } : undefined); }), 400);
+    return () => { live = false; clearTimeout(timer); };
+  }, [url, active]);
+  return active && found?.url === url ? found.label : undefined;
+}
+
+export interface CompanySignIn {
+  /** Läuft gerade eine Anmeldung im Browser? */
+  waiting: boolean;
+  busy: boolean;
+  error: string;
+  /** Direkt aus dem Klick aufrufen. `begin` fragt den Server nach der Adresse des Anbieters. */
+  start: (serverURL: string, begin: () => Promise<CompanyFlow>, onError?: (e: unknown) => void) => void;
+  cancel: () => void;
+  /** Der Rückweg: von selbst oder mit dem Code aus dem Browser. */
+  panel: () => React.ReactNode;
+}
+
+/** `onDone` bekommt das angemeldete Gerät, oder `undefined`, wenn ein Konto verbunden wurde. */
+export function useCompanySignIn(onDone: (device: SyncConfig | undefined) => void | Promise<void>): CompanySignIn {
+  const [current, setCurrent] = useState<CompanyFlow & { server: string }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [code, setCode] = useState("");
+  const abort = useRef<AbortController>(undefined);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const finish = useCallback(async (flow: CompanyFlow & { server: string }, given: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      const device = await finishCompanySignIn(flow.server, flow.ticket, given);
+      abort.current?.abort();
+      setCurrent(undefined);
+      await done.current(device);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not finish the company sign-in.");
+      // Im Web kam der Code von selbst: ein zweiter Versuch beginnt vorn.
+      if (flow.returns) setCurrent(undefined);
+    } finally { setBusy(false); }
+  }, []);
+
+  const start: CompanySignIn["start"] = (server, begin, onError) => {
+    if (busy) return;
+    setError("");
+    setCode("");
+    let popup: Window | undefined;
+    try { popup = reserveCompanyWindow(); } catch (e) { return setError((e as Error).message); }
+    setBusy(true);
+    void (async () => {
+      try {
+        const flow = { ...await begin(), server };
+        abort.current?.abort();
+        const stop = new AbortController();
+        abort.current = stop;
+        if (flow.returns) {
+          void waitForCompanyCode(flow.state, stop.signal).then((given) => finish(flow, given), (e: unknown) => {
+            if (stop.signal.aborted) return;
+            setError(e instanceof Error ? e.message : "The sign-in was cancelled.");
+            setCurrent(undefined);
+          });
+        }
+        await showCompanyPage(flow, popup);
+        setCurrent(flow);
+      } catch (e) {
+        popup?.close();
+        if (onError) onError(e); else setError(e instanceof Error ? e.message : "Could not start the company sign-in.");
+      } finally { setBusy(false); }
+    })();
+  };
+  const cancel = () => { abort.current?.abort(); setCurrent(undefined); setCode(""); setError(""); };
+  const send = () => { if (current && code.trim() && !busy) void finish(current, code); };
+
+  return {
+    waiting: !!current, busy, error, start, cancel,
+    panel: () => !current ? null : current.returns ? <p className="t-desc" role="status" data-testid="company-waiting">Finish signing in in the other window. Based continues here on its own.</p> : <>
+      <p className="t-desc" role="status" data-testid="company-waiting">Finish signing in in your browser. It then shows a code. Type it in here.</p>
+      <BasedField label="Code from the browser" autoComplete="off" autoFocus value={code} onChange={setCode} disabled={busy} placeholder="xxxx-xxxx" onEnter={send} />
+      <BasedButton label="Continue" type="button" variant="primary" busy={busy} disabled={!code.trim()} onClick={send} />
+    </>,
+  };
+}
