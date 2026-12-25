@@ -11,6 +11,7 @@ import { homeList, homeModel } from "@based/brain/home";
 import { BasedButton, BasedField, BasedMenu, BasedLinkRow, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
 import { ProgressCircle } from "@based/ui";
 import { Icon } from "../icons.js";
+import { useCreateIntent } from "../shell/createIntent.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import type { Route } from "../shell/router.js";
@@ -45,6 +46,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const [adding, setAdding] = useState(false);
   const [edit, setEdit] = useState("");
   const writable = state.status.state !== "readonly";
+  useCreateIntent("project", () => setAdding(true), writable && !!snap);
   // Aufgaben je Projekt aus dem Tracker (22.12.2026, ein Projekt): dieselben Zahlen wie auf der Projektseite und Home.
   const [work, setWork] = useState<ProjectsWork>({});
   const projects = snap?.projects;

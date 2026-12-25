@@ -27,16 +27,6 @@
 .work-track i { display: block; background: var(--ink); border-radius: inherit; height: 100%; }
 .work-progress [data-tone="attention"] i { background: var(--button); }
 .work-progress [data-tone="finished"] i { background: var(--tick); }
-.overview-schedule { display: grid; min-width: 0; gap: var(--space-1); }
-.overview-schedule :is(h3,p) { margin: 0; }
-.overview-schedule [data-elapsed] .backlink-title { color: var(--muted); }
-.overview-schedule .backlink { margin: 0; width: 100%; padding-block: var(--space-2); }
-.schedule-hours { margin-block: var(--space-2); }
-.schedule-hours > .t-meta { display: flex; justify-content: space-between; margin-top: var(--space-1); font-variant-numeric: tabular-nums; }
-.schedule-hours .work-track { height: var(--space-3); }
-.schedule-hours i { position: absolute; min-width: var(--space-half); }
-.schedule-hours i[data-free] { background: var(--block-green-text); }
-.schedule-hours b { position: absolute; background: var(--ink); width: var(--space-half); inset-block: calc(-1 * var(--space-1)); }
 .home .home-planner { flex-wrap: wrap; min-width: 0; }
 .home .home-planner .based-quick-trigger { min-width: 0; max-width: 100%; }
 html:not([data-phone]) .home {

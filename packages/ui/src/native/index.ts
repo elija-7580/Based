@@ -19,6 +19,7 @@ export { DateCalendar, DateField, TimeField, type CalendarKeys } from "./fields.
 export * from "./logic.js";
 export { installNoWritingTools } from "./writingTools.js";
 export { useReturnCaret, useReturnFocus } from "./returnFocus.js";
+export { openSystemMenu, pickEntry, registerSystemMenu, setSystemUI, systemItems, systemMenuOf, systemUI, type SystemConfirm, type SystemMenuItem, type SystemUI } from "./systemUI.js";
 export { openOverlay } from "./openOverlay.js";
 export { GESTURE_TICK, installHold, useRowGestures, type RowGesture, type RowSort, type SwipeAction } from "./rowGestures.js";
 
