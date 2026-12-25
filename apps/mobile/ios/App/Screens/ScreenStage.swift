@@ -27,9 +27,10 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// Lists, pages and conversations lie deeper than Home, the inbox and the search.
     static func isDeep(_ screen: String?) -> Bool {
         guard let screen else { return false }
-        return screen == "calendar" || ["list:", "page:", "thread:"].contains { screen.hasPrefix($0) }
+        return screen == "calendar" || ["list:", "page:", "thread:", "chat:"].contains { screen.hasPrefix($0) }
     }
     static func isThread(_ screen: String?) -> Bool { screen?.hasPrefix("thread:") == true }
+    static func isChat(_ screen: String?) -> Bool { screen?.hasPrefix("chat:") == true }
     private var slide: UIViewPropertyAnimator?
     /// The finger has already moved the screens, the workspace only follows.
     private var pulled = false
@@ -175,6 +176,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         case let list where list.hasPrefix("list:"): made = UIHostingController(rootView: ListScreen(store: store, page: String(list.dropFirst(5))))
         case let page where page.hasPrefix("page:"): made = PageScreen(store: store, page: String(page.dropFirst(5)))
         case let thread where Self.isThread(thread): made = UIHostingController(rootView: ThreadScreen(store: store, page: String(thread.dropFirst(7))))
+        case let chat where Self.isChat(chat): made = UIHostingController(rootView: ChatScreen(store: store))
         default: return nil
         }
         hosts[name] = made
@@ -196,7 +198,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// SwiftUI makes its list when it draws, so the first look may come too early.
     private func follow() {
         guard let screen, let host = hosts[screen] else { return }
-        let found = (host as? PageScreen)?.field ?? (Self.isThread(screen) ? Self.scroll(in: host.view) : Self.list(in: host.view))
+        let found = (host as? PageScreen)?.field ?? (Self.isThread(screen) || Self.isChat(screen) ? Self.scroll(in: host.view) : Self.list(in: host.view))
         guard found !== list || found == nil else { return }
         list = found
         watch = found?.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scroll, _ in self?.moved(scroll) }

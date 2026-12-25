@@ -95,6 +95,16 @@
   for (const title of ["Call the printer about the January issue", "Collect three quotes for the new site", "Renew the studio insurance"])
     await c.command({ op: 'linkedTask', title, from: o.p1 });
   for (const id of [o.p2, o.db, o.p3, o.p1]) { location.hash = "page-" + id; await wait(700); }
+  // Ein Gespräch mit Schritten, Tabelle und Code, und Antworten nach Drehbuch für die nächsten Fragen (testChat).
+  { const talk = await c.chatCreate("Moving the studio"), use = (id, name, input, output) => [{ type: "toolUse", id, name, input }, { type: "toolResult", id, output, isError: false }];
+    await c.chatSave(talk.id, 0, [
+      { type: "userMessage", text: "What is still open for the move, and what does the van cost?", at: Date.now() - 3600e3 }, { type: "started", model: "claude-opus-5-6" },
+      ...use("a1", "search_workspace", { query: "move van" }, "3 results"), ...use("a2", "read_page", { id: o.p3 }, "Studio move"),
+      { type: "text", text: "Three things are open before **31 January**:\n\n1. Give notice to the landlord\n2. Book the van for the whole weekend\n3. Label the boxes by room\n\n### Offers for the van\n\n| Company | Price | Insured |\n|---|---|---|\n| Schmid Removals | €480 | Yes |\n| Box & Go | €390 | No |\n\n> The lift is only free before ten.\n\nWrite to Schmid like this:\n\n```\nHi, we would like to book the van\nfor 30 and 31 January.\n```" },
+      { type: "result", text: "", isError: false }, { type: "userMessage", text: "And who paints the walls?", at: Date.now() - 1800e3 }, { type: "text", text: "Nobody yet. It is still a question on the page." }, { type: "result", text: "", isError: false }]);
+    await c.chatCreate("Ideas for the January cover");
+    location.hash = "chat"; for (let i = 0; i < 30 && !globalThis.__basedChat; i++) await wait(200);
+    globalThis.__basedChat?.useScript([[{ tool: "create_page", input: { title: "Packing list", markdown: "Boxes, tape, labels" } }, { text: "The list is ready. It has **three** things so far." }], [{ text: "I count the boxes room by room, " }, { hold: true }]], 40); }
   location.hash = "home";
   await wait(500);
   // Auf dem frischen Gerät steht an Stelle von Home noch die Tour: überspringen und leer anfangen.

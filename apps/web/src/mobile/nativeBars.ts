@@ -80,7 +80,9 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
   // Der große Titel steht im Inhalt. Erst wenn er unter den Kopf gerollt ist, steht der Name oben.
   const big = home?.querySelector("h1") ?? panel?.querySelector(".topbar .area-title, .project-page-title h1") ?? panel?.querySelector(".title-input") ?? [...panel?.querySelectorAll(".settings-leave strong, .settings-title h1") ?? []].find(drawn);
   const small = home?.querySelector("small");
-  const title = home ? text(big).slice(0, text(big).length - text(small).length) : text(big) || text(panel?.querySelector(".topbar .crumb-current"));
+  // Ein Gespräch zeichnet seinen Namen nirgends: In der Hülle steht er oben.
+  const named = panel?.querySelector<HTMLElement>("[data-native-title]")?.dataset.nativeTitle;
+  const title = named ?? (home ? text(big).slice(0, text(big).length - text(small).length) : text(big) || text(panel?.querySelector(".topbar .crumb-current")));
   const screen = doc.querySelector<HTMLElement>("[data-native-page=search]") ?? panel?.querySelector<HTMLElement>("[data-native-page]");
   const islands = !screen ? [] : [...doc.querySelectorAll(ISLAND)].filter(drawn).map((el) => el.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }));
   const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;
@@ -111,6 +113,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     // Ein Projekt und der Chat haben ihr eigenes Eingabefeld samt Mikrofon: kein zweites darunter.
     if (drawn(document.querySelector(".shell[data-phone] .panel .composer-field"))) { delete now.ask; delete now.speak; }
     // Die Suche ist in SwiftUI ein eigener Tab mit ihrem Feld, darunter steht kein zweites.
+    if (head.screen?.startsWith("chat:")) { delete now.ask; delete now.speak; }
     if (head.screen === "search") { now.tab = "search"; delete now.ask; delete now.speak; }
     if (head.screen) root.dataset.nativeScreen = head.screen; else delete root.dataset.nativeScreen;
     // Unter einem Blatt verschwinden die Leisten; der Inhalt dahinter soll dabei nicht springen.

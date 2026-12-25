@@ -1,0 +1,457 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Chat in der iPhone-App: die Liste der Gespräche und ein Gespräch (Elijá, 25.12.2026: „Die gesamte iPhone App gehört
+// in Swift ui gebaut“). Was gesendet wird, was wartet und was ein Schritt getan hat, entscheiden weiter
+// chat/ChatView.tsx und chat/controller.ts; hier wird daraus, was die Hülle zeichnet (ChatScreen.swift, ListScreen.swift).
+import { citationTarget, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
+import { BasedButton, BasedConfirm, type BasedMenuItem } from "@based/ui/astryx";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { useModel } from "../ai/model.js";
+import { appearanceStore } from "../appearance.js";
+import { jumpToBlock } from "../brain/jump.js";
+import type { BrainChat } from "../brain/runtime.js";
+import { activityOf, blocksOf, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
+import type { AiConfig } from "../chat/aiConfig.js";
+import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
+import { ArtifactDock, useShelf } from "../chat/ArtifactWorkspace.js";
+import { usageLine, type MessageActions } from "../chat/ChatMessages.js";
+import type { ChatRowActions } from "../chat/ChatView.js";
+import { speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
+import { researchQuestion, type ChatController, type ChatViewState, type PendingApproval } from "../chat/controller.js";
+import { failureText } from "../chat/failureText.js";
+import { GithubReview } from "../chat/GithubReview.js";
+import { githubLink } from "../chat/githubLink.js";
+import { applyRow, currentChoice, modelChoices, shortTitle, type ModelRow } from "../chat/modelChoices.js";
+import { groupChats } from "../chat/projectThread.js";
+import { acpKind, approvalDetail, basedTool, stepLabel, stepPage, stepTarget, type StepGroup } from "../chat/steps.js";
+import { useChatSearch } from "../chat/useChatSearch.js";
+import { routeOfView } from "../chat/viewContext.js";
+import { cliDetail, cliKey, useCliChats, useCliTranscript } from "../coding/CliChats.js";
+import type { CodingConnection } from "../coding/connection.js";
+import { useApprovalDetails } from "../home/ApprovalDetails.js";
+import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
+import { answerBlocks } from "../phone/answerBlocks.js";
+import { approvalSummary } from "../phone/approvalSummary.js";
+import { AreaActions } from "../shell/AreaActions.js";
+import { readMentions } from "../shell/composeMention.js";
+import { relative } from "../shell/format.js";
+import { objectFromLink, routeOfObject } from "../shell/objects.js";
+import { routeToHash, type Route } from "../shell/router.js";
+import type { StoreClient } from "../worker/client.js";
+import { useNativeDraft } from "./nativeDraft.js";
+import { useNativeForm, useNativePicks } from "./nativeForm.js";
+import { nativeRows, sendPart, symbolLead, useNativePart, type NativeApproval, type NativeBlock, type NativeChoice, type NativeNote, type NativePiece, type NativeStep, type NativeTurn, type TurnsPatch } from "./nativeScreens.js";
+
+const PAGE = "main";
+const go = (r: Route) => { window.location.hash = routeToHash(r); };
+const upper = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
+
+// MARK: Liste der Gespräche
+
+/** So viele zeigt die Liste, dann holt sie weitere. */
+const STEP = 40;
+/** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
+const fromSwift = (t: number) => (t + 978_307_200) * 1000;
+
+export function NativeChats({ client, chats, active, current, actions, onOpen, onRename, onDelete, onNew, onImport, onCli }: {
+  client: StoreClient; chats: readonly ChatInfo[]; active: ChatViewState["active"]; current: string | undefined; actions: ChatRowActions;
+  onOpen: (id: string, message?: string) => void; onRename: (name: string, id: string) => Promise<unknown>; onDelete: (id: string) => void; onNew: () => void; onImport?: (() => void) | undefined; onCli: (session: CliSession, connection: CodingConnection) => void;
+}) {
+  const [query, setQuery] = useState(""), [limit, setLimit] = useState(STEP), [folded, setFolded] = useState(true);
+  const [naming, setNaming] = useState<ChatInfo>();
+  const search = useChatSearch(client, query);
+  const runs = useSyncExternalStore(client.subscribe, client.getState).agents?.runs;
+  const cli = useCliChats(), rows = nativeRows(), q = query.trim();
+  const { pinned, recent, agent } = groupChats(chats, runs ?? [], current);
+  const row = (c: ChatInfo) => rows.row({ id: c.id, title: c.title || "New chat", ...(active[c.id] === "needs" ? { detail: "Needs approval", tone: "needs" as const } : active[c.id] ? { detail: "Working…" } : c.summary ? { detail: c.summary } : {}),
+    end: relative(new Date(fromSwift(c.updatedAt))), lead: active[c.id] ? { state: active[c.id]! } : symbolLead("chat") }, () => onOpen(c.id), [
+    { id: "pin", label: c.pinned ? "Unpin" : "Pin to top", symbol: c.pinned ? "pin.slash" : "pin", edge: "leading", run: () => actions.pin?.(c) },
+    { id: "rename", label: "Rename…", symbol: "pencil", run: () => setNaming(c) },
+    { id: "link", label: "Copy link", symbol: "link", run: () => actions.copyLink?.(c) },
+    { id: "export", label: "Export as Markdown", symbol: "square.and.arrow.up", run: () => actions.exportChat?.(c) },
+    { id: "delete", label: "Delete", symbol: "trash", danger: true, edge: "trailing", leaves: true, run: () => onDelete(c.id) },
+  ]);
+  const coding = cli.connection && cli.list ? cli.list : [], connection = cli.connection;
+  const hits = !q ? [] : search.hits.map((h) => rows.row({ id: JSON.stringify([h.id, h.message]), title: h.title || "New chat", ...(h.snippet ? { detail: h.snippet } : {}), lead: symbolLead("chat") }, () => onOpen(h.id, h.message)));
+  useNativePart("list", {
+    page: "chats", title: "Chats", views: [], tools: onImport ? [{ id: "import", label: "Import old chats", symbol: "square.and.arrow.down" }] : [],
+    sections: q ? hits.length ? [{ id: "hits", rows: hits }] : [] : [
+      ...(pinned.length ? [{ id: "pinned", title: "Pinned", rows: pinned.map(row) }] : []),
+      ...(recent.length ? [{ id: "recent", ...(pinned.length || agent.length || coding.length ? { title: "Recent" } : {}), rows: recent.slice(0, limit).map(row) }] : []),
+      ...(agent.length ? [{ id: "agent", title: "Agent transcripts", count: agent.length, open: !folded, rows: folded ? [] : agent.map(row) }] : []),
+      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, STEP).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: symbolLead("terminal") }, () => onCli(x, connection!))) }] : []),
+    ],
+    ...(q ? { searching: true as const } : {}), ...(!q && recent.length > limit ? { more: true as const } : {}),
+    ...(q ? hits.length ? {} : { empty: search.loading ? { title: "Searching…", text: "", symbol: "magnifyingglass" } : search.error ? { title: "Could not search", text: "Check your connection and try again.", symbol: "exclamationmark.triangle" } : { title: "No matches", text: `No chat matches “${q}”.`, symbol: "magnifyingglass" } }
+      : chats.length || coding.length ? {} : { empty: { title: "No chats yet", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left", button: "New chat" } }),
+  }, {
+    ...rows.on, search: setQuery, more: () => setLimit((n) => n + STEP), clear: onNew, toggle: () => setFolded(!folded), tool: () => onImport?.(),
+  });
+  return <>
+    <div hidden data-native-page="list:chats" /><AreaActions main={{ label: "New chat", onClick: onNew }} />
+    {naming ? <NativeChatName title={naming.title || "New chat"} onClose={() => setNaming(undefined)} onSave={(name) => onRename(name, naming.id)} /> : null}
+  </>;
+}
+
+/** Ein Gespräch umbenennen. */
+export function NativeChatName({ title, onSave, onClose }: { title: string; onSave: (name: string) => Promise<unknown>; onClose: () => void }) {
+  const [name, setName] = useState(title), [error, setError] = useState<string>(), [busy, setBusy] = useState(false);
+  useNativeForm({
+    id: "chat-name", title: "Rename chat", half: true, save: { label: "Save", ...(name.trim() ? {} : { disabled: true as const }) }, ...(busy ? { busy: true as const } : {}), ...(error ? { error } : {}),
+    sections: [{ id: "name", items: [{ kind: "text", id: "name", label: "Name", value: name, focus: true }] }],
+  }, {
+    close: onClose, set: (_, value) => setName(String(value)),
+    save: async () => {
+      if (busy || !name.trim()) return;
+      setBusy(true);
+      try { await onSave(name.trim()); onClose(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); setBusy(false); }
+    },
+  });
+  return null;
+}
+
+/** „Save as skill…“: den Entwurf prüfen und ändern, dann speichern. */
+export function NativeSkill({ draft, onSave, onClose }: { draft: SkillDraft; onSave: (d: SkillDraft) => Promise<void>; onClose: () => void }) {
+  const [value, setValue] = useState(draft), [error, setError] = useState<string>(), [busy, setBusy] = useState(false);
+  const ready = !!value.name.trim() && !!value.body.trim();
+  useNativeForm({
+    id: "skill", title: "Save as skill", dirty: true, save: { label: "Save", ...(ready ? {} : { disabled: true as const }) }, ...(busy ? { busy: true as const } : {}), ...(error ? { error } : {}),
+    sections: [
+      { id: "head", items: [{ kind: "text", id: "name", label: "Name", value: value.name }, { kind: "text", id: "description", label: "When to use it", value: value.description }] },
+      { id: "body", title: "Instructions", items: [{ kind: "text", id: "body", label: "Instructions", value: value.body, long: true }] },
+    ],
+  }, {
+    close: onClose, set: (id, next) => setValue((v) => ({ ...v, [id]: String(next) })),
+    save: async () => {
+      if (busy || !ready) return;
+      setBusy(true);
+      try { await onSave(value); onClose(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); setBusy(false); }
+    },
+  });
+  return null;
+}
+
+// MARK: Verlauf
+
+/** Eigene Nachricht: Klartext bleibt Klartext, nur was Based als Ding kennt, wird ein Sprung. */
+function runsOf(text: string): { t: string; link?: string }[] {
+  const out: { t: string; link?: string }[] = [];
+  let last = 0;
+  for (const { ref, label, start, end } of readMentions(text)) {
+    const route = routeOfObject(ref);
+    if (!route) continue;
+    if (start > last) out.push({ t: text.slice(last, start) });
+    out.push({ t: label, link: "#" + routeToHash(route) });
+    last = end;
+  }
+  if (last < text.length || !out.length) out.push({ t: text.slice(last) });
+  return out;
+}
+
+const ARTIFACT_SYMBOL = { html: "macwindow", svg: "photo", markdown: "doc.richtext" } as const;
+
+interface TurnsInput {
+  s: Pick<ChatViewState, "running" | "reconnecting" | "approvals" | "undone" | "undoSession" | "compacting">; items: readonly TranscriptItem[]; chat: string;
+  /** Eine letzte Antwort ohne Ende gilt als unterbrochen und lässt sich wiederholen. */ resumable: boolean;
+  actions?: MessageActions | undefined; brain?: BrainChat | undefined; brainEvents?: ReadonlyMap<number, StoredChatEvent[]> | undefined;
+  onRetry: () => void; onUndo: (id: string, token: string) => void; onOpenArtifact: (a: Artifact) => void; onGithub: (text: string) => void;
+}
+/** Der Verlauf als Stücke. Ändert sich nur die laufende Antwort, geht auch nur sie an die Hülle. */
+function useNativeTurns(input: TurnsInput) {
+  const defaults = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
+  const [opened, setOpened] = useState<Record<string, boolean>>({}), [versions, setVersions] = useState<Record<string, number>>({});
+  const parsed = useRef(new Map<string, NativeBlock[]>()), sent = useRef(new Map<string, string>()), order = useRef("");
+  const { items, s, actions, brain, brainEvents, chat } = input;
+
+  const users: number[] = [];
+  items.reduce((n, item) => { const m = item.kind === "user" ? n + 1 : n; users.push(m); return m; }, 0);
+  const build = useEffectEvent((): NativeTurn[] => {
+    const used = new Map<string, NativeBlock[]>(), citations = brain?.getState().citations;
+    /** Derselbe Text wird nur einmal zerlegt. Zitate kommen als nummerierte Quellen dazu, sobald Based sie kennt. */
+    const blocks = (text: string, streaming = false): NativeBlock[] => {
+      let shown = text;
+      if (brain && text.includes("[[")) { brain.resolveCitations([text]); shown = renderCitations(text, (kind, id) => citations?.get(`${kind}:${id}`) ?? undefined, { streaming }).markdown; }
+      const made = used.get(shown) ?? parsed.current.get(shown) ?? answerBlocks(shown);
+      used.set(shown, made);
+      return made;
+    };
+    const waits = (id: string) => s.approvals.some((a) => a.call.id === id);
+    const step = (g: StepGroup): NativeStep => {
+      const part = g.parts[0]!, many = g.parts.length > 1, same = g.parts.every((p) => stepTarget(p) === stepTarget(part)), ask = s.approvals.find((a) => a.call.id === part.id);
+      const target = many && !same ? "" : ask && basedTool(ask.call.name) && !acpKind(ask.call.arguments) ? stepTarget({ ...part, input: ask.call.arguments }) : stepTarget(part);
+      const token = !many && part.status === "done" && s.undoSession && part.undo?.startsWith(s.undoSession + ":") ? part.undo : undefined;
+      const result = many ? undefined : s.undone[part.id], failed = part.status === "failed", targets = many && !same ? g.parts.map(stepTarget).filter(Boolean) : [];
+      return { id: g.id, label: g.label, state: STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output || "This step failed." } : {}),
+        ...(targets.length ? { items: targets } : {}), ...((!many || same) && part.output && !failed ? { output: part.output.slice(0, 4000) } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
+        ...(token && (!result || result.pending) ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
+    };
+    const lastAnswer = items.findLastIndex((i) => i.kind === "assistant"), since = items.findLast((i) => i.kind === "user")?.at;
+    const out = items.map((item, i): NativeTurn => {
+      const end = i === items.length - 1, busy = !!actions?.busy, off = busy ? { disabled: true as const } : {};
+      if (item.kind === "user") {
+        const question = researchQuestion(item.text), before = items.slice(0, i).findLast((x) => x.kind === "user"), link = githubLink(item.text);
+        return { id: item.id, kind: "ask", runs: runsOf(question ?? item.text), ...(question !== undefined ? { tag: "Deep research" } : {}),
+          ...(item.about && item.about.key !== (before?.kind === "user" ? before.about?.key : undefined) && routeOfView(item.about.key) ? { about: item.about.label } : {}),
+          ...(s.running && end ? { activity: { label: "Starting…", live: true as const } } : {}),
+          tools: [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }, ...(actions ? [{ id: "edit", label: "Edit message", symbol: "pencil", ...off }, ...(actions.schedule ? [{ id: "schedule", label: "Schedule this message", symbol: "calendar" }] : [])] : []),
+            ...(link ? [{ id: "github", label: `${link.repo} #${link.number}`, symbol: "arrow.triangle.branch" }] : [])] };
+      }
+      const turn = item.turn;
+      if (turn.compacted) return { id: item.id, kind: "mark", label: `Earlier messages summarized · ${turn.compacted.turns} ${turn.compacted.turns === 1 ? "turn" : "turns"}`, pieces: [{ id: "summary", blocks: blocks(turn.compacted.summary) }] };
+      const count = turn.variants.length + 1, at = Math.min(versions[item.id] ?? count - 1, count - 1), viewing = at < count - 1 ? turn.variants[at] : undefined;
+      const active = s.running && !turn.done && end, last = end && i === lastAnswer, all = opened[item.id] ?? defaults.agentDetails, whole = turn.done && !turn.error && !turn.stopped && !turn.isError;
+      const usage = usageLine({ ...turn.usage, costUSD: turn.usage.costUSD || turn.costUSD || 0 }), meta = viewing ? viewing.model ?? "" : [turn.model, usage].filter(Boolean).join(" · ");
+      const plain = turn.done && !viewing && turn.parts.every((p) => p.kind === "text"), label = versionLabel(turn, viewing);
+      const pieces: NativePiece[] = [];
+      const text = (id: string, value: string, streaming: boolean) => {
+        for (const [n, part] of (whole || viewing ? splitArtifacts(value) : [value]).entries()) {
+          if (typeof part !== "string") pieces.push({ id: id + ":" + n, artifact: { title: part.title, detail: formatLabel[part.format], symbol: ARTIFACT_SYMBOL[part.format] } });
+          else if (part.trim()) pieces.push({ id: id + ":" + n, blocks: blocks(part, streaming) });
+        }
+      };
+      if (viewing) text("version", viewing.text, false);
+      else for (const block of blocksOf(turn.parts)) {
+        if (Array.isArray(block)) { const steps = shownSteps(block, !actions || all, (p) => waits(p.id)).map(step); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
+        else if (block.kind === "thinking") { if ((!actions || all) && block.text) pieces.push({ id: block.id, thought: blocks(block.text, block.status === "running") }); }
+        else if (block.text) text(block.id, block.text, block.status === "running");
+      }
+      const seen = !viewing && activityOf(turn, active, !!s.reconnecting, meta), n = users[i]!, answer = viewing?.text ?? turn.text;
+      const events = brainEvents?.get(n) ?? [], memories = memorySuggestionsOf(events), hidden = events.find((e) => e.type === "redaction") as { count: number } | undefined;
+      const skills = events.flatMap((e) => (e.type === "skills" ? (e as unknown as { skills: { name: string }[] }).skills.map((k) => k.name) : []));
+      const retry = [{ id: "retry", label: "Retry", primary: true as const }];
+      return { id: item.id, kind: "answer", pieces, ...(count > 1 && turn.done ? { version: { at, count, ...(label ? { label } : {}) } } : {}),
+        ...(seen && (actions || active) ? { activity: { label: seen.label, ...(active ? { live: true as const } : {}), ...(seen.pending ? { needs: true as const } : {}), ...(active && seen.count ? { count: seen.count } : {}), ...(active && since !== undefined ? { since } : {}), ...(seen.canExpand && actions ? { open: all } : {}) } } : {}),
+        ...(meta && (all || viewing) ? { meta } : {}),
+        lines: [...turn.notices, ...(turn.error && turn.stopped ? ["Stopped."] : []), ...(turn.error && !turn.stopped && !last ? ["This answer failed."] : []), ...(skills.length ? ["Skills: " + skills.join(", ")] : []), ...(hidden ? [`${hidden.count} detail${hidden.count === 1 ? "" : "s"} redacted. The provider saw placeholders.`] : []),
+          ...memories.filter((m) => m.state !== "pending").map((m) => (m.state === "saved" ? "Saved to memories: " : "Not saved: ") + m.suggestion.title)],
+        notes: [
+          ...(turn.error && !turn.stopped && last ? [{ id: "error", symbol: "exclamationmark.triangle", danger: true as const, title: turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed", lines: [failureText(turn.error)], buttons: retry }] : []),
+          ...(input.resumable && !s.running && !turn.done && end ? [{ id: "error", symbol: "arrow.clockwise", title: "This answer didn’t finish", lines: ["Based was closed or lost the connection while answering."], buttons: retry }] : []),
+          ...memories.filter((m) => m.state === "pending").map((m): NativeNote => ({ id: "memory:" + m.id, symbol: "bookmark", title: (m.suggestion.updates ? "Update memory: " : "Remember: ") + m.suggestion.title, lines: [(m.suggestion.sensitive ? "Sensitive, saved only if you confirm. " : "") + m.suggestion.body], buttons: [{ id: "save", label: "Save", primary: true }, { id: "dismiss", label: "Dismiss", quiet: true }] })),
+        ],
+        tools: !turn.done || !n || (turn.error && !turn.stopped && !turn.text) ? [] : [
+          ...(answer ? [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }] : []),
+          ...(!actions ? [] : [
+            { id: "again", label: "Regenerate", symbol: "arrow.clockwise", ...off }, ...(answer ? [{ id: "speak", label: "Read aloud", symbol: "speaker.wave.2" }, { id: "shorter", label: "Shorter", symbol: "text.badge.minus", ...off }, { id: "simpler", label: "Simpler", symbol: "lightbulb", ...off }] : []),
+            ...(answer && actions.savePage ? [{ id: "page", label: "Save as page", symbol: "doc.badge.plus" }] : []), ...(answer && actions.saveSkill ? [{ id: "skill", label: "Save as skill…", symbol: "wand.and.stars", ...off }] : []),
+            ...(actions.fork ? [{ id: "fork", label: "Fork from here", symbol: "arrow.triangle.branch", ...off }] : []), ...(plain && meta ? [{ id: "details", label: all ? "Hide model and usage" : "Model and usage", symbol: "cpu" }] : []),
+          ]),
+        ] };
+    });
+    parsed.current = used;
+    return out;
+  });
+
+  const send = useEffectEvent(() => {
+    const turns = build(), next = JSON.stringify([chat, turns.map((t) => t.id)]), set = turns.filter((t) => { const text = JSON.stringify(t), same = sent.current.get(t.id) === text; sent.current.set(t.id, text); return !same; });
+    if (next === order.current && !set.length) return;
+    order.current = next;
+    for (const id of sent.current.keys()) if (!turns.some((t) => t.id === id)) sent.current.delete(id);
+    sendPart("turns", { page: PAGE, chat, order: turns.map((t) => t.id), set } satisfies TurnsPatch);
+  });
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined), late = useRef(0);
+  // Eine laufende Antwort ändert sich mit jedem Wort; die Hülle bekommt sie höchstens alle 80 ms.
+  useEffect(() => {
+    if (timer.current) return;
+    const wait = Math.max(0, late.current + 80 - performance.now());
+    const run = () => { timer.current = undefined; late.current = performance.now(); send(); };
+    if (wait) timer.current = setTimeout(run, wait); else run();
+  });
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const find = (id: string) => { const i = items.findIndex((x) => x.id === id); return i < 0 ? undefined : { item: items[i]!, n: users[i]! }; };
+  const details = (id: string) => setOpened((now) => ({ ...now, [id]: !(now[id] ?? defaults.agentDetails) }));
+  const partOf = (id: string, step: string) => { const at = find(id)?.item; return at?.kind === "assistant" ? at.turn.parts.find((p) => p.id === step) : undefined; };
+  return {
+    details,
+    version: (id: string, at: number) => setVersions((now) => ({ ...now, [id]: at })),
+    /** Ein Werkzeug an einer Nachricht. Kopieren und Vorlesen übernimmt die Hülle. */
+    tool: (id: string, tool: string): { copy: string } | { speak: string } | null => {
+      const at = find(id);
+      if (!at) return null;
+      if (at.item.kind === "user") {
+        const text = researchQuestion(at.item.text) ?? at.item.text;
+        if (tool === "copy") return { copy: text };
+        if (tool === "edit" && !actions?.busy) actions?.edit(at.n); else if (tool === "schedule") actions?.schedule?.(at.item.text); else if (tool === "github") input.onGithub(at.item.text);
+        return null;
+      }
+      const { turn } = at.item, shown = versions[id], text = (shown !== undefined ? turn.variants[shown]?.text : undefined) ?? turn.text;
+      if (tool === "copy") return { copy: text };
+      if (tool === "speak") return { speak: speakableText(text) };
+      if (tool === "details") details(id); else if (tool === "page") actions?.savePage?.(at.n);
+      else if (!actions || actions.busy) return null;
+      else if (tool === "skill") actions.saveSkill?.(at.n); else if (tool === "fork") actions.fork?.(at.n); else if (tool === "again" || tool === "shorter" || tool === "simpler") actions.rewrite(at.n, tool);
+      return null;
+    },
+    note: (id: string, note: string, button: string) => {
+      if (note === "error") { input.onRetry(); return; }
+      const n = find(id)?.n, m = memorySuggestionsOf(brainEvents?.get(n ?? -1) ?? []).find((x) => "memory:" + x.id === note);
+      if (m) void (button === "save" ? brain?.saveMemory(m) : brain?.dismissMemory(m));
+    },
+    open: (id: string, step: string) => { const part = partOf(id, step), page = part && stepPage(part); if (page) go({ name: "page", id: page }); },
+    undo: (id: string, step: string) => { const token = partOf(id, step)?.undo; if (token) input.onUndo(step, token); },
+    artifact: (id: string, piece: string) => {
+      const at = find(id)?.item, cut = piece.lastIndexOf(":");
+      if (at?.kind !== "assistant") return;
+      const shown = versions[id], text = piece.startsWith("version:") ? at.turn.variants[shown ?? -1]?.text : at.turn.parts.find((p) => p.id === piece.slice(0, cut))?.text;
+      const found = text && splitArtifacts(text)[Number(piece.slice(cut + 1))];
+      if (found && typeof found !== "string") input.onOpenArtifact(found);
+    },
+    about: (id: string) => { const at = find(id)?.item, route = at?.kind === "user" && at.about && routeOfView(at.about.key); if (route) go(route); },
+  };
+}
+
+/** Ein Tipp auf einen Link in einer Nachricht. Web-Adressen öffnet die Hülle selbst. */
+function openLink(href: string) {
+  const cited = href.startsWith("based-cite:") ? citationTarget(href) : undefined;
+  if (cited) { jumpToBlock(cited.pageID, cited.blockID); return; }
+  const ref = objectFromLink(href), route = ref && routeOfObject(ref);
+  if (route) go(route); else if (href.startsWith("#")) window.location.hash = href;
+}
+
+// MARK: Gespräch
+
+/** Worüber gerade entschieden wird. Wer eine Mail bekommt, sagt derselbe Code, der sie sendet. */
+function useToolApproval(chat: string, ask: PendingApproval | undefined): NativeApproval | undefined {
+  const tool = ask && basedTool(ask.call.name), args = ask?.call.arguments, { needed, envelope, failed } = useMailEnvelope(tool, args);
+  const sends = needed && !acpKind(args), command = ask && !ask.preview ? approvalDetail(ask.call.name, args) : undefined;
+  const details = useApprovalDetails(!ask ? undefined : sends && envelope ? { from: envelope.from, to: envelope.to, ...(envelope.cc ? { cc: envelope.cc } : {}), subject: envelope.subject, text: envelope.text } : args);
+  if (!ask) return undefined;
+  const target = stepTarget({ toolName: ask.call.name, detail: toolSummary(args!), input: args! }), label = stepLabel(ask.call.name, args);
+  const { fields, body } = sends || !ask.preview && !command ? approvalSummary(args, sends ? envelope : undefined) : { fields: [], body: ask.preview ?? command };
+  return {
+    key: chat + "|" + ask.call.id, who: "Based", action: "wants to " + label.toLowerCase(), title: target || label, fields, ...(body && body !== target ? { body } : {}),
+    details: [...(details.memories ? [{ label: details.memories.length === 1 ? "Memory" : "Memories", value: details.memories.join("\n") }] : []), ...details.rows.map((r) => ({ label: upper(r.label), value: r.values.join("\n") }))],
+    busy: false, checked: !sends || !!envelope, decide: true, ...(sends && failed ? { error: MAIL_UNCHECKED } : {}),
+  };
+}
+
+export interface NativeConversationProps {
+  client: StoreClient; controller: ChatController; config: AiConfig; s: ChatViewState; items: readonly TranscriptItem[]; title: string; draftKey: string; inputID: string;
+  brain: BrainChat | undefined; brainEvents: ReadonlyMap<number, StoredChatEvent[]>; actions: MessageActions; resumable: boolean; writable: boolean; model: ReturnType<typeof useModel>; settled: boolean;
+  /** Vorschläge für „/“, und was eine Wahl daraus tut. */ commands: readonly ChatCommand[]; onCommand: (c: ChatCommand) => void;
+  permissions: readonly { name: string; desc: string }[]; permission: string; onPermission: (name: string) => void;
+  projects: readonly { id: string; name: string }[]; elsewhere: ChatInfo | undefined; useLocal: (() => void) | undefined; more: readonly BasedMenuItem[]; loadError: boolean;
+  /** Sendet, was im Feld steht. `false`: Es bleibt stehen. */ submit: (text: string) => false | void; /** Wechselt es, geht der Entwurf jetzt hinaus (nach der Rückfrage zu privaten Angaben). */ again: number;
+  models: number; onDraft: (text: string) => void; onRetry: () => void; onOpen: (id: string) => void; onSettings: () => void; onSchedule: (text: string) => void; onCancelEdit: () => void;
+  onNew: (() => void) | undefined; onChats: () => void; /** Aus der Liste geöffnet: Zurück führt dorthin. */ fromList: boolean; onProject: (id: string) => void;
+  /** Treffer der Suche: die Nachricht, zu der es geht. */ jump: string | undefined; onJumped: () => void; /** Bausteine mit eigenen Blättern (Geräte, private Aktionen). */ extras: ReactNode; onGithub: (text: string) => void;
+}
+
+export function NativeConversation(p: NativeConversationProps) {
+  const { s, controller, config, brain, client } = p, shelf = useShelf();
+  const field = useNativeDraft(client, p.draftKey), rows = nativeRows();
+  const [picking, setPicking] = useState(false), [pending, setPending] = useState<ModelRow>(), [focus, setFocus] = useState<{ at: string; rev: number }>();
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set()), extras = useRef<HTMLSpanElement>(null);
+  const [shelfOpen, setShelfOpen] = useState(false), showArtifact = (a: Artifact) => shelf?.open(a, "preview");
+  const chat = s.chatID ?? "", mind = useSyncExternalStore(brain?.subscribe ?? quiet, brain?.getState ?? nothing);
+  const tell = useEffectEvent(p.onDraft);
+  useEffect(() => tell(field.text), [field.text]);
+  const send = (text: string) => { if (p.submit(text) !== false) field.put(""); };
+  const again = useEffectEvent(() => send(field.latest.current));
+  useEffect(() => { if (p.again) again(); }, [p.again]);
+  const jumped = useEffectEvent(p.onJumped);
+  useEffect(() => { if (p.jump) { setFocus((f) => ({ at: p.jump!, rev: (f?.rev ?? 0) + 1 })); jumped(); } }, [p.jump]);
+  useEffect(() => { void config.loadPlanModels(); }, [config]);
+
+  // Beantwortet ist beantwortet: Die nächste Freigabe rückt nach, noch bevor der Agent weitermacht.
+  const ask = s.approvals.find((a) => !answered.has(chat + "|" + a.call.id)), approval = useToolApproval(chat, ask);
+  const turns = useNativeTurns({ s, items: s.loading ? [] : p.items, chat, resumable: p.resumable, actions: p.actions, brain, brainEvents: p.brainEvents, onRetry: p.onRetry,
+    onUndo: (id, token) => void controller.undoTool(id, token), onOpenArtifact: showArtifact, onGithub: p.onGithub });
+
+  const choices = modelChoices(config, undefined, true), value = currentChoice(config, choices), selected = choices.find((r) => r.id === value);
+  const active = value === "server" || selected?.level ? undefined : config.activeModel(), thinking = config.thinking(active);
+  const pick = (row: ModelRow) => { if (row.connect) p.onSettings(); else if (row.api && (row.id !== value || config.needsApproval())) setPending(row); else applyRow(config, row, active?.ref); };
+  const groups = [...new Set(choices.map((r) => r.group))];
+  const showModels = () => { setPicking(true); void config.loadPlanModels(); void config.loadCatalogs(); };
+  useNativePicks(picking ? { id: "model", title: "Model", sections: [
+    ...(thinking ? [{ title: "Thinking", choices: [{ id: "", name: "Default", description: thinking.standard ? "Now " + thinking.standard.name : "" }, ...thinking.efforts].map((e) => ({ label: e.name, ...(e.description ? { detail: e.description } : {}), symbol: thinking.value === e.id ? "checkmark" : "brain", run: () => { if (active) config.setModel(config.withThinking(active.ref, e.id)); } })) }] : []),
+    ...groups.map((title) => ({ ...(title ? { title } : {}), choices: choices.filter((r) => r.group === title).map((r) => ({ label: r.label, ...(r.detail ? { detail: r.detail } : {}), symbol: r.id === value ? "checkmark" : r.connect ? "plus" : "cpu", run: () => pick(r) })) })),
+    { choices: [{ label: "Models and providers…", symbol: "gearshape", run: p.onSettings }] },
+  ] } : undefined, () => setPicking(false));
+
+  useNativePicks(shelfOpen && shelf ? { id: "artifacts", title: "Artifacts", sections: [{ choices: shelf.items.map((a) => ({ label: a.title, detail: formatLabel[a.format], symbol: ARTIFACT_SYMBOL[a.format], run: () => showArtifact(a) })) }] } : undefined, () => setShelfOpen(false));
+
+  const missing = p.settled && !s.ready && !p.model.checking, offline = missing && p.model.settings === "sync", check = mind?.privacyCheck, sensitive = mind?.sensitive.length ?? 0;
+  const redact = brain?.settings.getState(), chips = mind && ((redact?.skills.auto && (mind.routing?.candidates.length ?? 0) > 0) || mind.chips.length > 0) ? mind.chips : [], others = brain?.alternatives() ?? [];
+  const mask = (v: string) => (v.length <= 4 ? "•".repeat(v.length) : v.slice(0, 2) + "•".repeat(Math.min(8, v.length - 4)) + v.slice(-2));
+  const plan = s.plan && s.plan.chatID === s.chatID && !s.running ? s.plan : undefined, few = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const notes: (NativeNote & { press: Record<string, () => void> })[] = [
+    ...(p.loadError ? [{ id: "agents", symbol: "exclamationmark.triangle", lines: ["Agents could not be loaded. Check your connection."], buttons: [], press: {} }] : []),
+    ...(p.elsewhere ? [{ id: "elsewhere", symbol: "hand.raised", lines: [`“${p.elsewhere.title || "Another chat"}” needs your approval.`], buttons: [{ id: "open", label: "Open chat" }], press: { open: () => p.onOpen(p.elsewhere!.id) } }] : []),
+    ...(plan ? [{ id: "plan", symbol: "list.bullet.clipboard", title: `Plan ready: ${few(plan.steps.length, "change")}`, lines: plan.steps.map((x, i) => `${i + 1}. ${stepLabel(x.name)}`), buttons: [{ id: "run", label: "Run plan", primary: true as const }, { id: "dismiss", label: "Dismiss", quiet: true as const }], press: { run: () => void controller.runPlan(), dismiss: () => controller.dismissPlan() } }] : []),
+    ...(s.compacting ? [{ id: "compacting", lines: ["Summarizing earlier messages…"], buttons: [], press: {} }] : []),
+    ...(check ? [{ id: "privacy", symbol: "lock", title: few(check.hits.length, "sensitive detail"), lines: [check.hits.slice(0, 4).map((h) => `${REDACT_KIND_LABELS[h.kind] ?? h.kind} ${mask(h.value)}`).join(", ") + (check.hits.length > 4 ? " …" : "")],
+      buttons: [{ id: "redact", label: "Redact and send", primary: true as const }, { id: "raw", label: "Send anyway" }, ...(p.useLocal ? [{ id: "local", label: "Use local model" }] : []), { id: "cancel", label: "Cancel", quiet: true as const }],
+      press: { redact: () => { brain!.decide("redact"); again(); }, raw: () => { brain!.decide("raw"); again(); }, local: () => { brain!.decide("raw"); p.useLocal?.(); again(); }, cancel: () => brain!.dismissPrivacyCheck() } }]
+      : sensitive ? [{ id: "sensitive", symbol: "lock", lines: [`${few(sensitive, "sensitive detail")}${redact?.redact.enabled || mind?.redactOnce ? " will be redacted before sending." : " in this message."}`],
+        buttons: redact?.redact.enabled ? [] : [{ id: "once", label: mind?.redactOnce ? "Don’t redact" : "Redact" }], press: { once: () => brain!.setRedactOnce(!mind?.redactOnce) } }] : []),
+    ...(s.editing !== undefined ? [{ id: "editing", symbol: "pencil", lines: ["Sending replaces this message and everything after it."], buttons: [{ id: "cancel", label: "Cancel" }], press: { cancel: p.onCancelEdit } }] : []),
+    ...(missing ? [{ id: "model", symbol: "cpu", ...(config.serverModel() === undefined && !p.models ? { title: "No model set up", lines: ["Draft now. Connect a model to send."] } : { lines: [offline ? "Server unavailable. Your draft is saved." : p.model.fix || "Model unavailable. Check your connection or sign-in."] }),
+      buttons: [{ id: "setup", label: offline ? "Sync & server…" : config.serverModel() === undefined && !p.models ? "Set up a model" : "Check model settings" }], press: { setup: p.onSettings } }] : []),
+    ...(config.needsApproval() ? [{ id: "charge", symbol: "creditcard", lines: ["The server default uses a separately billed API."], buttons: [{ id: "review", label: "Review model" }], press: { review: showModels } }] : []),
+  ];
+
+  // Geräte und private Aktionen zeigen sich erst, wenn der Server sie kennt; ihre Knöpfe stehen im Menü am Feld.
+  const [found, setFound] = useState<string[]>([]);
+  useEffect(() => {
+    const look = () => setFound((old) => { const next = [...extras.current?.querySelectorAll(":scope > * button") ?? []].map((b) => b.textContent?.trim() ?? ""); return next.join() === old.join() ? old : next; });
+    const seen = new MutationObserver(look);
+    seen.observe(extras.current!, { childList: true, subtree: true });
+    look();
+    return () => seen.disconnect();
+  }, []);
+  const menu: (NativeChoice & { run?: (id: string) => void })[] = [
+    { id: "permission", label: "Permission", symbol: "hand.raised", choices: p.permissions.map((x) => ({ id: x.name, label: x.name, on: x.name === p.permission })), run: p.onPermission },
+    ...(p.projects.length ? [{ id: "project", label: "Project", symbol: "folder", choices: p.projects.map((x) => ({ id: x.id, label: x.name })), run: p.onProject }] : []),
+    ...(others.length ? [{ id: "skill", label: "Add a skill", symbol: "wand.and.stars", choices: others.map((a) => ({ id: a.id, label: a.name })), run: (id: string) => { const a = others.find((x) => x.id === id); if (a) brain!.swapChip(undefined, a); } }] : []),
+    ...(p.writable ? [{ id: "schedule", label: "Schedule…", symbol: "calendar", run: () => p.onSchedule(field.latest.current) }] : []),
+    { id: "commands", label: "Commands", symbol: "command", run: () => field.put("/") },
+    ...found.map((label, i) => ({ id: "extra:" + i, label, symbol: label === "Devices" ? "desktopcomputer" : "key", run: () => extras.current?.querySelectorAll<HTMLButtonElement>(":scope > * button")[i]?.click() })),
+  ];
+  const suggest = field.mentions(rows) ?? p.commands.slice(0, 8).map((c) => rows.row({ id: "/" + c.name, title: "/" + c.name, detail: c.description, lead: { symbol: c.skill ? "wand.and.stars" : "command" } }, () => p.onCommand(c)));
+  useNativePart("chat", {
+    page: PAGE, title: p.title, ...(s.loading ? { loading: true as const } : {}), ...(s.error && !(missing && s.error === p.model.fix) ? { error: s.error } : {}),
+    ...(p.items.length || s.loading ? {} : { empty: { title: "Ask Based", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left" } }),
+    notes: notes.map(({ press: _, ...n }) => n), queue: s.waiting.map((w) => ({ id: w.id, text: w.text })), ...(approval ? { approval } : {}), ...(focus ? { focus } : {}),
+    field: { placeholder: !s.ready ? "Draft a message…" : s.running ? "Queue a message" : s.editing !== undefined ? "Edit your message" : "Ask Based", draft: { id: p.draftKey, ...field.given }, suggest,
+      chips: chips.map((c) => ({ id: c.id, label: c.name, on: true })), menu: menu.map(({ run: _, ...m }) => m), model: selected ? shortTitle(config, selected, true) : s.ready ? "Scripted" : p.model.checking ? "Checking…" : offline ? "Server offline" : "No model",
+      ...(s.running ? { running: true as const } : {}), send: (s.ready && !config.needsApproval()) || /^\/schedule\b/.test(field.text), write: !s.loading },
+  }, {
+    ...rows.on, ...turns, type: field.type, send: (value: string) => { const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
+    button: (id: string, button: string) => notes.find((n) => n.id === id)?.press[button]?.(),
+    menu: (id: string, choice?: string) => menu.find((m) => m.id === id)?.run?.(choice ?? ""),
+    chip: (id: string) => brain?.removeChip(id), now: (id: string) => controller.sendNow(id), drop: (id: string) => controller.removeQueued(id),
+    // Ob erlaubt werden darf, entscheidet diese Seite; `read` sagt, worüber man in der Hülle gelesen hat.
+    answer: (read: string, allow: boolean) => { if (!ask || !approval || read !== approval.key || allow && !approval.checked) return; setAnswered((d) => new Set(d).add(read)); controller.answer(ask.call.id, allow); },
+  });
+  return <>
+    {/* Ein offenes Artefakt zeigt weiter das Web: Es läuft in seinem eigenen, abgeschirmten Rahmen. */}
+    {shelf?.panel ? <ArtifactDock /> : <div hidden data-native-page={"chat:" + PAGE} data-native-title={p.title} />}
+    {p.fromList && !shelf?.panel ? <span data-native-back=""><BasedButton label="Back to chats" onClick={p.onChats} /></span> : null}
+    {shelf?.panel || !p.onNew ? null : <AreaActions main={{ label: "New chat", onClick: p.onNew }} />}
+    {shelf?.panel ? null : <AreaActions more={[...(p.fromList ? [] : [{ label: "All chats", onSelect: p.onChats }, {}]), ...(shelf?.items.length ? [{ label: "Artifacts…", onSelect: () => setShelfOpen(true) }, {}] : []), ...p.more]} />}
+    {/* Was Text ins Feld legt (Bearbeiten, Artefakt überarbeiten, Befehle), schreibt wie überall in das Feld mit dieser Kennung. */}
+    <textarea id={p.inputID} hidden aria-hidden="true" tabIndex={-1} value={field.text} onChange={(e) => field.put(e.currentTarget.value)} />
+    <span ref={extras}>{p.extras}</span>
+    {pending ? <BasedConfirm open danger={false} title="Allow separate charges?" description={`${pending.label} · ${pending.detail}. This may incur charges outside your subscription. From the next reply, in all chats on this device.`} actionLabel="Use this option"
+      onClose={() => setPending(undefined)} onConfirm={() => { const now = modelChoices(config, undefined, true).find((r) => r.id === pending.id); if (now && now.choice?.ref === pending.choice?.ref && now.detail === pending.detail) applyRow(config, now, active?.ref); }} /> : null}
+  </>;
+}
+const quiet = () => () => undefined;
+const nothing = () => undefined;
+
+/** Ein Gespräch aus Claude Code oder Codex: nur lesen, und wie es weitergeht. */
+export function NativeCliChat({ session, connection, onBack }: { session: CliSession; connection: CodingConnection; onBack: () => void }) {
+  const cli = useCliTranscript(session, connection), [github, setGithub] = useState<{ text: string; n: number }>({ text: "", n: 0 });
+  const turns = useNativeTurns({ s: IDLE, items: cli.items ?? [], chat: cliKey(session), resumable: false, onRetry: cli.retry, onUndo: () => undefined, onOpenArtifact: () => undefined, onGithub: (text) => setGithub((g) => ({ text, n: g.n + 1 })) });
+  const press: Record<string, () => void> = { copy: () => void cli.copy(), resume: () => void cli.resume(), retry: cli.retry };
+  useNativePart("chat", {
+    page: PAGE, title: session.title || "Untitled", detail: cli.origin + (cli.live ? " · Live" : ""), queue: [], ...(!cli.items && !cli.error ? { loading: true as const } : {}), ...(cli.error ? { error: cli.error } : {}),
+    ...(cli.items && !cli.items.length ? { empty: { title: "Nothing to show", text: "This conversation has no messages Based can read.", symbol: "terminal" } } : {}),
+    notes: [{ id: "cli", lines: [], buttons: cli.error && !cli.items ? [{ id: "retry", label: "Try again" }] : [{ id: "resume", label: cli.busy ? "Opening…" : "Continue in Based", primary: true, ...(cli.busy ? { disabled: true as const } : {}) }, { id: "copy", label: cli.copied ? "Copied" : "Copy terminal command" }] }],
+  }, { ...turns, link: openLink, button: (_: string, button: string) => press[button]?.() });
+  return <><div hidden data-native-page={"chat:" + PAGE} data-native-title={session.title || "Untitled"} /><span data-native-back=""><BasedButton label="Back to chats" onClick={onBack} /></span><GithubReview text={github.text} request={github.n} /></>;
+}
+const IDLE: TurnsInput["s"] = { running: false, approvals: [], undone: {}, undoSession: undefined };

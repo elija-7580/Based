@@ -19,8 +19,8 @@ const noop = () => {};
 
 export const cliKey = (x: Pick<CliSession, "tool" | "id">) => `${x.tool}:${x.id}`;
 
-/** Gruppe „Claude Code & Codex“ in der Chat-Liste. Ohne Verbindung: in der Desktop-App ein Knopf, sonst nichts. */
-export function CliChatList({ current, onOpen }: { current: string | undefined; onOpen: (x: CliSession, c: CodingConnection) => void }) {
+/** Die Gespräche aus Claude Code und Codex, neueste zuerst. */
+export function useCliChats() {
   const { connection, local, pending, turnOnLocal } = useCodingConnection();
   const [list, setList] = useState<CliSession[]>();
   const { failed, setFailed, retry, attempt } = useRetry();
@@ -49,7 +49,13 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
     load();
     return () => { alive = false; clearInterval(timer); window.removeEventListener("focus", load); };
   }, [key, attempt]);
+  return { connection, local, pending, turnOnLocal, failed, retry, list: list && [...list].sort((a, b) => b.updatedAt - a.updatedAt) };
+}
+export const cliDetail = (x: CliSession) => [TOOL[x.tool], relative(new Date(x.updatedAt)), projectOf(x.cwd)].filter(Boolean).join(" · ");
 
+/** Gruppe „Claude Code & Codex“ in der Chat-Liste. Ohne Verbindung: in der Desktop-App ein Knopf, sonst nichts. */
+export function CliChatList({ current, onOpen }: { current: string | undefined; onOpen: (x: CliSession, c: CodingConnection) => void }) {
+  const { connection, local, pending, turnOnLocal, failed, retry, list } = useCliChats();
   if (!connection) {
     if (local.status === "unavailable" || pending) return null;
     return (
@@ -62,27 +68,26 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
   }
   if (failed) return <LoadProblem what="CLI chats" retry={retry} />;
   if (!list || list.length === 0) return null;
-  const sorted = [...list].sort((a, b) => b.updatedAt - a.updatedAt);
   return (
     <div data-testid="cli-chats">
       <List density="compact" header={<span className="t-meta">Claude Code &amp; Codex</span>}>
-        {sorted.slice(0, SHOWN).map((x) => (
+        {list.slice(0, SHOWN).map((x) => (
           <ListItem
             key={cliKey(x)}
             label={x.title || "Untitled"}
-            description={[TOOL[x.tool], relative(new Date(x.updatedAt)), projectOf(x.cwd)].filter(Boolean).join(" · ")}
+            description={cliDetail(x)}
             isSelected={current === cliKey(x)}
             onClick={() => onOpen(x, connection)}
           />
         ))}
       </List>
-      {sorted.length > SHOWN ? <p className="t-meta chat-cli-more">{sorted.length - SHOWN} older ones are in <a href="#coding">Coding → CLI history</a>.</p> : null}
+      {list.length > SHOWN ? <p className="t-meta chat-cli-more">{list.length - SHOWN} older ones are in <a href="#coding">Coding → CLI history</a>.</p> : null}
     </div>
   );
 }
 
-/** Ein CLI-Gespräch im Chat: Kopfzeile mit Herkunft und Fortsetzen, darunter das Transkript (nur lesen). */
-export function CliChatView({ session, connection }: { session: CliSession; connection: CodingConnection }) {
+/** Das Transkript eines CLI-Gesprächs, und wie es weitergeht: im Terminal oder in Based. */
+export function useCliTranscript(session: CliSession, connection: CodingConnection) {
   const [items, setItems] = useState<TranscriptItem[]>();
   const { attempt, retry } = useRetry();
   const [error, setError] = useState<string>();
@@ -149,11 +154,16 @@ export function CliChatView({ session, connection }: { session: CliSession; conn
       setTimeout(() => setCopied(false), 1500);
     } else setError(`Copy this into a terminal: ${cliResumeCommand(session)}`);
   };
+  return { items, retry, error, busy, copied, live, resume, copy, origin: [TOOL[session.tool], session.cwd, relative(new Date(session.updatedAt))].filter(Boolean).join(" · ") };
+}
 
+/** Ein CLI-Gespräch im Chat: Kopfzeile mit Herkunft und Fortsetzen, darunter das Transkript (nur lesen). */
+export function CliChatView({ session, connection }: { session: CliSession; connection: CodingConnection }) {
+  const { items, retry, error, busy, copied, live, resume, copy, origin } = useCliTranscript(session, connection);
   return (
     <>
       <div className="chat-cli-bar" data-testid="cli-chat-bar">
-        <span className="t-meta chat-cli-origin" title={session.cwd}>{[TOOL[session.tool], session.cwd, relative(new Date(session.updatedAt))].filter(Boolean).join(" · ")}</span>
+        <span className="t-meta chat-cli-origin" title={session.cwd}>{origin}</span>
         {live ? <span className="chat-cli-live t-meta" data-testid="cli-chat-live" role="status"><span className="chat-cli-live-dot" aria-hidden="true" />Live</span> : null}
         <span className="chat-cli-actions">
           <Button variant="ghost" label={copied ? "Copied" : "Copy terminal command"} onClick={() => void copy()} />

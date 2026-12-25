@@ -422,7 +422,7 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
 
     private func fill(from old: BarsState?) {
         guard let state, let item = visible?.navigationItem else { return }
-        let title = state.screen == "search" ? "Search" : (state.screen == nil ? state.showsTitle : stage.scrolled) ? state.title : ""
+        let title = state.screen == "search" ? "Search" : (state.screen == nil ? state.showsTitle : stage.scrolled || ScreenStage.isChat(state.screen)) ? state.title : ""
         if item.title != title { item.title = title }
         item.largeTitleDisplayMode = .never
         let searches = state.screen == "search"

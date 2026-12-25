@@ -117,7 +117,7 @@ enum DayNumber {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk, calendar, form, thread, compose }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk, calendar, form, thread, compose, chat, turns }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -138,6 +138,9 @@ final class ScreenStore {
     /// Conversations by id, and what they are linked to by the id under which that arrives.
     private(set) var threads: [String: ThreadModel] = [:]
     private(set) var links: [String: ConnectedModel] = [:]
+    /// The conversation with Based, and what was said in it.
+    private(set) var chat: ChatModel?
+    let turns = ChatTurns()
     /// By page. The screens of the lists seen last stay as they were (ScreenStage).
     private(set) var lists: [String: ListModel] = [:]
     /// Pages with text, by id. They tell their screen themselves: SwiftUI has no part in what is typed.
@@ -177,6 +180,8 @@ final class ScreenStore {
             if compose != nil { lastCompose = compose }
             leavesCompose = false
             return empty || compose != nil
+        case .chat: if let next = read(ChatModel.self) { chat = next } else { return empty }
+        case .turns: if let next = read(TurnsPatch.self) { return turns.take(next) } else { return empty }
         case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
         case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
         case .request: request = read(ApprovalModel.self); return empty || request != nil
@@ -195,7 +200,7 @@ final class ScreenStore {
         return made
     }
 
-    /// `screen` is a list, a page or a conversation: "list:…", "page:…", "thread:…".
+    /// `screen` is a list, a page or a conversation: "list:…", "page:…", "thread:…", "chat:…".
     func forget(_ screen: String) {
         guard let colon = screen.firstIndex(of: ":") else { return }
         let id = String(screen[screen.index(after: colon)...])
@@ -204,6 +209,9 @@ final class ScreenStore {
         case "thread":
             if let link = threads[id]?.links { links[link] = nil }
             threads[id] = nil
+        case "chat":
+            chat = nil
+            turns.clear()
         default: lists[id] = nil
         }
     }

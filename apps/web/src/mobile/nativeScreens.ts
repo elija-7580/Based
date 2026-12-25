@@ -66,6 +66,24 @@ export interface NativeMessage {
 export type NativeBlock = { kind: "text" | "quote" | "code"; text: string } | { kind: "heading"; text: string; level: number }
   | { kind: "item"; text: string; mark: string; depth: number } | { kind: "row"; cells: string[]; head?: true };
 
+/** Ein Schritt eines Agenten: was er tat, woran, und was daraus wurde. */
+export interface NativeStep {
+  id: string; label: string; state: CircleState; target?: string; count?: number; failed?: string; items?: string[]; output?: string; /** Der Schritt legte eine Seite an. */ open?: true;
+  undo?: "ready" | "busy"; note?: string;
+}
+/** Ein Stück einer Antwort, in ihrer Reihenfolge. */
+export interface NativePiece { id: string; blocks?: NativeBlock[]; steps?: NativeStep[]; thought?: NativeBlock[]; artifact?: { title: string; detail: string; symbol: string } }
+/** Eine Nachricht im Chat: die eigene, eine Antwort oder die Marke, ab der nur noch die Zusammenfassung gilt. */
+export interface NativeTurn {
+  id: string; kind: "ask" | "answer" | "mark"; /** Eigene Nachricht; Erwähnungen sind Links. */ runs?: { t: string; link?: string }[]; tag?: string; about?: string; label?: string;
+  pieces?: NativePiece[]; version?: { at: number; count: number; label?: string };
+  /** Eine Zeile über der Antwort. `since`: läuft seit (Millisekunden), `open`: Einzelheiten sind aufgeklappt; fehlt es, gibt es keine. */
+  activity?: { label: string; live?: true; needs?: true; count?: string; since?: number; open?: boolean };
+  meta?: string; lines?: string[]; notes?: NativeNote[]; tools?: NativeChoice[];
+}
+/** Was sich im Verlauf geändert hat. Eine laufende Antwort schickt so nur sich selbst, nie das ganze Gespräch. */
+export interface TurnsPatch { page: string; chat: string; order: string[]; set: NativeTurn[] }
+
 export interface NativeParts {
   home: { title: string; date: string; sections: NativeSection[]; note?: string };
   /** Freigabe auf Home und was sonst noch wartet. */
@@ -123,6 +141,13 @@ export interface NativeParts {
     delivery?: { value: string; choices: NativeChoice[]; day?: string; time?: string; note?: string }; after?: { value: string; choices: NativeChoice[]; note?: string };
     problems: { to?: string; cc?: string; bcc?: string }; error?: string; busy?: true; dirty?: true; send: string;
   };
+  /** Gespräch mit Based (NativeChat.tsx). Der Verlauf selbst kommt als `TurnsPatch`, hier steht, was um ihn herum steht. */
+  chat: {
+    page: string; title: string; loading?: true; empty?: NativeEmpty; error?: string; /** Über dem Verlauf, was sonst nirgends steht (Herkunft eines Gesprächs aus Claude Code). */ detail?: string;
+    notes: NativeNote[]; queue: { id: string; text: string }[]; approval?: NativeApproval; /** Führt zu einer Nachricht, wenn `rev` wechselt. */ focus?: { at: string; rev: number };
+    /** Fehlt es, lässt sich hier nur lesen. */
+    field?: { placeholder: string; /** Gehört zu diesem Chat: Wechselt er oder `rev`, übernimmt das Feld den Text. */ draft: { id: string; text: string; rev: number }; suggest: NativeRow[]; chips: NativeChoice[]; menu: NativeChoice[]; model?: string; running?: true; send: boolean; write: boolean };
+  };
   /** Blatt mit Feldern (nativeForm.ts): Termin, Einstellungen eines Bereichs, Freigeben. */
   form: NativeForm;
   talk: { page: string; items: NativePost[]; quick: NativeChoice[]; /** Darf man schreiben? */ writable?: true; assign?: true; busy?: true; error?: string; focus?: string };
@@ -144,7 +169,7 @@ export const NATIVE_TAP = "based:native-tap";
 
 const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object }>();
 /** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. */
-export const sendPart = (part: NativePart | "text", model: unknown) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => undefined); };
+export const sendPart = (part: NativePart | "text" | "turns", model: unknown) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => undefined); };
 
 function install() {
   const shell = window as Shell;
