@@ -1,61 +1,61 @@
-success d836386c5246bd811eda16c75eca72cff6db8b04
+success e9c29cb2967a0a308f2ebba787bc9edf62fd0484
+  ✓  351 [webkit] › e2e/go-keys.spec.ts:219:3 › Contacts remains a two-tap destination · light (4.3s)
+  ✓  350 [webkit] › e2e/gast-abnahme.spec.ts:607:1 › Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen (9.7s)
+{"t":"2026-12-25T22:10:23.825Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/calendar/v1/accounts","attempts":3}
+  ✓  353 [webkit] › e2e/gast-abnahme.spec.ts:700:1 › Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, „Sign in again…“ öffnet die Anmeldung (7.3s)
+  ✓  352 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · dark (12.2s)
+  ✓  354 [webkit] › e2e/google-contacts.spec.ts:5:1 › Google server consent opens from Settings before Mail has loaded, with Contacts off (4.1s)
+(node:35962) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  342 [webkit] › e2e/gast-abnahme.spec.ts:128:1 › Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hinaus; wessen Seite, welche Rolle, Weg hinaus (7.6s)
-{"t":"2026-12-25T21:05:52.157Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":1}
-  ✓  344 [webkit] › e2e/gast-abnahme.spec.ts:227:1 › Teilen-Link im offenen Tab: eigener Workspace öffnet die Seite, ein fremder wechselt in den Gast-Modus und zurück (6.4s)
-  ✓  343 [webkit] › e2e/github-connection.spec.ts:65:1 › GitHub in Connections einrichten und die Kette Issue → Aufgabe → Agent → Freigabe → GitHub durchspielen (20.3s)
-{"t":"2026-12-25T21:06:06.990Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
-  ✓  345 [webkit] › e2e/gast-abnahme.spec.ts:275:1 › Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can view“, Link aus (11.6s)
-  ✓  346 [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt (4.7s)
-  ✓  348 [webkit] › e2e/github-issues.spec.ts:114:1 › Ohne GitHub-Issues steht kein leerer Ort in der Leiste (1.2s)
-  ✓  347 [webkit] › e2e/gast-abnahme.spec.ts:351:1 › Gast mit „Can comment“ kommentiert eine mit der Maus markierte Textstelle (3.0s)
-  ✓  349 [webkit] › e2e/github-issues.spec.ts:122:1 › Zuweisen trifft das gewählte Issue, auch wenn das Seitenblatt verspätet schließt (5.3s)
-  ✓  351 [webkit] › e2e/github-review.spec.ts:5:1 › GitHub preview waits for consent, shows checks and changes and keeps the user in chat (3.8s)
-  ✓  352 [webkit] › e2e/go-keys.spec.ts:21:1 › g + Buchstabe springt in jeden Bereich; c öffnet Create, / die Suche @smoke (3.2s)
-  ✓  353 [webkit] › e2e/go-keys.spec.ts:53:1 › in Titel und Text einer Seite bleiben die Buchstaben Text (1.8s)
-  ✓  354 [webkit] › e2e/go-keys.spec.ts:65:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf (3.8s)
-  ✓  355 [webkit] › e2e/go-keys.spec.ts:91:1 › ⌥Enter gilt nur für sich: die Tasten danach öffnen nicht mehr daneben, auch wenn die App gerade beschäftigt ist (2.4s)
-  ✓  350 [webkit] › e2e/gast-abnahme.spec.ts:417:1 › Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht (20.2s)
-  ✓  356 [webkit] › e2e/go-keys.spec.ts:108:1 › Übersicht aller Kürzel nennt die Sprünge, die geteilte Ansicht und die Listen-Tasten (3.5s)
-  ✓  358 [webkit] › e2e/go-keys.spec.ts:116:1 › Nach g erscheinen die Folgetasten, wenn man zögert; die zweite Taste schließt die Anzeige (3.1s)
-  ✓  359 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · light (11.0s)
-  ✓  357 [webkit] › e2e/gast-abnahme.spec.ts:529:1 › Besitzer löscht die Seite, die der Gast offen hat: Titel bleibt, ein Satz mit dem Weg weiter; zurückgeholt ist sie ohne Neuladen wieder da (16.3s)
-  ✓  360 [webkit] › e2e/go-keys.spec.ts:219:3 › Contacts remains a two-tap destination · light (4.3s)
-  ✓  361 [webkit] › e2e/gast-abnahme.spec.ts:607:1 › Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen (9.4s)
-{"t":"2026-12-25T21:06:58.942Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/connections/v1","attempts":3}
-  ✓  362 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · dark (10.7s)
-  ✓  363 [webkit] › e2e/gast-abnahme.spec.ts:700:1 › Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, „Sign in again…“ öffnet die Anmeldung (5.5s)
-  ✓  364 [webkit] › e2e/go-keys.spec.ts:219:3 › Contacts remains a two-tap destination · dark (3.1s)
-  ✓  365 [webkit] › e2e/go-keys.spec.ts:242:1 › the Library link remains usable in a narrow People header without a page overflow menu (2.1s)
-  ✓  366 [webkit] › e2e/go-keys.spec.ts:262:1 › the title cannot take input before the page replica is ready (2.0s)
+  ✓  355 [webkit] › e2e/go-keys.spec.ts:219:3 › Contacts remains a two-tap destination · dark (4.5s)
+  ✓  357 [webkit] › e2e/go-keys.spec.ts:242:1 › the Library link remains usable in a narrow People header without a page overflow menu (3.8s)
+  ✓  358 [webkit] › e2e/go-keys.spec.ts:262:1 › the title cannot take input before the page replica is ready (3.0s)
+  ✓  356 [webkit] › e2e/google-kalender.spec.ts:134:1 › eine bestehende Google-Anmeldung bekommt den Kalender mit genau einer erneuten Zustimmung; Termine stehen in Calendar und auf Home (9.8s)
+  ✓  359 [webkit] › e2e/graph-drag.spec.ts:24:1 › Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt liegen (9.0s)
+  ✓  360 [webkit] › e2e/google-kalender.spec.ts:200:1 › anlegen, ändern und löschen kommt bei Google an; eine fremde Änderung wird nicht überschrieben (13.1s)
+  ✓  361 [webkit] › e2e/graph-drag.spec.ts:88:1 › Umbenennen während des Ziehens: der gezogene Knoten bleibt unter dem Zeiger, weit Entferntes steht (7.8s)
+  ✓  363 [webkit] › e2e/graph-layout.spec.ts:15:1 › Layout bleibt beim erneuten Öffnen und nach dem Neuladen gleich; Re-layout baut neu auf (5.5s)
+  ✓  362 [webkit] › e2e/google-kalender.spec.ts:272:1 › ein abgelaufenes Token wird erneuert; eine zurückgenommene Zustimmung ergibt einen Satz mit „Sign in again“ (14.1s)
+  ✓  364 [webkit] › e2e/graph-overview.spec.ts:7:1 › Large graph keeps the controls clear, groups leaves and reveals search hits (12.0s)
+(node:36755) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  365 [webkit] › e2e/google-kalender.spec.ts:323:1 › der Kalender lässt sich allein trennen; ohne Google-Anmeldung verbindet ein Durchgang Postfach und Kalender (8.5s)
+  ✓  366 [webkit] › e2e/guest.spec.ts:56:1 › Bearbeiten-Link öffnet den Gast-Modus: nur die geteilte Seite, Änderungen kommen an (4.2s)
+  ✓  367 [webkit] › e2e/guest.spec.ts:85:1 › Nur-Lesen-Link: Seite sichtbar, Editor und Titel gesperrt (BSD-235) (1.6s)
+{"t":"2026-12-25T22:11:26.137Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":1}
+  ✓  368 [webkit] › e2e/guest.spec.ts:142:1 › Teil 3: widerrufener Link zeigt „This link no longer works“ statt eines leeren Gast-Arbeitsbereichs (3.2s)
+{"t":"2026-12-25T22:11:29.282Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
+  ✓  369 [webkit] › e2e/guest.spec.ts:156:1 › Teil 3: Widerruf wirkt, während der Gast die Seite offen hat (ohne Neuladen von Hand) (2.1s)
+  ✓  370 [webkit] › e2e/guest.spec.ts:168:1 › BSD-282: Gast mit „Can edit“ bekommt kein endgültiges Löschen angeboten (1.8s)
+  ✓  371 [webkit] › e2e/guest.spec.ts:187:1 › comment grants allow replies without editing the document, view grants only read threads (2.9s)
 
 
-  1) [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 1280 dark ──────────
+  1) [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab 
 
-    Error: expect(locator).toBeVisible() failed
+    Test timeout of 30000ms exceeded.
 
-    Locator: getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first()
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
+    Error: locator.fill: Test timeout of 30000ms exceeded.
     Call log:
-      - Expect "toBeVisible" getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first() with timeout 5000ms
-      - waiting for getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first()
+      - waiting for getByLabel('Tell Based', { exact: true })
+        - locator resolved to <textarea rows="1" disabled id="home-ask" class="composer-input" placeholder="Ask Based to do something…">name@ 🌍</textarea>
+        - fill("updated offline")
+      - attempting fill action
+        - waiting for element to be visible, enabled and editable
+      - element was detached from the DOM, retrying
 
 
-      32 |       await page.getByRole("button", {name:"Devices", exact:true}).click();
-      33 |       const dialog = page.getByRole("dialog", { name: /Connected devices/ });
-    > 34 |       await expect(dialog.getByText("MacBook", { exact: false }).first()).toBeVisible();
-         |                                                                           ^
-      35 |       await dialog.getByRole("button", { name: "Take over" }).click();
-      36 |       await expect(dialog.getByText(/You have control/)).toBeVisible();
-      37 |       const preview = dialog.getByRole("img", { name: "Live browser preview" });
-        at /home/runner/work/Based/Based/apps/web/e2e/connected-devices.spec.ts:34:75
+      44 |   await expect(field).toHaveValue("name@ 🌍");
+      45 |   await page.context().setOffline(true);
+    > 46 |   await field.fill("updated offline");
+         |               ^
+      47 |   await page.context().setOffline(false);
+      48 |   await page.reload();
+      49 |   await expect(field).toHaveValue("updated offline");
+        at /home/runner/work/Based/Based/apps/web/e2e/composer-draft.spec.ts:46:15
 
-    Error Context: test-results/connected-devices-control-a-connected-browser-1280-dark-webkit/error-context.md
+    Error Context: test-results/composer-draft-an-unsent-H-e2171-oad-offline-in-the-same-tab-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 1280 dark ───────────
+    [webkit] › e2e/composer-draft.spec.ts:39:1 › an unsent Home prompt survives reload offline in the same tab 
   12 skipped
-  352 passed (19.2m)
+  357 passed (22.7m)

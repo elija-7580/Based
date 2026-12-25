@@ -1,61 +1,61 @@
-success d836386c5246bd811eda16c75eca72cff6db8b04
-(node:31595) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success e9c29cb2967a0a308f2ebba787bc9edf62fd0484
+  ✓  344 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (5.4s)
+  ✓  346 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (3.7s)
+  ✓  347 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (3.9s)
+  ✓  348 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (5.8s)
+  ✓  349 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (5.4s)
+  ✓  345 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) (21.9s)
+  ✓  350 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (9.9s)
+  ✓  352 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (3.2s)
+  ✓  353 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (3.1s)
+  ✓  351 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (18.6s)
+  ✓  354 [webkit] › e2e/run-memories.spec.ts:25:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (light) (5.0s)
+  ✓  355 [webkit] › e2e/routines.spec.ts:232:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (3.5s)
+  ✓  357 [webkit] › e2e/routines.spec.ts:288:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (3.5s)
+  ✓  356 [webkit] › e2e/run-memories.spec.ts:25:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (dark) (6.2s)
+  ✓  358 [webkit] › e2e/routines.spec.ts:315:1 › Create a routine for completed call transcripts (2.6s)
+(node:33171) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  338 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (3.6s)
-  ✓  339 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (dark) (6.3s)
-  ✓  340 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (light) (4.7s)
-  ✓  341 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (4.7s)
-  ✓  343 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (2.6s)
-  ✓  342 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (5.9s)
-  ✓  344 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (2.9s)
-  ✓  345 [webkit] › e2e/screen-keys.spec.ts:261:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (3.3s)
-  ✓  346 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (3.3s)
-  ✓  348 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.5s)
-  ✓  347 [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (5.5s)
-  ✓  349 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (2.5s)
-  ✓  350 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (4.7s)
-  ✓  351 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (6.2s)
-  ✓  353 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (2.8s)
-  ✓  352 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (6.0s)
-(node:32675) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  355 [webkit] › e2e/screen-keys.spec.ts:261:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (3.5s)
-  ✓  354 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (7.1s)
-(node:32978) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  356 [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (5.3s)
-  ✓  358 [webkit] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (3.2s)
-  ✓  359 [webkit] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (2.5s)
-  ✓  357 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (6.7s)
-  ✓  360 [webkit] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (1.8s)
+  ✓  360 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (3.6s)
+  ✓  359 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (light) (7.7s)
+  ✓  361 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (light) (5.2s)
+  ✓  362 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (dark) (7.7s)
+  ✓  363 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (6.7s)
+  ✓  364 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (5.0s)
+  ✓  365 [webkit] › e2e/screen-keys.spec.ts:261:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (3.5s)
+  ✓  366 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (3.8s)
+  ✓  368 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (3.6s)
+  ✓  367 [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (6.8s)
+  ✓  369 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (3.3s)
+  ✓  371 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.7s)
+  ✓  370 [webkit] › e2e/screen-keys.spec.ts:85:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (6.4s)
+  ✓  372 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (3.4s)
+  ✓  373 [webkit] › e2e/screen-keys.spec.ts:155:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (5.6s)
+  ✓  374 [webkit] › e2e/screen-keys.spec.ts:261:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (2.7s)
+  ✓  375 [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (4.9s)
 
 
-  1) [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - light 
+  1) [webkit] › e2e/plan-steps.spec.ts:7:1 › Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide 
 
-    Error: expect(locator).toBeFocused() failed
+    Test timeout of 30000ms exceeded.
 
-    Locator: getByLabel('Search options')
-    Expected: focused
-    Timeout: 5000ms
-    Error: element(s) not found
-
+    Error: locator.uncheck: Test timeout of 30000ms exceeded.
     Call log:
-      - Expect "toBeFocused" getByLabel('Search options') with timeout 5000ms
-      - waiting for getByLabel('Search options')
+      - waiting for getByTestId('team-plan-steps-form').getByTestId('team-plan-step').nth(1).getByRole('checkbox', { name: 'Find a venue' })
 
 
-      208 |       await page.getByRole("button", { name: "Edit Tags" }).tap();
-      209 |       const options = page.getByLabel("Search options");
-    > 210 |       await expect(options).toBeFocused();
-          |                             ^
-      211 |       await page.keyboard.type("Morgen");
-      212 |       await page.getByText("Create", { exact: true }).filter({ visible: true }).first().tap();
-      213 |       await page.getByLabel("Row title").tap();
-        at /home/runner/work/Based/Based/apps/web/e2e/phone.spec.ts:210:29
+      26 |   await step(1).getByLabel("Title").fill("Draft the agenda");
+      27 |   // der neue Schritt wartet zuerst auf den vorigen; hier sollen beide parallel laufen
+    > 28 |   await step(1).getByRole("checkbox", { name: "Find a venue" }).uncheck();
+         |                                                                 ^
+      29 |   await steps.getByRole("button", { name: "Add step" }).click();
+      30 |   await step(2).getByLabel("Title").fill("Send the invite");
+      31 |   await step(2).getByRole("checkbox", { name: "Find a venue" }).check();
+        at /home/runner/work/Based/Based/apps/web/e2e/plan-steps.spec.ts:28:65
 
-    Error Context: test-results/phone-Nachschlagen-Zeile-ä-55a03-fgabe-abhaken---430---light-webkit/error-context.md
+    Error Context: test-results/plan-steps-Plan-frei-bauen-b0c1e-llel-einer-wartet-auf-beide-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/phone.spec.ts:171:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - light 
-  14 skipped
-  344 passed (13.3m)
+    [webkit] › e2e/plan-steps.spec.ts:7:1 › Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide 
+  13 skipped
+  360 passed (15.2m)

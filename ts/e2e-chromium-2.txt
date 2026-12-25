@@ -1,61 +1,61 @@
-success d836386c5246bd811eda16c75eca72cff6db8b04
-  ✓  405 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · home: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.8s)
-  ✓  406 [chromium] › e2e/interop.spec.ts:432:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (5.3s)
-  ✓  407 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · inbox: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.5s)
-  ✓  408 [chromium] › e2e/keyboard-everywhere.spec.ts:43:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke (2.3s)
-  ✓  410 [chromium] › e2e/keyboard-everywhere.spec.ts:121:1 › ⇧F10 öffnet das Menü am fokussierten Eintrag; nach Esc holt die nächste Pfeiltaste den Fokus zurück (2.5s)
-  ✓  409 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · mail-list: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.0s)
-  ✓  411 [chromium] › e2e/keyboard-everywhere.spec.ts:134:1 › Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück (2.0s)
-  ✓  413 [chromium] › e2e/keyboard-everywhere.spec.ts:155:1 › Übersicht aller Kürzel: ⇧⌘/ öffnet, Suche filtert, Esc schließt; auch über ⌘K @smoke (3.3s)
-  ✓  412 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · mail-open: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.8s)
-  ✓  415 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · tasks: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.7s)
-  ✓  414 [chromium] › e2e/keyboard-everywhere.spec.ts:183:1 › ⌘ halten zeigt die Tasten der Stelle: überall, Seitenleiste, Text, Blöcke, Datenbank (6.8s)
-  ✓  416 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · agents: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.7s)
-  ✓  417 [chromium] › e2e/keyboard-everywhere.spec.ts:208:1 › Editor: ⌘/ öffnet das Blockmenü, Pfeile und Enter wählen (1.9s)
-  ✓  419 [chromium] › e2e/keyboard-everywhere.spec.ts:225:1 › Mac-Menü: ein Befehl aus dem Register läuft über dieselbe Taste (based:command) (3.3s)
-  ✓  418 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · runs: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (5.1s)
-  ✓  420 [chromium] › e2e/keyboard-everywhere.spec.ts:245:1 › Graph: ⌘ halten auf der Fläche zeigt die Graph-Tasten (3.2s)
-  ✓  421 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · projects: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.4s)
-  ✓  422 [chromium] › e2e/keyboard-select.spec.ts:41:1 › Einfache Tabelle: Tab, ⇧Tab, Pfeile, Enter, Tab am Ende legt eine Zeile an (2.4s)
-  ✓  424 [chromium] › e2e/keyboard-select.spec.ts:79:1 › Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Einfügen, Leeren, Ziehen (3.4s)
-  ✓  423 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · project: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (5.2s)
-  ✓  425 [chromium] › e2e/keyboard-select.spec.ts:137:1 › @smoke Blockauswahl: Rechteck aus dem Seitenrand außerhalb der Textspalte, ⇧-Klick erweitert (2.9s)
-  ✓  426 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · calendar: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.8s)
-  ✓  427 [chromium] › e2e/keyboard-select.spec.ts:174:1 › ⌫ ohne Textfeld im Fokus geht nicht zur vorigen Seite zurück (2.0s)
-  ✓  429 [chromium] › e2e/keyboard.spec.ts:13:1 › F6 / ⇧F6: Seitenleiste → Kopfzeile → Seite @smoke (2.7s)
-  ✓  428 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · drive: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.1s)
-  ✓  430 [chromium] › e2e/keyboard.spec.ts:28:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen (2.9s)
-  ✓  431 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · people: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.4s)
-  ✓  433 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · calls: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.2s)
-  ✓  432 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) (5.1s)
-  ✓  434 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · chat: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.7s)
-  ✓  435 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Felder, Tabs, Pillen (light) (6.2s)
-  ✓  436 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · page: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.8s)
-  ✓  437 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (dark) (4.9s)
-  ✓  438 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · database: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.9s)
-  ✓  440 [chromium] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · settings: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.7s)
-  ✓  439 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Felder, Tabs, Pillen (dark) (6.2s)
-  ✓  441 [chromium] › e2e/key-hints.spec.ts:208:1 › Im Textfeld zeigt langes Halten die Tasten; ⌘A wirkt weiter und blendet sie aus (2.8s)
-  ✓  442 [chromium] › e2e/kit-states.spec.ts:209:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (light) (4.4s)
-  ✓  443 [chromium] › e2e/key-hints.spec.ts:231:1 › Klick und Fensterwechsel blenden die Tasten aus; ein gesperrter Knopf zeigt keine Kappe (4.5s)
-  ✓  444 [chromium] › e2e/kit-states.spec.ts:209:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (dark) (3.5s)
-  ✓  445 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (light) (7.0s)
-  ✓  446 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (dark) (6.5s)
-  ✓  447 [chromium] › e2e/kit-states.spec.ts:497:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, light) (8.2s)
-  ✓  448 [chromium] › e2e/kit-states.spec.ts:497:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, light) (7.0s)
-  ✓  449 [chromium] › e2e/kit-states.spec.ts:497:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, dark) (7.4s)
-  ✓  450 [chromium] › e2e/kit-states.spec.ts:497:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, dark) (7.6s)
-  ✓  451 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, light) (1.9s)
-  ✓  452 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, light) (1.9s)
-  ✓  453 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, dark) (1.9s)
-  ✓  454 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, dark) (1.8s)
-  ✓  455 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, light) (2.4s)
-  ✓  456 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, light) (2.4s)
-  ✓  457 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, dark) (2.5s)
-  ✓  458 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, dark) (2.4s)
-  ✓  459 [chromium] › e2e/kit-states.spec.ts:635:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe (1.3s)
-  ✓  460 [chromium] › e2e/kit-states.spec.ts:649:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (light) (7.1s)
-  ✓  461 [chromium] › e2e/kit-states.spec.ts:649:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (dark) (7.3s)
+success e9c29cb2967a0a308f2ebba787bc9edf62fd0484
+  -  462 [chromium] › e2e/mail-apple.spec.ts:376:49 › Liste neben der Lesefläche: Wahl im Menü, Zeile öffnet rechts, die Liste bleibt bedienbar (dark)
+(node:20064) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  454 [chromium] › e2e/kit-states.spec.ts:497:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, dark) (7.7s)
+  ✓  464 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, light) (2.5s)
+  ✓  463 [chromium] › e2e/mail-apple.spec.ts:63:1 › ältere Mails: Blättern lädt über das Fenster hinaus nach, die Suche findet sie auf dem Mailserver (retry #1) (6.1s)
+  ✓  465 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, light) (2.2s)
+  ✓  467 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, dark) (2.9s)
+  ✓  468 [chromium] › e2e/kit-states.spec.ts:551:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, dark) (2.1s)
+  ✓  469 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, light) (2.5s)
+  ✓  470 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, light) (2.4s)
+  ✓  471 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, dark) (2.5s)
+  ✓  466 [chromium] › e2e/mail-apple.spec.ts:94:1 › Sent nennt die Empfänger; gescheitertes Senden steht mit Retry und Edit da (retry #1) (14.7s)
+  ✓  472 [chromium] › e2e/kit-states.spec.ts:592:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, dark) (2.3s)
+  ✓  474 [chromium] › e2e/kit-states.spec.ts:635:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe (1.8s)
+  ✓  473 [chromium] › e2e/mail-apple.spec.ts:123:1 › Verbindungs-Banner hat Retry: nach dem Ausfall verbindet ein Klick sofort wieder (retry #1) (7.2s)
+  ✓  475 [chromium] › e2e/kit-states.spec.ts:649:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (light) (7.7s)
+  ✓  476 [chromium] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen (retry #1) (4.9s)
+  ✓  477 [chromium] › e2e/kit-states.spec.ts:649:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (dark) (7.1s)
+  ✓  478 [chromium] › e2e/mail-apple.spec.ts:172:1 › Empfänger: Vorschläge beim Tippen, jede Adresse ein Chip, Komma übernimmt (retry #1) (15.1s)
+  ✓  479 [chromium] › e2e/mail-apple.spec.ts:211:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (light) (retry #1) (6.0s)
+  ✓  480 [chromium] › e2e/mail-apple.spec.ts:211:49 › Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage (dark) (retry #1) (5.6s)
+  ✓  481 [chromium] › e2e/mail-apple.spec.ts:283:1 › Ziehen: eine Mail auf einen Ordner der Leiste legen verschiebt sie, Undo holt sie zurück (retry #1) (3.3s)
+  ✓  482 [chromium] › e2e/mail-apple.spec.ts:336:3 › Feinschliff: Hinweis, Sent und verbundene Unterhaltung passen in drei Größen (light) (retry #1) (17.2s)
+  ✓  483 [chromium] › e2e/mail-apple.spec.ts:336:3 › Feinschliff: Hinweis, Sent und verbundene Unterhaltung passen in drei Größen (dark) (retry #1) (7.0s)
+  ✓  484 [chromium] › e2e/mail-apple.spec.ts:376:49 › Liste neben der Lesefläche: Wahl im Menü, Zeile öffnet rechts, die Liste bleibt bedienbar (light) (retry #1) (7.6s)
+  ✓  485 [chromium] › e2e/mail-apple.spec.ts:376:49 › Liste neben der Lesefläche: Wahl im Menü, Zeile öffnet rechts, die Liste bleibt bedienbar (dark) (retry #1) (7.5s)
 
+
+  1) [chromium] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('form', { name: 'Create linked task' }).getByLabel('Task title')
+    Expected: "Contract draft v3"
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveValue" getByRole('form', { name: 'Create linked task' }).getByLabel('Task title') with timeout 5000ms
+      - waiting for getByRole('form', { name: 'Create linked task' }).getByLabel('Task title')
+
+
+      158 |   await page.keyboard.press("t");
+      159 |   const task = page.getByRole("form", { name: "Create linked task" });
+    > 160 |   await expect(task.getByLabel("Task title")).toHaveValue("Contract draft v3");
+          |                                               ^
+      161 |   await task.getByLabel("Task title").fill("Review clause 7");
+      162 |   await page.keyboard.press("Enter");
+      163 |   await expect(page.getByRole("form", { name: "Task linked" })).toBeVisible({ timeout: 15_000 });
+        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:160:47
+
+    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-chromium/error-context.md
+
+    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen 
   8 skipped
-  453 passed (19.6m)
+  464 passed (19.3m)
