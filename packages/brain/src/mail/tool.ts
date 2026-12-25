@@ -156,6 +156,9 @@ function idList(v: JSONValue | undefined): string[] | undefined {
  * einer Nachricht – ob es sie gibt, sagt dann der Server beim eigentlichen Schritt.
  */
 async function messageIds(api: MailApi, ids: readonly string[]): Promise<{ ids: string[]; threads: number }> {
+  // Ein Schritt ohne Inhalte; sonst lädt jede Unterhaltung alle ihre Texte, notfalls erst vom Mailserver.
+  const quick = await api.messageIds?.(ids).catch((e: unknown) => { if ((e as { status?: unknown } | null)?.status === 404) return undefined; throw e; });
+  if (quick) return quick;
   const out = new Set<string>();
   let threads = 0;
   for (const id of ids) {

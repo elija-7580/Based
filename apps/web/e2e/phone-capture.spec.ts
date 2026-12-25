@@ -3,6 +3,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, test, chromium, webkit, type Page } from "@playwright/test";
 import { createNew } from "./phone-helpers.js";
+import { fullShell } from "./full-shell.js";
 
 // Linux WebKit has no MediaRecorder. Supply a short, decodable PCM tone at the device boundary.
 // The real capture, file store, offline Inbox and browser audio decoder stay in the test.
@@ -61,6 +62,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
         viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme: theme, baseURL,
       });
       try {
+        await fullShell(context);
         const page = await context.newPage();
         await page.addInitScript(devices, width === 430);
         await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
@@ -238,6 +240,7 @@ for (const [width, height] of [[390, 844], [430, 932], [320, 640], [360, 740], [
 test("Ungesicherte Aufnahme einer früheren Version kommt nach dem Update zurück", async ({ browserName, baseURL }) => {
   const context = await (browserName === "webkit" ? webkit : chromium).launchPersistentContext("", { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, baseURL });
   try {
+    await fullShell(context);
     const page = await context.newPage();
     await page.addInitScript(devices);
     await page.goto("/#home");

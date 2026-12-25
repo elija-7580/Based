@@ -16,7 +16,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
-import { CalDavClient, CalDavError, caldavApiOf, eventsInWindow, googleCalDavClient, googleCalDavServer, hasGuests, isRecurring, type CalendarEvent, caldavToolHost, type CalDavAccountInfo, type CalDavFetch, type CalDavProblem } from "@based/brain/calendar";
+import { CalDavCache, CalDavClient, CalDavError, caldavApiOf, googleCalDavClient, googleCalDavServer, type CalendarEvent, caldavToolHost, type CalDavAccountInfo, type CalDavFetch, type CalDavProblem } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
 import type { JSONValue } from "@based/core";
 import { MailVault } from "./mail/store.js";
@@ -36,6 +36,8 @@ export interface CalDavAccountsOptions {
   fetch?: CalDavFetch | undefined;
   /** Nur Tests: http:// erlauben. */
   allowHttp?: boolean | undefined;
+  /** Nur Tests: so lange warten die anderen Konten auf ein langsames. */
+  graceMs?: number | undefined;
 }
 
 export function caldavFiles(db: string | undefined): { file?: string; keyFile?: string } {
@@ -52,6 +54,8 @@ export class CalDavAccounts {
   private rows: Row[] = [];
   private readonly vault: MailVault;
   private readonly fetch: CalDavFetch;
+  /** Gelesene Kalender (nur im Speicher), gemeinsam für Ansicht und Agenten: wer schreibt, verwirft sie für beide. */
+  private readonly cache: CalDavCache;
   /** Alle Konten, auch Google: für die Ansicht der App (Termine, Anlegen, Ändern, Löschen) und freie Zeiten. */
   readonly api;
   /** Werkzeuge für Agenten und MCP-Clients: nur Konten mit Passwort (Google Calendar geht dort über Googles MCP-Server). */
@@ -62,6 +66,7 @@ export class CalDavAccounts {
   constructor(private readonly o: CalDavAccountsOptions = {}) {
     this.vault = new MailVault(o.keyFile);
     this.fetch = o.fetch ?? nodeFetch;
+    this.cache = new CalDavCache(o.graceMs === undefined ? {} : { graceMs: o.graceMs });
     if (o.file && existsSync(o.file)) {
       try { this.rows = (JSON.parse(readFileSync(o.file, "utf8")) as { accounts?: Row[] }).accounts ?? []; } catch { this.rows = []; }
     }
@@ -69,9 +74,9 @@ export class CalDavAccounts {
       const password = this.vault.open(r.id, Buffer.from(r.sealed, "base64"));
       return password === undefined ? [] : [{ info: this.info(r), client: new CalDavClient({ server: r.server, user: r.user, password }, this.fetch) }];
     });
-    this.api = caldavApiOf(async () => [...stored(), ...this.google().map((g) => ({ info: this.googleInfo(g), client: googleCalDavClient(g.user, g.token, this.fetch) }))]);
+    this.api = caldavApiOf(async () => [...stored(), ...this.google().map((g) => ({ info: this.googleInfo(g), client: googleCalDavClient(g.user, g.token, this.fetch) }))], { cache: this.cache });
     this.viewTools = caldavToolHost(this.api);
-    this.tools = caldavToolHost(caldavApiOf(async () => stored()));
+    this.tools = caldavToolHost(caldavApiOf(async () => stored(), { cache: this.cache }));
   }
 
   private google(): GoogleCalendarLogin[] { try { return this.o.google?.() ?? []; } catch { return []; } }
@@ -112,17 +117,23 @@ export class CalDavAccounts {
   /**
    * Termine aller Kalender im Fenster, mit `ref` zum Ändern (für die Kalender-Ansicht der App). Ein Konto, das gerade
    * nicht zu lesen ist, hält die anderen nicht auf: es steht mit seinem Grund in `problems`. `strict` (freie Zeiten
-   * einer Buchung): dann ist jedes fehlende Konto ein Fehler, sonst gälte belegte Zeit als frei.
+   * einer Buchung): dann ist jedes fehlende Konto ein Fehler, sonst gälte belegte Zeit als frei, und alles kommt frisch
+   * vom Server. `partial`: ein langsames Konto steht nach kurzer Zeit mit `pending` in `problems`; ein zweiter Aufruf
+   * bekommt seine Termine, sobald sie da sind (caldav-cache.ts).
    */
-  async events(fromMs: number, toMs: number, zone?: string, opts: { strict?: boolean } = {}): Promise<{ calendars: Array<{ id: string; name: string; readOnly: boolean }>; events: CalendarEvent[]; problems?: CalDavProblem[] }> {
-    const parts = await Promise.all((await this.api.byAccount()).map(async (account) => {
+  async events(fromMs: number, toMs: number, zone?: string, opts: { strict?: boolean; partial?: boolean } = {}): Promise<{ calendars: Array<{ id: string; name: string; readOnly: boolean }>; events: CalendarEvent[]; problems?: CalDavProblem[] }> {
+    const parts = (await this.api.window(fromMs, toMs, opts)).map((account) => {
       const found: CalendarEvent[] = [];
+      if (account.pending) {
+        const problem: CalDavProblem = { account: account.info.id, message: "This calendar server is slow to answer. Its events appear as soon as they arrive.", pending: true };
+        return { calendars: [], events: [], problem };
+      }
       try {
         if (account.error !== undefined) throw account.error;
-        for (const c of account.calendars) {
-          for (const obj of await this.api.objects(c.url, fromMs, toMs)) {
-            const locked = c.readOnly || hasGuests(obj.ics) || isRecurring(obj.ics);
-            for (const e of eventsInWindow(obj.ics, { fromMs, toMs, ...(zone ? { zone } : {}) })) found.push({ ...e, id: `caldav:${e.id}`, calendar: c.name, calendarID: c.url, ref: obj.url, ...(obj.etag ? { etag: obj.etag } : {}), ...(locked ? { locked: true } : {}) });
+        for (const { calendar: c, files } of account.calendars) {
+          for (const file of files) {
+            const locked = c.readOnly || file.fixed;
+            for (const e of file.ics.events({ fromMs, toMs, ...(zone ? { zone } : {}) })) found.push({ ...e, id: `caldav:${e.id}`, calendar: c.name, calendarID: c.url, ref: file.url, ...(file.etag ? { etag: file.etag } : {}), ...(locked ? { locked: true } : {}) });
           }
         }
       } catch (e) {
@@ -130,18 +141,19 @@ export class CalDavAccounts {
         const problem: CalDavProblem = { account: account.info.id, message: e instanceof CalDavError ? e.message : "The calendar server could not be reached.", ...(account.info.auth === "google" && e instanceof CalDavError && e.status === 401 ? { signIn: true as const } : {}) };
         return { calendars: [], events: [], problem };
       }
-      return { calendars: account.calendars.map((c) => ({ id: c.url, name: c.name, readOnly: c.readOnly })), events: found };
-    }));
+      return { calendars: account.calendars.map(({ calendar: c }) => ({ id: c.url, name: c.name, readOnly: c.readOnly })), events: found };
+    });
     const problems = parts.flatMap((p) => (p.problem ? [p.problem] : []));
     return { calendars: parts.flatMap((p) => p.calendars), events: parts.flatMap((p) => p.events).sort((a, b) => a.startMs - b.startMs), ...(problems.length ? { problems } : {}) };
   }
 
   remove(id: string): boolean {
     const google = this.google().find((g) => g.id === id);
-    if (google) { google.remove(); return true; }
+    if (google) { google.remove(); this.cache.forget(id); return true; }
     const before = this.rows.length;
     this.rows = this.rows.filter((r) => r.id !== id);
     if (this.rows.length === before) return false;
+    this.cache.forget(id);
     this.save();
     return true;
   }
@@ -181,7 +193,7 @@ export function registerCalDavRoutes(router: Router, accounts: CalDavAccounts) {
     if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from || to - from > 100 * 86_400_000) return error("from and to (ms, at most 100 days)", 400);
     if (zone && !/^[A-Za-z_+\-/0-9]{1,64}$/.test(zone)) return error("zone", 400);
     try {
-      const result = await accounts.events(from, to, zone);
+      const result = await accounts.events(from, to, zone, url.searchParams.get("partial") === "1" ? { partial: true } : {});
       // Antwortet kein Konto, bleibt es wie bisher ein Fehler (mit den Gründen je Konto); sonst stehen die Gründe dabei.
       const all = accounts.listed().length;
       return result.problems && result.problems.length >= all ? json({ error: result.problems[0]!.message, problems: result.problems }, 502) : json(result);

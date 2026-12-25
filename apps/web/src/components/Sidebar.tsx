@@ -39,7 +39,7 @@ import { AI_OPTION } from "../shell/ai.js";
 import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
 import { PageTile } from "./PageTile.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { HybridImportPill } from "./HybridPill.js";
+import { HybridImportPill } from "./NotionHybrid.js";
 import { movedText, movedToTrash, runUndoable } from "../shell/pageUndo.js";
 import { beginDock } from "../shell/docking.js";
 import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";

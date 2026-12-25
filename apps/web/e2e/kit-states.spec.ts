@@ -11,6 +11,9 @@ import { join } from "node:path";
 // kein fremdes Blau aus einer Bibliothek; ein Token darf mit eigener Deckkraft vorkommen (Überfahren = Tinte 6 %).
 // Teil 2: neue Beta-Bausteine (Media-Player, Willkommens-Karten). Teil 3: erzwungene Zustände und Bildvergleich (unten).
 
+// Fotos für die Abnahme nur mit BASED_SCREENSHOTS=1; geprüft wird immer.
+const PHOTOS = process.env.BASED_SCREENSHOTS === "1";
+
 type State = "rest" | "hover" | "pressed" | "focus" | "disabled";
 
 /** Alle Farben, die die Tokens (Based und das Astryx-Theme) auf :root ergeben, als berechnete rgb()/rgba(). */
@@ -305,7 +308,7 @@ for (const theme of ["light", "dark"] as const) {
       await look("Media: Position", media.getByRole("slider", { name: "Position" }), ["rest", "hover", "focus"]);
       await media.getByRole("button", { name: "Mute" }).click();
       await look("Media: Ton aus (gedrückt)", media.getByRole("button", { name: "Unmute" }), ["rest", "hover"]);
-      if (browserName === "chromium") await media.screenshot({ path: `../../docs/design/screens/web-kit-media-${theme}.png` });
+      if (PHOTOS && browserName === "chromium") await media.screenshot({ path: `../../docs/design/screens/web-kit-media-${theme}.png` });
       expect(found).toEqual([]);
     } finally {
       await ctx.close();
@@ -522,7 +525,7 @@ for (const theme of ["light", "dark"] as const) for (const style of ["default", 
     expect(rest.equals(await shot("focus")), "Fokus erzwungen").toBe(false);
 
     await looksLike(matrix, `kit-states-${style}-${theme}.png`);
-    if (style === "default") await matrix.screenshot({ path: `../../docs/design/screens/web-kit-states-${theme}.png`, animations: "disabled" });
+    if (PHOTOS && style === "default") await matrix.screenshot({ path: `../../docs/design/screens/web-kit-states-${theme}.png`, animations: "disabled" });
 
     // Teil 4: offene Flächen – Menü (Ruhe, Zeile überfahren, Zeile fokussiert), Popover, Dialog
     await page.evaluate(() => {
@@ -541,7 +544,7 @@ for (const theme of ["light", "dark"] as const) for (const style of ["default", 
     const menuShot = (name: string) => overlays.locator(`[data-overlay="${name}"]`).screenshot({ animations: "disabled" });
     expect((await menuShot("Menu")).equals(await menuShot("Menu item hover")), "Menüzeile überfahren erzwungen").toBe(false);
     await looksLike(overlays, `kit-overlays-${style}-${theme}.png`);
-    if (style === "default") await overlays.screenshot({ path: `../../docs/design/screens/web-kit-overlays-${theme}.png`, animations: "disabled" });
+    if (PHOTOS && style === "default") await overlays.screenshot({ path: `../../docs/design/screens/web-kit-overlays-${theme}.png`, animations: "disabled" });
   });
 }
 
@@ -580,7 +583,7 @@ for (const theme of ["light", "dark"] as const) for (const style of ["default", 
     }
     expect(found).toEqual([]);
     await looksLike(nav, `sidebar-states-${style}-${theme}.png`);
-    if (style === "default") await nav.screenshot({ path: `../../docs/design/screens/web-kit-sidebar-states-${theme}.png`, animations: "disabled" });
+    if (PHOTOS && style === "default") await nav.screenshot({ path: `../../docs/design/screens/web-kit-sidebar-states-${theme}.png`, animations: "disabled" });
 
     // (Teil 8, die Segmentwahl „Time frame“ auf Home, entfiel am 11.12.2026 mit dem Zeitbogen; der Umschalter steht im Design-Kit.)
   });
@@ -625,7 +628,7 @@ for (const theme of ["light", "dark"] as const) for (const style of ["default", 
     await settle(qf);
     await check("Quick Find", qf);
     await looksLike(qf, `quick-find-${style}-${theme}.png`);
-    if (style === "default") await qf.screenshot({ path: `../../docs/design/screens/web-kit-quick-find-${theme}.png`, animations: "disabled" });
+    if (PHOTOS && style === "default") await qf.screenshot({ path: `../../docs/design/screens/web-kit-quick-find-${theme}.png`, animations: "disabled" });
     await page.keyboard.press("Escape");
     expect(found).toEqual([]);
   });
@@ -677,16 +680,18 @@ for (const theme of ["light", "dark"] as const) {
     await expect(sheet).toBeVisible();
     // nach dem Einblenden (180 ms von rechts) an der rechten Kante
     await expect.poll(async () => { const b = (await sheet.boundingBox())!; return [Math.round(b.width), Math.round(b.x + b.width)]; }).toEqual([480, 1280]);
-    await page.screenshot({ path: `../../docs/design/screens/web-elements-v11-sheet-${theme}.png` });
+    if (PHOTOS) await page.screenshot({ path: `../../docs/design/screens/web-elements-v11-sheet-${theme}.png` });
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     // Hinweis: unten Mitte, Fläche wie das Menü, verschwindet nach 4 s
+    await page.clock.install(); // die 4 s bis zum Verschwinden vorspulen statt abwarten
     await kit.getByRole("button", { name: "Show toast" }).click();
     const toast = page.getByTestId("kit-toast");
     await expect(toast).toBeVisible();
     await expect(toast).toHaveText(/Page moved to Trash/);
     await expect.poll(async () => { const t = (await toast.boundingBox())!; return [Math.round(t.x + t.width / 2), Math.round(820 - (t.y + t.height))]; }).toEqual([640, 24]);
-    await page.screenshot({ path: `../../docs/design/screens/web-elements-v11-kit-${theme}.png` });
-    await expect(toast).toBeHidden({ timeout: 6000 });
+    if (PHOTOS) await page.screenshot({ path: `../../docs/design/screens/web-elements-v11-kit-${theme}.png` });
+    await page.clock.fastForward(4500);
+    await expect(toast).toBeHidden();
   });
 }

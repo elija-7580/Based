@@ -6,7 +6,7 @@
 // Workspace und nie im Sync.
 // Geholt wird in der Mac-App direkt (Tauri-HTTP, kein CORS), im Browser über den eigenen Server
 // (POST /local/calendar/fetch). Termine bleiben nur im Speicher, nichts davon wird gespeichert.
-import { LOCAL_CALENDAR, agendaWindow, calendarName, calendarToolHost, eventsInWindow, looksLikeICS, normalizeCalendarURL, type CalendarEvent } from "@based/brain/calendar";
+import { LOCAL_CALENDAR, agendaWindow, calendarName, calendarToolHost, looksLikeICS, normalizeCalendarURL, openCalendar, type CalendarEvent, type ICSCalendar } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
 import { isTauri } from "../desktop.js";
 import { localServer } from "../desktop/localServer.js";
@@ -107,8 +107,11 @@ export class CalendarStore {
   private listeners = new Set<() => void>();
   private sources = new Set<() => Promise<void>>();
   private byCalendar = new Map<string, CalendarEvent[]>();
-  /** Zuletzt geholter Text je Abo (nur im Speicher): für Fenster außerhalb der Startseite (Werkzeug der Agenten). */
-  private texts = new Map<string, string>();
+  /**
+   * Zuletzt geholter Text je Abo (nur im Speicher), einmal zerlegt: für Fenster außerhalb der Startseite (Kalender,
+   * Werkzeug der Agenten). Ein großes Abo bei jedem Blättern neu zu zerlegen hielt die Oberfläche an.
+   */
+  private texts = new Map<string, { text: string; ics: ICSCalendar }>();
   private status = new Map<string, { fetchedAt?: number; error?: string; events?: number }>();
   private loadOnce: Promise<void> | undefined;
   private running: Promise<void> | undefined;
@@ -188,16 +191,18 @@ export class CalendarStore {
   private async save() { await this.vault().setSecret(SECRET, this.links.length ? JSON.stringify(this.links) : undefined); }
 
   private read(link: AnyLink, text: string, window = agendaWindow(this.now())): CalendarEvent[] {
-    this.texts.set(link.id, text);
-    return eventsInWindow(text, window).map((e) => ({ ...e, id: `${link.id}:${e.id}`, calendar: link.name, calendarID: link.id }));
+    const known = this.texts.get(link.id);
+    const ics = known?.text === text ? known.ics : openCalendar(text);
+    this.texts.set(link.id, { text, ics });
+    return ics.events(window).map((e) => ({ ...e, id: `${link.id}:${e.id}`, calendar: link.name, calendarID: link.id }));
   }
 
   /** Termine aller Abos in einem beliebigen Fenster (holt vorher neu, wenn der Stand alt ist). */
   async eventsBetween(fromMs: number, toMs: number): Promise<CalendarEvent[]> {
     await this.refresh();
     return [...this.workspace.filter((e) => e.endMs > fromMs && e.startMs < toMs), ...this.active().flatMap((l) => {
-      const text = this.texts.get(l.id);
-      return text ? eventsInWindow(text, { fromMs, toMs }).map((e) => ({ ...e, id: `${l.id}:${e.id}`, calendar: l.name, calendarID: l.id })) : [];
+      const ics = this.texts.get(l.id)?.ics;
+      return ics ? ics.events({ fromMs, toMs }).map((e) => ({ ...e, id: `${l.id}:${e.id}`, calendar: l.name, calendarID: l.id })) : [];
     })].sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
   }
 

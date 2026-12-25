@@ -32,6 +32,13 @@ const api = (page: Page, path: string, data: unknown) => page.request.post(stack
 const control = (page: Page, path: string, data: unknown) => page.request.post(stack.control + path, { data });
 const state = async (page: Page) => (await (await page.request.get(stack.control + "/state")).json()) as { sent: { to: string[]; subject: string }[]; caldav: { path: string; ics: string }[] };
 
+const delivery = async (page: Page) => JSON.stringify(await (await page.request.get(stack.server + "/mail/v1/delivery", { headers: { Authorization: `Bearer ${stack.token}` } })).json());
+/** Eine Mail wartet zehn Sekunden auf „Undo“: erst wenn sie am Server wartet, dessen Uhr darüber hinaus vorstellen. */
+async function undoTimeOver(page: Page) {
+  await expect.poll(() => delivery(page), { timeout: 15_000 }).toContain('"queued"');
+  await control(page, "/mail-clock", { advanceMs: 10_000 });
+}
+
 async function connect(page: Page) {
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -102,6 +109,7 @@ test("Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Taste
   await expect(page.getByTestId("mail-toast")).toBeVisible();
   await expect(page.locator("[role=menu]:visible")).toHaveCount(0);
   await expect(composer).toBeHidden();
+  await undoTimeOver(page);
   await expect.poll(async () => (await state(page)).sent.some((m) => /^Re: /.test(m.subject)), { timeout: 30_000 }).toBe(true);
   expect(subject === undefined || (await state(page)).sent.some((m) => m.subject === "Re: Offsite planning")).toBe(true);
 
@@ -121,12 +129,10 @@ test("Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Taste
   await dialog.locator("textarea").first().fill("Your mailbox seems to be full.");
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(dialog).toBeHidden();
+  await undoTimeOver(page);
   // Der Empfänger nimmt nichts mehr an (552): „nicht gesendet“ mit Grund, nicht „Zustellung ungewiss“.
   const reason = "The mailbox of full@northwind.test is full, so the message was not accepted. Nothing was sent.";
-  await expect.poll(async () => {
-    const r = await page.request.get(stack.server + "/mail/v1/delivery", { headers: { Authorization: `Bearer ${stack.token}` } });
-    return JSON.stringify(await r.json());
-  }, { timeout: 40_000 }).toContain(reason);
+  await expect.poll(() => delivery(page), { timeout: 40_000 }).toContain(reason);
   expect((await state(page)).sent.some((m) => m.subject === "Does this reach you?")).toBe(false);
 });
 

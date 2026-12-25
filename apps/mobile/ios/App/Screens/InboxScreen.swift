@@ -10,10 +10,14 @@ struct InboxScreen: View {
         List {
             if let inbox = store.inbox {
                 Section {
-                    ScreenTitle(title: inbox.title) { filter(inbox) }
-                    if inbox.views.count > 1 { views(inbox) }
+                    HStack(spacing: 0) {
+                        ShowMenu(store: store, part: .inbox, views: inbox.views.map { ChoiceModel(id: $0.id, label: $0.label, on: $0.id == inbox.view) })
+                        Spacer(minLength: 8)
+                        filter(inbox)
+                    }
+                    .buttonStyle(.borderless).tint(.primary).plainRow()
                 }
-                if let empty = inbox.empty { Section { EmptyScreen(model: empty, symbol: "tray") } }
+                if let empty = inbox.empty { Section { EmptyScreen(model: empty, symbol: "tray", figure: ("crew", "sun")) } }
                 ForEach(inbox.sections) { section in
                     let rows = store.rows(section.rows)
                     if !rows.isEmpty {
@@ -26,15 +30,6 @@ struct InboxScreen: View {
         .refreshable { await store.refresh(.inbox) }
     }
 
-    private func views(_ inbox: InboxModel) -> some View {
-        Picker("Show", selection: Binding(get: { inbox.view }, set: { Haptics.shared.play(.selection); store.act(.inbox, "view", $0) })) {
-            ForEach(inbox.views) { Text($0.label).tag($0.id) }
-        }
-        .pickerStyle(.segmented)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
-    }
-
     @ViewBuilder private func filter(_ inbox: InboxModel) -> some View {
         if let filters = inbox.filters, let first = filters.first {
             let chosen = inbox.filter ?? first.id
@@ -43,8 +38,7 @@ struct InboxScreen: View {
                     ForEach(filters) { Text($0.label).tag($0.id) }
                 }
             } label: {
-                Image(systemName: chosen == first.id ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                    .font(.title2).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
+                ControlSymbol(name: "line.3.horizontal.decrease", on: chosen != first.id)
             }
             .buttonStyle(.borderless)
             .tint(.primary)

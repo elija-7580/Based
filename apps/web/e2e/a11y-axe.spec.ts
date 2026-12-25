@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { quiet } from "./crawl-tools.js";
 import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 
 // BSD-304 Teil 4: axe-core (MPL-2.0) prüft auf den Hauptscreens hell und dunkel Rollen, Namen, ARIA-Beziehungen und
@@ -34,23 +35,28 @@ for (const theme of ["light", "dark"] as const) {
     await page.goto("/");
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     const found: string[] = [];
-    const go = async (hash: string) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.waitForTimeout(500); };
+    // Der neue Bereich steht da und zeichnet nicht mehr nach (statt einer festen halben Sekunde).
+    const go = async (hash: string, shown: string) => {
+      await page.evaluate((h) => { location.hash = h; }, hash);
+      await expect(page.locator(shown).first()).toBeVisible();
+      await quiet(page, 150, 2000);
+    };
     found.push(...await scan(page, "home"));
     const id = (await command(page, { op: "createPage", title: "Axe page" })) as string;
-    await go("#page-" + id);
+    await go("#page-" + id, "[data-testid=block-editor]");
     await expectEditable(page);
     await focusEditorEnd(page);
     await page.keyboard.type("Some text for the page.");
     found.push(...await scan(page, "page"));
     const db = (await command(page, { op: "createDatabase", rows: 3, title: "Axe database" })) as string;
-    await go("#page-" + db);
+    await go("#page-" + db, ".dbui-table");
     await expect(page.locator(".dbui-table").first()).toBeVisible();
     found.push(...await scan(page, "database"));
-    for (const [n, h] of [["library", "#library"], ["trash", "#trash"], ["chat", "#chat"], ["settings", "#prefs-appearance"]] as const) {
-      await go(h);
+    for (const [n, h, shown] of [["library", "#library", "[data-testid=library]"], ["trash", "#trash", ":is([data-testid=trash-hint], [data-testid=trash-empty])"], ["chat", "#chat", "[data-testid=chat-page]"], ["settings", "#prefs-appearance", "[data-testid=settings-page]"]] as const) {
+      await go(h, shown);
       found.push(...await scan(page, n));
     }
-    await go("#home");
+    await go("#home", "[data-testid=home]");
     await page.keyboard.press("ControlOrMeta+k");
     await expect(page.getByRole("dialog", { name: "Quick Find" })).toBeVisible();
     found.push(...await scan(page, "quick-find"));

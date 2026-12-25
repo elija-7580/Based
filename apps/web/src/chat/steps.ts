@@ -98,6 +98,10 @@ export function stepTarget(part: Pick<ChatPart, "detail" | "input" | "toolName">
   return part.detail;
 }
 
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Das Ziel zum Lesen: Eine Seite heißt nach ihrem Titel. Eine Kennung, zu der es keinen gibt, sagt niemandem etwas. */
+export const targetName = (target: string, title: (id: string) => string | undefined): string => (ID.test(target) ? title(target) ?? "" : target);
+
 /** Liest der Schritt nur? Unbekanntes gilt als Änderung und bleibt sichtbar. */
 export function isReadStep(part: Pick<ChatPart, "toolName" | "input">): boolean {
   const tool = basedTool(part.toolName);

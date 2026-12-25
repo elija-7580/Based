@@ -200,6 +200,11 @@ ersten Start und in der Tour (und nur dort) gilt eine Ausnahme von „Eine Farbe
 - **Blauer Kugelschreiber:** höchstens einer im Titel (gedrucktes Wort durchgestrichen, das richtige daneben) und eine
   Anmerkung. Er ist immer ein Mensch. Vorgelesen wird nur, was stimmt. Die Wörter sind Umrisse (`pen.py`), keine Schrift.
 - **Darunter** ist es wieder die App: weiße Fläche, Zeilen mit Linien. „Your data“ liest sich als Vertrag mit Paragrafen.
+- **Am Telefon** reicht der Tisch hinter die Uhr, der Knopf weiter liegt auf jedem Schritt an derselben Stelle unten (50 px,
+  volle Breite), „Back“ und „Skip“ leise darunter. Man wischt durch die Schritte. Es gibt noch keine Leiste.
+- **iPhone-App, eine Ausnahme mehr** (Elijá, 25. 12. 2026, 18:03: „Funktionen sollen ruhig sein, aber halt das Onboarding und
+  teilweise … diese Maskottchen“): Figuren dürfen dort auch stehen, wo noch nichts zu tun ist (beim Öffnen, im leeren
+  Fragen-Blatt, in leeren Listen). Arbeit, Suche und Fehler bleiben ohne. Quelle `FigurePaths.swift`, erzeugt aus denselben SVGs.
 - Ein Witz je Schritt, nie in Knöpfen, Fehlern oder dem, was man zum Entscheiden braucht.
 
 ## Arbeiten mit der Tastatur · 18.12.2026

@@ -11,8 +11,15 @@
     mark.style.cssText = "position:fixed;left:0;top:50%;width:1px;height:1px;pointer-events:none";
     document.body.append(mark); document.body.dataset.seeded = "";
   };
-  if (localStorage.getItem("based-ui-test")) { ready(); return; }
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  if (localStorage.getItem("based-ui-test")) {
+    // Die App macht dort weiter, wo sie zuletzt war. Jeder Test fängt auf Home an, egal welcher vor ihm lief.
+    for (let i = 0; i < 300 && !document.querySelector("[data-testid=based-root][data-ready]"); i++) await wait(100);
+    if (!document.querySelector("[data-testid=based-root][data-ready]")) return;
+    location.hash = "home";
+    await wait(500);
+    ready(); return;
+  }
   while (!document.querySelector("[data-testid=based-root][data-ready]") || !window.__based) {
     // Erster Start auf einem frischen Gerät: die Frage nach dem Anfang.
     [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Start on this device")?.click();
@@ -37,14 +44,18 @@
     const status = { id: 'st', name: 'Status', type: 'status', options: [{ id: 'dr', name: 'Drafting', color: 'blue' }, { id: 'id', name: 'Idea', color: 'gray' }, { id: 'pb', name: 'Published', color: 'green' }], statusGroups: [{ id: 'g1', name: 'To-do', color: 'gray', optionIDs: ['id'] }, { id: 'g2', name: 'In progress', color: 'blue', optionIDs: ['dr'] }, { id: 'g3', name: 'Complete', color: 'green', optionIDs: ['pb'] }] };
     
     const sort = { sorts: [{ propertyID: 'du', ascending: true }] };
-    const views = [{ name: 'All', ...sort }, { name: 'Drafting', ...sort }, { name: 'Ideas', ...sort }, { name: 'Published', ...sort }];
+    const views = [{ name: 'All', ...sort }, { name: 'Drafting', ...sort }, { name: 'Ideas', ...sort }, { name: 'Published', ...sort }, { name: 'Month', type: 'calendar', datePropertyID: 'du' }, { name: 'Cards', type: 'gallery' }, { name: 'Plan', type: 'timeline', datePropertyID: 'du' }];
     o.t = await seed('Tasks this week', [{ id: 'st', name: 'Status', type: 'status', options: [{ id: 'to', name: 'To do', color: 'gray' }, { id: 'dn', name: 'Done', color: 'green' }], statusGroups: [{ id: 'g1', name: 'To-do', color: 'gray', optionIDs: ['to'] }, { id: 'g3', name: 'Complete', color: 'green', optionIDs: ['dn'] }] }, { id: 'du', name: 'Due', type: 'date' }],
       [['Review the landing page copy', { st: st('to'), du: dt(0) }], ['Send invoice to Studio Nord', { st: st('to'), du: dt(0) }]], [{ name: 'List' }]);
     o.p1 = await c.command({ op: 'createPage', title: 'Launch plan' }); o.p2 = await c.command({ op: 'createPage', title: 'Interview questions' }); 
     o.db = await seed('Content plan', [status, { ...sel2 }, { id: 'du', name: 'Publish', type: 'date' }], [
-      ['Why we rebuilt our calendar', { st: st('dr'), ch: sel('bl'), du: dt(4) }], ['January issue', { st: st('dr'), ch: sel('nl'), du: dt(8) }], ['Studio tour in 60 seconds', { st: st('dr'), ch: sel('ig'), du: dt(12) }],
+      ['Why we rebuilt our calendar', { st: st('dr'), ch: sel('bl'), du: dt(4) }], ['January issue', { st: st('dr'), ch: sel('nl'), du: dt(8) }], ['Studio tour in 60 seconds', { st: st('dr'), ch: sel('ig'), du: { date: { _0: { start: at(6), end: at(12), includeTime: false } } } }],
       ['Notes from ten customer calls', { st: st('id'), ch: sel('bl'), du: dt(18) }], ['How we plan a week', { st: st('id'), ch: sel('yt'), du: dt(21) }], ['Reading list for founders', { st: st('id'), ch: sel('nl'), du: dt(29) }],
       ['Hello, new website', { st: st('pb'), ch: sel('bl'), du: dt(-6) }], ['December issue', { st: st('pb'), ch: sel('nl'), du: dt(-13) }]], views);
+    // Zwei Zeilen mit Text, damit die Galerie etwas zu zeigen hat.
+    { const { store } = await c.openPage(o.db), rows = [...store.blocks.values()], says = { 'January issue': 'Three things change on Monday, and one of them saves you the weekly export.', 'How we plan a week': 'Monday is for writing, Tuesday for people. Everything else finds its place.' };
+      for (const [title, text] of Object.entries(says)) { const id = rows.find((b) => b.text === title || b.text?.[0]?.t === title).id, there = (await c.openPage(id)).store, now = (Date.now() - 978307200000) / 1000;
+        there.transact('Seed', (tx) => tx.put({ kind: 'block', data: { id: crypto.randomUUID(), type: 'text', parent: 'b:' + id, sk: 'b0', text, createdAt: now, updatedAt: now } })); } }
     const a = await c.agents({ op: 'createAgent', input: { name: 'Researcher', role: 'Research', instructions: 'Research.' } });
     const w = await c.agents({ op: 'createProject', name: 'Website relaunch', goal: 'Ship the new site before the January launch' });
     const n = await c.agents({ op: 'createProject', name: 'Newsletter', goal: 'One issue every second Friday' });
@@ -58,9 +69,49 @@
     try { await c.agents({ op: 'apply', id: q.id, event: { type: 'understand' } }); await c.agents({ op: 'apply', id: q.id, event: { type: 'planned', plan, decisions: { a1: 'auto' }, next: 'executing' } });
       await c.agents({ op: 'apply', id: q.id, event: { type: 'executed', applied: ['a1'], undo: [], result: 'Answered', answer: 'The lease ends on **31 March** ([Launch plan](based://page/' + o.p1 + ')). You can extend it by a year if you write to them before 31 January.' } }); } catch (e) { console.log('SEED', e.message); }
     o.pr = w.id; await c.agents({ op: 'inboxSync' });
+    // Eine Seite mit allem, was der Editor zeichnet.
+    o.p3 = await c.command({ op: 'createPage', title: 'Studio move' });
+    const { store } = await c.openPage(o.p3), now = (Date.now() - 978307200000) / 1000;
+    const block = (type, text, props, parent = o.p3) => ({ id: crypto.randomUUID(), type, parent: 'b:' + parent, text, ...(props ? { props } : {}), createdAt: now, updatedAt: now });
+    const toggle = block('toggle', 'Questions for the landlord', { isOpen: true }), list = block('bulletedList', 'Boxes and labels');
+    store.transact('Seed', (tx) => tx.update(o.p3, (page) => { page.props = { ...page.props, icon: '📦' }; }));
+    store.transact('Seed', (tx) => [
+      block('text', [{ t: 'We move on ' }, { t: '31 January', m: { b: true } }, { t: '. The plan is in ' }, { t: 'Launch plan', mention: { page: { _0: o.p1 } } }, { t: ' and on ' }, { t: 'the site', m: { link: 'https://example.invalid' } }, { t: '.' }]),
+      block('heading2', 'Before the move'), block('todo', 'Give notice to the landlord', { checked: true }), block('todo', 'Book the van for the whole weekend and ask two friends to help with the desks'), block('todo', 'Move the internet contract'),
+      block('heading3', 'What we take with us'), list, block('bulletedList', 'One colour per room', undefined, list.id), block('bulletedList', 'Plants last'), block('numberedList', 'Desks'), block('numberedList', 'Shelves'),
+      toggle, block('text', 'Who paints the walls?', undefined, toggle.id), block('callout', 'The lift is only free before ten.', { icon: '⏰' }), block('quote', 'Pack the kettle last, unpack it first.'),
+      block('code', 'van: 7.5 t\nkeys: with Mia', { language: 'plain' }), block('divider', undefined), block('text', 'Keys go back on 2 February.', { color: 'red' }), { ...block('linkToPage', undefined, { linkTarget: o.p2 }) },
+    ].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + String.fromCharCode(97 + i) } })));
+    // Eine Zeile mit allen Arten von Feldern (testRow).
+    const v = (type, value) => ({ [type]: { _0: value } });
+    o.v = await seed('Movers', [
+      { id: 'st', name: 'Status', type: 'status', options: [{ id: 'as', name: 'Asked', color: 'blue' }, { id: 'bk', name: 'Booked', color: 'green' }], statusGroups: [{ id: 'g2', name: 'In progress', color: 'blue', optionIDs: ['as'] }, { id: 'g3', name: 'Complete', color: 'green', optionIDs: ['bk'] }] },
+      { id: 'du', name: 'Date', type: 'date' }, { id: 'tg', name: 'Offers', type: 'multiSelect', options: [{ id: 'va', name: 'Van', color: 'blue' }, { id: 'bx', name: 'Boxes', color: 'orange' }, { id: 'st', name: 'Storage', color: 'purple' }] },
+      { id: 'pr', name: 'Price', type: 'number', numberFormat: 'euro' }, { id: 'in', name: 'Insured', type: 'checkbox' }, { id: 'wh', name: 'Contact', type: 'person' }, { id: 'ph', name: 'Phone', type: 'phone' }, { id: 'ur', name: 'Website', type: 'url' },
+      { id: 'no', name: 'Notes', type: 'text' }, { id: 'fi', name: 'Offer', type: 'files' }, { id: 'cr', name: 'Created', type: 'createdTime' },
+    ], [['Schmid Removals', { st: st('as'), du: v('date', { start: at(9) + 9 * 3600, includeTime: true }), tg: v('multiSelect', ['va', 'bx']), pr: v('number', 480), in: v('checkbox', true), wh: v('person', ['Mia']), ph: v('phone', '+43 1 234 567'), ur: v('url', 'schmid.example.invalid') }], ['Two Men and a Van', { st: st('as') }]], [{ name: 'List' }]);
+    { const { store } = await c.openPage(o.v), id = [...store.blocks.values()].find((b) => b.text === 'Schmid Removals' || b.text?.[0]?.t === 'Schmid Removals').id, there = (await c.openPage(id)).store;
+      there.transact('Seed', (tx) => [block('text', 'Two people, one van, four hours. They bring blankets.', undefined, id), block('todo', 'Send them the floor plan', undefined, id)].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + i } })));
+      await c.linkObjects(id, o.p3); }
+  // Ein paar Tage im Kalender (testCalendar).
+  { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, on = (n, h, m = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, h, m).getTime(); };
+    for (const [title, from, to, extra] of [["Standup", on(0, 9), on(0, 9, 30)], ["Layout review", on(0, 10), on(0, 11, 30), { location: "Studio, second floor", notes: "Bring the printed pages of the January issue." }],
+      ["Call with the printer", on(0, 11), on(0, 12), { url: "https://meet.google.com/abc-defg-hij" }], ["Lunch with Mia", on(0, 13), on(0, 14), { location: "Café Mitte" }], ["Team week", on(0, 0), on(3, 0), { allDay: true }],
+      ["Site visit", on(1, 14), on(1, 16)], ["Standup", on(1, 9), on(1, 9, 30)], ["Dentist", on(2, 8, 30), on(2, 9, 15)], ["Print deadline", on(6, 17), on(6, 18)]])
+      await c.command({ op: "calendar", change: { kind: "create", fields: { title, startMs: from, endMs: to, allDay: false, location: "", notes: "", url: "", free: false, taskID: "", zone, ...extra } } }); }
   for (const title of ["Call the printer about the January issue", "Collect three quotes for the new site", "Renew the studio insurance"])
     await c.command({ op: 'linkedTask', title, from: o.p1 });
-  for (const id of [o.p2, o.db, o.p1]) { location.hash = "page-" + id; await wait(700); }
+  for (const id of [o.p2, o.db, o.p3, o.p1]) { location.hash = "page-" + id; await wait(700); }
+  // Ein Gespräch mit Schritten, Tabelle und Code, und Antworten nach Drehbuch für die nächsten Fragen (testChat).
+  { const talk = await c.chatCreate("Moving the studio"), use = (id, name, input, output) => [{ type: "toolUse", id, name, input }, { type: "toolResult", id, output, isError: false }];
+    await c.chatSave(talk.id, 0, [
+      { type: "userMessage", text: "What is still open for the move, and what does the van cost?", at: Date.now() - 3600e3 }, { type: "started", model: "claude-opus-5-6" },
+      ...use("a1", "search_workspace", { query: "move van" }, "3 results"), ...use("a2", "read_page", { id: o.p3 }, "Studio move"),
+      { type: "text", text: "Three things are open before **31 January**:\n\n1. Give notice to the landlord\n2. Book the van for the whole weekend\n3. Label the boxes by room\n\n### Offers for the van\n\n| Company | Price | Insured |\n|---|---|---|\n| Schmid Removals | €480 | Yes |\n| Box & Go | €390 | No |\n\n> The lift is only free before ten.\n\nWrite to Schmid like this:\n\n```\nHi, we would like to book the van\nfor 30 and 31 January.\n```" },
+      { type: "result", text: "", isError: false }, { type: "userMessage", text: "And who paints the walls?", at: Date.now() - 1800e3 }, { type: "text", text: "Nobody yet. It is still a question on the page." }, { type: "result", text: "", isError: false }]);
+    await c.chatCreate("Ideas for the January cover");
+    location.hash = "chat"; for (let i = 0; i < 30 && !globalThis.__basedChat; i++) await wait(200);
+    globalThis.__basedChat?.useScript([[{ tool: "create_page", input: { title: "Packing list", markdown: "Boxes, tape, labels" } }, { text: "The list is ready. It has **three** things so far." }], [{ text: "I count the boxes room by room, " }, { hold: true }]], 40); }
   location.hash = "home";
   await wait(500);
   // Auf dem frischen Gerät steht an Stelle von Home noch die Tour: überspringen und leer anfangen.

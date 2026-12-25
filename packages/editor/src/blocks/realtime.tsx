@@ -26,7 +26,7 @@ const colorOf = (node: string) => {
  * Verbindet den Editor mit dem Echtzeit-Dokument der Seite. Liefert den Präsenz-Kanal (oder `undefined`).
  * Änderungen anderer verschieben die eigene Schreibmarke mit (Delta von Y.Text), statt sie springen zu lassen.
  */
-export function useRealtime(store: WorkspaceStore, pageID: string, collab: CollabSource | undefined, ctrl: EditorController, name: string | undefined): PresenceChannel | undefined {
+export function useRealtime(store: WorkspaceStore, pageID: string, collab: CollabSource | undefined, ctrl: Pick<EditorController, "shiftCaret" | "root">, name: string | undefined): PresenceChannel | undefined {
   const [presence, setPresence] = useState<PresenceChannel | undefined>();
   useEffect(() => {
     if (!collab) return;
@@ -110,6 +110,10 @@ export function useRealtime(store: WorkspaceStore, pageID: string, collab: Colla
   }, [presence, ctrl]);
   return presence;
 }
+
+const NOWHERE = { root: null, shiftCaret: () => undefined };
+/** Dasselbe ohne gezeichneten Editor (iPhone-App): Der Text der Seite läuft mit, die Schreibmarke führt iOS. */
+export const useLiveText = (store: WorkspaceStore, pageID: string, collab: CollabSource | undefined): void => void useRealtime(store, pageID, collab, NOWHERE, undefined);
 
 interface Mark { key: number; color: number; name: string; left: number; top: number; height: number; boxes: { left: number; top: number; width: number; height: number }[] }
 

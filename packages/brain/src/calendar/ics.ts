@@ -100,7 +100,19 @@ export function unfold(text: string): string[] {
 }
 
 export function parseLine(line: string): Prop | undefined {
-  // Name und Parameter bis zum ersten Doppelpunkt außerhalb von Anführungszeichen.
+  // Name und Parameter bis zum ersten Doppelpunkt außerhalb von Anführungszeichen. Ohne Anführungszeichen davor (fast
+  // jede Zeile) genügt der erste Doppelpunkt.
+  const plain = line.indexOf(":"), quote = line.indexOf('"');
+  if (plain > 0 && (quote < 0 || quote > plain)) {
+    const semi = line.indexOf(";");
+    const params: Record<string, string> = {};
+    if (semi < 0 || semi > plain) return { name: line.slice(0, plain).toUpperCase(), params, value: line.slice(plain + 1) };
+    for (const p of line.slice(semi + 1, plain).split(";")) {
+      const eq = p.indexOf("=");
+      if (eq > 0) params[p.slice(0, eq).toUpperCase()] = p.slice(eq + 1);
+    }
+    return { name: line.slice(0, semi).toUpperCase(), params, value: line.slice(plain + 1) };
+  }
   let quoted = false, colon = -1;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
@@ -154,8 +166,34 @@ function formatter(zone: string): Intl.DateTimeFormat | null {
 }
 export const zoneKnown = (zone: string) => formatter(zone) !== null;
 
+/**
+ * Der Abstand Wandzeit − UTC je Zone und UTC-Tag. `formatToParts` kostet rund 5 µs, und eine tägliche Reihe fragt je
+ * Vorkommen mehrmals: 5.000 Termine hielten den Worker dafür 0,3 s an. Gemerkt wird nur der Wert zum Tagesbeginn; er
+ * gilt für den ganzen Tag, wenn der nächste Tag mit demselben beginnt. Am Tag einer Umstellung wird wie bisher genau
+ * gerechnet, ebenso vor 1973 (damals gab es noch Abstände und Umstellungen auf die Sekunde).
+ */
+const offsets = new Map<string, Map<number, number>>();
+const OFFSETS_FROM = Date.UTC(1973, 0, 1);
+const MAX_OFFSETS = 20_000;
+function dayOffset(day: number, zone: string, known: Map<number, number>): number {
+  let offset = known.get(day);
+  if (offset === undefined) {
+    if (known.size >= MAX_OFFSETS) known.clear();
+    known.set(day, (offset = exactWallAt(day * DAY, zone) - day * DAY));
+  }
+  return offset;
+}
+
 /** Die Wandzeit der Zone zu einem Zeitpunkt, als UTC-Zahl gerechnet. */
 export function wallAt(ms: number, zone: string): number {
+  if (!(ms >= OFFSETS_FROM && ms < 8e15) || !Number.isInteger(ms) || !formatter(zone)) return exactWallAt(ms, zone);
+  let known = offsets.get(zone);
+  if (!known) offsets.set(zone, (known = new Map()));
+  const day = Math.floor(ms / DAY), offset = dayOffset(day, zone, known);
+  return offset === dayOffset(day + 1, zone, known) ? ms + offset : exactWallAt(ms, zone);
+}
+
+function exactWallAt(ms: number, zone: string): number {
   const f = formatter(zone);
   if (!f) return ms;
   const p: Record<string, number> = {};
@@ -372,13 +410,31 @@ function occurrences(e: Raw, untilWall: number): number[] {
   return out;
 }
 
+/** Ein gelesener Kalender: der Text wird einmal zerlegt, die Termine je Fenster daraus gerechnet. */
+export interface ICSCalendar { events(window: ICSWindow): CalendarEvent[] }
+
+/**
+ * Für Texte, aus denen mehrere Fenster gelesen werden (Abo, gemerkte CalDAV-Datei): das Zerlegen ist der teure Teil
+ * (5.000 Termine, 1,6 MB: rund 0,2 s je Blättern). Zerlegt wird erst beim ersten Fenster.
+ */
+export function openCalendar(text: string): ICSCalendar {
+  let raws: Raw[] | undefined, source = text;
+  return {
+    events(window) {
+      if (!raws) { raws = parseEvents(source); source = ""; }
+      return expand(raws, window);
+    },
+  };
+}
+
 /**
  * Die Termine eines Abos, die das Fenster berühren, nach Beginn sortiert. Abgesagte fehlen; ein verschobener
  * Einzeltermin ersetzt sein Vorkommen in der Reihe.
  */
-export function eventsInWindow(text: string, window: ICSWindow): CalendarEvent[] {
+export function eventsInWindow(text: string, window: ICSWindow): CalendarEvent[] { return expand(parseEvents(text), window); }
+
+function expand(raws: readonly Raw[], window: ICSWindow): CalendarEvent[] {
   const viewer = window.zone && zoneKnown(window.zone) ? window.zone : deviceZone();
-  const raws = parseEvents(text);
   // Verschobene oder abgesagte Einzeltermine je UID: deren ursprüngliche Zeit fällt aus der Reihe.
   const moved = new Map<string, Set<number>>();
   for (const e of raws) {

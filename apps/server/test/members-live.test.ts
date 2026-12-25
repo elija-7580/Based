@@ -4,10 +4,12 @@
 // Gegenprüfung vom 24.12.2026: eine offene /collab-Verbindung überlebte das Entfernen eines Admins. Der Widerruf
 // eines Geräts schließt jetzt seine offenen Verbindungen; ein neuer Verbindungsaufbau scheitert an der Anmeldung.
 import { HocuspocusProvider } from "@hocuspocus/provider";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { textDocName } from "@based/editor/headless";
 import { post, startApp, TOKEN } from "./helpers.js";
+
+vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
 
 let cleanup: (() => Promise<void> | void)[] = [];
 afterEach(async () => {

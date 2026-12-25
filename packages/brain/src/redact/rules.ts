@@ -85,6 +85,17 @@ export function nameVariants(names: readonly string[]): string[] {
   return [...set].sort((a, b) => b.length - a.length || (a < b ? -1 : 1));
 }
 
+/** Der fertige Ausdruck zu den zuletzt benutzten Namen. Verglichen wird der Inhalt: geänderte Namen gelten sofort. */
+let namesRe: { key: string; re: RegExp | undefined } | undefined;
+function namesPattern(names: readonly string[]): RegExp | undefined {
+  const key = names.join("\u0000");
+  if (namesRe?.key !== key) {
+    const variants = nameVariants(names);
+    namesRe = { key, re: variants.length === 0 ? undefined : new RegExp(`(?<![\\p{L}\\p{N}_])(?:${variants.map(escapeRe).join("|")})(?![\\p{L}\\p{N}_])`, "gu") };
+  }
+  return namesRe.re;
+}
+
 function collect(text: string, re: RegExp, kind: RedactKind, ok: (v: string) => boolean = () => true): Detection[] {
   const out: Detection[] = [];
   re.lastIndex = 0;
@@ -123,11 +134,8 @@ export function detectSensitive(text: string, opts: RuleOptions = {}): Detection
     }));
   }
   if (want("PERSON") && opts.names && opts.names.length > 0) {
-    const variants = nameVariants(opts.names);
-    if (variants.length > 0) {
-      const re = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${variants.map(escapeRe).join("|")})(?![\\p{L}\\p{N}_])`, "gu");
-      found.push(...collect(text, re, "PERSON"));
-    }
+    const re = namesPattern(opts.names);
+    if (re) found.push(...collect(text, re, "PERSON"));
   }
   return resolveOverlaps(found);
 }

@@ -3,7 +3,7 @@
 // Läuft in ci/typecheck/run-ts.sh (node --test).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, writeFileSync, chmodSync } from "node:fs";
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -26,10 +26,17 @@ function steps(text) {
   return out;
 }
 
+/** Ein Job der Vorlage als Text. */
+function job(name) {
+  const block = yml.split(/\n {2}(?=[a-z0-9-]+:\n)/).find((b) => b.startsWith(`${name}:`));
+  assert.ok(block, `Job ${name} fehlt`);
+  return block;
+}
+
 test("Vorlage: kein Browser-Install ohne das Skript, jeder mit eigenem Zeitlimit", () => {
   assert.doesNotMatch(yml, /playwright install/, "Browser nur über ci/playwright-install.sh holen");
   const installs = steps(yml).filter((s) => s.includes("ci/playwright-install.sh"));
-  assert.ok(installs.length >= 3, "ts-fast, e2e und perf holen Browser über das Skript");
+  assert.ok(installs.length >= 3, "smoke, e2e und perf holen Browser über das Skript");
   for (const s of installs) assert.match(s, /timeout-minutes: \d+/, `Schritt ohne Zeitlimit:\n${s}`);
   const e2e = installs.find((s) => s.includes("matrix.browser"));
   assert.ok(e2e, "e2e holt nur den Browser seiner Matrix-Zeile");
@@ -120,23 +127,58 @@ test("Vorlage: Job-Limit von e2e und perf liegt über Browser-Setup plus Testsch
 
 // BSD-612: Der Durchgang im Beta-Build überspringt sich ohne BASED_CHANNEL=beta – er muss im Merge-Check eigens laufen,
 // lokal (run-ts.sh --fast) und in der CI (ts-fast), mit eigenem Port, damit kein Build ohne Beta-Kanal wiederverwendet wird.
-test("Vorlage und run-ts: ts-fast läuft den Beta-Build-Durchgang mit BASED_CHANNEL=beta", () => {
-  const block = yml.split(/\n {2}(?=[a-z0-9-]+:\n)/).find((b) => b.startsWith("ts-fast:"));
-  assert.ok(block, "Job ts-fast fehlt");
+test("Vorlage und run-ts: der Merge-Check läuft den Beta-Build-Durchgang mit BASED_CHANNEL=beta", () => {
+  const block = job("smoke");
   const beta = steps(block).find((s) => /playwright test/.test(s) && s.includes("e2e/beta-"));
-  assert.ok(beta, "ts-fast ohne Schritt für e2e/beta-*");
+  assert.ok(beta, "smoke ohne Schritt für e2e/beta-*");
   assert.match(beta, /BASED_CHANNEL=beta/);
   assert.match(beta, /BASED_E2E_PORT=\d+/);
-  assert.match(beta, /timeout-minutes: \d+/);
-  // Job-Limit deckt Unit-Tests, Smoke und Beta-Durchgang am Stück (Browser-Setup und Rest liegen darunter).
-  const n = (s) => Number(/timeout-minutes: (\d+)/.exec(s)[1]);
-  const jobLimit = Number(/timeout-minutes: (\d+)/.exec(block)[1]);
-  const unit = steps(block).find((s) => s.includes("pnpm -r test"));
-  const smoke = steps(block).find((s) => s.includes("@smoke"));
-  assert.ok(jobLimit > n(unit) + n(smoke) + n(beta), `ts-fast: Job-Limit ${jobLimit} ≤ ${n(unit)} + ${n(smoke)} + ${n(beta)}`);
+  // Der fertige Test-Build ist kein Beta-Build: dieser Schritt baut immer selbst.
+  assert.doesNotMatch(beta, /BASED_E2E_DIST/);
+  // Job-Limit deckt Browser-Setup, Bau, Smoke und Beta-Durchgang am Stück.
+  const [jobLimit, ...stepLimits] = [...block.matchAll(/timeout-minutes: (\d+)/g)].map((m) => Number(m[1]));
+  assert.ok(stepLimits.length >= 5, "Schritt ohne Zeitlimit");
+  assert.ok(jobLimit >= stepLimits.reduce((a, b) => a + b, 0), `smoke: Job-Limit ${jobLimit} deckt ${stepLimits.join(" + ")} nicht`);
   const runTs = readFileSync(join(here, "typecheck", "run-ts.sh"), "utf8");
   const fast = /--fast\)([\s\S]*?);;/.exec(runTs.split('case "$mode" in').pop());
   assert.ok(fast, "run-ts.sh ohne --fast-Zweig");
   assert.match(fast[1], /@smoke/);
   assert.match(fast[1], /BASED_CHANNEL=beta[^\n]*e2e\/beta-/);
+});
+
+// 25.12.2026: Der Merge-Check besteht aus drei parallelen Teilen; „ts-fast“ ist das eine Ergebnis, auf das alle schauen.
+test("Vorlage: ts-fast ist nur grün, wenn Typen, Lint, Unit-Tests in beiden Formaten, Smoke und Beta grün sind", () => {
+  const fast = job("ts-fast");
+  assert.match(fast, /needs: \[static, unit, smoke\]/);
+  for (const part of ["static", "unit", "smoke"]) {
+    assert.match(fast, new RegExp(`needs\\.${part}\\.result`));
+    assert.doesNotMatch(job(part), /continue-on-error/, `${part} darf nicht still scheitern`);
+  }
+  assert.match(fast, /test "\$ALL" = "success success success"/);
+  assert.match(job("static"), /typecheck && pnpm lint/);
+  assert.match(job("unit"), /pnpm test:unit && pnpm test:node/);
+  assert.deepEqual([...job("unit").matchAll(/records: "(1?)" \}/g)].map((m) => m[1]), ["", "1"]);
+  assert.match(job("smoke"), /--grep @smoke/);
+});
+
+test("Vorlage: der fertige Test-Build hat dieselben Schalter wie der Bau in playwright.config.ts", () => {
+  const config = readFileSync(join(here, "../apps/web/playwright.config.ts"), "utf8");
+  const wanted = [.../env: \{ (BASED_[^}]+) \}/.exec(config)[1].matchAll(/(\w+): ("[^"]*")/g)].map((m) => m.slice(1, 3)).sort();
+  const build = steps(job("smoke")).find((s) => s.includes("name: Test-Build"));
+  assert.ok(wanted.length > 0 && build);
+  assert.match(config, /BASED_LAZY_SHELL: process\.env\.BASED_CHANNEL === "beta" \? "off" : process\.env\.BASED_LAZY_SHELL \?\? "on"/);
+  wanted.push(["BASED_LAZY_SHELL", '"on"']);
+  wanted.sort();
+  assert.deepEqual([.../env: \{ ([^}]+) \}/.exec(build)[1].matchAll(/(\w+): ("[^"]*")/g)].map((m) => m.slice(1, 3)).sort(), wanted);
+});
+
+test("Workflow und Vorlage sind gleich", () => {
+  assert.equal(readFileSync(join(here, "../.github/workflows/ci.yml"), "utf8"), yml);
+});
+
+test("jeder Spec, der offline geht, läuft mit dem ausgelieferten Offline-Worker", () => {
+  const dir = join(here, "../apps/web/e2e");
+  const offline = readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".spec.ts")).map((f) => [f, readFileSync(join(dir, f), "utf8")]).filter(([, s]) => s.includes("setOffline"));
+  assert.ok(offline.length >= 9);
+  assert.deepEqual(offline.filter(([, s]) => !/await fullShell\(/.test(s)).map(([f]) => f), [], "fullShell aus e2e/full-shell.ts aufrufen");
 });

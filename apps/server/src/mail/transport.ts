@@ -58,6 +58,8 @@ export interface RemoteFolderStatus {
   uidNext: number;
   total: number;
   unread: number;
+  /** Höchste Änderungsnummer des Ordners (CONDSTORE); fehlt, wenn der Server keine führt. Gleich heißt: keine Flags geändert. */
+  modseq?: string | undefined;
 }
 
 export interface RemoteAddress { name?: string | undefined; address: string }
@@ -121,9 +123,15 @@ export interface MailSession {
   fetchFlags(path: string, fromUid: number): Promise<{ uid: number; flags: string[] }[]>;
   /** Ganze Nachricht (RFC 822); `undefined`, wenn es sie nicht mehr gibt. */
   fetchSource(path: string, uid: number, validity?: string): Promise<Buffer | undefined>;
-  setFlags(path: string, uids: readonly number[], change: { add?: readonly string[] | undefined; remove?: readonly string[] | undefined }): Promise<void>;
-  /** Verschieben; gibt alte UID → neue UID zurück, wenn der Server sie nennt (UIDPLUS). */
-  move(path: string, uids: readonly number[], destination: string): Promise<Map<number, number> | undefined>;
+  /**
+   * Mehrere ganze Nachrichten in einem Abruf, eine nach der anderen an `each` (die nächste erst, wenn `each` fertig ist).
+   * Zu große kommen als Fehler, fehlende gar nicht. `skipAbove`: größere (Bytes) gar nicht erst holen und nicht melden.
+   */
+  fetchSources?(path: string, uids: readonly number[], validity: string | undefined, each: (uid: number, source: Buffer | MailTransportError) => Promise<void>, skipAbove?: number): Promise<void>;
+  /** `validity`: passt die UIDVALIDITY nicht mehr, scheitert der Befehl, statt fremde Nachrichten zu treffen. */
+  setFlags(path: string, uids: readonly number[], change: { add?: readonly string[] | undefined; remove?: readonly string[] | undefined }, validity?: string): Promise<void>;
+  /** Verschieben; gibt alte UID → neue UID zurück, wenn der Server sie nennt (UIDPLUS). `validity` wie bei `setFlags`. */
+  move(path: string, uids: readonly number[], destination: string, validity?: string): Promise<Map<number, number> | undefined>;
   hasMessageId(path: string, id: string): Promise<boolean>;
   append(path: string, raw: Buffer, flags: readonly string[]): Promise<{ uid?: number | undefined }>;
   createFolder(path: string): Promise<void>;

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { ChatPart } from "@based/brain";
-import { approvalDetail, basedTool, groupSteps, isReadStep, stepLabel, stepPage, stepTarget } from "./steps.js";
+import { approvalDetail, basedTool, groupSteps, isReadStep, stepLabel, stepPage, stepTarget, targetName } from "./steps.js";
 
 const tool = (id: string, toolName: string, extra: Partial<ChatPart> = {}): ChatPart =>
   ({ id, kind: "tool", text: "", toolName, detail: "", status: "done", provisional: false, ...extra });
@@ -82,4 +82,11 @@ describe("Schritt mit Ergebnis und Freigabe", () => {
     expect(approvalDetail("Edit", { kind: "edit", detail: " src/a.ts " })).toBe("src/a.ts");
     expect(approvalDetail("create_page", { title: "x" })).toBeUndefined();
   });
+});
+
+it("eine Seite heißt nach ihrem Titel, nie nach ihrer Kennung", () => {
+  const id = "541278B0-1FE8-4093-9E74-48106D2C11AA", title = (x: string) => (x === id ? "Launch plan" : undefined);
+  expect(targetName(id, title)).toBe("Launch plan");
+  expect(targetName(id.replace("5", "6"), title)).toBe("");
+  expect(targetName("move van", title)).toBe("move van");
 });

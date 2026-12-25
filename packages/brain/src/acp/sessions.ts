@@ -78,6 +78,15 @@ export interface CodingSessionsOptions {
   maxSessions?: number;
   /** So lange gilt eine gelesene Modellliste (Standard 30 min). */
   modelsTtlMs?: number;
+  /** So lange darf eine CLI für ihre Sitzung brauchen, sonst gilt der Start als gescheitert (Standard 3 min). */
+  startMs?: number;
+  /**
+   * Nach einer Antwort bleibt so lange eine CLI ohne Sitzung bereit: der nächste Chat oder Lauf mit demselben Agenten
+   * spart ihren Start. Ohne Angabe oder 0: keine. Eine nach der anderen, nie mehrere (rund 100–200 MB).
+   */
+  spareMs?: number;
+  /** Ändert sich mit der Anmeldung der CLI; `undefined` = nicht erkennbar, dann bleibt keine bereit. */
+  loginKey?: (agentId: string) => Promise<string | undefined>;
   /** So viele beendete Sitzungen bleiben mit ihrem Verlauf lesbar (Standard 20); ältere gibt der Server frei. */
   keepEnded?: number;
 }
@@ -85,6 +94,17 @@ export interface CodingSessionsOptions {
 /** Nach so vielen Modellen fragt die Abfrage nicht mehr je Modell nach den Denkstufen. */
 const MODEL_PROBE_LIMIT = 16;
 const MODEL_PROBE_MS = 30_000;
+/** Abstand zwischen dem Ende einer Antwort und dem Start der nächsten bereiten CLI. */
+const SPARE_DELAY_MS = 1000;
+
+/** Eine gestartete CLI ohne Sitzung. Bis eine Sitzung sie übernimmt, darf sie nichts (Plan-Modus). */
+interface Spare { key: string; proc: Promise<ConnectedAgent | undefined>; permissions: () => Permissions; timer: ReturnType<typeof setTimeout> | undefined }
+
+/** `p`, höchstens `ms` lang. */
+function within<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new CodingError(message, 504)), ms); })]).finally(() => clearTimeout(timer));
+}
 
 export class CodingError extends Error {
   constructor(message: string, readonly status: number) {
@@ -134,6 +154,10 @@ export class CodingSessions {
   private readonly boot = Math.random().toString(36).slice(2, 8);
   private inboxVer = 0;
   private inboxWaiters: Waiter[] = [];
+  /** Zählt `closeAll`: danach startet keine alte Antwort mehr eine bereite CLI. */
+  private round = 0;
+  private spare: Spare | undefined;
+  private spareSoon: ReturnType<typeof setTimeout> | undefined;
   private readonly modelLists = new Map<string, { at: number; list: Promise<PlanModels> }>();
 
   constructor(private readonly o: CodingSessionsOptions) {
@@ -193,7 +217,7 @@ export class CodingSessions {
     };
     if (from) s.handoffHistory = [...from.handoffHistory, ...historyFromEvents(from.events)];
     try {
-      const proc = await this.o.connect(agent, cwd, [cwd], permissions);
+      const proc = await this.takeSpare(agent, cwd, permissions) ?? await this.o.connect(agent, cwd, [cwd], permissions);
       s.agentProcess = proc;
       stillValid();
       // BSD-313: Befehle und Modus kommen auch außerhalb eines Turns; wartende Geräte (Long-Poll) erfahren davon.
@@ -214,9 +238,12 @@ export class CodingSessions {
         handoffFrom: from?.agent.name,
         sandboxed: proc.sandboxed === true,
       });
-      await s.engine.ensureSession();
-      await this.requireAsking(s, proc.client);
-      await this.choose(s, proc.client, input.model, input.thinking);
+      const engine = s.engine;
+      await within((async () => {
+        await engine.ensureSession();
+        await this.requireAsking(s, proc.client);
+        await this.choose(s, proc.client, input.model, input.thinking);
+      })(), this.o.startMs ?? 180_000, `${agent.name} did not start a session in time.`);
       stillValid();
       s.state = "idle";
     } catch (e) {
@@ -226,6 +253,63 @@ export class CodingSessions {
     }
     s.wake();
     return this.view(s);
+  }
+
+  /** Start, Umgebung, Ordner, Regeln für alle und Anmeldung müssen gleich sein, sonst taugt die bereite CLI nicht. */
+  private async spareKey(agent: AgentDefinition, cwd: string): Promise<string | undefined> {
+    const login = await this.o.loginKey?.(agent.id).catch(() => undefined);
+    return login === undefined ? undefined : JSON.stringify([agent.id, agent.command, agent.args, agent.env, cwd, companyPolicyKey(), login]);
+  }
+
+  /** Die bereite CLI übernehmen, wenn sie genau so starten würde; sonst (oder wenn sie weg ist) `undefined`. */
+  private async takeSpare(agent: AgentDefinition, cwd: string, permissions: () => Permissions): Promise<ConnectedAgent | undefined> {
+    if (!this.spare) return undefined;
+    const key = await this.spareKey(agent, cwd);
+    const spare = this.spare;
+    if (!spare || spare.key !== key) return undefined;
+    this.spare = undefined;
+    clearTimeout(spare.timer);
+    spare.permissions = permissions;
+    const proc = await spare.proc;
+    return proc && !proc.client.peer.closed ? proc : undefined;
+  }
+
+  private dropSpare(): void {
+    clearTimeout(this.spareSoon);
+    this.spareSoon = undefined;
+    const spare = this.spare;
+    this.spare = undefined;
+    if (!spare) return;
+    clearTimeout(spare.timer);
+    void spare.proc.then((p) => p?.stop());
+  }
+
+  /** Nach einer Antwort: dieselbe CLI noch einmal starten und kurz bereithalten. */
+  private keepSpare(agent: AgentDefinition, cwd: string): void {
+    const ms = this.o.spareMs ?? 0;
+    if (ms <= 0 || !this.o.loginKey) return;
+    clearTimeout(this.spareSoon);
+    const soon = this.spareSoon = setTimeout(() => void (async () => {
+      const key = await this.spareKey(agent, cwd);
+      if (this.spareSoon !== soon || key === undefined) return;
+      if (this.spare?.key !== key) {
+        this.dropSpare();
+        const spare: Spare = { key, permissions: () => Permissions.from("", "plan"), proc: Promise.resolve(undefined), timer: undefined };
+        spare.proc = this.o.connect(agent, cwd, [cwd], () => spare.permissions()).catch(() => undefined);
+        this.spare = spare;
+      }
+      const spare = this.spare!;
+      clearTimeout(spare.timer);
+      spare.timer = setTimeout(() => { if (this.spare === spare) this.dropSpare(); }, ms);
+      (spare.timer as { unref?: () => void }).unref?.();
+    })(), SPARE_DELAY_MS);
+    (soon as { unref?: () => void }).unref?.();
+  }
+
+  /** Neue Anmeldung einer CLI: ihre Modellliste und eine bereite CLI gelten nicht mehr. */
+  forgetLogin(agentId: string): void {
+    this.modelLists.delete(agentId);
+    this.dropSpare();
   }
 
   /** Betreffen Regeln für alle diese CLI, muss sie in einem Modus laufen, in dem sie vor Änderungen fragt. */
@@ -357,6 +441,7 @@ export class CodingSessions {
     const engine = s.engine;
     const history = [...s.handoffHistory, ...historyFromEvents(s.events)];
     const ctl = new AbortController();
+    const round = this.round, closedAll = () => this.round !== round;
     s.turn = ctl;
     for (const p of placeholdersIn(text)) s.placeholders.add(p);
     s.state = "running";
@@ -369,6 +454,7 @@ export class CodingSessions {
         s.turn = undefined;
         if (s.state === "running") s.state = s.agentProcess && !s.agentProcess.client.peer.closed ? "idle" : "failed";
         if (s.state === "failed") s.error ??= "The agent process exited.";
+        else if (!closedAll()) this.keepSpare(s.agent, s.cwd);
         s.wake();
       }
     })();
@@ -404,6 +490,8 @@ export class CodingSessions {
   }
 
   closeAll(): void {
+    this.round++;
+    this.dropSpare();
     for (const s of this.sessions.values()) if (s.state !== "closed") this.close(s.id);
   }
 

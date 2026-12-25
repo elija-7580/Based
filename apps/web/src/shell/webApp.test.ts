@@ -3,7 +3,7 @@
 
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
-import { renderWorker, shellFiles, shellManifest } from "../../scripts/web-app-shell.js";
+import { lazyManifest, renderWorker, shellFiles, shellManifest } from "../../scripts/web-app-shell.js";
 import { installHint } from "./webApp.js";
 
 const scope = "https://owner.example/app/";
@@ -78,6 +78,15 @@ describe("Based web app", () => {
     fetch.mockClear();
     expect(await (await load(scope + map, "cors"))?.text()).toBe("static shell");
     expect(fetch).not.toHaveBeenCalled();
+  });
+  it("the worker of test builds stores nothing but the entry on install and verifies each file on first use", async () => {
+    const { event, load, caches, put, fetch } = setup(lazyManifest([["index.html", hash], [script, hash]]));
+    await event("install");
+    expect(put.mock.calls.map(([url]) => url)).toEqual([scope + "index.html"]);
+    caches.match.mockResolvedValueOnce(undefined);
+    expect(await (await load(scope + script, "cors"))?.text()).toBe("online");
+    expect(fetch.mock.calls.at(-1)?.[0].integrity).toBe("sha256-" + hash);
+    expect(put.mock.calls.at(-1)?.[0]).toBe(scope + script);
   });
   it("verifies static files and removes only prior releases of the same app on activation", async () => {
     const { event, put, fetch, caches } = setup();

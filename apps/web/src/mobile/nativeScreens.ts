@@ -8,6 +8,9 @@
 // Regeln: docs/design/elements.md, „In SwiftUI“.
 import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon } from "@based/editor";
+import type { SystemField, SystemListProps } from "@based/database-ui";
+import type { NativeForm } from "./nativeForm.js";
+import type { PanelView } from "./nativeMirror.js";
 import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import { phoneGestures } from "../phone/phonePrefs.js";
@@ -15,7 +18,7 @@ import { barsPort } from "./nativeBars.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 /** Was vor einer Zeile steht: Zeichen von iOS, Emoji der Seite, Anfangsbuchstabe, Stand oder ein Kreis zum Abhaken. */
-export type NativeLead = { symbol: string } | { emoji: string } | { letter: string } | { state: CircleState } | { check: true; on?: true };
+export type NativeLead = { symbol: string } | { emoji: string } | { letter: string; /** Arbeitet gerade. */ state?: CircleState } | { state: CircleState } | { /** Wie weit ein Projekt ist, 0 bis 1. */ part: number } | { check: true; on?: true };
 /** Aktion einer Zeile. Mit `edge` liegt sie auch auf der Wischgeste, `leaves`: die Zeile verschwindet danach. */
 export interface NativeAction {
   id: string; label: string; symbol?: string; danger?: true; edge?: "leading" | "trailing"; leaves?: true;
@@ -24,23 +27,66 @@ export interface NativeAction {
   /** Fragt nach einem Tag („2026-12-25“, leer: keiner gesetzt); zurück kommt der neue, leer löscht ihn. */
   day?: string;
 }
-export interface NativeChoice { id: string; label: string; on?: boolean; symbol?: string; /** Werkzeug mit wenigen Antworten: Sie stehen gleich im Menü, die Wahl kommt als Wert zurück. */ choices?: NativeChoice[] }
+export interface NativeChoice { id: string; label: string; on?: boolean; symbol?: string; /** Werkzeug mit wenigen Antworten: Sie stehen gleich im Menü, die Wahl kommt als Wert zurück. */ choices?: NativeChoice[]; /** Mehrere davon können an sein, das Menü bleibt dabei offen. */ many?: true }
 export interface NativeEmpty { title: string; text: string; symbol?: string; /** Weg heraus, meldet `clear`. */ button?: string }
 export interface NativeRow {
-  id: string; title: string; detail?: string; end?: string; tone?: "danger" | "needs"; lead?: NativeLead; unread?: true;
+  id: string; title: string; detail?: string; end?: string; tone?: "danger" | "needs"; lead?: NativeLead; unread?: true; /** Name einer Karte, die für sich steht. */ strong?: true;
   actions?: NativeAction[];
+  /** Karte einer Galerie: Bild (kommt über `image`), Anfang des Textes, Zeichen oder Farbe. */
+  cover?: { image: string } | { text: string } | { emoji: string } | { color: string };
+  /** Zeitleiste: erster und letzter Tag. */
+  span?: [from: number, to: number];
+  /** Termin: Ende neben dem Beginn (`end`), Farbe seines Kalenders, Überschneidung, keine belegte Zeit. */
+  until?: string; tint?: NativeTint; clash?: true; free?: true;
+  /** Dritte Zeile (Anfang einer Mail) und kleine Zeichen von iOS hinter dem Titel. */
+  preview?: string; marks?: string[];
+  /** Sein Platz im Raster des Tages: Minuten von und bis, Spalte und wie viele Spalten sich die Breite teilen. */
+  spot?: [from: number, to: number, column: number, columns: number]; /** Lässt sich ziehen. */ moves?: true;
 }
-export interface NativeSection { id: string; title?: string; /** Karten zum Schieben statt Zeilen. */ cards?: true; /** Gruppe einer Liste: ihr Stand, wie viele Zeilen sie hat, und ob sie aufgeklappt ist. */ state?: CircleState; count?: number; open?: boolean; rows: NativeRow[] }
+/** Weiche Farben einer Karte ohne Bild: die Tische des Einstiegs (`desk-*`). Dieselbe Kennung bekommt immer dieselbe. */
+export const NATIVE_TONES = ["sun", "mint", "sky", "peach", "lilac"] as const;
+export const nativeTone = (id: string) => NATIVE_TONES[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % NATIVE_TONES.length]!;
+/** Farben der Kalender, dieselbe Reihe wie `data-calendar` in calendar/planner.css. */
+export const NATIVE_TINTS = ["blue", "green", "purple", "orange", "pink"] as const;
+export type NativeTint = typeof NATIVE_TINTS[number];
+export interface NativeSection { id: string; title?: string; /** Karten zum Schieben statt Zeilen, zwei Kacheln nebeneinander, oder runde Gesichter in einer Reihe. */ cards?: true; tiles?: true; faces?: true; /** Gruppe einer Liste: ihr Stand, wie viele Zeilen sie hat, und ob sie aufgeklappt ist. */ state?: CircleState; count?: number; open?: boolean; rows: NativeRow[] }
 export interface NativeField { label: string; value: string }
 export interface NativeApproval {
   /** Wechselt sie, liest man etwas Neues: Die Knöpfe warten dann wieder einen Augenblick. */
   key: string; who: string; action: string; title: string; fields: NativeField[]; body?: string; details: NativeField[]; note?: string;
   busy: boolean; checked: boolean; error?: string; decide: boolean; /** Diese Art künftig ohne Frage erlauben. */ always?: true; open?: string;
 }
-export interface NativeButton { id: string; label: string; primary?: true; quiet?: true }
+export interface NativeButton { id: string; label: string; primary?: true; quiet?: true; symbol?: string; disabled?: true }
+/** Hinweis mit eigenen Knöpfen: über einer Liste, an einer Unterhaltung oder an einer Nachricht. */
+export interface NativeNote { id: string; title?: string; lines: string[]; symbol?: string; danger?: true; buttons: NativeButton[] }
+export interface NativeMailFile { id: string; name: string; size: string; symbol: string; /** Bild, das gleich im Text steht. */ image?: true }
+/** Eine Nachricht. Zugeklappt nur ihr Kopf. `html` wechselt mit dem Dokument, das `document` dazu liefert. */
+export interface NativeMessage {
+  id: string; who: string; letter: string; address: string; time: string; snippet: string; open: boolean;
+  when?: string; to?: string; text?: string; quoted?: string; html?: string; notes?: NativeNote[]; details?: NativeField[]; files?: NativeMailFile[]; tools?: NativeChoice[];
+  /** Die Mail bringt eigene Farben mit und steht deshalb auf hellem Papier. */ paper?: true;
+}
 /** Ein Stück einer Antwort. `text` ist Markdown innerhalb der Zeile (fett, kursiv, Code, Links). */
 export type NativeBlock = { kind: "text" | "quote" | "code"; text: string } | { kind: "heading"; text: string; level: number }
   | { kind: "item"; text: string; mark: string; depth: number } | { kind: "row"; cells: string[]; head?: true };
+
+/** Ein Schritt eines Agenten: was er tat, woran, und was daraus wurde. */
+export interface NativeStep {
+  id: string; label: string; state: CircleState; target?: string; count?: number; failed?: string; items?: string[]; output?: string; /** Der Schritt legte eine Seite an. */ open?: true;
+  undo?: "ready" | "busy"; note?: string;
+}
+/** Ein Stück einer Antwort, in ihrer Reihenfolge. */
+export interface NativePiece { id: string; blocks?: NativeBlock[]; steps?: NativeStep[]; thought?: NativeBlock[]; artifact?: { title: string; detail: string; symbol: string } }
+/** Eine Nachricht im Chat: die eigene, eine Antwort oder die Marke, ab der nur noch die Zusammenfassung gilt. */
+export interface NativeTurn {
+  id: string; kind: "ask" | "answer" | "mark"; /** Eigene Nachricht; Erwähnungen sind Links. */ runs?: { t: string; link?: string }[]; tag?: string; about?: string; label?: string;
+  pieces?: NativePiece[]; version?: { at: number; count: number; label?: string };
+  /** Eine Zeile über der Antwort. `since`: läuft seit (Millisekunden), `open`: Einzelheiten sind aufgeklappt; fehlt es, gibt es keine. */
+  activity?: { label: string; live?: true; needs?: true; count?: string; since?: number; open?: boolean };
+  meta?: string; lines?: string[]; notes?: NativeNote[]; tools?: NativeChoice[];
+}
+/** Was sich im Verlauf geändert hat. Eine laufende Antwort schickt so nur sich selbst, nie das ganze Gespräch. */
+export interface TurnsPatch { page: string; chat: string; order: string[]; set: NativeTurn[] }
 
 export interface NativeParts {
   home: { title: string; date: string; sections: NativeSection[]; note?: string };
@@ -59,12 +105,63 @@ export interface NativeParts {
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };
   /** Liste einer Datenbank, auch Tasks (NativeList.tsx). `page` sagt, welche: Jede hat in der Hülle ihren eigenen Schirm. */
   list: {
-    page: string; /** Gruppen als Spalten nebeneinander. */ board?: true; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
+    page: string; /** Was die Auswahl neben dem Titel wählt, sonst das Projekt. */ scopeLabel?: string; scopeSymbol?: string; notes?: NativeNote[]; /** Fehlt sie, stehen die Zeilen untereinander. */ layout?: "board" | "gallery" | "calendar" | "timeline"; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
     views: NativeChoice[]; tools: NativeChoice[]; sections: NativeSection[]; /** Die Zeilen folgen dem Suchfeld. */ searching?: true; more?: true; sortable?: true;
     /** Wechselt `rev`, öffnet sich das Feld für eine neue Zeile. */
     create?: { label: string; rev: number }; note?: { text: string; button: string }; empty?: NativeEmpty;
+    /** Kalender: Die erste Gruppe gehört zu `day`; `marks` zählt je Tag. Tage zählen seit 1970, der Monat meldet sich mit `month`. */
+    month?: { day: number; today: number; weekStart: number; marks: Record<number, number> };
+    axis?: SystemListProps["axis"]; cards?: SystemListProps["cards"];
   };
+  /** Seite mit Text (NativePage.tsx). Der Text selbst kommt als `PagePatch` (pageText.ts), hier steht, was um ihn herum steht. */
+  page: {
+    page: string; title: string; icon?: string; /** Bild als Zeichen und als Cover: die Hülle holt es über `image`. */ iconImage?: string; detail?: string; cover?: string; readOnly?: true; links: NativeRow[]; linksTitle?: string;
+    /** Wechselt `rev`, geht die Schreibmarke dorthin. */
+    focus?: { at: "title" | "end"; rev: number }; /** Wechselt es, öffnet sich die Suche von iOS in der Seite. */ find?: number;
+  };
+  /** Datenbankzeile als Seite (NativeFields.tsx): Eigenschaften über dem Text, darunter Unteraufgaben, Verbundenes und Verlauf. */
+  fields: { page: string; fields: NativeProperty[]; /** Die Datenbank war nicht zu laden; `retry` versucht es noch einmal. */ failed?: string };
+  /** Zeile der Datenbank „Runs“: der Weg zum Lauf. */
+  run: { page: string; row: NativeRow };
+  subtasks: { page: string; rows: NativeRow[]; done: number; /** Es lassen sich neue anlegen. */ create?: true };
+  connected: { page: string; sections: NativeSection[]; tools: NativeChoice[]; note?: { text: string; button?: string } };
+  /** Kalender (NativeCalendar.tsx). Tage zählen seit 1970, Uhrzeiten in Minuten. */
+  calendar: {
+    title: string; layout: "day" | "days" | "month" | "list"; views: NativeChoice[]; tools: NativeChoice[];
+    day: number; today: number; weekStart: number; /** So viele Tage stehen nebeneinander. */ columns: number;
+    /** Höhe einer Stunde (1 = normal), Arbeitszeit in Stunden, und die Minute, bei der sich der Tag öffnet. */
+    zoom: number; work?: [from: number, to: number]; open: number;
+    /** `whole`: ganztägig und fällig. Tage ohne Eintrag sind leer. */
+    days: { day: number; label: string; whole: NativeRow[]; rows: NativeRow[] }[]; marks: Record<number, number>;
+    searching?: true; more?: true; create?: true; note?: { text: string; button: string }; empty?: NativeEmpty;
+  };
+  /** Eine Unterhaltung in Mail (NativeMail.tsx). Was mit ihr verbunden ist, kommt als `connected`. */
+  thread: { page: string; title: string; /** Unter dieser Kennung kommt `connected`. */ links?: string; loading?: true; error?: string; notes: NativeNote[]; messages: NativeMessage[]; buttons: NativeButton[] };
+  /** Schreiben (NativeCompose.tsx). Betreff und Text gelten beim Öffnen und wenn `id` wechselt; danach schreibt das Blatt sie. */
+  compose: {
+    id: string; title: string; from?: { value: string; choices: NativeChoice[] }; to: NativeChoice[]; cc: NativeChoice[]; bcc: NativeChoice[]; copies: boolean;
+    subject: string; text: string; quoted?: string; focus: "to" | "text"; files: NativeMailFile[]; originals?: { title: string; choices: NativeChoice[] }; weight?: string;
+    signature?: { on: boolean; text: string }; signatures?: { value: string; choices: NativeChoice[] };
+    delivery?: { value: string; choices: NativeChoice[]; day?: string; time?: string; note?: string }; after?: { value: string; choices: NativeChoice[]; note?: string };
+    problems: { to?: string; cc?: string; bcc?: string }; error?: string; busy?: true; dirty?: true; send: string;
+  };
+  /** Gespräch mit Based (NativeChat.tsx). Der Verlauf selbst kommt als `TurnsPatch`, hier steht, was um ihn herum steht. */
+  chat: {
+    page: string; title: string; loading?: true; empty?: NativeEmpty; error?: string; /** Über dem Verlauf, was sonst nirgends steht (Herkunft eines Gesprächs aus Claude Code). */ detail?: string;
+    notes: NativeNote[]; queue: { id: string; text: string }[]; approval?: NativeApproval; /** Führt zu einer Nachricht, wenn `rev` wechselt. */ focus?: { at: string; rev: number };
+    /** Fehlt es, lässt sich hier nur lesen. */
+    field?: { placeholder: string; /** Gehört zu diesem Chat: Wechselt er oder `rev`, übernimmt das Feld den Text. */ draft: { id: string; text: string; rev: number }; suggest: NativeRow[]; chips: NativeChoice[]; menu: NativeChoice[]; model?: string; running?: true; send: boolean; write: boolean };
+  };
+  /** Blatt mit Feldern (nativeForm.ts): Termin, Einstellungen eines Bereichs, Freigeben. */
+  form: NativeForm;
+  /** Jeder Bereich ohne eigenen Schirm, abgelesen von seinen Bausteinen (nativeMirror.ts). */
+  panel: PanelView & { page: string; title: string };
+  talk: { page: string; items: NativePost[]; quick: NativeChoice[]; /** Darf man schreiben? */ writable?: true; assign?: true; busy?: true; error?: string; focus?: string };
 }
+/** Eine Eigenschaft: ein SystemField (packages/database-ui) mit Zeichen und Tastatur. */
+export type NativeProperty = Omit<SystemField, "type"> & { symbol: string; keys?: "number" | "url" | "email" | "phone" };
+/** Kommentar oder Lauf im Verlauf einer Aufgabe. */
+export type NativePost = { id: string; who: string; when: string } & ({ text: NativeBlock[]; /** Klartext zum Ändern; nur an eigenen. */ source?: string } | { state: CircleState; line: string });
 export type NativePart = keyof NativeParts;
 export type NativeHandlers = Record<string, (...values: never[]) => unknown>;
 
@@ -77,7 +174,8 @@ export const nativeScreens = (): boolean => (window as Shell).basedShell?.screen
 export const NATIVE_TAP = "based:native-tap";
 
 const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object }>();
-const send = (part: NativePart, model: unknown) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => undefined); };
+/** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. */
+export const sendPart = (part: NativePart | "text" | "turns", model: unknown) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => undefined); };
 
 function install() {
   const shell = window as Shell;
@@ -105,14 +203,14 @@ export function useNativePart<K extends NativePart>(part: K, model: NativeParts[
     const handlers: NativeHandlers = new Proxy({}, { get: (_, name: string) => (...values: unknown[]) => run(name, values) });
     const old = parts.get(part);
     parts.set(part, { sent: next, on: handlers, owner });
-    if (old?.sent !== next) send(part, JSON.parse(next));
+    if (old?.sent !== next) sendPart(part, JSON.parse(next));
   }, [part, next, owner]);
   const shown = !!next;
   // Folgt im selben Augenblick ein anderer Besitzer, geht der Teil nur über: Ein Blatt schlösse sich sonst und käme neu.
   useEffect(() => () => {
     if (parts.get(part)?.owner !== owner) return;
     parts.delete(part);
-    queueMicrotask(() => { if (!parts.has(part)) send(part, null); });
+    queueMicrotask(() => { if (!parts.has(part)) sendPart(part, null); });
   }, [part, owner, shown]);
 }
 

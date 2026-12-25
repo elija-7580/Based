@@ -3,12 +3,11 @@
 // Anfragen gehen direkt an Notion (Desktop-App), nicht über einen Based-Server.
 import { copyText } from "../shell/copyText.js";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { NotionWorkspaceImport, parseNotionTargets, type HybridMode } from "@based/core";
+import { hybridDeviationWarnings, NotionWorkspaceImport, parseNotionTargets, type HybridMode } from "@based/core";
 import { useEffect, useRef, useState } from "react";
 import { hybridImport } from "../worker/notionHybridClient.js";
-import { useHybridImport } from "./HybridPill.js";
-import { HybridReport, HybridRunning } from "./NotionHybrid.js";
-import { describeNotionError, notionBaseURL, notionToken, notionTransport } from "../shell/notionTransport.js";
+import { HybridReport, HybridRunning, useHybridImport } from "./NotionHybrid.js";
+import { describeNotionError, notionBaseURL, notionTestRate, notionToken, notionTransport } from "../shell/notionTransport.js";
 import type { StoreClient } from "../worker/client.js";
 import { ImportCancelledError } from "../worker/importClient.js";
 import type { ImportSummary } from "../worker/interop.js";
@@ -119,7 +118,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       setPhase({ k: "running", fraction: 0, message: "Connecting to Notion…" });
       const transport = await notionTransport();
       const running = runNotionImport({
-        token: t, targets, transport, baseURL: base,
+        token: t, targets, transport, baseURL: base, requestsPerSecond: notionTestRate(),
         options: { subpages, downloadFiles: files, rowContent },
         onProgress: (fraction, message) => alive.current && setPhase({ k: "running", fraction, message }),
         onAsset: (a) => client.importAsset(a),
@@ -141,7 +140,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
   };
 
   if (hybridRunning) return <HybridRunning status={hybrid} onClose={onClose} />;
-  if (hybrid.k === "done") return <HybridReport status={hybrid} onClose={onClose} copyReport={(report) => <CopyReport report={report} />} />;
+  if (hybrid.k === "done") return <HybridReport status={hybrid} onClose={onClose} deviationWarnings={hybridDeviationWarnings} copyReport={(report) => <CopyReport report={report} />} />;
 
   if (busy) {
     const fraction = phase.k === "running" ? phase.fraction : 1;

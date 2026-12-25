@@ -67,8 +67,9 @@ test("Editor in Ruhe und in seinen Zuständen", async ({ page, browserName }) =>
   const pageHash = await page.evaluate(() => location.hash);
   const shoot = async (name: string, theme: string, w: number) => {
     await noHorizontalOverflow(page);
+    if (!SHOTS || browserName !== "chromium") return;
     await page.waitForTimeout(350); // Ein- und Ausblenden (--duration) abwarten
-    if (SHOTS && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-editor-polish-${name}-${theme}${w === 1280 ? "" : "-" + w}.png` });
+    await page.screenshot({ path: `../../docs/design/screens/web-editor-polish-${name}-${theme}${w === 1280 ? "" : "-" + w}.png` });
   };
   const firstText = () => editor(page).getByText("Plain paragraph", { exact: false });
 

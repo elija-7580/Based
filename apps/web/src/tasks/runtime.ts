@@ -67,6 +67,7 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
   const q = client.agents.bind(client);
   return {
     runs: () => q({ op: "runs" }),
+    run: (id) => q({ op: "run", id }),
     claimRun: (id, owner) => q({ op: "claimRun", id, owner }),
     updateRun: (id, patch) => q({ op: "updateRun", id, patch }),
     resolveRequest: (id, ok) => q({ op: "resolveRequest", id, ok }),
@@ -115,6 +116,7 @@ export class TasksRuntime {
     this.runner = new TaskRunner({ backend: clientTaskBackend(client), engine: () => this.plannerEngine(), online, owner, onError: (e) => console.warn("main agent:", e) });
     this.agents = new AgentRunner({
       backend: clientRunBackend(client), engine: (req) => this.agentEngine(req), owner: owner + "-agents", autoRetry: true, onChange: () => this.refresh(),
+      onFree: () => { if (this.started) void this.agentsTick(); },
       pathOf: (id) => client.chatPagePaths(id), // BSD-245: Pfad-Regeln
     });
     this.state = { ...this.state, ready: this.isReady() };

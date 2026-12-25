@@ -44,7 +44,10 @@ export const issueModel = (async (_url: unknown, init?: { body?: unknown }) => {
   const body = JSON.parse(String(init?.body ?? "{}")) as { messages?: { role: string; content: unknown }[] };
   const text = JSON.stringify(body.messages ?? []);
   const last = JSON.stringify(body.messages?.at(-1) ?? "");
-  const approved = /The user approved (\w+) once\. Run the pending call with exactly this input: (\{.*?\})\. Then finish/.exec(String(body.messages?.at(-1)?.content ?? ""));
+  // Text kommt als Zeichenkette oder, mit einer Marke für den Prompt-Cache, als Liste von Blöcken; für die API ist beides dasselbe.
+  const content = body.messages?.at(-1)?.content;
+  const said = Array.isArray(content) ? content.map((b: { text?: unknown }) => (typeof b.text === "string" ? b.text : "")).join("") : String(content ?? "");
+  const approved = /The user approved (\w+) once\. Run the pending call with exactly this input: (\{.*?\})\. Then finish/.exec(said);
   if (approved) return callTool(approved[1]!, JSON.parse(approved[2]!) as object);
   const issue = /github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)/.exec(text);
   if (!issue) return say("Nothing to do.");

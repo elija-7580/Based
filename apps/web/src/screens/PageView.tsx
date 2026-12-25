@@ -13,6 +13,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
+import { githubTaskOfRow } from "@based/brain";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -35,6 +36,9 @@ import { SYNC_LABEL } from "../shell/syncText.js";
 import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
 import { TodoRing } from "../components/TodoRing.js";
+import { NativeFieldsWaiting } from "../mobile/NativeFields.js";
+import { NativePage, pageDrawnNatively } from "../mobile/NativePage.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
@@ -323,6 +327,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     {board ? <BasedIconButton label="Assign to agent…" tooltip="Assign a task from this board" icon={<Icon name="tasks" size={18} />} onClick={() => setAssignment(pageID)} />
       : <BasedButton label="Assign to agent…" variant="ghost" onClick={() => setAssignment(pageID)} />}
   </span> : null;
+  // iPhone-App: Seiten zeichnet iOS. Was dort noch kein eigenes Fenster hat (Kommentare, Auftrag, Verlauf), öffnet sich über der Seite aus dem Web.
+  // Zeilen mit GitHub-Issue zeigt noch das Web: Dort stehen Labels, Pull Requests und was nach außen geht (tasks/TaskGithub.tsx).
+  const mirrored = !!parentID && !!githubTaskOfRow((state.agents?.tasks ?? []).filter((t) => t.data.githubIssue), pageID);
+  const native = nativeScreens() && !!store && !!page && phone && !trashed && !guest && !format.locked && !pendingImport && !assigning && !job && !restored && !talkRequest && !mirrored && pageDrawnNatively(store, page);
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;
@@ -400,6 +408,11 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   });
   return (
     <>
+      {native ? <NativePage key={pageID} client={client} store={store} page={page} title={title} detail={"Created " + longDate(fromSwift(page.createdAt))} readOnly={readOnly} find={find?.focus} onOpenPage={onOpenPage} /> : null}
+      {native && parentID && Properties ? parentDB
+        ? <Properties key={"native-" + pageID} drawn rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID} store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
+        : <NativeFieldsWaiting rowID={pageID} failed={schemaError} onRetry={() => setSchemaAttempt((n) => n + 1)} /> : null}
+      {native && parentID && slots.RowActivity ? <slots.RowActivity key={"native-below-" + pageID} drawn focusPost={focusBlock} rowID={pageID} readOnly={readOnly} /> : null}
       <BasedPageHeader className="topbar page-topbar t-desc" title={title || "Untitled"}
         current={<a href={"#" + routeToHash({ name: "page", id: pageID })} className="crumb-destination" onClick={e => {
           e.preventDefault();
@@ -499,10 +512,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       {trashed ? (
         <TrashedBanner key={pageID} client={client} pageID={pageID} trash={outline?.trash ?? []} onDeleted={() => onNavigate({ name: "trash" })} />
       ) : null}
-      {find ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} onClose={() => setFind(undefined)} /> : null}
+      {find && !native ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} onClose={() => setFind(undefined)} /> : null}
       {/* Kommentare stehen neben dem Text, bei wenig Platz darüber (components/pageDiscussion.css). */}
       {discussed && talkRequest && page && !trashed ? <aside className="page-talk" aria-label="Page comments" ref={setTalkPlace} /> : null}
-      {board ? <div className="page-board" data-testid="page-content">{body}</div> : (
+      {board ? <div className="page-board" data-testid="page-content">{body}</div> : native ? null : (
       <article ref={article} className={dbID ? "page page-database" : "page"} onMouseDown={(e) => {
         // Wie Notion: Klick in die leere Fläche unter dem Inhalt setzt die Schreibmarke ans Ende (neue Zeile, wenn
         // die letzte nicht leer ist).

@@ -89,10 +89,12 @@ export interface BasedInlineNameProps {
   placeholder?: string;
   /** So viele Zeichen sind markiert (bei Dateien ohne Endung), Standard: alle. */
   select?: number;
+  /** Tastatur am Telefon, z. B. „decimal“ für einen Betrag. */
+  inputMode?: "text" | "decimal" | "numeric";
   testID?: string;
 }
 
-export function BasedInlineName({ label, value, onSave, onClose, placeholder, select, testID }: BasedInlineNameProps) {
+export function BasedInlineName({ label, value, onSave, onClose, placeholder, select, inputMode, testID }: BasedInlineNameProps) {
   const [name, setName] = useState(value);
   const [error, setError] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
@@ -119,7 +121,7 @@ export function BasedInlineName({ label, value, onSave, onClose, placeholder, se
       onClick={(e) => { e.stopPropagation(); }} onDoubleClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}
       onBlur={() => { requestAnimationFrame(() => { if (input.current && document.activeElement !== input.current && document.hasFocus()) void save(true); }); }}>
       <BasedField label={label} labelHidden value={name} inputRef={input} onChange={(v) => { setName(v); setError(undefined); }}
-        {...(placeholder ? { placeholder } : {})} {...(error ? { error } : {})}
+        {...(placeholder ? { placeholder } : {})} {...(error ? { error } : {})} {...(inputMode ? { inputMode } : {})}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); void save(false); }

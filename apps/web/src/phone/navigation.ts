@@ -28,6 +28,17 @@ export function phoneNavigation(opts: NavOpts, choice?: string | null) {
   return { tabs, shortcut, options, places: places.filter(id => !tabs.includes(id) && available(id)) };
 }
 
+/**
+ * Reiter der iPhone-App, oben als Kapseln (Elijá, 25.12.2026: „schau dir bitte von der neuen mobile app von notion was
+ * ab“): Home, Eingang, der gewählte Ort, Chat. Die Suche ist dort kein Ort, sondern der runde Knopf unten links.
+ */
+export function capsuleNavigation(opts: NavOpts, choice?: string | null) {
+  const found = phoneNavigation(opts, choice === "chat" ? undefined : choice);
+  const tabs = found.tabs.filter((id): id is Exclude<Area, "search"> => id !== "search");
+  if (navAvailable("chat", opts) && !tabs.includes("chat")) tabs.push("chat");
+  return { ...found, tabs, places: found.places.filter((id): id is Exclude<Area, "search"> => id !== "search" && !tabs.some((t) => t === id)) };
+}
+
 export function currentArea(route: Route): Area {
   switch (route.name) {
     case "page": return "library";
