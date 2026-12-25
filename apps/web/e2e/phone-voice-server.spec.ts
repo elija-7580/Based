@@ -238,7 +238,7 @@ test.describe("Sprachnotiz am Handy mit echtem Server", () => {
     const { context, page, close } = await open(playwright, baseURL!);
     try {
       const other = await context.newPage();
-      await other.goto("/favicon.svg");
+      await other.goto("/based-tab.svg");
       await page.bringToFront();
       await page.getByTestId("phone-voice").tap();
       await expect(page.getByTestId("phone-recording").getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
