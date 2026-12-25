@@ -60,6 +60,11 @@ export const SKELETON_SQL =
   `CASE WHEN json_valid(${JSON_TEXT}) AND (json_extract(${JSON_TEXT}, '$.type') IN (${SKELETON_TYPES.map((t) => `'${t}'`).join(", ")})` +
   ` OR json_extract(${JSON_TEXT}, '$.trashedAt') IS NOT NULL) THEN 1 END`;
 const CLOCK_MAX_KEY = "clock.max";
+/** Vorhandene Zeile an ihrem Platz ändern: `INSERT OR REPLACE` legte sie hinten neu an und schrieb den Schlüssel-Index mit um. */
+const UPSERT_SQL = "INSERT INTO records(kind, id, data) VALUES(?, ?, ?) ON CONFLICT(kind, id) DO UPDATE SET data = excluded.data";
+/** Ein Record hat einen Log-Eintrag, seine neueste Änderung: `REPLACE` entfernt den alten (Index `changes_key`) und vergibt eine höhere `seq`. */
+const LOG_SQL = "INSERT OR REPLACE INTO changes(kind, id, deleted, local, deleted_stamp) VALUES(?, ?, ?, ?, ?)";
+const TOMBSTONE_LOOKUPS = 1000;
 /** Zeilen je Stück beim Durchlauf über die ganze Tabelle (`scanRecords`): begrenzt den Speicher, ein Text je Stück. */
 const SCAN_BATCH = 2048;
 export const LAZY_INDEXES = ["records_parent", "records_skeleton"] as const;
@@ -347,9 +352,7 @@ export class SqlitePersistence implements Persistence {
       this.db.exec("BEGIN IMMEDIATE");
       try {
         const logChange = (kind: string, id: string, deleted: boolean, stamp: Stamp | undefined) => {
-          // Ein Record hat einen Log-Eintrag: seine neueste Änderung (löschen + einfügen = neue, höhere seq).
-          this.db.run("DELETE FROM changes WHERE kind = ? AND id = ?", [kind, id]);
-          this.db.run("INSERT INTO changes(kind, id, deleted, local, deleted_stamp) VALUES(?, ?, ?, ?, ?)", [
+          this.db.run(LOG_SQL, [
             kind,
             id,
             deleted ? 1 : 0,
@@ -358,14 +361,16 @@ export class SqlitePersistence implements Persistence {
           ]);
         };
         for (const r of upserts) {
-          this.db.run("INSERT OR REPLACE INTO records(kind, id, data) VALUES(?, ?, ?)", [r.kind, r.data.id, utf8(canonicalStringify(r.data))]);
-          logChange(r.kind, r.data.id, false, undefined);
+          this.db.run(UPSERT_SQL, [r.kind, r.data.id, utf8(canonicalStringify(r.data))]);
         }
+        // Erst alle Zeilen, dann das Log: Tabelle und Index bleiben je Durchgang im Seitenpuffer, statt sich zu verdrängen.
+        for (const r of upserts) logChange(r.kind, r.data.id, false, undefined);
         for (const key of deletions) {
           const i = key.indexOf(":");
           const kind = key.slice(0, i), id = key.slice(i + 1);
           this.db.run("DELETE FROM records WHERE kind = ? AND id = ?", [kind, id]);
           logChange(kind, id, true, tombstones.get(key));
+          this.noTombstones = false;
         }
         if (this.tracksClock) {
           // ADR 0017 Stufe B: den neuesten Stempel mitführen (siehe `readClockMax`), in derselben Transaktion.
@@ -388,7 +393,20 @@ export class SqlitePersistence implements Persistence {
     });
   }
 
+  /**
+   * `true`: das Log enthält sicher keine Löschung, die Suche danach entfällt. Der erste Abgleich fragt sonst für jeden
+   * der 150 000 ankommenden Records einzeln. Nur bei einer Datei, die niemand sonst beschreiben kann (`exclusive`).
+   */
+  private noTombstones: boolean | undefined;
+  private tombstoneLookups = 0;
+
   tombstone(key: RecordKeyString): Stamp | undefined {
+    if (this.noTombstones) return undefined;
+    // Der Blick über das ganze Log lohnt sich erst bei vielen Fragen, nicht bei einer einzelnen Änderung.
+    if (this.noTombstones === undefined && this.db.exclusive && ++this.tombstoneLookups > TOMBSTONE_LOOKUPS) {
+      this.noTombstones = first(this.db, "SELECT 1 AS x FROM changes WHERE deleted != 0 LIMIT 1") === undefined;
+      if (this.noTombstones) return undefined;
+    }
     const i = key.indexOf(":");
     const row = first(this.db, "SELECT deleted_stamp FROM changes WHERE kind = ? AND id = ? AND deleted = 1", [key.slice(0, i), key.slice(i + 1)]);
     return decodeStamp(asText(row?.deleted_stamp));
@@ -409,12 +427,12 @@ export class SqlitePersistence implements Persistence {
       }
     });
     if (raise.length === 0) return;
+    this.noTombstones = false;
     this.guard("write", () => {
       this.db.exec("BEGIN IMMEDIATE");
       try {
         for (const { kind, id, stamp } of raise) {
-          this.db.run("DELETE FROM changes WHERE kind = ? AND id = ?", [kind, id]);
-          this.db.run("INSERT INTO changes(kind, id, deleted, local, deleted_stamp) VALUES(?, ?, 1, 0, ?)", [kind, id, encodeStamp(stamp)]);
+          this.db.run(LOG_SQL, [kind, id, 1, 0, encodeStamp(stamp)]);
         }
         this.db.exec("COMMIT");
       } catch (e) {
@@ -543,8 +561,31 @@ export class SqlitePersistence implements Persistence {
     return asText(first(this.db, "SELECT value FROM meta WHERE key = ?", [key])?.value);
   }
 
+  /** Schreibt nur, was sich ändert: jeder Schreibzugriff ist eine eigene Transaktion, die auf die Platte wartet. */
   setMeta(key: string, value: string | undefined): void {
-    this.guard("write meta", () => setMeta(this.db, key, value));
+    this.guard("write meta", () => {
+      if (this.meta(key) !== value) setMeta(this.db, key, value);
+    });
+  }
+
+  /** Mehrere Werte in einer Transaktion: alle oder keiner. */
+  setMetas(values: Readonly<Record<string, string | undefined>>): void {
+    this.guard("write meta", () => {
+      const changed = Object.entries(values).filter(([key, value]) => this.meta(key) !== value);
+      if (changed.length === 0) return;
+      this.db.exec("BEGIN IMMEDIATE");
+      try {
+        for (const [key, value] of changed) setMeta(this.db, key, value);
+        this.db.exec("COMMIT");
+      } catch (e) {
+        try {
+          this.db.exec("ROLLBACK");
+        } catch {
+          // nichts offen
+        }
+        throw e;
+      }
+    });
   }
 
   /** Ganzzahliger Meta-Wert (Sync-Cursor), 0 wenn nicht gesetzt. */

@@ -137,7 +137,7 @@ describe("Lokaler Speicher", () => {
     const real = d.db.run.bind(d.db);
     let broken = true;
     d.db.run = (sql, params) => {
-      if (broken && sql.startsWith("INSERT OR REPLACE INTO records")) throw new Error("disk I/O error");
+      if (broken && sql.startsWith("INSERT INTO records")) throw new Error("disk I/O error");
       real(sql, params);
     };
     createPage(d.store, "p2");
