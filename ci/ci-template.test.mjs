@@ -3,7 +3,7 @@
 // Läuft in ci/typecheck/run-ts.sh (node --test).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, writeFileSync, chmodSync } from "node:fs";
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync, chmodSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
@@ -166,9 +166,19 @@ test("Vorlage: der fertige Test-Build hat dieselben Schalter wie der Bau in play
   const wanted = [.../env: \{ (BASED_[^}]+) \}/.exec(config)[1].matchAll(/(\w+): ("[^"]*")/g)].map((m) => m.slice(1, 3)).sort();
   const build = steps(job("smoke")).find((s) => s.includes("name: Test-Build"));
   assert.ok(wanted.length > 0 && build);
+  assert.match(config, /BASED_LAZY_SHELL: process\.env\.BASED_CHANNEL === "beta" \? "off" : process\.env\.BASED_LAZY_SHELL \?\? "on"/);
+  wanted.push(["BASED_LAZY_SHELL", '"on"']);
+  wanted.sort();
   assert.deepEqual([.../env: \{ ([^}]+) \}/.exec(build)[1].matchAll(/(\w+): ("[^"]*")/g)].map((m) => m.slice(1, 3)).sort(), wanted);
 });
 
 test("Workflow und Vorlage sind gleich", () => {
   assert.equal(readFileSync(join(here, "../.github/workflows/ci.yml"), "utf8"), yml);
+});
+
+test("jeder Spec, der offline geht, läuft mit dem ausgelieferten Offline-Worker", () => {
+  const dir = join(here, "../apps/web/e2e");
+  const offline = readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".spec.ts")).map((f) => [f, readFileSync(join(dir, f), "utf8")]).filter(([, s]) => s.includes("setOffline"));
+  assert.ok(offline.length >= 9);
+  assert.deepEqual(offline.filter(([, s]) => !/await fullShell\(/.test(s)).map(([f]) => f), [], "fullShell aus e2e/full-shell.ts aufrufen");
 });

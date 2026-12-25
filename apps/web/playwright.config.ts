@@ -26,7 +26,9 @@ export default defineConfig({
     // Seitenleiste (Elija 24.12.2026): ohne eigene Wahl zeigt sie nur Favorites und Recent. Die bestehenden Specs
     // bedienen den Seitenbaum (anlegen, ziehen, umbenennen) und leeren oft den localStorage, deshalb ist der Baum im
     // Test-Build der Standard; e2e/sidebar-steady.spec.ts schaltet ihn aus und prüft die Leiste, wie sie ausgeliefert wird.
-    env: { BASED_AI_DEFAULT: "on", BASED_PAGE_TREE_DEFAULT: "on" },
+    // BASED_LAZY_SHELL: jeder Test hat ein leeres Profil und legte sonst nach dem ersten Laden die ganze App für offline ab
+    // (ein Drittel der Rechenzeit). Der Beta-Durchgang und Tests mit `fullShell` nehmen den ausgelieferten Worker.
+    env: { BASED_AI_DEFAULT: "on", BASED_PAGE_TREE_DEFAULT: "on", BASED_LAZY_SHELL: process.env.BASED_CHANNEL === "beta" ? "off" : process.env.BASED_LAZY_SHELL ?? "on" },
     timeout: 120_000,
   },
 });

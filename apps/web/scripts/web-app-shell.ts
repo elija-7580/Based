@@ -9,6 +9,8 @@ import type { Plugin } from "vite";
 const publicFiles = ["index.html", "manifest.webmanifest", "apple-touch-icon.png", "based-192.png", "based-512.png", "based-maskable-512.png", "based-tab.svg"];
 const digest = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("base64");
 
+export const LAZY_WORKER = "based-sw-lazy.js";
+
 /** Only immutable shell modules, fonts, workers and SQLite belong here. Exclude optional ONNX image processing,
  * font fallbacks for old browsers, source maps and anything copied into public/ by a hosting environment. */
 export function shellFiles(files: string[]) {
@@ -28,6 +30,15 @@ export function shellManifest(files: string[], channel: string | undefined, hash
   });
 }
 
+/**
+ * Test builds only (BASED_LAZY_SHELL=on): the same worker, but it fetches and verifies each file on first use. The shipped
+ * worker stores all of the app right after the first load. Every browser test starts with an empty profile, so that
+ * alone took a third of the computing time of the whole browser run.
+ */
+export function lazyManifest(manifest: string[][]) {
+  return manifest.map(([path, hash]) => (path === "index.html" ? [path, hash!] : [path!, hash!, "lazy"]));
+}
+
 export function renderWorker(hashes: string[][]) {
   const worker = readFileSync(new URL("./web-app-worker.js", import.meta.url), "utf8");
   const manifest = JSON.stringify(hashes);
@@ -45,6 +56,7 @@ export function webAppShell(): Plugin {
       if (!dir || !bundle["index.html"]) return;
       const hashes = shellManifest(Object.keys(bundle), process.env.BASED_CHANNEL, (path) => digest(readFileSync(join(dir, path))));
       writeFileSync(join(dir, "based-sw.js"), renderWorker(hashes));
+      if (process.env.BASED_LAZY_SHELL === "on") writeFileSync(join(dir, LAZY_WORKER), renderWorker(lazyManifest(hashes)));
     },
   };
 }

@@ -157,7 +157,7 @@ jobs:
       - name: Test-Build
         id: build
         timeout-minutes: 5
-        env: { BASED_AI_DEFAULT: "on", BASED_PAGE_TREE_DEFAULT: "on" }
+        env: { BASED_AI_DEFAULT: "on", BASED_PAGE_TREE_DEFAULT: "on", BASED_LAZY_SHELL: "on" }
         run: pnpm --filter @based/web build
       - uses: actions/upload-artifact@v4
         with:
@@ -307,7 +307,7 @@ jobs:
           # Specs nach gemessener Dauer verteilt, damit alle Jobs etwa gleich lange laufen (ci/e2e-shard.mjs)
           mapfile -t specs < <(node ci/e2e-shard.mjs ${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.total }})
           test "${#specs[@]}" -gt 0
-          CI=1 pnpm --filter @based/web exec playwright test --project=${{ matrix.browser }} --workers=WORKERS --grep-invert @perf "${specs[@]}" 2>&1 | tee e2e.log
+          CI=1 pnpm --filter @based/web exec playwright test --project=${{ matrix.browser }} --workers=3 --grep-invert @perf "${specs[@]}" 2>&1 | tee e2e.log
       - name: Log sichern
         if: always()
         run: |
@@ -369,13 +369,10 @@ jobs:
         with:
           path: ~/.cache/apt-archives
           key: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium-webkit-${{ github.run_id }}-${{ github.run_attempt }}
-      - uses: actions/download-artifact@v4
-        id: dist
-        continue-on-error: true
-        with: { name: web-dist, path: apps/web/dist }
       - name: Playwright @perf
         timeout-minutes: 20
-        env: { BASED_E2E_DIST: "${{ steps.dist.outcome == 'success' && '1' || '' }}" }
+        # Eigener Bau mit dem ausgelieferten Offline-Worker: gemessen wird, was beim Nutzer läuft.
+        env: { BASED_LAZY_SHELL: "off" }
         run: |
           set -o pipefail
           CI=1 pnpm --filter @based/web exec playwright test --grep @perf 2>&1 | tee perf.log || {

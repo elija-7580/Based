@@ -5,6 +5,11 @@ type Prompt = Event & { prompt(): Promise<unknown> };
 type ShellState = "installing" | "ready" | "waiting" | "unavailable" | "insecure";
 interface WebAppState { shell: ShellState; prompt?: Prompt; installed?: boolean }
 
+// Test builds (scripts/web-app-shell.ts). A test that opens the app offline asks for the shipped worker instead.
+declare const __BASED_LAZY_SHELL__: boolean;
+const lazyShell = () => typeof __BASED_LAZY_SHELL__ !== "undefined" && __BASED_LAZY_SHELL__
+  && (globalThis as { __basedFullShell?: boolean }).__basedFullShell !== true;
+
 let state: WebAppState = { shell: "installing" };
 const listeners = new Set<() => void>();
 export const webApp = {
@@ -56,7 +61,7 @@ export function installWebApp() {
   const register = async () => {
     try {
       const workers = navigator.serviceWorker;
-      const script = new URL("based-sw.js", base);
+      const script = new URL(lazyShell() ? "based-sw-lazy.js" : "based-sw.js", base);
       // Never replace another app's service worker at the same path.
       const existing = await workers.getRegistration(base.href);
       if (existing?.scope === base.href && [existing.active, existing.waiting, existing.installing]
