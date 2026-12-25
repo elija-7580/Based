@@ -26,6 +26,8 @@ export interface SqlDatabase {
    * in der Datei selbst (`property_migration_backup`).
    */
   backupIsComplete?: boolean;
+  /** Niemand sonst kann in diese Datenbank schreiben (Browser: die Zugriffe auf die OPFS-Datei gehören diesem Worker). */
+  exclusive?: boolean;
   close(): void;
 }
 
