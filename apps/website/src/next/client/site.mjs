@@ -151,7 +151,7 @@ function keyboards() {
     el.addEventListener("pointerover", (e) => { const k = e.target.closest("[data-key]"); if (k) hint(k.dataset.key); });
     el.addEventListener("focusin", (e) => { const k = e.target.closest("[data-key]"); if (k) hint(k.dataset.key); });
     let seen = false; new IntersectionObserver((es) => { seen = es[0].isIntersecting; }, { threshold: 0.5 }).observe(el);
-    document.addEventListener("keydown", (e) => { const k = e.key.toLowerCase(); if (!seen || typing(e.target) || e.metaKey || e.ctrlKey || !keys.has(k)) return; keys.get(k).setAttribute("data-down", ""); hint(k); });
+    document.addEventListener("keydown", (e) => { const k = e.key === "Backspace" ? "⌫" : e.key.toLowerCase(); if (!seen || typing(e.target) || e.metaKey || e.ctrlKey || !keys.has(k)) return; keys.get(k).setAttribute("data-down", ""); hint(k); });
     document.addEventListener("keyup", () => { for (const k of keys.values()) k.removeAttribute("data-down"); });
     paint();
   }

@@ -26,7 +26,7 @@ export function world() {
     run: "wiki",
     q: "",
     palette: null,
-    toast: null,
+    toast: null, past: [],
     quick: "",
     say: "",
     tasks: [

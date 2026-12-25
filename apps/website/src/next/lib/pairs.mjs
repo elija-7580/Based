@@ -56,7 +56,7 @@ export const plate = (rows) => `<dl class="pt">${rows.map(([n, unit, text]) => `
 export const lanes = (cols) => `<div class="ln">${cols.map(({ s, h, p, list, you }) => `<section${you ? " data-you" : ""}><h3>${s ? circle(s) : ""}${h}${list.length > 3 && s ? `<small>${list.length}</small>` : ""}</h3>${p ? `<p>${p}</p>` : ""}<ul>${list.map((x) => `<li>${Array.isArray(x) ? `<strong>${x[0]}</strong><span>${x[1]}</span>` : x}</li>`).join("")}</ul>${you ? scribble : ""}</section>`).join("")}</div>`;
 
 /** A detail with a small piece of the app above it. */
-export const tiles = (rows) => `<div class="ts">${rows.map(([h, p, bit]) => `<div><div class="ts-b">${bit}</div><h3>${h}</h3><p>${p}</p></div>`).join("")}</div>`;
+export const tiles = (rows, cls = "") => `<div class="ts${cls && ` ${cls}`}">${rows.map(([h, p, bit]) => `<div><div class="ts-b">${bit}</div><h3>${h}</h3><p>${p}</p></div>`).join("")}</div>`;
 export const chip = (t, i) => `<span class="ch">${i ? icon(i) : ""}${t}</span>`;
 export const state = (s, t) => `<span class="ch">${circle(s)}${t}</span>`;
 export const keys = (l) => l.map((k) => `<kbd class="k">${k}</kbd>`).join("");
