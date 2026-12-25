@@ -116,6 +116,9 @@ was schwebt. Schatten nur für das, was wirklich darüber liegt; Flächen haben 
 **14 · Schrift.** Titel fett (700) und groß, Überschriften 650, Bedienung 500. Hierarchie entsteht durch Größe und Gewicht,
 nicht durch Farbe oder Versalien. Lose Sätze ohne Aufgabe („1 agent is working …“) entfallen.
 
+**15 · Einstieg.** Beim ersten Start und in der Tour steht der Titel auf einem farbigen Tisch mit einer Figur der Website
+(`Desk`, Tokens `desk-*`). Nur dort; Regeln in `README.md`, „Einstieg“.
+
 ### Fenster nur im Notfall (seit 22. 12. 2026)
 
 Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor ein `BasedDialog` entsteht, gilt diese Reihenfolge:

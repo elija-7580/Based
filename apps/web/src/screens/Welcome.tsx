@@ -19,6 +19,7 @@ import { keyLabel } from "../shell/keyHints.js";
 import type { StoreClient } from "../worker/client.js";
 import { WELCOME_GUIDES } from "../worker/welcomeGuides.js";
 import { TourProgress, TourStep, lastInputWasPointer, tourEnv } from "./WelcomeTour.js";
+import { Desk } from "./Desk.js";
 import { stepAfter, tourSteps } from "./welcomeTourSteps.js";
 import "./welcome.css";
 
@@ -94,11 +95,11 @@ function WelcomeStart({ client, pending, onOpenPage, onNavigate, onImport, back 
   return (
     <div className="content welcome" data-testid="welcome">
       <div className="column" data-testid="tour-step" data-step="start" data-quiet-focus={quiet ? "" : undefined} onKeyDown={() => setQuiet(false)}>
-        {back ? <TourProgress steps={steps} at="start" /> : null}
-        <header className="welcome-head">
+        <Desk tone="lilac" figure="move">
+          {back ? <TourProgress steps={steps} at="start" /> : null}
           <h1 className="t-title">How do you want to start?</h1>
-          <p className="t-desc welcome-lead">Bring your pages over from Notion, start from a template or start empty.</p>
-        </header>
+          <p className="t-desc welcome-lead">Moving in from Notion? Bring the boxes. Or start fresh.</p>
+        </Desk>
 
         <div className="welcome-choices" role="group" aria-label="How do you want to start?">
           <Choice buttonRef={first} icon="library" title="Import from Notion" description="Pages, databases and relations from your Notion export. Views come along when you connect Notion directly." disabled={busy} onChoose={() => void choose("notion")} />
