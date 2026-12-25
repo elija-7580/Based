@@ -2,8 +2,9 @@
 // BSD-153: Dedicated Worker mit dem Store. SQLite-WASM auf OPFS (opfs-sahpool); geht das nicht (kein OPFS, privates
 // Fenster, Datei schon in einem anderen Tab offen), läuft der Workspace im Speicher und der Status sagt es.
 import { openBlockedMessage, openWorkspace, SqliteHistoryStorage, SqliteYDocStorage } from "@based/sync";
-import { openWasmDatabase, preloadWasm } from "@based/sync/wasm";
+import { openWasmDatabase, preloadWasm, storageInUse, StorageNoAnswer, wasmReady } from "@based/sync/wasm";
 import { IDBAssetStore } from "./assets.js";
+import { answerWithin, bootSteps, NoAnswer } from "./bootSteps.js";
 import { workspaceMode } from "./workspaceMode.js";
 import { StoreHost } from "./host.js";
 import { openOpfsAssets } from "./opfsAssets.js";
@@ -15,8 +16,45 @@ declare const self: DedicatedWorkerGlobalScope;
 // SQLite-WASM lädt und übersetzt schon, während der Tab die Startwerte für `init` zusammensucht.
 preloadWasm();
 
+const post = (e: Event) => self.postMessage(e);
+// Schritte, die auf den Browser warten: dauert einer lange, erfährt es das Diagnose-Log (leader.ts).
+const step = bootSteps((wait) => post({ type: "boot", wait }));
+/** Zweiter Anlauf: der erste Worker kam nicht hoch und ist beendet (leader.ts). */
+const again = self.name.endsWith(" again");
+/**
+ * Ein Schritt antwortet nicht. Beim ersten Mal hilft oft ein neuer Worker: darum bitten und stehen bleiben (leader.ts
+ * beendet diesen hier). Beim zweiten Mal den Fehler weitergeben.
+ */
+function noAnswer(name: string, e: unknown): Promise<never> {
+  if (again) return Promise.reject(e as Error);
+  post({ type: "boot", wait: { step: name, state: "failed", ms: 0, detail: "no answer" }, restart: true });
+  return new Promise<never>(() => undefined);
+}
+/** Mehr Geduld im zweiten Anlauf: eine nur langsame Platte soll nicht als Fehler enden. */
+const patience = (ms: number) => (again ? ms * 4 : ms);
+
+/** Dateien des Workspaces öffnen. Gehalten vom Worker einer Seite, die gerade endet, werden sie gleich frei. */
+async function openFile(opfs: string) {
+  await step("storage engine", answerWithin("storage engine", wasmReady(), patience(30_000)))
+    .catch((e: unknown) => { if (e instanceof NoAnswer) return noAnswer("storage engine", e); throw e; });
+  // Ohne Web Locks (alter Browser) kann ein zweiter Tab die Datei dauerhaft halten: dann nicht lange warten.
+  const waitMs = self.navigator.locks ? 20_000 : 5000;
+  return step("workspace files", openWasmDatabase({ opfs, waitMs, answerMs: patience(12_000) }))
+    .catch((e: unknown) => { if (e instanceof StorageNoAnswer) return noAnswer("workspace files", e); throw e; });
+}
+
+/** Gibt es hier schon Workspace-Dateien? Dann ist „gerade nicht zu öffnen“ kein Grund, leer im Speicher zu beginnen. */
+async function hasFiles(): Promise<boolean> {
+  try {
+    const dir = await (await self.navigator.storage.getDirectory()).getDirectoryHandle(".based-sahpool");
+    return !(await (dir as unknown as { keys(): AsyncIterator<string> }).keys().next()).done;
+  } catch {
+    return false;
+  }
+}
+
 const host = new StoreHost({
-  post: (e: Event) => self.postMessage(e),
+  post,
   online: () => self.navigator.onLine,
   importedAssets: new IDBAssetStore(),
   // BSD-231: lokale Modelle im OPFS-Ordner `models` (geladen wird nur mit Einwilligung)
@@ -28,7 +66,7 @@ const host = new StoreHost({
     if (opfs) {
       try {
         // Übernahme von einem geschlossenen Tab (tabs.ts): dessen Worker gibt die Datei erst kurz nach dem Lock frei.
-        const db = await openWasmDatabase({ opfs, waitMs: 5000 });
+        const db = await openFile(opfs);
         const storageWarnings: string[] = [];
         const opened = { ...openWorkspace(db, { device, ...await workspaceMode(db, syncURL, propertyRecords), lazy: lazy === true }), persistent: true, ...(await openHistory(storageWarnings)), ...(await openAssets(storageWarnings)), ...(await openYDocs(storageWarnings)) };
         return storageWarnings.length ? { ...opened, storageWarnings } : opened;
@@ -38,6 +76,9 @@ const host = new StoreHost({
         // bleibt unberührt; die App sagt, was zu tun ist („Based couldn't open your workspace“).
         const blocked = openBlockedMessage(e);
         if (blocked) throw new Error(blocked);
+        // Dasselbe, wenn die Dateien da sind, aber gerade nicht zu öffnen: noch in Gebrauch, oder der Speicher schweigt.
+        if (storageInUse(e) && self.navigator.locks && await hasFiles()) throw new Error("Your workspace is still in use by another Based window or by one that is closing. Close the other windows and reload this one. Your data is safe and unchanged.");
+        if ((e instanceof StorageNoAnswer || e instanceof NoAnswer) && await hasFiles()) throw new Error("The storage on this device isn't answering, so Based couldn't open your workspace. Quit Based (or the browser) and open it again. Your data is safe and unchanged.");
         const note = `Not saved on this device: ${e instanceof Error ? e.message : String(e)}`;
         const db = await openWasmDatabase();
         return { ...openWorkspace(db, { device, ...await workspaceMode(db, syncURL, propertyRecords) }), persistent: false, note };
@@ -52,7 +93,7 @@ const host = new StoreHost({
 // Satz, den Status, Einstellungen und ein Hinweis zeigen (vorher fielen history.sqlite/ydocs.sqlite unbemerkt zurück).
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 160);
 /** Test-Haken (main.tsx, ?based-fail-store=…): diese Datei absichtlich nicht öffnen. */
-const forced = (name: string) => self.name === `based-store fail-${name}`;
+const forced = (name: string) => self.name.replace(/ again$/, "") === `based-store fail-${name}`;
 
 /** Versionsverlauf in history.sqlite neben dem Workspace (wie die Swift-App); geht das nicht, im Speicher. */
 async function openHistory(warnings: string[]) {
@@ -79,7 +120,7 @@ async function openYDocs(warnings: string[]) {
 /** Dateien im OPFS-Ordner `assets/` (BSD-78); geht das nicht, im Speicher (bis zum Neuladen). */
 async function openAssets(warnings: string[]) {
   try {
-    return { assets: await openOpfsAssets() };
+    return { assets: await step("file storage", answerWithin("file storage", openOpfsAssets(), patience(8000))) };
   } catch (e) {
     warnings.push(`Files you add are kept in memory only (assets: ${reason(e)}).`);
     return {};
@@ -92,4 +133,6 @@ self.addEventListener("message", (e: MessageEvent<RequestMessage>) => {
   const msg = e.data;
   queue = queue.then(() => host.handle(msg));
 });
+// Lebenszeichen: Skript geladen, Nachrichten kommen an (leader.ts startet sonst einen neuen Worker).
+post({ type: "boot" });
 self.addEventListener("online", () => void host.handle({ id: -1, type: "syncNow" }));
