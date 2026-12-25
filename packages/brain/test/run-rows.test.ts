@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Läufe als Zeilen der Datenbank „Runs“ (Elija 24.12.2026): Zeile je Lauf, Ergebnis als Inhalt der Seite.
-import { deleteForever, isRunsDatabase, trashPages, WORKSPACE_RUNS_BLOCK_ID, MemoryPersistence, plainText, RUN_ROW_PROPERTIES as P, runRowStatusOption, valueCase, WORKSPACE_RUNS_DATABASE_ID, WorkspaceStore } from "@based/core";
+import { addRow, addTemplate, createPage, ensureWorkspaceRuns, setDefaultTemplate, deleteForever, isRunsDatabase, trashPages, WORKSPACE_RUNS_BLOCK_ID, MemoryPersistence, plainText, RUN_ROW_PROPERTIES as P, runRowStatusOption, valueCase, WORKSPACE_RUNS_DATABASE_ID, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { AgentStore, ChatStore, fromMs, linkObjects, RoutineWatcher, RunRows, runAnswer, runOfRow, runRowID, runRowResultID, TaskRowAgents } from "../src/index.js";
 import { dueItems } from "../src/home/due.js";
 
-function setup() {
+function setup(node = "t", allowed?: () => boolean) {
   let t = fromMs(Date.UTC(2026, 11, 24, 8));
-  const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => (t += 1) });
+  const store = new WorkspaceStore({ node, persistence: new MemoryPersistence(), now: () => (t += 1) });
   const agents = new AgentStore(store);
   const errors: unknown[] = [];
-  const rows = new RunRows(store, agents, { onError: (e) => errors.push(e) });
+  const rows = new RunRows(store, agents, { onError: (e) => errors.push(e), ...(allowed ? { allowed } : {}) });
   const tasks = new TaskRowAgents(store, agents, { remoteDelayMs: () => 0, onError: (e) => errors.push(e) });
   store.observe((c) => { rows.noteChange(c); tasks.noteChange(c); });
   return { store, agents, rows, errors };
@@ -107,14 +107,14 @@ describe("Läufe als Datenbank", () => {
     expect(plainText(old.blocks.get(runRowID(run.id))!.text)).toBe("Old run");
   });
 
-  it("linkObjects: eine nackte Seitenadresse wird ein Link mit dem Titel der Seite; fertige Links bleiben", async () => {
+  it("linkObjects: eine nackte Seitenadresse wird ein Link ohne Titel", async () => {
     const { store, agents } = setup();
     const a = agents.createAgent({ name: "Writer", role: "writes" });
     const run = agents.assign({ agentID: a.id }, "Briefing for Monday");
     await tick();
     const id = runRowID(run.id);
-    expect(linkObjects(store, "I created the page **Briefing** (`based://page/" + id.toUpperCase() + "`).")).toBe(`I created the page **Briefing** ([Briefing for Monday](based://page/${id})).`);
-    expect(linkObjects(store, `See [the page](based://page/${id}).`)).toBe(`See [the page](based://page/${id}).`);
+    expect(linkObjects(store, "I created the page **Briefing** (`based://page/" + id.toUpperCase() + "`).")).toBe(`I created the page **Briefing** ([Open page](based://page/${id})).`);
+    expect(linkObjects(store, `See [the page](based://page/${id}).`)).toBe(`See [Open page](based://page/${id}).`);
     expect(linkObjects(store, "based://page/00000000-0000-4000-8000-00000000dead")).toBe("[Open page](based://page/00000000-0000-4000-8000-00000000dead)");
   });
 
@@ -175,6 +175,88 @@ describe("Läufe als Datenbank", () => {
     agents.updateRun(next.id, { model: "other" });
     await tick();
     expect(store.blocks.has(WORKSPACE_RUNS_BLOCK_ID)).toBe(false);
+  });
+
+  it("eine genannte Seite steht als Erwähnung im Ergebnis, ihr Titel nirgends im gespeicherten Inhalt", async () => {
+    const { store, agents } = setup();
+    const page = createPage(store, { title: "Secret salary plan" })!;
+    const a = agents.createAgent({ name: "Researcher", role: "finds sources" });
+    const run = agents.assign({ agentID: a.id }, "Write it down");
+    agents.updateRun(run.id, { status: "done", result: "See `based://page/" + page + "` and [Secret salary plan](based://page/" + page + ")." });
+    await tick();
+    const blocks = store.children("b:" + runRowID(run.id)).map((id) => store.blocks.get(id)!);
+    expect(JSON.stringify(blocks)).toContain(page);
+    expect(JSON.stringify(blocks)).not.toContain("salary");
+  });
+
+  it("zwei Geräte ohne Verbindung schreiben dasselbe Ergebnis: nach dem Abgleich steht es einmal da", async () => {
+    const one = setup(), two = setup("t2");
+    const a = one.agents.createAgent({ name: "Researcher", role: "finds sources" });
+    const run = one.agents.assign({ agentID: a.id }, "Compare");
+    one.agents.updateRun(run.id, { status: "done", result: "# Result\n\n- one\n  - nested\n- two\n\nLast line" });
+    // Gerät zwei kennt den Lauf, aber noch keine Zeile, und trägt sie selbst nach
+    two.store.applyRemote(one.store.allRecords().filter((r) => r.kind === "block" && (r.data.id === run.id || r.data.id === a.id)));
+    expect(two.rows.backfill()).toBe(1);
+    await tick();
+    const ids = (s: WorkspaceStore) => { const out: string[] = []; const walk = (p: string) => { for (const id of s.children(p)) { out.push(id); walk("b:" + id); } }; walk("b:" + runRowID(run.id)); return out; };
+    expect(ids(one.store)).toHaveLength(5);
+    expect(ids(two.store)).toEqual(ids(one.store));
+    one.store.applyRemote(two.store.allRecords());
+    expect(ids(one.store)).toHaveLength(5);
+  });
+
+  it("kennt der Server „Runs“ noch nicht, entstehen keine Zeilen; danach werden sie nachgetragen", async () => {
+    let known = false;
+    const { store, agents, rows } = setup("t", () => known);
+    const a = agents.createAgent({ name: "Researcher", role: "finds sources" });
+    const run = agents.assign({ agentID: a.id }, "Compare");
+    await tick();
+    expect(rows.backfill()).toBe(0);
+    expect(store.blocks.has(runRowID(run.id))).toBe(false);
+    known = true;
+    expect(rows.backfill()).toBe(1);
+    expect(store.blocks.has(runRowID(run.id))).toBe(true);
+  });
+
+  it("die Standardvorlage der Datenbank gilt für Läufe nicht: keine Unterseite je Lauf", async () => {
+    const { store, agents } = setup();
+    ensureWorkspaceRuns(store);
+    const tpl = addTemplate(store, WORKSPACE_RUNS_DATABASE_ID, "Template")!;
+    createPage(store, { title: "Nested", parent: "b:" + tpl });
+    setDefaultTemplate(store, WORKSPACE_RUNS_DATABASE_ID, tpl);
+    const a = agents.createAgent({ name: "Researcher", role: "finds sources" });
+    const run = agents.assign({ agentID: a.id }, "Compare");
+    await tick();
+    expect(store.blocks.has(runRowID(run.id))).toBe(true);
+    expect(store.children("b:" + runRowID(run.id))).toEqual([]);
+  });
+
+  it("eine Zeile, die beim Absturz stehen blieb, wird beim Öffnen nachgezogen; eine Kopie steuert den Lauf nicht", async () => {
+    const { store, agents, rows } = setup();
+    const a = agents.createAgent({ name: "Researcher", role: "finds sources" });
+    const run = agents.assign({ agentID: a.id }, "Compare");
+    await tick();
+    const row = runRowID(run.id);
+    const off = agents.updateRun;
+    const quiet = rows.noteChange.bind(rows);
+    rows.noteChange = () => undefined;
+    off.call(agents, run.id, { status: "done", result: "Done." });
+    rows.noteChange = quiet;
+    expect(status(store, row)).not.toBe(runRowStatusOption("done"));
+    expect(rows.backfill()).toBe(1);
+    expect(status(store, row)).toBe(runRowStatusOption("done"));
+    expect(pageText(store, row)).toEqual(["Done."]);
+    expect(rows.backfill()).toBe(0);
+    const copy = addRow(store, WORKSPACE_RUNS_DATABASE_ID, { title: "Copy" })!;
+    store.transact("Copy", (tx) => tx.update(copy, (b) => { b.props = { ...store.blocks.get(row)!.props }; }));
+    expect(runOfRow(store.blocks.get(row))).toBe(run.id);
+    expect(runOfRow(store.blocks.get(copy))).toBeUndefined();
+  });
+
+  it("runAnswer: ging das Gespräch weiter, zählt der Durchgang mit dem Ergebnis des Laufs", () => {
+    const talk = [{ type: "userMessage", text: "go" }, { type: "text", text: "The full answer.\n\nWith more." }, { type: "userMessage", text: "remember?" }, { type: "text", text: "Saved." }] as never;
+    expect(runAnswer(talk, "The full answer.")).toBe("The full answer.\n\nWith more.");
+    expect(runAnswer(talk, "Something else")).toBe("");
   });
 
   it("runAnswer: Text nach dem letzten Werkzeug; ohne Werkzeug aller Text", () => {

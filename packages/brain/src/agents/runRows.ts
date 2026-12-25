@@ -12,7 +12,7 @@
 // der Lauf ändert (Herkunft „local“), und nur Werte, die sich geändert haben; eine Zeile im Papierkorb bleibt dort.
 import {
   addRow, derivedID, ensureRunTaskProperty, ensureWorkspaceRuns, MarkdownImporter, parseKey, pv, RUN_ROW_PROPERTIES as P,
-  runRowSourceOption, runRowStatusOption, sortKeys, titleOf, WORKSPACE_RUNS_BLOCK_ID, WORKSPACE_RUNS_DATABASE_ID, WORKSPACE_TASKS_DATABASE_ID,
+  runRowSourceOption, runRowStatusOption, sortKeys, WORKSPACE_RUNS_BLOCK_ID, WORKSPACE_RUNS_DATABASE_ID, WORKSPACE_TASKS_DATABASE_ID,
   type Block, type PropertyValue, type RunRowSource, type StoreChange, type WorkspaceStore,
 } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
@@ -30,14 +30,17 @@ export const RUN_ROWS_BACKFILL = 300;
 export const runRowID = (runID: string) => derivedID("run-row", runID);
 /** Erster Block des Ergebnisses eines Versuchs in der Zeile. */
 export const runRowResultID = (runID: string, attempt: number) => derivedID("run-row-result", runID, String(attempt));
+/** Jeder Block des Ergebnisses hat eine feste Kennung aus seiner Stelle: zwei Geräte ohne Verbindung schreiben dieselben Blöcke. */
+const resultBlockID = (runID: string, attempt: number) => (path: string) =>
+  path === "0" ? runRowResultID(runID, attempt) : derivedID("run-row-result", runID, String(attempt), path);
 
 /** Läufe, die eine Zeile bekommen: Arbeit von Agenten, keine Chats, keine Rückfragen-Records, kein Schleifenschutz. */
 export const hasRunRow = (r: Rec<RunData>) => r.data.kind !== "chat" && r.data.kind !== "request" && r.data.loopGuard !== true;
 
-/** Der Lauf hinter einer Zeile der Datenbank „Runs“ (oder undefined). */
+/** Der Lauf hinter einer Zeile der Datenbank „Runs“ (oder undefined). Eine kopierte Zeile trägt `runID` mit, steuert den Lauf aber nicht. */
 export function runOfRow(row: Block | undefined): string | undefined {
   const id = row?.parent === "d:" + WORKSPACE_RUNS_DATABASE_ID ? row.props?.runID : undefined;
-  return typeof id === "string" ? id : undefined;
+  return typeof id === "string" && row!.id === runRowID(id) ? id : undefined;
 }
 
 export function runRowSource(d: RunData): RunRowSource {
@@ -51,10 +54,24 @@ export function runRowSource(d: RunData): RunRowSource {
  * Die Antwort eines Laufs aus seinem Transkript: der Text nach dem letzten Werkzeug-Ergebnis des letzten Durchgangs.
  * Zwischenmeldungen („I am checking …“) davor gehören zum Ablauf, nicht zum Ergebnis. Ohne solchen Text: aller Text
  * des Durchgangs. Am Lauf selbst steht nur eine gekürzte Fassung (`result`).
+ *
+ * `result`: das Ergebnis am Lauf. Ging das Gespräch nach dem Ende weiter, zählt der Durchgang, der damit beginnt;
+ * passt keiner, kommt "" zurück und es bleibt beim Ergebnis am Lauf.
  */
-export function runAnswer(events: readonly StoredChatEvent[]): string {
-  const from = events.findLastIndex((e) => e.type === "userMessage") + 1;
-  const turn = events.slice(from);
+export function runAnswer(events: readonly StoredChatEvent[], result?: string): string {
+  const turns: StoredChatEvent[][] = [[]];
+  for (const e of events) if (e.type === "userMessage") turns.push([]); else turns.at(-1)!.push(e);
+  const answered = turns.filter((t) => t.some((e) => e.type === "text"));
+  if (result === undefined || answered.length < 2) return turnAnswer(turns.at(-1)!);
+  const flat = (s: string) => s.replace(/\s+/g, "");
+  const start = flat(result).slice(0, 60);
+  const turn = answered.findLast((t) => [turnAnswer(t), turnText(t)].some((s) => flat(s).startsWith(start)));
+  return turn ? turnAnswer(turn) : "";
+}
+
+const turnText = (turn: readonly StoredChatEvent[]) => turn.flatMap((e) => (e.type === "text" && typeof e.text === "string" ? [e.text] : [])).join("");
+
+function turnAnswer(turn: readonly StoredChatEvent[]): string {
   const texts = (list: readonly StoredChatEvent[]) => list.flatMap((e) => (e.type === "text" && typeof e.text === "string" && e.text.trim() ? [e.text.trim()] : []));
   const after = texts(turn.slice(turn.findLastIndex((e) => e.type === "toolResult") + 1));
   return (after.length ? after : texts(turn)).join("\n\n");
@@ -66,23 +83,39 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 
 /**
  * Agenten nennen eine Seite oft als nackte Adresse in Code-Zeichen (`based://page/<id>`, Elija 24.12.2026: im Ergebnis
- * stand nur die Adresse). Daraus wird ein Link mit dem Titel der Seite, den man anklicken kann. Adressen, die schon
- * in einem Markdown-Link stehen, bleiben, wie sie sind.
+ * stand nur die Adresse). Daraus wird ein Link; beim Einlesen (`result`) wird er zur Seiten-Erwähnung. Die trägt nur
+ * die Kennung, den Titel zeigt sie erst beim Lesenden: wer eine geteilte Ergebnisseite öffnet, die genannte Seite aber
+ * nicht sehen darf, bekommt ihren Titel nicht. Links auf Dinge, die es hier nicht gibt, bleiben.
  */
 export function linkObjects(store: WorkspaceStore, text: string): string {
-  return text.replace(/(\]\()?`?(based:\/\/([a-z]+)\/([A-Za-z0-9-]{8,}))`?/g, (all, inLink: string | undefined, url: string, kind: string, id: string) => {
-    if (inLink) return all;
-    const page = kind === "page" ? store.blocks.get(id) ?? store.blocks.get(id.toLowerCase()) ?? store.blocks.get(id.toUpperCase()) : undefined;
-    const title = (page ? titleOf(store, page.id) : "").replace(/[[\]]/g, "") || (kind === "page" ? "Open page" : "Open");
-    return `[${title}](${page ? `based://page/${page.id}` : url})`;
-  });
+  const pageOf = (id: string) => store.blocks.get(id) ?? store.blocks.get(id.toLowerCase()) ?? store.blocks.get(id.toUpperCase());
+  return text
+    // Der Text eines Links bliebe neben der Erwähnung gespeichert und nennt meist den Titel: auch er wird neutral.
+    .replace(/\[[^[\]]*\]\(based:\/\/page\/([A-Za-z0-9-]{8,})\)/g, (all, id: string) => {
+      const page = pageOf(id);
+      return page ? `[Open page](based://page/${page.id})` : all;
+    })
+    .replace(/(\]\()?`?(based:\/\/([a-z]+)\/([A-Za-z0-9-]{8,}))`?/g, (all, inLink: string | undefined, url: string, kind: string, id: string) => {
+      if (inLink) return all;
+      const page = kind === "page" ? pageOf(id) : undefined;
+      return `[${kind === "page" ? "Open page" : "Open"}](${page ? `based://page/${page.id}` : url})`;
+    });
 }
 
 export class RunRows {
   private pending = new Set<string>();
   private queued = false;
 
-  constructor(private readonly store: WorkspaceStore, private readonly agents: AgentStore, private readonly opts: { onError?: (e: unknown) => void } = {}) {}
+  constructor(private readonly store: WorkspaceStore, private readonly agents: AgentStore, private readonly opts: {
+    onError?: (e: unknown) => void;
+    /**
+     * Dürfen hier Zeilen entstehen? Nicht, solange der verbundene Server „Runs“ noch nicht kennt: seine Routinen
+     * („a row is created“) hielten die Zeilen für neue Arbeit und liefen los. Nachgetragen wird nach seinem Update.
+     */
+    allowed?: () => boolean;
+  } = {}) {}
+
+  get allowed(): boolean { return this.opts.allowed?.() !== false; }
 
   /** Vom Store-Beobachter: merkt sich Läufe, die sich hier geändert haben; gearbeitet wird nach der Transaktion. */
   noteChange(change: StoreChange) {
@@ -107,11 +140,20 @@ export class RunRows {
     }
   }
 
-  /** Läufe von vorher (und von Geräten, die die Datenbank noch nicht kennen): die neuesten bekommen eine Zeile. */
+  /**
+   * Läufe von vorher (und von Geräten, die die Datenbank noch nicht kennen): die neuesten bekommen eine Zeile. Zeilen,
+   * deren Stand nicht zum Lauf passt oder denen das Ergebnis fehlt (App mittendrin beendet), werden nachgezogen.
+   */
   backfill(limit = RUN_ROWS_BACKFILL): number {
-    if (this.store.isReadOnly) return 0;
+    if (this.store.isReadOnly || !this.allowed) return 0;
     const missing = this.agents.runs().filter(hasRunRow).sort((a, b) => b.data.startedAt - a.data.startedAt).slice(0, limit)
-      .filter((r) => !this.store.blocks.has(runRowID(r.id)) && !this.gone(runRowID(r.id)));
+      .filter((r) => {
+        const row = this.store.blocks.get(runRowID(r.id));
+        if (!row) return !this.gone(runRowID(r.id));
+        const status = runRowStatusOption(r.data.status);
+        return (status !== undefined && !same(row.values?.[P.status], pv("status", status)))
+          || (r.data.status === "done" && !!r.data.result?.trim() && row.props?.runResult !== (r.data.retryCount ?? 0));
+      });
     // Älteste zuerst: der Lauf, auf den ein anderer folgt, hat seine Zeile schon.
     let made = 0;
     for (const r of missing.reverse()) if (this.sync(r.id)) made++;
@@ -127,7 +169,7 @@ export class RunRows {
   sync(runID: string): boolean {
     const store = this.store;
     const run = this.agents.run(runID);
-    if (store.isReadOnly || !run || !hasRunRow(run)) return false;
+    if (store.isReadOnly || !this.allowed || !run || !hasRunRow(run)) return false;
     const d = run.data;
     const rowID = runRowID(run.id);
     const existing = store.blocks.get(rowID);
@@ -141,7 +183,9 @@ export class RunRows {
       if (!existing) {
         const home = ensureWorkspaceRuns(store);
         if (!home || store.blocks.get(home.blockID)?.trashedAt !== undefined) return false;
-        const made = addRow(store, home.databaseID, { id: rowID, title: (d.title || run.name || "Task").trim(), values: this.values(run), undoable: false });
+        // `template: ""`: ohne die Standardvorlage der Datenbank. Ihre Unterseiten entstünden sonst mit jedem Lauf und
+        // lösten Routinen aus („a page is created“).
+        const made = addRow(store, home.databaseID, { id: rowID, template: "", title: (d.title || run.name || "Task").trim(), values: this.values(run), undoable: false });
         if (!made) return false;
         store.transact("Run", (tx) => tx.update(rowID, (b) => { b.props = { ...(b.props ?? {}), runID: run.id }; }), { undoable: false });
         wrote = true;
@@ -198,13 +242,18 @@ export class RunRows {
     // Die ganze Antwort aus dem Transkript (am Lauf steht sie gekürzt).
     let full = "";
     if (typeof d.chatID === "string") {
-      try { full = runAnswer(new ChatStore(store).load(d.chatID)); } catch { full = ""; }
+      try { full = runAnswer(new ChatStore(store).load(d.chatID), short); } catch { full = ""; }
     }
     const text = linkObjects(store, (full || short).slice(0, RESULT_MAX));
-    const items = new MarkdownImporter().parse(text);
+    const items = new MarkdownImporter({
+      resolveLink: (target) => {
+        const id = target.startsWith("based://page/") ? target.slice("based://page/".length) : undefined;
+        return id && store.blocks.get(id)?.type === "page" ? id : undefined;
+      },
+    }).parse(text);
     if (!items.length) return false;
     store.transact("Run result", (tx) => {
-      putMarkdownBlocks(store, tx, items, "b:" + rowID, sortKeys(store, "b:" + rowID, { kind: "end" }, items.length), first);
+      putMarkdownBlocks(store, tx, items, "b:" + rowID, sortKeys(store, "b:" + rowID, { kind: "end" }, items.length), resultBlockID(run.id, attempt));
       tx.update(rowID, (b) => { b.props = { ...(b.props ?? {}), runResult: attempt }; });
     }, { undoable: false });
     return true;

@@ -312,10 +312,12 @@ diesem Gerät ändert; kein Update legt sie für einen bestehenden Workspace von
 Source, Follows, bei Aufgabenläufen die später angelegte Relation „Task“), geschrieben nur dort, wo sich der Lauf lokal ändert
 (Herkunft „local“), und nur die Werte, die sich geändert haben. Zeile eines Laufs: `derivedID("run-row", runID)`, neues
 optionales Feld `props.runID` an der Zeile. Das Ergebnis eines fertigen Laufs wird einmal je Versuch als Blöcke in die Zeilenseite
-geschrieben (erster Block `derivedID("run-row-result", runID, retryCount)`); was jemand danach auf der Seite ändert, bleibt.
+geschrieben (erster Block `derivedID("run-row-result", runID, retryCount)`, jeder weitere mit seiner Stelle dahinter, z. B. „2.1“,
+damit zwei Geräte ohne Verbindung dieselben Blöcke anlegen; genannte Seiten sind Erwähnungen ohne Titel); was jemand danach auf der Seite ändert, bleibt.
 Der zuletzt geschriebene Versuch steht als neues optionales Feld `props.runResult` (Zahl) an der Zeile, damit ein gekürztes
 Ergebnis nicht noch einmal angehängt wird. Eine endgültig gelöschte Zeile (Tombstone) entsteht nicht neu, die endgültig
-gelöschte Datenbank erst wieder beim Öffnen des Reiters „Runs“. Zeilen der Datenbank „Runs“ lösen keine Routine aus.
+gelöschte Datenbank erst wieder beim Öffnen des Reiters „Runs“. Zeilen der Datenbank „Runs“ lösen keine Routine aus. Ein älterer Server wüsste
+das nicht: die App legt Zeilen erst an, wenn der verbundene Server `sync.runs` meldet (docs/sync-protocol.md).
 Beim ersten Öffnen werden höchstens die 300 neuesten Läufe nachgetragen. Eine Zeile im Papierkorb wird nicht wieder angelegt,
 eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normale Datenbank mit normalen Zeilen; `tracker: "runs"`
 und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein

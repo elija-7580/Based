@@ -177,13 +177,13 @@ export class AgentHost {
   private syncTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** `autoSync`: der Eingang gleicht sich nach Änderungen an Läufen und Aufträgen von selbst ab (im Store-Worker an). */
-  constructor(private readonly store: WorkspaceStore, private readonly tools: () => Promise<WorkspaceTools> = () => import("@based/brain/tools").then((m) => new m.WorkspaceTools(store, { groups: ["pages"] })), private readonly opts: { autoSync?: boolean } = {}) {
+  constructor(private readonly store: WorkspaceStore, private readonly tools: () => Promise<WorkspaceTools> = () => import("@based/brain/tools").then((m) => new m.WorkspaceTools(store, { groups: ["pages"] })), private readonly opts: { autoSync?: boolean; /** dürfen Zeilen der Datenbank „Runs“ entstehen? (host.ts `serverKnowsRuns`) */ runRows?: () => boolean } = {}) {
     this.agents = new AgentStore(store);
     const file: unknown = store.persistence;
     this.routines = new RoutineWatcher(store, () => this.agents.schedules(), hasMeta(file) ? { journal: routineJournal(file) } : {});
     this.inbox = new InboxStore(store, this.agents);
     this.taskRows = new TaskRowAgents(store, this.agents, { onError: (e) => console.warn("task assignee:", e) });
-    this.runRows = new RunRows(store, this.agents, { onError: (e) => console.warn("run row:", e) });
+    this.runRows = new RunRows(store, this.agents, { onError: (e) => console.warn("run row:", e), ...(opts.runRows ? { allowed: opts.runRows } : {}) });
   }
 
   private snapshot(): AgentSnapshot {
@@ -391,7 +391,7 @@ export class AgentHost {
         if (!home) return undefined;
         const trashed = this.store.blocks.get(home.blockID)?.trashedAt !== undefined;
         if (!trashed) this.runRows.backfill();
-        return { blockID: home.blockID, trashed };
+        return { blockID: home.blockID, trashed, ...(this.runRows.allowed ? {} : { waiting: true }) };
       }
       case "runOfRow": return runOfRow(this.store.blocks.get(a.rowID));
       case "rowOfRun": {

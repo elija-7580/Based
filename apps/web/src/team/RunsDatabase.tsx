@@ -10,8 +10,11 @@ import { useEffect, useState } from "react";
 import { slots } from "../slots.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 
+/** `waiting`: der verbundene Server kennt „Runs“ noch nicht, neue Läufe kommen erst nach seinem Update in die Datenbank. */
+interface RunsHome { blockID: string; trashed: boolean; waiting?: boolean }
+
 export function RunsDatabase({ client, state }: { client: StoreClient; state: ShellState }) {
-  const [home, setHome] = useState<{ blockID: string; trashed: boolean } | null>();
+  const [home, setHome] = useState<RunsHome | null>();
   const [replica, setReplica] = useState<PageReplica>();
   const [failed, setFailed] = useState<string>();
   const trashedNow = home ? state.outline?.trash.some((x) => x.id === home.blockID) ?? home.trashed : false;
@@ -20,7 +23,7 @@ export function RunsDatabase({ client, state }: { client: StoreClient; state: Sh
     if (!state.ready) return;
     let alive = true;
     setFailed(undefined);
-    client.agents<{ blockID: string; trashed: boolean } | undefined>({ op: "ensureRuns" })
+    client.agents<RunsHome | undefined>({ op: "ensureRuns" })
       .then((h) => { if (alive) setHome(h ?? null); }, (e: unknown) => { if (alive) setFailed(e instanceof Error ? e.message : String(e)); });
     return () => { alive = false; };
   }, [client, state.ready]);
@@ -45,7 +48,7 @@ export function RunsDatabase({ client, state }: { client: StoreClient; state: Sh
         <BasedButton variant="secondary" label="Restore" onClick={() => {
           // nach dem Zurückholen gleich nachtragen, was in der Zwischenzeit gelaufen ist
           void client.command({ op: "restore", ids: [home.blockID] })
-            .then(() => client.agents<{ blockID: string; trashed: boolean } | undefined>({ op: "ensureRuns" }))
+            .then(() => client.agents<RunsHome | undefined>({ op: "ensureRuns" }))
             .then((h) => setHome(h ?? { ...home, trashed: false }), (e: unknown) => setFailed(e instanceof Error ? e.message : String(e)));
         }} />
       </div>
@@ -57,6 +60,7 @@ export function RunsDatabase({ client, state }: { client: StoreClient; state: Sh
   if (!store || !blockID || typeof databaseID !== "string" || !View) return <div className="screen-loading" role="status" aria-label="Loading runs" />;
   return (
     <div className="page-body" data-testid="runs-database" data-letters="free">
+      {home?.waiting ? <p className="t-desc" role="status">New runs appear here after you update your Based server.</p> : null}
       <View store={store} blockID={blockID} databaseID={databaseID} readOnly={state.status.state === "readonly"} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage />
     </div>
   );
