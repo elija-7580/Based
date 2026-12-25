@@ -5,7 +5,7 @@
 // in Swift ui gebaut“). Was gesendet wird, was wartet und was ein Schritt getan hat, entscheiden weiter
 // chat/ChatView.tsx und chat/controller.ts; hier wird daraus, was die Hülle zeichnet (ChatScreen.swift, ListScreen.swift).
 import { citationTarget, memorySuggestionsOf, REDACT_KIND_LABELS, renderCitations, SERVER_RESTARTED, toolSummary, type ChatInfo, type CliSession, type StoredChatEvent, type TranscriptItem } from "@based/brain";
-import { BasedButton, BasedConfirm, type BasedMenuItem } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, faceTone, type BasedMenuItem } from "@based/ui/astryx";
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { useModel } from "../ai/model.js";
 import { appearanceStore } from "../appearance.js";
@@ -41,7 +41,7 @@ import { routeToHash, type Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { useNativeDraft } from "./nativeDraft.js";
 import { useNativeForm, useNativePicks } from "./nativeForm.js";
-import { nativeRows, nativeTone, sendPart, symbolLead, useNativePart, type NativeApproval, type NativeBlock, type NativeChoice, type NativeNote, type NativePiece, type NativeStep, type NativeTurn, type TurnsPatch } from "./nativeScreens.js";
+import { nativeRows, sendPart, symbolLead, useNativePart, type NativeApproval, type NativeBlock, type NativeChoice, type NativeNote, type NativePiece, type NativeStep, type NativeTurn, type TurnsPatch } from "./nativeScreens.js";
 
 const PAGE = "main";
 const go = (r: Route) => { window.location.hash = routeToHash(r); };
@@ -75,7 +75,7 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
     { id: "delete", label: "Delete", symbol: "trash", danger: true, edge: "trailing", leaves: true, run: () => onDelete(c.id) },
   ]);
   const busy = new Set((runs ?? []).filter((r) => r.data.status === "running" || r.data.status === "queued").map((r) => r.data.agentID));
-  const faces = (team?.agents ?? []).slice(0, FACES).map((a) => rows.row({ id: "face:" + a.id, title: a.name || "Agent", lead: { letter: (a.name || "A").slice(0, 1).toUpperCase(), ...(busy.has(a.id) ? { state: "running" as const } : {}) }, cover: { color: nativeTone(a.id) } }, () => go({ name: "team", tab: "agents", item: a.id })));
+  const faces = (team?.agents ?? []).slice(0, FACES).map((a) => rows.row({ id: "face:" + a.id, title: a.name || "Agent", lead: { letter: (a.name || "A").slice(0, 1).toUpperCase(), ...(busy.has(a.id) ? { state: "running" as const } : {}) }, cover: { color: faceTone(a.name || "Agent") } }, () => go({ name: "team", tab: "agents", item: a.id })));
   const coding = cli.connection && cli.list ? cli.list : [], connection = cli.connection;
   const hits = !q ? [] : search.hits.map((h) => rows.row({ id: JSON.stringify([h.id, h.message]), title: h.title || "New chat", ...(h.snippet ? { detail: h.snippet } : {}), lead: symbolLead("chat") }, () => onOpen(h.id, h.message)));
   useNativePart("list", {

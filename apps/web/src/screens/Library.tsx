@@ -3,6 +3,7 @@
 // Vorlage: Swift legacy/App/Shared/Views/Library/LibraryView.swift. Die Einträge kommen aus dem Store-Worker
 // (`client.library()`), gefiltert und sortiert wird hier mit `filterLibrary` aus @based/core; die Liste ist
 // virtualisiert (nur sichtbare Zeilen im DOM). In der iPhone-App zeichnet SwiftUI die Liste (mobile/NativeLibrary.tsx).
+import { EmptyDesk } from "./Desk.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { emptyHints, libraryHints } from "../shell/listHints.js";
 import { useVirtualRowKeys } from "../shell/virtualRowKeys.js";
@@ -379,7 +380,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
         ) : items !== undefined && rows.length === 0 ? (
           <div className="lib-empty">
             <BasedEmpty
-              icon={<Icon name={total === 0 ? "library" : "search"} />}
+              {...(total === 0 ? { figure: <EmptyDesk area="library" /> } : { icon: <Icon name="search" /> })}
               title={total === 0 ? "Nothing here yet" : "Nothing matches"}
               description={total === 0 ? "Pages, databases and rows you create show up here." : "Try a different search or clear the filters."}
               {...(filtered && total > 0 ? { action: { label: "Clear search and filters", onClick: () => { setText(""); clearFilters(); } } } : {})}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
+import { EmptyDesk } from "../screens/Desk.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import { useBatchSelection, useListPreference } from "../shell/batchSelection.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -9,7 +10,6 @@ import { localModels, toMs, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
 import { useEffect, useMemo, useState } from "react";
 import { BrainClient } from "../brain/client.js";
-import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import type { MemoryEmbeddingStatus } from "../worker/protocol.js";
 import type { StoreClient } from "../worker/client.js";
@@ -166,7 +166,7 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
         <BasedPicker label="Source" options={[any, ...["Page", "Run", "Chat", "Unknown"].map(label => ({ id: label.toLowerCase(), label }))]} value={source} defaultValue="" onChange={setSource} />
       </div>}
       {squad && <p className="t-desc">Grouped by the recorded run, or by current membership when the run is unavailable.</p>}
-      {!all.length ? <BasedEmpty icon={<Icon name="bulb" />} title="Nothing remembered yet" testID="team-memory-empty"
+      {!all.length ? <BasedEmpty figure={<EmptyDesk area="memory" />} title="Nothing remembered yet" testID="team-memory-empty"
         description="When an agent saves a fact during a run, it shows up here under that agent, with the page it came from." /> :
         !groups.some(g => g.rows.length) && <section role="status">No matching memories. <BasedButton label="Clear filters" onClick={() => { setSource(""); setKind(""); setSquad(""); setQuery(""); setAgent(""); }} /></section>}
       {groups.map(g => (

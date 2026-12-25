@@ -6,6 +6,7 @@
 // zeichnet es (apps/mobile/ios/App/Screens) und meldet, was angetippt wurde. Es gibt nichts zweimal zu entscheiden,
 // weder wer eine Mail bekommt noch was eine Suche findet. Im Browser am Handy bleibt alles gezeichnet wie bisher.
 // Regeln: docs/design/elements.md, „In SwiftUI“.
+import { PAGE_TONES, pageTone } from "../home/pageTone.js";
 import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon } from "@based/editor";
 import type { SystemField, SystemListProps } from "@based/database-ui";
@@ -44,8 +45,8 @@ export interface NativeRow {
   spot?: [from: number, to: number, column: number, columns: number]; /** Lässt sich ziehen. */ moves?: true;
 }
 /** Weiche Farben einer Karte ohne Bild: die Tische des Einstiegs (`desk-*`). Dieselbe Kennung bekommt immer dieselbe. */
-export const NATIVE_TONES = ["sun", "mint", "sky", "peach", "lilac"] as const;
-export const nativeTone = (id: string) => NATIVE_TONES[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % NATIVE_TONES.length]!;
+export const NATIVE_TONES = PAGE_TONES;
+export const nativeTone = pageTone;
 /** Farben der Kalender, dieselbe Reihe wie `data-calendar` in calendar/planner.css. */
 export const NATIVE_TINTS = ["blue", "green", "purple", "orange", "pink"] as const;
 export type NativeTint = typeof NATIVE_TINTS[number];

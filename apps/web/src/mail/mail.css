@@ -118,7 +118,7 @@
 .mail-group { display: flex; align-items: flex-end; box-sizing: border-box; height: 100%; padding: 0 0 var(--space-2) var(--mail-gutter); }
 .mail-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--control-lg); padding-left: var(--mail-gutter); }
 .mail-foot > :last-child { margin-left: auto; }
-.mail-list-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); padding: var(--space-5) var(--space-4) var(--space-8); text-align: center; }
+.mail-list-empty { flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-5) var(--space-4) var(--space-8); text-align: center; }
 .mail-list-empty p { margin: 0; max-width: 24rem; overflow-wrap: anywhere; }
 /* Hinweis: eine Zeile zwischen feinen Linien, keine Kachel; ist es eng, rutschen die Knöpfe unter den Text */
 .mail-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0 0; min-height: var(--control-lg); padding: var(--space-1) 0; border: solid var(--line); border-width: 1px 0; }

@@ -233,5 +233,6 @@ test("Library ist dieselbe Liste: Art, Ort, Sortierung, Suche, Aktionen einer Ze
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => names(page)).toContain("Alpha plan");
   await act(page, "list", "tap", id);
-  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+  // Auch die Seite selbst zeichnet iOS; vorher war hier nur der kurze Augenblick dazwischen gemeint.
+  await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
 });
