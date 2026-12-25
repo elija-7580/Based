@@ -7,7 +7,7 @@ import { ImportCancelledError } from "./importClient.js";
 import type { ImportPayload, PackedImportPayload, StreamedAsset } from "./importer.js";
 
 export type NotionWorkerRequest =
-  | { type: "start"; token: string; targets: string[]; options: Partial<NotionImportOptions>; baseURL?: string }
+  | { type: "start"; token: string; targets: string[]; options: Partial<NotionImportOptions>; baseURL?: string; requestsPerSecond?: number }
   | { type: "http"; id: number; status?: number; headers?: Record<string, string>; body?: Uint8Array; error?: string };
 
 export type NotionWorkerEvent =
@@ -44,6 +44,8 @@ export interface NotionImportStart {
   targets: string[];
   options?: Partial<NotionImportOptions>;
   baseURL?: string | undefined;
+  /** Nur für Tests mit eigener Adresse; sonst gilt die Grenze von Notion (3 je Sekunde). */
+  requestsPerSecond?: number | undefined;
   transport: NotionTransport;
   onProgress?: (fraction: number, message: string) => void;
   /** Dateien einzeln ablegen (Store-Worker); das Ergebnis wartet, bis alle angekommen sind. */
@@ -94,6 +96,6 @@ export function runNotionImport(s: NotionImportStart): NotionImportJob {
       case "error": finish(() => settle!.reject(new NotionImportError(m.message, m.report))); break;
     }
   });
-  worker.postMessage({ type: "start", token: s.token, targets: s.targets, options: s.options ?? {}, ...(s.baseURL ? { baseURL: s.baseURL } : {}) });
+  worker.postMessage({ type: "start", token: s.token, targets: s.targets, options: s.options ?? {}, ...(s.baseURL ? { baseURL: s.baseURL } : {}), ...(s.baseURL && s.requestsPerSecond !== undefined ? { requestsPerSecond: s.requestsPerSecond } : {}) });
   return { result, cancel: () => finish(() => settle!.reject(new ImportCancelledError())) };
 }

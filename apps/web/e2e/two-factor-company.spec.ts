@@ -2,13 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, test, type BrowserType, type Page } from "@playwright/test";
-import { spawn, type ChildProcess } from "node:child_process";
-import { createHmac } from "node:crypto";
+import type { ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fakeOidc } from "../../server/test/fake-oidc.js";
+import { ServerClock } from "./server-clock.js";
 
 // Zweiter Faktor und Firmen-Login (24.12.2026) gegen einen echten TS-Server und einen Test-Anbieter mit erfundenen
 // Personen: einschalten, mit Code anmelden, Firmen-Login einrichten, über die Firma beitreten.
@@ -16,12 +16,11 @@ import { fakeOidc } from "../../server/test/fake-oidc.js";
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-company-token-0123456789abcdef";
 const LOGIN = "owner@example.org", PASSWORD = "correct horse battery";
-const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
 const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
-let server: ChildProcess;
+let server: ChildProcess, clock: ServerClock;
 let dataDir: string, serverURL: string;
 let idp: Awaited<ReturnType<typeof fakeOidc>>;
-let ownerSecret = "", lastCode = "";
+let ownerSecret = "";
 
 test.describe.configure({ mode: "serial" });
 test.use({ actionTimeout: 15_000 });
@@ -35,9 +34,8 @@ test.beforeAll(async ({ browserName }) => {
     { sub: "u-chef", name: "Chef Test", email: "chef@firma.example", email_verified: true },
   ];
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-company-"));
-  server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", serverURL, "--web-url", `http://localhost:${webPort}`], {
-    cwd: serverDir, env: { ...process.env, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" }, stdio: ["ignore", "ignore", "inherit"], detached: true,
-  });
+  clock = new ServerClock(["--db", join(dataDir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", serverURL, "--web-url", `http://localhost:${webPort}`], { ...process.env, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" });
+  server = clock.server;
   for (let i = 0; i < 150; i++) {
     try { if ((await fetch(`${serverURL}/health`)).ok) return; } catch { /* startet noch */ }
     await new Promise((r) => setTimeout(r, 200));
@@ -46,7 +44,7 @@ test.beforeAll(async ({ browserName }) => {
 });
 
 test.afterAll(async () => {
-  if (server?.pid && server.exitCode === null) await new Promise<void>((r) => { server.once("exit", () => r()); try { process.kill(-server.pid!, "SIGTERM"); } catch { server.kill(); } setTimeout(r, 5000); });
+  if (server?.pid && server.exitCode === null) await new Promise<void>((r) => { server.once("exit", () => r()); server.kill(); setTimeout(r, 5000); });
   await idp?.close();
   try { rmSync(dataDir, { recursive: true, force: true }); } catch { /* /tmp */ }
 });
@@ -73,19 +71,6 @@ async function shots(page: Page, name: string, browserName: string, themes: read
   }
   await page.emulateMedia({ colorScheme: themes[0]! });
   await page.setViewportSize({ width: 1280, height: 820 });
-}
-
-/** Code wie eine Authenticator-App. Jeder gilt einmal: ist der letzte verbraucht, auf den nächsten warten. */
-async function appCode(secret: string): Promise<string> {
-  const key = Buffer.from([...secret.replace(/\s/g, "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("").match(/.{8}/g)!.map((b) => parseInt(b, 2)));
-  for (;;) {
-    const counter = Buffer.alloc(8);
-    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-    const mac = createHmac("sha1", key).update(counter).digest();
-    const code = String((mac.readUInt32BE(mac.at(-1)! & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-    if (code !== lastCode) { lastCode = code; return code; }
-    await new Promise((r) => setTimeout(r, 1000));
-  }
 }
 
 const api = async (path: string, body?: unknown, token = TOKEN) => {
@@ -151,7 +136,7 @@ test("Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten", async (
   await scan.getByLabel("Code", { exact: true }).fill("000000");
   await scan.getByRole("button", { name: /Turn on/ }).click();
   await expect(scan.getByRole("alert")).toContainText("This code is wrong");
-  await scan.getByLabel("Code", { exact: true }).fill(await appCode(ownerSecret));
+  await scan.getByLabel("Code", { exact: true }).fill(await clock.appCode(ownerSecret));
   await scan.getByRole("button", { name: /Turn on/ }).click();
   await expect(page.getByTestId("account-codes-list")).toBeVisible();
   await shots(page, "codes", browserName, ["light"]);
@@ -171,11 +156,11 @@ test("Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten", async (
   await shots(page, "company", browserName);
   await setup.getByLabel("Your Based password").fill(PASSWORD);
   await setup.getByRole("button", { name: /Save/ }).click();
-  await setup.getByLabel("Code from your authenticator app").fill(await appCode(ownerSecret));
+  await setup.getByLabel("Code from your authenticator app").fill(await clock.appCode(ownerSecret));
   await setup.getByRole("button", { name: /Save/ }).click();
   await expect(setup.getByRole("alert")).toContainText("There is no company login at this address");
   await setup.getByLabel("Issuer address").fill(idp.issuer);
-  await setup.getByLabel("Code from your authenticator app").fill(await appCode(ownerSecret));
+  await setup.getByLabel("Code from your authenticator app").fill(await clock.appCode(ownerSecret));
   await setup.getByRole("button", { name: /Save/ }).click();
   await expect(page.getByText("Firma · people with @firma.example join as members · sign in again after 30 days")).toBeVisible();
   await page.getByTestId("company-login").evaluate((el) => el.scrollIntoView({ block: "center" }));
@@ -187,7 +172,7 @@ test("Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten", async (
   await page.getByRole("menuitem", { name: /Connect Firma/ }).click();
   await ask.getByLabel("Password").fill(PASSWORD);
   await ask.getByRole("button", { name: /Continue/ }).click();
-  await ask.getByLabel("Code from your authenticator app").fill(await appCode(ownerSecret));
+  await ask.getByLabel("Code from your authenticator app").fill(await clock.appCode(ownerSecret));
   const opened = page.waitForEvent("popup");
   await ask.getByRole("button", { name: /Continue/ }).click();
   const popup = await opened;
@@ -227,7 +212,7 @@ test("Frisches Gerät: Besitzer braucht den Code", async ({ playwright, browserN
     await code.fill("000000");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("This code is wrong");
-    await code.fill(await appCode(ownerSecret));
+    await code.fill(await clock.appCode(ownerSecret));
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30_000 });
   });
