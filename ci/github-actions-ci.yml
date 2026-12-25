@@ -304,10 +304,11 @@ jobs:
         env: { BASED_E2E_DIST: "${{ steps.dist.outcome == 'success' && '1' || '' }}" }
         run: |
           set -o pipefail
+          # WebKit rechnet je Test deutlich mehr: mit drei Tests auf vier Kernen rissen dort Fristen von 5 Sekunden.
           # Specs nach gemessener Dauer verteilt, damit alle Jobs etwa gleich lange laufen (ci/e2e-shard.mjs)
           mapfile -t specs < <(node ci/e2e-shard.mjs ${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.total }})
           test "${#specs[@]}" -gt 0
-          CI=1 pnpm --filter @based/web exec playwright test --project=${{ matrix.browser }} --workers=3 --grep-invert @perf "${specs[@]}" 2>&1 | tee e2e.log
+          CI=1 pnpm --filter @based/web exec playwright test --project=${{ matrix.browser }} --workers=${{ matrix.browser == 'chromium' && 3 || 2 }} --grep-invert @perf "${specs[@]}" 2>&1 | tee e2e.log
       - name: Log sichern
         if: always()
         run: |

@@ -474,7 +474,7 @@ for (const theme of ["light", "dark"] as const) {
 test("Dateien: Bild und HTML-Datei ablegen – Bild als Bild, Datei als Karte; bleibt nach dem Neuladen; im Record steht nur die Adresse", async ({ page, browserName }) => {
   await fresh(page);
   const board = await newBoard(page);
-  const png = readFileSync(join(process.cwd(), SHOTS, "board-empty-light.png"));
+  const png = readFileSync(join(process.cwd(), "public/based-512.png"));
   await page.getByTestId("board-file-input").setInputFiles([
     { name: "lecture.png", mimeType: "image/png", buffer: png },
     { name: "report.html", mimeType: "text/html", buffer: Buffer.from("<h1>Report</h1><script>document.title='ran'</script>") },
