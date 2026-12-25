@@ -6,6 +6,7 @@ import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./write
 import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
 import { AgentBrain } from "../agentbrain/store.js";
+import { objectLinks } from "../domain/links.js";
 import { pagePathCandidates, Permissions } from "./permissions.js";
 import { canonicalEqual, databaseOfRow, derivedID, isTrashed, insertPage, makeRecordID, MarkdownExporter, MarkdownImporter, plainText, sortKeys, type Tx, type WorkspaceStore } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
@@ -1153,7 +1154,24 @@ export class AgentStore {
    * (`contextPack`, nur Seiten-IDs, die es gibt) als Markdown, gekürzt. Leer, wenn nichts festgelegt ist.
    */
   contextPack(runID: string): string {
-    return this.buildPack(runID);
+    return [this.mailSources(runID), this.buildPack(runID)].filter(Boolean).join("\n");
+  }
+
+  /**
+   * „Assign to agent“ aus einer Mail (25.12.2026): der Lauf bekam nur den Auftrag und wusste nicht, um welche Mail es
+   * geht. Er erfährt jetzt die Kennung der verbundenen Unterhaltung, nie Betreff oder Text; lesen muss er sie selbst mit
+   * `mail_read`, mit seinen Rechten. Gilt auch für eine Aufgabe, die aus einer Mail entstand und später vergeben wurde.
+   */
+  private mailSources(runID: string): string {
+    const run = this.run(runID);
+    if (!run) return "";
+    const own = new Set([runID, run.data.taskRowID].filter((id): id is string => typeof id === "string"));
+    const ids = new Set(objectLinks(this.store).flatMap(({ id, data: { a, b } }) => {
+      const mail = a.type === "mail" && own.has(b.id) ? a.id : b.type === "mail" && own.has(a.id) ? b.id : undefined;
+      return mail && /^mail:[\w-]{1,100}$/.test(mail) && !isTrashed(this.store, id) ? [mail] : [];
+    }));
+    if (!ids.size) return "";
+    return `The user gave you this task from ${ids.size === 1 ? "a mail conversation" : "mail conversations"}: ${[...ids].slice(0, 5).join(", ")}. “This mail” means it. Read it first with mail_read and that id; reply with mail_draft and reply_to set to it. If mail_read is not available or fails, say so in your answer and do not guess what the mail says.`;
   }
 
   async rankedContextPack(runID: string, rank: RankAgentFacts): Promise<string> {
@@ -1179,7 +1197,7 @@ export class AgentStore {
     if (user !== this.store.userID || !current || current.data.agentID !== agentID || current.data.projectID !== projectID) return "";
     if (!hits.length || current.data.instructions !== instructions || current.name !== run.name) return this.contextPack(runID);
     // Never accept facts from the model or reuse a stale permission decision.
-    return this.buildPack(runID, new Map(hits.map((id, i) => [id, { title: before.get(id), rank: i }])));
+    return [this.mailSources(runID), this.buildPack(runID, new Map(hits.map((id, i) => [id, { title: before.get(id), rank: i }])))].filter(Boolean).join("\n");
   }
 
   private buildPack(runID: string, matches?: ReadonlyMap<string, { title: string | undefined; rank: number }>): string {

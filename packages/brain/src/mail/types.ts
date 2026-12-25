@@ -137,6 +137,8 @@ export interface MailMessage extends MailMessageSummary {
   replyTo: MailAddress[];
   /** Immer vorhanden (aus dem HTML abgeleitet, wenn die Mail keinen Textteil hat). */
   text: string;
+  /** Der Mailserver gab den Inhalt gerade nicht her: `text` ist nur die Vorschau. */
+  previewOnly?: true | undefined;
   /**
    * HTML der Mail, vom Server bereinigt (keine Skripte, Formulare, Ereignis-Attribute; `cid:`-Bilder als data:).
    * Die App zeigt es trotzdem nur in einem iframe mit `sandbox` und ohne Netz (CSP), bis der Mensch Bilder erlaubt.

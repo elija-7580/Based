@@ -44,6 +44,51 @@ it("reads a long message in bounded pages without splitting emoji or treating te
 
 it("does not equate a cache miss with a missing email", async () => {
   const host = mailToolHost(fakeMail([me]));
-  expect((await host.call("mail_list", { query: "offer" })).text).toContain("local cache");
+  expect((await host.call("mail_list", { query: "offer" })).text).toContain("own folders were not searched");
   expect((await host.call("mail_list", { account: me.id, folder: "Deals" })).text).toContain("syncing");
+});
+
+// 25. 12. 2026: Der Agent suchte nur im Posteingang und meldete „nicht gefunden“, während der Mailserver noch suchte.
+it("searches inbox, archive and sent when no folder is given, and lists each conversation once", async () => {
+  const api = fakeMail([me], [
+    message("m1", { folder: "archive", threadId: "t1", subject: "Workshop offer", date: 3_000 }),
+    message("m2", { folder: "sent", threadId: "t1", subject: "Workshop offer", date: 4_000 }),
+    message("m3", { folder: "sent", threadId: "t3", subject: "Other offer", date: 2_000 }),
+  ]);
+  const { text } = await mailToolHost(api).call("mail_list", { query: "offer" });
+  expect(api.queries.map((q) => q.folder)).toEqual(["inbox", "archive", "sent"]);
+  expect(text).toContain("2 conversations in inbox, archive and sent");
+  expect(text.indexOf("[t1]")).toBeLessThan(text.indexOf("[t3]"));
+  expect(text.match(/\[t1\]/g)).toHaveLength(1);
+  api.queries.length = 0;
+  await mailToolHost(api).call("mail_list", { query: "offer", folder: "archive" });
+  expect(api.queries.map((q) => q.folder)).toEqual(["archive"]);
+});
+
+it("asks again while the mail server is searching, and says so if it never finishes", async () => {
+  const api = fakeMail([me], [message("m1", { subject: "Workshop offer" })]);
+  const threads = api.threads;
+  let calls = 0, ready = 2;
+  api.threads = async (q) => ++calls >= ready ? threads(q) : { threads: [], more: false, searching: true };
+  const host = mailToolHost(api);
+  const found = await host.call("mail_list", { query: "offer", folder: "inbox" });
+  expect(found.text).toContain("Workshop offer");
+  expect(found.text).not.toContain("still searching");
+  calls = 0; ready = Infinity;
+  expect((await host.call("mail_list", { query: "offer", folder: "inbox" })).text).toContain("still searching older mail");
+  expect(calls).toBe(3);
+});
+
+it("names the mailbox that is not signed in and why, also next to results", async () => {
+  const broken = account("a2", "work@example.org", { state: "reconnect", stateText: "The server rejected the password." });
+  const { text } = await mailToolHost(fakeMail([me, broken], [message("m1")])).call("mail_list", {});
+  expect(text).toContain("[t-m1]");
+  expect(text).toContain("work@example.org: sign-in or connection failed. The server rejected the password. Never synced yet. The user can fix it under Connections.");
+  expect(text).not.toContain("- demo@example.org:");
+  expect((await mailToolHost(fakeMail([])).call("mail_list", {})).text).toContain("No mail account is connected");
+});
+
+it("marks a message of which only the preview is available", async () => {
+  const api = fakeMail([me], [message("m1", { text: "Preview only", previewOnly: true })]);
+  expect((await mailToolHost(api).call("mail_read", { id: "t-m1" })).text).toContain("only the preview is available");
 });

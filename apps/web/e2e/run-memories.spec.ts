@@ -15,6 +15,12 @@ const agents = <T>(page: Page, a: unknown) => page.evaluate((x) => (globalThis a
 type Run = { id: string; data: { status: string; result?: string; title: string } };
 const runOf = async (page: Page, id: string) => (await agents<Run[]>(page, { op: "runs" })).find((r) => r.id === id)!.data;
 
+/**
+ * Ein Satz unter „Memory“. Nicht nur nach dem Text suchen: gleich nach dem Klick steht der Verlauf des Laufs noch da und
+ * nennt ihn zweimal, und Playwright wartet bei zwei Treffern nicht, sondern bricht sofort ab (WebKit in der CI, 25.12.2026).
+ */
+const saved = (page: Page, fact: string) => page.getByTestId("team-memory-row").filter({ hasText: fact });
+
 for (const theme of ["light", "dark"] as const) {
   test(`Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (${theme})`, async ({ page }) => {
     test.setTimeout(90_000);
@@ -58,8 +64,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect.poll(async () => (await runOf(page, first.id)).status, { timeout: 20_000 }).toBe("done");
     expect((await runOf(page, first.id)).result).toBe("Read the three pages.");
     await page.getByTestId("team-tab-memory").click();
-    await expect(page.getByText("Elija prefers short mails.")).toBeVisible();
-    await expect(page.getByText("Elija works from Vienna.")).toBeVisible();
+    await expect(saved(page, "Elija prefers short mails.")).toBeVisible();
+    await expect(saved(page, "Elija works from Vienna.")).toBeVisible();
 
     // Deny: nichts wird gespeichert, der Lauf gilt als erledigt, nicht als gescheitert.
     await hook(page, "useRunScript", [{ tool: "remember", input: { fact: "Elija likes long meetings." } }, { text: "Looked at the calendar." }], 20);
@@ -72,7 +78,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect.poll(async () => (await runOf(page, second.id)).status, { timeout: 20_000 }).toBe("done");
     expect((await runOf(page, second.id)).result).toBe("Looked at the calendar.");
     await page.getByTestId("team-tab-memory").click();
-    await expect(page.getByText("Elija prefers short mails.")).toBeVisible();
+    await expect(saved(page, "Elija prefers short mails.")).toBeVisible();
     await expect(page.getByText("Elija likes long meetings.")).toHaveCount(0);
   });
 }
