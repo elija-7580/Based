@@ -105,5 +105,33 @@ test("An event in a connected calendar moves with the keyboard, duplicates with 
   await expect(screen.locator(".cal-event", { hasText: "Pickup" })).toHaveCount(1);
   const pickup = (await files(page)).find((ics) => ics.includes("SUMMARY:Pickup"));
   expect(/DTSTART[^:]*:(\S+)/.exec(pickup ?? "")?.[1]).toBe(stamp(at(1, 16)));
+
+  // Mehrere auf einmal, gemischt mit dem Kalender „Based“: alle wandern, die Serie bleibt stehen, ein ⌘Z holt alle zurück.
+  await field.fill("Own notes tomorrow 17:00 [30m] /based");
+  await field.press("Enter");
+  const own = screen.locator(".cal-event", { hasText: "Own notes" });
+  await expect(own).toHaveCount(1);
+  await field.press("Escape");
+  const pickupStart = async () => /DTSTART[^:]*:(\S+)/.exec((await files(page)).find((ics) => ics.includes("SUMMARY:Pickup")) ?? "")?.[1];
+  await page.keyboard.press("ControlOrMeta+a");
+  const group = screen.getByTestId("calendar-group");
+  await expect(group).toContainText("5 events selected");
+  await page.keyboard.press("Shift+ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("calendar-toast")).toContainText("4 events moved. 1 event can’t be moved here.");
+  expect(await pickupStart()).toBe(stamp(at(1, 15, 45)));
+  await expect(own).toContainText("16:45");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(pickupStart).toBe(stamp(at(1, 16)));
+  await expect(own).toContainText("17:00");
+  // Löschen nimmt nur den eigenen Termin: im verbundenen Kalender gäbe es keinen Rückweg.
+  const before = (await files(page)).length;
+  await screen.locator(".cal-body").focus();
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(group).toContainText("5 events selected");
+  await page.keyboard.press("Backspace");
+  await expect(page.getByTestId("calendar-toast")).toContainText("1 event deleted. 4 events in connected or read-only calendars stayed.");
+  await expect(own).toHaveCount(0);
+  expect(await files(page)).toHaveLength(before);
   await context.close();
 });

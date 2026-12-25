@@ -301,6 +301,25 @@ export function changeWorkspaceEvent(store: WorkspaceStore, change: EventChange)
   return id;
 }
 
+/**
+ * Several changes as one undo step: all or none. Occurrences of one series share a revision, and the first change
+ * replaces it. References with the revision the caller saw follow along; anything older is still rejected.
+ */
+export function changeWorkspaceEvents(store: WorkspaceStore, changes: readonly EventChange[]): string[] {
+  if (!Array.isArray(changes) || !changes.length || changes.length > 500) throw new Error("Select up to 500 events.");
+  const seen = new Map<string, { from: string; to: string }>();
+  return store.atomic("Change events", () => changes.map((change) => {
+    if (change.kind === "create") return changeWorkspaceEvent(store, change);
+    const [type, id = "", revision = "", ...date] = change.ref.split(":");
+    const known = seen.get(id);
+    const ref = known && known.from === revision ? [type, id, known.to, ...date].join(":") : change.ref;
+    changeWorkspaceEvent(store, { ...change, ref });
+    const now = getRecord<EventData>(store, WORKSPACE_EVENT, id)?.data.revision;
+    if (now) seen.set(id, { from: revision, to: now });
+    return id;
+  }));
+}
+
 /** Import occurrences as independent local appointments without guests, alarms or external actions. */
 export function importAppointments(store: WorkspaceStore, fields: Fields[]) {
   if (!Array.isArray(fields) || fields.length > 500 || !fields.every((f) => valid(f) && !f.taskID && !f.recurrence))
