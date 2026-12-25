@@ -5,11 +5,12 @@ import tseslint from "typescript-eslint";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["**/node_modules/**", "**/dist/**", "**/dist-sidecar/**", "apps/desktop/.cache/preview-*/**", "apps/desktop/.cache/portable-sidecar/**", "**/target/**", "**/.build/**", "legacy/**", "spikes/**", "**/playwright-report/**", "**/test-results/**", "apps/website/public/**"] },
+  { ignores: ["**/node_modules/**", "**/dist/**", "**/dist-sidecar/**", "apps/desktop/.cache/preview-*/**", "apps/desktop/.cache/portable-sidecar/**", "**/target/**", "**/.build/**", "legacy/**", "spikes/**", "**/playwright-report/**", "**/test-results/**", "apps/website/public/**", "apps/website/public-next/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   { files: ["**/*.{js,mjs,cjs}"], languageOptions: { globals: globals.node } },
   { files: ["apps/website/src/static/**/*.js"], languageOptions: { globals: globals.browser, sourceType: "script" } },
+  { files: ["apps/website/src/next/client/**/*.mjs", "apps/website/scripts/og-next.mjs"], languageOptions: { globals: { ...globals.browser, ...globals.node } } },
   { rules: { "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }] } },
   {
     files: ["packages/**/*.{ts,tsx}"],

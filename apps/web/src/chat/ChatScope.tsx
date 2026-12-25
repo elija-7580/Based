@@ -4,8 +4,8 @@
 import type { AgentSnapshot } from "@based/brain";
 import { BasedPicker } from "@based/ui/astryx";
 import type { History } from "../shell/router.js";
-import light from "../../../../docs/design/logo/based-mark.svg?url";
-import dark from "../../../../docs/design/logo/based-mark-on-dark.svg?url";
+import light from "../../../../docs/design/logo/based-still.svg?url";
+import dark from "../../../../docs/design/logo/based-still-on-dark.svg?url";
 
 export function ChatMark() {
   return <span className="chat-mark"><img src={light} alt="" /><img src={dark} alt="" /></span>;

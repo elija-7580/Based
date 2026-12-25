@@ -58,7 +58,7 @@
    ein, ohne die Zeile zu verbreitern (elements.md, Abschnitt 5). */
 .based-row { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--radius-md); cursor: default; user-select: none; -webkit-user-select: none; scroll-margin: var(--space-6) 0 var(--space-2); }
 .based-row-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--size-element-md, var(--control-md)); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--marker-width)); box-sizing: border-box; }
-.based-row:hover { background: var(--surface-raised); }
+@media (hover: hover) { .based-row:hover { background: var(--surface-raised); } }
 .based-row[aria-selected="true"] { background: var(--accent-soft); }
 .based-row-dot { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: transparent; }
 .based-row[data-unread] .based-row-dot { background: var(--accent); }
@@ -105,7 +105,7 @@
   display: flex; align-items: flex-start; gap: var(--space-2); width: 100%; padding: var(--space-2); border: 0; border-radius: var(--radius-md);
   background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; user-select: none;
 }
-.based-choice-button:hover { background: var(--surface-raised); }
+@media (hover: hover) { .based-choice-button:hover { background: var(--surface-raised); } }
 .based-choice-button[aria-current] { background: var(--selected); }
 .based-choice-dot { flex: none; width: var(--space-2); height: var(--space-2); margin-top: calc((var(--type-ui-size) * var(--type-ui-leading) - var(--space-2)) / 2); border-radius: var(--radius-pill); background: var(--line); }
 .based-choice[data-tone="active"] .based-choice-dot { background: var(--ink); }
@@ -120,7 +120,7 @@
   display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--control-md); padding: 0 var(--space-2); border: 0;
   border-radius: var(--radius-md); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; user-select: none;
 }
-.based-group-head > button:hover { background: var(--surface-raised); }
+@media (hover: hover) { .based-group-head > button:hover { background: var(--surface-raised); } }
 .based-group-head[data-tone="danger"] > button { color: var(--accent); }
 .based-group-arrow { display: inline-flex; flex: none; color: var(--muted); }
 .based-group-head > button[aria-expanded="true"] .based-group-arrow { rotate: 90deg; }
@@ -230,7 +230,7 @@
 .based-quick-line[data-default] [role="option"] span:last-of-type { max-width: 60%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
 .based-quick-line[data-default] [role="option"] span:first-of-type { white-space: normal; }
 .based-quick-line:has([aria-selected="true"]) { background: var(--selected); }
-.based-quick-line:hover { background: var(--surface-raised); }
+@media (hover: hover) { .based-quick-line:hover { background: var(--surface-raised); } }
 .based-quick-panel:has(input:focus) .based-quick-line[data-target] { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
 .based-quick-line [role="option"] { flex: 1; cursor: pointer; padding: var(--space-1) var(--space-2); }
 /* Der Name geht vor: er bleibt ganz lesbar (bis drei Viertel der Zeile), die Beschreibung dahinter wird gekürzt. */
@@ -312,27 +312,55 @@
 .based-recording-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .based-recording-time { margin-inline-end: auto; font-weight: var(--type-heading-weight); font-variant-numeric: tabular-nums; }
 .based-recording > .astryx-button { flex: none; margin-inline-start: auto; min-height: calc(var(--phone-hit, var(--control-lg)) - var(--space-2)); padding-inline: var(--space-4); border-radius: var(--radius-pill); border-color: transparent; background: var(--bg); color: var(--ink); font-weight: var(--type-heading-weight); box-shadow: none; }
-.based-recording[data-tone="live"] > .astryx-button { background: var(--danger); color: var(--button-ink); }
-.based-jump { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-half); box-sizing: border-box; width: 9rem; padding: var(--space-3); border: 0; border-radius: var(--phone-soft, var(--radius-xl)); background: var(--surface-card); box-shadow: var(--shadow-card, var(--shadow-panel)); color: var(--ink); font: inherit; text-align: start; cursor: pointer; scroll-margin-inline: var(--space-4); user-select: none; -webkit-user-select: none; }
-.based-jump:active { background: var(--hover); }
-.based-jump-tile { display: grid; place-items: center; width: var(--phone-hit, var(--control-lg)); height: var(--phone-hit, var(--control-lg)); margin-block-end: var(--space-3); border-radius: var(--radius-pill); background: var(--accent-soft); }
-.based-jump-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--type-ui-size); font-weight: var(--type-label-weight); }
-.based-jump-meta { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.based-phone-row { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: calc(var(--space-8) + var(--space-2)); padding: var(--space-2) 0; border: 0; border-block-end: 1px solid var(--line); background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; user-select: none; -webkit-user-select: none; }
-.based-phone-row:last-child { border-block-end: 0; }
-.based-phone-row:active { background: var(--hover); }
-.based-phone-row-lead { flex: none; display: grid; place-items: center; min-width: var(--space-5); color: var(--muted); }
-.based-phone-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.based-recording[data-tone="live"] > .astryx-button { background: var(--danger); color: var(--surface-card); }
+.based-phone-row { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: 2.875rem; padding: .375rem 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: start; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; transition: opacity var(--duration-fast) var(--ease-out); }
+.based-phone-row:active { opacity: .55; }
+.based-phone-row-lead { flex: none; display: grid; place-items: center; min-width: 1.5rem; color: var(--muted); }
+.based-phone-row-text { flex: 1; min-width: 0; display: grid; }
 .based-phone-row-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.based-phone-row-title { font-size: var(--type-ui-size); font-weight: var(--type-label-weight); }
-.based-phone-row-end { flex: none; font-size: var(--type-description-size); font-weight: var(--type-label-weight); color: var(--muted); font-variant-numeric: tabular-nums; }
-.based-phone-row-end[data-tone="accent"] { color: var(--accent); }
+.based-phone-row-title { font-size: 1rem; line-height: 1.3125rem; font-weight: var(--type-label-weight); }
+.based-phone-row-detail { font-size: var(--type-ui-size); line-height: 1.1875rem; font-weight: var(--type-body-weight); color: var(--muted); }
+.based-phone-row-end { flex: none; font-size: var(--type-ui-size); font-weight: var(--type-body-weight); color: var(--muted); font-variant-numeric: tabular-nums; }
+.based-phone-row-end[data-tone="needs"] { color: var(--accent); }
 .based-phone-row-end[data-tone="danger"] { color: var(--danger); }
-.based-phone-row-end[data-tone="needs"] { color: var(--block-orange-text); }
-.based-phone-row-go { flex: none; display: grid; margin-inline-start: calc(-1 * var(--space-1)); color: var(--faint, var(--muted)); opacity: 0.6; }
-.based-jump, .based-phone-row { -webkit-tap-highlight-color: transparent; transition: transform var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out); }
-.based-jump:active { background: var(--surface-card); transform: scale(0.97); }
-.based-phone-row:active { background: none; opacity: 0.55; }
+.based-phone-check-row { display: flex; align-items: center; }
+.based-phone-check { flex: none; display: grid; place-items: center; box-sizing: border-box; width: 3rem; min-height: 2.875rem; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.based-phone-check > span { box-sizing: border-box; width: 1.25rem; height: 1.25rem; border: .09375rem solid var(--muted); border-radius: var(--radius-pill); background: none; }
+.based-phone-check:active > span { border-color: var(--ink); background: var(--ink); }
+/* Feld über der Leiste: eine schwebende Fläche wie „Ask Linear…“, kein dunkler Balken. */
+.based-ask { box-sizing: border-box; width: 100%; height: 3rem; padding: 0 var(--space-5) 0 1.125rem; border: 0; border-radius: var(--radius-pill); background: var(--phone-panel, var(--surface-card)); color: var(--phone-on-panel-quiet, var(--muted)); box-shadow: var(--phone-float, var(--shadow-panel)); font: inherit; font-size: 1rem; font-weight: var(--type-body-weight); text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.based-ask-note { float: inline-end; font-size: .8125rem; }
+.based-ask:active { background: var(--phone-panel-well, var(--hover)); }
+/* Zuletzt Geöffnetes (Vorbild Notion): oben ein ruhiger Streifen, das Zeichen sitzt auf seiner Kante. */
+.based-menu-source { display: contents; }
+.based-jump { position: relative; flex: none; display: flex; flex-direction: column; box-sizing: border-box; width: 8.75rem; height: 5.75rem; padding: 2.625rem var(--space-3) var(--space-2); overflow: hidden; border: 0; border-radius: .875rem; background: var(--surface-card); box-shadow: var(--shadow-card, var(--shadow-panel)); color: var(--ink); font: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.based-jump:active { opacity: .7; }
+.based-jump-icon { position: absolute; inset-block-start: .75rem; inset-inline-start: var(--space-3); display: grid; place-items: center; width: 1.625rem; height: 1.625rem; --bg: var(--surface-card); }
+.based-jump-icon > * { font-size: 1.5rem; }
+.based-jump-icon svg { width: 1.5rem; height: 1.5rem; fill: var(--surface-card); }
+.based-jump-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; line-height: 1.25rem; font-weight: var(--type-label-weight); }
+.based-jump-end { font-size: .8125rem; line-height: 1.125rem; color: var(--muted); }
+/* Freigabe: dieselbe Fläche wie jede Karte, etwas höher als der Rest. Die nächsten schauen unten hervor. */
+.based-review { --ink: var(--phone-on-panel); --muted: var(--phone-on-panel-quiet); position: relative; display: grid; gap: .625rem; padding: var(--space-4); border-radius: 1.125rem; background: var(--phone-panel); color: var(--phone-on-panel); box-shadow: var(--phone-float, var(--shadow-panel)); }
+.based-review-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--type-ui-size); line-height: 1.1875rem; color: var(--muted); }
+.based-review-mark { flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--radius-pill); background: var(--phone-panel-raised); color: var(--ink); font-size: .75rem; font-weight: var(--type-heading-weight); }
+.based-review-who { flex: 1; min-width: 0; }
+.based-review-who > b { color: var(--ink); font-weight: var(--type-label-weight); }
+.based-review-title { margin: 0; color: inherit; font-size: 1.0625rem; line-height: 1.375rem; font-weight: var(--type-tab-label-weight); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+/* Angaben wie die Eigenschaften einer Notion-Seite: Name in Grau, Wert daneben. */
+.based-review-fields { display: grid; gap: .125rem; margin: 0; font-size: .9375rem; line-height: 1.375rem; }
+.based-review-fields > div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); }
+.based-review-fields dt { color: var(--muted); }
+.based-review-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.based-review-body { margin: 0; font-size: .9375rem; line-height: 1.375rem; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-line; }
+.based-review-all { max-height: 45dvh; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; font-size: .9375rem; line-height: 1.375rem; }
+.based-review-more { justify-self: start; min-height: 2.75rem; margin-block: calc(-1 * var(--space-3)); padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: .9375rem; font-weight: var(--type-label-weight); cursor: pointer; }
+.based-review-error { margin: 0; font-size: var(--type-ui-size); font-weight: var(--type-label-weight); color: var(--ink); }
+.based-review-actions { display: flex; gap: var(--space-2); }
+.shell[data-phone] .based-review .based-review-actions .astryx-button { flex: 1; min-height: 2.75rem; border: 0; border-radius: .75rem; box-shadow: none; font-size: 1rem; font-weight: var(--type-label-weight); }
+.shell[data-phone] .based-review .based-review-actions .astryx-button:first-child:not(:only-child) { background: var(--phone-panel-raised); color: var(--ink); }
+/* Die halbe Sekunde Ruhe nach dem Wechsel der Karte sieht man nicht: Die Knöpfe bleiben voll. */
+.based-review[data-arming] .astryx-button { opacity: 1; }
 /* Astryx blendet bei Tab in eine Leiste „← → to navigate“ ein, beim Schließen auch kurz oben links über dem Namen des
    Workspace. Tastenhinweise zeigt Based nur beim Halten von ⌘ (docs/keyboard.md), deshalb bleibt dieser aus. */
 [popover]:has(> span[aria-hidden="true"] > span:first-child > .astryx-kbd) { display: none; }
