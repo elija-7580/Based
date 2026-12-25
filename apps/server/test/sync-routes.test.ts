@@ -18,7 +18,7 @@ describe("/sync/v2 unter Last", () => {
   it.skipIf(process.platform !== "linux")("ein abgebrochener Download lässt keine Datei offen", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-assets-"));
     cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
-    const app = await startApp({ assetDir: dir });
+    const app = await startApp({ assetsDir: dir });
     cleanup.push(() => app.close());
     const data = Buffer.alloc(8 * 1024 * 1024, 7), hash = createHash("sha256").update(data).digest("hex");
     for (let at = 0; at < data.length; at += 1 << 20) {

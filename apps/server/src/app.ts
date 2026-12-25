@@ -452,7 +452,7 @@ export function createApp(opts: AppOptions): App {
       throw e;
     }
     // BSD-75: Grenze je Client (Owner bzw. geteilter Principal); darüber 429 mit Retry-After statt offener Verbindung.
-    const client = caller?.kind === "shared" ? "shared:" + (ShareService.who(caller.principal) ?? caller.principal.kind) : "owner";
+    const client = caller?.kind === "shared" ? "shared:" + (ShareService.who(principalOf(caller)) ?? "guest") : "owner";
     try {
       return json({ seq: await sync.wait(after, timeout, signal, client) });
     } catch (e) {
