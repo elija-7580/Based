@@ -118,12 +118,12 @@ const WelcomeTourScreen = lazy(() => import("./screens/WelcomeTour.js").then((m)
 const CodingScreen = lazy(() => import("./coding/CodingScreen.js").then((m) => ({ default: m.CodingScreen })));
 
 /** Die Bereiche der Leiste, nach dem Start vorgeladen (shell/lazyView.tsx); ausgeblendete werden nie geladen. */
-const PRELOAD: readonly { route: Route; view: { preload(): Promise<void> } }[] = [
-  { route: { name: "home" }, view: Home }, { route: { name: "tasks" }, view: TasksScreen }, { route: { name: "library" }, view: Library },
-  { route: { name: "notifications" }, view: NotificationsScreen }, { route: { name: "calendar" }, view: CalendarScreen }, { route: { name: "team" }, view: TeamScreen },
-  { route: { name: "chat" }, view: ChatPage }, { route: { name: "mail" }, view: MailScreen }, { route: { name: "customers" }, view: CustomersScreen },
+const PRELOAD: readonly { route: Route; view: { preload(): Promise<void> }; /** Zieht Agenten-Code nach: nur mit AI (BSD-595). */ agents?: true }[] = [
+  { route: { name: "home" }, view: Home, agents: true }, { route: { name: "tasks" }, view: TasksScreen, agents: true }, { route: { name: "library" }, view: Library },
+  { route: { name: "notifications" }, view: NotificationsScreen, agents: true }, { route: { name: "calendar" }, view: CalendarScreen }, { route: { name: "team" }, view: TeamScreen, agents: true },
+  { route: { name: "chat" }, view: ChatPage, agents: true }, { route: { name: "mail" }, view: MailScreen }, { route: { name: "customers" }, view: CustomersScreen },
   { route: { name: "calls" }, view: CallsScreen }, { route: { name: "drive" }, view: DriveScreen }, { route: { name: "graph" }, view: Graph },
-  { route: { name: "team", tab: "projects" }, view: Projects }, { route: { name: "settings" }, view: Settings },
+  { route: { name: "team", tab: "projects" }, view: Projects, agents: true }, { route: { name: "settings" }, view: Settings, agents: true },
 ];
 
 /** Schrift, die gerade am Wurzelelement steht (bis Font „Based“ geladen ist, bleibt sie stehen). */
@@ -196,10 +196,10 @@ export function App({ client, history }: { client: StoreClient; history: History
     });
     return () => { gone = true; stop?.(); };
   }, [state.ready, client, ai]);
-  // Der erste Wechsel in einen Bereich soll nicht erst laden. Ohne AI ist Home eine Seite, das Dashboard bleibt liegen.
+  // Der erste Wechsel in einen Bereich soll nicht erst laden.
   useEffect(() => {
     if (!state.ready || isPageWindow()) return;
-    return preloadViews(PRELOAD.filter(({ route: r }) => !hiddenRoute(r, ai) && (ai || r.name !== "home")).map((p) => p.view));
+    return preloadViews(PRELOAD.filter((p) => (ai || !p.agents) && !hiddenRoute(p.route, ai)).map((p) => p.view));
   }, [state.ready, ai]);
   // Eingang (Benachrichtigungen, „For you“): mit dem Workspace abgleichen, solange die App offen ist – auch ohne AI
   // (fällige Zeilen, Termine). Neues meldet sich als Desktop-Hinweis, wenn eingeschaltet und Based im Hintergrund ist.
