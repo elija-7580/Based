@@ -401,7 +401,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
               kürzt mit „…“, der volle Name steht im Tooltip. Ein Klick klappt die Seite mit ihren Unterseiten auf
               (wie Notion), „…“ die ausgelassenen Vorfahren. */}
           {(crumbs.length > 3 ? [crumbs[0]!, { label: "…", hidden: crumbs.slice(1, -2) }, ...crumbs.slice(-2)] : crumbs).map((c, i) => (
-            <span key={i} className="crumb">
+            <span key={i} className="crumb" data-tight={crumbs.filter((x) => x.id).length > 2 ? "" : undefined}>
               {"hidden" in c ? (
                 <button type="button" className="crumb-link crumb-more" aria-label="Show hidden pages" title={c.hidden.map((h) => h.label).join(" / ")} data-menu-trigger="" aria-haspopup="menu"
                   aria-expanded={crumbMenu?.key === "more"} onClick={(e) => toggleCrumb(e, { key: "more", pages: c.hidden.flatMap((h) => (h.id ? [h.id] : [])) })}>…</button>

@@ -5,9 +5,10 @@
 // derselben Zeile. Eine Freigabe zeigt Deny und Allow (D/A), alles andere einen Knopf, der dorthin führt. Der Titel
 // öffnet die Einzelheiten in der Vorschau. Ohne Wartendes steht hier nichts.
 import { useState } from "react";
-import type { HomeItem } from "@based/brain/home";
+import { approvalText, type HomeItem } from "@based/brain/home";
 import { BasedApproval, BasedApprovalText, BasedButton } from "@based/ui/astryx";
 import { objectAttr } from "../shell/objects.js";
+import { askedPage } from "./ApprovalDetails.js";
 import { MAIL_REVIEW } from "./today.js";
 import { MAIL_TOOLS } from "./useMailEnvelope.js";
 
@@ -43,7 +44,8 @@ export function NeedsYou({ items, writable, inInbox, agentName, onSelect, onOpen
     <ul>{shown.map((item) => {
       const mail = item.key === MAIL_REVIEW, request = inInbox(item);
       const show = () => (mail ? onOpen(item) : onSelect(item.key));
-      const who = agentName(item), detail = who && item.context?.startsWith("Wants to ") ? `${who} w${item.context.slice(1)}` : item.context;
+      const ask = item.needs?.kind === "approval" ? approvalText(item.needs.tool, item.needs.args, askedPage(item.needs.args)) : item.context;
+      const who = agentName(item), detail = who && ask?.startsWith("Wants to ") ? `${who} w${ask.slice(1)}` : ask;
       const text = <BasedApprovalText title={item.title} detail={detail} onOpen={show} />;
       return <li key={item.key} data-testid={mail ? "home-review-replies" : "home-row"} data-kind={item.kind} data-key={item.key}
         data-object={item.runID ? objectAttr("run", item.runID) : undefined}

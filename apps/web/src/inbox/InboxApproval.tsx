@@ -34,10 +34,9 @@ export function InboxApproval({ client, state, pending, onNavigate }: { client: 
   const snap = state.agents;
   const { run } = pending;
   if (!snap) return null;
-  const who = snap.agents?.find((a) => a.id === run.data.agentID)?.name ?? "Main agent";
   return <>
     {pending.approvals.map((a) =>
-      <RunApproval key={a.callID} client={client} snap={snap} run={run} title={who} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />)}
+      <RunApproval key={a.callID} client={client} snap={snap} run={run} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />)}
     {error ? <p className="t-desc" role="alert">{error}</p> : null}
   </>;
 }

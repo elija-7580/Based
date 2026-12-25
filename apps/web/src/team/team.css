@@ -13,13 +13,16 @@
 .team-routines h2, .team-stats h2 { margin: var(--space-2) 0 0; }
 .team-routines p, .team-stats p { margin: 0; }
 .team-routines .row[data-off] strong { color: var(--muted); }
-.team-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: var(--space-2); margin: 0; }
+.team-stats { container-type: inline-size; }
+/* Sechs Kacheln: alle nebeneinander oder zwei volle Reihen, nie eine allein (25.12.2026). */
+.team-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
 .team-tile { display: flex; flex-direction: column; gap: var(--space-half); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); min-width: 0; }
 .team-tile dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container (max-width: 46rem) { .team-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .team-chart { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); user-select: none; }
 .team-chart-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
-.team-chart-day .t-meta { min-height: var(--type-meta-leading); white-space: nowrap; }
-.team-chart-track { display: flex; align-items: flex-end; width: 100%; max-width: var(--space-6); height: calc(var(--space-6) * 3); border-radius: var(--radius-xs); background: var(--surface-raised); overflow: hidden; }
+.team-chart-day .t-meta { white-space: nowrap; }
+.team-chart-track { display: flex; align-items: flex-end; width: 100%; max-width: var(--space-6); height: calc(var(--space-6) * 3); border-bottom: 1px solid var(--line); }
 .team-chart-bar { display: block; width: 100%; background: var(--muted); border-radius: var(--radius-xs); }
 .team-chart-day[data-today] .team-chart-bar { background: var(--ink); }
 .team-chart-day[data-today] .t-meta { color: var(--ink); }

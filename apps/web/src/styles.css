@@ -152,7 +152,7 @@ input::placeholder { color: var(--muted); }
 /* Eine gefüllte Markierung je Spalte: Ist darunter ein Ort des Bereichs gewählt (All people, My Drive), bleibt seine Zeile nur fett. */
 .area-family-slot:has(~ .area-slot [aria-current="page"]) .nav-row[aria-current="page"]:not(:hover) { background: transparent; }
 /* Reiter eines Bereichs über dem Inhalt, wenn seine Spalte fehlt (schmales Fenster, Leiste eingeklappt). */
-.area-strip { display: block; overflow-x: auto; margin-bottom: var(--space-4); }
+.area-strip { display: block; overflow-x: auto; overflow-y: hidden; margin-bottom: var(--space-4); }
 /* Formular in der Seitenleiste (Teamspace): bündig mit den Abschnittsnamen darunter. */
 .sidebar .based-form { flex: none; padding: var(--space-3) var(--space-2) var(--space-2); }
 .sidebar .based-form [role="group"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--control-md), 1fr)); }
@@ -1155,7 +1155,9 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 .area-split { margin-inline-start: auto; }
 @container topbar (max-width: 46rem) { .page-split { display: none; } }
 @container topbar (max-width: 62rem) {
-  .crumb-link:has(.crumb-icon) > .crumb-label { display: none; }
+  /* Ein oder zwei Vorfahren behalten ihren Namen, gekürzt; erst mehr stehen nur als Icon da (25.12.2026). */
+  .crumb[data-tight] .crumb-link > .crumb-icon + .crumb-label { display: none; }
+  .crumb:not([data-tight]) .crumb-icon + .crumb-label { max-width: 8rem; }
   .crumb:has(> .crumb-link) { flex: none; }
 }
 @container topbar (max-width: 44rem) {
@@ -1171,6 +1173,8 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 /* Keep the page margin outside the editor hit area while leaving block handles in the gutter. */
 .panel > .page .shell-editor { margin-inline-start: 0; }
 .panel > .page .shell-editor .bx2-editor { padding-inline-start: 0; }
+/* Links und Erwähnungen am Seitenende beginnen an derselben Kante wie der Text (25.12.2026). */
+.panel > .page .shell-backlinks { padding-inline-start: 0; }
 @media (max-width: 49.99rem) { .page-split, .area-split, [data-testid="split-open"] { display: none; } }
 .panel > .page:not(.page-database) .page-cover { margin-inline-start: calc(-1 * var(--area-start)); }
 .panes.split .panel { --area-start: var(--space-5); }
