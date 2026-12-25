@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { parseKey, type StoreChange } from "@based/core";
 import {
-  assess, MAIN_AGENT_ID, parseLayer, parsePlan, Permissions, scheduleBudgetStop, taskSafety,
+  assess, dataOf, MAIN_AGENT_ID, parseLayer, parsePlan, Permissions, scheduleBudgetStop, TASK_TYPE, taskSafety,
   type AgentStore, type TaskData, type TaskView,
 } from "@based/brain";
 
@@ -18,16 +19,69 @@ function askedAt(data: TaskData): number {
   return data.log.reduce((at, entry) => entry.text === "Try again" || entry.text.startsWith("Answered: ") ? Math.max(at, entry.at) : at, data.createdAt);
 }
 
-function unattended({ data }: TaskView, now: number): boolean {
+/** From when on nobody is working on this request, if nothing changes until then. */
+function unattendedFrom(data: TaskData, now: number): number | undefined {
   // Project requests need the project's own server switch (background.ts).
-  if (data.projectID || data.serverRequest || data.githubIssue || data.plan) return false;
-  if (data.state !== "received" && data.state !== "understanding") return false;
-  if (data.lease && data.lease.until > now) return false;
-  if (now - askedAt(data) > MAX_AGE_SECONDS) return false;
+  if (data.projectID || data.serverRequest || data.githubIssue || data.plan) return undefined;
+  if (data.state !== "received" && data.state !== "understanding") return undefined;
+  if (now - askedAt(data) > MAX_AGE_SECONDS) return undefined;
+  const lease = data.lease?.until ?? 0;
   // A budget or project stop is a decision, not a missing app.
-  if (data.waiting === NO_MODEL) return true;
-  if (data.waiting !== undefined && data.waiting !== "offline") return false;
-  return now - data.updatedAt >= APP_GRACE_SECONDS;
+  if (data.waiting === NO_MODEL) return lease;
+  if (data.waiting !== undefined && data.waiting !== "offline") return undefined;
+  return Math.max(lease, data.updatedAt + APP_GRACE_SECONDS);
+}
+
+function unattended({ data }: TaskView, now: number): boolean {
+  const from = unattendedFrom(data, now);
+  return from !== undefined && from <= now;
+}
+
+/** A request that arrives late (a device was offline) gets this long, so the app that sent it can plan it first. */
+const ARRIVAL_SECONDS = 15;
+
+/** Wakes the server the moment a request counts as unattended, instead of at the next 30 s round after it. */
+export class HomeWatch {
+  private readonly due = new Map<string, number>();
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(private readonly agents: AgentStore, private readonly adopt: () => void) {}
+
+  noteChange(change: StoreChange) {
+    const { store } = this.agents;
+    const now = store.now();
+    let changed = false;
+    for (const key of change.keys) {
+      const { kind, id } = parseKey(key);
+      if (kind !== "block") continue;
+      const data = dataOf<TaskData>(store.blocks.get(id), TASK_TYPE);
+      const from = data && unattendedFrom(data, now);
+      if (from !== undefined) this.due.set(id, data!.waiting === NO_MODEL ? from : Math.max(from, now + ARRIVAL_SECONDS));
+      else if (!this.due.delete(id)) continue;
+      changed = true;
+    }
+    if (changed) this.arm();
+  }
+
+  stop() {
+    clearTimeout(this.timer);
+    this.due.clear();
+  }
+
+  private arm() {
+    clearTimeout(this.timer);
+    if (!this.due.size) return;
+    const now = this.agents.store.now();
+    // One shot per change. If the server may not take the request, the regular round asks again.
+    this.timer = setTimeout(() => {
+      const at = this.agents.store.now();
+      let ready = false;
+      for (const [id, from] of this.due) if (from <= at) ready = this.due.delete(id);
+      this.arm();
+      if (ready) this.adopt();
+    }, Math.max(0, Math.min(...this.due.values()) - now) * 1000 + 10);
+    this.timer.unref?.();
+  }
 }
 
 /**

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { derivedID } from "@based/core";
+import { derivedID, parseKey, type StoreChange } from "@based/core";
 import {
   AgentStore, assess, getRecord, localBackend, MAIN_AGENT_ID, ModelEngine, needsWork, parseLayer, Permissions, PROJECT_TYPE,
-  scheduleBudgetStop, taskSafety, TaskRunner, usdToEUR,
+  scheduleBudgetStop, TASK_TYPE, taskSafety, TaskRunner, usdToEUR,
   type ProjectData, type TaskBackend, type TaskData, type TaskEvent, type TaskView, type ValidPlan,
 } from "@based/brain";
 import type { EffectLedger } from "./effect-ledger.js";
@@ -28,6 +28,13 @@ export class BackgroundProjects {
   private readonly active = new Map<string, TaskRunner>();
   private readonly cursor = new Map<string, number>();
   private turn = 0;
+  /**
+   * Stände, an denen schon gearbeitet wurde. Ein Weckruf nimmt nur neue; was danach noch wartet (Budget, Netz), ist
+   * Sache des Takts. Sonst weckte die Notiz „wartet“ den Auftrag endlos selbst.
+   */
+  private readonly tried = new Map<string, Set<string>>();
+  private live = false;
+  private wake: ReturnType<typeof setImmediate> | undefined;
 
   constructor(
     private readonly agents: AgentStore,
@@ -38,6 +45,9 @@ export class BackgroundProjects {
   ) {}
 
   stop() {
+    this.live = false;
+    if (this.wake) clearImmediate(this.wake);
+    this.wake = undefined;
     for (const runner of this.active.values()) runner.stop();
   }
 
@@ -46,7 +56,30 @@ export class BackgroundProjects {
     return p?.backgroundTasks === true && p.status === "active" ? p : undefined;
   }
 
-  async cycle() {
+  /** Neuer, bestätigter oder beantworteter Auftrag: gleich beginnen statt erst mit dem nächsten Takt (30 s). */
+  noteChange(change: StoreChange) {
+    this.live = true;
+    for (const key of change.keys) {
+      const { kind, id } = parseKey(key);
+      const type = kind === "block" ? this.agents.store.blocks.get(id)?.type : undefined;
+      if (type === TASK_TYPE || type === PROJECT_TYPE) return this.rouse();
+    }
+  }
+
+  private rouse() {
+    if (this.wake || !this.live) return;
+    this.wake = setImmediate(() => {
+      this.wake = undefined;
+      void this.cycle(true).catch((e: unknown) => this.log?.warning("scheduler: project failed", { error: e instanceof Error ? e.name : "unknown" }));
+    });
+  }
+
+  private stand({ data: d }: TaskView) {
+    return JSON.stringify([d.serverRequest, d.state, d.confirmed === true, d.answers?.length ?? 0, d.goalReview]);
+  }
+
+  /** `fresh`: nur Aufträge, an deren Stand noch nicht gearbeitet wurde (Weckruf). */
+  async cycle(fresh = false) {
     if (this.agents.store.isReadOnly || this.active.size >= 2) return;
     const jobs: Promise<void>[] = [];
     const queue = this.agents.tasks().reverse().filter(({ data }) => data.serverRequest && data.projectID &&
@@ -54,14 +87,24 @@ export class BackgroundProjects {
     queue.sort((a, b) => (this.cursor.get(a.id) ?? 0) - (this.cursor.get(b.id) ?? 0));
     const open = new Set(queue.map((t) => t.id));
     for (const id of this.cursor.keys()) if (!open.has(id)) this.cursor.delete(id);
+    for (const id of this.tried.keys()) if (!open.has(id)) this.tried.delete(id);
     for (const task of queue) {
       const projectID = task.data.projectID!;
       const project = this.project(projectID);
       if (!project || this.active.has(projectID)) continue;
+      const stand = this.stand(task);
+      let tried = this.tried.get(task.id);
+      if (fresh && tried?.has(stand)) continue;
+      if (!tried) this.tried.set(task.id, tried = new Set());
+      tried.add(stand);
       const runner = this.runner(task, projectID, project);
       this.cursor.set(task.id, ++this.turn);
       this.active.set(projectID, runner);
-      jobs.push(runner.kick(task.id).finally(() => this.active.delete(projectID)));
+      jobs.push(runner.kick(task.id).finally(() => {
+        this.active.delete(projectID);
+        // Der Platz ist frei: der nächste Auftrag des Projekts wartet nicht auf den Takt.
+        this.rouse();
+      }));
       if (this.active.size >= 2) break;
     }
     await Promise.all(jobs);
