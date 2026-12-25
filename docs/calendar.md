@@ -140,6 +140,22 @@ Elija: „Kalender soll auch wie BusyCal Funktionsweise sein.“ Vorbild sind Bu
   ziehen legt einen Termin über die Tage dazwischen an; der untere Rand eines Termins lässt sich in spätere Tage
   ziehen (bei mehrtägigen sitzt der Griff am letzten Tag); in der Ganztagszeile ergibt Ziehen über Spalten einen
   mehrtägigen Ganztagstermin. Rückwärts ziehen zählt genauso.
+- **Arbeitszeit** (25.12.): in Tag und Woche ist die Zeit vor und nach der Arbeitszeit an Werktagen getönt wie das
+  Wochenende. Einstellbar unter „Calendars and display“ → „Working day starts“ / „Working day ends“ (Standard 9 bis 18,
+  „Off“ nimmt die Tönung weg), je Gerät (`calendarWorkHours`). „Free times“ bietet Zeiten in derselben Spanne an.
+- **Stunden zoomen** (25.12.): zwei Finger auf dem Trackpad (Chromium: Rad mit `ctrlKey`, WebKit: `gesturechange`),
+  an den Stunden links ziehen (Doppelklick setzt zurück), `Alt++` / `Alt+-` oder „Height of an hour“; 50 bis 300 %, je
+  Gerät (`calendarZoom`). Die Uhrzeit unter dem Zeiger bleibt stehen, bei den Tasten die in der Mitte.
+- **Mehrere Termine** (25.12.): `⌘`-Klick nimmt einen Termin dazu oder heraus, Umschalt-Klick alles bis zu ihm, `X`
+  und `Umschalt+X` dasselbe an der Stelle der Tasten, `⌘A` alle sichtbaren; `Esc` hebt auf. Ziehen eines gewählten
+  Termins oder `Umschalt+Pfeile` und `Enter` verschiebt alle um dieselbe Strecke (Tage und Minuten der Wanduhr,
+  ganztägige nur Tage), `⌘D` oder Alt beim Ziehen dupliziert, `⌫` löscht. Alles ist ein Schritt für `⌘Z`
+  (`calendarBatch`, `changeWorkspaceEvents`). Termine in verbundenen Kalendern wandern mit und kommen mit `⌘Z` zurück;
+  gelöscht werden sie nur einzeln, weil es dort keinen Rückweg gibt. Was sich nicht verschieben lässt (Gäste,
+  Wiederholung, nur lesbar), bleibt stehen, der Hinweis nennt die Zahl. Seiten im Kalender sind nicht wählbar.
+- **Aufgaben per Quick Entry** (25.12.): `todo Rechnung schreiben morgen`, `- Milch kaufen` oder `Aufgabe: …` legt eine
+  Aufgabe im Bereich Tasks an (`newTask` → `createTask`), nicht einen Termin. Gelesen werden nur Tag und Uhrzeit, `@`
+  und `/` bleiben im Titel. Ohne Tag hat sie keine Fälligkeit.
 - **Agenten und Buchungslinks** (24.12., Elija: der Agent soll „Scheduling Links ausschicken“ können):
   `booking_link_create` (Titel, von/bis als Datum, Dauer, Arbeitszeit, Zone) legt denselben Link an wie „Booking
   link“ in der App und gibt die Adresse einmal zurück; `booking_link_list`, `booking_link_delete`. Server-Agenten und

@@ -131,6 +131,26 @@ export async function changeEventUndoable(client: StoreClient, change: EventChan
   addCommand(client, command, done.step, own ? undefined : text, undefined, own ? text : undefined);
 }
 
+/**
+ * Mehrere Termine auf einmal, ein ⌘Z nimmt alle zurück. `also`: was zugleich in verbundenen Kalendern geschah
+ * (`undo`/`redo` dafür); der Kalender zeigt seinen eigenen Hinweis.
+ */
+export async function changeEventsUndoable(client: StoreClient, changes: EventChange[], label: string, also?: { undo: () => Promise<unknown>; redo: () => Promise<unknown> }): Promise<void> {
+  const command: UndoableCommand = { op: "calendarBatch", changes };
+  const run = async () => {
+    const done = await client.command<{ step?: string } | undefined>({ op: "undoable", command });
+    if (!done?.step) throw new Error("An older Based window is managing this workspace. Save your work, close the other Based windows and reload.");
+    return done.step;
+  };
+  if (!also) { addCommand(client, command, await run(), undefined, undefined, label); return; }
+  let step = changes.length ? await run() : undefined;
+  offerUndo(undefined, async () => {
+    if (step && await client.command<boolean>({ op: "undoStep", step }) === false) throw new Error("It has changed since.");
+    step = undefined;
+    await also.undo();
+  }, { label, redo: async () => { if (changes.length) step = await run(); await also.redo(); } });
+}
+
 /** Der letzte Schritt (noch nicht zurückgenommen), sonst `undefined`. Was inzwischen nicht mehr geht, zählt nicht. */
 export const lastStep = (): PageStep | undefined => {
   for (let i = steps.length - 1; i >= 0; i--) if (steps[i]!.valid?.() ?? true) return steps[i];
