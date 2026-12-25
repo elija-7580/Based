@@ -56,6 +56,8 @@ test("Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur un
   const input = fixture.cases[0]!.input;
   await fakeNotion(page, input.api, seen);
   const dialog = await openNotionImport(page);
+  // Drei Anfragen je Sekunde gelten für Notion; der Fake-Server hat keine Grenze. Der Abbruch-Test unten läuft im echten Takt.
+  await page.evaluate(() => { (globalThis as unknown as { __based: { notionRequestsPerSecond?: number } }).__based.notionRequestsPerSecond = 20; });
 
   // Falsches Token: verständliche Meldung, kein Import
   await dialog.getByLabel("Integration token").fill("wrong");

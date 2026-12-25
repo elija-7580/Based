@@ -11,6 +11,8 @@ import { openNodeDatabase } from "@based/sync/node";
 import { auditCSV, AuditLog, csvCell, type AuditEntry } from "../src/audit.js";
 import { startApp, TOKEN } from "./helpers.js";
 
+vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
+
 const OWNER = "owner@example.org";
 const PASSWORD = "correct horse battery";
 const MEMBER_PASSWORD = "another long passphrase";

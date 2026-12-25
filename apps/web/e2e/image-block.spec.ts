@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
+import { fullShell } from "./full-shell.js";
 
 // BSD-290: Bild-Block wie Notion – Einfügen aus der Zwischenablage (Datei), Ablegen einer Datei, Größe per Griff,
 // Ausrichtung (links/Mitte/rechts), Caption, Vollbild per Knopf; nach dem Neuladen und offline bleibt alles.
@@ -14,6 +15,7 @@ const test = base.extend<{ page: Page }>({
     const dir = mkdtempSync(join(tmpdir(), "based-image-"));
     const ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, viewport: { width: 1280, height: 820 } });
     try {
+      await fullShell(ctx);
       await use(ctx.pages()[0] ?? (await ctx.newPage()));
     } finally {
       await ctx.close();

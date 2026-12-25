@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createNew } from "./phone-helpers.js";
+import { fullShell } from "./full-shell.js";
 
 // Separate profile for each invitation. Only the camera handoff and bundled iOS web server are simulated.
 const owner = { Authorization: "Bearer " + randomUUID(), "X-Based-Protocol": "3", "Content-Type": "application/json" };
@@ -61,6 +62,7 @@ for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390]] a
           invitation = "";
           return link;
         });
+        await fullShell(context);
         await context.addInitScript(t => {
           const host = window as unknown as Window & { __basedWelcome?: boolean; readInvitation(): Promise<string> };
           host.__basedWelcome = true;

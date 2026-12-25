@@ -74,6 +74,7 @@ export function webToolHost(api: WebApi): ToolHost {
   return {
     specs: WEB_TOOL_SPECS,
     isWrite: () => false,
+    parallel: () => true,
     async call(name: string, input: JSONValue, signal?: AbortSignal): Promise<ToolResult> {
       const o = (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, JSONValue>;
       try {

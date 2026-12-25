@@ -7,6 +7,7 @@ import { installMailFake, type MailFakeOptions } from "./mail-fake.js";
 import { expect, test, type Page } from "@playwright/test";
 // WebKit hat OPFS nur in einem dauerhaften Profil: was ein Neuladen überstehen muss, läuft dort.
 import { test as stored } from "./replay/fixture.js";
+import { fullShell } from "./full-shell.js";
 
 const create = (page: Page, title: string) =>
   page.evaluate((t) => (globalThis as unknown as { __based: { client: { command: (c: unknown) => Promise<string> } } }).__based.client.command({ op: "createPage", title: t }), title);
@@ -387,6 +388,7 @@ test("Seite duplizieren öffnet die Kopie; beim Export stehen die Knöpfe im Bil
 
 stored("Zwei Fenster im selben Absatz: kein Buchstabe geht verloren, auch nicht offline", async ({ page }) => {
   const context = page.context();
+  await fullShell(context);
   await start(page);
   const id = await writePage(page, "Two windows");
   await page.keyboard.type("mitte");

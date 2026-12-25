@@ -7,7 +7,7 @@ import { error, type Router } from "./router.js";
 // Die App behält die Werkzeugschleife samt Regeln, Freigaben und Redaction. Nur der Modellaufruf läuft hier.
 export function registerModelStream(router: Router, models: ServerAgents) {
   router.add("POST", "/agents/v1/model", async ({ body, signal, res }) => {
-    let data: { ref: string; messages: ChatMessage[]; tools: ToolSpec[]; maxTokens: number };
+    let data: { ref: string; messages: ChatMessage[]; tools: ToolSpec[]; maxTokens: number; cache?: { prefix?: unknown } };
     try { data = JSON.parse(body.toString("utf8")); }
     catch { return error("Invalid model request.", 400); }
     if (!data || typeof data.ref !== "string" || !Array.isArray(data.messages) || !Array.isArray(data.tools)
@@ -18,7 +18,8 @@ export function registerModelStream(router: Router, models: ServerAgents) {
     const send = (frame: unknown) => { if (!signal.aborted) res.write(JSON.stringify(frame) + "\n"); };
     try {
       const result = await route.provider.stream(data.messages, {
-        model: route.model, tools: data.tools, maxTokens: data.maxTokens, signal, onEvent: event => send({ event }),
+        model: route.model, tools: data.tools, maxTokens: data.maxTokens, signal,
+        ...(typeof data.cache?.prefix === "string" ? { cache: { prefix: data.cache.prefix } } : {}), onEvent: event => send({ event }),
       });
       send({ result });
     } catch (e) {

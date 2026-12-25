@@ -1,10 +1,10 @@
 // BSD-77: Transkripte als ChatEvent-Folge in Records – Round-Trip aller Ereignisarten, Segmente (max. Größe, nur das
 // letzte ändert sich), Übertragung wie über Sync v2, Import alter Swift-Transkripte an Fixtures.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { addRow, createDatabase, createPage, MarkdownImporter, makeBlock, makeRecordID, parseRecord, sortKeys, toRichText, type MarkdownBlock, type WorkspaceStore } from "@based/core";
 import {
   ChatStore, chatTitleFrom, CHAT_TYPE, CHUNK_TYPE, chunkEvents, compactEvents, findLegacyChats, foldTranscript, importLegacyChat, importLegacyChats, legacyToEvents, looksLikeLegacyTranscript,
-  parseLegacyTranscript, type ChatEvent, type StoredChatEvent,
+  chatEvent, parseLegacyTranscript, type ChatEvent, type StoredChatEvent,
 } from "../src/index.js";
 import { fixtureText, memoryStore } from "./helpers.js";
 
@@ -289,5 +289,39 @@ describe("alte Swift-Transkripte (Markdown mit **Rolle**)", () => {
     expect(importLegacyChat(chats, empty)).toBeUndefined();
     // eine einzelne Seite außerhalb von Sessions lässt sich gezielt übernehmen
     expect(importLegacyChat(chats, notes)?.title).toBe("Notes");
+  });
+});
+
+describe("saving a running turn in a long chat", () => {
+  it("checks only the segments that changed, also after another writer replaced one", () => {
+    const store = memoryStore();
+    const chats = new ChatStore(store, { maxChunkBytes: 1000 });
+    const { id } = chats.create();
+    const old: StoredChatEvent[] = Array.from({ length: 100 }, (_, i) => [{ type: "userMessage", text: `Question ${i}` }, { type: "text", text: `Answer ${i} `.repeat(10) }] as StoredChatEvent[]).flat();
+    chats.save(id, 0, old);
+    const turn: StoredChatEvent[] = [{ type: "userMessage", text: "Now" }];
+    chats.save(id, old.length, turn);
+    const parse = vi.spyOn(chatEvent, "safeParse");
+    try {
+      for (let i = 0; i < 20; i++) {
+        turn.push({ type: "textDelta", text: `word ${i} ` });
+        chats.save(id, old.length, turn);
+      }
+      // Vorher: 20 × über 200 Ereignisse. Jetzt höchstens das letzte Segment je Speichern.
+      expect(parse.mock.calls.length).toBeLessThan(20 * 20);
+    } finally {
+      parse.mockRestore();
+    }
+    // Ein anderes Gerät schreibt ein altes Segment neu: der nächste Stand enthält es.
+    const first = chunksOf(store, id)[0]!;
+    store.transact("sync", (tx) => tx.update(first.id, (x) => {
+      const events = structuredClone((x.props as unknown as { events: { text: string }[] }).events);
+      events[0]!.text = "Changed elsewhere";
+      x.props = { ...x.props, events } as never;
+    }));
+    expect(chats.save(id, old.length, turn).events).toBe(old.length + 2);
+    expect(chats.load(id)[0]).toMatchObject({ text: "Changed elsewhere" });
+    chats.save(id, 1, turn);
+    expect(chats.load(id).map((e) => (e as { text: string }).text)).toEqual(["Changed elsewhere", "Now", expect.stringContaining("word 19")]);
   });
 });

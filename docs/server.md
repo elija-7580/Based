@@ -60,8 +60,8 @@ verweigert den Start.
 | PATCH, DELETE | `/mail/v1/accounts/:id` | Owner | 1 MiB | Ändern (`MailAccountPatch`, auch `paused` und `signature` – bereinigt, höchstens 200 KB, `null` entfernt sie) → `{account}`; geänderte Zugangsdaten werden neu geprüft. Entfernen löscht das Konto und alle zwischengespeicherten Mails |
 | POST | `/mail/v1/accounts/:id/sync` | Owner | 1 MiB | Jetzt abgleichen (antwortet, wenn fertig); 409 bei pausiertem Konto, 502 wenn der Mailserver nicht erreichbar ist |
 | GET | `/mail/v1/folders?account` | Owner | | `{folders}` mit Rolle (`inbox`, `sent`, `drafts`, `archive`, `trash`, `junk`, `other`), Ungelesenen und Gesamtzahl |
-| GET | `/mail/v1/threads?account&folder&q&unread&flagged&before&limit` | Owner | | Unterhaltungen eines Ordners (Rolle oder IMAP-Pfad, Standard `inbox`; ohne `account` alle Konten), neueste zuerst → `{threads, more}`. `limit` 1…100 (Standard 50), `before` = Zeit in ms zum Weiterblättern, `q` höchstens 500 Zeichen |
-| GET | `/mail/v1/threads/:id` | Owner | | `{thread}` mit allen Nachrichten und Inhalt (Text, bereinigtes HTML, Angaben zu Anhängen); Inhalte holt der Server bei Bedarf vom Mailserver |
+| GET | `/mail/v1/threads?account&folder&q&unread&flagged&before&limit` | Owner | | Unterhaltungen eines Ordners (Rolle oder IMAP-Pfad, Standard `inbox`; ohne `account` alle Konten), neueste zuerst → `{threads, more}`. `limit` 1…100 (Standard 50), `before` = Zeit in ms zum Weiterblättern, `q` höchstens 500 Zeichen; `atOnce=1` antwortet bei einer Suche sofort mit dem Zwischenspeicher (`searching: true`), statt auf den Mailserver zu warten |
+| GET | `/mail/v1/threads/:id` | Owner | | `{thread}` mit allen Nachrichten und Inhalt (Text, bereinigtes HTML, Angaben zu Anhängen); Inhalte holt der Server bei Bedarf vom Mailserver. Dazu `texts` (Kennzeichen der Texte): mit `?have=<texts>` fehlen `text` und `html`, wenn sie noch gelten (`same: true`) |
 | GET | `/mail/v1/messages/:id` | Owner | | `{message}` |
 | GET | `/mail/v1/messages/:id/attachments/:att` | Owner | | Bytes des Anhangs, immer `application/octet-stream` mit `Content-Disposition: attachment` und `nosniff` (nie als HTML ausgeliefert) |
 | POST | `/mail/v1/messages/flags` | Owner | 1 MiB | `{ids, unread?, flagged?, flagColor?}` (höchstens 500 Kennungen) → `{ok: true}`. `flagColor` (`red` … `gray`) setzt die Flagge mit |
@@ -72,6 +72,7 @@ verweigert den Start.
 | POST | `/mail/v1/messages/:id/redirect` | Owner | 1 MiB | Eine Mail unverändert weiterreichen: `{to}` mit 1 bis 50 Adressen → `{ok: true}` |
 | POST | `/mail/v1/messages/move` | Owner | 1 MiB | `{ids, to}` – `to` ist eine Rolle (`archive`, `trash`, `inbox` …) oder ein IMAP-Pfad |
 | POST | `/mail/v1/send`, `/mail/v1/drafts` | Owner | 8 MiB | `MailSendInput` → `{ok: true}`. Senden über SMTP (Kopie in „Gesendet“, außer der Anbieter legt sie selbst ab); Entwurf per APPEND in „Drafts“. Betreff einzeilig, Text bis 4 MiB; mit `html` (bereinigt) als `multipart/alternative` |
+| POST | `/mail/v1/threads/messages` | Owner | 1 MiB | `{ids}` → `{ids, threads}`: Kennungen von Unterhaltungen in die ihrer Nachrichten auflösen, ohne Inhalte zu laden |
 | POST | `/mail/v1/threads/marks` | Owner | 1 MiB | `{ids, remind?, muted?}` – `remind` ist `{at, kind}` (`later` oder `no-reply`, höchstens ein Jahr voraus) oder `null` → `{ok: true}` |
 | GET, POST | `/mail/v1/senders` | Owner | 1 MiB | VIP, blockierte Absender und „Bilder immer laden“ → `{senders}`; setzen mit `{address, name?, vip?, blocked?, images?}` → `{sender}` |
 | POST | `/mail/v1/messages/:id/unsubscribe` | Owner | 1 MiB | Newsletter abbestellen (One-Click nach RFC 8058 oder Mail an die Liste) → `{unsubscribe}`; 409, wenn es nur über die Seite des Absenders geht |

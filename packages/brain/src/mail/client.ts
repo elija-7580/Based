@@ -3,7 +3,7 @@
 //
 // `MailApi` über HTTP: die App spricht so mit dem Based-Server (lokaler Server der Mac-App oder gehosteter).
 import type { ReplyReview } from "./review.js";
-import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailMessage, type MailSavedSearch, type MailSender, type MailSendInput, type MailInvite, type MailImage, type MailUnsubscribe, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
+import { MailError, type MailAccount, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailChanges, type MailFolder, type MailListOptions, type MailMessage, type MailSavedSearch, type MailSender, type MailSendInput, type MailInvite, type MailImage, type MailUnsubscribe, type MailThread, type MailThreadQuery, type MailThreadSummary } from "./types.js";
 
 export interface MailHttpOptions {
   /** Adresse des Servers ohne Pfad („http://127.0.0.1:8787“). */
@@ -45,6 +45,17 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     return s ? `?${s}` : "";
   };
   const id = encodeURIComponent;
+  /** Texte der zuletzt geholten Unterhaltung; beim Auffrischen schickt der Server sie nicht noch einmal. */
+  let last: { id: string; texts: string; messages: Map<string, { text: string; html?: string | undefined }> } | undefined;
+  const thread = async (t: string): Promise<MailThread> => {
+    const known = last?.id === t ? last : undefined;
+    const got = await call<{ thread: MailThread; texts?: string; same?: boolean }>("GET", `/mail/v1/threads/${id(t)}${query({ have: known?.texts })}`);
+    if (!got.same) {
+      last = got.texts ? { id: t, texts: got.texts, messages: new Map(got.thread.messages.map((m) => [m.id, { text: m.text, ...(m.html !== undefined ? { html: m.html } : {}) }])) } : undefined;
+      return got.thread;
+    }
+    return { ...got.thread, messages: got.thread.messages.map((m) => ({ ...m, ...known!.messages.get(m.id)! })) };
+  };
   return {
     accounts: async () => (await call<{ accounts: MailAccount[] }>("GET", "/mail/v1/accounts")).accounts,
     addAccount: async (input: MailAccountInput) => (await call<{ account: MailAccount }>("POST", "/mail/v1/accounts", input)).account,
@@ -57,8 +68,9 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     deleteFolder: async (accountId: string, path: string) => { await call("POST", "/mail/v1/folders/delete", { accountId, path }); },
     correspondents: async (q: string, limit?: number) => (await call<{ people: MailAddress[] }>("GET", `/mail/v1/correspondents${query({ q, limit })}`)).people,
     folders: async (accountId?: string) => (await call<{ folders: MailFolder[] }>("GET", `/mail/v1/folders${query({ account: accountId })}`)).folders,
-    threads: (q: MailThreadQuery = {}) => call<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean }>("GET", `/mail/v1/threads${query({ account: q.accountId, folder: q.folder, q: q.q, unread: q.unread, flagged: q.flagged, before: q.before, beforeId: q.beforeId, limit: q.limit })}`),
-    thread: async (t: string) => (await call<{ thread: MailThread }>("GET", `/mail/v1/threads/${id(t)}`)).thread,
+    threads: (q: MailThreadQuery = {}, o: MailListOptions = {}) => call<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean }>("GET", `/mail/v1/threads${query({ account: q.accountId, folder: q.folder, q: q.q, unread: q.unread, flagged: q.flagged, before: q.before, beforeId: q.beforeId, limit: q.limit, atOnce: o.atOnce })}`, undefined, o.signal),
+    thread,
+    messageIds: (ids) => call<{ ids: string[]; threads: number }>("POST", "/mail/v1/threads/messages", { ids }),
     message: async (m: string) => (await call<{ message: MailMessage }>("GET", `/mail/v1/messages/${id(m)}`)).message,
     setFlags: async (ids, flags) => { await call("POST", "/mail/v1/messages/flags", { ids, ...flags }); },
     move: async (ids, to) => { await call("POST", "/mail/v1/messages/move", { ids, to }); },

@@ -841,7 +841,14 @@ export function createApp(opts: AppOptions): App {
       // Schwärzen kann nur die App. Läufe des Servers selbst (`run`) bekommen nie geschwärzten Text.
       const session = !run && caller?.kind === "owner" && !caller.device ? url.searchParams.get("session") : null;
       const scope = run ? () => runScope(sync.store, run) : chat ? () => ({}) : undefined;
-      const [own, linked, plan] = await Promise.all([mcpTools(scope !== undefined), scope ? connections.host(scope) : undefined, scope?.() ? planTools(run) : undefined]);
+      // Eine CLI beginnt mit `initialize`; auf Werkzeuge verbundener Dienste wartet erst, wer sie auflistet oder ruft.
+      const methods = (Array.isArray(parsed) ? parsed : [parsed]).map((m: { method?: unknown } | null) => m?.method);
+      const needsTools = methods.some((m) => m === "tools/list" || m === "tools/call");
+      const needsLinked = methods.includes("tools/list") || (needsTools && body.includes("mcp__"));
+      const linkedTools = scope ? connections.host(scope) : undefined;
+      if (!needsLinked) linkedTools?.catch(() => undefined);
+      const [own, linked, plan] = needsTools
+        ? await Promise.all([mcpTools(scope !== undefined), needsLinked ? linkedTools : undefined, scope?.() ? planTools(run) : undefined]) : [];
       const hosts = [own, plan, linked].filter((h) => h !== undefined);
       const extra = hosts.length ? combineToolHosts(...hosts) : undefined;
       const scoped = (name: string) => name.startsWith("mcp__") || plan?.specs.some((s) => s.name === name) === true;

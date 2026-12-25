@@ -114,6 +114,22 @@ describe("BSD-257 ChatGPT über Codex", () => {
     expect(textOf(gone)).toBe("gpt-fake@low");
   });
 
+  it("ein Chat holt nur die Ereignisse, nicht mit jedem Wort die ganze Sitzung samt Befehlen der CLI", async () => {
+    const { url, root } = await setup("chatgpt");
+    const answers: Record<string, unknown>[] = [];
+    const client = new CodingClient({ url, token: TOKEN, fetch: async (u, init) => {
+      const r = await fetch(u, init);
+      if (String(u).includes("/events?")) answers.push(await r.clone().json() as Record<string, unknown>);
+      return r;
+    } });
+    expect(textOf(await turn(new CodexChatEngine({ backend: client, level: "auto", sessions: new Map(), key: "k" }), "hello"))).toBe("Hi there");
+    expect(answers.length).toBeGreaterThan(0);
+    for (const a of answers) expect(Object.keys(a).sort()).toEqual(["events", "next", "state"]);
+    // Die Coding-Ansicht braucht sie weiter.
+    const v = await client.create({ agent: "codex", cwd: root });
+    expect((await client.events(v.id, 0)).session).toMatchObject({ id: v.id });
+  });
+
   it("neue Sitzung mit Verlauf bekommt das Transkript; Einzelaufruf schließt die Sitzung", async () => {
     const { client } = await setup("chatgpt");
     const once = new CodexChatEngine({ backend: client, level: "auto", sessions: new Map(), waitMs: 1000 });

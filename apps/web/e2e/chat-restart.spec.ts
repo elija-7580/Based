@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fullShell } from "./full-shell.js";
 
 // Laufende Antwort und Neustart des Servers (24.12.2026), am echten based-server mit dem Fake-Agenten als „claude“:
 // ein Aussetzer der Verbindung kostet nichts, ein Neustart wird gesagt und lässt sich mit einem Klick fortsetzen,
@@ -69,6 +70,7 @@ test.afterAll(async () => {
 });
 
 async function openChat(page: Page) {
+  await fullShell(page.context());
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
   await page.reload();

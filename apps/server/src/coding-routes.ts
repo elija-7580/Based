@@ -89,7 +89,9 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   router.add("GET", "/coding/sessions/:id/events", ({ params, url, signal }) => guarded(async () => {
     const since = Number(url.searchParams.get("since") ?? 0);
     if (!Number.isInteger(since) || since < 0) return error("since must be a non-negative integer", 400);
-    return json(await coding.events(params.id!, since, waitParam(url, longPollMs), signal));
+    const { session, ...news } = await coding.events(params.id!, since, waitParam(url, longPollMs), signal);
+    // Ein Chat braucht nur die Ereignisse. Die Sitzung trägt alle Befehle der CLI (viele KB) und ginge sonst mit jedem Wort mit.
+    return json(url.searchParams.get("session") === "0" ? news : { ...news, session });
   }));
 
   router.add("POST", "/coding/sessions/:id/prompt", ({ params, body }) => guarded(() => {
