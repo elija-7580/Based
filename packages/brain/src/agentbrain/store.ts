@@ -421,23 +421,30 @@ export class AgentBrain {
 
   // MARK: Skills
 
-  skills(enabledOnly = false): SkillRecord[] {
+  /** Alle Skills ohne ihren Text: der wird je Skill aus den Blöcken der Seite gebaut und kostet das meiste. */
+  skillList(enabledOnly = false): Omit<SkillRecord, "body">[] {
     const ids = this.find();
     if (!ids) return [];
     const db = ids.skillsDB;
     return this.rows(db).map((row) => ({
       id: row.id, name: titleOf(this.store, row.id), description: this.text(row, db, "Description"), enabled: this.bool(row, db, "Enabled", true),
-      body: this.body(row.id), extraFrontmatter: this.text(row, db, "Frontmatter"),
+      extraFrontmatter: this.text(row, db, "Frontmatter"),
     })).filter((s) => !enabledOnly || s.enabled).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  skills(enabledOnly = false): SkillRecord[] {
+    return this.skillList(enabledOnly).map((s) => ({ ...s, body: this.body(s.id) }));
+  }
+
   skill(id: string): SkillRecord | undefined {
-    return this.skills().find((s) => s.id === id);
+    const s = this.skillList().find((x) => x.id === id);
+    return s && { ...s, body: this.body(s.id) };
   }
 
   skillByName(name: string): SkillRecord | undefined {
     const n = name.trim().toLowerCase();
-    return this.skills().find((s) => s.name.toLowerCase() === n);
+    const s = this.skillList().find((x) => x.name.toLowerCase() === n);
+    return s && { ...s, body: this.body(s.id) };
   }
 
   /** Skill anlegen oder (gleicher Name) aktualisieren. */

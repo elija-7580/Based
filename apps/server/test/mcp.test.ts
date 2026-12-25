@@ -757,6 +757,23 @@ describe("MCP: Projekte schreiben (BSD-221 Teil 3d)", () => {
     expect((got.messages[0]!.content as { text: string }).text).toBe("List what got done this week.\n\n---\nProject Alpha");
   });
 
+  it("Werkzeugaufrufe und Listen bauen keinen Skill-Text; ein abgerufener Prompt genau einen, mit dem Stand von jetzt", async () => {
+    const { app, client, call } = await httpClient();
+    const brain = new AgentBrain(app.sync.store);
+    brain.ensure();
+    for (let i = 0; i < 5; i++) brain.saveSkill({ name: `Skill ${i}`, description: "d", body: `Text ${i}` });
+    const body = vi.spyOn(AgentBrain.prototype, "body");
+    cleanup.push(async () => body.mockRestore());
+    await client.listTools();
+    await call("list_pages");
+    expect((await client.listPrompts()).prompts).toHaveLength(5);
+    expect(body).toHaveBeenCalledTimes(0);
+    brain.saveSkill({ name: "Skill 3", description: "d", body: "New text" });
+    body.mockClear();
+    expect((await client.getPrompt({ name: "skill-3" })).messages[0]!.content).toMatchObject({ text: "New text" });
+    expect(body).toHaveBeenCalledTimes(1);
+  });
+
   it("BSD-221 Teil 3e: resolve_inbox nur mit ausdrücklicher allow-Regel; erlauben reiht den Lauf wieder ein, ablehnen beendet ihn", async () => {
     const { app, call } = await httpClient();
     const store = app.sync.store;

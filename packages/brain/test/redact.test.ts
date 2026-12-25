@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   detectSensitive, ibanValid, luhnValid, placeholdersIn, redactionPlan, redactMessages, RedactingEngine, RedactingProvider, Redactor, ModelEngine, ScriptedEngine,
   type RedactKind,
@@ -215,5 +215,33 @@ describe("placeholders stay inside their request (second review, 24.12.2026)", (
     expect((await host.call("mail_send", settled)).isError).toBe(false);
     expect(ran).toEqual([{ text: "Fine", subject: "Re: <PHONE_7>" }]);
     await expect(host.settle!("mail_send", { to: "<EMAIL_3>", text: "Fine" })).rejects.toThrow("Nothing was saved or run");
+  });
+
+  it("the next step only searches new text; names, kinds and exceptions apply at once", () => {
+    const matchAll = vi.spyOn(String.prototype, "matchAll");
+    // Die Mail-Regel läuft genau einmal je durchsuchtem Text.
+    const searches = () => matchAll.mock.calls.filter(([re]) => (re as RegExp).source.startsWith("[A-Za-z0-9._%+-]+@")).length;
+    try {
+      const r = new Redactor({ names: ["Anna Schmidt"] });
+      const history = Array.from({ length: 50 }, (_, i) => user(`Note ${i}: Anna Schmidt wrote to a${i}@example.org, Jonas did not.`));
+      const first = redactMessages(r, history);
+      expect(searches()).toBe(50);
+      matchAll.mockClear();
+      const second = redactMessages(r, [...history, user("Jonas asks b@example.org")]);
+      expect(searches()).toBe(1);
+      expect(second.slice(0, 50)).toEqual(first);
+      expect(second[50]!.content).toBe("Jonas asks <EMAIL_51>");
+      r.configure({ names: ["Anna Schmidt", "Jonas Weber"], kinds: new Set(["PERSON"]), except: new Set(["Anna Schmidt"]) });
+      expect(redactMessages(r, history.slice(0, 1))[0]!.content).toBe("Note 0: Anna Schmidt wrote to a0@example.org, <PERSON_2> did not.");
+    } finally {
+      matchAll.mockRestore();
+    }
+  });
+
+  it("a names list changed in place is searched for anew", () => {
+    const names = ["Anna Schmidt"];
+    expect(detectSensitive("Anna and Jonas", { names }).map((d) => d.value)).toEqual(["Anna"]);
+    names.push("Jonas Weber");
+    expect(detectSensitive("Anna and Jonas", { names }).map((d) => d.value)).toEqual(["Anna", "Jonas"]);
   });
 });
