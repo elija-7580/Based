@@ -12,7 +12,13 @@ export function openNodeDatabase(path = ":memory:"): SqlDatabase {
   const db: DatabaseSyncType = new DatabaseSync(path);
   // Hält ein anderer Prozess die Datei kurz (Backup, sqlite3 von Hand), warten statt sofort mit „locked“ zu scheitern.
   db.exec("PRAGMA busy_timeout = 5000");
-  if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
+  if (path !== ":memory:") {
+    db.exec("PRAGMA journal_mode = WAL");
+    // Große Schreibwellen (erster Abgleich, Import): mehr Seiten im Speicher, das WAL erst ab 16 statt 4 MB in die Datei
+    // zurückschreiben. Jede Transaktion wartet weiter auf die Platte (`synchronous` bleibt FULL). Beides gilt nur für
+    // diese Verbindung.
+    db.exec("PRAGMA cache_size = -16384; PRAGMA wal_autocheckpoint = 4000");
+  }
   const statements = new Map<string, ReturnType<DatabaseSyncType["prepare"]>>();
   const prepare = (sql: string) => {
     let st = statements.get(sql);

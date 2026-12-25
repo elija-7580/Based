@@ -136,7 +136,8 @@ html:not([data-phone]) .home {
   .home-needs .based-approval, .home-needs .based-approval-actions { flex-wrap: nowrap; }
   .home-needs .based-approval { min-height: var(--space-8); }
   .home-needs .based-approval-text { flex-basis: 0; }
-  .home-needs { container: needs / inline-size; }
+  /* Breite Fenster: Allow und Deny bleiben bei dem, was sie erlauben (25.12.2026). */
+  .home-needs { container: needs / inline-size; max-width: 46rem; }
   .home-needs-more { display: block; margin-inline-start: var(--space-4); }
   .home-agenda-head nav .astryx-button { color: var(--muted); }
   .home-group-label > span:first-child { color: var(--ink); font-weight: var(--weight-heading); }
@@ -197,7 +198,17 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
   html:not([data-phone]) .home :is(.home-main, .home-main > .home-list, .home-side, .home-idle) { overflow: visible; flex: none; }
   html:not([data-phone]) .home .home-bottom { order: 2; position: sticky; bottom: 0; z-index: 3; }
 }
+@container home (min-width: 84rem) {
+  html:not([data-phone]) .home .home-inner { --home-day: 24rem; }
+}
+/* Niedrige Fenster: solange niemand schreibt, ist das Eingabefeld eine Zeile; Projekt und Modell kommen mit dem Fokus. */
 @media (max-height: 43rem) {
+  html:not([data-phone]) .home .home-dock:not(:focus-within, :has([aria-expanded="true"], .composer-input:not(:placeholder-shown))) {
+    .home-planner, .composer-field > .based-inline-status { display: none; }
+    .composer-field { flex-flow: row wrap; align-items: center; padding-block: var(--space-1); }
+    .composer-input { flex: 1; width: auto; min-width: 0; }
+    .composer-bar { flex: none; }
+  }
   html:not([data-phone]) .home { .home-top { padding-block-start: var(--space-3); } .home-greet > .home-sentence { display: none; } .home-main { padding-block-start: var(--space-3); } .home-bottom { padding-block-end: var(--space-2); } }
 }
 /* Telefon: die Eingabe steht fest am Fuß, Projekt und Modell erscheinen erst beim Schreiben; Projekte vor der Liste. */

@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { pickView } from "./pick-view.js";
 
 // Abnahme Home und Tasks (22.12.2026): die Abläufe, die beim Durchspielen mit echtem Server gefehlt haben oder
 // falsch liefen. Jeder Test hält eine Behebung fest:
@@ -115,14 +116,14 @@ test("Tasks: Fälligkeit mit zweistelligem Tag tippen; der Gantt zeigt die Aufga
   const label = day.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   await expect(due).toContainText(label);
 
-  await tracker(page).getByRole("tab", { name: "Gantt", exact: true }).click();
+  await pickView(tracker(page), "Gantt");
   const bar = tracker(page).locator(".dbui-tl-bar").filter({ hasText: "Prepare launch post" });
   await expect(bar).toBeVisible();
   await expect(tracker(page).getByRole("button", { name: /^No date/ })).toContainText("0");
   // verschieben (Alt →): die Fälligkeit wandert einen Tag, ein Beginn entsteht nicht
   await bar.focus();
   await page.keyboard.press("Alt+ArrowRight");
-  await tracker(page).getByRole("tab", { name: "All tasks", exact: true }).click();
+  await pickView(tracker(page), "All tasks");
   const next = new Date(day);
   next.setDate(next.getDate() + 1);
   await expect(await cell(page, "Prepare launch post", "Due")).toContainText(next.toLocaleDateString("en-US", { month: "short", day: "numeric" }));
@@ -135,7 +136,7 @@ test("Tasks: Abhängigkeit im Gantt ziehen und über das Menü der wartenden Auf
   await addTask(page, "Design the page");
   await addTask(page, "Build the page");
   await page.keyboard.press("Escape");
-  await tracker(page).getByRole("tab", { name: "Gantt", exact: true }).click();
+  await pickView(tracker(page), "Gantt");
   const scroll = tracker(page).locator(".dbui-tl-scroll");
   await expect(scroll).toBeVisible();
   const box = (await scroll.boundingBox())!;

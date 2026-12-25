@@ -23,6 +23,7 @@ const settle = async (n = 20) => {
 class FakeLocks implements LockManagerLike {
   private held = new Set<string>();
   private waiting = new Map<string, (() => void)[]>();
+  query = async () => ({ pending: [...this.waiting].flatMap(([name, list]) => list.map(() => ({ name }))) });
   request(name: string, cb: (lock: unknown) => Promise<unknown>): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const run = () => {
@@ -214,6 +215,65 @@ describe("Mehrere Tabs: ein Store-Tab, die anderen verbunden", () => {
     expect(d.client.title(id)).toBe("Still saved");
     const pd = await d.client.openPage(homePageID!);
     expect(pd.store.blocks.get(first)?.text).toBe("From C after takeover");
+  });
+
+  it("ohne andere Tabs geht nichts auf den Kanal; Seitenänderungen nur, wenn ein anderer Tab die Seite offen hat", async () => {
+    const env = { locks: new FakeLocks(), bus: new FakeBus() };
+    const kinds = () => env.bus.sent.splice(0).map((m) => { const w = m as { k: string; to?: string; ev?: Event }; return w.ev && !w.to ? w.ev.type : w.k; });
+    const a = tab(env, "A");
+    const { homePageID } = await a.client.init({});
+    await settle();
+    kinds();
+    const pa = await a.client.openPage(homePageID!);
+    const first = pa.store.children("b:" + homePageID)[0]!;
+    pa.store.setText(first, "Alone");
+    await a.client.command({ op: "createPage", title: "Alone too" });
+    await settle();
+    expect(kinds()).toEqual([]);
+
+    const b = tab(env, "B");
+    await b.client.init({});
+    await settle();
+    kinds();
+    pa.store.setText(first, "B has another page");
+    const id = await a.client.command<string>({ op: "createPage", title: "For both" });
+    await settle();
+    expect(b.client.title(id)).toBe("For both");
+    expect(kinds()).not.toContain("pageChanges");
+    const pb = await b.client.openPage(homePageID!);
+    pa.store.setText(first, "Now both");
+    await settle();
+    expect(pb.store.blocks.get(first)?.text).toBe("Now both");
+
+    b.link.close();
+    await settle();
+    kinds();
+    await a.client.command({ op: "rename", id, title: "Alone again" });
+    await settle();
+    expect(kinds()).toEqual([]);
+  });
+
+  it("wartet ein Tab auf das Lock, der sich hier nie gemeldet hat, geht weiter alles auf den Kanal", async () => {
+    const env = { locks: new FakeLocks(), bus: new FakeBus() };
+    const a = tab(env, "A");
+    void env.locks.request("based-store", async () => undefined);
+    await a.client.init({});
+    await settle();
+    env.bus.sent.length = 0;
+    await a.client.command({ op: "createPage", title: "Maybe seen" });
+    await settle();
+    expect(env.bus.sent.some((m) => (m as { ev?: Event }).ev?.type === "outline")).toBe(true);
+  });
+
+  it("kennt der Browser keine Auskunft über das Lock, geht weiter alles auf den Kanal", async () => {
+    const locks = new FakeLocks();
+    const env = { locks: { request: locks.request.bind(locks) }, bus: new FakeBus() };
+    const a = tab(env, "A");
+    await a.client.init({});
+    env.bus.sent.length = 0;
+    await a.client.command({ op: "createPage", title: "Maybe seen" });
+    await settle();
+    expect(env.bus.sent.some((m) => (m as { ev?: Event }).ev?.type === "outline")).toBe(true);
   });
 
   it("ohne Web Locks/BroadcastChannel: jeder Tab ist sein eigener Store-Tab", async () => {

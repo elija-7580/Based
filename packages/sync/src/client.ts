@@ -341,9 +341,15 @@ export interface ServerInfo {
 export const PULL_PAGE_BYTES = 2 * 1024 * 1024;
 /** Größte Seite in Records, die der Client von sich aus verlangt. */
 export const PULL_PAGE_MAX = 5000;
+/**
+ * Push in größeren Paketen: höchstens so viele Einträge und (als JSON, unkomprimiert) etwa so viele Zeichen. Der Server
+ * nimmt entpackt bis 32 MiB; die Grenze hier hält seine Transaktion kurz und passt gepackt durch übliche Proxys.
+ */
+export const PUSH_PAGE_MAX = 2000;
+export const PUSH_PAGE_CHARS = 1024 * 1024;
 const GZIP_MIN_CHARS = 1024;
 
-export interface SyncCapabilities { pullLimit: number; pullBytes: number | undefined; gzip: boolean }
+export interface SyncCapabilities { pullLimit: number; pullBytes: number | undefined; pushLimit: number; gzip: boolean }
 
 /**
  * Was der Client in dieser Runde nutzt. Ohne Angaben des Servers genau das Bisherige: Seiten zu `pageSize`, kein
@@ -351,13 +357,15 @@ export interface SyncCapabilities { pullLimit: number; pullBytes: number | undef
  */
 export function syncCapabilities(info: ServerInfo | undefined, pageSize: number, pageBytes: number): SyncCapabilities {
   const s = info?.sync;
-  if (!s || typeof s !== "object") return { pullLimit: pageSize, pullBytes: undefined, gzip: false };
+  if (!s || typeof s !== "object") return { pullLimit: pageSize, pullBytes: undefined, pushLimit: pageSize, gzip: false };
   const byBytes = s.pageBytes === true;
   // Größere Seiten nur zusammen mit der Byte-Grenze: 5 000 große Records wären sonst eine riesige Transaktion.
   const max = typeof s.maxPage === "number" && s.maxPage > 0 ? Math.floor(s.maxPage) : pageSize;
   return {
     pullLimit: byBytes ? Math.max(pageSize, Math.min(PULL_PAGE_MAX, max)) : pageSize,
     pullBytes: byBytes ? pageBytes : undefined,
+    // Nur gepackt: unkomprimiert bleiben die Pakete so klein wie bei jedem älteren Server.
+    pushLimit: byBytes && s.gzip === true ? Math.max(pageSize, Math.min(PUSH_PAGE_MAX, max)) : pageSize,
     gzip: s.gzip === true,
   };
 }
@@ -373,7 +381,14 @@ export async function gzipText(text: string): Promise<Uint8Array<ArrayBuffer> | 
   }
 }
 
+/** Ein Anfragekörper, der schon als JSON vorliegt. */
+class JSONText {
+  constructor(readonly text: string) {}
+}
+
 export class SyncClient {
+  /** Ein großes Paket war dem Server oder einem Proxy davor zu groß (413) – in dieser Sitzung wieder Pakete zu `pageSize`. */
+  private largePushRefused = false;
   /** ADR 0017 A2: ein komprimierter Push wurde abgelehnt – in dieser Sitzung unkomprimiert senden. */
   private gzipRefused = false;
   readonly baseURL: string;
@@ -459,7 +474,7 @@ export class SyncClient {
     };
     const init: RequestInit = { method, headers };
     if (body !== undefined) {
-      const text = JSON.stringify(body);
+      const text = body instanceof JSONText ? body.text : JSON.stringify(body);
       // ADR 0017 A2: Push komprimiert, wenn der Server es angekündigt hat und die Plattform es kann.
       const packed = gzip && text.length >= GZIP_MIN_CHARS ? await gzipText(text) : undefined;
       if (packed) {
@@ -668,6 +683,15 @@ export class SyncClient {
       return r.boot === this.boot && Date.now() - r.at < Math.min(PUSH_REFUSED_RETRY_MS * 2 ** (r.tries - 1), PUSH_REFUSED_RETRY_MAX_MS);
     };
 
+    /** JSON der Records des laufenden Pakets, das schon für dessen Größe gebraucht wurde. */
+    const texts = new Map<WireRecord, string>();
+    const textOf = (r: WireRecord): string => {
+      let text = texts.get(r);
+      if (text === undefined) texts.set(r, (text = JSON.stringify(r)));
+      return text;
+    };
+    /** Letzter Punkt im Verlauf des Servers aus einem Push; wird mit dem Push-Cursor zusammen gespeichert. */
+    let confirmed: { boot: unknown; seq: unknown } | undefined;
     /** Ein Push samt Antwort. `sent`: Stempel der gesendeten Records (Löschungen: `undefined`). */
     const push = async (records: WireRecord[], deletions: WireDeletion[]) => {
       type PushReply = { newer?: unknown; deleted?: unknown; seq?: number; boot?: unknown; rejected?: unknown; restamped?: unknown };
@@ -675,19 +699,23 @@ export class SyncClient {
       for (const r of records) sent.set(keyOf(r.kind, r.data.id), r.data.stamp as Stamp | undefined);
       for (const d of deletions) sent.set(keyOf(d.kind, d.id), undefined);
       let reply: PushReply;
+      const body = new JSONText(`{"records":[${records.map(textOf).join(",")}],"deletions":${JSON.stringify(deletions)}}`);
       try {
-        reply = await this.request<PushReply>("POST", "sync/v2/push" + (this.boot ? "?boot=1" : ""), { records, deletions }, signal, caps.gzip && !this.gzipRefused, epoch);
+        reply = await this.request<PushReply>("POST", "sync/v2/push" + (this.boot ? "?boot=1" : ""), body, signal, caps.gzip && !this.gzipRefused, epoch);
       } catch (e) {
         // Etwas zwischen Gerät und Server (Proxy) nimmt den komprimierten Körper nicht an: einmal unkomprimiert
         // wiederholen und für diese Sitzung dabei bleiben – sonst scheitert jede Runde gleich.
         if (!(caps.gzip && !this.gzipRefused && e instanceof SyncHTTPError && (e.status === 415 || (e.status === 400 && !BAD_PUSH.test(e.message))))) throw e;
         this.gzipRefused = true;
         log?.("warning", `Sync: compressed push was refused (HTTP ${e.status}); sending uncompressed`);
-        reply = await this.request<PushReply>("POST", "sync/v2/push" + (this.boot ? "?boot=1" : ""), { records, deletions }, signal, false, epoch);
+        reply = await this.request<PushReply>("POST", "sync/v2/push" + (this.boot ? "?boot=1" : ""), body, signal, false, epoch);
       }
-      this.seenHistory(reply.boot, reply.seq);
       const newer = decodeRecords(reply.newer, log);
       const deleted = decodeDeletions(reply.deleted, log);
+      // Der Punkt im Verlauf steht spätestens mit dem Cursor auf der Platte, der ihn voraussetzt (bricht es vorher ab,
+      // geht das Paket noch einmal hinaus). Kam etwas vom Server zurück, das gleich gespeichert wird: sofort.
+      confirmed = { boot: reply.boot, seq: reply.seq };
+      if (newer.length > 0 || deleted.keys.length > 0) this.persistence.setMetas(this.seenHistory(confirmed.boot, confirmed.seq));
       // BSD-285: vom Server abgelehnt (geteilte Seite ohne Bearbeiten-Recht): seine Kopie gilt trotz eigenem Stempel.
       const rejected = new Set(decodeDeletions(reply.rejected).keys);
       if (rejected.size > 0) log?.("warning", `Sync: ${rejected.size} change${rejected.size === 1 ? "" : "s"} not allowed on this shared page; reverted to the server's version`);
@@ -755,18 +783,31 @@ export class SyncClient {
       for (const key of keep) held.add(key);
       const queue = parentsFirst(withParents(ready, pushed));
       for (let i = 0; i < queue.length; i += this.pageSize) keep.push(...(await pushValid(queue.slice(i, i + this.pageSize), [])));
-      if (keep.length !== waiting.length) this.saveDeferred(keep);
+      if (keep.length !== waiting.length) {
+        if (confirmed) this.persistence.setMetas(this.seenHistory(confirmed.boot, confirmed.seq));
+        this.saveDeferred(keep);
+      }
       const late = waiting.length - keep.length;
       if (ready.length > 0 && late > 0) log?.("info", `Sync: pushed ${late} change${late === 1 ? "" : "s"} that could not be sent earlier`);
     }
+    /** Bis hier steht der Cursor auf der Platte. */
+    let saved = pushed;
+    /** Aus dem letzten Stück ging nichts hinaus: in großen Schritten weiter (nach einem Pull liegt hier alles Angekommene). */
+    let skipping = false;
     for (;;) {
-      const entries = this.persistence.changes(pushed, this.pageSize);
-      const last = entries[entries.length - 1];
-      if (!last) break;
+      const large = !this.largePushRefused && !this.gzipRefused;
+      const limit = large ? caps.pushLimit : this.pageSize;
+      const read = skipping ? Math.max(limit, PULL_PAGE_MAX) : limit;
+      const entries = this.persistence.changes(pushed, read);
+      if (entries.length === 0) break;
+      texts.clear();
       const records: WireRecord[] = [];
       const deletions: WireDeletion[] = [];
       const unread: RecordKeyString[] = [];
+      let taken = 0, chars = 0;
       for (const e of entries) {
+        if (records.length + deletions.length + unread.length >= limit || chars >= PUSH_PAGE_CHARS) break;
+        taken += 1;
         if (!goesOut(e) || early.get(e.key) === e.seq) continue;
         const i = e.key.indexOf(":");
         const kind = e.key.slice(0, i) as RecordKind, id = e.key.slice(i + 1);
@@ -775,20 +816,43 @@ export class SyncClient {
         if (e.deleted) deletions.push(e.deletedStamp ? { kind, id, stamp: e.deletedStamp } : { kind, id });
         else {
           const r = this.store.record(e.key);
-          if (r) records.push(r);
-          else unread.push(e.key);
+          if (r) {
+            records.push(r);
+            if (limit > this.pageSize) chars += textOf(r).length;
+          } else unread.push(e.key);
         }
       }
+      const last = entries[taken - 1]!.seq;
       if (unread.length > 0) log?.("warning", `Sync: ${unread.length} undecodable records not pushed`);
       for (const key of unread) held.add(key);
-      if (records.length > 0 || deletions.length > 0) unread.push(...(await pushValid(withParents(records, last.seq), deletions)));
+      if (records.length > 0 || deletions.length > 0) {
+        try {
+          unread.push(...(await pushValid(withParents(records, last), deletions)));
+        } catch (e) {
+          if (!(e instanceof SyncHTTPError && e.status === 413 && limit > this.pageSize)) throw e;
+          // Noch einmal ab dem Cursor, in kleinen Paketen; was davon schon ankam, erkennt der Server am Stempel.
+          // Vorgezogene Eltern gelten wieder als offen: vom abgewiesenen Paket kam vielleicht keiner an.
+          this.largePushRefused = true;
+          early.clear();
+          checkedParents.clear();
+          log?.("warning", "Sync: a large push was refused (HTTP 413); sending smaller ones");
+          continue;
+        }
+      }
       // Der Cursor geht an den unlesbaren Einträgen vorbei (sie dürfen den Rest nicht aufhalten); damit sie nicht für
       // immer liegen bleiben, werden ihre Schlüssel gemerkt, bevor der Cursor weiterrückt.
       if (unread.length > 0) this.saveDeferred([...this.deferredKeys(), ...unread]);
-      pushed = last.seq;
-      this.persistence.setMeta(PUSHED_KEY, String(pushed));
-      if (entries.length < this.pageSize) break;
+      pushed = last;
+      skipping = records.length === 0 && deletions.length === 0;
+      // Ein Stück, aus dem nichts hinausging, braucht keine eigene Transaktion: bis dahin steht der Cursor nur weiter hinten.
+      if (records.length > 0 || deletions.length > 0 || unread.length > 0) {
+        this.persistence.setMetas({ ...(confirmed ? this.seenHistory(confirmed.boot, confirmed.seq) : {}), [PUSHED_KEY]: String(pushed) });
+        saved = pushed;
+      }
+      if (taken === entries.length && entries.length < read) break;
     }
+    texts.clear();
+    if (saved !== pushed) this.persistence.setMeta(PUSHED_KEY, String(pushed));
     if (pushAll > 0) this.persistence.setMeta(PUSH_ALL_KEY, undefined);
 
     // Pull. Hat der Server Tombstones jenseits unseres Cursors entfernt (BSD-104), alles neu holen und
@@ -815,16 +879,23 @@ export class SyncClient {
     // Lokale Änderungen, die diese Version nicht lesen und deshalb nicht pushen konnte: Der Server kennt sie nicht,
     // sein (älterer) Stand darf sie nicht ersetzen.
     const guarded = new Set(this.deferredKeys());
+    type PullReply = { records?: unknown; deletions?: unknown; next?: unknown; more?: unknown; unreadable?: unknown; incomplete?: unknown; boot?: unknown } | null;
+    const fetchPage = (from: number) => this.request<PullReply>(
+      "GET",
+      `sync/v2/pull?after=${from}&limit=${caps.pullLimit}${caps.pullBytes ? `&bytes=${caps.pullBytes}` : ""}${this.boot ? "&boot=1" : ""}`,
+      undefined,
+      signal,
+      false,
+      epoch,
+    );
+    /** Die nächste Seite, schon unterwegs, während die vorige angewendet wird. Angewendet wird streng nacheinander. */
+    let ahead: { from: number; page: Promise<PullReply> } | undefined;
     /** Eine Seite ab `from` holen, prüfen und anwenden. Schreibt keinen Cursor. */
-    const readPage = async (from: number) => {
-      const page = await this.request<{ records?: unknown; deletions?: unknown; next?: unknown; more?: unknown; unreadable?: unknown; incomplete?: unknown; boot?: unknown } | null>(
-        "GET",
-        `sync/v2/pull?after=${from}&limit=${caps.pullLimit}${caps.pullBytes ? `&bytes=${caps.pullBytes}` : ""}${this.boot ? "&boot=1" : ""}`,
-        undefined,
-        signal,
-        false,
-        epoch,
-      );
+    const readPage = async (from: number, prefetch = false) => {
+      const early = ahead?.from === from ? ahead.page : undefined;
+      ahead = undefined;
+      const page = await (early ?? fetchPage(from));
+      alive();
       // Erst prüfen, dann anwenden: eine halbe oder widersprüchliche Seite ändert nichts und beendet die Runde.
       if (!page || typeof page !== "object") throw new Error("sync/v2/pull: reply is not an object");
       const rawRecords = listOf(page.records, "sync/v2/pull: records");
@@ -836,6 +907,12 @@ export class SyncClient {
       if (page.more === true && next === from) throw new Error(`sync/v2/pull: next did not advance (${next}) although more was announced`);
       if (page.incomplete !== undefined && typeof page.incomplete !== "boolean") throw new Error("sync/v2/pull: invalid incomplete flag");
       if (page.unreadable === null) throw new Error("sync/v2/pull: invalid unreadable list");
+      if (page.more && prefetch) {
+        const coming = fetchPage(next);
+        // Scheitert schon diese Seite, wartet niemand mehr auf die nächste; sonst meldet `await` den Fehler.
+        coming.catch(() => {});
+        ahead = { from: next, page: coming };
+      }
       const decoded = decodeRecordList(rawRecords, log);
       const deletions = decodeDeletions(rawDeletions, log);
       /** Im Bereich vorhanden, aber nicht lesbar – für dieses Gerät oder (vom Server gemeldet) für den Server selbst. */
@@ -855,7 +932,7 @@ export class SyncClient {
       if (page.incomplete === true) unknown += 1;
       let records = decoded.records;
       let removed = deletions.keys;
-      const present = records.map((r) => keyOf(r.kind, r.data.id));
+      const present = fullPull ? records.map((r) => keyOf(r.kind, r.data.id)) : [];
       let uncertain = 0;
       if (guarded.size > 0) {
         const hold = (key: RecordKeyString, incoming: Stamp | undefined) => {
@@ -881,7 +958,7 @@ export class SyncClient {
     const fresh: SkippedRange[] = [];
     for (;;) {
       const from = after;
-      const p = await readPage(from);
+      const p = await readPage(from, true);
       if (fullPull) {
         for (const k of p.present) seen.add(k);
         for (const k of p.missing) unreadable.add(k);
@@ -894,8 +971,7 @@ export class SyncClient {
         this.saveSkipped([...skippedBefore, ...fresh]);
       }
       after = p.next;
-      if (!fullPull) this.persistence.setMeta(PULLED_KEY, String(after));
-      this.seenHistory(p.boot, after);
+      this.persistence.setMetas({ ...(fullPull ? {} : { [PULLED_KEY]: String(after) }), ...this.seenHistory(p.boot, after) });
       if (!p.more) break;
     }
     // Nachholen: je Sitzung einmal (nach einem Update ist das die erste Runde), danach höchstens stündlich. Jede
@@ -1068,14 +1144,14 @@ export class SyncClient {
   }
 
   /**
-   * Den Punkt weiterrücken. Nur, wenn die Antwort vom selben Serverstart kommt wie `info` in dieser Runde: startet der
+   * Der weitergerückte Punkt als Meta-Eintrag (leer: nichts Neues), zum Speichern mit `setMetas`. Nur, wenn die Antwort vom selben Serverstart kommt wie `info` in dieser Runde: startet der
    * Server mittendrin neu (vielleicht mit einer Sicherung), prüft ihn erst die nächste Runde gegen den alten Punkt.
    */
-  private seenHistory(boot: unknown, seq: unknown) {
-    if (typeof boot !== "string" || boot !== this.boot || !Number.isSafeInteger(seq)) return;
+  private seenHistory(boot: unknown, seq: unknown): Record<string, string> {
+    if (typeof boot !== "string" || boot !== this.boot || !Number.isSafeInteger(seq)) return {};
     const known = this.history();
     const at = Math.max(seq as number, known?.seq ?? 0);
-    if (known?.boot !== boot || known.seq !== at) this.persistence.setMeta(HISTORY_KEY, JSON.stringify({ boot, seq: at }));
+    return known?.boot !== boot || known.seq !== at ? { [HISTORY_KEY]: JSON.stringify({ boot, seq: at }) } : {};
   }
 
   private pause(change: ServerChange): SyncServerChangeError {
@@ -1125,8 +1201,7 @@ export class SyncClient {
 
   private saveSkipped(ranges: SkippedRange[]) {
     const merged = mergeRanges(ranges);
-    const text = merged.length > 0 ? JSON.stringify(merged) : undefined;
-    if (text !== this.persistence.meta(PULL_SKIPPED_KEY)) this.persistence.setMeta(PULL_SKIPPED_KEY, text);
+    this.persistence.setMeta(PULL_SKIPPED_KEY, merged.length > 0 ? JSON.stringify(merged) : undefined);
   }
 
   private deferredKeys(): RecordKeyString[] {
@@ -1218,10 +1293,18 @@ export class SyncClient {
         const pulled = this.persistence.metaInt(PULLED_KEY);
         const started = Date.now();
         const r = await this.request<{ seq: number }>("GET", `sync/v2/wait?after=${pulled}&timeout=${timeoutSeconds}`, undefined, this.waitAbort.signal, false, epoch);
+        // Meist meldet sich hier der eigene Push: die laufende Runde holt ihn schon ab, noch eine wäre umsonst.
+        if (r.seq > this.persistence.metaInt(PULLED_KEY) && this.syncing) {
+          await this.syncing;
+          if (this.stopped || epoch !== this.epoch) return;
+        }
+        const behind = r.seq > this.persistence.metaInt(PULLED_KEY);
+        if (behind) await this.syncNow();
+        // Die Runde scheitert, der Server meldet aber weiter Neues (z. B. seine Platte ist voll): mit Abstand, nicht ohne Pause.
+        if (behind && this.lastError !== undefined && r.seq > this.persistence.metaInt(PULLED_KEY)) throw new Error(this.lastError);
         backoff = 2_000;
-        if (r.seq > this.persistence.metaInt(PULLED_KEY)) await this.syncNow();
         // Ein Server/Proxy, der sofort ohne Änderung antwortet, darf keine Endlosschleife auslösen.
-        else if (Date.now() - started < 1_000) await new Promise((res) => setTimeout(res, 1_000));
+        if (r.seq <= pulled && Date.now() - started < 1_000) await new Promise((res) => setTimeout(res, 1_000));
       } catch {
         if (this.stopped || epoch !== this.epoch) return;
         await new Promise((res) => setTimeout(res, backoff));

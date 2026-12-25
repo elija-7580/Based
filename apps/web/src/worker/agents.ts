@@ -164,6 +164,9 @@ export type AgentAction =
   | { op: "suggestionSettle"; id: string; as: "done" | "dismissed" }
   | { op: "suggestionsRefresh" };
 
+/** Alles, woraus der Stand (`snapshot`) und der Eingang entstehen; diese Records liegen an der Wurzel. */
+const SNAPSHOT_TYPES: readonly string[] = [...AGENT_RECORD_TYPES, ...INBOX_RECORD_TYPES, WORKSPACE_EVENT, PAGE_COMMENT_TYPE, CONNECTION_TYPE];
+
 /** So lange nach einer Änderung an Läufen oder Aufträgen wartet der Worker, bevor er den Eingang abgleicht. */
 const INBOX_SYNC_DELAY_MS = 400;
 // A run may consult approved skills and save memories under its own name. It cannot rewrite skills.
@@ -183,6 +186,8 @@ export class AgentHost {
   private readonly runRows: RunRows;
   readonly inbox: InboxStore;
   private dirty = false;
+  /** Records hinter dem letzten Stand (`takeSnapshot`); vorher unbekannt: dann zählt jede Löschung. */
+  private known: ReadonlySet<string> | undefined;
   /** Routinen mit Auslösern: hört auf Änderungen, die in diesem Worker entstehen. */
   readonly routines: RoutineWatcher;
   private syncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -518,8 +523,13 @@ export class AgentHost {
     return out;
   }
 
-  /** Hat sich ein Agenten-Record geändert (lokal, anderer Tab oder Sync)? Gelöschte erkennt man am fehlenden Block. */
-  noteChange(change: StoreChange) {
+  /**
+   * Hat sich ein Agenten-Record geändert (lokal, anderer Tab oder Sync)? Gelöschte erkennt man am fehlenden Block, und
+   * nur wenn der letzte Stand sie enthielt (25.12.2026: sonst kostete jeder gelöschte Textblock den ganzen Stand,
+   * ~400 KB bei 300 Läufen). Antwort: Braucht diese Änderung einen neuen Stand?
+   */
+  noteChange(change: StoreChange): boolean {
+    let fresh = false;
     this.taskRows.noteChange(change);
     this.runRows.noteChange(change);
     this.routines.note(change);
@@ -527,27 +537,29 @@ export class AgentHost {
       const { kind, id } = parseKey(key);
       if (kind !== "block") continue;
       const b = this.store.blocks.get(id);
+      if (!b && this.known && !this.known.has(id) && !this.inbox.showsTitleOf(id)) continue;
       if (b && (b.type === WORKSPACE_EVENT || INBOX_RECORD_TYPES.has(b.type))) {
-        this.dirty = true;
+        this.dirty = fresh = true;
         continue;
       }
       if (b?.type === PAGE_COMMENT_TYPE) {
-        this.dirty = true;
+        this.dirty = fresh = true;
         this.scheduleInboxSync();
         continue;
       }
       // Eine Sprachnotiz wurde nach dem Gesagten benannt: ihre Quittung im Eingang zeigt den neuen Titel.
       if (b && this.inbox.showsTitleOf(id)) {
-        this.dirty = true;
+        this.dirty = fresh = true;
         continue;
       }
       if (!b || AGENT_RECORD_TYPES.has(b.type) || b.type === CONNECTION_TYPE) {
         this.dirty = true;
         // Ein Lauf, Auftrag oder Zeitplan hat sich geändert: der Eingang zieht nach.
         if (b && b.type !== CONNECTION_TYPE) this.scheduleInboxSync();
-        return;
+        return true;
       }
     }
+    return fresh;
   }
 
   /** Der Mensch hat diese Blöcke in einer Ansicht geändert (Replik): Aufgaben mit einem Agenten als Zuständigem werden Läufe. */
@@ -555,10 +567,18 @@ export class AgentHost {
     this.taskRows.noteEdited(blockIDs);
   }
 
+  get needsSnapshot(): boolean {
+    return this.dirty;
+  }
+
   /** Neuer Stand, falls sich seit dem letzten Aufruf etwas geändert hat. */
   takeSnapshot(): AgentSnapshot | undefined {
     if (!this.dirty) return undefined;
     this.dirty = false;
+    // Vor dem Lesen: was danach dazukommt, meldet sich über `noteChange` und macht den Stand ohnehin neu.
+    const known = new Set<string>();
+    for (const type of SNAPSHOT_TYPES) for (const id of this.store.rootIDs(type)) known.add(id);
+    this.known = known;
     return this.snapshot();
   }
 }

@@ -1216,10 +1216,11 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 
 .panes.split > .panel[data-pane="left"] { flex-grow: var(--pane-share, 0.5); }
 .panes.split > .panel[data-pane="right"] { flex-grow: calc(1 - var(--pane-share, 0.5)); order: 2; }
-.panes.split > .pane-divider {
+.panes.split > .pane-divider, .inbox-panes > .pane-divider {
   flex: 0 0 var(--space-2); cursor: col-resize; touch-action: none; user-select: none;
-  display: grid; place-items: center; order: 1;
+  display: grid; place-items: center;
 }
+.panes.split > .pane-divider { order: 1; }
 .pane-divider::before { content: ""; height: var(--space-7); width: var(--marker-width); border-radius: var(--radius-pill); background: var(--line); }
 .pane-divider:is(:hover, :focus-visible, :active)::before { background: var(--ink-2); }
 @container (max-width: 45rem) {

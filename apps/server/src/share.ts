@@ -909,7 +909,8 @@ export class ShareService {
       if (keepsPage || chain.some((id) => kept.has(id))) rejected.push(w.key);
       else deletions.push(w.key);
     }
-    const stamps = new Map([...body.stamps].filter(([k]) => deletions.includes(k)));
+    const accepted = new Set(deletions);
+    const stamps = new Map([...body.stamps].filter(([k]) => accepted.has(k)));
     const who = ShareService.who(p);
     const settle = who ? this.assets.beforePush(who, allowed, deletions, (hash) => this.canReadAsset(p, hash)) : undefined;
     const reply = sync.pushDecoded({ records: allowed, deletions, stamps });

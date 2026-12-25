@@ -17,7 +17,7 @@
 /* Sechs Kacheln: alle nebeneinander oder zwei volle Reihen, nie eine allein (25.12.2026). */
 .team-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
 .team-tile { display: flex; flex-direction: column; gap: var(--space-half); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-raised); min-width: 0; }
-.team-tile dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-tile dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); }
 @container (max-width: 46rem) { .team-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .team-chart { display: flex; align-items: flex-end; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); user-select: none; }
 .team-chart-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
@@ -280,9 +280,13 @@ a.plan-tile:hover { background: var(--surface-raised); }
 /* Schmales Fenster ohne Spalte des Bereichs: die Reiter stehen über der Fläche, nicht daneben. */
 .content[data-fill] > .area-strip { flex: none; margin: 0; padding-inline: var(--space-4); }
 .content[data-fill] > .column { flex: 1; min-width: 0; min-height: 0; gap: 0; }
+/* Runs: die Datenbank füllt die Fläche unter dem Kopf, es rollt nur ihr Inhalt. */
+.content[data-fill="runs"] > .column { max-width: none; }
+.content[data-fill="runs"] .page-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-inline: 0; }
+.content[data-fill="runs"] .page-body > .shell-database.full { flex: 1 1 0; height: auto; min-height: 0; }
 .content[data-fill] .team-usage-warning { padding: var(--space-2) var(--space-4); }
 .agents-view { flex: 1; min-height: 0; display: flex; container: agents / inline-size; border-top: 1px solid var(--line); }
-.agents-grid { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: 13rem minmax(0, 3fr) minmax(18rem, 2fr); grid-template-rows: minmax(0, 1fr); }
+.agents-grid { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: 13rem minmax(0, 3fr) minmax(22.5rem, 2fr); grid-template-rows: minmax(0, 1fr); }
 .agents-col { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .agents-col + .agents-col { border-inline-start: 1px solid var(--line); }
 .agents-who { padding: var(--space-3) var(--space-2) var(--space-3) var(--space-5); display: flex; flex-direction: column; gap: var(--space-half); }
@@ -323,6 +327,16 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .agents-steps li[data-failed] { color: var(--danger); }
 .agents-back { display: none; }
 /* Neben Leiste und Spalte des Bereichs bleiben bei 1280 px rund 51rem: die Vorschau (mit dem Hinweis auf das Modell) bleibt ab 50rem stehen. */
+/* Reicht es neben Leiste und Bereich nicht für drei Spalten (1280 px), stehen die Agenten als Zeile über den Aufgaben: die
+   Einzelheiten einer Freigabe behalten 360 px (25.12.2026). */
+@container agents (50rem < width <= 62rem) {
+  .agents-grid { grid-template-columns: minmax(0, 1fr) 22.5rem; grid-template-rows: auto minmax(0, 1fr); }
+  .agents-col.agents-who { grid-column: 1 / -1; flex-direction: row; align-items: center; overflow: auto hidden; padding: var(--space-2) var(--space-4); }
+  .agents-list { flex-direction: row; margin: 0; padding: 0; border-top: 0; }
+  .agents-who .based-choice { flex: none; width: 8.5rem; }
+  .agents-col.agents-tasks { border-inline-start: 0; }
+  .agents-col:is(.agents-tasks, .agents-preview) { border-top: 1px solid var(--line); }
+}
 @container agents (max-width: 50rem) {
   .agents-grid { grid-template-columns: 13rem minmax(0, 1fr); }
   .agents-preview { display: none; }
