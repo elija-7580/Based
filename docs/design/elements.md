@@ -127,7 +127,8 @@ was schwebt. Schatten nur für das, was wirklich darüber liegt; Flächen haben 
 nicht durch Farbe oder Versalien. Lose Sätze ohne Aufgabe („1 agent is working …“) entfallen.
 
 **15 · Einstieg.** Beim ersten Start und in der Tour steht der Titel auf einem farbigen Tisch mit einer Figur der Website
-(`Desk`, Tokens `desk-*`). Nur dort; Regeln in `README.md`, „Einstieg“.
+(`Desk`, Tokens `desk-*`). Vorlagen sind kleine Tische (`.welcome-template`), die Wege davor Zeilen mit Pfeil
+(`.welcome-choice`). Nur dort; Regeln in `README.md`, „Einstieg“.
 
 ### Fenster nur im Notfall (seit 22. 12. 2026)
 
