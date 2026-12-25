@@ -19,6 +19,8 @@ export interface DueItem {
   undated?: boolean;
   /** Offenes Kästchen in einer Seite (`openTodos`): Kennung des To-do-Blocks; `rowID` ist dann die Seite, auf der es steht. */
   todoID?: string;
+  /** Kästchen: zuletzt geändert (ms seit 1970). Home klappt damit ältere Kästchen ein. */
+  changedMs?: number;
 }
 
 const toMs = (swift: number) => swift * 1000 + SWIFT_EPOCH_MS;
@@ -51,6 +53,9 @@ export function dueRule(db: Database): Rule | undefined {
   return undefined;
 }
 
+/** Elija 24.12.2026: je Datenbank abschaltbar, ob ihre Zeilen auf Home (und im Überblick der Agenten) als fällig zählen. */
+export const hiddenOnHome = (store: WorkspaceStore, db: Database): boolean => store.blocks.get(db.blockID)?.props?.format?.hideOnHome === true;
+
 /** Fällige, offene Zeilen mit Datum in [fromMs, toMs], nach Fälligkeit sortiert (höchstens `limit`). */
 export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, limit = 50): DueItem[] {
   const out: DueItem[] = [];
@@ -60,6 +65,7 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
     if (store.blocks.get(db.blockID)?.parent === "b:" + CRM_BLOCK_ID) continue;
     // Läufe der Agenten (24.12.2026): „Started“ ist ein Zeitpunkt, keine Fälligkeit; was dich braucht, meldet der Lauf selbst.
     if (isRunsDatabase(store.blocks.get(db.blockID))) continue;
+    if (hiddenOnHome(store, db)) continue;
     const rule = dueRule(db);
     if (!rule) continue;
     // 24.12.2026 (Elija: „manche gehen weg, manche nicht … macht wenig Sinn“): Nur was sich erledigen lässt, ist eine
@@ -87,7 +93,7 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
  */
 export function openTasks(store: WorkspaceStore, limit = 8): DueItem[] {
   const db = store.databases.get(WORKSPACE_TASKS_DATABASE_ID);
-  if (!db || !store.blocks.has(db.blockID) || isTrashed(store, db.blockID)) return [];
+  if (!db || !store.blocks.has(db.blockID) || isTrashed(store, db.blockID) || hiddenOnHome(store, db)) return [];
   const rule = dueRule(db);
   if (!rule) return [];
   const dbTitle = plainText(db.title) || "Tasks";
@@ -160,7 +166,7 @@ export class OpenTodoIndex {
     found.sort((a, b) => b.block.updatedAt - a.block.updatedAt || (a.block.id < b.block.id ? -1 : 1));
     const items = found.slice(0, limit).map(({ block, pageID }): DueItem => ({
       rowID: pageID, title: plainText(block.text).trim(), databaseID: "", databaseTitle: titleOf(store, pageID) || "Untitled",
-      dueMs: 0, allDay: true, undated: true, todoID: block.id,
+      dueMs: 0, allDay: true, undated: true, todoID: block.id, changedMs: toMs(block.updatedAt),
     }));
     return { items, total: found.length };
   }

@@ -5,6 +5,7 @@
 // Management-Plattform). „Starts“ wählt die Uhr oder ein Ereignis; je nach Wahl kommen die Felder dazu (Datenbank,
 // Property, „Becomes“, Minuten vor einem Termin). Beim Ändern zeigt der zweite Reiter die letzten Läufe mit ihrem
 // Anlass. Geprüft und in den Record übersetzt wird in ./routines.ts (rein, getestet).
+import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { guarded } from "../shell/ViewBoundary.js";
 import { DevicePicker } from "./DevicePicker.js";
@@ -300,7 +301,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
       </BasedInlineForm>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "routine"}?`}
         description="It stops running. Pages it already wrote stay." actionLabel="Remove routine"
-        onConfirm={async () => { await client.agents({ op: "deleteSchedule", id: id! }); onClose(); }} />
+        onConfirm={async () => { await runUndoable(client, { op: "agents", q: { op: "deleteSchedule", id: id! } }, `Removed ${cur?.name ?? "routine"}`); onClose(); }} />
     </>
   );
 }

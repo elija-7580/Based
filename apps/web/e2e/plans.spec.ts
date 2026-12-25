@@ -107,7 +107,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // Tastenkappen: Start trägt ⌘↵/Ctrl+Enter, die Leiste nennt die Tasten des Graphen
     const startButton = page.getByRole("button", { name: /^Start( |$)/ });
-    await expect(startButton.locator(".based-button-keys")).toBeVisible();
+    await expect(startButton.locator(".based-button-keys")).toBeAttached();
     await expect(page.getByTestId("team-keys")).toContainText("start");
     await expect(page.getByTestId("team-keys")).toContainText("new plan");
     await expect(page.getByTestId("team-keys").locator(".keycaps")).toHaveCount(6);
@@ -120,7 +120,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("ControlOrMeta+Enter");
     await expect(page.getByTestId("team-plan-status")).toContainText("Running · 0 of 4 done");
     await expect(startButton).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Cancel plan" }).locator(".based-button-keys")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cancel plan" }).locator(".based-button-keys")).toBeAttached();
     await expect(graph.locator('.plan-tile[data-tile="c"]')).toHaveAttribute("data-tone", "waiting");
     await expect(graph.locator('.plan-tile[data-tile="a"]')).toHaveAttribute("data-tone", "running");
     await shots(page, "running", theme, browserName);
@@ -145,7 +145,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("team-plan-wave").first()).toContainText(/1 of 2 · €0\.1\d/);
     await expect(list.getByRole("option", { selected: true })).toContainText("1 needs you");
     const retry = page.getByRole("button", { name: /^Retry/ });
-    await expect(retry.locator(".based-button-keys")).toBeVisible();
+    await expect(retry.locator(".based-button-keys")).toBeAttached();
     await expect(page.getByTestId("team-keys")).toContainText("retry");
     await expect(page.getByTestId("team-keys")).not.toContainText("start");
     await shots(page, "blocked", theme, browserName);
@@ -222,7 +222,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.locator("body").press("n");
     const dialog = page.getByTestId("team-plan-form");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("button", { name: /Create plan/ }).locator(".based-button-keys")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Create plan/ }).locator(".based-button-keys")).toBeAttached();
     await expect(page.getByTestId("team-plan-template-desc")).toContainText("Build a feature · 6 steps");
     // ohne Ziel kein Plan
     await page.keyboard.press("ControlOrMeta+Enter");
@@ -247,7 +247,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("team-plan-status")).toContainText("Draft · 0 of 4 done · €0.00 of €2.00");
     await expect(page.getByTestId("team-plan-graph").locator(".plan-tile")).toHaveCount(4);
     await expect(page.getByTestId("team-plan-context")).toHaveText("Project Launch · Context: Brand voice");
-    for (const name of ["Delete plan", "Set budget", "Start"]) await expect(page.getByRole("button", { name, exact: false }).first().locator(".based-button-keys")).toBeVisible();
+    for (const name of ["Delete plan", "Set budget", "Start"]) await expect(page.getByRole("button", { name, exact: false }).first().locator(".based-button-keys")).toBeAttached();
 
     // B: Budget ändern, Enter speichert
     await page.keyboard.press("b");
@@ -291,7 +291,7 @@ for (const theme of ["light", "dark"] as const) {
     const notice = page.getByTestId("team-plan-budget-notice");
     await expect(notice).toHaveAttribute("data-level", "stop");
     await expect(notice).toContainText("Budget used up – 1 step waits.");
-    await expect(notice.getByRole("button", { name: /Raise budget/ }).locator(".based-button-keys")).toBeVisible();
+    await expect(notice.getByRole("button", { name: /Raise budget/ }).locator(".based-button-keys")).toBeAttached();
     await expect(page.getByTestId("team-keys")).toContainText("raise budget");
     // eine Taste, eine Kappe: „Set budget“ weicht „Raise budget“; der wartende Schritt sagt, worauf er wartet
     await expect(page.getByRole("button", { name: /Set budget/ })).toHaveCount(0);

@@ -6,6 +6,7 @@
 // und nichts davon dauerhaft: Mails liegen auf dem Server, nie im Workspace. Änderungen (gelesen, markiert, Archiv,
 // Papierkorb) gelten sofort und werden zurückgenommen, wenn der Server sie ablehnt. Neues kommt über den Long-Poll
 // `wait`. Die Seitenleiste (MailSidebar) und der Bildschirm (MailScreen) lesen beide nur diesen Speicher.
+import { offerUndo, type UndoOptions } from "../shell/pageUndo.js";
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
 import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
@@ -222,6 +223,7 @@ export class MailStore {
   private listRun = 0;
   private openRun = 0;
   private toastSeq = 0;
+  /** Rückweg des Hinweises, der gerade steht; derselbe Schritt liegt in der gemeinsamen Liste für ⌘Z (shell/pageUndo.ts). */
   private undoAction: (() => Promise<void>) | undefined;
   private deliveryIDs = new WeakMap<MailDraft, string>();
   private holders = 0;
@@ -829,10 +831,14 @@ export class MailStore {
     try { await api.deleteSearch(id); } catch (e) { this.toast(`“${old.name}” could not be deleted. ${message(e)}`, "error"); return; }
     if (this.state.selection.view === savedView(id)) this.select({ view: "inbox" });
     await this.loadSaved();
-    this.undoAction = async () => {
+    this.offer(`Deleted “${old.name}”`, async () => {
       const { unread: _, ...input } = old;
-      try { await save(input); await this.loadSaved(); this.select({ view: savedView(id) }); } catch (e) { this.toast(message(e), "error"); }
-    };
+      try { await save(input); await this.loadSaved(); this.select({ view: savedView(id) }); } catch (e) { this.toast(message(e), "error"); throw e; }
+    }, { redo: async () => {
+      await api.deleteSearch!(id);
+      if (this.state.selection.view === savedView(id)) this.select({ view: "inbox" });
+      await this.loadSaved();
+    } });
     this.toast(`Deleted “${old.name}”. The mail stays where it is.`, "info", true);
   }
 
@@ -888,15 +894,16 @@ export class MailStore {
       return false;
     }
     if (!quiet) {
-      this.undoAction = async () => {
+      const said = !reminder ? (rows.every((t) => t.reminder?.kind === "follow-up") ? "Suggestion dismissed" : "Reminder removed") : reminder.kind === "later" ? `Back ${whenText(reminder.at)}` : `Reminder set for ${whenText(reminder.at).replace(/,[^,]*$/, "")}`;
+      this.offer(said, async () => {
         try {
           // Eine Erinnerung, deren Zeit schon da war, kommt gleich wieder.
           for (const t of rows) await mark([t.id], { remind: t.reminder ? { kind: t.reminder.kind, at: Math.max(t.reminder.at, Date.now() + 1000) } : null });
           this.toast(reminder ? "Reminder removed" : "Reminder set again", "info");
-        } catch (e) { this.toast(`The reminder could not be changed. ${message(e)}`, "error"); }
+        } catch (e) { this.toast(`The reminder could not be changed. ${message(e)}`, "error"); throw e; }
         await settle();
-      };
-      this.toast(!reminder ? (rows.every((t) => t.reminder?.kind === "follow-up") ? "Suggestion dismissed" : "Reminder removed") : reminder.kind === "later" ? `Back ${whenText(reminder.at)}` : `Reminder set for ${whenText(reminder.at).replace(/,[^,]*$/, "")}`, "info", true);
+      }, { redo: async () => { await mark(rows.map((t) => t.id), { remind: reminder }); await settle(); } });
+      this.toast(said, "info", true);
     }
     await settle();
     return true;
@@ -932,7 +939,8 @@ export class MailStore {
   async block(id: string, address: string, name: string): Promise<void> {
     if (!await this.setSender(address, { blocked: true, name })) return;
     const back = originOf(this.state.selection) === "inbox" && this.serverThreads.find((t) => t.id === id)?.messageIds.length ? await this.moveOne(id, "junk") : undefined;
-    this.undoAction = async () => { if (await this.setSender(address, { blocked: false }, `${name} is no longer blocked`)) await back?.(true); await this.refresh(); };
+    this.offer(`${name} is blocked`, async () => { if (await this.setSender(address, { blocked: false }, `${name} is no longer blocked`)) await back?.undo(true); await this.refresh(); },
+      { redo: async () => { if (await this.setSender(address, { blocked: true, name })) await back?.redo?.(); await this.refresh(); } });
     this.toast(`${name} is blocked. New mail goes to Junk.`, "info", true);
     void this.loadFolders();
   }
@@ -1071,9 +1079,17 @@ export class MailStore {
    * „Undo“ an – das verschiebt zurück in den Ordner, aus dem die Liste stammt.
    */
   async move(id: string, to: string, done: string): Promise<boolean> {
-    const back = await this.moveOne(id, to);
-    if (!back) return false;
-    this.undoAction = () => back(false);
+    // Sofort anmelden, nicht erst mit der Antwort des Servers: ⌘Z gleich nach E wartet darauf und legt dann zurück.
+    let failed = false;
+    const job = this.moveOne(id, to);
+    this.offer(done, async () => { await (await job)?.undo(false); }, { valid: () => !failed, redo: async () => {
+      const again = (await job)?.redo;
+      if (!again) throw new Error("Nothing to redo.");
+      await again();
+      await this.reloadAll();
+    } });
+    const back = await job;
+    if (!back) { failed = true; return false; }
     this.toast(done, "info", true);
     void this.loadFolders();
     return true;
@@ -1085,13 +1101,22 @@ export class MailStore {
    */
   async moveMany(ids: readonly string[], to: string, done: (n: number) => string): Promise<number> {
     if (ids.length === 1) return (await this.move(ids[0]!, to, done(1))) ? 1 : 0;
-    const backs = (await Promise.all(ids.map((id) => this.moveOne(id, to)))).filter((b): b is (quiet: boolean) => Promise<void> => !!b);
-    if (!backs.length) return 0;
-    this.undoAction = async () => {
-      await Promise.all(backs.map((b) => b(true)));
-      this.toast(backs.length === 1 ? "Moved back" : `Moved ${backs.length} back`, "info");
-      await Promise.all([this.loadList(true), this.loadFolders(), this.loadAccounts()]);
-    };
+    let failed = false;
+    const job = Promise.all(ids.map((id) => this.moveOne(id, to))).then((all) => all.filter((b) => b !== undefined));
+    this.offer(done(ids.length), async () => {
+      const all = await job;
+      if (!all.length) return;
+      await Promise.all(all.map((b) => b.undo(true)));
+      this.toast(all.length === 1 ? "Moved back" : `Moved ${all.length} back`, "info");
+      await this.reloadAll();
+    }, { valid: () => !failed, redo: async () => {
+      const all = await job;
+      if (!all.length || all.some((b) => !b.redo)) throw new Error("Nothing to redo.");
+      await Promise.all(all.map((b) => b.redo!()));
+      await this.reloadAll();
+    } });
+    const backs = await job;
+    if (!backs.length) { failed = true; return 0; }
     this.toast(done(backs.length), "info", true);
     void this.loadFolders();
     return backs.length;
@@ -1111,8 +1136,18 @@ export class MailStore {
     }));
   }
 
-  /** Eine Unterhaltung verschieben, ohne Hinweis; gibt den Rückweg zurück (oder nichts, wenn es scheiterte). */
-  private async moveOne(id: string, to: string): Promise<((quiet: boolean) => Promise<void>) | undefined> {
+  private reloadAll() { return Promise.all([this.loadList(true), this.loadFolders(), this.loadAccounts()]); }
+
+  /** Rückweg in die gemeinsame Liste (⌘Z, auch aus einem anderen Bereich) und an den Hinweis; gilt nur für diesen Server. */
+  private offer(label: string, undo: () => Promise<void>, o: Pick<UndoOptions, "redo" | "valid"> = {}) {
+    const api = this.api;
+    // Der Hinweis davor bietet noch „Undo“ an, meinte aber ab jetzt diesen Schritt: weg damit, der neue kommt gleich.
+    if (this.state.toast?.undo) this.set({ toast: undefined });
+    this.undoAction = offerUndo(undefined, undo, { label, redo: o.redo, valid: () => this.api === api && (o.valid?.() ?? true) });
+  }
+
+  /** Eine Unterhaltung verschieben, ohne Hinweis; gibt Rückweg und Wiederholung zurück (oder nichts, wenn es scheiterte). */
+  private async moveOne(id: string, to: string): Promise<{ undo: (quiet: boolean) => Promise<void>; redo?: () => Promise<void> } | undefined> {
     const t = this.summary(id);
     const origin = t?.origin ?? originOf(this.state.selection);
     if (!t || to === origin) return undefined;
@@ -1124,7 +1159,7 @@ export class MailStore {
     if (!moved.length && t.reminder) {
       if (to !== "archive") { this.toast("This conversation is only here as a reminder. Open it in its own mailbox to move it.", "error"); return undefined; }
       const { kind } = t.reminder;
-      return await this.remind([id], null, true) ? async () => { await this.api?.mark?.([id], { remind: { kind, at: Date.now() + 1000 } }); } : undefined;
+      return await this.remind([id], null, true) ? { undo: async () => { await this.api?.mark?.([id], { remind: { kind, at: Date.now() + 1000 } }); } } : undefined;
     }
     if (wasOpen) this.openRun++;
     const ok = await this.optimistic(id, { removed: true }, api => api.move(moved, to), "Could not move the conversation.", {
@@ -1132,7 +1167,7 @@ export class MailStore {
       ...(wasOpen ? { openId: undefined, open: undefined, openLoading: false, composing: undefined, preview: undefined } : {}),
       cursor: next?.id,
     });
-    return ok ? (quiet) => this.moveBack(t, moved, to, origin, quiet) : undefined;
+    return ok ? { undo: (quiet) => this.moveBack(t, moved, to, origin, quiet), redo: () => this.moveAgain(t, to, origin) } : undefined;
   }
 
   /** Nach dem Verschieben haben die Nachrichten neue Kennungen: die Unterhaltung holen und die im Zielordner zurücklegen. */
@@ -1152,10 +1187,22 @@ export class MailStore {
       if (t.reminder && !t.reminder.due && t.reminder.at > Date.now()) await api.mark?.([t.id], { remind: { kind: t.reminder.kind, at: t.reminder.at } }).catch(() => undefined);
       if (quiet) return;
       this.toast("Moved back", "info");
-      await Promise.all([this.loadList(true), this.loadFolders(), this.loadAccounts()]);
+      await this.reloadAll();
     } catch (e) {
       this.toast(`Could not move the conversation back. ${message(e)}`, "error");
+      throw e;
     }
+  }
+
+  /** ⇧⌘Z: noch einmal verschieben. Die Unterhaltung muss dafür nicht in der offenen Liste stehen. */
+  private async moveAgain(t: MailThreadSummary, to: string, origin: string) {
+    const api = this.api;
+    if (!api) return;
+    const from = this.state.folders.find((f) => f.accountId === t.accountId && (f.role === origin || f.path === origin))?.path ?? origin;
+    const ids = (await api.thread(t.id)).messages.filter((m) => m.folder === from).map((m) => m.id);
+    if (!ids.length) throw new Error("The conversation is no longer there.");
+    await api.move(ids, to);
+    if (this.state.openId === t.id) this.close();
   }
 
   // MARK: Hinweis
@@ -1329,7 +1376,7 @@ export class MailStore {
         this.toast(entry.reason ?? (entry.state === "sent" ? "Sent" : "Already sending"), entry.state === "uncertain" ? "error" : "info");
         return true;
       }
-      this.undoAction = async () => {
+      const cancel = async () => {
         try {
           await queue.cancel(id);
           if (this.deliveryApi() !== queue) return;
@@ -1339,12 +1386,14 @@ export class MailStore {
             this.set({ drafts: { ...this.state.drafts, [key]: { ...draft, savedAs: undefined } }, composing: key, sendError: undefined });
             this.toast("Sending cancelled", "info");
           } else this.toast("Cancelled · Open Scheduled to edit a copy", "info");
-        } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); }
+        } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); throw e; }
       };
       const delay = "delay" in timing;
+      const until = delay ? Math.min(Date.now() + timing.delay * 1000, entry.at) : entry.at;
+      this.offer(delay ? "Send" : "Scheduled send", cancel, { valid: () => Date.now() < until });
       this.set({ toast: { id: ++this.toastSeq, kind: "info", undo: true,
         text: delay ? "Sending shortly · Scheduled" : "Scheduled · " + deliveryDate(entry.at),
-        ...(delay ? { undoUntil: Math.min(Date.now() + timing.delay * 1000, entry.at) } : {}),
+        ...(delay ? { undoUntil: until } : {}),
       } });
       return true;
     } catch (e) {

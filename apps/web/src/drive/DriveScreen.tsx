@@ -7,6 +7,7 @@
 // (FileView.tsx). Alles liegt als Records im Workspace (synct wie Seiten), die Bytes im Dateispeicher des Syncs –
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
 import { AreaActions } from "../shell/AreaActions.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
@@ -143,8 +144,8 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const matches = found?.files.reduce((n, f) => n + f.hits.length, 0) ?? 0;
 
   // Der Rückweg steht auch in der gemeinsamen Liste (shell/pageUndo.ts), damit ⌘Z hier dasselbe zurücknimmt.
-  const say = useCallback((text: string, undo?: () => Promise<unknown>) => {
-    const back = undo && offerUndo(undefined, () => { setToast(undefined); return undo(); });
+  const say = useCallback((text: string, undo?: () => Promise<unknown>, redo?: () => Promise<unknown>) => {
+    const back = undo && offerUndo(undefined, () => { setToast(undefined); return undo(); }, { label: text, redo });
     setToast((t) => ({ id: (t?.id ?? 0) + 1, text, ...(back ? { undo: back } : {}) }));
   }, []);
   const run = useCallback(async (body: () => Promise<unknown>) => {
@@ -177,12 +178,12 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const trash = (ids: readonly string[]) => run(async () => {
     const n = await client.drive<number>({ op: "trash", ids: [...ids] });
     setSelected(new Set());
-    if (n > 0) say(n === 1 ? "Moved to Trash" : `Moved ${n} items to Trash`, () => client.drive({ op: "restore", ids: [...ids] }));
+    if (n > 0) say(n === 1 ? "Moved to Trash" : `Moved ${n} items to Trash`, () => client.drive({ op: "restore", ids: [...ids] }), () => client.drive({ op: "trash", ids: [...ids] }));
   });
   const restore = (ids: readonly string[]) => run(async () => {
     const n = await client.drive<number>({ op: "restore", ids: [...ids] });
     setSelected(new Set());
-    if (n > 0) say(n === 1 ? "Restored" : `Restored ${n} items`);
+    if (n > 0) say(n === 1 ? "Restored" : `Restored ${n} items`, () => client.drive({ op: "trash", ids: [...ids] }), () => client.drive({ op: "restore", ids: [...ids] }));
   });
   const move = (ids: readonly string[], to: string | undefined, label: string) => run(async () => {
     if (!ix) return;
@@ -194,7 +195,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
       const groups = new Map<string | undefined, string[]>();
       for (const [id, parent] of before) groups.set(parent, [...(groups.get(parent) ?? []), id]);
       for (const [parent, group] of groups) await client.drive({ op: "move", ids: group, ...(parent ? { folderID: parent } : {}) });
-    });
+    }, () => client.drive({ op: "move", ids: [...ids], ...(to ? { folderID: to } : {}) }));
   });
   const star = (ids: readonly string[], on: boolean) => run(() => client.drive({ op: "star", ids: [...ids], on }));
   const open = (it: DriveItem) => { dropSecondClick(); onNavigate(it.kind === "folder" ? { name: "drive", folder: it.id } : { name: "drive", file: it.id }); };
@@ -222,14 +223,14 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
           { label: "Delete forever…", icon: "trash", danger: true, run: () => setConfirm({ ids }) },
         ]
       : [
-          ...(many ? [] : [{ label: "Open", icon: it.kind === "folder" ? "folder" : "page", run: () => open(it) } satisfies MenuEntry, { label: "Rename…", icon: "edit", hint: "R", run: () => setEditing({ kind: "rename", item: it }) } satisfies MenuEntry]),
+          ...(many ? [] : [{ label: "Open", icon: it.kind === "folder" ? "folder" : "page", run: () => open(it) } satisfies MenuEntry, { label: "Rename…", icon: "edit", hint: ACTION_KEYS.edit, run: () => setEditing({ kind: "rename", item: it }) } satisfies MenuEntry]),
           { label: "Move to…", icon: "move", hint: "M", run: () => pickTarget(ids, at) },
           { label: it.starred ? "Remove star" : "Star", icon: "star", hint: "B", run: () => void star(ids, !it.starred) },
           ...(it.kind === "file" && !many ? [{ label: "Download", icon: "download", hint: "D", run: () => void download(it) } satisfies MenuEntry] : []),
           // Review 3: die gemeinsamen Befehle des Dings (Connected, verknüpfte Aufgabe, Link) wie beim Rechtsklick anderswo
           ...(many ? [] : shared(it)),
           { separator: true },
-          { label: many ? `Move ${ids.length} items to Trash` : "Move to Trash", icon: "trash", hint: "E", danger: true, run: () => void trash(ids) },
+          { label: many ? `Move ${ids.length} items to Trash` : "Move to Trash", icon: "trash", hint: "⌫", danger: true, run: () => void trash(ids) },
         ];
     showMenu(entries, at, { label: it.name });
   };
@@ -282,9 +283,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
       case "End": if (links.length) { done(); links[links.length - 1]!.focus(); } return;
       case "Escape": if (picked.length) { done(); setSelected(new Set()); } else if (up()) done(); return;
       case "h": if (up()) done(); return;
-      case "f": done(); root.current?.querySelector<HTMLInputElement>(".drive-search input")?.focus(); return;
       case "N": if (!inTrash) { done(); setEditing({ kind: "folder" }); } return;
-      case "u": if (!inTrash) { done(); picker.current?.click(); } return;
       case "1": case "2": case "3": case "4": {
         done();
         const v = (["drive", "recent", "starred", "trash"] as const)[Number(e.key) - 1]!;
@@ -297,13 +296,13 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
     switch (e.key) {
       case "l": done(); if (!(inTrash && it.kind === "folder")) open(it); return;
       case "x": done(); toggle(it.id); return;
-      case ".": done(); menuFor(it, li.querySelector(".drive-c-actions") ?? li); return;
-      case "F2": if (!inTrash) { done(); setEditing({ kind: "rename", item: it }); } return;
-      case "r": done(); if (inTrash) void restore(ids); else setEditing({ kind: "rename", item: it }); return;
+      case ACTION_KEYS.more: done(); menuFor(it, li.querySelector(".drive-c-actions") ?? li); return;
+      case ACTION_KEYS.edit: if (!inTrash) { done(); setEditing({ kind: "rename", item: it }); } return;
+      case "r": if (inTrash) { done(); void restore(ids); } return;
       case "b": if (!inTrash) { done(); void star(ids, !it.starred); } return;
       case "m": if (!inTrash) { done(); pickTarget(ids, li); } return;
       case "d": if (!inTrash && it.kind === "file") { done(); void download(it); } return;
-      case "e": case "Delete": case "Backspace": done(); if (inTrash) setConfirm({ ids }); else void trash(ids); return;
+      case "Delete": case "Backspace": done(); if (inTrash) setConfirm({ ids }); else void trash(ids); return;
     }
   };
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
@@ -367,7 +366,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
 
   return (
     <div ref={root} className="content drive" data-testid="drive-screen" data-dropping={dropping ? "" : undefined} {...screenDrop}>
-      <AreaKeys testID="drive-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "N", label: "upload" }, { keys: "Shift+N", label: "new folder" }, { keys: "R", label: "rename" }, { keys: ".", label: "actions" }]} />
+      <AreaKeys testID="drive-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.create, label: "upload" }, { keys: "Shift+N", label: "new folder" }, ...(inTrash ? [{ keys: "R", label: "restore" }] : [{ keys: ACTION_KEYS.edit, label: "rename" }]), { keys: ACTION_KEYS.search, label: "search" }, { keys: ACTION_KEYS.more, label: "actions" }]} />
       <DriveSidebar snap={snap} route={route} onNavigate={onNavigate} onLibrary={onLibrary} google={google} {...(inTrash ? {} : { onNewFolder: () => setEditing({ kind: "folder" }) })} />
       <div className="column drive-column">
         <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="drive-count">{listing ? countLabel(rows.length) : ""}</p>}
@@ -437,7 +436,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
             title={listing.empty.title} description={listing.empty.text}
             {...(listing.missing ? { action: { label: "Back to Drive", onClick: () => onNavigate({ name: "drive" }) } }
               : listing.filtered ? { action: { label: "Clear search and filter", onClick: () => { setQuery(""); setKind("all"); } } }
-              : tab === "drive" ? { action: { label: "Upload files", keys: "N", onClick: () => picker.current?.click() } } : {})} />
+              : tab === "drive" ? { action: { label: "Upload files", keys: ACTION_KEYS.create, onClick: () => picker.current?.click() } } : {})} />
         ) : (
           <div className="group drive-table" role="table" aria-label={inTrash ? "Files in Trash" : "Files"} data-location={listing.showLocation ? "" : undefined}>
             <div className="drive-head" role="row">
@@ -508,7 +507,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
         }} />
 
       <BasedToast key={busy ? "busy" : toast?.id} open={busy !== undefined || toast !== undefined} {...(busy ? {} : { onClose: () => setToast(undefined) })} testID="drive-toast"
-        action={!busy && toast?.undo ? <BasedButton label="Undo" variant="ghost" onClick={() => { toast.undo?.(); setToast(undefined); }} /> : undefined}>
+        action={!busy && toast?.undo ? <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => { toast.undo?.(); setToast(undefined); }} /> : undefined}>
         {busy ?? toast?.text}
       </BasedToast>
     </div>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import type { DeliveryEntry, DeliveryState, MailDeliveryApi } from "@based/brain/mail";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { BasedButton, BasedDialog, BasedField, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { deliveryDate, deliveryPreset, deliveryTime, deliveryZone, type DeliveryChoice } from "./delivery.js";
@@ -51,7 +52,7 @@ export function DeliveryToast({ store, until }: { store: MailStore; until: numbe
     const interval = setInterval(update, 250);
     return () => clearInterval(interval);
   }, [store, until]);
-  return <BasedToast open={now < until} testID="mail-toast" action={<BasedButton label="Undo" variant="ghost" onClick={() => void store.undo()} />}>
+  return <BasedToast open={now < until} testID="mail-toast" action={<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => void store.undo()} />}>
     Sending in {Math.max(1, Math.ceil((until - now) / 1000))} s
   </BasedToast>;
 }

@@ -6,6 +6,7 @@
 // beim Lesen aus Aufnahmen, Deals, Beziehungen und Kontakt zusammengesetzt), Calls (Aufnahmen mit diesen Personen)
 // und Notes – die Notizen sind der Inhalt der Datenbank-Zeile, also gewöhnliche Based-Blöcke.
 import { AssignSource } from "../components/AssignSource.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { personVCard } from "@based/brain/crm";
 import { saveFile } from "./download.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
@@ -151,10 +152,10 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   };
   useScreenKeys(root, detail ? {
     ...Object.fromEntries(tabIDs.map((id, i) => [String(i + 1), () => setTab(id)])),
-    E: () => void archive(!(detail.kind === "company" ? detail.company : detail.person).archived),
-    F2: editName,
-    Backspace: () => setConfirm(true),
-    ...(aiEnabled() ? { I: () => askRef.current() } : {}),
+    [ACTION_KEYS.done]: () => void archive(!(detail.kind === "company" ? detail.company : detail.person).archived),
+    [ACTION_KEYS.edit]: editName,
+    [ACTION_KEYS.remove]: () => setConfirm(true),
+    ...(aiEnabled() ? { [ACTION_KEYS.ask]: () => askRef.current() } : {}),
   } : undefined);
   const archive = async (archived: boolean) => {
     if (!detail) return;
@@ -311,23 +312,23 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
           </div>
         </header>
         <div className="cust-actions" aria-label="Actions" role="group">
-          {!company && <AssignSource client={client} source={{ type: "person", id: recordID }} variant="secondary" keys="A" />}
+          {!company && <AssignSource client={client} source={{ type: "person", id: recordID }} variant="secondary" keys={ACTION_KEYS.assign} />}
           {callNumber ? <BasedButton label="Call" keys="T" ariaLabel={`Call ${title}`} onClick={() => { window.location.href = "tel:" + callNumber; }} /> : null}
           <BasedButton label="Email" disabled={!emails.length} ariaLabel={emails.length ? `Email ${title}` : company ? "Email: add a person with an address first" : "Email: add an address first"}
             keys="M" onClick={() => void writeMailTo(emails, () => onNavigate({ name: "mail" }))} />
           {company || fromDB ? null : <BasedButton label="Log contact" keys="L" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}
           {fromDB ? null : <BasedMenu label="Add to pipeline" keys="P" items={pipelineItems} />}
-          {item.archived ? <BasedButton label="Restore" keys="E" onClick={() => void archive(false)} /> : null}
-          <BasedMenu label="More" variant="ghost" keys="." items={[
-            ...(aiEnabled() ? [{ label: "Ask Based", description: "What we know and a next step", keys: "I", onSelect: ask }] : []),
+          {item.archived ? <BasedButton label="Restore" keys={ACTION_KEYS.done} onClick={() => void archive(false)} /> : null}
+          <BasedMenu label="More" variant="ghost" keys={ACTION_KEYS.more} items={[
+            ...(aiEnabled() ? [{ label: "Ask Based", description: "What we know and a next step", keys: ACTION_KEYS.ask, onSelect: ask }] : []),
             ...(detail.kind === "person" ? [{ label: "Export vCard", description: "Download contact details as .vcf", onSelect: () => saveFile("contact.vcf", personVCard(detail.person)) }] : []),
             ...(person ? [{ label: "Contact briefing…", description: "History and related records in one place", onSelect: () => setDialog("briefing") }] : []),
             { label: "Open as page", description: "All properties, including your own", onSelect: () => onOpenPage(recordID) },
             item.archived
-              ? { label: company ? "Restore company" : "Restore person", description: company ? "Brings back the company and its people" : "Back into the list", keys: "E", onSelect: () => void archive(false) }
-              : { label: company ? "Archive company" : "Archive person", description: company ? "Hides the company and its people from the lists" : "Hides the person from the list", keys: "E", onSelect: () => void archive(true) },
+              ? { label: company ? "Restore company" : "Restore person", description: company ? "Brings back the company and its people" : "Back into the list", keys: ACTION_KEYS.done, onSelect: () => void archive(false) }
+              : { label: company ? "Archive company" : "Archive person", description: company ? "Hides the company and its people from the lists" : "Hides the person from the list", keys: ACTION_KEYS.done, onSelect: () => void archive(true) },
             {},
-            { label: "Delete…", keys: "Backspace", danger: true, onSelect: () => setConfirm(true) },
+            { label: "Delete…", keys: ACTION_KEYS.remove, danger: true, onSelect: () => setConfirm(true) },
           ]} />
         </div>
         {dialog === "pipeline" ? <NewPipelineDialog client={client} tracks={company ? "company" : "contact"} onClose={() => setDialog(undefined)} onDone={(p) => { setDialog(undefined); void addTo(p); }} /> : null}
@@ -363,7 +364,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
               <section className="cust-section cust-list" aria-label="Relationships" data-testid="customer-relations">
                 <div className="cust-section-head">
                   <h2 className="t-section">Relationships</h2>
-                  {dialog === "relation" ? null : <BasedButton label="Add relationship" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setDialog("relation")} />}
+                  {dialog === "relation" ? null : <BasedButton label="Add relationship" keys={ACTION_KEYS.create} icon={<Icon name="plus" size={16} />} onClick={() => setDialog("relation")} />}
                 </div>
                 {dialog === "relation" && detail.kind === "person" ? <AddRelationDialog client={client} person={{ id: recordID, name: title }} people={data?.people ?? []} onClose={() => setDialog(undefined)} onDone={(text) => { setDialog(undefined); setNotice(text); reload(); }} /> : null}
                 {extras && extras.network.nodes.length > 2 ? <NetworkView network={extras.network} onNavigate={onNavigate} /> : null}
@@ -444,7 +445,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
           <section className="cust-section cust-list" aria-label="People" data-testid="customer-people">
             <div className="cust-section-head">
               <h2 className="t-section">People</h2>
-              {dialog === "contact" ? null : <BasedButton label="Add person" keys="N" icon={<Icon name="plus" size={16} />} onClick={() => setDialog("contact")} />}
+              {dialog === "contact" ? null : <BasedButton label="Add person" keys={ACTION_KEYS.create} icon={<Icon name="plus" size={16} />} onClick={() => setDialog("contact")} />}
             </div>
             {dialog === "contact" && company ? <NewContactDialog data={data} client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={() => { setDialog(undefined); reload(); }} /> : null}
             {detail.people.length ? (

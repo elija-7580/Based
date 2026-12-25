@@ -5,6 +5,7 @@
 // je mit Fortschritt und Stand, aufklappbar zu den Aufgaben, die bis dahin fällig sind. Gelesen über
 // `domain.projectRoadmap`; geändert wird nur das Feld `milestones` am Projekt (docs/data-format.md). Aufbau nur aus
 // Elementen des Systems: Objektzeile (aufklappbar), Menü, Felder an der Stelle (BasedInlineForm), „Show more“.
+import { runUndoable } from "../shell/pageUndo.js";
 import type { domain } from "@based/brain";
 import { BasedButton, BasedConfirm, BasedField, BasedInlineForm, BasedLinkRow, BasedMenu, BasedShowMore } from "@based/ui/astryx";
 import { useEffect, useState, type ReactNode } from "react";
@@ -122,7 +123,7 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
       {editing?.mode === "remove" ? (
         <BasedConfirm open title="Remove milestone?" actionLabel="Remove" onClose={() => setEditing(undefined)}
           description={`“${editing.milestone.name}” leaves the roadmap. Its tasks stay as they are.`}
-          onConfirm={async () => { await act({ op: "removeMilestone", id: projectID, milestoneID: editing.milestone.id }); setEditing(undefined); }} />
+          onConfirm={async () => { await runUndoable(client, { op: "agents", q: { op: "removeMilestone", id: projectID, milestoneID: editing.milestone.id } }, `Removed “${editing.milestone.name}”`, () => setRev((n) => n + 1)).then(() => setRev((n) => n + 1), (e: unknown) => setError(e instanceof Error ? e.message : String(e))); setEditing(undefined); }} />
       ) : null}
     </section>
   );

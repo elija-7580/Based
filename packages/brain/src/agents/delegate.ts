@@ -11,7 +11,7 @@
 // Projekt: Die Aufgabe bekommt die Option „Project“ des Trackers, die zum Agenten-Projekt gehört. Gibt es keine, wird
 // eine gleichnamige freie Option genommen oder angelegt und ausdrücklich verbunden (`trackerOptions`, projects.ts).
 // Datenformat: keine neue Form – Zeile, Personen-Wert, Auswahl-Option und Lauf gab es schon.
-import { agentPerson, hasPageTitle, isTrashed, objectLink, personRef, pv, setValue, squadPerson, valueCase, type Database, type WorkspaceStore } from "@based/core";
+import { agentPerson, hasPageTitle, isTrashed, objectLink, personRef, pv, setValue, squadPerson, valueCase, type Database, type PropertyValue, type WorkspaceStore } from "@based/core";
 import { linkObjects } from "../domain/links.js";
 import { objectRefOf } from "../domain/relations.js";
 import { AssignLookup, assignTask, type AssignTaskRejection } from "./taskAssignment.js";
@@ -32,8 +32,15 @@ export interface DelegateInput {
 }
 
 export type DelegateResult =
-  | { status: "assigned" | "duplicate"; rowID: string; run: Rec<RunData> }
+  /** `back`: was diese Zuweisung an der Zeile geändert hat, für `undoAssign`. */
+  | { status: "assigned" | "duplicate"; rowID: string; run: Rec<RunData>; back?: AssignBack }
   | { status: "rejected"; reason: AssignTaskRejection | "empty" | "no-tracker" | "unknown-project" | "project-conflict" | "invalid-source"; message: string };
+
+/** Was eine Zuweisung an der Aufgabe geändert hat: der ergänzte Zuständige und der weitergestellte Status. */
+export interface AssignBack {
+  person?: string;
+  status?: { propertyID: string; from: PropertyValue | null; to: string };
+}
 
 const TITLE_MAX = 120;
 
@@ -98,7 +105,8 @@ function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput)
   const value = "agentID" in input.to ? agentPerson(input.to.agentID) : squadPerson(input.to.squadID);
   // A literal person field would let a legacy server recreate this assignment without
   // its pin when row and run arrive in separate sync batches. Use the explicit run.
-  if (input.deviceID === undefined) addAssignee(store, db, rowID, value);
+  const back: AssignBack = {};
+  if (input.deviceID === undefined && addAssignee(store, db, rowID, value)) back.person = value;
   const extra = input.rowID && note ? note : "";
   const r = assignTask(store, agents, {
     type: "assignTask", rowID, assignee: value, source: { kind: "field" },
@@ -126,20 +134,24 @@ function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput)
     const g = statusGroup(store.blocks.get(rowID)!, status);
     if (g === undefined || g === 0) {
       const next = status.options?.find((o) => o.name.toLowerCase() === "in progress")?.id ?? status.statusGroups?.[1]?.optionIDs[0];
-      if (next) setValue(store, rowID, status.id, pv("status", next));
+      if (next) {
+        back.status = { propertyID: status.id, from: store.blocks.get(rowID)?.values?.[status.id] ?? null, to: next };
+        setValue(store, rowID, status.id, pv("status", next));
+      }
     }
   }
-  return { status: r.status, rowID, run: r.run };
+  return { status: r.status, rowID, run: r.run, back };
 }
 
-/** Personen-Wert ergänzen (vorhandene Zuständige bleiben). */
-function addAssignee(store: WorkspaceStore, db: Database, rowID: string, value: string) {
+/** Personen-Wert ergänzen (vorhandene Zuständige bleiben). `true`: er stand noch nicht da. */
+function addAssignee(store: WorkspaceStore, db: Database, rowID: string, value: string): boolean {
   const p = db.properties.find((x) => x.type === "person" && /assignee|zuständig/i.test(x.name)) ?? db.properties.find((x) => x.type === "person");
-  if (!p) return;
+  if (!p) return false;
   const c = valueCase(store.blocks.get(rowID)?.values?.[p.id]);
   const cur = c?.[0] === "person" && Array.isArray(c[1]) ? (c[1] as unknown[]).filter((v): v is string => typeof v === "string") : [];
-  if (cur.includes(value)) return;
+  if (cur.includes(value)) return false;
   setValue(store, rowID, p.id, pv("person", [...cur, value]));
+  return true;
 }
 
 /** Wer an einer Aufgabe arbeitet, für die Vorschau auf Home (22.12.2026): Werte wie im Feld (`agent:<id>`, `squad:<id>`). */
@@ -181,4 +193,24 @@ export function unassignTask(store: WorkspaceStore, rowID: string): string[] {
     }
   });
   return removed;
+}
+
+/**
+ * Eine Zuweisung zurücknehmen (⌘Z): nur der eben ergänzte Zuständige geht wieder, wer schon vorher zuständig war, bleibt.
+ * Der Status kehrt zurück, solange ihn seither niemand geändert hat. Den Lauf beendet, wer ihn führt.
+ */
+export function undoAssign(store: WorkspaceStore, rowID: string, back: AssignBack): void {
+  const db = store.isReadOnly ? undefined : taskRowDatabase(store, store.blocks.get(rowID));
+  if (!db) return;
+  store.atomic("Undo assign", () => {
+    if (back.person) for (const p of db.properties) {
+      const c = p.type === "person" ? valueCase(store.blocks.get(rowID)?.values?.[p.id]) : undefined;
+      if (c?.[0] !== "person" || !Array.isArray(c[1]) || !c[1].includes(back.person)) continue;
+      setValue(store, rowID, p.id, pv("person", (c[1] as unknown[]).filter((v): v is string => typeof v === "string" && v !== back.person)));
+    }
+    if (back.status) {
+      const c = valueCase(store.blocks.get(rowID)?.values?.[back.status.propertyID]);
+      if (c?.[0] === "status" && c[1] === back.status.to) setValue(store, rowID, back.status.propertyID, back.status.from);
+    }
+  });
 }

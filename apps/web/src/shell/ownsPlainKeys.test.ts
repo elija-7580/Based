@@ -23,5 +23,5 @@ it("in Tasks sind Buchstaben auch auf der Tabelle Befehle, in anderen Tabellen u
 
 it("Drive: das Register nennt die Tasten, die der Bereich kennt (N lädt hoch, Shift+N legt einen Ordner an)", () => {
   const keys = (id: string) => KEYMAP.find((e) => e.id === id)!.keys;
-  expect([keys("drive.newFolder"), keys("drive.upload")]).toEqual(["Shift+N", "N / U"]);
+  expect([keys("drive.newFolder"), keys("drive.upload")]).toEqual(["Shift+N", "N"]);
 });

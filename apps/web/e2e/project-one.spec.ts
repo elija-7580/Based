@@ -167,7 +167,8 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
     await page.keyboard.press("Tab");
     await page.keyboard.type(ymd(day));
     await page.keyboard.press("Enter");
-    await expect(dialog).toHaveCount(0);
+    // Beim Zugehen ist er für Vorlesehilfen schon weg, sein Knopf gleichen Namens aber noch da.
+    await expect(page.getByTestId("milestone-dialog")).toHaveCount(0);
   };
   // ungültiges Datum bleibt in den Feldern stehen
   await roadmap.getByRole("button", { name: "Add milestone", exact: true }).click();

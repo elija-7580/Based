@@ -66,9 +66,9 @@ it("schedules the selected task at the dragged times", () => {
   flushSync(() => root.render(<EventDialog {...props} defaultStart={startMs} defaultEnd={endMs}
     defaultTask={{ id: "task-id", label: "Draft" }} />));
   save();
-  expect(agents).toHaveBeenCalledWith({ op: "calendarChange", change: {
+  expect(command).toHaveBeenCalledWith({ op: "undoable", command: { op: "calendar", change: {
     kind: "create", fields: expect.objectContaining({ title: "Draft", taskID: "task-id", startMs, endMs }),
-  } });
+  } } });
 });
 
 it("updates only the selected occurrence by default and leaves recurrence untouched", () => {

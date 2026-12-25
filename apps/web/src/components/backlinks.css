@@ -41,6 +41,6 @@
   .backlinks .backlink, .backlinks .unlinked-snippet, .backlinks .backlinks-toggle { font-size: var(--type-ui-size); }
   .backlinks .backlink, .backlinks .backlinks-toggle { min-height: var(--control-md); }
   .backlink-key { display: inline-flex; visibility: hidden; margin-inline-start: auto; }
-  .backlink:is(:hover, :focus-visible) .backlink-key { visibility: visible; }
+  :root[data-show-keys] .backlink:is(:hover, :focus-visible) .backlink-key { visibility: visible; }
 }
 .backlinks [role="alert"] { display: block; margin-bottom: var(--space-2); }

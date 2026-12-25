@@ -6,6 +6,7 @@
 // die Vorschau: Freigabe, Schritte, Ergebnis und die Knöpfe dazu mit ihrer Taste. Das Eingabefeld ist zu und öffnet
 // sich in der Vorschau. Schmal liegt die Vorschau über den Aufgaben. Gerechnet wird in ./agentWork.ts und ./model.ts.
 import { circleOf, StatusCircle } from "@based/ui";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { isRunFinished, toMs, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
 import { agentDetail, approvalText, runLanes } from "@based/brain/home";
 import { BasedButton, BasedChoiceRow, BasedEmpty, BasedGroupHead, BasedIconButton, BasedListRow, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
@@ -183,7 +184,7 @@ export function AgentsView(p: Props) {
                 {agent.main
                   ? <BasedIconButton label="Main agent settings" tooltip="Settings" icon={<Icon name="settings" size={16} />} onClick={() => onNavigate({ name: "settings", page: "agent-work" })} />
                   : <BasedIconButton label={`Edit ${agent.name}`} tooltip="Edit agent" icon={<Icon name="settings" size={16} />} onClick={() => p.onEdit(agent.id)} />}
-                {readOnly ? null : <BasedButton label="Assign" {...(approving ? {} : { keys: "A" })} ariaLabel={`Assign a task to ${agent.name}`} onClick={assign} />}
+                {readOnly ? null : <BasedButton label="Assign" {...(approving ? {} : { keys: ACTION_KEYS.assign })} ariaLabel={`Assign a task to ${agent.name}`} onClick={assign} />}
               </span>
             </> : null}
           </header>

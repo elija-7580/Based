@@ -97,7 +97,7 @@ test("Calendar navigates the full agenda, including overflow items and links in 
   await page.keyboard.press("j");
   await page.keyboard.press("ArrowDown");
   await expect(screen.locator(".cal-list-item[data-selected]")).toContainText("Pricing");
-  await page.keyboard.press("f");
+  await page.keyboard.press("/");
   await screen.getByPlaceholder("Title, guest, location, calendar or link").fill("nora meet.google");
   await expect(screen.getByTestId("calendar-count")).toContainText("1 event");
   await page.keyboard.press("Enter");

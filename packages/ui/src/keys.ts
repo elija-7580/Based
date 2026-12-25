@@ -56,7 +56,7 @@ const APPLE_KEY: Record<string, string> = {
   arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", home: "↖", end: "↘", pageup: "⇞", pagedown: "⇟",
 };
 const PLAIN_KEY: Record<string, string> = {
-  enter: "Enter", escape: "Esc", backspace: "Backspace", delete: "Del", tab: "Tab", space: "Space",
+  enter: "Enter", escape: "Esc", backspace: "⌫", delete: "Del", tab: "Tab", space: "Space",
   arrowup: "↑", arrowdown: "↓", arrowleft: "←", arrowright: "→", home: "Home", end: "End", pageup: "PgUp", pagedown: "PgDn",
 };
 
