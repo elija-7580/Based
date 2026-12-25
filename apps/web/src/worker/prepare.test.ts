@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Der Suchindex entsteht nach dem Start im Hintergrund, in kurzen Stücken: Anfragen kommen dazwischen dran, Änderungen
-// währenddessen gehen nicht verloren, und eine Suche vor dem Ende findet trotzdem alles. Mit „Fast start“ kommt davor
-// der übrige Inhalt auf demselben Weg in den Speicher.
+// währenddessen gehen nicht verloren, und eine Suche vor dem Ende findet trotzdem alles. Mit „Fast start“ kommt der
+// übrige Inhalt erst dann auf demselben Weg in den Speicher, wenn jemand suchen will.
 import { keysBetween, type Block, type SearchIndex, type WireRecord } from "@based/core";
 import { openWorkspace, SqlitePersistence } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
@@ -100,12 +100,18 @@ describe("Vorbereitung im Hintergrund", () => {
     expect(await find(call, "nummer8999y")).toEqual(["P1"]);
   });
 
-  it("Fast start: nur das Gerüst beim Start, danach lädt der Rest von selbst, dann der Index – ohne Voll-Laden am Stück", async () => {
-    const { call, index, until, store } = await setup({ lazy: true, prepareDelayMs: 20 });
-    expect(store.isPartial).toBe(true);
-    expect(store.blocks.loadedSize).toBe(PAGES);
+  it("Fast start: von selbst bleibt es beim Gerüst; geht Quick Find auf, kommen Inhalt und Index in Stücken nach", async () => {
+    const { call, index, until, store } = await setup({ lazy: true });
+    await new Promise((f) => setTimeout(f, 250));
+    expect([store.isPartial, store.blocks.loadedSize, index()]).toEqual([true, PAGES, undefined]);
+    let answered = false;
+    void call({ type: "warmSearch" }).then(() => { answered = true; });
+    // Dazwischen kommen Änderungen und Anfragen dran
+    await until(() => store.blocks.loadedSize > PAGES);
+    expect([answered, store.isPartial]).toEqual([false, true]);
     store.transact("t", (tx) => tx.update("P2-1", (b) => { b.text = "zeppelin"; }));
-    await until(() => index() !== undefined && !index()!.isLoading);
+    expect(await call({ type: "pageInfo", ids: ["P1"] })).toBeTruthy();
+    await until(() => answered);
     expect(store.isPartial).toBe(false);
     expect(store.blocks.size).toBe(PAGES * (PER + 1));
     expect(await find(call, "zeppelin")).toEqual(["P2"]);

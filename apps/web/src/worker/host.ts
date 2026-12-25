@@ -1844,8 +1844,9 @@ export class StoreHost {
   // MARK: Vorbereitung im Hintergrund
   //
   // Die erste Suche baute den Index über den ganzen Workspace (1,3 s bei 151 000 Einträgen). Er entsteht jetzt kurz nach
-  // dem Start in Stücken von höchstens `SLICE_MS`; dazwischen kommen Anfragen der Oberfläche dran. Mit „Fast start“
-  // wird davor auf demselben Weg der übrige Inhalt geladen. Eine Suche vor dem Ende macht den Rest sofort fertig.
+  // dem Start in Stücken von etwa `SLICE_MS`; dazwischen kommen Anfragen der Oberfläche dran. Eine Suche vor dem Ende
+  // macht den Rest sofort fertig. Mit „Fast start“ (ADR 0017 Stufe B) bleibt es beim Gerüst im Speicher, bis jemand
+  // Quick Find öffnet; dann kommt der übrige Inhalt auf demselben Weg nach, und danach der Index.
 
   private lastRequest = 0;
   private prepareTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1870,6 +1871,7 @@ export class StoreHost {
   private prepareStep(): void {
     if (this.stopped || !this.ws) return;
     const urgent = this.preparedWaiters.length > 0;
+    if (!urgent && this.store.isPartial) return;
     // Gerade kam eine Anfrage (Seite öffnen, Tippen): erst Ruhe abwarten. Der Abgleich hat ebenso Vorrang.
     if (!urgent && performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
     if (!urgent && this.syncState === "syncing") return this.prepareSoon(1000);
