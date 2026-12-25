@@ -123,10 +123,10 @@ export class Recall {
     const skip = this.structural();
     const graph = this.deps.graph();
     const ids = this.brain.find();
-    const memories = new Map(this.brain.memories().map((m) => [m.id, m]));
+    const memories = this.brain.memoryStatuses();
     // Überholte und noch nicht freigegebene Memories zählen nirgends: nicht als Treffer, nicht als Nachbar.
     const hidden = new Set<string>(skip);
-    for (const m of memories.values()) if ((m.status ?? "Active") !== "Active") hidden.add(m.id);
+    for (const [id, status] of memories) if (status !== "Active") hidden.add(id);
     const about = opts.about && this.live(opts.about) ? opts.about : undefined;
     const scope = about ? new Set([about, ...graph.neighbors(about, 200, hidden).map((n) => n.id)]) : undefined;
 
@@ -249,9 +249,10 @@ export class Recall {
     const cutoff = q ? (final[0]?.[1] ?? 0) * SHOW_FRACTION : 0;
     for (const [id, s] of final) {
       if (s < cutoff) break;
-      const m = memories.get(id);
-      if (m) {
+      if (memories.has(id)) {
         if (memoryHits.length >= 8) continue;
+        const m = this.brain.memory(id);
+        if (!m) continue; // während der Suche nach Bedeutung gelöscht
         memoryHits.push({ ...m, score: s, aboutTitles: (m.about ?? []).filter((a) => this.live(a)).map((a) => titleOf(this.store, a) || "Untitled") });
         continue;
       }
