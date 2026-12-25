@@ -253,10 +253,14 @@ export function formTrigger(f: RoutineForm): RoutineTrigger | undefined {
   return t;
 }
 
+/** Unveränderte Zeitform, die diese Version nicht lesen kann (aus einer neueren): stehen lassen, der Rest ist änderbar. */
+const keepsWhen = (f: RoutineForm, cur: Rec<ScheduleData> | undefined): boolean =>
+  !!cur && !triggerOf(cur.data) && !!cur.data.when && f.when.trim() === cur.data.when.trim() && !parseSchedule(f.when);
+
 /** Grund, warum die Eingabe nicht als Routine taugt (am ersten betroffenen Feld), oder nichts. */
-export function routineProblem(f: RoutineForm): { field: RoutineField; message: string } | undefined {
+export function routineProblem(f: RoutineForm, cur?: Rec<ScheduleData>): { field: RoutineField; message: string } | undefined {
   if (!f.name.trim()) return { field: "name", message: "Give the routine a name." };
-  if (f.start === "schedule" && !parseSchedule(f.when)) return { field: "when", message: "Use for example “daily 07:00”, “weekdays 18:00”, “weekly mon,thu 09:00”, “every 2d 08:00”, “every 2h” or “monthly 1 08:00”." };
+  if (f.start === "schedule" && !parseSchedule(f.when) && !keepsWhen(f, cur)) return { field: "when", message: "Use for example “daily 07:00”, “weekdays 18:00”, “weekly mon,thu 09:00”, “every 2d 08:00”, “every 2h” or “monthly 1 08:00”." };
   if (f.start === "calendar.event" && leadOf(f.leadMinutes) === undefined) return { field: "leadMinutes", message: `Use a whole number of minutes between 0 and ${MAX_LEAD_MINUTES}.` };
   if (f.condition.trim().length > ROUTINE_CONDITION_MAX) return { field: "condition", message: `Keep the condition under ${ROUTINE_CONDITION_MAX} characters.` };
   if (!f.prompt.trim()) return { field: "prompt", message: "Say what the agent should do." };
@@ -274,7 +278,7 @@ export function routinePatch(f: RoutineForm, cur: Rec<ScheduleData>, withAgent: 
   const patch: SchedulePatch = { name: f.name.trim(), prompt: f.prompt.trim(), condition: f.condition.trim() };
   const trigger = formTrigger(f);
   if (trigger) patch.trigger = trigger;
-  else if (f.start === "schedule") {
+  else if (f.start === "schedule" && !keepsWhen(f, cur)) {
     patch.when = f.when.trim();
     if (triggerOf(cur.data)) patch.trigger = null;
   }

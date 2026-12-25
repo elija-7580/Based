@@ -212,6 +212,12 @@ describe("Routinen: Formular", () => {
     expect(f.start).toBe("other");
     expect(routineProblem({ ...f, when: "" })).toBeUndefined();
     expect(routinePatch({ ...f, name: " Mail in " }, newer, true)).toEqual({ name: "Mail in", prompt: "Do it", condition: "", agentID: MAIN_AGENT_ID });
+    // Zeitform einer neueren Version: unverändert bleibt sie stehen, eine neue muss lesbar sein
+    const later = schedule("s2", "Digest", { when: "fortnightly mon 08:00" });
+    const g = routineForm(later);
+    expect(routineProblem(g, later)).toBeUndefined();
+    expect("when" in routinePatch({ ...g, name: "Digest 2" }, later, false)).toBe(false);
+    expect(routineProblem({ ...g, when: "sometimes" }, later)?.field).toBe("when");
   });
 
   it("Anlegen: Zeit oder Auslöser, Agent nur wenn gewählt, Bedingung nur wenn gesetzt", () => {

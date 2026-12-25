@@ -6,7 +6,7 @@
 // erledigen, Altes nach 30 Tagen entfernen) – jede App und der Server dürfen das beliebig oft tun: derselbe Anlass
 // hat dieselbe ID, nichts entsteht doppelt. Jede Methode schreibt in höchstens einer Transaktion, ohne Undo-Schritt.
 import type { WorkspaceStore } from "@based/core";
-import { isGeneratedVoiceTitle, isTrashed, makeRecordID, plainText } from "@based/core";
+import { derivedID, isGeneratedVoiceTitle, isTrashed, makeRecordID, plainText } from "@based/core";
 import { PAGE_COMMENT_TYPE, type PageCommentData } from "../agents/pageComments.js";
 import { COMMENT_TYPE, type CommentData } from "../agents/taskComments.js";
 import type { CalendarEvent } from "../calendar/ics.js";
@@ -19,7 +19,7 @@ import {
   type InboxCategory, type NotificationData, type NotificationDraft,
 } from "./notifications.js";
 import {
-  declinedRoutine, declinedRoutines, isStandingRule, isSuggestableWhen, isWaiting, sameRoutine, visibleText, REFRESH_EVERY_MS, ruleSuggestions, SUGGESTION_BRIEF, SUGGESTION_SUMMARY_MAX, SUGGESTION_TITLE_MAX, SUGGESTION_TYPE, SUGGESTIONS_NEW_PER_HOUR, SUGGESTIONS_OPEN_MAX, UNDO_WITHIN_MS,
+  canonicalWhen, declinedRoutine, declinedRoutines, isStandingRule, isWaiting, ROUTINE_SUGGESTION_EXPIRES_MS, ROUTINE_SUGGESTIONS_PER_HOUR, sameRoutine, suggestableWhen, visibleText, REFRESH_EVERY_MS, ruleSuggestions, SUGGESTION_BRIEF, SUGGESTION_SUMMARY_MAX, SUGGESTION_TITLE_MAX, SUGGESTION_TYPE, SUGGESTIONS_NEW_PER_HOUR, SUGGESTIONS_OPEN_MAX, UNDO_WITHIN_MS,
   type RuleInput, type SuggestionAbout, type SuggestionData, type SuggestionDraft,
 } from "./suggestions.js";
 
@@ -224,6 +224,8 @@ export class InboxStore {
     }
     const sResolve = suggestions.filter((s) => {
       const d = s.data;
+      // Eine vorbereitete Automation, die niemand beantwortet, verfällt; sonst blockiert sie die 30 offenen Plätze.
+      if (d.status === "open" && d.source === "agent" && d.kind === "routine") return toMs(d.createdAt) < now - ROUTINE_SUGGESTION_EXPIRES_MS;
       if (d.status !== "open" || d.source !== "rules") return false;
       if (d.kind === "routine") return !!d.routine && schedules.some((x) => x.name === d.routine!.name);
       if (!isStandingRule(d) || sWanted.has(s.id)) return false;
@@ -239,8 +241,11 @@ export class InboxStore {
       else if (run.data.status === "failed") settle.push({ id: s.id, status: "failed" });
     }
     // Abgelehnte Automationen bleiben stehen: sie sind das Gedächtnis dafür, dass sie nicht noch einmal vorgeschlagen werden.
-    const declinedKept = new Set(declinedRoutines(suggestions, new Set(schedules.map((x) => x.id))).slice(0, DECLINED_ROUTINES_KEPT).map((s) => s.id));
-    const oldS = suggestions.filter((s) => !isWaiting(s.data) && !declinedKept.has(s.id) && toMs(s.data.stateChangedAt) < now - NOTIFICATION_RETENTION_MS).slice(0, SWEEP_MAX);
+    // Eingeschaltete bleiben, solange ihre Routine lebt: Wird sie später gelöscht, ist das ein Nein und braucht den Record.
+    const live = new Set(schedules.map((x) => x.id));
+    const declinedKept = new Set(declinedRoutines(suggestions, live).slice(0, DECLINED_ROUTINES_KEPT).map((s) => s.id));
+    const turnedOn = (d: SuggestionData) => d.source === "agent" && d.status === "done" && d.scheduleID !== undefined && live.has(d.scheduleID);
+    const oldS = suggestions.filter((s) => !isWaiting(s.data) && !declinedKept.has(s.id) && !turnedOn(s.data) && toMs(s.data.stateChangedAt) < now - NOTIFICATION_RETENTION_MS).slice(0, SWEEP_MAX);
 
     if (create.length + resolve.length + oldN.length + sCreate.length + sResolve.length + settle.length + oldS.length === 0) return { created: [] };
     this.store.transact("Inbox", (tx) => {
@@ -359,15 +364,18 @@ export class InboxStore {
     if (all.filter((s) => s.data.source === "agent" && toMs(s.data.createdAt) > now - 3_600_000).length >= SUGGESTIONS_NEW_PER_HOUR) throw new Error("Enough new suggestions for this hour. Nothing added.");
     if (input.kind === "prompt" && !input.prompt?.trim()) throw new Error("A prompt suggestion needs the instructions for the agent (prompt).");
     if (input.kind === "routine" && (!input.prompt?.trim() || !input.when?.trim())) throw new Error("A routine suggestion needs when and prompt.");
+    let routine: { name: string; when: string; prompt: string } | undefined;
     if (input.kind === "routine") {
-      const when = input.when!.trim(), r = { name: title, when, prompt: visibleText(input.prompt!) };
-      if (!r.prompt) throw new Error("A routine suggestion needs when and prompt.");
-      if (!isSuggestableWhen(when)) throw new Error(`A suggested routine runs at a fixed time. Use “daily 07:30”, “weekdays 18:00”, “weekly mon,thu 09:00”, “monthly 1 08:00” or “every 2d 08:00”, not “${one(when, 40)}”.`);
+      const when = suggestableWhen(input.when!), prompt = visibleText(input.prompt!);
+      if (!prompt) throw new Error("A routine suggestion needs when and prompt.");
+      if (!when) throw new Error(`A suggested routine runs at a fixed time. Use “daily 07:30”, “weekdays 18:00”, “weekly mon,thu 09:00”, “monthly 1 08:00” or “every 2d 08:00”, not “${one(input.when!, 40)}”.`);
+      const r = routine = { name: title, when, prompt };
       const schedules = this.agents.schedules();
       if (declinedRoutine(all, r, new Set(schedules.map((x) => x.id)))) throw new Error("The user declined this routine before. It is not suggested again.");
       if (schedules.some((x) => sameRoutine({ name: x.name, prompt: x.data.prompt }, r))) throw new Error("This routine already exists. Nothing added.");
       const open = all.find((s) => isWaiting(s.data) && s.data.kind === "routine" && !!s.data.routine && sameRoutine(s.data.routine, r));
       if (open) return open;
+      if (all.filter((s) => s.data.source === "agent" && s.data.kind === "routine" && toMs(s.data.createdAt) > now - 3_600_000).length >= ROUTINE_SUGGESTIONS_PER_HOUR) throw new Error(`At most ${ROUTINE_SUGGESTIONS_PER_HOUR} routine suggestions per hour. Nothing added.`);
     }
     const about = (input.about ?? []).slice(0, 5);
     for (const a of about) if ((a.type === "page" || a.type === "row") && !this.store.blocks.has(a.id)) throw new Error(`No page or row with id ${a.id}.`);
@@ -380,7 +388,7 @@ export class InboxStore {
       ...(about.length ? { about } : {}),
       ...(topic ? { topic: { key: "area:" + topic.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), name: one(topic, 40) } } : {}),
       ...(input.kind === "prompt" ? { prompt: visibleText(input.prompt!), sends: one(input.sends?.trim() || "Runs in the background. Changes to your pages still ask first.", 200) } : {}),
-      ...(input.kind === "routine" ? { routine: { name: title, when: input.when!.trim(), prompt: visibleText(input.prompt!) } } : {}),
+      ...(routine ? { routine } : {}),
     };
     const id = makeRecordID();
     this.store.transact("Suggestion", (tx) => putRecord(this.store, tx, SUGGESTION_TYPE, id, title, data), { undoable: false });
@@ -404,14 +412,21 @@ export class InboxStore {
     return this.setSuggestion(id, (d) => { d.status = "open"; });
   }
 
-  /** `routine`: als Zeitplan anlegen. */
-  turnOn(id: string): Rec<SuggestionData> {
+  /**
+   * `routine`: als Zeitplan anlegen, nur aus einem offenen Vorschlag. Die ID des Zeitplans folgt aus dem Vorschlag und
+   * seinem Stand: Ein zweiter Klick auf einem anderen Gerät trifft denselben Record, nach „Undo“ entsteht ein neuer.
+   * `timeZone`: die Zone, die in der Freigabe stand.
+   */
+  turnOn(id: string, timeZone?: string): Rec<SuggestionData> {
     const s = this.suggestion(id);
     if (s.data.kind !== "routine" || !s.data.routine) throw new Error("This suggestion is not a routine.");
-    if (s.data.status === "done") return s;
-    const r = s.data.routine;
-    const schedule = this.agents.createSchedule(r.name, r.when, r.prompt);
-    return this.setSuggestion(id, (d) => { d.prev = d.status; d.status = "done"; d.scheduleID = schedule.id; d.report = `Routine turned on · ${r.when}`; });
+    if (s.data.status === "done" && s.data.scheduleID) return s;
+    if (!isWaiting(s.data)) throw new Error("This suggestion is no longer open. Nothing was turned on.");
+    const r = s.data.routine, when = canonicalWhen(r.when) ?? r.when;
+    const scheduleID = derivedID("suggestion-routine", s.id, String(s.data.stateChangedAt));
+    const schedule = this.agents.schedules().find((x) => x.id === scheduleID)
+      ?? this.agents.createSchedule(r.name, when, visibleText(r.prompt), { id: scheduleID, ...(timeZone ? { timeZone } : {}) });
+    return this.setSuggestion(id, (d) => { d.prev = d.status; d.status = "done"; d.scheduleID = schedule.id; d.report = `Routine turned on · ${when}`; });
   }
 
   /** Vom Menschen erledigt bzw. verworfen (Undo binnen fünf Minuten). Ein laufender Vorschlag wird dabei angehalten. */

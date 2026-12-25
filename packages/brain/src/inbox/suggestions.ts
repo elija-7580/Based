@@ -80,6 +80,10 @@ export const SUGGESTION_SUMMARY_MAX = 400;
 /** So viele offene Vorschläge höchstens; Agenten dürfen je Stunde so viele neue anlegen. */
 export const SUGGESTIONS_OPEN_MAX = 30;
 export const SUGGESTIONS_NEW_PER_HOUR = 12;
+/** Neue Routinen-Vorschläge von Agenten je Stunde: „at most 3 per run“ aus dem Auftrag, hier vom Code gehalten. */
+export const ROUTINE_SUGGESTIONS_PER_HOUR = 3;
+/** Ein Routinen-Vorschlag eines Agenten, den niemand beantwortet, verfällt danach (kein Nein: er darf wiederkommen). */
+export const ROUTINE_SUGGESTION_EXPIRES_MS = 30 * 86_400_000;
 /** „Done“ zeigt, was in den letzten 24 Stunden fertig wurde. */
 export const DONE_WITHIN_MS = 24 * 3_600_000;
 /** Selbst erledigt oder verworfen: so lange lässt es sich zurücknehmen. */
@@ -319,12 +323,12 @@ export const AUTOMATION_FINDER = {
   ].join("\n"),
 } as const;
 
-/** Nur Buchstaben und Ziffern zählen: andere Satzzeichen, Leerraum oder unsichtbare Zeichen machen keine neue Automation. */
+/** Nur Buchstaben, Ziffern und Vergleiche vor einer Zahl (> 100 ≠ < 100) zählen: andere Satzzeichen, Leerraum oder unsichtbare Zeichen machen keine neue Automation. */
 const norm = (s: string) => {
   // Unsichtbares fällt ersatzlos weg (ein ZWJ mitten im Wort trennt es nicht)
   const t = s.normalize("NFKC").toLowerCase().replace(/\p{Cf}|[\uFE00-\uFE0D]|\uFE0E|\uFE0F|[\u{E0100}-\u{E01EF}]/gu, "");
   // kombinierende Zeichen gehören zum Buchstaben (कि ≠ का); bleibt nichts übrig (Name nur aus Emoji), zählt der Text selbst
-  return t.replace(/[^\p{L}\p{N}\p{M}]+/gu, " ").trim() || t.replace(/\s+/g, " ").trim();
+  return t.replace(/([<>≤≥=≠]+)(?=\s*\p{Sc}?\s*\p{N})|[^\p{L}\p{N}\p{M}]/gu, (_, op?: string) => (op ? ` ${op} ` : " ")).replace(/ +/g, " ").trim() || t.replace(/\s+/g, " ").trim();
 };
 
 /**
@@ -343,10 +347,28 @@ export function visibleText(s: string): string {
     .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/** Zeitformen, die ein vorgeschlagene Routine haben darf: feste Uhrzeit (täglich, werktags, Wochentage, Monatstag, jeder n-te Tag). */
-export function isSuggestableWhen(when: string): boolean {
-  const k = parseSchedule(when)?.rule.kind;
-  return k === "daily" || k === "monthly";
+const DAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+/** Zeitplan mit fester Uhrzeit in seiner einen Schreibweise („daily 08:00“), ohne alles, was `parseSchedule` überliest. */
+export function canonicalWhen(when: string): string | undefined {
+  const r = parseSchedule(when)?.rule;
+  if (r?.kind !== "daily" && r?.kind !== "monthly") return undefined;
+  const at = `${two(r.hour)}:${two(r.minute)}`;
+  if (r.kind === "monthly") return `monthly ${r.day} ${at}`;
+  if (r.everyDays) return `every ${r.everyDays}d ${at}`;
+  if (!r.weekdays) return `daily ${at}`;
+  return r.weekdays.join() === "1,2,3,4,5" ? `weekdays ${at}` : `weekly ${r.weekdays.map((d) => DAY_KEYS[d]).join(",")} ${at}`;
+}
+
+const FIXED_WHEN = (() => {
+  const at = "(?: \\d{1,2}:\\d{2})?", day = "(?:sun(?:day)?|mon(?:day)?|tue(?:s|sday)?|wed(?:nesday)?|thu(?:rs?|rsday)?|fri(?:day)?|sat(?:urday)?)";
+  return new RegExp(`^(?:daily${at}|weekdays${at}|weekly ${day}(?:,${day})*${at}|monthly \\d{1,2}${at}|every \\d{1,2} ?(?:d|days?) \\d{1,2}:\\d{2})$`);
+})();
+/**
+ * Zeitplan, den eine vorgeschlagene Routine haben darf (feste Uhrzeit), in seiner einen Schreibweise. Strenger als
+ * `parseSchedule`, das angehängte Wörter überliest: Sie stünden im Record, aber nicht in der Freigabe.
+ */
+export function suggestableWhen(when: string): string | undefined {
+  return FIXED_WHEN.test(when.trim().toLowerCase().replace(/\s+/g, " ")) ? canonicalWhen(when) : undefined;
 }
 type RoutineKey = { name: string; when?: string; prompt: string };
 /** Dieselbe Automation: gleicher Name oder gleicher Auftrag (Leerraum und Groß/Klein zählen nicht). */
@@ -379,7 +401,7 @@ export function scheduleInWords(when: string): string {
   if (!r) return when;
   if (r.kind === "once") { const d = new Date(r.at); return `Once on ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} at ${two(d.getHours())}:${two(d.getMinutes())}`; }
   if (r.kind === "every") {
-    const min = Math.round(r.ms / 60_000);
+    const min = Number((r.ms / 60_000).toFixed(2));
     const [n, unit] = min % 1440 === 0 ? [min / 1440, "day"] : min % 60 === 0 ? [min / 60, "hour"] : [min, "minute"];
     return n === 1 ? `Every ${unit}` : `Every ${n} ${unit}s`;
   }

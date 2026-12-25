@@ -6,7 +6,8 @@
 // ändern keinen Inhalt des Menschen, deshalb ohne Rückfrage; Mengen sind im InboxStore begrenzt.
 import { AgentStore } from "../agents/store.js";
 import { InboxStore } from "../inbox/store.js";
-import { declinedRoutines, isWaiting } from "../inbox/suggestions.js";
+import { parseSchedule } from "../agents/schedule.js";
+import { declinedRoutines, isWaiting, scheduleInWords } from "../inbox/suggestions.js";
 import { inboxRows } from "../inbox/notifications.js";
 import { dueItems } from "../home/due.js";
 import { dayStart } from "../home/brief.js";
@@ -114,7 +115,7 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
         const declined = declinedRoutines(all, new Set(new AgentStore(store).schedules().map((x) => x.id))).slice(0, 40);
         return [
           open.length ? open.map((s) => `- ${s.data.title} (${s.data.kind}, importance ${s.data.importance}, id: ${s.id})`).join("\n") : "No open suggestions.",
-          ...(declined.length ? ["", "Declined routines (the user said no; do not suggest these or a reworded version again):", ...declined.map((s) => `- ${s.data.title} · ${s.data.routine!.when}`)] : []),
+          ...(declined.length ? ["", "Declined routines (the user said no; do not suggest these or a reworded version again):", ...declined.map((s) => `- ${s.data.title} · ${parseSchedule(s.data.routine!.when) ? scheduleInWords(s.data.routine!.when) : "schedule not readable"}`)] : []),
         ].join("\n");
       },
     },

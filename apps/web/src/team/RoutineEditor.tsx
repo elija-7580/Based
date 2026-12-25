@@ -154,7 +154,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
   }, [choosingPage, outline, titles, pageQuery, chosen]);
 
   const save = () => {
-    const problem = routineProblem({ ...form, prompt: instructions });
+    const problem = routineProblem({ ...form, prompt: instructions }, cur);
     if (problem) {
       setView("setup");
       return setError(problem);

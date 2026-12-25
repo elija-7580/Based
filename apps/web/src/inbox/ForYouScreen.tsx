@@ -11,7 +11,7 @@ import { ModelState } from "../components/ModelState.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import {
-  deviceTimeZone, primaryAction, REFRESH_EVERY_MS, routineRights, scheduleInWords, SUGGESTION_LISTS, suggestionCounts, suggestionLine, suggestionList, suggestionSections, suggestionTopics, toMs, waitingAge,
+  deviceTimeZone, primaryAction, REFRESH_EVERY_MS, routineRights, scheduleInWords, SUGGESTION_LISTS, suggestionCounts, suggestionLine, suggestionList, suggestionSections, suggestionTopics, toMs, visibleText, waitingAge,
   type AgentData, type Rec, type SuggestionData, type SuggestionList, type SuggestionView,
 } from "@based/brain";
 import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedToast } from "@based/ui/astryx";
@@ -191,7 +191,8 @@ export function useSuggestionActions(client: StoreClient, onNavigate: (r: Route)
     setOpenID(undefined);
     if (d.kind === "routine") {
       hold(s.id);
-      act(() => client.agents({ op: "suggestionTurnOn", id: s.id }), () => setToast({ text: "Routine turned on", action: { label: "View routines", run: () => onNavigate({ name: "team", tab: "routines" }) } }));
+      const timeZone = deviceTimeZone(); // dieselbe, die der Dialog zeigt
+      act(() => client.agents({ op: "suggestionTurnOn", id: s.id, ...(timeZone ? { timeZone } : {}) }), () => setToast({ text: "Routine turned on", action: { label: "View routines", run: () => onNavigate({ name: "team", tab: "routines" }) } }));
     } else if (d.kind === "prompt") {
       act(() => client.agents({ op: "suggestionRun", id: s.id }), () => setToast({ text: modelReady ? "Started. The result shows up here and in Notifications." : "Queued. Check the run for its status." }));
     } else {
@@ -331,7 +332,7 @@ function Detail({ s, main, modelReady, onClose, onPrimary, onSettle, onStop, onN
             <section className="foryou-part" data-testid="foryou-routine-prompt">
               <h3 className="t-meta">Instructions</h3>
               {waiting && d.source === "agent" ? <p className="t-desc" data-testid="foryou-routine-origin">Written by an agent from your workspace, mail and calendar. Read it before you turn it on.</p> : null}
-              <p className="foryou-instructions">{d.routine.prompt}</p>
+              <p className="foryou-instructions">{visibleText(d.routine.prompt)}</p>
             </section>
           </>
         ) : null}

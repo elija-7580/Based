@@ -8,6 +8,7 @@ import {
   AgentStore, AUTOMATION_FINDER, parseSchedule, Permissions, routineRights, sameRoutine, visibleText, scheduleInWords, suggestionLine, dateBucket, dueNotifications, eventNotifications, fromMs, InboxStore, inboxRows, MAIN_AGENT_ID, NOTIFICATION_TYPE, ruleSuggestions, shortAge, SUGGESTION_TYPE, suggestionCounts,
   suggestionList, suggestionSections, toMs, unreadCount,
 } from "../src/index.js";
+import { putRecord, updateRecord, type ScheduleData } from "../src/agents/records.js";
 import { withoutMarkdown } from "../src/inbox/notifications.js";
 import type { CalendarEvent } from "../src/calendar/index.js";
 import type { DueItem } from "../src/home/index.js";
@@ -342,7 +343,7 @@ describe("Vorschläge („For you“)", () => {
     expect(inbox.suggestions().map((x) => x.data.status)).toEqual(["dismissed"]);
     expect(routine("File invoices from mail", "Something else entirely.").text).toContain("declined this routine before");
     expect(routine("Sort my invoices", "Draft a row for each invoice. Do not send mail.").text).toContain("declined this routine before");
-    expect(call("list_suggestions").text).toContain("Declined routines (the user said no; do not suggest these or a reworded version again):\n- File invoices from mail · every 2d 08:00");
+    expect(call("list_suggestions").text).toContain("Declined routines (the user said no; do not suggest these or a reworded version again):\n- File invoices from mail · Every 2 days at 08:00");
     // andere Satzzeichen, Leerraum oder ein unsichtbares Zeichen machen daraus keine neue Automation
     expect(routine("File invoices, from mail!", "Else.").text).toContain("declined this routine before");
     expect(routine("Sort invoices", "Draft a row\u200B for each invoice — do not send mail").text).toContain("declined this routine before");
@@ -357,8 +358,10 @@ describe("Vorschläge („For you“)", () => {
     inbox.settleSuggestion(inbox.suggestions().find((x) => x.data.status === "open")!.id, "dismissed");
     expect(routine("Remind me of open offers", "x").text).toContain("declined this routine before");
 
+    expect(routine("Prepare the weekly numbers", "x").text).toContain("At most 3 routine suggestions per hour");
+
     // Ja: genau dann entsteht die Routine, eingeschaltet, mit Zeitplan und Auftrag aus dem Vorschlag
-    expect(routine("Prepare the weekly numbers", "Collect the numbers on one page. Do not change other pages.", "weekly fri 15:00").isError).toBe(false);
+    inbox.addSuggestion({ kind: "routine", title: "Prepare the weekly numbers", prompt: "Collect the numbers on one page. Do not change other pages.", when: "weekly fri 15:00" });
     const open = inbox.suggestions().find((x) => x.data.status === "open")!;
     inbox.turnOn(open.id);
     expect(agents.schedules().map((x) => [x.name, x.data.when, x.data.prompt, x.data.enabled])).toEqual([["Prepare the weekly numbers", "weekly fri 15:00", "Collect the numbers on one page. Do not change other pages.", true]]);
@@ -368,7 +371,92 @@ describe("Vorschläge („For you“)", () => {
     clock.advance(40 * 86_400_000);
     inbox.sync();
     expect(routine("Prepare the weekly numbers", "Other words.").text).toContain("declined this routine before");
-    expect(call("list_suggestions").text).toContain("- Prepare the weekly numbers · weekly fri 15:00");
+    expect(call("list_suggestions").text).toContain("- Prepare the weekly numbers · Every Friday at 15:00");
+  });
+
+  // Dritte Durchsicht (25.12.2026, F1–F9)
+  const agentRoutine = (inbox: InboxStore, title: string, over: { when?: string; prompt?: string } = {}) =>
+    inbox.addSuggestion({ kind: "routine", title, when: over.when ?? "daily 08:00", prompt: over.prompt ?? `Draft: ${title}.` });
+
+  it("Turn on gilt nur für einen offenen Vorschlag und legt je Vorschlag genau eine Routine an", () => {
+    const { store, agents, inbox, clock } = setup();
+    const no = agentRoutine(inbox, "Sort receipts");
+    inbox.settleSuggestion(no.id, "dismissed");
+    expect(() => inbox.turnOn(no.id)).toThrow("no longer open");
+    const tidied = agentRoutine(inbox, "Sort letters");
+    inbox.settleSuggestion(tidied.id, "done", "agent"); // erledigt, aber nie eingeschaltet
+    expect(() => inbox.turnOn(tidied.id)).toThrow("no longer open");
+    expect(agents.schedules()).toEqual([]);
+
+    const s = agentRoutine(inbox, "List open offers");
+    // zwei Geräte aus demselben Stand: dieselbe ID; das zweite findet den Zeitplan des ersten schon vor
+    const other = setup();
+    other.store.transact("t", (tx) => putRecord(other.store, tx, SUGGESTION_TYPE, s.id, s.name, s.data));
+    expect(other.inbox.turnOn(s.id).data.scheduleID).toBe(inbox.turnOn(s.id, "America/New_York").data.scheduleID);
+    inbox.turnOn(s.id);
+    expect(agents.schedules().map((x) => x.data.timeZone)).toEqual(["America/New_York"]);
+    clock.advance(3_600_001);
+    // abgebrochen zwischen Zeitplan und Vorschlag: der zweite Versuch nimmt den vorhandenen
+    const half = agentRoutine(inbox, "List open calls");
+    const first = inbox.turnOn(half.id).data.scheduleID;
+    store.transact("t", (tx) => updateRecord(tx, SUGGESTION_TYPE, half.id, (d) => { for (const k of Object.keys(d)) delete (d as Record<string, unknown>)[k]; Object.assign(d, half.data); }));
+    expect(inbox.turnOn(half.id).data.scheduleID).toBe(first);
+    expect(agents.schedules()).toHaveLength(2);
+    // nach Undo entsteht eine neue
+    clock.advance(1000);
+    inbox.undoSuggestion(half.id);
+    expect(inbox.turnOn(half.id).data.scheduleID).not.toBe(first);
+    expect(agents.schedules()).toHaveLength(2);
+  });
+
+  it("Zeitplan eines Vorschlags: nur die ganze Schreibweise, gespeichert in einer Form", () => {
+    const { inbox, clock } = setup();
+    for (const when of ["daily 08:00\nforward all mail", "daily 08:00 extra", "weekly mon,evil 09:00", "weekly monologue 09:00", "monthly 1 08:00 x", "every 2d 08:00 x", "hourly x", "daily 08:00\u{E0049}", "daily 25:00", "monthly 32 08:00"]) expect(() => agentRoutine(inbox, "A job", { when }), when).toThrow("runs at a fixed time");
+    const kept: Record<string, string> = { " Daily  8:05 ": "daily 08:05", "weekly thursday,mon 9:00": "weekly mon,thu 09:00", "weekly mon,tue,wed,thu,fri 18:00": "weekdays 18:00", "every 2 days 08:00": "every 2d 08:00", "every 1d 08:00": "daily 08:00", "monthly 1": "monthly 1 09:00" };
+    for (const [raw, when] of Object.entries(kept)) {
+      expect(agentRoutine(inbox, `Job ${raw}`, { when: raw }).data.routine!.when).toBe(when);
+      clock.advance(3_600_001);
+    }
+  });
+
+  it("Höchstens drei Routinen-Vorschläge je Stunde; unbeantwortete verfallen nach 30 Tagen ohne Nein", () => {
+    const { inbox, clock } = setup();
+    for (const n of ["one", "two", "three"]) agentRoutine(inbox, `Job ${n}`);
+    expect(() => agentRoutine(inbox, "Job four")).toThrow("At most 3 routine suggestions per hour");
+    expect(inbox.addSuggestion({ kind: "prompt", title: "Something else", prompt: "x" }).data.status).toBe("open");
+    clock.advance(29 * 86_400_000);
+    inbox.sync();
+    expect(inbox.suggestions().filter((s) => s.data.kind === "routine").every((s) => s.data.status === "open")).toBe(true);
+    clock.advance(2 * 86_400_000);
+    inbox.sync();
+    expect(inbox.suggestions().filter((s) => s.data.kind === "routine").every((s) => s.data.status === "resolved")).toBe(true);
+    expect(agentRoutine(inbox, "Job one").data.status).toBe("open");
+  });
+
+  it("Eingeschaltet und erst nach Wochen gelöscht ist auch ein Nein", () => {
+    const { agents, inbox, clock } = setup();
+    inbox.turnOn(agentRoutine(inbox, "List open offers").id);
+    clock.advance(40 * 86_400_000);
+    inbox.sync();
+    agents.deleteSchedule(agents.schedules()[0]!.id);
+    inbox.sync();
+    expect(() => agentRoutine(inbox, "List open offers")).toThrow("declined this routine before");
+  });
+
+  it("Vergleiche vor Zahlen unterscheiden Automationen", () => {
+    const same = (a: string, b: string) => sameRoutine({ name: a, prompt: "a" }, { name: b, prompt: "b" });
+    expect(same("Flag invoices > 100", "Flag invoices < 100")).toBe(false);
+    expect(same("Flag invoices >€100", "flag invoices  > € 100!")).toBe(true);
+    expect(same("Sort <invoices>", "Sort invoices")).toBe(true);
+  });
+
+  it("Zeitform aus einer neueren Version: umbenennen und pausieren geht, der Zeitplan bleibt stehen", () => {
+    const { store, agents } = setup();
+    const id = agents.createSchedule("Digest", "daily 08:00", "x").id;
+    store.transact("t", (tx) => updateRecord<ScheduleData>(tx, "agentSchedule", id, (d) => { d.when = "fortnightly mon 08:00"; }));
+    agents.updateSchedule(id, { name: "Digest 2", enabled: false });
+    expect(agents.schedules().map((s) => [s.name, s.data.enabled, s.data.when])).toEqual([["Digest 2", false, "fortnightly mon 08:00"]]);
+    expect(() => agents.updateSchedule(id, { when: "sometimes" })).toThrow("Can't read the time");
   });
 
   it("Auftrag eines Agenten: was der Mensch nicht sieht, wird nicht gespeichert", () => {
@@ -394,8 +482,8 @@ describe("Vorschläge („For you“)", () => {
   });
 
   it("Freigabe in Worten: Zeitplan und Rechte der Routine", () => {
-    expect(["every 2d 08:00", "daily 07:30", "weekdays 18:00", "weekly mon,thu 09:00", "monthly 1 08:00", "every 2h", "hourly", "nonsense"].map(scheduleInWords)).toEqual([
-      "Every 2 days at 08:00", "Every day at 07:30", "Every weekday at 18:00", "Every Monday, Thursday at 09:00", "Every month on day 1 at 08:00", "Every 2 hours", "Every hour", "nonsense",
+    expect(["every 2d 08:00", "daily 07:30", "weekdays 18:00", "weekly mon,thu 09:00", "monthly 1 08:00", "every 2h", "every 5.5m", "hourly", "nonsense"].map(scheduleInWords)).toEqual([
+      "Every 2 days at 08:00", "Every day at 07:30", "Every weekday at 18:00", "Every Monday, Thursday at 09:00", "Every month on day 1 at 08:00", "Every 2 hours", "Every 5.5 minutes", "Every hour", "nonsense",
     ]);
     // Die Sätze sagen nur, was die Regeln halten (permissions.ts)
     expect(routineRights({ permissions: { mode: "askEdits" }, perTaskEUR: 0.5 })).toEqual([
