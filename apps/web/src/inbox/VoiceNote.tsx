@@ -10,13 +10,10 @@ import { startBrowserCapture } from "../meeting/capture.js";
 import type { StoreClient } from "../worker/client.js";
 import { prepareCapture, transcribeCapture } from "./capture.js";
 import { discardRecording, journalRecording, recoverRecordings } from "../capture/recordingJournal.js";
-import { sidePart } from "../shell/part.js";
+import { VoiceRecording } from "../components/viewParts.js";
 import { isGuest } from "../shell/guest.js";
 import { deviceNode } from "../shell/storage.js";
 import "./voiceNote.css";
-
-/** Der Rekorder kommt mit dem Editor-Paket; geholt, während der Browser nach dem Mikrofon fragt. */
-const VoiceRecording = sidePart("Voice note", () => import("./VoiceRecording.js").then((m) => m.VoiceRecording));
 
 export const VOICE_NOTE = "based:voice-note";
 export const voiceKeys = () => comboLabel("Mod+Alt+Shift+M", /Mac|iPhone|iPad/.test(navigator.platform));

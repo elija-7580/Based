@@ -58,7 +58,7 @@ import { installNativeFree, setCalendarWeekStart } from "@based/ui/native";
 import { weekStartForLocale } from "@based/core";
 import { weekStartPref } from "./shell/storage.js";
 import { iconElement } from "./icons.js";
-import { idleParts, MemberAccount, PageView, PhoneBar } from "./components/viewParts.js";
+import { idleParts, MemberAccount, PageView, PhoneBar, VoiceRecording } from "./components/viewParts.js";
 import { preloadIdle } from "./shell/part.js";
 import { isPhoneLayout } from "./phone/usePhoneLayout.js";
 import { connectSlotParts, DatabaseViewPart, PageEditorPart, RowActivityPart } from "./slotParts.js";
@@ -370,11 +370,12 @@ function start(guest: GuestBoot | undefined) {
     pairingInbox.subscribe(showInvitation);
     showInvitation();
   }
-  // Editor und Datenbank gehören nicht zum Startskript: Ist die erste Ansicht eine Seite, laden sie jetzt schon (während
-  // der Speicher öffnet), sonst im Leerlauf nach dem ersten Bild – der erste Klick wartet nicht.
+  // Editor und Datenbank gehören nicht zum Startskript: Ist die erste Ansicht eine Seite, laden sie sofort, sonst gleich
+  // nach dem ersten Bild (`Root`). Bis der Speicher (im Worker) offen ist, sind sie da: Der erste Klick wartet nicht, und
+  // wer gleich nach dem Start offline geht, arbeitet weiter.
   const phone = isPhoneLayout();
-  const firstPage = history.route.name === "page" || (history.route.name === "home" && (!!guest || !aiSetting.get()));
-  if (firstPage) void PageView.preload();
+  const loadPage = () => { void PageView.preload(); void VoiceRecording.preload(); };
+  if (history.route.name === "page" || (history.route.name === "home" && (!!guest || !aiSetting.get()))) loadPage();
   if (guest) void MemberAccount.preload();
   // BSD-368: Hänger und Herzschlag nennen nach dem Start die offene Ansicht (nur den Namen der Route, keine Inhalte).
   {
@@ -387,7 +388,7 @@ function start(guest: GuestBoot | undefined) {
       started = true;
       note();
       off();
-      preloadIdle(phone ? [PageView] : idleParts);
+      preloadIdle(idleParts);
     });
   }
   // BSD-164: in der Tauri-Hülle Titelleiste, Updates und ⌘W aus dem Menü (im Browser ohne Wirkung).
@@ -435,7 +436,10 @@ function start(guest: GuestBoot | undefined) {
   function Root() {
     const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
     const [, bump] = useState(0);
-    useEffect(() => bootMark("first render"), []);
+    useEffect(() => {
+      bootMark("first render");
+      requestAnimationFrame(() => setTimeout(loadPage));
+    }, []);
     useEffect(() => (appearance.theme === "system" ? onSystemThemeChange(() => bump((n) => n + 1)) : undefined), [appearance.theme]);
     return (
       <Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>

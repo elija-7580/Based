@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 // Ansichten und Dialoge, deren Code erst bei Bedarf kommt (shell/part.tsx). Was gleich nach dem Start gebraucht werden
-// kann, holt main.tsx vorab im Leerlauf (`idleParts`); der Rest lädt beim ersten Öffnen.
+// kann, holt main.tsx vorab (`idleParts` im Leerlauf); der Rest lädt beim ersten Öffnen.
 import { part, sidePart } from "../shell/part.js";
 import { slotParts } from "../slotParts.js";
 
@@ -22,8 +22,10 @@ export const DeleteTeamspaceDialog = sidePart("DeleteTeamspaceDialog", () => imp
 export const MemberAccount = sidePart("MemberAccount", () => import("../screens/settings/MemberAccount.js").then((m) => m.MemberAccount));
 export const ReportProblemDialog = sidePart("ReportProblemDialog", () => import("./ReportProblem.js").then((m) => m.ReportProblemDialog));
 export const DevOverlay = sidePart("DevOverlay", () => import("./DevOverlay.js").then((m) => m.DevOverlay));
+/** Bedienung einer laufenden Sprachnotiz (kommt mit dem Editor-Paket). */
+export const VoiceRecording = sidePart("Voice note", () => import("../inbox/VoiceRecording.js").then((m) => m.VoiceRecording));
 export const IdeaFilingHost = sidePart("Idea filing", () => import("../capture/FilingDialog.js").then((m) => m.IdeaFilingHost));
 export const EventReminders = sidePart("Event reminders", () => import("../calendar/EventReminders.js").then((m) => m.EventReminders));
 
-/** In dieser Reihenfolge nach dem ersten Bild: häufige erste Handgriffe zuerst. */
+/** In dieser Reihenfolge im Leerlauf, sobald der Workspace offen ist (`PageView` lädt main.tsx meist schon vorher). */
 export const idleParts = [PageView, BoardView, MoveDialog, ImportDialog, VersionHistory, TeamspaceDialog] as const;
