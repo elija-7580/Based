@@ -61,8 +61,8 @@ async function seed(page: Page) {
       { type: "toolResult", id: "c2", output: "ok", isError: false },
       { type: "text", text: "I wrote the briefing next to the **price comparison** (`based://page/" + doneRow.toUpperCase() + "`).\n\n- **Today:** two meetings, both in the afternoon\n- **Mail:** nothing urgent" },
     ]);
-    await mk({ kind: "schedule", status: "done", agentID: MAIN, title: "Morning briefing", instructions: "Write the morning briefing", result: "Checked the calendar; now writing the briefing page.I wrote the briefing next to the **price comparison** (`based://page/" + doneRow.toUpperCase() + "`).", chatID: chat2.id });
-    return { done: done.id, doneRow, failedRow: await row(failed.id) };
+    const briefing = await mk({ kind: "schedule", status: "done", agentID: MAIN, title: "Morning briefing", instructions: "Write the morning briefing", result: "Checked the calendar; now writing the briefing page.I wrote the briefing next to the **price comparison** (`based://page/" + doneRow.toUpperCase() + "`).", chatID: chat2.id });
+    return { done: done.id, doneRow, failedRow: await row(failed.id), briefing: briefing.id };
   }, client);
 }
 
@@ -135,17 +135,20 @@ for (const theme of ["light", "dark"] as const) {
     await failed.getByRole("button", { name: "Retry" }).click();
     await expect(failed.getByTestId("run-row-reason")).not.toHaveText("The mail account is not connected.");
 
-    // Overview: ein fertiger Schritt zeigt dasselbe Ergebnis, formatiert, die Seite als Link, ohne Zwischenmeldung
+    // „Today“: ein beendeter Schritt öffnet die Seite seines Laufs
     await page.goto("/#home");
-    await page.getByText("Timeline", { exact: true }).first().click();
-    await page.getByTestId("axis-step").filter({ hasText: "Morning briefing" }).first().click();
-    const step = page.getByTestId("home-step");
-    await expect(step.getByRole("link", { name: "Compare pricing of the three closest competitors" })).toBeVisible();
-    await expect(step.getByTestId("agent-result")).toContainText("two meetings, both in the afternoon");
-    await expect(step).not.toContainText("**");
-    await expect(step).not.toContainText("based://");
-    await expect(step).not.toContainText("now writing the briefing page");
-    await shots(page, "overview-step", theme, browserName);
+    await page.getByRole("list", { name: "Steps in No project" }).getByRole("button", { name: /^Reply to the open supplier mails, Stopped/ }).click({ timeout: 5000 });
+    await expect(page).toHaveURL(/#page-/);
+    await expect(page.getByTestId("run-row")).toBeVisible();
+    // Dort steht das Ergebnis formatiert, die Seite als Link, ohne Zwischenmeldung
+    await page.goto(`/#agent-${ids.briefing}`);
+    await expect(page).toHaveURL(/#page-/);
+    const briefing = page.locator("article.page .bx2-editor").first();
+    await expect(briefing.getByRole("link", { name: "Compare pricing of the three closest competitors" })).toBeVisible();
+    await expect(briefing).toContainText("two meetings, both in the afternoon");
+    await expect(briefing).not.toContainText("**");
+    await expect(briefing).not.toContainText("based://");
+    await expect(briefing).not.toContainText("now writing the briefing page");
 
     // die Adresse eines Laufs führt auf seine Seite; das ganze Protokoll bleibt über „Full log“ erreichbar
     await page.goto(`/#agent-${ids.done}`);
