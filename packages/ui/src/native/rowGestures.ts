@@ -175,6 +175,33 @@ function swallowSystem(): () => void {
   window.addEventListener("dragstart", swallow, true);
   return () => { window.removeEventListener("contextmenu", swallow, true); window.removeEventListener("dragstart", swallow, true); };
 }
+
+/** Ab dieser Strecke nach dem langen Drücken wählt der Finger im Menü, statt es nur geöffnet zu haben. */
+const SLIDE_FROM = 10;
+
+/**
+ * Halten, ziehen, loslassen (Elijá, 24.12.2026: „lange drücken mit so gesten“): Öffnet langes Drücken ein Based-Menü,
+ * bleibt der Finger liegen und zieht zum Eintrag; Loslassen führt ihn aus. Wer sich nicht bewegt, lässt das Menü offen
+ * und tippt wie gewohnt; ebenso, wer daneben loslässt (wie iOS). Den Eintrag markiert das Menü selbst (`mousemove`).
+ */
+function slideMenu(x0: number, y0: number) {
+  let moved = false, at: HTMLElement | undefined;
+  const open = () => document.querySelector<HTMLElement>(".nf-menu[role=menu]");
+  return {
+    move(x: number, y: number) {
+      if (!moved && Math.hypot(x - x0, y - y0) < SLIDE_FROM) return;
+      moved = true;
+      const under = document.elementFromPoint(x, y)?.closest<HTMLElement>(".nf-menu[role=menu] [data-nf-act]");
+      const next = under && under.getAttribute("aria-disabled") !== "true" ? under : undefined;
+      if (next === at) return;
+      at = next;
+      if (at) { at.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: y })); tick(); }
+      else open()?.dispatchEvent(new MouseEvent("mouseleave"));
+    },
+    end() { if (at?.isConnected) at.click(); },
+  };
+}
+
 const keepStill = () => { /* fester, nicht passiver Zuhörer: ohne ihn darf WebKit das Rollen nicht mehr abgeben */ };
 
 /** Gesten für alle Zeilen unter `root`. Liefert die Funktion zum Abbauen. */
@@ -196,6 +223,7 @@ export function installRowGestures(root: HTMLElement, options: () => RowGestureO
 
     const x0 = t.clientX, y0 = t.clientY;
     let phase: "wait" | "swipe" | "held" | "sort" = "wait";
+    const slide = slideMenu(x0, y0);
     let dx = 0, side: SwipeAction | undefined, sort: RowSort | undefined, ghost: HTMLElement | undefined, frame = 0, px = x0, py = y0;
 
     const paint = () => {
@@ -265,6 +293,7 @@ export function installRowGestures(root: HTMLElement, options: () => RowGestureO
           paint();
           return;
         }
+        if (phase === "held" && !gesture.lift) { slide.move(x, y); return; }
         if (phase === "held" && gesture.lift && Math.hypot(x - x0, y - y0) >= 8) {
           sort = gesture.lift();
           phase = "sort";
@@ -280,7 +309,7 @@ export function installRowGestures(root: HTMLElement, options: () => RowGestureO
         if (was !== "wait" && e.cancelable) e.preventDefault();
         if (was !== "wait") e.stopPropagation();
         done();
-        if (was === "held" && gesture.lift) { menu(); return; }
+        if (was === "held") { if (gesture.lift) menu(); else slide.end(); return; }
         if (was === "sort") { s?.drop(); return; }
         if (was !== "swipe") return;
         if (!act) { clear(); return; }
@@ -317,8 +346,9 @@ export function useRowGestures(root: RefObject<HTMLElement | null>, options: Row
 /**
  * Langes Drücken überall sonst (Karten, Seiten der Bibliothek, Dateien, Personen, Reiter): öffnet das Menü, das der
  * Rechtsklick dort öffnet. Text bleibt Text: in Feldern und im Editor wählt langes Drücken weiter Wörter aus.
+ * Mit `open` öffnet ein Knopf sein eigenes Menü (Plus am Telefon), auf Wunsch schneller (`delay`).
  */
-export function installHold(target: Document, holds: string): () => void {
+export function installHold(target: Document, holds: string, { open = openMenuAt, delay = HOLD_MS }: { open?: (hit: Element, x: number, y: number) => void; delay?: number } = {}): () => void {
   let stop: (() => void) | undefined;
   const start = (first: TouchEvent) => {
     stop?.();
@@ -327,6 +357,7 @@ export function installHold(target: Document, holds: string): () => void {
     if (ownsTouch(hit) || !hit.closest(holds)) return;
     let held = false;
     const x0 = t.clientX, y0 = t.clientY;
+    const slide = slideMenu(x0, y0);
     const done = () => {
       clearTimeout(timer);
       unfollow();
@@ -338,18 +369,21 @@ export function installHold(target: Document, holds: string): () => void {
       held = true;
       tick();
       document.documentElement.dataset.phoneHeld = "";
-      openMenuAt(hit, x0, y0);
-    }, HOLD_MS);
+      open(hit, x0, y0);
+    }, delay);
     const unfollow = follow(first, {
       cancel: done,
       move(x, y, e) {
         if (!held) { if (Math.hypot(x - x0, y - y0) >= 8) done(); return; }
         if (e.cancelable) e.preventDefault();
         e.stopPropagation();
+        slide.move(x, y);
       },
       end(e) {
-        if (held) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
+        const was = held;
+        if (was) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
         done();
+        if (was) slide.end();
       },
     });
     const release = swallowSystem();

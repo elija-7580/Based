@@ -201,8 +201,8 @@ for (const theme of ["light", "dark"] as const) {
         await page.setViewportSize({ width, height });
         await page.goto("/#library");
         await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-        await page.getByTestId("phone-more").tap();
-        const people = page.getByTestId("phone-customers");
+        await page.getByTestId("phone-search").tap();
+        const people = page.getByTestId("qf-command").filter({ hasText: "Contacts" });
         await expect(people).toBeVisible();
         // Wait for the opening scale transition, then hit the target at its full size.
         await expect.poll(async () => (await people.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);

@@ -232,32 +232,48 @@ nichts läuft in einem Chat zum Scrollen auf.
   Karte `BasedEmbed` mit der Frage, der Freigabe oder dem Ergebnis samt Knöpfen.
 - **Zeichen** `BasedStepMark` (zeichnet `StatusCircle`, siehe Punkt 3 oben; Projekte `ProgressCircle`). Der Zustand steht immer auch als Wort. Wer arbeitet, zeigt `BasedFaces`.
 
-### Telefon: kräftig, rund, nativ (seit 22. 12. 2026)
+### Telefon: Notion und Linear (seit 24. 12. 2026)
 
-Elija, 22. 12. 2026, zur iPhone-App an Bildern aus der laufenden App: erst „zu flach und zu eckig“, dann zur weichen
-Fassung „wirkt alles so dünn, so fragil“ und „nicht nativ“, zum losen Satz unter der Begrüßung „nicht so integrated“,
-zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things, Notion und Linear. Gilt nur unter
-`[data-phone]`; der Desktop bleibt bei den Regeln oben. Umsetzung: `apps/web/src/phone/skin.css` (alle Bereiche),
-`phone/today.css` (Start), Leiste in `phone/phone.css`.
+Elija, 24. 12. 2026, 16:16, an drei Richtungen aus der laufenden App: „eher in den richtung linear … aber halt sehr an das
+angelehnt was die iphone app sein soll … also kurze anfragen, ideen geben, sachen approven, kurz was nachschauen“. 19:11
+zur dunklen Konsole: „Noch nicht ganz, die Ui Elemente mehr wie Notion und linear“. Weiter gilt vom 22. 12.: nicht flach,
+nicht eckig, nicht dünn, nativ. Gilt nur unter `[data-phone]`; der Desktop bleibt bei den Regeln oben. Die Farben
+(`--phone-*`) stehen in `packages/design-tokens`, Grund und Flächen in `apps/web/src/phone/console.css`, Zeilen und Schrift
+in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`.
 
-1. **Grund und Karten.** Der Grund ist getönt (`--phone-ground`), Inhalte stehen auf weißen Karten mit Kante und
-   weichem Schatten (`--shadow-card`) und doppelter Rundung (`--phone-soft` = 2 × `--radius-xl`). Seiten im Editor
-   bleiben weiß. Keine Haarlinien-Rahmen als einzige Abgrenzung, keine farbigen Linien am linken Rand.
-2. **Kräftig.** Zeilentitel 1rem in `--type-heading-weight`, Überschriften der Abschnitte `--type-heading-size`,
-   Striche der Zeichen 2,4 bis 2,5, Zeichen in vollen Farbflächen statt blasser Töne, Zeilen mindestens 60 px hoch.
-3. **Nichts steht lose.** Zustände und Sätze stehen in einer Karte mit Zeichen und Pfeil zum Antippen, nie als
-   einzelne Textzeile zwischen den Karten.
-4. **Wie iOS.** Umschalter als Segment (Spur, gewählte Stelle als weißes erhabenes Feld), Pfeil rechts an Zeilen, die
-   weiterführen, Blätter von unten mit großer Rundung und Knöpfen als volle runde Flächen in Daumenhöhe, Karten und
-   Zeilen geben beim Drücken nach (`--duration-fast`, keine neuen `@keyframes`).
-5. **Leiste.** Die Orte stehen als Zeichen in einer schwebenden Kapsel, der gewählte Ort als volle dunkle Fläche;
-   rechts daneben rund „Create“ und das Mikrofon als die eine blaue Aktion (`phone-speak`, nimmt sofort auf).
-   Namen der Orte bleiben für Screenreader. Alle Ziele mindestens 44 px.
-6. **Start.** Reihenfolge: Begrüßung, Segment Start/Agenda/Ask, Karte „Right now“ (was auf dich wartet, was läuft),
-   „Jump back in“ als waagrechte Karten, Projekte mit Ring, nächstem Schritt und Zustand, Heute. Die Eingabe für den
-   Main Agent steht als Kapsel fest über der Leiste.
-
-7. **Zeilen mit dem Finger** (Elija, 22. 12. 2026: „Wischen bei Aufgaben, Mails und Datenbankzeilen, langes Drücken,
+1. **Vier Handgriffe zuerst.** Fragen, Idee festhalten, freigeben, nachschauen gehen vom ersten Schirm aus mit einem
+   Tipp. Home hat diese Reihenfolge: Freigabe (`PhoneApprovals`), Jump back in, Answers, Running, Today, Places. Fehlt
+   etwas, fehlt auch sein Abschnitt. Kein Gruß, kein Umschalter, keine Kennzahl.
+2. **Drei Ebenen, nichts Schwarzes im Hellen.** Getönter Grund (`--phone-ground`), weiße Flächen mit feiner Kante und
+   leichtem Schatten (`--phone-card`, `--phone-shadow`), darüber schwebt, womit man etwas tut (`--phone-panel`,
+   `--phone-float`): Leiste, Feld, Freigabe, Menüs. Auf Home und in den Einstellungen stehen Zeilen in Gruppen wie bei
+   Notion (`.phone-group`), getrennt durch eine Haarlinie, die erst am Text beginnt (`--phone-line`). Eingang, Tasks und
+   Datenbanken stehen wie bei Linear ohne Kasten auf dem Grund. Textseiten sind Papier (`--phone-paper`).
+3. **Leiste** (`phone/PhoneBar.tsx`, Vorbild Linear). Eine schwebende Kapsel nur mit Zeichen: Home, Inbox, Tasks, Search.
+   Der gewählte Ort hat ein gefülltes Zeichen auf getönter Kapsel. Daneben als eigener runder Knopf das Mikrofon, es nimmt
+   sofort auf. Namen liest der Screenreader und zeigt das Streichen über die Leiste. Auf Home schwebt darüber das Feld
+   „Ask Based…“ (`BasedAskField`). Inhalt läuft unter einem Verlauf aus. Ziele mindestens 44 px.
+4. **Freigabe** (`BasedReviewCard`). Eine helle Karte: wer, was in Klartext („wants to send a mail“, `approvalText`),
+   Titel, Angaben wie die Eigenschaften einer Notion-Seite, der Anfang des Textes, „Show all“ für den Rest. Deny links
+   getönt, Allow rechts in `--button`, beide mit 12-px-Ecken. Warten mehrere, stehen
+   die übrigen als Zeilen darunter (höchstens drei, dann „n more in Inbox“); ein Tipp holt sie in die Karte.
+   Dieselbe Karte steht im Eingang. Bei Mails kommen Konto und Empfänger aus `mailEnvelope`, nie aus den Angaben des Agenten.
+   Solange der Umschlag fehlt, geht nur Deny (`checked={false}`); „Includes“ nennt die zitierte Mail, „New here“, wer
+   sie zum ersten Mal liest, und „Show all“ zeigt den Text, wie er hinausgeht. Befehle und Pfade behalten ihre Zeilen.
+5. **Fragen** (`phone/PhoneAsk.tsx`). Ein Blatt von unten über dem Schirm, auf dem man gerade ist; mit offener Tastatur
+   sitzt es direkt darauf. Drei Vorschläge und das Feld. Danach ist die Frage der Titel des Blatts, darunter die Antwort,
+   die Quellen als Zeilen zum Antippen (`answerSources`), „Save as page“ und „Continue in chat“. Fehlt ein Modell,
+   sagt es schon das Feld auf Home („No model yet“). Auf einer Seite fragt das Blatt zu dieser Seite.
+6. **Nachschauen.** „Jump back in“ zeigt zuletzt Geöffnetes als Karten zum Schieben (`BasedJumpCard`, Vorbild Notion, ohne leeres Titelbild).
+   Search zeigt Recent, darunter alle Orte als Zeilen (`phone/places.ts`, `phone/navigation.ts`), Zeichen ohne Kachel. Es
+   gibt kein „More“ in der Leiste.
+7. **Kopf und Umschalter.** Home: Zeichen und Name des Workspace, darunter das Datum. Bereiche: Name links (21 px), rechts
+   eine Kapsel mit Plus und „…“ oder dem einen Textknopf. Zurück ist ein runder Knopf links und fehlt auf Home, Inbox und
+   Tasks. Eine Seite zeigt ihren Namen groß im Inhalt und nicht noch einmal im Kopf; ein Board hat keinen Titel im Inhalt,
+   deshalb steht er dort im Kopf. „…“ auf Home: Agenda, Print briefing, Customize Home, Settings. Umschalter sind einzelne Kapseln ohne Kasten darum (Vorbild Linear): nur die gewählte hat eine Fläche. Sie sind
+   34 px hoch gezeichnet und 44 px hoch zu treffen; Filter daneben ebenso. Was nicht passt, lässt sich schieben und läuft
+   am Rand aus. Schrift: Zeilen 16 px in 500, Überschriften 13 px in 500 und Grau, 600 nur für Namen und Titel.
+8. **Zeilen mit dem Finger** (Elija, 22. 12. 2026: „Wischen bei Aufgaben, Mails und Datenbankzeilen, langes Drücken,
    Sortieren mit dem Finger“). Ein Baustein für alle Listen: `useRowGestures` aus `packages/ui/src/native/rowGestures.ts`,
    Aussehen in `phone/rows.css`. Keine Liste baut eigene Gesten.
    - *Wischen:* nach links erledigt oder räumt weg, nach rechts die zweite Aktion. Hinter der Zeile steht in einer vollen
@@ -273,18 +289,25 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    - *Langes Drücken* (450 ms) öffnet dasselbe Menü wie der Rechtsklick. Ist die Zeile sortierbar, hebt es sie an:
      ziehen sortiert, loslassen ohne Bewegung öffnet das Menü. Die angehobene Zeile hängt als Karte am Finger, das Ziel
      ist eine kräftige Linie, am Rand rollt die Liste mit. In einer sortierten Ansicht bietet der Hinweis „Sort by hand“ an.
+   - *Halten, ziehen, loslassen* (Elija, 24. 12. 2026: „bitte lange drücken mit so gesten“). Der Finger, der ein Menü
+     durch Halten geöffnet hat, zieht ohne abzusetzen zum Eintrag und wählt ihn beim Loslassen; jeder Eintrag darunter
+     tickt. Neben dem Menü losgelassen bleibt es offen. Das macht der Baustein für jedes Kontextmenü (`slideMenu`).
    - *Hinweis* (`GestureNote`): dunkle Kapsel über der Leiste mit genau einer Aktion, verschwindet nach 6 Sekunden.
    - „Gestures“ aus: keine Zeile wischt, langes Drücken bleibt. Der Rand (20 px) gehört Zurück und Vorwärts.
    - Jede Geste hat denselben Weg auch ohne Geste (Kästchen, Menü der Zeile).
-8. **Aufgaben wie bei Things** (Elija: „sehr geil“). Kästchen 26 px mit runden Ecken und 2-px-Strich, Fläche für den
+9. **Aufgaben wie bei Things** (Elija: „sehr geil“). Kästchen 26 px mit runden Ecken und 2-px-Strich, Fläche für den
    Daumen 44 px; Name 1rem kräftig, darunter klein das Übrige, rechts die Fälligkeit („Today“ kräftig, vorbei in
    `--danger`). In Seiten: To-dos in Daumenhöhe, eine Linie unter der Überschrift davor, neben dem Titel ein Ring mit
    dem Anteil der erledigten To-dos (`TodoRing`), ohne To-dos kein Ring. Das Kästchen gehalten und gezogen verschiebt
    den Block, nur gehalten öffnet das Blockmenü.
+10. **„New“ ist ein kurzes Menü am Plus** (`phone/phoneNew.ts`, Elija zum alten Blatt: „mega unübersichtlich“). Höchstens
+   fünf Zeilen mit je einer Aktion: New page, New task, New event, New project, Quick note. Kein Suchfeld, keine
+   Kacheln, kein „All actions“; Selteneres steht in der Suche. Tippen öffnet, ein zweiter Tipp schließt, Halten (220 ms)
+   öffnet unter dem Finger. Jedes Plus am Telefon öffnet dieses Menü über das Ereignis `based:phone-create`.
 
-9. **Aufnahme läuft nebenher** (Elija, 24. 12. 2026 zum Dialog mit Zeit und „Stop“: „das recording blockt alles, das
+11. **Aufnahme läuft nebenher** (Elija, 24. 12. 2026 zum Dialog mit Zeit und „Stop“: „das recording blockt alles, das
    soll wenn als background activity sein die dann transkribiert und in die inbox kommt“). Eine Sprachnotiz öffnet
-   keinen Dialog. Während sie läuft, steht über der Leiste eine dunkle Kapsel (`BasedRecordingBar`): roter Punkt,
+   keinen Dialog. Während sie läuft, steht in der Konsole an der Stelle des Felds eine Zeile (`BasedRecordingBar`): roter Punkt,
    „Recording“, die Zeit, rechts „Stop“ als rote runde Fläche. Sie ist eine eigene Zeile im Fluss der Leiste, verdeckt
    und sperrt nichts; jeder Ort, die Suche, das Schreiben einer Seite bleiben bedienbar, auch bei offener Tastatur.
    „Stop“ sichert von selbst in den Eingang (kurz „Saving voice note…“), dort wird transkribiert und abgelegt; danach
@@ -295,10 +318,36 @@ zur kräftigen Fassung „ja schaut besser aus“. Vorbild: Mischung aus Things,
    In der iPhone-App stehen dieselben drei Teile (Zustand, Zeit, „Stop“) als Live Activity am Sperrbildschirm und
    in der Dynamic Island, gezeichnet vom System (`apps/mobile/ios/Activity`); die Kapsel bleibt die Quelle.
 
-Bausteine (Abschnitt 4, nur Telefon): `BasedJumpCard` (Karte in einer waagrechten Reihe), `BasedPhoneRow`
-(zweizeilige Zeile mit Zeichen, Angabe rechts, optional Pfeil), `BasedRing` (Fortschritt als Ring),
-`BasedRecordingBar` (Kapsel der laufenden Aufnahme: Punkt, Wort, Zeit, eine Aktion), alle aus
+Bausteine (Abschnitt 4, nur Telefon): `BasedPhoneRow` (zweizeilige Zeile mit Zeichen oder Kästchen, Angabe rechts),
+`BasedAskField` (Feld über der Leiste, öffnet das Blatt), `BasedReviewCard` (Freigabe), `BasedJumpCard` (zuletzt Geöffnetes),
+`BasedRing` (Fortschritt als Ring), `BasedRecordingBar` (laufende Aufnahme: Punkt, Wort, Zeit, eine Aktion), alle aus
 `@based/ui/astryx` (`phone.tsx`).
+
+#### In der iPhone-App: Elemente von iOS (seit 24. 12. 2026)
+
+Elija, 24. 12. 2026, 21:26: „Kann man da nicht einfach die nativen Elemente nehmen?“ „Wie bei publit“. In der App (nicht im
+Browser am Handy) zeichnet deshalb iOS alles, was um den Inhalt liegt. Seiten, Listen, Datenbanken und Karten bleiben aus
+Based. Die Hülle ist `apps/mobile/ios/App/NativeBars.swift`, die Web-Seite davon `apps/web/src/mobile/nativeBars.ts`, der
+Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
+
+| Was | In der App | Im Browser |
+|---|---|---|
+| Leiste unten | `UITabBarController`: Zeichen mit Namen, Search als eigener Tab, Zahl am Eingang | Punkt 3 |
+| „Ask Based…“, Mikrofon, laufende Aufnahme | Zubehör der Leiste (`UITabAccessory`), auf jedem Schirm | Feld auf Home, runder Knopf |
+| Kopf | `UINavigationItem`: Zurück als Zeichen ohne Wort, Aktionen rechts | Punkt 7 |
+| Titel | 34 px im Inhalt; rollt er unter den Kopf, steht der Name klein in der Mitte | 21 px im Kopf |
+| Menüs, auch Filter und Ansichten | `UIMenu`, gewählt = Häkchen, Löschen rot | gezeichnetes Menü |
+| Rückfrage | `UIAlertController`, löschen = rot | `BasedConfirm` |
+
+- Bereiche bauen nichts Eigenes für die App: Sie zeichnen Kopf und Menü wie immer mit `BasedPageHeader`, `BasedMenu`,
+  `BasedPicker`, `showMenu` und `BasedConfirm`; die Hülle liest das ab. Ein Menü, das mehr zeigt als eine Liste, gibt mit
+  `SystemMenuSource` an, was iOS stattdessen zeigt.
+- Zeichen sind SF Symbols (`mobile/systemSymbols.ts`), in der Leiste gefüllt. Ein neues Zeichen in `icons.tsx` bekommt dort
+  seinen Partner.
+- Farbe der Leisten ist Tinte; Blau bleibt für „wartet auf dich“ und die eine Entscheidung.
+- Ein Blatt aus dem Web nimmt die Leisten weg (`data-bars-covered`), der Inhalt dahinter springt dabei nicht.
+- Durch Halten geöffnete Menüs an Zeilen bleiben gezeichnet: nur so zieht der Finger ohne abzusetzen zum Eintrag (Punkt 8).
+- In der Pille eines Pickers steht am Telefon nur der Wert (`brief`), der volle Name bleibt für VoiceOver.
 
 ## Warum es diese Datei gibt
 
@@ -546,7 +595,7 @@ Die Tabellenzeile verwendet am Ende für die Tastatureingabe ein `BasedField` mi
 
 ### Telefon · Suche und Bereiche (J2, 17.12.2026)
 
-Die gemeinsame Telefonleiste verteilt die vorhandenen `BasedNavRow` gleichmäßig auf die verfügbare Breite. Search öffnet dieselbe Suche wie ⌘K in einem Schritt und belegt keinen zweiten Platz unter More. Home, Inbox oder Library, Tasks sofern verfügbar, Search und More erhalten jeweils mindestens die Berührungsfläche `--phone-hit`. Auf kleinen Telefonen nutzt auch der separate `BasedIconButton` zum Erfassen diese Mindestgröße. Bestehende Farben, Schriftwahl und Sicherheitsabstände gelten weiter.
+Die Leiste verteilt ihre Orte gleichmäßig. Search öffnet dieselbe Suche wie ⌘K und zeigt dort die übrigen Orte (siehe „Telefon“ Punkt 6). Home, Inbox, Mikrofon, Tasks sofern verfügbar und Search erhalten jeweils mindestens die Berührungsfläche `--phone-hit`, auch auf kleinen Telefonen. Bestehende Schriftwahl und Sicherheitsabstände gelten weiter.
 
 Quick Find verwendet auf dem Telefon einen `BasedIconButton` „Close search“ neben dem Suchfeld. Die Tastenerklärungen gehören zur Desktopansicht. Esc und der Tipp auf den Hintergrund bleiben verfügbar. Die Fläche zum Schließen verwendet dasselbe Mindestmaß wie die Navigation.
 
@@ -634,13 +683,17 @@ Auf dem Telefon nutzt das Zeilendetail die verfügbare Seite. Im Kopf bleiben Bl
 
 ### Notiz auf dem Telefon
 
-Stift und Mikrofon sind zwei BasedIconButton neben der Telefonleiste, je mindestens ein Telefon-Tippziel. Der Stift öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt, ohne Dialog (seit 24. 12. 2026: Kapsel über der Leiste, siehe „Telefon“ Punkt 9). Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
+Das Mikrofon sitzt rechts neben der Leiste, die geschriebene Notiz ist „Quick note“ im Menü am Plus. Sie öffnet ein BasedTextArea im BasedDialog mit Fokus im Feld. Das Mikrofon startet direkt, ohne Dialog (seit 24. 12. 2026: Zeile in der Konsole, siehe „Telefon“ Punkt 11). Stopp speichert im gemeinsamen Eingang. Abspielen und erneutes Speichern sind BasedButton. Der Eingang zeigt offene Ablagen als BasedNavRow mit Anzahl, die Liste im selben Dialogmuster. Die Speicherung auf dem Gerät und die Bestätigung vom Server sind eigene Zustände. In einer schreibgeschützten Ansicht entfallen die beiden Auslöser.
 
 ### Telefon · Blockaktionen an der Tastatur
 
-Beim Schreiben in einem Block ersetzt eine Reihe aus BasedIconButton die untere Navigation. Die Aktionen sind Blockmenü, Einrücken, Ausrücken, Aufgabe, Erwähnung und Rückgängig. Jedes Ziel hat mindestens 44 × 44 pt. Ein Tipp erhält die Schreibposition. Die bestehenden Menüs für Blöcke und Erwähnungen liegen unmittelbar über der Reihe und haben einen eigenen Rollbereich. Der übrige Platz bleibt dem Dokument. Beim Schließen der Tastatur kehrt die Navigation zurück.
+Beim Schreiben in einem Block ersetzt eine Reihe aus BasedIconButton die untere Navigation (seit 24. 12. 2026 eine einzige Reihe in voller Breite direkt auf der Tastatur, weiß, eine Linie oben; keine Kapsel, keine zweite Ebene). Sie rollt seitlich: Aufgabe, Liste, Überschrift, Erwähnung, Blockmenü, Fett, Kursiv, Unterstrichen, Einrücken, Ausrücken, Rückgängig. Rechts steht fest „Hide keyboard“. Was am Cursor gilt, steht gedrückt. Die graue Leiste von iOS darüber ist abgeschaltet (`BasedWebView`). Jedes Ziel hat mindestens 44 × 44 pt. Ein Tipp erhält die Schreibposition. Ist Text markiert, liegt die Formatleiste des Editors auf derselben Reihe statt über dem Text. Die bestehenden Menüs für Blöcke („/“) und Erwähnungen („@“) liegen in voller Breite unmittelbar auf der Reihe, höchstens fünf Zeilen, und haben einen eigenen Rollbereich. Der übrige Platz bleibt dem Dokument. Beim Schließen der Tastatur kehrt die Navigation zurück.
 
 Bei weniger als 150 CSS-Pixeln sichtbarer Höhe nimmt die offene Auswahlliste kurz den Platz der Tasten ein. Damit bleiben ein vollständiger Treffer und eine Zeile des Dokuments sichtbar. Nach der Auswahl erscheinen die Tasten wieder.
+
+### „/“ im Eingabefeld (24. 12. 2026)
+
+Auf Home öffnet „/“ am Anfang des Felds eine Liste (`useComposeCommands.tsx`): was „New“ anlegt, dann die eingeschalteten Skills als Anfang des Auftrags („Use the skill …: “). Sie sieht aus wie die Liste von „@“ und gehorcht denselben Tasten (↑/↓, ↩ oder Tab, Esc), der Fokus bleibt im Text. Höchstens acht Treffer; passt nichts, geht der Text wie jeder andere hinaus. Der Chat behält seine eigenen Befehle in `SlashMenu`, nie zwei Listen zugleich. Am Telefon sind beide Listen so breit wie das Feld, Zeilen 44 px, ohne Tastenhinweise; beim Tippen klebt das Feld auf der Tastatur, Modellwahl und Hinweis treten solange zurück.
 
 ### Netzstatus am Telefon
 

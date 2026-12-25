@@ -51,6 +51,12 @@ async function keyboard(page: Page, shown: boolean, fraction = .54) {
   await expect.poll(() => page.evaluate(() => document.documentElement.hasAttribute("data-phone-typing"))).toBe(shown);
 }
 
+/** Frage zur offenen Seite, ohne sie zu rollen (siehe `find`). */
+async function askHere(page: Page) {
+  const box = (await page.getByTestId("topbar-ai").boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+}
+
 async function find(page: Page, title: string, shot?: string) {
   // Locator.tap scrolls the sticky header toward the viewport centre before dispatch.
   // Touch the visible button in place and verify it has not moved the reading position.
@@ -126,8 +132,9 @@ for (const theme of ["light", "dark"] as const) {
           await swipe(page, 90, 120, 0);
           await swipe(page, 8, 120, 0, ".title-input");
           await swipe(page, 8, 120, 0, undefined, true);
-          await page.getByTestId("phone-more").tap();
-          await swipe(page, 8, 120, 0, ".phone-group h2");
+          await askHere(page);
+          await expect(page.getByTestId("phone-ask-sheet")).toBeVisible();
+          await swipe(page, 8, 120, 0, "[data-testid=phone-ask-sheet]");
           await swipe(page, 8, 120, 0, ".panel");
           await page.getByRole("button", { name: "Close", exact: true }).tap();
           await expect(page.getByLabel("Page title", { exact: true })).toHaveValue("Mondlicht");
@@ -196,7 +203,6 @@ test("Pull to search respects the editor, scroll position, other gestures and ov
   await seed(page);
   const field = page.getByRole("combobox", { name: "Search pages" });
   const pull = (selector: string) => swipe(page, 155, 3, 100, selector);
-  await expect(page.getByTestId("phone-tabs").getByText("Search")).toHaveCount(0);
   await swipe(page, 155, 0, 48, ".home");
   await swipe(page, 155, 99, 100, ".home");
   await swipe(page, 155, 0, 100, ".home", true);
@@ -215,10 +221,12 @@ test("Pull to search respects the editor, scroll position, other gestures and ov
   await expect.poll(() => panel.evaluate(n => n.scrollTop)).toBe(450);
   await pull(".panel");
   await expect(field).toHaveCount(0);
-  await page.getByTestId("phone-more").tap();
+  await askHere(page);
+  await expect(page.getByTestId("phone-ask-sheet")).toBeVisible();
   await pull(".panel");
   await expect(field).toHaveCount(0);
-  await page.getByTestId("phone-menu-search").tap();
+  await page.getByRole("button", { name: "Close", exact: true }).tap();
+  await page.getByTestId("phone-search").tap();
   await expect(field).toBeFocused();
   await page.getByRole("button", { name: "Close search" }).tap();
   await expect.poll(() => panel.evaluate(n => n.scrollTop)).toBe(450);

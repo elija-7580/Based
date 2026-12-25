@@ -14,6 +14,7 @@ import { NAV } from "./sidebarNav.js";
 import { routeToHash, type PaneHistory, type Route } from "./router.js";
 import "./breadcrumbs.css";
 import { useAreaSidebarShown } from "./areaSidebar.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { TABS } from "../team/tabs.js";
 import { DRIVE_TABS } from "../drive/model.js";
 import { driveSources } from "../drive/cloudTypes.js";
@@ -88,8 +89,11 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
 }) {
   useSyncExternalStore(history.subscribe, () => `${history.canBack}/${history.canForward}`);
   const sideShown = useAreaSidebarShown();
-  const raw = areaCrumbs(route);
-  if (!raw) return null;
+  const phone = useIsPhone();
+  const crumbs = areaCrumbs(route);
+  if (!crumbs) return null;
+  // Am Telefon heißt der Eingang im Kopf wie in der Leiste darunter.
+  const raw: typeof crumbs = phone && route.name === "notifications" ? { area: crumbs.area, root: crumbs.root } : crumbs;
   // „Agents / Agents“, „People / People“: heißt der Ort wie der Bereich, steht nur der Bereich da (15.12.2026).
   const c: NonNullable<ReturnType<typeof areaCrumbs>> = raw.place === raw.area && !raw.mid ? { area: raw.area, root: raw.root } : raw;
   const go = (event: MouseEvent<HTMLAnchorElement>, target: Route) => {
