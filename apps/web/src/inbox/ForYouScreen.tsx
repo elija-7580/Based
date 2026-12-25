@@ -6,6 +6,7 @@
 // Routine übernehmen, Done) und die Themen, rechts die Zeilen nach Wichtigkeit. Ein Klick öffnet den Vorschlag als
 // Dialog; erst dort wird etwas gestartet („Run“ ist die Zustimmung). Erledigtes und Verworfenes bleibt bis zum
 // Verlassen an seinem Platz stehen, mit Undo. Daten: Records `suggestion` (@based/brain inbox/).
+import { EmptyDesk } from "../screens/Desk.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -16,7 +17,7 @@ import {
   deviceTimeZone, primaryAction, REFRESH_EVERY_MS, routineRights, scheduleInWords, SUGGESTION_LISTS, suggestionCounts, suggestionLine, suggestionList, suggestionSections, suggestionTopics, toMs, visibleText, waitingAge,
   type AgentData, type Rec, type SuggestionData, type SuggestionList, type SuggestionView,
 } from "@based/brain";
-import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedDialog, BasedIconButton, BasedNavRow, BasedToast } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { clock, useNow } from "../home/hooks.js";
 import { Icon, type IconName } from "../icons.js";
@@ -143,14 +144,11 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
             {snap && !opened && <ModelState context="feed" ready={ui.ready} onSetup={onNavigate} />}
             {!snap ? null : rows.length === 0 ? (
               list === "today" && !topic ? (
-                <div className="inbox-empty" data-testid="foryou-empty">
-                  <span className="tile"><Icon name="check" /></span>
-                  <strong>You're all caught up</strong>
-                  <p className="t-desc">{counts.done ? `${counts.done} ${counts.done === 1 ? "thing" : "things"} done today. ` : ""}New suggestions show up here as agents finish, tasks come due and meetings approach.</p>
-                  <div className="actions">
-                    {counts.done ? <BasedButton label="See what's done" onClick={() => setList("done")} /> : null}
-                    <BasedButton label="Browse routines" onClick={() => onNavigate({ name: "team" })} />
-                  </div>
+                <div className="inbox-empty">
+                  <BasedEmpty testID="foryou-empty" figure={<EmptyDesk area="inbox" />} title="You're all caught up"
+                    description={`${counts.done ? `${counts.done} ${counts.done === 1 ? "thing" : "things"} done today. ` : ""}New suggestions show up here as agents finish, tasks come due and meetings approach.`}
+                    action={{ label: "Browse routines", onClick: () => onNavigate({ name: "team" }) }}
+                    {...(counts.done ? { secondary: { label: "See what's done", onClick: () => setList("done") } } : {})} />
                 </div>
               ) : (
                 <div className="inbox-empty" data-testid="foryou-empty"><p className="t-desc">{topic ? "Nothing is waiting in this topic." : EMPTY[list as Exclude<SuggestionList, "today">]}</p></div>
@@ -301,10 +299,9 @@ export function SuggestionQueue({ client, state, onNavigate, frame }: { client: 
   return (
     <div className="inbox-suggestions" data-testid="inbox-suggestions" onKeyDown={onKeyDown}>
       {rows.length === 0 ? (
-        <div className="inbox-empty" data-testid="inbox-suggestions-empty">
-          <span className="tile"><Icon name="check" /></span>
-          <strong>{snap ? "No suggestions right now" : "Loading…"}</strong>
-          {snap ? <p className="t-desc">New suggestions show up here as agents finish, tasks come due and meetings approach.</p> : null}
+        <div className="inbox-empty">
+          {snap ? <BasedEmpty testID="inbox-suggestions-empty" figure={<EmptyDesk area="inbox" />} title="No suggestions right now" description="New suggestions show up here as agents finish, tasks come due and meetings approach." />
+            : <p className="t-desc" role="status">Loading…</p>}
         </div>
       ) : (
         <ul className="group lines foryou-list" ref={listRef} aria-label="Suggestions" data-list-keys="open done">

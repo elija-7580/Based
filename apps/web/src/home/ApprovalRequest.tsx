@@ -9,9 +9,8 @@ import { MAIL_UNCHECKED, useMailEnvelope } from "./useMailEnvelope.js";
 
 export function ApprovalRequest({ tool, input, ...props }: { tool: string; input: unknown } & Omit<BasedApprovalProps, "checked">) {
   const mail = useMailEnvelope(tool, input);
-  return <>
+  return <BasedApproval {...props} checked={!mail.needed || !!mail.envelope} details={<>
     <ApprovalDetails input={input} envelope={mail.envelope} mail={mail.needed} />
     {mail.failed ? <p className="t-desc approval-unchecked" role="alert">{MAIL_UNCHECKED}</p> : null}
-    <BasedApproval {...props} checked={!mail.needed || !!mail.envelope} />
-  </>;
+  </>} />;
 }

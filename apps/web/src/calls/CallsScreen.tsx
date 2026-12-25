@@ -4,6 +4,7 @@
 // Bereich „Meetings“ (bis 25.12.2026 „Calls“; Elija 11.12.2026, Aufbau nach Vorbild Macro): Meetings und Sprachnotizen,
 // je eine Liste nach Datum, mit Suche in Titeln und Transkripten. Eine Aufnahme ist ein Meeting-Block; die Zeile führt
 // auf ihre Call-Seite (CallScreen.tsx). Lokal: aufgenommen wird auf diesem Gerät, es gibt keine Anrufe über Based.
+import { EmptyDesk } from "../screens/Desk.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
@@ -169,11 +170,11 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
         {!calls ? (
           <p className="t-desc" aria-busy="true">{meetings ? "Loading meetings…" : "Loading voice notes…"}</p>
         ) : meetings && !rows.length && !searching && !pending ? (
-          <BasedEmpty testID="calls-empty" icon={<Icon name="calendar" />} title="No meetings yet"
+          <BasedEmpty testID="calls-empty" figure={<EmptyDesk area="meetings" />} title="No meetings yet"
             description="Start with an agenda or open a calendar event from Home. Recording is optional."
             action={{ label: "New meeting notes", onClick: () => void create(false, false) }} />
         ) : !rows.length && !searching && !pending ? (
-          <BasedEmpty testID="calls-empty" icon={<Icon name="mic" />} title="No voice notes yet"
+          <BasedEmpty testID="calls-empty" figure={<EmptyDesk area="meetings" />} title="No voice notes yet"
             description="Capture an idea by talking. It appears here with its transcript."
             action={canRecord ? { label: "Record a voice note", onClick: toggleVoiceNote } : { label: "Import a recording", onClick: () => picker.current?.click() }} />
         ) : rows.length === 0 && !pending ? (

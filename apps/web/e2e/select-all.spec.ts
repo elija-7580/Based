@@ -54,7 +54,7 @@ test("im Text bleibt es wie bisher: erst der Block, dann alle Blöcke", async ({
 test("ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await page.locator("body").click({ position: { x: 700, y: 300 } });
+  await page.getByRole("heading", { name: "Start here" }).click();
   await page.keyboard.press("ControlOrMeta+a");
   expect(await selectedText(page)).toBe("");
   await page.goto("/#prefs-sync");
@@ -66,6 +66,19 @@ test("ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr
   // nichts von der Seite kommt dazu (manche Browser zählen die Markierung im Feld weiter mit)
   expect(await selectedText(page)).not.toContain("Sync & server");
   expect(await selectedText(page)).not.toContain("Status");
+});
+
+test("im Dialog markiert ⌘A weder den Dialog noch die Seite dahinter", async ({ page }) => {
+  await page.goto("/#home");
+  await page.getByRole("button", { name: "Import from Notion" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  // Schließen-Knopf und Dateifeld (auch ein <input>, aber ohne Text)
+  for (const target of [dialog.getByRole("button", { name: "Close" }), dialog.getByLabel("Choose files to import")]) {
+    await target.focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    expect(await selectedText(page)).toBe("");
+  }
 });
 
 test("Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick)", async ({ page }) => {
