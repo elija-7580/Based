@@ -65,6 +65,13 @@ const SHEET = "dialog[open], [popover]:popover-open";
 const NOT_SHEET = "[role=tooltip], .based-toast, .vh-toast, [data-testid=phone-ask-sheet], [data-testid=phone-note], :has(.row-peek-body), :has([data-native-page])";
 const LEAVE = /^(cancel|close|done|not now)$/i;
 
+/** Eine Auswahl ohne Überschrift heißt wie der Knopf, der sie öffnete („Planner model: Task default“ → „Planner model“). */
+function openerOf(at: Element): string {
+  const by = at.id ? at.ownerDocument.querySelector(`[aria-controls="${CSS.escape(at.id)}"], [popovertarget="${CSS.escape(at.id)}"]`) : null;
+  const opener = by ?? [...at.ownerDocument.querySelectorAll("[aria-haspopup][aria-expanded=true]")].filter((x) => !at.contains(x)).at(-1);
+  return opener ? (opener.getAttribute("aria-label") ?? nameOf(opener)).split(/: | · /)[0]! : "";
+}
+
 function readSheet(at: Element, pressed: Pressed): NativeForm | undefined {
   const view = readMirror(at, pressed);
   if (!view || !view.sections.length && !view.empty) return undefined;
@@ -77,7 +84,7 @@ function readSheet(at: Element, pressed: Pressed): NativeForm | undefined {
   }) }));
   const save = main.at(-1);
   const heading = at.getAttribute("aria-label") ?? at.ownerDocument.getElementById(at.getAttribute("aria-labelledby") ?? "")?.textContent?.trim();
-  const title = view.title ?? heading ?? sections[0]?.title ?? "";
+  const title = view.title ?? (heading || sections[0]?.title || openerOf(at));
   if (sections[0]?.title === title) delete sections[0].title;
   const items = sections.flatMap((s) => s.items);
   return {

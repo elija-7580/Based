@@ -52,6 +52,11 @@ function wordsOf(el: Element): string {
   }
   return out;
 }
+/** Name eines Felds. „Required“ dahinter sagt in iOS der Knopf oben: Er geht erst, wenn alles Nötige dasteht. */
+function labelWords(el: Element): string {
+  const mark = [...el.children].find((x) => x.firstElementChild?.matches("[aria-hidden=true]") && /^\s*∙/.test(x.textContent ?? ""));
+  return tidy(mark ? wordsOf(el).slice(0, -wordsOf(mark).length) : wordsOf(el));
+}
 const inline = (el: Element) => /^(inline|contents)$/.test(getComputedStyle(el).display);
 /** Die Texte eines Elements, so getrennt, wie sie gezeichnet stehen: was in einer Zeile fließt, bleibt ein Stück. */
 function textsOf(el: Element, except: ReadonlySet<Element> = new Set()): string[] {
@@ -116,7 +121,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     const side = !detail && all.length <= 4 && all.reduce((n, x) => n + x.label.length + 3, 0) <= 36 && !label;
     return { kind: side ? "segments" : "pick", id: id(el), label: label || el.getAttribute("aria-label") || "", ...(detail ? { detail } : {}), value, choices: all.map(({ on: _, ...x }) => x) };
   };
-  const labelOf = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) => tidy([...el.labels ?? []].map((x) => wordsOf(x)).join(" ")) || el.getAttribute("aria-label") || el.getAttribute("placeholder") || "";
+  const labelOf = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) => tidy([...el.labels ?? []].map(labelWords).join(" ")) || el.getAttribute("aria-label") || el.getAttribute("placeholder") || "";
   const named = (el: HTMLInputElement | HTMLTextAreaElement, label: string) => (label && el.placeholder !== label ? { named: true as const } : {});
   const hintOf = (el: Element) => tidy((el.getAttribute("aria-describedby") ?? "").split(" ").map((x) => x && el.ownerDocument.getElementById(x)).filter((x): x is HTMLElement => !!x && !x.matches("[role=tooltip]")).map((x) => wordsOf(x)).join(" "));
   const field = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, given = "", under?: string): PanelItem | undefined => {
@@ -130,12 +135,12 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     return { ...base, kind: "text", ...named(el, label), value: el.value, placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.hasAttribute("data-autofocus") ? { focus: true as const } : {}) };
   };
   const button = (el: HTMLElement): PanelItem => {
-    const label = nameOf(el), symbol = symbolOf(el), dim = off(el) ? { disabled: true as const } : {};
+    const label = nameOf(el), symbol = el.querySelector("svg") ? symbolOf(el) : undefined, dim = off(el) ? { disabled: true as const } : {};
     if (el.getAttribute("role") === "switch") return { kind: "toggle", id: id(el), label: fullName(el), on: el.getAttribute("aria-checked") === "true", ...dim };
     if (el.getAttribute("role") === "checkbox" || el.hasAttribute("aria-pressed")) return { kind: "toggle", id: id(el), label, on: (el.getAttribute("aria-checked") ?? el.getAttribute("aria-pressed")) === "true", ...dim };
     if (/^(menu|listbox|true)$/.test(el.getAttribute("aria-haspopup") ?? "") || el.getAttribute("role") === "combobox") {
       // „Sort: Name“ sagt zweierlei: was gewählt wird und was gilt.
-      const cut = label.indexOf(": "), own = el.getAttribute("role") === "combobox" ? tidy([...(el as HTMLInputElement).labels ?? []].map(wordsOf).join(" ")) || el.getAttribute("aria-label") || "" : "";
+      const cut = label.indexOf(": "), own = el.getAttribute("role") === "combobox" ? tidy([...(el as HTMLInputElement).labels ?? []].map(labelWords).join(" ")) || el.getAttribute("aria-label") || "" : "";
       const entries = systemMenuOf(el);
       // Öffnet der Knopf kein Menü, sondern ein Blatt, bleibt er ein Knopf mit seinem Stand.
       const said = own && own !== label ? { label: own, value: label } : cut > 0 ? { label: label.slice(0, cut), value: label.slice(cut + 2) } : { label };
