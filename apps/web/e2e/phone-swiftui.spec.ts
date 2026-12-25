@@ -6,7 +6,7 @@
 // apps/mobile/ios/UITests im Simulator. Ohne Hülle bleibt alles gezeichnet (phone-today, phone-inbox, phone-lookup).
 import { expect, test, type Page } from "@playwright/test";
 
-import { act, bars, openShell, part, tab, type Shell } from "./native-shell.js";
+import { act, bars, openShell, part, tab, type Row, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true });
 
