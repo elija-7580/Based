@@ -33,6 +33,7 @@ import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
 import { StoreClient } from "./worker/client.js";
+import { takeEarlyWorker } from "./worker/earlyStore.js";
 
 /** BSD-416: Journal unbestätigter Editor-Änderungen (localStorage; gesperrt → ohne). */
 const journalStorage = () => { try { return globalThis.localStorage ?? undefined; } catch { return undefined; } };
@@ -268,7 +269,8 @@ function start(guest: GuestBoot | undefined) {
     startStore() {
       // BSD-330 (Test-Haken): ?based-fail-store=history|ydocs lässt diese Nebendatei absichtlich in den Speicher fallen.
       const fail = new URLSearchParams(location.search).get("based-fail-store");
-      const worker = new Worker(new URL("./worker/store.worker.ts", import.meta.url), { type: "module", name: fail && /^(history|ydocs)$/.test(fail) ? `based-store fail-${fail}` : "based-store" });
+      const early = guest || fail ? undefined : takeEarlyWorker();
+      const worker = early ?? new Worker(new URL("./worker/store.worker.ts", import.meta.url), { type: "module", name: fail && /^(history|ydocs)$/.test(fail) ? `based-store fail-${fail}` : "based-store" });
       return { endpoint: worker as unknown as Endpoint<Event, RequestMessage>, terminate: () => worker.terminate() };
     },
     async initParams() {

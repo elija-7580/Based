@@ -1,3 +1,4 @@
+import { earlyStore } from "./scripts/early-store.js";
 import { thirdPartyLicenses } from "./scripts/third-party-licenses.js";
 import { webAppShell } from "./scripts/web-app-shell.js";
 import react from "@vitejs/plugin-react";
@@ -15,7 +16,7 @@ const commit = (() => {
 })();
 
 export default defineConfig({
-  plugins: [react(), thirdPartyLicenses(), webAppShell()],
+  plugins: [react(), thirdPartyLicenses(), earlyStore(), webAppShell()],
   define: {
     __BASED_VERSION__: JSON.stringify(process.env.V ?? process.env.BASED_VERSION ?? ""),
     __BASED_COMMIT__: JSON.stringify(commit),
