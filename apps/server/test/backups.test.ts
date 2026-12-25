@@ -52,6 +52,30 @@ describe("Backups (BSD-274)", () => {
     expect(readdirSync(join(dir, "snapshots")).length).toBe(before + 1);
   });
 
+  it("Die erste Sicherung kommt kurz nach dem Start, nicht mit ihm; wer vorher beendet, verliert keine", async () => {
+    const count = (dir: string) => (existsSync(join(dir, "snapshots")) ? readdirSync(join(dir, "snapshots")).length : 0);
+    const later = mkdtempSync(join(tmpdir(), "based-backups-"));
+    const app = await startApp({ backupDir: later, backupEvery: 3_600_000, backupDelay: 300 });
+    apps.push(app);
+    createPage(app.sync.store, { title: "First" });
+    expect((await call(`${app.url}/backups`)).body.snapshots).toEqual([]);
+    await expect.poll(() => count(later), { timeout: 5_000 }).toBe(1);
+
+    const early = mkdtempSync(join(tmpdir(), "based-backups-"));
+    const short = await startApp({ backupDir: early, backupEvery: 3_600_000 });
+    createPage(short.sync.store, { title: "Short visit" });
+    expect(count(early)).toBe(0);
+    await short.close();
+    expect(count(early)).toBe(1);
+  });
+
+  it("Mit Ordner-Sync steht der erste Stand vor dem Einmischen fest: sofort sichern", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-backups-"));
+    const app = await startApp({ backupDir: dir, backupEvery: 3_600_000, folderSync: { dir: mkdtempSync(join(tmpdir(), "based-folder-")), device: "mac-a" } });
+    apps.push(app);
+    await expect.poll(() => existsSync(join(dir, "snapshots")) && readdirSync(join(dir, "snapshots")).length, { timeout: 5_000 }).toBe(1);
+  });
+
   it("Option --backups / BASED_BACKUP_DIR; ohne: keine Routen", async () => {
     expect(parseOptions(["--token", "x".repeat(20), "--backups", "/tmp/b"], {}).backupDir).toBe("/tmp/b");
     expect(parseOptions(["--token", "x".repeat(20)], { BASED_BACKUP_DIR: "/tmp/c" }).backupDir).toBe("/tmp/c");
@@ -96,7 +120,7 @@ describe("Backups (BSD-274)", () => {
   });
   it("BSD-558: Wiederherstellen eines Stands, den das Aufräumen beim Sichern davor löscht – seine Dateien kommen trotzdem zurück", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-backups-"));
-    const app = await startApp({ backupDir: dir, backupEvery: 3_600_000 });
+    const app = await startApp({ backupDir: dir, backupEvery: 3_600_000, backupDelay: 0 });
     apps.push(app);
     // erster Stand beim Start abwarten (sonst schreibt er mitten in die vorbereiteten Stände)
     for (let i = 0; i < 50 && ((await call(`${app.url}/backups`)).body.snapshots as unknown[]).length === 0; i++) await new Promise((r) => setTimeout(r, 50));
@@ -136,7 +160,7 @@ describe("Backups (BSD-274)", () => {
 
   it("BSD-648: Vorschau meldet einen beschädigten Stand (N von M Records lesbar); ein unversehrter hat kein `damaged`", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-backups-"));
-    const app = await startApp({ backupDir: dir, backupEvery: 3_600_000 });
+    const app = await startApp({ backupDir: dir, backupEvery: 3_600_000, backupDelay: 0 });
     apps.push(app);
     for (let i = 0; i < 50 && ((await call(`${app.url}/backups`)).body.snapshots as unknown[]).length === 0; i++) await new Promise((r) => setTimeout(r, 50));
     const store = app.sync.store;

@@ -13,6 +13,9 @@ import type { Logger } from "./log.js";
 /** BSD-449: Meldung, wenn der gewählte Backup-Ordner fehlt (Laufwerk nicht angeschlossen, Ordner umbenannt). */
 export const unreachableMessage = (dir: string) => `The backup folder isn't available: ${dir}. Connect the drive or choose another folder.`;
 
+/** Abstand der ersten Sicherung zum Start: Zeit für die ersten Anfragen der Geräte, die sich gerade wieder verbinden. */
+export const FIRST_SNAPSHOT_MS = 10_000;
+
 export function nodeBackupTarget(root: string, opts: { create?: boolean } = {}): BackupTarget {
   const create = opts.create ?? true;
   /** Wurzel vorhanden? Standardordner wird angelegt, ein gewählter nie. */
@@ -48,6 +51,7 @@ export class Backups {
   /** Store-Revision des zuletzt gesicherten Stands. */
   private revision: number | undefined;
   private timer: NodeJS.Timeout | undefined;
+  private first: NodeJS.Timeout | undefined;
   private running: Promise<SnapshotInfo | undefined> | undefined;
   /** BSD-491: Datei-IDs je Stand – das Aufräumen liest jeden Stand nur einmal je Serverlauf. */
   private readonly assetCache: SnapshotAssetCache = new Map();
@@ -64,14 +68,20 @@ export class Backups {
     return s ? s.isDirectory() : this.create;
   }
 
-  /** Stündlich sichern (nur bei Änderungen) und aufräumen. */
-  start(intervalMs = 3_600_000) {
-    void this.snapshot().catch(() => undefined);
+  /**
+   * Stündlich sichern (nur bei Änderungen) und aufräumen. Die erste Sicherung folgt nach `firstMs`: gleich beim Start
+   * hielt sie die ersten Anfragen auf (150 000 Records: rund 2 s). Endet der Server vorher, sichert `App.close`.
+   * `firstMs` 0 = sofort, für Server, die gleich nach dem Start fremde Änderungen einmischen.
+   */
+  start(intervalMs = 3_600_000, firstMs = FIRST_SNAPSHOT_MS) {
+    const now = () => void this.snapshot().catch(() => undefined);
+    if (firstMs <= 0) now();
+    else { this.first = setTimeout(now, firstMs); this.first.unref?.(); }
     this.timer = setInterval(() => void this.snapshot().catch(() => undefined), intervalMs);
     this.timer.unref?.();
   }
 
-  stop() { if (this.timer) clearInterval(this.timer); }
+  stop() { if (this.first) clearTimeout(this.first); if (this.timer) clearInterval(this.timer); }
 
   /** Jetzt sichern; `force` auch ohne Änderung (z. B. vor dem Wiederherstellen). */
   snapshot(force = false): Promise<SnapshotInfo | undefined> {

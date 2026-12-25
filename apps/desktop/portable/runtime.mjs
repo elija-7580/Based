@@ -34,6 +34,8 @@ export function serverEnvironment(env, token) {
     BASED_CLOUD_ROOTS_FILE: join(data, "connected-folders.json"),
     BASED_DB: join(data, "local-server.sqlite"), BASED_BACKUP_DIR: join(data, "backups"),
     BASED_CODING_ROOT: join(data, "projects"), BASED_LOG_LEVEL: "warning",
+    // Node keeps the compiled bundle here, so later starts are faster.
+    NODE_COMPILE_CACHE: join(data, "server-code"),
   };
 }
 

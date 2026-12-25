@@ -87,7 +87,7 @@ export interface AppOptions extends SyncServiceOptions {
   db?: string | SqlDatabase;
   allowedOrigin?: string | readonly string[] | undefined;
   log?: Logger;
-  /** Tombstone-GC beim Start und dann stündlich (Standard an). */
+  /** Tombstone-GC kurz nach dem Start (`COMPACT_DELAY_MS`) und dann stündlich (Standard an). */
   compactEvery?: number | false;
   /** Y-Zustände für /collab (Standard: `<db>` mit Endung `.collab.sqlite`, bei In-Memory im Speicher). */
   collabDb?: string | SqlDatabase;
@@ -115,6 +115,8 @@ export interface AppOptions extends SyncServiceOptions {
   folderSync?: { dir: string; device: string; intervalMs?: number } | undefined;
   /** Takt der Backups in ms (Tests); Standard 1 h. */
   backupEvery?: number;
+  /** Abstand der ersten Sicherung zum Start in ms; Standard `FIRST_SNAPSHOT_MS`, mit Ordner- oder Geräte-Sync 0 (Stand vor dem Einmischen). */
+  backupDelay?: number;
   /** BSD-314: PTY-Start für Terminals (Tests); `null` = kein Terminal; ohne Angabe node-pty. */
   ptySpawn?: PtyFactory | null;
   /** BSD-235: Adresse des Web-Clients; Access-Links bieten dann „Open in Based“ (Gast-Modus) an. */
@@ -197,6 +199,11 @@ export interface App {
   listenAlso(port: number, host: string): Promise<{ port: number }>;
   close(): Promise<void>;
 }
+
+/** Aufräumen nach dem Start; vor der ersten Sicherung, damit nicht beides zugleich rechnet. */
+export const COMPACT_DELAY_MS = 5_000;
+/** Modell für die Suche nach Bedeutung: erst antworten, dann laden. */
+const MODEL_DELAY_MS = 2_000;
 
 /** Ganzzahl ≥ 0 aus der Query, sonst BadRequest. */
 function intParam(url: URL, name: string, fallback: number): number {
@@ -597,8 +604,9 @@ export function createApp(opts: AppOptions): App {
     mail.bindContacts((seen) => { noteMailContacts(sync.store, seen); });
     mail.start();
   }
-  void brain.start();
-  void images.start();
+  // Das Modell lädt an einem Stück; bis dahin sucht `recall` nach Wörtern und Nachbarn, wie ohne Modell.
+  const modelStart = setTimeout(() => { void brain.start(); void images.start(); }, MODEL_DELAY_MS);
+  modelStart.unref();
   if (opts.coding) registerCodingRoutes(router, opts.coding, log, opts.codingLongPollMs, opts.codingHost);
   // Womit der Server Läufe ausführt (Abo-Anmeldungen, API-Keys): Zustand für die Verbindungen-Seite, nie ein Schlüssel.
   const ideas = registerCaptureIdeas(router, {
@@ -658,7 +666,7 @@ export function createApp(opts: AppOptions): App {
     router.add("POST", "/folder-sync", async () => { await folderSync.round(); return json({ lastRound: folderSync.lastRound ?? null, error: folderSync.lastError ?? null }); });
   }
   if (backups) {
-    backups.start(opts.backupEvery);
+    backups.start(opts.backupEvery, opts.backupDelay ?? (folderSync ? 0 : undefined));
     const nameOK = (n: string) => /^[0-9T-]+Z\.based\.jsonl$/.test(n);
     // BSD-449: fehlt der gewählte Ordner, sagt die Antwort das (reachable: false), statt mit 500 zu scheitern
     router.add("GET", "/backups", async () => {
@@ -874,7 +882,7 @@ export function createApp(opts: AppOptions): App {
   devices.removed.add((id) => { members.forgetDevice(id); collab.recheck(); terminals?.recheck(); });
   collab.attach(server, terminals?.handle);
 
-  let gc: NodeJS.Timeout | undefined;
+  let gc: NodeJS.Timeout | undefined, firstGC: NodeJS.Timeout | undefined;
   const compact = () => {
     try {
       const n = sync.compactTombstones();
@@ -890,7 +898,9 @@ export function createApp(opts: AppOptions): App {
     }
   };
   if (opts.compactEvery !== false) {
-    compact();
+    // Sieht alle Records durch (Verweise auf Dateien): nach den ersten Anfragen, nicht vor dem Lauschen.
+    firstGC = setTimeout(compact, COMPACT_DELAY_MS);
+    firstGC.unref();
     gc = setInterval(compact, opts.compactEvery ?? 3_600_000);
     gc.unref();
   }
@@ -950,6 +960,7 @@ export function createApp(opts: AppOptions): App {
     async close() {
       clearInterval(companySweep);
       if (gc) clearInterval(gc);
+      if (firstGC) clearTimeout(firstGC);
       // Zuerst: laufende Läufe übergeben, solange Datenbank und Agenten-Sitzungen noch offen sind.
       await scheduler.stop();
       // BSD-274: beim Beenden noch einmal sichern (nur bei Änderungen)
@@ -970,6 +981,7 @@ export function createApp(opts: AppOptions): App {
       unobserveRequests();
       unwatchApprovals();
       if (requestTimer) clearTimeout(requestTimer);
+      clearTimeout(modelStart);
       brain.close();
       connections.close();
       await mail.close(); // offene Long-Polls antworten sofort, IMAP-Verbindungen schließen
