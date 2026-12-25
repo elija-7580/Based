@@ -15,7 +15,7 @@ import { MAIL_IMPORT_FOLDER, mailImportDestination, type MailAddress, type MailI
 import { prepareImport } from "./archive.js";
 import {
   htmlToText, MAIL_ROLES, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, MailError, signatureTextFromHtml, snippetOf,
-  type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFlagColor, type MailFolder, type MailFolderRole,
+  type MailAccount, type MailAccountInput, type MailAccountPatch, type MailApi, type MailChanges, type MailEvent, type MailFlagColor, type MailListOptions, type MailFolder, type MailFolderRole,
   type MailMarkChange, type MailMessage, type MailMessageSummary, type MailReminderEvent, type MailSavedInput, type MailSavedSearch, savedIDOf, type MailSender, type MailSenderPatch, type MailSendInput, type MailInvite, type MailInviteAnswer, type MailUnsubscribe, type MailSignature, type ReviewSend, type MailThread, type MailThreadQuery, type MailThreadSummary,
 } from "@based/brain/mail";
 import type { MailContact } from "@based/brain/crm";
@@ -82,6 +82,8 @@ const OLDER_PAGE = 200, REMOTE_HITS = 200;
 const REMOTE_WAIT_MS = 8_000;
 /** So lange gilt eine Server-Suche als frisch (dieselbe Frage fragt den Mailserver nicht noch einmal). */
 const REMOTE_SEARCH_FRESH_MS = 60_000;
+/** So lange bleibt eine Server-Suche in der Schlange, nachdem ihre ersten Treffer schon hinausgingen: gleich fragt die App nach dem Rest. */
+const REMOTE_SEARCH_GRACE_MS = 5_000;
 /** Adressvorschläge: so lange gilt die Auswertung der Köpfe, so viele neueste Köpfe zählen. */
 const CORRESPONDENTS_FRESH_MS = 30_000;
 const CORRESPONDENTS_ROWS = 20_000;
@@ -170,6 +172,8 @@ function stateTextFor(e: unknown, ctx: Parameters<typeof describeFailure>[1]): s
 
 const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const roleOf = (s: string): MailFolderRole | undefined => (MAIL_ROLES as readonly string[]).includes(s) ? (s as MailFolderRole) : undefined;
+
+interface KnownAddress { name?: string | undefined; address: string; score: number; last: number }
 
 type Host = {
   routines?: MailRoutines;
@@ -1187,7 +1191,8 @@ export class MailService implements MailApi {
     this.bump();
   }
 
-  private known: { at: number; list: { name?: string | undefined; address: string; score: number; last: number }[] } | undefined;
+  private known: { at: number; state: string; list: KnownAddress[] } | undefined;
+  private knowing: Promise<KnownAddress[]> | undefined;
 
   /**
    * Adressvorschläge beim Schreiben (Maßstab Apple Mail: „frühere Empfänger“): alle Adressen aus den Köpfen des
@@ -1195,17 +1200,32 @@ export class MailService implements MailApi {
    * (no-reply, Mailer-Daemon) erscheinen nur, wenn ihnen schon geschrieben wurde. Eigene Adressen fehlen.
    */
   async correspondents(q: string, limit = 8): Promise<MailAddress[]> {
-    if (!this.known || this.now() - this.known.at > CORRESPONDENTS_FRESH_MS) {
-      const own = new Set(this.store.accounts().map((a) => a.email.toLowerCase()));
-      const all = new Map<string, { name?: string | undefined; address: string; score: number; last: number }>();
-      const note = (a: MailAddress, weight: number, date: number) => {
-        const key = a.address.trim().toLowerCase();
-        if (!key.includes("@") || own.has(key)) return;
-        const have = all.get(key);
-        if (!have) all.set(key, { address: a.address.trim(), name: a.name?.trim() || undefined, score: weight, last: date });
-        else { have.score += weight; if (!have.name && a.name?.trim()) have.name = a.name.trim(); }
-      };
-      for (const row of this.store.addressRows(CORRESPONDENTS_ROWS)) {
+    const list = await (this.knowing ??= this.knownAddresses().finally(() => { this.knowing = undefined; }));
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const starts = (text: string, w: string) => text.split(/[\s.@_+-]+/).some((part) => part.startsWith(w)) || text.startsWith(w);
+    return list
+      .filter((c) => words.every((w) => starts(c.address.toLowerCase(), w) || starts((c.name ?? "").toLowerCase(), w)))
+      .slice(0, Math.max(1, Math.min(20, limit)))
+      .map((c) => ({ ...(c.name ? { name: c.name } : {}), address: c.address }));
+  }
+
+  /** Die Auswertung aller Köpfe; neu gerechnet nur, wenn seither Mail kam oder ging, und in Häppchen, damit der Server dazwischen antwortet. */
+  private async knownAddresses(): Promise<KnownAddress[]> {
+    if (this.known && this.now() - this.known.at <= CORRESPONDENTS_FRESH_MS) return this.known.list;
+    const own = new Set(this.store.accounts().map((a) => a.email.toLowerCase()));
+    const at = this.now(), state = [...own].join("\n") + this.store.addressState();
+    if (this.known?.state === state) { this.known.at = at; return this.known.list; }
+    const all = new Map<string, KnownAddress>();
+    const note = (a: MailAddress, weight: number, date: number) => {
+      const key = a.address.trim().toLowerCase();
+      if (!key.includes("@") || own.has(key)) return;
+      const have = all.get(key);
+      if (!have) all.set(key, { address: a.address.trim(), name: a.name?.trim() || undefined, score: weight, last: date });
+      else { have.score += weight; if (!have.name && a.name?.trim()) have.name = a.name.trim(); }
+    };
+    for (const rows of this.store.addressRows(CORRESPONDENTS_ROWS)) {
+      for (const row of rows) {
         const mine = row.role === "sent" || row.role === "drafts" || own.has(row.from.address.toLowerCase());
         if (mine) for (const a of [...row.to, ...row.cc]) note(a, 10, row.date);
         else {
@@ -1213,15 +1233,10 @@ export class MailService implements MailApi {
           for (const a of row.cc) note(a, 0.5, row.date);
         }
       }
-      this.known = { at: this.now(), list: [...all.values()].sort((a, b) => b.score - a.score || b.last - a.last) };
+      await new Promise((r) => setImmediate(r));
     }
-    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return [];
-    const starts = (text: string, w: string) => text.split(/[\s.@_+-]+/).some((part) => part.startsWith(w)) || text.startsWith(w);
-    return this.known.list
-      .filter((c) => words.every((w) => starts(c.address.toLowerCase(), w) || starts((c.name ?? "").toLowerCase(), w)))
-      .slice(0, Math.max(1, Math.min(20, limit)))
-      .map((c) => ({ ...(c.name ? { name: c.name } : {}), address: c.address }));
+    this.known = { at, state, list: [...all.values()].sort((a, b) => b.score - a.score || b.last - a.last) };
+    return this.known.list;
   }
 
   async folders(accountId?: string): Promise<MailFolder[]> {
@@ -1263,13 +1278,13 @@ export class MailService implements MailApi {
     };
   }
 
-  async threads(query: MailThreadQuery = {}): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean }> {
+  async threads(query: MailThreadQuery = {}, opts: MailListOptions = {}): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean }> {
     const limit = Math.min(Math.max(Math.floor(query.limit ?? 50) || 50, 1), 100);
     const where = query.folder?.trim() || "inbox";
     const accounts = query.accountId !== undefined ? [this.requireAccount(query.accountId)] : this.store.accounts();
-    if (where === "reminders") return this.reminderThreads(accounts, query);
+    if (where === "reminders") return this.reminderThreads(accounts, query, opts.signal);
     const saved = savedIDOf(where);
-    if (saved) return this.savedThreads(saved, accounts, query, limit);
+    if (saved) return this.savedThreads(saved, accounts, query, limit, opts);
     const vip = where === "vip";
     const role = vip ? "inbox" : roleOf(where);
     const folders: { accountId: string; path: string }[] = [];
@@ -1296,16 +1311,13 @@ export class MailService implements MailApi {
       // Eine Suche findet auch Zurückgestelltes; sonst wäre es nur in seiner Ansicht zu finden.
       ...(inbox ? { reminders: { hide: terms.length === 0, lift: vip || terms.length ? [] : folders.map((f) => f.accountId) } } : {}),
     };
-    let groups = this.store.threads(filter);
-    let searching = false;
-    if (terms.length > 0) {
-      // Suche: der Mailserver sucht im ganzen Ordner mit; seine Treffer stehen danach im Zwischenspeicher.
-      if (query.before === undefined && await this.searchServer(folders, terms) === "running") searching = true;
-      groups = this.store.threads(filter);
-    } else if (!query.unread && !query.flagged && !vip && groups.length <= limit) {
+    // Suche: der Mailserver sucht im ganzen Ordner mit; seine Treffer stehen danach im Zwischenspeicher.
+    const searching = terms.length > 0 && query.before === undefined && await this.searchServer(folders, terms, opts) === "running";
+    let groups = await this.store.findThreads(filter, opts.signal);
+    if (terms.length === 0 && !query.unread && !query.flagged && !vip && groups.length <= limit) {
       // Am Ende des Zwischenspeichers angekommen: die nächsten älteren Köpfe holen, solange der Mailserver welche hat.
       const jobs = folders.flatMap((f) => { const w = this.workers.get(f.accountId); return w?.hasOlder(f.path) ? [w.run((s) => w.loadOlder(s, f.path, OLDER_PAGE)).catch(() => 0)] : []; });
-      if (jobs.length) { await this.within(Promise.all(jobs)); groups = this.store.threads(filter); }
+      if (jobs.length) { await this.within(Promise.all(jobs)); groups = await this.store.findThreads(filter, opts.signal); }
     }
     const older = terms.length === 0 && !vip && !query.unread && !query.flagged && folders.some((f) => this.workers.get(f.accountId)?.hasOlder(f.path));
     return { threads: this.withMarks(groups.slice(0, limit)), more: groups.length > limit || older, ...(searching ? { searching } : {}) };
@@ -1314,28 +1326,30 @@ export class MailService implements MailApi {
   /** Unterhaltungen der Liste mit dem, was Based sich zu ihnen merkt. */
   private withMarks(groups: readonly MessageRow[][]): MailThreadSummary[] {
     const vips = new Set(this.marks.senders().filter((s) => s.vip).map((s) => s.address));
+    const marks = this.marks.of(groups.map((rows) => rows[0]!.threadId));
     return groups.map((rows) => {
-      const t = MailService.threadSummary(rows);
-      const reminder = this.marks.reminderOf(t.accountId, t.id);
+      const t = MailService.threadSummary(rows), key = MailMarks.threadKey(t.accountId, t.id);
+      const reminder = marks.reminders.get(key);
       // Steht nur eine Erinnerung hier, darf „Archivieren“ nicht die gesendete oder archivierte Mail verschieben.
       const inbox = reminder ? this.store.folderByRole(t.accountId, "inbox")?.path : undefined;
       return {
         ...t,
         ...(reminder ? { reminder, messageIds: rows.filter((m) => m.folder === inbox).map((m) => m.id), ...(reminder.due ? { sortAt: Math.max(t.date, reminder.at) } : {}) } : {}),
-        ...(this.marks.isMuted(t.accountId, t.id) ? { muted: true } : {}),
+        ...(marks.muted.has(key) ? { muted: true } : {}),
         ...(rows.some((m) => vips.has(m.from.address.trim().toLowerCase())) ? { vip: true } : {}),
       };
     });
   }
 
   /** Ansicht „Reminders“: woran Based noch erinnert, das Nächste zuerst (ohne Blättern, höchstens 500). */
-  private reminderThreads(accounts: readonly AccountRow[], query: MailThreadQuery): { threads: MailThreadSummary[]; more: boolean } {
+  private async reminderThreads(accounts: readonly AccountRow[], query: MailThreadQuery, signal?: AbortSignal): Promise<{ threads: MailThreadSummary[]; more: boolean }> {
     const waiting = this.marks.reminders(accounts.map((a) => a.id)).filter((r) => !r.reminder.due).slice(0, 500);
     if (!waiting.length || query.before !== undefined) return { threads: [], more: false };
     const folders = accounts.flatMap((a) => this.store.folders(a.id)).filter((f) => f.role !== "trash" && f.role !== "junk" && f.role !== "drafts");
     const terms = parseSearch(query.q);
-    const groups = this.store.threads({ folders, terms, unread: query.unread, flagged: query.flagged, threadIds: waiting.map((r) => r.threadId), limit: 500 });
-    return { threads: this.withMarks(groups).sort((a, b) => a.reminder!.at - b.reminder!.at), more: false };
+    const groups = await this.store.findThreads({ folders, terms, unread: query.unread, flagged: query.flagged, threadIds: waiting.map((r) => r.threadId), limit: 500 }, signal);
+    // Während der Suche kann eine Erinnerung gelöscht worden sein.
+    return { threads: this.withMarks(groups).filter((t) => t.reminder).sort((a, b) => a.reminder!.at - b.reminder!.at), more: false };
   }
 
   // MARK: Gespeicherte Suchen
@@ -1346,13 +1360,13 @@ export class MailService implements MailApi {
       .filter((f) => !["trash", "junk", "drafts"].includes(f.role) && (f.role !== "other" || f.wanted));
   }
 
-  private async savedThreads(id: string, accounts: readonly AccountRow[], query: MailThreadQuery, limit: number): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean }> {
+  private async savedThreads(id: string, accounts: readonly AccountRow[], query: MailThreadQuery, limit: number, opts: MailListOptions): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean }> {
     const search = this.saved.get(id);
     if (!search) throw new MailError("This saved search no longer exists.", 404);
     const folders = this.savedFolders(search, accounts);
     const terms = [...parseSearch(search.q), ...parseSearch(query.q)];
-    const searching = folders.length > 0 && query.before === undefined && await this.searchServer(folders, terms) === "running";
-    const groups = this.store.threads({ folders, terms, unread: query.unread, flagged: query.flagged, before: query.before, beforeId: query.beforeId, limit });
+    const searching = folders.length > 0 && query.before === undefined && await this.searchServer(folders, terms, opts) === "running";
+    const groups = await this.store.findThreads({ folders, terms, unread: query.unread, flagged: query.flagged, before: query.before, beforeId: query.beforeId, limit }, opts.signal);
     const threads = this.withMarks(groups.slice(0, limit)).map((t, i) => {
       // Archivieren und Verschieben gelten dem, was im Posteingang liegt, sonst dem Ordner der neuesten Mail; Gesendetes bleibt liegen.
       const rows = groups[i]!, roleAt = (m: MessageRow) => folders.find((f) => f.accountId === m.accountId && f.path === m.folder)?.role;
@@ -1366,8 +1380,9 @@ export class MailService implements MailApi {
   }
 
   async searches(): Promise<MailSavedSearch[]> {
-    const accounts = this.store.accounts();
-    return this.saved.list().map((s) => ({ ...s, unread: this.store.threads({ folders: this.savedFolders(s, accounts), terms: parseSearch(s.q), unread: true, limit: 98 }).length }));
+    const accounts = this.store.accounts(), out: MailSavedSearch[] = [];
+    for (const s of this.saved.list()) out.push({ ...s, unread: await this.store.countThreads({ folders: this.savedFolders(s, accounts), terms: parseSearch(s.q), unread: true, limit: 98 }) });
+    return out;
   }
   async saveSearch(input: MailSavedInput): Promise<MailSavedSearch> {
     if (input.accountId !== undefined) this.requireAccount(input.accountId);
@@ -1408,7 +1423,7 @@ export class MailService implements MailApi {
   // MARK: Erinnerungen, stumm, Absender, Abbestellen
 
   async mark(threadIds: readonly string[], change: MailMarkChange): Promise<void> {
-    const threads = [...new Set(threadIds)].map((id) => this.store.threadMessages(id)).filter((rows) => rows.length > 0);
+    const threads = [...new Set(threadIds)].map((id) => this.store.threadHeads(id)).filter((rows) => rows.length > 0);
     if (!threads.length) throw new MailError("This conversation does not exist (it may have been moved or deleted).", 404);
     this.store.transaction(() => {
       for (const rows of threads) {
@@ -1438,7 +1453,7 @@ export class MailService implements MailApi {
   /** Ist die eigene Mail von damals immer noch die letzte der Unterhaltung? */
   private unanswered(accountId: string, threadId: string, sent: number): { anywhere: boolean } | undefined {
     const skip = new Set((["trash", "junk", "drafts"] as const).map((r) => this.store.folderByRole(accountId, r)?.path));
-    const rows = this.store.threadMessages(threadId).filter((m) => m.accountId === accountId && !skip.has(m.folder));
+    const rows = this.store.threadHeads(threadId).filter((m) => m.accountId === accountId && !skip.has(m.folder));
     const last = rows.at(-1), inbox = this.store.folderByRole(accountId, "inbox")?.path;
     if (!last || last.date > sent || (last.folder !== this.store.folderByRole(accountId, "sent")?.path && !this.store.accounts().some((a) => sameAddress(a.email, last.from.address)))) return undefined;
     return { anywhere: !rows.some((m) => m.folder === inbox) };
@@ -1448,7 +1463,7 @@ export class MailService implements MailApi {
     for (const d of due) {
       // Ein Vorschlag steht nur in der Liste; melden soll sich nur, was der Mensch selbst gesetzt hat.
       if (d.kind === "follow-up") continue;
-      const newest = this.store.threadMessages(d.threadId).at(-1);
+      const newest = this.store.threadHeads(d.threadId).at(-1);
       if (!newest) { this.marks.clear(d.accountId, d.threadId); continue; }
       this.seq++;
       this.buffer({ seq: this.seq, reminder: { type: "mail.reminder", accountId: d.accountId, threadId: d.threadId, kind: d.kind, subject: newest.subject, from: newest.from, at: d.at } });
@@ -1554,29 +1569,52 @@ export class MailService implements MailApi {
     return this.inviteInfo(m.accountId, invite)!;
   }
 
-  private readonly remoteSearches = new Map<string, { at: number; job?: Promise<unknown> }>();
+  /**
+   * `callers`: wer gerade auf die Antwort wartet; `until`: bis dahin gilt die Suche auch ohne Wartenden als gewollt.
+   * `late`: jemand bekam schon „sucht noch“ zur Antwort und erfährt das Ende über `wait`.
+   */
+  private readonly remoteSearches = new Map<string, { at: number; job?: Promise<unknown>; callers: number; until: number; late?: boolean }>();
 
   /** `done`: Treffer stehen im Zwischenspeicher (oder es gab nichts zu fragen); `running`: der Mailserver sucht noch. */
-  private async searchServer(folders: readonly { accountId: string; path: string }[], query: SearchQuery): Promise<"done" | "running"> {
+  private async searchServer(folders: readonly { accountId: string; path: string }[], query: SearchQuery, opts: MailListOptions = {}): Promise<"done" | "running"> {
     const searches = remoteSearches(query).map((terms) => ({ terms, ...remoteCriteria(terms) })).filter((s) => s.criteria.length > 0);
-    const jobs: Promise<unknown>[] = [];
+    const asked: { job?: Promise<unknown>; callers: number; until: number; late?: boolean }[] = [];
     for (const { f, terms, criteria, words } of folders.flatMap((f) => searches.map((s) => ({ f, ...s })))) {
       const w = this.workers.get(f.accountId);
       if (!w?.connected) continue;
       const key = [f.accountId, f.path, ...terms].join("\n");
       const last = this.remoteSearches.get(key);
-      if (last?.job) { jobs.push(last.job); continue; }
+      if (last?.job) { asked.push(last); continue; }
       if (last && this.now() - last.at < REMOTE_SEARCH_FRESH_MS) continue;
-      const entry: { at: number; job?: Promise<unknown> } = { at: this.now() };
-      entry.job = w.run((s) => w.searchRemote(s, f.path, criteria, words, REMOTE_HITS))
-        .catch(() => { this.remoteSearches.delete(key); })
-        .finally(() => { delete entry.job; });
+      const entry: { at: number; job?: Promise<unknown>; callers: number; until: number; late?: boolean } = { at: this.now(), callers: 0, until: 0 };
+      const forget = () => { if (this.remoteSearches.get(key) === entry) this.remoteSearches.delete(key); };
+      // Ein Konto arbeitet Aufträge nacheinander ab. Wer weitertippt, lässt überholte Suchen zurück: die fallen hier aus,
+      // sonst wartete die richtige (und jede Mail, die man öffnet) hinter ihnen.
+      entry.job = w.run(async (s) => (entry.callers > 0 || entry.late || this.now() < entry.until ? w.searchRemote(s, f.path, criteria, words, REMOTE_HITS) : forget()))
+        .catch(forget)
+        .finally(() => { delete entry.job; if (entry.late) this.bump(); });
       this.remoteSearches.set(key, entry);
       if (this.remoteSearches.size > 200) this.remoteSearches.delete(this.remoteSearches.keys().next().value!);
-      jobs.push(entry.job);
+      asked.push(entry);
     }
-    if (jobs.length === 0) return "done";
-    return await this.within(Promise.all(jobs)) ? "done" : "running";
+    if (asked.length === 0) return "done";
+    if (opts.atOnce) {
+      for (const e of asked) e.until = this.now() + REMOTE_SEARCH_GRACE_MS;
+      return "running";
+    }
+    let left = false;
+    // Wer abbricht, hat inzwischen etwas anderes gefragt: dann gilt auch die Frist von `atOnce` nicht mehr.
+    const leave = () => { if (!left) { left = true; for (const e of asked) if (--e.callers === 0) e.until = 0; } };
+    for (const e of asked) e.callers++;
+    if (opts.signal?.aborted) leave(); else opts.signal?.addEventListener("abort", leave);
+    try {
+      if (await this.within(Promise.all(asked.map((e) => e.job)))) return "done";
+      if (!left) for (const e of asked) if (e.job) e.late = true;
+      return "running";
+    } finally {
+      opts.signal?.removeEventListener("abort", leave);
+      leave();
+    }
   }
 
   /** Höchstens `REMOTE_WAIT_MS` warten. `false`: läuft noch. */
@@ -1666,10 +1704,11 @@ export class MailService implements MailApi {
     return { thread: id.slice("mail:".length) };
   }
 
-  async thread(id: string): Promise<MailThread> {
+  /** Die Nachrichten einer Unterhaltung, wie man sie liest: ohne Papierkorb, Spam und Entwürfe, jede Mail einmal. */
+  private conversation(id: string, bodies = true): MessageRow[] {
     const linked = this.linkedThread(id);
-    const all = this.store.threadMessages(linked.thread).filter((m) => linked.account === undefined || m.accountId === linked.account);
-    if (all.length === 0) throw new MailError("This conversation does not exist (it may have been moved or deleted).", 404);
+    const all = (bodies ? this.store.threadMessages(linked.thread) : this.store.threadHeads(linked.thread)).filter((m) => linked.account === undefined || m.accountId === linked.account);
+    if (all.length === 0) return [];
     const roles = new Map(this.store.folders(all[0]!.accountId).map((f) => [f.path, f.role]));
     // Papierkorb, Spam und Entwürfe gehören nicht in die Unterhaltung – außer sie besteht nur daraus.
     const hidden = (m: MessageRow) => { const r = roles.get(m.folder); return r === "trash" || r === "junk" || r === "drafts"; };
@@ -1684,6 +1723,24 @@ export class MailService implements MailApi {
       if (!twin) { if (key) byMessageId.set(key, m); rows.push(m); continue; }
       if (rank(m) < rank(twin)) { rows[rows.indexOf(twin)] = m; byMessageId.set(key!, m); }
     }
+    return rows;
+  }
+
+  /** Kennungen von Unterhaltungen in die ihrer Nachrichten auflösen, ohne Inhalte zu lesen oder zu holen; alles andere bleibt stehen. */
+  async messageIds(ids: readonly string[]): Promise<{ ids: string[]; threads: number }> {
+    const out = new Set<string>();
+    let threads = 0;
+    for (const id of ids) {
+      const rows = this.conversation(id, false);
+      if (rows.length) threads++;
+      for (const m of rows.length ? rows.map((r) => r.id) : [id]) out.add(m);
+    }
+    return { ids: [...out], threads };
+  }
+
+  async thread(id: string): Promise<MailThread> {
+    const rows = this.conversation(id);
+    if (rows.length === 0) throw new MailError("This conversation does not exist (it may have been moved or deleted).", 404);
     const messages: MailMessage[] = [];
     for (const m of rows) {
       // Vor `BODY_VERSION` gelesen: nur die neueste noch einmal holen, sonst hinge eine lange Unterhaltung am Mailserver.
@@ -1698,7 +1755,8 @@ export class MailService implements MailApi {
       }
     }
     if (messages.length === 0) throw new MailError("This conversation does not exist (it may have been moved or deleted).", 404);
-    const kept = rows.filter((m) => messages.some((x) => x.id === m.id)).map((m) => this.store.getMessages([m.id])[0] ?? m);
+    const now = new Map(this.store.getMessages(messages.map((m) => m.id)).map((m) => [m.id, m]));
+    const kept = rows.filter((m) => messages.some((x) => x.id === m.id)).map((m) => now.get(m.id) ?? m);
     return { ...this.withMarks([kept])[0]!, messageIds: kept.map((m) => m.id), messages };
   }
 

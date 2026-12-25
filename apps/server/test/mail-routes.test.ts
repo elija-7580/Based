@@ -37,7 +37,7 @@ describe("/mail/v1: Zugriff", () => {
     expect(routes.map((r) => `${r.method} ${r.path}`).sort()).toEqual([
       "DELETE /mail/v1/accounts/:id", "DELETE /mail/v1/delivery/:id", "DELETE /mail/v1/review/:id", "GET /mail/v1/accounts", "GET /mail/v1/correspondents", "GET /mail/v1/delivery", "GET /mail/v1/delivery/:id/copy", "GET /mail/v1/folders", "GET /mail/v1/messages/:id", "GET /mail/v1/messages/:id/attachments/:att", "GET /mail/v1/messages/:id/source",
       "GET /mail/v1/review", "GET /mail/v1/review/candidates", "GET /mail/v1/searches", "GET /mail/v1/senders", "GET /mail/v1/task-links", "GET /mail/v1/threads", "GET /mail/v1/threads/:id", "GET /mail/v1/wait", "PATCH /mail/v1/accounts/:id", "POST /mail/v1/accounts", "POST /mail/v1/accounts/:id/sync",
-      "POST /mail/v1/accounts/test", "POST /mail/v1/archive/export", "POST /mail/v1/archive/import", "POST /mail/v1/delegate", "POST /mail/v1/delivery", "POST /mail/v1/delivery/:id/dismiss", "POST /mail/v1/delivery/:id/retry", "POST /mail/v1/drafts", "POST /mail/v1/folders", "POST /mail/v1/folders/delete", "POST /mail/v1/gmail/config", "POST /mail/v1/gmail/finish", "POST /mail/v1/gmail/labels", "POST /mail/v1/gmail/start", "POST /mail/v1/gmail/workspace", "POST /mail/v1/images", "POST /mail/v1/link", "POST /mail/v1/messages/:id/invite", "POST /mail/v1/messages/:id/redirect", "POST /mail/v1/messages/:id/unsubscribe", "POST /mail/v1/messages/flags", "POST /mail/v1/messages/move", "POST /mail/v1/outbox/drafts", "POST /mail/v1/outbox/send", "POST /mail/v1/review", "POST /mail/v1/review/send", "POST /mail/v1/searches", "POST /mail/v1/searches/delete", "POST /mail/v1/send", "POST /mail/v1/senders", "POST /mail/v1/task", "POST /mail/v1/threads/marks",
+      "POST /mail/v1/accounts/test", "POST /mail/v1/archive/export", "POST /mail/v1/archive/import", "POST /mail/v1/delegate", "POST /mail/v1/delivery", "POST /mail/v1/delivery/:id/dismiss", "POST /mail/v1/delivery/:id/retry", "POST /mail/v1/drafts", "POST /mail/v1/folders", "POST /mail/v1/folders/delete", "POST /mail/v1/gmail/config", "POST /mail/v1/gmail/finish", "POST /mail/v1/gmail/labels", "POST /mail/v1/gmail/start", "POST /mail/v1/gmail/workspace", "POST /mail/v1/images", "POST /mail/v1/link", "POST /mail/v1/messages/:id/invite", "POST /mail/v1/messages/:id/redirect", "POST /mail/v1/messages/:id/unsubscribe", "POST /mail/v1/messages/flags", "POST /mail/v1/messages/move", "POST /mail/v1/outbox/drafts", "POST /mail/v1/outbox/send", "POST /mail/v1/review", "POST /mail/v1/review/send", "POST /mail/v1/searches", "POST /mail/v1/searches/delete", "POST /mail/v1/send", "POST /mail/v1/senders", "POST /mail/v1/task", "POST /mail/v1/threads/marks", "POST /mail/v1/threads/messages",
     ]);
     for (const r of routes) {
       expect(r.access, r.path).toBe("owner");
@@ -238,6 +238,43 @@ describe("Reply review", () => {
     expect(Buffer.from(box.sent[0]!.raw).toString()).toContain("Team");
     expect((await api.reviewBatch!(account.id)).rows).toEqual([]);
   });
+});
+
+it("schickt die Texte einer Unterhaltung beim Auffrischen nicht noch einmal und löst Kennungen ohne Inhalte auf", async () => {
+  const { app, api, box, transport } = await setup();
+  const long = "Lorem ipsum dolor. ".repeat(3000);
+  await box.deliver({ from: "a@example.org", messageId: "<a@x>", subject: "Plan", text: long, date: day(1) });
+  await box.deliver({ from: "b@example.org", inReplyTo: "<a@x>", subject: "Re: Plan", text: "Short", date: day(2) });
+  await api.addAccount(accountInput());
+  await until(async () => (await api.threads()).threads[0]?.count === 2, "both messages");
+  const t = (await api.threads()).threads[0]!;
+  let sources = 0;
+  transport.fail = (step) => { if (step === "source") sources++; return undefined; };
+  const ids = await api.messageIds!([t.id, "unknown"]);
+  expect(ids).toEqual({ ids: [...t.messageIds, "unknown"], threads: 1 });
+  expect(sources).toBe(0);
+
+  const sizes: number[] = [];
+  const watched = httpMailApi({ url: app.url, token: TOKEN, fetch: async (url, init) => {
+    const res = await fetch(url, init), body = await res.text();
+    sizes.push(body.length);
+    return new Response(body, { status: res.status });
+  } });
+  const first = await watched.thread(t.id), again = await watched.thread(t.id);
+  expect(again).toEqual(first);
+  expect(first.messages[0]!.text.trim()).toBe(long.trim());
+  expect(sizes[0]).toBeGreaterThan(long.length);
+  expect(sizes[1]).toBeLessThan(5_000);
+  // Was sich ohne die Texte ändert, kommt trotzdem an; eine neue Nachricht bringt alles neu.
+  await watched.setFlags([t.messageIds[0]!], { unread: false, flagged: true });
+  const marked = await watched.thread(t.id);
+  expect(marked.messages.map((m) => [m.unread, m.flagged, m.text])).toEqual([[false, true, first.messages[0]!.text], [true, false, first.messages[1]!.text]]);
+  await box.deliver({ from: "a@example.org", inReplyTo: "<a@x>", subject: "Re: Plan", text: "Third", date: day(3) });
+  await until(async () => (await watched.thread(t.id)).messages.length === 3, "third message");
+  expect((await watched.thread(t.id)).messages.at(-1)!.text.trim()).toBe("Third");
+  // Ältere Apps fragen ohne `have` und bekommen immer alles.
+  const plain = (await get(`${app.url}/mail/v1/threads/${t.id}`)).body as unknown as { thread: { messages: { text: string }[] } };
+  expect(plain.thread.messages.every((m) => m.text.length > 0)).toBe(true);
 });
 
 it("round-trips user-picked files in drafts and SMTP, exports original .eml and searches cached messages", async () => {

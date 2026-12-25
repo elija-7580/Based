@@ -136,6 +136,12 @@ Zwischenspeichers **und fragt zugleich den Mailserver** (IMAP `SEARCH` im abgefr
 und mit `extra_at` markiert. Die Antwort wartet bis zu 8 s auf den Mailserver; dauert es länger, trägt sie
 `searching: true`, und die App fragt nach dem nächsten `changed` erneut.
 
+Die App wartet darauf nicht: sie fragt erst mit `atOnce=1` (zeigt sofort, was der Zwischenspeicher hat) und dann noch
+einmal ohne. Wer weitertippt, bricht die alte Anfrage ab; ihre Suche fällt aus, wenn sie auf dem Mailserver noch nicht
+begonnen hat. Der Zwischenspeicher wird von der neuesten Unterhaltung an in Häppchen von einigen Millisekunden gelesen
+(`MailStore.find`), bis die Seite voll ist; dazwischen antwortet der Server auf anderes. Gruppiert und gezählt wird nur
+über den Index `mail_messages_list`, ohne die Zeilen mit den Texten anzufassen.
+
 ### Ältere Mails (`extra_at`)
 
 Der Abgleich hält weiter nur das Fenster (500 bzw. 200 Köpfe). Was darüber hinaus geholt wird – Treffer der Suche und
