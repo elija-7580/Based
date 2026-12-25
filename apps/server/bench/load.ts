@@ -24,7 +24,7 @@ const dir = join(tmpdir(), "based-bench"), seedDir = join(dir, `seed-${RECORDS}`
 const agent = new Agent({ keepAlive: true, maxSockets: 1_000 });
 let port = 0;
 interface Reply { status: number; ms: number; body: Buffer; bytes: number }
-function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}, via = agent): Promise<Reply> {
+function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}, via = agent, again = true): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const started = performance.now(), data = body === undefined ? undefined : Buffer.from(JSON.stringify(body));
     const req = request({ host: "127.0.0.1", port, method, path, agent: via, headers: { Authorization: `Bearer ${TOKEN}`, "X-Based-Protocol": "3", "Accept-Encoding": "gzip", ...(data ? { "Content-Type": "application/json", "Content-Length": String(data.length) } : {}), ...headers } }, (res) => {
@@ -33,7 +33,8 @@ function call(method: string, path: string, body?: unknown, headers: Record<stri
       res.on("end", () => { const raw = Buffer.concat(chunks); resolve({ status: res.statusCode!, ms: performance.now() - started, bytes: raw.length, body: res.headers["content-encoding"] === "gzip" ? gunzipSync(raw) : raw }); });
       res.on("error", reject);
     });
-    req.on("error", reject);
+    // Stand der Server länger als die Haltezeit, schließt er die Verbindung gerade, während sie wieder benutzt wird.
+    req.on("error", (e: NodeJS.ErrnoException) => { if (again && req.reusedSocket && e.code === "ECONNRESET") call(method, path, body, headers, via, false).then(resolve, reject); else reject(e); });
     req.end(data);
   });
 }
@@ -89,8 +90,8 @@ try {
   await call("GET", "/health");
   report.start = { ms: Math.round(performance.now() - started), ...memory() };
   console.log("start", report.start);
-  // Nach dem Start folgt sofort die erste Sicherung.
-  report.settle = await blocked(() => new Promise((r) => setTimeout(r, 6_000)));
+  // In diese Zeit fallen Modelle, Aufräumen und die erste Sicherung (10 s nach dem Start).
+  report.settle = await blocked(() => new Promise((r) => setTimeout(r, 14_000)));
   console.log("first seconds after start", report.settle);
 
   let n = 0;

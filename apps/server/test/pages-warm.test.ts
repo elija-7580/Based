@@ -6,8 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { Pages } from "../src/pages.js";
 
-function store(pages: number) {
-  const s = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" });
+// `lazy` ausdrücklich: vorbereitet wird nur ein ganz geladener Workspace, unabhängig von BASED_LAZY_STORE.
+function store(pages: number, lazy = false) {
+  const s = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t", lazy });
   s.transact("seed", (tx) => {
     for (let i = 0; i < pages; i++) tx.put({ kind: "block", data: { id: "p" + i, type: "page", parent: "w", sk: "a" + i, text: `Seite nr${i}`, createdAt: 0, updatedAt: 0 } });
   });
@@ -40,6 +41,15 @@ describe("Pages.warm", () => {
     expect(pages.searchPages("numbat").map((h) => h.id)).toEqual(["p7"]);
     expect(pages.searchPages("nr5998").map((h) => h.id)).toEqual(["p5998"]);
     expect(vi.getTimerCount()).toBe(0);
+    pages.dispose();
+  });
+
+  it("nach Bedarf geladen: keine Vorbereitung, die Suche geht trotzdem", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const s = store(6_000, true), pages = new Pages(s);
+    pages.warm(10);
+    expect(vi.getTimerCount()).toBe(s.isPartial ? 0 : 1);
+    expect(pages.searchPages("nr5998").map((h) => h.id)).toEqual(["p5998"]);
     pages.dispose();
   });
 
