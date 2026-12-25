@@ -97,9 +97,9 @@ describe("Run now, Bedingung, eigener Agent", () => {
     expect(causeOf(run.data)).toEqual({ kind: "manual" });
     expect(() => agents.fireRoutine("gone", { kind: "manual" })).toThrow("This routine no longer exists.");
     expect(agents.fireRoutine("gone", { kind: "event", event: "page.created" })).toBeUndefined();
-    // wird der Agent entfernt, läuft die Routine beim Hauptagenten weiter
+    // wird der Agent entfernt, übernimmt der Hauptagent die Routine nicht (routines-stop.test.ts)
     agents.deleteAgent(a.id);
-    expect(agents.schedules()[0]!.data.agentID).toBe(MAIN_AGENT_ID);
+    expect(agents.schedules()[0]!.data).toMatchObject({ agentID: a.id, enabled: false });
   });
 
   it("Auftrag ohne Bedingung und Anlass ist der Text selbst", () => {

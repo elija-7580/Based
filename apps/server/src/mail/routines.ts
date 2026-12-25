@@ -36,7 +36,7 @@ export class MailRoutines {
           [routineRunID(fire.routineID, fire.cause.key), row.id, account.id, sender, row.messageId ?? null, key]);
       }
       this.db.run("INSERT OR IGNORE INTO mail_routine_pending(account_id, id, fire) VALUES (?, ?, ?)",
-        [account.id, fire.routineID + "/" + key, JSON.stringify(fire)]);
+        [account.id, fire.routineID + "/" + key, JSON.stringify({ ...fire, mail: event })]);
     }
   }
 
@@ -54,7 +54,12 @@ export class MailRoutines {
       for (const row of this.db.all("SELECT id, fire, attempts FROM mail_routine_pending WHERE account_id = ? ORDER BY rowid", [account])) {
         const fire = JSON.parse(String(row.fire)) as RoutineFire;
         try {
-          this.scheduler.deliverMail(fire, Number(row.attempts));
+          const run = this.scheduler.deliverMail(fire, Number(row.attempts));
+          // Verworfen, weil die Routine geändert wurde: die Mail nicht länger für einen Lauf festhalten.
+          if (!run && fire.cause.mailTriage && fire.cause.key) {
+            const id = routineRunID(fire.routineID, fire.cause.key);
+            if (!this.scheduler.hasRun(id)) this.db.run("UPDATE mail_triage SET active=0 WHERE run=?", [id]);
+          }
           this.db.run("DELETE FROM mail_routine_pending WHERE id = ?", [String(row.id)]);
         } catch {
           retry = true;

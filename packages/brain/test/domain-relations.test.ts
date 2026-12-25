@@ -64,7 +64,7 @@ describe("Projekte, Routinen, Nachfragen", () => {
     const root = s.agents.assign({ agentID: MAIN_AGENT_ID }, "Research", { projectID: p.id });
     s.agents.updateRun(root.id, { status: "done" });
     const f = s.agents.followUp(root.id, "More");
-    const routine = s.agents.createSchedule("Daily", "daily 07:00", "Brief me");
+    const routine = s.agents.createSchedule("Daily", "", "Brief me", { trigger: { kind: "event", event: "row.changed" } });
     const fired = s.agents.fireRoutine(routine.id, { kind: "event", event: "row.changed", subjectID: page, key: "k1" })!;
     const ix = new RelationIndex(s.store);
     expect(labels(relationsOf(ix, { type: "project", id: p.id }).outgoing)).toEqual(["reference:context:project->page"]);
