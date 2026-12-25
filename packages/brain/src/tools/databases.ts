@@ -2,12 +2,12 @@
 // über den Kern-Funktionen (QueryEngine, addRow, setValue, addOption). Werte als einfacher Text, Properties per Name.
 // Jede Methode kann mehrere Kern-Transaktionen auslösen; das Werkzeug drumherum fasst sie zu einer (`store.atomic`).
 import {
-  clearRowMatch, previewRowMatch, rowMatch, setRowMatch, type MatchDraft,
+  rowCount, heldWorkspaceFiles, clearRowMatch, previewRowMatch, rowMatch, setRowMatch, type MatchDraft,
   libraryTypeFor, setLibraryType, parseLibraryType, addDashboardWidget, addOption, addProperty, addRow, addTemplate, addView, calculationOptions, calculationText, cellText, changePropertyType, createDatabase, createLinkedView, deleteOption, deleteProperty,
   deleteTemplate, deleteView, ENUMS, Formula, isTrashed, makeRelationTwoWay, parseCSVValue, values, plainText, QueryEngine, renameProperty, rowsOf, setDatabaseLocked, setDatabaseTitle,
   setDefaultTemplate, setRelation, setRelationTarget, setRollup, setRowTitle, setValue, templatesOf, titleProperty, updateChart, updateOption, updateProperty, updateView, viewsForBlock,
-  visiblePropertyIDs, WIDGET_TYPES, workspaceFiles, wouldCreateRollupCycle,
-  type Database, type DatabaseView, type PropertySchema, type PropertyValue, type Value, type WorkspaceStore,
+  visiblePropertyIDs, WIDGET_TYPES, wouldCreateRollupCycle,
+  type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type Value, type WorkspaceStore,
 } from "@based/core";
 import { canEmbedDatabase } from "../database-target.js";
 import { ToolError } from "./base.js";
@@ -75,7 +75,7 @@ export class Databases {
     return this.live().map((d) => {
       const props = d.properties.map((p) => `${p.name}: ${p.type}${p.options?.length ? ` [${p.options.map((o) => o.name).join(", ")}]` : ""}`).join("; ");
       const type = libraryTypeFor(this.store, this.store.blocks.get(d.blockID));
-      return `- ${plainText(d.title) || "Untitled"} (id: ${d.id})${type ? ` — type: ${type.name} (${type.color})` : ""} — ${rowsOf(this.store, d.id).length} rows — ${props}`;
+      return `- ${plainText(d.title) || "Untitled"} (id: ${d.id})${type ? ` — type: ${type.name} (${type.color})` : ""} — ${rowCount(this.store, d.id)} rows — ${props}`;
     });
   }
 
@@ -94,10 +94,12 @@ export class Databases {
    * Hat die Ansicht Berechnungen (Tabellenfuß), steht ihr Ergebnis in `footer`.
    */
   query(id: string, opts: { search?: string | undefined; sort?: string | undefined; descending?: boolean | undefined; view?: string | undefined; filters?: ViewArgs["filters"]; filter_mode?: string | undefined; properties?: string[] | undefined } = {}): string[] {
-    return this.queryWithFooter(id, opts).lines;
+    const { rows, line } = this.queryWithFooter(id, opts);
+    return rows.map(line);
   }
 
-  queryWithFooter(id: string, opts: Parameters<Databases["query"]>[1] = {}): { lines: string[]; footer?: string } {
+  /** Wie `query`, aber `line` baut den Text erst für die Zeilen, die gebraucht werden (blättern). */
+  queryWithFooter(id: string, opts: Parameters<Databases["query"]>[1] = {}): { rows: Block[]; line: (row: Block) => string; footer?: string } {
     const db = this.db(id);
     const engine = new QueryEngine(this.store);
     const base = opts.view !== undefined ? this.view(db, opts.view) : undefined;
@@ -113,16 +115,17 @@ export class Databases {
     const rows = engine.run(q, opts.search).rows.filter((r) => r.trashedAt === undefined);
     const chosen = opts.properties?.length ? opts.properties.map((n) => this.prop(db, n)) : base ? visiblePropertyIDs(base, db).map((pid) => db.properties.find((p) => p.id === pid)).filter((p): p is PropertySchema => p !== undefined) : db.properties;
     const title = titleProperty(db);
-    const lines = rows.map((r) => {
-      const rest = chosen.filter((p) => p.id !== title.id && p.type !== "title" && p.type !== "button").map((p) => [p, agentCell(this.store, engine.value(r, p, db))] as const).filter(([, t]) => t !== "").map(([p, t]) => `${p.name}: ${t}`).join("; ");
+    const cells = chosen.filter((p) => p.id !== title.id && p.type !== "title" && p.type !== "button");
+    const line = (r: Block) => {
+      const rest = cells.map((p) => [p, agentCell(this.store, engine.value(r, p, db))] as const).filter(([, t]) => t !== "").map(([p, t]) => `${p.name}: ${t}`).join("; ");
       return `- ${plainText(r.text) || "Untitled"} (id: ${r.id})${rest ? ` — ${rest}` : ""}`;
-    });
+    };
     const calc = Object.entries(base?.calculations ?? {}).map(([pid, fn]) => {
       const p = db.properties.find((x) => x.id === pid);
       const t = p ? calculationText(engine, fn, p, rows, db) : undefined;
       return p && t !== undefined ? `${p.name} ${fn}: ${t}` : undefined;
     }).filter((x): x is string => x !== undefined);
-    return calc.length ? { lines, footer: `Calculations: ${calc.join("; ")}` } : { lines };
+    return calc.length ? { rows, line, footer: `Calculations: ${calc.join("; ")}` } : { rows, line };
   }
 
   /** Schema als Markdown (für das Modell: was es schreiben darf und wie). */
@@ -196,10 +199,10 @@ export class Databases {
       }
       case "person": return one("person", list(raw).map((n) => (n.toLowerCase() === "me" ? this.store.userID ?? "me" : n)));
       case "files": {
-        let known: ReturnType<typeof workspaceFiles> | undefined;
+        let known: ReturnType<typeof heldWorkspaceFiles> | undefined;
         return one("files", list(raw).map((ref) => {
           if (ref.startsWith("based-asset:")) {
-            const f = (known ??= workspaceFiles(this.store)).get(ref);
+            const f = (known ??= heldWorkspaceFiles(this.store)).get(ref);
             const id = ref.slice("based-asset:".length);
             if (!/^[0-9a-f]{64}$/.test(id)) throw new ToolError(`“${ref}” is not a file ref (list_files shows them).`);
             const name = f?.name || "file";

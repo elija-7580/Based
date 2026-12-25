@@ -99,6 +99,19 @@ try {
     const records = Array.from({ length: count }, () => ({ kind: "block", data: { id: `bench-${++n}`, type: "paragraph", parent: `b:${page()}`, sk: "a0", text: `Neue Zeile ${n}`, createdAt: 800_000_000, updatedAt: 800_000_000, stamp: { millis: Date.now(), counter: n % 1000, node: "bench" } } }));
     return call("POST", "/sync/v2/push", { records, deletions: [] });
   };
+  // Kunden, Projekte und verlinkte Seiten stehen nicht in den Testdaten: beim ersten Fall, der sie braucht, über die
+  // Werkzeuge angelegt (die Testdaten selbst bleiben gleich, damit alte Messungen vergleichbar sind).
+  const made = async (name: string, args: unknown) => { const text = (await tool(name, args)).body.toString(); return /\bid: ([^),\s"]+)/.exec(text)?.[1] ?? /[0-9A-Fa-f]{8}-[0-9A-Fa-f-]{27}/.exec(text)![0]; };
+  const once = <T>(make: () => Promise<T>) => { let p: Promise<T> | undefined; return () => (p ??= make()); };
+  const crm = once(async () => {
+    const people: string[] = [], companies: string[] = [];
+    for (let i = 0; i < 20; i++) companies.push(await made("crm_save", { kind: "company", name: `Firma ${i}`, domain: `firma${i}.example` }));
+    for (let i = 0; i < 200; i++) people.push(await made("crm_save", { kind: "person", name: `Person ${i}`, email: `p${i}@firma${i % 20}.example`, company: companies[i % 20] }));
+    return { people, companies };
+  });
+  const projects = once(async () => { const out: string[] = []; for (let i = 0; i < 20; i++) out.push(await made("create_project", { name: `Projekt ${i}`, goal: "Ziel" })); return out; });
+  const next = (list: readonly string[]) => list[++n % list.length]!;
+  const rowIDs = once(async () => JSON.stringify(JSON.parse((await tool("query_database", { id: data.databases[0], limit: 500 })).body.toString())).match(/[0-9A-Fa-f]{8}-[0-9A-Fa-f-]{27}/g)!);
   const cases: Record<string, () => Promise<Reply>> = {
     "health": () => call("GET", "/health"),
     "server info": () => call("GET", "/server/info"),
@@ -121,11 +134,32 @@ try {
     "mcp get_workspace": () => tool("get_workspace"),
     "mcp overview": () => tool("overview"),
     "mcp query_database": () => tool("query_database", { database_id: data.databases[0], limit: 20 }),
+    "mcp query filter": () => tool("query_database", { id: data.databases[0], limit: 20, filters: [{ property: "Name", op: "contains", value: "budget" }] }),
+    "mcp query sort": () => tool("query_database", { id: data.databases[0], limit: 20, sort: "Name", descending: true }),
+    "mcp database_schema": () => tool("database_schema", { id: data.databases[0] }),
+    "mcp workspace tree": () => tool("get_workspace", { view: "tree" }),
+    "mcp backlinks": () => tool("backlinks", { id: page() }),
+    "mcp open_link": () => tool("open_link", { link: `based://page/${page()}` }),
+    "mcp list_files": () => tool("list_files"),
+    "mcp list_meetings": () => tool("list_meetings"),
+    "mcp read_blocks": () => tool("read_blocks", { id: page() }),
+    "mcp due": () => tool("due"),
+    "mcp task_list": () => tool("task_list"),
+    "mcp crm_search": async () => { await crm(); return tool("crm_search", { query: "Person 15" }); },
+    "mcp crm_get": async () => tool("crm_get", { id: next((await crm()).people) }),
+    "mcp person_context": async () => tool("person_context", { person: next((await crm()).people) }),
+    "mcp crm_save": async () => tool("crm_save", { kind: "person", name: `Neu ${++n}`, email: `neu${n}@firma.example`, company: next((await crm()).companies) }),
+    "mcp list_projects": async () => { await projects(); return tool("list_projects"); },
+    "mcp get_project": async () => tool("get_project", { project_id: next(await projects()) }),
     "mcp list_databases": () => tool("list_databases"),
     "mcp list_runs": () => tool("list_runs"),
     "mcp inbox": () => tool("inbox"),
     "mcp create_page": () => tool("create_page", { title: `Bench ${++n}`, markdown: "# Titel\n\nText mit **fett**.\n\n- eins\n- zwei" }),
     "mcp append_markdown": () => tool("append_markdown", { id: page(), markdown: "Noch ein Absatz." }),
+    "mcp edit_blocks": () => tool("edit_blocks", { id: page(), script: "text: Neuer Text" }),
+    "mcp update_rows 50": async () => { const ids = await rowIDs(); return tool("update_rows", { rows: Array.from({ length: 50 }, () => ({ id: next(ids), title: `Geändert ${n}` })) }); },
+    "mcp trash + restore": async () => { const id = page(); const r = await tool("trash_page", { id }); await tool("restore_page", { id }); return r; },
+    "mcp undo_last": async () => { await tool("append_markdown", { id: page(), markdown: "weg" }); return tool("undo_last"); },
   };
   const single: Record<string, unknown> = {};
   report.single = single;

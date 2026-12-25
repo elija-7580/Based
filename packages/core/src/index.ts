@@ -17,6 +17,8 @@ export { FIRST_KEY, isValidKey, keyBetween, keysBetween } from "./sortkeys.js";
 export { plainText } from "./richtext.js";
 export { MemoryPersistence, StoreReadOnlyError, Tx, WorkspaceStore, keyOf, parseKey, recordKey, WORKSPACE_ID, SKELETON_TYPES, isSkeletonBlock } from "./store/store.js";
 export type { LazyPersistence } from "./store/store.js";
+export { meetingBlocks, rowCount } from "./store/live.js";
+export { sidebarTree, type SidebarTree } from "./store/live-outline.js";
 export type { ChangeOrigin, Persistence, RecordKeyString, RemoteMergeResult, StoreChange, StoreOptions, UndoOutcome, WriteFailure } from "./store/store.js";
 export { Formula, FormulaError, FUNCTION_NAMES, referencedProperties } from "./query/formula.js";
 export type { FormulaEnvironment, FormulaExpr } from "./query/formula.js";
@@ -173,7 +175,7 @@ export { CODE_LANGUAGES, CODE_VIEWS, codeLanguageID, codePreviewKind, codeView, 
 export type { SyntaxKind, SyntaxToken } from "./editor/syntax.js";
 export { embedTarget } from "./editor/embed.js";
 export type { EmbedTarget } from "./editor/embed.js";
-export { LINK_HINTS, LinkIndex, backlinksTo, containingPage, linkedPages, mentionedPages } from "./store/links.js";
+export { LINK_HINTS, LinkIndex, backlinksTo, heldBacklinks, containingPage, linkedPages, mentionedPages } from "./store/links.js";
 export { syncedCopies, syncedDependencies, syncedInstances, syncedOriginal, syncedPasteProblem, trashedRoot, unsyncCopy } from "./store/synced.js";
 export type { SyncedPasteProblem } from "./store/synced.js";
 // BSD-226: Meeting-Notizen (Datenmodell, Transkript-Chunks, Zeitstempel, Zitate, Zusammenfassung)
@@ -227,7 +229,7 @@ export { BOARD_FILL_COLORS, BOARD_HIGHLIGHT_COLORS, BOARD_HIGHLIGHT_WIDTHS, BOAR
 export { PATH_POINTS_MAX, PathError, pathToStrokes, type PathPoint } from "./whiteboard/path.js";
 export { boardFileParts, FILE_CARD_SIZE, IMAGE_MAX_SIDE, IMAGE_UNKNOWN_SIZE, PDF_PAGE_WIDTH, PREVIEW_SIZES, sniffImageSize, sniffMime, sniffPdfPages, type BoardFileInfo, type BoardFilePart } from "./whiteboard/placefile.js";
 export { continueList, hasMarkdown, markdownPlain, parseInline, parseMarkdown, toggleTask, type MdBlock, type MdRun } from "./whiteboard/markdown.js";
-export { fileRefOf, workspaceFiles, type WorkspaceFile } from "./whiteboard/workspace-files.js";
+export { fileRefOf, heldWorkspaceFiles, workspaceFiles, type WorkspaceFile } from "./whiteboard/workspace-files.js";
 export { BOARD_SCRIPT_HELP, BOARD_SCRIPT_MAX, boardHandles, boardOutline, inkPointsOfObject, OUTLINE_INK_MAX, planBoardScript, type BoardPlan, type BoardScriptOptions } from "./whiteboard/agent.js";
 // BSD-265 (Whiteboard 3): Tinte – ausdünnen, Treffer, Lasso
 export { distanceToInk, inkBounds, inkObjectGeometry, inkPointsOf, pointInPolygon, recognizeShape, shareInside, simplifyInk } from "./whiteboard/stroke.js";

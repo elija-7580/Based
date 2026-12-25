@@ -59,7 +59,7 @@ export const hiddenOnHome = (store: WorkspaceStore, db: Database): boolean => st
 
 /** Fällige, offene Zeilen mit Datum in [fromMs, toMs], nach Fälligkeit sortiert (höchstens `limit`). */
 export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, limit = 50): DueItem[] {
-  const out: DueItem[] = [];
+  const found: { row: Block; dueMs: number; allDay: boolean; db: Database }[] = [];
   for (const db of store.databases.values()) {
     if (!store.blocks.has(db.blockID) || isTrashed(store, db.blockID)) continue;
     // Firmen, Personen und Pipelines (Customers) haben Datumsfelder wie „Last interacted“, aber nichts wird dort fällig.
@@ -73,20 +73,25 @@ export function dueItems(store: WorkspaceStore, fromMs: number, toMs_: number, l
     // Aufgabe. Ein Status ohne Erledigt-Gruppe galt als „nie erledigt“: solche Zeilen standen mit Kästchen auf Home und
     // im Kalender, und das Abhaken ging nicht. `dueRule` bleibt, wie es ist (andere lesen daraus nur die Datums-Spalte).
     if (!doneValue(db)) continue;
-    const dbTitle = plainText(db.title) || "Untitled";
     for (const row of rowsOf(store, db.id)) {
       if (row.props?.isTemplate) continue;
       const v = (row.values?.[rule.date.id] as { date?: { _0?: { start: number; includeTime: boolean } } } | undefined)?.date?._0;
       if (!v) continue;
       const at = toMs(v.start);
       if (at < fromMs || at > toMs_ || rule.isDone(row)) continue;
-      const title = titleOf(store, row.id) || "Untitled";
-      if (isDayTitle(title)) continue;
-      out.push({ rowID: row.id, title, databaseID: db.id, databaseTitle: dbTitle, dueMs: at, allDay: !v.includeTime });
+      found.push({ row, dueMs: at, allDay: !v.includeTime, db });
     }
   }
-  out.sort((a, b) => a.dueMs - b.dueMs || (a.rowID < b.rowID ? -1 : 1));
-  return out.slice(0, limit);
+  // Titel erst nach dem Sortieren, nur bis `limit` voll ist: ein großer Tracker hat tausende fällige Zeilen.
+  found.sort((a, b) => a.dueMs - b.dueMs || (a.row.id < b.row.id ? -1 : 1));
+  const out: DueItem[] = [];
+  for (const { row, dueMs, allDay, db } of found) {
+    if (out.length >= limit) break;
+    const title = titleOf(store, row.id) || "Untitled";
+    if (isDayTitle(title)) continue;
+    out.push({ rowID: row.id, title, databaseID: db.id, databaseTitle: plainText(db.title) || "Untitled", dueMs, allDay });
+  }
+  return out;
 }
 
 /**

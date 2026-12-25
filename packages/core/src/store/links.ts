@@ -7,7 +7,8 @@ import { pageIDFromLink } from "../interop/html.js";
 import { objectLink, parseObjectLink } from "../model/objectLink.js";
 import { readMentions } from "../model/mentionText.js";
 import { isPageLike } from "./pages.js";
-import { parseKey, type RecordKeyString, type WorkspaceStore } from "./store.js";
+import { liveState } from "./live.js";
+import { parseKey, type RecordKeyString, type StoreChange, type WorkspaceStore } from "./store.js";
 
 /** Ziel einer Adresse `based:…` in die Menge legen. */
 function addLinked(link: string, into: Set<string>): void {
@@ -133,6 +134,16 @@ export class LinkIndex {
     }
     return [...pages].sort((a, b) => titleOf(store, a).localeCompare(titleOf(store, b), undefined, { sensitivity: "base" }) || (a < b ? -1 : 1));
   }
+}
+
+const heldLinks = liveState((store) => {
+  const index = LinkIndex.fromStore(store);
+  return { index, apply: (s: WorkspaceStore, change: StoreChange) => index.apply(s, change.keys) };
+});
+
+/** Wie `backlinksTo`, mit einem Index, der dem Store folgt: für alles, was wiederholt fragt (Werkzeuge der Agenten). */
+export function heldBacklinks(store: WorkspaceStore, pageID: string): string[] {
+  return heldLinks(store)?.index.backlinks(store, pageID) ?? backlinksTo(store, pageID);
 }
 
 /** Backlinks ohne gehaltenen Index (kleine Stores, Tests). */
