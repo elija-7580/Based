@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BasedButton, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
-import { download } from "../components/ImportExport.js";
+import { download } from "../shell/download.js";
 import { printHTML } from "../shell/print.js";
 import { paperBrief, paperDocument, paperEpub, paperLogo, type BriefInput, type PaperBrief } from "./paperBrief.js";
 import "./paperBrief.css";

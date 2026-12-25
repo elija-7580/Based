@@ -230,11 +230,15 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     } finally { r.close(); }
   };
   const recover = () => void journaledMeetings(device()).then((journaled) => recoverMeetings(heal, undefined, journaled)).then(() => drain());
-  const whenReady = client.subscribe(() => {
-    if (!client.getState().ready) return;
-    whenReady();
-    recover();
-  });
+  // Der Host kommt oft erst nach dem Start dazu (lazyHost.ts); dann ist der Workspace schon offen.
+  if (client.getState().ready) recover();
+  else {
+    const whenReady = client.subscribe(() => {
+      if (!client.getState().ready) return;
+      whenReady();
+      recover();
+    });
+  }
   const remember = (store: WorkspaceStore, meetingID: string) => {
     if (meetingInfo(store, meetingID)?.transcribePending) queue(store.containingPage(meetingID), meetingID, true);
     else completed(store, meetingID);

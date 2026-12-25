@@ -30,7 +30,7 @@ import { BasedInlineName, BasedInlineStatus, BasedMenu, BasedButton, BasedChip, 
 import { StatusCircle } from "@based/ui";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { download } from "../components/ImportExport.js";
+import { download } from "../shell/download.js";
 import { chatToMarkdown, exportFileName, memoryTitle, parseChatCommand, parseSkillDraft, SKILL_DRAFT_SYSTEM, skillCommands, skillDraftPrompt, slashQuery, type ChatCommand, type SkillDraft } from "./commands.js";
 import { EditingBar, fillComposer, SaveSkillDialog, SlashMenu, useChatToast, useSlashMenu } from "./ChatTools.js";
 import { jumpToBlock } from "../brain/jump.js";

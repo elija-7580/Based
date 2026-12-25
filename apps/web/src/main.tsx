@@ -1,7 +1,8 @@
 import { serverUsesPropertyRecords } from "./worker/workspaceMode.js";
-import { ObjectActions } from "./components/ObjectActions.js";
+import { ObjectActions } from "./components/ObjectActionsHost.js";
 import { authorID } from "@based/core";
 import { askUser } from "./shell/prompts.js";
+import "./startStyles.js";
 // BSD-153: Start der Web-Shell. Der Store läuft in einem Dedicated Worker (SQLite-WASM auf OPFS); die UI spricht mit
 // ihm über StoreClient. Mehrere Browser-Tabs: nur ein Tab startet den Worker, die anderen reden über ihn
 // (worker/leader.ts). Gerätekennung im localStorage, Sync-Server verschlüsselt in IndexedDB (shell/secrets.ts).
@@ -18,7 +19,6 @@ import type { SyncConfig } from "./worker/protocol.js";
 import { memberSelf } from "./shell/members.js";
 import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
-import { GuestRevoked } from "./shell/GuestRevoked.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
 import { handleOAuthReturn } from "./connections/oauthReturn.js";
 import { ANY_APP, isPromptWindow as isMeetingPromptWindow } from "./meeting/detect.js";
@@ -48,33 +48,35 @@ import "./styles.css";
 import { waitForBasedFonts } from "./fonts.js";
 // Nichts vom System: eigenes Kontextmenü, eigene Auswahllisten und Tooltips im ganzen Fenster (@based/ui/native).
 import "@based/ui/native.css";
+// Datenbank, Aufgaben und Agententext kommen nachgeladen; ihre Styles stehen wie bisher am Ende des Start-CSS.
+import "@based/database-ui/work.css";
+import "@based/database-ui/styles.css";
+import "./database/rowPeek.css";
+import "./tasks/tasks.css";
+import "./components/agent-text.css";
 import { installNativeFree, setCalendarWeekStart } from "@based/ui/native";
 import { weekStartForLocale } from "@based/core";
 import { weekStartPref } from "./shell/storage.js";
 import { iconElement } from "./icons.js";
-import { ShellDatabaseView } from "./databaseSlot.js";
+import { idleParts, MemberAccount, PageView, PhoneBar, VoiceRecording } from "./components/viewParts.js";
+import { preloadIdle } from "./shell/part.js";
+import { isPhoneLayout } from "./phone/usePhoneLayout.js";
+import { connectSlotParts, DatabaseViewPart, PageEditorPart, RowActivityPart } from "./slotParts.js";
 import { connectAssets } from "./assetBridge.js";
 import { guardFileDrops } from "./shell/dropGuard.js";
-import { connectEditor, meetingHost, ShellPageEditor } from "./editorSlot.js";
+import { connectEditor, meetingHost } from "./editorSlot.js";
 import { registerSlots } from "./slots.js";
-import { RowConnected } from "./components/Connected.js";
-import { connectTaskActivity, TaskActivity } from "./tasks/TaskActivity.js";
-import { connectRunRow, RunRow } from "./team/RunRowSlot.js";
-import { connectTaskGithub, TaskGithub } from "./tasks/TaskGithub.js";
-import { connectTaskSubtasks, TaskSubtasks } from "./tasks/TaskSubtasks.js";
-import type { RowActivityProps } from "./slots.js";
 import { registerSettingsSection } from "./screens/settings/registry.js";
 import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./shell/diagnostics.js";
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
 import { installUnloadGuard } from "./shell/unloadGuard.js";
+import { installChunkReload } from "./shell/chunkReload.js";
 import { anyDirtyDraft, confirmLeave, dirtyDraft } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
-/** Unter einer Aufgabe: zuerst die Unteraufgaben, dann GitHub (nur bei einem gespiegelten Issue), Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
-function TaskRowExtras(p: RowActivityProps) { return <><RunRow {...p} /><TaskSubtasks {...p} /><TaskGithub {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
 capturePairingFragment();
-registerSlots({ PageEditor: ShellPageEditor, DatabaseView: ShellDatabaseView, RowActivity: TaskRowExtras });
+registerSlots({ PageEditor: PageEditorPart, DatabaseView: DatabaseViewPart, RowActivity: RowActivityPart });
 /** Kleine Fenster der Mac-App (Meeting erkannt, Write anywhere): ohne Speicher-Worker, Tabs und eigene Diagnose. */
 const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindow();
 
@@ -245,10 +247,11 @@ async function showAnywherePanel() {
 }
 
 /** `signedOut`: das Token einer Person (Konto oder Einladung) gilt nicht mehr, kein Link. */
-function showGuestRevoked(removed = false, member?: { login: string; server: SyncConfig; onSignedOut: () => void }, signedOut = false) {
+async function showGuestRevoked(removed = false, member?: { login: string; server: SyncConfig; onSignedOut: () => void }, signedOut = false) {
   const root = document.getElementById("root");
   if (!root) throw new Error("#root is missing");
   document.title = member ? "Signed in · Based" : signedOut ? "Signed out · Based" : removed ? "No longer shared · Based" : "Link no longer works · Based";
+  const { GuestRevoked } = await import("./shell/GuestRevoked.js");
   const appearance = appearanceStore.get();
   createRoot(root).render(
     <StrictMode>
@@ -336,13 +339,12 @@ function start(guest: GuestBoot | undefined) {
   }
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
   // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
-  installUnloadGuard(window, () => client.unsavedWrites + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0));
+  const unsaved = () => client.unsavedWrites + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0);
+  installUnloadGuard(window, unsaved);
+  installChunkReload(() => unsaved() > 0);
   installSelectAll(window);
   connectEditor(client);
-  connectTaskActivity(client);
-  connectRunRow(client);
-  connectTaskGithub(client);
-  connectTaskSubtasks(client);
+  connectSlotParts(client);
   link.onReconnect = () => void client.resync();
   client.onDevice = devices.set;
   connectAssets(client);
@@ -368,6 +370,13 @@ function start(guest: GuestBoot | undefined) {
     pairingInbox.subscribe(showInvitation);
     showInvitation();
   }
+  // Editor und Datenbank gehören nicht zum Startskript: Ist die erste Ansicht eine Seite, laden sie sofort, sonst gleich
+  // nach dem ersten Bild (`Root`). Bis der Speicher (im Worker) offen ist, sind sie da: Der erste Klick wartet nicht, und
+  // wer gleich nach dem Start offline geht, arbeitet weiter.
+  const phone = isPhoneLayout();
+  const loadPage = () => { void PageView.preload(); void VoiceRecording.preload(); };
+  if (history.route.name === "page" || (history.route.name === "home" && (!!guest || !aiSetting.get()))) loadPage();
+  if (guest) void MemberAccount.preload();
   // BSD-368: Hänger und Herzschlag nennen nach dem Start die offene Ansicht (nur den Namen der Route, keine Inhalte).
   {
     let started = false;
@@ -379,6 +388,7 @@ function start(guest: GuestBoot | undefined) {
       started = true;
       note();
       off();
+      preloadIdle(idleParts);
     });
   }
   // BSD-164: in der Tauri-Hülle Titelleiste, Updates und ⌘W aus dem Menü (im Browser ohne Wirkung).
@@ -426,7 +436,10 @@ function start(guest: GuestBoot | undefined) {
   function Root() {
     const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
     const [, bump] = useState(0);
-    useEffect(() => bootMark("first render"), []);
+    useEffect(() => {
+      bootMark("first render");
+      requestAnimationFrame(() => setTimeout(loadPage));
+    }, []);
     useEffect(() => (appearance.theme === "system" ? onSystemThemeChange(() => bump((n) => n + 1)) : undefined), [appearance.theme]);
     return (
       <Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>
@@ -440,7 +453,7 @@ function start(guest: GuestBoot | undefined) {
   if (!root) throw new Error("#root is missing");
   // Sync-Server erst aus IndexedDB lesen (wenige ms), damit die Einstellungen ihn beim ersten Zeichnen kennen.
   bootMark("shell started");
-  void Promise.all([syncConfig.load().catch(() => undefined), fontsBeforeFirstPaint]).finally(() => {
+  void Promise.all([syncConfig.load().catch(() => undefined), fontsBeforeFirstPaint, phone && !guest ? PhoneBar.preload() : undefined]).finally(() => {
     bootMark("settings read");
     createRoot(root).render(<StrictMode><Root /></StrictMode>);
   });
