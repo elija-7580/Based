@@ -19,6 +19,7 @@ export * from "./agentRunner.js";
 export * from "./replay.js";
 export * from "./taskRows.js";
 export * from "./runRows.js";
+export * from "./resultLine.js";
 export { delegateTask, splitTaskText, taskAssignees, unassignTask, undoAssign, type AssignBack, type DelegateInput, type DelegateResult, type TaskAssignees } from "./delegate.js";
 export { checkTodo, createTask, githubIssueRowID, mirrorIssueTask, todoToTask, writableTracker, type IssueMirror, type NewTaskInput, type NewTaskResult } from "./taskCreate.js";
 export * from "./graph.js";

@@ -20,6 +20,7 @@ import { ChatStore } from "../transcript.js";
 import { approvalText } from "./approvalText.js";
 import type { StoredChatEvent } from "../events.js";
 import { isRunFinished, MAIN_AGENT_ID, RUN_TYPE, type Rec, type RunData } from "./records.js";
+import { resultLine } from "./resultLine.js";
 import type { AgentStore } from "./store.js";
 
 const RESULT_MAX = 20_000;
@@ -78,7 +79,6 @@ function turnAnswer(turn: readonly StoredChatEvent[]): string {
 }
 
 const SUMMARY_MAX = 200;
-const firstLine = (s: string | undefined) => (s ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
@@ -208,9 +208,9 @@ export class RunRows {
       [P.started]: pv("date", { start: d.startedAt, includeTime: true }),
       [P.source]: pv("select", runRowSourceOption(runRowSource(d))),
     };
-    // Letzter Stand in einer Zeile, wie auf der Karte des früheren Boards: Freigabe, sonst die erste Zeile des Ergebnisses.
+    // Letzter Stand in einer Zeile, wie auf der Karte des früheren Boards: Freigabe, sonst das Ergebnis in einer Zeile.
     const line = d.status === "needsYou" && d.approval ? approvalText(d.approval.name, d.approval.arguments)
-      : isRunFinished(d.status) ? firstLine(d.result) : "";
+      : isRunFinished(d.status) ? resultLine(d.result, SUMMARY_MAX) : "";
     if (line || isRunFinished(d.status) || d.status === "needsYou") out[P.summary] = pv("text", line.slice(0, SUMMARY_MAX));
     const status = runRowStatusOption(d.status);
     if (status) out[P.status] = pv("status", status);

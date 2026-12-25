@@ -139,6 +139,8 @@ const AREAS: Area[] = [
     await page.waitForFunction(() => "__basedTasks" in globalThis);
     const id = await based(page, async () => (await (globalThis as unknown as { __based: Based }).__based.client.agents({ op: "createProject", name: "Spring launch", goal: "Launch post and pricing page" })).id);
     await go(page, "project-" + id);
+    // die Meilensteine werden nach der Seite gelesen und schieben „Link…“ nach unten: erst danach messen
+    await expect(page.getByTestId("project-roadmap")).toBeVisible();
   } },
   { name: "calendar", hash: "calendar" },
   { name: "drive", hash: "drive" },

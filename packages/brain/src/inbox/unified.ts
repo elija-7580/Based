@@ -23,6 +23,7 @@ import { approvalText } from "../agents/approvalText.js";
 import { isTaskTracker, plainText, rowsOf, valueCase, type WorkspaceStore } from "@based/core";
 import { AGENT_TYPE, listRecordsOf, MAIN_AGENT_ID, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, type AgentData, type Rec, type RunData, type ScheduleData, type SquadData } from "../agents/records.js";
 import { runActorName } from "../agents/squads.js";
+import { resultLine } from "../agents/resultLine.js";
 import { needsUser, TASK_TYPE, type TaskData } from "../agents/task.js";
 import { statusProperty } from "../agents/taskRows.js";
 import { rowPhase } from "../domain/tasks.js";
@@ -198,7 +199,7 @@ export function inboxItems(store: WorkspaceStore, nowMs: number): InboxItem[] {
     const routine = d.kind === "schedule" ? schedules.find((s) => s.id === d.scheduleID)?.name : undefined;
     items.push({
       id: `failed:${run.id}`, kind: "agentError", group: "attention", category: d.kind === "schedule" ? "routines" : "agents", priority: PRIORITY.agentError!,
-      atMs: toMs(d.endedAt ?? run.updatedAt), title: routine ? `${routine} failed` : `${agentName(d.agentID)} could not finish`, subject: clip(d.title || run.name, 120), body: clip(d.result),
+      atMs: toMs(d.endedAt ?? run.updatedAt), title: routine ? `${routine} failed` : `${agentName(d.agentID)} could not finish`, subject: clip(d.title || run.name, 120), body: clip(resultLine(d.result)),
       actor: { kind: "agent", id: d.agentID, name: agentName(d.agentID) }, target: { type: "run", id: run.id },
       sources: { notificationIDs: ns.map((n) => n.id), runID: run.id, ...(typeof d.taskRowID === "string" ? { rowID: d.taskRowID } : {}) },
       ...stateOf(ns), archived: false, actions: ["open", "read", "done"],
@@ -224,7 +225,7 @@ export function inboxItems(store: WorkspaceStore, nowMs: number): InboxItem[] {
         const ns = take(finished.flatMap(runNoteIDs));
         items.push({
           id: `review:${row.id}`, kind: "review", group: "attention", category: "tasks", priority: PRIORITY.review!, atMs: toMs(latest.data.endedAt ?? latest.updatedAt),
-          title: `${agentName(latest.data.agentID)} finished – review the result`, subject: clip(plainText(row.text), 120), body: clip(latest.data.result),
+          title: `${agentName(latest.data.agentID)} finished – review the result`, subject: clip(plainText(row.text), 120), body: clip(resultLine(latest.data.result)),
           actor: { kind: "agent", id: latest.data.agentID, name: agentName(latest.data.agentID) }, target: { type: "row", id: row.id, databaseID: db.id },
           sources: { notificationIDs: ns.map((n) => n.id), rowID: row.id, runID: latest.id }, ...stateOf(ns), archived: false, actions: ["open", "read", "done"],
         });
