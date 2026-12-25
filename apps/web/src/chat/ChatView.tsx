@@ -611,7 +611,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                   tools={writable ? <BasedIconButton label="Schedule" icon={<Icon name="calendar" size={16} />} onClick={() => schedule(draft)} /> : null}
                   inputID={inputID}
                   autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
-                  placeholder={!s.ready ? "Draft a message…" : s.running ? "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask Based anything · / for commands"}
+                  placeholder={!s.ready ? "Draft a message…" : s.running ? compact ? "Queue a message" : "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask Based anything · / for commands"}
                   submitRequest={submitRequest}
                   onSubmit={(typed) => {
                     setPane("chat");
@@ -630,7 +630,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                   disabled={s.loading}
                   sendDisabled={(!s.ready || config.needsApproval()) && parseChatCommand(draft)?.name !== "schedule"}
                   hide={["agent"]}
-                  modelPicker={<ModelPicker config={config} testID="chat-model"
+                  modelPicker={<ModelPicker config={config} testID="chat-model" short={compact ? "thinking" : undefined}
                     fallback={s.ready ? "Scripted" : modelState.checking ? "Checking…" : offline ? "Server offline" : "No model"}
                     setup={{ label: offline ? "Sync & server…" : models.length ? "Manage models…" : serverMissing ? "Check sign-in…" : "Set up a model…", open: openModelSettings }} />}
                   options={{ permission: permissionOptions }}

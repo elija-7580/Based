@@ -208,13 +208,23 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
     };
   }, [live]);
 
-  // Feld wächst mit dem Text (bis zu einer Höhe, dann scrollt es).
-  useEffect(() => {
+  // Feld wächst mit dem Text (bis zu einer Höhe, dann scrollt es). Wird es schmaler oder breiter (Chat daneben, Griff,
+  // Fenster), bricht der Text anders um: dann gilt die neue Höhe, sonst ist die letzte Zeile abgeschnitten.
+  useLayoutEffect(() => {
     const el = field.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [text]);
+    const fit = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; };
+    fit();
+    if (typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fit();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shown, placeholder]);
 
   useEffect(() => {
     if (!open) return;
@@ -313,15 +323,17 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
             </button>
           ))}
           {showDetails ? <span className="details">{details ?? "model auto · ask before edits"}</span> : null}
+          <span className="composer-end">
           {live && dictation.button}
           {busy && onStop ? (
-            <button type="button" className={"icon-btn stop" + (showDetails ? "" : " push")} aria-label="Stop" title="Stop the answer" onClick={onStop}>
+            <button type="button" className="icon-btn stop" aria-label="Stop" title="Stop the answer" onClick={onStop}>
               <Icon name="stop" size={14} />
             </button>
           ) : null}
           <button type="submit" className="icon-btn primary send" aria-label={busy ? "Queue message" : "Send"} aria-busy={sending || undefined} disabled={live && (disabled || sendDisabled || sending || dictation.active || !text.trim())}>
             <Icon name="send" size={16} />
           </button>
+          </span>
         </div>
       </form>
       {failed ? <p className="t-desc composer-error" role="alert" data-testid="composer-error">{failed}</p> : null}

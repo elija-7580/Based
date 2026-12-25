@@ -673,6 +673,13 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const keys = useRef({ list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign });
   keys.current = { list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign };
   const homeRef = useRef<HTMLDivElement>(null);
+  // Das Feld liegt über der Spalte und wächst mit dem Text: so weit lässt sich die Spalte darunter hervorrollen (overview.css).
+  const bottomRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => homeRef.current?.style.setProperty("--home-dock-height", `${el.offsetHeight}px`));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
   const recorded = useRef(false);
@@ -1089,7 +1096,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     </aside>
   );
   const bottom = (
-    <div className="home-bottom">
+    <div className="home-bottom" ref={bottomRef}>
       {error ? <p className="t-desc home-error" role="alert">{error}</p> : null}
       {phone && selected && !following ? null : dock}
     </div>

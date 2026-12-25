@@ -148,7 +148,7 @@
 .chat-variants .t-data { min-width: var(--space-7); text-align: center; color: var(--ink-2); }
 .chat-compacted { width: 100%; padding: var(--space-2) var(--space-3); background: var(--surface-soft); border-radius: var(--radius-lg); }
 .chat-compacting { padding: 0 var(--space-4) var(--space-2); }
-.chat-history-search { padding: var(--space-2) var(--space-2) var(--space-1); }
+.chat-history-search { padding: var(--space-2) 0 var(--space-1); }
 .chat-row-menu { display: inline-flex; }
 
 .chat-composer { position: relative; }
@@ -210,11 +210,9 @@
 }
 @container chat-body (max-width: 34rem) {
   .chat-main .composer-bar { gap: var(--space-1); }
-  .chat-main .composer-field { padding-inline: var(--space-2); }
   .chat-main .composer-bar > .pill { gap: var(--space-1); padding-inline: var(--space-2); }
   .chat-main .composer-bar .pill-icon { display: none; }
   .chat-main .composer-bar .details { display: none; }
-  .chat-main .composer-bar .details + .send, .chat-main .composer-bar .details + .stop { margin-left: auto; }
 }
 
 .thread-intro, .thread-entry { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); padding-block: var(--space-4); overflow-wrap: anywhere; }
@@ -261,17 +259,18 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
   .chat-main .composer-bar .pill[data-option="permission"] .pill-short { display: inline; }
   .chat-main .composer-bar .pill[data-option="permission"] > svg { display: none; }
   .chat-main .composer-bar .pill[data-option="compute"] { flex: 1 1 auto; justify-content: center; }
+  /* Ganz schmal gezogen rücken Diktat und Senden in eine zweite Zeile, statt dass der Name des Modells abgeschnitten wird. */
+  .chat-main .composer-bar { flex-wrap: wrap; }
   /* Modell, Denkstufe und Rechte passen hier nicht in eine Zeile: Modell und Denkstufe stehen in der ersten, der Rest darunter. */
-  .chat-main .composer-bar:has(> .based-picker) { flex-wrap: wrap; }
   .chat-main .composer-bar:has(> .based-picker)::before { content: ""; order: -1; flex: 0 0 100%; }
-  .chat-main .composer-bar:has(> .based-picker) > .based-quick { order: -3; flex: 1 1 0; }
+  .chat-main .composer-bar:has(> .based-picker) > .based-quick { order: -3; flex: 0 1 auto; }
   .chat-main .composer-bar > .based-picker { order: -2; }
 }
 /* Steht die Liste der Chats daneben (900 px mit Seitenleiste), ist die Leiste genauso schmal: dieselbe Aufteilung, sonst bliebe vom Modell „C…“. */
 @container chat-body (max-width: 42rem) {
   .chat-side ~ .chat-main .composer-bar:has(> .based-picker) { flex-wrap: wrap; }
   .chat-side ~ .chat-main .composer-bar:has(> .based-picker)::before { content: ""; order: -1; flex: 0 0 100%; }
-  .chat-side ~ .chat-main .composer-bar:has(> .based-picker) > .based-quick { order: -3; flex: 1 1 0; }
+  .chat-side ~ .chat-main .composer-bar:has(> .based-picker) > .based-quick { order: -3; flex: 0 1 auto; }
   .chat-side ~ .chat-main .composer-bar > .based-picker { order: -2; }
 }
 
@@ -304,27 +303,8 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
 .chat-runner p { margin: var(--space-1) 0 0; }
 html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) button { min-height: var(--phone-hit); min-width: var(--phone-hit); }
 
-/* Eingabefeld (24.12.2026): ein Rahmen statt Feld im grauen Feld, dieselbe Art wie auf Home. Wahl von Modell und
-   Erlaubnis sind ruhige Knöpfe ohne eigene Fläche, Senden ist der eine gefüllte Knopf, Stop sein leeres Gegenstück. */
-.chat-view .composer { background: none; padding: 0; border-radius: var(--radius-xl); }
-.shell:not([data-phone]) .chat-view.chat-view .composer-field {
-  background: var(--surface-card); border-radius: var(--radius-xl); box-shadow: inset 0 0 0 1px var(--control-edge);
-  padding: var(--space-3) var(--space-2) var(--space-2) var(--space-3);
-}
-.shell:not([data-phone]) .chat-view .composer-field:has(.composer-input:focus-visible) { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
-.chat-view .composer-input { padding: 0 var(--space-1) var(--space-2); }
-.chat-view .composer-bar { gap: var(--space-1); }
-.chat-view .composer-bar > .pill, .chat-view .composer-bar .based-quick-trigger {
-  min-height: var(--control-md); padding-inline: var(--space-2); gap: var(--space-1); border-radius: var(--radius-md);
-  background: none; box-shadow: none; color: var(--muted); font: var(--type-label-weight) var(--type-label-size)/var(--type-label-leading) var(--font-ui);
-}
-.chat-view .composer-bar > .pill:hover, .chat-view .composer-bar .based-quick-trigger:hover,
-.chat-view .composer-bar > .pill[aria-expanded="true"], .chat-view .composer-bar .based-quick-trigger[aria-expanded="true"] { background: var(--selected); color: var(--ink); }
+/* Das Feld selbst steht in styles.css („Ein Eingabefeld überall“); hier nur, was das Panel eigen hat. */
 .chat-view .composer-bar .pill-icon, .chat-view .composer-bar .pill[aria-expanded="true"] .pill-icon { width: auto; height: auto; background: none; color: inherit; }
-.chat-view .composer-bar .send, .chat-view .composer-bar .stop { width: var(--control-md); height: var(--control-md); border-radius: 50%; }
-.chat-view .composer-bar .stop { background: none; box-shadow: inset 0 0 0 1px var(--control-edge); color: var(--ink); }
-.chat-view .composer-bar .stop:hover { background: var(--selected); }
-.chat-view .composer-bar .send:disabled { background: var(--selected); color: var(--muted); opacity: 1; }
 /* „Looking at“ und „Schedule“ stehen in einer Zeile direkt über dem Feld: links, was mitgeht, rechts die Aktion. */
 .chat-contexts { flex-wrap: nowrap; }
 .chat-contexts > .chat-context ~ .astryx-button, .chat-contexts > .chat-context ~ button { flex: none; }
