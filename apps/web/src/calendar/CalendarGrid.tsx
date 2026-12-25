@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent } from "react";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { BasedButton, BasedCheck, BasedIconButton } from "@based/ui/astryx";
-import { taskHint, type DayTask } from "./dayTasks.js";
+import { dueDate, taskHint, type DayTask } from "./dayTasks.js";
 import { Icon } from "../icons.js";
 import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
 
@@ -150,6 +150,7 @@ export function CalendarGrid(p:GridProps) {
     return <div className="cal-due" role="group" aria-label={"Tasks due "+keyForDay(d)} onClick={ev=>ev.stopPropagation()}>
       {rows.slice(0,limit).map(t=><div key={t.rowID} className="cal-due-task" data-overdue={t.overdue||undefined} data-testid="calendar-due-task" title={t.title+" · "+taskHint(t)}>
         {p.finish ? <BasedCheck label={t.title} checked={false} onChange={()=>p.finish!(t)} /> : <span className="t-desc">{t.title}</span>}
+        {t.overdue && roomy ? <span className="t-meta cal-due-date">{dueDate(t)}</span> : null}
         {p.openTask && roomy ? <BasedIconButton label={"Open task: "+t.title} icon={<Icon name="forward" size={14} />} onClick={()=>p.openTask!(t)} /> : null}
       </div>)}
       {rows.length>limit ? <BasedButton label={"+"+(rows.length-limit)+" more"} ariaLabel={"Show all "+rows.length+" tasks due "+keyForDay(d)} variant="ghost" onClick={()=>p.go(d,"list")} /> : null}

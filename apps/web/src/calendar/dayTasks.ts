@@ -28,4 +28,6 @@ export function tasksByDay(items: readonly DueItem[], today: number): Map<number
 
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 /** Zeile unter dem Titel: „Tasks · due 3 Dec“ bei Überfälligem, sonst der Name der Liste. */
+/** „3 Dec“: wann eine überfällige Aufgabe fällig war. */
+export const dueDate = (t: DayTask) => day.format(t.dueMs);
 export const taskHint = (t: DayTask) => t.overdue ? t.list + " · due " + day.format(t.dueMs) : t.list;

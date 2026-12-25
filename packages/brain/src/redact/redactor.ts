@@ -20,8 +20,16 @@ export interface RedactResult {
   detections: Detection[];
 }
 
-// Auch ohne spitze Klammern (Modelle lassen sie gern weg), aber nie mitten in einem Wort.
-const PLACEHOLDER = /<?\b(PERSON|EMAIL|PHONE|IBAN|CARD|ADDRESS|SECRET)_(\d{1,4})\b>?/g;
+// Auch ohne spitze Klammern (Modelle lassen sie gern weg) oder mit maskierten (Markdown `\\<`, HTML `&lt;`), aber nie
+// mitten in einem Wort.
+const PLACEHOLDER = /(?:\\?<|&lt;)?\b(PERSON|EMAIL|PHONE|IBAN|CARD|ADDRESS|SECRET)_(\d{1,4})\b(?:\\?>|&gt;)?/g;
+
+/** Steht in `answer` ein Platzhalter, der nicht schon in `asked` stand? Dann fehlen dort echte Angaben. */
+export function hasStrayPlaceholder(answer: string, asked: string): boolean {
+  const names = (s: string) => [...s.matchAll(PLACEHOLDER)].map((m) => `${m[1]}_${m[2]}`);
+  const known = new Set(names(asked));
+  return names(answer).some((n) => !known.has(n));
+}
 
 export class Redactor {
   private byValue = new Map<string, string>();

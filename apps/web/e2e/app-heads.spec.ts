@@ -62,7 +62,7 @@ test("Meetings: Umschalter in Zeile 2 unter dem Titel, linke Kante wie die Filte
     const switcher = root.getByRole("radiogroup", { name: "Library view" });
     await expect(title).toBeVisible();
     // 22.12.2026 „Ordnung der Knöpfe“: solange die Leiste die Orte zeigt, steht kein zweiter Umschalter im Screen
-    await expect(page.getByTestId("rail-more")).toBeVisible();
+    await expect(page.getByTestId("area-family")).toBeVisible();
     await expect(switcher).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+\\");
     await expect(switcher).toBeVisible();

@@ -99,6 +99,10 @@ jobs:
 
   e2e:
     name: Playwright ${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.total }}
+    # 24.12.2026: erst der Merge-Check, dann der volle Lauf (auch nach einem roten Merge-Check). Bei vielen offenen PRs
+    # standen die Merge-Checks sonst stundenlang hinter den neun Browser-Jobs der anderen an.
+    needs: ts-fast
+    if: ${{ !cancelled() }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
     runs-on: ubuntu-24.04
     # BSD-548: Browser holen (≤ 16) + Tests (≤ 25) + Rest – das Job-Limit liegt darüber, damit „Log sichern“ noch läuft
@@ -174,6 +178,8 @@ jobs:
 
   perf:
     name: Zeitmessungen (@perf, nicht blockierend)
+    needs: ts-fast
+    if: ${{ !cancelled() }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
     runs-on: ubuntu-24.04
     timeout-minutes: 40

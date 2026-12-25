@@ -49,6 +49,9 @@ describe("Team: Listen", () => {
       ["r3", "Main agent", "Queued", undefined],
     ]);
     expect(workRows(s, 1)).toHaveLength(1);
+    // Squads und Routines zeigen nur, was ihnen gehört (24.12.2026)
+    expect(workRows(s, 12, "squads").map((r) => r.runID)).toEqual(["r1", "r2"]);
+    expect(workRows(snap({ runs: [run("s", { kind: "schedule" }), run("t", {})] }), 12, "routines").map((r) => r.runID)).toEqual(["s"]);
   });
 
   it("Kopf und ältere Stände ohne agents/squads", () => {

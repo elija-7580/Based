@@ -24,6 +24,9 @@ export interface NavDef {
 // Ausblenden und Ziehen gelten weiter pro Gerät.
 // Elijá 22.12.2026 (Designsprache Runde 3): eine beschriftete Leiste statt Symbolspalte plus zweiter Leiste. Darin stehen
 // die neun Bereiche, die man täglich braucht, auch Projects und Chat; alles Übrige steht unter „More“.
+// Elija 24.12.2026 (Karte „Sieben Bereiche“): Die Leiste hat sieben Einträge – Home, Inbox, Tasks, Calendar, Mail,
+// Agents, Library. Was dazugehört, steht in der Spalte des Bereichs (AREA_FAMILY); „More“ gibt es nur noch dort, wo
+// für die Spalte kein Platz ist (Icon-Leiste, schmales Fenster).
 // Secondary routes keep their IDs for links, pins and commands.
 export const NAV: readonly NavDef[] = [
   { id: "notifications", name: "Inbox", home: "top", jump: "i" },
@@ -32,14 +35,14 @@ export const NAV: readonly NavDef[] = [
   // Secondary in Library. Keep the same ID for old links and custom rail positions.
   { id: "customers", name: "People", home: "none", jump: "u" },
   { id: "tasks", name: "Tasks", home: "top", jump: "t" },
-  { id: "projects", name: "Projects", home: "top", jump: "r" },
+  { id: "projects", name: "Projects", home: "none", jump: "r" },
   { id: "team", name: "Agents", home: "top", jump: "a" },
   { id: "mail", name: "Mail", home: "top", jump: "m" },
   { id: "calendar", name: "Calendar", home: "top", jump: "d" },
   { id: "search", name: "Search", home: "footer" },
   { id: "trash", name: "Trash", home: "footer", jump: "x" },
   { id: "settings", name: "Settings", home: "footer", jump: "," },
-  { id: "chat", name: "Chat", home: "top", jump: "c" },
+  { id: "chat", name: "Chat", home: "none", jump: "c" },
   { id: "connections", name: "Connections", home: "none", jump: "o" },
   { id: "foryou", name: "For you", home: "none", jump: "f" },
   { id: "calls", name: "Calls", home: "none", jump: "p" },
@@ -47,6 +50,32 @@ export const NAV: readonly NavDef[] = [
   { id: "graph", name: "Graph", home: "none", jump: "g" },
   { id: "coding", name: "Coding", home: "none", jump: "k" },
 ];
+
+/**
+ * Was zu einem Bereich der Leiste gehört und in seiner Spalte daneben steht. `label` heißt dort die Zeile des Bereichs
+ * selbst (Library → „Pages“). For you steht schon als Unterseite in der Inbox, Connections in den Einstellungen.
+ */
+export const AREA_FAMILY: readonly { parent: NavID; label: string; children: readonly NavID[]; /** Der Bereich listet sie selbst in seiner Spalte; von dort führt nur die Zeile zurück. */ own?: true }[] = [
+  { parent: "tasks", label: "Tasks", children: ["projects"] },
+  { parent: "calendar", label: "Calendar", children: ["calls"], own: true },
+  { parent: "team", label: "Agents", children: ["chat", "coding"] },
+  { parent: "library", label: "Pages", children: ["customers", "drive", "graph"] },
+];
+/** Der Eintrag der Leiste, zu dem ein Bereich gehört (er selbst, wenn er dort steht). */
+export const areaParent = (id: NavID): NavID =>
+  AREA_FAMILY.find((f) => f.children.includes(id))?.parent ?? (id === "foryou" ? "notifications" : id === "connections" ? "settings" : id);
+
+/**
+ * Einmaliger Übergang zu sieben Bereichen (Elija 24.12.2026): Was vorher oben angeheftet war und jetzt zu einem
+ * Bereich gehört (People, Drive, Calls, Projects, Chat …), steht in dessen Spalte. Ausgeblendetes, die eigene
+ * Reihenfolge und Angeheftetes aus dem Fuß (Trash) bleiben. Danach heftet man selbst wieder an, was man oben will.
+ */
+export function familyNavPrefs(v: unknown): unknown {
+  if (!v || typeof v !== "object") return v;
+  const o = v as Record<string, unknown>;
+  const own = (x: unknown) => (Array.isArray(x) ? x.filter((id) => typeof id !== "string" || !KNOWN.has(id) || areaParent(id as NavID) === id) : x);
+  return { ...o, ...(o.pinned !== undefined ? { pinned: own(o.pinned) } : {}), ...(o.order !== undefined ? { order: own(o.order) } : {}) };
+}
 
 export interface NavPrefs {
   /** Oben angepinnt (in dieser Reihenfolge, hinter den festen Einträgen). */
@@ -117,7 +146,7 @@ export function navLayout(prefs: NavPrefs, opts: NavOpts): NavLayout {
   const footer = NAV.filter((n) => (n.home === "footer" || lowered.includes(n.id)) && shown(n.id) && !top.includes(n.id)).map((n) => n.id);
   // Keep destinations in place when the user folds the sidebar. Search moves
   // into the quick actions on expansion without losing its saved rail position.
-  const order: NavID[] = ["home", "notifications", "tasks", "projects", "calendar", "mail", "chat", "team", "library"];
+  const order: NavID[] = ["home", "notifications", "tasks", "calendar", "mail", "team", "library"];
   const visible = (id: NavID) => !opts.workspace || id !== "search";
   return {
     top: sorted(top.filter(visible), prefs.order?.length ? prefs.order : order),
