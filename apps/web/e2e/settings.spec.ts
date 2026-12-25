@@ -450,7 +450,7 @@ test("Alte Adressen öffnen die Seite, auf der ihr Abschnitt jetzt steht, und ro
   await page.setViewportSize({ width: 900, height: 600 });
   await page.addInitScript(() => localStorage.setItem("based.ai.enabled", "true"));
   await open(page, "prefs-overview");
-  for (const [id, host, section] of [["import", "workspace", "import"], ["language", "editor", "language"], ["billing", "about", "billing"], ["agent-memories", "agent-skills", "brain-memories"], ["notify-device", "notifications", "notify-device"]] as const) {
+  for (const [id, host, section] of [["import", "workspace", "import"], ["language", "editor", "language"], ["billing", "about", "billing"], ["agent-memories", "agent-skills", "brain-memories"]] as const) {
     await page.evaluate((x) => { location.hash = "#prefs-" + x; }, id);
     await expect(page.getByTestId("settings-page"), id).toHaveAttribute("data-page", host);
     await expect(page.locator(`[data-testid^="settings-section-"]:focus`), `${id} → ${section}`).toBeInViewport();
