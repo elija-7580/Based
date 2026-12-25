@@ -453,16 +453,19 @@ class LocalServer {
     const active = () => this.generation === generation;
     this.set({ status: "starting", error: undefined, url: undefined, log: [] });
     try {
-      const node = await this.probeNode();
+      const [{ Command }, path] = await Promise.all([import("@tauri-apps/plugin-shell"), import("@tauri-apps/api/path")]);
+      // Node prüfen (ein eigener Prozess) und nebenher Orte und Token holen – nichts davon hängt voneinander ab.
+      const [node, db, home, bundle, documents, whisper, token] = await Promise.all([
+        this.probeNode(),
+        path.appDataDir().then((data) => path.join(data, "local-server.sqlite")),
+        path.homeDir(), this.bundle(), path.documentDir(), this.bundledWhisper(), this.token(),
+      ]);
       if (!active()) return;
       if (!node?.ok) { this.set({ status: "failed", error: node?.message }); return; }
-      const [{ Command }, path] = await Promise.all([import("@tauri-apps/plugin-shell"), import("@tauri-apps/api/path")]);
-      const [data, home, bundle, documents] = await Promise.all([path.appDataDir(), path.homeDir(), this.bundle(), path.documentDir()]);
-      const db = await path.join(data, "local-server.sqlite");
       const env = actionEnv(bundle, "local", {
         BASED_DB: db, BASED_CODING_ROOT: home,
         BASED_CLOUD_ROOTS: JSON.stringify(this.state.cloudFolders), BASED_CLOUD_ROOTS_FILE: "",
-        BASED_TOKEN: await this.token(), BASED_LOG_LEVEL: "warning",
+        BASED_TOKEN: token, BASED_LOG_LEVEL: "warning",
         // BSD-455: Port, Besitzer, Kanal und Backup-Ordner (~/Documents/Based Backups bzw. Based Beta Backups)
         // BSD-274: automatische Backups (stündlich bei Änderungen, beim Beenden) außerhalb des App-Speichers
         ...channelServerEnv(documents),
@@ -475,7 +478,7 @@ class LocalServer {
         // BSD-334: über iCloud Drive mit anderen Macs abgleichen (der Server liest/schreibt den Ordner)
         ...folderSyncEnv(home, this.state.icloud, this.state.icloudDevice),
         // BSD-231: Transkription mit dem mitgelieferten whisper.cpp
-        ...whisperEnv(await this.bundledWhisper()),
+        ...whisperEnv(whisper),
       });
       const run = await this.runner();
       if (!active()) return;

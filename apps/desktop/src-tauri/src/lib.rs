@@ -159,7 +159,8 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
 }
 
 /// Feedback 14. 11.: Läuft der Mac auf Akku? Für „Meeting-Transkript erst am Strom“ (`pmset -g ps`; None = unbekannt).
-#[tauri::command]
+/// `(async)`: startet einen Prozess – ein Befehl ohne das liefe im Hauptthread und hielte so lange das Fenster an.
+#[tauri::command(async)]
 fn power_on_battery() -> Option<bool> {
     #[cfg(target_os = "macos")]
     {
@@ -183,7 +184,8 @@ fn power_on_battery() -> Option<bool> {
 /// CoreAudio (macOS 14.2+: Prozessliste mit „läuft Eingabe“), hört nichts mit und braucht keine Mikrofon-Freigabe.
 /// Ältere macOS: `["*"]`, wenn das Standard-Mikrofon irgendwo läuft (welche App, ist dort nicht bekannt).
 /// Das Web-Frontend fragt alle paar Sekunden und entscheidet, ob es ein Meeting ist (Liste bekannter Apps).
-#[tauri::command]
+/// `(async)`: die Fragen an CoreAudio gehen an einen anderen Prozess (coreaudiod) – nicht im Hauptthread darauf warten.
+#[tauri::command(async)]
 fn mic_users() -> Vec<String> {
     #[cfg(target_os = "macos")]
     {
@@ -196,7 +198,8 @@ fn mic_users() -> Vec<String> {
 }
 
 /// Meeting-Aufnahme (14.12.2026): Systemton (was die anderen im Call sagen). "ok", "old-macos" oder "unsupported".
-#[tauri::command]
+/// `(async)`: die erste Frage kommt mitten im Start der App und startet `sw_vers` – nicht im Hauptthread.
+#[tauri::command(async)]
 fn system_audio_status() -> &'static str {
     system_audio::status()
 }
