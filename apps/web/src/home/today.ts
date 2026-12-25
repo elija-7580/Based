@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import type { HomeItem, HomeList } from "@based/brain/home";
+import { HOME_GROUP_LABEL, type HomeItem, type HomeList } from "@based/brain/home";
 import type { AgentSnapshot } from "@based/brain";
 import { mailBriefLabel } from "./mailBrief.js";
 
@@ -27,24 +27,26 @@ export function setSnoozed(current: ReadonlyMap<string, number>, key: string, un
 export function todayList(source: HomeList, notifications: AgentSnapshot["notifications"], replies: number,
   snoozed: ReadonlyMap<string, number>, now: number): HomeList {
   const ideas = new Map(notifications?.flatMap(n => n.data.captureIdea ? [[n.id, n.data.captureIdea] as const] : []));
-  const needs: HomeItem[] = [], notes: HomeItem[] = [];
+  const review: HomeItem[] = [];
+  let needs: HomeList["groups"][number] | undefined;
   const groups = source.groups.flatMap(group => {
     const items = group.items.filter(item => {
       if (item.canDone && (snoozed.get(item.key) ?? 0) > now) return false;
-      if (item.group === "needs") { needs.push(item); return false; }
       if (item.kind !== "notification") return true;
       const idea = item.inboxIDs?.map(id => ideas.get(id)).find(Boolean);
       if (!idea || idea.status === "filed") return true;
       const status = idea.status === "failed" ? "Filing failed" : idea.status === "running" ? "Filing" : "Waiting";
-      notes.push({ ...item, group: "needs", context: ["Idea", status, idea.status === "failed" && idea.reason].filter(Boolean).join(" · ") });
+      review.push({ ...item, group: "review", context: ["Idea", status, idea.status === "failed" && idea.reason].filter(Boolean).join(" · ") });
       return false;
     });
+    if (group.id === "needs") { needs = items.length ? { ...group, items } : undefined; return []; }
     return items.length ? [{ ...group, items }] : [];
   });
-  if (replies) needs.push({ key: MAIL_REVIEW, kind: "notification", group: "needs", atMs: now,
+  if (replies) review.unshift({ key: MAIL_REVIEW, kind: "notification", group: "review", atMs: now,
     title: mailBriefLabel(replies), context: "Mail", canDone: false });
-  needs.push(...notes);
-  if (needs.length) groups.unshift({ id: "needs", label: "Needs you", items: needs });
+  // Mail und Ideen warten nicht auf eine Entscheidung: „Needs you“ zählt hier wie im Eingang (25.12.2026).
+  if (review.length) groups.unshift({ id: "review", label: HOME_GROUP_LABEL.review, items: review });
+  if (needs) groups.unshift(needs);
   const items = groups.flatMap(g => g.items);
-  return { groups, items, waiting: needs.length + items.filter(item => item.group === "overdue").length };
+  return { groups, items, waiting: items.filter(item => item.group === "needs" || item.group === "overdue").length };
 }

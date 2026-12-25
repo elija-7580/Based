@@ -63,7 +63,7 @@ for (const theme of ["light", "dark"] as const) test(`Analytics: Balken auf eine
   await go(page, "team-analytics");
   const chart = page.getByTestId("team-chart");
   await expect(chart).toBeVisible();
-  await expect(page.locator(".team-tile").first()).toContainText(/16 · \d+ open/);
+  await expect(page.locator(".team-tile").first()).toContainText(/16\s*\d+ open/);
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
@@ -117,4 +117,150 @@ test("Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste", async ({
   await expect(page.getByTestId("home-preview-page")).toBeVisible();
   const inner = await page.getByTestId("home-preview-page").evaluate((el) => getComputedStyle(el).overflowY);
   expect(inner).toBe("visible");
+});
+
+// Zweiter Durchgang (Elijá, 25. 12. 2026, 20 Befunde). Die Nummern sind die der Liste.
+stored("1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich", async ({ page }) => {
+  await open(page, "dark");
+  await page.reload();
+  await ready(page);
+  await expect(page.getByTestId("home-summary")).toContainText("4 need you");
+  await go(page, "notifications");
+  await expect(page.getByRole("radio", { name: /Needs you/ })).toHaveText(/4/);
+  await expect(page.getByTestId("notifications-list").getByRole("option").filter({ hasText: "to the Trash" }).first()).toContainText("Plan the garden party");
+  await go(page, "team");
+  await page.getByTestId("team-work").getByRole("option").first().click();
+  const asked = page.getByTestId("approval-page").first();
+  await expect(asked).toContainText("Plan the garden party: guest list, music, chairs and what to do when it rains");
+  await expect(asked).toContainText("Top level");
+  await expect(asked).toContainText("The garden opens in May.");
+  const preview = await page.locator(".agents-preview").evaluate((el) => el.getBoundingClientRect().width);
+  expect(preview).toBeGreaterThanOrEqual(360);
+  // Die Titel der Aufgaben bleiben daneben lesbar.
+  expect(await page.locator(".agents-tasks").evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(360);
+});
+
+test("4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“", async ({ page }) => {
+  await open(page, "light");
+  await page.setViewportSize({ width: 900, height: 600 });
+  await go(page, "tasks");
+  const tracker = page.getByTestId("tasks-tracker");
+  const more = tracker.getByRole("button", { name: /^More views/ });
+  await expect(more).toBeVisible();
+  const tabs = tracker.getByRole("tab");
+  const shown = await tabs.count();
+  await more.click();
+  const items = page.getByRole("menu", { name: "More views" }).getByRole("menuitem");
+  expect(shown + await items.count()).toBe(5);
+  const name = (await items.last().innerText()).trim();
+  await items.last().click();
+  await expect(tracker.getByRole("tab", { name, exact: true })).toHaveAttribute("aria-selected", "true");
+  await tabs.first().click();
+  await tracker.getByRole("button", { name: "Search", exact: true }).click();
+  const field = tracker.getByRole("searchbox", { name: "Search this view" });
+  await field.fill("zzqq");
+  await tracker.getByRole("button", { name: "Clear search" }).last().click();
+  await expect(field).toHaveValue("");
+  await expect(field).toBeFocused();
+  await expect(tracker).not.toContainText("No tasks match");
+});
+
+test("6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite", async ({ page }) => {
+  await open(page, "light");
+  await go(page, "voice-notes");
+  // Ohne Aufnahme im Browser (WebKit der CI) ist das Importieren die Hauptaktion.
+  await expect(page.getByRole("button", { name: /^(Record a voice note|Import a recording)$/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "New meeting" })).toHaveCount(0);
+  await go(page, "prefs-notifications");
+  await expect(page.getByRole("checkbox", { name: "Approvals and questions" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Desktop notifications" })).toBeVisible();
+});
+
+stored("8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte", async ({ page }) => {
+  await open(page, "light");
+  await page.reload();
+  await ready(page);
+  await page.setViewportSize({ width: 900, height: 600 });
+  const allow = page.getByTestId("home-group").getByRole("button", { name: /^Allow/ }).first();
+  await expect(allow).toBeInViewport({ ratio: 1 });
+  const dock = page.locator(".home-dock");
+  expect((await allow.boundingBox())!.y + (await allow.boundingBox())!.height).toBeLessThanOrEqual((await dock.boundingBox())!.y);
+  expect((await dock.boundingBox())!.height).toBeLessThanOrEqual(64);
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  const row = page.getByTestId("home-group").getByTestId("home-row").first();
+  await expect.poll(async () => (await row.boundingBox())!.width).toBeLessThanOrEqual(46 * 16);
+});
+
+test("11, 12: Woche zeigt sieben Tage, Runs rollt im schmalen Fenster nur nach unten", async ({ page }) => {
+  await open(page, "light");
+  await page.setViewportSize({ width: 900, height: 600 });
+  await go(page, "calendar");
+  await expect(page.locator(".cal-day")).toHaveCount(7);
+  await expect(page.locator(".cal-day").last()).toBeInViewport({ ratio: 1 });
+  // Wochentag und Tag stehen ganz da; den Monat nennt die Überschrift.
+  expect(await page.locator(".cal-day button, .cal-day button *").evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible").length)).toBe(0);
+  await go(page, "team-runs");
+  const runs = page.getByTestId("team-runs-database").or(page.locator(".shell-database")).first();
+  await expect(runs.getByRole("listitem").first()).toBeVisible();
+  const wide = await page.locator(".content[data-fill=runs]").evaluate((root) => [root, ...root.querySelectorAll<HTMLElement>("*")]
+    .filter((el) => /auto|scroll/.test(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1 && !el.matches(".dbui-contents, .area-strip, .area-strip *")).map((el) => el.className));
+  expect(wide).toEqual([]);
+});
+
+test("14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People", async ({ page }) => {
+  await open(page, "dark");
+  await go(page, "team-analytics");
+  await expect(page.locator(".team-tile").nth(1)).toContainText(/4 of \d+\s*\d+ %/);
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    expect(await page.locator(".team-tile dd").evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1).length)).toBe(0);
+  }
+  await page.setViewportSize({ width: 900, height: 600 });
+  await go(page, "customers");
+  await expect(page.getByTestId("customers-screen")).toBeVisible();
+  await expect(page.locator("main").getByRole("radio", { name: "People", exact: true }).or(page.locator("main").getByRole("tab", { name: "People", exact: true }))).toHaveCount(1);
+});
+
+test("15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt", async ({ page }) => {
+  await open(page, "light");
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await go(page, "notifications");
+  const list = page.getByTestId("notifications-list");
+  await expect(list.getByRole("option").first()).toBeVisible();
+  await expect(page.getByTestId("notifications-preview")).toBeHidden();
+  expect((await list.boundingBox())!.width).toBeGreaterThan(900);
+  await list.getByRole("option").first().click();
+  const divider = page.getByRole("separator", { name: "Resize list and preview" });
+  await expect(divider).toBeVisible();
+  const [l, d, p] = [(await list.boundingBox())!, (await divider.boundingBox())!, (await page.getByTestId("notifications-preview").boundingBox())!];
+  expect(d.x).toBeGreaterThanOrEqual(l.x + l.width - 1);
+  expect(p.x).toBeGreaterThanOrEqual(d.x + d.width - 1);
+  await divider.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(divider).toHaveAttribute("aria-valuenow", "45");
+  await go(page, "tasks");
+  await expect(list).toHaveCount(0);
+  await go(page, "notifications");
+  await list.getByRole("option").first().click();
+  await expect(divider).toHaveAttribute("aria-valuenow", "45");
+});
+
+stored("15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht", async ({ page }) => {
+  await open(page, "light");
+  await page.reload();
+  await ready(page);
+  await page.setViewportSize({ width: 1728, height: 1000 });
+  await go(page, "notifications");
+  const row = page.getByTestId("notifications-list").getByRole("option").filter({ hasText: "to the Trash" }).first();
+  const box = (await row.boundingBox())!;
+  await page.mouse.dblclick(box.x + box.width * 0.75, box.y + box.height / 2);
+  await expect(page).not.toHaveURL(/#notifications$/);
+});
+
+test("19: ohne Modell steht die Einrichtung einmal, am Eingabefeld", async ({ page }) => {
+  await open(page, "dark");
+  await page.setViewportSize({ width: 900, height: 600 });
+  await go(page, "chat");
+  await expect(page.getByRole("button", { name: "Set up a model" })).toHaveCount(1);
+  await expect(page.locator(".chat-setup")).toBeInViewport({ ratio: 1 });
 });

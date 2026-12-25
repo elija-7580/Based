@@ -18,7 +18,7 @@ import { approvalText, memoryFacts } from "@based/brain/home";
 import { BasedButton, BasedMenu, useChecked, type BasedMenuItem } from "@based/ui/astryx";
 import type { SeatDrag } from "./seatDrag.js";
 import "./squadEditor.css";
-import { ApprovalDetails } from "../home/ApprovalDetails.js";
+import { ApprovalDetails, askedPage } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
@@ -96,7 +96,7 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client, edit,
       {approvals.map(a => {
         const owner = runs.find(r => r.id === a.runID && r.data.agentID === n.id && r.data.kind !== "request");
         return owner && <Decision key={JSON.stringify([a.runID, a.callID])} id={owner.id}
-          title={owner.data.title + " · " + approvalText(a.name, a.input)} tool={a.name} args={a.input}
+          title={owner.data.title + " · " + approvalText(a.name, a.input, askedPage(a.input))} tool={a.name} args={a.input}
           input={a.name === "remember" && memoryFacts(a.input).length ? memoryFacts(a.input).join("\n") : JSON.stringify(a.input, null, 2)}
           answer={async ok => decide(a.runID, a.callID, ok)} />;
       })}

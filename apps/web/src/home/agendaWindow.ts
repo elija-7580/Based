@@ -12,7 +12,7 @@ export function onAgendaDay(item: HomeItem, day: number): boolean {
 export function agendaWindow(source: HomeList, day: number | undefined): HomeList {
   if (day === undefined) return source;
   const groups = source.groups.flatMap((g) => {
-    const items = g.items.filter((it) => it.group === "needs" || it.group === "overdue" || onAgendaDay(it, day));
+    const items = g.items.filter((it) => it.group === "needs" || it.group === "review" || it.group === "overdue" || onAgendaDay(it, day));
     return items.length ? [{ ...g, items }] : [];
   });
   const items = groups.flatMap((g) => g.items);

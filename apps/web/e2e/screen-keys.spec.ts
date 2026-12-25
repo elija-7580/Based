@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { pickView } from "./pick-view.js";
 
 // Tastatur am Desktop, die Lücken in Meetings, People, Zeitachse und Kalender (Elija 22.12.2026): jeder Ablauf hier läuft
 // ganz ohne Maus. Die Kappe am Knopf ist die Belegung (shell/screenKeys.ts); ⌘/Strg halten zeigt, was keinen Knopf hat.
@@ -270,8 +271,8 @@ for (const theme of ["light", "dark"] as const) {
       await page.keyboard.press("Escape");
       await expect.poll(() => page.evaluate(() => document.activeElement?.matches("input, textarea, [contenteditable=true]"))).toBe(false);
     }
+    await pickView(tracker, "Gantt");
     await tracker.getByRole("tab", { name: "Gantt", exact: true }).focus();
-    await page.keyboard.press("Enter");
     await expect(page.getByTestId("timeline")).toBeVisible();
     const bar = (t: string) => tracker.locator(".dbui-tl-bar").filter({ hasText: t });
     const undated = (t: string) => tracker.locator("[data-undated-id]").filter({ hasText: t });
@@ -354,8 +355,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect.poll(() => scroll.evaluate((el) => el.scrollLeft)).toBeGreaterThan(today);
 
     // Kalender: ↓ vom Reiter zum ersten Eintrag, Zeitraum und Modus wechseln, ohne den Fokus zu verlieren
+    await pickView(page, "Calendar");
     await page.getByRole("tab", { name: "Calendar" }).focus();
-    await page.keyboard.press("Enter");
     const calendar = page.getByTestId("calendar"), grid = page.getByTestId("calendar-scroll");
     await expect(calendar).toBeVisible();
     await holding(page, async () => {

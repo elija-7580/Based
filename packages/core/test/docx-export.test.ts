@@ -91,6 +91,28 @@ describe("Word-Export (.docx)", () => {
     expect(b.some((x) => plainText(x.text) === "↳ Sub page")).toBe(true);
   });
 
+  it("Bildunterschriften stehen direkt unter ihrem Bild, auch bei Bildern aus dem Netz, Dateien, Einbettungen und Code", () => {
+    const { s, page, img } = samplePage();
+    const add = (id: string, type: string, props: unknown, text: unknown = []) =>
+      s.transact("add", (tx) => tx.put({ kind: "block", data: makeBlock({ id, type, parent: "b:" + page, sk: "b" + id, text: text as never, props: props as never }, s.now()) } as WireRecord));
+    add("1", "image", { asset: { id: "img-1", name: "chart.png", size: img.length, mime: "image/png" }, caption: [{ t: "Revenue by ", m: {} }, { t: "quarter", m: { b: true } }] });
+    add("2", "image", { url: "https://example.com/map.png", caption: "The office map" });
+    add("3", "file", { asset: { id: "f", name: "plan.pdf", size: 1, mime: "application/pdf" }, caption: "Signed version" });
+    add("4", "embed", { url: "https://example.com/v", caption: "Walkthrough" });
+    add("5", "code", { caption: "Setup" }, "npm install");
+    const { files } = extractZip(exportDocx(s, page, { assetBytes: (a) => (a.id === "img-1" ? img : undefined) }).data);
+    const xml = new TextDecoder().decode(files.read("word/document.xml")!);
+    const paras = [...xml.matchAll(/<w:p>.*?<\/w:p>/g)].map((m) => ({ caption: m[0].includes('w:val="Caption"'), image: m[0].includes("<w:drawing>"), text: [...m[0].matchAll(/<w:t [^>]*>([^<]*)/g)].map((t) => t[1]).join("") }));
+    const at = paras.findIndex((p) => p.text === "Revenue by quarter");
+    expect(paras[at]!.caption).toBe(true);
+    expect(paras[at - 1]!.image).toBe(true);
+    expect(paras.slice(at + 1, at + 9).map((p) => (p.caption ? "caption: " : "") + p.text)).toEqual([
+      "https://example.com/map.png", "caption: The office map", "plan.pdf", "caption: Signed version",
+      "https://example.com/v", "caption: Walkthrough", "npm install", "caption: Setup",
+    ]);
+    expect(new TextDecoder().decode(files.read("word/styles.xml")!)).toContain('w:styleId="Caption"');
+  });
+
   it("ohne Bild-Bytes: Name statt Bild, gültiges Paket", () => {
     const { s, page } = samplePage();
     const out = exportDocx(s, page);

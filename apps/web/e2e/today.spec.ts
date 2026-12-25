@@ -39,7 +39,7 @@ test("Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900"
   await page.addInitScript(installMailFake, { accounts: 1 as const, replyReview: true });
   const list = await start(page);
   const review = page.getByTestId("home").getByTestId("home-review-replies");
-  await expect(page.getByTestId("home-summary")).toHaveText("1 needs you · 1 overdue · 5 in your list");
+  await expect(page.getByTestId("home-summary")).toHaveText("1 to review · 1 overdue · 5 in your list");
   await expect(review).toBeInViewport({ ratio: 1 });
   await expect(list.locator('[data-kind="due"]').first()).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1280, height: 820 });

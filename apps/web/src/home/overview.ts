@@ -10,7 +10,7 @@ export type WorkView = "agents" | "tasks" | "all" | "events";
 export function workList(source: HomeList, view: WorkView, day?: number): HomeList {
   if (view === "all" && day === undefined) return source;
   const groups = source.groups.flatMap(g => {
-    if (g.id === "needs") return [g];
+    if (g.id === "needs" || g.id === "review") return [g];
     const items = g.items.filter(it => {
       if (view === "agents") return !!it.agent || !!it.runID;
       if (view === "tasks" && it.kind !== "due" && it.kind !== "more") return false;

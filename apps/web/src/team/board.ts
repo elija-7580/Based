@@ -7,6 +7,7 @@
 // Vorschau des letzten Stands auf der Karte, Färbung nur für „schau hier hin“, Suche über Titel, Agent und Vorschau.
 // Kein Code übernommen. Rein, ohne DOM.
 import { approvalText } from "@based/brain/home";
+import { askedPage } from "../home/ApprovalDetails.js";
 import { resultLine, retryText, retryWaits, runActivity, needsUser, openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
 import { elapsed, mainActivity } from "./model.js";
 
@@ -83,7 +84,7 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: Reado
     : d.status === "cancelled" ? `Stopped · ${ago(nowMs - (ended ?? started))}`
     : `Failed · ${ago(nowMs - (ended ?? started))}`;
   const preview =
-    d.status === "needsYou" && d.approval ? approvalText(d.approval.name, d.approval.arguments)
+    d.status === "needsYou" && d.approval ? approvalText(d.approval.name, d.approval.arguments, askedPage(d.approval.arguments))
     : (d.status === "done" || d.status === "failed" || d.status === "cancelled" || retryWaits(d, nowMs)) && d.result ? resultLine(d.result)
     : resultLine(d.instructions) || (d.status === "failed" ? "No reason given" : "");
   const title = d.title || r.name || "Task";
