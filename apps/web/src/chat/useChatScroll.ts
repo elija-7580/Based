@@ -7,10 +7,12 @@ export function useChatScroll(chat: string | undefined, visible: boolean, search
   const messages = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
   const follow = useRef(true);
+  const top = useRef(0);
   const latest = () => {
     const el = messages.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
+    top.current = el.scrollTop;
     follow.current = true;
     setAway(false);
   };
@@ -18,7 +20,12 @@ export function useChatScroll(chat: string | undefined, visible: boolean, search
     const el = messages.current;
     if (!visible || !el) return;
     const scroll = () => {
-      follow.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+      const up = el.scrollTop < top.current;
+      top.current = el.scrollTop;
+      const end = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+      // The event for our own scroll can arrive after the log grew. Only scrolling up means the reader left the end.
+      if (follow.current && !end && !up) return latest();
+      follow.current = end;
       setAway(!follow.current);
     };
     if (!searching) latest();

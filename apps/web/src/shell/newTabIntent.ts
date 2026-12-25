@@ -64,12 +64,17 @@ export function installNewTabIntent(win: Window = window): () => void {
     // ⌥-Klick auf einen Verweis oder einen Bereich: daneben öffnen. Nicht im Editor (dort setzt ⌥ die Schreibmarke).
     else if (e.altKey && !e.shiftKey && e.target instanceof Element && e.target.closest(SPLIT_LINKS) && !e.target.closest("[data-testid=block-editor] [contenteditable]:not(.bx-pagelink):not(.bx-mention)")) markBeside();
   };
+  // Der Wunsch gilt nur für die Eingabe, die ihn ausgelöst hat. Der Timer oben kommt auf einem ausgelasteten Rechner erst
+  // nach den nächsten Tasten dran: „⌥Enter, s s, g d“ öffnete den Kalender dann in der falschen Hälfte.
+  const forget = () => { intent = beside = false; };
   const onKey = (e: KeyboardEvent) => {
+    forget();
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) mark();
     // ⌥Enter auf einem fokussierten Verweis oder Bereich: daneben öffnen (wie ⌥-Klick)
     else if (e.key === "Enter" && e.altKey && !e.shiftKey && e.target instanceof Element && e.target.closest(SPLIT_LINKS) && !(e.target as HTMLElement).isContentEditable) markBeside();
   };
   const onDown = (e: MouseEvent) => {
+    forget();
     // Linux: Mittelklick fügt sonst ein / scrollt automatisch
     if (e.button === 1 && e.target instanceof Element && e.target.closest(PAGE_LINKS)) e.preventDefault();
   };

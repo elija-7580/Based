@@ -27,6 +27,8 @@ async function twoDatabasesInColumns(page: Page, width = 1280, height = 820) {
     await page.keyboard.press("Enter");
     await expect(dbBlocks(page)).toHaveCount(n);
     await seedRows(page);
+    // Der neue Titel bekommt den Fokus einen Moment später; vorher tippte der Test sonst in die falsche Datenbank
+    await expect(page.getByRole("textbox", { name: "Database title" }).nth(n - 1)).toBeFocused();
   }
   const titles = page.getByRole("textbox", { name: "Database title" });
   await titles.nth(0).fill("Weekly Review & Planning for the whole semester");
@@ -108,4 +110,25 @@ test("Inline-Datenbank als ganze Seite: Knopf und Blockmenü, Titel der Datenban
   await page.getByTestId("block-menu").getByRole("menuitem", { name: "Open as full page" }).click();
   await expect(page.locator(".shell-database.full")).toBeVisible();
   await expect(page.locator(".crumb-current")).toHaveText("Daily Pages");
+});
+
+test("Neue Inline-Datenbank nimmt den Fokus nicht weg, wenn man schon in einem anderen Titel steht", async ({ page }) => {
+  await twoDatabasesInColumns(page);
+  const titles = page.getByRole("textbox", { name: "Database title" });
+  // Sobald der dritte Block da ist (sein Titel wartet noch auf den Fokus), steht die Schreibmarke im ersten Titel
+  await page.evaluate(() => {
+    const seen = new MutationObserver(() => {
+      if (document.querySelectorAll('[data-testid="block-editor"] .bx2-block[data-type="databaseInline"]').length < 3) return;
+      seen.disconnect();
+      document.querySelector<HTMLElement>('[aria-label="Database title"]')!.focus();
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+  });
+  await editor(page).getByTestId("block-editor-tail").click();
+  await page.keyboard.type("/database");
+  await page.keyboard.press("Enter");
+  await expect(titles).toHaveCount(3);
+  await expect(titles.nth(0)).toBeFocused();
+  await page.waitForTimeout(300); // länger als der nächste Versuch, den neuen Titel zu greifen (50 ms)
+  await expect(titles.nth(0)).toBeFocused();
 });
