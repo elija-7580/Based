@@ -10,24 +10,73 @@ export const jsonValue: z.ZodType<JSONValue> = z.lazy(() =>
   z.union([z.null(), z.boolean(), z.number(), z.string(), z.array(jsonValue), z.record(z.string(), jsonValue)]),
 );
 
-/** Schlüsselvergleich wie Swifts `.sortedKeys` für die Schlüssel, die im Datenmodell vorkommen (ASCII). */
-function compareKeys(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+/** Schlüsseltexte `"name":` – im Datenmodell sind es wenige, sie kommen aber in jedem Record vor. Begrenzt, weil Property-IDs auch Schlüssel sind. */
+const keyTexts = new Map<string, string>();
+const KEY_TEXTS_MAX = 4096;
+function keyText(key: string): string {
+  let text = keyTexts.get(key);
+  if (text === undefined) {
+    text = JSON.stringify(key) + ":";
+    if (keyTexts.size < KEY_TEXTS_MAX) keyTexts.set(key, text);
+  }
+  return text;
 }
 
-/** Serialisiert wie Swift mit sortierten Schlüsseln; `undefined`-Felder entfallen wie bei JSON.stringify. */
-export function canonicalStringify(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    if (typeof value === "number" && !Number.isFinite(value)) throw new Error(`Can't be written as JSON: ${value}`);
-    const s = JSON.stringify(value);
-    if (s === undefined) throw new Error(`Can't be written as JSON: ${String(value)}`);
-    return s;
+/** Schlüssel an Ort und Stelle sortieren wie Swifts `.sortedKeys` (für die ASCII-Schlüssel des Datenmodells). Kurze, meist fast sortierte Listen: Einfügen schlägt `sort`. */
+function sortKeysInPlace(keys: string[]): void {
+  if (keys.length > 32) {
+    keys.sort(); // ohne Vergleichsfunktion: nach UTF-16-Einheiten, dieselbe Ordnung wie `<`
+    return;
   }
-  if (Array.isArray(value)) return "[" + value.map((v) => (v === undefined ? "null" : canonicalStringify(v))).join(",") + "]";
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => compareKeys(a, b));
-  return "{" + entries.map(([k, v]) => JSON.stringify(k) + ":" + canonicalStringify(v)).join(",") + "}";
+  for (let i = 1; i < keys.length; i++) {
+    const key = keys[i]!;
+    let j = i - 1;
+    while (j >= 0 && keys[j]! > key) {
+      keys[j + 1] = keys[j]!;
+      j -= 1;
+    }
+    keys[j + 1] = key;
+  }
+}
+
+/**
+ * Serialisiert wie Swift mit sortierten Schlüsseln; `undefined`-Felder entfallen wie bei JSON.stringify. Läuft beim
+ * Speichern für jeden Record und war beim ersten Abgleich der größte Posten im Kern – deshalb ohne Zwischenlisten.
+ */
+export function canonicalStringify(value: unknown): string {
+  switch (typeof value) {
+    case "string": return JSON.stringify(value);
+    case "number":
+      if (!Number.isFinite(value)) throw new Error(`Can't be written as JSON: ${value}`);
+      return String(value === 0 ? 0 : value); // -0 steht in JSON als 0
+    case "boolean": return value ? "true" : "false";
+    case "object": break;
+    default: {
+      const s = JSON.stringify(value) as string | undefined;
+      if (s === undefined) throw new Error(`Can't be written as JSON: ${String(value)}`);
+      return s;
+    }
+  }
+  if (value === null) return "null";
+  if (Array.isArray(value)) {
+    let out = "[";
+    for (let i = 0; i < value.length; i++) {
+      const v = value[i] as unknown;
+      if (i > 0) out += ",";
+      out += v === undefined ? "null" : canonicalStringify(v);
+    }
+    return out + "]";
+  }
+  const object = value as Record<string, unknown>;
+  const keys = Object.keys(object);
+  sortKeysInPlace(keys);
+  let out = "";
+  for (const key of keys) {
+    const v = object[key];
+    if (v === undefined) continue;
+    out += (out === "" ? "{" : ",") + keyText(key) + canonicalStringify(v);
+  }
+  return out === "" ? "{}" : out + "}";
 }
 
 const isPlain = (v: object) => {
