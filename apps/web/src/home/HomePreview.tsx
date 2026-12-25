@@ -8,14 +8,14 @@ import { IssueReview } from "./IssueReview.js";
 import type { AgentSnapshot } from "@based/brain";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
 import { approvalSentence } from "@based/brain/home";
-import { BasedApproval, BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
+import { BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
 import { BlockView } from "../components/BlockView.js";
 import { Icon } from "../icons.js";
 import { slots } from "../slots.js";
 import type { PageReplica, StoreClient } from "../worker/client.js";
 import { clock } from "./hooks.js";
-import { ApprovalDetails } from "./ApprovalDetails.js";
+import { ApprovalRequest } from "./ApprovalRequest.js";
 import { MAIL_REVIEW } from "./today.js";
 import { KIND_LABEL } from "./HomeList.js";
 import { TaskAnswer, TaskCard, type TaskCardHandlers } from "./TaskCard.js";
@@ -148,10 +148,9 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       {item.projectID && h.projectName(item.projectID) ? <p className="t-desc">{h.projectName(item.projectID)}</p> : null}
       {n?.kind === "approval" ? (
         <BasedEmbed tone="needs" icon={<Icon name="perm" size={16} />} title={n.tool.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())}>
-          {h.reviewInInbox ? null : <ApprovalDetails input={h.approvalInput} />}
-          <div className="home-preview-actions" data-testid="home-approval">
+          <div className="home-preview-approval" data-testid="home-approval">
             {h.reviewInInbox ? <BasedButton label="Review in Inbox" onClick={() => h.onOpen(item)} />
-              : <BasedApproval key={n.callID} always={!!h.canRemember} text={approvalSentence(n.title, n.tool, n.args)}
+              : <ApprovalRequest key={n.callID} tool={n.tool} input={h.approvalInput ?? n.args} always={!!h.canRemember} text={approvalSentence(n.title, n.tool, n.args)}
                 onAnswer={(c) => h.onApprove(n, c === "deny" ? "no" : c)} />}
           </div>
         </BasedEmbed>

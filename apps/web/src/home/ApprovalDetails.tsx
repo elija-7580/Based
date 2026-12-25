@@ -27,7 +27,7 @@ export async function replyTarget(input: unknown, api: () => Promise<MailApi | u
 }
 
 /** Keep every input inspectable. Even a mail body or Markdown snippet is plain text here. `envelope`: the caller already checked this mail. */
-export function ApprovalDetails({ input, envelope }: { input: unknown; envelope?: MailEnvelope | undefined }) {
+export function ApprovalDetails({ input, envelope, mail }: { input: unknown; envelope?: MailEnvelope | undefined; /** Eine Mail: Angaben eng, damit der Text zu sehen ist. */ mail?: boolean }) {
   const fields = input == null ? [] : typeof input === "object" && !Array.isArray(input)
     ? Object.entries(input) : [["Request", input] as const];
   const reply = fields.find(([key, value]) => key === "reply_to" && typeof value === "string" && value.trim())?.[1] as string | undefined;
@@ -50,7 +50,7 @@ export function ApprovalDetails({ input, envelope }: { input: unknown; envelope?
     </div>
   </dl>;
   if (!fields.length) return null;
-  return <dl aria-label="Request details" data-testid="approval-details" className="approval-details">
+  return <dl aria-label="Request details" data-testid="approval-details" className="approval-details" data-mail={mail || undefined}>
     {/* Before the long text, where it is seen without scrolling. */}
     {target?.newcomers ? <div><dt className="t-meta">New here</dt><dd className="t-ui">{target.newcomers} did not get the quoted mail</dd></div> : null}
     {fields.map(([key, value]) => (

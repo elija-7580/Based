@@ -49,6 +49,20 @@ const store = {
 const PAUSE = 1000;
 let answeredAt = -Infinity;
 const ARMING = 500;
+
+/**
+ * Wird Allow erst nach einer Prüfung frei, wartet es noch einen Moment: Ein Klick oder eine Taste, die gerade unterwegs
+ * war, soll nicht freigeben, was eben erst erschien (wie `BasedReviewCard` am iPhone).
+ */
+export function useChecked(checked: boolean): boolean {
+  const [ready, setReady] = useState(checked);
+  useEffect(() => {
+    if (!checked) { setReady(false); return; }
+    const t = setTimeout(() => setReady(true), ARMING);
+    return () => clearTimeout(t);
+  }, [checked]);
+  return checked && ready;
+}
 /** Nur für Tests: alle offenen Freigaben vergessen. */
 export function resetApprovalKeys() { open = []; answeredAt = -Infinity; emit(); }
 
@@ -83,15 +97,7 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
   const [busy, setBusy] = useState(false);
   const active = useSyncExternalStore(store.subscribe, store.first, store.first) === id;
 
-  // Wird Allow erst nach der Prüfung frei, wartet es noch einen Moment: Ein Klick oder eine Taste, die gerade unterwegs
-  // war, soll nicht freigeben, was eben erst erschien (wie `BasedReviewCard` am iPhone).
-  const [ready, setReady] = useState(checked);
-  useEffect(() => {
-    if (!checked) { setReady(false); return; }
-    const t = setTimeout(() => setReady(true), ARMING);
-    return () => clearTimeout(t);
-  }, [checked]);
-  const free = checked && ready;
+  const free = useChecked(checked);
 
   useEffect(() => {
     if (done || hasAction) return;

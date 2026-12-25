@@ -45,6 +45,9 @@
 .home-preview-title { margin: 0; overflow-wrap: anywhere; }
 .home-preview-sub { margin: 0; overflow-wrap: anywhere; }
 .home-preview-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.home-preview-approval { display: grid; justify-items: start; gap: var(--space-3); min-width: 0; }
+.home-preview-approval > * { max-width: 100%; }
+.home-preview-approval > .approval-details { width: 100%; }
 .home-preview-page { flex: 1; min-height: 8rem; overflow: auto; padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--bg); }
 
 /* Notizen (Elija 22.11.2026): neu anlegen, importieren, suchen, zuletzt geöffnet */

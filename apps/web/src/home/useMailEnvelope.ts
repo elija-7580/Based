@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Vor der Freigabe einer Mail: Wer bekommt sie wirklich? Dieselbe Prüfung im Chat und auf der iPhone-Karte.
+// Vor der Freigabe einer Mail: Wer bekommt sie wirklich? Dieselbe Prüfung überall, wo Allow steht.
 import { useEffect, useState } from "react";
 import { mailEnvelope, type MailEnvelope } from "@based/brain/mail";
 import { mailApi } from "../mail/store.js";
 
 export const MAIL_UNCHECKED = "Could not check who gets this mail. You can allow it once Based reaches your mail.";
 
-const MAIL_TOOLS = new Set(["mail_send", "mail_draft"]);
+export const MAIL_TOOLS = new Set(["mail_send", "mail_draft"]);
 
 /**
  * Konto und Empfänger, mit denen die Mail wirklich hinausgeht: aus demselben Code, der sie sendet (`mailEnvelope`).
@@ -33,5 +33,5 @@ export function useMailEnvelope(tool: string | undefined, input: unknown): { nee
     return () => { live = false; clearTimeout(again); };
   }, [asked]);
   const envelope = asked && found?.asked === asked ? found.envelope : undefined;
-  return { needed, envelope, failed: !!asked && !envelope && failed === asked };
+  return { needed, envelope, failed: needed && !envelope && failed === asked };
 }

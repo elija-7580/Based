@@ -253,7 +253,7 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
       {open && (!many || same) && part.output && !failed ? <div className="chat-step-output"><CodeBlock code={part.output} language="plaintext" hasLanguageLabel={false} /></div> : null}
       {result && !result.pending && !result.ok ? <p className="t-desc chat-tool-note" role="status" data-testid="tool-undo-failed">{result.text}</p> : null}
       {approval ? (
-        <>{sends ? <ApprovalDetails input={approval.call.arguments} envelope={mail.envelope} /> : <ChangePreview text={approval.preview ?? command} title={approval.preview ? undefined : approval.call.name.trim() === command ? "Command" : "Details"} />}
+        <>{sends ? <ApprovalDetails input={approval.call.arguments} envelope={mail.envelope} mail /> : <ChangePreview text={approval.preview ?? command} title={approval.preview ? undefined : approval.call.name.trim() === command ? "Command" : "Details"} />}
           {sends && mail.failed ? <p className="t-desc chat-tool-note" role="alert">{MAIL_UNCHECKED}</p> : null}
           <BasedApproval testID="chat-approval" always={false} checked={!sends || !!mail.envelope} text={command === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
           onAnswer={(c) => onAnswer(part.id, c !== "deny")} /></>

@@ -96,7 +96,8 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
   // Bei einer Anfrage gilt, was in der gelesenen Fassung steht: genau darüber wird mit `revision` entschieden.
   const input = request ? review && parsed(review.details) : needs ? run?.data.approval?.callID === needs.callID && run.data.approval.name === needs.tool ? run.data.approval.arguments
     : approvals.find((a) => a.runID === needs.runID && a.callID === needs.callID && a.name === needs.tool)?.input ?? needs.args : undefined;
-  const { needed, envelope, failed: unchecked } = useMailEnvelope(needs?.tool, input);
+  const { needed, envelope, failed: unasked } = useMailEnvelope(needs?.tool, input);
+  const unchecked = unasked && input !== undefined;
   const agent = agentName(run, snap);
   const who = agent ?? (review && review.app !== "An AI app" ? review.app : request ? "An AI app" : "Based");
   if (!needs) return <BasedReviewCard testID="phone-approval" who={who} action={item.kind === "question" ? "has a question" : "stopped and needs you"} title={item.title}
