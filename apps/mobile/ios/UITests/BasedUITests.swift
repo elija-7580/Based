@@ -55,6 +55,17 @@ final class BasedUITests: XCTestCase {
 
     private var list: XCUIElement { app.collectionViews.firstMatch }
 
+    /// A list of SwiftUI only knows the rows near the screen, so one further down has to be looked for.
+    private func scroll(to words: String, line: UInt = #line) -> XCUIElement {
+        let wanted = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+        for _ in 0..<6 where !(wanted.exists && wanted.isHittable) {
+            list.swipeUp(velocity: .slow)
+            pause(0.6)
+        }
+        if !wanted.exists { XCTFail("Missing after scrolling: \(words)", line: line) }
+        return wanted
+    }
+
     func testWalk() throws {
         try launch()
         XCTAssertTrue(list.waitForExistence(timeout: 10), "Home is not drawn by SwiftUI")
@@ -77,7 +88,7 @@ final class BasedUITests: XCTestCase {
         bar("native-Create")
         XCTAssertTrue(app.buttons["Quick note"].waitForExistence(timeout: 5), "The menu of iOS did not open")
         photo("03-new-menu")
-        dismissMenu()
+        dismissMenu("Quick note")
 
         tab("Inbox")
         photo("04-inbox")
@@ -113,14 +124,14 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["My Workspace"].firstMatch.waitForExistence(timeout: 8), "The swipe from the edge did not lead home")
         pause(1.2)
         photo("07b-home-after-swipe")
-        row("Library")
+        press(scroll(to: "Library"), "Library")
         XCTAssertTrue(app.descendants(matching: .any)["list-options"].firstMatch.waitForExistence(timeout: 10), "The library is not drawn by SwiftUI")
-        XCTAssertTrue(find("Launch plan").waitForExistence(timeout: 10), "The library is empty")
         photo("07c-library")
+        _ = scroll(to: "Launch plan")
         press(app.descendants(matching: .any)["list-options"].firstMatch, "the options")
         XCTAssertTrue(app.buttons["Favorites only"].firstMatch.waitForExistence(timeout: 5), "The library has no options")
         photo("07d-library-options")
-        dismissMenu()
+        dismissMenu("Favorites only")
         tab("Home")
         row("Launch plan")
         // A cold simulator draws seconds behind. Swipe the page that is on the screen, not the one before.
@@ -142,7 +153,7 @@ final class BasedUITests: XCTestCase {
         bar("native-Page menu")
         XCTAssertTrue(app.buttons["Version history"].waitForExistence(timeout: 5), "The page menu of iOS did not open")
         photo("11-page-menu")
-        dismissMenu()
+        dismissMenu("Version history")
         bar("native-back")
 
         press(app.buttons["native-ask"].firstMatch, "Ask Based…")
@@ -210,7 +221,7 @@ final class BasedUITests: XCTestCase {
         find("Pick a cover for January").press(forDuration: 0.9)
         XCTAssertTrue(app.buttons["Priority"].waitForExistence(timeout: 5), "The menu of the row has no Priority")
         photo("06e-task-menu")
-        dismissMenu()
+        dismissMenu("Priority")
         press(app.descendants(matching: .any)["list-view"].firstMatch, "the views")
         press(app.buttons["Board"].firstMatch, "Board")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "New task in ")).firstMatch.waitForExistence(timeout: 8), "The board has no columns")
@@ -218,7 +229,9 @@ final class BasedUITests: XCTestCase {
         photo("06f-task-board")
     }
 
-    private func dismissMenu() {
+    /// `item` stands in the open menu. Without one the tap would land on whatever lies below, once on "Deny".
+    private func dismissMenu(_ item: String) {
+        guard app.buttons[item].firstMatch.exists else { return }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.6)).tap()
         pause(0.8)
     }
