@@ -13,6 +13,7 @@
 // `data-swipe-tone`, `--swipe` und `data-lifted` an der Zeile, dazu ein Abbild `.row-ghost`, das am Finger hängt. Die
 // Stile stehen in der Haut des Telefons. Mit `data-phone-gestures="off"` am Dokument wischt keine Zeile mehr.
 import { useEffect, useRef, type RefObject } from "react";
+import { feel } from "./feel.js";
 
 /** Ab dieser Strecke in CSS-Pixeln gilt das Loslassen. */
 export const SWIPE_READY = 96;
@@ -75,10 +76,6 @@ export function edgeSpeed(at: number, start: number, end: number): number {
 /** Hier gehört das Drücken dem Element selbst: Text, Regler und Menüs. */
 const OWN_TOUCH = "input:not([type=checkbox]), textarea, select, [role=slider], [role=separator], [role=menu], .nf-menu";
 const ownsTouch = (el: Element) => !!el.closest(OWN_TOUCH) || (el.closest("[contenteditable]")?.getAttribute("contenteditable") ?? "false") !== "false";
-
-/** Kurzer Tick am Finger; die App übersetzt ihn in die Haptik des iPhones. */
-export const GESTURE_TICK = "based:tick";
-const tick = () => window.dispatchEvent(new Event(GESTURE_TICK));
 
 /** Berührungen, die schon einer Zeile gehören: das allgemeine lange Drücken lässt sie in Ruhe. */
 const claimed = new WeakSet<Event>();
@@ -195,7 +192,7 @@ function slideMenu(x0: number, y0: number) {
       const next = under && under.getAttribute("aria-disabled") !== "true" ? under : undefined;
       if (next === at) return;
       at = next;
-      if (at) { at.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: y })); tick(); }
+      if (at) { at.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: y })); feel("selection"); }
       else open()?.dispatchEvent(new MouseEvent("mouseleave"));
     },
     end() { if (at?.isConnected) at.click(); },
@@ -232,7 +229,7 @@ export function installRowGestures(root: HTMLElement, options: () => RowGestureO
       row.dataset.swipeLabel = side?.label ?? "";
       row.dataset.swipeTone = side?.tone ?? "plain";
       const ready = Math.abs(dx) >= SWIPE_READY;
-      if (ready && row.dataset.swipe !== "ready") tick();
+      if (ready && row.dataset.swipe !== "ready") feel("medium");
       row.dataset.swipe = ready ? "ready" : "";
     };
     const clear = () => {
@@ -263,7 +260,7 @@ export function installRowGestures(root: HTMLElement, options: () => RowGestureO
     };
     const timer = setTimeout(() => {
       if (phase !== "wait") return;
-      tick();
+      feel("medium");
       document.documentElement.dataset.phoneHeld = "";
       phase = "held";
       if (gesture.lift) { if (ghostClass !== null) ghost = ghostOf(row, ghostClass); row.dataset.lifted = ""; return; }
@@ -367,7 +364,7 @@ export function installHold(target: Document, holds: string, { open = openMenuAt
     };
     const timer = setTimeout(() => {
       held = true;
-      tick();
+      feel("medium");
       document.documentElement.dataset.phoneHeld = "";
       open(hit, x0, y0);
     }, delay);

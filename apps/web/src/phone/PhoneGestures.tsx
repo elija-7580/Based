@@ -2,11 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useEffectEvent, useRef } from "react";
 import { flushSync } from "react-dom";
-import { GESTURE_TICK, installHold, openOverlay } from "@based/ui/native";
+import { feel, installHold, openOverlay } from "@based/ui/native";
 import { Icon } from "../icons.js";
-import { nativePort } from "../mobile/nativeInbox.js";
+import { barsPort } from "../mobile/nativeBars.js";
+import { installFeel } from "../mobile/nativeFeel.js";
 import type { History } from "../shell/router.js";
 import { lockGesture, progress, type Origin, type Zone } from "./gesture.js";
+import { installPageSlide, type PageSlide } from "./pageSlide.js";
+import { installSheetDrag } from "./sheetDrag.js";
 import { PHONE_PLUS, PLUS_HOLD_MS } from "./phoneNew.js";
 import { PHONE_SECTION, QUICK_NOTE } from "./phoneEvents.js";
 
@@ -82,14 +85,21 @@ export function PhoneGestures({ history, onSearch, onCreate, quickNote, enabled 
   const type = useEffectEvent(() => { if (quickNote) flushSync(() => window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" }))); });
   // Drücken, Anheben und Sortieren gelten auch ohne Wischgesten; nur das Wischen hängt am Schalter in den Einstellungen.
   useEffect(() => {
-    const tick = () => void nativePort()?.postMessage({ op: "selection" }).catch(() => {});
-    window.addEventListener(GESTURE_TICK, tick);
+    const uninstallFeel = installFeel();
     const uninstall = installHold(document, HOLDS);
     const uninstallPlus = installHold(document, PHONE_PLUS, { open: create, delay: PLUS_HOLD_MS });
     // Das Mikrofon nimmt beim Tippen auf; gehalten öffnet es die getippte Notiz.
     const uninstallType = installHold(document, "[data-testid=phone-speak]", { open: type, delay: PLUS_HOLD_MS * 2 });
-    return () => { window.removeEventListener(GESTURE_TICK, tick); uninstall(); uninstallPlus(); uninstallType(); };
+    return () => { uninstallFeel(); uninstall(); uninstallPlus(); uninstallType(); };
   }, []);
+  // In der iPhone-App bewegen sich Seiten und Blätter; im Browser am Handy macht das der Browser oder niemand.
+  const slide = useRef<PageSlide>(undefined);
+  useEffect(() => {
+    if (!barsPort()) return;
+    slide.current = installPageSlide(history);
+    const uninstall = installSheetDrag();
+    return () => { uninstall(); slide.current?.stop(); slide.current = undefined; };
+  }, [history]);
   useEffect(() => {
     document.documentElement.dataset.phoneGestures = enabled ? "on" : "off";
     return () => { delete document.documentElement.dataset.phoneGestures; };
@@ -100,7 +110,10 @@ export function PhoneGestures({ history, onSearch, onCreate, quickNote, enabled 
     const label = badge.querySelector("span")!;
     let drag: Drag | undefined;
     let hovered: HTMLButtonElement | undefined;
+    // Die Seite am Finger: wo er zuletzt war und wie schnell (Pixel je Millisekunde).
+    let pulled: { x: number; time: number; speed: number } | undefined;
     function reset() {
+      if (pulled) { pulled = undefined; slide.current?.release(false); }
       drag = undefined;
       hovered?.removeAttribute("data-hover-tab");
       hovered = undefined;
@@ -117,10 +130,6 @@ export function PhoneGestures({ history, onSearch, onCreate, quickNote, enabled 
       drag = { ...origin, x: p.clientX, y: p.clientY, id: p.identifier, time: e.timeStamp, target };
       document.addEventListener("touchmove", move, { capture: true, passive: false });
     }
-    function tick() {
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-        void nativePort()?.postMessage({ op: "selection" }).catch(() => {});
-    }
     function move(e: TouchEvent) {
       const p = e.touches[0], d = drag;
       if (!d || !p || p.identifier !== d.id || e.touches.length !== 1 || !e.cancelable) return reset();
@@ -130,16 +139,22 @@ export function PhoneGestures({ history, onSearch, onCreate, quickNote, enabled 
         if (lock === "wait") return;
         if (!lock || !d.target.isConnected || blocked(d.zone === "writing")) return reset();
         d.lock = lock;
+        if (lock.action === "back" && slide.current?.grab()) pulled = { x: 0, time: e.timeStamp, speed: 0 };
       }
       e.preventDefault();
       const action = d.lock.action;
+      if (pulled) {
+        if (e.timeStamp > pulled.time) pulled = { x, time: e.timeStamp, speed: (x - pulled.x) / (e.timeStamp - pulled.time) };
+        slide.current?.move(x);
+        return;
+      }
       if (action === "scrub") {
         const next = tabAt(d, p);
         if (next !== hovered) {
           hovered?.removeAttribute("data-hover-tab");
           hovered = next;
           hovered?.setAttribute("data-hover-tab", "");
-          if (hovered) tick();
+          if (hovered) feel("selection");
         }
         badge.hidden = !hovered;
         if (!hovered) {
@@ -160,7 +175,7 @@ export function PhoneGestures({ history, onSearch, onCreate, quickNote, enabled 
         d.lock.distance = d.fullDistance;
         d.fullDistance = 0;
       }
-      if (amount === 1 && !badge.hasAttribute("data-ready") && action !== "scrub") tick();
+      if (amount === 1 && !badge.hasAttribute("data-ready") && action !== "scrub") feel("medium");
       badge.hidden = amount === 0;
       badge.toggleAttribute("data-ready", amount === 1);
       badge.dataset.position = action === "close" ? "middle" : d.zone === "tabs" || d.zone === "create" ? "dock" :
@@ -170,7 +185,16 @@ export function PhoneGestures({ history, onSearch, onCreate, quickNote, enabled 
     function end(e: TouchEvent) {
       const d = drag, p = e.changedTouches[0], tab = hovered;
       const ready = badge.hasAttribute("data-ready");
+      const page = pulled;
+      pulled = undefined;
       reset();
+      if (page) {
+        if (e.cancelable) e.preventDefault();
+        // Wie bei iOS entscheidet zuerst der Schwung, sonst die Mitte des Schirms.
+        const speed = e.timeStamp - page.time > 80 ? 0 : page.speed;
+        slide.current?.release(speed > .3 || speed > -.3 && page.x > innerWidth / 2);
+        return;
+      }
       if (!d?.lock) return;
       if (e.cancelable) e.preventDefault();
       if (!p || p.identifier !== d.id || e.touches.length || !d.target.isConnected || blocked(d.zone === "writing")) return;

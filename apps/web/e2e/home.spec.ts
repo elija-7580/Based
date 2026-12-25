@@ -142,7 +142,10 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await expect(preview.getByTestId("approval-details").getByText("markdown", { exact: true })).toBeInViewport();
   await page.setViewportSize({ width: 1280, height: 820 });
   await expect(field(page)).toBeInViewport();
+  // „Details“ öffnet die Seite des Laufs (Datenbank „Runs“); Zeitachse und Herkunft stehen im ganzen Protokoll
   await preview.getByRole("button", { name: "Details" }).click();
+  await expect(page.getByTestId("run-row").getByRole("region", { name: "Needs you" })).toBeVisible();
+  await page.getByTestId("run-row").getByRole("button", { name: "Open the full log of this run" }).click();
   const detail = page.getByTestId("agent-detail");
   await expect(detail).toBeVisible();
   await expect(detail.getByRole("heading", { level: 1 })).toContainText("sync engines");
@@ -153,12 +156,13 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await expect(detail.getByTestId("agent-started-from")).toContainText("Research open-source sync engines");
   await expect(detail.getByRole("region", { name: "Needs you" })).toBeVisible();
   await page.goBack();
+  await page.goBack();
 
   await page.getByTestId("home-list").focus();
   await page.keyboard.press("Home");
   await expect(asking).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
-  await expect(detail.getByRole("region", { name: "Needs you" })).toBeVisible();
+  await expect(page.getByTestId("run-row").getByRole("region", { name: "Needs you" })).toBeVisible();
   await page.goBack();
   await expect(asking).toBeVisible();
 
@@ -173,7 +177,8 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   // Enter öffnet das Ergebnis; „e“ nimmt es danach aus der Liste, Undo holt es zurück
   await finished.click();
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("agent-result")).toContainText("Compared three sync engines.");
+  await expect(page.locator("article.page")).toContainText("Compared three sync engines.");
+  await page.getByTestId("run-row").getByRole("button", { name: "Open the full log of this run" }).click();
   // Lauf als Zeitachse (Multica-Abgleich): Bahnen Modell und Werkzeuge, Schritte mit Uhrzeit und Dauer
   const lanes = page.getByTestId("run-lanes");
   await expect(lanes.getByTestId("run-lanes-chart")).toBeVisible();
@@ -184,6 +189,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   if (process.env.BASED_SCREENSHOTS === "1") await lanes.screenshot({ path: "../../docs/design/screens/web-run-lanes-light.png" });
   await lanes.locator('.run-lane-bar[data-lane="tool"]').press("Enter");
   await expect(lanes.getByTestId("run-steps").locator(".run-step").first()).toBeFocused();
+  await page.goBack();
   await page.goBack();
   await finished.click();
   await page.keyboard.press("e");
@@ -536,6 +542,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.waitForTimeout(250);
     await page.screenshot({ path: `../../docs/design/screens/web-home-preview-agent-${theme}.png` });
     await page.getByTestId("home-preview").getByRole("button", { name: "Details" }).click();
+    await page.getByTestId("run-row").getByRole("button", { name: "Open the full log of this run" }).click();
     await expect(page.getByTestId("agent-detail")).toBeVisible();
     await page.mouse.move(0, 0);
     await page.waitForTimeout(250);

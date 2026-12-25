@@ -44,7 +44,7 @@ function raw(url: string, opts: { method?: string; headers?: Record<string, stri
 describe("Sync v2: Seiten nach Größe und gzip (ADR 0017 A2)", () => {
   it("info kündigt die Fähigkeiten an", async () => {
     const app = await start();
-    expect((await get(`${app.url}/sync/v2/info`)).body).toMatchObject({ sync: { maxPage: 5000, pageBytes: true, gzip: true } });
+    expect((await get(`${app.url}/sync/v2/info`)).body).toMatchObject({ sync: { maxPage: 5000, pageBytes: true, gzip: true, runs: true } });
   });
 
   it("Pull mit bytes: Seiten enden an der Grenze, zusammen kommt alles genau einmal an", async () => {

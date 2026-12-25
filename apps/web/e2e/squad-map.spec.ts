@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { derivedID } from "@based/core";
 import { expect, test } from "@playwright/test";
 import { reviewShots } from "./reviewShots.js";
 
@@ -31,5 +32,7 @@ for (const theme of ["light", "dark"]) test(`Squad handoffs follow live work (${
   await approval.getByRole("button", { name: /^Deny/ }).press("d");
   await expect(approval).toHaveCount(0);
   await member.getByRole("button", { name: /^Writer:/ }).press("Enter");
-  await expect(page).toHaveURL(new RegExp(child.id));
+  // Ein Lauf öffnet als seine Seite in der Datenbank „Runs“ (runRowID in packages/brain/src/agents/runRows.ts)
+  await expect(page).toHaveURL(new RegExp(`#page-${derivedID("run-row", child.id)}$`));
+  await expect(page.getByTestId("run-row")).toBeVisible();
 });

@@ -181,7 +181,7 @@ test("komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Se
   }, { url: serverURL, token: TOKEN });
   expect(result.status).toBe(200);
   expect(result.sent).toBeLessThan(result.plain / 5);
-  expect(result.sync).toEqual({ maxPage: 5000, pageBytes: true, gzip: true });
+  expect(result.sync).toEqual({ maxPage: 5000, pageBytes: true, gzip: true, runs: true });
   expect(result.found).toBe(true);
   await page.context().close();
 });

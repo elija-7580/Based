@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { areaMore } from "./area-more.js";
 import { expect, test, type Page } from "@playwright/test";
 
 // Agents → Plans (Agenten-Graph, 11.12.2026): ein Plan als Graph – Wellen als Spalten, Schritte als Kacheln, Pfeile
@@ -132,7 +131,11 @@ for (const theme of ["light", "dark"] as const) {
     // die laufenden Skripte anhalten (der Runner setzt sie auf „Stopped“), dann den Stand von Hand setzen
     await page.evaluate((ids) => { for (const id of ids) (globalThis as unknown as { __basedTasks: { runtime: { agents: { cancel: (x: string) => void } } } }).__basedTasks.runtime.agents.cancel(id); }, [runOf("a"), runOf("b")]);
     await expect(graph.locator('.plan-tile[data-tile="a"]')).toHaveAttribute("data-tone", "cancelled");
-    await expect(graph.locator('.plan-tile[data-tile="b"]')).toHaveAttribute("data-tone", "cancelled");
+    // b teilt sich das Budget des Plans mit a und startet manchmal erst, wenn a steht: so lange anhalten, bis auch b steht
+    await expect.poll(async () => {
+      await page.evaluate((id) => (globalThis as unknown as { __basedTasks: { runtime: { agents: { cancel: (x: string) => void } } } }).__basedTasks.runtime.agents.cancel(id), runOf("b"));
+      return graph.locator('.plan-tile[data-tile="b"]').getAttribute("data-tone");
+    }, { timeout: 30_000 }).toBe("cancelled");
     await agents(page, { op: "updateRun", id: runOf("a"), patch: { status: "done", result: "Three sources.", addUsage: { inputTokens: 1000, outputTokens: 500, costUSD: 0.13 } } });
     await agents(page, { op: "updateRun", id: runOf("b"), patch: { status: "failed", result: "The model gave up." } });
     await expect(graph.locator('.plan-tile[data-tile="c"]')).toHaveAttribute("data-tone", "blocked");
@@ -177,9 +180,8 @@ for (const theme of ["light", "dark"] as const) {
 
     // Klick auf eine Kachel öffnet den Lauf; dort führt „Open plan“ zurück zum Plan
     await graph.locator('.plan-tile[data-tile="d"]').click();
-    await expect(page).toHaveURL(new RegExp(`#agent-${runOf("d")}$`));
-    await expect(page.getByTestId("agent-detail")).toBeVisible();
-    await areaMore(page, /^Open plan/);
+    await expect(page).toHaveURL(/#page-/);
+    await page.getByTestId("run-row").getByRole("button", { name: "Open plan" }).click();
     await expect(page).toHaveURL(new RegExp(`#team-plan-${plan.id}$`));
     await expect(page.getByTestId("team-plan-list").getByRole("option", { selected: true })).toContainText("Launch post");
 
