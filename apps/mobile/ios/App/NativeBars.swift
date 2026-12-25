@@ -605,7 +605,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         case "part":
             guard let part = body["part"] as? String, store.take(part, body["model"]) else { reply(nil, "Unreadable part."); return }
             sheets.update()
-            controller?.redrawn()
+            self.controller?.redrawn()
             reply(true, nil)
         case "menu":
             guard let items = BarsController.decode([BarsMenuItem].self, body["items"]),
