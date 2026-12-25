@@ -1,0 +1,67 @@
+# Based Notes
+
+> Mail, calendar, tasks, notes and databases in one open source app on your own server. AI agents run the errands between them and ask before they send.
+
+Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://github.com/elija-7580/Based
+
+## Product
+
+- [Based Notes: open source workspace, agents ask first](https://basednotes.app/): Mail, calendar, tasks, notes and databases in one open source app on your own server. AI agents run the errands between them and ask before they send.
+- [Self-hosted workspace: tasks, mail, notes, databases](https://basednotes.app/workspace/): One open source app for tasks, mail, calendar, notes, databases, files and contacts, on your own server. See every part of Based and how they connect.
+- [Self-hosted AI agents that ask before they act](https://basednotes.app/agents/): Give a task to an AI agent on your own server. It reads mail, tasks and pages, shows every step and waits for your yes before it sends or deletes.
+- [Self-hosted task manager with board, Gantt and agents](https://basednotes.app/tasks/): Tasks and projects on your own server: list, board, Gantt with dependencies, milestones and GitHub issues. Assign them to people or to AI agents.
+- [Self-hosted databases like Notion, with ten views](https://basednotes.app/databases/): Tables, boards, timelines, galleries, charts and forms over the same rows. Relations, rollups and formulas, tested with 100,000 rows, on your server.
+- [Open source notes app with blocks, links and history](https://basednotes.app/notes/): Write pages with a block editor, slash menu and Markdown shortcuts. Backlinks, history, comments and sharing included. Works offline, on your server.
+- [Self-hosted email client with AI drafts you approve](https://basednotes.app/mail/): Gmail, iCloud, Fastmail and any IMAP account in one inbox on your own server. Fast from the keyboard, with AI drafts that wait for your approval.
+- [Self-hosted calendar app with natural language entry](https://basednotes.app/calendar/): Google, iCloud, Fastmail and CalDAV calendars in one week view. Type an event as a sentence in English or German and see your tasks next to it.
+- [Private meeting notes: local transcript and summary](https://basednotes.app/meetings/): Record a call or a voice note, transcribe it with Whisper on your own Mac or server, and turn any line into a task. The audio stays with you.
+- [Personal CRM that knows your mail, calls and tasks](https://basednotes.app/crm/): Contacts, companies, pipelines and follow-ups in the same app as your mail and calendar. Syncs with iCloud, Google and Infomaniak address books.
+- [Self-hosted file storage with search inside PDFs](https://basednotes.app/drive/): Files and folders on your own server, next to the tasks and pages they belong to. Preview PDFs, images and audio, and search the text inside them.
+- [Based on iPhone and Apple Watch: ideas and approvals](https://basednotes.app/mobile/): Look things up, record a thought and answer your agents from the phone or the wrist. The iPhone and Apple Watch apps are in internal testing.
+- [Integrations: mail, calendars, GitHub and AI models](https://basednotes.app/integrations/): Everything Based connects to today: mail and calendar accounts, address books, GitHub, AI subscriptions, API keys, local models and MCP tools.
+
+## Comparisons
+
+- [Based compared with Notion, Macro, Linear and others](https://basednotes.app/compare/): Eleven honest comparisons: Notion, Macro, Linear, Multica, Plane, AppFlowy, Anytype, Obsidian, Superhuman, BusyCal and Things, with sources.
+- [Based vs Notion: a self-hosted, open source alternative](https://basednotes.app/compare/notion/): How Based differs from Notion: hosting, offline use, AI cost, history and export. With sources, prices and the cases where Notion is the better choice.
+- [Based vs Macro: two open source all-in-one workspaces](https://basednotes.app/compare/macro/): Macro and Based both put mail, tasks, docs and agents in one open source app. Compare hosting, mail accounts, prices and maturity, with sources.
+- [Based vs Linear: self-hosted tasks, docs and agents](https://basednotes.app/compare/linear/): Linear is the sharper issue tracker for product teams. Based adds mail, calendar, notes and self-hosting. Compare both, with prices and sources.
+- [Based vs Multica: agents for office work or for code](https://basednotes.app/compare/multica/): Multica manages coding agents for software teams. Based agents work on mail, calendar, tasks and notes. Compare licence, hosting and approvals.
+- [Based vs Plane: two self-hosted project trackers](https://basednotes.app/compare/plane/): Plane is a self-hosted tracker for teams with cycles and modules. Based adds mail, calendar, databases and agents. Compare both, with sources.
+- [Based vs AppFlowy: self-hosted Notion alternatives](https://basednotes.app/compare/appflowy/): AppFlowy and Based are both self-hosted alternatives to Notion. Compare what the server licence allows, databases, agents, mail and price.
+- [Based vs Anytype: local-first workspaces compared](https://basednotes.app/compare/anytype/): Anytype syncs peer to peer with end-to-end encryption. Based syncs through your own server so agents can work. Compare both, with sources.
+- [Based vs Obsidian: a workspace or a folder of files](https://basednotes.app/compare/obsidian/): Obsidian keeps Markdown files on your disk. Based keeps a database with tasks, mail and calendar. Compare both and see what an import brings.
+- [Based vs Superhuman Mail: fast email, any account](https://basednotes.app/compare/superhuman/): Superhuman is the faster mail client for Gmail and Microsoft 365. Based works with any IMAP account on your own server. Compared, with sources.
+- [Based vs BusyCal: a Mac calendar or a workspace](https://basednotes.app/compare/busycal/): BusyCal is a mature calendar for Mac and iPhone. Based has a calendar with sentence entry next to tasks and notes. Compare both, with sources.
+- [Based vs Things 3: personal to-dos or shared work](https://basednotes.app/compare/things/): Things 3 is a calm to-do app for Apple devices. Based has tasks you can share, group and hand to AI agents. Compare both honestly, with sources.
+
+## Guides
+
+- [Guides: AI in the inbox, local models and self-hosting](https://basednotes.app/guides/): Guides on too many apps, AI email agents that ask first, local AI, self-hosted Notion alternatives and open source workspaces. With sources and prices.
+- [Too many apps at work: what it costs and four ways out](https://basednotes.app/guides/too-many-apps/): Office workers switch between apps nearly 1,200 times a day. How to count your own week on paper, and four ways out, with what each of them costs you.
+- [AI email agents that ask before sending: what to check](https://basednotes.app/guides/ai-email-approval/): An AI agent in your inbox reads what strangers write. How an approval step has to be built so that it holds, what Gmail's permissions allow, and five questions.
+- [Local AI for mail and notes: hardware, setup and limits](https://basednotes.app/guides/local-ai/): Run AI over your mail and notes without a cloud model: what hardware Ollama needs, the setting most people miss, which jobs work and which don't.
+- [Self-hosted Notion alternatives: six apps compared (2026)](https://basednotes.app/guides/self-hosted-notion-alternatives/): AFFiNE, AppFlowy, Docmost, Outline, Anytype and Based on your own server: what the free version allows, which licence applies and when each one fits.
+- [Open source all-in-one workspaces: four compared (2026)](https://basednotes.app/guides/open-source-workspaces/): Nextcloud, Macro, Huly and Based put mail, calendar, tasks, documents and files in one open source app. What is inside, who is behind it and when each one fits.
+
+## More
+
+- [Based Notes pricing: free for everyone, with every feature](https://basednotes.app/pricing/): Based Notes is free for everyone, with every feature and no seat limit. Companies will pay for support and for their own licence. Those prices are coming soon.
+- [Self-hosted workspace with Docker and your own data](https://basednotes.app/self-hosting/): Run your workspace on your own server with Docker, reached over Tailscale or your own domain. What it needs, what it does and how backups work.
+- [Security and privacy: what leaves your server](https://basednotes.app/security/): Where Based stores your data, which connections leave your server, what agents may do on their own, and what is not encrypted. In plain words.
+- [MCP server for your notes, tasks, databases and mail](https://basednotes.app/mcp/): Connect Claude Code, Claude Desktop, Codex or Cursor to your Based workspace over MCP. Around 70 tools, a preview before writing, and undo.
+- [Keyboard shortcuts for tasks, mail, calendar and agents](https://basednotes.app/keyboard/): Every keyboard shortcut in Based on one page: search, tasks, mail, calendar and agent approvals. Try them on the interactive keyboard, then filter.
+- [Import from Notion, Obsidian, Evernote and 12 more](https://basednotes.app/import/): Bring notes and databases into Based from Notion, Obsidian, Evernote, Apple Notes, Google Keep, Logseq, Roam, Bear, Joplin, CSV and Markdown files.
+- [How to migrate from Notion to your own server](https://basednotes.app/leaving-notion/): Migrate from Notion step by step: export or API, what comes over, what needs a second look, and how to keep both in step while you try it.
+- [Join the waitlist for the private beta of Based](https://basednotes.app/beta/): Based is in a private beta for Mac and the web. Join the waitlist and I will write when there is room. Free, no card, unsubscribe any time.
+- [Inspirations: the products Based learned from](https://basednotes.app/inspirations/): Notion, Macro, Linear, Things, Multica, Plane, AppFlowy, Anytype, Obsidian, Superhuman and BusyCal: what Based learned from each, by name.
+- [Roadmap: what works today and what comes next](https://basednotes.app/roadmap/): What Based can do today, what is in testing and what is planned: accounts for several people, iPhone, automations, Windows. Updated December 2026.
+- [The Based manifesto: rebuilding knowledge work](https://basednotes.app/manifesto/): Five principles behind Based: your data is yours, safety isn't a pricing tier, agents sign their work, your AI and your keys, built in the open.
+- [Questions about Based: price, data, AI and import](https://basednotes.app/faq/): Short answers about Based: what it costs, where your data is stored, whether you need a server or AI, how the Notion import works and who builds it.
+- [Run your own Based server: overview of the docs](https://basednotes.app/docs/): What the Based server does, what has been tested on a real machine and what is still missing. Start here before you install it on your own server.
+- [Install the Based server with Docker and Tailscale](https://basednotes.app/docs/install/): Install the Based server with Docker and reach it over Tailscale or your own domain. Step by step, with HTTPS, share links and disk space.
+- [Connect your devices and AI apps to a Based server](https://basednotes.app/docs/connect/): Connect the Mac app, a second device, Claude Code and other MCP clients to your own Based server, with the address and token from your setup.
+- [Run agents on your server with your own AI plan](https://basednotes.app/docs/agents/): Agent runs while the app is closed: sign in with a Claude or ChatGPT plan, use an API key or your own model server, and know the limits.
+- [Back up, restore and update your Based server](https://basednotes.app/docs/backups/): What the daily backup of a Based server contains, how to copy it off the machine, how to restore a day, how to update and which settings exist.
+- [Imprint and media disclosure for basednotes.app](https://basednotes.app/imprint/): Who is behind Based: media owner, contact and the disclosure required by Austrian media law, plus licence, links and trademark notes.
+- [Privacy policy for basednotes.app and the waitlist](https://basednotes.app/privacy/): How basednotes.app handles your data: no cookies, no ads, no scripts from other companies. Waitlist addresses stay on our own server in Germany.
