@@ -12,8 +12,13 @@ struct RowModel: Decodable, Equatable, Identifiable {
         /// A submenu, or a question for a day ("" while there is none). The answer goes back as a value.
         let choices: [ChoiceModel]?; let day: String?
     }
+    /// What a card of a gallery shows above its name.
+    struct Cover: Decodable, Equatable { let image: String?; let text: String?; let emoji: String?; let color: String? }
     let id: String; let title: String; let detail: String?; let end: String?; let tone: String?
     let lead: Lead?; let unread: Bool?; let actions: [Action]?
+    let cover: Cover?
+    /// First and last day on a timeline.
+    let span: [Int]?
 }
 
 struct SectionModel: Decodable, Equatable, Identifiable {
@@ -60,10 +65,42 @@ struct SearchModel: Decodable, Equatable {
 struct ListModel: Decodable, Equatable {
     struct Create: Decodable, Equatable { let label: String; let rev: Int }
     struct Note: Decodable, Equatable { let text: String; let button: String }
-    let page: String; let board: Bool?; let title: String; let detail: String?; let icon: String?
+    enum Layout: String, Decodable { case board, gallery, calendar, timeline }
+    /// The first section holds the rows of `day`. Days count from 1970 (DayNumber), `marks` has the busy ones.
+    struct Month: Decodable, Equatable { let day: Int; let today: Int; let weekStart: Int; let marks: [String: Int] }
+    struct Axis: Decodable, Equatable { let from: Int; let to: Int; let today: Int; let scale: String; let major: [Tick]; let minor: [Tick] }
+    struct Tick: Decodable, Equatable, Identifiable {
+        let day: Int; let label: String
+        var id: Int { day }
+        init(from decoder: Decoder) throws {
+            var pair = try decoder.unkeyedContainer()
+            day = try pair.decode(Int.self)
+            label = try pair.decode(String.self)
+        }
+    }
+    let page: String; let layout: Layout?; let title: String; let detail: String?; let icon: String?
     let tabs: [ChoiceModel]?; let tab: String?; let scopes: [ChoiceModel]?; let scope: String?
     let views: [ChoiceModel]; let tools: [ChoiceModel]; let sections: [SectionModel]
     let searching: Bool?; let more: Bool?; let sortable: Bool?; let create: Create?; let note: Note?; let empty: EmptyModel?
+    let month: Month?; let axis: Axis?; let cards: String?
+}
+
+/// Days are counted from 1970, as the workspace counts them. A day is no moment: no time zone may move it.
+enum DayNumber {
+    static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        calendar.locale = Locale(identifier: "en_US")
+        return calendar
+    }()
+    static func parts(_ day: Int) -> DateComponents {
+        var parts = calendar.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: Double(day) * 86_400))
+        parts.calendar = calendar
+        return parts
+    }
+    static func of(_ parts: DateComponents) -> Int? {
+        calendar.date(from: DateComponents(year: parts.year, month: parts.month, day: parts.day ?? 1)).map { Int(($0.timeIntervalSince1970 / 86_400).rounded(.down)) }
+    }
 }
 
 /// The screens SwiftUI draws, always as the workspace last described them.

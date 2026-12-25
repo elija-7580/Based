@@ -37,14 +37,18 @@
     const status = { id: 'st', name: 'Status', type: 'status', options: [{ id: 'dr', name: 'Drafting', color: 'blue' }, { id: 'id', name: 'Idea', color: 'gray' }, { id: 'pb', name: 'Published', color: 'green' }], statusGroups: [{ id: 'g1', name: 'To-do', color: 'gray', optionIDs: ['id'] }, { id: 'g2', name: 'In progress', color: 'blue', optionIDs: ['dr'] }, { id: 'g3', name: 'Complete', color: 'green', optionIDs: ['pb'] }] };
     
     const sort = { sorts: [{ propertyID: 'du', ascending: true }] };
-    const views = [{ name: 'All', ...sort }, { name: 'Drafting', ...sort }, { name: 'Ideas', ...sort }, { name: 'Published', ...sort }];
+    const views = [{ name: 'All', ...sort }, { name: 'Drafting', ...sort }, { name: 'Ideas', ...sort }, { name: 'Published', ...sort }, { name: 'Month', type: 'calendar', datePropertyID: 'du' }, { name: 'Cards', type: 'gallery' }, { name: 'Plan', type: 'timeline', datePropertyID: 'du' }];
     o.t = await seed('Tasks this week', [{ id: 'st', name: 'Status', type: 'status', options: [{ id: 'to', name: 'To do', color: 'gray' }, { id: 'dn', name: 'Done', color: 'green' }], statusGroups: [{ id: 'g1', name: 'To-do', color: 'gray', optionIDs: ['to'] }, { id: 'g3', name: 'Complete', color: 'green', optionIDs: ['dn'] }] }, { id: 'du', name: 'Due', type: 'date' }],
       [['Review the landing page copy', { st: st('to'), du: dt(0) }], ['Send invoice to Studio Nord', { st: st('to'), du: dt(0) }]], [{ name: 'List' }]);
     o.p1 = await c.command({ op: 'createPage', title: 'Launch plan' }); o.p2 = await c.command({ op: 'createPage', title: 'Interview questions' }); 
     o.db = await seed('Content plan', [status, { ...sel2 }, { id: 'du', name: 'Publish', type: 'date' }], [
-      ['Why we rebuilt our calendar', { st: st('dr'), ch: sel('bl'), du: dt(4) }], ['January issue', { st: st('dr'), ch: sel('nl'), du: dt(8) }], ['Studio tour in 60 seconds', { st: st('dr'), ch: sel('ig'), du: dt(12) }],
+      ['Why we rebuilt our calendar', { st: st('dr'), ch: sel('bl'), du: dt(4) }], ['January issue', { st: st('dr'), ch: sel('nl'), du: dt(8) }], ['Studio tour in 60 seconds', { st: st('dr'), ch: sel('ig'), du: { date: { _0: { start: at(6), end: at(12), includeTime: false } } } }],
       ['Notes from ten customer calls', { st: st('id'), ch: sel('bl'), du: dt(18) }], ['How we plan a week', { st: st('id'), ch: sel('yt'), du: dt(21) }], ['Reading list for founders', { st: st('id'), ch: sel('nl'), du: dt(29) }],
       ['Hello, new website', { st: st('pb'), ch: sel('bl'), du: dt(-6) }], ['December issue', { st: st('pb'), ch: sel('nl'), du: dt(-13) }]], views);
+    // Zwei Zeilen mit Text, damit die Galerie etwas zu zeigen hat.
+    { const { store } = await c.openPage(o.db), rows = [...store.blocks.values()], says = { 'January issue': 'Three things change on Monday, and one of them saves you the weekly export.', 'How we plan a week': 'Monday is for writing, Tuesday for people. Everything else finds its place.' };
+      for (const [title, text] of Object.entries(says)) { const id = rows.find((b) => b.text === title || b.text?.[0]?.t === title).id, there = (await c.openPage(id)).store, now = (Date.now() - 978307200000) / 1000;
+        there.transact('Seed', (tx) => tx.put({ kind: 'block', data: { id: crypto.randomUUID(), type: 'text', parent: 'b:' + id, sk: 'b0', text, createdAt: now, updatedAt: now } })); } }
     const a = await c.agents({ op: 'createAgent', input: { name: 'Researcher', role: 'Research', instructions: 'Research.' } });
     const w = await c.agents({ op: 'createProject', name: 'Website relaunch', goal: 'Ship the new site before the January launch' });
     const n = await c.agents({ op: 'createProject', name: 'Newsletter', goal: 'One issue every second Friday' });

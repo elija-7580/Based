@@ -8,7 +8,7 @@
 // Regeln: docs/design/elements.md, „In SwiftUI“.
 import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon } from "@based/editor";
-import type { SystemField } from "@based/database-ui";
+import type { SystemField, SystemListProps } from "@based/database-ui";
 import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import { phoneGestures } from "../phone/phonePrefs.js";
@@ -30,6 +30,10 @@ export interface NativeEmpty { title: string; text: string; symbol?: string; /**
 export interface NativeRow {
   id: string; title: string; detail?: string; end?: string; tone?: "danger" | "needs"; lead?: NativeLead; unread?: true;
   actions?: NativeAction[];
+  /** Karte einer Galerie: Bild (kommt über `image`), Anfang des Textes, Zeichen oder Farbe. */
+  cover?: { image: string } | { text: string } | { emoji: string } | { color: string };
+  /** Zeitleiste: erster und letzter Tag. */
+  span?: [from: number, to: number];
 }
 export interface NativeSection { id: string; title?: string; /** Karten zum Schieben statt Zeilen. */ cards?: true; /** Gruppe einer Liste: ihr Stand, wie viele Zeilen sie hat, und ob sie aufgeklappt ist. */ state?: CircleState; count?: number; open?: boolean; rows: NativeRow[] }
 export interface NativeField { label: string; value: string }
@@ -60,10 +64,13 @@ export interface NativeParts {
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };
   /** Liste einer Datenbank, auch Tasks (NativeList.tsx). `page` sagt, welche: Jede hat in der Hülle ihren eigenen Schirm. */
   list: {
-    page: string; /** Gruppen als Spalten nebeneinander. */ board?: true; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
+    page: string; /** Fehlt sie, stehen die Zeilen untereinander. */ layout?: "board" | "gallery" | "calendar" | "timeline"; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
     views: NativeChoice[]; tools: NativeChoice[]; sections: NativeSection[]; /** Die Zeilen folgen dem Suchfeld. */ searching?: true; more?: true; sortable?: true;
     /** Wechselt `rev`, öffnet sich das Feld für eine neue Zeile. */
     create?: { label: string; rev: number }; note?: { text: string; button: string }; empty?: NativeEmpty;
+    /** Kalender: Die erste Gruppe gehört zu `day`; `marks` zählt je Tag. Tage zählen seit 1970, der Monat meldet sich mit `month`. */
+    month?: { day: number; today: number; weekStart: number; marks: Record<number, number> };
+    axis?: SystemListProps["axis"]; cards?: SystemListProps["cards"];
   };
   /** Seite mit Text (NativePage.tsx). Der Text selbst kommt als `PagePatch` (pageText.ts), hier steht, was um ihn herum steht. */
   page: {

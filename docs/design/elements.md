@@ -378,8 +378,8 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 
 Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. Das geschieht Schirm für Schirm, die App bleibt
 dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks,
-Library, jede Datenbank, die als Liste oder Board steht (eine Tabelle steht am Telefon als Liste), Seiten mit Text und die Zeilen
-der Datenbanken. Noch Web: Boards mit Bahnen, die übrigen Ansichten, Zeilen mit GitHub-Issue, Kalender, Mail, Chat, Agenten, Einstellungen und Seiten, in denen
+Library, Datenbanken als Liste, Board, Galerie, Kalender und Zeitleiste (eine Tabelle steht am Telefon als Liste), Seiten mit
+Text und die Zeilen der Datenbanken. Noch Web: Boards mit Bahnen, Diagramm, Karte, Formular, Dashboard, Zeilen mit GitHub-Issue, Kalender, Mail, Chat, Agenten, Einstellungen und Seiten, in denen
 etwas steht, das iOS noch nicht zeichnet (Tabelle, Spalten, Datenbank, Board, Datei, Formel als Block, Embed, Meeting).
 
 | Was | Element von iOS |
@@ -396,6 +396,9 @@ etwas steht, das iOS noch nicht zeichnet (Tabelle, Spalten, Datenbank, Board, Da
 | Datum einer Zeile | Blatt mit Today, Tomorrow, Next week, No date und `DatePicker` (graphical); ein Tipp setzt und schließt |
 | Status, Priority, Repeat | Untermenüs im `contextMenu` der Zeile |
 | Board | Spalten nebeneinander auf `phone-panel-well` (Radius 20), rund 82 % breit, die nächste schaut herein; Karten auf `phone-card` (Radius 14), Titel zweizeilig. Karte halten und ziehen: andere Spalte oder andere Stelle; halten ohne Ziehen: ihr Menü. „+“ im Kopf der Spalte legt dort an |
+| Galerie | Karten zu zweit nebeneinander (Card size „Large“: eine), Radius 14; oben Bild, Textanfang, Zeichen oder Farbe wie im Web eingestellt. Halten und Ziehen wie am Board |
+| Kalender | Der Monat von iOS (`UICalendarView`) mit höchstens drei Punkten je Tag, darunter die Zeilen des gewählten Tages, darunter zugeklappt „No date“. „Today“ steht nur da, wenn ein anderer Tag gewählt ist. Die Suche geht über alle Tage |
+| Zeitleiste | Zeilen 60 pt: Name und Zeitraum bleiben links stehen, der Balken (14 pt, `button`) läuft darunter mit den Tagen. Zoom unter „View options“, „Today“ schwebt unten rechts. Verschoben wird über das Datum im Menü der Zeile |
 | Neue Zeile | Feld in der Liste (Knopf im Kopf: ganz oben; „New“ unter der Gruppe: dort). Return legt an und lässt das Feld offen, leer schließt es. Nichts Leeres bleibt zurück |
 | Umsortieren | Zeile halten und ziehen (`onMove`), solange die Ansicht nicht sortiert ist |
 | Von Home in eine Liste | schiebt sich herein; Wischen vom linken Rand führt zurück, Home liegt darunter |

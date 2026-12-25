@@ -320,6 +320,54 @@ final class BasedUITests: XCTestCase {
         photo("31c-task-below")
     }
 
+    /// The other shapes of a database: a month, cards, and the days side by side.
+    func testViews() throws {
+        try launch()
+        row("Content plan")
+        let menu = app.descendants(matching: .any)["list-view"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "The database is not drawn by SwiftUI")
+        let show = { (name: String) in
+            self.press(menu, "the view")
+            self.press(self.app.buttons[name].firstMatch, name)
+            self.pause(1)
+        }
+        show("Month")
+        XCTAssertTrue(app.descendants(matching: .any)["list-month"].firstMatch.waitForExistence(timeout: 8), "No month of iOS")
+        photo("40-month")
+        // The day after tomorrow, or the day before: whichever is in this month.
+        let today = Calendar.current.component(.day, from: .now), other = today > 2 ? today - 2 : today + 2
+        let day = app.descendants(matching: .any)["list-month"].firstMatch.staticTexts[String(other)].firstMatch
+        press(day, "day \(other)")
+        press(app.buttons["list-today"].firstMatch, "Today")
+        XCTAssertTrue(app.buttons["list-today"].waitForNonExistence(timeout: 5), "Today is not chosen")
+        bar("native-New page")
+        let entry = app.textFields["list-entry"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new row")
+        entry.typeText("Proofread the issue\n")
+        pause(0.8)
+        entry.typeText("\n")
+        XCTAssertTrue(find("Proofread the issue").waitForExistence(timeout: 8), "The new row is not on today")
+        photo("40b-month-new")
+        show("Cards")
+        photo("41-cards")
+        app.swipeUp(velocity: .slow)
+        pause(0.8)
+        photo("41b-cards-below")
+        app.swipeDown(velocity: .fast)
+        pause(1)
+        show("Plan")
+        photo("42-plan")
+        app.swipeRight(velocity: .slow)
+        pause(0.8)
+        photo("42b-plan-earlier")
+        press(app.buttons["list-today"].firstMatch, "Today")
+        pause(0.8)
+        // The name follows the finger, so it must be there to tap wherever the days are.
+        row("January issue")
+        XCTAssertTrue(app.descendants(matching: .any)["field-Status"].firstMatch.waitForExistence(timeout: 15), "The row did not open as a page")
+        bar("native-back")
+    }
+
     /// Write two tasks, tick one off and take it back, give one a day, hold one.
     private func tasks() {
         bar("native-New task")

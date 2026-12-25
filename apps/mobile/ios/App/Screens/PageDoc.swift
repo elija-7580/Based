@@ -112,7 +112,7 @@ final class PagePictures {
 
     func held(_ source: String) -> UIImage? { cache.object(forKey: source as NSString) }
 
-    func load(_ source: String, from store: ScreenStore, done: @escaping (UIImage?) -> Void) {
+    func load(_ source: String, from store: ScreenStore, part: ScreenStore.Part = .page, done: @escaping (UIImage?) -> Void) {
         if let image = held(source) { done(image); return }
         if let last = missing[source], -last.timeIntervalSinceNow < 30 { return }
         if waiting[source] != nil { waiting[source]?.append(done); return }
@@ -123,7 +123,7 @@ final class PagePictures {
                 await self?.finish(source, data)
             }
         } else {
-            store.call("page", "image", [source]) { [weak self] value in
+            store.call(part.rawValue, "image", [source]) { [weak self] value in
                 let data = (value as? String).flatMap { Data(base64Encoded: $0) }
                 Task { [weak self] in await self?.finish(source, data) }
             }

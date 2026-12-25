@@ -6,7 +6,6 @@
 import { pageCover, setPageIcon, type Block, type WorkspaceStore } from "@based/core";
 import { ASSET_URL_PREFIX, isEmojiIcon, findMentions, slashItemsFor, useLiveText, type SlashItem } from "@based/editor";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { assets } from "../assetBridge.js";
 import { useBacklinks } from "../components/Backlinks.js";
 import { objectSearch, pageDirectory, usePageCollab } from "../editorSlot.js";
 import type { IconName } from "../icons.js";
@@ -14,6 +13,7 @@ import { hiddenBlockTypes } from "../shell/beta.js";
 import { stopTypedAhead, takeFreshPage } from "../shell/freshPage.js";
 import { pushOpenLinks } from "../shell/openLinks.js";
 import type { StoreClient } from "../worker/client.js";
+import { picture } from "./nativePicture.js";
 import { nativeRows, pageLead, sendPart, symbolLead, useNativePart, type NativeLead } from "./nativeScreens.js";
 import { nativePageFits, PageText, type PageEdit } from "./pageText.js";
 
@@ -25,20 +25,6 @@ const SLASH: Partial<Record<SlashItem["icon"], string>> = {
   database: "tablecells.badge.ellipsis", boardPen: "scribble.variable", image: "photo", video: "video", audio: "waveform", file: "paperclip", bookmark: "bookmark", embed: "safari", columns: "rectangle.split.2x1",
   equation: "function", mermaid: "point.3.connected.trianglepath.dotted", html: "globe", meeting: "person.2.wave.2", tableOfContents: "list.bullet.indent", button: "button.programmable",
 };
-
-/** Das Bild einer Quelle als base64, für Seiten, Zeichen und Cover. */
-async function picture(source: string): Promise<string | null> {
-  const files = assets();
-  const url = source.startsWith(ASSET_URL_PREFIX) ? await Promise.race([files?.resolveFileUrl(source), new Promise<undefined>((done) => setTimeout(done, 20_000))]) : undefined;
-  if (!url) return null;
-  const blob = await (await fetch(url)).blob();
-  return new Promise((done) => {
-    const reader = new FileReader();
-    reader.onload = () => done(String(reader.result).split(",")[1] ?? null);
-    reader.onerror = () => done(null);
-    reader.readAsDataURL(blob);
-  });
-}
 
 /** Bild als Zeichen oder Cover, wie es im Record steht. */
 const sourceOf = (value: { asset?: { id: string }; url?: string } | undefined) => (value?.asset ? ASSET_URL_PREFIX + value.asset.id : value?.url);

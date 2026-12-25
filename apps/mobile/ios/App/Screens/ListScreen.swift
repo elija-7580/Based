@@ -35,7 +35,14 @@ struct ListScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let list, list.board == true { board(list) } else { rows }
+        if let list {
+            switch list.layout {
+            case .board: board(list)
+            case .gallery: gallery(list)
+            case .timeline: timeline(list)
+            case .calendar, nil: rows
+            }
+        } else { rows }
     }
 
     private var rows: some View {
@@ -46,6 +53,12 @@ struct ListScreen: View {
                     if let tabs = list.tabs { tabPicker(tabs, list.tab) }
                     controls(list)
                     if searches { searchField }
+                }
+                if let month = list.month {
+                    Section {
+                        MonthView(model: month) { store.act(.list, "day", $0) } turn: { store.act(.list, "month", $0) }
+                            .listRowBackground(Palette.card).listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8))
+                    }
                 }
                 if entry == Self.top, let create = list.create { Section { entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "") } }
                 if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle") { closeSearch(); store.act(.list, "clear") } } }
@@ -174,8 +187,25 @@ struct ListScreen: View {
                 if let create = list.create, section.open != false {
                     if entry == section.id { entryField(create, group: section.id) } else { newButton(create, in: section.id) }
                 }
-            } header: { if let title = section.title { header(title, section) } }
+            } header: {
+                if let month = list.month, section.id == list.sections.first?.id { dayHeader(section, month) } else if let title = section.title { header(title, section) }
+            }
         }
+    }
+
+    /// The chosen day of a calendar. It doesn't fold, it leads back to today.
+    private func dayHeader(_ section: SectionModel, _ month: ListModel.Month) -> some View {
+        HStack(spacing: 6) {
+            Text(section.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+            Text(String(section.count ?? section.rows.count)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
+            Spacer(minLength: 8)
+            if month.day != month.today {
+                Button("Today") { Haptics.shared.play(.selection); store.act(.list, "day", month.today) }
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Palette.action).frame(minHeight: 44).contentShape(Rectangle())
+                    .buttonStyle(.plain).accessibilityIdentifier("list-today")
+            }
+        }
+        .textCase(nil).frame(minHeight: 44).padding(.leading, -12)
     }
 
     private func header(_ title: String, _ section: SectionModel) -> some View {
@@ -209,16 +239,21 @@ struct ListScreen: View {
 
     // MARK: Board
 
+    /// Title and controls where they are no rows of a list of iOS.
+    private func top(_ list: ListModel) -> some View {
+        VStack(spacing: 0) {
+            ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) { scope(list) }.padding(.horizontal, 4)
+            if let tabs = list.tabs { tabPicker(tabs, list.tab).padding(.top, 10) }
+            controls(list).padding(.top, 4)
+            if searches { searchField.padding(.top, 4) }
+        }
+        .padding(.horizontal, 16).padding(.bottom, 8)
+    }
+
     /// Columns side by side, the next one looks in from the edge. A card held can be carried to another column.
     private func board(_ list: ListModel) -> some View {
         VStack(spacing: 0) {
-            VStack(spacing: 0) {
-                ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) { scope(list) }.padding(.horizontal, 4)
-                if let tabs = list.tabs { tabPicker(tabs, list.tab).padding(.top, 10) }
-                controls(list).padding(.top, 4)
-                if searches { searchField.padding(.top, 4) }
-            }
-            .padding(.horizontal, 16).padding(.bottom, 8)
+            top(list)
             GeometryReader { room in
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 12) {
@@ -270,6 +305,55 @@ struct ListScreen: View {
         .background(Palette.well, in: Self.panel)
         .dropDestination(for: String.self) { ids, _ in drop(ids, before: nil, in: section) }
         .padding(.bottom, 8)
+    }
+
+    // MARK: Gallery and timeline
+
+    private func gallery(_ list: ListModel) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                top(list)
+                if entry == Self.top, let create = list.create {
+                    entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "").padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
+                }
+                if let empty = list.empty, entry == nil { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "square.grid.2x2").padding(.top, 48) }
+                ForEach(list.sections) { section in
+                    if let title = section.title { header(title, section).padding(.leading, 32).padding(.trailing, 20) }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: list.cards == "large" ? 1 : 2), spacing: 12) {
+                        ForEach(store.rows(section.rows)) { row in
+                            GalleryCard(store: store, row: row, size: list.cards ?? "medium")
+                                .background(Palette.card).clipShape(Self.card)
+                                .contentShape(.dragPreview, Self.card).contentShape(.contextMenuPreview, Self.card)
+                                .modifier(Carried(id: list.create == nil ? nil : row.id))
+                                .dropDestination(for: String.self) { ids, _ in drop(ids, before: row.id, in: section) }
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.bottom, 20)
+                }
+                if list.more == true {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 44)
+                        .id("more-\(list.sections.reduce(0) { $0 + $1.rows.count })").onAppear { store.act(.list, "more") }
+                }
+            }
+        }
+        .background(Palette.ground.ignoresSafeArea())
+        .buttonStyle(.borderless)
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable { await store.refresh(.list) }
+    }
+
+    @ViewBuilder private func timeline(_ list: ListModel) -> some View {
+        VStack(spacing: 0) {
+            top(list)
+            if entry == Self.top, let create = list.create {
+                entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "").padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
+            }
+            if let empty = list.empty, entry == nil { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "chart.bar.xaxis").frame(maxHeight: .infinity) } else if let axis = list.axis {
+                SpanChart(store: store, list: list, axis: axis).background(Palette.card, in: Self.panel).clipShape(Self.panel).padding(.horizontal, 8).padding(.bottom, 8)
+            }
+        }
+        .background(Palette.ground.ignoresSafeArea())
+        .buttonStyle(.borderless)
     }
 
     private static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
