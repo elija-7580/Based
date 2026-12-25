@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import SwiftUI
+
+/// Who wants to do what, and the decision. What is allowed decides the workspace: it gets the key of the request that was
+/// read here, so a tap can never count for the next one.
+struct ApprovalCard: View {
+    let store: ScreenStore
+    let part: ScreenStore.Part
+    let model: ApprovalModel
+    @State private var full = false
+    /// Buttons wait half a second. A request that slips under a finger already on its way is not approved by it.
+    @State private var armed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                LetterMark(letter: String(model.who.prefix(1)).uppercased()).accessibilityHidden(true)
+                (Text(model.who).fontWeight(.semibold) + Text(" " + model.action).foregroundStyle(Palette.quiet)).font(.subheadline)
+                Spacer(minLength: 0)
+                if hasMore { more }
+            }
+            Text(model.title).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+            if !model.fields.isEmpty { fields(model.fields) }
+            if let text = model.body, !text.isEmpty {
+                Text(text).font(.subheadline).foregroundStyle(full ? Color.primary : Palette.quiet).lineLimit(full ? nil : 4)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
+            if full {
+                ForEach(Array(model.details.enumerated()), id: \.offset) { _, field in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(field.label).font(.footnote).foregroundStyle(Palette.quiet)
+                        Text(field.value).font(.subheadline).textSelection(.enabled)
+                    }
+                }
+            }
+            if !model.details.isEmpty || (model.body?.count ?? 0) > 160 {
+                Button(full ? "Show less" : "Show all") { Haptics.shared.play(.soft); withAnimation(.snappy) { full.toggle() } }
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Palette.quiet).buttonStyle(.borderless)
+                    .frame(minHeight: 32)
+            }
+            if let note = model.note, !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Palette.quiet) }
+            if let error = model.error, !error.isEmpty {
+                Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger)
+            }
+            if model.decide { decision } else if let open = model.open {
+                Button { Haptics.shared.play(.soft); store.act(part, "open") } label: { Text(open).frame(maxWidth: .infinity) }
+                    .buttonStyle(.borderedProminent).controlSize(.large).tint(Palette.action)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("native-approval")
+        .task(id: "\(model.key)|\(model.checked)") {
+            armed = false
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { armed = true }
+        }
+    }
+
+    private var hasMore: Bool { model.decide && (model.always == true || model.open != nil) }
+
+    private var more: some View {
+        Menu {
+            if model.always == true {
+                Button("Always allow this", systemImage: "checkmark.circle") { answer(true, always: true) }.disabled(!mayAllow)
+            }
+            if let open = model.open { Button(open, systemImage: "arrow.up.forward") { store.act(part, "open") } }
+        } label: {
+            Image(systemName: "ellipsis").font(.body).foregroundStyle(Palette.quiet).frame(width: 44, height: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .padding(.trailing, -10)
+        .accessibilityLabel("More")
+    }
+
+    private var mayAllow: Bool { armed && model.checked && !model.busy }
+
+    private var decision: some View {
+        HStack(spacing: 10) {
+            Button { answer(false) } label: { Text("Deny").frame(maxWidth: .infinity) }
+                .buttonStyle(.bordered).tint(.primary).disabled(!armed || model.busy)
+            Button { answer(true) } label: {
+                ZStack { Text("Allow").opacity(model.busy ? 0 : 1); if model.busy { ProgressView() } }.frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent).tint(Palette.action).disabled(!mayAllow)
+        }
+        .controlSize(.large)
+        .font(.body.weight(.semibold))
+    }
+
+    private func answer(_ allow: Bool, always: Bool = false) { store.act(part, "answer", model.key, allow, always) }
+
+    private func fields(_ list: [FieldModel]) -> some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 6) {
+            ForEach(Array(list.enumerated()), id: \.offset) { _, field in
+                GridRow {
+                    Text(field.label).foregroundStyle(Palette.quiet)
+                    Text(field.value).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                }
+            }
+        }
+        .font(.subheadline)
+    }
+}
+
+/// The request of a message in the inbox, as a sheet over the list.
+struct RequestSheet: View {
+    let store: ScreenStore
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let model = store.request {
+                    ApprovalCard(store: store, part: .request, model: model).id(model.key).padding(20)
+                }
+            }
+            .background(Palette.panel.ignoresSafeArea())
+            .navigationTitle("Approval").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { CloseButton { store.act(.request, "close") } } }
+        }
+    }
+}
+
+struct CloseButton: View {
+    let close: () -> Void
+    var body: some View {
+        Button("Close", systemImage: "xmark") { Haptics.shared.play(.soft); close() }.labelStyle(.iconOnly).tint(.primary)
+    }
+}

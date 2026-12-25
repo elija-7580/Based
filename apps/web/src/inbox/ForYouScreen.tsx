@@ -26,6 +26,8 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { forYouDateLine, forYouKey, refreshWaitLabel, suggestionIcon, targetLabel, targetRoute } from "./model.js";
 import { inboxTicker } from "./ticker.js";
+import { nativeRows, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
+import type { InboxFrame } from "./nativeInboxList.js";
 import "./inbox.css";
 
 const LIST_ICON: Record<SuggestionList, IconName> = { today: "bulb", toDo: "tasks", suggestions: "agent", done: "check" };
@@ -245,7 +247,7 @@ export function SuggestionRow({ s, now, onOpen, onUndo, onDismiss }: { s: Sugges
  * Codex-Review F21: die Vorschläge von heute direkt im Eingang (Inbox → Suggestions), mit denselben Tasten wie in
  * For you: J/K, Enter öffnet, E erledigt, D verwirft, Z holt zurück. Kein Wechsel in eine andere Liste.
  */
-export function SuggestionQueue({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
+export function SuggestionQueue({ client, state, onNavigate, frame }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Der Kopf des Eingangs, wenn SwiftUI die Liste zeichnet. */ frame?: InboxFrame | undefined }) {
   const snap = state.agents;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
@@ -254,6 +256,17 @@ export function SuggestionQueue({ client, state, onNavigate }: { client: StoreCl
   const all = snap?.suggestions ?? [];
   const rows = useMemo(() => suggestionList(all, "today", now, { held }), [all, now, held]);
   const opened = all.find((s) => s.id === openID);
+  const native = nativeRows();
+  useNativePart("inbox", frame && snap ? { title: frame.title, views: frame.views, view: frame.view,
+    sections: rows.length ? [{ id: "suggestions", rows: rows.map((s) => {
+      const settled = s.data.status === "done" || s.data.status === "dismissed", line = suggestionLine(s.data);
+      return native.row({ id: s.id, title: s.data.title, ...(line ? { detail: line } : {}), lead: symbolLead(suggestionIcon(s.data)),
+        end: s.held ? "Done" : settled ? clock(toMs(s.data.stateChangedAt)) : waitingAge(toMs(s.data.createdAt), now) }, () => setOpenID(s.id),
+      s.held ? [{ id: "undo", label: "Undo", symbol: "arrow.uturn.backward", edge: "trailing", run: () => undo(s.id) }]
+        : settled ? [] : [{ id: "dismiss", label: "Dismiss", symbol: "xmark", edge: "trailing", leaves: true, run: () => settle(s, "dismissed") }]);
+    }) }] : [],
+    ...(rows.length ? {} : { empty: { title: "No suggestions right now", text: "New suggestions show up here as agents finish, tasks come due and meetings approach." } }),
+  } : undefined, { ...native.on, view: frame?.onView ?? (() => undefined), refresh: frame?.onRefresh ?? (() => undefined) });
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => { listRef.current?.querySelector<HTMLElement>(".foryou-row")?.focus({ preventScroll: true }); }, [rows.length > 0]);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {

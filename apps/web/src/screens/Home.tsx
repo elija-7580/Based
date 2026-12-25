@@ -42,6 +42,7 @@ import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js
 import { PlannerControls } from "../home/PlannerControls.js";
 import { ModelState } from "../components/ModelState.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
+import { mailBriefLabel } from "../home/mailBrief.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
 
 import { BasedInlineForm, BasedSwitcher } from "@based/ui/astryx";
@@ -999,12 +1000,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         {phone && state.ready && section === "pages" && !selected && <>
           {briefExport}
           <PhoneStart name={state.outline?.workspaceName.trim() || "Workspace"} now={now} ai={ai} onDone={done} snap={snap} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
-            pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
+            pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, icon: r.icon, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
             approvals={<>{snap ? <PhoneApprovals client={client} snap={snap} items={list.items.filter((it) => it.group === "needs")} approvals={ui.approvals}
               writable={state.status.state !== "readonly"} onOpen={openOnPhone} onAll={() => onNavigate({ name: "notifications" })} /> : null}{replies.action}</>}
             onAgenda={() => { setSection("agenda"); setFocusDay(undefined); }}
-            onCustomize={openLayout}
+            onCustomize={openLayout} error={error} mail={replies.count ? { label: mailBriefLabel(replies.count), review: replies.review } : undefined} onRefresh={() => client.syncNow()}
             onBriefing={prefs.briefing ? () => setBriefOpen((n) => n + 1) : undefined}
             onStart={!resume && !isGuest() && state.status.state !== "readonly" ? onNewPage : undefined}
             onItem={(item) => { if (item.group === "needs") openOnPhone(item); else open(item); }} />

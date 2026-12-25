@@ -40,24 +40,36 @@ final class BasedUITests: XCTestCase {
     private func tab(_ name: String, line: UInt = #line) { press(app.tabBars.buttons[name].firstMatch, "tab \(name)", line: line) }
     private func bar(_ id: String, line: UInt = #line) { press(app.navigationBars.buttons[id].firstMatch, id, line: line) }
     private func row(_ words: String, line: UInt = #line) {
-        press(app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND NOT (label MATCHES %@)", words, "(?s).{160,}")).firstMatch, words, line: line)
+        press(find(words), words, line: line)
     }
+
+    /// In a list of SwiftUI or inside the workspace, wherever the words are.
+    private func find(_ words: String) -> XCUIElement {
+        let said = NSPredicate(format: "label CONTAINS %@ AND NOT (label MATCHES %@)", words, "(?s).{260,}")
+        let native = app.buttons.matching(said).firstMatch
+        return native.waitForExistence(timeout: 4) ? native : app.webViews.descendants(matching: .any).matching(said).firstMatch
+    }
+
+    private var list: XCUIElement { app.collectionViews.firstMatch }
 
     func testWalk() throws {
         try launch()
+        XCTAssertTrue(list.waitForExistence(timeout: 10), "Home is not drawn by SwiftUI")
+        XCTAssertTrue(app.staticTexts["My Workspace"].waitForExistence(timeout: 10), "Home has no title")
         photo("01-home")
         XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
-        app.webViews.firstMatch.swipeUp(velocity: .slow)
+        list.swipeUp(velocity: .slow)
         pause(0.8)
         photo("02-home-scrolled")
         // A tap on the clock leads to the top, like in every app of iOS.
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 20)).tap()
         pause(1)
-        photo("02b-home-clock")
-        app.webViews.firstMatch.swipeUp(velocity: .slow)
+        XCTAssertTrue(app.staticTexts["My Workspace"].firstMatch.isHittable, "The clock did not lead to the top")
+        list.swipeUp(velocity: .slow)
         pause(0.8)
-        // A second tap on the tab leads back to the top; pulling Home down would open Search.
+        // A second tap on the tab leads back to the top.
         tab("Home")
+        XCTAssertTrue(app.staticTexts["My Workspace"].firstMatch.isHittable, "The tab did not lead to the top")
 
         bar("native-Create")
         XCTAssertTrue(app.buttons["Quick note"].waitForExistence(timeout: 5), "The menu of iOS did not open")
@@ -66,10 +78,21 @@ final class BasedUITests: XCTestCase {
 
         tab("Inbox")
         photo("04-inbox")
+        let read = find("Outline the January issue")
+        if read.waitForExistence(timeout: 5) {
+            // Held halfway the actions stay open, a full swipe would finish the row.
+            read.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+                .press(forDuration: 0.05, thenDragTo: read.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 3), "The swipe shows no action")
+            photo("04b-inbox-swipe")
+            press(app.buttons["Done"].firstMatch, "Done")
+            photo("04c-inbox-done")
+        } else { XCTFail("Missing: a result in the inbox") }
         row("Send the issue to 240 readers")
         photo("05-request")
-        bar("native-back")
-        XCTAssertFalse(app.navigationBars.buttons["native-back"].exists, "Back did not return to the list")
+        XCTAssertTrue(app.buttons["Allow"].firstMatch.isEnabled, "Allow stays off")
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        XCTAssertTrue(app.buttons["Allow"].waitForNonExistence(timeout: 5), "The sheet stays open")
 
         tab("Tasks")
         photo("06-tasks")
@@ -96,24 +119,37 @@ final class BasedUITests: XCTestCase {
 
         press(app.buttons["native-ask"].firstMatch, "Ask Based…")
         photo("09-ask")
-        XCTAssertFalse(app.tabBars.firstMatch.isHittable, "The tab bar covers the sheet")
-        press(app.webViews.buttons["Close"].firstMatch, "Close")
+        let field = app.descendants(matching: .any)["native-ask-field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "No field to ask")
+        field.typeText("What about @Lau")
+        pause(1.5)
+        photo("09b-ask-mention")
+        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Launch plan")).firstMatch, "the page to mention")
+        XCTAssertTrue((field.value as? String ?? "").contains("@Launch plan"), "The mention is not in the field: \(field.value ?? "")")
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
 
         row("When does the lease")
         photo("12-answer")
-        press(app.webViews.buttons["Close"].firstMatch, "Close")
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+
+        // Allowed on Home: the next request takes its place.
+        let allow = app.buttons["Allow"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 5) && allow.isEnabled, "Nothing to allow on Home")
 
         tab("Search")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Search opened without the keyboard")
         photo("10-search")
-        let keys = app.keyboards.firstMatch
-        XCTAssertTrue(keys.waitForExistence(timeout: 5), "Search opened without the keyboard")
-        XCTAssertLessThan(app.webViews.buttons["Close search"].firstMatch.frame.midY, app.frame.height / 4, "Search does not use the room above the keyboard")
+        let words = app.searchFields.firstMatch
+        words.typeText("lease")
+        pause(1.5)
+        photo("10b-search-results")
+        words.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
+        pause(1)
         row("Calendar")
         photo("13-calendar")
         bar("native-back")
-        tab("Search")
-        press(app.webViews.buttons["Close search"].firstMatch, "Close search")
         XCTAssertTrue(app.tabBars.buttons["Home"].isSelected, "Search is no place of its own")
+        photo("14-home-again")
     }
 
     private func dismissMenu() {

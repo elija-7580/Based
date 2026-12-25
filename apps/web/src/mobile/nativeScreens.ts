@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Home, Inbox mit Freigaben, Fragen und Suche zeichnet in der iPhone-App SwiftUI (Elijá, 25.12.2026: „Ja, vier Schirme
+// in SwiftUI“). Daten und Regeln bleiben hier: Ein Bereich beschreibt, was zu sehen ist (`useNativePart`), die Hülle
+// zeichnet es (apps/mobile/ios/App/Screens) und meldet, was angetippt wurde. Es gibt nichts zweimal zu entscheiden,
+// weder wer eine Mail bekommt noch was eine Suche findet. Im Browser am Handy bleibt alles gezeichnet wie bisher.
+// Regeln: docs/design/elements.md, „In SwiftUI“.
+import { useEffect, useEffectEvent, useMemo } from "react";
+import { isEmojiIcon } from "@based/editor";
+import type { CircleState } from "@based/ui";
+import type { IconName } from "../icons.js";
+import { phoneGestures } from "../phone/phonePrefs.js";
+import { barsPort } from "./nativeBars.js";
+import { systemSymbol } from "./systemSymbols.js";
+
+/** Was vor einer Zeile steht: Zeichen von iOS, Emoji der Seite, Anfangsbuchstabe, Stand oder ein Kreis zum Abhaken. */
+export type NativeLead = { symbol: string } | { emoji: string } | { letter: string } | { state: CircleState } | { check: true };
+/** Aktion einer Zeile. Mit `edge` liegt sie auch auf der Wischgeste, `leaves`: die Zeile verschwindet danach. */
+export interface NativeAction { id: string; label: string; symbol?: string; danger?: true; edge?: "leading" | "trailing"; leaves?: true }
+export interface NativeRow {
+  id: string; title: string; detail?: string; end?: string; tone?: "danger" | "needs"; lead?: NativeLead; unread?: true;
+  actions?: NativeAction[];
+}
+export interface NativeSection { id: string; title?: string; /** Karten zum Schieben statt Zeilen. */ cards?: true; rows: NativeRow[] }
+export interface NativeField { label: string; value: string }
+export interface NativeApproval {
+  /** Wechselt sie, liest man etwas Neues: Die Knöpfe warten dann wieder einen Augenblick. */
+  key: string; who: string; action: string; title: string; fields: NativeField[]; body?: string; details: NativeField[]; note?: string;
+  busy: boolean; checked: boolean; error?: string; decide: boolean; /** Diese Art künftig ohne Frage erlauben. */ always?: true; open?: string;
+}
+export interface NativeButton { id: string; label: string; primary?: true; quiet?: true }
+/** Ein Stück einer Antwort. `text` ist Markdown innerhalb der Zeile (fett, kursiv, Code, Links). */
+export type NativeBlock = { kind: "text" | "quote" | "code"; text: string } | { kind: "heading"; text: string; level: number }
+  | { kind: "item"; text: string; mark: string; depth: number } | { kind: "row"; cells: string[]; head?: true };
+
+export interface NativeParts {
+  home: { title: string; date: string; sections: NativeSection[]; note?: string };
+  /** Freigabe auf Home und was sonst noch wartet. */
+  approval: NativeApproval;
+  waiting: { rows: NativeRow[] };
+  inbox: { title: string; views: { id: string; label: string }[]; view: string; filters?: { id: string; label: string }[]; filter?: string; sections: NativeSection[]; empty?: { title: string; text: string } };
+  /** Freigabe einer Nachricht im Eingang, als Blatt. */
+  request: NativeApproval;
+  ask: {
+    title: string; placeholder: string; ideas: NativeRow[]; about?: { title: string; on: boolean }; suggest: NativeRow[];
+    /** Wechselt `rev`, übernimmt das Feld diesen Text. */
+    draft: { text: string; rev: number }; status?: { state: CircleState; text: string }; steps: NativeRow[]; lines: string[]; answer: NativeBlock[]; buttons: NativeButton[]; sources: NativeRow[];
+    notice?: { text: string; button?: string }; error?: string; writable: boolean; sending: boolean; working: boolean;
+  };
+  search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };
+}
+export type NativePart = keyof NativeParts;
+export type NativeHandlers = Record<string, (...values: never[]) => unknown>;
+
+type Shell = Window & { basedShell?: { screens?: boolean }; basedScreens?: { act(part: string, name: string, ...values: unknown[]): unknown } };
+
+/** Zeichnet diese Hülle die Schirme selbst? Steht fest, bevor die Seite lädt. */
+export const nativeScreens = (): boolean => (window as Shell).basedShell?.screens === true && barsPort() !== undefined;
+
+/** Kommt vor jedem Tipp: Die Fläche hält fest, wie sie aussieht (phone/pageSlide.ts), denn einen Klick gibt es hier nicht. */
+export const NATIVE_TAP = "based:native-tap";
+
+const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object }>();
+const send = (part: NativePart, model: unknown) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => undefined); };
+
+function install() {
+  const shell = window as Shell;
+  shell.basedScreens ??= { act(part, name, ...values) {
+    window.dispatchEvent(new Event(NATIVE_TAP));
+    return (parts.get(part as NativePart)?.on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values) ?? null;
+  } };
+}
+
+/** Schließt die Suche der Hülle, bevor es woanders hingeht. */
+export const closeNativeSearch = () => { void (parts.get("search")?.on["close"] as (() => void) | undefined)?.(); };
+
+/**
+ * Hält einen Teil der Hülle auf dem Stand der Seite. `model` ist `undefined`, solange er nicht gezeigt wird; `on` nennt,
+ * was ein Tipp dort bewirkt. Aufrufen darf man es überall, ohne Hülle geschieht nichts.
+ */
+export function useNativePart<K extends NativePart>(part: K, model: NativeParts[K] | undefined, on: NativeHandlers) {
+  const owner = useMemo(() => ({}), []);
+  const run = useEffectEvent((name: string, values: unknown[]) => (on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values));
+  const next = model && nativeScreens() ? JSON.stringify(model) : "";
+  useEffect(() => {
+    if (!next) return;
+    install();
+    // Die nächste Freigabe rückt an dieselbe Stelle: Der neue Besitzer übernimmt, bevor der alte geht.
+    const handlers: NativeHandlers = new Proxy({}, { get: (_, name: string) => (...values: unknown[]) => run(name, values) });
+    const old = parts.get(part);
+    parts.set(part, { sent: next, on: handlers, owner });
+    if (old?.sent !== next) send(part, JSON.parse(next));
+  }, [part, next, owner]);
+  const shown = !!next;
+  // Folgt im selben Augenblick ein anderer Besitzer, geht der Teil nur über: Ein Blatt schlösse sich sonst und käme neu.
+  useEffect(() => () => {
+    if (parts.get(part)?.owner !== owner) return;
+    parts.delete(part);
+    queueMicrotask(() => { if (!parts.has(part)) send(part, null); });
+  }, [part, owner, shown]);
+}
+
+/** Zeilen und was sie tun, an einer Stelle geschrieben: `row` merkt sich die Handlung zur Kennung. */
+export function nativeRows() {
+  const taps = new Map<string, () => unknown>(), acts = new Map<string, () => unknown>();
+  return {
+    row(row: Omit<NativeRow, "actions">, tap: () => unknown, actions: readonly (NativeAction & { run: () => unknown })[] = []): NativeRow {
+      taps.set(row.id, tap);
+      for (const a of actions) acts.set(row.id + "\n" + a.id, a.run);
+      return { ...row, ...(actions.length ? { actions: actions.map(({ run: _, edge, ...a }) => ({ ...a, ...(edge && phoneGestures.get() !== "off" ? { edge } : {}) })) } : {}) };
+    },
+    on: { tap: (id: string) => { taps.get(id)?.(); }, action: (id: string, action: string) => { acts.get(id + "\n" + action)?.(); } },
+  };
+}
+
+export const symbolLead = (icon: IconName, label = ""): NativeLead => ({ symbol: systemSymbol(icon, label) ?? "circle" });
+/** Zeichen einer Seite. Gezeichnete Sätze (Phosphor) kennt iOS nicht, dort steht das Zeichen ihrer Art. */
+export const pageLead = (icon: string | undefined, database: boolean): NativeLead =>
+  isEmojiIcon(icon) ? { emoji: icon! } : symbolLead(database ? "database" : "page");
