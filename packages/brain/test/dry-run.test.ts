@@ -66,6 +66,23 @@ describe("Rückfrage mit Vorschau", () => {
   });
 });
 
+it("nennt beim Löschen jede betroffene Seite, auch Unterseiten und viele auf einmal", () => {
+  const store = memoryStore();
+  const tools = new WorkspaceTools(store, { actor: { kind: "agent", name: "Cursor" } });
+  const ids = Array.from({ length: 20 }, (_, i) => createPage(store, { title: `Draft ${i + 1}` }));
+  for (const id of ids) tools.callSync("append_markdown", { id, markdown: "one\n\ntwo" });
+  tools.callSync("create_page", { title: "Inside", parent_id: ids[0]! });
+  trashPages(store, ids);
+  tools.callSync("delete_forever", { ids });
+  tools.callSync("empty_trash", {});
+  const asked = openToolRequests(new AgentStore(store).runs());
+  expect(asked).toHaveLength(2);
+  for (const { preview } of asked) {
+    for (let i = 1; i <= 20; i++) expect(preview).toContain(`− page: “Draft ${i}”`);
+    expect(preview).toContain("− page: “Inside”");
+  }
+});
+
 it("approval previews cannot execute unsupported actions or commit a change", () => {
   const store = memoryStore();
   const id = createPage(store, { title: "Test" });

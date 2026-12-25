@@ -49,6 +49,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const [menu, setMenu] = useState("");
   const [saving, setSaving] = useState(false);
   const [pages, setPages] = useState(new Map<string, string>());
+  const [talkPlace, setTalkPlace] = useState<HTMLElement | null>(null);
   const [sharing, setSharing] = useState("");
   const [feedback, setFeedback] = useState<string>();
   const [status, setStatus] = useState("");
@@ -218,6 +219,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
       <BasedButton variant="ghost" label="Cancel" disabled={saving} onClick={() => setFeedback(undefined)} />
       <BasedButton label="Add feedback" disabled={!feedback.trim()} busy={saving} onClick={() => void save(feedback)} />
     </section>}
+    {pageID && featureVisible("sharing") ? <div className="artifact-talk" ref={setTalkPlace} /> : null}
     <footer>
       {versions.length > 1 && <span className="t-desc">v{position + 1} / {versions.length}</span>}
       {revise && <BasedButton variant="ghost" label="Ask for changes" onClick={() => ask()} />}
@@ -225,7 +227,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
         <BasedButton variant="ghost" label="Discard edit" onClick={() => { update({ versions: work.versions }); change("source"); }} />
         <BasedButton label="Save version" disabled={!source.trim() || source === current} onClick={() => commit(source)} />
       </> : pageID ? <>
-        {featureVisible("sharing") && <PageDiscussion key={pageID} client={client} title={item.title} pageID={pageID} />}
+        {featureVisible("sharing") && <PageDiscussion key={pageID} client={client} pageID={pageID} place={talkPlace} />}
         <BasedButton variant="secondary" label="Open page" onClick={() => navigate({ name: "page", id: pageID })} />
         {featureVisible("sharing") && <BasedButton label="Share" onClick={() => setSharing(pageID)} />}
       </> : <BasedButton label={saved ? "Saved" : "Save as page"} disabled={saved} busy={saving} onClick={() => void save()} />}

@@ -397,9 +397,10 @@ export class AgentRunner {
           const paths = target && this.o.pathOf ? await Promise.resolve(this.o.pathOf(target)).catch(() => []) : undefined;
           const verdict = perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths })?.effect;
           if (verdict !== "deny" && readForeign && WEB_READS.has(call.name)) return "ask";
-          // A delegated or project-scoped job must not silently confer the main agent's future rights.
+          // A delegated or project-scoped job must not silently confer the main agent's future rights. Nor may a run
+          // that read foreign text (mail, GitHub, calendar): an allow rule does not let it create a routine without the user.
           if (verdict !== "deny" && (call.name === "update_schedule" || (call.name === "create_schedule" &&
-            (run.data.agentID !== MAIN_AGENT_ID || run.data.projectID || verdict !== "allow")))) return "ask";
+            (run.data.agentID !== MAIN_AGENT_ID || run.data.projectID || verdict !== "allow" || readForeign)))) return "ask";
           if (verdict !== "deny" && call.name === "append_markdown" && typeof routineTarget === "string" && routineTarget
             && (call.arguments as { id?: unknown } | null)?.id === routineTarget) return "allow";
           // Auch bei zwischenzeitlich gelockerten Regeln bleibt die Freigabe genau einmal gültig.

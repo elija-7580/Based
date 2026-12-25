@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 
-.home-title, .portfolio-head, .portfolio-tools,
-.portfolio-title, .portfolio-foot {
+.home-title, .portfolio-head, .portfolio-tools {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -49,17 +48,38 @@
 .portfolio-tools > :first-child { overflow-x: auto; }
 .portfolio-tools > :last-child { width: min(100%, 16rem); }
 .portfolio-list { margin: 0; padding: 0; list-style: none; }
-.portfolio-row { display: grid; min-width: 0; gap: var(--space-2); padding-block: var(--space-4); border-top: thin solid color-mix(in srgb, var(--ink) 10%, transparent); }
-.portfolio-title > :first-child { min-width: 0; flex: 1; font-weight: 600; }
-.portfolio-goal { margin-left: var(--space-6); color: var(--ink-2); text-wrap: pretty; overflow-wrap: anywhere; }
-.portfolio-work { display: grid; margin-left: var(--space-6); min-width: 0; }
-.portfolio-foot { margin-left: var(--space-6); justify-content: flex-start; flex-wrap: wrap; column-gap: var(--space-4); font-variant-numeric: tabular-nums; }
+/* Spalten: Projekt, Nächstes, Personen, Fortschritt, Menü. Schmal stehen sie untereinander. Die erste Zeile jeder
+   Spalte ist so hoch wie eine BasedLinkRow, die zweite beginnt unter dem Text der ersten (Icon 16 px und Abstand). */
+.portfolio { --row: var(--control-lg); --under: calc(var(--space-4) + var(--space-2)); }
+.portfolio-row, .portfolio-cols { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 11fr) minmax(0, 5fr) minmax(0, 5fr) var(--control-md); column-gap: var(--space-4); align-items: start; }
+.portfolio-cols { padding-block: var(--space-2); }
+.portfolio-row { min-width: 0; padding-block: var(--space-2); border-top: thin solid color-mix(in srgb, var(--ink) 10%, transparent); }
+.portfolio-row > * { min-width: 0; }
+.portfolio-row > :last-child { margin-block-start: var(--space-1); }
+.portfolio-name > :first-child { font-weight: 600; }
+.portfolio-goal, .portfolio-sub, .portfolio-none { display: block; padding-inline-start: var(--under); }
+.portfolio-goal, .portfolio-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.portfolio-goal { color: var(--ink-2); }
+.portfolio-none { line-height: var(--row); }
+.portfolio-people { display: flex; gap: var(--space-1); line-height: var(--row); white-space: nowrap; }
+.portfolio-people > .t-meta { line-height: inherit; }
+.portfolio-people > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.portfolio-progress { display: grid; font-variant-numeric: tabular-nums; }
+.portfolio-progress > :first-child { line-height: var(--row); }
 .portfolio-start { max-width: 25rem; margin: var(--space-8) auto; text-align: center; display: grid; justify-items: center; gap: var(--space-3); }
+@container portfolio (max-width: 46rem) {
+  .portfolio-cols { display: none; }
+  .portfolio-row { grid-template: "name name menu" "next next next" "progress people people" / auto minmax(0, 1fr) var(--control-md); }
+  .portfolio-row > :nth-child(1) { grid-area: name; }
+  .portfolio-row > :nth-child(2) { grid-area: next; }
+  .portfolio-row > :nth-child(3) { grid-area: people; justify-content: flex-end; }
+  .portfolio-row > :nth-child(4) { grid-area: progress; display: flex; align-items: baseline; gap: var(--space-2); padding-inline-start: var(--under); }
+  .portfolio-next:has(> .portfolio-none:only-child) { display: none; }
+  .portfolio-row > :nth-child(5) { grid-area: menu; }
+}
 @container portfolio (max-width: 38rem) {
   .portfolio-inner { padding: var(--space-4); }
   .portfolio-tools > :last-child { width: 100%; }
-  .portfolio-foot, .portfolio-goal { margin-left: 0; }
-  .portfolio-foot { column-gap: var(--space-2); }
 }
 @container home (max-width: 46rem) {
   .home-main > .home-notes { flex: none; }

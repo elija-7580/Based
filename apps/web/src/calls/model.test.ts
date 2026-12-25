@@ -27,25 +27,26 @@ describe("Calls: Modell", () => {
     const calls = [call("a", at(2026, 12, 11, 9)), call("b", at(2026, 12, 10, 9), { kind: "voiceNote" }), call("c", at(2026, 9, 1))];
     expect(callRows(calls, "voice", undefined).map((r) => r.id)).toEqual(["b"]);
     expect(callRows(calls, "meetings", undefined).map((r) => r.id)).toEqual(["a", "c"]);
-    const rows = callRows(calls, "all", [{ id: "c", snippet: "…the export…", seconds: 14, speaker: "Dana" }, { id: "a" }]);
+    const rows = callRows(calls, "meetings", [{ id: "c", snippet: "…the export…", seconds: 14, speaker: "Dana" }, { id: "a" }]);
     expect(rows.map((r) => [r.id, r.hit?.seconds])).toEqual([["a", undefined], ["c", 14]]);
-    expect(groupCalls(callRows(calls, "all", undefined), now).map((g) => [g.bucket, g.rows.length])).toEqual([["Today", 1], ["Yesterday", 1], ["Older", 1]]);
+    expect(groupCalls(calls, now).map((g) => [g.bucket, g.rows.length])).toEqual([["Today", 1], ["Yesterday", 1], ["Older", 1]]);
     expect(groupCalls([], now)).toEqual([]);
   });
 
   it("Dauer, Zustand, Zähler", () => {
     expect(durationLabel(3900)).toBe("1h 5m");
-    expect(durationLabel(303)).toBe("5m 3s");
+    expect(durationLabel(303)).toBe("5m");
+    expect(durationLabel(3599)).toBe("1h 0m");
     expect(durationLabel(42)).toBe("42s");
     expect(rowDuration({ status: "recording" })).toBe("In progress");
-    expect(rowDuration({ status: "done", durationS: 61 })).toBe("1m 1s");
+    expect(rowDuration({ status: "done", durationS: 61 })).toBe("1m");
     expect(rowDuration({ status: "done" })).toBe("");
     expect(statusBadge("done")).toBeUndefined();
     expect(statusBadge("processing")).toBe("Processing");
     expect(speakersLabel(0)).toBe("");
     expect(speakersLabel(2)).toBe("2 speakers");
-    expect(countLabel(1)).toBe("1 call");
-    expect(countLabel(1200)).toBe("1,200 calls");
+    expect(countLabel(1, "meetings")).toBe("1 meeting");
+    expect(countLabel(1200, "voice")).toBe("1,200 voice notes");
   });
 
   it("Zeitspanne: Ende am selben Tag nur als Uhrzeit", () => {

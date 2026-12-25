@@ -153,6 +153,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // Kommentare: das Fenster öffnet der Kopf, der Text (Stelle markieren, Knopf am Block) oder ⌘⇧M.
   const [talkRequest, setTalkRequest] = useState<TalkRequest>();
   const [talk, setTalk] = useState<PageTalk>();
+  const [talkPlace, setTalkPlace] = useState<HTMLElement | null>(null);
   const onComment = useCallback((anchor: { blockID: string; quote: string; start: number }) => setTalkRequest({ anchor }), []);
   const onOpenComments = useCallback((threads: string[]) => setTalkRequest({ threads }), []);
   const talks = useRef(false);
@@ -419,7 +420,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {board ? assign : null}
         {page && !trashed ? (
           <>
-            {discussed && <PageDiscussion key={pageID} pageID={pageID} title={title} client={client} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk: setTalk, reveal: revealThread }} />}
+            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk: setTalk, reveal: revealThread }} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>
@@ -483,6 +484,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         <TrashedBanner key={pageID} client={client} pageID={pageID} trash={outline?.trash ?? []} onDeleted={() => onNavigate({ name: "trash" })} />
       ) : null}
       {find ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} onClose={() => setFind(undefined)} /> : null}
+      {/* Kommentare stehen neben dem Text, bei wenig Platz darüber (components/pageDiscussion.css). */}
+      {discussed && talkRequest && page && !trashed ? <aside className="page-talk" aria-label="Page comments" ref={setTalkPlace} /> : null}
       {board ? <div className="page-board" data-testid="page-content">{body}</div> : (
       <article ref={article} className={dbID ? "page page-database" : "page"} onMouseDown={(e) => {
         // Wie Notion: Klick in die leere Fläche unter dem Inhalt setzt die Schreibmarke ans Ende (neue Zeile, wenn

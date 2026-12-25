@@ -139,7 +139,7 @@ export function sharedObjectActions(ref: ObjectRef, el: HTMLElement): ObjectActi
 }
 
 export const OBJECT_NOUN: Record<string, string> = {
-  page: "page", task: "task", project: "project", person: "person", company: "company", call: "call", mail: "conversation",
+  page: "page", task: "task", project: "project", person: "person", company: "company", call: "meeting", mail: "conversation",
   event: "event", file: "file", folder: "folder", agent: "agent", squad: "squad", run: "run", routine: "routine", plan: "plan", chat: "chat",
 };
 
