@@ -2,14 +2,16 @@
 // scrollbar; Karten per Drag & Drop in andere Spalten bzw. an andere Stellen (moveRowToGroup, ein Undo-Schritt).
 // Swimlanes (11.12.2026, Tasks wie Macro): mit `swimlanePropertyID` steht das Board in Bahnen übereinander, je
 // Wert dieser Property eine; eine Karte in eine andere Zelle ziehen setzt Spalte und Bahn zugleich (moveRowToCell).
-import { memo, useContext, useMemo, useRef, useState, type DragEvent } from "react";
+import { createContext, memo, useContext, useMemo, useRef, useState, type DragEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { moveRowToCell, moveRowToGroup, propertyOf, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
+import { completionOf, moveRowToCell, moveRowToGroup, propertyOf, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
 import { InlineView, PhoneRows, useDB } from "../context.js";
 import { Icon, OptionPill, type Anchor } from "../ui.js";
 import { cardKeys } from "../cardKeys.js";
-import { CardBody, cardProperties, EmptyState, groupProperty, RowMenu, useAddRow } from "./shared.js";
+import { CardBody, cardProperties, EmptyState, GestureNote, type NoteAction, groupProperty, RowMenu, useAddRow } from "./shared.js";
+import { completedNote, completeRows, DeletedBar, SelectionBar } from "./Table.js";
+import { useRowPick } from "./rowPick.js";
 import { scoped } from "../logic/filters.js";
 import { useScrollEdges } from "../scrollEdges.js";
 import { BasedIconButton } from "@based/ui/astryx";
@@ -24,16 +26,20 @@ let dragging: { rowID: string; from: string; lane?: string | undefined } | null 
 /** Ziel beim Ziehen mit dem Finger: Spalte, Bahn und die Karte, vor der abgelegt wird (`null` = am Ende). */
 interface TouchDrop { groupID: string; laneID: string | undefined; before: string | null }
 
+/** Ist die Karte gewählt (layouts/rowPick.tsx)? Als Kontext, damit Bahnen und Spalten es nicht durchreichen. */
+const Picked = createContext<(id: string) => boolean>(() => false);
+
 /** Bahn einer Zelle: Property und Gruppe (wie im Abfrageergebnis). */
 interface Lane { propertyID: string; id: string }
 
-const Card = memo(function Card({ row, props, agent, draggable, groupID, laneID, onMenu, onEditTitle }: {
+const Card = memo(function Card({ row, props, agent, draggable, groupID, laneID, onMenu, onEditTitle, picked }: {
+  picked: boolean;
   row: Block; props: PropertySchema[]; agent: boolean; draggable: boolean; groupID: string; laneID?: string | undefined;
   onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block, el: HTMLElement) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
-    <div ref={ref} className="dbui-card" data-row-id={row.id} draggable={draggable} role="listitem"
+    <div ref={ref} className="dbui-card" data-row-id={row.id} data-picked={picked ? "" : undefined} aria-description={picked ? "Selected" : undefined} draggable={draggable} role="listitem"
       onDragStart={(e) => { dragging = { rowID: row.id, from: groupID, lane: laneID }; e.dataTransfer.setData(DRAG_TYPE, row.id); e.dataTransfer.effectAllowed = "move"; }}
       onDragEnd={() => { dragging = null; }}
       onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}>
@@ -54,6 +60,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView, to
   addView?: DatabaseView | undefined;
 }) {
   const { store, locked, isAgentEdit } = useDB();
+  const picked = useContext(Picked);
   const scrollRef = useRef<HTMLDivElement>(null);
   const phone = useContext(PhoneRows);
   const [over, setDrop] = useState<{ before: string | null } | null>(null);
@@ -120,7 +127,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView, to
           <div className="dbui-board-inner static">
             {rows.map((row) => (
               <div key={row.id} className={"dbui-card-slot static" + (drop?.before === row.id ? " drop-before" : "")}>
-                <Card row={row} props={props} agent={isAgentEdit(row)} draggable={!locked && !phone} groupID={group.id} laneID={lane?.id} onMenu={onMenu} onEditTitle={onEditTitle} />
+                <Card row={row} props={props} picked={picked(row.id)} agent={isAgentEdit(row)} draggable={!locked && !phone} groupID={group.id} laneID={lane?.id} onMenu={onMenu} onEditTitle={onEditTitle} />
               </div>
             ))}
           </div>
@@ -131,7 +138,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView, to
             return (
               <div key={vi.key} className={"dbui-card-slot" + (drop?.before === row.id ? " drop-before" : "")} data-index={vi.index} ref={virtualizer.measureElement}
                 style={{ transform: `translateY(${vi.start}px)` }}>
-                <Card row={row} props={props} agent={isAgentEdit(row)} draggable={!locked && !phone} groupID={group.id} laneID={lane?.id} onMenu={onMenu} onEditTitle={onEditTitle} />
+                <Card row={row} props={props} picked={picked(row.id)} agent={isAgentEdit(row)} draggable={!locked && !phone} groupID={group.id} laneID={lane?.id} onMenu={onMenu} onEditTitle={onEditTitle} />
               </div>
             );
           })}
@@ -243,6 +250,17 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
       cancel() { setTouch(null); },
     };
   };
+  // Mehrere Karten auf einmal, Spalte für Spalte wie zu sehen; am Telefon hält man die Karte zum Verschieben.
+  const order = useMemo(() => [...new Set((result.groups ?? []).flatMap((g) => g.rows.map((r) => r.id)))], [result]);
+  const [note, setNote] = useState<NoteAction | null>(null);
+  const [deleted, setDeleted] = useState(0);
+  const markDone = (ids: string[]) => {
+    const n = completeRows(store, db, ids);
+    pick.clear();
+    setDeleted(0);
+    if (n) setNote({ text: completedNote(n), label: "Undo", run: () => store.undo() });
+  };
+  const pick = useRowPick(order, !locked && !phone, completionOf(db) ? markDone : undefined);
   useRowGestures(boardRef, phone ? { row: ".dbui-card[data-row-id]", ghost: "dbui-root", free: true, at: (el) => (locked ? {} : { lift: () => lift(el) }) } : undefined);
   if (!gp || !result.groups) return <EmptyState>Group this board by a Status or Select property (View settings → Group by).</EmptyState>;
   const hidden = view.groupBy?.hiddenGroups ?? [];
@@ -253,6 +271,10 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
   // 11. 12. 2026: Reichen die Spalten über den Rand, blendet die Kante aus – man sieht, dass es seitlich weitergeht.
   const more = useScrollEdges(boardRef);
   return (
+    <Picked.Provider value={pick.has}>
+    <div className="dbui-board-wrap" {...pick.props}>
+    {pick.ids.length ? <SelectionBar ids={pick.ids} onClear={pick.clear} onDeleted={(n) => { setNote(null); setDeleted(n); }} onDone={markDone} />
+      : note ? <GestureNote note={note} onDone={() => setNote(null)} /> : deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
     <div className={"dbui-board" + (lanes ? " lanes" : "")} data-testid="board" onKeyDown={cardKeys} ref={boardRef} data-more-left={more.left ? "" : undefined} data-more-right={more.right ? "" : undefined}>
       {/* Die Spalte „No …“ steht nur da, wenn etwas drin liegt – leer nimmt sie dem Board den ersten Platz weg. */}
       {lanes ? <Lanes view={view} gp={gp} props={props} prop={lanes.prop} lanes={lanes.lanes} onMenu={onMenu} onEditTitle={onEditTitle} touch={touch} />
@@ -270,5 +292,7 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
       {editing && editRow && <CellEditor row={editRow} prop={title} anchor={editing.anchor} onClose={() => setEditing(null)} />}
     </div>
+    </div>
+    </Picked.Provider>
   );
 }

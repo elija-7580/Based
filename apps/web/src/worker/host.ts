@@ -89,6 +89,7 @@ import {
   migrateAssetURLBlocks,
   pv,
   setValue,
+  setValues,
   type Stamp,
   isTaskTracker,
 } from "@based/core";
@@ -314,7 +315,7 @@ export class StoreHost {
         case "includeDatabase": reply(this.includeDatabase(msg.pageID, msg.databaseID)); break;
         case "listDatabases": reply(this.listDatabases(msg.query, msg.limit)); break;
         case "relationCandidates": reply(this.relationCandidates(msg.pageID, msg.databaseID, msg.query, msg.limit, msg.exclude)); break;
-        case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs)); break;
+        case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs, msg.limit)); break;
         case "datedSources": reply(datedSources(this.store)); break;
         case "datedPages": reply(datedPages(this.store, msg.fromMs, msg.toMs, msg.databaseIDs)); break;
         case "openTasks": reply(openTasks(this.store)); break;
@@ -686,6 +687,7 @@ export class StoreHost {
         return true;
       }
       case "completeDue": return this.completeDue(c.rowID);
+      case "completeDueMany": return this.completeDueMany(c.rowIDs);
       case "completeTodo": return checkTodo(store, c.blockID);
       case "todoToTask": {
         const made = todoToTask(store, c.blockID);
@@ -838,6 +840,16 @@ export class StoreHost {
     if (!done) return false;
     setValue(this.store, rowID, done.propertyID, pv(done.kind, done.value));
     return true;
+  }
+
+  private completeDueMany(rowIDs: readonly string[]): { marked: number } {
+    const edits = rowIDs.flatMap((rowID) => {
+      const db = databaseOfRow(this.store, rowID);
+      const done = db && doneValue(db);
+      return done ? [{ rowID, propertyID: done.propertyID, value: pv(done.kind, done.value) }] : [];
+    });
+    setValues(this.store, edits, "Mark done");
+    return { marked: edits.length };
   }
 
   private seedDueTasks(overdue = 0): string {

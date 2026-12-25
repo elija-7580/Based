@@ -111,6 +111,13 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     if (e.key === "Escape" && target instanceof HTMLInputElement && target.dataset.taskTitleRow) e.stopPropagation();
     return;
   }
+  // ⌘A, solange noch nichts den Fokus hat: in die Ansicht gehen und dort alles wählen (sonst fiele die Taste ins Leere).
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a" && !readOnly && !e.defaultPrevented && idleFocus(target) && !document.querySelector("dialog[open], [role=dialog]")) {
+    if (!focusView(root)) return;
+    e.preventDefault(); e.stopPropagation();
+    document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "a", metaKey: e.metaKey, ctrlKey: e.ctrlKey, bubbles: true, cancelable: true }));
+    return;
+  }
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
   const field = target.matches("input, textarea") || target.isContentEditable;
   // Das Feld hat den Fokus, bevor der nächste Frame den Puffer abliefert: erst den Puffer, dann diese Taste.
@@ -157,6 +164,10 @@ function trackerKeys(e: KeyboardEvent, root: HTMLElement, store: WorkspaceStore,
     if (!row || !at) return;
     done();
     if (!e.repeat) assign(row, at);
+  } else if (key === "e" && !readOnly && root.querySelector("[data-mark-done] button")) {
+    // Mehrere gewählt: alle auf einmal, ein Undo.
+    done();
+    root.querySelector<HTMLElement>("[data-mark-done] button")!.click();
   } else if (key === "e" && !readOnly) {
     const row = focusedRow(root), to = completedOption(store, databaseID);
     if (!row || !to) return;
@@ -391,7 +402,7 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
       <View createRowRef={createRow} store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} />
       <AgentBadges root={body} snap={state.agents} nowMs={now} onOpenRun={(id) => { location.hash = "agent-" + id; }} />
       {/* Die Tasten des Bereichs (keymap.ts, Stelle „Tasks“), sichtbar unter der Ansicht */}
-      <AreaKeys testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: ACTION_KEYS.edit, label: "rename" }, { keys: "S", label: "status" }, ...(assign ? [{ keys: ACTION_KEYS.assign, label: "assign" }] : []), { keys: ACTION_KEYS.done, label: "complete" }, { keys: ACTION_KEYS.select, label: "select" }, { keys: ACTION_KEYS.create, label: "new task" }, { keys: ACTION_KEYS.search, label: "search" }, { keys: "1–9", label: "switch view" }]} />
+      <AreaKeys testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: ACTION_KEYS.edit, label: "rename" }, { keys: "S", label: "status" }, ...(assign ? [{ keys: ACTION_KEYS.assign, label: "assign" }] : []), { keys: ACTION_KEYS.done, label: "complete" }, { keys: ACTION_KEYS.select, label: "select" }, { keys: ACTION_KEYS.selectAll, label: "select all" }, { keys: ACTION_KEYS.create, label: "new task" }, { keys: ACTION_KEYS.search, label: "search" }, { keys: "1–9", label: "switch view" }]} />
     </div>
   );
 }

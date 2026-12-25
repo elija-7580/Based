@@ -178,10 +178,10 @@ export function matchesEvent(event: CalendarEvent, query: string) {
   return query.toLowerCase().trim().split(/\s+/).every(word => text.includes(word));
 }
 
-export function adjacentEvent(events: readonly CalendarEvent[], selected: string | undefined, direction: 1 | -1) {
-  const index = events.findIndex(e => eventKey(e) === selected);
-  if (index < 0) return direction === 1 ? events[0] : events.at(-1);
-  return events[Math.max(0, Math.min(events.length - 1, index + direction))];
+export function adjacentStop(stops: readonly string[], selected: string | undefined, direction: 1 | -1) {
+  const index = selected === undefined ? -1 : stops.indexOf(selected);
+  if (index < 0) return direction === 1 ? stops[0] : stops.at(-1);
+  return stops[Math.max(0, Math.min(stops.length - 1, index + direction))];
 }
 
 /** Open on useful hours after midnight. Keep late calls and overnight shifts visible. */
