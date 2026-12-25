@@ -284,7 +284,7 @@ test("report (BSD-632): a refused upload doesn't block the entry; stats show it;
 test("report (BSD-632): with WAITLIST_RELOAD=1 a change to report.mjs restarts the service too", async () => {
   const dir = mkdtempSync(join(tmpdir(), "based-api-reload-"));
   writeFileSync(join(dir, "waitlist.mjs"), readFileSync(SERVER));
-  writeFileSync(join(dir, "report.mjs"), readFileSync(join(ROOT, "server", "report.mjs")));
+  for (const f of ["report.mjs", "mail.mjs", "mail.png"]) writeFileSync(join(dir, f), readFileSync(join(ROOT, "server", f)));
   const child = spawn(process.execPath, ["--no-warnings", join(dir, "waitlist.mjs")], {
     env: { ...process.env, PORT: "0", WAITLIST_DB: join(dir, "w.sqlite"), WAITLIST_RELOAD: "1", WAITLIST_RELOAD_MS: "100", NOTION_TOKEN: "" },
     stdio: ["ignore", "pipe", "pipe"]

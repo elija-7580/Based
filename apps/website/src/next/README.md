@@ -74,8 +74,9 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
 ## Offen seit dem Umschalten (25. 12. 2026)
 
 1. Imprint: Vor dem ersten bezahlten Angebot braucht er mehr als Ort und E-Mail (Anschrift, Gewerbe). Das entscheidet Elijá.
-2. Die Einladungen öffnen noch die Beta vom November (nur Notizen). `/beta/` und `/download/` sagen das; beide Sätze
-   ändern, sobald Eingeladene die volle App bekommen.
+2. Eingeladene bekommen noch keine App (Elijá, 25. 12. 2026), nur eine Mail, die ihre Anmeldung bestätigt
+   (`server/mail.mjs`, einrichten mit `deploy/website/setup-mail.sh`). Öffnet die Beta, ändern sich `/beta/`, `/download/`,
+   die Frage „How do I join the beta?“, der Schluss jeder Seite (`end` in `lib/html.mjs`) und der Text der Mail.
 3. Bilder in `shots/`: am 25. 12. neu aufgenommen (706a40478) und mit ba1212a80 („Today“) samt PR 403 Bildpunkt für
    Bildpunkt verglichen: gleich. Tastenkappen gehören nicht hinein: die App zeigt sie nur, solange ⌘ gehalten wird. Bereiche mit eigener Spalte neben
    der Leiste stehen in `COLUMN` (`lib/html.mjs`), damit der Ausschnitt erst dahinter beginnt.

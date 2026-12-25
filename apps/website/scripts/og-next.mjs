@@ -6,6 +6,7 @@
 // headline, a colour or a drawing; build-next.mjs only copies the results and needs no browser.
 //
 //   node apps/website/scripts/og-next.mjs            (needs Playwright with Chromium)
+//   node apps/website/scripts/og-next.mjs beta confirmation  only these; `confirmation` is the head of the mail (server/mail.png)
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -33,12 +34,25 @@ h1{position:absolute;left:60px;top:148px;width:1080px;font-size:${small ? 62 : 7
 <body data-tone="${tone(p.path)}"><span class="brand">${lockup()}</span><h1>${h1}</h1><p class="lead">${p.description}</p>${art(who)}`;
 };
 
+/** Head of the confirmation mail, 560 × 200 at twice the size: the desk of /beta/ and somebody who waits. */
+const mailHead = () => `<!doctype html><html lang="en"><meta charset="utf-8"><style>${css}
+body{position:relative;width:560px;height:200px;overflow:hidden;background:var(--desk)}
+.brand{position:absolute;left:20px;top:16px;zoom:1.25}
+.ink{--u:.72px;position:absolute;right:36px;bottom:0}</style>
+<body data-tone="${tone("/beta/")}"><span class="brand">${lockup()}</span>${art("wait")}`;
+
+const only = process.argv.slice(2), wanted = (name) => !only.length || only.includes(name);
 mkdirSync(join(NEXT, "og"), { recursive: true });
 const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1200, height: 630 }, reducedMotion: "reduce" });
 let n = 0;
-for (const p of PAGES.filter((x) => x.index !== false)) {
+for (const p of PAGES.filter((x) => x.index !== false && wanted(ogName(x)))) {
   await page.setContent(html(p)); await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode())]));
   await page.screenshot({ path: join(NEXT, "og", `${ogName(p)}.jpg`), type: "jpeg", quality: 84 }); n++;
 }
+if (wanted("confirmation")) {
+  const mail = await browser.newPage({ viewport: { width: 560, height: 200 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+  await mail.setContent(mailHead()); await mail.evaluate(() => document.fonts.ready);
+  await mail.screenshot({ path: join(NEXT, "..", "..", "server", "mail.png") }); n++;
+}
 await browser.close();
-console.log(`${n} pictures → src/next/og/`);
+console.log(`${n} pictures → src/next/og/ and server/mail.png`);

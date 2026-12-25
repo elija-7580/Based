@@ -207,21 +207,21 @@ const leaving = {
     split("Afterwards it looks familiar.", ["Same tree, same tables, same slash menu. ⌘K finds pages, and your databases open with the views you built.", "What is new sits next to it: mail, calendar and agents that can work with your old notes."], shot("database", "Imported database as a table in Based", { crop: true }), { link: ["/compare/notion/", "Based and Notion compared"] }) +
     side("Before you cancel Notion", "Give it two weeks and this list. Cancelling can wait, a lost page can't.", sheet({ h: "my list", you: true, list: [["Keep the ZIP", "Store the original export somewhere safe. It is the proof if something is missing."], ["Compare three databases", "Take the ones with the most formulas and look at sums and dates."], ["Work in both for two weeks", "Then update a last time and stop writing in Notion."]], sign: true })),
   faq: [["How long does it take?", "The export depends on Notion and can take hours for a big workspace. The import takes minutes for the structure. The content follows in the background."], ["Can I go back to Notion?", "Yes. Export from Based as Markdown and CSV and import that in Notion. Relations and views are lost on that way."], ["Does Based delete anything in Notion?", "No. It only reads."], ["Is a second import a mess of duplicates?", "No. Pages keep their Notion ID, so the second import updates the first."]],
-  next: [["/compare/notion/", "Based and Notion", "What you gain and what you give up."], ["/import/", "Other sources", "Obsidian, Evernote and more."], ["/beta/", "Private beta", "You need an invitation to start."]],
+  next: [["/compare/notion/", "Based and Notion", "What you gain and what you give up."], ["/import/", "Other sources", "Obsidian, Evernote and more."], ["/beta/", "Private beta", "Not open yet. Get on the list."]],
 };
 
 /* ---------- About ---------- */
 const beta = {
-  path: "/beta/", name: "Private beta", date: D, end: false,
+  path: "/beta/", name: "Private beta", date: "2026-12-25", end: false,
   title: "Join the waitlist for the private beta of Based",
-  description: "Based is in a private beta for Mac and the web. Join the waitlist and I will write when there is room. Free, no card, unsubscribe any time.",
-  body: `<div class="desk desk-h"><div class="wrap page-h"><h1>Join the waitlist.</h1><div><p class="lead">I invite people in small groups, so I can fix what they find before the next group comes. You get one mail when it is your turn.</p>${join({ id: "waitlist" })}</div></div></div>` +
+  description: "The private beta of Based isn't open yet. Join the waitlist: you get a confirmation now and a mail when it opens for you. Free, unsubscribe any time.",
+  body: `<div class="desk desk-h"><div class="wrap page-h"><h1>Join the waitlist.</h1><div><p class="lead">The beta isn't open yet, so there is nothing to download. You get a mail that confirms your place now, and another one when it opens for you.</p>${join({ id: "waitlist" })}</div></div></div>` +
     sec("Is it for you?", "", `<div class="verdict"><div data-yes><h3>A good fit</h3><ul><li>You have a Mac with macOS 13 or later, or you use the web app</li><li>You can run a Docker container, or want to learn it</li><li>You write to me when something breaks</li></ul></div><div><h3>Better wait</h3><ul><li>You need an app for Windows, Android or the App Store today</li><li>Your team depends on it from day one</li><li>You can't keep a second copy of your data</li></ul></div></div>`, { cls: "flush" }) +
-    sec("What you get", "Invitations still open the build from November: pages, databases, meeting notes and the import from Notion. Mail, calendar and agents are in the current code and not in that build yet.", status(STATUS)) +
+    sec("How far it is", "Nobody on the list gets an app yet. This is where each part stands.", status(STATUS)) +
     desk("The deal", "", facing(
       { h: "You", you: true, list: [["Tell me what breaks", "Help, Report a Problem in the app makes a file. It contains no text from your pages unless you tick the box."], ["Keep your old app for now", "Work with the beta, and keep a copy of what you can't lose."], ["Be blunt", "\"I don't get this screen\" helps more than a feature list."]] },
       { h: "Me", list: [["Small groups", "So I can fix what you find before the next group comes."], ["No bill", "The beta is free, and so is the app afterwards."], ["An open door", "You can take everything out at any time, as Markdown, CSV or a full archive."]] })),
-  faq: [["When does the next group start?", "There is no fixed date. It depends on what the current group finds."], ["What does it cost?", "Nothing."], ["What do you do with my address?", `I write when the beta opens for you, and that is all. Details are in the <a href="/privacy/">privacy policy</a>.`]],
+  faq: [["When does the beta open?", "There is no date yet. I will invite people in small groups, and everybody on the list gets a mail when it is their turn."], ["I got no confirmation. What now?", `It usually arrives within a few minutes. Look in the spam folder, then write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a>.`], ["What does it cost?", "Nothing."], ["What do you do with my address?", `I confirm your place and write when the beta opens for you, and that is all. Details are in the <a href="/privacy/">privacy policy</a>.`]],
 };
 const inspirations = {
   path: "/inspirations/", name: "Inspirations", crumbs: R, date: D,
@@ -241,7 +241,7 @@ const roadmap = {
       { s: "done", h: "Works today", list: [["Pages and databases", "Block editor, ten views, relations, formulas, history"], ["Tasks and projects", "Board, Gantt, milestones, GitHub issues"], ["Mail and calendar", "IMAP, Google, iCloud, CalDAV"], ["Agents", "Runs on the server, approvals, squads, plans, routines"], ["Import", "Notion and 14 other sources"], ["MCP", "Both directions"], ["Mac app, web app, server", "Docker, backups, sharing"]] },
       { s: "working", h: "In testing", list: [["Accounts for several people", "Owner, admins and members, each with their own sign-in"], ["Company login", "OpenID Connect, tried with a test provider so far"], ["iPhone app", "Internal test"], ["Apple Watch app", "Together with the iPhone app"], ["Editing the same line together", "A switch in the settings"], ["Computer sound in calls", "Works in tests, needs more real calls"]] },
       { s: "open", h: "Planned", list: [["Support and licences for companies", "Prices will stand on the pricing page"], ["Public TestFlight", "After the Mac beta is stable"], ["Database automations", "When a field changes, do something"], ["Read-only tokens for AI apps", "So a client can look but not write"], ["Apps for Windows, Linux and Android", "The web app works there today"]] }])}</div></section>`,
-  next: [["/beta/", "Private beta", "Try what works."], ["/pricing/", "Pricing", "Free for everyone. Companies pay for help."], ["/manifesto/", "Manifesto", "Why I build this."]],
+  next: [["/beta/", "Private beta", "Not open yet. Get on the list."], ["/pricing/", "Pricing", "Free for everyone. Companies pay for help."], ["/manifesto/", "Manifesto", "Why I build this."]],
 };
 const manifesto = {
   path: "/manifesto/", name: "Manifesto", crumbs: R, date: D, article: true,
@@ -267,7 +267,7 @@ const ALL = [
   ["Is it free?", `Yes, for everyone and with every feature, during the beta and after it. Companies can pay for support and for a licence of their own. Those prices are coming soon, see <a href="/pricing/">Pricing</a>.`],
   ["Is there a hosted version?", PRICE.hosted],
   ["How is Based funded?", `By donations today, and later by companies that pay for support or a licence. There are no investors and no ads. You can <a href="${SPONSORS}">sponsor Based on GitHub</a> from $3 a month or once, and sponsors get nothing extra.`],
-  ["How do I join the beta?", `Put your address on the <a href="/beta/">waitlist</a>. I invite people in small groups.`],
+  ["How do I join the beta?", `It isn't open yet. Put your address on the <a href="/beta/">waitlist</a>: you get a confirmation right away and another mail when it opens for you.`],
   ["How do I report a problem?", `In the app with Help, Report a Problem, or by mail to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a>. Reports contain no page text unless you tick the box.`],
   ["Where is my data stored?", `On your devices and on your own server. Nothing is stored with me. <a href="/security/">Security</a> lists every connection.`],
   ["Do I need a server?", "For one Mac with pages and databases, no. For sync, mail, the web app and agents that run in the background, yes."],
@@ -303,7 +303,7 @@ const docs = DOCS.map(([f, p, name, title, description], i) => ({
 const legal = [
   { path: "/imprint/", name: "Imprint", date: "2026-12-25", end: false, title: "Imprint and media disclosure for basednotes.app", description: "Who is behind Based: media owner, contact and the disclosure required by Austrian media law, plus licence, links and trademark notes.", body: prose(clean(read("legal/imprint.html"))) },
   { path: "/privacy/", name: "Privacy", date: "2026-12-25", end: false, title: "Privacy policy for basednotes.app and the waitlist", description: "How basednotes.app handles your data: no cookies, no ads, no scripts from other companies. Waitlist addresses stay on our own server in Germany.", body: prose(clean(read("legal/privacy.html"))) },
-  { path: "/download/", name: "Download", date: D, end: false, index: false, title: "Download the Based beta for Mac with your invitation", description: "Download the Based beta for macOS with the personal link from your invitation, install it, and send feedback when something doesn't work right.", body: prose(clean(read("info/download.html"))) },
+  { path: "/download/", name: "Download", date: "2026-12-25", end: false, index: false, title: "Download the Based beta for Mac with your invitation", description: "There is no public download of Based yet. The beta opens later, for people on the waitlist, with a personal link.", body: prose(clean(read("info/download.html"))) },
   { path: "/404.html", name: "Not found", date: D, end: false, index: false, title: "This page doesn't exist, but these ones on Based do", description: "The address doesn't lead anywhere on basednotes.app. Go back to the home page, look at the product overview, or read the docs for your own server.", body: open(`This page was ${strike("crossed out")}.`, "The address is wrong or the page moved.", { btns: [["/", "Home", true], ["/workspace/", "Overview"], ["/docs/", "Docs"]] }) },
 ];
 export const more = [pricing, hosting, security, mcp, keyboard, imports, leaving, beta, inspirations, roadmap, manifesto, questions, ...docs, ...legal];

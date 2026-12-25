@@ -46,7 +46,8 @@ function waitlist() {
       try {
         const r = await fetch("/api/waitlist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, website: f.website.value }) });
         if (!r.ok) throw new Error(String(r.status));
-        note.textContent = "You are on the list. I will write when the beta opens for you."; note.dataset.state = "ok"; f.dataset.sent = "true";
+        const { mail } = await r.json().catch(() => ({}));
+        note.textContent = `You are on the list. ${mail ? "A mail confirms it, and the next one comes when the beta opens for you." : "I will write when the beta opens for you."}`; note.dataset.state = "ok"; f.dataset.sent = "true";
       } catch { note.innerHTML = `That did not work. Please try again, or write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a>.`; note.dataset.state = "bad"; b.disabled = false; }
     });
     f.email.addEventListener("input", () => { if (note.dataset.state === "bad") { note.innerHTML = before; delete note.dataset.state; } });
