@@ -17,17 +17,43 @@ function compareKeys(a: string, b: string): number {
 
 /** Serialisiert wie Swift mit sortierten Schlüsseln; `undefined`-Felder entfallen wie bei JSON.stringify. */
 export function canonicalStringify(value: unknown): string {
+  if (typeof value === "string") return JSON.stringify(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new Error(`Can't be written as JSON: ${value}`);
+    return JSON.stringify(value);
+  }
   if (value === null || typeof value !== "object") {
-    if (typeof value === "number" && !Number.isFinite(value)) throw new Error(`Can't be written as JSON: ${value}`);
     const s = JSON.stringify(value);
     if (s === undefined) throw new Error(`Can't be written as JSON: ${String(value)}`);
     return s;
   }
   if (Array.isArray(value)) return "[" + value.map((v) => (v === undefined ? "null" : canonicalStringify(v))).join(",") + "]";
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => compareKeys(a, b));
-  return "{" + entries.map(([k, v]) => JSON.stringify(k) + ":" + canonicalStringify(v)).join(",") + "}";
+  // Läuft für jeden geschriebenen Record (erster Abgleich: 150 000): keine Paare anlegen, Schlüssel nur einmal in Anführungszeichen setzen.
+  const o = value as Record<string, unknown>;
+  const keys = Object.keys(o);
+  for (let i = 1; i < keys.length; i++) {
+    if (compareKeys(keys[i - 1]!, keys[i]!) > 0) {
+      keys.sort(compareKeys);
+      break;
+    }
+  }
+  let out = "";
+  for (const k of keys) {
+    const v = o[k];
+    if (v !== undefined) out += (out === "" ? "" : ",") + quotedKey(k) + canonicalStringify(v);
+  }
+  return "{" + out + "}";
+}
+
+/** `"schlüssel":` – Feldnamen wiederholen sich ständig; begrenzt, weil auch IDs Schlüssel sein können (Zellwerte). */
+const quoted = new Map<string, string>();
+function quotedKey(k: string): string {
+  let q = quoted.get(k);
+  if (q === undefined) {
+    q = JSON.stringify(k) + ":";
+    if (quoted.size < 2048) quoted.set(k, q);
+  }
+  return q;
 }
 
 const isPlain = (v: object) => {
