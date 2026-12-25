@@ -83,7 +83,7 @@ export type AssetGetResult =
   | { ok: true; bytes: ArrayBuffer }
   | { ok: false; code: string; message: string };
 
-export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "call" | "calendar" | "agents" | "completeDue" | "completeTodo" | "todoToTask" }>;
+export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "call" | "calendar" | "calendarBatch" | "newTask" | "agents" | "completeDue" | "completeTodo" | "todoToTask" }>;
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
@@ -109,6 +109,10 @@ export type Command =
   /** BSD-168: Seiten über einer Seite (oberste zuerst), auch für Datenbank-Zeilen – Breadcrumb und ⇧⌘U. */
   | { op: "pageAncestors"; id: string }
   | { op: "linkedTask"; from: string; title: string }
+  /** Quick Entry im Kalender: eine Aufgabe im Tracker des Bereichs „Tasks“, fällig am Tag `due` (YYYY-MM-DD) um `dueTime` (HH:MM). */
+  | { op: "newTask"; title: string; due?: string; dueTime?: string }
+  /** Mehrere Änderungen am Based-Kalender als ein Undo-Schritt. */
+  | { op: "calendarBatch"; changes: import("@based/brain/calendar").EventChange[] }
   | { op: "rename"; id: string; title: string; expectedTitle?: string }
   | { op: "trash"; ids: string[] }
   | { op: "restore"; ids: string[] }

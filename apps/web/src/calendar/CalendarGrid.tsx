@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent } from "react";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { BasedButton, BasedCheck, BasedIconButton } from "@based/ui/astryx";
 import { dueDate, taskHint, type DayTask } from "./dayTasks.js";
 import { MONTH_ROWS_MIN, shareRows, useMonthRows, weekRows } from "./monthRoom.js";
 import { Icon } from "../icons.js";
+import { ZOOM_MAX, ZOOM_MIN, type WorkHours } from "../shell/storage.js";
 import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
 
 /** Steht eine Spalte neben der Woche, reicht der Tag: der Monat steht schon im Kopf. */
@@ -25,6 +26,10 @@ interface GridProps {
   narrow?: boolean;
   loading:boolean; day:number; first:number; from:number; now:number; view:View; events:CalendarEvent[];
   conflicts:Set<string>; writable:boolean; zone:string; selected:string | undefined;
+  /** Mehrere gewählte Termine (⌘-Klick, Umschalt-Klick, X, ⌘A). */
+  group:ReadonlySet<string>; mark:(item:CalendarEvent,how:"toggle"|"range")=>void;
+  /** Höhe einer Stunde (1 = normal) und Arbeitszeit in vollen Stunden. */
+  zoom:number; setZoom:(zoom:number)=>void; work:WorkHours|null;
   open:(item:CalendarEvent)=>void; edit:(value:Editor)=>void;
   move:(e:CalendarEvent,start:number,end:number,copy?:boolean)=>void; movable:(e:CalendarEvent)=>boolean;
   /** Spalten (Tag, Woche) bzw. Zellen (Monat). `flow`: Monatsansicht mit eigener Wochenzahl, ohne festen Monat. */
@@ -103,6 +108,45 @@ export function CalendarGrid(p:GridProps) {
   const [whole,setWhole]=useState<{from:number;to:number}>();
   const canvas=useRef<HTMLDivElement>(null);
   const timeline=useRef<HTMLDivElement>(null);
+  // Zoomen: die Uhrzeit unter dem Zeiger (bei Tasten die in der Mitte) bleibt, wo sie ist.
+  const anchor=useRef<number|undefined>(undefined);
+  const shownHeight=useRef(0);
+  const frame=useRef<number|undefined>(undefined);
+  const zoomNow=useRef({zoom:p.zoom,set:p.setZoom});
+  zoomNow.current={zoom:frame.current!==undefined?zoomNow.current.zoom:p.zoom,set:p.setZoom};
+  const headHeight=()=>canvas.current?.querySelector<HTMLElement>(".cal-grid-head")?.offsetHeight ?? 0;
+  const zoomTo=(zoom:number,clientY?:number)=>{
+    const next=Math.min(ZOOM_MAX,Math.max(ZOOM_MIN,zoom));
+    if(next===zoomNow.current.zoom) return;
+    anchor.current=clientY===undefined || !canvas.current ? undefined : clientY-canvas.current.getBoundingClientRect().top-headHeight();
+    zoomNow.current.zoom=next;
+    // Das Trackpad meldet öfter, als ein Bild gezeichnet wird.
+    frame.current??=requestAnimationFrame(()=>{frame.current=undefined;zoomNow.current.set(Math.round(zoomNow.current.zoom*100)/100);});
+  };
+  const timed=view==="day" || view==="week";
+  useLayoutEffect(()=>{
+    const box=canvas.current, height=timeline.current?.offsetHeight ?? 0, before=shownHeight.current;
+    shownHeight.current=height;
+    if(!box || !height || !before || height===before) return;
+    const at=anchor.current ?? (box.clientHeight-headHeight())/2;
+    anchor.current=undefined;
+    box.scrollTop=Math.max(0,(box.scrollTop+at)*height/before-at);
+  },[p.zoom,timed]);
+  // Zwei Finger auf dem Trackpad: Chromium meldet das als Rad mit Strg, WebKit (Safari, Mac-App) als Geste.
+  useEffect(()=>{
+    const box=canvas.current;
+    if(!box || !timed) return;
+    let start=1;
+    const wheel=(e:WheelEvent)=>{ if(!e.ctrlKey) return; e.preventDefault(); zoomTo(zoomNow.current.zoom*Math.exp(-Math.max(-50,Math.min(50,e.deltaY))/100),e.clientY); };
+    type Pinch=Event&{scale:number;clientY:number};
+    const begin=(e:Event)=>{ e.preventDefault(); start=zoomNow.current.zoom; };
+    const pinch=(e:Event)=>{ e.preventDefault(); zoomTo(start*(e as Pinch).scale,(e as Pinch).clientY); };
+    box.addEventListener("wheel",wheel,{passive:false});
+    box.addEventListener("gesturestart",begin);
+    box.addEventListener("gesturechange",pinch);
+    return ()=>{ box.removeEventListener("wheel",wheel); box.removeEventListener("gesturestart",begin); box.removeEventListener("gesturechange",pinch); };
+  },[timed]);
+  const pull=useRef<{y:number;zoom:number}|undefined>(undefined);
   const selected=useRef<HTMLDivElement>(null);
   const zoneClock=useMemo(()=> p.zone ? new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit", timeZone:p.zone}):null,[p.zone]);
   const month=useRef<HTMLDivElement>(null);
@@ -161,6 +205,9 @@ export function CalendarGrid(p:GridProps) {
       {rest && rows.length>limit ? <BasedButton label={"+"+(rows.length-limit)+" more"} ariaLabel={"Show all "+rows.length+" tasks due "+keyForDay(d)} variant="ghost" onClick={()=>p.go(d,"list")} /> : null}
     </div>;
   };
+  const picked=(e:CalendarEvent)=>p.group.has(eventKey(e))||undefined;
+  // ⌘-Klick nimmt einen Termin dazu oder heraus, Umschalt-Klick alles bis zu ihm. Strg-Klick ist am Mac das Kontextmenü.
+  const click=(ev:MouseEvent,e:CalendarEvent)=>ev.metaKey || ev.ctrlKey ? p.mark(e,"toggle") : ev.shiftKey ? p.mark(e,"range") : p.open(e);
   if(view==="list") return <div className="cal-list" data-testid="calendar-agenda">
     {events.length===0 ? <p className="t-desc">No events in these seven days.</p> : null}
     {days.map(d=>{
@@ -168,8 +215,8 @@ export function CalendarGrid(p:GridProps) {
       if(!rows.length && !p.tasks?.get(d)?.length) return null;
       return <section key={d}><h3 className="t-section">{longDate.format(d)}</h3>
         {due(d,Infinity,true)}
-        {rows.map(e=><div className="cal-list-item" key={eventKey(e)} onClick={()=>p.open(e)} onKeyDown={keyboard(()=>p.open(e))} role="button"
-          tabIndex={0} data-selected={p.selected===eventKey(e)||undefined} ref={p.selected===eventKey(e)?selected:null}>
+        {rows.map(e=><div className="cal-list-item" key={eventKey(e)} onClick={ev=>click(ev,e)} onKeyDown={keyboard(()=>p.open(e))} role="button"
+          tabIndex={0} data-selected={p.selected===eventKey(e)||undefined} data-picked={picked(e)} aria-pressed={p.group.size?!!picked(e):undefined} ref={p.selected===eventKey(e)?selected:null}>
           <span className="t-data">{timeRange(e)}</span><div><strong>{e.title}</strong>{p.conflicts.has(eventKey(e))?<span className="cal-clash t-meta"> · Overlap</span>:null}{e.location ? <p className="t-desc">{e.location}</p>:null}</div>
           {p.several ? <span className="t-meta">{e.calendar}</span> : null}
         </div>)}</section>;
@@ -210,9 +257,9 @@ export function CalendarGrid(p:GridProps) {
     const clash=p.conflicts.has(eventKey(e));
     const description=[timeRange(e),e.title,e.location,e.calendar,clash?"Overlaps another event":undefined,e.free?"Free":undefined].filter(Boolean).join(" · ");
     return <div key={eventKey(e)} className="cal-event" style={style} role="button" tabIndex={0} title={description} aria-label={description}
-      data-conflict={clash||undefined} data-calendar={p.color(e.calendarID)} data-free={e.free||undefined} data-selected={p.selected===eventKey(e)||undefined}
+      data-conflict={clash||undefined} data-calendar={p.color(e.calendarID)} data-free={e.free||undefined} data-selected={p.selected===eventKey(e)||undefined} data-picked={picked(e)} aria-pressed={p.group.size?!!picked(e):undefined}
       ref={p.selected===eventKey(e)?selected:null} data-compact={compact||undefined} data-timed={!compact||undefined} data-testid={e.ref?"agenda-editable":"agenda-event"}
-      onClick={(ev)=>{ev.stopPropagation();p.open(e);}} onKeyDown={keyboard(()=>p.open(e))}
+      onClick={(ev)=>{ev.stopPropagation();click(ev,e);}} onKeyDown={keyboard(()=>p.open(e))}
       draggable={draggable} onDragStart={(ev)=>{
         ev.stopPropagation();
         ev.dataTransfer.setData("application/x-based-calendar","move"); ev.dataTransfer.effectAllowed="copyMove";
@@ -290,7 +337,7 @@ export function CalendarGrid(p:GridProps) {
     return {a:a<=d?0:minutes(a),b:b>=nextDay(d)?1440:minutes(b),label};
   };
   return <div ref={canvas} className="cal-scroll" aria-label="Time grid" data-count={days.length}>
-    <div className="cal-layout" data-wide={!!zoneClock||undefined} data-days={days.length} data-many={days.length>7||undefined} style={{"--cal-columns":days.length} as CSSProperties}>
+    <div className="cal-layout" data-wide={!!zoneClock||undefined} data-days={days.length} data-many={days.length>7||undefined} data-low={p.zoom<0.75||undefined} style={{"--cal-columns":days.length,"--zoom":p.zoom} as CSSProperties}>
       <div className="cal-grid-head">
         <div className="cal-zone t-meta">{zoneClock ? <span>{p.zone.split("/").at(-1)?.replaceAll("_"," ")}</span>:null}{zoneClock ? <span>Local</span>:null}</div>
         {days.map(d=><div className="cal-day" key={d} data-today={d===today||undefined}>{dayButton(d)}</div>)}
@@ -316,7 +363,20 @@ export function CalendarGrid(p:GridProps) {
           {due(d,days.length>7?2:3)}
         </div>)}
       </div>
-      <div className="cal-time-labels" aria-hidden="true">
+      <div className="cal-time-labels" aria-hidden="true" title="Drag to change the height of the hours, double-click to reset"
+        onPointerDown={ev=>{
+          if(ev.button!==0 || ev.pointerType==="touch") return;
+          ev.preventDefault();
+          ev.currentTarget.setPointerCapture(ev.pointerId);
+          pull.current={y:ev.clientY,zoom:p.zoom};
+        }} onPointerMove={ev=>{
+          // Die gegriffene Uhrzeit folgt dem Zeiger, der obere Rand der Ansicht bleibt stehen.
+          const from=pull.current;
+          if(!from || !canvas.current) return;
+          const top=canvas.current.getBoundingClientRect().top+headHeight();
+          const near=Math.max(60,from.y-top);
+          if(Math.abs(ev.clientY-from.y)>2 || p.zoom!==from.zoom) zoomTo(from.zoom*Math.max(0.1,near+ev.clientY-from.y)/near,top);
+        }} onPointerUp={()=>{pull.current=undefined;}} onPointerCancel={()=>{pull.current=undefined;}} onDoubleClick={ev=>zoomTo(1,ev.clientY)}>
         {hours.map(h=><div key={h} className="t-meta">{zoneClock?<span>{zoneClock.format(atMinutes(from,h*60))}</span>:null}<span>{String(h).padStart(2,"0")}:00</span></div>)}
       </div>
       <div className="cal-lanes" ref={timeline}>
@@ -339,7 +399,11 @@ export function CalendarGrid(p:GridProps) {
             }} onPointerUp={stop} onPointerCancel={()=>setSelection(undefined)}
             onClick={ev=>{if(p.writable && ev.target===ev.currentTarget && pointer.current==="touch")
               p.edit({defaultStart:atMinutes(d,position(ev.currentTarget,ev.clientY))});}}>
-            {place(events,d).map(({item,from:a,to:b,column,columns})=>chip(item,{top:pct(a),height:"calc("+pct(b-a)+" - 1px)",left:100*column/columns+"%",width:"calc("+100/columns+"% - 2px)"},false,d))}
+            {p.work && !weekend(d) ? <>
+              {p.work.from>0 ? <div className="cal-off" style={{top:0,height:pct(p.work.from*60)}} /> : null}
+              {p.work.to<24 ? <div className="cal-off" style={{top:pct(p.work.to*60),bottom:0}} /> : null}
+            </> : null}
+            {place(events,d,24/Math.min(1,p.zoom)).map(({item,from:a,to:b,column,columns})=>chip(item,{top:pct(a),height:"calc("+pct(b-a)+" - 1px)",left:100*column/columns+"%",width:"calc("+100/columns+"% - 2px)"},false,d))}
             {sel ? <div className="cal-selection t-meta" data-testid="calendar-selection" style={{top:pct(sel.a),height:pct(sel.b-sel.a)}}>
               {sel.label}</div> : null}
             {focus!==undefined ? <div className="cal-selection t-meta" style={{top:pct(focus),height:pct(60)}}>{clock(atMinutes(d,focus))}</div> : null}
