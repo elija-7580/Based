@@ -328,7 +328,7 @@ export function installMailFake(opts: MailFakeOptions) {
     },
     saveDraft: (input: { accountId: string; to: Addr[]; subject: string; text: string; html?: string }) => {
       control.drafts.push(input);
-      add({ threadId: `t-draft-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, subject: input.subject, text: input.text, date: Date.now(), folder: "Drafts" });
+      add({ threadId: `t-draft-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, subject: input.subject, text: input.text, ...(input.html ? { html: input.html } : {}), date: Date.now(), folder: "Drafts" });
       bump();
     },
   };

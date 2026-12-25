@@ -5,11 +5,31 @@
 // Schreibfeld ist ein `contenteditable`; was es enthält, läuft hier durch eine enge Erlaubnisliste, bevor es im Entwurf
 // landet (der Server bereinigt beim Senden noch einmal). Daneben steht immer eine Textfassung, die ohne HTML lesbar ist.
 
+import { splitDraftText } from "@based/brain/mail";
+import { color } from "@based/design-tokens";
+
 /** Erlaubte Elemente; alles andere wird ausgepackt (Inhalt bleibt), Skripte und Stile fallen ganz weg. */
-const KEEP = new Set(["B", "STRONG", "I", "EM", "U", "S", "STRIKE", "A", "UL", "OL", "LI", "BR", "DIV", "P", "BLOCKQUOTE"]);
+const KEEP = new Set(["B", "STRONG", "I", "EM", "U", "S", "STRIKE", "A", "UL", "OL", "LI", "BR", "DIV", "P", "BLOCKQUOTE", "FONT", "IMG"]);
 const DROP = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "LINK", "META", "TITLE", "HEAD", "SVG", "MATH", "FORM", "INPUT", "BUTTON", "TEXTAREA", "SELECT"]);
 const BLOCK = new Set(["DIV", "P", "LI", "UL", "OL", "BLOCKQUOTE"]);
-const MARKS = "b,strong,i,em,u,s,strike,a,ul,ol,blockquote";
+const MARKS = "b,strong,i,em,u,s,strike,a,ul,ol,blockquote,font,img";
+
+/** Schriftgrößen (`<font size>`, die Form versteht jedes Mailprogramm); 3 ist normal und braucht kein Element. */
+export const RICH_SIZES = [{ value: "2", label: "Small" }, { value: "3", label: "Normal" }, { value: "4", label: "Large" }, { value: "6", label: "Huge" }] as const;
+/** Schriftfarben wie im Editor (helle Werte der Tokens `block-*-text`, denn die Farbe geht so an den Empfänger); „Default“ ist dessen eigene. */
+const tone = (name: string) => color(name, "light").toLowerCase();
+export const RICH_COLORS = [
+  { value: tone("ink"), label: "Default" }, { value: tone("block-red-text"), label: "Red" }, { value: tone("block-orange-text"), label: "Orange" },
+  { value: tone("block-green-text"), label: "Green" }, { value: tone("block-blue-text"), label: "Blue" }, { value: tone("block-purple-text"), label: "Purple" },
+];
+const SIZE_OK = new Set<string>(RICH_SIZES.filter((s) => s.value !== "3").map((s) => s.value));
+const COLOR_OK = new Set<string>(RICH_COLORS.slice(1).map((c) => c.value));
+
+/** Bilder im Text stehen als `data:`-Adresse; der Server hängt sie beim Senden als eingebettete Anhänge an. */
+const IMAGE_SRC = /^data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/]+=*$/i;
+/** Ein Bild und alle zusammen, in Zeichen (Grenzen des Servers beim Zurücklesen: 512 KiB und 2 MiB). */
+export const RICH_IMAGE_CHARS = Math.floor((512 * 1024) / 3) * 4;
+export const RICH_IMAGES_CHARS = Math.floor((2 * 1024 * 1024) / 3) * 4;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" })[c]!);
 
@@ -19,12 +39,12 @@ export function safeHref(raw: string | null): string | undefined {
   return /^(https?:\/\/|mailto:)/i.test(href) ? href : undefined;
 }
 
-function clean(node: Node, doc: Document): Node[] {
+function clean(node: Node, doc: Document, room: { chars: number }): Node[] {
   if (node.nodeType === 3) return [doc.createTextNode(node.textContent ?? "")];
   if (node.nodeType !== 1) return [];
   const el = node as Element, tag = el.tagName.toUpperCase();
   if (DROP.has(tag)) return [];
-  const kids = [...el.childNodes].flatMap((c) => clean(c, doc));
+  const kids = [...el.childNodes].flatMap((c) => clean(c, doc, room));
   if (!KEEP.has(tag)) return kids;
   if (tag === "A") {
     const href = safeHref(el.getAttribute("href"));
@@ -34,16 +54,36 @@ function clean(node: Node, doc: Document): Node[] {
     a.append(...kids);
     return [a];
   }
+  if (tag === "IMG") {
+    const src = (el.getAttribute("src") ?? "").trim();
+    if (src.length > RICH_IMAGE_CHARS + 32 || src.length > room.chars || !IMAGE_SRC.test(src)) return [];
+    room.chars -= src.length;
+    const img = doc.createElement("img");
+    img.setAttribute("src", src);
+    img.setAttribute("alt", (el.getAttribute("alt") ?? "").slice(0, 200));
+    const width = el.getAttribute("width") ?? "";
+    if (/^[1-9]\d{0,3}$/.test(width)) img.setAttribute("width", width);
+    return [img];
+  }
+  if (tag === "FONT") {
+    const size = el.getAttribute("size") ?? "", ink = (el.getAttribute("color") ?? "").toLowerCase();
+    if (!SIZE_OK.has(size) && !COLOR_OK.has(ink)) return kids;
+    const font = doc.createElement("font");
+    if (COLOR_OK.has(ink)) font.setAttribute("color", ink);
+    if (SIZE_OK.has(size)) font.setAttribute("size", size);
+    font.append(...kids);
+    return [font];
+  }
   const out = doc.createElement(tag === "STRIKE" ? "s" : tag.toLowerCase());
   out.append(...kids);
   return [out];
 }
 
-/** HTML aus dem Schreibfeld (oder der Zwischenablage) auf die erlaubten Elemente bringen; Attribute außer `href` fallen weg. */
+/** HTML aus dem Schreibfeld (oder der Zwischenablage) auf die erlaubten Elemente bringen; es bleiben nur `href`, geprüfte Bilder sowie Größe und Farbe aus der Auswahl. */
 export function sanitizeRich(html: string): string {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
-  const box = doc.createElement("div");
-  box.append(...[...doc.body.childNodes].flatMap((c) => clean(c, doc)));
+  const box = doc.createElement("div"), room = { chars: RICH_IMAGES_CHARS };
+  box.append(...[...doc.body.childNodes].flatMap((c) => clean(c, doc, room)));
   return box.innerHTML;
 }
 
@@ -51,6 +91,33 @@ export function sanitizeRich(html: string): string {
 export function hasFormatting(html: string): boolean {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
   return !!doc.body.querySelector(MARKS);
+}
+
+/**
+ * Einen gespeicherten Entwurf wieder formatiert öffnen: sein HTML ohne das Zitat (das steht im Text und geht wie bei jeder
+ * Antwort unverändert mit). Ohne Formatierung, oder wenn sich das Zitat im HTML nicht finden lässt, gibt es nichts – dann
+ * bleibt es beim Textfeld.
+ */
+export function reopenRich(html: string | undefined, text: string): { html: string; text: string } | undefined {
+  if (!html) return undefined;
+  const doc = new DOMParser().parseFromString(`<body>${sanitizeRich(html)}</body>`, "text/html");
+  const { quoted } = splitDraftText(text);
+  if (quoted) {
+    const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+    const head = flat(quoted.split("\n")[0]!);
+    const quote = [...doc.body.querySelectorAll("blockquote")].reverse().find((q) => flat(q.previousElementSibling?.textContent ?? "") === head || flat(q.textContent ?? "").startsWith(head));
+    if (!quote) return undefined;
+    const before = quote.previousElementSibling;
+    if (before && flat(before.textContent ?? "") === head) before.remove();
+    while (quote.nextSibling) quote.nextSibling.remove();
+    quote.remove();
+  }
+  // Die Hülle, in der der Entwurf gespeichert wurde, gehört nicht zum Text.
+  const only = doc.body.childNodes.length === 1 ? doc.body.firstElementChild : null;
+  const own = only?.tagName === "DIV" && [...only.children].some((c) => BLOCK.has(c.tagName)) ? only.innerHTML : doc.body.innerHTML;
+  if (!hasFormatting(own)) return undefined;
+  const plain = richToText(own);
+  return { html: own, text: quoted ? `${plain}\n\n${quoted}` : plain };
 }
 
 /** Text ohne Formatierung als HTML fürs Schreibfeld: eine Zeile je `<div>`, leere Zeilen als `<div><br></div>`. */
@@ -78,6 +145,7 @@ export function richToText(html: string): string {
       flush();
       return;
     }
+    if (tag === "IMG") { if (!open) line = prefix; line += `[${el.getAttribute("alt") || "Image"}]`; open = true; return; }
     const block = BLOCK.has(tag);
     if (block) flush();
     if (tag === "UL" || tag === "OL") {
