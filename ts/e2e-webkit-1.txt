@@ -1,61 +1,61 @@
-success 2809d01c8cbaa78d94779a7e6a08e8c01a656831
-  ✓  315 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1280, light) (3.9s)
-  ✓  317 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1280, dark) (4.2s)
-  ✓  318 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (900, light) (2.8s)
-  ✓  316 [webkit] › e2e/chat-restart.spec.ts:103:1 › Verbindung setzt mitten in der Antwort aus: sie läuft danach weiter (11.3s)
-  ✓  319 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (900, dark) (3.3s)
-  ✓  321 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1728, light) (4.5s)
-(node:29979) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  322 [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1728, dark) (4.3s)
-  ✓  323 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (light) (2.9s)
-  ✓  324 [webkit] › e2e/chat-search.spec.ts:6:40 › Chat search across transcripts and Quick Find (dark) (2.8s)
-  ✓  320 [webkit] › e2e/chat-restart.spec.ts:115:1 › Server startet mitten in der Antwort neu: gesagt, ein Retry, und die nächste Nachricht geht durch (16.8s)
-(node:30273) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  325 [webkit] › e2e/chat.spec.ts:40:1 › ⌘J → Frage → gestreamte Antwort mit Tool-Karte → Seite angelegt → nach Neuladen noch da @smoke (7.5s)
-  ✓  327 [webkit] › e2e/chat.spec.ts:126:1 › Stop bricht ab; Nachricht während der Antwort wartet und folgt (2.8s)
-{"t":"2026-12-25T11:36:24.669Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/agents/v1/providers","attempts":1}
-  ✓  326 [webkit] › e2e/chatgpt.spec.ts:78:1 › ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn (9.2s)
-  ✓  328 [webkit] › e2e/chat.spec.ts:148:1 › Fehler mit Retry (3.1s)
-(node:30703) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  330 [webkit] › e2e/chat.spec.ts:160:1 › Vollseite und zurück ins Panel (4.3s)
-  ✓  329 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (6.8s)
-  ✓  331 [webkit] › e2e/chat.spec.ts:181:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (5.0s)
-  -  333 [webkit] › e2e/chat.spec.ts:209:1 › Screenshots web-chat-*
-  ✓  332 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (6.9s)
-  ✓  334 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (6.3s)
-  ✓  335 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (3.4s)
-  ✓  337 [webkit] › e2e/clean-text.spec.ts:57:1 › Überdeckte Texte: verdeckt zählt nicht, sichtbar schon (185ms)
-  ✓  338 [webkit] › e2e/clean-text.spec.ts:67:1 › Kalender um 6:04: die Uhrzeit-Marke überdeckt die Tageszeile nicht (2.5s)
-  ✓  336 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (7.9s)
-  ✓  339 [webkit] › e2e/clean-text.spec.ts:77:1 › In keinem Bereich überdecken sich Texte: 1280 × 820, 900 × 600 und schmal (7.4s)
-  ✓  340 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (4.9s)
-  ✓  341 [webkit] › e2e/clean-text.spec.ts:93:1 › Köpfe, Spaltennamen und Erklärtexte lassen sich nicht markieren, Fehler und Eingaben schon (4.8s)
-  ✓  342 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (4.6s)
-  ✓  343 [webkit] › e2e/clean-text.spec.ts:116:1 › Einstellungen: „Back“ führt nach mehreren Seiten dorthin, wo man war, ohne die Leiste des Workspace daneben (2.5s)
-  ✓  345 [webkit] › e2e/clean-text.spec.ts:128:1 › Datumszelle: der Kalender steht sofort da, ein Klick oder die Tasten setzen den Tag (3.8s)
-  ✓  344 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 900 · light (5.7s)
-(node:32024) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  346 [webkit] › e2e/coding.spec.ts:84:1 › ohne Server: ehrlicher Hinweis (1.3s)
-  ✓  347 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 900 · dark (6.3s)
-  ✓  349 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1280 · light (4.4s)
-  ✓  348 [webkit] › e2e/coding.spec.ts:89:1 › Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert (9.4s)
-  ✓  351 [webkit] › e2e/coding.spec.ts:127:1 › BSD-251: Gespräche aus Claude Code und Codex stehen im Chat, lassen sich lesen; Fortsetzen sagt ehrlich, was fehlt (4.7s)
-  ✓  350 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1280 · dark (6.4s)
-  ✓  353 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1728 · light (5.6s)
-  ✓  352 [webkit] › e2e/coding.spec.ts:213:1 › BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt den Modus (7.3s)
-  ✓  354 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1728 · dark (6.1s)
-  ✓  355 [webkit] › e2e/coding.spec.ts:306:1 › BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Größe folgt dem Fenster (5.8s)
-  ✓  357 [webkit] › e2e/coding.spec.ts:365:1 › BSD-315: #coding auf dem Handy (390 × 844) (4.5s)
-  ✓  356 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 390 · light (5.6s)
-  ✓  358 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 390 · dark (4.0s)
-  ✓  359 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 430 · light (3.9s)
-  ✓  360 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 430 · dark (4.0s)
-  ✓  361 [webkit] › e2e/chat.spec.ts:450:1 › model setup paths preserve a request and show one action on Home (2.3s)
-  ✓  362 [webkit] › e2e/chat.spec.ts:472:1 › model setup paths return to the unsent assignment (1.8s)
+success cd3124740f77ae166e78d06401356f33b1aaf6dd
+  ✓  338 [webkit] › e2e/chat.spec.ts:160:1 › Vollseite und zurück ins Panel (3.8s)
+  ✓  337 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (light) (6.3s)
+  ✓  339 [webkit] › e2e/chat.spec.ts:181:1 › Einstellungen: Schlüssel nie im Klartext im localStorage (4.6s)
+  -  341 [webkit] › e2e/chat.spec.ts:209:1 › Screenshots web-chat-*
+  ✓  340 [webkit] › e2e/claude-plan.spec.ts:60:1 › Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (dark) (6.5s)
+  ✓  343 [webkit] › e2e/claude-plan.spec.ts:119:1 › Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen based-server (3.2s)
+  ✓  344 [webkit] › e2e/clean-text.spec.ts:57:1 › Überdeckte Texte: verdeckt zählt nicht, sichtbar schon (186ms)
+  ✓  342 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (light) (6.2s)
+  ✓  345 [webkit] › e2e/clean-text.spec.ts:67:1 › Kalender um 6:04: die Uhrzeit-Marke überdeckt die Tageszeile nicht (2.2s)
+  ✓  346 [webkit] › e2e/chat.spec.ts:251:3 › Undo an einer Agenten-Aktion nimmt genau diesen Schritt zurück (dark) (6.8s)
+  ✓  347 [webkit] › e2e/clean-text.spec.ts:77:1 › In keinem Bereich überdecken sich Texte: 1280 × 820, 900 × 600 und schmal (7.3s)
+  ✓  348 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (light) (4.1s)
+  ✓  349 [webkit] › e2e/clean-text.spec.ts:93:1 › Köpfe, Spaltennamen und Erklärtexte lassen sich nicht markieren, Fehler und Eingaben schon (4.2s)
+  ✓  351 [webkit] › e2e/clean-text.spec.ts:116:1 › Einstellungen: „Back“ führt nach mehreren Seiten dorthin, wo man war, ohne die Leiste des Workspace daneben (2.2s)
+  ✓  350 [webkit] › e2e/chat.spec.ts:328:3 › Chat-Panel schwebt bei schmaler Hauptspalte (dark) (4.2s)
+  ✓  352 [webkit] › e2e/clean-text.spec.ts:128:1 › Datumszelle: der Kalender steht sofort da, ein Klick oder die Tasten setzen den Tag (3.2s)
+  ✓  353 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 900 · light (4.9s)
+  ✓  354 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 900 · dark (3.4s)
+  ✓  355 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1280 · light (3.5s)
+  ✓  356 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1280 · dark (3.5s)
+  ✓  357 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1728 · light (3.8s)
+  ✓  358 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 1728 · dark (3.8s)
+  ✓  359 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 390 · light (3.7s)
+  ✓  360 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 390 · dark (3.6s)
+  ✓  361 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 430 · light (3.7s)
+  ✓  362 [webkit] › e2e/chat.spec.ts:391:5 › Draft through setup · 430 · dark (3.3s)
+  ✓  363 [webkit] › e2e/chat.spec.ts:450:1 › model setup paths preserve a request and show one action on Home (2.6s)
+  ✓  364 [webkit] › e2e/chat.spec.ts:472:1 › model setup paths return to the unsent assignment (1.6s)
 
+
+  1) [webkit] › e2e/anywhere.spec.ts:42:3 › write anywhere: ask, see the result, insert (dark) ─────
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 3
+    + Received  + 1
+
+    - Array [
+    -   "Friday at 10 works for me. See you then!",
+    - ]
+    + Array []
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      61 |     // Enter fügt ein.
+      62 |     await page.keyboard.press("Enter");
+    > 63 |     await expect.poll(async () => (await calls(page)).inserted).toEqual(["Friday at 10 works for me. See you then!"]);
+         |                                                                 ^
+      64 |   });
+      65 | }
+      66 |
+        at /home/runner/work/Based/Based/apps/web/e2e/anywhere.spec.ts:63:65
+
+    Error Context: test-results/anywhere-write-anywhere-ask-see-the-result-insert-dark--webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/anywhere.spec.ts:42:3 › write anywhere: ask, see the result, insert (dark) ──────
   21 skipped
-  341 passed (15.4m)
+  341 passed (13.9m)

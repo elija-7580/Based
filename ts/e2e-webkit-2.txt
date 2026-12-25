@@ -1,61 +1,61 @@
-success 2809d01c8cbaa78d94779a7e6a08e8c01a656831
+success cd3124740f77ae166e78d06401356f33b1aaf6dd
+  ✓  305 [webkit] › e2e/find.spec.ts:62:1 › •••-Menü: Find in page und Wortzahl (4.7s)
+  ✓  306 [webkit] › e2e/fields-and-lists.spec.ts:96:3 › Monat: ein voller Tag zeigt, was hineinpasst, der Rest steht als eine Zahl neben dem Datum (dark) (5.2s)
+  ✓  307 [webkit] › e2e/find.spec.ts:71:1 › Quick Find: Title only, In this page und Sortierung filtern die Treffer @smoke (5.8s)
+  ✓  309 [webkit] › e2e/find.spec.ts:99:1 › Quick Find: Tippfehler finden, markieren und heißen „Closest matches“; kein Treffer sagt, was hilft (6.4s)
+  ✓  308 [webkit] › e2e/fields-and-lists.spec.ts:119:3 › Kommentare stehen neben dem Text, Meilenstein und Person als Felder auf der Seite (dark) (10.1s)
+  ✓  310 [webkit] › e2e/find.spec.ts:129:1 › Quick Find: Enter gleich nach dem Tippen öffnet den Treffer, nicht die zuletzt besuchte Seite (4.3s)
+  ✓  311 [webkit] › e2e/fields-and-lists.spec.ts:155:1 › Kalender: ein kurzer Termin zeigt nie eine halbe Zeile, Titel zuerst, dann die Zeit (3.6s)
+  ✓  312 [webkit] › e2e/find.spec.ts:156:1 › Quick Find: scheitert die Suche, hängt Enter nicht (4.8s)
+  ✓  313 [webkit] › e2e/font-consistency.spec.ts:27:3 › Font system: Überschriften wie der Titel, Text in der Textschrift, Felder erben (6.9s)
+  ✓  314 [webkit] › e2e/find.spec.ts:188:1 › Quick Find: die Auswahl bleibt beim Blättern mit den Pfeiltasten sichtbar (4.4s)
+  ✓  316 [webkit] › e2e/find.spec.ts:212:1 › Zurück/Vor: Maustasten 4/5, Tastatur außerhalb von Text, Wischen mit Hinweis (4.0s)
+  ✓  315 [webkit] › e2e/font-consistency.spec.ts:27:3 › Font based: Überschriften wie der Titel, Text in der Textschrift, Felder erben (7.6s)
+  ✓  317 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 light: passt ins Fenster, nichts läuft heraus (4.8s)
+  ✓  318 [webkit] › e2e/font-consistency.spec.ts:65:1 › Font umschalten: die Wurzel wechselt erst, wenn die Schrift geladen ist (kein Sprung über die Ersatzschrift) (2.7s)
+  ✓  320 [webkit] › e2e/font-consistency.spec.ts:82:1 › Mono nur für Code und IDs: Zeiten auf Home in der UI-Schrift (3.0s)
+  ✓  319 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 light: passt ins Fenster, nichts läuft heraus (5.0s)
+  ✓  322 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 light: passt ins Fenster, nichts läuft heraus (5.4s)
+  ✓  323 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1280×820 dark: passt ins Fenster, nichts läuft heraus (4.5s)
+  ✓  321 [webkit] › e2e/font-consistency.spec.ts:93:3 › Font system: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (10.9s)
+  ✓  324 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 900×600 dark: passt ins Fenster, nichts läuft heraus (4.6s)
+  ✓  326 [webkit] › e2e/find.spec.ts:253:5 › Quick Find 1728×1000 dark: passt ins Fenster, nichts läuft heraus (4.8s)
+  ✓  325 [webkit] › e2e/font-consistency.spec.ts:93:3 › Font based: eine Schrift für Seite, Datenbank, Suche, Meldung und Einstellungen (9.9s)
+  ✓  327 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (light) (5.5s)
+  ✓  328 [webkit] › e2e/font-consistency.spec.ts:154:1 › Seiten-Schrift Serif: auf jedem System Literata, nicht die Serifenschrift des Systems (5.3s)
+(node:33700) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  320 [webkit] › e2e/gast-abnahme.spec.ts:128:1 › Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hinaus; wessen Seite, welche Rolle, Weg hinaus (9.9s)
-{"t":"2026-12-25T11:43:27.774Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":1}
-  ✓  323 [webkit] › e2e/gast-abnahme.spec.ts:227:1 › Teilen-Link im offenen Tab: eigener Workspace öffnet die Seite, ein fremder wechselt in den Gast-Modus und zurück (7.5s)
-  ✓  322 [webkit] › e2e/github-connection.spec.ts:65:1 › GitHub in Connections einrichten und die Kette Issue → Aufgabe → Agent → Freigabe → GitHub durchspielen (23.7s)
-{"t":"2026-12-25T11:43:45.587Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
-  ✓  325 [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt (5.3s)
-  ✓  324 [webkit] › e2e/gast-abnahme.spec.ts:275:1 › Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can view“, Link aus (13.8s)
-  ✓  326 [webkit] › e2e/github-issues.spec.ts:114:1 › Ohne GitHub-Issues steht kein leerer Ort in der Leiste (1.8s)
-  ✓  327 [webkit] › e2e/gast-abnahme.spec.ts:351:1 › Gast mit „Can comment“ kommentiert eine mit der Maus markierte Textstelle (3.6s)
-  ✓  328 [webkit] › e2e/github-issues.spec.ts:122:1 › Zuweisen trifft das gewählte Issue, auch wenn das Seitenblatt verspätet schließt (6.3s)
-  ✓  330 [webkit] › e2e/github-review.spec.ts:5:1 › GitHub preview waits for consent, shows checks and changes and keeps the user in chat (4.7s)
-  ✓  331 [webkit] › e2e/go-keys.spec.ts:21:1 › g + Buchstabe springt in jeden Bereich; c öffnet Create, / die Suche @smoke (3.8s)
-  ✓  332 [webkit] › e2e/go-keys.spec.ts:53:1 › in Titel und Text einer Seite bleiben die Buchstaben Text (2.9s)
-  ✓  333 [webkit] › e2e/go-keys.spec.ts:65:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf (4.2s)
-  ✓  329 [webkit] › e2e/gast-abnahme.spec.ts:417:1 › Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht (22.4s)
-  ✓  334 [webkit] › e2e/go-keys.spec.ts:91:1 › ⌥Enter gilt nur für sich: die Tasten danach öffnen nicht mehr daneben, auch wenn die App gerade beschäftigt ist (3.0s)
-  ✓  336 [webkit] › e2e/go-keys.spec.ts:108:1 › Übersicht aller Kürzel nennt die Sprünge, die geteilte Ansicht und die Listen-Tasten (5.1s)
-  ✓  337 [webkit] › e2e/go-keys.spec.ts:116:1 › Nach g erscheinen die Folgetasten, wenn man zögert; die zweite Taste schließt die Anzeige (3.2s)
-  ✓  335 [webkit] › e2e/gast-abnahme.spec.ts:529:1 › Besitzer löscht die Seite, die der Gast offen hat: Titel bleibt, ein Satz mit dem Weg weiter; zurückgeholt ist sie ohne Neuladen wieder da (17.5s)
-  ✓  338 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · light (11.9s)
-  ✓  340 [webkit] › e2e/go-keys.spec.ts:219:3 › Contacts remains a two-tap destination · light (4.7s)
-  ✓  339 [webkit] › e2e/gast-abnahme.spec.ts:607:1 › Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen (10.3s)
-{"t":"2026-12-25T11:44:44.806Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/calendar/v1/accounts","attempts":3}
-  ✓  342 [webkit] › e2e/gast-abnahme.spec.ts:700:1 › Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, „Sign in again…“ öffnet die Anmeldung (7.8s)
-  ✓  341 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · dark (13.1s)
-  ✓  343 [webkit] › e2e/go-keys.spec.ts:219:3 › Contacts remains a two-tap destination · dark (3.4s)
-  ✓  344 [webkit] › e2e/go-keys.spec.ts:242:1 › the Library link remains usable in a narrow People header without a page overflow menu (2.5s)
-  ✓  345 [webkit] › e2e/go-keys.spec.ts:262:1 › the title cannot take input before the page replica is ready (2.4s)
+  ✓  329 [webkit] › e2e/find.spec.ts:298:3 › Quick Find: Filterzeile erst beim Tippen (dark) (4.1s)
+(node:33767) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  330 [webkit] › e2e/gast-abnahme.spec.ts:128:1 › Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hinaus; wessen Seite, welche Rolle, Weg hinaus (9.4s)
+{"t":"2026-12-25T13:06:55.009Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":1}
+  ✓  332 [webkit] › e2e/gast-abnahme.spec.ts:227:1 › Teilen-Link im offenen Tab: eigener Workspace öffnet die Seite, ein fremder wechselt in den Gast-Modus und zurück (7.0s)
+  ✓  331 [webkit] › e2e/github-connection.spec.ts:65:1 › GitHub in Connections einrichten und die Kette Issue → Aufgabe → Agent → Freigabe → GitHub durchspielen (21.0s)
+{"t":"2026-12-25T13:07:10.897Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
+  ✓  333 [webkit] › e2e/gast-abnahme.spec.ts:275:1 › Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can view“, Link aus (11.8s)
+  ✓  334 [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt (5.2s)
+  ✓  336 [webkit] › e2e/github-issues.spec.ts:114:1 › Ohne GitHub-Issues steht kein leerer Ort in der Leiste (1.6s)
+  ✓  335 [webkit] › e2e/gast-abnahme.spec.ts:351:1 › Gast mit „Can comment“ kommentiert eine mit der Maus markierte Textstelle (3.1s)
+  ✓  337 [webkit] › e2e/github-issues.spec.ts:122:1 › Zuweisen trifft das gewählte Issue, auch wenn das Seitenblatt verspätet schließt (5.9s)
+  ✓  339 [webkit] › e2e/github-review.spec.ts:5:1 › GitHub preview waits for consent, shows checks and changes and keeps the user in chat (4.0s)
+  ✓  340 [webkit] › e2e/go-keys.spec.ts:21:1 › g + Buchstabe springt in jeden Bereich; c öffnet Create, / die Suche @smoke (3.5s)
+  ✓  341 [webkit] › e2e/go-keys.spec.ts:53:1 › in Titel und Text einer Seite bleiben die Buchstaben Text (3.4s)
+  ✓  342 [webkit] › e2e/go-keys.spec.ts:65:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf (3.2s)
+  ✓  338 [webkit] › e2e/gast-abnahme.spec.ts:417:1 › Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht (20.9s)
+  ✓  343 [webkit] › e2e/go-keys.spec.ts:91:1 › ⌥Enter gilt nur für sich: die Tasten danach öffnen nicht mehr daneben, auch wenn die App gerade beschäftigt ist (3.0s)
+  ✓  345 [webkit] › e2e/go-keys.spec.ts:108:1 › Übersicht aller Kürzel nennt die Sprünge, die geteilte Ansicht und die Listen-Tasten (4.8s)
+  ✓  346 [webkit] › e2e/go-keys.spec.ts:116:1 › Nach g erscheinen die Folgetasten, wenn man zögert; die zweite Taste schließt die Anzeige (3.2s)
+  ✓  344 [webkit] › e2e/gast-abnahme.spec.ts:529:1 › Besitzer löscht die Seite, die der Gast offen hat: Titel bleibt, ein Satz mit dem Weg weiter; zurückgeholt ist sie ohne Neuladen wieder da (16.7s)
+  ✓  347 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · light (11.1s)
+  ✓  349 [webkit] › e2e/go-keys.spec.ts:219:3 › Contacts remains a two-tap destination · light (4.1s)
+  ✓  348 [webkit] › e2e/gast-abnahme.spec.ts:607:1 › Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen (9.7s)
+{"t":"2026-12-25T13:08:06.017Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/calendar/v1/accounts","attempts":3}
+  ✓  351 [webkit] › e2e/gast-abnahme.spec.ts:700:1 › Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, „Sign in again…“ öffnet die Anmeldung (7.0s)
+  ✓  350 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · dark (12.3s)
+  ✓  352 [webkit] › e2e/go-keys.spec.ts:219:3 › Contacts remains a two-tap destination · dark (3.1s)
+  ✓  353 [webkit] › e2e/go-keys.spec.ts:242:1 › the Library link remains usable in a narrow People header without a page overflow menu (2.4s)
+  ✓  354 [webkit] › e2e/go-keys.spec.ts:262:1 › the title cannot take input before the page replica is ready (2.1s)
 
-
-  1) [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 900 dark ───────────
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first()
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toBeVisible" getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first() with timeout 5000ms
-      - waiting for getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first()
-
-
-      32 |       await page.getByRole("button", {name:"Devices", exact:true}).click();
-      33 |       const dialog = page.getByRole("dialog", { name: /Connected devices/ });
-    > 34 |       await expect(dialog.getByText("MacBook", { exact: false }).first()).toBeVisible();
-         |                                                                           ^
-      35 |       await dialog.getByRole("button", { name: "Take over" }).click();
-      36 |       await expect(dialog.getByText(/You have control/)).toBeVisible();
-      37 |       const preview = dialog.getByRole("img", { name: "Live browser preview" });
-        at /home/runner/work/Based/Based/apps/web/e2e/connected-devices.spec.ts:34:75
-
-    Error Context: test-results/connected-devices-control-a-connected-browser-900-dark-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 900 dark ────────────
   12 skipped
-  331 passed (22.6m)
+  342 passed (20.8m)

@@ -1,61 +1,61 @@
-success 2809d01c8cbaa78d94779a7e6a08e8c01a656831
-  1) [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
+cancelled cd3124740f77ae166e78d06401356f33b1aaf6dd
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/shell/openLinks.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/desktop.ts but also statically imported by /home/runner/work/Based/Based/apps/web/src/App.tsx, /home/runner/work/Based/Based/apps/web/src/components/AssignSource.tsx, /home/runner/work/Based/Based/apps/web/src/components/Connected.tsx, /home/runner/work/Based/Based/apps/web/src/components/LinkedTask.tsx, /home/runner/work/Based/Based/apps/web/src/editorSlot.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/shell/diagnostics.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/desktop.ts, /home/runner/work/Based/Based/apps/web/src/desktop.ts, /home/runner/work/Based/Based/apps/web/src/desktop.ts, /home/runner/work/Based/Based/apps/web/src/desktop.ts but also statically imported by /home/runner/work/Based/Based/apps/web/src/components/QuickFind.tsx, /home/runner/work/Based/Based/apps/web/src/main.tsx, /home/runner/work/Based/Based/apps/web/src/screens/settings/diagnostics.tsx, /home/runner/work/Based/Based/apps/web/src/shell/ViewBoundary.tsx, /home/runner/work/Based/Based/apps/web/src/shell/bugReport.ts, /home/runner/work/Based/Based/apps/web/src/shell/crashReport.ts, /home/runner/work/Based/Based/apps/web/src/shell/hangs.ts, /home/runner/work/Based/Based/apps/web/src/shell/reportSend.ts, /home/runner/work/Based/Based/apps/web/src/shell/reportUI.ts, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/desktop/localServer.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/desktop.ts but also statically imported by /home/runner/work/Based/Based/apps/web/src/calendar/store.ts, /home/runner/work/Based/Based/apps/web/src/chat/aiConfig.ts, /home/runner/work/Based/Based/apps/web/src/coding/connection.ts, /home/runner/work/Based/Based/apps/web/src/connections/builtin.tsx, /home/runner/work/Based/Based/apps/web/src/connections/oauth.ts, /home/runner/work/Based/Based/apps/web/src/desktop/AIAppsSection.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/BackupsGroup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/CloudFoldersGroup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/ICloudGroup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/LocalServerSection.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/SemanticSearchSetup.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/SyncActions.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/TailnetGroup.tsx, /home/runner/work/Based/Based/apps/web/src/mail/store.ts, /home/runner/work/Based/Based/apps/web/src/meeting/host.ts, /home/runner/work/Based/Based/apps/web/src/meeting/servers.ts, /home/runner/work/Based/Based/apps/web/src/meeting/useTranscription.ts, /home/runner/work/Based/Based/apps/web/src/mobile/nativePairing.ts, /home/runner/work/Based/Based/apps/web/src/screens/settings/sections.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/brain/client.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/meeting/host.ts but also statically imported by /home/runner/work/Based/Based/apps/web/src/brain/BrainSettings.tsx, /home/runner/work/Based/Based/apps/web/src/brain/setup.ts, /home/runner/work/Based/Based/apps/web/src/chat/runtime.ts, /home/runner/work/Based/Based/apps/web/src/databaseSlot.tsx, /home/runner/work/Based/Based/apps/web/src/desktop/anywhereStart.ts, /home/runner/work/Based/Based/apps/web/src/editorSlot.tsx, /home/runner/work/Based/Based/apps/web/src/phone/PhoneAsk.tsx, /home/runner/work/Based/Based/apps/web/src/screens/Home.tsx, /home/runner/work/Based/Based/apps/web/src/tasks/runtime.ts, /home/runner/work/Based/Based/apps/web/src/team/MemoryView.tsx, /home/runner/work/Based/Based/apps/web/src/team/TeamScreen.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/inbox/capture.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/capture/outbox.ts, /home/runner/work/Based/Based/apps/web/src/inbox/CaptureDialog.tsx, /home/runner/work/Based/Based/apps/web/src/inbox/VoiceNote.tsx, /home/runner/work/Based/Based/apps/web/src/phone/PhoneCapture.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/shell/reportUI.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/shell/ViewBoundary.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/App.tsx, /home/runner/work/Based/Based/apps/web/src/components/ReportProblem.tsx, /home/runner/work/Based/Based/apps/web/src/screens/settings/diagnostics.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/mobile/nativeInbox.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx but also statically imported by /home/runner/work/Based/Based/apps/web/src/main.tsx, /home/runner/work/Based/Based/apps/web/src/mobile/nativeFeel.ts, /home/runner/work/Based/Based/apps/web/src/mobile/nativePairing.ts, /home/runner/work/Based/Based/apps/web/src/mobile/nativeRecording.ts, /home/runner/work/Based/Based/apps/web/src/screens/settings/PhoneSection.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/mail/store.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/App.tsx, /home/runner/work/Based/Based/apps/web/src/components/Connected.tsx, /home/runner/work/Based/Based/apps/web/src/connections/googleServer.ts, /home/runner/work/Based/Based/apps/web/src/customers/conversations.ts, /home/runner/work/Based/Based/apps/web/src/customers/mailTo.ts, /home/runner/work/Based/Based/apps/web/src/shell/objectSources.ts but also statically imported by /home/runner/work/Based/Based/apps/web/src/calendar/bookingTools.ts, /home/runner/work/Based/Based/apps/web/src/calendar/caldav.tsx, /home/runner/work/Based/Based/apps/web/src/calendar/caldavStore.ts, /home/runner/work/Based/Based/apps/web/src/calendar/googleCalendar.tsx, /home/runner/work/Based/Based/apps/web/src/chat/privateActionsClient.ts, /home/runner/work/Based/Based/apps/web/src/chat/runtime.ts, /home/runner/work/Based/Based/apps/web/src/chat/stations.ts, /home/runner/work/Based/Based/apps/web/src/chat/web.ts, /home/runner/work/Based/Based/apps/web/src/connections/accountSource.tsx, /home/runner/work/Based/Based/apps/web/src/connections/builtin.tsx, /home/runner/work/Based/Based/apps/web/src/connections/contactSource.tsx, /home/runner/work/Based/Based/apps/web/src/connections/githubSource.tsx, /home/runner/work/Based/Based/apps/web/src/connections/linkedAccounts.ts, /home/runner/work/Based/Based/apps/web/src/customers/PhoneDirectoryDialog.tsx, /home/runner/work/Based/Based/apps/web/src/drive/computer.ts, /home/runner/work/Based/Based/apps/web/src/drive/computerAccess.ts, /home/runner/work/Based/Based/apps/web/src/home/ApprovalDetails.tsx, /home/runner/work/Based/Based/apps/web/src/home/HomeMailReview.tsx, /home/runner/work/Based/Based/apps/web/src/home/useMailEnvelope.ts, /home/runner/work/Based/Based/apps/web/src/mail/AccountForm.tsx, /home/runner/work/Based/Based/apps/web/src/mail/AddMailConnection.tsx, /home/runner/work/Based/Based/apps/web/src/mail/Composer.tsx, /home/runner/work/Based/Based/apps/web/src/mail/GoogleMailForm.tsx, /home/runner/work/Based/Based/apps/web/src/mail/MailArchive.tsx, /home/runner/work/Based/Based/apps/web/src/mail/MailScreen.tsx, /home/runner/work/Based/Based/apps/web/src/mail/Mailbox.tsx, /home/runner/work/Based/Based/apps/web/src/mail/Signature.tsx, /home/runner/work/Based/Based/apps/web/src/mail/connectionSource.ts, /home/runner/work/Based/Based/apps/web/src/mail/gmail.ts, /home/runner/work/Based/Based/apps/web/src/tasks/runtime.ts, /home/runner/work/Based/Based/apps/web/src/team/RoutineEditor.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] [plugin vite:reporter] 
+[WebServer] (!) /home/runner/work/Based/Based/apps/web/src/calendar/caldavStore.ts is dynamically imported by /home/runner/work/Based/Based/apps/web/src/calendar/store.ts but also statically imported by /home/runner/work/Based/Based/apps/web/src/calendar/EventReminders.tsx, /home/runner/work/Based/Based/apps/web/src/calendar/caldav.tsx, dynamic import will not move module into another chunk.
+[WebServer] 
+[WebServer] 
+[WebServer] (!) Some chunks are larger than 500 kB after minification. Consider:
+[WebServer] - Using dynamic import() to code-split the application
+[WebServer] - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+[WebServer] - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
 
-    Test timeout of 30000ms exceeded.
+Running 349 tests using 2 workers, shard 4 of 5
 
-    Error Context: test-results/page-comments-Besitzer-kom-0ae71-pf-und-bleibt-nach-Neuladen-webkit/error-context.md
-
-  2) [webkit] › e2e/page-comments.spec.ts:88:1 › Markierten Text kommentieren: Stelle im Text, Gespräch am Block, Sprung zurück, Wortlaut weg 
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByRole('form', { name: 'Comments' }).getByText('No longer in the text')
-    Expected: 1
-    Received: 0
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveCount" getByRole('form', { name: 'Comments' }).getByText('No longer in the text') with timeout 5000ms
-      - waiting for getByRole('form', { name: 'Comments' }).getByText('No longer in the text')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
-
-
-      151 |   await page.keyboard.press("Backspace");
-      152 |   await expect(mark).toHaveCount(1);
-    > 153 |   await expect(dialog.getByText("No longer in the text")).toHaveCount(1);
-          |                                                           ^
-      154 |   await dialog.getByRole("button", { name: "Resolve", exact: true }).last().click();
-      155 |   await expect(dialog.getByTestId("page-comment")).toHaveCount(1);
-      156 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/page-comments.spec.ts:153:59
-
-    Error Context: test-results/page-comments-Markierten-T-4ba6b--Sprung-zurück-Wortlaut-weg-webkit/error-context.md
-
-  3) [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark 
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: 844
-    Received: 802
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      85 |       const detail = page.locator("dialog:has(.row-peek-body)");
-      86 |       await expect(detail.getByLabel("Row title")).toHaveValue("Die Verwandlung");
-    > 87 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(width);
-         |                                                                                                    ^
-      88 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0);
-      89 |       await expect(detail.locator("h2").first()).toHaveText("Leseliste");
-      90 |       await expect(detail.getByLabel("Row title")).not.toBeFocused();
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-properties.spec.ts:87:100
-
-    Error Context: test-results/phone-properties-Zeilensei-42ad6-tion-per-Touch-·-844-·-dark-webkit/error-context.md
-
-  3 flaky
-    [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
-    [webkit] › e2e/page-comments.spec.ts:88:1 › Markierten Text kommentieren: Stelle im Text, Gespräch am Block, Sprung zurück, Wortlaut weg 
-    [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark 
-  14 skipped
-  332 passed (16.1m)
+  ✓    1 [webkit] › e2e/motion.spec.ts:17:1 › Einblenden nutzt die Motion-Tokens (Quick Find) (3.4s)
+  ✓    2 [webkit] › e2e/native-free.spec.ts:27:1 › Rechtsklick auf freie Fläche: Based-Menü mit den Wegen der App, kein Systemmenü @smoke (7.2s)
+  ✓    3 [webkit] › e2e/motion.spec.ts:43:3 › Bewegung reduzieren › keine Animation und kein Übergang beim Öffnen und Schließen (6.0s)
+  ✓    4 [webkit] › e2e/native-free.spec.ts:44:1 › Rechtsklick an vielen Stellen: überall unterdrückt, Escape und Klick daneben schließen (4.3s)
+  ✓    5 [webkit] › e2e/navigation-work.spec.ts:12:1 › Namen in der Leiste auch im kleinen Fenster und direkte Sprünge (5.7s)
+  ✓    6 [webkit] › e2e/native-free.spec.ts:67:1 › Rechtsklick im Text: Ausschneiden, Kopieren, Einfügen, Alles auswählen – Auswahl und Fokus bleiben (4.5s)
+  ✓    8 [webkit] › e2e/native-free.spec.ts:88:1 › Bausteine mit eigenem Menü behalten es (Seitenleiste), ohne zweites Menü darüber (3.3s)
+  ✓    7 [webkit] › e2e/navigation-work.spec.ts:39:1 › Die neunte Seite per Taste, die aktive Aktion bleibt im Bild (7.0s)
+  ✓    9 [webkit] › e2e/native-free.spec.ts:95:1 › Auswahlfeld: Klick öffnet die Based-Liste; Maus, Pfeile und Tippen wählen @smoke (5.5s)
+  ✓   11 [webkit] › e2e/native-free.spec.ts:134:1 › Tooltips: kein title mehr im Dokument, Based-Tooltip beim Überfahren, Name bleibt zugänglich (4.3s)
+  ✓   10 [webkit] › e2e/navigation-work.spec.ts:84:1 › Neue Person trotz vorheriger Suche sofort als Kontakt öffnen (7.7s)
+  ✓   12 [webkit] › e2e/native-free.spec.ts:154:1 › Keine Systemauswahl für Datum und Uhrzeit in der App (3.0s)
+  ✓   13 [webkit] › e2e/navigation-work.spec.ts:117:1 › Sofortiges Enter wartet auf diese Eingabe, kein Klick auf veraltete Treffer (3.7s)
+  ✓   14 [webkit] › e2e/native-free.spec.ts:172:1 › Blockmenü (⋮⋮) öffnet direkt am Griff, nicht je nach Block verschoben (4.9s)
+  ✓   15 [webkit] › e2e/navigation-work.spec.ts:133:1 › Dateiname und Betreff öffnen Datei und Unterhaltung direkt (7.0s)
+  ✓   16 [webkit] › e2e/native-free.spec.ts:190:1 › Glas wie die übrigen Menüs: Kontextmenü und Blockmenü sehen aus wie „…“ oben rechts (5.3s)
+  ✓   17 [webkit] › e2e/navigation-work.spec.ts:151:1 › Auch der Wert einer Textspalte führt zur Zeilenseite (4.1s)
+  ✓   18 [webkit] › e2e/native-free.spec.ts:221:1 › Writing Tools und Schreibvorschläge sind überall aus, Rechtschreibprüfung bleibt (4.1s)
+  ✓   20 [webkit] › e2e/native-free.spec.ts:244:1 › Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unverändert (4.0s)
+  ✓   19 [webkit] › e2e/navigation-work.spec.ts:171:1 › Ideenablage lädt das Sprachmodell nur nach Bestätigung (6.0s)
+  ✓   22 [webkit] › e2e/navigation-work.spec.ts:214:1 › Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den Fokus zurück (4.1s)
+  ✓   21 [webkit] › e2e/native-free.spec.ts:269:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) (5.9s)
+  ✓   23 [webkit] › e2e/navigation-work.spec.ts:234:1 › Lange Seitennamen behalten ihre Endung (3.7s)
+  ✓   24 [webkit] › e2e/native-free.spec.ts:269:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) (5.8s)
+  ✓   26 [webkit] › e2e/native-free.spec.ts:327:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (2.9s)
+  ✓   27 [webkit] › e2e/native-free.spec.ts:327:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (2.9s)
