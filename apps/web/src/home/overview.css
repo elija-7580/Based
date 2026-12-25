@@ -178,7 +178,7 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
 }
 /* Ganz schmal (900 px mit Seitenleiste): neben „Failed“ blieben dem Titel sechs Buchstaben. Dass etwas scheiterte, zeigt
    dann der rote Kreis; der Grund steht in der Vorschau und für den Vorleser weiter in der Zeile. */
-@container agenda (max-width: 18rem) {
+@container agenda (max-width: 15rem) {
   html:not([data-phone]) .home .home-list .based-row-title { flex-grow: 1; }
   html:not([data-phone]) .home .home-list .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 }
