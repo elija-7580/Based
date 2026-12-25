@@ -1861,7 +1861,14 @@ export class StoreHost {
 
   /** Eine Portion des Aufbaus; `true`, wenn der Index steht. */
   private indexStep(): boolean {
-    if (this.indexSteps?.next().done) this.indexSteps = undefined;
+    try {
+      if (this.indexSteps?.next().done) this.indexSteps = undefined;
+    } catch (e) {
+      // Ein abgebrochener Aufbau ist nur ein halber Index: beim nächsten Mal von vorn.
+      this.index = undefined;
+      this.indexSteps = undefined;
+      throw e;
+    }
     return this.indexSteps === undefined;
   }
 
