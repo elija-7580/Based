@@ -80,7 +80,7 @@ async function openChat(page: Page) {
   await page.getByLabel("Token").fill(TOKEN);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
-  await nav.getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await nav.getByRole("button", { name: "Models", exact: true }).click();
   const section = page.getByTestId("settings-section-ai-providers");
   await section.getByTestId("ai-provider").getByRole("button").click();
   await page.getByRole("menuitem", { name: "Claude subscription" }).click();

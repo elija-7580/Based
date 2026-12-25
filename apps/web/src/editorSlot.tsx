@@ -138,7 +138,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   const collabOn = syncConfig.get()?.collab === true;
   // ADR 0016 (E7): der Block-Editor hat sein eigenes Dokument je Seite (Synced Blocks laufen dort über Records).
   const pageCollabSource = useMemo(() => (textCollab && collabOn ? pageCollab(textCollab, pageID, () => false) : undefined), [pageID, collabOn]);
-  // BSD-225: „Ask AI“ über die Chat-Engine (Modell aus Einstellungen → Agents & AI; in Tests die Skript-Engine).
+  // BSD-225: „Ask AI“ über die Chat-Engine (Modell aus Einstellungen → Models; in Tests die Skript-Engine).
   // AI-Schalter (shell/ai.ts): ohne AI kein „Ask AI“ (Slash, Leertaste, Formatleiste).
   const aiOn = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const ai = useMemo(() => (client && aiOn ? editorAI((system, prompt, signal, onText) => chatWrite(client, system, prompt, signal, onText), () => chatCanWrite(client), (query) => new BrainClient(client).personal(query)) : undefined), [client, aiOn]);

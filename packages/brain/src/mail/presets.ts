@@ -13,7 +13,7 @@ export interface MailPreset {
   imap?: MailServerSettings | undefined;
   smtp?: MailServerSettings | undefined;
   /** Der Anbieter verlangt ein eigenes Passwort für Mail-Programme; hier legt man es an. */
-  appPassword?: { label: string; url: string } | undefined;
+  appPassword?: { label: string; url: string; /** Wie der Anbieter es nennt, wenn nicht „App password“. */ name?: string | undefined } | undefined;
   /** Ein Satz, den man vor dem Verbinden wissen muss. */
   note?: string | undefined;
 }
@@ -79,11 +79,14 @@ export const MAIL_PROVIDERS: readonly MailProvider[] = [
   { provider: "IONOS", domains: ["ionos.com", "ionos.co.uk"], imap: tls("imap.ionos.com"), smtp: tls("smtp.ionos.com", 465) },
   {
     // Quellen (Infomaniak, offizielle Hilfe): https://www.infomaniak.com/en/support/faq/2427 (IMAP mail.infomaniak.com
-    // 993 SSL, SMTP mail.infomaniak.com 587 STARTTLS, Benutzer = ganze Adresse, Passwort der Adresse) und
+    // 993 SSL, SMTP mail.infomaniak.com 587 STARTTLS, Benutzer = ganze Adresse, Passwort der Adresse),
+    // https://www.infomaniak.com/en/support/faq/1321 (25. 12. 2026: für andere Programme ein Gerätepasswort je Adresse unter
+    // Devices → Add a device; das Passwort des Infomaniak-Kontos wird abgelehnt) und
     // https://news.infomaniak.com/en/create-free-email-address (freie Adressen @ik.me, @ikmail.com, @etik.com).
     provider: "Infomaniak", domains: ["ik.me", "ikmail.com", "etik.com"],
     imap: tls("mail.infomaniak.com"), smtp: starttls("mail.infomaniak.com"),
-    note: "Use the password of this email address (set in the Infomaniak Manager under Mail Service), not the password of your Infomaniak account.",
+    appPassword: { label: "Open Infomaniak Manager", url: "https://manager.infomaniak.com/", name: "Device password" },
+    note: "Infomaniak needs a device password for this address, not the password you use to sign in to Infomaniak. In the Manager, open Mail Service → your domain → this address → Devices → Add a device. The password is shown only once.",
   },
   { provider: "Strato", domains: ["strato.de"], imap: tls("imap.strato.de"), smtp: tls("smtp.strato.de", 465) },
   { provider: "Zoho Mail", domains: ["zoho.com", "zohomail.com"], imap: tls("imap.zoho.com"), smtp: tls("smtp.zoho.com", 465), appPassword: { label: "Create a Zoho application-specific password", url: "https://accounts.zoho.com" }, note: ZOHO_NOTE },

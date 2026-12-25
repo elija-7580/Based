@@ -63,6 +63,9 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
   const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
   const [busy, setBusy] = useState(false);
 
+  /** Name des Passwortfelds: so, wie der Anbieter es nennt. */
+  const secret = preset?.appPassword ? preset.appPassword.name ?? "App password" : "Password";
+
   /** Adresse steht: Anbieter nachschlagen und die Serverdaten vorbelegen. */
   const applyEmail = (): boolean => {
     const value = email.trim();
@@ -94,7 +97,7 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
     const i = readServer(imap, "IMAP");
     const s = readServer(smtp, "SMTP");
     const next: Partial<Record<FieldName, string>> = {};
-    if (!editing && !password) next.password = preset?.appPassword ? "Enter the app password." : "Enter the password.";
+    if (!editing && !password) next.password = preset?.appPassword ? `Enter the ${secret.toLowerCase()}.` : "Enter the password.";
     if (i.problem) next.imap = i.problem;
     if (s.problem) next.smtp = s.problem;
     if (Object.keys(next).length || !i.value || !s.value) {
@@ -161,14 +164,14 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
         <>
           {!google && preset ? (
             <p className="t-desc mail-form-note" data-testid="mail-preset-note">
-              {preset.appPassword && !/app(?:lication)?[- ](?:specific )?password/i.test(preset.note ?? "") ? `${preset.provider} needs an app password here, not your normal password. ` : null}
+              {preset.appPassword && !/(?:app(?:lication)?[- ](?:specific )?|device )password/i.test(preset.note ?? "") ? `${preset.provider} needs an app password here, not your normal password. ` : null}
               {preset.note ? `${preset.note} ` : null}
               {linkedCalendar ? `This also connects your ${linkedCalendar.name} calendars. ` : null}
               {preset.appPassword ? <a href={preset.appPassword.url} target="_blank" rel="noreferrer noopener">{preset.appPassword.label}</a> : null}
               {!preset.appPassword && !preset.note ? `${preset.provider} settings detected.` : null}
             </p>
           ) : null}
-          {!google ? <BasedField label={preset?.appPassword ? "App password" : "Password"} type="password" value={password} onChange={(v) => { setPassword(v); if (errors.password) setErrors({}); }} autoComplete={editing ? "off" : "current-password"} autoFocus={!editing} disabled={busy}
+          {!google ? <BasedField label={secret} type="password" value={password} onChange={(v) => { setPassword(v); if (errors.password) setErrors({}); }} autoComplete={editing ? "off" : "current-password"} autoFocus={!editing} disabled={busy}
             {...(editing ? { hint: "Leave empty to keep the current password." } : { hint: "Stored on your Based server only." })} {...err("password")} onEnter={() => void submit()} /> : null}
           <BasedField label="Your name" value={senderName} onChange={setSenderName} placeholder="Sender name (optional)" autoComplete="name" disabled={busy} onEnter={() => void submit()} />
           {account && onSignature ? (

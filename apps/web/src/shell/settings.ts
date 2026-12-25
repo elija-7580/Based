@@ -6,8 +6,11 @@ import type { SyncConfig } from "../worker/protocol.js";
 import { AI_OPTION } from "./ai.js";
 import { productName } from "./beta.js";
 
-/** Elija 18.11.: drei Gruppen statt Notions „Account / Workspace“ – App (dieses Gerät, wie es aussieht und schreibt), Workspace (die Daten), System. */
-export type SettingsGroup = "app" | "workspace" | "system";
+/**
+ * Elijá, 25.12.2026 („Einstellungen krass überarbeiten“): die Leiste folgt dem, was man tun will. Oben die Übersicht,
+ * dann Workspace (die Daten und ihre Wege nach draußen), AI (Modelle, Agenten, was sie wissen) und App (wie Based aussieht).
+ */
+export type SettingsGroup = "start" | "workspace" | "ai" | "app";
 
 export interface SettingsPageDef {
   id: string;
@@ -23,15 +26,17 @@ export interface SettingsPageDef {
    */
   ai?: "page" | "missing";
   /**
-   * Elijá, 22.12.2026 („Einstellungen … Vorbild Notion“, früher „versteckter“): die Leiste nennt nur noch wenige
-   * Einträge. Eine Seite mit `under` steht nicht mehr selbst in der Leiste, sondern als Reiter auf der Seite `under`
-   * (Preferences: Appearance · Home & pages · Meeting notes · Language & region). Kennung und Adresse bleiben.
+   * Eine Ebene tiefer (25.12.2026, statt Reitern): die Seite steht nicht in der Leiste, sondern als Zeile am Ende der
+   * Seite `under` („Sync & server“ → „Activity log“). Dort führt ein Weg zurück. Für Seltenes.
    */
   under?: string;
+  /**
+   * Die Abschnitte dieser Seite stehen auf der Seite `into` („Import“ auf „General“). Kennung und Adresse
+   * (#prefs-import) bleiben: sie öffnen die Zielseite und rollen zum ersten Abschnitt.
+   */
+  into?: string;
   /** Nur mit verbundenem Server (und nicht als Gast): ohne ihn gibt es auf der Seite nichts zu sehen. */
   server?: true;
-  /** Name in der Leiste, wenn die Seite andere unter sich hat („Preferences“ statt „Appearance“). */
-  navTitle?: string;
 }
 
 /** Was die Ansicht über den AI-Schalter und den Server weiß; fehlt `ai` oder `server`, gilt an. */
@@ -42,45 +47,44 @@ export const visibleSettingsPages = (pages: readonly SettingsPageDef[], opts: Se
   pages.filter((p) => (opts.ai !== false || p.ai !== "page") && (opts.server !== false || !p.server));
 
 export const SETTINGS_GROUPS: readonly { id: SettingsGroup; title: string }[] = [
+  { id: "start", title: "" },
   { id: "workspace", title: "Workspace" },
+  { id: "ai", title: "AI" },
   { id: "app", title: "App" },
-  { id: "system", title: "System" },
 ];
 
 export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
-  // Elijá, 24.12.2026: Status, Geräte und der eigene Rechner zuerst; Seltenes und dieses Gerät sind Reiter daneben.
+  { id: "overview", group: "start", title: "Overview", summary: "What you change most often, and how this workspace is doing.", missing: [] },
+  { id: "workspace", group: "workspace", title: "General", summary: "Name, contents and the way in and out.", missing: ["Clear undo history", "Reset workspace"] },
+  { id: "import", into: "workspace", group: "workspace", title: "Import", summary: "Bring in Notion, Markdown or CSV files, or export a copy.", missing: [] },
   // „This computer“ bleibt auf der Seite: das Koppeln eines Geräts (#prefs-pair) und die Sicherungen führen dorthin.
   { id: "sync", group: "workspace", title: "Sync & server", summary: "Connect a device, manage server access and check sync.", missing: [] },
   { id: "activity", under: "sync", group: "workspace", title: "Activity log", summary: "Who signed in, was invited, shared pages or allowed an agent to act.", server: true, missing: [] },
+  { id: "account", under: "sync", group: "workspace", title: "This device", summary: "Local storage, installation and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
   { id: "sync-advanced", under: "sync", group: "workspace", title: "Advanced", summary: "Beta features and how this workspace is stored. You rarely need these.", missing: [] },
   { id: "connections", group: "workspace", title: "Connections", summary: "Connect mail, calendars and tools to this workspace.", ai: "missing", missing: ["MCP connections", "Connected accounts", "Tool permissions"] },
-  // Elijá, 24.12.2026 („manche Sachen in den Einstellungen sehr unübersichtlich“): Agents & AI war eine einzige lange
-  // Seite mit acht Abschnitten. Jetzt Reiter wie bei Preferences: Models · Agents · Skills · Privacy · Memories.
-  { id: "agents", navTitle: "Agents & AI", group: "workspace", title: "Models", summary: "Choose the models Based uses and what it may do alone.", ai: "missing", missing: ["API keys for AI providers", "Permissions", "Sandbox cleanup"] },
-  { id: "agent-work", under: "agents", group: "workspace", title: "Agents", summary: "What the main agent may do and spend, and work that runs in the background.", ai: "page", missing: ["Agents and the main agent"] },
-  { id: "agent-skills", under: "agents", group: "workspace", title: "Skills", summary: "Instructions agents pick up when a task fits.", missing: ["Skills"] },
-  { id: "agent-privacy", under: "agents", group: "workspace", title: "Privacy", summary: "What Based hides before anything goes to an AI provider.", ai: "page", missing: [] },
-  { id: "agent-memories", under: "agents", group: "workspace", title: "Memories", summary: "What agents remember about you and your work.", missing: [] },
-  { id: "notifications", group: "workspace", title: "Notifications", summary: "Choose when Based alerts you to decisions and updates.", missing: ["Push notifications", "Agent approvals in the Inbox", "Email digests"] },
-  { id: "workspace", group: "workspace", title: "General", summary: "Check workspace storage and manage your data.", missing: ["Workspace icon", "Clear undo history", "Reset workspace"] },
   { id: "people", group: "workspace", title: "People", summary: "Members and guests of this workspace.", missing: ["Members", "Invitations", "Guests"] },
   { id: "teamspaces", group: "workspace", title: "Teamspaces", summary: "Shared areas of the workspace.", missing: ["Default teamspace", "Who may create teamspaces"] },
   { id: "security", group: "workspace", title: "Security", summary: "Access to the app and to your data.", missing: ["App lock (Face ID / Touch ID)", "Export and guest rules", "Agent approval rules"] },
-  { id: "import", group: "workspace", title: "Import", summary: "Bring in Notion, Markdown or CSV files, or export a copy.", missing: [] },
-  { id: "appearance", navTitle: "Preferences", group: "app", title: "Appearance", summary: "Theme, font and density. Changes apply right away.", missing: [] },
-  { id: "sidebar", under: "appearance", group: "app", title: "Sidebar", summary: "Which areas show in the sidebar, and how large it is.", missing: [] },
-  { id: "editor", under: "appearance", group: "app", title: "Home & pages", summary: AI_OPTION ? "What opens first, what Home shows, and how new pages start." : "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
-  { id: "meetings", under: "appearance", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
-  { id: "language", under: "appearance", group: "app", title: "Language & region", summary: "Choose the first day of the week.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },
-  { id: "account", under: "sync", group: "system", title: "This device", summary: "Check local storage, installation and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
-  { id: "ai-apps", under: "connections", group: "system", title: "Based MCP", summary: "Let Claude Code, Claude Desktop, Cursor and other AI apps use this workspace.", missing: [] },
-  { id: "updates", under: "about", group: "system", title: "Updates", summary: "How this copy of Based stays current.", missing: [] },
-  { id: "diagnostics", under: "about", group: "system", title: "Diagnostics", summary: "Check sync, troubleshoot errors or send a report.", missing: ["Logs", "Hang reports", "Layout audit"] },
-  { id: "billing", under: "about", group: "system", title: "Billing", summary: "Based is free during the beta. Donations keep it running.", ai: "missing", missing: ["AI usage overview"] },
+  { id: "agents", group: "ai", title: "Models", summary: "Choose the models Based uses and what it may do alone.", ai: "missing", missing: ["API keys for AI providers", "Permissions", "Sandbox cleanup"] },
+  { id: "agent-privacy", under: "agents", group: "ai", title: "Privacy", summary: "What Based hides before anything goes to an AI provider.", ai: "page", missing: [] },
+  { id: "agent-work", group: "ai", title: "Agents", summary: "What agents may do and spend, and work that runs in the background.", ai: "page", missing: ["Agents and the main agent"] },
+  { id: "notifications", into: "agent-work", group: "ai", title: "Inbox captures", summary: "What Based does with new captures on its own.", missing: ["Push notifications", "Agent approvals in the Inbox", "Email digests"] },
+  { id: "agent-skills", group: "ai", title: "Skills & memories", summary: "What agents can do, and what they remember about you.", missing: ["Skills"] },
+  { id: "agent-memories", into: "agent-skills", group: "ai", title: "Memories", summary: "What agents remember about you and your work.", missing: [] },
+  { id: "ai-apps", group: "ai", title: "Based MCP", summary: "Let Claude Code, Claude Desktop, Cursor and other AI apps use this workspace.", missing: [] },
+  { id: "appearance", group: "app", title: "Appearance", summary: "Theme, font and density. Changes apply right away.", missing: [] },
+  { id: "sidebar", group: "app", title: "Sidebar", summary: "Which areas show in the sidebar, and how large it is.", missing: [] },
+  { id: "editor", group: "app", title: "Home & pages", summary: AI_OPTION ? "What opens first, what Home shows, and how new pages start." : "What opens first, and how new pages start.", missing: ["Semantic search", "Quick capture"] },
+  { id: "language", into: "editor", group: "app", title: "Language & region", summary: "Choose the first day of the week.", missing: ["App language", "Start week on Monday", "Timezone", "Date and time format"] },
+  { id: "meetings", group: "app", title: "Meeting notes", summary: "Recording and transcription on this device.", missing: ["Meeting voices"] },
   { id: "about", group: "app", title: "About", summary: `${productName()} — the notes app that keeps your data yours.`, missing: [] },
+  { id: "updates", into: "about", group: "app", title: "Updates", summary: "How this copy of Based stays current.", missing: [] },
+  { id: "billing", into: "about", group: "app", title: "Billing", summary: "Based is free during the beta. Donations keep it running.", ai: "missing", missing: ["AI usage overview"] },
+  { id: "diagnostics", under: "about", group: "app", title: "Diagnostics", summary: "Check sync, troubleshoot errors or send a report.", missing: ["Logs", "Hang reports", "Layout audit"] },
 ];
 
-export const DEFAULT_SETTINGS_PAGE = "appearance";
+export const DEFAULT_SETTINGS_PAGE = "overview";
 
 /** Alte Links und Lesezeichen: „My settings“ gibt es nicht mehr, sein Inhalt beginnt jetzt mit Appearance; „Connected accounts“ ist „Connections“. */
 const PAGE_ALIASES: Readonly<Record<string, string>> = {
@@ -89,7 +93,7 @@ const PAGE_ALIASES: Readonly<Record<string, string>> = {
   alerts: "notifications", devices: "sync", server: "sync", pair: "sync",
 };
 
-/** Seite zu einer ID aus Route/Hash; Unbekanntes fällt auf „Appearance“ zurück. */
+/** Seite zu einer ID aus Route/Hash; Unbekanntes fällt auf die Übersicht zurück. */
 export function resolveSettingsPage(id: string | undefined, pages: readonly SettingsPageDef[] = SETTINGS_PAGES): SettingsPageDef {
   const wanted = id !== undefined ? PAGE_ALIASES[id] ?? id : undefined;
   return pages.find((p) => p.id === wanted) ?? pages.find((p) => p.id === DEFAULT_SETTINGS_PAGE) ?? pages[0]!;
@@ -125,25 +129,32 @@ export function listedSettingsPages(pages: readonly SettingsPageDef[], registry:
   return pages.filter((p) => registry.status(p.id, opts) !== "unavailable");
 }
 
-const isTab = (page: SettingsPageDef, pages: readonly SettingsPageDef[]) => page.under !== undefined && pages.some((p) => p.id === page.under);
+/** Die Seite, auf der `page` erscheint (`into`), sonst sie selbst. Fehlt das Ziel (Beta, ohne AI), steht sie allein. */
+export const settingsHost = (page: SettingsPageDef, pages: readonly SettingsPageDef[]): SettingsPageDef =>
+  (page.into !== undefined ? pages.find((p) => p.id === page.into) : undefined) ?? page;
 
-/** Die Seite, unter der `page` in der Leiste steht (sie selbst, wenn sie dort steht). */
-export const settingsHome = (page: SettingsPageDef, pages: readonly SettingsPageDef[]): SettingsPageDef =>
-  (isTab(page, pages) ? pages.find((p) => p.id === page.under) : undefined) ?? page;
+/** Die Seite eine Ebene höher (`under`), wenn es sie gerade gibt. */
+export const settingsParent = (page: SettingsPageDef, pages: readonly SettingsPageDef[]): SettingsPageDef | undefined =>
+  page.under !== undefined ? pages.find((p) => p.id === page.under) : undefined;
 
-/** Reiter der Seite: sie selbst und alles, was unter ihr steht. Weniger als zwei = keine Reiter. */
-export function settingsTabs(page: SettingsPageDef, pages: readonly SettingsPageDef[]): SettingsPageDef[] {
-  const home = settingsHome(page, pages);
-  const tabs = [home, ...pages.filter((p) => p.under === home.id)];
-  return tabs.length > 1 ? tabs : [];
+/** Der Eintrag der Leiste, unter dem `page` zu finden ist. */
+export function settingsHome(page: SettingsPageDef, pages: readonly SettingsPageDef[]): SettingsPageDef {
+  const host = settingsHost(page, pages);
+  return settingsParent(host, pages) ?? host;
 }
 
-/** Device storage is a subpage of the connection screen. Keep its URL and search results intact. */
+/** Seiten, deren Abschnitte auf `page` stehen: sie selbst, dann alles mit `into: page.id`. */
+export const settingsParts = (page: SettingsPageDef, pages: readonly SettingsPageDef[]): SettingsPageDef[] =>
+  [page, ...pages.filter((p) => p.into === page.id)];
+
+/** Zeilen am Ende von `page`, die eine Ebene tiefer führen. */
+export const settingsDeeper = (page: SettingsPageDef, pages: readonly SettingsPageDef[]): SettingsPageDef[] =>
+  pages.filter((p) => p.under === page.id);
+
+/** Die Leiste: je Gruppe nur die Seiten, die weder woanders erscheinen noch eine Ebene tiefer liegen. */
 export function settingsNavigation(pages: readonly SettingsPageDef[]) {
-  const deviceUnderSync = pages.some((p) => p.id === "sync");
   return SETTINGS_GROUPS.map((group) => ({
-    ...group,
-    pages: pages.filter((page) => page.group === group.id && !(deviceUnderSync && page.id === "account") && !isTab(page, pages)),
+    ...group, pages: pages.filter((page) => page.group === group.id && settingsHome(page, pages).id === page.id),
   })).filter((group) => group.pages.length > 0);
 }
 
@@ -271,10 +282,12 @@ export function searchSettings<C>(query: string, pages: readonly SettingsPageDef
   let order = 0;
   const add = (hit: SettingsHit, score: number) => { if (score > 0) hits.push({ hit, score, order: order++ }); };
   for (const p of pages) {
+    // Wo man landet: eine Seite, die auf einer anderen erscheint, nennt diese.
+    const host = settingsHost(p, pages).title;
     add({ page: p.id, label: p.title, where: "Page" }, textScore(q, p.title) * 1.2 || textScore(q, p.summary) * 0.5);
     for (const s of registry.sectionsFor(p.id, opts)) {
-      const where = s.title === p.title ? p.title : `${p.title} · ${s.title}`;
-      if (s.title !== p.title) add({ page: p.id, section: s.id, label: s.title, where: p.title }, textScore(q, s.title) * 1.1 || textScore(q, s.description ?? "") * 0.5);
+      const where = s.title === host ? host : `${host} · ${s.title}`;
+      if (s.title !== p.title) add({ page: p.id, section: s.id, label: s.title, where: host }, textScore(q, s.title) * 1.1 || textScore(q, s.description ?? "") * 0.5);
       for (const k of [...(s.keywords ?? []), ...(opts.ai === false ? [] : s.aiKeywords ?? [])]) add({ page: p.id, section: s.id, label: k, where }, textScore(q, k));
     }
   }

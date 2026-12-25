@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Home, Inbox mit Freigaben, Fragen und Suche zeichnet in der iPhone-App SwiftUI (Elijá, 25.12.2026: „Ja, vier Schirme
-// in SwiftUI“). Daten und Regeln bleiben hier: Ein Bereich beschreibt, was zu sehen ist (`useNativePart`), die Hülle
+// Die iPhone-App zeichnet SwiftUI, Schirm für Schirm (Elijá, 25.12.2026: „Die gesamte iPhone App gehört in Swift ui
+// gebaut“): Home, Inbox mit Freigaben, Fragen, Suche und die Listen der Datenbanken samt Tasks. Daten und Regeln bleiben hier: Ein Bereich beschreibt, was zu sehen ist (`useNativePart`), die Hülle
 // zeichnet es (apps/mobile/ios/App/Screens) und meldet, was angetippt wurde. Es gibt nichts zweimal zu entscheiden,
 // weder wer eine Mail bekommt noch was eine Suche findet. Im Browser am Handy bleibt alles gezeichnet wie bisher.
 // Regeln: docs/design/elements.md, „In SwiftUI“.
@@ -15,14 +15,22 @@ import { barsPort } from "./nativeBars.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 /** Was vor einer Zeile steht: Zeichen von iOS, Emoji der Seite, Anfangsbuchstabe, Stand oder ein Kreis zum Abhaken. */
-export type NativeLead = { symbol: string } | { emoji: string } | { letter: string } | { state: CircleState } | { check: true };
+export type NativeLead = { symbol: string } | { emoji: string } | { letter: string } | { state: CircleState } | { check: true; on?: true };
 /** Aktion einer Zeile. Mit `edge` liegt sie auch auf der Wischgeste, `leaves`: die Zeile verschwindet danach. */
-export interface NativeAction { id: string; label: string; symbol?: string; danger?: true; edge?: "leading" | "trailing"; leaves?: true }
+export interface NativeAction {
+  id: string; label: string; symbol?: string; danger?: true; edge?: "leading" | "trailing"; leaves?: true;
+  /** Untermenü; die Wahl kommt als Wert zurück. */
+  choices?: NativeChoice[];
+  /** Fragt nach einem Tag („2026-12-25“, leer: keiner gesetzt); zurück kommt der neue, leer löscht ihn. */
+  day?: string;
+}
+export interface NativeChoice { id: string; label: string; on?: boolean; symbol?: string; /** Werkzeug mit wenigen Antworten: Sie stehen gleich im Menü, die Wahl kommt als Wert zurück. */ choices?: NativeChoice[] }
+export interface NativeEmpty { title: string; text: string; symbol?: string; /** Weg heraus, meldet `clear`. */ button?: string }
 export interface NativeRow {
   id: string; title: string; detail?: string; end?: string; tone?: "danger" | "needs"; lead?: NativeLead; unread?: true;
   actions?: NativeAction[];
 }
-export interface NativeSection { id: string; title?: string; /** Karten zum Schieben statt Zeilen. */ cards?: true; rows: NativeRow[] }
+export interface NativeSection { id: string; title?: string; /** Karten zum Schieben statt Zeilen. */ cards?: true; /** Gruppe einer Liste: ihr Stand, wie viele Zeilen sie hat, und ob sie aufgeklappt ist. */ state?: CircleState; count?: number; open?: boolean; rows: NativeRow[] }
 export interface NativeField { label: string; value: string }
 export interface NativeApproval {
   /** Wechselt sie, liest man etwas Neues: Die Knöpfe warten dann wieder einen Augenblick. */
@@ -49,6 +57,13 @@ export interface NativeParts {
     notice?: { text: string; button?: string }; error?: string; writable: boolean; sending: boolean; working: boolean;
   };
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };
+  /** Liste einer Datenbank, auch Tasks (NativeList.tsx). `page` sagt, welche: Jede hat in der Hülle ihren eigenen Schirm. */
+  list: {
+    page: string; /** Gruppen als Spalten nebeneinander. */ board?: true; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
+    views: NativeChoice[]; tools: NativeChoice[]; sections: NativeSection[]; /** Die Zeilen folgen dem Suchfeld. */ searching?: true; more?: true; sortable?: true;
+    /** Wechselt `rev`, öffnet sich das Feld für eine neue Zeile. */
+    create?: { label: string; rev: number }; note?: { text: string; button: string }; empty?: NativeEmpty;
+  };
 }
 export type NativePart = keyof NativeParts;
 export type NativeHandlers = Record<string, (...values: never[]) => unknown>;
@@ -103,14 +118,14 @@ export function useNativePart<K extends NativePart>(part: K, model: NativeParts[
 
 /** Zeilen und was sie tun, an einer Stelle geschrieben: `row` merkt sich die Handlung zur Kennung. */
 export function nativeRows() {
-  const taps = new Map<string, () => unknown>(), acts = new Map<string, () => unknown>();
+  const taps = new Map<string, () => unknown>(), acts = new Map<string, (value?: string) => unknown>();
   return {
-    row(row: Omit<NativeRow, "actions">, tap: () => unknown, actions: readonly (NativeAction & { run: () => unknown })[] = []): NativeRow {
+    row(row: Omit<NativeRow, "actions">, tap: () => unknown, actions: readonly (NativeAction & { run: (value?: string) => unknown })[] = []): NativeRow {
       taps.set(row.id, tap);
       for (const a of actions) acts.set(row.id + "\n" + a.id, a.run);
       return { ...row, ...(actions.length ? { actions: actions.map(({ run: _, edge, ...a }) => ({ ...a, ...(edge && phoneGestures.get() !== "off" ? { edge } : {}) })) } : {}) };
     },
-    on: { tap: (id: string) => { taps.get(id)?.(); }, action: (id: string, action: string) => { acts.get(id + "\n" + action)?.(); } },
+    on: { tap: (id: string) => { taps.get(id)?.(); }, action: (id: string, action: string, value?: string) => { acts.get(id + "\n" + action)?.(value); } },
   };
 }
 

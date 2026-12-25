@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { guarded } from "../shell/ViewBoundary.js";
-import { useState } from "react";
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { AI_OPTION, aiSetting } from "../shell/ai.js";
 import { ConnectionIcon } from "./ConnectionIcon.js";
@@ -17,14 +16,21 @@ const hints = {
   models: "Choose a provider. Configured means the settings are saved. It does not confirm a successful model call.",
 };
 
+/** Wo die Einrichtung steht: liegt bei der Seite, weil das Fenster beim Verbinden einer Karte Platz macht. */
+export interface SetupState { step: SetupStep; note: string }
+
 export const SetupDialog = guarded("SetupDialog", SetupDialogContent);
-function SetupDialogContent({ items, offers, ai, onClose }: {
-  items: ConnectionItem[]; offers: ConnectionOffer[]; ai: boolean; onClose: () => void;
+/**
+ * Geführte Einrichtung: das Fenster zählt nur auf, was es gibt. Verbunden wird in der Karte auf der Seite wie überall
+ * (Elijá, 22. 12.: „popups reduzieren“; bis 25. 12. 2026 öffnete „Set up“ hier ein zweites Fenster mit den Feldern).
+ */
+function SetupDialogContent({ items, offers, ai, state, onState, onPick, onClose }: {
+  items: ConnectionItem[]; offers: ConnectionOffer[]; ai: boolean; state: SetupState; onState: (s: SetupState) => void;
+  onPick: (offer: ConnectionOffer) => void; onClose: () => void;
 }) {
   const steps = setupSteps(AI_OPTION);
-  const [step, setStep] = useState<SetupStep>("mail");
-  const [offer, setOffer] = useState<ConnectionOffer>();
-  const [note, setNote] = useState("");
+  const { step, note } = state;
+  const setStep = (to: SetupStep) => onState({ step: to, note: "" });
   const index = steps.indexOf(step);
   const next = steps[index + 1];
   const previous = steps[index - 1];
@@ -32,21 +38,12 @@ function SetupDialogContent({ items, offers, ai, onClose }: {
   const existing = items.filter(item => setupStep(item) === step);
   const available = offers.filter(item => setupStep(item) === step);
 
-  // Keep the selected form stable while account refreshes rebuild the registry.
-  if (offer && enabled) return <BasedDialog key={offer.id} open title={`Connect ${offer.name}`} width={480} form
-    testID="connection-dialog" onClose={() => setOffer(undefined)}>
-    <offer.Form onCancel={() => setOffer(undefined)} onDone={message => {
-      setOffer(undefined);
-      setNote(message ?? "Settings saved.");
-    }} />
-  </BasedDialog>;
-
   return <BasedDialog key={step} open title={`${titles[step]} · ${index + 1} of ${steps.length}`}
     subtitle={hints[step]} onClose={onClose} testID="connections-setup"
     actions={<>
-      {previous ? <BasedButton label="Back" variant="ghost" onClick={() => { setNote(""); setStep(previous); }} /> : null}
+      {previous ? <BasedButton label="Back" variant="ghost" onClick={() => setStep(previous)} /> : null}
       <BasedButton label={next ? (existing.length || note ? "Next" : "Skip") : "Finish"} variant="primary"
-        onClick={() => { setNote(""); if (next) setStep(next); else onClose(); }} />
+        onClick={() => { if (next) setStep(next); else onClose(); }} />
     </>}>
     {note ? <p role="status">{note}</p> : null}
     {!enabled ? <>
@@ -61,7 +58,7 @@ function SetupDialogContent({ items, offers, ai, onClose }: {
       {available.length ? <ul className="group setup-options">{available.map(o => <li className="row" key={o.id}>
         <ConnectionIcon offer={o.id} fallback={o.icon} />
         <span className="grow setup-description"><strong>{o.name}</strong><span className="t-desc">{o.purpose}</span></span>
-        <BasedButton label="Set up" ariaLabel={`Set up ${o.name}`} onClick={() => { setNote(""); setOffer(o); }} />
+        <BasedButton label="Set up" ariaLabel={`Set up ${o.name}`} onClick={() => onPick(o)} />
       </li>)}</ul> : <p className="t-desc">No additional options are available on this device.</p>}
     </>}
   </BasedDialog>;

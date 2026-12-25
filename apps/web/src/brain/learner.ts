@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-// Das Gedächtnis lernt von selbst (Einstellungen → Agents & AI → Memories → „Learn from my notes“, opt-in).
+// Das Gedächtnis lernt von selbst (Einstellungen → Skills & memories → „Learn from my notes“, opt-in).
 // Einmal je Minute: gibt es eine geänderte Seite, die seit ein paar Minuten ruht, liest das Chat-Modell sie und die
 // Tatsachen landen als Memories (Heikles als „To review“); sonst wird, höchstens wöchentlich, der Schreibstil aus
 // Schreibproben abgelesen. Regeln, Prompts und Budget: packages/brain/src/memory/learn.ts. Was schon gelesen wurde,

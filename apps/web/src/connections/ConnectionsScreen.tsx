@@ -30,7 +30,7 @@ import { registerServerAgentConnections } from "./serverAgents.js";
 import { serverLabel, grouped, listKey, marketCategories, marketplace, mergeAccounts, moveRow, offerFacts, primaryAction, searchConnections, searchOffers, sortConnections, STATE_LABEL, summary } from "./model.js";
 import { connectIntent } from "./intent.js";
 import { connectionSources, type ConnectionAction, type ConnectionItem, type ConnectionOffer } from "./sources.js";
-import { SetupDialog } from "./SetupDialog.js";
+import { SetupDialog, type SetupState } from "./SetupDialog.js";
 import { ConnectionIcon } from "./ConnectionIcon.js";
 import "./connections.css";
 
@@ -57,6 +57,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Open>();
+  const [guide, setGuide] = useState<SetupState>({ step: "mail", note: "" });
   const [busy, setBusy] = useState<string>();
   const [note, setNote] = useState<string>();
   const hideNote = useCallback(() => setNote(undefined), []);
@@ -241,7 +242,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
     { label: "Sync & server", description: `Workspace on ${target ? serverLabel(target.url) : "this device"} · ${status.sync ?? status.state}`, onSelect: () => navigate({ name: "settings", page: "sync" }) },
     { label: "Apps with access", description: "Apps and agents that may read or change Based", onSelect: () => navigate({ name: "settings", page: "ai-apps" }) },
     { label: "Cloud storage", description: "Drive folders and what agents may use", onSelect: () => navigate({ name: "drive" }) },
-    ...(!ai && AI_OPTION ? [{ label: "Agents & AI", description: "Enable AI to connect agent tools and models", onSelect: () => navigate({ name: "settings", page: "agents" }) }] : []),
+    ...(!ai && AI_OPTION ? [{ label: "Models", description: "Enable AI to connect agent tools and models", onSelect: () => navigate({ name: "settings", page: "agents" }) }] : []),
   ] : [];
   // Elijá, 22.12.2026: „popups reduzieren … eher so einzelne Felder“. Verbinden und Bearbeiten stehen als Felder in der
   // Karte bzw. Zeile, kein Dialog. Nur die Rückfrage vor dem Entfernen bleibt ein Dialog.
@@ -253,6 +254,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       <open.offer.Form onDone={(text) => {
         if (mcp) { setBrowse(false); setQuery(""); setCategory("all"); }
         setCurrent(undefined);
+        if (setup) setGuide((g) => ({ ...g, note: text ?? "Settings saved." }));
         connected(open.offer, text);
       }} onCancel={closeForm} />
     </div>
@@ -265,6 +267,10 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   ) : null;
   const addID = open?.kind === "add" ? open.offer.id : undefined;
   const addInCard = addID !== undefined && available.some((g) => g.items.some((o) => o.id === addID));
+  // Die geführte Einrichtung und andere Bereiche öffnen eine Karte, die weiter unten steht: dorthin rollen.
+  useEffect(() => {
+    if (addID) listRef.current?.querySelector(`[data-row="${CSS.escape("add:" + addID)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [addID]);
   const body = (
     <>
       {!embedded ? <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="connections-count">{summary(visible)}</p>} more={places} /> : null}
@@ -280,7 +286,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
           {places.length ? <AreaActions more={places} /> : null}</span> : null}
       </div>
       {mcp ? <p className="t-desc conn-explain">Open a server to check its address and who can use its tools. For apps that access Based, choose More → Apps with access.</p>
-        : !ai && AI_OPTION && navigate && !isGuest() ? <p className="t-desc conn-explain" data-testid="connections-ai-off">Agent tools and AI models appear here once AI is enabled (More → Agents & AI).</p> : null}
+        : !ai && AI_OPTION && navigate && !isGuest() ? <p className="t-desc conn-explain" data-testid="connections-ai-off">Agent tools and AI models appear here once AI is enabled (More → Models).</p> : null}
       <AreaKeys testID="connections-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "P", label: "pause or resume" }, { keys: "R", label: "reconnect" }, { keys: "Backspace", label: "remove" }]} />
 
       {/* Angebot, das in keiner sichtbaren Karte steht (aus einem anderen Bereich oder aus der Einrichtung): oben auf der Seite. */}
@@ -372,7 +378,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
         <p className="t-desc conn-empty" data-testid="connections-no-results">Nothing matches “{query.trim()}”.{ai ? " You can connect any other tool as a custom MCP server." : ""}</p>
       ) : null}
 
-      {setup && navigate && !isGuest() && !open ? <SetupDialog items={all} offers={offers} ai={ai}
+      {setup && navigate && !isGuest() && !open ? <SetupDialog items={all} offers={offers} ai={ai} state={guide} onState={setGuide}
+        onPick={(offer) => { setScope("all"); setCategory("all"); setQuery(""); setOpen({ kind: "add", offer }); }}
         onClose={() => navigate(setup === "welcome" ? { name: "home" } : { name: "connections" }, { up: true })} /> : null}
       <BasedConfirm open={open?.kind === "confirm"} onClose={() => setOpen(undefined)} title={open?.kind === "confirm" ? `${open.action.label} ${open.name}?` : ""}
         description={open?.kind === "confirm" ? open.action.confirm ?? "This cannot be undone." : ""} actionLabel={open?.kind === "confirm" ? open.action.label : "Remove"}

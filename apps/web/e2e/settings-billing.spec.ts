@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 test("Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis während der Beta", async ({ page, context }) => {
   await page.goto("/#prefs-billing");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "billing");
+  await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "about");
   await expect(page.getByText("Free · beta")).toBeVisible();
   await expect(page.getByText(/1,000 users/)).toBeVisible();
 

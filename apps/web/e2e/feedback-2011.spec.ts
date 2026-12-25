@@ -53,15 +53,15 @@ test("This computer: Server mit Details, Karten für Terminal, Coding-Agenten un
   await page.goto("/#prefs-sync");
   await patch(page, { status: "off", enabled: false });
   await expect(page.getByTestId("tool-agents").getByRole("button", { name: "Set up…" })).toBeDisabled();
-  // 24.12.2026: der Terminal-Befehl steht auf dem Reiter „Advanced“, nicht mehr zwischen Server und Handy.
+  // 24.12.2026: der Terminal-Befehl steht eine Ebene tiefer unter „Advanced“, nicht mehr zwischen Server und Handy.
   await expect(page.getByTestId("tool-cli")).toHaveCount(0);
-  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Advanced" }).click();
+  await page.getByTestId("settings-open-sync-advanced").click();
   const cli = page.getByTestId("tool-cli");
   await expect(cli.getByRole("button", { name: "Install…" })).toBeVisible();
   await expect(cli.getByLabel("Install location")).toHaveCount(0);
   await cli.getByRole("button", { name: "Show details for Terminal command" }).click();
   await expect(cli.getByLabel("Install location")).toBeVisible();
-  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Sync & server" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Sync & server", exact: true }).click();
   // Node fehlt: immer sichtbar, ohne „Details“
   await patch(page, { node: { ok: false, bundled: false, message: "Install Node.js 22 or newer, then try again." } });
   await expect(page.getByTestId("node-status")).toContainText("Install Node.js 22");

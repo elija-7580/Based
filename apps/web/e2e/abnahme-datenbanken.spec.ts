@@ -25,7 +25,7 @@ async function ready(page: Page, hash = "") {
 
 async function importExport(page: Page, zip: Uint8Array) {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   await dialog.getByLabel("Choose files to import").setInputFiles({ name: "Export-0a1b2c3d-1111-4222-8333-444455556666.zip", mimeType: "application/zip", buffer: Buffer.from(zip) });

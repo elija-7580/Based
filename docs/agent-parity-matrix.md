@@ -254,8 +254,8 @@ und E23 rücken nach vorn (Visualisierungen, HTML). M6 bleibt: aufnehmen kann nu
 | Brain | B1 Erinnerungen lesen, About me | Agent Brain | `recall`, `about_me` | – | erledigt (nur MCP; eigene Agenten haben `recall_memories`, `semantic_search`, `related_pages`, also drei Namen für dasselbe → G1) | – |
 | Brain | B2 Erinnerung speichern, ersetzen | Agent Brain | `remember { replaces }` | – | erledigt | – |
 | Brain | B3 Erinnerung freigeben („To review“), löschen | Memories-Datenbank | `update_row`/`trash_page` auf der Zeile | Freigabe privater Fakten darf ein Agent nicht selbst geben | bewusst nicht für „To review → freigegeben“ (Entscheidung 18.11.); Regel im Werkzeug festhalten und testen | S |
-| Brain | B4 Skills lesen | Settings → Agents & AI | `list_skills`, `load_skill`, Prompts | erledigt | erledigt 18.11.: `read_skill_file` | – |
-| Brain | B5 Skill anlegen, ändern, ein/aus, importieren | Settings → Agents & AI | Skills sind Seiten → `create_page` | erledigt | erledigt 18.11.: `save_skill { name, description, body, enabled }`; ohne „Work freely“ Rückfrage in der Inbox | – |
+| Brain | B4 Skills lesen | Settings → Models | `list_skills`, `load_skill`, Prompts | erledigt | erledigt 18.11.: `read_skill_file` | – |
+| Brain | B5 Skill anlegen, ändern, ein/aus, importieren | Settings → Models | Skills sind Seiten → `create_page` | erledigt | erledigt 18.11.: `save_skill { name, description, body, enabled }`; ohne „Work freely“ Rückfrage in der Inbox | – |
 | Inbox | B6 Inbox lesen, beantworten | Home, Inbox | `inbox`, `resolve_inbox` | – | erledigt | – |
 | Inbox | B7 Agent per @ ansprechen, Frage stellen | Inbox-Format (Vaultite) | `ask_main_agent` | Frage an den Nutzer aus MCP heraus fehlt | `ask_user { question, options? }` → Inbox | S |
 | Home | B8 Projekte lesen, anlegen, Status | Home, Projekt-Ansicht | `list_projects`, `get_project`, `create_project`, `update_project_status` | erledigt | erledigt 18.11.: `update_project { name, goal, status, budget_eur }` | – |
@@ -289,7 +289,7 @@ Löschen, Teilen und Entzug sowie Änderungen am externen Mail- oder Kalenderkon
 | --- | --- | --- | --- | --- | --- | --- |
 | Einstellungen | X1 Darstellung: Theme, Schrift, Dichte, Sprache, Feel | Settings → App | – | bewusst nicht | Gelten je Gerät und liegen nicht im Workspace. | – |
 | Einstellungen | X2 Seiten: was zuerst öffnet, wie neue Seiten starten | Settings → Pages | – | fehlt | nur wenn im Workspace gespeichert: `get_settings`/`set_setting` mit fester Liste | S |
-| Einstellungen | X3 Agenten-Regeln, Rechte-Stufe (Private/Balanced/Open), API-Schlüssel | Settings → Agents & AI | – | bewusst nicht | Ein Agent darf seine eigenen Grenzen und Schlüssel nie ändern. Lesen der geltenden Regeln („was darf ich?“) als `based_guide safety`. | S |
+| Einstellungen | X3 Agenten-Regeln, Rechte-Stufe (Private/Balanced/Open), API-Schlüssel | Settings → Models | – | bewusst nicht | Ein Agent darf seine eigenen Grenzen und Schlüssel nie ändern. Lesen der geltenden Regeln („was darf ich?“) als `based_guide safety`. | S |
 | Einstellungen | X4 Verbindungen (MCP-Server) | Settings → Connections | `list_connections` nur Swift | erledigt | erledigt 18.11.: `list_connections` (ohne Geheimnisse) | – |
 | Einstellungen | X5 Sync & Server, Backups, iCloud, Tailnet, Updates, Diagnose | Settings → Workspace/System | – | bewusst nicht | Betreffen Gerät, Zugangsdaten oder Datensicherheit. Lesend: Sync-Zustand in `based_guide overview` genügt. | – |
 | Einstellungen | X6 Workspace zurücksetzen, Undo-Verlauf leeren | Settings → General (noch nicht gebaut) | – | bewusst nicht | Nicht umkehrbar. | – |

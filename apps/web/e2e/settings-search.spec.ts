@@ -90,7 +90,7 @@ test("Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffne
   await page.keyboard.press("Escape");
   await expect(search(page)).toHaveValue("");
   await expect(page.getByTestId("settings-page")).toBeVisible();
-  await expect(nav(page).getByRole("button", { name: "Preferences", exact: true })).toBeVisible();
+  await expect(nav(page).getByRole("button", { name: "Appearance", exact: true })).toBeVisible();
 });
 
 // Dass AI-Abschnitte ohne AI und Beta-ausgeblendete Seiten nicht gefunden werden, prüfen shell/settings.test.ts und
@@ -109,10 +109,10 @@ test("eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal"
   // Der gleichnamige Abschnitt hat keine zweite Überschrift.
   const settings = page.getByTestId("settings-page");
   await expect(settings.getByRole("heading", { name: "Appearance", exact: true })).toHaveCount(1);
-  // Elijá, 24.12.2026: Areas steht auf dem Reiter Sidebar, Today (früher Overview) bei Home & pages.
+  // Elijá, 24.12.2026: Areas steht auf der Seite Sidebar, Today (früher Overview) bei Home & pages.
   await expect(settings.getByRole("heading", { level: 2 })).toHaveCount(0);
   await page.goto("/#prefs-editor");
-  await expect(page.getByTestId("settings-page").getByRole("heading", { level: 2 })).toHaveText(["Home", "Today", "New pages"]);
+  await expect(page.getByTestId("settings-page").getByRole("heading", { level: 2 })).toHaveText(["Home", "Today", "New pages", "Week"]);
 });
 
 for (const theme of ["light", "dark"] as const) {

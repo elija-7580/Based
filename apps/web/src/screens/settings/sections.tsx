@@ -9,7 +9,7 @@ import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { TEAMSPACE_ICONS } from "../../components/TeamspaceDialog.js";
 import { Text } from "@astryxdesign/core/Text";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { BasedDialog, BasedButton, BasedConfirm, BasedField, BasedPopover } from "@based/ui/astryx";
+import { BasedDialog, BasedButton, BasedConfirm, BasedField, BasedPopover, BasedSwitcher } from "@based/ui/astryx";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { Appearance } from "../../appearance.js";
 import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
@@ -43,6 +43,8 @@ import { useSecondFactor } from "../../components/SecondFactor.js";
 import { startCompanySignIn } from "../../shell/companySignIn.js";
 import { isMemberSession, openAsMember } from "../../shell/members.js";
 import { ActivityLogSection } from "./ActivityLog.js";
+import { OverviewPage } from "./OverviewPage.js";
+import { ThemeChoice } from "./ThemeChoice.js";
 import { PhoneSection } from "./PhoneSection.js";
 import { PHONE_LAYOUT_QUERY } from "../../phone/usePhoneLayout.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn, type AccountInfo } from "../../shell/account.js";
@@ -52,17 +54,13 @@ import { featureVisible, productBlurb, productName, workspaceNameHint } from "..
 import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
 import { AI_OPTION, aiSetting } from "../../shell/ai.js";
-import { LayoutOptionsPanel, updateLayout, useLayoutOptions } from "../../shell/layoutOptions.js";
+import { updateLayout, useLayoutOptions, workViews, type LayoutOptions } from "../../shell/layoutOptions.js";
 import { NAV, cleanNavPrefs, hideNav, navAvailable, shownLayout, showNav, type NavID } from "../../shell/sidebarNav.js";
 
-type ChoiceKey = "theme" | "font" | "style" | "marker" | "density";
+type ChoiceKey = "font" | "style" | "marker" | "density";
 interface Choice { key: ChoiceKey; label: string; hint?: string; options: { value: string; label: string; swatch?: string }[] }
 
 const CHOICES: Choice[] = [
-  {
-    key: "theme", label: "Theme",
-    options: [{ value: "light", label: "Light" }, { value: "dark", label: "Dark" }, { value: "system", label: "System" }],
-  },
   // Elija 18.11.: Schrift und Stil getrennt – „Font“ wählt die Schrift der ganzen App, „Style“ nur noch Größe und Gewicht.
   { key: "font", label: "Font", hint: "Based uses Schibsted Grotesk.", options: [{ value: "system", label: "System" }, { value: "based", label: "Based" }] },
   { key: "style", label: "Style", hint: "Larger titles and heavier headings in Bold.", options: [{ value: "default", label: "Default" }, { value: "bold", label: "Bold" }] },
@@ -82,8 +80,9 @@ function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) 
     <Switch label={label} description={hint} value={appearance[key]} onChange={(on) => setAppearance({ ...appearance, [key]: on })} labelPosition="start" labelSpacing="spread" width="100%" />
   );
   return (
-    <VStack gap={4}>
+    <VStack gap={0}>
       <Group>
+        <Row label="Theme"><ThemeChoice value={appearance.theme} onChange={(theme) => setAppearance({ ...appearance, theme })} /></Row>
         {CHOICES.filter((c) => c.key !== "marker" || featureVisible("agentMarks")).map((c) => (
           <Row key={c.key} label={c.label} hint={c.hint}>
             {/* BSD-301: Die Wahl behält ihre volle Breite und bricht bei Platzmangel unter die Beschriftung, statt die
@@ -120,7 +119,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const [url, setURL] = useState(saved?.url ?? "");
   const [token, setToken] = useState("");
   const connected = !!saved;
-  // Echtzeit-Text schaltet der Reiter „Advanced“; eine neue Verbindung übernimmt, was gespeichert ist.
+  // Echtzeit-Text schaltet die Seite „Advanced“; eine neue Verbindung übernimmt, was gespeichert ist.
   const collab = saved?.collab === true;
   useEffect(() => {
     if (saved) setURL(saved.url);
@@ -353,7 +352,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
 
 /**
  * Elijá, 24.12.2026 („Sync & server ist irgendwie auch sehr weird von der UI her“): was man selten anfasst, steht nicht
- * mehr zwischen Status und Geräten, sondern auf dem Reiter „Advanced“: Echtzeit-Text, Spalten einzeln speichern, Fast start.
+ * mehr zwischen Status und Geräten, sondern eine Ebene tiefer auf „Advanced“: Echtzeit-Text, Spalten einzeln speichern, Fast start.
  */
 function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
   const status = state.status;
@@ -416,15 +415,15 @@ function ImportSection({ client, navigate }: SettingsSectionProps) {
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : one + "s"}`;
 
 // Feedback 20. 11. („Settings → Workspace besser machen“): drei ruhige Flächen statt einer langen. Name und Icon in einer
-// Zeile (Icon als Knopf mit Auswahl im Popover statt einer Reihe aus 13 Emojis), Inhalt mit Export, Papierkorb.
+// Zeile (Icon als Knopf mit Auswahl im Popover statt einer Reihe aus 13 Emojis), Inhalt, Papierkorb. Ausgeführt wird
+// seit 25.12.2026 nur noch an einer Stelle: „Import & export“ darunter auf derselben Seite.
 function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
   const [confirm, setConfirm] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const nodes = Object.values(state.outline?.nodes ?? {});
   const trash = state.outline?.trash.length ?? 0;
   const icon = state.outline?.workspaceIcon;
   return (
-    <VStack gap={4}>
+    <VStack gap={0}>
       <Group>
         <Row label="Name and icon" hint={workspaceNameHint()}>
           <HStack gap={2} vAlign="center" className="workspace-identity">
@@ -443,10 +442,7 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
       </Group>
       <Group>
         <Row label="Contents" hint="Excludes Trash.">
-          <HStack gap={3} vAlign="center">
-            <Value testID="workspace-counts">{count(nodes.filter((n) => n.kind === "page").length, "page")} · {count(nodes.filter((n) => n.kind === "database").length, "database")}</Value>
-            <BasedButton label="Export…" onClick={() => setExporting(true)} />
-          </HStack>
+          <Value testID="workspace-counts">{count(nodes.filter((n) => n.kind === "page").length, "page")} · {count(nodes.filter((n) => n.kind === "database").length, "database")}</Value>
         </Row>
       </Group>
       <Group>
@@ -458,7 +454,6 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
         </Row>
       </Group>
       <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title="Empty the Trash?" description={`${count(trash, "page")} will be deleted for good. This can't be undone.`} actionLabel="Empty Trash" onConfirm={async () => { await client.command({ op: "emptyTrash" }); }} />
-      {exporting ? <ExportDialog client={client} onClose={() => setExporting(false)} /> : null}
     </VStack>
   );
 }
@@ -681,7 +676,7 @@ function StartPageSection({ state, navigate }: SettingsSectionProps) {
       {AI_OPTION && <Row label={TODAY_NAME} hint={ai ? "See your work list, calendar and main agent together." : `Enable AI features on this device to use ${TODAY_NAME}. You choose the model and permissions.`}>
         <HStack gap={2} vAlign="center">
           {ai && current ? <BasedButton label="Set as Home" onClick={() => startPage.set(undefined)} /> : null}
-          <BasedButton label={ai ? `Open ${TODAY_NAME}` : `Enable AI and open ${TODAY_NAME}`} variant="primary" onClick={() => {
+          <BasedButton label={ai ? `Open ${TODAY_NAME}` : `Enable AI and open ${TODAY_NAME}`} variant="secondary" onClick={() => {
             if (!ai) aiSetting.set(true);
             navigate({ name: "home" });
           }} />
@@ -702,7 +697,7 @@ function WritingSection(_: SettingsSectionProps) {
   const fmt = useSyncExternalStore(newPageFormat.subscribe, newPageFormat.get);
   const spell = useSyncExternalStore(spellCheckPref.subscribe, spellCheckPref.get);
   return (
-    <VStack gap={4}>
+    <VStack gap={0}>
       <Group>
         <Row label="Default font" hint="Change it per page in the ••• menu.">
           <SegmentedControl label="Font for new pages" value={fmt.font} onChange={(v) => newPageFormat.set({ ...fmt, font: v as typeof fmt.font })}>
@@ -723,7 +718,7 @@ function WritingSection(_: SettingsSectionProps) {
  * AI-Schalter (shell/ai.ts): Chat, Hauptagent, Aufträge, Coding, „Ask AI“, Modelle und MCP-Connections. MCP (Based als
  * Server), Skills, Memories, Suche und Meeting-Transkripte laufen immer. In Beta-Builds gibt es den Abschnitt nicht.
  */
-function AiSwitchSection({ navigate }: SettingsSectionProps) {
+function AiSwitchSection(_: SettingsSectionProps) {
   const on = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   return (
     <Group>
@@ -736,9 +731,6 @@ function AiSwitchSection({ navigate }: SettingsSectionProps) {
         labelSpacing="spread"
         width="100%"
       />
-      {on ? <Row label={TODAY_NAME}>
-        <BasedButton label={`Open ${TODAY_NAME}`} variant="secondary" onClick={() => navigate({ name: "home" })} />
-      </Row> : null}
     </Group>
   );
 }
@@ -758,6 +750,49 @@ const AREA_HINTS: Partial<Record<NavID, string>> = {
   coding: "Terminal sessions",
 };
 
+type LayoutFlag = { [K in keyof LayoutOptions]: LayoutOptions[K] extends boolean ? K : never }[keyof LayoutOptions];
+
+/** Schalterzeile einer Wahl aus shell/layoutOptions.ts. „An/aus“ ist in den Einstellungen immer ein Schalter, nie ein Haken. */
+function LayoutSwitch({ id, label, hint }: { id: LayoutFlag; label: string; hint?: string }) {
+  const prefs = useLayoutOptions();
+  return <Switch label={label} description={hint} value={prefs[id]} onChange={(on) => updateLayout({ [id]: on })} labelPosition="start" labelSpacing="spread" width="100%" />;
+}
+
+const SHORTCUT_SIZES = [{ id: "compact", label: "Compact" }, { id: "regular", label: "Default" }, { id: "large", label: "Large" }];
+
+/** Aufbau der Seitenleiste: Knöpfe oben, Seiten darunter. */
+function SidebarLayoutSection(_: SettingsSectionProps) {
+  const prefs = useLayoutOptions();
+  return (
+    <Group>
+      <Row label="Create and Search" hint="How large the two buttons at the top are.">
+        <BasedSwitcher label="Shortcut size" value={prefs.actions} items={SHORTCUT_SIZES} onChange={(v) => updateLayout({ actions: v === "large" || v === "compact" ? v : "regular" })} />
+      </Row>
+      <LayoutSwitch id="create" label="Show Create" />
+      <LayoutSwitch id="pageTree" label="Show all pages" hint="Off: only Favorites and Recent. All pages stay in the Library." />
+      <LayoutSwitch id="railLabels" label="Show names when collapsed" />
+    </Group>
+  );
+}
+
+/** Was auf „Today“ steht; dieselbe Wahl wie „Customize this page“ dort. */
+function TodayLayoutSection(_: SettingsSectionProps) {
+  const prefs = useLayoutOptions();
+  return (
+    <Group>
+      <Row label="Work list" hint="Decisions that need you stay visible in every view.">
+        <BasedSwitcher label="Default work view" items={workViews} value={prefs.view} onChange={(v) => updateLayout({ view: v === "agents" || v === "tasks" ? v : "all" })} />
+      </Row>
+      <LayoutSwitch id="calendar" label="Calendar and events" />
+      {prefs.calendar ? <LayoutSwitch id="lastMeeting" label="Last meeting" /> : null}
+      <LayoutSwitch id="briefing" label="Daily briefing" />
+      <LayoutSwitch id="progress" label="Work progress" />
+      <LayoutSwitch id="projects" label="Projects" />
+      <LayoutSwitch id="notes" label="Recent pages" />
+    </Group>
+  );
+}
+
 /**
  * Schalter je Bereich (Elijá 14.12.2026: „Schalter je Bereich, damit der KI-Schalter nicht mehr Tasks ausblendet“). Ein
  * Schalter zeigt oder versteckt den Bereich in der Seitenleiste; dieselbe Wahl wie „Show in sidebar“ im Kontextmenü der
@@ -775,13 +810,14 @@ function AreasSection({ appearance }: SettingsSectionProps) {
   const custom = shortcuts.railLabels || !shortcuts.create || shortcuts.actions !== "regular" || prefs.pinned.length || prefs.hidden.length || prefs.lowered?.length || prefs.order?.length || prefs.footerOrder?.length;
   return (
     <Group>
-      <LayoutOptionsPanel area="sidebar" />
       {NAV.filter((n) => n.id !== "settings" && !(n.id === "library" && layout.libraryFixed) && navAvailable(n.id, opts)).map((n) => (
         <Switch key={n.id} label={n.name} description={AREA_HINTS[n.id]} value={shown.has(n.id)} data-testid={`area-switch-${n.id}`}
           onChange={(on) => sidebarNavPrefs.set(on ? showNav(prefs, n.id) : hideNav(prefs, n.id))}
           labelPosition="start" labelSpacing="spread" width="100%" />
       ))}
-      {custom ? <BasedButton label="Reset sidebar" variant="ghost" onClick={() => { sidebarNavPrefs.set({ pinned: [], hidden: [] }); updateLayout({ create: true, actions: "regular", railLabels: false }); }} /> : null}
+      {custom ? <Row label="Reset" hint="Back to the areas and sizes Based starts with.">
+        <BasedButton label="Reset sidebar" onClick={() => { sidebarNavPrefs.set({ pinned: [], hidden: [] }); updateLayout({ create: true, actions: "regular", railLabels: false }); }} />
+      </Row> : null}
     </Group>
   );
 }
@@ -797,24 +833,27 @@ export function registerBuiltinSettings() {
   // `keywords`: wonach man im Suchfeld der Einstellungen sucht (Namen der Zeilen und übliche Wörter dafür). Nur nennen,
   // was der Abschnitt in diesem Kanal zeigt – Marker und Calm mode gibt es auf beta nicht.
   const marks = featureVisible("agentMarks");
+  registerSettingsSection({ id: "overview", page: "overview", title: "Overview", order: 10, component: OverviewPage });
   registerSettingsSection({ id: "appearance", page: "appearance", title: "Appearance", order: 10, component: AppearanceSection,
     keywords: ["Theme", "Dark mode", "Light mode", "Font", "Typeface", "Style", "Density", "Compact", ...(marks ? ["Marker color", "Calm mode"] : [])] });
   // Nur am Telefon: was dort früher unter „More“ in der Leiste stand.
   if (window.matchMedia?.(PHONE_LAYOUT_QUERY).matches) registerSettingsSection({ id: "phone", page: "appearance", title: "Phone", order: 20, component: PhoneSection,
     keywords: ["Gestures", "Swipe", "Bar", "Pinned tab", "Shortcut"] });
   // Auf beta (ohne AI-Schalter) bleibt die Seite unverändert: dort gibt es diesen Abschnitt nicht.
+  registerSettingsSection({ id: "sidebar-layout", page: "sidebar", title: "Layout", order: 20, component: SidebarLayoutSection,
+    keywords: ["Create and Search", "Show Create", "Show all pages", "Private", "Show names when collapsed", "Collapsed sidebar"] });
   registerSettingsSection({ id: "areas", page: "sidebar", title: "Areas", order: 30, component: AreasSection,
     // Nur Bereiche, die es in diesem Kanal gibt (auf beta findet die Suche keine Agenten oder People).
     keywords: ["Sidebar", "Show in sidebar", "Hide", ...areaNames(false)],
     aiKeywords: AI_OPTION ? areaNames(true).filter((n) => !areaNames(false).includes(n)) : [] });
   if (AI_OPTION) registerSettingsSection({ id: "overview-layout", page: "editor", ai: true, title: TODAY_NAME, order: 15,
-    component: () => <Group><LayoutOptionsPanel area="overview" /></Group>, keywords: ["Briefing", "Calendar", "Work progress", "Home", "Overview"] });
+    component: TodayLayoutSection, keywords: ["Briefing", "Calendar", "Work progress", "Home", "Overview"] });
   registerSettingsSection({ id: "start-page", page: "editor", title: "Home", order: 10, component: StartPageSection, keywords: ["Home page", "Start page"] });
   registerSettingsSection({ id: "writing", page: "editor", title: "New pages", order: 20, component: WritingSection,
     keywords: ["Default font", "Serif", "Mono", "Small text", "Full width", "Spell-check", "Spelling"] });
   if (featureVisible("meetings")) registerSettingsSection({ id: "meetings", page: "meetings", title: "Meeting notes", order: 10, component: MeetingsSection,
     keywords: ["Transcribe recordings", "Transcription", "Whisper model", "Recording", "Battery"] });
-  registerSettingsSection({ id: "language", page: "language", title: "Week", order: 10, component: LanguageSection, provides: ["Start week on Monday"], keywords: ["Start week on", "Monday", "Sunday", "Calendar"] });
+  registerSettingsSection({ id: "language", page: "language", title: "Week", order: 30, component: LanguageSection, provides: ["Start week on Monday"], keywords: ["Start week on", "Monday", "Sunday", "Calendar"] });
   registerSettingsSection({ id: "workspace", page: "workspace", title: "Workspace", order: 10, component: WorkspaceSection, provides: ["Workspace icon"],
     keywords: ["Workspace name", "Rename workspace", "Workspace icon", "Export all content", "Trash", "Empty trash"] });
   registerSettingsSection({ id: "import-export", page: "import", title: "Import & export", order: 10, component: ImportSection, keywords: ["Import from Notion", "Markdown", "Export", "ZIP"] });
@@ -824,8 +863,8 @@ export function registerBuiltinSettings() {
     keywords: ["Audit log", "Audit", "History of sign-ins", "Export CSV", "Export JSON", "Security"] });
   registerSettingsSection({ id: "sync-server", page: "sync", title: "Based server", order: 10, component: SyncSection,
     keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", "Login", "Sign in with email", "Password", "Pairing link", "Server address", "Token", "Sync status", "Storage"] });
-  registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 10, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", "After the beta", "Paid plans"] });
-  registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 20, component: SupportSection,
+  registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 20, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", "After the beta", "Paid plans"] });
+  registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 30, component: SupportSection,
     keywords: ["Sponsor Based", "Donate", "Donation", "Give once", "GitHub Sponsors", "Support"] });
   registerSettingsSection({ id: "device", page: "account", title: "This device", order: 10, component: DeviceSection, keywords: ["Device ID", "Storage"] });
   registerSettingsSection({ id: "updates", page: "updates", title: "Updates", order: 10, component: UpdatesSection, provides: ["Automatic update checks on or off"], keywords: ["Check for updates", "Check automatically", "Version"] });
@@ -839,5 +878,5 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "capture-triage", page: "notifications", title: "Inbox captures", order: 20, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
   registerSettingsSection({ id: "background-work", page: "agent-work", title: "Background work", order: 30, ai: true, component: (p: SettingsSectionProps) => <Group><BackgroundWork {...p} /></Group>, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
   registerSettingsSection({ id: "ai-providers", page: "agents", title: "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
-  registerSettingsSection({ id: "about", page: "about", title: "About", order: 10, component: AboutSection, keywords: ["License", "Third-party licenses", "Source code", "Fonts", "Icons", "Open source"] });
+  registerSettingsSection({ id: "about", page: "about", title: "Licenses and source", order: 40, component: AboutSection, keywords: ["License", "Third-party licenses", "Source code", "Fonts", "Icons", "Open source"] });
 }

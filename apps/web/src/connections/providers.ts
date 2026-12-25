@@ -27,7 +27,7 @@ export interface ProviderFamily {
 export const PROVIDER_FAMILIES: readonly ProviderFamily[] = [
   { id: "google", name: "Google", note: "Gmail, Calendar, Contacts and the Workspace tools share one sign-in on your Based server. A calendar link needs no sign-in." },
   { id: "icloud", name: "iCloud", note: "One app password covers mail and calendars. Contact sync is switched on afterwards in the account’s menu, without another sign-in." },
-  { id: "infomaniak", name: "Infomaniak", note: "Infomaniak uses the mailbox password for Mail and one application password for Calendar and Contacts." },
+  { id: "infomaniak", name: "Infomaniak", note: "Mail needs a device password for each address. Calendar and Contacts share one application password." },
   { id: "fastmail", name: "Fastmail", note: "One app password covers mail and calendars." },
 ];
 
@@ -62,7 +62,7 @@ export const LISTINGS: Readonly<Record<string, Listing>> = {
   "contacts:icloud": { ...contacts("icloud", "iCloud Contacts", "App password", " Only needed without iCloud Mail and Calendar."), keywords: ["icloud", "apple", "contacts", "people", "address book", "carddav", "phone"] },
   "calendar:icloud": link("icloud", "iCloud calendar link", "Subscribe to one public iCloud calendar by its link. Based shows its events and cannot change them.", ["icloud", "apple"]),
   // Infomaniak
-  "mail:infomaniak": { provider: "infomaniak", name: "Infomaniak Mail", purpose: "Read, answer and send the mail of an Infomaniak address, including your own domain.", connects: ["mail"], worksIn: "Mail", access: "write", how: "Mailbox password", keywords: ["infomaniak", "ksuite", "ik.me", "ikmail", "etik", "imap", "mail", "email"] },
+  "mail:infomaniak": { provider: "infomaniak", name: "Infomaniak Mail", purpose: "Read, answer and send the mail of an Infomaniak address, including your own domain.", connects: ["mail"], worksIn: "Mail", access: "write", how: "Device password", keywords: ["infomaniak", "ksuite", "ik.me", "ikmail", "etik", "imap", "mail", "email"] },
   "caldav:infomaniak": { provider: "infomaniak", name: "Infomaniak Calendar", purpose: "Your Infomaniak calendars (kSuite, my kSuite), read and write.", connects: ["calendar"], worksIn: "Calendar and Home", access: "write", how: "Application password", keywords: ["infomaniak", "ksuite", "calendar", "caldav", "write", "ik.me", "events"] },
   "contacts:infomaniak": { ...contacts("infomaniak", "Infomaniak Contacts", "Application password"), keywords: ["infomaniak", "ksuite", "contacts", "people", "address book", "carddav", "phone"] },
   // Fastmail

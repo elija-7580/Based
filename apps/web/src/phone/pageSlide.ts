@@ -17,6 +17,8 @@ const LAYERED = ".inbox, .agents-view, .chat-page";
 const NATIVE = "[data-native-page]";
 /** Die Seite darunter rückt nur ein Stück mit, wie bei iOS. */
 const PARALLAX = -30;
+/** Neben einem Schirm aus SwiftUI rückt eine Seite des Webs ganz zur Seite: Er liegt hinter ihr und kann sich nicht davorschieben. */
+const beside = (other: Element | undefined) => (other?.querySelector(NATIVE) ? -100 : PARALLAX);
 const KEPT = 6;
 
 interface Shot { node: HTMLElement; scroll: { el: Element; top: number; left: number }[] }
@@ -135,7 +137,7 @@ export function installPageSlide(history: History): PageSlide {
     const forward = () => {
       live.dataset.sliding = "over";
       old.node.dataset.slide = "under";
-      moves.push(play(old.node, 0, PARALLAX), play(live, 100, 0));
+      moves.push(play(old.node, 0, beside(live)), play(live, 100, 0));
       moves[1]!.finished.then(end, () => undefined);
     };
     if (direction > 0) {
@@ -150,7 +152,7 @@ export function installPageSlide(history: History): PageSlide {
     let there = !waits;
     if (waits) late = ready(live, 500, () => { there = true; if (moves.every((m) => m.playState === "finished")) end(); });
     if (under) show(live, under, "under"); else live.dataset.sliding = "under";
-    moves.push(play(old.node, 0, 100), play(under?.node ?? live, PARALLAX, 0));
+    moves.push(play(old.node, 0, 100), play(under?.node ?? live, beside(old.node), 0));
     moves[0]!.finished.then(() => { if (there || !under) end(); else old.node.remove(); }, () => undefined);
   }
 

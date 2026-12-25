@@ -1,7 +1,6 @@
-// BSD-160: Einstellungen des Hauptagenten auf der Seite „Agents & AI“ – Planer-Modell, Budget (€ pro Monat, Grenze
+// BSD-160: Einstellungen des Hauptagenten auf der Seite „Agents“ – Planer-Modell, Budget (€ pro Monat, Grenze
 // pro Auftrag ohne Rückfrage, Kurs USD→€), Berechtigungen (Modus + Regeln wie Claude Code), gelernte Korrekturen,
-// Projekte und Zeitpläne. Gespeichert als Record im Workspace (synct), nicht im Browser.
-import { changeProject } from "../home/projectChange.js";
+// Zeitpläne. Gespeichert als Record im Workspace (synct), nicht im Browser.
 import { runUndoable } from "../shell/pageUndo.js";
 import { MainWriteTargets } from "../team/WriteTargets.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
@@ -12,8 +11,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { TextInput } from "@astryxdesign/core/TextInput";
-import { budgetLevel, formatEUR, formatFire, parseLayer, toMs, type AgentData, type PermissionMode, type ProjectStatus } from "@based/brain";
+import { budgetLevel, formatEUR, formatFire, parseLayer, toMs, type AgentData, type PermissionMode } from "@based/brain";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig } from "../chat/aiConfig.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
@@ -21,7 +19,7 @@ import { CompanyRulesGroup } from "./CompanyRulesGroup.js";
 import { scheduleHint, useServerRuns } from "./serverRuns.js";
 import { Group, Row } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
-import { BasedSwitcher } from "@based/ui/astryx";
+import { BasedPicker } from "@based/ui/astryx";
 
 const SAME = "same";
 
@@ -36,7 +34,6 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
   const [budget, setBudget] = useState<number | null>(null);
   const [perTask, setPerTask] = useState<number | null>(null);
   const [rate, setRate] = useState<number | null>(null);
-  const [newProject, setNewProject] = useState("");
   const [status, setStatus] = useState<string>();
   const [loadedFor, setLoadedFor] = useState<AgentData | undefined>();
 
@@ -61,8 +58,8 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
   const examples = (main as { examples?: unknown[] }).examples?.length ?? 0;
 
   return (
-    <VStack gap={4} data-testid="agent-settings">
-      {/* Elijá, 24.12.2026 („unübersichtlich“): was sofort gilt, steht oben; Regeln und Budget stehen mit ihrem „Save“ in einer Karte. */}
+    <VStack gap={0} data-testid="agent-settings">
+      {/* Elijá, 24.12.2026 („unübersichtlich“): was sofort gilt, steht oben; Regeln und Budget stehen mit ihrem „Save“ in einer Gruppe. */}
       <Group>
         <Row label="Planner model" hint="A small, cheap model is enough: it only turns your input into a plan.">
           <Selector label="Planner model" isLabelHidden width={240} value={main.model ? config.rowRef(main.model) : SAME}
@@ -70,8 +67,8 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
             onChange={(v) => void (v === SAME ? save({}, ["model"]) : save({ model: v }))} />
         </Row>
         <Row label="What the main agent may do alone" hint={main.permissions.mode === "free" && snap.company?.askBeforeChanges ? "A rule for everyone asks before every change, so this works like “Ask before edits” here." : PERMISSIONS.find((p) => p.mode === main.permissions.mode)?.desc}>
-          <BasedSwitcher label="What the main agent may do alone" value={main.permissions.mode} onChange={(v) => void save({ mode: v as PermissionMode })}
-            items={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name }))} />
+          <BasedPicker label="What the main agent may do alone" brief value={main.permissions.mode} onChange={(v) => void save({ mode: v as PermissionMode })}
+            options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name, description: p.desc }))} />
         </Row>
         {state.status.state !== "readonly" && <MainWriteTargets key={JSON.stringify(main.writeScope) ?? "default"} client={client} initial={main.writeScope} />}
       </Group>
@@ -91,7 +88,7 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
           <NumberInput label="€ per US dollar" width={140} value={rate} hasClear onChange={setRate} min={0} step={0.01} placeholder="0.92" />
         </HStack>
         <Text type="supporting" color="secondary">Providers bill in dollars; Based converts with this rate. Subscriptions used through a CLI are not counted in euros.</Text>
-        <HStack gap={3} vAlign="center">
+        <HStack gap={3} vAlign="center" className="settings-save">
           <Button variant="primary" label="Save" isDisabled={parsed.errors.length > 0} onClick={() => {
             const patch: Record<string, unknown> = { rules };
             const clear: string[] = [];
@@ -106,24 +103,7 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
       </Group>
 
       <Group>
-        <Text type="label">Projects</Text>
-        {snap.projects.length === 0 ? <Text type="supporting" color="secondary">No projects yet. The main agent creates one when you file something into a new project.</Text> : null}
-        {snap.projects.map((p) => (
-          <Row key={p.id} label={p.name} hint={p.data.goal}>
-            <BasedSwitcher label={`Status of ${p.name}`} value={p.data.status} onChange={(v) => void changeProject(client, p, { status: v as ProjectStatus })}
-              items={[{ id: "active", label: "Active" }, { id: "paused", label: "Paused" }, { id: "done", label: "Done" }]} />
-          </Row>
-        ))}
-        <form onSubmit={(e) => { e.preventDefault(); if (newProject.trim()) void client.agents({ op: "createProject", name: newProject.trim() }).then(() => setNewProject("")); }}>
-          <HStack gap={2} vAlign="end">
-            <TextInput label="New project" value={newProject} onChange={setNewProject} placeholder="Name" width={240} />
-            <Button type="submit" variant="secondary" label="Add" isDisabled={!newProject.trim()} />
-          </HStack>
-        </form>
-      </Group>
-
-      <Group>
-        <Text type="label">Schedules</Text>
+        <strong className="settings-subhead">Schedules</strong>
         <Text type="supporting" color="secondary" data-testid="schedules-where">{scheduleHint(serverRuns)}</Text>
         {snap.schedules.length === 0 ? <Text type="supporting" color="secondary">None yet — ask the main agent, e.g. “daily brief every morning at 6:30”.</Text> : null}
         {snap.schedules.map((s) => (

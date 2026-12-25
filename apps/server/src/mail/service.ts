@@ -111,6 +111,7 @@ const MAX_WAIT_SECONDS = 55;
 
 const APP_PASSWORD_HOSTS: readonly { test: RegExp; hint: string }[] = [
   { test: /(^|[.@])(gmail|googlemail)\.com$/i, hint: "Choose Sign in with Google or use a Gmail app password (Google Account → Security → 2-Step Verification → App passwords)." },
+  { test: /(^|[.@])infomaniak\.com$/i, hint: "Infomaniak needs a device password for this address: in the Infomaniak Manager open Mail Service → your domain → the address → Devices → Add a device, then paste the new password here." },
   { test: /(^|[.@])(icloud\.com|me\.com|mac\.com)$/i, hint: "iCloud needs an app-specific password here, not your Apple Account password (account.apple.com → Sign-In and Security → App-Specific Passwords)." },
 ];
 
@@ -2047,7 +2048,9 @@ export class MailService implements MailApi {
     accepted?.();
     this.log.info("mail: sent", { recipients: recipients.length, reply: !!original });
     // Sofort, nicht erst mit der Kopie in „Gesendet“ (die es nicht bei jedem Anbieter gibt); die ist danach nicht neuer.
-    this.contacts(recipients.map((email) => ({ email, atMs: this.now() })));
+    // Eine Mail, ein Zeitpunkt: alle Empfänger bekommen denselben.
+    const sentAt = this.now();
+    this.contacts(recipients.map((email) => ({ email, atMs: sentAt })));
     // Ab hier ist die Mail verschickt – was jetzt scheitert, darf den Aufruf nicht mehr scheitern lassen.
     const w = this.workers.get(account.id);
     if (original && !original.answered) {

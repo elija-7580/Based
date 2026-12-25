@@ -140,7 +140,7 @@ describe("Voreinstellungen", () => {
   it("Gmail, iCloud, Outlook mit Hinweisen", () => {
     // Abnahme E1: Infomaniak als fertiger Eintrag – freie Adressen an der Domain, eigene Domains über den Anbieter.
     for (const mail of ["a@ik.me", "a@ikmail.com", "a@etik.com"]) expect(mailPreset(mail)).toMatchObject({ provider: "Infomaniak", imap: { host: "mail.infomaniak.com", port: 993, secure: true }, smtp: { host: "mail.infomaniak.com", port: 587, secure: false } });
-    expect(mailPreset("a@ik.me")!.note).toMatch(/password of this email address/);
+    expect(mailPreset("a@ik.me")!).toMatchObject({ note: expect.stringMatching(/device password .*Devices → Add a device/), appPassword: { name: "Device password", url: "https://manager.infomaniak.com/" } });
     expect(mailProviderPreset("Infomaniak")).toMatchObject({ imap: { host: "mail.infomaniak.com" }, smtp: { host: "mail.infomaniak.com", port: 587 } });
     expect(mailProviderPreset("Nobody")).toBeUndefined();
     const gmail = mailPreset("Elija@Googlemail.com")!;

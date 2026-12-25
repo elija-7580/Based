@@ -48,7 +48,7 @@ async function connect(page: Page, serverURL: string) {
   await page.getByLabel("Token").fill(TOKEN);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
-  await page.getByTestId("settings-tabs").getByRole("radio", { name: "Advanced" }).click();
+  await page.getByTestId("settings-open-sync-advanced").click();
   const live = page.getByRole("switch", { name: /Real-time text/ });
   await live.click();
   await expect(live).toBeChecked();

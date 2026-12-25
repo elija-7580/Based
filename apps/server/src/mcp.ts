@@ -44,7 +44,7 @@ const text = (s: string): CallToolResult => ({ content: [{ type: "text", text: s
 const fail = (s: string): CallToolResult => ({ content: [{ type: "text", text: s }], isError: true });
 
 /**
- * BSD-221 Teil 3e (BSD-98): Berechtigungsregeln des Hauptagenten (Settings → Agents & AI) gelten auch für Schreibzugriffe
+ * BSD-221 Teil 3e (BSD-98): Berechtigungsregeln des Hauptagenten (Settings → Agents) gelten auch für Schreibzugriffe
  * und Kalenderabfragen über MCP – wie im Chat (`ruleVerdict` mit Werkzeug „based.<name>“, Hauptargument und Seitenpfaden).
  * `deny` lehnt ab; `ask` ebenfalls, außer bei Projektänderungen und Terminlöschungen mit eigener Freigabe im Eingang.
  * Gibt die Ablehnung als Text zurück oder `undefined`.
@@ -140,7 +140,7 @@ export function mcpRuleRefusal(store: WorkspaceStore, tool: string, args: unknow
   if (!rules.trim()) return undefined;
   const v = Permissions.from(rules, main.permissions.mode).ownRules(context);
   if (v?.effect === "deny") return `Not allowed by the permission rules in Based (${v.reason}).`;
-  if (v?.effect === "ask" && !canAsk && !protectedWrite(tool, input) && tool !== "update_project" && tool !== "create_schedule" && tool !== "update_schedule" && tool !== "workspace_calendar_delete_event") return `This needs the user's approval in Based (${v.reason}). MCP clients can't ask for it – do it from Based, or change the rule in Settings → Agents & AI.`;
+  if (v?.effect === "ask" && !canAsk && !protectedWrite(tool, input) && tool !== "update_project" && tool !== "create_schedule" && tool !== "update_schedule" && tool !== "workspace_calendar_delete_event") return `This needs the user's approval in Based (${v.reason}). MCP clients can't ask for it – do it from Based, or change the rule in Settings → Agents.`;
   return undefined;
 }
 

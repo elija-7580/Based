@@ -451,7 +451,7 @@ function SummaryTab(props: {
   if (!engine) {
     return (
       <p className="bx-meet-hint">
-        Connect an AI under Settings → Agents &amp; AI to get a summary with key points, decisions and action items. Recording and notes work without it.
+        Connect an AI under Settings → Models to get a summary with key points, decisions and action items. Recording and notes work without it.
       </p>
     );
   }

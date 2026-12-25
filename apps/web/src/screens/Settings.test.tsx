@@ -55,12 +55,16 @@ it("opens device status through sync on a phone and keeps developer controls opt
     expect(go).toHaveBeenCalledWith({ name: "settings", page: "sync" });
     render("sync");
     expect(host.querySelector(".narrow-page")).not.toBeNull();
-    flushSync(() => button("This device")!.click());
+    flushSync(() => host.querySelector<HTMLButtonElement>('[data-testid="settings-open-account"] button')!.click());
     expect(go).toHaveBeenCalledWith({ name: "settings", page: "account" });
     render("account");
     expect(host.textContent).toContain("account controls");
+    // Eine Ebene tiefer führt der Weg zurück zur Seite darüber, von dort zur Liste.
+    flushSync(() => button("Sync & server")!.click());
+    expect(go).toHaveBeenLastCalledWith({ name: "settings", page: "sync" });
+    render("sync");
     flushSync(() => button("Settings")!.click());
-    expect(go).toHaveBeenCalledWith({ name: "settings" });
+    expect(go).toHaveBeenLastCalledWith({ name: "settings" });
     render("diagnostics");
     expect(host.textContent).not.toContain("diagnostics controls");
     flushSync(() => button("Show developer tools")!.click());

@@ -55,6 +55,17 @@ final class BasedUITests: XCTestCase {
 
     private var list: XCUIElement { app.collectionViews.firstMatch }
 
+    /// A list of SwiftUI only knows the rows near the screen, so one further down has to be looked for.
+    private func scroll(to words: String, line: UInt = #line) -> XCUIElement {
+        let wanted = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+        for _ in 0..<6 where !(wanted.exists && wanted.isHittable) {
+            list.swipeUp(velocity: .slow)
+            pause(0.6)
+        }
+        if !wanted.exists { XCTFail("Missing after scrolling: \(words)", line: line) }
+        return wanted
+    }
+
     func testWalk() throws {
         try launch()
         XCTAssertTrue(list.waitForExistence(timeout: 10), "Home is not drawn by SwiftUI")
@@ -77,7 +88,7 @@ final class BasedUITests: XCTestCase {
         bar("native-Create")
         XCTAssertTrue(app.buttons["Quick note"].waitForExistence(timeout: 5), "The menu of iOS did not open")
         photo("03-new-menu")
-        dismissMenu()
+        dismissMenu("Quick note")
 
         tab("Inbox")
         photo("04-inbox")
@@ -101,11 +112,27 @@ final class BasedUITests: XCTestCase {
 
         tab("Tasks")
         photo("06-tasks")
+        tasks()
 
         tab("Home")
         row("Content plan")
+        XCTAssertTrue(app.descendants(matching: .any)["list-view"].firstMatch.waitForExistence(timeout: 10), "The database is not drawn by SwiftUI")
         photo("07-database")
-        bar("native-back")
+        // From the edge, back to Home, which lies below.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.staticTexts["My Workspace"].firstMatch.waitForExistence(timeout: 8), "The swipe from the edge did not lead home")
+        pause(1.2)
+        photo("07b-home-after-swipe")
+        press(scroll(to: "Library"), "Library")
+        XCTAssertTrue(app.descendants(matching: .any)["list-options"].firstMatch.waitForExistence(timeout: 10), "The library is not drawn by SwiftUI")
+        photo("07c-library")
+        _ = scroll(to: "Launch plan")
+        press(app.descendants(matching: .any)["list-options"].firstMatch, "the options")
+        XCTAssertTrue(app.buttons["Favorites only"].firstMatch.waitForExistence(timeout: 5), "The library has no options")
+        photo("07d-library-options")
+        dismissMenu("Favorites only")
+        tab("Home")
         row("Launch plan")
         // A cold simulator draws seconds behind. Swipe the page that is on the screen, not the one before.
         XCTAssertTrue(app.navigationBars.buttons["native-Page comments"].waitForExistence(timeout: 15), "The page did not open")
@@ -115,11 +142,18 @@ final class BasedUITests: XCTestCase {
         edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
         XCTAssertTrue(app.navigationBars.buttons["native-back"].waitForNonExistence(timeout: 8), "The swipe from the edge did not go back")
         photo("08b-swiped-back")
+        // From a page of the workspace to a screen of SwiftUI and back: once an endless layout ended the app here.
+        row("Launch plan")
+        XCTAssertTrue(app.navigationBars.buttons["native-Page comments"].waitForExistence(timeout: 15), "The page did not open again")
+        tab("Tasks")
+        XCTAssertTrue(app.descendants(matching: .any)["list-view"].firstMatch.waitForExistence(timeout: 10), "Tasks did not open")
+        tab("Home")
+        XCTAssertTrue(app.staticTexts["My Workspace"].firstMatch.waitForExistence(timeout: 8), "Home did not come back")
         row("Launch plan")
         bar("native-Page menu")
         XCTAssertTrue(app.buttons["Version history"].waitForExistence(timeout: 5), "The page menu of iOS did not open")
         photo("11-page-menu")
-        dismissMenu()
+        dismissMenu("Version history")
         bar("native-back")
 
         press(app.buttons["native-ask"].firstMatch, "Ask Based…")
@@ -157,7 +191,47 @@ final class BasedUITests: XCTestCase {
         photo("14-home-again")
     }
 
-    private func dismissMenu() {
+    /// Write two tasks, tick one off and take it back, give one a day, hold one.
+    private func tasks() {
+        bar("native-New task")
+        let entry = app.textFields["list-entry"].firstMatch
+        guard entry.waitForExistence(timeout: 5) else { XCTFail("No field for a new task"); return }
+        entry.typeText("Order the paper samples\n")
+        pause(0.8)
+        photo("06b-task-entry")
+        XCTAssertTrue(entry.exists, "Return closed the field")
+        entry.typeText("Pick a cover for January\n")
+        pause(0.8)
+        entry.typeText("\n")
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "An empty Return did not close the field")
+        XCTAssertTrue(find("Pick a cover for January").waitForExistence(timeout: 5), "The second task is missing")
+        press(app.buttons["Complete Order the paper samples"].firstMatch, "the circle")
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5), "No way back after ticking off")
+        photo("06c-task-done")
+        press(app.buttons["Undo"].firstMatch, "Undo")
+        XCTAssertTrue(app.buttons["Complete Order the paper samples"].waitForExistence(timeout: 5), "Undo did nothing")
+        let task = find("Pick a cover for January")
+        task.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: task.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        press(app.buttons["Due"].firstMatch, "Due")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No sheet for the day")
+        photo("06d-task-day")
+        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch, "Tomorrow")
+        pause(1)
+        find("Pick a cover for January").press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Priority"].waitForExistence(timeout: 5), "The menu of the row has no Priority")
+        photo("06e-task-menu")
+        dismissMenu("Priority")
+        press(app.descendants(matching: .any)["list-view"].firstMatch, "the views")
+        press(app.buttons["Board"].firstMatch, "Board")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "New task in ")).firstMatch.waitForExistence(timeout: 8), "The board has no columns")
+        pause(1)
+        photo("06f-task-board")
+    }
+
+    /// `item` stands in the open menu. Without one the tap would land on whatever lies below, once on "Deny".
+    private func dismissMenu(_ item: String) {
+        guard app.buttons[item].firstMatch.exists else { return }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.6)).tap()
         pause(0.8)
     }

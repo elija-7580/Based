@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Liste einer Datenbank in der iPhone-App (Elijá, 25.12.2026: „Die gesamte iPhone App gehört in Swift ui gebaut“).
+// Was in der Liste steht und was eine Zeile kann, beschreibt packages/database-ui (layouts/SystemList.tsx); hier wird
+// daraus der Teil `list` der Hülle. Gezeichnet in apps/mobile/ios/App/Screens/ListScreen.swift.
+import type { SystemCommand, SystemListProps } from "@based/database-ui";
+import { editorClient } from "../editorSlot.js";
+import { nativeRows, useNativePart, type NativeAction, type NativeChoice } from "./nativeScreens.js";
+import { systemSymbol } from "./systemSymbols.js";
+
+/** Was der Bereich um die Liste herum sagt. */
+export interface NativeListFrame {
+  /** Kennung der Seite: Jede Liste behält in der Hülle ihren eigenen Schirm samt Rollstand. */
+  page: string;
+  title: string; detail?: string | undefined; icon?: string | undefined;
+  /** Geschwister dieses Bereichs (Tasks, Issues, Requests). */
+  tabs?: readonly NativeChoice[] | undefined; tab?: string; onTab?: (id: string) => void;
+  /** Ausschnitt für alle Ansichten (Projekt); der erste Eintrag zeigt alles. */
+  scopes?: readonly NativeChoice[] | undefined; scope?: string; onScope?: (id: string) => void;
+}
+
+const VIEW: Record<string, string> = {
+  list: "list.bullet", table: "tablecells", board: "rectangle.split.3x1", gallery: "square.grid.2x2", calendar: "calendar", timeline: "chart.bar.xaxis",
+  chart: "chart.bar", dashboard: "rectangle.3.group", form: "list.clipboard", map: "map",
+};
+const TOOL: Record<string, string> = { filter: "line.3.horizontal.decrease", sort: "arrow.up.arrow.down", group: "rectangle.grid.1x2", settings: "slider.horizontal.3", table: "tablecells" };
+const COMMAND: Record<string, string> = { check: "checkmark.circle", day: "calendar", pick: "tag", repeat: "repeat", wait: "hourglass", more: "ellipsis", status: "circle.lefthalf.filled", priority: "flag", duplicate: "plus.square.on.square", delete: "trash" };
+
+/** Diese Seiten standen schon als Liste da: Solange sie wieder laden, bleibt ihr Schirm stehen, statt kurz leer zu sein. */
+const seen = new Set<string>();
+export const nativeListPage = (page: string) => (seen.has(page) ? { "data-native-page": "list:" + page } : {});
+
+const action = ({ id, label, kind, choices, day, danger, edge, leaves, run }: SystemCommand): NativeAction & { run: (value?: string) => void } => {
+  const symbol = COMMAND[kind ?? id.split(":")[0]!] ?? systemSymbol(undefined, label);
+  return { id, label, ...(symbol ? { symbol } : {}), ...(choices ? { choices: choices.map((c) => { const s = id === "more" ? systemSymbol(undefined, c.label) : undefined; return s ? { ...c, symbol: s } : c; }) } : {}), ...(day === undefined ? {} : { day }), ...(danger ? { danger } : {}), ...(edge ? { edge } : {}), ...(leaves ? { leaves } : {}), run: (value) => run(value ?? "") };
+};
+
+export function NativeList({ frame, list }: { frame: NativeListFrame; list: SystemListProps }) {
+  const rows = nativeRows();
+  const { noun, note } = list;
+  const [one, many] = noun;
+  seen.add(frame.page);
+  useNativePart("list", {
+    page: frame.page, ...(list.layout === "board" ? { board: true as const } : {}), title: frame.title, ...(frame.detail ? { detail: frame.detail } : {}), ...(frame.icon ? { icon: frame.icon } : {}),
+    ...(frame.tabs && frame.tabs.length > 1 ? { tabs: [...frame.tabs], tab: frame.tab ?? frame.tabs[0]!.id } : {}),
+    ...(frame.scopes && frame.scopes.length > 1 ? { scopes: [...frame.scopes], scope: frame.scope ?? frame.scopes[0]!.id } : {}),
+    views: list.views.map((v) => ({ id: v.id, label: v.name, on: v.on, ...(VIEW[v.type] ? { symbol: VIEW[v.type]! } : {}) })),
+    tools: list.tools.map((t) => ({ id: t.id, label: t.label, on: t.on, ...(TOOL[t.id] ? { symbol: TOOL[t.id]! } : {}) })),
+    sections: list.groups.map((g) => ({ id: g.id, ...(g.title === undefined ? {} : { title: g.title }), ...(g.state ? { state: g.state } : {}), count: g.count, open: g.open, rows: g.rows.map((r) => rows.row({
+      id: r.id, title: r.title, ...(r.detail ? { detail: r.detail } : {}),
+      ...(r.due ? { end: r.due.text, ...(r.done || !r.due.tone ? {} : { tone: r.due.tone === "late" ? "danger" as const : "needs" as const }) } : {}),
+      ...(r.done === undefined ? r.icon ? { lead: { emoji: r.icon } } : {} : { lead: { check: true as const, ...(r.done ? { on: true as const } : {}) } }),
+    }, () => list.onOpen(r.id), r.commands.map(action))) })),
+    ...(list.searching ? { searching: true as const } : {}), ...(list.more ? { more: true as const } : {}), ...(list.sortable ? { sortable: true as const } : {}),
+    ...(list.locked ? {} : { create: { label: `New ${one}`, rev: list.entry } }),
+    ...(note ? { note: { text: note.text, button: note.label } } : {}),
+    ...(list.count ? {} : { empty: list.searching ? { title: "No results", text: `No ${one} matches your search.` } : { title: `No ${many}`, text: list.locked ? `This view has no ${many}.` : `Tap + to add ${/^[aeiou]/.test(one) ? "an" : "a"} ${one}.` } }),
+  }, {
+    ...rows.on,
+    view: list.onView, tool: (id: string) => list.tools.find((t) => t.id === id)?.run(), search: list.onSearch,
+    tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id),
+    check: list.onCheck, toggle: list.onToggle, more: list.onMore, note: () => note?.run(),
+    add: (title: string, groupID: string, top?: boolean) => { if (title.trim()) list.onAdd(title.trim(), groupID, top === true); },
+    move: (id: string, at: string, side: "before" | "after", groupID: string) => list.onMove(id, !at ? undefined : side === "before" ? { before: at } : { after: at }, groupID),
+    refresh: () => editorClient()?.syncNow(),
+  });
+  return <div hidden data-native-page={"list:" + frame.page} />;
+}

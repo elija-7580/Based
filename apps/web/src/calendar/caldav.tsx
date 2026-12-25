@@ -123,7 +123,7 @@ export function caldavConnectionSource(): ConnectionSource {
       // iCloud mit Mail und Kalender in einem: connections/accountSource.tsx (Etappe 2)
       { id: "caldav:other", group: "accounts", name: "CalDAV calendar", purpose: "Fastmail, Nextcloud and other calendars with a CalDAV address, read and write.", icon: "calendar", keywords: ["calendar", "caldav", "fastmail", "nextcloud", "write"], Form: (p) => <CalDavForm preset="other" {...p} /> },
       // Infomaniak (gewünscht in der Abnahme E1): Kalender über CalDAV mit der Infomaniak-Kennung. Mail hat dort ein
-      // eigenes Passwort je Adresse, deshalb zwei Einträge statt eines gemeinsamen Kontos wie bei iCloud.
+      // eigenes Gerätepasswort je Adresse, deshalb zwei Einträge statt eines gemeinsamen Kontos wie bei iCloud.
       { id: "caldav:infomaniak", group: "accounts", name: "Infomaniak Calendar", purpose: "Your Infomaniak calendars (kSuite, my kSuite), read and write, over CalDAV.", icon: "calendar", keywords: ["infomaniak", "ksuite", "calendar", "caldav", "write", "ik.me"], Form: (p) => <CalDavForm preset="infomaniak" {...p} /> },
     ] satisfies ConnectionOffer[],
     refresh: () => void store.load(true),

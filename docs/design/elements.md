@@ -179,29 +179,33 @@ Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf j
    Galerien zeigen die ersten drei Felder (Status, Auswahl, Person, Datum). Karten weiß mit feiner Kante.
 8. **Leerzustand:** `BasedEmpty` mit derselben Aktion, demselben Namen und derselben Taste wie im Kopf.
 
-### Einstellungen: acht Einträge und Reiter (seit 22. 12. 2026)
+### Einstellungen: Übersicht, drei Gruppen, keine Reiter (seit 25. 12. 2026)
 
-Elija, 22. 12.: „die große Sache ist noch die Einstellungen“, Vorbild Notion. Die Leiste der Einstellungen zeigt
-höchstens acht Einträge in zwei Gruppen: **Workspace** (Sync & server, Connections, Agents & AI, Notifications,
-General, Import) und **App** (Preferences, About). Was dazugehört, ist ein Reiter über dem Titel der Seite
-(`BasedSwitcher` in `.settings-tabs`, 2–5 Einträge): unter Preferences „Appearance“, Editor, Meeting notes und
-Sprache; unter Connections „Connect AI apps“; unter About Updates, Diagnostics und Billing. Eine Seite wird Reiter
-über `under: "<id>"` in `SETTINGS_PAGES` (`apps/web/src/shell/settings.ts`); `settingsTabs` und `settingsHome`
-liefern Reiter und Eintrag der Leiste. Seiten-IDs, Adressen (`#prefs-<id>`) und die Suche bleiben, wie sie sind.
-Eine neue Seite der Einstellungen wird zuerst ein Reiter; ein neuer Eintrag in der Leiste braucht einen Grund.
+Elijá, 25. 12.: „bitte die Einstellungen krass überarbeiten“. Vorher (22. bis 24. 12.) standen Seiten als Reiter über dem
+Titel; das versteckte sie und ließ zwei Leisten gleichzeitig stehen. Jetzt:
 
-**Keine lange Seite (seit 24. 12. 2026).** Elijá: „manche Sachen in den Einstellungen sehr unübersichtlich“. Eine Seite
-der Einstellungen ist höchstens etwa zwei Fensterhöhen lang; was mehr braucht, wird in Reiter geteilt. Agents & AI:
-Models · Agents · Skills · Privacy · Memories. Sync & server: Sync & server · Advanced · This device (kein Knopf
-neben dem Titel mehr). Preferences: Appearance · Sidebar · Home & pages · Meeting notes · Language & region. Was selten
-gebraucht wird (Beta-Schalter, Speicherform), steht auf „Advanced“. Ein „Save“ steht in der Karte, deren Felder es
-speichert, nie zwischen zwei Karten. Jeder Abschnitt steht in derselben Karte (`Group`), keine eigenen Flächen.
-Test: `e2e/settings.spec.ts` („Übersicht: … keine Seite ist endlos“).
+1. **Übersicht zuerst.** ⌘, und „Settings“ öffnen `#prefs`, die Übersicht (`screens/settings/OverviewPage.tsx`): oben, was
+   dich braucht (Sync gestört, kein Modell, Verbindung abgelaufen; sonst fehlt der Teil), dann die Dinge, die man wirklich
+   umstellt (Theme, Chat model, What Based may do alone), dann der Stand mit einem Weg dorthin. Sie speichert nichts Eigenes.
+2. **Leiste in drei Gruppen:** Workspace (General, Sync & server, Connections), AI (Models, Agents, Skills & memories,
+   Based MCP), App (Appearance, Sidebar, Home & pages, Meeting notes, About). Der Name sagt, wonach man sucht. Keine Reiter.
+3. **Eine Seite hat genau einen Ort** (`SETTINGS_PAGES` in `apps/web/src/shell/settings.ts`): in der Leiste; mit `under`
+   eine Ebene tiefer, als Zeile am Ende der Seite darüber und mit einem Weg zurück (Activity log, This device, Advanced,
+   Privacy, Diagnostics), für Seltenes; oder mit `into` als Abschnitt auf einer anderen Seite (Import, Language, Updates,
+   Billing, Memories, Inbox captures), für Kleines. Nie zwei Ebenen tief. Kennungen, Adressen (`#prefs-<id>`) und Suche
+   bleiben; eine alte Adresse öffnet die Seite und rollt zum Abschnitt.
+4. **Keine Kästen.** `Group` ist eine Liste: über jeder Zeile eine Haarlinie, alle gleich lang und bündig mit dem Titel. Name
+   (650) und Satz links, eine Bedienung rechts, die sofort wirkt. „Save“ nur bei Textfeldern, ohne Linie darüber.
+5. **Kurz.** Höchstens etwa zwei Fensterhöhen. Eine Einstellung steht einmal; was in einem Bereich selbst geht (Projekte),
+   steht nicht noch einmal hier. Auf einer Seite heißt nur eine Zeile „Status“.
+6. **Auswahl:** zwei bis vier kurze Wörter als Umschalter, längere mit Erklärung als `BasedPicker` (Freigaben).
 
-**Eine Seite, eine Aufgabe (seit 24. 12. 2026).** „Based MCP“ (vorher „Connect AI apps“, Reiter unter Connections)
-verbindet nur AI-Apps; der Name sagt, wonach man sucht. „File ideas automatically“ (vorher „Idea filing“) und „Search
-by meaning“ stehen unter Agents & AI → Models. Sync & server zeigt vorn Server, Handy, AI-Apps und Sicherungen;
-Terminal-Befehl, verbundene Ordner und iCloud stehen auf „Advanced“. Auf einer Seite heißt nur eine Zeile „Status“.
+| Baustein | Quelle | Regel |
+|---|---|---|
+| Wegzeile | `LinkRows` (`screens/settings/parts.tsx`) | Zeichen, Name, Stand oder Satz, Pfeil. Ganze Zeile klickbar. Nur für Wege, nie für Schalter. |
+| Wahl mit Vorschau | `ThemeChoice` (`screens/settings/ThemeChoice.tsx`) | Umschalter mit kleinen Fenstern statt Wörtern; Farben über `data-theme` aus den Tokens. Nur wo das Aussehen gewählt wird. |
+
+Tests: `e2e/settings.spec.ts` („Aufbau: …“, „Übersicht: …“, „Alte Adressen …“).
 
 ### Karten für Angebote und Felder auf der Seite (seit 22. 12. 2026)
 
@@ -374,10 +378,12 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 - Durch Halten geöffnete Menüs an Zeilen bleiben gezeichnet: nur so zieht der Finger ohne abzusetzen zum Eintrag (Punkt 8).
 - In der Pille eines Pickers steht am Telefon nur der Wert (`brief`), der volle Name bleibt für VoiceOver.
 
-#### In SwiftUI: Home, Inbox, Fragen und Suche (seit 25. 12. 2026)
+#### In SwiftUI (seit 25. 12. 2026)
 
-Elija, 25. 12. 2026: „Ja, vier Schirme in SwiftUI“. In der App (nicht im Browser am Handy) zeichnet SwiftUI diese vier
-Schirme, samt Freigaben. Editor, Datenbanken, Tasks, Kalender, Mail und Einstellungen bleiben Web.
+Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. Das geschieht Schirm für Schirm, die App bleibt
+dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks,
+Library und jede Datenbank, die als Liste oder Board steht (eine Tabelle steht am Telefon als Liste). Noch Web: Boards mit Bahnen, die übrigen Ansichten, Zeilen und
+Seiten mit dem Editor, Kalender, Mail, Chat, Agenten, Einstellungen.
 
 | Was | Element von iOS |
 |---|---|
@@ -388,6 +394,14 @@ Schirme, samt Freigaben. Editor, Datenbanken, Tasks, Kalender, Mail und Einstell
 | Ansichten und Filter der Inbox | `Picker` als Segmente, `Menu` neben dem Titel |
 | „Ask Based…“, Anfrage in der Inbox | Blatt (`UISheetPresentationController`), halb oder ganz; eine Antwort öffnet es ganz |
 | Suche | `UISearchTab` mit `UISearchController`, Ergebnisse als `List` |
+| Tasks, Liste einer Datenbank | `List` in Gruppen; Gruppenkopf klappt auf und zu. Links die Ansicht als Kapsel (`Menu`), rechts Suche und „View options“ (Filter, Sort, Group …) |
+| Abhaken | Kreis, 44 pt; die Zeile bleibt durchgestrichen stehen, „Completed · Undo“ sechs Sekunden über der Leiste |
+| Datum einer Zeile | Blatt mit Today, Tomorrow, Next week, No date und `DatePicker` (graphical); ein Tipp setzt und schließt |
+| Status, Priority, Repeat | Untermenüs im `contextMenu` der Zeile |
+| Board | Spalten nebeneinander auf `phone-panel-well` (Radius 20), rund 82 % breit, die nächste schaut herein; Karten auf `phone-card` (Radius 14), Titel zweizeilig. Karte halten und ziehen: andere Spalte oder andere Stelle; halten ohne Ziehen: ihr Menü. „+“ im Kopf der Spalte legt dort an |
+| Neue Zeile | Feld in der Liste (Knopf im Kopf: ganz oben; „New“ unter der Gruppe: dort). Return legt an und lässt das Feld offen, leer schließt es. Nichts Leeres bleibt zurück |
+| Umsortieren | Zeile halten und ziehen (`onMove`), solange die Ansicht nicht sortiert ist |
+| Von Home in eine Liste | schiebt sich herein; Wischen vom linken Rand führt zurück, Home liegt darunter |
 | Freigabe | Karte mit „Deny“ und „Allow“; beide warten eine halbe Sekunde, nachdem sie erscheinen oder wechseln |
 
 - **Daten und Regeln bleiben im Web.** Ein Bereich beschreibt mit `useNativePart` (`apps/web/src/mobile/nativeScreens.ts`), was
@@ -396,10 +410,15 @@ Schirme, samt Freigaben. Editor, Datenbanken, Tasks, Kalender, Mail und Einstell
 - Eine Freigabe meldet den Schlüssel dessen, was gelesen wurde. Ist im Web inzwischen die nächste dran, geschieht nichts.
 - SwiftUI liegt **hinter** dem Web, das dort durchsichtig ist (`data-native-page`). Blätter, Hinweise mit „Undo“ und
   Übergänge des Webs liegen deshalb weiter darüber, und eine zurückgewischte Seite gibt den Schirm darunter frei.
+- **Eine Beschreibung für jede Datenbank.** `SystemList` (`packages/database-ui`) sagt, was in der Liste steht und was eine
+  Zeile kann; `NativeList` (`apps/web/src/mobile`) gibt es an die Hülle. Ein Bereich mit eigener Datenbank reicht nur seinen
+  Rahmen mit (`native` am Steckplatz `DatabaseView`: Titel, Zahl, Geschwister, Ausschnitt). Zeilenmenü im Browser und in
+  SwiftUI lesen dieselbe Auswahl (`logic/rowCommands.ts`).
+- Jede Liste hat ihren eigenen Schirm (`list:<Seite>`) und behält ihren Rollstand; die letzten vier bleiben.
 - Neue Angaben sind optional, damit eine ältere Hülle sie überliest. Farben: `Palette.swift`, geprüft gegen `tokens.json`.
-- Ohne `window.basedShell.screens` zeichnet das Web dieselben Schirme wie bisher. Beide Fassungen zeigen dasselbe: Wer Home,
-  Inbox, Fragen oder Suche ändert, ändert auch das Modell.
-- Geprüft: `e2e/phone-swiftui.spec.ts` (was das Web beschreibt), `apps/mobile/ios/UITests` (was man sieht und tippt).
+- Ohne `window.basedShell.screens` zeichnet das Web dieselben Schirme wie bisher. Beide Fassungen zeigen dasselbe: Wer einen
+  dieser Schirme ändert, ändert auch das Modell.
+- Geprüft: `e2e/phone-swiftui.spec.ts`, `e2e/phone-lists.spec.ts` (was das Web beschreibt), `apps/mobile/ios/UITests` (was man sieht und tippt).
 
 #### Gefühl und Bewegung in der iPhone-App (seit 25. 12. 2026)
 

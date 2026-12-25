@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 // Claude-Abo über Claude Code (wie BSD-257 für ChatGPT). TS-based-server mit --coding-root, Fake-`claude` im PATH,
 // isoliertes Abo-Testkonto als Anmeldung und dem Fake-ACP-Agenten als „claude“. Anbieter „Claude subscription“ in
-// Einstellungen → Agents & AI wählen, Status sehen, Chat-Turn über die Claude-Code-Sitzung.
+// Einstellungen → Models wählen, Status sehen, Chat-Turn über die Claude-Code-Sitzung.
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-claude-token-0123456789";
@@ -68,7 +68,7 @@ test(`Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (${theme
   const nav = page.getByRole("navigation", { name: "Settings pages" });
 
   // ohne Server: ehrlicher Hinweis
-  await nav.getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await nav.getByRole("button", { name: "Models", exact: true }).click();
   const section = page.getByTestId("settings-section-ai-providers");
   await section.getByTestId("ai-provider").getByRole("button").click();
   await page.getByRole("menuitem", { name: "Claude subscription" }).click();
@@ -80,7 +80,7 @@ test(`Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn (${theme
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
 
-  await nav.getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await nav.getByRole("button", { name: "Models", exact: true }).click();
   await section.getByTestId("ai-provider").getByRole("button").click();
   await page.getByRole("menuitem", { name: "Claude subscription" }).click();
   const status = section.getByTestId("claude-plan-status");
@@ -122,7 +122,7 @@ test("Claude-Abo in der Mac-App: der lokale Server reicht, ohne verbundenen base
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Models", exact: true }).click();
   const section = page.getByTestId("settings-section-ai-providers");
   await section.getByTestId("ai-provider").getByRole("button").click();
   await page.getByRole("menuitem", { name: "Claude subscription" }).click();

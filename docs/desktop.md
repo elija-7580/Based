@@ -35,7 +35,7 @@ ersten Start nicht einfach durch:
   `~/Library/Application Support/com.friedrich-ulrich.based.next`. „Based Notes Beta“ hat eigene Ordner mit der Endung
   `based.beta` statt `based.next`: nur die der gemeinten App löschen, vorher das Archiv einmal woanders
   importieren. Backups liegen in `~/Documents/Based Backups`.
-- Neuer Mac: am einfachsten über einen Based-Server („Open an existing workspace“). Ohne Server: Settings → Import →
+- Neuer Mac: am einfachsten über einen Based-Server („Open an existing workspace“). Ohne Server: Settings → General →
   Export workspace… → Based archive, am neuen Mac importieren.
 - „Based Notes Beta“ und „Based Next“ haben getrennte Daten; der Weg dazwischen ist dasselbe Archiv.
 
@@ -223,7 +223,7 @@ Version) steckt nur in Lint-/Test-/Build-Werkzeugen.
 
 ## Write anywhere (Mac, opt-in)
 
-Settings → Agents & AI → *Write anywhere on this Mac* registers a system-wide shortcut (⌃⌥Space). Pressed in any
+Settings → Models → *Write anywhere on this Mac* registers a system-wide shortcut (⌃⌥Space). Pressed in any
 app, it opens a small Based window that writes with the chat model and what the memory knows about you (About me,
 writing style, matching memories) and pastes the result where the cursor was.
 

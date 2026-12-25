@@ -194,7 +194,7 @@ export function rulesPlan(input: string, ctx: { projects: readonly PlannerProjec
   const isQuestion = s.endsWith("?") && !has(lower, SCHEDULE) && !has(lower, RESEARCH);
 
   if (isQuestion || (QUESTION_START.includes(firstWord) && s.endsWith("?"))) {
-    return { summary: "Answers the question", actions: [{ type: "answer", reason: "a pure question", confidence: 0.9, text: `(Scripted answer) You asked: “${title}”. Connect a model in Settings → Agents & AI for real answers.` }] };
+    return { summary: "Answers the question", actions: [{ type: "answer", reason: "a pure question", confidence: 0.9, text: `(Scripted answer) You asked: “${title}”. Connect a model in Settings → Models for real answers.` }] };
   }
   if (has(lower, SCHEDULE) || /\b(every \d+ ?(h|hours?|m|min))|alle \d+ (stunden|minuten)/.test(lower)) {
     const t = title.replace(/^(remind me to|remind me|erinnere mich( daran)?,?( dass| an)?)\s*/i, "");
