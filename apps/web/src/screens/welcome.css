@@ -9,7 +9,7 @@
 [data-tone="sky"] { --desk: var(--desk-sky); }
 [data-tone="peach"] { --desk: var(--desk-peach); }
 [data-tone="lilac"] { --desk: var(--desk-lilac); }
-.desk, .workspace-start { --muted: color-mix(in srgb, var(--ink) 76%, var(--desk)); --unit: 0.05rem; color: var(--ink); color-scheme: light; }
+.desk, .workspace-start { --muted: color-mix(in srgb, var(--ink) 76%, var(--desk)); --color-text-secondary: var(--muted); --unit: 0.05rem; color: var(--ink); color-scheme: light; }
 .desk { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: var(--space-5); min-height: 19.75rem; box-sizing: border-box; padding-top: calc(var(--space-8) + var(--space-3)); }
 /* von Rand zu Rand ohne waagrechten Rollweg: der Schatten zählt nicht zur Größe */
 .desk::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--desk); box-shadow: 0 0 0 100vmax var(--desk); clip-path: inset(0 -100vmax); }

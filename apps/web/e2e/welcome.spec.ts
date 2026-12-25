@@ -611,6 +611,13 @@ test("Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts 
     });
     await expect(start.getByRole("heading", { level: 1 })).toBeVisible();
     for (const sel of ["h1", ".welcome-lead", ".welcome-choices button:nth-child(2)"]) expect(await light(`.workspace-start ${sel}`), sel).toBeLessThan(110);
+    // Auch die Hinweise unter den Feldern der Anmeldung sind auf dem Tisch lesbar (vorher Grau auf Gelb, 25.12.)
+    await start.getByRole("button", { name: "Open an existing workspace" }).click();
+    await start.getByRole("button", { name: "Sign in with email" }).click();
+    await start.getByRole("button", { name: "Have a code?" }).click();
+    await expect(start.getByText("At least 12 characters.")).toBeVisible();
+    expect(await light('.workspace-start span:text-is("At least 12 characters.")'), "hint").toBeLessThan(90);
+    await start.getByRole("button", { name: "Back", exact: true }).click();
     await start.getByRole("button", { name: "Start on this device" }).click();
     await ready(page);
     const places: string[] = [];
