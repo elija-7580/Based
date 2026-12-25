@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
+import { pickView } from "./pick-view.js";
 
 async function openTable(page: Page, count = 120) {
   await page.setViewportSize({ width: 900, height: 600 });
@@ -217,7 +218,7 @@ test("20 Titel mit drei Spalten, Filter, Gruppe und Sichtwechsel", async ({ page
   await page.getByRole("button", { name: "Add view", exact: true }).click();
   await page.getByTestId("add-view-list").click();
   await page.locator("[data-view-type=list]").waitFor();
-  await page.getByRole("tab", { name: "Table", exact: true }).click();
+  await pickView(page, "Table");
   await expect(page.getByLabel("Pages in view")).toHaveText("10");
   await expect(page.locator(".dbui-group-head")).toContainText("No Select");
 });

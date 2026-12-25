@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test } from "@playwright/test";
+import { pickView, viewNames } from "./pick-view.js";
 
 // Aufgaben-Tracker (Elija 11.12.2026: Tasks mit Prioritäten, nach Projekten unterteilt): ⌘N → „New project tracker“
 // legt die Datenbank „Tasks“ mit Status (fünf Stufen), Priority, Due, Project, Assignee und fünf Ansichten an.
@@ -18,13 +19,13 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.type("tracker");
     await palette.getByRole("option", { name: "New project tracker" }).click();
 
-    for (const name of ["All tasks", "Board", "Gantt", "By project", "Calendar"]) await expect(page.getByRole("tab", { name, exact: true })).toBeVisible();
+    expect((await viewNames(page.locator(".dbui-root"))).sort()).toEqual(["All tasks", "Board", "By project", "Calendar", "Gantt"]);
     for (const column of ["Name", "Status", "Priority", "Due", "Project", "Assignee"]) await expect(page.getByRole("columnheader").getByRole("button", { name: column, exact: true })).toBeVisible();
     // Board nach Status: fünf Spalten, die Spalte ohne Status ist zugeklappt
-    await page.getByRole("tab", { name: "Board", exact: true }).click();
+    await pickView(page, "Board");
     for (const column of ["Not started", "In progress", "In review", "Completed", "Canceled"]) await expect(page.getByText(column, { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("region", { name: "Hidden groups" }).getByRole("button", { name: "No Status" })).toBeVisible();
-    await page.getByRole("tab", { name: "All tasks", exact: true }).click();
+    await pickView(page, "All tasks");
 
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {

@@ -148,6 +148,19 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     else if (document.activeElement !== list && hasRows) (list ?? root).focus({ preventScroll: true });
   }, [current?.key, hasRows, rows.length > 0, view]);
 
+  // Der erste Klick eines Doppelklicks holt die Vorschau unter den Zeiger: so lange nimmt sie keine Klicks an, damit der
+  // zweite die Meldung öffnet und nicht auf „Allow“ landet.
+  const fresh = useRef<InboxRow | undefined>(undefined);
+  const panesRef = useRef<HTMLDivElement>(null);
+  const pick = (row: InboxRow) => {
+    if (!current) {
+      fresh.current = row;
+      panesRef.current?.setAttribute("data-fresh", "");
+      setTimeout(() => { fresh.current = undefined; panesRef.current?.removeAttribute("data-fresh"); }, 500);
+    }
+    setSelected(row.key);
+  };
+
   const open = useCallback((row: InboxRow) => {
     const capture = captures.get(row.head.id)?.data;
     const page = capture && ideaProgress(capture).pageID;
@@ -340,7 +353,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
             <BasedButton label="Clear" variant="ghost" keys="Escape" onClick={() => setPicked(new Set())} />
           </div>
         ) : null}
-      {view === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} frame={nativeFrame} /> : <div className="inbox-panes">
+      {view === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} frame={nativeFrame} /> : <div ref={panesRef} className="inbox-panes" onDoubleClick={(e) => { if (fresh.current && e.target === e.currentTarget) open(fresh.current); }}>
         {rows.length === 0 ? (
           <div className="inbox-empty" data-testid="notifications-empty">
             <span className="tile"><Icon name="check" /></span>
@@ -354,7 +367,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
                 <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
               ) : (
                 <Row asks={asks(line.row.head)} capture={captures.get(line.row.head.id)?.data} key={line.row.key} row={line.row} now={now} selected={line.row.key === selected} picked={picked.has(line.row.key)} expanded={expanded.has(line.row.key)}
-                  onSelect={() => setSelected(line.row.key)} onOpen={() => open(line.row)} onDone={() => done(line.row)}
+                  onSelect={() => pick(line.row)} onOpen={() => open(line.row)} onDone={() => done(line.row)}
                   onToggle={() => setExpanded((x) => { const n = new Set(x); if (n.has(line.row.key)) n.delete(line.row.key); else n.add(line.row.key); return n; })} />
               ))}
             </ul>

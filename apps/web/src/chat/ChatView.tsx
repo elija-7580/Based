@@ -453,9 +453,9 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   // Mitte, ein Hinweis und die Wahl zugleich.
   const needsSetup = !s.ready && mode === "page" && !compact && !serverMissing && !s.error && !modelState.checking && !models.length;
   const empty = s.ready ? (
-    <BasedEmpty icon={<Icon name="chat" />} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
+    <BasedEmpty icon={<Icon name="chat" />} headingLevel={2} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
   ) : needsSetup ? (
-    <BasedEmpty icon={<Icon name="chat" />} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
+    <BasedEmpty icon={<Icon name="chat" />} headingLevel={2} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
   ) : null;
 
   const showSettings = pane === "settings";

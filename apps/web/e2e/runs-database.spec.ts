@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test as base, type Page } from "@playwright/test";
+import { pickView } from "./pick-view.js";
 
 // WebKit bietet OPFS nur mit einem persistenten Profil. Playwright legt für "" pro Test ein temporäres Profil an.
 const test = base.extend({
@@ -95,7 +96,7 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "board", theme, browserName);
 
     // Tabelle: jede Zeile ein Lauf
-    await db.getByRole("tab", { name: "All runs" }).click();
+    await pickView(db, "All runs");
     await expect(db.getByRole("grid")).toContainText("Compare pricing of the three closest competitors");
     await expect(db).toContainText("6 runs");
     await shots(page, "table", theme, browserName);

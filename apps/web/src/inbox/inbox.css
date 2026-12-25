@@ -4,6 +4,7 @@
 .inbox-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .inbox .trash-head .actions { align-items: center; }
 .inbox-panes { flex: 1; min-height: 0; display: flex; }
+.inbox-panes[data-fresh] :is(.inbox-preview, .pane-divider) { pointer-events: none; }
 
 /* Liste: eine Zeile je Sache. Der Behälter zeichnet keinen Rahmen – die gewählte Zeile zeigt die Position. */
 /* Neben der Spalte des Bereichs gibt die Liste nach, damit die Knöpfe der Vorschau in einer Zeile bleiben. */
