@@ -864,9 +864,10 @@ export class AiConfig {
     }
     let provider = await this.provider(choice, { fetch: o.fetch, onReconnect: o.onReconnect, ownMask: o.ownMask });
     if (o.wrapProvider) provider = o.wrapProvider(provider);
+    const tools = o.tools && provider instanceof RedactingProvider ? provider.guard(o.tools) : o.tools;
     return new ModelEngine({
       provider, model: choice.model,
-      ...(o.tools ? { tools: o.tools } : {}), ...(o.policy ? { policy: o.policy } : {}), ...(o.system ? { system: o.system } : {}),
+      ...(tools ? { tools } : {}), ...(o.policy ? { policy: o.policy } : {}), ...(o.system ? { system: o.system } : {}),
       ...(o.maxSteps ? { maxSteps: o.maxSteps } : {}), ...(o.maxTokensPerReply ? { maxTokensPerReply: o.maxTokensPerReply } : {}),
     });
   }
