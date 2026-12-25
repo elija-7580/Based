@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { codeOf, comboAccelerator, parseCombo } from "@based/ui";
+import { ACTION_KEYS, codeOf, comboAccelerator, parseCombo, RESERVED_ACTIONS } from "@based/ui";
 import { areaOf, firstCombo, groupKeymap, hudFor, KEY_GROUPS, KEYMAP, listSupport, menuEntries, scopeOf, searchKeymap, visibleEntries } from "./keymap.js";
 import { matchShortcut } from "./shortcuts.js";
 
@@ -27,6 +27,17 @@ describe("Tastatur-Register", () => {
         expect(seen.get(k), `${scope}: ${k} bei ${e.id} und ${seen.get(k)}`).toBeUndefined();
         seen.set(k, e.id);
       }
+    }
+  });
+
+  it("dieselbe Handlung hat in jedem Bereich dieselbe Taste, und keiner nimmt sie für etwas anderes", () => {
+    const reserved = new Map(RESERVED_ACTIONS.map((a) => [ACTION_KEYS[a] as string, a]));
+    for (const e of KEYMAP) {
+      const combos = e.keys.split(" / ");
+      if (e.action && e.id !== "action.undo") expect(combos, e.id).toContain(ACTION_KEYS[e.action]);
+      // Das Whiteboard ist eine Zeichenfläche mit den üblichen Werkzeugtasten (E = Radierer).
+      if (e.scope !== "area" || e.area === "Whiteboard") continue;
+      for (const k of combos) if (reserved.has(k)) expect(e.action, `${e.area}: ${k} heißt überall „${reserved.get(k)}“, bei ${e.id} aber „${e.label}“`).toBe(reserved.get(k));
     }
   });
 
@@ -117,7 +128,7 @@ describe("Tastatur-Register", () => {
 it("scopes chat navigation and approval shortcuts to their own controls", () => {
   const hints = (selector: string) => hudFor(scopeOf({ closest: s => s === selector }), { ai: true })[0]!.entries.map(e => e.keys);
   expect(hints("[data-chat-results]")).toEqual(["Enter", "ArrowDown"]);
-  expect(hints("[data-squad-approval]")).toEqual(["A", "D"]);
+  expect(hints("[data-squad-approval]")).toEqual(["Y", "D"]);
 });
 
 describe("Audit A-R4: Anzeige und Suche passen zur Stelle", () => {

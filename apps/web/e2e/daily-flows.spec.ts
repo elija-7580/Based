@@ -430,7 +430,7 @@ test("A und D beantworten keine Freigabe hinter einem offenen Dialog", async ({ 
   await expect(page.locator("dialog[open]")).toBeVisible();
   await page.locator("dialog[open]").getByRole("heading").first().evaluate((h: HTMLElement) => { h.tabIndex = -1; h.focus(); });
   await page.keyboard.press("d");
-  await page.keyboard.press("a");
+  await page.keyboard.press("y");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await expect(page.getByTestId("run-approval").getByRole("button", { name: /^Allow/ }).first()).toBeEnabled();

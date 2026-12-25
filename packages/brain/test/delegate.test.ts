@@ -4,7 +4,7 @@
 import { createBoardPage, createDatabase, createPage, addRow, ensureWorkspaceTasks, MemoryPersistence, plainText, WorkspaceStore, WORKSPACE_TASKS_DATABASE_ID } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { createContact } from "../src/crm/customers.js";
-import { domain, AgentStore, delegateTask, fromMs, splitTaskText, taskAssignees, unassignTask } from "../src/index.js";
+import { domain, AgentStore, delegateTask, fromMs, splitTaskText, taskAssignees, unassignTask, undoAssign } from "../src/index.js";
 
 function open() {
   let t = fromMs(Date.UTC(2026, 11, 13, 8));
@@ -26,6 +26,27 @@ describe("taskAssignees / unassignTask (Home-Vorschau)", () => {
     // dieselbe Zuweisung noch einmal: der Lauf von vorher zählt (ein Lauf je Aufgabe und Zuständigem)
     expect(delegateTask(store, agents, { to: { agentID }, text: "", rowID: made.rowID }).status).toBe("duplicate");
     expect(taskAssignees(store, made.rowID).assignees).toEqual(["agent:" + agentID]);
+  });
+
+  it("⌘Z nach dem Zuweisen: wer schon vorher zuständig war, bleibt; der Status kehrt nur zurück, wenn ihn niemand änderte", () => {
+    const { store, agents } = open();
+    const ann = agents.createAgent({ name: "Ann" }).id, ben = agents.createAgent({ name: "Ben" }).id;
+    const first = delegateTask(store, agents, { to: { agentID: ann }, text: "Write report" });
+    if (first.status !== "assigned") throw new Error(first.status);
+    const { rowID } = first;
+    const values = () => JSON.stringify(store.blocks.get(rowID)!.values);
+    const before = values();
+    const second = delegateTask(store, agents, { to: { agentID: ben }, text: "", rowID });
+    if (second.status !== "assigned") throw new Error(second.status);
+    expect(taskAssignees(store, rowID).assignees).toEqual(["agent:" + ann, "agent:" + ben]);
+    // Die Aufgabe war schon in Arbeit: an ihrem Status hat die zweite Zuweisung nichts geändert
+    expect(second.back).toEqual({ person: "agent:" + ben });
+    undoAssign(store, rowID, second.back!);
+    expect(values()).toBe(before);
+    const status = first.back!.status!;
+    undoAssign(store, rowID, first.back!);
+    expect(taskAssignees(store, rowID).assignees).toEqual([]);
+    expect(store.blocks.get(rowID)!.values?.[status.propertyID] ?? null).toEqual(status.from);
   });
 
   it("keine Aufgabe: nicht zuweisbar", () => {

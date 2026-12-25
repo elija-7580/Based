@@ -108,9 +108,20 @@ export function PageOutline(props: { store: WorkspaceStore; pageID: string; cont
   const [cramped, setCramped] = useState(false);
   useEffect(() => {
     if (hidden || !container) return;
+    const scroller = scrollParent(container);
     const check = () => {
       const n = nav.current;
       if (!n) return;
+      // 24.12.2026: Die Gliederung hängt an der Fläche, in der die Seite rollt, nicht am Fenster. Steht die Seite in
+      // einer Spalte (Vorschau auf Home, geteilte Ansicht), lag sie sonst über dem, was rechts daneben steht.
+      if (scroller instanceof Window) {
+        for (const name of ["--bx-outline-inset", "--bx-outline-mid", "--bx-outline-room"]) n.style.removeProperty(name);
+      } else {
+        const box = scroller.getBoundingClientRect();
+        n.style.setProperty("--bx-outline-inset", `${Math.max(0, window.innerWidth - box.right)}px`);
+        n.style.setProperty("--bx-outline-mid", `${box.top + box.height / 2}px`);
+        n.style.setProperty("--bx-outline-room", `${box.height}px`);
+      }
       const text = container.querySelector("[data-testid=block-editor]") ?? container;
       // Block-Editor: der Rahmen hat innen Platz für Griff und Ränder – maßgeblich ist die Textspalte (ohne Innenabstand)
       const textRight = text.getBoundingClientRect().right - (parseFloat(getComputedStyle(text).paddingRight) || 0);
@@ -120,6 +131,7 @@ export function PageOutline(props: { store: WorkspaceStore; pageID: string; cont
     window.addEventListener("resize", check);
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(check) : undefined;
     ro?.observe(container);
+    if (!(scroller instanceof Window)) ro?.observe(scroller);
     return () => {
       window.removeEventListener("resize", check);
       ro?.disconnect();

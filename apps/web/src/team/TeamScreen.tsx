@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { TaskAssignment } from "./TaskAssignment.js";
 import { WriteTargets } from "./WriteTargets.js";
@@ -324,7 +325,7 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
       </BasedInlineForm>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "agent"}?`}
         description="Completed tasks stay. Its routines are paused until you choose who runs them. The main agent takes over any squads this agent leads." actionLabel="Remove agent"
-        onConfirm={async () => { await client.agents({ op: "deleteAgent", id: id! }); onClose(); }} />
+        onConfirm={async () => { await runUndoable(client, { op: "agents", q: { op: "deleteAgent", id: id! } }, `Removed ${cur?.name ?? "agent"}`); onClose(); }} />
     </>
   );
 }
@@ -371,7 +372,7 @@ function SquadEditor({ client, snap, id, onClose, onCreated }: { client: StoreCl
       </BasedInlineForm>
       <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${cur?.name ?? "squad"}?`}
         description="The agents stay, and so do the squad's finished tasks." actionLabel="Remove squad"
-        onConfirm={async () => { await client.agents({ op: "deleteSquad", id: id! }); onClose(); }} />
+        onConfirm={async () => { await runUndoable(client, { op: "agents", q: { op: "deleteSquad", id: id! } }, `Removed ${cur?.name ?? "squad"}`); onClose(); }} />
     </>
   );
 }

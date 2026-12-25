@@ -95,7 +95,7 @@ test("ohne geprüfte Empfänger wartet Allow, auch per Taste; Deny geht", async 
   await expect(approval(page).getByRole("button", { name: /^Deny/ })).toBeEnabled();
   if (shots) await page.screenshot({ path: "../../docs/design/screens/web-chat-mail-approval-unchecked-light-1280.png" });
   await panel(page).getByLabel("Ask Based").evaluate((el) => (el as HTMLElement).blur());
-  await page.keyboard.press("a");
+  await page.keyboard.press("y");
   expect(await sent(page)).toEqual([]);
   // Wieder da: Based prüft von selbst noch einmal.
   await page.evaluate(() => { (globalThis as unknown as Global).down = false; });

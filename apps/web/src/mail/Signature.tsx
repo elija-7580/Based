@@ -6,7 +6,7 @@
 // `sandbox`, strenge CSP, keine Skripte). Bilder sind in der Vorschau erlaubt: die Signatur hat der Mensch selbst
 // geschrieben. Gespeichert wird über `updateAccount`; der Server bereinigt das HTML und leitet die Textfassung ab.
 import { hasSignature, MAIL_SIGNATURE_LIMIT, SIGNATURE_CONTEXTS, type SignatureSlot, type MailAccount, type MailAccountPatch } from "@based/brain/mail";
-import { BasedButton, BasedInlineForm, BasedKeys, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedInlineForm, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { mailDocument } from "./body.js";
 import { mailStore, type MailStore } from "./store.js";
@@ -126,8 +126,7 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
       <div className="mail-form-actions">
         <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={onClose} />
         <span className="mail-composer-send">
-          <BasedKeys keys="Mod+Enter" />
-          <BasedButton label={busy ? "Saving…" : "Save"} variant="primary" busy={busy} onClick={() => void save()} />
+          <BasedButton label={busy ? "Saving…" : "Save"} keys="Mod+Enter" variant="primary" busy={busy} onClick={() => void save()} />
         </span>
       </div>
     </div>

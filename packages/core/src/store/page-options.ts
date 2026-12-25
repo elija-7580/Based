@@ -9,6 +9,8 @@ export interface PageFormatPatch {
   smallText?: boolean | undefined;
   fullWidth?: boolean | undefined;
   locked?: boolean | undefined;
+  /** Datenbank: ihre fälligen Zeilen stehen nicht auf Home (24.12.2026). */
+  hideOnHome?: boolean | undefined;
 }
 
 type Format = NonNullable<NonNullable<Block["props"]>["format"]>;
@@ -36,7 +38,7 @@ export function setPageIcon(store: WorkspaceStore, id: string, emoji: string | u
 /** Format-Felder ändern; `false`/`"default"`/`undefined` entfernt das Feld (Standard). */
 export function setPageFormat(store: WorkspaceStore, id: string, patch: PageFormatPatch): void {
   if (!store.blocks.has(id)) return;
-  store.transact(patch.locked !== undefined ? (patch.locked ? "Lock page" : "Unlock page") : "Page settings", (tx) => tx.update(id, (x) => {
+  store.transact(patch.locked !== undefined ? (patch.locked ? "Lock page" : "Unlock page") : patch.hideOnHome !== undefined ? (patch.hideOnHome ? "Hide from Home" : "Show on Home") : "Page settings", (tx) => tx.update(id, (x) => {
     const props = { ...(x.props ?? {}) };
     const format: Format = { ...(props.format ?? {}) };
     for (const [k, v] of Object.entries(patch) as [keyof PageFormatPatch, unknown][]) {

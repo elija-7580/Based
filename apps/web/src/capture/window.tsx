@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { installKeyHints } from "../shell/keyHints.js";
 import { createRoot } from "react-dom/client";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { RecordingBlock, RecordingControls } from "@based/editor";
@@ -106,6 +107,7 @@ function CaptureWindow({ client, node }: { client: StoreClient; node: string }) 
     } finally { setBusy(""); }
   }
 
+  useEffect(() => installKeyHints(window), []);
   useEffect(() => {
     if (!mic) return;
     const timer = setInterval(() => {

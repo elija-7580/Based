@@ -88,8 +88,8 @@ test("Long task titles leave both link actions inside the run panel", async ({ p
   }
 });
 
-// Codex-Review F22: Ziel, Stand und Budget eines Projekts direkt in der Projektseite ändern (Taste E)
-test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeichert", async ({ page }) => {
+// Codex-Review F22: Ziel, Stand und Budget eines Projekts direkt in der Projektseite ändern (F2 wie überall)
+test("Projekt bearbeiten: F2 öffnet den Dialog, Ziel und Stand werden gespeichert", async ({ page }) => {
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const p = await agents<{ id: string }>(page, { op: "createProject", name: "Spring launch" });
@@ -99,7 +99,7 @@ test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeicher
   await expect(detail.getByText("Add a goal", { exact: true })).toBeVisible();
   const status = detail.getByRole("group", { name: "Status" });
   await expect(status.getByRole("button", { name: "Active" })).toBeVisible();
-  await page.keyboard.press("e");
+  await page.keyboard.press("F2");
   const dialog = page.getByTestId("project-edit-dialog");
   await expect(dialog.getByRole("textbox", { name: "Name" })).toBeFocused();
   await dialog.getByRole("textbox", { name: "Goal" }).fill("Ship the beta to 50 testers");
@@ -120,7 +120,7 @@ test("Projekt bearbeiten: E öffnet den Dialog, Ziel und Stand werden gespeicher
   await expect(status.getByRole("button", { name: "Paused" })).toBeVisible();
   await expect(detail.getByText("Ship the beta to 50 testers", { exact: true })).toBeVisible();
   await expect(detail.getByText("Add a goal", { exact: true })).toHaveCount(0);
-  await page.keyboard.press("e");
+  await page.keyboard.press("F2");
   await expect(dialog.getByRole("textbox", { name: "Goal" })).toHaveValue("Ship the beta to 50 testers");
   await expect(dialog.getByRole("radio", { name: "Paused" })).toBeChecked();
   await expect(dialog.getByRole("textbox", { name: /Budget/ })).toHaveValue("0");
@@ -145,3 +145,22 @@ async function shots(page: Page, name: string) {
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; document.documentElement.style.colorScheme = "light"; });
   if (back) await page.setViewportSize(back);
 }
+
+test("Projekt ändern: ⌘Z nimmt genau diese Änderung zurück, ⇧⌘Z setzt sie wieder", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const p = await agents<{ id: string }>(page, { op: "createProject", name: "Spring launch", goal: "Find 50 testers" });
+  await page.goto(`/#project-${p.id}`);
+  const detail = page.getByTestId("project-detail");
+  await expect(detail.getByText("Find 50 testers", { exact: true })).toBeVisible();
+  await page.keyboard.press("F2");
+  const dialog = page.getByTestId("project-edit-dialog");
+  await dialog.getByRole("textbox", { name: "Goal" }).fill("Ship the beta");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0);
+  await expect(detail.getByText("Ship the beta", { exact: true })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(detail.getByText("Find 50 testers", { exact: true })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(detail.getByText("Ship the beta", { exact: true })).toBeVisible();
+});

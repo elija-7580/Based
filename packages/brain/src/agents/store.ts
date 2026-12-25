@@ -617,7 +617,7 @@ export class AgentStore {
         this.dropWaiting(tx, r.id, ROUTINE_AGENT_GONE);
       }
       removeRecord(tx, id);
-    }, { undoable: false });
+    });
   }
 
   squads(): Rec<SquadData>[] {
@@ -657,7 +657,7 @@ export class AgentStore {
   }
 
   deleteSquad(id: string) {
-    this.store.transact("Remove squad", (tx) => removeRecord(tx, id), { undoable: false });
+    this.store.transact("Remove squad", (tx) => removeRecord(tx, id));
   }
 
   /**
@@ -994,7 +994,7 @@ export class AgentStore {
   deletePlan(id: string) {
     const p = this.plan(id);
     if (p && p.data.status === "started") this.cancelPlan(id);
-    this.store.transact("Remove plan", (tx) => removeRecord(tx, id), { undoable: false });
+    this.store.transact("Remove plan", (tx) => removeRecord(tx, id));
   }
 
   /**
@@ -1460,7 +1460,7 @@ export class AgentStore {
     this.store.transact("Delete schedule", (tx) => {
       this.dropWaiting(tx, id, ROUTINE_DELETED);
       removeRecord(tx, id);
-    }, { undoable: false });
+    });
   }
 
   /**

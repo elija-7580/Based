@@ -74,6 +74,14 @@ test("An event in a connected calendar moves with the keyboard, duplicates with 
   await expect(page.getByTestId("calendar-toast")).toContainText("Event moved");
   await expect(planning).toContainText("10:30 – 11:30");
   expect((await files(page)).filter((ics) => ics.includes("SUMMARY:Planning")).map((ics) => /DTSTART[^:]*:(\S+)/.exec(ics)?.[1])).toEqual([stamp(at(1, 10, 30))]);
+  // ⌘Z legt den Termin auch im verbundenen Kalender zurück, ⇧⌘Z verschiebt ihn wieder.
+  const starts = async () => (await files(page)).filter((ics) => ics.includes("SUMMARY:Planning")).map((ics) => /DTSTART[^:]*:(\S+)/.exec(ics)?.[1]);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(starts).toEqual([stamp(at(1, 10))]);
+  await expect(planning).toContainText("10:00 – 11:00");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(starts).toEqual([stamp(at(1, 10, 30))]);
+  await expect(planning).toContainText("10:30 – 11:30");
 
   await expect(planning).toHaveAttribute("data-selected", "true");
   await page.keyboard.press("ControlOrMeta+d");

@@ -129,6 +129,8 @@ export const pageCover = z.union([caseOf("gradient", int), caseOf("color", tColo
 export const pageFormat = z.looseObject({
   font: pageFont.optional(), smallText: z.boolean().optional(), fullWidth: z.boolean().optional(), locked: z.boolean().optional(),
   coverPosition: z.number().optional(), coverHeight: z.number().optional(), hideBacklinks: z.boolean().optional(), hideOutline: z.boolean().optional(),
+  // 24.12.2026: Am Block einer Datenbank – ihre fälligen Zeilen zählen nicht auf Home (docs/data-format.md).
+  hideOnHome: z.boolean().optional(),
 });
 export const bookmarkMeta = z.looseObject({
   title: z.string().optional(), summary: z.string().optional(), imageURL: z.string().optional(), iconURL: z.string().optional(),

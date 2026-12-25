@@ -57,6 +57,8 @@ async function insertInline(page: Page, field: Locator) {
   await field.press("ArrowLeft");
   await page.keyboard.type("@");
   await expect(list).toBeVisible();
+  // Tasten stehen dort erst beim Halten von ⌘
+  await expect(list.locator(".mention-foot")).toBeHidden();
   await expect(page.getByRole("dialog", { name: "Mention", exact: true })).toHaveCount(0);
   await expect(field).toBeFocused();
   await page.keyboard.press("Escape");
