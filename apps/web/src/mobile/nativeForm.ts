@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Ein Blatt mit Feldern in der iPhone-App. Ein Bereich beschreibt Abschnitte und Felder, gezeichnet werden sie überall
+// gleich mit den Elementen von iOS (apps/mobile/ios/App/Screens/FormSheet.swift). Werte, Prüfung und Speichern bleiben
+// in dem Bauteil, das im Browser dasselbe Formular zeichnet.
+import { flushSync } from "react-dom";
+import type { PanelItem, PanelSection } from "./nativeMirror.js";
+import { useNativePart, type NativeChoice } from "./nativeScreens.js";
+
+interface Base { id: string; label: string; symbol?: string; detail?: string; disabled?: true }
+export type NativeItem = Base & (
+  | { kind: "text"; value: string; placeholder?: string; keys?: "url" | "number" | "email" | "secret"; /** Mehrere Zeilen. */ long?: true; /** Bekommt beim Öffnen die Tastatur. */ focus?: true; /** Der Name steht über dem Feld, weil der Platzhalter etwas anderes sagt. */ named?: true }
+  | { kind: "toggle"; on: boolean }
+  /** Menü mit wenigen Antworten; `segments` zeigt sie nebeneinander. */
+  | { kind: "pick" | "segments"; value: string; choices: NativeChoice[] }
+  /** Viele Antworten: Das Blatt sucht darin und holt sie über `find`. */
+  | { kind: "find"; value: string }
+  /** Mehrere kurze Antworten nebeneinander, jede an oder aus. */
+  | { kind: "chips"; choices: NativeChoice[] }
+  /** Empfänger: jede Adresse eine Marke. `set` meldet eine dazu (an) oder weg (aus); `false` heißt: Das ist keine Adresse, der Text bleibt stehen. */
+  | { kind: "people"; people: NativeChoice[] }
+  /** Tag („2026-12-25“), mit `time` auch die Uhrzeit („14:30“). `none`: Der Tag darf fehlen, so heißt das dann. */
+  | { kind: "date"; value: string; time?: string; min?: string; none?: string }
+  /** Nur zu lesen; `link`: Ein Tipp meldet sich mit `press`. */
+  | { kind: "info"; value?: string; link?: true }
+  | { kind: "button"; role?: "primary" | "danger" });
+export interface NativeForm {
+  /** Wechselt es, ist es ein anderes Formular: Angefangenes in den Feldern gilt dann nicht mehr. */
+  id: string; title: string;
+  /** Wovon die Rede ist, groß über den Feldern. */
+  lead?: { title: string; lines: string[]; tint?: string };
+  sections: (Omit<PanelSection, "items"> & { items: (NativeItem | PanelItem)[] })[];
+  /** Auswahl mit Suchfeld (nativeMirror.ts); meldet `search`. */ search?: { placeholder: string; value: string }; tabs?: { id: string; choices: NativeChoice[] };
+  /** Knopf rechts oben; ohne ihn steht dort nichts. Links steht `close` (sonst „Cancel“ bzw. „Done“). */
+  save?: { label: string; disabled?: true }; close?: string; busy?: true; error?: string;
+  /** Beginnt auf halber Höhe. */ half?: true; /** Angefangenes: Wegwischen fragt erst nach. */ dirty?: true;
+}
+/** Was ein Knopf der Hülle noch aufträgt: in die Zwischenablage legen oder das Teilen-Blatt von iOS öffnen. */
+export type NativeErrand = { copy: string } | { share: string } | void;
+export interface NativeFormHandlers {
+  /** Datum mit Uhrzeit: „2026-12-25 14:30“. Schalter: Wahrheitswert. Chips: Kennung und an oder aus. */
+  set?: (id: string, value: string | boolean, on?: boolean) => unknown;
+  press?: (id: string) => NativeErrand | Promise<NativeErrand>;
+  find?: (id: string, words: string) => NativeChoice[] | Promise<NativeChoice[]>;
+  save?: () => unknown; close: () => void;
+}
+
+/** Eine Auswahl als Blatt: Abschnitte aus Antworten, ein Tipp wählt und schließt. */
+export function useNativePicks(ask: { id: string; title: string; sections: { title?: string; choices: { label: string; detail?: string; symbol?: string; danger?: boolean; run: () => void }[] }[] } | undefined, close: () => void) {
+  useNativeForm(ask && { id: ask.id, title: ask.title, close: "Cancel", half: true, sections: ask.sections.map((s, i) => ({ id: String(i), ...(s.title ? { title: s.title } : {}),
+    items: s.choices.map(({ run: _, danger, ...c }, n) => ({ kind: "button" as const, id: i + ":" + n, ...c, ...(danger ? { role: "danger" as const } : {}) })) })) },
+  { close, press: (id) => { const [i, n] = id.split(":").map(Number); close(); ask?.sections[i!]?.choices[n!]?.run(); } });
+}
+
+/** Zeigt das Blatt, solange `form` da ist. Ohne Hülle geschieht nichts. */
+export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandlers) {
+  useNativePart("form", form, {
+    // Sofort übernommen: „Save“ kommt gleich danach und muss den Buchstaben davor schon kennen.
+    set: (id: string, value: string | boolean, state?: boolean) => { let said: unknown; flushSync(() => { said = on.set?.(id, value, state); }); return said ?? null; },
+    press: async (id: string) => (await on.press?.(id)) ?? null,
+    find: async (id: string, words: string) => (await on.find?.(id, words)) ?? [],
+    save: () => { void on.save?.(); }, close: () => { on.close(); },
+  });
+}

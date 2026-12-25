@@ -27,7 +27,7 @@ import { HStack } from "@astryxdesign/core/Layout";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
 import type { ChatInfo, CliSession, PermissionMode } from "@based/brain";
-import { BasedInlineName, BasedInlineStatus, BasedMenu, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
+import { BasedInlineName, BasedInlineStatus, BasedMenu, type BasedMenuItem, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -48,7 +48,7 @@ import { modelChoices } from "./modelChoices.js";
 import { aiConfig, splitModelRef, type AiConfig } from "./aiConfig.js";
 import { BrainChatContext, BrainComposerBar, brainEventsByTurn, CitationLink, TurnBrainExtras, useCitedText } from "../brain/BrainChatUI.js";
 import { brainChatOf } from "../brain/setup.js";
-import { AnswerHooksContext, AnswerMarkdown, ChatMessages, usageLine, type AnswerHooks } from "./ChatMessages.js";
+import { AnswerHooksContext, AnswerMarkdown, ChatMessages, usageLine, type AnswerHooks, type MessageActions } from "./ChatMessages.js";
 import { RESEARCH_PREFIX, researchQuestion, transcriptOf, type ChatController } from "./controller.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
 import { CompareDialog } from "./CompareDialog.js";
@@ -56,6 +56,8 @@ import { PrivateActions } from "./PrivateActions.js";
 import { ConnectedDevices } from "./ConnectedDevices.js";
 import { ChatScope } from "./ChatScope.js";
 import { groupChats } from "./projectThread.js";
+import { NativeChatName, NativeChats, NativeCliChat, NativeConversation, NativeSkill } from "../mobile/NativeChat.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { ArtifactDock, ArtifactMenu, ArtifactWorkspace } from "./ArtifactWorkspace.js";
 import { answerSources } from "./artifacts.js";
@@ -205,8 +207,12 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const ai = useSyncExternalStore(config.subscribe, config.getState);
   const [comparing, setComparing] = useState(false);
   const [githubOpen, setGithubOpen] = useState(0);
+  const [github, setGithub] = useState({ text: "", n: 0 });
   const [setupKind, setSetupKind] = useState<QuickProvider>();
-  const [pane, setPane] = useState<ChatPane>("chat");
+  // In der iPhone-App zeichnet SwiftUI das Gespräch und die Liste (mobile/NativeChat.tsx). Der Bereich beginnt dort mit der Liste.
+  const native = mode === "page" && nativeScreens();
+  const [pane, setPane] = useState<ChatPane>(() => native && history?.route.name === "chat" && !history.route.id ? "history" : "chat");
+  const [fromList, setFromList] = useState(pane === "history");
   // BSD-251: ein Gespräch aus Claude Code/Codex, das gerade statt eines Based-Chats gezeigt wird (nur lesen).
   const [cli, setCli] = useState<{ session: CliSession; connection: CodingConnection }>();
   const t = useMemo(() => transcriptOf(s.events), [s.events]);
@@ -253,12 +259,14 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     if (destination.message) history?.navigate({ name: "chat", id: destination.id }, { replace: true });
   }, [ready, destination, history, show, controller]);
   // Jeder Chat ist ein Schritt im Verlauf (25.12.2026). Vorher schreibt der offene sich in seinen Eintrag, damit Zurück ihn wiederfindet.
+  // In der iPhone-App führt „Zurück“ im Gespräch zur Liste: dort bleibt der Bereich ein einziger Schritt.
   const step = useCallback((to: Route) => {
     if (!history || history.route.name !== "chat") return;
+    if (native) { history.navigate(to, { replace: true }); return; }
     const id = controller.getState().chatID;
     if (id && !history.route.projectID) history.navigate({ name: "chat", id }, { replace: true });
     history.navigate(to);
-  }, [history, controller]);
+  }, [history, controller, native]);
   const openHit = useCallback((id: string, message?: string) => {
     if (id !== controller.getState().chatID) step({ name: "chat", id });
     show(id, message);
@@ -340,6 +348,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     const text = controller.edit(ordinal);
     if (text !== undefined) fillComposer(inputID, text);
   };
+  const cancelEdit = () => { controller.cancelEdit(); fillComposer(inputID, ""); };
   const report = (p: Promise<unknown>) => void p.catch((e: unknown) => toast.show(e instanceof Error ? e.message : String(e)));
   const deleteChat = (id: string) => report(controller.remove(id).then(({ step, open }) => {
     if (step) chatDeleted(step, open ? () => void controller.open(id) : undefined, async () => (await controller.remove(id)).step);
@@ -448,6 +457,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const preferred = (ai.settings.model ? splitModelRef(ai.settings.model)?.kind : undefined)
     ?? (!modelState.ready && /codex/i.test(modelState.fix) ? "chatgpt" : !modelState.ready && /claude/i.test(modelState.fix) ? "claude" : undefined);
   const permissionOptions: ComposerOption[] = PERMISSIONS.map((p) => ({ name: p.name, short: p.short, desc: p.desc, icon: p.mode === "free" ? "free" : p.mode === "ask" || p.mode === "plan" ? "ask" : "perm" }));
+  const pickPermission = (name: string) => { const p = PERMISSIONS.find((x) => x.name === name); if (p) config.setPermission(p.mode as PermissionMode); };
   const permissionName = PERMISSIONS.find((p) => p.mode === ai.settings.permission)?.name ?? "Ask before edits";
 
   // Ohne Modell steht die Einrichtung einmal da: über dem Feld, neben der Modellwahl (25.12.2026). Vorher sagten es die
@@ -471,21 +481,72 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   }, [showSettings, cli]);
   const sideShown = useAreaSidebarShown();
   const historyToggle = mode === "panel" || (!sideShown && compact);
-  const showHistory = historyToggle && pane === "history";
-  useBackStep(mode === "page" && (showSettings || showHistory), () => setPane("chat"));
+  const showHistory = (historyToggle || native) && pane === "history";
+  useBackStep(mode === "page" && (showSettings || showHistory && !native), () => setPane("chat"));
   useEffect(() => {
-    if (pane !== "history" || historyToggle) return;
+    if (pane !== "history" || historyToggle || native) return;
     setPane("chat");
     const side = sideShown ? document.querySelector("[data-testid=area-sidebar]") : view.current;
     side?.querySelector<HTMLInputElement>(".chat-history-search input")?.focus();
-  }, [pane, historyToggle, sideShown]);
+  }, [pane, historyToggle, sideShown, native]);
   // Ein Lauf eines Agenten schreibt sein Transkript selbst; dort ist eine Antwort ohne Ende nicht abgebrochen.
   const ownedByRun = (agents?.runs ?? []).some(r => r.data.chatID === s.chatID && r.data.kind !== "chat");
   const elsewhere = chats.find(c => c.id !== s.chatID && s.active[c.id] === "needs");
   const scope = mode === "page" && history && !showSettings && !showHistory && !cli
     ? <ChatScope snap={agents} history={history} /> : null;
   const nothingNew = !cli && pane === "chat" && t.items.length === 0 && !s.chatID;
+  /** Sendet eine Nachricht oder führt den Befehl aus. `false`: Der Text bleibt im Feld stehen. */
+  const submit = (typed: string): false | void => {
+    setPane("chat");
+    const cmd = parseChatCommand(typed);
+    const text = cmd?.name === "research" && cmd.arg ? RESEARCH_PREFIX + cmd.arg : typed;
+    if (parseChatCommand(text)?.name === "schedule") { slash.dismiss(); schedule(text); return false; }
+    if (runCommand(text)) return;
+    if (config.needsApproval()) return false;
+    // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
+    // Eine Recherche läuft immer über das eingestellte Modell, nicht über das je Aufgabe gewählte.
+    if (brain && !brain.gate(text, controller.reach(researchQuestion(text) === undefined ? text : undefined))) return false;
+    void controller.send(text, brain?.captureSend(text));
+  };
   const startNew = () => { step({ name: "chat" }); controller.newChat(); setCli(undefined); setPane("chat"); };
+  const resumable = !!agents && !ownedByRun && writable;
+  const messageActions: MessageActions = { ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting, edit: startEdit, rewrite: (n, kind) => report(controller.rewrite(n, kind)), fork: (n) => report(controller.fork(n)), savePage: (n) => report(saveAsPage(n)), ...(brain ? { saveSkill: (n: number) => report(draftSkill(n)) } : {}) };
+  const moreItems: BasedMenuItem[] = [
+    ...(!cli && pane === "chat" ? [
+      { label: "Compare models…", description: "One question, two answers side by side", disabled: s.loading || s.running, onSelect: () => setComparing(true) },
+      { label: "Open GitHub link…", description: "Read an issue or pull request here", onSelect: () => { setGithub((g) => ({ ...g, text: draft })); setGithubOpen((n) => n + 1); } },
+    ] : []),
+    {},
+    ...(total && !cli && pane === "chat" ? [{ label: "Usage", description: `${total} in this chat`, disabled: true }] : []),
+    { label: "Chat settings…", description: "Models, providers and rules", onSelect: () => setPane("settings") },
+  ];
+  const saveSkill = async (d: SkillDraft) => {
+    await brain!.client.saveSkill(d.name, d.description, d.body);
+    toast.show(`Saved skill “${d.name}”. Type /${skillCommands([{ id: "", name: d.name, description: "" }])[0]?.name ?? d.name} to use it.`);
+  };
+  const extras = client.getState().status.state !== "readonly" ? <><ConnectedDevices /><PrivateActions client={client} /></> : null;
+  const useLocal = localModel ? () => config.setModel(localModel.ref) : undefined;
+  if (native && !showSettings && scheduled === undefined) return (
+    <BrainChatContext.Provider value={brain}>
+    <ArtifactWorkspace history={history} markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={s.chatID ?? ""} sources={showHistory || cli || s.loading ? [] : sources} inputID={s.editing === undefined ? inputID : undefined}>
+    <section ref={view} className="chat-view chat-page" aria-label="Chat with Based" data-testid="chat-page">
+      {showHistory ? <NativeChats client={client} chats={chats} active={s.active} current={s.chatID} actions={rowActions} onOpen={(id, message) => { setFromList(true); openHit(id, message); }} onRename={(name, id) => controller.rename(name, id)} onDelete={deleteChat}
+        onNew={() => { setFromList(true); startNew(); }} onImport={onImport && (() => report(onImport().then((n) => toast.show(n === 0 ? "No old chats found." : `Imported ${n} chat${n === 1 ? "" : "s"}.`))))} onCli={(session, connection) => { setCli({ session, connection }); setPane("chat"); }} />
+        : cli ? <NativeCliChat session={cli.session} connection={cli.connection} onBack={() => { setCli(undefined); setPane("history"); }} />
+        : <NativeConversation key={draftKey} client={client} controller={controller} config={config} s={s} items={t.items} title={title} draftKey={draftKey} inputID={inputID} brain={brain} brainEvents={brainEvents} actions={messageActions} resumable={resumable} writable={writable} model={modelState} settled={ai.loaded}
+          commands={slash.items} onCommand={pickCommand} permissions={PERMISSIONS} permission={permissionName} onPermission={pickPermission} projects={agents?.projects.filter((x) => x.data.status === "active") ?? []} elsewhere={elsewhere} useLocal={useLocal} loadError={!!loadError} models={models.length}
+          more={[...(info ? [{ label: "Rename…", onSelect: () => setRenaming({ id: info.id, title, at: "title" }) }, { label: info.pinned ? "Unpin" : "Pin to top", onSelect: () => rowActions.pin?.(info) }, { label: "Copy link", onSelect: () => rowActions.copyLink?.(info) }, { label: "Export as Markdown", onSelect: () => rowActions.exportChat?.({ ...info, title }) }, {}] : []), ...moreItems, ...(info ? [{}, { label: "Delete chat", danger: true, onSelect: () => { deleteChat(info.id); if (fromList) setPane("history"); } }] : [])]}
+          submit={submit} again={submitRequest} onDraft={(text) => { setDraft(text); brain?.setDraft(text); }} onRetry={() => report(controller.retry())} onOpen={openHit} onSettings={openModelSettings} onSchedule={schedule} onCancelEdit={cancelEdit} onNew={nothingNew ? undefined : startNew} onChats={() => { setFromList(true); setPane("history"); }} fromList={fromList}
+          onProject={(projectID) => history?.navigate({ name: "chat", projectID })} jump={jump?.message && jump.id === s.chatID && !s.loading ? jump.message : undefined} onJumped={() => setJump(undefined)} onGithub={(text) => setGithub((g) => ({ text, n: g.n + 1 }))} extras={extras} />}
+      {renaming?.at === "title" ? <NativeChatName title={renaming.title} onSave={saveName} onClose={endRename} /> : null}
+      {skillDraft ? <NativeSkill draft={skillDraft} onSave={saveSkill} onClose={() => setSkillDraft(undefined)} /> : null}
+      {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); setPane("settings"); }} />}
+      <GithubReview text={github.text} request={github.n + githubOpen} />
+      {toast.node}
+    </section>
+    </ArtifactWorkspace>
+    </BrainChatContext.Provider>
+  );
   return (
     <BrainChatContext.Provider value={brain}>
     <AnswerHooksContext.Provider value={answerHooks}>
@@ -507,15 +568,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           {showSettings ? <BasedButton label="Back to chat" variant="ghost" icon={<Icon name="back" size={16} />} onClick={() => setPane("chat")} />
             : compact ? <BasedIconButton label="New chat" tooltip="New chat" icon={<Icon name="plus" size={18} />} disabled={nothingNew} onClick={startNew} />
             : <BasedButton label="New chat" icon={<Icon name="plus" size={16} />} disabled={nothingNew} onClick={startNew} />}
-          {showSettings ? null : <BasedMenu label="More" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
-            ...(!cli && pane === "chat" ? [
-              { label: "Compare models…", description: "One question, two answers side by side", disabled: s.loading || s.running, onSelect: () => setComparing(true) },
-              { label: "Open GitHub link…", description: "Read an issue or pull request here", onSelect: () => setGithubOpen((n) => n + 1) },
-            ] : []),
-            {},
-            ...(total && !cli && pane === "chat" ? [{ label: "Usage", description: `${total} in this chat`, disabled: true }] : []),
-            { label: "Chat settings…", description: "Models, providers and rules", onSelect: () => setPane("settings") },
-          ]} />}
+          {showSettings ? null : <BasedMenu label="More" icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={moreItems} />}
           {onToggleMode && !showSettings && (mode === "panel" || !compact) ? <BasedIconButton variant="ghost" testID="chat-size"
             label={mode === "panel" ? "Open full size" : "Open as side panel"} tooltip={`${mode === "panel" ? "Open full size" : "Open as side panel"} (${keyLabel("j", true)})`}
             icon={<Icon name={mode === "panel" ? "expand" : "sidebar"} size={18} />} onClick={onToggleMode} /> : null}
@@ -563,8 +616,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               <div ref={messages} className="chat-scroll" data-testid="chat-messages">
                 {s.error && !(serverMissing && s.error === modelState.fix && !showSettings) ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
-                  <ChatMessages items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={!!agents && !ownedByRun && writable} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
-                    actions={{ ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting, edit: startEdit, rewrite: (n, kind) => report(controller.rewrite(n, kind)), fork: (n) => report(controller.fork(n)), savePage: (n) => report(saveAsPage(n)), ...(brain ? { saveSkill: (n: number) => report(draftSkill(n)) } : {}) }} />
+                  <ChatMessages title={(id) => client.getState().titles.get(id)} items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={resumable} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
+                    actions={messageActions} />
                 )}
               </div>
               {away && reading && <aside className="chat-latest">
@@ -601,13 +654,13 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                 />
               ) : null}
               {loadError}
-              {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={localModel ? () => config.setModel(localModel.ref) : undefined} /> : null}
+              {brain ? <BrainComposerBar brain={brain} onDecided={() => setSubmitRequest((n) => n + 1)} onUseLocal={useLocal} /> : null}
               {s.compacting ? <p className="t-meta chat-compacting" role="status">Summarizing earlier messages…</p> : null}
             </>
           )}
           {!cli && (
             <>
-              {s.editing !== undefined ? <EditingBar onCancel={() => { controller.cancelEdit(); fillComposer(inputID, ""); }} /> : null}
+              {s.editing !== undefined ? <EditingBar onCancel={cancelEdit} /> : null}
               <GithubReview text={draft} />
               <div className="chat-composer" onKeyDownCapture={(e) => {
                 // Slash-Menü und ↑ (letzte Nachricht bearbeiten) – der Fokus bleibt im Feld.
@@ -625,11 +678,11 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                   }
                 }
                 if (pane === "chat" && e.key === "ArrowUp" && draft === "" && lastUser > 0 && !s.running) { stop(); startEdit(lastUser); return; }
-                if (e.key === "Escape" && s.editing !== undefined) { stop(); controller.cancelEdit(); fillComposer(inputID, ""); }
+                if (e.key === "Escape" && s.editing !== undefined) { stop(); cancelEdit(); }
               }}>
                 {/* Keep model setup immediately before the draft for Shift+Tab. */}
                 {!showSettings && <div className="chat-contexts">{mode === "panel" ? <ViewContextBar /> : null}{scope}
-                  {client.getState().status.state !== "readonly" && <><ConnectedDevices /><PrivateActions client={client} /></>}</div>}
+                  {extras}</div>}
                 {showSettings ? null : needsSetup ? <div className="chat-setup" data-testid="chat-setup">
                   <p className="t-desc">Draft now. Connect a model to send.</p>
                   <QuickModelSetup onChoose={kind => { setSetupKind(kind); setPane("settings"); }} />
@@ -646,18 +699,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                   autoFocus={!untouched.current && !globalThis.document?.documentElement.hasAttribute("data-phone")}
                   placeholder={!s.ready ? "Draft a message…" : s.running ? compact ? "Queue a message" : "Queue a message for when Based is done" : s.editing !== undefined ? "Edit your message" : compact ? "Ask Based · / for commands" : "Ask Based anything · / for commands"}
                   submitRequest={submitRequest}
-                  onSubmit={(typed) => {
-                    setPane("chat");
-                    const cmd = parseChatCommand(typed);
-                    const text = cmd?.name === "research" && cmd.arg ? RESEARCH_PREFIX + cmd.arg : typed;
-                    if (parseChatCommand(text)?.name === "schedule") { slash.dismiss(); schedule(text); return false; }
-                    if (runCommand(text)) return;
-                    if (config.needsApproval()) return false;
-                    // BSD-184: Privacy-Check (opt-in) – mit Treffern erst wählen lassen.
-                    // Eine Recherche läuft immer über das eingestellte Modell, nicht über das je Aufgabe gewählte.
-                    if (brain && !brain.gate(text, controller.reach(researchQuestion(text) === undefined ? text : undefined))) return false;
-                    void controller.send(text, brain?.captureSend(text));
-                  }}
+                  onSubmit={submit}
                   busy={s.running}
                   onStop={() => controller.stop()}
                   disabled={s.loading}
@@ -670,10 +712,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
                   foot={{ permission: "Every change by Based is one undo step." }}
                   picked={{ permission: permissionName }}
                   onPick={(key, name) => {
-                    if (key === "permission") {
-                      const p = PERMISSIONS.find((x) => x.name === name);
-                      if (p) config.setPermission(p.mode as PermissionMode);
-                    }
+                    if (key === "permission") pickPermission(name);
                   }}
                 />
               </div>
@@ -682,10 +721,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
         </div>
         <ArtifactDock />
       </div>
-      <SaveSkillDialog draft={skillDraft} onClose={() => setSkillDraft(undefined)} onSave={async (d) => {
-        await brain!.client.saveSkill(d.name, d.description, d.body);
-        toast.show(`Saved skill “${d.name}”. Type /${skillCommands([{ id: "", name: d.name, description: "" }])[0]?.name ?? d.name} to use it.`);
-      }} />
+      <SaveSkillDialog draft={skillDraft} onClose={() => setSkillDraft(undefined)} onSave={saveSkill} />
       {toast.node}
     </section>
     </ArtifactWorkspace>

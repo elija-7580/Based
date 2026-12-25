@@ -193,7 +193,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             <BasedPropertyRow label="Progress" testID="project-progress"><ProgressCircle part={total ? tasks!.done / total : 0} size={18} /><span>{progress}</span></BasedPropertyRow>
             <BasedPropertyRow label="Budget">
               {edit === "budget"
-                ? <BasedInlineName label="Monthly budget in euro" value={String(p.data.budgetEUR ?? "")} placeholder="No limit" testID="project-budget" onClose={() => setEdit(undefined)}
+                ? <BasedInlineName label="Monthly budget in euro" value={String(p.data.budgetEUR ?? "")} placeholder="No limit" inputMode="decimal" testID="project-budget" onClose={() => setEdit(undefined)}
                     onSave={(text) => { const v = parseBudget(text); if (v === undefined) throw new Error("Enter an amount like 20 or 12.50."); return update({ budgetEUR: v }); }} />
                 : <>
                     <BasedEditableText label="Budget" value={budget} empty="No limit" onEdit={writable ? () => setEdit("budget") : undefined} testID="project-budget-text" />

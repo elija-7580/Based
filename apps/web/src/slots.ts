@@ -37,6 +37,8 @@ export interface DatabaseViewProps {
   historyEntry?: object | undefined;
   /** Nur die Eigenschaften auf der ganzen Zeilenseite. */
   rowID?: string;
+  /** Mit `rowID`: iOS zeichnet die Eigenschaften (mobile/NativeFields.tsx). */
+  drawn?: boolean | undefined;
   /** The current toolbar's create action, including its scope, templates and write protection. */
   createRowRef?: import("react").RefObject<(() => boolean) | null> | undefined;
   store: WorkspaceStore;
@@ -60,6 +62,8 @@ export interface RowActivityProps {
   focusPost?: string | undefined;
   rowID: string;
   readOnly: boolean;
+  /** iPhone-App: iOS zeichnet diese Abschnitte (mobile/NativeFields.tsx), hier stehen nur ihre Dialoge. */
+  drawn?: boolean | undefined;
 }
 
 export interface Slots {

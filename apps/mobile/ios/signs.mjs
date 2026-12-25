@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Zeichen und Figuren von Based für SwiftUI (Elijá, 25.12.2026: „das design trotz swift ui mit schönen elementen doch
+// beibehältst“ und „diese Maskottchen“). Gezeichnet wird nichts neu: Die Zeichen kommen aus apps/web/src/icons.tsx, die
+// Namen aus systemSymbols.ts, die Figuren aus apps/web/src/screens/figures. Heraus kommen absolute Linien und Kurven, die
+// App/Screens/Sign.swift und Figure.swift ohne eigenen SVG-Leser zeichnen.
+//   node apps/mobile/ios/signs.mjs
+// apps/web/src/mobile/nativeSigns.test.ts vergleicht die Dateien mit ihren Quellen.
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const at = (path) => new URL("../../../" + path, import.meta.url);
+const read = (path) => readFileSync(at(path), "utf8");
+const HEAD = "// SPDX-License-Identifier: AGPL-3.0-or-later\n// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich\n// Written by apps/mobile/ios/signs.mjs. Change the drawing at its source and run it again.\n";
+
+/** Ein Bogen als Kurven dritten Grades (SVG 1.1, Anhang F.6). */
+function arc(x1, y1, rx, ry, turn, large, sweep, x2, y2) {
+  if (!rx || !ry) return [[x1, y1, x2, y2, x2, y2]];
+  const phi = turn * Math.PI / 180, cos = Math.cos(phi), sin = Math.sin(phi), dx = (x1 - x2) / 2, dy = (y1 - y2) / 2;
+  const px = cos * dx + sin * dy, py = -sin * dx + cos * dy, grow = Math.max(1, Math.sqrt(px * px / (rx * rx) + py * py / (ry * ry)));
+  rx = Math.abs(rx) * grow; ry = Math.abs(ry) * grow;
+  const under = rx * rx * py * py + ry * ry * px * px, root = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, (rx * rx * ry * ry - under) / under));
+  const mx = root * rx * py / ry, my = -root * ry * px / rx, cx = cos * mx - sin * my + (x1 + x2) / 2, cy = sin * mx + cos * my + (y1 + y2) / 2;
+  const from = Math.atan2((py - my) / ry, (px - mx) / rx), to = Math.atan2((-py - my) / ry, (-px - mx) / rx);
+  let span = to - from;
+  if (sweep && span < 0) span += 2 * Math.PI; else if (!sweep && span > 0) span -= 2 * Math.PI;
+  const parts = Math.max(1, Math.ceil(Math.abs(span) / (Math.PI / 2) - 1e-9)), step = span / parts, k = 4 / 3 * Math.tan(step / 4);
+  const place = (x, y) => [cos * rx * x - sin * ry * y + cx, sin * rx * x + cos * ry * y + cy];
+  return Array.from({ length: parts }, (_, i) => {
+    const a = from + i * step, b = a + step;
+    return [...place(Math.cos(a) - k * Math.sin(a), Math.sin(a) + k * Math.cos(a)), ...place(Math.cos(b) + k * Math.sin(b), Math.sin(b) - k * Math.cos(b)), ...place(Math.cos(b), Math.sin(b))];
+  });
+}
+
+/** Jeder Weg aus `M`, `L`, `C` und `Z` mit absoluten Zahlen. */
+export function plain(d, ox = 0, oy = 0) {
+  const parts = d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+)(?:e[-+]?\d+)?/g), out = [];
+  const say = (sign, ...n) => out.push(sign, ...n.map((v, i) => String(+(v - (i % 2 ? oy : ox)).toFixed(2))));
+  let i = 0, op = "", x = 0, y = 0, sx = 0, sy = 0, last = "", hx = 0, hy = 0;
+  const num = () => { const v = Number(parts[i++]); if (Number.isNaN(v)) throw new Error("Not a number in " + d); return v; };
+  const curve = (...c) => { say("C", ...c); [hx, hy, x, y] = c.slice(2); };
+  while (i < parts.length) {
+    if (/[a-zA-Z]/.test(parts[i])) op = parts[i++]; else if (op === "M") op = "L"; else if (op === "m") op = "l";
+    const rel = op === op.toLowerCase(), bx = rel ? x : 0, by = rel ? y : 0, kind = op.toUpperCase();
+    if (kind === "M") { x = bx + num(); y = by + num(); sx = x; sy = y; say("M", x, y); }
+    else if (kind === "L") { x = bx + num(); y = by + num(); say("L", x, y); }
+    else if (kind === "H") { x = bx + num(); say("L", x, y); }
+    else if (kind === "V") { y = by + num(); say("L", x, y); }
+    else if (kind === "C") curve(bx + num(), by + num(), bx + num(), by + num(), bx + num(), by + num());
+    else if (kind === "S") { const [cx, cy] = "CS".includes(last) ? [2 * x - hx, 2 * y - hy] : [x, y]; curve(cx, cy, bx + num(), by + num(), bx + num(), by + num()); }
+    else if (kind === "Q" || kind === "T") {
+      const [qx, qy] = kind === "Q" ? [bx + num(), by + num()] : "QT".includes(last) ? [2 * x - hx, 2 * y - hy] : [x, y], nx = bx + num(), ny = by + num();
+      say("C", x + 2 / 3 * (qx - x), y + 2 / 3 * (qy - y), nx + 2 / 3 * (qx - nx), ny + 2 / 3 * (qy - ny), nx, ny);
+      [hx, hy, x, y] = [qx, qy, nx, ny];
+    } else if (kind === "A") {
+      const [rx, ry, turn, large, sweep] = [num(), num(), num(), num(), num()], nx = bx + num(), ny = by + num();
+      for (const c of arc(x, y, rx, ry, turn, large, sweep, nx, ny)) say("C", ...c);
+      x = nx; y = ny;
+    } else if (kind === "Z") { out.push("Z"); x = sx; y = sy; } else throw new Error("Unknown step " + op);
+    last = kind;
+  }
+  return out.join(" ");
+}
+
+// Namen, die nicht aus systemSymbols.ts kommen: dort steht zu einem Zeichen nur ein Name, die App nennt manches anders.
+const MORE = { "tray": "inbox", "pencil": "edit", "doc.on.doc": "duplicate", "chevron.down": "chevron", "chevron.up": "up", "chevron.right": "right", "chevron.backward": "back", "chevron.forward": "forward",
+  "arrow.clockwise": "sync", "list.bullet": "bullets", "clock": "history", "list.bullet.clipboard": "paste", "stop.fill": "stop", "square.and.arrow.down": "download" };
+/** Das eine Zeichen, das am Desktop ein Wort ist: „View options“. */
+const OPTIONS = "M4 7h16M7 12h10M10 17h4";
+/** Gefüllt, wo man gerade ist: dieselbe Auswahl und derselbe Ausschnitt wie in der Leiste (phone/PhoneBar.tsx). */
+const CUTS = { "house": "homeDoor", "checkmark.circle": "tasksCheck", "calendar": "calendarRule", "envelope": "mailFlap" };
+
+export function signs() {
+  const icons = Object.fromEntries([...read("apps/web/src/icons.tsx").matchAll(/^ {2}(\w+): "(M[^"]+)",/gm)].map(([, name, d]) => [name, d]));
+  const names = Object.fromEntries([...read("apps/web/src/mobile/systemSymbols.ts").split("const VERB")[0].matchAll(/(\w+): "([a-z0-9.]+)"/g)].reverse().map(([, name, symbol]) => [symbol, name]));
+  const all = { ...names, ...MORE };
+  const lines = [...Object.entries(all).filter(([, name]) => icons[name]).map(([symbol, name]) => [symbol, icons[name]]), ["line.3.horizontal.decrease", OPTIONS]].sort(([a], [b]) => a < b ? -1 : 1);
+  return HEAD + `
+/// The signs of Based by the name iOS has for them: 24 by 24, drawn with a round line of 2 (apps/web/src/icons.tsx).
+enum SignPaths {
+    static let lines: [String: String] = [
+${lines.map(([symbol, d]) => `        "${symbol}": "${plain(d)}"`).join(",\n")}
+    ]
+    /// What stays open inside a filled sign.
+    static let cuts: [String: String] = [
+${Object.entries(CUTS).map(([symbol, name]) => `        "${symbol}": "${plain(icons[name])}"`).join(",\n")}
+    ]
+}
+`;
+}
+
+const FIGURES = ["build", "call", "crew-wait", "move", "plug", "run", "safe"];
+export function figures() {
+  const drawn = FIGURES.map((name) => {
+    const svg = read(`apps/web/src/screens/figures/${name}.svg`), [ox, oy, w, h] = /viewBox="([^"]+)"/.exec(svg)[1].split(" ").map(Number);
+    const inks = [...svg.matchAll(/<path([^>]*?)\/?>/g)].map(([, all]) => {
+      const value = (key) => new RegExp(`(?:^|\\s)${key}="([^"]*)"`).exec(all)?.[1], hex = (v) => v && v !== "none" ? "0x" + v.slice(1).toUpperCase() : "nil";
+      if (/transform|-opacity|dash/.test(all)) throw new Error(name + " uses something Figure.swift can't draw: " + all);
+      return `            Ink("${plain(value("d"), ox, oy)}", fill: ${hex(value("fill"))}, line: ${hex(value("stroke"))}, width: ${value("stroke-width") ?? "3.4"}${value("opacity") ? `, faint: ${value("opacity")}` : ""})`;
+    });
+    return `        "${name === "crew-wait" ? "crew" : name}": Drawing(width: ${w}, height: ${h}, inks: [\n${inks.join(",\n")}\n        ])`;
+  });
+  return HEAD + `
+/// The figures of the website and of the first start (apps/web/src/screens/figures), all in the same scale.
+enum FigurePaths {
+    struct Ink {
+        let path: String; let fill: UInt32?; let line: UInt32?; let width: Double; let faint: Double
+        init(_ path: String, fill: UInt32?, line: UInt32?, width: Double, faint: Double = 1) { self.path = path; self.fill = fill; self.line = line; self.width = width; self.faint = faint }
+    }
+    struct Drawing { let width: Double; let height: Double; let inks: [Ink] }
+    static let all: [String: Drawing] = [
+${drawn.join(",\n")}
+    ]
+}
+`;
+}
+
+export const FILES = { "apps/mobile/ios/App/Screens/SignPaths.swift": signs, "apps/mobile/ios/App/Screens/FigurePaths.swift": figures };
+if (process.argv[1] === fileURLToPath(import.meta.url)) for (const [path, make] of Object.entries(FILES)) writeFileSync(at(path), make());

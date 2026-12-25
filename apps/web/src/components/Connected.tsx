@@ -19,13 +19,14 @@ import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { domain } from "@based/brain";
 import { matchCombo, parseCombo } from "@based/ui";
-import { objectLink } from "@based/core";
+import { objectLink, TASK_SUBTASKS } from "@based/core";
 import { BasedButton, BasedIconButton, BasedMenu, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../icons.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { objectAttr } from "../shell/objects.js";
 import { pushOpenLinks } from "../shell/openLinks.js";
+import { nativeRows, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
 import type { StoreClient } from "../worker/client.js";
 import type { ConnectedItem } from "../worker/protocol.js";
 import { editorClient } from "../editorSlot.js";
@@ -79,10 +80,12 @@ export interface ConnectedProps {
   hide?: ((item: ConnectedItem) => boolean) | undefined;
   /** Zählt hoch, wenn ein Knopf außerhalb „Link…“ (`link`) oder „New task“ (`task`) auslöst. */
   ask?: { link: number; task: number } | undefined;
+  /** iPhone-App: iOS zeichnet die Liste unter dieser Seite, hier stehen nur die Dialoge. */
+  drawn?: boolean | undefined;
 }
 
 export const Connected = guarded("Connected", ConnectedContent);
-function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false, via, ask, hide, quiet = false }: ConnectedProps) {
+function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false, via, ask, hide, quiet = false, drawn }: ConnectedProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const active = useContext(ActivePane);
   const [loadedItems, setItems] = useState<ConnectedItem[]>();
@@ -139,9 +142,39 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
     say(`Unlinked ${c.title}`, () => client.undoUnlink(token!), async () => !!(token = await client.unlinkWithUndo(id, c.id)));
     refresh();
   };
-  if (failed) return <LoadProblem what="connections" retry={retry} />;
-  if (!loadedItems) return null;
-  const items = hide ? loadedItems.filter((c) => !hide(c)) : loadedItems;
+  const openItem = (c: ConnectedItem) => {
+    if (c.type === "mail") {
+      void import("../mail/store.js").then(({ mailStore }) => mailStore().resolveSource(c.id))
+        .then(thread => pushOpenLinks([objectLink({ type: "mail", id: thread })]),
+          () => setToast({ text: "Couldn’t open this conversation in its original mail account." }));
+      return;
+    }
+    if (c.type === "call" && c.linked) setJump(c.id, { taskID: id });
+    pushOpenLinks([objectLink({ type: c.type, id: c.id })]);
+  };
+  const items = loadedItems?.filter((c) => !hide?.(c));
+  const rows = nativeRows();
+  useNativePart("connected", drawn && items && (items.length || !readOnly) ? {
+    page: id, tools: readOnly ? [] : [{ id: "link", label: "Link…", symbol: "link" }, { id: "task", label: "Create linked task…", symbol: "checkmark.circle" }],
+    sections: groupConnected(items).map((g) => ({ id: g.type, title: g.label, rows: g.items.map((c) => rows.row({ id: c.id, title: c.title, detail: connectionLabel(c), lead: symbolLead(OBJECT_ICON[c.type] ?? "link") }, () => openItem(c),
+      c.linked && !readOnly ? [{ id: "unlink", label: "Unlink", symbol: "xmark", danger: true, run: () => void unlink(c) }] : [])) })),
+    ...(toast ? { note: { text: toast.text, ...(toast.undo ? { button: "Undo" } : {}) } } : {}),
+  } : undefined, { ...rows.on, tool: (tool: string) => (tool === "task" ? setAddingTask : setPicking)(true), note: () => { toast?.undo?.(); setToast(undefined); } });
+  if (failed) return drawn ? null : <LoadProblem what="connections" retry={retry} />;
+  if (!loadedItems || !items) return null;
+  const picker = picking ? (
+    <ObjectPicker types={via ? domain.LINKABLE.filter(t => t !== "mail") : domain.LINKABLE} client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...loadedItems.map((c) => c.id)]} testID="connected-link-dialog"
+      onClose={() => setPicking(false)}
+      onPick={async (o) => {
+        const r = via ? await via.link(o.id).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "Couldn’t link. Try again." })) : await client.linkObjects(id, o.id);
+        setPicking(false);
+        if (!r.ok) { setToast({ text: via ? r.error : r.error === "not-linkable" ? "This can't be linked." : "That item is gone." }); return; }
+        if (r.existed) setToast({ text: `Already linked to ${o.title}` });
+        else say(`Linked ${o.title}`, () => client.unlinkObjects(id, o.id), async () => (via ? await via.link(o.id) : await client.linkObjects(id, o.id)).ok);
+        refresh();
+      }} />
+  ) : null;
+  if (drawn) return <>{picker}{addingTask ? <LinkedTask key={id} id={id} client={client} close={() => setAddingTask(false)} {...(via ? { create: via.task, suggest: via.taskTitle } : {})} /> : null}</>;
   if (items.length === 0 && (postsOnly || (!empty && readOnly))) return null;
   return (
     <section className="backlinks-mentioned" aria-label="Connected" data-testid="connected" data-empty={quiet && !items.length && !addingTask ? "" : undefined}>
@@ -158,16 +191,7 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
             {g.items.map((c) => (
               <li key={c.id}>
                 <BasedLinkRow label={c.title} meta={connectionLabel(c)} icon={<Icon name={OBJECT_ICON[c.type] ?? "link"} size={18} />} {...(c.type === "mail" ? {} : { object: objectAttr(c.type, c.id) })}
-                  onClick={() => {
-                    if (c.type === "mail") {
-                      void import("../mail/store.js").then(({ mailStore }) => mailStore().resolveSource(c.id))
-                        .then(thread => pushOpenLinks([objectLink({ type: "mail", id: thread })]),
-                          () => setToast({ text: "Couldn’t open this conversation in its original mail account." }));
-                      return;
-                    }
-                    if (c.type === "call" && c.linked) setJump(c.id, { taskID: id });
-                    pushOpenLinks([objectLink({ type: c.type, id: c.id })]);
-                  }}
+                  onClick={() => openItem(c)}
                   {...(c.linked && !readOnly && !postsOnly ? { action: <BasedIconButton label={`Unlink ${c.title}`} tooltip="Unlink" icon={<Icon name="close" size={16} />} onClick={() => void unlink(c)} testID="connected-unlink" /> } : {})} />
                 {c.posts?.filter(post => post.from.id === c.id && (c.type === "task" || c.type === "chat")).map((post, index) =>
                   <BasedLinkRow key={post.postID} label={c.type === "chat" ? "Message " + (post.ordinal ?? index + 1) : "Activity " + (index + 1)}
@@ -178,18 +202,7 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
           </ul>
         </div>
       ))}
-      {picking ? (
-        <ObjectPicker types={via ? domain.LINKABLE.filter(t => t !== "mail") : domain.LINKABLE} client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...loadedItems.map((c) => c.id)]} testID="connected-link-dialog"
-          onClose={() => setPicking(false)}
-          onPick={async (o) => {
-            const r = via ? await via.link(o.id).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "Couldn’t link. Try again." })) : await client.linkObjects(id, o.id);
-            setPicking(false);
-            if (!r.ok) { setToast({ text: via ? r.error : r.error === "not-linkable" ? "This can't be linked." : "That item is gone." }); return; }
-            if (r.existed) setToast({ text: `Already linked to ${o.title}` });
-            else say(`Linked ${o.title}`, () => client.unlinkObjects(id, o.id), async () => (via ? await via.link(o.id) : await client.linkObjects(id, o.id)).ok);
-            refresh();
-          }} />
-      ) : null}
+      {picker}
       <BasedToast open={!!toast} onClose={closeToast} testID="connected-toast"
         {...(toast?.undo ? { action: <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => { toast.undo?.(); setToast(undefined); }} /> } : {})}>
         {toast?.text}
@@ -198,11 +211,14 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
   );
 }
 
+/** Unteraufgaben stehen an einer Aufgabe schon in ihrer eigenen Liste (tasks/TaskSubtasks.tsx). */
+const isSubtask = (c: ConnectedItem) => c.type === "task" && c.direction === "out" && c.label === "relation:" + TASK_SUBTASKS;
 /** Unter jeder Datenbankzeile (Steckplatz RowActivity, Peek und ganze Seite): Connected mit „Link…“. */
-export function RowConnected({ rowID, readOnly }: { rowID: string; readOnly: boolean }) {
+export function RowConnected({ rowID, readOnly, drawn }: { rowID: string; readOnly: boolean; drawn?: boolean | undefined }) {
   const client = editorClient();
   const title = useSyncExternalStore(client?.subscribe ?? noop, () => client?.getState().titles.get(rowID));
   if (!client) return null;
-  return <div className="row-connected"><Connected client={client} id={rowID} readOnly={readOnly} {...(title ? { title } : {})} /></div>;
+  const connected = <Connected client={client} id={rowID} readOnly={readOnly} drawn={drawn} hide={isSubtask} {...(title ? { title } : {})} />;
+  return drawn ? connected : <div className="row-connected">{connected}</div>;
 }
 const noop = () => () => undefined;

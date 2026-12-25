@@ -7,30 +7,67 @@ func inlineMarkdown(_ text: String) -> AttributedString {
     (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
 }
 
-/// The circle that fills, the one sign for the state of a task, a run or a step.
+/// The circle that fills, the one sign for the state of a task, a run or a step. Drawn here, not a symbol: it has the same
+/// line as every sign of Based.
 struct StateMark: View {
     let state: String
+    var size: CGFloat = 20
+    @ScaledMetric(relativeTo: .body) private var scale = 1.0
     var body: some View {
-        switch state {
-        case "running": ProgressView().controlSize(.small)
-        case "needs": Image(systemName: "circle.inset.filled").foregroundStyle(Palette.action)
-        case "done": Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.quiet)
-        case "failed": Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.danger)
-        case "stopped": Image(systemName: "minus.circle.fill").foregroundStyle(Palette.quiet)
-        default: Image(systemName: "circle").foregroundStyle(Palette.quiet)
-        }
+        if state == "running" { ProgressView().controlSize(.small) } else { StateDisc(state: state).frame(width: size * scale, height: size * scale) }
     }
 }
 
 /// Where a group of a status stands. A mark, not an activity: nothing spins here.
 struct GroupMark: View {
     let state: String
+    @ScaledMetric(relativeTo: .footnote) private var size = 15.0
+    var body: some View { StateDisc(state: state).frame(width: size, height: size).accessibilityHidden(true) }
+}
+
+/// Empty, half, waiting, done, failed or stopped. Always the same circle.
+struct StateDisc: View {
+    let state: String
+    private var color: Color { state == "needs" ? Palette.action : state == "failed" ? Palette.danger : Palette.quiet }
     var body: some View {
-        Image(systemName: state == "done" ? "checkmark.circle.fill" : state == "running" ? "circle.lefthalf.filled" : state == "needs" ? "circle.inset.filled"
-            : state == "failed" ? "xmark.circle.fill" : state == "stopped" ? "minus.circle.fill" : "circle")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(state == "needs" ? Palette.action : state == "failed" ? Palette.danger : Palette.quiet)
-            .accessibilityHidden(true)
+        Canvas { context, size in
+            let unit = size.width / 20, ring = CGRect(origin: .zero, size: size).insetBy(dx: unit * 1.4, dy: unit * 1.4)
+            let line = StrokeStyle(lineWidth: unit * 1.8, lineCap: .round, lineJoin: .round)
+            func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * unit, y: y * unit) }
+            switch state {
+            case "done", "failed", "stopped":
+                context.fill(Path(ellipseIn: ring.insetBy(dx: -unit * 0.6, dy: -unit * 0.6)), with: .color(color))
+                var sign = Path()
+                if state == "done" { sign.move(to: at(6.2, 10.4)); sign.addLine(to: at(8.9, 13)); sign.addLine(to: at(13.8, 7.6)) }
+                else if state == "failed" { sign.move(to: at(7.2, 7.2)); sign.addLine(to: at(12.8, 12.8)); sign.move(to: at(12.8, 7.2)); sign.addLine(to: at(7.2, 12.8)) }
+                else { sign.move(to: at(6.6, 10)); sign.addLine(to: at(13.4, 10)) }
+                context.stroke(sign, with: .color(Palette.card), style: line)
+            default:
+                context.stroke(Path(ellipseIn: ring), with: .color(color), style: line)
+                if state == "needs" { context.fill(Path(ellipseIn: ring.insetBy(dx: unit * 3.4, dy: unit * 3.4)), with: .color(color)) }
+                if state == "running" {
+                    var half = Path()
+                    half.move(to: at(10, 10))
+                    half.addArc(center: at(10, 10), radius: unit * 5.2, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: false)
+                    half.closeSubpath()
+                    context.fill(half, with: .color(color))
+                }
+            }
+        }
+    }
+}
+
+/// How far a project is: the circle closes. The same ring as in the workspace (packages/ui, ProgressCircle).
+struct PartRing: View {
+    let part: Double
+    @ScaledMetric(relativeTo: .body) private var size = 21.0
+    var body: some View {
+        ZStack {
+            Circle().stroke(Palette.raised, lineWidth: 3.5)
+            Circle().trim(from: 0, to: min(1, max(0, part))).stroke(Color.primary, style: StrokeStyle(lineWidth: 3.5, lineCap: .round)).rotationEffect(.degrees(-90))
+        }
+        .frame(width: size, height: size)
+        .animation(.snappy, value: part)
     }
 }
 
@@ -46,9 +83,10 @@ struct LeadView: View {
     let lead: RowModel.Lead?
     var body: some View {
         Group {
-            if let symbol = lead?.symbol { Image(systemName: symbol).foregroundStyle(Palette.quiet) }
+            if let symbol = lead?.symbol { SignView(name: symbol).foregroundStyle(Palette.quiet) }
             else if let emoji = lead?.emoji { Text(emoji) }
             else if let letter = lead?.letter { LetterMark(letter: letter) }
+            else if let part = lead?.part { PartRing(part: part) }
             else if let state = lead?.state { StateMark(state: state) }
         }
         .font(.title3)
@@ -78,9 +116,7 @@ struct CheckButton: View {
                 said = nil
             }
         } label: {
-            Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
-                .font(.title2).foregroundStyle(ticked ? Color.primary : Palette.quiet)
-                .contentTransition(.symbolEffect(.replace))
+            StateMark(state: ticked ? "done" : "open", size: 23)
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
@@ -96,23 +132,54 @@ struct RowLine: View {
     let row: RowModel
     var lines = 1
     var showsLead = true
+    @Environment(\.dynamicTypeSize) private var type
+    /// Large text takes more lines instead of losing its end.
+    private var limit: Int { type.isAccessibilitySize ? max(lines, 3) : lines }
     var body: some View {
         HStack(spacing: 12) {
             if showsLead, row.lead != nil { LeadView(lead: row.lead) }
+            if let tint = row.tint { Capsule().fill(Color(uiColor: Palette.inks[tint] ?? Palette.quietColor)).frame(width: 4).padding(.vertical, 2).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).font(.body).fontWeight(row.unread == true ? .semibold : .regular)
+                Text(row.title).font(.body).fontWeight(row.unread == true || row.strong == true ? .semibold : .regular)
                     .strikethrough(row.lead?.on == true, color: Palette.quiet)
-                    .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary).lineLimit(row.detail == nil ? 2 : lines)
-                if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(lines) }
+                    .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary).lineLimit(row.detail == nil ? max(2, limit) : limit)
+                if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(limit) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             if let end = row.end {
-                Text(end).font(.subheadline).monospacedDigit().lineLimit(1).layoutPriority(1)
-                    .foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.action : Palette.quiet)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(end).foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.action : row.until == nil ? Palette.quiet : Color.primary)
+                    if let until = row.until { Text(until).foregroundStyle(Palette.quiet) }
+                }
+                .font(.subheadline).monospacedDigit().lineLimit(1).layoutPriority(1)
             }
             if row.unread == true { Circle().fill(Palette.action).frame(width: 8, height: 8).accessibilityLabel("Unread") }
         }
+        .contentShape(Rectangle())
+    }
+}
+
+/// A conversation: who and when, what it is about, how it begins. The place for the dot stays free, so all names stand on one edge.
+struct LetterLine: View {
+    let row: RowModel
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Circle().fill(row.unread == true ? Palette.action : .clear).frame(width: 9, height: 9).padding(.leading, -8)
+                .accessibilityHidden(row.unread != true).accessibilityLabel("Unread")
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(row.title).font(.body.weight(row.unread == true ? .semibold : .regular)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    ForEach(row.marks ?? [], id: \.self) { Image(sign: $0, 15).font(.caption).foregroundStyle(Palette.quiet).accessibilityHidden(true) }
+                    if let end = row.end { Text(end).font(.subheadline).monospacedDigit().foregroundStyle(row.unread == true ? Palette.action : Palette.quiet).lineLimit(1).layoutPriority(1) }
+                }
+                if let detail = row.detail { Text(detail).font(.subheadline.weight(row.unread == true ? .medium : .regular)).lineLimit(1) }
+                if let preview = row.preview { Text(preview).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1) }
+            }
+            .foregroundStyle(.primary)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
     }
 }
@@ -123,6 +190,7 @@ struct ListRow: View {
     let part: ScreenStore.Part
     let row: RowModel
     var lines = 1
+    var letter = false
 
     var body: some View {
         Group {
@@ -134,7 +202,7 @@ struct ListRow: View {
                     Button { store.tap(part, row) } label: { RowLine(row: row, lines: lines, showsLead: false) }.buttonStyle(.borderless)
                 }
             } else {
-                Button { store.tap(part, row) } label: { RowLine(row: row, lines: lines) }
+                Button { store.tap(part, row) } label: { if letter { LetterLine(row: row) } else { RowLine(row: row, lines: lines) } }
             }
         }
         .tint(.primary)
@@ -146,7 +214,7 @@ struct ListRow: View {
 
     @ViewBuilder private func buttons(on edge: String) -> some View {
         ForEach((row.actions ?? []).filter { $0.edge == edge }) { action in
-            Button { store.run(action, on: row, in: part) } label: { Label(action.label, systemImage: action.symbol ?? "circle") }
+            Button { store.run(action, on: row, in: part) } label: { Label(action.label, sign: action.symbol ?? "circle") }
                 .tint(action.danger == true ? Palette.danger : edge == "leading" ? Palette.swipeQuiet : Palette.action)
         }
     }
@@ -164,12 +232,12 @@ struct HoldMenu: ViewModifier {
                         Menu {
                             ForEach(choices) { choice in
                                 Button { store.run(action, on: row, in: part, choice: choice.id) } label: {
-                                    if choice.on == true { Label(choice.label, systemImage: "checkmark") } else if let symbol = choice.symbol { Label(choice.label, systemImage: symbol) } else { Text(choice.label) }
+                                    if choice.on == true { Label(choice.label, sign: "checkmark") } else if let symbol = choice.symbol { Label(choice.label, sign: symbol) } else { Text(choice.label) }
                                 }
                             }
-                        } label: { Label(action.label, systemImage: action.symbol ?? "circle") }
+                        } label: { Label(action.label, sign: action.symbol ?? "circle") }
                     } else {
-                        Button(role: action.danger == true ? .destructive : nil) { store.run(action, on: row, in: part) } label: { Label(action.label, systemImage: action.symbol ?? "circle") }
+                        Button(role: action.danger == true ? .destructive : nil) { store.run(action, on: row, in: part) } label: { Label(action.label, sign: action.symbol ?? "circle") }
                     }
                 }
             }
@@ -177,31 +245,71 @@ struct HoldMenu: ViewModifier {
     }
 }
 
-/// The large title of a screen. It lies in the list and scrolls with it; the bar shows the small one afterwards.
+/// The agents as round faces, to push sideways. A ring says that one is at work.
+struct FaceShelf: View {
+    let rows: [RowModel]
+    let open: (RowModel) -> Void
+    @ScaledMetric(relativeTo: .footnote) private var width = 72.0
+
+    var body: some View {
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 6) { ForEach(rows) { face($0) } }
+            }
+            .contentMargins(.horizontal, max(0, EdgeToEdge.margin - 4), for: .scrollContent)
+            .scrollClipDisabled()
+            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
+        .modifier(EdgeToEdge())
+    }
+
+    private func face(_ row: RowModel) -> some View {
+        let works = row.lead?.state == "running"
+        return Button { open(row) } label: {
+            VStack(spacing: 7) {
+                ZStack {
+                    Circle().fill(Palette.desk(row.cover?.color))
+                    if let letter = row.lead?.letter { Text(letter).font(.title3.weight(.semibold)).foregroundStyle(row.cover?.color == nil ? Color.primary : Color(uiColor: Palette.inkColor)) }
+                    else if let symbol = row.lead?.symbol { SignView(name: symbol).foregroundStyle(.primary) }
+                }
+                .frame(width: 56, height: 56).padding(4)
+                .overlay { if works { Circle().strokeBorder(Palette.action, lineWidth: 2.5) } }
+                Text(row.title).font(.footnote).foregroundStyle(.primary).lineLimit(1)
+            }
+            .frame(width: width).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityElement(children: .ignore).accessibilityLabel(row.title).accessibilityValue(works ? "Working" : "").accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The large title of a screen below the start of a place. It lies in the list and scrolls with it; the bar shows the
+/// small one afterwards.
 struct ScreenTitle<Trailing: View>: View {
     let title: String
     var detail: String?
     var icon: String?
     @ViewBuilder var trailing: Trailing
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                if let icon { Text(icon).font(.largeTitle).accessibilityHidden(true) }
-                Text(title).font(.largeTitle.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader)
-                if let detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet) }
+        VStack(alignment: .leading, spacing: 2) {
+            if let icon { Text(icon).font(.largeTitle).accessibilityHidden(true) }
+            // The signs stand at the height of the name, also with a line below it.
+            HStack(spacing: 8) {
+                Text(title).font(.title.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                trailing
             }
-            Spacer(minLength: 8)
-            trailing
+            if let detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet) }
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-        // The row is cut to the round corners of its group. Without room below, they take a piece of the first letter.
-        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: detail == nil ? 0 : 12, trailing: 4))
+        // The row is cut to the round corners of its group. Without room above and below, they take a piece of the first letter.
+        .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: detail == nil ? 0 : 12, trailing: 4))
     }
 }
 
 extension ScreenTitle where Trailing == EmptyView {
-    init(title: String, detail: String? = nil) { self.init(title: title, detail: detail) { EmptyView() } }
+    init(title: String, detail: String? = nil, icon: String? = nil) { self.init(title: title, detail: detail, icon: icon) { EmptyView() } }
 }
 
 struct SectionTitle: View {
@@ -211,15 +319,26 @@ struct SectionTitle: View {
     }
 }
 
+/// Nothing here. Where a place is empty because all is done or nothing has begun, a figure says so. A search without
+/// results and an error stay plain.
 struct EmptyScreen: View {
     let model: EmptyModel
     let symbol: String
+    var figure: (name: String, tone: String)?
     var press: () -> Void = {}
+    private var shown: (name: String, tone: String)? { symbol == "magnifyingglass" || model.symbol?.hasPrefix("exclamationmark") == true ? nil : figure ?? (model.symbol == "person" ? ("crew", "sky") : nil) }
     var body: some View {
         ContentUnavailableView {
-            Label(model.title, systemImage: model.symbol ?? symbol)
+            if let shown {
+                VStack(spacing: 20) {
+                    FigureDesk(name: shown.name, tone: shown.tone).frame(maxWidth: 300)
+                    Text(model.title)
+                }
+            } else {
+                Label { Text(model.title) } icon: { SignView(name: model.symbol ?? symbol, size: 36).foregroundStyle(Palette.quiet) }
+            }
         } description: { Text(model.text) } actions: {
-            if let button = model.button { Button(button) { Haptics.shared.play(.soft); press() }.buttonStyle(.bordered).tint(.primary) }
+            if let button = model.button { Button(button) { Haptics.shared.play(.soft); press() }.font(.body.weight(.medium)).buttonStyle(SoftStyle()) }
         }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
     }
@@ -250,6 +369,41 @@ struct EdgeToEdge: ViewModifier {
     }
 }
 
+/// A hint and what can be done about it. It stands in a group of its own, as quiet as a row.
+struct NoteCard: View {
+    let note: NoteModel
+    let press: (ButtonModel) -> Void
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            if let symbol = note.symbol { Image(sign: symbol).foregroundStyle(note.danger == true ? Palette.danger : Palette.quiet).frame(width: 24).accessibilityHidden(true) }
+            VStack(alignment: .leading, spacing: 4) {
+                if let title = note.title { Text(title).font(.body.weight(.semibold)) }
+                ForEach(Array(note.lines.enumerated()), id: \.offset) { Text($1).font(.subheadline).foregroundStyle(note.title == nil ? Color.primary : Palette.quiet) }
+                if !note.buttons.isEmpty { Flow(spacing: 8) { ForEach(note.buttons) { button($0) } }.padding(.top, 2) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func button(_ model: ButtonModel) -> some View {
+        Button { Haptics.shared.play(.soft); press(model) } label: {
+            Text(model.label).font(.subheadline.weight(.semibold))
+                .foregroundStyle(model.primary == true ? Color.white : model.quiet == true ? Palette.quiet : Color.primary)
+                .padding(.horizontal, model.quiet == true ? 6 : 14).frame(minHeight: 34)
+                .background(model.primary == true ? Palette.action : model.quiet == true ? .clear : Palette.raised, in: Capsule())
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle()).disabled(model.disabled == true).opacity(model.disabled == true ? 0.4 : 1)
+    }
+}
+
+/// A button that floats over what scrolls: glass since iOS 26, before that the material of the bars.
+struct FloatLook: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) { content.glassEffect(.regular.interactive(), in: Capsule()) } else { content.background(.regularMaterial, in: Capsule()) }
+    }
+}
+
 /// A card gives way under the finger.
 struct PressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -270,6 +424,8 @@ struct SoftStyle: ButtonStyle {
 
 /// Buttons side by side; what doesn't fit goes to the next line.
 struct Flow: Layout {
+    /// A field takes what is left of its line, and goes on to the next one only when less than this is left.
+    struct Rest: LayoutValueKey { static let defaultValue: CGFloat? = nil }
     var spacing: CGFloat = 8
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let places = place(subviews, in: proposal.width ?? .infinity)
@@ -283,7 +439,8 @@ struct Flow: Layout {
     private func place(_ subviews: Subviews, in width: CGFloat) -> [CGRect] {
         var at = CGPoint.zero, height: CGFloat = 0
         return subviews.map { view in
-            let wish = view.sizeThatFits(.unspecified)
+            let left = width - at.x, rest = width.isFinite ? view[Rest.self].map { $0 <= left ? left : width } : nil
+            let wish = view.sizeThatFits(rest.map { ProposedViewSize(width: $0, height: nil) } ?? .unspecified)
             let size = wish.width <= width ? wish : view.sizeThatFits(ProposedViewSize(width: width, height: nil))
             if at.x > 0, at.x + size.width > width { at = CGPoint(x: 0, y: at.y + height + spacing); height = 0 }
             defer { at.x += size.width + spacing; height = max(height, size.height) }

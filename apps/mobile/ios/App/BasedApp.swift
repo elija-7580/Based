@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import SwiftUI
 import UIKit
 import WebKit
 
@@ -76,7 +77,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        view.backgroundColor = Palette.groundColor
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(inbox, contentWorld: .page, name: "basedCapture")
         config.userContentController.addScriptMessageHandler(bars, contentWorld: .page, name: "basedBars")
@@ -103,7 +104,10 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         message.textAlignment = .center
         retry.setTitle("Try again", for: .normal)
         retry.addTarget(self, action: #selector(start), for: .touchUpInside)
-        let status = UIStackView(arrangedSubviews: [progress, message, retry])
+        // The first thing one sees of Based: a figure on its table, as in the first start.
+        let figure = UIHostingConfiguration { FigureDesk(name: "run", tone: "sun", height: 132).frame(maxWidth: 300) }.margins(.all, 0).makeContentView()
+        let status = UIStackView(arrangedSubviews: [figure, progress, message, retry])
+        status.setCustomSpacing(24, after: figure)
         status.axis = .vertical
         status.spacing = 12
         status.translatesAutoresizingMaskIntoConstraints = false

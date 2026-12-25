@@ -10,7 +10,7 @@ import { dueLabel } from "../logic/due.js";
 import { scoped } from "../logic/filters.js";
 import { rowTitle } from "../logic/rowTitle.js";
 import { flatten, galleryColumns, limitRows, type FlatItem } from "../logic/layout.js";
-import { hrefOf, optionTone, storedFiles } from "../logic/values.js";
+import { cardCover } from "../logic/cover.js";
 import { Icon, type Anchor } from "../ui.js";
 import { CardBody, cardProperties, GestureNote, GroupHeader, groupProperty, hasValue, NoRows, RowMenu, useAddRow, type NoteAction } from "./shared.js";
 import { useRowDrag } from "./rowDrag.js";
@@ -288,30 +288,15 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   );
 }
 
-/** Vorschau oben auf der Karte: Seiteninhalt, Icon, Cover oder Bild aus einer Files-Property. */
+/** Vorschau oben auf der Karte (logic/cover.ts). */
 function Cover({ row, view }: { row: Block; view: DatabaseView }) {
   const { store, db } = useDB();
-  const c = valueCase(view.cardCover as never);
-  const kind = c?.[0] ?? (view.type === "gallery" ? "pageContent" : "none");
-  if (kind === "none") return null;
-  if (kind === "property") {
-    const p = propertyOf(db, String(c?.[1]));
-    const f = p ? storedFiles(row, p).find((x) => x.url) : undefined;
-    return <div className="dbui-cover">{f?.url ? <img src={hrefOf(f.url)} alt="" loading="lazy" /> : null}</div>;
-  }
-  if (kind === "pageIcon") {
-    const icon = row.props?.icon;
-    const e = typeof icon === "string" ? icon : icon?.emoji;
-    return <div className="dbui-cover icon">{e ?? <Icon name="file" size={28} />}</div>;
-  }
-  if (kind === "pageCover") {
-    const cover = valueCase(row.props?.cover as never);
-    const url = cover?.[0] === "url" ? String(cover[1]) : undefined;
-    return <div className={"dbui-cover" + (cover?.[0] === "color" ? ` tone-${optionTone(String(cover[1]))}` : "")}>{url ? <img src={hrefOf(url)} alt="" loading="lazy" /> : null}</div>;
-  }
-  const text = store.children("b:" + row.id).slice(0, 6).map((id) => plainText(store.blocks.get(id)?.text)).filter(Boolean).join("\n");
-  // Seite ohne Inhalt: keine leere graue Fläche – die Karte zeigt dann nur Titel und Felder.
-  return text ? <div className="dbui-cover content">{text}</div> : null;
+  const cover = cardCover(store, db, view, row);
+  if (!cover) return null;
+  if ("text" in cover) return <div className="dbui-cover content">{cover.text}</div>;
+  if ("emoji" in cover) return <div className="dbui-cover icon">{cover.emoji ?? <Icon name="file" size={28} />}</div>;
+  if ("color" in cover) return <div className={`dbui-cover tone-${cover.color}`} />;
+  return <div className="dbui-cover">{cover.image ? <img src={cover.image} alt="" loading="lazy" /> : null}</div>;
 }
 
 const CARD_HEIGHT: Record<string, number> = { small: 180, medium: 220, large: 280 };

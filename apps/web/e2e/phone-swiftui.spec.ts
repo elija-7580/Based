@@ -24,7 +24,7 @@ const pending = async (page: Page) => (await agents(page, { op: "pendingReviews"
 test("Home beschreibt sich und zeichnet nichts doppelt", async ({ page }) => {
   const id = await command(page, { op: "createPage", title: "Launch plan" });
   await page.evaluate((to) => { location.hash = "page-" + to; }, id);
-  await expect(page.locator(".title-input")).toHaveValue("Launch plan");
+  await expect.poll(async () => (await part(page, "page"))?.title).toBe("Launch plan");
   await tab(page, "home");
   await expect.poll(async () => (await bars(page))?.screen).toBe("home");
   await expect.poll(async () => (await rowsOf(page, "home", "recent")).map((r) => r.title)).toContain("Launch plan");
@@ -36,10 +36,40 @@ test("Home beschreibt sich und zeichnet nichts doppelt", async ({ page }) => {
   // Das Web liegt über SwiftUI und ist dort durchsichtig, sein Kopf bleibt für die Leiste im DOM.
   expect(await page.evaluate(() => [".shell", ".panel"].map((s) => { const c = getComputedStyle(document.querySelector(s)!); return [c.backgroundColor, c.backgroundImage]; }))).toEqual([["rgba(0, 0, 0, 0)", "none"], ["rgba(0, 0, 0, 0)", "none"]]);
   await act(page, "home", "tap", (await rowsOf(page, "home", "recent")).find((r) => r.title === "Launch plan")!.id);
-  await expect(page.locator(".title-input")).toHaveValue("Launch plan");
+  await expect.poll(async () => (await part(page, "page"))?.title).toBe("Launch plan");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
+  await tab(page, "home");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("home");
+  await page.evaluate(() => { location.hash = "graph"; });
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
-  // Eine Seite des Webs deckt den Schirm darunter ganz zu.
+  // Eine Seite des Webs (die Einstellungen zeichnet inzwischen auch SwiftUI) deckt den Schirm darunter ganz zu.
   await expect.poll(() => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".shell")!); return c.backgroundColor !== "rgba(0, 0, 0, 0)" || c.backgroundImage !== "none"; })).toBe(true);
+});
+
+test("oben die Orte, eine Ebene tiefer der Weg zurück", async ({ page }) => {
+  const root = async () => { const b = await bars(page); return [b?.tab, b?.root ?? false]; };
+  const go = (hash: string) => page.evaluate((to) => { location.hash = to; }, hash);
+  await expect.poll(root).toEqual(["home", true]);
+  expect((await bars(page))!.workspace).toBeTruthy();
+  expect((await bars(page))!.creates).toBe(true);
+  for (const id of ["notifications", "tasks", "chat"]) { await tab(page, id); await expect.poll(root).toEqual([id, true]); }
+  // Eine Seite, ein Gespräch und jeder Ort ohne eigene Kapsel liegen eine Ebene tiefer.
+  await tab(page, "home");
+  await go("page-" + await command(page, { op: "createPage", title: "Launch plan" }));
+  await expect.poll(root).toEqual(["home", false]);
+  await expect.poll(async () => (await bars(page))?.back).toBeTruthy();
+  // Die übrigen Orte stehen hinter dem Zeichen des Workspace, was schon oben steht nicht noch einmal.
+  const menu = (id: string) => page.evaluate((n) => (window as unknown as Shell).basedBars!["menu"]!(n) as { label?: string }[], id);
+  const places = await menu("places"), at = places.findIndex((x) => x.label === "Settings");
+  expect(places.map((x) => x.label)).toEqual(expect.arrayContaining(["Calendar", "Library", "Agents", "Settings", "Trash"]));
+  expect(places.map((x) => x.label)).not.toContain("Tasks");
+  await page.evaluate((n) => (window as unknown as Shell).basedBars!["pick"]!("places", n), at);
+  await expect.poll(async () => (await bars(page))?.screen).toMatch(/^panel:settings/);
+  await expect.poll(async () => (await bars(page))?.root ?? false).toBe(false);
+  // Unten rechts legt an, was hierher passt; oben steht derselbe Knopf nicht noch einmal ohne Kennzeichen.
+  await tab(page, "tasks");
+  await expect.poll(async () => (await bars(page))?.actions.filter((a) => a.create).map((a) => a.label)).toEqual(["New task"]);
+  expect((await menu("create")).map((x) => x.label)).toContain("New page");
 });
 
 test("eine Freigabe gilt nur dem, was gelesen wurde", async ({ page }) => {
@@ -113,7 +143,7 @@ test("Fragen: Erwähnung aus der Hülle, gesendet mit Link, Antwort in Stücken"
   expect((ask["buttons"] as { label: string }[]).map((b) => b.label)).toEqual(["Save as page", "Continue in chat", "Put away"]);
   await expect.poll(async () => ((await part(page, "ask"))?.["sources"] as Row[]).map((r) => r.title)).toEqual(["Launch plan"]);
   await act(page, "ask", "link", "based://page/" + id);
-  await expect(page.locator(".title-input")).toHaveValue("Launch plan");
+  await expect.poll(async () => (await part(page, "page"))?.title).toBe("Launch plan");
   await expect.poll(async () => part(page, "ask")).toBeNull();
 });
 
@@ -133,6 +163,6 @@ test("Suche ist ein eigener Tab und führt zurück", async ({ page }) => {
   await act(page, "search", "query", "lease");
   await expect.poll(async () => (await rowsOf(page, "search")).map((r) => r.title)).toContain("Lease of the studio");
   await act(page, "search", "tap", (await rowsOf(page, "search")).find((r) => r.title === "Lease of the studio")!.id);
-  await expect(page.locator(".title-input")).toHaveValue("Lease of the studio");
-  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+  await expect.poll(async () => (await part(page, "page"))?.title).toBe("Lease of the studio");
+  await expect.poll(async () => (await bars(page))?.screen).toMatch(/^page:/);
 });

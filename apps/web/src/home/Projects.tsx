@@ -92,7 +92,8 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
       {editing && writable ? <ProjectEditDialog key={editing.id} client={client} project={editing} onClose={() => setEdit("")} />
         : adding && writable ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null}
       <div className="form-behind" hidden={writable && (adding || !!editing)}>
-      <p className="t-desc portfolio-summary">{overview && overview.rows.some((r) => r.needs)
+      {/* In der iPhone-App sagen es die Karten selbst. */}
+      <p className="t-desc portfolio-summary" data-native-skip="">{overview && overview.rows.some((r) => r.needs)
         ? "Start with the projects waiting for a decision." : "Track goals, follow the work and set limits for each project."}</p>
       {error ?? (!snap ? <p role="status">Loading projects…</p> : !snap.projects.length ?
         <BasedEmpty testID="projects-empty" figure={<EmptyDesk area="projects" />} title="No projects yet"

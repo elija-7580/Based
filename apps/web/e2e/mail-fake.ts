@@ -27,6 +27,8 @@ export interface MailFakeOptions {
   replyReview?: boolean;
   /** Der Server holt die Bilder einer Mail (`MailApi.images`); ohne die Angabe verhält sich die Attrappe wie ein älterer Server. */
   imageProxy?: boolean;
+  /** Der Server schlägt frühere Empfänger vor (`/mail/v1/correspondents`). */
+  correspondents?: boolean;
   /** Server mit Erinnerungen, VIP, Blockieren und Abbestellen; dazu eine Mail mit Bild, Tabelle und PDF zum Ansehen. */
   marks?: boolean;
   /** Termineinladungen: eine offene, die `cancelInvite` absagt, und die Antwort eines Gasts. */
@@ -230,6 +232,10 @@ export function installMailFake(opts: MailFakeOptions) {
   };
   let reviewWaiting = opts.replyReview;
   const impl: Record<string, (...args: never[]) => unknown> = {
+    ...(opts.correspondents ? { correspondents: (q: string, limit = 8) => {
+      const known = new Map(messages.flatMap((m) => [m.from, ...m.to]).map((a) => [a.address, a]));
+      return [...known.values()].filter((a) => `${a.name ?? ""} ${a.address}`.toLowerCase().split(/[\s.@]+/).some((part) => part.startsWith(q.trim().toLowerCase()))).slice(0, limit);
+    } } : {}),
     ...(opts.imageProxy ? { images: (urls: string[]) => urls.map((url) => (/missing/.test(url) ? { url } : { url, type: "image/gif", data: "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" })) } : {}),
     reviewBatch: (accountId: string) => ({ more: false, rows: reviewWaiting ? [{
       accountId, messageId: "review-1", date: Date.now(), from: { address: "leon@example.org" }, to: { address: "leon@example.org" },

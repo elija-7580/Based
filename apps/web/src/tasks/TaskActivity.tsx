@@ -6,15 +6,18 @@
 // dem Agenten einen Lauf, seine Antwort erscheint als Kommentar. Gerechnet wird im Worker (brain agents/taskComments.ts).
 import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
-import { AssignSource } from "../components/AssignSource.js";
+import { AssignForm, AssignSource, useMayAssign } from "../components/AssignSource.js";
 import type { ActivityItem } from "@based/brain";
 import "./tasks.css";
 import { commentBody, commentText } from "../shell/composeMention.js";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
-import { BasedFaces, BasedButton, BasedConfirm, BasedMenu, BasedTextArea, BasedToolbar } from "@based/ui/astryx";
+import { BasedFaces, BasedButton, BasedConfirm, BasedDialog, BasedMenu, BasedTextArea, BasedToolbar } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { mentionMarkdown } from "../mobile/NativeFields.js";
+import { useNativePart } from "../mobile/nativeScreens.js";
+import { answerBlocks } from "../phone/answerBlocks.js";
 import type { RowActivityProps } from "../slots.js";
 import type { StoreClient } from "../worker/client.js";
 import { Icon } from "../icons.js";
@@ -35,7 +38,7 @@ const QUICK = [
 ] as const;
 const ago = (now: number, at: number) => { const t = elapsed(now - at); return t === "<1 min" ? "just now" : `${t} ago`; };
 
-export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
+export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityProps) {
   const c = client;
   // Neu laden, wenn sich Läufe oder Kommentare ändern (der Worker schickt dann einen neuen Agenten-Stand).
   const agents = useSyncExternalStore(c ? (l) => c.subscribe(l) : noSub, () => c?.getState().agents);
@@ -77,22 +80,49 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
     target.current?.scrollIntoView({ block: "center" });
   }, [found, focusPost]);
 
-  if (!c || items === null || items === undefined) return null;
-  const post = (body: string, clear: boolean) => {
-    if (!body.trim() || busy) return;
+  const [assigning, setAssigning] = useState(false);
+  const mayAssign = useMayAssign(c);
+  /** `false`: nicht gesendet, der Text bleibt im Feld. */
+  const post = async (body: string, clear: boolean): Promise<boolean> => {
+    if (!c || !body.trim() || busy || readOnly) return false;
     const submitted = edits.current;
     setBusy(true);
     setError(undefined);
-    c.agents({ op: "taskComment", rowID, body }).then(() => { if (clear && edits.current === submitted) setDraft(""); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
+    try {
+      await c.agents({ op: "taskComment", rowID, body });
+      if (clear && edits.current === submitted) setDraft("");
+      load();
+      return true;
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; } finally { setBusy(false); }
   };
   const change = (id: string, body?: string) => {
-    if (busy) return;
+    if (!c || busy) return;
     setBusy(true);
     setError(undefined);
     (body === undefined ? runUndoable(c, { op: "agents", q: { op: "changeTaskComment", id } }, "Comment deleted", load) : c.agents({ op: "changeTaskComment", id, body }))
       .then(() => { setEditing(undefined); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
-  const send = () => post(commentBody(draft), true);
+  const send = () => void post(commentBody(draft), true);
+  const runLine = (it: ActivityItem & { kind: "run" }) => `${it.who} ${STATUS[it.status] ?? it.status}${it.viaComment ? " (asked in a comment)" : ""}`;
+  useNativePart("talk", drawn && items ? {
+    page: rowID, quick: readOnly ? [] : QUICK.map((q) => ({ id: q.label, label: q.label })),
+    items: items.map((it) => ({ id: it.id, who: it.who, ...(it.kind === "comment"
+      ? { when: ago(now, it.atMs) + (it.edited ? " · edited" : ""), text: it.author === "me" ? [{ kind: "text" as const, text: mentionMarkdown(commentText(it.body)) }] : answerBlocks(it.body), ...(it.own && !readOnly ? { source: commentText(it.body) } : {}) }
+      : { when: ago(now, it.endMs ?? it.atMs), state: circleOf(it.status ?? ""), line: runLine(it) }) })),
+    ...(readOnly ? {} : { writable: true as const, ...(mayAssign ? { assign: true as const } : {}) }), ...(busy ? { busy: true as const } : {}), ...(error ? { error } : {}), ...(found ? { focus: focusPost! } : {}),
+  } : undefined, {
+    post: (text: string) => post(commentBody(text), false),
+    quick: (label: string) => { const q = QUICK.find((x) => x.label === label); return q ? post(`@Main agent ${q.prompt}`, false) : false; },
+    edit: (id: string, text: string) => { if (!readOnly && text.trim()) change(id, commentBody(text)); },
+    remove: (id: string) => { if (!readOnly) change(id); },
+    run: (id: string) => { location.hash = "agent-" + id; },
+    assign: () => setAssigning(true),
+  });
+  if (!c || items === null || items === undefined) return null;
+  // Auch ein geschlossener Dialog trägt `aria-modal`; die Hülle hielte die Seite darunter für verdeckt (mobile/nativeBars.ts).
+  if (drawn) return assigning ? <BasedDialog open onClose={() => setAssigning(false)} title="Assign to agent">
+    <AssignForm client={c} source={{ type: "task", id: rowID }} close={() => setAssigning(false)} />
+  </BasedDialog> : null;
   return (
     <section className="task-activity" aria-label="Activity" data-testid="task-activity">
       {!readOnly && <AssignSource client={c} source={{ type: "task", id: rowID }} />}
@@ -124,7 +154,7 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
             <li key={it.id} ref={it.id === focusPost ? target : undefined} tabIndex={-1} className="task-activity-run" data-status={it.status} data-testid="task-run">
               <StatusCircle state={circleOf(it.status ?? "")} size={16} />
               <span className="task-activity-main t-meta">
-                {it.who} {STATUS[it.status] ?? it.status}{it.viaComment ? " (asked in a comment)" : ""} · {ago(now, it.endMs ?? it.atMs)}
+                {runLine(it)} · {ago(now, it.endMs ?? it.atMs)}
               </span>
               <BasedButton label="Open" variant="ghost" ariaLabel={`Open run: ${it.title}`} onClick={() => { location.hash = "agent-" + it.id; }} />
             </li>
@@ -138,7 +168,7 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
         <form ref={composer} className="task-activity-compose" onInput={mention.onInput} onSubmit={(e) => { e.preventDefault(); send(); }}
           onKeyDown={(e) => { if (!e.nativeEvent.isComposing && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); send(); } }}>
           <BasedToolbar className="task-activity-quick" label="Ask the main agent" testID="task-quick">
-            {QUICK.map((q) => <BasedButton key={q.label} label={q.label} variant="ghost" disabled={busy} onClick={() => post(`@Main agent ${q.prompt}`, false)} />)}
+            {QUICK.map((q) => <BasedButton key={q.label} label={q.label} variant="ghost" disabled={busy} onClick={() => void post(`@Main agent ${q.prompt}`, false)} />)}
           </BasedToolbar>
           <BasedTextArea label="Comment" value={draft} onChange={edit} rows={2} placeholder="Write a comment… @Main agent to ask an agent" {...(error ? { error } : {})} />
           <BasedButton label="Comment" variant="primary" keys="Mod+Enter" busy={busy} disabled={!draft.trim()} onClick={send} />

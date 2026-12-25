@@ -13,6 +13,8 @@ targets:
         excludes: ["*.js"]
       - path: UITests/seed.js
         buildPhase: resources
+      - path: UITests/mail.js
+        buildPhase: resources
     dependencies:
       - target: Based
     settings:

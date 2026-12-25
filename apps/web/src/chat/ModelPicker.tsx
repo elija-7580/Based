@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedConfirm, BasedPicker, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import type { AiConfig } from "./aiConfig.js";
-import { currentChoice, modelChoices, modelText, shortTitle, type ModelRow } from "./modelChoices.js";
+import { applyRow, currentChoice, modelChoices, modelText, shortTitle, type ModelRow } from "./modelChoices.js";
 
 const efforts: Record<string, { description: string; search: string }> = {
   low: { description: "Faster replies", search: "fast" },
@@ -55,12 +55,8 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
     : fixed ? fixed.value + " · Unavailable" : fallback ?? "No model";
   const scope = fixed?.scope ?? "From the next reply · All chats on this device";
   const apply = (row: ModelRow) => {
-    // Ein Modell aus der Liste des Anbieters wird mit der Wahl eingetragen.
-    if (row.catalog && !config.addModel(row.id)) return;
-    if (fixed) fixed.onChange(row.id === fixed.id ? row.id : config.keepThinking(row.id, chosen?.ref));
-    else if (row.level) config.setCompute(row.level);
-    else if (row.id === "server") config.followServer();
-    else config.setModel(config.keepThinking(row.id, chosen?.ref));
+    if (!fixed) applyRow(config, row, chosen?.ref);
+    else if (!row.catalog || config.addModel(row.id)) fixed.onChange(row.id === fixed.id ? row.id : config.keepThinking(row.id, chosen?.ref));
   };
   const pick = (id: string) => {
     const row = rows.find(r => r.id === id);
