@@ -25,6 +25,10 @@ struct BarsState: Decodable, Equatable {
     let look: String
     /// Settings > Phone > Haptics is off.
     let still: Bool?
+    /// The screen SwiftUI draws (Screens/ScreenStage.swift). Without one the workspace fills the page.
+    let screen: String?
+    /// What the workspace still shows above such a screen and needs a tap: a hint with "Undo", a waiting recording.
+    let islands: [BarsRect]?
 }
 
 struct BarsMenuItem: Decodable {
@@ -53,13 +57,17 @@ struct BarsMenuItem: Decodable {
 }
 
 struct BarsConfirm: Decodable { let title: String; let message: String; let action: String; let danger: Bool }
-struct BarsRect: Decodable { let x: Double; let y: Double; let width: Double; let height: Double }
+struct BarsRect: Decodable, Equatable { let x: Double; let y: Double; let width: Double; let height: Double }
 
 /// A page of the tab bar. All tabs show the one workspace, so the web view moves to whichever page is visible.
 /// It moves in viewIsAppearing: by then the page is in the window and WebKit never sees itself hidden, which would
 /// pause a running recording.
 final class BarsPage: UIViewController {
     var appear: ((BarsPage) -> Void)?
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = Palette.groundColor
+    }
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         appear?(self)
@@ -159,8 +167,11 @@ final class AskAccessory: UIView {
 
 /// The tab bar, the navigation bar and the accessory of Based on iPhone. Real UIKit elements, so they look and behave
 /// like the installed iOS: Liquid Glass on 26, the flat bars before.
-final class BarsController: UITabBarController, UITabBarControllerDelegate, UIScrollViewDelegate {
-    private let browser: WKWebView
+final class BarsController: UITabBarController, UITabBarControllerDelegate, UIScrollViewDelegate,
+                            UISearchResultsUpdating, UISearchControllerDelegate, UISearchBarDelegate {
+    private let browser: BasedWebView
+    private let store: ScreenStore
+    private let stage: ScreenStage
     private let send: (String, [Any]) -> Void
     private let ask: (String, [Any], @escaping (Any?) -> Void) -> Void
     private let accessory = AskAccessory()
@@ -173,13 +184,27 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
     /// scrolls inside its page, so an empty one behind it takes the tap and passes it on. It lies behind the pages, not
     /// inside one: UIKit takes the first scroll view of a page for its content and ties bars and safe area to it.
     private let clock = UIScrollView()
+    /// The search field of iOS. What is typed goes to the workspace, SearchScreen shows what it finds.
+    private let search = UISearchController(searchResultsController: nil)
+    /// A tab just tapped. Until the workspace has gone there, an older state must not lead back.
+    private var heading: String?
 
-    init(browser: WKWebView, send: @escaping (String, [Any]) -> Void, ask: @escaping (String, [Any], @escaping (Any?) -> Void) -> Void) {
+    init(browser: BasedWebView, store: ScreenStore, send: @escaping (String, [Any]) -> Void, ask: @escaping (String, [Any], @escaping (Any?) -> Void) -> Void) {
         self.browser = browser
+        self.store = store
+        stage = ScreenStage(store: store)
         self.send = send
         self.ask = ask
         super.init(nibName: nil, bundle: nil)
         delegate = self
+        stage.changed = { [weak self] in self?.follow() }
+        search.searchResultsUpdater = self
+        search.delegate = self
+        search.searchBar.delegate = self
+        search.searchBar.placeholder = "Search"
+        search.searchBar.autocapitalizationType = .none
+        search.obscuresBackgroundDuringPresentation = false
+        search.hidesNavigationBarDuringPresentation = false
         accessory.ask = { [weak self] in Haptics.shared.play(.soft); self?.send("ask", []) }
         accessory.speak = { [weak self] kind in self?.send("speak", [kind]) }
         accessory.stop = { [weak self] in self?.send("recording", []) }
@@ -193,6 +218,12 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
         tabBar.tintColor = .label
         if #available(iOS 18, *) { mode = .tabBar }
         browser.scrollView.scrollsToTop = false
+        // iOS 26 fades a scroll view out below the bars. The workspace would turn transparent there and show the screen
+        // of SwiftUI it covers. It draws its own edge (phone/native.css).
+        if #available(iOS 26, *) {
+            browser.scrollView.topEdgeEffect.isHidden = true
+            browser.scrollView.bottomEdgeEffect.isHidden = true
+        }
         clock.delegate = self
         clock.isAccessibilityElement = false
         clock.showsVerticalScrollIndicator = false
@@ -218,7 +249,13 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
         state = next
         Haptics.shared.enabled = next.still != true
         if old?.tabs.map(\.id) != next.tabs.map(\.id) { buildTabs(next) }
-        select(next.tab)
+        if heading == nil || heading == next.tab { heading = nil; select(next.tab) }
+        stage.show(next.screen)
+        browser.gives = next.screen != nil && !next.covered
+        browser.islands = (next.islands ?? []).map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height).insetBy(dx: -4, dy: -4) }
+        if old?.screen == "search", next.screen != "search" { endSearch() }
+        // Typed before the workspace had opened its search.
+        if old?.screen != "search", next.screen == "search", !asked.isEmpty { store.act(.search, "query", asked) }
         if #available(iOS 18, *) {
             for (tab, item) in zip(next.tabs, tabs) { item.badgeValue = tab.badge.map(String.init) }
         } else {
@@ -227,14 +264,19 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
         fill(from: old)
         accessory.show(next)
         cover(next.covered, was: old?.covered ?? false)
+        follow()
         showAccessory(next)
     }
 
     /// Tab bars use filled symbols (Human Interface Guidelines).
     private static func filled(_ symbol: String) -> UIImage? { UIImage(systemName: symbol + ".fill") ?? UIImage(systemName: symbol) }
 
-    private func page() -> UINavigationController {
+    private func page(_ id: String) -> UINavigationController {
         let page = BarsPage()
+        if id == "search" {
+            page.navigationItem.searchController = search
+            page.navigationItem.hidesSearchBarWhenScrolling = false
+        }
         page.appear = { [weak self] in self?.adopt($0) }
         let made = UINavigationController(rootViewController: page)
         made.setNavigationBarHidden(state?.covered == true, animated: false)
@@ -246,14 +288,16 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
         pages = []
         if #available(iOS 18, *) {
             tabs = next.tabs.map { tab in
-                let made: UITab = tab.id == "search"
-                    ? UISearchTab { [weak self] _ in self?.page() ?? UIViewController() }
-                    : UITab(title: tab.label, image: Self.filled(tab.symbol), identifier: tab.id) { [weak self] _ in self?.page() ?? UIViewController() }
+                guard tab.id == "search" else {
+                    return UITab(title: tab.label, image: Self.filled(tab.symbol), identifier: tab.id) { [weak self] _ in self?.page(tab.id) ?? UIViewController() }
+                }
+                let made = UISearchTab { [weak self] _ in self?.page(tab.id) ?? UIViewController() }
+                if #available(iOS 26, *) { made.automaticallyActivatesSearch = true }
                 return made
             }
         } else {
             viewControllers = next.tabs.map { tab in
-                let made = page()
+                let made = page(tab.id)
                 made.tabBarItem = tab.id == "search" ? UITabBarItem(tabBarSystemItem: .search, tag: 0)
                     : UITabBarItem(title: tab.label, image: Self.filled(tab.symbol), tag: 0)
                 return made
@@ -270,13 +314,21 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
         } else if selectedIndex != index { selectedIndex = index }
     }
 
-    /// The workspace decides where it goes. Search opens over the current place, so its tab is never selected.
+    /// The workspace decides where it goes. A second tap on the open tab leads to its top.
     private func chose(_ index: Int?) -> Bool {
         guard let index, let state, state.tabs.indices.contains(index) else { return false }
         let id = state.tabs[index].id
         Haptics.shared.play(.selection)
+        if id == state.tab, state.screen != nil { stage.toTop() }
+        if id == "search", id == state.tab { return true }
+        heading = id
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, self.heading == id else { return }
+            self.heading = nil
+            if let tab = self.state?.tab { self.select(tab) }
+        }
         send("tab", [id])
-        return id != "search"
+        return true
     }
 
     func tabBarController(_ controller: UITabBarController, shouldSelect page: UIViewController) -> Bool {
@@ -290,6 +342,16 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
 
     private func adopt(_ page: BarsPage) {
         visible = page
+        if stage.parent !== page {
+            stage.willMove(toParent: nil)
+            stage.viewIfLoaded?.removeFromSuperview()
+            stage.removeFromParent()
+            page.addChild(stage)
+            stage.view.frame = page.view.bounds
+            stage.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            page.view.insertSubview(stage.view, at: 0)
+            stage.didMove(toParent: page)
+        }
         if browser.superview !== page.view {
             browser.translatesAutoresizingMaskIntoConstraints = false
             page.view.addSubview(browser)
@@ -299,16 +361,66 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
             ])
         }
         fill(from: nil)
+        follow()
+        if page.navigationItem.searchController != nil {
+            // iOS 26 opens the field of its search tab by itself, before that it takes a word.
+            if #available(iOS 26, *) {} else { DispatchQueue.main.async { [weak self] in self?.search.isActive = true } }
+        }
+    }
+
+    /// Ties the bars and the tap on the clock to the list that is seen: that of SwiftUI, or the workspace, which passes
+    /// the tap on. Under a sheet the bars are gone; tied to a list, the page would keep their room.
+    private func follow() {
+        guard let state, let visible else { return }
+        let native = state.screen != nil && !state.covered
+        let list = native ? stage.list : nil
+        visible.setContentScrollView(list ?? browser.scrollView)
+        stage.list?.scrollsToTop = native
+        clock.scrollsToTop = !native
+        fill(from: state)
+    }
+
+    // MARK: Search
+
+    func updateSearchResults(for controller: UISearchController) {
+        let text = controller.searchBar.text ?? ""
+        guard text != asked else { return }
+        asked = text
+        store.act(.search, "query", text)
+    }
+    private var asked = ""
+
+    func didPresentSearchController(_ controller: UISearchController) {
+        DispatchQueue.main.async { controller.searchBar.becomeFirstResponder() }
+    }
+
+    func willDismissSearchController(_ controller: UISearchController) {
+        asked = ""
+        if state?.screen == "search" { store.act(.search, "close") }
+    }
+
+    func searchBarSearchButtonClicked(_ bar: UISearchBar) { store.act(.search, "go") }
+
+    private func endSearch() {
+        asked = ""
+        search.searchBar.text = nil
+        if search.isActive { search.isActive = false }
     }
 
     // MARK: Navigation bar
 
     private func fill(from old: BarsState?) {
         guard let state, let item = visible?.navigationItem else { return }
-        let title = state.showsTitle ? state.title : ""
+        let title = state.screen == "search" ? "Search" : (state.screen == nil ? state.showsTitle : stage.scrolled) ? state.title : ""
         if item.title != title { item.title = title }
         item.largeTitleDisplayMode = .never
-        if old?.back != state.back || old == nil {
+        let searches = state.screen == "search"
+        if searches || item.searchController != nil {
+            item.leftBarButtonItem = nil
+            item.rightBarButtonItems = nil
+            return
+        }
+        if old?.back != state.back || old?.screen != state.screen || old == nil {
             item.leftBarButtonItem = state.back.map { id in
                 let back = UIBarButtonItem(primaryAction: UIAction(title: "", image: UIImage(systemName: "chevron.backward")) { [weak self] _ in Haptics.shared.play(.soft); self?.send("press", [id]) })
                 back.accessibilityLabel = "Back"
@@ -317,7 +429,7 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
                 return back
             }
         }
-        if old?.actions != state.actions || old == nil {
+        if old?.actions != state.actions || old?.screen != state.screen || old == nil {
             item.rightBarButtonItems = state.actions.reversed().map(button)
         }
     }
@@ -424,9 +536,24 @@ final class MenuAnchor: UIButton {
 /// The bridge. Same rule as NativeInbox: only the bundled main frame may talk to it.
 final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     weak var host: UIViewController?
-    weak var webView: WKWebView?
+    weak var webView: BasedWebView?
     var enabled = false
     private(set) var controller: BarsController?
+    private let store = ScreenStore()
+    private lazy var sheets = ScreenSheets(store: store) { [weak self] in self?.host.map { self!.top($0) } }
+
+    override init() {
+        super.init()
+        store.call = { [weak self] part, name, values, done in
+            self?.run("return await window.basedScreens?.act(part, name, ...values) ?? null", ["part": part, "name": name, "values": values], then: done)
+        }
+    }
+
+    /// The page starts anew: what it said before no longer has anyone who answers.
+    func pageReset() {
+        store.reset()
+        sheets.update()
+    }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler reply: @escaping (Any?, String?) -> Void) {
@@ -444,6 +571,10 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
                 host?.overrideUserInterfaceStyle = state.look == "dark" ? .dark : state.look == "light" ? .light : .unspecified
                 install().show(state)
             } else { remove() }
+            reply(true, nil)
+        case "part":
+            guard let part = body["part"] as? String, store.take(part, body["model"]) else { reply(nil, "Unreadable part."); return }
+            sheets.update()
             reply(true, nil)
         case "menu":
             guard let items = BarsController.decode([BarsMenuItem].self, body["items"]),
@@ -491,16 +622,19 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func call(_ name: String, _ values: [Any], then: ((Any?) -> Void)? = nil) {
+        run("return await window.basedBars?.[name]?.(...values) ?? null", ["name": name, "values": values], then: then)
+    }
+
+    private func run(_ script: String, _ values: [String: Any], then: ((Any?) -> Void)?) {
         guard enabled, let webView else { then?(nil); return }
-        webView.callAsyncJavaScript("return await window.basedBars?.[name]?.(...values) ?? null", arguments: ["name": name, "values": values],
-                                    in: nil, in: .page) { result in
+        webView.callAsyncJavaScript(script, arguments: values, in: nil, in: .page) { result in
             if case .success(let value) = result { then?(value) } else { then?(nil) }
         }
     }
 
     private func install() -> BarsController {
         if let controller { return controller }
-        let made = BarsController(browser: webView!, send: { [weak self] in self?.call($0, $1) },
+        let made = BarsController(browser: webView!, store: store, send: { [weak self] in self?.call($0, $1) },
                                   ask: { [weak self] in self?.call($0, $1, then: $2) })
         controller = made
         guard let host else { return made }
@@ -516,6 +650,8 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     func remove() {
         guard let made = controller, let host, let webView else { return }
         controller = nil
+        pageReset()
+        webView.gives = false
         webView.translatesAutoresizingMaskIntoConstraints = false
         host.view.addSubview(webView)
         NSLayoutConstraint.activate([

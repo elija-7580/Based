@@ -36,7 +36,9 @@ import { openTalkOn } from "../components/PageDiscussion.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
 import { PhoneRequest } from "../phone/PhoneApprovals.js";
-import { InboxApproval, useInboxApproval } from "./InboxApproval.js";
+import { nativeRows, nativeScreens, useNativePart } from "../mobile/nativeScreens.js";
+import { inboxSections, type InboxFrame } from "./nativeInboxList.js";
+import { InboxApproval, useAskedRun, useInboxApproval } from "./InboxApproval.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
 import { useAreaView } from "../shell/areaView.js";
 import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
@@ -106,9 +108,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const waiting = useMemo(() => inboxRows(notifications, { categories: ["approvals"] }).length, [notifications]);
   const total = useMemo(() => inboxRows(notifications).length, [notifications]);
   const current = rows.find((r) => r.key === selected);
+  // In der iPhone-App zeichnet SwiftUI die Liste (mobile/nativeScreens.ts). Eine Freigabe kommt dort als Blatt darüber,
+  // jede andere Nachricht öffnet sich hier.
+  const drawn = phone && nativeScreens() && !settings;
+  const asked = useAskedRun(client, state, current?.head.target);
+  const sheet = drawn ? asked : undefined;
 
   // Schmal ersetzt die Vorschau die Liste (mit eigenem „Back“); breit steht sie daneben und ist kein Schritt.
-  useBackStep(!!current, () => setSelected(undefined), () => shownIn(rootRef.current, ".inbox-back"));
+  useBackStep(!!current && !sheet, () => setSelected(undefined), () => shownIn(rootRef.current, ".inbox-back"));
   const currentCapture = current && captures.get(current.head.id)?.data;
   // Marking a notification read updates the record, not the attempt. The server
   // reuses the run ID across retries but stamps each completion separately.
@@ -254,6 +261,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     listRef.current?.focus({ preventScroll: true });
   };
 
+  const views = [...VIEWS.map((v) => (v.id === "needsYou" && waiting ? { ...v, label: `${v.label} ${waiting}` } : v)), ...(showSuggestions ? [SUGGESTIONS] : [])];
   const suffix = unreadOnly ? " unread" : category ? " shown" : "";
   const empty = total === 0
     ? { title: "You're all caught up", text: "Paste a link or screenshot, drop a document here, or capture a note. Agent requests and results also appear here." }
@@ -263,8 +271,20 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       ? { title: "Nothing unread", text: "Everything here has been read. Set the filter to Everything to see it." }
       : { title: "No notifications match these filters", text: "Change the filter to see the rest." };
 
+  const listed = drawn && (!current || !!sheet);
+  const nativeFrame: InboxFrame | undefined = listed ? { title: "Inbox", views, view, onView: (v) => { setView(v as InboxView); setSelected(undefined); }, onRefresh: async () => { await client.syncNow(); await inboxTicker(client).tick(); } } : undefined;
+  const nativeList = nativeRows();
+  useNativePart("inbox", !nativeFrame || view === "suggestions" || !snap ? undefined : {
+    title: nativeFrame.title, views, view, ...(view === "all" ? { filters: FILTERS.map((f) => ({ id: f.id, label: f.label })), filter } : {}),
+    sections: inboxSections(lines, now, captures).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [
+      { id: "done", label: "Done", symbol: "checkmark", edge: "trailing", leaves: true, run: () => done(of) },
+      { id: "open", label: "Open", symbol: "arrow.up.forward", edge: "leading", run: () => open(of) },
+    ])) })),
+    ...(rows.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),
+  }, { ...nativeList.on, view: nativeFrame?.onView ?? (() => undefined), filter: setFilter, refresh: nativeFrame?.onRefresh ?? (() => undefined) });
+
   return (
-    <div className="inbox" onPaste={(e) => {
+    <div className="inbox" {...(listed ? { "data-native-page": "inbox" } : {})} onPaste={(e) => {
       if (!writable || capture || (e.target as HTMLElement).closest("input,textarea,[contenteditable=true],[role=dialog]")) return;
       const file = e.clipboardData.files[0];
       const text = e.clipboardData.getData("text/plain");
@@ -275,7 +295,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         e.preventDefault();
         if (e.dataTransfer.files.length === 1) setCapture({ file: e.dataTransfer.files[0]! });
         else setCapture({});
-      }} data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current ? "" : undefined} onKeyDown={onKeyDown}>
+      }} data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current && !sheet ? "" : undefined} onKeyDown={onKeyDown}>
       {/* 13.12.2026: Der Bereich Inbox hat eine Leiste, egal ob Notifications oder For you offen ist. Vorher stand hier
           der Seitenbaum und bei For you plötzlich die Inbox-Leiste – die Seitenleiste wechselte die Bedeutung im selben Bereich. */}
       <AreaSidebar label="Inbox" sub={<>
@@ -303,7 +323,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       <div className="form-behind" hidden={settings}>
       <div className="inbox-bar">
         <BasedSwitcher label="Show" value={view} onChange={(v) => setView(v as InboxView)} testID="notifications-views"
-          items={[...VIEWS.map((v) => (v.id === "needsYou" && waiting ? { ...v, label: `${v.label} ${waiting}` } : v)), ...(showSuggestions ? [SUGGESTIONS] : [])]} />
+          items={views} />
         {view !== "all" ? null : <BasedPicker label="Filter" options={FILTERS} value={filter} onChange={setFilter} defaultValue={ALL} testID="notifications-type" />}
       </div>
       {picked.size > 0 ? (
@@ -313,7 +333,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
             <BasedButton label="Clear" variant="ghost" keys="Escape" onClick={() => setPicked(new Set())} />
           </div>
         ) : null}
-      {view === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} /> : <div className="inbox-panes">
+      {view === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} frame={nativeFrame} /> : <div className="inbox-panes">
         {rows.length === 0 ? (
           <div className="inbox-empty" data-testid="notifications-empty">
             <span className="tile"><Icon name="check" /></span>
@@ -332,7 +352,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               ))}
             </ul>
             <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
-              {current ? <Preview row={current} client={client} state={state} onNavigate={onNavigate} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={ideaFiling.open} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
+              {sheet && state.agents ? <PhoneRequest key={"sheet-" + sheet.id} client={client} snap={state.agents} runID={sheet.id} approvals={sheet.approvals} writable={writable} onOpen={() => { setSelected(undefined); onNavigate({ name: "agent", id: sheet.id }); }} onClose={() => setSelected(undefined)} /> : current ? <Preview row={current} client={client} state={state} onNavigate={onNavigate} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={ideaFiling.open} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
                 const route = targetRoute(current.head.target);
                 if (route) onNavigate(route);
               }} onBack={() => setSelected(undefined)} onOpen={() => open(current)} onDone={() => done(current)} /> : (

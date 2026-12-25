@@ -110,6 +110,10 @@ describe("homeItemTime", () => {
     expect(homeItemTime({ group: "today", atMs: at(0), allDay: true, kind: "due" }, NOW)).toBe("");
     expect(homeItemTime({ group: "overdue", atMs: at(-3), allDay: true, kind: "due" }, NOW)).toBe("Tue 8 Dec");
     expect(homeItemTime({ group: "week", atMs: at(4, 9), kind: "event" }, NOW)).toBe("Tue 15 Dec 09:00");
+    // Agenda auf Home: in den nächsten Tagen reicht der Wochentag, Überfälliges behält sein Datum
+    expect(homeItemTime({ group: "week", atMs: at(4, 9), kind: "event" }, NOW, true)).toBe("Tue 09:00");
+    expect(homeItemTime({ group: "week", atMs: at(4), allDay: true, kind: "due" }, NOW, true)).toBe("Tue");
+    expect(homeItemTime({ group: "overdue", atMs: at(-3), allDay: true, kind: "due" }, NOW, true)).toBe("Tue 8 Dec");
     expect(homeItemTime({ group: "running", atMs: NOW - 5 * 60_000, kind: "running" }, NOW)).toBe("5 min");
     expect(homeItemTime({ group: "needs", atMs: NOW, kind: "approval" }, NOW)).toBe("");
   });

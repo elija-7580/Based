@@ -15,6 +15,7 @@ import { ModelState } from "../components/ModelState.js";
 import { runPages } from "../home/runPages.js";
 import { RunWait } from "../home/RunWait.js";
 import { RunApproval } from "../home/RunApproval.js";
+import { AgentText, TaskText } from "../components/AgentText.js";
 import { clock, useRunEvents } from "../home/hooks.js";
 import { Icon } from "../icons.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
@@ -296,7 +297,7 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     </section>) : r.status === "needsYou" && r.approval ? <p>{approvalText(r.approval.name, r.approval.arguments)}. Open the run to decide.</p> : null}
     {r.result && ended ? <section aria-label={r.status === "failed" ? "What went wrong" : "Result"}>
       <h3 className="t-label">{r.status === "failed" ? "What went wrong" : "Result"}</h3>
-      <p className="agents-result" data-testid="agents-result">{r.result}</p>
+      <AgentText text={r.result} testID="agents-result" />
     </section> : null}
     {(review?.status === "failed" || review?.status === "cancelled") && review.blocked ? <p className="t-desc">Retry blocked · {review.blocked}</p> : null}
     {error ? <p role="alert" className="routine-error t-desc">{error}</p> : null}
@@ -318,7 +319,7 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
       <BasedTextArea label="Next step" value={next} onChange={setNext} rows={3} autoFocus placeholder={r.status === "done" ? "Now turn this into a short summary" : "Try again with only the first part"} />
       <span className="agents-actions"><BasedButton label="Send" variant="primary" keys="Enter" busy={busy} disabled={!next.trim()} onClick={send} /><BasedButton label="Cancel" variant="ghost" keys="Escape" onClick={() => onAsk(false)} /></span>
     </form> : null}
-    {r.instructions && !same ? <section aria-label="Task text"><h3 className="t-label">Task</h3><p className="agents-result">{r.instructions}</p></section> : null}
+    {r.instructions && !same ? <section aria-label="Task text"><h3 className="t-label">Task</h3><TaskText text={r.instructions} /></section> : null}
     <Steps client={client} run={d.run} now={now} />
   </>;
 }

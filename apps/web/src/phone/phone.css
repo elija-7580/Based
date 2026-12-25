@@ -323,6 +323,11 @@ html[data-phone] body dialog:is([open], [popover]):has(.row-peek-body) {
   border: 0;
   border-radius: 0;
 }
+/* Sie füllt den ganzen Schirm: Aufgezogen von 95 % sähe man ringsum die Tabelle, und Safari blieb dabei zeitweise stehen.
+   In der iPhone-App fährt sie wie eine Seite herein (native.css). */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-phone]:not([data-native-bars]) dialog.astryx-dialog[open]:has(.row-peek-body) { animation-name: fade-in; }
+}
 html[data-phone] .astryx-dialog:has(.row-peek-body) :is(.astryx-layout, .astryx-layout > :has(> .astryx-layout-header)) {
   max-block-size: none;
 }

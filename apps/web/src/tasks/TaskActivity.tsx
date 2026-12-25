@@ -11,6 +11,7 @@ import type { ActivityItem } from "@based/brain";
 import "./tasks.css";
 import { commentBody, commentText } from "../shell/composeMention.js";
 import { useComposeMention } from "../components/useComposeMention.js";
+import { AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
 import { BasedButton, BasedConfirm, BasedMenu, BasedTextArea, BasedToolbar } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -114,7 +115,9 @@ export function TaskActivity({ rowID, readOnly, focusPost }: RowActivityProps) {
                     <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setEditing(undefined)} />
                     <BasedButton label="Save" variant="secondary" disabled={busy || !editing.body.trim()} onClick={() => change(it.id, commentBody(editing.body))} />
                   </span>
-                </> : <span className="task-activity-body"><MentionText text={commentText(it.body)} /></span>}
+                </> : it.author === "me" ? <span className="task-activity-body"><MentionText text={commentText(it.body)} /></span>
+                  // Agenten und GitHub schreiben Markdown, eigene Kommentare sind Klartext mit Erwähnungen
+                  : <AgentText text={it.body} />}
               </span>
             </li>
           ) : (

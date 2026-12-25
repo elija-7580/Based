@@ -3,6 +3,7 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedPhoneRow } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { mailStore } from "../mail/store.js";
 import { commandVisible } from "../shell/beta.js";
 import type { StoreClient } from "../worker/client.js";
@@ -18,7 +19,7 @@ export function useHomeMail(client: StoreClient, ready: boolean, showLink: boole
   const count = useSyncExternalStore(store.subscribe, () => enabled ? pendingMail(store.getState()).count : 0);
   const review = () => setOpen(pendingMail(store.getState()).first);
   const action = enabled && <>
-    {showLink && count > 0 && <div className="phone-group"><BasedPhoneRow lead={<Icon name="mail" size={20} />} title={mailBriefLabel(count)}
+    {showLink && count > 0 && !nativeScreens() && <div className="phone-group"><BasedPhoneRow lead={<Icon name="mail" size={20} />} title={mailBriefLabel(count)}
       testID="home-review-replies" onClick={review} /></div>}
     {open && <Suspense fallback={<span role="status">Opening replies…</span>}>
       <Dialog store={store} client={client} initialAccount={open} onClose={() => setOpen(undefined)} />

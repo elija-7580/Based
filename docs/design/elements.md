@@ -374,6 +374,33 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 - Durch Halten geöffnete Menüs an Zeilen bleiben gezeichnet: nur so zieht der Finger ohne abzusetzen zum Eintrag (Punkt 8).
 - In der Pille eines Pickers steht am Telefon nur der Wert (`brief`), der volle Name bleibt für VoiceOver.
 
+#### In SwiftUI: Home, Inbox, Fragen und Suche (seit 25. 12. 2026)
+
+Elija, 25. 12. 2026: „Ja, vier Schirme in SwiftUI“. In der App (nicht im Browser am Handy) zeichnet SwiftUI diese vier
+Schirme, samt Freigaben. Editor, Datenbanken, Tasks, Kalender, Mail und Einstellungen bleiben Web.
+
+| Was | Element von iOS |
+|---|---|
+| Home, Inbox, Suche | `List` in Gruppen (`insetGrouped`) auf `--phone-ground`, Gruppen auf `--phone-card` |
+| Titel | groß im Inhalt; unter den Kopf gerollt steht er klein in der Mitte |
+| Zeile wischen, halten | `swipeActions`, `contextMenu`. Settings > Appearance > Phone > „Gestures“ aus: nur das Wischen entfällt |
+| Nach unten ziehen | aktualisiert (im Browser öffnet es die Suche; dafür gibt es hier den eigenen Tab) |
+| Ansichten und Filter der Inbox | `Picker` als Segmente, `Menu` neben dem Titel |
+| „Ask Based…“, Anfrage in der Inbox | Blatt (`UISheetPresentationController`), halb oder ganz; eine Antwort öffnet es ganz |
+| Suche | `UISearchTab` mit `UISearchController`, Ergebnisse als `List` |
+| Freigabe | Karte mit „Deny“ und „Allow“; beide warten eine halbe Sekunde, nachdem sie erscheinen oder wechseln |
+
+- **Daten und Regeln bleiben im Web.** Ein Bereich beschreibt mit `useNativePart` (`apps/web/src/mobile/nativeScreens.ts`), was
+  zu sehen ist; SwiftUI (`apps/mobile/ios/App/Screens`) zeichnet es und meldet, welche Zeile angetippt wurde. In Swift steht
+  keine Entscheidung: kein Empfänger, keine Sortierung, kein Text außer Namen von Bedienelementen.
+- Eine Freigabe meldet den Schlüssel dessen, was gelesen wurde. Ist im Web inzwischen die nächste dran, geschieht nichts.
+- SwiftUI liegt **hinter** dem Web, das dort durchsichtig ist (`data-native-page`). Blätter, Hinweise mit „Undo“ und
+  Übergänge des Webs liegen deshalb weiter darüber, und eine zurückgewischte Seite gibt den Schirm darunter frei.
+- Neue Angaben sind optional, damit eine ältere Hülle sie überliest. Farben: `Palette.swift`, geprüft gegen `tokens.json`.
+- Ohne `window.basedShell.screens` zeichnet das Web dieselben Schirme wie bisher. Beide Fassungen zeigen dasselbe: Wer Home,
+  Inbox, Fragen oder Suche ändert, ändert auch das Modell.
+- Geprüft: `e2e/phone-swiftui.spec.ts` (was das Web beschreibt), `apps/mobile/ios/UITests` (was man sieht und tippt).
+
 #### Gefühl und Bewegung in der iPhone-App (seit 25. 12. 2026)
 
 Elija, 25. 12. 2026, 03:16: „Die ist bis jetzt nicht nativ, die spielt sich nicht nativ an. Kein Feedback, keine
@@ -532,6 +559,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Workflow-Dialog** | `WorkflowDialog` (`apps/web/src/tasks/WorkflowDialog.tsx`, Tasks → „Workflow“, Taste W) | `BasedDialog` mit einem Abschnitt je Status (Legende in `meta`, Trennlinie `line`): `BasedPicker` „Handled by“; ist jemand gewählt, darunter `BasedField` „Instructions“ und `BasedPicker` „Then move to“. Knopf im Kopf rechts neben dem Umschalter, ghost mit Kappe W |
 | **Lauf-Zeitachse** | `RunLanesView` (`apps/web/src/home/RunLanes.tsx`, Lauf-Seite) | Fläche `surface-soft`, zwei Bahnen „Model“ und „Tools“ (Spur `surface-raised`, Höhe `space-4`) auf echter Uhr, Beschriftung in `meta`; Modell `muted`, Werkzeug `ink`, gescheitert `danger`, laufend Marker. Darunter die Schritte: Uhrzeit, Punkt, Name fett mit Kurzinhalt, Dauer rechts; ab fünf Schritten ein Filterfeld. Ein Werkzeug-Balken springt zu seinem Schritt |
 | **Listenzeile** | `BasedListRow` (`packages/ui/src/astryx/listrow.tsx`, seit 14. 12. 2026) | **Eine** Zeilenform (`lines={2}`: zweite Angabe unter dem Titel, Zeichen 24; nur im Eingang) für die Listen der App: Home, Inbox (Notifications), Agents (Agenten, Squads, Recent tasks). Zeile `md` (32), Radius `radius-md`, keine Fläche in Ruhe; überfahren `surface-raised`, gewählt `accent-soft`. Links Punkt 8 (`accent` = ungelesen; Titel dann 600) und Icon 16 in `muted` (`ink`: wartet auf den Nutzer, `danger`: gescheitert), Titel `ui` gekürzt mit Tooltip, dahinter auf derselben Zeile die zweite Angabe in `description` (hat sie keine 5rem Platz, fällt sie ganz weg statt „W…“, Klasse `.based-fit`, seit 24. 12. 2026), rechts Zusatz (Verlauf, Präsenz, „+2“) und die Zeit in `meta` mit festen Ziffern (überfällig `danger`). Aktionen: Icon-Knöpfe oder `ghost` rechts; sie blenden beim Überfahren, mit Fokus und in der gewählten Zeile an der Stelle der Zeit ein (120 ms, nehmen keinen Platz), auf Touch immer; Listen mit wenigen, wichtigen Aktionen (Agenten, Squads) zeigen sie immer. Keine Karten, keine Kachel 40, keine zweite Textzeile in Listen; der ganze Text steht in der Vorschau |
+| **Text eines Agenten** | `AgentText`, `AgentQuestion` (`apps/web/src/components/AgentText.tsx`, seit 25. 12. 2026) | Alles, was ein Agent geschrieben hat, steht formatiert da, nie als rohes Markdown: Ergebnis, Grund eines Scheiterns, Antwort, Kommentar. Größe und Farbe der Stelle, Aufbau wie eine Antwort im Chat, keine eigene Fläche. In einer Zeile (Liste, Karte, Verlauf) steht stattdessen ein lesbarer Satz (`resultLine`), das Ergebnis eines gelungenen Laufs ist seine Seite (`RunResultPage`). Dasselbe Ergebnis steht auf einem Bildschirm nur einmal; der Verlauf nennt Zeit und Dauer |
 | **Listenzeile Home** | `.home-row` in `.home-list` (Startseite, seit 11. 12. 2026; seit 14. 12. eine **Listenzeile**) | Zeile `md`, Radius `radius-md`, keine Fläche in Ruhe; überfahren `surface-raised`, gewählt `selected`. Links Icon 16 in `muted` (wartet etwas auf den Nutzer: `ink`), Titel `ui` in `ink` (gekürzt, Tooltip), Herkunft `description`, rechts die Zeit in `meta` mit festen Ziffern (überfällig: `danger`). Fertiges trägt statt der Herkunft sein Ergebnis als einen lesbaren Satz ohne Markdown-Zeichen (`resultLine`, seit 25. 12. 2026); in der schmalen Agenda steht er unter dem Titel. Gruppenüberschrift `meta` mit Anzahl, bleibt beim Rollen oben stehen. Die Liste ist **ein** Tab-Stopp (`listbox`); den Fokusrahmen trägt die gewählte Zeile innen, die Liste nur ohne Auswahl. Klick wählt, Doppelklick oder Enter öffnet, „e“ erledigt. Seit 24. 12. 2026 stehen offene Kästchen aus Seiten bei den Aufgaben ohne Datum („No date“), keine eigene Gruppe mehr: höchstens acht aus den letzten 14 Tagen offen, der Rest ist die letzte Zeile der Gruppe („27 more to-dos in pages“, Pfeil nach unten; aufgeklappt „Show fewer to-dos“, Pfeil nach oben). Diese Zeile ist eine Zeile der Liste (J/K erreicht sie), Klick oder Enter klappt um, sie hat keine Vorschau und zählt nicht in der Anzahl |
 | **Vorschau-Spalte** | `.home-side` (Startseite) | Fläche `surface-soft`, Radius `radius-xl`, Innenabstand `space-4`, rollt selbst. Kopf: Art in `meta`, rechts die Aktionen als Buttons `md` (Erledigen mit Tastenkappe „E“, „Open“, Schließen als Icon-Button mit Tooltip „Close preview (Esc)“); Titel `section`; darunter Aktionen des Eintrags und der Seiteninhalt auf `bg`, Radius `radius-lg`. Die Seite lässt sich dort bearbeiten und ihre Kästchen abhaken, wenn der Workspace schreibbar ist (seit 24. 12. 2026); ihre Gliederung hängt an der Seite, nie am Fenster. Mehrere Zeilen gewählt (X, ⇧Klick): statt der Vorschau steht an derselben Stelle „Selection“ in `meta`, „n selected“ in `section`, „Mark done“ (E) und „Clear“ (Esc); gewählte Zeilen tragen die Fläche `accent-soft`, keinen Rahmen. Ohne Auswahl: Composer unten, darüber Satz, Woche, Notizen |
 | **Terminzeile** | `.home-agenda-row` (Startseite → Calendar) | Uhrzeit in `data`, Titel in `ink` (gekürzt), Ort und Kalender in `meta`; Vergangenes in `muted`. Fläche `surface-soft`, Radius `radius-xl`. Nicht anklickbar |
@@ -747,7 +775,7 @@ In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass ne
 
 ### Telefon · Zeilenseite und Auswahlblatt
 
-Auf dem Telefon nutzt das Zeilendetail die verfügbare Seite. Im Kopf bleiben Blättern, Position, Öffnen und Schließen erreichbar. Eigenschaften stehen untereinander. Das Auswahlblatt zeigt die vorhandene Suche und Liste am unteren sichtbaren Rand. Es folgt der Bildschirmtastatur und hält den Sicherheitsabstand zum Home-Indikator ein. Anker, Auswahl, Schließen und Rückkehr zum Feld bleiben Aufgabe des vorhandenen Steuerelements.
+Auf dem Telefon nutzt das Zeilendetail die verfügbare Seite. Es blendet ein (180 ms) und wird nicht aufgezogen, in der iPhone-App fährt es wie eine Seite von rechts herein. Im Kopf bleiben Blättern, Position, Öffnen und Schließen erreichbar. Eigenschaften stehen untereinander. Das Auswahlblatt zeigt die vorhandene Suche und Liste am unteren sichtbaren Rand. Es folgt der Bildschirmtastatur und hält den Sicherheitsabstand zum Home-Indikator ein. Anker, Auswahl, Schließen und Rückkehr zum Feld bleiben Aufgabe des vorhandenen Steuerelements.
 
 ### Notiz auf dem Telefon
 

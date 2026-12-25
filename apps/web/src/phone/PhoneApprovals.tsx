@@ -11,11 +11,13 @@ import { approvalText, type HomeItem } from "@based/brain/home";
 import { BasedPhoneRow, BasedReviewCard } from "@based/ui/astryx";
 import { feel } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
-import { ApprovalDetails } from "../home/ApprovalDetails.js";
+import { ApprovalDetails, useApprovalDetails } from "../home/ApprovalDetails.js";
+import { canAlwaysAllow } from "../home/projectPolicy.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import type { Review } from "../inbox/approval.js";
 import { tasksRuntime, type TasksUiState } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
+import { nativeRows, nativeScreens, useNativePart } from "../mobile/nativeScreens.js";
 import { approvalSummary } from "./approvalSummary.js";
 
 /** Offene Anfragen von AI-Apps mit der Fassung, über die entschieden wird. */
@@ -59,37 +61,50 @@ export function PhoneApprovals({ client, snap, items, approvals, writable, onOpe
   const shown = others.length > ROWS + 1 ? others.slice(0, ROWS) : others;
   const { reviews, failed, reload } = useReviews(client, snap, items.some((it) => it.kind === "approval" && runs.get(it.runID ?? "")?.data.kind === "request"));
   const review = item && reviews?.find((r) => r.id === item.runID);
+  const native = nativeScreens(), rows = nativeRows();
+  useNativePart("waiting", !native || !others.length ? undefined : { rows: [
+    ...shown.map((it) => rows.row({ id: it.key, title: it.title, detail: asks(it, runs, snap), lead: { state: "needs" } }, () => setChosen(it.key))),
+    ...(shown.length < others.length ? [rows.row({ id: "all", title: `${others.length - shown.length} more in Inbox` }, onAll)] : []),
+  ] }, rows.on);
   return <>
     <p className="sr-only" role="status">{receipt}</p>
-    {item ? <Approval key={item.key + (review?.revision ?? "")} client={client} snap={snap} item={item} run={runs.get(item.runID ?? "")} approvals={approvals}
+    {item ? <Approval part="approval" key={item.key + (review?.revision ?? "")} client={client} snap={snap} item={item} run={runs.get(item.runID ?? "")} approvals={approvals}
       review={review} failed={failed} reload={reload} writable={writable} onOpen={() => onOpen(item)}
       onAnswered={(allow) => { setReceipt(`${allow ? "Allowed" : "Denied"}: ${item.title}`); setAnswered((s) => new Set(s).add(item.key)); }} /> : null}
-    {others.length ? <div className="phone-group phone-waiting" role="group" aria-label={`${others.length} more waiting`}>
+    {others.length && !native ? <div className="phone-group phone-waiting" role="group" aria-label={`${others.length} more waiting`}>
       {shown.map((it) => <BasedPhoneRow key={it.key} testID="phone-approval-row" lead={<StatusCircle state="needs" size={24} />} title={it.title} detail={asks(it, runs, snap)} onClick={() => setChosen(it.key)} />)}
       {shown.length < others.length ? <BasedPhoneRow title={`${others.length - shown.length} more in Inbox`} onClick={onAll} /> : null}</div> : null}
   </>;
 }
 
 /** Dieselbe Karte für eine Anfrage im Eingang: dort hieß es bisher nur „Review in Inbox“. */
-export function PhoneRequest({ client, snap, runID, writable, onOpen }: { client: StoreClient; snap: AgentSnapshot; runID: string; writable: boolean; onOpen: () => void }) {
-  const run = snap.runs.find((r) => r.id === runID), ask = run?.data.approval;
-  const { reviews, failed, reload } = useReviews(client, snap, true);
+export function PhoneRequest({ client, snap, runID, writable, onOpen, onClose, approvals = [] }: {
+  client: StoreClient; snap: AgentSnapshot; runID: string; writable: boolean; onOpen: () => void;
+  /** Nur in SwiftUI: das Blatt schließt. */ onClose?: () => void; approvals?: TasksUiState["approvals"];
+}) {
+  const run = snap.runs.find((r) => r.id === runID), waits = approvals.find((a) => a.runID === runID);
+  const ask = run?.data.approval ?? (waits && { callID: waits.callID, name: waits.name, arguments: waits.input });
+  const { reviews, failed, reload } = useReviews(client, snap, run?.data.kind === "request");
   if (!run || !ask || run.data.status !== "needsYou") return null;
   const review = reviews?.find((r) => r.id === runID);
   const item: HomeItem = { key: "request:" + runID, kind: "approval", group: "needs", title: run.data.title ?? run.name, atMs: 0, canDone: false, runID,
     needs: { kind: "approval", id: `approval:${runID}:${ask.callID}`, runID, callID: ask.callID, title: run.data.title ?? run.name, tool: ask.name, args: ask.arguments } };
-  return <Approval key={review?.revision ?? ""} client={client} snap={snap} item={item} run={run} approvals={[]} review={review} failed={failed} reload={reload} writable={writable}
-    onOpen={onOpen} onAnswered={() => undefined} />;
+  return <Approval part="request" key={ask.callID + (review?.revision ?? "")} client={client} snap={snap} item={item} run={run} approvals={approvals} review={review} failed={failed} reload={reload} writable={writable}
+    onOpen={onOpen} onAnswered={() => onClose?.()} onClose={onClose} />;
 }
 
 function parsed(json: string): unknown {
   try { return JSON.parse(json); } catch { return json; }
 }
 
-function Approval({ client, snap, item, run, approvals, review, failed, reload, writable, onOpen, onAnswered }: {
+interface ApprovalProps {
   client: StoreClient; snap: AgentSnapshot; item: HomeItem; run: AgentSnapshot["runs"][number] | undefined; approvals: TasksUiState["approvals"];
   review: Review | undefined; failed: boolean; reload: () => void; writable: boolean; onOpen: () => void; onAnswered: (allow: boolean) => void;
-}) {
+  /** Wo SwiftUI sie zeichnet: als Karte auf Home oder als Blatt im Eingang. */
+  part: "approval" | "request"; onClose?: (() => void) | undefined;
+}
+
+function Approval({ client, snap, item, run, approvals, review, failed, reload, writable, onOpen, onAnswered, part, onClose }: ApprovalProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const needs = item.needs?.kind === "approval" ? item.needs : undefined;
@@ -98,20 +113,27 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
   const input = request ? review && parsed(review.details) : needs ? run?.data.approval?.callID === needs.callID && run.data.approval.name === needs.tool ? run.data.approval.arguments
     : approvals.find((a) => a.runID === needs.runID && a.callID === needs.callID && a.name === needs.tool)?.input ?? needs.args : undefined;
   const { needed, envelope, failed: unasked } = useMailEnvelope(needs?.tool, input);
+  const shownInput = envelope ? { from: envelope.from, to: envelope.to, ...(envelope.cc ? { cc: envelope.cc } : {}), subject: envelope.subject, text: envelope.text } : input;
+  const native = nativeScreens();
+  const all = useApprovalDetails(native ? shownInput : undefined);
   const unchecked = unasked && input !== undefined;
   const agent = agentName(run, snap);
   const who = agent ?? (review && review.app !== "An AI app" ? review.app : request ? "An AI app" : "Based");
-  if (!needs) return <BasedReviewCard testID="phone-approval" who={who} action={item.kind === "question" ? "has a question" : "stopped and needs you"} title={item.title}
-    open={{ label: item.kind === "question" ? "Answer" : "Review", onClick: onOpen }} />;
   const { fields, body } = approvalSummary(input, envelope);
-  const answer = async (allow: boolean) => {
+  const rules = snap.main.permissions.rules;
+  const canRemember = !request && !!needs && writable && run?.data.approval?.callID === needs.callID && canAlwaysAllow(run, needs.tool, rules);
+  const answer = async (allow: boolean, always = false) => {
+    if (!needs || busy) return;
     setBusy(true);
     setError(undefined);
     try {
       if (request) {
         if (!review) throw new Error("This request changed. Read it again.");
         await client.agents<string>({ op: "reviewRequest", id: review.id, revision: review.revision, ok: allow });
-      } else await tasksRuntime(client).agents.approve(needs.runID, needs.callID, allow);
+      } else {
+        if (always) await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${needs.tool}` } });
+        await tasksRuntime(client).agents.approve(needs.runID, needs.callID, allow);
+      }
       feel(allow ? "success" : "light");
       onAnswered(allow);
     } catch {
@@ -121,14 +143,35 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
       setBusy(false);
     }
   };
-  return <BasedReviewCard testID="phone-approval" who={who} action={approvalText(needs.tool, input).replace(/^W/, "w")} title={item.title}
-    fields={fields} body={envelope ? body : review?.preview || body}
+  const openLabel = needs ? "Open" : item.kind === "question" ? "Answer" : "Review";
+  const card = {
+    who, action: needs ? approvalText(needs.tool, input).replace(/^W/, "w") : item.kind === "question" ? "has a question" : "stopped and needs you", title: item.title,
+    fields: needs ? fields : [], body: !needs ? undefined : envelope ? body : review?.preview || body,
+    busy: busy || (request && !review), checked: !needed || !!envelope,
+    error: error ?? (request && failed ? "Could not load this request. Check your connection." : unchecked ? MAIL_UNCHECKED : undefined),
+  };
+  const key = [item.key, needs?.callID, review?.revision].join("|");
+  useNativePart(part, !native ? undefined : {
+    ...card, body: card.body ?? "", key, error: card.error ?? "", decide: !!needs && writable, note: review?.effect ?? "",
+    details: !needs ? [] : [
+      ...(all.memories ? [{ label: all.memories.length === 1 ? "Memory" : "Memories", value: all.memories.join("\n") }] : []),
+      ...all.rows.map((r) => ({ label: r.label.replace(/^./, (c) => c.toUpperCase()), value: r.values.join("\n") })),
+      ...(review?.preview && !envelope ? [{ label: "Preview", value: review.preview }] : []),
+    ],
+    ...(canRemember ? { always: true as const } : {}), open: openLabel,
+  }, {
+    // Ob erlaubt werden darf, entscheidet diese Seite, nicht der Knopf in der Hülle. `read`: worüber man dort gelesen
+    // hat. Ist hier inzwischen die nächste Freigabe dran, gilt der Tipp nicht ihr.
+    answer: (read: string, allow: boolean, always: boolean) => { if (read === key && needs && writable && !card.busy && (!allow || card.checked)) void answer(allow, always && canRemember); },
+    open: () => onOpen(), close: () => onClose?.(),
+  });
+  if (native) return null;
+  if (!needs) return <BasedReviewCard testID="phone-approval" who={who} action={card.action} title={card.title} open={{ label: openLabel, onClick: onOpen }} />;
+  return <BasedReviewCard testID="phone-approval" {...card}
     details={input === undefined && !review ? undefined : <>
       {review ? <p>{review.effect}</p> : null}
-      <ApprovalDetails input={envelope ? { from: envelope.from, to: envelope.to, ...(envelope.cc ? { cc: envelope.cc } : {}), subject: envelope.subject, text: envelope.text } : input} />
+      <ApprovalDetails input={shownInput} />
       {review?.preview && !envelope ? <p>{review.preview}</p> : null}
     </>}
-    busy={busy || (request && !review)} checked={!needed || !!envelope}
-    error={error ?? (request && failed ? "Could not load this request. Check your connection." : unchecked ? MAIL_UNCHECKED : undefined)}
-    onAnswer={writable ? (allow) => void answer(allow) : undefined} open={{ label: "Open", onClick: onOpen }} />;
+    onAnswer={writable ? (allow) => void answer(allow) : undefined} open={{ label: openLabel, onClick: onOpen }} />;
 }

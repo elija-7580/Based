@@ -1,12 +1,14 @@
 // BSD-197 (Mockup v10, TaskCardsV10): die Auftragskarte direkt über dem Composer. Zeigt live den Zustand aus dem
 // Record (Received → Understanding → Rückfrage · Vorschlag → läuft → erledigt / beantwortet / Fallback). Skill-Chips
 // und Redact-Platzhalter liefert der Kern noch nicht – sie erscheinen hier deshalb (noch) nicht.
+import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import type { ReactNode } from "react";
 import { StatusCircle } from "@based/ui";
 import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { Button } from "@astryxdesign/core/Button";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { BasedButton, BasedLinkRow, BasedShowMore } from "@based/ui/astryx";
+import { resultLine } from "@based/brain";
 import type { TaskCardView } from "@based/brain/home";
 import { Icon } from "../icons.js";
 import { PlanGraphSteps } from "../tasks/PlanGraphSteps.js";
@@ -36,7 +38,7 @@ export interface TaskCardHandlers {
 /** Die Antwort bleibt auch nach dem Schließen des Auftrags direkt auf Home benutzbar. */
 export function TaskAnswer({ answer, view, onSaveAsPage, onContinueInChat, writable = true }: { answer: string; view?: ReactNode; writable?: boolean } & Pick<TaskCardHandlers, "onSaveAsPage" | "onContinueInChat">) {
   return <>
-    <span tabIndex={-1} className="task-answer-x" data-testid="home-task-answer">{view ?? answer}</span>
+    <div tabIndex={-1} className="task-answer-x" data-testid="home-task-answer">{view ?? <AgentText text={answer} />}</div>
     {writable && <span className="task-actions">
       <Button variant="secondary" label="Save as page" onClick={onSaveAsPage} />
       <Button variant="ghost" label="Continue in chat" onClick={onContinueInChat} />
@@ -95,7 +97,7 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
 
     {p === "question" && card.question ? (
       <>
-        <strong>{card.question.text}</strong>
+        <AgentQuestion text={card.question.text} />
         {card.reviewSteps?.length ? <BasedShowMore items={card.reviewSteps} limit={3} noun="steps">
           {(steps) => <span className="task-review-steps">{steps.map((step) => (
             <BasedLinkRow key={step.id} label={step.title} meta={step.status} onClick={() => h.onOpenRun(step.id)}
@@ -126,7 +128,7 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
 
     {p === "done" || p === "undone" || p === "handedOff" ? (
       <>
-        {card.result ? <span className="task-tile" style={{ alignSelf: "flex-start" }}>{p === "done" ? <Icon name="check" size={14} /> : null}<span data-testid="home-task-result">{card.result}</span></span> : null}
+        {card.result ? <span className="task-tile" style={{ alignSelf: "flex-start" }}>{p === "done" ? <Icon name="check" size={14} /> : null}<span data-testid="home-task-result">{resultLine(card.result)}</span></span> : null}
         <span className="task-actions">
           {p === "done" && card.pageID ? <Button variant="secondary" label="Open page" onClick={() => h.onOpenPage(card.pageID!)} /> : null}
           {p === "done" && card.taskRowID ? <Button variant="secondary" label="Open task" onClick={() => h.onOpenPage(card.taskRowID!)} /> : null}
@@ -140,7 +142,7 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
 
     {p === "fallback" ? (
       <>
-        <span className="t-desc" data-testid="home-task-result">{card.result ?? card.error ?? "Something went wrong."}</span>
+        <AgentText className="t-desc" testID="home-task-result" text={card.result ?? card.error ?? "Something went wrong."} />
         {card.result && card.error ? <span className="t-desc" data-testid="home-task-reason" style={{ overflowWrap: "anywhere" }}>Reason: {card.error}</span> : null}
         {h.retryBlocked ? <span className="t-desc" style={{ overflowWrap: "anywhere" }}>Retry blocked · {h.retryBlocked}</span>
           : <span className="task-actions"><BasedButton label="Try again" onClick={h.onRetry} /></span>}

@@ -3,6 +3,7 @@
 //
 // Auftrag an den Hauptagenten, der auf dich wartet (Rückfrage oder Plan) oder noch keinen Lauf hat. Steht in der
 // Vorschau unter Agents, bis 21.12.2026 in einem Dialog.
+import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { useState } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { taskCard } from "@based/brain/home";
@@ -40,8 +41,8 @@ export function AgentRequest({ snap, task, runner, readOnly, onSettings }: {
         {step.graph ? <PlanGraphSteps waves={step.graph} /> : null}
       </div>)}
       {proposal ? card.reasons.map((reason, i) => <p key={i} className="t-desc">{reason}</p>) : null}
-      {question ? <strong>{question.text}</strong> : null}
-      {said && !question?.text.includes(said) ? <p>{said}</p> : null}
+      {question ? <AgentQuestion text={question.text} /> : null}
+      {said && !question?.text.includes(said) ? <AgentText text={said} /> : null}
       {readOnly ? <p className="t-desc">Read-only workspace</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       <div className="agent-request-actions">
