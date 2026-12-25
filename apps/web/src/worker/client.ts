@@ -298,7 +298,14 @@ export class StoreClient {
       case "liveText": this.onLiveText?.(ev.discard, ev.at); return;
       case "objects": this.objectRevision += 1; this.objectListeners.forEach((f) => f()); return;
       case "chats": this.set({ chats: ev.chats }); return;
-      case "agents": this.setAgents(ev.snapshot); return;
+      case "agents": {
+        // Der Worker meldet sich nur, wenn sich etwas geändert hat – auch etwas, das nicht im Stand steht (Antwort auf
+        // einen Kommentar). Wer nur auf den Stand hört, um nachzufragen, braucht deshalb immer ein neues Objekt; die
+        // Teile darin bleiben, soweit sie gleich sind.
+        const agents = reuse(this.state.agents, ev.snapshot);
+        this.set({ agents: agents === this.state.agents ? { ...agents } : agents });
+        return;
+      }
       case "drive": this.set({ drive: ev.snapshot }); return;
       case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message } }); return;
       case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions); return;

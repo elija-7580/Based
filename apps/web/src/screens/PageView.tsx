@@ -288,9 +288,13 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     setCrumbMenu((open) => (open?.key === m.key ? undefined : { ...m, top: r.bottom + 4, left: r.left }));
   };
   useEffect(() => { setCrumbMenu(undefined); setJob(undefined); }, [pageID]);
+  const titleWanted = useRef<Element | null | undefined>(undefined);
   const focusTitle = () => {
     const field = article.current?.querySelector<HTMLTextAreaElement>(".title-input");
     if (!field) return;
+    // Lädt die Seite noch, ist das Feld gesperrt und nähme den Fokus nicht an: dann, sobald sie da ist.
+    titleWanted.current = field.disabled ? document.activeElement : undefined;
+    if (field.disabled) return;
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
     field.scrollIntoView({ block: "center" });
@@ -322,6 +326,13 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;
+  useEffect(() => { titleWanted.current = undefined; }, [pageID]);
+  useEffect(() => {
+    if (loading || titleWanted.current === undefined) return;
+    const was = titleWanted.current;
+    titleWanted.current = undefined;
+    if (document.activeElement === was) focusTitle(); // inzwischen woanders hin geklickt: dort bleiben
+  }, [loading]);
   let body;
   if (failed) body = <p className="t-desc">Couldn't open this page: {failed}</p>;
   else if (!store) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;

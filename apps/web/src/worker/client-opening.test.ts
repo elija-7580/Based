@@ -63,7 +63,7 @@ describe("StoreClient: Öffnen", () => {
     expect(count()).toBe(3);
   });
 
-  it("derselbe Stand noch einmal meldet nichts, und Unverändertes behält seine Objekte", async () => {
+  it("derselbe Stand auf Nachfrage noch einmal meldet nichts, und Unverändertes behält seine Objekte", async () => {
     const { client, sent, event, reply, count } = open();
     const init = client.init();
     reply(sent[0]!.id, {});
@@ -78,10 +78,14 @@ describe("StoreClient: Öffnen", () => {
     const second = client.agentSnapshot();
     reply(sent.at(-1)!.id, snapshot());
     expect(await second).toBe(before);
+    // Ein Ereignis meldet immer: Der Worker schickt es auch für etwas, das nicht im Stand steht (Antwort auf einen
+    // Kommentar), und wer auf den Stand hört, fragt dann nach.
     event({ type: "agents", snapshot: snapshot() });
-    expect(count()).toBe(3);
-    event({ type: "agents", snapshot: snapshot("running") });
     expect(count()).toBe(4);
+    expect(client.getState().agents).not.toBe(before);
+    expect(client.getState().agents!.runs).toBe(before.runs);
+    event({ type: "agents", snapshot: snapshot("running") });
+    expect(count()).toBe(5);
     expect(client.getState().agents!.projects).toBe(before.projects);
     expect(client.getState().agents!.runs[0]!.data.status).toBe("running");
   });
