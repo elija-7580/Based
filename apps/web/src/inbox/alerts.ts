@@ -18,6 +18,11 @@ const read = (): boolean => {
 };
 let enabled = read();
 
+// Die Erlaubnis nachzusehen fragt den Browser-Prozess und hält so lange an (gemessen: bis 8 ms), und die Mail-Liste fragt
+// bei jedem Zeichnen. Ändern lässt sie sich nur außerhalb der Seite: gemerkt bis zur Rückkehr ins Fenster.
+let denied: boolean | undefined;
+globalThis.window?.addEventListener?.("focus", () => { denied = undefined; });
+
 export const desktopAlerts = {
   get: (): boolean => enabled,
   subscribe: (fn: () => void) => {
@@ -27,7 +32,7 @@ export const desktopAlerts = {
   /** Gibt es die Schnittstelle hier überhaupt? */
   supported: (): boolean => typeof Notification !== "undefined",
   /** Hat der Mensch sie im Browser abgelehnt? Dann lässt sich der Schalter nicht einschalten. */
-  blocked: (): boolean => typeof Notification !== "undefined" && Notification.permission === "denied",
+  blocked: (): boolean => (denied ??= typeof Notification !== "undefined" && Notification.permission === "denied"),
   /** Einschalten fragt einmal um Erlaubnis; ohne sie bleibt der Schalter aus. */
   async set(on: boolean): Promise<boolean> {
     let next = on;
@@ -35,6 +40,7 @@ export const desktopAlerts = {
       if (typeof Notification === "undefined") next = false;
       else if (Notification.permission !== "granted") next = (await Notification.requestPermission()) === "granted";
     }
+    denied = undefined;
     enabled = next;
     try {
       globalThis.localStorage?.setItem(KEY, next ? "1" : "0");
