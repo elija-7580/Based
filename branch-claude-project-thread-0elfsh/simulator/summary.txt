@@ -1,11 +1,3 @@
-** TEST BUILD SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:88: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertFalse failed - The swipe from the edge did not go back
-Test Case '-[BasedUITests.BasedUITests testWalk]' failed (208.732 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-25 04:39:52.283.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-25 04:39:52.283.
-Test Suite 'All tests' failed at 2026-12-25 04:39:52.284.
-** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-Test Case '-[BasedUITests.BasedUITests testWalk]' passed (137.273 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:88:84: error: incorrect argument label in call (have 'withTimeout:', expected 'timeout:')
+** TEST BUILD FAILED **
+The following build commands failed:
