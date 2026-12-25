@@ -73,6 +73,7 @@ export class RedactingProvider implements AIProvider {
       get listed() { return host.listed; },
       isWrite: (name) => host.isWrite(name),
       ...(host.recordsWrites ? { recordsWrites: (name: string) => host.recordsWrites!(name) } : {}),
+      ...(host.parallel ? { parallel: (name: string) => host.parallel!(name) } : {}),
       ...(host.settle ? { settle: async (name: string, input: JSONValue, signal?: AbortSignal) => {
         if (r.hasStray(JSON.stringify(input) ?? "")) throw new Error(STRAY);
         const settled = await host.settle!(name, input, signal);
@@ -96,6 +97,7 @@ export class RedactingProvider implements AIProvider {
     const onEvent = opts.onEvent;
     const res = await this.inner.stream(masked, {
       ...opts,
+      ...(opts.cache ? { cache: { prefix: r.redact(opts.cache.prefix).text } } : {}),
       onEvent: onEvent && ((e) => {
         if (e.type === "textDelta") {
           const t = text.push(e.text);

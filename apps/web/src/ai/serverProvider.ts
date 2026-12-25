@@ -10,7 +10,7 @@ export function serverProvider(server: { url: string; token: string }, ref: stri
   const id = ref.slice(0, slash);
   return {
     id, displayName: id, models: [ref.slice(slash + 1)],
-    async stream(messages, { tools, maxTokens, signal, onEvent }) {
+    async stream(messages, { tools, maxTokens, signal, onEvent, cache }) {
       // Ein Modellaufruf ändert nichts und lässt sich wiederholen. Schon gezeigter Text bleibt stehen, bis die neue
       // Fassung ganz da ist (sie ersetzt ihn). Hat der Aufruf schon ein Werkzeug begonnen, stünde es doppelt da.
       let shown = false, tool = false, cuts = 0;
@@ -27,7 +27,7 @@ export function serverProvider(server: { url: string; token: string }, ref: stri
       const once = async (emit: (e: ProviderEvent) => void): Promise<AIResponse> => {
         const response = await request(server.url.replace(/\/+$/, "") + "/agents/v1/model", {
           method: "POST", headers: { Authorization: "Bearer " + server.token, "Content-Type": "application/json" },
-          body: JSON.stringify({ ref, messages, tools, maxTokens }), ...(signal ? { signal } : {}),
+          body: JSON.stringify({ ref, messages, tools, maxTokens, ...(cache ? { cache } : {}) }), ...(signal ? { signal } : {}),
         });
         if (response.status === 409) throw new Error("Model changed. Refresh the connection and retry.");
         if (response.status >= 502 && response.status <= 504) throw gone("Model request failed (HTTP " + response.status + ").");

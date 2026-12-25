@@ -35,6 +35,11 @@ export function hasStrayPlaceholder(answer: string, asked: string): boolean {
   return names(answer).some((n) => !known.has(n));
 }
 
+/** Zeichen, deren Fundstellen gemerkt bleiben (zweimal: neue und alte Hälfte). */
+const FOUND_LIMIT = 4_000_000;
+
+const rulesKey = (o: RedactorOptions) => JSON.stringify([o.names ?? [], o.kinds ? [...o.kinds].sort() : null]);
+
 export class Redactor {
   private byValue = new Map<string, string>();
   private byPlaceholder = new Map<string, { kind: RedactKind; value: string }>();
@@ -46,11 +51,46 @@ export class Redactor {
   /** Davon kamen diese nicht vom Modell: aus der Nachricht, einer Seite oder einem Werkzeug. */
   private given = new Set<string>();
 
-  constructor(private opts: RedactorOptions = {}) {}
+  /**
+   * Fundstellen je Text. Jeder Modellschritt schwärzt den ganzen Verlauf neu; die Regeln laufen nur über Texte, die
+   * noch nicht dran waren. Gemerkt wird nur, was die Regeln finden (hängt allein an Text, Namen und Arten); was
+   * freigegeben ist und welcher Platzhalter gilt, entscheidet sich weiter bei jedem Aufruf. Zwei Hälften: ist die neue
+   * voll, fällt die alte weg.
+   */
+  private found = new Map<string, readonly Detection[]>();
+  private foundBefore = new Map<string, readonly Detection[]>();
+  private foundSize = 0;
+
+  private foundRules: string;
+
+  constructor(private opts: RedactorOptions = {}) {
+    this.foundRules = rulesKey(opts);
+  }
+
+  private detect(text: string): readonly Detection[] {
+    const known = this.found.get(text);
+    if (known) return known;
+    const detections = this.foundBefore.get(text) ?? detectSensitive(text, this.opts);
+    if (this.foundSize + text.length > FOUND_LIMIT) {
+      this.foundBefore = this.found;
+      this.found = new Map();
+      this.foundSize = 0;
+    }
+    this.found.set(text, detections);
+    this.foundSize += text.length;
+    return detections;
+  }
 
   /** Namen/Arten ändern (z. B. neue Workspace-Personen); die Zuordnung bleibt. */
   configure(opts: RedactorOptions) {
     this.opts = opts;
+    // Jede Nachricht stellt neu ein, meist dasselbe: verworfen wird nur, wenn sich Namen oder Arten geändert haben.
+    const rules = rulesKey(opts);
+    if (rules === this.foundRules) return;
+    this.foundRules = rules;
+    this.found.clear();
+    this.foundBefore.clear();
+    this.foundSize = 0;
   }
 
   beginTurn() {
@@ -101,14 +141,14 @@ export class Redactor {
   /** Nur Regeln (synchron). Bereits gesetzte Platzhalter bleiben unangetastet. */
   redact(text: string): RedactResult {
     if (!text) return { text, detections: [] };
-    const detections = this.open(text, detectSensitive(text, this.opts));
+    const detections = this.open(text, this.detect(text));
     return { text: this.apply(text, detections), detections };
   }
 
   /** Regeln und – falls vorhanden – das lokale Modell. */
   async redactAsync(text: string, signal?: AbortSignal): Promise<RedactResult> {
     if (!text || !this.opts.model) return this.redact(text);
-    const rules = detectSensitive(text, this.opts);
+    const rules = this.detect(text);
     const fromModel = (await this.opts.model.detect(text, signal)).map((d) => ({ ...d, value: text.slice(d.start, d.end) }));
     const detections = this.open(text, resolveOverlaps([...rules, ...fromModel]).filter((d) => d.value.trim()));
     return { text: this.apply(text, detections), detections };
@@ -118,7 +158,7 @@ export class Redactor {
    * Was davon noch zu ersetzen ist. Ausgenommen ist nur, was ganz in einem Platzhalter liegt: In
    * `eva+PERSON_1@example.org` steht einer mitten in einer echten Adresse, und die bleibt eine Fundstelle.
    */
-  private open(text: string, found: Detection[]): Detection[] {
+  private open(text: string, found: readonly Detection[]): Detection[] {
     this.reserve(text);
     const spans = [...text.matchAll(PLACEHOLDER)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
     return found.filter((d) => !this.opts.except?.has(d.value) && !spans.some((s) => s.start <= d.start && d.end <= s.end));

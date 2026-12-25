@@ -9,7 +9,7 @@ import {
   reconnects, recordDetail, relationsOf, salesSummary, saveDeal, timeline, touch, unlink, updateRecord, type DealItem, type DealPatch, type RecordPatch,
 } from "../crm/index.js";
 import { normalizeEmail } from "../crm/domains.js";
-import { backlinksTo, isTrashed } from "@based/core";
+import { isTrashed } from "@based/core";
 import { privateNote } from "../crm/notes.js";
 import { needStr, obj, offsetSchema, optNum, optStr, str, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
@@ -329,7 +329,7 @@ function personContextTool(ctx: ToolCtx, crmGet: ToolDef): ToolDef {
       const lines = [String(await crmGet.run({ id: p.id, events: 15 }, run))];
       const note = privateNote(store, p.id);
       if (note.body.trim()) lines.push("", note.agents ? `Private note from the user (shared with agents):\n${note.body.trim()}` : "The user keeps a private note about this person but has not shared it with agents. Don't ask for it.");
-      const from = backlinksTo(store, p.id);
+      const from = ctx.graph().backlinks(p.id);
       if (from.length) lines.push("", "Mentioned in:", ...from.slice(0, MAX).map(ctx.line));
       if (p.email) lines.push("", `Mail and calendar are on the server: search them for ${p.email}.`);
       return lines.join("\n");
