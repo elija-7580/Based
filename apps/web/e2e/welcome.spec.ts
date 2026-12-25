@@ -310,20 +310,16 @@ test("Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ so
     const logo = welcome(page).getByTestId("logo-intro");
     await expect(logo).toHaveAttribute("aria-label", "Based");
     await expect(logo).toHaveAttribute("data-state", "done");
-    const rest = () => logo.evaluate((el) => ({
-      opacity: el.querySelector(".stroke")!.getAttribute("opacity"),
-      dash: el.querySelector(".stroke")!.getAttribute("stroke-dasharray"),
-      dot: Number(el.querySelector(".dot")!.getAttribute("r")),
-    }));
-    const played = await rest();
-    expect(played).toEqual({ opacity: "1", dash: null, dot: 8 });
+    // steht im ruhenden Zeichen: nichts mehr verschoben, gedreht oder durchsichtig
+    const moved = () => logo.evaluate((el) => [...el.querySelectorAll("g")].filter((g) => g.hasAttribute("transform") || g.hasAttribute("opacity")).length);
+    expect(await moved()).toBe(0);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.reload();
     await ready(page);
     await expect(logo).toBeVisible();
     expect(await logo.getAttribute("data-state")).toBe("done"); // ohne Warten
-    expect(await rest()).toEqual(played);
+    expect(await moved()).toBe(0);
   } finally { await close(); }
 });
 
