@@ -6,7 +6,7 @@
 // vorhandene Record `agentSchedule`; sie startet nach der Uhr (`when`) oder bei einem Ereignis (`trigger`, siehe
 // packages/brain/src/agents/routines.ts). Hier entsteht keine neue Form.
 import {
-  AUTOMATION_FINDER, scheduleActivity, agentName, causeOf, DEFAULT_LEAD_MINUTES, describeTrigger, formatFire, isKnownEvent, MAIL_EVENT, MAIN_AGENT_ID, MAX_LEAD_MINUTES, parseSchedule, ROUTINE_CONDITION_MAX, toMs, triggerOf,
+  AUTOMATION_FINDER, scheduleActivity, agentName, causeOf, DEFAULT_LEAD_MINUTES, describeTrigger, formatFire, isKnownEvent, MAIL_EVENT, MAIN_AGENT_ID, MAX_LEAD_MINUTES, parseSchedule, resultLine, ROUTINE_CONDITION_MAX, toMs, triggerOf,
   type AgentSnapshot, type Rec, type RoutineEvent, type RoutineTrigger, type RunData, type RunStatus, type ScheduleData,
 } from "@based/brain";
 import { relative } from "../shell/format.js";
@@ -157,7 +157,7 @@ export function causeText(r: Pick<RunData, "trigger">): string {
 export function routineHistory(snap: AgentSnapshot, id: string, nowMs: number, limit = 8): HistoryRow[] {
   return sortedRuns(snap, id).slice(0, limit).map((r) => ({
     runID: r.id, status: r.data.status, label: runLabel(r), why: causeText(r.data), when: ago(toMs(r.data.startedAt), nowMs),
-    ...(r.data.result?.trim() ? { result: r.data.result.trim() } : {}),
+    ...(r.data.result?.trim() ? { result: resultLine(r.data.result) } : {}),
   }));
 }
 

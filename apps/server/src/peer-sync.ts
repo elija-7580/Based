@@ -105,7 +105,7 @@ function replication(app: PeerApp, cfg: Config, target: FolderTarget, log: Logge
       if (dels.some(k => !stamps.has(k))) throw new Error("Peer deletion lacks a timestamp");
       const submitted = puts.length + dels.length;
       const push = { records: puts, deletions: dels, stamps };
-      const reply = sync.pushDecoded(push);
+      const reply = sync.pushDecoded(push, true);
       const protectedCount = submitted - push.records.length - push.deletions.length;
       if (protectedCount || reply.restamped?.length) {
         log.warning("peer sync applied owner policy", { protectedCount, restamped: reply.restamped?.length ?? 0 });

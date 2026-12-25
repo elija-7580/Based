@@ -14,7 +14,7 @@ import { AbortError } from "../messages.js";
 import { Permissions } from "../agents/permissions.js";
 import type { AcpMcpServer, AgentDefinition } from "./agents.js";
 import type { AcpClient, AcpDiff, AcpPromptBlock, AcpStopReason, AcpUpdate } from "./client.js";
-import { autoDecide, type AcpPermissionRequest, type PermissionInbox } from "./inbox.js";
+import { askedOnce, autoDecide, type AcpPermissionRequest, type PermissionInbox } from "./inbox.js";
 
 export const PLAN_TOOL_ID = "acp-plan";
 export const HANDOFF_URI = "based://handoff/transcript.md";
@@ -65,6 +65,8 @@ export interface AcpEngineOptions {
   mcpServers?: readonly AcpMcpServer[];
   /** Bestehende Sitzung fortsetzen (`session/load`, falls der Agent es kann). */
   resumeSessionId?: string | undefined;
+  /** `_meta` für `session/new` und `session/load` (company.ts). */
+  sessionMeta?: Record<string, JSONValue> | undefined;
   inbox: PermissionInbox;
   /** Modus + Regeln; ohne: „askEdits“ ohne Regeln. Funktion = jeweils aktueller Stand (Modus änderbar). */
   permissions?: Permissions | (() => Permissions) | undefined;
@@ -91,10 +93,10 @@ export class AcpEngine implements ChatEngine {
     this.client = c;
     const resume = this.o.resumeSessionId;
     if (resume && c.loadSessionSupported) {
-      await c.loadSession(resume, this.o.cwd, this.o.mcpServers ?? []);
+      await c.loadSession(resume, this.o.cwd, this.o.mcpServers ?? [], this.o.sessionMeta);
       this.handedOff = true;
     } else {
-      await c.newSession(this.o.cwd, this.o.mcpServers ?? []);
+      await c.newSession(this.o.cwd, this.o.mcpServers ?? [], this.o.sessionMeta);
     }
     this.sessionId = c.sessionId;
     return c;
@@ -215,7 +217,13 @@ export class AcpEngine implements ChatEngine {
       return d.optionId;
     }
     emit({ type: "permissionRequest", id: req.toolCallId, name: req.title });
-    return this.o.inbox.ask(this.o.agent.name, req, signal);
+    const chosen = await this.o.inbox.ask(this.o.agent.name, askedOnce(req), signal);
+    // Während der Frage gesperrt: ablehnen, auch wenn jemand zugestimmt hat.
+    const now = typeof this.o.permissions === "function" ? this.o.permissions() : this.o.permissions;
+    const late = autoDecide(req, now ?? new Permissions(), { sandboxed: this.o.sandboxed === true });
+    if (chosen === undefined || late.effect !== "deny") return chosen;
+    emit({ type: "notice", text: `Denied “${req.title}”: ${late.reason}` });
+    return late.optionId;
   }
 }
 

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { randomUUID } from "node:crypto";
 import { derivedID, isTrashed, type WorkspaceStore } from "@based/core";
-import { getRecord, NOTIFICATION_TYPE, toMs, updateRecord, type NotificationData } from "@based/brain";
+import { companyAsksBeforeChanges, getRecord, NOTIFICATION_TYPE, toMs, updateRecord, type NotificationData } from "@based/brain";
 import type { SqlDatabase } from "@based/sync";
 import { ASSET_HASH, type AssetStore } from "./assets.js";
 import { approvedCloudFolders, createCloudCopy, readWorkspaceAsset, type CloudSource } from "./cloud-folders.js";
@@ -83,6 +83,8 @@ export class CaptureFiling {
 
   private rule(category: string) {
     const consent = this.opts.consent();
+    // „Vor Änderungen fragen“ für alle: auch gelernte Ablagen fragen wieder einzeln.
+    if (companyAsksBeforeChanges()) return undefined;
     return consent && this.opts.db.all("SELECT * FROM capture_file_rules WHERE category=? AND consent=? AND model=?", [category, consent.since, consent.model])[0];
   }
 

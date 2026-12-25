@@ -44,8 +44,8 @@ const complaints = () => `<ul class="gripes">${COMPLAINTS.map(([h, p, color, pic
 const FINE = [
   ["One person builds this.", "I'm Elija, in Vienna. There is no support desk. You write to me, and I answer."],
   ["It is a private beta.", "Things break. Keep a second copy of whatever you can't lose."],
-  ["One server, one account.", "Other people come in as guests, on the pages you share with them. Guests reach neither your agents nor your mail."],
-  ["No company login.", "Single sign-on, a second factor and an audit export don't exist yet."],
+  ["Your mail, your agents.", "Other people sign in with their own account and work on what you share with them. They have no mail and no agents of their own in Based."],
+  ["Company login is new.", "It passes its tests, but nobody has signed in with a real company account yet. SAML doesn't exist."],
   ["Microsoft 365 is missing.", "Outlook mail works only where IMAP with a password is still allowed."],
   ["Mac and browser first.", "iPhone and Apple Watch are in internal testing. On Windows, Linux and Android you use the web app."],
 ];
@@ -54,14 +54,14 @@ const FAQ = [
   ["What is Based Notes?", "Based Notes, Based for short, is an open source workspace that keeps mail, calendar, tasks, notes, databases, files and contacts in one app, with AI agents that work in it. It runs on your own server and your own devices."],
   ["Do I need AI to use it?", "No. Notes, databases, tasks, mail and calendar work without a model. You connect one when you want agents."],
   ["Which models can the agents use?", "For yourself, your Claude or ChatGPT subscription through the provider's own command line tool. API keys from Anthropic, OpenAI, Gemini, Mistral, xAI, DeepSeek, Groq and OpenRouter work too, and so does a model on your own machine with Ollama."],
-  ["Can a team use it?", "A small one, with limits. The server has one account, and other people work as guests on shared pages. Agents and mail belong to the owner. Accounts for several people are planned."],
+  ["Can a team use it?", "A small one, with limits. You invite people with a code, and everyone signs in with their own account. Members see only what you share with them, admins see the whole workspace. Mail and agents exist once per server."],
   ["Can I bring my Notion workspace?", `Yes. Pages, databases, relations, views and formulas come over from the export ZIP or through the Notion API. The details are on <a href="/leaving-notion/">Leaving Notion</a>.`],
   ["Is there a hosted version?", PRICE.hosted],
   ["What does it cost?", `${PRICE.line} The <a href="/pricing/">pricing page</a> says what I know today.`],
 ];
 
 export const home = {
-  path: "/", name: "Based", date: "2026-12-24",
+  path: "/", name: "Based", date: "2026-12-25",
   title: "Based Notes: open source workspace, agents ask first",
   description: "Mail, calendar, tasks, notes and databases in one open source app on your own server. AI agents run the errands between them and ask before they send.",
   faq: FAQ,

@@ -4,6 +4,7 @@
 // verbundene Server Läufe aus, gehören sie ihm (Etappe 2b, chat/serverRuntime.ts).
 // Haken für Tests/E2E (`globalThis.__basedTasks`): Scripted-Planer (Regeln) und Skripte für Unteragenten statt echter
 // Modelle – deterministisch, ohne Netz.
+import { loadCompanyRules } from "./companyRules.js";
 import {
   AgentRunner, MAIN_AGENT_ID, calendarFires, combineToolHosts, triggerOf, RulesPlannerEngine, ScriptedEngine, TaskRunner,
   type AgentData, type AgentSnapshot, type AgentEngineRequest, type AgentRunBackend, type ChatEngine, type PlanningContext, type ScriptStep, type TaskBackend, type TaskView, type ToolHost,
@@ -219,6 +220,7 @@ export class TasksRuntime {
   // MARK: Engines
 
   private async plannerEngine(): Promise<ChatEngine | undefined> {
+    await loadCompanyRules(this.client);
     if (this.plannerOverride) return this.plannerOverride();
     const main = await this.client.agents<{ model?: string }>({ op: "main" }).catch(() => ({} as { model?: string }));
     return this.modelEngine(main.model, undefined, 1500);
@@ -238,6 +240,7 @@ export class TasksRuntime {
   }
 
   private async agentEngine(req: AgentEngineRequest): Promise<ChatEngine | undefined> {
+    await loadCompanyRules(this.client);
     if (this.agentOverride) return this.agentOverride(req);
     if (this.runScript && req.runID) {
       const host = this.toolHost(req.runID);

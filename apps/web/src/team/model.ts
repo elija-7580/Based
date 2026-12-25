@@ -3,7 +3,7 @@
 //
 // Bereich „Team“ (Elija 11.12.2026): was die Listen zeigen – rein, ohne DOM. Agenten (der Hauptagent zuerst) mit
 // Rolle und dem, was gerade läuft; Squads mit Leitung und Mitgliedern; die letzten Aufgaben mit Agent und Status.
-import { isFinished, needsUser, dependencyState, agentName, isRunFinished, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
+import { isFinished, needsUser, dependencyState, agentName, isRunFinished, resultLine, MAIN_AGENT_ID, toMs, type AgentData, type AgentSnapshot, type Rec, type RunData, type RunStatus, type SquadData } from "@based/brain";
 import { dayStart } from "@based/brain/home";
 
 /** Was ein Agent gerade tut: arbeitet, wartet auf dich, hat Wartendes, ruht. */
@@ -118,7 +118,7 @@ export function agentRows(snap: AgentSnapshot, nowMs = Date.now()): AgentRow[] {
     const status = { ...presenceOf(snap.runs, id), ...sparkOf(snap.runs, id, nowMs) };
     if (!run) return status;
     const r = run.data;
-    const summary = [statusLabel(r.status), r.model || "Model unknown", r.result || r.title || run.name].join(" · ");
+    const summary = [statusLabel(r.status), r.model || "Model unknown", resultLine(r.result) || r.title || run.name].join(" · ");
     return { ...status, last: { runID: run.id, summary } };
   };
   const main: AgentRow = { id: MAIN_AGENT_ID, name: "Main agent", detail: "Plans what you type on Home and does it", main: true, open: openRuns(snap.runs, (r) => ownerOf(r) === MAIN_AGENT_ID), ...live(MAIN_AGENT_ID), ...(snap.main.model ? { model: snap.main.model } : {}) };
@@ -161,7 +161,7 @@ export function workRows(snap: AgentSnapshot, limit = 12, of?: "squads" | "routi
     const squad = typeof r.data.squadID === "string" ? squads.find((q) => q.id === r.data.squadID)?.name : undefined;
     return {
       runID: r.id, ...(r.data.taskRowID ? { rowID: r.data.taskRowID } : {}), title: r.data.title || r.name || "Task", who: [agentName(r.data.agentID ?? MAIN_AGENT_ID, agents), squad].filter(Boolean).join(" · "),
-      status: r.data.status, label: statusLabel(r.data.status), ...(r.data.result ? { result: r.data.result } : {}),
+      status: r.data.status, label: statusLabel(r.data.status), ...(r.data.result ? { result: resultLine(r.data.result) } : {}),
     };
   });
 }

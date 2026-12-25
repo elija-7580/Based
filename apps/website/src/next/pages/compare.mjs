@@ -35,13 +35,13 @@ const C = [
     next: [["/leaving-notion/", "Leaving Notion", "The move, step by step."], ["/databases/", "Databases", "Ten views on the same rows."], ["/compare/anytype/", "Based and Anytype", "Another local-first workspace."]],
   },
   {
-    id: "macro", name: "Macro", title: "Based vs Macro: two open source all-in-one workspaces",
+    id: "macro", name: "Macro", date: "2026-12-25", title: "Based vs Macro: two open source all-in-one workspaces",
     description: "Macro and Based both put mail, tasks, docs and agents in one open source app. Compare hosting, mail accounts, prices and maturity, with sources.",
     h1: "Based and Macro", lead: "Macro is the closest relative on this list. Both put mail, tasks, documents, files and agents into one app under the AGPL. Macro is a company with a finished cloud product, Based is a smaller project that starts from your own server.",
     rows: [
       ["Hosting", "Macro's cloud. You can host it yourself for personal use, evaluation and internal teams. Production use in a company needs a commercial plan.", OURS.host],
       ["Mail accounts", "Google. Microsoft is listed on the mail page, and as coming soon with IMAP on the pricing page.", "Gmail, iCloud, Fastmail, Infomaniak and any IMAP account. No modern Microsoft sign-in."],
-      ["Company needs", "Single sign-on, a signed data processing agreement and hybrid hosting in the Business plan.", "None of these yet. One server has one account and guests."],
+      ["Company needs", "Single sign-on, a signed data processing agreement and hybrid hosting in the Business plan.", "Company login through OpenID Connect, new and not yet used by a real company. No data processing agreement."],
       ["Calendar", "Google and Microsoft.", "Google, iCloud, Fastmail, Infomaniak and any CalDAV calendar."],
       ["Modules", "Mail, chat, tasks, docs, databases, calendar, CRM, calls, canvas, sheets, forms, drive, automations.", "Mail, tasks, docs, databases, calendar, CRM, meetings, whiteboard, forms, drive, agents, routines."],
       ["Team chat", "Yes.", "Chat with agents. No channels for people."],
@@ -241,7 +241,7 @@ const C = [
 /** The part of the demo that shows what the comparison is about. */
 const TRY = {
   notion: ["database", "", "Switch the views. The rows stay the same."], macro: ["home", "", "Allow a request, open Mail, turn a mail into a task."], linear: ["tasks", "list", "Complete a task, or switch to the board and drag one."],
-  multica: ["agents", "", "Press Allow, or A, and watch the run move."], plane: ["tasks", "gantt", "Keys 1, 2 and 3 switch the view."], appflowy: ["database", "gallery", "Switch the views. The rows stay the same."],
+  multica: ["agents", "", "Press Allow, or Y, and watch the run move."], plane: ["tasks", "gantt", "Keys 1, 2 and 3 switch the view."], appflowy: ["database", "gallery", "Switch the views. The rows stay the same."],
   anytype: ["page", "", "Click into the empty line and type / for blocks."], obsidian: ["page", "", "Click into the empty line and type / for blocks."], superhuman: ["mail", "", "J and K move, E archives. Search with from:lena."],
   busycal: ["calendar", "", "Type \"Dinner with Mara Friday 7pm\" and press Enter."], things: ["tasks", "list", "Click a circle to complete a task."],
 };
@@ -258,7 +258,7 @@ export const compare = [
     next: [["/inspirations/", "Inspirations", "What I learned from whom."], ["/import/", "Import", "How to bring your data."], ["/pricing/", "Pricing", "What the tools cost together."]],
   },
   ...C.map((c) => ({
-    path: `/compare/${c.id}/`, name: c.name, crumbs: [["/compare/", "Compare"]], date: D, article: true, title: c.title, description: c.description,
+    path: `/compare/${c.id}/`, name: c.name, crumbs: [["/compare/", "Compare"]], date: c.date ?? D, article: true, title: c.title, description: c.description,
     body: open(c.h1, c.lead) +
       sec("Side by side", `Facts about ${c.name} are from its own pages, checked on ${CHECKED}. Prices without tax.`, table(["", c.name, "Based"], c.rows, { cls: "vs" }), { cls: "flush" }) +
       sec("Which one fits", "", `<div class="verdict"><div><h3>Take ${c.name} if</h3>${list(c.them)}</div><div data-yes><h3>Take Based if</h3>${list(c.us)}</div></div><p class="cap">${OURS.maturity}</p>`) + tryIt(c) +

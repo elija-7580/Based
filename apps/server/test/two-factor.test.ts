@@ -221,3 +221,24 @@ it("connecting an AI app asks for the code on a second page", async () => {
   s.clock.t += 30_000;
   expect((await post({ step, code: s.code(secret) })).location).toBeNull();
 });
+
+it("the rules for all agents need the owner's code too", async () => {
+  const { call, code, enable, owner } = await server();
+  const token = await owner();
+  const set = (mail: "ask" | "deny", extra: Record<string, unknown> = {}, as = token) => call("POST", "/agents/v1/policy", as, { policy: { groups: { mail } }, current: PASSWORD, ...extra });
+  expect((await set("ask")).status).toBe(200);
+  const { secret, recovery } = await enable(token);
+  for (const as of [token, TOKEN]) {
+    const refused = await set("deny", {}, as);
+    expect(refused.status).toBe(401);
+    expect(refused.json.secondFactor).toBe(true);
+  }
+  // Ein falsches Passwort verrät nicht, dass ein Code fehlt.
+  expect((await set("deny", { current: "wrong password!" })).json.secondFactor).toBeUndefined();
+  expect((await set("deny", { secondFactor: "000000" })).status).toBe(401);
+  expect((await call("GET", "/agents/v1/policy", token)).json.policy.groups).toEqual({ mail: "ask" });
+  const once = code(secret);
+  expect((await set("deny", { secondFactor: once })).json.policy.groups).toEqual({ mail: "deny" });
+  expect((await set("ask", { secondFactor: once })).status).toBe(401);
+  expect((await set("ask", { secondFactor: recovery[0] })).status).toBe(200);
+});

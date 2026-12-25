@@ -27,7 +27,7 @@ const id = (p) => `${p}${++n}`;
 
 export function act(s, name, arg, parse) {
   const run = s.runs.find((r) => r.id === arg), task = s.tasks.find((t) => t.id === arg), mail = s.mails.find((m) => m.id === arg);
-  const say = (kind, text, undo) => { s.toast = { kind, text, undo: undo || null }; return { in: 5200, do: ["hush", s.toast] }; };
+  const say = (kind, text, undo) => { if (undo) s.past.push(undo); s.toast = { kind, text, undo: undo || null }; return { in: 5200, do: ["hush", s.toast] }; };
   switch (name) {
     case "hush": if (s.toast === arg) s.toast = null; return [];
     case "go": s.screen = arg; s.palette = null; return [];
@@ -54,7 +54,7 @@ export function act(s, name, arg, parse) {
       return [say("stopped", "Denied. Nothing was changed.", { run: run.id })];
     }
     case "undo": {
-      const u = s.toast?.undo; s.toast = null;
+      const u = s.past.pop(); s.toast = null;
       if (!u) return [];
       const r = s.runs.find((x) => x.id === u.run);
       if (r) { r.status = "needs"; delete r.note; r.steps = r.steps.filter((x) => !/^(You said|Sent the|Finished)/.test(x)); }
