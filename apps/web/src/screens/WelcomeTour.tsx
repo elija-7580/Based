@@ -11,7 +11,7 @@ import { Icon } from "../icons.js";
 import { useTranscriptionSetup } from "../meeting/useTranscription.js";
 import { downloadPercent, megabytes, type TranscribeModelChoice, type TranscriptionStep } from "../meeting/whisper.js";
 import { featureVisible } from "../shell/beta.js";
-import { firstRun, type TourStepID } from "../shell/firstRun.js";
+import { type TourStepID } from "../shell/firstRun.js";
 import { aiEnabled } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
 import { Desk, Fix, Pen, type FigureName, type Tone } from "./Desk.js";
@@ -140,10 +140,10 @@ export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
       ) : null}
       <footer className="tour-actions">
         {first ? null : <BasedButton label="Back" variant="ghost" onClick={back} />}
-        {workspace ? <BasedButton label="Open workspace" variant="primary" onClick={() => { firstRun.done(); onNavigate({ name: "home" }); }} /> : null}
         <span className="grow" />
+        {/* Ein Weg weiter, ein Weg hinaus: „Skip“ führt von jedem Schritt zur Wahl am Ende (25.12.2026). */}
         {env.revisit && last ? null : <BasedButton label={env.revisit ? "Close" : "Skip"} variant="ghost" onClick={skip} />}
-        <span className="tour-next"><BasedButton label={workspace ? "Continue tour" : env.revisit && last ? "Done" : "Continue"} variant={workspace ? "secondary" : "primary"} onClick={next} /></span>
+        <span className="tour-next"><BasedButton label={workspace ? "Continue tour" : env.revisit && last ? "Done" : "Continue"} variant="primary" onClick={next} /></span>
       </footer>
     </section>
   );

@@ -5,14 +5,14 @@ import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { completionOf, dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, setCompleted, sortByHand, valueCase, type Completion, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
 import { CellView, Check } from "../cells/CellView.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
-import { InlineView, PhoneRows, RowNoun, TypeToEdit, useDB } from "../context.js";
+import { InlineView, PhoneRows, TypeToEdit, useDB } from "../context.js";
 import { dueLabel } from "../logic/due.js";
 import { scoped } from "../logic/filters.js";
 import { rowTitle } from "../logic/rowTitle.js";
 import { flatten, galleryColumns, limitRows, type FlatItem } from "../logic/layout.js";
 import { cardCover } from "../logic/cover.js";
 import { Icon, type Anchor } from "../ui.js";
-import { CardBody, cardProperties, EmptyState, GestureNote, GroupHeader, groupProperty, hasValue, noRows, RowMenu, useAddRow, type NoteAction } from "./shared.js";
+import { CardBody, cardProperties, GestureNote, GroupHeader, groupProperty, hasValue, NoRows, RowMenu, useAddRow, type NoteAction } from "./shared.js";
 import { useRowDrag } from "./rowDrag.js";
 import { completedNote, completeRows, DeletedBar, SelectionBar, touchOnly, type RowTool } from "./Table.js";
 import { useRowPick } from "./rowPick.js";
@@ -168,7 +168,6 @@ function useGroups(result: QueryResult, locked: boolean, columns?: number) {
 }
 
 export function ListLayout({ view, result, search }: { view: DatabaseView; result: QueryResult; search?: string }) {
-  const noun = useContext(RowNoun);
   const stacked = useContext(PhoneRows);
   const { store, db, engine, locked, scope, isAgentEdit, onOpenPage } = useDB();
   const props = useMemo(() => cardProperties(view, db), [view, db]);
@@ -282,7 +281,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
         if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} stacked={stacked} task={task} picked={pick.has(it.row.id)} />;
         return null;
       }} />
-      {result.rows.length === 0 && <EmptyState>{noRows(noun, search, !!view.filter?.items.length)}</EmptyState>}
+      {result.rows.length === 0 && <NoRows search={search} filtered={!!view.filter?.items.length} />}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
       {editing && editRow && editProp && <CellEditor row={editRow} prop={editProp} anchor={editing.anchor} onClose={() => { const el = editing.anchor; setEditing(null); if (el instanceof HTMLElement) el.focus(); }} />}
     </div>
@@ -303,7 +302,6 @@ function Cover({ row, view }: { row: Block; view: DatabaseView }) {
 const CARD_HEIGHT: Record<string, number> = { small: 180, medium: 220, large: 280 };
 
 export function GalleryLayout({ view, result, search }: { view: DatabaseView; result: QueryResult; search?: string }) {
-  const noun = useContext(RowNoun);
   const { store, db, locked, isAgentEdit } = useDB();
   const props = useMemo(() => cardProperties(view, db), [view, db]);
   const phone = useContext(PhoneRows);
@@ -350,7 +348,7 @@ export function GalleryLayout({ view, result, search }: { view: DatabaseView; re
           </div>
         );
       }} />
-      {result.rows.length === 0 && <EmptyState>{noRows(noun, search, !!view.filter?.items.length)}</EmptyState>}
+      {result.rows.length === 0 && <NoRows search={search} filtered={!!view.filter?.items.length} />}
       {menu && menuRow && <RowMenu row={menuRow} anchor={menu.anchor} onClose={() => setMenu(null)} />}
       {editing && editRow && <CellEditor row={editRow} prop={title} anchor={editing.anchor} onClose={() => setEditing(null)} />}
     </div>

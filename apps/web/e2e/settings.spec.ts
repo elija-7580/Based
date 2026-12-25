@@ -251,7 +251,7 @@ for (const theme of ["light", "dark"] as const) {
       const rows = nav(page).getByRole("listitem").getByRole("button");
       // 25.12.2026: Übersicht und drei Gruppen, keine Reiter. Ohne AI fehlt nur „Agents“.
       await expect(rows).toHaveText(["Overview", "General", /^Sync & server/, "Connections", "Models", ...(await navRow(page, "Agents").count() ? ["Agents"] : []),
-        "Skills & memories", "Based MCP", "Appearance", "Sidebar", "Home & pages", "Meeting notes", "About"]);
+        "Skills & memories", "Based MCP", "Appearance", "Sidebar", "Home & pages", "Notifications", "Meeting notes", "About"]);
       for (const b of await rows.all()) expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "Eintrag nicht abgeschnitten").toBe(true);
       await rows.last().scrollIntoViewIfNeeded();
       await expect(rows.last()).toBeInViewport({ ratio: 1 });
@@ -450,7 +450,7 @@ test("Alte Adressen öffnen die Seite, auf der ihr Abschnitt jetzt steht, und ro
   await page.setViewportSize({ width: 900, height: 600 });
   await page.addInitScript(() => localStorage.setItem("based.ai.enabled", "true"));
   await open(page, "prefs-overview");
-  for (const [id, host, section] of [["import", "workspace", "import"], ["language", "editor", "language"], ["billing", "about", "billing"], ["agent-memories", "agent-skills", "brain-memories"], ["notifications", "agent-work", "notifications"]] as const) {
+  for (const [id, host, section] of [["import", "workspace", "import"], ["language", "editor", "language"], ["billing", "about", "billing"], ["agent-memories", "agent-skills", "brain-memories"]] as const) {
     await page.evaluate((x) => { location.hash = "#prefs-" + x; }, id);
     await expect(page.getByTestId("settings-page"), id).toHaveAttribute("data-page", host);
     await expect(page.locator(`[data-testid^="settings-section-"]:focus`), `${id} → ${section}`).toBeInViewport();

@@ -44,7 +44,7 @@ test("Frischer Speicher → Einstieg in Schritten → Set up connections → Sta
     await expect(page.getByTestId("home")).toHaveCount(0);
     // BSD-551: Schritt 1, dann mit Return, → und ← durch die Schritte (im Browser ohne Meeting-Schritt)
     await expect(page.getByRole("heading", { level: 1, name: "Welcome to Based", exact: true })).toBeVisible();
-    await expect(welcome(page).getByRole("button", { name: "Open workspace" })).toBeVisible();
+    await expect(welcome(page).getByRole("button", { name: "Open workspace" })).toHaveCount(0);
     await expect(page.getByTestId("tour-progress")).toHaveAttribute("aria-label", "Step 1 of 4");
     await expect(welcome(page).getByRole("button", { name: "Continue" })).toBeFocused();
     await page.keyboard.press("Enter");
@@ -560,13 +560,17 @@ test("choosing an existing workspace starts no worker before credentials are che
   }
 });
 
-test("First launch opens the workspace directly, with bottom navigation and project chat", async ({ playwright, browserName, baseURL }) => {
+test("First launch: Skip leads to the choice, then home with bottom navigation and project chat", async ({ playwright, browserName, baseURL }) => {
   const { page, close } = await fresh(playwright, browserName, baseURL!);
   try {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await ready(page);
-    await welcome(page).getByRole("button", { name: "Open workspace", exact: true }).click();
+    // „Skip“ ist der eine Weg hinaus und führt zur Wahl (25. 12. 2026).
+    await toStart(page);
+    await welcome(page).getByRole("button", { name: /Start empty/ }).click();
+    await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
+    await page.getByRole("navigation", { name: "Main navigation" }).getByRole("button", { name: "Home" }).click();
     await expect(page.getByTestId("home")).toBeVisible();
     await page.getByTestId("phone-head-create").click();
     await page.getByRole("menuitem", { name: "New project", exact: true }).click();

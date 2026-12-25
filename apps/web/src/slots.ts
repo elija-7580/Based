@@ -49,6 +49,8 @@ export interface DatabaseViewProps {
   onOpenPage: (pageID: string) => void;
   /** BSD-255: als eigene Seite offen (Datenbankseite oder Inline-Datenbank per „Open as full page“). */
   asPage?: boolean;
+  /** Ein Board, dessen Spalten nicht nebeneinander passen, steht als Liste mit denselben Gruppen (Runs). */
+  narrowList?: boolean;
   /** Zusätzlicher Filter von außen, für alle Ansichten (z. B. ein Projekt aus der Leiste des Bereichs Tasks); wird nicht gespeichert. */
   scope?: FilterGroup | undefined;
   /** iPhone-App: Rahmen, in dem SwiftUI die Liste zeichnet (mobile/NativeList.tsx). Ohne ihn zeichnet das Web. */

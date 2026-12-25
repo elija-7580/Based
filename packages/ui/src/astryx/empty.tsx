@@ -27,10 +27,12 @@ export interface BasedEmptyProps {
   icon?: ReactNode;
   action?: BasedEmptyAction;
   secondary?: BasedEmptyAction;
+  /** Titel als Überschrift dieser Ebene, wo die Fläche sonst keine hat. */
+  headingLevel?: 2 | 3;
   testID?: string;
 }
 
-export function BasedEmpty({ title, description, icon, action, secondary, testID }: BasedEmptyProps) {
+export function BasedEmpty({ title, description, icon, action, secondary, headingLevel, testID }: BasedEmptyProps) {
   const button = (a: BasedEmptyAction, fallback: BasedButtonVariant) => (
     <BasedButton key={a.label} {...a} variant={a.variant ?? fallback} />
   );
@@ -42,7 +44,7 @@ export function BasedEmpty({ title, description, icon, action, secondary, testID
   ) : undefined;
   return (
     <section className="based-empty" {...(testID ? { "data-testid": testID } : {})}>
-      <EmptyState isCompact title={title}
+      <EmptyState isCompact title={title} {...(headingLevel ? { headingLevel } : {})}
         {...(description ? { description } : {})}
         {...(icon ? { icon: <span className="based-empty-icon">{icon}</span> } : {})}
         {...(actions ? { actions } : {})} />

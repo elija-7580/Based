@@ -36,6 +36,8 @@ export interface RowActions {
 export const DBContext = createContext<DBContextValue | null>(null);
 
 /** Wie die Zeilen dieser Ansicht heißen (Einzahl, Mehrzahl), z. B. „task“/„tasks“ im Bereich Tasks. Standard „page“. */
+/** Die Suche der Ansicht leeren („Clear search“ an der leeren Liste). */
+export const ClearSearch = createContext<(() => void) | undefined>(undefined);
 export const RowNoun = createContext<readonly [string, string] | undefined>(undefined);
 
 /** Ob ein Zeichen auf einer Tabellenzelle sofort ins Feld schreibt (Standard). Aus, wo Buchstaben Befehle des Bereichs

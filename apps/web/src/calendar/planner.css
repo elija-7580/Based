@@ -16,9 +16,8 @@
 .cal-body { position:relative; flex:1; min-height:0; display:flex; min-width:0; border-block:1px solid var(--line); }
 .cal-scroll, .cal-list, .cal-year, .cal-month { flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; isolation:isolate; }
 .cal-layout { --hour:calc(3.75rem * var(--zoom,1)); --labels:3.75rem; display:grid; grid-template-columns:var(--labels) minmax(0,1fr); font-variant-numeric:tabular-nums; }
-.cal-layout[data-days="7"] { min-width:calc(42rem + var(--labels)); }
+.cal-layout[data-days="7"] { min-width:calc(28rem + var(--labels)); }
 .cal-layout[data-many] { min-width:calc(var(--cal-columns) * 6.7rem + var(--labels)); }
-.cal-body:has(.cal-side) .cal-layout[data-days="7"] { min-width:calc(32rem + var(--labels)); }
 .cal-layout[data-wide] { --labels:8rem; }
 .cal-grid-head {
   grid-column:1/-1; display:grid; grid-template-columns:var(--labels) repeat(var(--cal-columns),minmax(0,1fr));

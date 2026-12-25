@@ -75,10 +75,10 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await page.keyboard.press("Escape");
       await expect(list).toBeFocused();
       await expect(home.getByTestId("home-preview")).toHaveCount(0);
-      // Am Rechner steht der Hinweis links unter „Needs you“ mit eigenem Knopf, am Telefon als Zeile auf Home
+      // Am Rechner eine Zeile der Liste unter „To review“ (25. 12. 2026), am Telefon eine Zeile auf Home
       if (phone) await home.getByTestId("phone-sections").getByRole("radio", { name: "Home" }).tap();
       const replies = home.getByTestId("home-review-replies");
-      await (phone ? replies : replies.getByRole("button", { name: /^Review:/ })).press("Enter");
+      await replies.press("Enter");
       await expect(page.getByTestId("mail-reply-review")).toContainText("When are you free?");
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("mail-reply-review")).toHaveCount(0);

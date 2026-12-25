@@ -105,7 +105,7 @@ test("Jeder Eintrag bleibt in jedem Bereich an seinem Platz", async ({ page }) =
   expect(Object.keys(home).slice(0, 8)).toEqual(["Create", "Home", "Inbox", "Tasks", "Calendar", "Mail", "Agents", "Library"]);
   for (const hash of ["#notifications", "#foryou", "#tasks", "#team", "#team-projects", "#calendar", "#mail", "#chat", "#library", "#customers", "#drive", "#calls", "#graph"]) {
     await page.evaluate((h) => { location.hash = h; }, hash);
-    await expect(page.locator(".panel h1, .panel [role=heading]").first()).toBeVisible();
+    await expect(page.locator(".panel :is(h1, h2, [role=heading])").first()).toBeVisible();
     await expect.poll(() => places(page), { message: `Plätze der Leiste in ${hash}` }).toEqual(home);
   }
   // Was der Bereich selbst braucht, steht in seiner Spalte neben der Leiste, nicht in ihr

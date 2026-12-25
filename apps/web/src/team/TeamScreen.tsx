@@ -151,7 +151,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const open = (n: number) => (n ? <span className="t-meta team-open">{n} open</span> : null);
 
   return (
-    <div className="content" data-testid="team-screen" data-fill={tab === "agents" && !form ? "" : undefined} ref={root}>
+    <div className="content" data-testid="team-screen" data-fill={(tab === "agents" || tab === "runs") && !form ? tab : undefined} ref={root}>
       <TeamSidebar current={tab} onTab={setTab} />
       <div className="column">
         {/* Titel und Aktionen stehen in der einen Kopfzeile der Fläche (AreaTopbar); „N“ drückt die Hauptaktion. */}
@@ -360,12 +360,12 @@ function AnalyticsTable({ title, rows, testID, metric }: { title: string; rows: 
 const WEEKDAYS = ["Mon", "", "Wed", "", "Fri", "", ""];
 function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Analytics; heat: ReturnType<typeof heatmap>; period: string; onPeriod: (id: string) => void; metric: Metric; onMetric: (m: Metric) => void }) {
   const tiles = [
-    { label: "Runs", value: a.unfinished ? `${a.runs} · ${a.unfinished} open` : String(a.runs) },
-    { label: "Done", value: a.successRate === undefined ? String(a.done) : `${a.done} · ${Math.round(a.successRate * 100)} %` },
-    { label: "Failed", value: a.failureRate === undefined || !a.failed ? String(a.failed) : `${a.failed} · ${Math.round(a.failureRate * 100)} %` },
-    { label: "Run time", value: duration(a.runMs) },
-    { label: "Tokens", value: compact(a.tokens) },
-    { label: "Cost", value: euro(a.costEUR) },
+    { label: "Runs", value: String(a.runs), note: a.unfinished ? `${a.unfinished} open` : "" },
+    { label: "Done", value: a.successRate === undefined ? String(a.done) : `${a.done} of ${a.done + a.failed}`, note: a.successRate === undefined ? "" : `${Math.round(a.successRate * 100)} %` },
+    { label: "Failed", value: a.failureRate === undefined || !a.failed ? String(a.failed) : `${a.failed} of ${a.done + a.failed}`, note: a.failureRate === undefined || !a.failed ? "" : `${Math.round(a.failureRate * 100)} %` },
+    { label: "Run time", value: duration(a.runMs), note: "" },
+    { label: "Tokens", value: compact(a.tokens), note: "" },
+    { label: "Cost", value: euro(a.costEUR), note: "" },
   ];
   const bars = buckets(a, metric);
   const peak = Math.max(...bars.map((b) => b.value), 0) || 1;
@@ -380,7 +380,7 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
       </div>
       <dl className="team-tiles">
         {tiles.map((t) => (
-          <div key={t.label} className="team-tile"><dt className="t-meta">{t.label}</dt><dd className="t-section">{t.value}</dd></div>
+          <div key={t.label} className="team-tile"><dt className="t-meta">{t.label}</dt><dd><span className="t-section">{t.value}</span>{t.note ? <span className="t-meta">{t.note}</span> : null}</dd></div>
         ))}
       </dl>
       <div className="team-chart" role="img" aria-label={bucketsLabel(a, metric, bars)} data-testid="team-chart" data-dense={bars.length > 20 ? "" : undefined}>

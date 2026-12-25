@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 // WebKit hat OPFS nur in einem dauerhaften Profil: was ein Neuladen überstehen muss, läuft dort.
 import { test as stored } from "./replay/fixture.js";
+import { pickView, viewNames } from "./pick-view.js";
 
 // Bereich „Tasks“ (Elija 11.12.2026, Stand wie Macro): der Aufgaben-Tracker des Workspaces mit Liste, Board, Gantt,
 // Projekten und Kalender; ein Agent als Zuständiger übernimmt die Aufgabe (Scripted-Engine, ohne Netz), das Ergebnis
@@ -70,7 +71,7 @@ for (const theme of ["light", "dark"] as const) {
     const screen = page.getByTestId("tasks-screen");
     const tracker = page.getByTestId("tasks-tracker");
     await expect(page.getByRole("heading", { name: "Tasks", level: 1 })).toBeVisible();
-    for (const name of ["All tasks", "Board", "Gantt", "By project", "Calendar"]) await expect(tracker.getByRole("tab", { name, exact: true })).toBeVisible();
+    expect((await viewNames(tracker)).sort()).toEqual(["All tasks", "Board", "By project", "Calendar", "Gantt"]);
     for (const column of ["Name", "Priority", "Due", "Project", "Assignee"]) await expect(tracker.getByRole("columnheader").getByRole("button", { name: column, exact: true })).toBeVisible();
     await expect(page.getByTestId("tasks-count")).toHaveCount(0);
     await shots(page, "empty", theme, browserName);
@@ -110,21 +111,21 @@ for (const theme of ["light", "dark"] as const) {
     await expect(peek).toHaveCount(0);
 
     // Board: fünf Stufen wie bei Macro, die Aufgabe steht unter „In review“
-    await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+    await pickView(tracker, "Board");
     for (const column of ["Not started", "In progress", "In review", "Completed", "Canceled"]) await expect(tracker.getByRole("region", { name: column, exact: true }).or(tracker.getByRole("group", { name: column, exact: true })).or(tracker.getByText(column, { exact: true })).first()).toBeVisible();
     await shots(page, "board", theme, browserName);
     await fits(page);
 
     // Gantt: Zeitachse von Start bis Due; Aufgaben ohne Datum warten in der Seitenleiste
-    await tracker.getByRole("tab", { name: "Gantt", exact: true }).click();
+    await pickView(tracker, "Gantt");
     await expect(tracker.getByText("Compare three calendar APIs").first()).toBeVisible();
     await shots(page, "gantt", theme, browserName);
     await fits(page);
 
-    await tracker.getByRole("tab", { name: "By project", exact: true }).click();
+    await pickView(tracker, "By project");
     await shots(page, "projects", theme, browserName);
     await fits(page);
-    await tracker.getByRole("tab", { name: "Calendar", exact: true }).click();
+    await pickView(tracker, "Calendar");
     await fits(page);
 
     // „Requests“: die Auftragsliste an den Hauptagenten; die Wahl bleibt beim Neuladen
@@ -134,7 +135,7 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "requests", theme, browserName);
     await fits(page);
     await page.getByTestId("tasks-nav-tasks").click();
-    await expect(tracker.getByRole("tab", { name: "Calendar", exact: true })).toBeVisible();
+    await expect(tracker.getByRole("tab", { selected: true })).toBeVisible();
     // Der Tracker ist auch eine gewöhnliche Seite im Seitenbaum (der steht außerhalb des Bereichs, hier: Home)
     await page.goto("/#home");
     await expect(page.getByRole("treeitem", { name: "Tasks", exact: true })).toBeVisible();
@@ -199,9 +200,9 @@ for (const theme of ["light", "dark"] as const) {
     // jedes Ziel nur einmal: keine Ansichten in der Leiste, kein Tasks/Requests-Umschalter im Kopf
     await expect(side.getByRole("region", { name: "Views" })).toHaveCount(0);
     await expect(page.getByTestId("tasks-screen").getByRole("radio", { name: /^Requests/ })).toHaveCount(0);
-    await tracker.getByRole("tab", { name: "Gantt", exact: true }).click();
+    await pickView(tracker, "Gantt");
     await expect(tracker.getByRole("tab", { name: "Gantt", exact: true })).toHaveAttribute("aria-selected", "true");
-    await tracker.getByRole("tab", { name: "All tasks", exact: true }).click();
+    await pickView(tracker, "All tasks");
     await addTask(page, "Plan the launch");
     await fits(page);
     await shots(page, "sidebar", theme, browserName);
@@ -225,7 +226,7 @@ for (const theme of ["light", "dark"] as const) {
     await addTask(page, "Design the page");
     await addTask(page, "Build the page");
     await page.keyboard.press("Escape");
-    await tracker.getByRole("tab", { name: "Gantt", exact: true }).click();
+    await pickView(tracker, "Gantt");
     const scroll = page.getByTestId("timeline-scroll");
     await expect(scroll).toBeVisible();
     const box = (await scroll.boundingBox())!;
@@ -265,10 +266,10 @@ for (const theme of ["light", "dark"] as const) {
     })).toEqual([true, true]);
     await shots(page, "dependency", theme, browserName);
     // Zweite Abhängigkeit durch Ziehen: vom Punkt unter dem Balkenende von „Build“ auf „Ship“ – Ship wartet auf Build
-    await tracker.getByRole("tab", { name: "All tasks", exact: true }).click();
+    await pickView(tracker, "All tasks");
     await addTask(page, "Ship the page");
     await page.keyboard.press("Escape");
-    await tracker.getByRole("tab", { name: "Gantt", exact: true }).click();
+    await pickView(tracker, "Gantt");
     await expect(tracker.locator(".dbui-tl-side").getByText("Ship the page")).toBeVisible();
     await place("Ship the page", 400);
     const from = tracker.locator(".dbui-tl-bar").filter({ hasText: "Build the page" });
@@ -330,7 +331,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(projects.getByRole("button", { name: /^Launch/ })).toHaveText("Launch2");
     await expect(page.getByTestId("tasks-count")).toHaveText("Launch · 2 open");
     // Auch Board und Gantt sind gefiltert
-    await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+    await pickView(tracker, "Board");
     await expect(tracker.getByText("Fix the login bug")).toHaveCount(0);
     await expect(tracker.getByText("Book the photographer")).toBeVisible();
     await fits(page);
@@ -360,7 +361,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.keyboard.press("Escape");
       await expect(await cell(page, title, "Project")).toHaveText(project);
     }
-    await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+    await pickView(tracker, "Board");
     await tracker.getByRole("button", { name: "View settings" }).click();
     const dlg = page.getByRole("dialog");
     await dlg.getByRole("menuitem", { name: "Group" }).click();
@@ -380,7 +381,7 @@ for (const theme of ["light", "dark"] as const) {
     await card.dragTo(app.getByRole("region", { name: "In progress" }));
     await expect(app.locator(".dbui-card")).toHaveCount(2);
     await expect(app.getByRole("region", { name: "In progress" }).locator(".dbui-card")).toHaveText(/Book the photographer/);
-    await tracker.getByRole("tab", { name: "All tasks", exact: true }).click();
+    await pickView(tracker, "All tasks");
     await expect(await cell(page, "Book the photographer", "Project")).toHaveText("App");
     await expect(stage(page, "Book the photographer")).toHaveAccessibleName("Status: " + "In progress");
     // Ein Schritt zurück: beides wieder wie vorher
@@ -419,7 +420,7 @@ test("Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet", async ({
   await page.getByTestId("person-agent").filter({ hasText: "Main agent" }).click();
   await page.keyboard.press("Escape");
   const tracker = page.getByTestId("tasks-tracker");
-  await tracker.getByRole("tab", { name: "Board", exact: true }).click();
+  await pickView(tracker, "Board");
   const badge = tracker.locator(".dbui-card").filter({ hasText: "Draft the weekly" }).getByTestId("task-agent-badge");
   await expect(badge).toHaveAttribute("data-presence", "working", { timeout: 10_000 });
   await expect(badge).toContainText("Main agent");

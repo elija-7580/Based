@@ -3,6 +3,7 @@ import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pickView } from "./pick-view.js";
 
 // Datenbank-Ansichten in der Shell: Zeile als Peek (Side/Center/Full, Blättern, Esc, Neuladen), Formular,
 // Karte (offline), Datumsfilter auf Zeiträumen; dazu Screenshots (hell/dunkel) und 5.000 Zeilen.
@@ -191,7 +192,7 @@ async function peekScenario(page: Page, browserName: string) {
   await expect(peek).toHaveCount(0);
 
   // Center Peek (pro Ansicht), dort „Open as full page“.
-  await page.getByRole("tab", { name: "Center" }).click();
+  await pickView(page, "Center");
   await page.getByRole("button", { name: "Bravo", exact: true }).click();
   await expect(peek).toHaveAttribute("data-mode", "centerPeek");
   await expect(position).toHaveText("2 of 3"); // ohne Sortierung: Alpha, Bravo, Charlie
@@ -205,7 +206,7 @@ async function peekScenario(page: Page, browserName: string) {
   // Full page als Einstellung der Ansicht: kein Peek.
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByLabel("Page title")).toHaveValue("Tasks");
-  await page.getByRole("tab", { name: "Full" }).click();
+  await pickView(page, "Full");
   await page.getByRole("button", { name: "Alpha", exact: true }).click();
   await expect(page.getByLabel("Page title")).toHaveValue("Alpha");
   await expect(peek).toHaveCount(0);
@@ -260,7 +261,7 @@ test("Formular: Fragen bearbeiten, ausfüllen, Pflicht/Typ prüfen, absenden →
   await shots(page, "web-db-form");
 
   // Die Zeile steht in der Tabelle.
-  await page.getByRole("tab", { name: "Responses" }).click();
+  await pickView(page, "Responses");
   const row = page.getByRole("row", { name: /Ada Lovelace/ });
   await expect(row).toBeVisible();
   await expect(row).toContainText("ada@example.com");
@@ -292,9 +293,9 @@ test("Datumsfilter: Zeitraum, dessen Ende im Fenster liegt, bleibt sichtbar", as
   const names = () => page.getByRole("grid").getByRole("gridcell").filter({ hasText: /Ends|Runs|Long/ }).allTextContents();
   await expect(page.getByTestId("filter-chip")).toHaveText("When is within Past week");
   await expect.poll(async () => (await names()).map((t) => t.replace(/Open$/, "")).sort()).toEqual(["Ends at midnight", "Ends in window", "Runs through today"]);
-  await page.getByRole("tab", { name: "Before today" }).click();
+  await pickView(page, "Before today");
   await expect.poll(async () => (await names()).map((t) => t.replace(/Open$/, "")).sort()).toEqual(["Ends at midnight", "Ends in window", "Long ago"]);
-  await page.getByRole("tab", { name: "Today", exact: true }).click();
+  await pickView(page, "Today");
   await expect.poll(async () => (await names()).map((t) => t.replace(/Open$/, "")).sort()).toEqual(["Runs through today"]);
 });
 
@@ -476,7 +477,7 @@ test("5.000 Zeilen: Karte, Peek und Formular bleiben flüssig", { tag: "@perf" }
   report.mapClusterLong = await longTasks();
 
   // Peek: 20 × blättern
-  await page.getByRole("tab", { name: "List" }).click();
+  await pickView(page, "List");
   await page.getByRole("button", { name: "Row 5000", exact: true }).click();
   await expect(page.getByTestId("row-peek-position")).toHaveText("1 of 5,001");
   await longTasks();
@@ -488,7 +489,7 @@ test("5.000 Zeilen: Karte, Peek und Formular bleiben flüssig", { tag: "@perf" }
   await page.getByRole("button", { name: "Close" }).first().click();
 
   // Formular: absenden
-  await page.getByRole("tab", { name: "Form" }).click();
+  await pickView(page, "Form");
   const form = page.getByTestId("form-view");
   await form.getByRole("radio", { name: "Fill out" }).click();
   await form.getByRole("textbox", { name: /Name/ }).fill("Load test");
@@ -701,7 +702,7 @@ test("BSD-238 Teil 3: Pfeiltasten wandern zwischen Kalender-Einträgen und Timel
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu", { name: "Row actions" })).toHaveCount(0);
 
-  await page.getByRole("tab", { name: "Timeline" }).click();
+  await pickView(page, "Timeline");
   const bar = (t: string) => page.locator(".dbui-tl-bar", { hasText: t }).first();
   await expect(bar("C1")).toBeAttached();
   await bar("C1").focus();
@@ -750,7 +751,7 @@ test("BSD-238: Pfeiltasten wandern zwischen Board-Karten und Listenzeilen, ⇧F1
   await expect(page.getByRole("menu", { name: "Row actions" })).toBeVisible();
   await page.keyboard.press("Escape");
 
-  await page.getByRole("tab", { name: "List" }).click();
+  await pickView(page, "List");
   const row = (t: string) => page.locator(".dbui-list-row", { hasText: t }).locator(".dbui-list-title");
   await row("A1").focus();
   await page.keyboard.press("ArrowDown");
@@ -801,14 +802,14 @@ test("Liste und Galerie: Zeilen ziehen (Stelle, Gruppe), Felder direkt bearbeite
   await expect(page.getByTestId("database-view")).toBeVisible();
 
   // Ohne Gruppen: nur die Stelle ändert sich
-  await page.getByRole("tab", { name: "Plain" }).click();
+  await pickView(page, "Plain");
   await expect(row("A1")).toBeVisible();
   await row("A1").hover();
   await row("A1").locator(".dbui-row-handle").dragTo(row("B1"), { targetPosition: { x: 40, y: 28 } });
   await expect.poll(async () => (await order()).map((t) => t.trim()).at(-1)).toBe("A1");
 
   // Galerie: Karte vor eine andere ziehen
-  await page.getByRole("tab", { name: "Gallery" }).click();
+  await pickView(page, "Gallery");
   const gallery = page.getByTestId("gallery-scroll");
   const card = (t: string) => gallery.locator(".dbui-card", { hasText: t });
   await expect(card("A1")).toBeVisible();
