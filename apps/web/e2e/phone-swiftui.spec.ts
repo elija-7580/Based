@@ -24,7 +24,7 @@ const pending = async (page: Page) => (await agents(page, { op: "pendingReviews"
 test("Home beschreibt sich und zeichnet nichts doppelt", async ({ page }) => {
   const id = await command(page, { op: "createPage", title: "Launch plan" });
   await page.evaluate((to) => { location.hash = "page-" + to; }, id);
-  await expect(page.locator(".title-input")).toHaveValue("Launch plan");
+  await expect.poll(async () => (await part(page, "page"))?.title).toBe("Launch plan");
   await tab(page, "home");
   await expect.poll(async () => (await bars(page))?.screen).toBe("home");
   await expect.poll(async () => (await rowsOf(page, "home", "recent")).map((r) => r.title)).toContain("Launch plan");
@@ -36,7 +36,11 @@ test("Home beschreibt sich und zeichnet nichts doppelt", async ({ page }) => {
   // Das Web liegt über SwiftUI und ist dort durchsichtig, sein Kopf bleibt für die Leiste im DOM.
   expect(await page.evaluate(() => [".shell", ".panel"].map((s) => { const c = getComputedStyle(document.querySelector(s)!); return [c.backgroundColor, c.backgroundImage]; }))).toEqual([["rgba(0, 0, 0, 0)", "none"], ["rgba(0, 0, 0, 0)", "none"]]);
   await act(page, "home", "tap", (await rowsOf(page, "home", "recent")).find((r) => r.title === "Launch plan")!.id);
-  await expect(page.locator(".title-input")).toHaveValue("Launch plan");
+  await expect.poll(async () => (await part(page, "page"))?.title).toBe("Launch plan");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
+  await tab(page, "home");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("home");
+  await act(page, "home", "tap", (await rowsOf(page, "home", "places")).find((r) => r.title === "Calendar")!.id);
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
   // Eine Seite des Webs deckt den Schirm darunter ganz zu.
   await expect.poll(() => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".shell")!); return c.backgroundColor !== "rgba(0, 0, 0, 0)" || c.backgroundImage !== "none"; })).toBe(true);
@@ -113,7 +117,7 @@ test("Fragen: Erwähnung aus der Hülle, gesendet mit Link, Antwort in Stücken"
   expect((ask["buttons"] as { label: string }[]).map((b) => b.label)).toEqual(["Save as page", "Continue in chat", "Put away"]);
   await expect.poll(async () => ((await part(page, "ask"))?.["sources"] as Row[]).map((r) => r.title)).toEqual(["Launch plan"]);
   await act(page, "ask", "link", "based://page/" + id);
-  await expect(page.locator(".title-input")).toHaveValue("Launch plan");
+  await expect.poll(async () => (await part(page, "page"))?.title).toBe("Launch plan");
   await expect.poll(async () => part(page, "ask")).toBeNull();
 });
 
@@ -133,6 +137,6 @@ test("Suche ist ein eigener Tab und führt zurück", async ({ page }) => {
   await act(page, "search", "query", "lease");
   await expect.poll(async () => (await rowsOf(page, "search")).map((r) => r.title)).toContain("Lease of the studio");
   await act(page, "search", "tap", (await rowsOf(page, "search")).find((r) => r.title === "Lease of the studio")!.id);
-  await expect(page.locator(".title-input")).toHaveValue("Lease of the studio");
-  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+  await expect.poll(async () => (await part(page, "page"))?.title).toBe("Lease of the studio");
+  await expect.poll(async () => (await bars(page))?.screen).toMatch(/^page:/);
 });

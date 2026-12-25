@@ -64,6 +64,12 @@ export interface NativeParts {
     /** Wechselt `rev`, öffnet sich das Feld für eine neue Zeile. */
     create?: { label: string; rev: number }; note?: { text: string; button: string }; empty?: NativeEmpty;
   };
+  /** Seite mit Text (NativePage.tsx). Der Text selbst kommt als `PagePatch` (pageText.ts), hier steht, was um ihn herum steht. */
+  page: {
+    page: string; title: string; icon?: string; /** Bild als Zeichen und als Cover: die Hülle holt es über `image`. */ iconImage?: string; detail?: string; cover?: string; readOnly?: true; links: NativeRow[]; linksTitle?: string;
+    /** Wechselt `rev`, geht die Schreibmarke dorthin. */
+    focus?: { at: "title" | "end"; rev: number }; /** Wechselt es, öffnet sich die Suche von iOS in der Seite. */ find?: number;
+  };
 }
 export type NativePart = keyof NativeParts;
 export type NativeHandlers = Record<string, (...values: never[]) => unknown>;
@@ -77,7 +83,8 @@ export const nativeScreens = (): boolean => (window as Shell).basedShell?.screen
 export const NATIVE_TAP = "based:native-tap";
 
 const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object }>();
-const send = (part: NativePart, model: unknown) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => undefined); };
+/** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. */
+export const sendPart = (part: NativePart | "text", model: unknown) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => undefined); };
 
 function install() {
   const shell = window as Shell;
@@ -105,14 +112,14 @@ export function useNativePart<K extends NativePart>(part: K, model: NativeParts[
     const handlers: NativeHandlers = new Proxy({}, { get: (_, name: string) => (...values: unknown[]) => run(name, values) });
     const old = parts.get(part);
     parts.set(part, { sent: next, on: handlers, owner });
-    if (old?.sent !== next) send(part, JSON.parse(next));
+    if (old?.sent !== next) sendPart(part, JSON.parse(next));
   }, [part, next, owner]);
   const shown = !!next;
   // Folgt im selben Augenblick ein anderer Besitzer, geht der Teil nur über: Ein Blatt schlösse sich sonst und käme neu.
   useEffect(() => () => {
     if (parts.get(part)?.owner !== owner) return;
     parts.delete(part);
-    queueMicrotask(() => { if (!parts.has(part)) send(part, null); });
+    queueMicrotask(() => { if (!parts.has(part)) sendPart(part, null); });
   }, [part, owner, shown]);
 }
 

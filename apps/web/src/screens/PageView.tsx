@@ -37,6 +37,8 @@ import { SYNC_LABEL } from "../shell/syncText.js";
 import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
 import { TodoRing } from "../components/TodoRing.js";
+import { NativePage, pageDrawnNatively } from "../mobile/NativePage.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
@@ -321,6 +323,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     {board ? <BasedIconButton label="Assign to agent…" tooltip="Assign a task from this board" icon={<Icon name="tasks" size={18} />} onClick={() => setAssignment(pageID)} />
       : <BasedButton label="Assign to agent…" variant="ghost" onClick={() => setAssignment(pageID)} />}
   </span> : null;
+  // iPhone-App: Seiten zeichnet iOS. Was dort noch kein eigenes Fenster hat (Kommentare, Auftrag, Verlauf), öffnet sich über der Seite aus dem Web.
+  const native = nativeScreens() && !!store && !!page && phone && !trashed && !guest && !format.locked && !pendingImport && !assigning && !job && !restored && !talkRequest && pageDrawnNatively(store, page);
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;
@@ -391,6 +395,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   });
   return (
     <>
+      {native ? <NativePage key={pageID} client={client} store={store} page={page} title={title} detail={"Created " + longDate(fromSwift(page.createdAt))} readOnly={readOnly} find={find?.focus} onOpenPage={onOpenPage} /> : null}
       <BasedPageHeader className="topbar page-topbar t-desc" title={title || "Untitled"}
         current={<a href={"#" + routeToHash({ name: "page", id: pageID })} className="crumb-destination" onClick={e => {
           e.preventDefault();
@@ -490,10 +495,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       {trashed ? (
         <TrashedBanner key={pageID} client={client} pageID={pageID} trash={outline?.trash ?? []} onDeleted={() => onNavigate({ name: "trash" })} />
       ) : null}
-      {find ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} onClose={() => setFind(undefined)} /> : null}
+      {find && !native ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} onClose={() => setFind(undefined)} /> : null}
       {/* Kommentare stehen neben dem Text, bei wenig Platz darüber (components/pageDiscussion.css). */}
       {discussed && talkRequest && page && !trashed ? <aside className="page-talk" aria-label="Page comments" ref={setTalkPlace} /> : null}
-      {board ? <div className="page-board" data-testid="page-content">{body}</div> : (
+      {board ? <div className="page-board" data-testid="page-content">{body}</div> : native ? null : (
       <article ref={article} className={dbID ? "page page-database" : "page"} onMouseDown={(e) => {
         // Wie Notion: Klick in die leere Fläche unter dem Inhalt setzt die Schreibmarke ans Ende (neue Zeile, wenn
         // die letzte nicht leer ist).

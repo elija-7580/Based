@@ -1,0 +1,59 @@
+// Erwähnungen hinter „@“ und „[[“: was vorgeschlagen wird und was die Wahl in den Text schreibt. Der Block-Editor und die
+// iPhone-App (apps/web/src/mobile/pageText.ts) nehmen dieselben Regeln.
+import { blockCommands as cmd, dateMentionValue, dateSuggestions, insertPage, type EditorFocus, type EditorTextRange, type WorkspaceStore } from "@based/core";
+import type { ObjectDirectory, ObjectMentionRef, PageDirectory, PageRef } from "../ui/env.js";
+
+/** Etappe 3: Treffer im @-Menü nach Art gruppiert (Reihenfolge der Arten nach ihrem besten Treffer). */
+function groupByKind(refs: ObjectMentionRef[]): ObjectMentionRef[] {
+  const order: string[] = [];
+  for (const r of refs) if (!order.includes(r.noun)) order.push(r.noun);
+  return order.flatMap((n) => refs.filter((r) => r.noun === n));
+}
+
+export type MentionItem = { kind: "page"; ref: PageRef } | { kind: "object"; ref: ObjectMentionRef } | { kind: "date"; label: string; date: Date; remind?: boolean } | { kind: "new"; title: string };
+
+/**
+ * Datumsvorschläge hinter „@“ (BSD-407 Teil 6.4, wie im alten Editor): Today/Tomorrow, Wochentage, getippte Daten; „remind
+ * …“ (z. B. „@remind fri“) setzt die Erinnerungs-Flagge. Ohne Eingabe kommt dazu „Remind me tomorrow“.
+ */
+export function mentionDates(query: string, now: Date): Extract<MentionItem, { kind: "date" }>[] {
+  const q = query.trim();
+  const remind = /^remind(?:\s+me)?(?:\s+(.*))?$/i.exec(q);
+  if (remind) return dateSuggestions(remind[1] ?? "tomorrow", now).slice(0, 4).map((d) => ({ kind: "date", label: "Remind me · " + d.label, date: d.date, remind: true }));
+  const out: Extract<MentionItem, { kind: "date" }>[] = dateSuggestions(q, now).slice(0, q ? 4 : 2).map((d) => ({ kind: "date", label: d.label, date: d.date }));
+  if (q === "") {
+    const t = dateSuggestions("tomorrow", now)[0];
+    if (t) out.push({ kind: "date", label: "Remind me · Tomorrow", date: t.date, remind: true });
+  }
+  return out;
+}
+
+/** Vorschläge zu `query`. `wiki`: hinter „[[“ nur Seiten. */
+export async function findMentions(store: WorkspaceStore, pageID: string, query: string, from: { pages?: PageDirectory | undefined; objects?: ObjectDirectory | undefined; wiki?: boolean; mayCreate: boolean }): Promise<MentionItem[]> {
+  const { pages, objects, wiki } = from;
+  const [found, things] = await Promise.all([
+    (pages?.search(query) ?? Promise.resolve([] as PageRef[])).catch(() => [] as PageRef[]),
+    // Etappe 3: Aufgaben, Personen, Calls, Mails, Dateien, Agenten … (nur hinter „@“, nicht in „[[“)
+    !wiki && objects ? objects.search(query).catch(() => [] as ObjectMentionRef[]) : Promise.resolve([] as ObjectMentionRef[]),
+  ]);
+  // wie im alten Editor: die eigene Seite, Papierkorb und gelöschte Seiten werden nicht vorgeschlagen
+  // Ein Ding, das zugleich eine Datenbankzeile ist (Person, Firma), steht nur einmal da: als Ding, das an seiner Heimat öffnet.
+  // Eine archivierte ist kein Vorschlag, auch nicht als ihre Datenbankzeile
+  const typed = new Set(things.map((t) => decodeURIComponent(t.link.slice(t.link.lastIndexOf("/") + 1))));
+  const hits = found.filter((p) => p.id !== pageID && !p.trashed && !p.missing && !typed.has(p.id) && !objects?.hidden?.(p.id)).slice(0, 8);
+  const items: MentionItem[] = [...hits.map((ref) => ({ kind: "page" as const, ref })), ...groupByKind(things.slice(0, 8)).map((ref) => ({ kind: "object" as const, ref })), ...(wiki ? [] : mentionDates(query, new Date()))];
+  // BSD-407 Teil 6.4: „New page“ legt eine Unterseite dieser Seite an und erwähnt sie (wie im alten Editor)
+  const title = query.trim();
+  if (from.mayCreate && title && !/^remind\b/i.test(title)) items.push({ kind: "new", title });
+  return items;
+}
+
+/** Die Wahl in den Text setzen, an die Stelle von „@…“. */
+export function placeMention(store: WorkspaceStore, pageID: string, range: EditorTextRange, item: MentionItem): EditorFocus | undefined {
+  if (item.kind === "page") return cmd.insertMention(store, range, { page: { _0: item.ref.id } }, item.ref.title || "Untitled");
+  if (item.kind === "object") return cmd.insertMention(store, range, { link: { _0: item.ref.link } }, item.ref.title || "Untitled");
+  if (item.kind === "date") return cmd.insertMention(store, range, { date: { _0: dateMentionValue(item.date, item.remind === true) } }, "@" + item.label);
+  let id: string | undefined;
+  store.transact("New page", (tx) => { id = insertPage(store, tx, { parent: pageID, title: item.title }); });
+  return id ? cmd.insertMention(store, range, { page: { _0: id } }, item.title) : undefined;
+}

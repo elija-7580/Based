@@ -13,13 +13,13 @@ import {
   applyInlineMarkdown, applyMarkdownShortcut, deleteBackward, deleteBlocks, deleteForward, insertBlock, moveBlocks, replaceText, splitBlock, type Focus,
 } from "./blocks.js";
 import { insertContent } from "./paste.js";
-import { runsLength, runsOf, splitRuns } from "./text.js";
+import { runsLength, runsOf, splitRuns, type Marks } from "./text.js";
 import { canNestUnder, isTextBlock, liveChildren, parentBlockID, topLevel, visibleChildren } from "./tree.js";
 
 export const FLAT_OBJECT = "\uFFFC", FLAT_BREAK = "\u2028";
 
 export interface FlatLine { id: string; block: Block; depth: number; /** Erstes Zeichen in der Seite. */ start: number; /** Ohne das „\n“ dahinter. */ length: number }
-export interface FlatEdit { from: number; to: number; insert: string; /** Entfernt „⌦“ statt „⌫“ den Umbruch. */ forward?: boolean }
+export interface FlatEdit { from: number; to: number; insert: string; /** Entfernt „⌦“ statt „⌫“ den Umbruch. */ forward?: boolean; /** Zeichenformat des Getippten, wenn es ein anderes ist als das davor (Fett an, ohne Auswahl). */ marks?: Marks }
 
 export function flatPage(store: WorkspaceStore, pageID: string): FlatLine[] {
   const out: FlatLine[] = [];
@@ -58,7 +58,8 @@ export function flatRange(lines: readonly FlatLine[], f: Focus | undefined): { f
   const l = f && lines.find((x) => x.id === f.blockId);
   if (!f || !l) return undefined;
   if ("range" in f) return { from: l.start + f.range.from, to: l.start + f.range.to };
-  const at = l.start + ("offset" in f ? Math.min(f.offset, l.length) : l.length);
+  if ("selected" in f) return { from: l.start, to: l.start + l.length };
+  const at = l.start + Math.min(f.offset, l.length);
   return { from: at, to: at };
 }
 
@@ -92,7 +93,7 @@ export function editFlat(store: WorkspaceStore, pageID: string, edit: FlatEdit):
   if (a === b && isTextBlock(a.block)) {
     if (breaks === "\n") return splitBlock(store, a.id, from - a.start, to - a.start);
     if (!insert && from !== to) return replaceText(store, { blockId: a.id, from: from - a.start, to: to - a.start }, "");
-    return typed(store, a.id, from - a.start, to - a.start, insert, breaks);
+    return typed(store, a.id, from - a.start, to - a.start, insert, breaks, edit.marks);
   }
   if (from === to) {
     // Vor oder hinter einem Block ohne Text entsteht ein eigener Absatz.
@@ -118,10 +119,10 @@ function write(store: WorkspaceStore, made: Focus | undefined, text: string): Fo
   return typed(store, made.blockId, 0, 0, text.replaceAll(FLAT_BREAK, "\n"), text);
 }
 
-function typed(store: WorkspaceStore, id: string, from: number, to: number, insert: string, breaks: string): Focus | undefined {
+function typed(store: WorkspaceStore, id: string, from: number, to: number, insert: string, breaks: string, marks?: Marks): Focus | undefined {
   // Mehrere Absätze auf einmal (Diktat, Textbaustein): Klartext, nichts wird aus Zeichen zur Überschrift.
   if (breaks.includes("\n")) return insertContent(store, { blockId: id, from, to }, { text: insert, plainOnly: true });
-  const f = replaceText(store, { blockId: id, from, to }, insert, insert.length > 1 ? { coalesce: null } : {});
+  const f = replaceText(store, { blockId: id, from, to }, insert, { ...(insert.length > 1 ? { coalesce: null } : {}), ...(marks ? { marks } : {}) });
   if (!f || !("offset" in f) || from !== to) return f;
   const last = insert.at(-1)!;
   // Dieselben Kürzel wie an der Tastatur: „- “, „## “, „---“, dann **fett** beim schließenden Zeichen.
