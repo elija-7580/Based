@@ -919,7 +919,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Im leeren Workspace steht hier der Schnellstart (Elija 24.12.2026).
   const recentCards = <section className="home-jump" aria-label={resume ? "Jump back in" : "Start here"} data-testid="home-notes">
     <header className="home-section-head"><h2 className="t-heading">{resume ? "Jump back in" : "Start here"}</h2></header>
-    {recent.length ? <div className="based-jump-row" data-testid="home-recent">{recent.map((r) => <BasedJumpCard key={r.id} tone={pageTone(r.id)} title={r.title} ariaLabel={`Open ${r.title}`}
+    {recent.length ? <div className="based-jump-row" data-testid="home-recent">{recent.map((r) => <BasedJumpCard key={r.id} tone={pageTone(r.id)} title={r.title}
       icon={<IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} />} end={ago(recentList.find((e) => e.id === r.id)?.at ?? now, now)} onClick={() => onOpenPage(r.id)} />)}</div> : null}
     {resume ? null : quickActions}
   </section>;

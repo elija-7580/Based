@@ -82,7 +82,7 @@ for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000], [390, 844]
       await expect(page.getByTestId("mail-reply-review")).toContainText("When are you free?");
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("mail-reply-review")).toHaveCount(0);
-      const recent = home.getByTestId("home-recent").getByRole("button", { name: phone ? /^Packing list/ : "Open Packing list" });
+      const recent = home.getByTestId("home-recent").getByRole("button", { name: /^Packing list/ });
       await expect(recent).toBeVisible();
       if (phone) await recent.tap();
       else await recent.press("Enter");

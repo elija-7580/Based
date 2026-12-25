@@ -619,12 +619,12 @@ for (const theme of ["light", "dark"] as const) {
     }
     await page.goto("/#home");
     const recent = page.getByTestId("home-recent");
-    await expect(recent.getByRole("button").first()).toHaveAccessibleName("Open A very long page title that goes on and on and on");
-    await expect(recent.getByRole("button", { name: "Open Projects" })).toBeVisible();
+    await expect(recent.getByRole("button").first()).toHaveAccessibleName(/^A very long page title that goes on and on and on/);
+    await expect(recent.getByRole("button", { name: /^Projects/ })).toBeVisible();
     // Auch hier trägt jede Seite ohne eigenes Icon ihr Zeichen, ohne Fläche wie in der Seitenleiste.
     const tintOf = (scope: import("@playwright/test").Locator) => scope.getByTestId("page-tile").first().evaluate((el) => `${getComputedStyle(el).backgroundColor} ${el.getBoundingClientRect().width}`);
     await expect(recent.getByTestId("page-tile")).toHaveCount(await recent.getByRole("button").count());
-    const inRecent = await tintOf(recent.getByRole("button", { name: "Open Projects" }));
+    const inRecent = await tintOf(recent.getByRole("button", { name: /^Projects/ }));
     expect(inRecent).toBe("rgba(0, 0, 0, 0) 20");
     expect(await tintOf(page.getByRole("navigation", { name: "Workspace" }).getByRole("treeitem", { name: "Projects" }))).toBe(inRecent);
 
@@ -636,7 +636,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 
     // Eine Seite aus „Recent“ öffnet sie
-    await recent.getByRole("button", { name: "Open Projects" }).click();
+    await recent.getByRole("button", { name: /^Projects/ }).click();
     await expect(page).toHaveURL(new RegExp(`#page-${ids[0]}`));
   });
 }
