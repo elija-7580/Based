@@ -1,0 +1,245 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// The new website (src/next). Builds it once and checks what a visitor, a search engine and the server rely on.
+import { createHash } from "node:crypto";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+import { PAGES, build, bundle, outFile, preview, quickEntry } from "../scripts/build-next.mjs";
+import { CONSENT as SITE_CONSENT, SITE, text } from "../src/next/lib/html.mjs";
+import { act } from "../src/next/demo/act.mjs";
+import { MINIS } from "../src/next/demo/minis.mjs";
+import { SCREENS, app } from "../src/next/demo/views.mjs";
+import { world } from "../src/next/demo/world.mjs";
+import { MARK } from "../src/next/lib/brand.mjs";
+import { NAMES, art } from "../src/next/lib/ink.mjs";
+import { DESK, drawing, tone } from "../src/next/lib/look.mjs";
+import { VIEW_NAMES } from "../src/next/lib/pairs.mjs";
+import { SENTENCES } from "../src/next/pages/product.mjs";
+
+/** The sentence the server stores with every address. Reading the file keeps the server out of this test. */
+const CONSENT = /const CONSENT = "basednotes\.app [\d-]+: ([^"]+)"/.exec(readFileSync(new URL("../server/waitlist.mjs", import.meta.url), "utf8"))[1];
+const OUT = mkdtempSync(join(tmpdir(), "based-next-"));
+after(() => rmSync(OUT, { recursive: true, force: true }));
+build(OUT);
+const pages = PAGES.map((p) => ({ ...p, html: readFileSync(join(OUT, outFile(p)), "utf8") }));
+const each = (f) => { const bad = pages.flatMap((p) => [f(p)].flat().filter(Boolean).map((x) => `${p.path}: ${x}`)); assert.deepEqual(bad, []); };
+const attrs = (html, re) => [...html.matchAll(re)].map((m) => m[1]);
+const parse = (file) => { const M = {}; new vm.Script(file.replace(/^export /gm, "")).runInNewContext(M); return M; };
+
+test("Every page has one headline, its own title and a description that fits a search result", () => {
+  each((p) => attrs(p.html, /<h1[\s>]()/g).length === 1 ? null : "needs exactly one h1");
+  each((p) => p.index === false || (p.title.length >= 25 && p.title.length <= 62) ? null : `title has ${p.title.length} characters: ${p.title}`);
+  each((p) => p.index === false || (p.description.length >= 90 && p.description.length <= 162) ? null : `description has ${p.description.length} characters`);
+  for (const k of ["title", "description", "path"]) assert.equal(new Set(PAGES.map((p) => p[k])).size, PAGES.length, `two pages share a ${k}`);
+});
+
+test("Headings go down one level at a time", () => {
+  each((p) => { let last = 0; const main = p.html.slice(p.html.indexOf("<main"), p.html.indexOf("</main>")); return attrs(main, /<h([1-6])[\s>]/g).map(Number).map((n) => { const jump = n > last + 1; const was = last; last = n; return jump ? `h${n} after h${was}` : null; }); });
+});
+
+test("Canonical address, sharing picture and structured data are complete", () => {
+  each((p) => p.index === false ? (p.html.includes('content="noindex"') ? null : "noindex missing") : p.html.includes(`<link rel="canonical" href="${SITE}${p.path}">`) ? null : "canonical missing");
+  each((p) => { const og = /property="og:image" content="([^"]+)"/.exec(p.html)[1].replace(SITE, ""); return existsSync(join(OUT, og)) ? (p.index !== false && og === "/og.png" ? "has no sharing picture of its own, run og-next.mjs" : null) : `${og} missing`; });
+  each((p) => {
+    const g = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(p.html)[1])["@graph"], types = g.map((x) => x["@type"]), bad = [];
+    if (!types.includes("Organization") || !types.includes("WebSite")) bad.push("organisation or site missing");
+    if (p.crumbs && !types.includes("BreadcrumbList")) bad.push("breadcrumb missing");
+    for (const [q] of p.faq ?? []) if (!p.html.includes(q)) bad.push(`answer only in the data: ${q}`);
+    if (/"undefined"|"null"/.test(JSON.stringify(g))) bad.push("empty value");
+    return bad;
+  });
+});
+
+test("Every link and every file exists, and every page is linked from another one", () => {
+  const files = new Set(readdirSync(OUT, { recursive: true }).map((f) => `/${f}`)), known = new Map(pages.map((p) => [p.path, p]));
+  const seen = new Set();
+  each((p) => attrs(p.html, /\s(?:href|src)="([^"]+)"/g).map((h) => {
+    if (/^(https:|mailto:|\/api\/)/.test(h)) return null; // /api/ is answered by the server
+    const [path, frag] = h.split("#"), to = path ? known.get(path) : p;
+    if (path && path !== p.path) seen.add(path);
+    if (path && !to) return files.has(path) ? null : `${h} leads nowhere`;
+    return frag && !to.html.includes(`id="${frag}"`) ? `${h}: no such place` : null;
+  }));
+  each((p) => attrs(p.html, /srcset="([^"]+)"/g).flatMap((s) => s.split(", ").map((x) => x.split(" ")[0])).map((f) => files.has(f) ? null : `${f} missing`));
+  assert.deepEqual(PAGES.filter((p) => p.index !== false && !seen.has(p.path)).map((p) => p.path), []);
+});
+
+test("Addresses that are online today keep working", () => {
+  const old = attrs(readFileSync(new URL("../public/sitemap.xml", import.meta.url), "utf8"), /<loc>https:\/\/[^/]+([^<]*)<\/loc>/g);
+  assert.ok(old.length > 5);
+  assert.deepEqual(old.filter((u) => !PAGES.some((p) => p.path === u)), []);
+  for (const f of ["robots.txt", "favicon.svg", "googleabce878e470a9194.html", "mail/banner.png"]) assert.ok(existsSync(join(OUT, f)), f);
+});
+
+test("Sitemap and llms.txt list the pages a search engine should read", () => {
+  const map = attrs(readFileSync(join(OUT, "sitemap.xml"), "utf8"), /<loc>([^<]+)<\/loc>/g), want = PAGES.filter((p) => p.index !== false).map((p) => SITE + p.path);
+  assert.deepEqual(map, want);
+  const llms = readFileSync(join(OUT, "llms.txt"), "utf8");
+  for (const u of want) assert.ok(llms.includes(`(${u})`), u);
+});
+
+test("Nothing is loaded from another host, pictures have a size and a text", () => {
+  each((p) => attrs(p.html, /<(?:script|img|source|iframe|link rel="(?:stylesheet|icon|preload)")[^>]*?\s(?:src|href|srcset)="(https?:[^"]+)"/g));
+  assert.doesNotMatch(readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8"), /url\(\s*["']?https?:|@import/);
+  each((p) => [...p.html.matchAll(/<img[^>]*>/g)].map(([i]) => /\swidth="\d+"/.test(i) && /\sheight="\d+"/.test(i) && /\salt="/.test(i) ? null : i.slice(0, 90)));
+});
+
+test("The folder the server hands out is what the sources build", () => {
+  const list = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(dir, join(f.parentPath, f.name))).sort(), at = fileURLToPath(new URL("../public", import.meta.url));
+  assert.deepEqual(list(at), list(OUT), "run: pnpm --filter @based/website build");
+  assert.deepEqual(list(OUT).filter((f) => !readFileSync(join(at, f)).equals(readFileSync(join(OUT, f)))), [], "run: pnpm --filter @based/website build");
+});
+
+test("Visits are counted only after a yes, and the privacy policy describes this site", () => {
+  const code = readFileSync(new URL("../src/next/client/visits.mjs", import.meta.url), "utf8");
+  const visit = (stored) => {
+    const store = new Map(stored ? [["based-analytics-consent", stored]] : []), clicks = {}, scripts = [], node = (k) => ({ hidden: true, addEventListener: (_, f) => { clicks[k] = f; }, focus() {}, closest: () => ({}), querySelector: (q) => node(q) }), slip = node("slip");
+    const M = { window: {}, location: { origin: "https://basednotes.app", pathname: "/download/", search: "?i=secret" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, document: { head: { append: (s) => scripts.push(s.src) }, createElement: () => ({}), querySelector: (q) => (q === "[data-visits]" ? slip : node(q)) } };
+    new vm.Script(`${code.replace(/^export /gm, "")}\nstart();`).runInNewContext(M);
+    return { M, slip, clicks, scripts, store };
+  };
+  const first = visit(); assert.equal(first.slip.hidden, false); assert.deepEqual(first.scripts, []);
+  first.clicks["[data-yes]"](); assert.deepEqual(first.scripts, ["/matomo.js"]); assert.equal(first.slip.hidden, true); assert.ok(!JSON.stringify(first.M.window).includes("secret"), "an invitation link must not reach the statistics");
+  const no = visit(); no.clicks["[data-no]"](); assert.deepEqual(no.scripts, []); assert.equal(no.store.get("based-analytics-consent"), "declined");
+  assert.deepEqual([visit("declined").scripts, visit("declined").slip.hidden, visit("accepted").scripts], [[], true, ["/matomo.js"]]);
+  each((p) => /<aside class="vis[^>]* hidden>/.test(p.html) && p.html.includes("data-visits-again") ? null : "no way to change the answer");
+  const said = text(pages.find((p) => p.path === "/privacy/").html); assert.match(said, /Matomo/); assert.match(said, /Privacy settings/); assert.doesNotMatch(said, /Schibsted/);
+});
+
+test("The waitlist shows the sentence the server stores", () => {
+  assert.equal(SITE_CONSENT, CONSENT);
+  each((p) => { const forms = attrs(p.html, /<form[^>]*data-waitlist()/g).length; return p.html.split(CONSENT).length - 1 >= forms ? null : "form without the consent sentence"; });
+});
+
+test("The new texts keep to the writing rules", () => {
+  const RULES = /—|–|·|\bdelve|tapestry|testament|landscape|seamless|robust|leverage|elevate|\bunlock|empower|game.?changer|revolution|cutting.?edge|crucial|pivotal|vibrant|comprehensive|furthermore|moreover|ultimately|excited to|thrilled|not just|\bjourney|supercharge|effortless/i;
+  // Docs and legal pages come from their own files and are checked where they are written.
+  const own = pages.filter((p) => !/^\/(docs|imprint|privacy|download)\//.test(p.path));
+  const bad = own.flatMap((p) => { const main = p.html.slice(p.html.indexOf("<main"), p.html.indexOf("</main>")).replace(/<script[\s\S]*?<\/script>/g, ""); const t = `${p.title}\n${p.description}\n${text(main)}`; const m = RULES.exec(t); return m ? [`${p.path}: …${t.slice(Math.max(0, m.index - 40), m.index + 40)}…`] : []; });
+  assert.deepEqual(bad, []);
+});
+
+test("Name and price say the same on every page, and nothing is promised that was not decided", () => {
+  const own = pages.filter((p) => !/^\/(docs|imprint|privacy|download)\//.test(p.path)), said = (p) => text(p.html.slice(p.html.indexOf("<main"), p.html.indexOf("</main>")));
+  assert.deepEqual(own.filter((p) => /1,000 users|Based Cloud|hosted (version|plan) is (coming|planned)/i.test(said(p))).map((p) => p.path), []);
+  const price = said(pages.find((p) => p.path === "/pricing/"));
+  assert.match(price, /free for everyone/); assert.match(price, /Support for companies Coming soon/); assert.match(price, /Company licence Coming soon/);
+  each((p) => p.html.includes('"offers"') && !/"price":"0"/.test(p.html) ? "the data for search engines names another price" : null);
+});
+
+test("What the site says about approvals is true in the code", () => {
+  const code = readFileSync(new URL("../../../packages/brain/src/agents/permissions.ts", import.meta.url), "utf8"), must = /const MUST_ASK[\s\S]*?\]\]\);/.exec(code)[0];
+  for (const tool of ["mail_send", "calendar_invite", "github_comment"]) assert.ok(must.includes(`"${tool}"`), `${tool} can run without a question, so the contract on the home page is wrong`);
+});
+
+test("The pen never replaces the printed words", () => {
+  const h1 = (path) => text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(pages.find((p) => p.path === path).html)[1]).replace(/ (?=[.,])/g, "");
+  assert.equal(h1("/"), "Your software has you running errands.");
+  assert.equal(h1("/self-hosting/"), "Your office is on someone else's computer.");
+  each((p) => attrs(p.html, /<i class="hand" data-pen="[^"]+"([^>]*)>/g).map((x) => x.includes('aria-hidden="true"') ? null : "a correction is read out twice"));
+});
+
+test("Guides name their sources, and other apps come before Based", () => {
+  const guides = pages.filter((p) => /^\/guides\/.+/.test(p.path)); assert.equal(guides.length, 5);
+  for (const g of guides) assert.ok(attrs(/<ul class="src">([\s\S]*?)<\/ul>/.exec(g.html)[1], /href="(https:[^"]+)"/g).length >= 2, g.path);
+  const rows = attrs(guides.find((p) => p.path.includes("notion")).html, /<th scope="row">([^<]+)<\/th>/g);
+  assert.equal(rows.indexOf("Based"), 5);
+});
+
+test("Both fonts come with their licence", () => {
+  const files = readdirSync(join(OUT, "assets"));
+  for (const f of ["display", "pen"]) { assert.ok(files.some((x) => new RegExp(`^${f}\\.\\w+\\.woff2$`).test(x)), f); assert.match(readFileSync(join(OUT, "assets", `${f}-OFL.txt`), "utf8"), /SIL OPEN FONT LICENSE/i); }
+});
+
+test("The script is one valid file without imports, also in the preview", () => {
+  const js = readdirSync(join(OUT, "assets")).find((f) => f.endsWith(".js"));
+  for (const src of [bundle(), readFileSync(join(OUT, "assets", js), "utf8")]) { assert.doesNotMatch(src, /^\s*(import|export)\s/m); new vm.Script(src); }
+  assert.ok(Buffer.byteLength(bundle()) < 120_000, "the script stays below 120 KB");
+  const dir = mkdtempSync(join(tmpdir(), "based-preview-"));
+  try { preview(dir); const html = readFileSync(join(dir, "index.html"), "utf8"); assert.equal(attrs(html, /<template data-page="([^"]+)"/g).length, PAGES.length - 1); assert.doesNotMatch(html, /(?:src|href)="\/(?!\/|api\/)/); } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("The demo draws every screen and changes only its own copy", () => {
+  for (const id of Object.keys(SCREENS)) { const s = world(); s.uid = "t"; s.screen = id; s.bare = ""; assert.match(app(s), /class="a-main"/, id); }
+  const a = world(), b = world(); a.uid = b.uid = "t";
+  act(a, "allow", a.runs.find((r) => r.status === "needs").id, null);
+  assert.equal(a.runs.filter((r) => r.status === "needs").length, b.runs.filter((r) => r.status === "needs").length - 1);
+  assert.deepEqual(b.runs, world().runs);
+});
+
+test("The calendar page shows what the parser of the app makes of each sentence", () => {
+  const { parseQuickEntry } = parse(quickEntry()), day = (ms) => new Date(ms).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }).replace(",", ""), time = (ms) => new Date(ms).toTimeString().slice(0, 5);
+  const main = text(pages.find((p) => p.path === "/calendar/").html);
+  for (const [sentence, title, when, more] of SENTENCES) {
+    const r = parseQuickEntry(sentence, new Date(2027, 0, 11, 9, 40)), span = `${time(r.startMs)} to ${time(r.endMs)}`, rule = r.recurrence;
+    assert.equal(r.title, title, sentence);
+    if (rule) assert.equal(when, `Every ${day(r.startMs).split(" ")[0]} until ${day(new Date(`${rule.until}T12:00`).getTime()).split(" ").slice(1).join(" ")}, ${span}`); else assert.equal(when, `${day(r.startMs)}, ${span}`);
+    assert.equal(more?.toLowerCase(), r.location ? `at ${r.location.toLowerCase()}` : r.calendar ? `in the calendar ${r.calendar}` : undefined, sentence);
+    assert.ok(main.includes(title) && main.includes(when), `${sentence} is missing on the page`);
+  }
+});
+
+test("Comparisons say on both sides what they mean, also without the pen", () => {
+  each((p) => attrs(p.html, /<div class="gp"[^>]*>([\s\S]*?)<\/div><\/div><\/section>/g).flatMap((g) => g.split('<div role="row">').slice(1)).map((row) => /\w/.test(text(row.split('role="cell">')[1] ?? "")) ? null : `a gap without a way around it: ${text(row).slice(0, 50)}`));
+  each((p) => attrs(p.html, /(<td[^>]*class="mx-m"[^>]*>[\s\S]*?<\/td>)/g).map((c) => text(c) ? null : "a tick or a cross that a screen reader can't read"));
+  const db = pages.find((p) => p.path === "/databases/").html;
+  assert.equal(VIEW_NAMES.length, 10); for (const v of VIEW_NAMES) assert.ok(db.includes(`<h3>${v}</h3>`), v);
+});
+
+test("The four small examples do what the paragraph next to them says", () => {
+  const go = (kind, ...steps) => { const m = MINIS[kind]; return m.draw(steps.reduce((s, [n, a]) => m.act(s, n, a), m.start())); };
+  assert.match(go("rollup"), /€4,200/); assert.match(go("rollup", ["link", "2"]), /€4,850/); assert.match(go("rollup", ["link", "0"], ["link", "1"]), /€0/);
+  assert.match(go("fill", ["ask"], ["pick", "3"], ["take"]), /3 values filled in/); assert.match(go("fill", ["ask"], ["drop"]), /The column is empty/);
+  assert.match(go("history", ["see", "2"]), /3 blocks differ from now/); assert.match(go("history", ["see", "2"], ["restore"]), /before restore/); assert.equal(go("history", ["see", "2"], ["restore"], ["undo"]), go("history", ["see", "2"]));
+  assert.match(go("issue", ["close"]), /Close this issue\?/); assert.match(go("issue", ["close"], ["no"]), /In progress/); assert.match(go("issue", ["close"], ["yes"]), /Closed on GitHub/);
+});
+
+test("Every page stands on a coloured desk, and the browser frame has the same colour", () => {
+  const css = readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8");
+  for (const [t, [light, dark]] of Object.entries(DESK)) assert.deepEqual(attrs(css, new RegExp(`--${t}: (#\\w{6});`, "g")), [light, dark], `${t} differs between look.mjs and site.css`);
+  each((p) => /<body[^>]* data-tone="(\w+)"/.exec(p.html)?.[1] === tone(p.path) && DESK[tone(p.path)] ? null : "has no colour");
+  each((p) => attrs(p.html, /<meta name="theme-color" content="([^"]+)"/g).join() === DESK[tone(p.path)].join() ? null : "browser frame has another colour");
+});
+
+test("Drawings exist, are used and stay out of the way of a screen reader", () => {
+  for (const n of NAMES) assert.match(art(n), /^<svg[^>]* aria-hidden="true"/, n);
+  for (const p of PAGES) if (drawing(p.path)) assert.ok(NAMES.includes(drawing(p.path)), p.path);
+  each((p) => p.html.includes("<!--art-->") ? "the place for the drawing is still empty" : null);
+  const files = ["lib/look.mjs", "lib/html.mjs", "lib/paper.mjs", "lib/pairs.mjs", "pages/home.mjs", "pages/product.mjs", "pages/more.mjs"].map((f) => readFileSync(new URL(`../src/next/${f}`, import.meta.url), "utf8")).join();
+  assert.deepEqual(NAMES.filter((n) => !files.includes(`"${n}"`)), [], "drawn but shown nowhere");
+});
+
+test("One mark everywhere: header, footer, browser tab and the files for others", () => {
+  const outline = attrs(MARK, /\sd="([^"]+)"/g);
+  assert.ok(outline.length > 3);
+  each((p) => { const brand = /<a class="brand"[^>]*aria-label="Based Notes, home"[^>]*>([\s\S]*?)<\/a>/.exec(p.html)?.[1]; return brand && outline.every((d) => brand.includes(d)) ? null : "brand missing or drawn differently"; });
+  each((p) => (p.html.split(outline.at(-1)).length === 3 ? null : "the mark belongs in the header and at the end of the footer"));
+  for (const f of ["mark.svg", "mark-dark.svg"]) assert.ok(outline.every((d) => readFileSync(join(OUT, f), "utf8").includes(d)), `${f} shows another mark`);
+});
+
+test("Tab icons bring their own background and get a new address with every new picture", () => {
+  const links = (h) => attrs(h, /<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g), want = links(readFileSync(join(OUT, "index.html"), "utf8"));
+  assert.equal(want.length, 3);
+  each((p) => links(p.html).join() === want.join() ? null : "other icons than the home page");
+  for (const f of want) {
+    const [, sum] = /^\/assets\/(?:tab|touch)\.([0-9a-f]{10})\.(?:svg|png)$/.exec(f);
+    assert.equal(createHash("sha256").update(readFileSync(join(OUT, f))).digest("hex").slice(0, 10), sum, f);
+  }
+  // Safari ignores prefers-color-scheme inside an icon: a bare black B would vanish in its dark address bar.
+  const svg = readFileSync(join(OUT, "favicon.svg"), "utf8");
+  assert.match(svg, /<rect width="100" height="100"[^>]*fill="#FFFFFF"/); assert.doesNotMatch(svg, /prefers-color-scheme/);
+  // Asked for by name, without reading the page.
+  assert.equal(readFileSync(join(OUT, "favicon.ico")).readUInt16LE(2), 1);
+  assert.equal(readFileSync(join(OUT, "apple-touch-icon.png")).readUInt32BE(16), 180);
+});
+
+test("The key for IndexNow lies where Bing looks for it", () => {
+  const [key] = readdirSync(OUT).filter((f) => /^[0-9a-f]{32}\.txt$/.test(f));
+  assert.equal(readFileSync(join(OUT, key), "utf8"), key.slice(0, -4));
+});
