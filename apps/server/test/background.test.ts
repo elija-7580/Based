@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentStore, localBackend, ModelEngine, TaskRunner, type AIProvider, type ChatMessage } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { openNodeDatabase } from "@based/sync/node";
@@ -63,6 +63,23 @@ describe("Server-owned project planning", () => {
     cleanups.push(() => app.close());
     expect((await get(app.url + "/agents/v1/background", {})).status).toBe(401);
     expect((await get(app.url + "/agents/v1/background")).body).toMatchObject({ enabled: true, model: "fake/m" });
+  });
+
+  it("starts a new request at once instead of at the next round, and never in a loop", async () => {
+    const s = fixture(answer);
+    s.scheduler.start();
+    cleanups.push(() => s.scheduler.stop());
+    s.enable();
+    const id = s.submit();
+    await vi.waitFor(() => expect(s.a.task(id).data.state).toBe("done"));
+    // A failed request waits for a person. Its own notes do not wake the next round.
+    const failed = s.submit();
+    await vi.waitFor(() => expect(s.seen.length).toBeGreaterThan(1));
+    await new Promise((r) => setTimeout(r, 50));
+    const calls = s.seen.length;
+    await new Promise((r) => setTimeout(r, 100));
+    expect(s.a.task(failed).data.state).not.toBe("done");
+    expect(s.seen).toHaveLength(calls);
   });
 
   it("does not adopt old requests, outside projects, personal examples or unrelated projects", async () => {

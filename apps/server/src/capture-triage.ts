@@ -174,7 +174,10 @@ export class CaptureTriage {
       await this.filing.cycle();
       if (this.active || this.since === undefined) return;
     }
-    for (const id of this.pending) {
+    // Everything that was waiting at this tick, one after the other. A failure ends the round, so an outage costs one
+    // attempt per tick and not the only attempt of every capture.
+    for (const id of [...this.pending]) {
+      if (!this.available) return;
       const item = this.input(id);
       if (!item) continue;
       this.pending.delete(id);
@@ -205,7 +208,7 @@ export class CaptureTriage {
         this.active = undefined;
         if (this.since !== undefined) ledger.finish(key, done ? "done" : "uncertain");
       }
-      return;
+      if (!done) return;
     }
   }
 }

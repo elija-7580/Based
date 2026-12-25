@@ -243,7 +243,12 @@ export class TaskRowAgents {
     this.repeats.clear();
     // Wiederholung zuerst: sie hängt am Stand der Zeile, nicht daran, wer zuständig ist (taskRepeat.ts).
     for (const id of repeats) this.guard(() => { repeatTask(this.store, id); });
-    for (const id of rows) this.guard(() => this.assignRow(id));
+    // Ein Abgleich mit 1000 Zeilen (oder der Start) las sonst je Zeile alle Agenten, Squads und Läufe neu.
+    const lookup = new AssignLookup(this.agents);
+    const detach = rows.length > 1 ? this.store.observe((c) => lookup.note(c)) : undefined;
+    try {
+      for (const id of rows) this.guard(() => this.assignRow(id, detach && lookup));
+    } finally { detach?.(); }
     for (const id of runs) this.guard(() => this.report(id));
   }
 
@@ -252,7 +257,7 @@ export class TaskRowAgents {
   }
 
   /** Für jeden Agenten oder Squad in der Zeile, der sie noch nicht hat: ein wartender Lauf. Gibt die neuen Läufe zurück. */
-  assignRow(rowID: string): Rec<RunData>[] {
+  assignRow(rowID: string, shared?: AssignLookup): Rec<RunData>[] {
     const store = this.store;
     if (store.isReadOnly) return [];
     const row = store.blocks.get(rowID);
@@ -281,7 +286,7 @@ export class TaskRowAgents {
     }
     if (this.agents.pinnedOnly || !plainText(row.text).trim()) return [];
     // einmal lesen für alle Zuweisungen dieser Zeile (Läufe, Agenten, Squads)
-    const lookup = new AssignLookup(this.agents);
+    const lookup = shared ?? new AssignLookup(this.agents);
     const tracker = isTaskTracker(store.blocks.get(db.blockID));
     const flow = tracker ? this.workflowRun(row, db, lookup) : [];
     const wanted = rowAgents(row, db);
