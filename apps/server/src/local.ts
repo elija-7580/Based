@@ -3,11 +3,12 @@
 // Damit die Kommandozeile (`based`) ihn findet, schreibt er eine Discovery-Datei (Adresse, PID, Pfad der Token-Datei;
 // ohne Token) und den Token in eine eigene Datei, beide nur für den Besitzer lesbar (0600). Beim Beenden räumt er
 // beides weg – aber nur, wenn die Dateien noch zu diesem Prozess gehören (ein zweiter Start überschreibt sie).
-import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { desktopPlaces, type DesktopChannel } from "@based/core";
+
+export { loginShellPath, mergePath } from "./login-path.js";
 
 export interface LocalDiscovery {
   v: 1;
@@ -70,28 +71,6 @@ export function removeLocalDiscovery(home: string, pid: number = process.pid, ch
   rmSync(p.discovery, { force: true });
   rmSync(p.token, { force: true });
   return true;
-}
-
-/**
- * PATH der Login-Shell. Aus dem Finder gestartete Apps bekommen nur /usr/bin:/bin:…; Coding-Agenten (npx, codex,
- * claude aus Homebrew/nvm) fände der Sidecar sonst nicht. Fehler → `undefined` (dann bleibt der PATH, wie er ist).
- */
-export function loginShellPath(shell: string | undefined, run: (shell: string) => string = (sh) => execFileSync(sh, ["-ilc", 'printf "__BASED_PATH__%s" "$PATH"'], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] })): string | undefined {
-  if (process.platform === "win32") return undefined;
-  try {
-    const out = run(shell && shell.startsWith("/") ? shell : "/bin/zsh");
-    const path = out.slice(out.lastIndexOf("__BASED_PATH__") + "__BASED_PATH__".length).trim();
-    return out.includes("__BASED_PATH__") && path.includes("/") ? path : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Login-PATH vorn, bisherige Einträge dahinter (ohne Doppelte). */
-export function mergePath(login: string | undefined, current: string | undefined): string | undefined {
-  if (!login) return current;
-  const seen = new Set<string>();
-  return [...login.split(":"), ...(current ?? "").split(":")].filter((p) => p !== "" && !seen.has(p) && (seen.add(p), true)).join(":");
 }
 
 /**
