@@ -11,7 +11,7 @@ import { ServerAgents } from "../src/agent-engine.js";
 import { storeRunBackend } from "../src/scheduler.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { MailTransportError } from "../src/mail/transport.js";
-import { startApp } from "./helpers.js";
+import { post, startApp } from "./helpers.js";
 import { reviewPrompt } from "@based/brain/mail";
 import { accountInput, ME, until } from "./mail-helpers.js";
 
@@ -157,6 +157,33 @@ describe("Mail-Werkzeuge in Läufen auf dem Server", () => {
     expect(run.data.status).toBe("done");
     expect(bodies[0]).not.toContain("mail_list");
   });
+});
+
+// 25. 12. 2026: „Assign to agent“ an einer Mail gab dem Lauf nur den Auftrag; er wusste nicht, um welche Mail es geht.
+it("tells an assigned run which conversation it came from; mail_read opens it by that id", async () => {
+  const transport = new FakeMailTransport();
+  const box = transport.mailbox(ME);
+  await box.deliver({ from: "anna@example.net", subject: "Private subject", text: "The workshop starts on Friday." });
+  let source = "";
+  const m = model([() => callTool("a", "mail_read", { id: source }), () => say("It starts on Friday.")]);
+  const app = await startApp({ scheduleEvery: false, mail: { transport, pollMs: 20, retryMs: 10 },
+    agentEngine: (store, ctx) => new ServerAgents(store, { env: { BASED_ANTHROPIC_API_KEY: "sk-test" }, fetch: m.fetch, mail: ctx.mail }).engine() });
+  apps.push(app);
+  await app.mail.addAccount(accountInput());
+  await until(async () => (await app.mail.accounts())[0]?.state === "connected", "first sync");
+  const thread = (await app.mail.threads()).threads[0]!;
+  const result = await post(app.url + "/mail/v1/delegate", { accountID: thread.accountId, threadID: thread.id, to: { agentID: MAIN_AGENT_ID }, text: "When does it start?" });
+  source = String(result.body!.sourceID);
+  const runID = String(result.body!.runID);
+  expect(source).toMatch(/^mail:/);
+  const agents = new AgentStore(app.sync.store);
+  await until(async () => { await app.scheduler.cycle(); return ["done", "failed", "needsYou"].includes(agents.run(runID)!.data.status); }, "run to finish");
+  expect(agents.run(runID)!.data).toMatchObject({ status: "done", result: "It starts on Friday." });
+  expect(m.bodies[0]).toContain(source);
+  expect(m.bodies[0]).not.toMatch(/Private subject|anna@example/);
+  expect(m.bodies[1]).toContain("The workshop starts on Friday.");
+  // Im Workspace steht die Mail nur im Verlauf des Laufs (was das Werkzeug lieferte), nicht an Aufgabe, Lauf oder Verbindung.
+  expect(JSON.stringify([...app.sync.store.blocks.values()].filter((b) => b.type !== "transcriptChunk"))).not.toMatch(/Private subject|anna@example/);
 });
 
 it("runs daily reply preparation under the scheduler and blocks attempted sends even in free mode", async () => {

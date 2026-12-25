@@ -83,7 +83,7 @@ export type AssetGetResult =
   | { ok: true; bytes: ArrayBuffer }
   | { ok: false; code: string; message: string };
 
-export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "call" | "calendar" | "calendarBatch" | "newTask" | "agents" | "completeDue" | "completeTodo" | "todoToTask" }>;
+export type UndoableCommand = Extract<Command, { op: "rename" | "drop" | "moveToSection" | "moveInto" | "deleteTeamspace" | "crm" | "call" | "calendar" | "calendarBatch" | "newTask" | "agents" | "completeDue" | "completeDueMany" | "completeTodo" | "todoToTask" }>;
 
 export type Command =
   | { op: "createPage"; parent?: string; section?: string; title?: string; after?: string; format?: { font?: "default" | "serif" | "mono"; smallText?: boolean; fullWidth?: boolean } }
@@ -144,6 +144,8 @@ export type Command =
   | { op: "agents"; q: import("./agents.js").AgentRemoval }
   /** Aufgabe oder Kästchen abhaken, Kästchen zur Aufgabe machen: wie die gleichnamigen Anfragen, mit Schrittkennung. */
   | { op: "completeDue"; rowID: string }
+  /** Mehrere fällige Zeilen auf einmal abhaken, auch aus verschiedenen Datenbanken: ein Undo-Schritt. Antwort `{ marked }`. */
+  | { op: "completeDueMany"; rowIDs: string[] }
   | { op: "completeTodo" | "todoToTask"; blockID: string }
   /** Befehl ausführen und seine Schrittkennung mitgeben; `undoStep` nimmt genau diesen Schritt zurück (shell/pageUndo.ts). */
   | { op: "undoable"; command: UndoableCommand }
@@ -350,7 +352,7 @@ export type Request =
   /** BSD-90: Stellen, an denen der Titel der Seite als reiner Text vorkommt (Antwort: UnlinkedMentionInfo[]). */
   | { type: "unlinkedMentions"; pageID: string }
   /** BSD-278: fällige, offene Datenbank-Zeilen im Fenster (Antwort: DueItem[] aus @based/brain/home). */
-  | { type: "dueItems"; fromMs: number; toMs: number }
+  | { type: "dueItems"; fromMs: number; toMs: number; limit?: number }
   | { type: "datedSources" }
   | { type: "datedPages"; fromMs: number; toMs: number; databaseIDs: string[] }
   | { type: "openTasks" }

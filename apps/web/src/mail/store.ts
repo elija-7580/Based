@@ -463,9 +463,12 @@ export class MailStore {
     await Promise.race([this.init().catch(() => undefined), new Promise<void>((r) => setTimeout(r, ms))]);
   }
 
-  /** Werkzeuge `mail_list` … `mail_send` für Chat und Agenten – nur, wenn ein Konto verbunden ist. */
+  /**
+   * Werkzeuge `mail_list` … `mail_send` für Chat und Agenten, sobald ein Based-Server da ist. Ohne Konto oder bei
+   * abgelehnter Anmeldung sagen sie das selbst; ohne Werkzeuge müsste das Modell raten (25.12.2026).
+   */
   tools(): ToolHost | undefined {
-    return this.api && this.state.accounts.length ? mailToolHost(this.api) : undefined;
+    return this.api && this.state.availability !== "server-too-old" ? mailToolHost(this.api) : undefined;
   }
 
   // MARK: Laden

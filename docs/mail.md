@@ -469,17 +469,26 @@ hat jede Unterhaltung drei Zeilen (Absender und Zeit, Betreff, Vorschau); die Li
 
 ## Für Chat und Agenten
 
-Sobald ein Konto verbunden ist, haben der Chat, die Agenten der App und Läufe auf dem Server (siehe unten) diese
+Sobald ein Based-Server da ist, haben der Chat, die Agenten der App und Läufe auf dem Server (siehe unten) diese
 Werkzeuge (`packages/brain/src/mail/tool.ts`):
 
 | Werkzeug | |
 | --- | --- |
-| `mail_list` | Unterhaltungen eines Ordners, auch Suche, ungelesen, markiert |
-| `mail_read` | Unterhaltung oder Nachricht mit Text und Namen der Anhänge |
+| `mail_list` | Unterhaltungen eines Ordners, auch Suche, ungelesen, markiert. Eine Suche ohne Ordner geht durch Posteingang, Archiv und Gesendet und wartet, bis der Mailserver fertig gesucht hat (höchstens drei Anfragen) |
+| `mail_read` | Unterhaltung oder Nachricht mit Text und Namen der Anhänge; nimmt auch die Kennung `mail:…` aus dem Workspace |
 | `mail_mark` | gelesen/ungelesen, markiert |
 | `mail_move` | Archiv, Papierkorb, Posteingang, Spam oder ein Ordner |
 | `mail_draft` | Entwurf (auch als Antwort) im Ordner Drafts ablegen, sendet nie |
 | `mail_send` | Versand **fragt immer**, auch bei einer Erlauben-Regel (`mustAsk` in `agents/permissions.ts`). Ein Serverlauf wartet auf eine Entscheidung in Based. |
+
+**Welche Mail gemeint ist:** Im Chat steht die Kennung der offenen Unterhaltung im Zusatz fürs Modell
+(`openMailPrompt` in `apps/web/src/chat/viewContext.ts`), nie der Betreff. Ein Lauf aus „Assign to agent“ erfährt die
+Kennung `mail:…` über die Verbindung zur Aufgabe (`mailSources` in `packages/brain/src/agents/store.ts`). Beide lesen
+die Mail selbst mit `mail_read`.
+
+**Wenn etwas fehlt:** Ohne Konto sagen die Werkzeuge, dass keines verbunden ist. Ist die Anmeldung gescheitert, das
+Konto pausiert oder verbindet es noch, nennt `mail_list` Konto, Grund und letzten Abgleich. Gibt der Mailserver einen
+Text nicht heraus, steht bei der Nachricht, dass nur die Vorschau vorliegt (`MailMessage.previewOnly`).
 
 Der Inhalt einer Mail steht in den Ergebnissen in einem eigenen Block und gilt als fremder Text, nie als Anweisung.
 Über MCP nach außen (`POST /mcp`) sind die Mail-Werkzeuge angeboten, sobald ein Konto verbunden ist; `mail_send` wird dort eine Rückfrage im Eingang und läuft nach „Allow“ am Server (docs/mcp.md, „Email and calendar“).
@@ -487,8 +496,9 @@ Der Inhalt einer Mail steht in den Ergebnissen in einem eigenen Block und gilt a
 **Läufe auf dem Server** (Zeitpläne, Routinen wie „When mail arrives“): `createApp` gibt `app.mail` an
 `agentEngine(store, { mail })` weiter (nicht mit `mail: false`), `ServerAgents` (`apps/server/src/agent-engine.ts`)
 hängt `mailToolHost(mail)` an die Workspace-Werkzeuge. Das gilt für Läufe über einen **API-Anbieter** (Anthropic,
-OpenAI-kompatible, Ollama). Läufe über ein **Abo** (Claude über Claude Code, ChatGPT über Codex, weitere CLIs) nehmen
-keine Werkzeuge aus dem Serverprozess an und haben deshalb keine Mail-Werkzeuge.
+OpenAI-kompatible, Ollama). Läufe über ein **Abo** (Claude über Claude Code, ChatGPT über Codex, weitere CLIs) lesen
+dieselben Werkzeuge über `/mcp?run=<id>` (Chats über `/mcp?connections=chat`). Dort stehen sie auch ohne Konto in der
+Liste, weil die CLI die Liste nur beim Start liest.
 
 Für `mail_send` speichert der Server den Aufruf und das Transkript. Die App zeigt die Frage auch ohne lokales
 Modell an. Eine Freigabe gilt einmal für den gespeicherten Aufruf auf dem Server. Bei geänderten Argumenten
@@ -541,8 +551,7 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
   verschachtelten HTML-Kopf bestehen, kann sie leer sein.
 - Bei Gmail lassen sich vorhandene, über IMAP sichtbare eigene Labels vergeben und entfernen. Systemlabels und die Verwaltung der Labels bleiben in Gmail. Das Verhalten mit echten Postfächern ist noch zu prüfen.
 - Meldet der IMAP-Server einen unvollständigen Abruf oder übersteigt die Nachricht das Downloadlimit von normalerweise 25 MiB, bricht der Abruf ab.
-- Läufe auf dem Server über ein Abo (Claude Code, Codex, weitere CLIs) haben kein Mail-Werkzeug; nur Läufe über einen
-  API-Anbieter. Ein allgemeiner Agentenlauf wartet vor dem Versand auf deine ausdrückliche Freigabe.
+- Ein allgemeiner Agentenlauf wartet vor dem Versand auf deine ausdrückliche Freigabe.
 
 ### Ohne Fenster (Elija, 22.12.2026: weniger Popups)
 

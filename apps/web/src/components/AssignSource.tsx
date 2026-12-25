@@ -21,7 +21,7 @@ export function AssignSource({ client, source, variant = "ghost", keys }: { clie
   return <SourceAssignment key={source.id} client={client} snap={state.agents} source={source}
     placeholder="What should the agent do?"
     context={source.type === "task" ? "The agent receives this task and your instructions."
-      : source.type === "mail" ? "Only your instructions are sent to the agent. The email stays in Mail."
+      : source.type === "mail" ? "The agent gets your instructions and can read this conversation."
       : "Your instructions create a task linked to this " + source.type + "."}
     close={() => {
       setOpen(undefined);

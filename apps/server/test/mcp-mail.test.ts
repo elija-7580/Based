@@ -48,6 +48,16 @@ describe("Mail über MCP", () => {
     expect(names).not.toContain("calendar_list");
   });
 
+  // Die CLI liest die Liste nur beim Start: ohne das fehlten einem laufenden Chat die Werkzeuge nach dem Verbinden.
+  it("eigene Chats kennen die Mail-Werkzeuge auch ohne Konto und hören, dass keines verbunden ist", async () => {
+    const { app } = await setup(false);
+    const chat = new Client({ name: "chat", version: "1" });
+    await chat.connect(new StreamableHTTPClientTransport(new URL(`${app.url}/mcp?connections=chat`), { requestInit: { headers: { Authorization: `Bearer ${TOKEN}` } } }));
+    cleanup.push(() => chat.close());
+    expect((await chat.listTools()).tools.map((t) => t.name)).toContain("mail_list");
+    expect(textOf(await chat.callTool({ name: "mail_list", arguments: {} }))).toContain("No mail account is connected");
+  });
+
   it("liest mit Konto und sendet erst nach Zustimmung im Eingang", async () => {
     const { app, box, client, call } = await setup(true);
     const tools = (await client.listTools()).tools;

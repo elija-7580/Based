@@ -16,8 +16,8 @@ import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js
 import { FileCapture } from "./FileCapture.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { BasedButton, BasedCheck, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from "react";
+import { BasedButton, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { StatusCircle } from "@based/ui";
 import { showMenu, useRowGestures } from "@based/ui/native";
 import { useNow } from "../home/hooks.js";
@@ -30,7 +30,6 @@ import { PaneDivider } from "../shell/PaneDivider.js";
 import { askedPage } from "../home/ApprovalDetails.js";
 import { approvalText } from "@based/brain/home";
 import { NotifyAbout, NotifyDevice } from "./NotificationOptions.js";
-import { featureVisible } from "../shell/beta.js";
 import { asSplit } from "../shell/newTabIntent.js";
 import { idleFocus } from "../shell/idleFocus.js";
 import { categoryIcon, inboxCircle, inboxCountLabel, inboxKey, inboxLines, inboxText, type InboxView, moveSelection, selectionAfterDone, targetLabel, targetRoute } from "./model.js";

@@ -3,9 +3,9 @@
 // Entf), Agent-Strich für von Agenten geänderte Zeilen.
 import { memo, useImperativeHandle, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { dbops, deleteRows, isTaskTracker, personLabel, plainText,
+import { completionOf, dbops, deleteRows, isCompleted, isTaskTracker, personLabel, plainText,
   CALCULATION_LABELS, calculationOptions, calculationText, propertyOf, pv, setCalculation, setColumnWidth, setColumnWidths, setValue, valueCase,
-  setValues, visiblePropertyIDs, type Block, type DatabaseView, type PropertySchema, type QueryResult,
+  setValues, visiblePropertyIDs, type Block, type Database, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore,
 } from "@based/core";
 import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeRect, type CellRange } from "../logic/cellRange.js";
 import { rowTitle } from "../logic/rowTitle.js";
@@ -21,7 +21,7 @@ import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } from "../ui.js";
 import { useColumnDrag, type ColumnDrag } from "./columnDrag.js";
-import { GroupHeader, groupProperty, NoRows, RowMenu, StatusMenu, useAddRow } from "./shared.js";
+import { GestureNote, GroupHeader, groupProperty, type NoteAction, NoRows, RowMenu, StatusMenu, useAddRow } from "./shared.js";
 
 // Zeile in Bedienhöhe `md` (32 px, 14.12.2026: dichter, wie Notion/Linear); vorher 36.
 export const ROW_HEIGHT = 32;
@@ -123,7 +123,16 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
 /** BSD-213: Leiste über der Tabelle, solange Zeilen ausgewählt sind. Duplizieren/Löschen je ein Undo-Schritt.
  * Sammelaktionen (Elija 11.12.2026, Tasks wie bei Macro): Status, Auswahl- und Personen-Felder für alle gewählten Zeilen
  * auf einmal setzen (ein Undo-Schritt); nach dem Löschen bleibt „Undo“ stehen, bis die nächste Auswahl beginnt. */
-function SelectionBar({ ids, onClear, onDeleted }: { ids: string[]; onClear: () => void; onDeleted: (n: number) => void }) {
+/** Alle Zeilen auf einmal erledigen (ein Undo-Schritt). Schon Erledigtes bleibt, wie es ist („Cancelled“). Antwort: wie viele. */
+export function completeRows(store: WorkspaceStore, db: Database, ids: readonly string[]): number {
+  const c = completionOf(db);
+  const open = c ? ids.filter((id) => { const row = store.blocks.get(id); return row && !isCompleted(row, c); }) : [];
+  if (c && open.length) setValues(store, open.map((rowID) => ({ rowID, propertyID: c.property.id, value: pv("status", c.done) })), "Mark done");
+  return open.length;
+}
+export const completedNote = (n: number) => `${n} marked done`;
+
+export function SelectionBar({ ids, onClear, onDeleted, onDone }: { ids: string[]; onClear: () => void; onDeleted: (n: number) => void; onDone?: ((ids: string[]) => void) | undefined }) {
   const { store, db, locked, rowActions } = useDB();
   const { people, assignees } = useContext(ShellSlots);
   const [known, setKnown] = useState<string[]>([]);
@@ -136,18 +145,20 @@ function SelectionBar({ ids, onClear, onDeleted }: { ids: string[]; onClear: () 
   const n = ids.length;
   const setAll = (propertyID: string, value: ReturnType<typeof pv> | null, name: string) =>
     setValues(store, ids.map((rowID) => ({ rowID, propertyID, value })), name);
-  const bulk = locked ? [] : db.properties.filter((p) => p.type === "status" || p.type === "select" || p.type === "person");
+  const bulk = locked ? [] : db.properties.filter((p) => p.type === "status" || p.type === "select" || p.type === "person" || p.type === "checkbox");
   const itemsFor = (p: PropertySchema): BasedMenuItem[] => {
     if (p.type === "person") {
       const opts = [...(assignees?.() ?? []).map((a) => ({ value: a.value, name: a.name })), ...known.filter((k) => k).map((k) => ({ value: k, name: personLabel(k) }))];
       return [...opts.map((o) => ({ label: o.name, onSelect: () => setAll(p.id, pv("person", [o.value]), `Set ${p.name}`) })), {}, { label: "Clear", onSelect: () => setAll(p.id, null, `Clear ${p.name}`) }];
     }
+    if (p.type === "checkbox") return [true, false].map((on) => ({ label: on ? "Checked" : "Unchecked", onSelect: () => setAll(p.id, pv("checkbox", on), `Set ${p.name}`) }));
     const kind = p.type === "status" ? "status" : "select";
     return [...(p.options ?? []).map((o) => ({ label: o.name, onSelect: () => setAll(p.id, pv(kind, o.id), `Set ${p.name}`) })), {}, { label: "Clear", onSelect: () => setAll(p.id, null, `Clear ${p.name}`) }];
   };
   return (
     <div className="dbui-selection-bar" role="toolbar" aria-label="Selected pages" data-testid="selection-bar">
       <span className="dbui-data">{n} selected</span>
+      {!locked && onDone && completionOf(db) ? <span data-mark-done=""><BasedButton label="Mark done" size="sm" keys="E" onClick={() => onDone(ids)} /></span> : null}
       {bulk.map((p) => <BasedMenu key={p.id} label={p.name} size="sm" variant="ghost" items={itemsFor(p)} />)}
       {rowActions?.openInTabs && <button type="button" className="dbui-chip" onClick={() => rowActions.openInTabs!(ids)}>Open in new tabs</button>}
       {rowActions?.copyLinks && <button type="button" className="dbui-chip" onClick={() => rowActions.copyLinks!(ids)}>Copy links</button>}
@@ -292,7 +303,14 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   // BSD-213: Zeilen-Mehrfachauswahl (Kästchen, ⇧-Klick = Bereich, alle wählen) mit Sammelaktionen.
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => visit?.selected ?? new Set());
   const [deleted, setDeleted] = useState(0);
-  useEffect(() => { if (selected.size) setDeleted(0); }, [selected]);
+  const [note, setNote] = useState<NoteAction | null>(null);
+  useEffect(() => { if (selected.size) { setDeleted(0); setNote(null); } }, [selected]);
+  const markDone = (ids: string[]) => {
+    const n = completeRows(store, db, ids);
+    setSelected(new Set());
+    if (n) setNote({ text: completedNote(n), label: "Undo", run: () => store.undo() });
+    gridRef.current?.focus({ preventScroll: true });
+  };
   const selectAnchor = useRef<string | null>(null);
   const addRow = useAddRow(view);
   const wrap = view.wrapCells === true;
@@ -647,6 +665,17 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       setAddProp(anchor ?? e.currentTarget.querySelector<HTMLElement>(".dbui-th") ?? e.currentTarget);
       return;
     }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a" && !locked) {
+      // ⌘A: alle Zeilen wählen (wie Notion), für Sammelaktionen; auch ohne aktive Zelle
+      e.preventDefault();
+      setSelected(new Set(rowOrder));
+      return;
+    }
+    if (selected.size && e.key.toLowerCase() === "e" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !locked && completionOf(db)) {
+      e.preventDefault();
+      if (!e.repeat) markDone([...selected]);
+      return;
+    }
     if (!active) {
       if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) {
         e.preventDefault();
@@ -739,12 +768,6 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           }
           // Ohne Zellbereich bleibt ⌘D wie bisher „Zeile duplizieren“.
           rowAction.current(active.rowID, "duplicate");
-          break;
-        }
-        if (mod && !e.altKey && e.key.toLowerCase() === "a" && !locked) {
-          // ⌘A: alle Zeilen wählen (wie Notion), für Sammelaktionen
-          e.preventDefault();
-          setSelected(new Set(rowOrder));
           break;
         }
         const p = props[active.col];
@@ -930,7 +953,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
 
   return (
     <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" data-more-right={inline && edges.right ? "" : undefined} data-freeze={freeze ? "" : undefined} onKeyDown={(e) => { if (e.key === "Escape" && selected.size && !editing) { setSelected(new Set()); } }}>
-      {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} onDeleted={setDeleted} /> : deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
+      {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} onDeleted={setDeleted} onDone={markDone} /> : note ? <GestureNote note={note} onDone={() => setNote(null)} /> : deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
       <BasedTableGrid className="dbui-table" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
         data-editing={editing ? "" : undefined} data-row-entry-start={startEntry ? "" : undefined}

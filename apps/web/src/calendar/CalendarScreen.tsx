@@ -28,19 +28,23 @@ import { changeEventUndoable, changeEventsUndoable, offerUndo } from "../shell/p
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
-import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, type Delta, nudgeEvent, nudgeView, movable, remoteTimes, adjacentEvent, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
+import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, type Delta, nudgeEvent, nudgeView, movable, remoteTimes, adjacentStop, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
 import { CalendarGrid, MiniMonth } from "./CalendarGrid.js";
 import { QuickEntry } from "./QuickEntryLine.js";
 import type { DatedPage, DatedSource, DueItem } from "@based/brain/home";
-import { tasksByDay, type DayTask } from "./dayTasks.js";
+import { dueDate, listStops, taskKey, tasksByDay, type DayTask } from "./dayTasks.js";
+import { useFinishTasks } from "./finishTasks.js";
+import { pickRange } from "../shell/sidebarModel.js";
 import "./planner.css";
 
 const EMPTY: CalendarEvent[] = [];
+const NO_TASKS: DayTask[] = [];
 const NOBODY: ReadonlySet<string> = new Set();
 /** Stufen für ⌥+ und ⌥−; am Trackpad und an den Stunden geht es stufenlos. */
 const ZOOMS = [ZOOM_MIN, 0.75, 1, 1.25, 1.5, 2, 2.5, ZOOM_MAX];
 const hourText = (h:number) => String(h).padStart(2,"0")+":00";
 const counted = (n:number) => n+(n===1?" event":" events");
+const countedTasks = (n:number) => n+(n===1?" task":" tasks");
 /** Ein Based-Termin noch einmal, zu anderen Zeiten. Aufgabe und Wiederholung bleiben beim Original. */
 const copyOf = (item:CalendarEvent,startMs:number,endMs:number) => {
   const {title,allDay,location="",notes="",url="",free=false,zone,remind}=item;
@@ -141,8 +145,6 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const sets=useSyncExternalStore(calendarSets.subscribe,calendarSets.get);
   const [naming,setNaming]=useState<string>();
   const [due,setDue]=useState<DueItem[]>([]);
-  const [finished,setFinished]=useState<ReadonlySet<string>>(new Set());
-  const [undo,setUndo]=useState<DayTask>();
   const [dialog,showDialog]=useState<Editor>();
   // Der Kalender bleibt neben dem Formular bedienbar: Angefangenes geht beim Klick auf einen anderen Termin nicht verloren
   const dirty=useRef(false);
@@ -156,7 +158,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   // Mehrere Termine auf einmal. `sel` ist die Stelle, an der die Tasten stehen; wer sie neu setzt, hebt die Auswahl auf.
   const [group,setGroup]=useState<ReadonlySet<string>>(NOBODY);
   const [shiftAll,setShiftAll]=useState<Delta>();
-  const setSel=(key:string|undefined)=>{setGroup(NOBODY);setShiftAll(undefined);setCursor(key);};
+  // Aufgaben in der Liste, eigene Auswahl: ⌫ und ⌘D gelten nur Terminen, E nur Aufgaben. Es ist immer nur eine von beiden gesetzt.
+  const [picked,setPicked]=useState<ReadonlySet<string>>(NOBODY);
+  const setSel=(key:string|undefined)=>{setGroup(NOBODY);setPicked(NOBODY);setShiftAll(undefined);setCursor(key);};
   // Der eben angelegte Termin: auswählen, sobald er geladen ist. Das Raster rollt dann zu ihm.
   const [fresh,setFresh]=useState<{title:string;startMs:number}>();
   const [moving,setMoving]=useState(false);
@@ -197,30 +201,15 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   useEffect(()=>{
     if(!dueOn || view==="year") {setDue([]);return;}
     let active=true;
-    // Zwei Fenster, damit altes Überfälliges die Tage im Blick nicht verdrängt (dueItems liefert höchstens 50).
+    // Zwei Fenster, damit altes Überfälliges die Tage im Blick nicht verdrängt. „Alle erledigen“ meint wirklich alle,
+    // deshalb kommt das Überfällige nicht in Stücken zu 50.
     const parts=[client.dueItems(from,to-1)];
-    if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1));
+    if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1,500));
     void Promise.all(parts).then(rows=>{if(active)setDue(rows.flat());},()=>{if(active)setDue([]);});
     return ()=>{active=false;};
   },[client,dueOn,from,to,today,view,reload,now,titles]);
+  const { finish: finishTasks, finished, count: justDone, undo: undoTasks, close: closeDone } = useFinishTasks(client,()=>refresh(n=>n+1),showToast);
   const dayTasks=useMemo(()=>tasksByDay(due.filter(t=>!finished.has(t.rowID)),today),[due,finished,today]);
-  const finish=(t:DayTask)=>{
-    setFinished(previous=>new Set(previous).add(t.rowID));
-    void client.completeDue(t.rowID).then(marked=>{
-      if(!marked) throw new Error("This list has no status or checkbox to mark it done.");
-      setUndo(t);showToast("Task done.");refresh(n=>n+1);
-    }).catch((error:unknown)=>{
-      setFinished(previous=>{const next=new Set(previous);next.delete(t.rowID);return next;});
-      showToast(error instanceof Error?error.message:"Could not mark the task done.");
-    });
-  };
-  const reopen=(t:DayTask)=>{
-    setUndo(undefined);showToast(undefined);
-    void client.command({op:"undo"}).then(()=>{
-      setFinished(previous=>{const next=new Set(previous);next.delete(t.rowID);return next;});
-      refresh(n=>n+1);
-    },()=>showToast("Could not undo."));
-  };
   const hidden = useSyncExternalStore(hiddenCalendarIDs.subscribe, hiddenCalendarIDs.get);
   const choices: CalendarPick[] = useMemo(() => [...s.writable, ...s.calendars].map(({ id, name }) => ({ id, name })), [s.writable, s.calendars]);
   const included = useMemo(() => choices.filter((c) => !hidden.includes(derivedID("visible-calendar", c.id))), [choices, hidden]);
@@ -273,12 +262,60 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const canMove = (event:CalendarEvent)=>movable(event,canWriteTo);
   const canNudge = !!current && canMove(current);
   const many=useMemo(()=>group.size?visible.filter(e=>group.has(eventKey(e))):EMPTY,[group,visible]);
+  // Zeilen, durch die J und K gehen. In der Liste gehören die Aufgaben dazu, im Raster nur die Termine.
+  const listDays=useMemo(()=>{const out:number[]=[];for(let d=from;d<to;d=nextDay(d)) out.push(d);return out;},[from,to]);
+  const taskRows=useMemo(()=>view==="list"?listDays.flatMap(d=>dayTasks.get(d)??[]):NO_TASKS,[view,listDays,dayTasks]);
+  const stops=useMemo(()=>view==="list"?listStops(listDays,dayTasks,visible.map(e=>({key:eventKey(e),startMs:e.startMs}))):visible.map(eventKey),[view,listDays,dayTasks,visible]);
+  const currentTask=sel?taskRows.find(t=>taskKey(t)===sel):undefined;
+  const manyTasks=useMemo(()=>picked.size?taskRows.filter(t=>picked.has(t.rowID)):NO_TASKS,[picked,taskRows]);
+  const pickTasks=(ids:Iterable<string>,at?:string)=>{
+    setDraft(undefined);setShiftAll(undefined);setGroup(NOBODY);
+    setPicked(new Set(ids));
+    if(at) setCursor("task:"+at);
+    body.current?.focus({preventScroll:true});
+  };
+  const markTask=(t:DayTask,how:"toggle"|"range")=>{
+    if(readOnly) return;
+    if(dirty.current){ showToast("Save or cancel this event first."); return; }
+    if(dialog) setDialog(undefined);
+    const ids=taskRows.map(x=>x.rowID), next=new Set(manyTasks.map(x=>x.rowID));
+    if(how==="range") for(const id of pickRange(ids,currentTask?.rowID??t.rowID,t.rowID)) next.add(id);
+    else if(!next.delete(t.rowID)) next.add(t.rowID);
+    pickTasks(next,t.rowID);
+  };
+  // ⇧X: alles von der letzten gewählten Aufgabe darüber bis hier, wie bei den Terminen.
+  const pickTaskWithKey=(t:DayTask,range:boolean)=>{
+    const ids=taskRows.map(x=>x.rowID), at=ids.indexOf(t.rowID), next=new Set(manyTasks.map(x=>x.rowID));
+    if(range) { const start=ids.findLastIndex((id,i)=>i<at&&next.has(id)); for(const id of ids.slice(start<0?at:start,at+1)) next.add(id); }
+    else if(!next.delete(t.rowID)) next.add(t.rowID);
+    pickTasks(next,t.rowID);
+  };
+  const stepTask=(direction:1|-1)=>{
+    const at=currentTask?taskRows.indexOf(currentTask):-1, to=taskRows[at+direction];
+    if(!currentTask || !to) return;
+    pickTasks([...manyTasks.map(t=>t.rowID),currentTask.rowID,to.rowID],to.rowID);
+  };
+  // Danach stehen die Tasten auf der nächsten offenen Aufgabe: E lässt sich halten oder weiter drücken.
+  const finish=(tasks:readonly DayTask[])=>{
+    if(readOnly || !tasks.length) return;
+    const gone=new Set(tasks.map(t=>t.rowID));
+    if(currentTask && gone.has(currentTask.rowID)) {
+      const at=taskRows.indexOf(currentTask);
+      const next=taskRows.slice(at+1).find(t=>!gone.has(t.rowID)) ?? taskRows.slice(0,at).findLast(t=>!gone.has(t.rowID));
+      setCursor(next && taskKey(next));
+    }
+    setPicked(NOBODY);
+    showToast(undefined);
+    finishTasks(tasks);
+  };
+  const heldBatch=useRef(false);
+  const openTask=(t:DayTask)=>onNavigate({name:"page",id:t.rowID});
   const markable=(e:CalendarEvent)=>!e.id.startsWith(PAGE_EVENT);
   const mark=(event:CalendarEvent,how:"toggle"|"range")=>{
     if(!markable(event)) return;
     if(dirty.current){ showToast("Save or cancel this event first."); return; }
     if(dialog) setDialog(undefined);
-    setDraft(undefined);setShiftAll(undefined);
+    setDraft(undefined);setShiftAll(undefined);setPicked(NOBODY);
     const key=eventKey(event);
     const next=new Set(many.length?many.map(eventKey):current && markable(current) && current!==event?[eventKey(current)]:[]);
     if(how==="range") {
@@ -410,14 +447,11 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const paneActive=useContext(ActivePane);
   const body = useRef<HTMLDivElement>(null);
   const stepEvent = (direction: 1 | -1) => {
-    if (!visible.length) return;
+    if (!stops.length) return;
     setDraft(undefined);
     // A held key may advance several times before React commits the next frame.
     // Die Auswahl bleibt: mit X nimmt man unterwegs weitere dazu.
-    setCursor(previous => {
-      const event = adjacentEvent(visible, previous, direction);
-      return event ? eventKey(event) : previous;
-    });
+    setCursor(previous => adjacentStop(stops, previous, direction));
     // A focused button must not intercept Enter after the selection has moved.
     body.current?.focus({ preventScroll: true });
   };
@@ -430,7 +464,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       const from = keys.findLastIndex((k, i) => i < at && next.has(k));
       visible.slice(from < 0 ? at : from, at + 1).filter(markable).forEach(e => next.add(eventKey(e)));
     } else if (!next.delete(key)) next.add(key);
-    setDraft(undefined); setShiftAll(undefined);
+    setDraft(undefined); setShiftAll(undefined); setPicked(NOBODY);
     setGroup(next.size ? next : NOBODY);
   };
   const apply = () => {
@@ -444,7 +478,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       go(shift(day, view, event.key === "ArrowRight" ? 1 : -1, span), view);
-    } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && visible.length && view !== "year") {
+    } else if ((event.key === "ArrowUp" || event.key === "ArrowDown") && stops.length && view !== "year") {
       event.preventDefault();
       stepEvent(event.key === "ArrowDown" ? 1 : -1);
     }
@@ -519,13 +553,24 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         });
         return;
       }
+      if (manyTasks.length && k === "escape") { e.preventDefault(); setPicked(NOBODY); return; }
+      if (k === "x" && currentTask && !readOnly) { e.preventDefault(); if (!e.repeat) pickTaskWithKey(currentTask, e.shiftKey); return; }
+      if (e.shiftKey && (k === "j" || k === "k") && currentTask && !readOnly) { e.preventDefault(); stepTask(k === "j" ? 1 : -1); return; }
+      if (k === "e" && !e.shiftKey && !readOnly && (manyTasks.length || currentTask)) {
+        e.preventDefault();
+        // Eine Auswahl zählt einmal: wer E einen Moment zu lang hält, erledigt nicht auch noch, was darunter steht.
+        if (!e.repeat) heldBatch.current = manyTasks.length > 0;
+        else if (heldBatch.current) return;
+        finish(manyTasks.length ? manyTasks : [currentTask!]);
+        return;
+      }
       if (many.length && k === "escape") { e.preventDefault(); if (shiftAll) setShiftAll(undefined); else setGroup(NOBODY); return; }
       if (shiftAll && k === "enter" && onGrid) { e.preventDefault(); if (!e.repeat) void bulk("move", shiftAll); return; }
       if (k === "x" && current && view !== "year") { e.preventDefault(); if (!e.repeat) pickWithKey(current, e.shiftKey); return; }
       if (preview && k === "escape") { e.preventDefault(); setDraft(undefined); return; }
-      if (onGrid && !e.shiftKey && (k === "home" || k === "end") && visible.length && view !== "year") {
+      if (onGrid && !e.shiftKey && (k === "home" || k === "end") && stops.length && view !== "year") {
         e.preventDefault();
-        setSel(eventKey(k === "home" ? visible[0]! : visible.at(-1)!));
+        setSel(k === "home" ? stops[0]! : stops.at(-1)!);
         setDraft(undefined);
         body.current?.focus({ preventScroll: true });
         return;
@@ -540,8 +585,10 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       else if((k==="+" || k==="=" || k==="-") && (view==="week" || view==="month")) resize(k==="-"?-1:1);
       else if(k==="h") calendarWeekends.set(!weekends);
       else if(k==="q" && canWrite) {setSearch(false);setQuery("");setQuick(true);}
-      else if((k==="j" || k==="k") && visible.length && view!=="year"){
+      else if((k==="j" || k==="k") && stops.length && view!=="year"){
         stepEvent(k==="j"?1:-1);
+      } else if (k === "enter" && currentTask && onGrid && !e.shiftKey) {
+        if (!e.repeat) openTask(currentTask);
       } else if (k === "enter" && current && onGrid) {
         if (e.repeat || moving) { e.preventDefault();return; }
         if (preview && e.shiftKey) { e.preventDefault();return; }
@@ -569,15 +616,22 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       if(e.key.toLowerCase()!=="a" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return;
       if(dialog || panel || view==="year" || ownsPlainKeys(e.target) || document.querySelector("dialog[open], [role=dialog]")) return;
       const all=visible.filter(markable);
+      // In der Liste wählt ⌘A die Aufgaben, solange die Tasten nicht auf einem Termin stehen: nur eine Art auf einmal,
+      // sonst löschte ⌫ Termine, während man an Aufgaben denkt.
+      if(taskRows.length && !readOnly && !current && !group.size) {
+        e.preventDefault();
+        pickTasks(taskRows.map(t=>t.rowID),(currentTask??taskRows[0]!).rowID);
+        return;
+      }
       if(!all.length) return;
       e.preventDefault();
-      setDraft(undefined);setShiftAll(undefined);
+      setDraft(undefined);setShiftAll(undefined);setPicked(NOBODY);
       setGroup(new Set(all.map(eventKey)));
       body.current?.focus({preventScroll:true});
     };
     document.addEventListener("keydown",on);
     return ()=>document.removeEventListener("keydown",on);
-  },[paneActive,dialog,panel,view,visible]);
+  },[paneActive,dialog,panel,view,visible,taskRows,sel,group,readOnly]);
   // App.tsx hält ⌫ am Fenster an (kein Zurück im Verlauf): die Löschtaste hört deshalb am document.
   useEffect(()=>{
     if(!paneActive) return;
@@ -596,7 +650,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const unit=view==="list"?"week":view==="week"&&daysShown?daysShown+" days":view==="month"&&weeksShown?(weeksShown===1?"week":weeksShown+" weeks"):view;
   const title=titleFor(view,day,from,to,weeksShown);
   return <div className="content cal-planner" data-testid="calendar-screen">
-    <AreaKeys testID="calendar-keys" hints={[{keys:"1–5",label:"view"},{keys:ACTION_KEYS.search,label:"search"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview||shiftAll?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(current||many.length?[{keys:ACTION_KEYS.select,label:"select"}]:[]),...(many.length?[{keys:"Shift+Arrows",label:"move all"}]:canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},...(canWrite?[{keys:"Q",label:"quick entry"}]:[]),...(canNudge||many.length?[{keys:"Mod+D",label:"duplicate"}]:[]),...(view==="week"||view==="month"?[{keys:"Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight",label:view==="week"?"one day":"one week"}]:[]),...(sets.length?[{keys:"Alt+1–9",label:"set"}]:[]),{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
+    <AreaKeys testID="calendar-keys" hints={[{keys:"1–5",label:"view"},{keys:ACTION_KEYS.search,label:"search"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview||shiftAll?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(current||currentTask||many.length?[{keys:ACTION_KEYS.select,label:"select"}]:[]),...(taskRows.length&&!current&&!many.length&&!readOnly?[{keys:ACTION_KEYS.selectAll,label:"all tasks"}]:[]),...((currentTask||manyTasks.length)&&!readOnly?[{keys:ACTION_KEYS.done,label:"mark done"}]:[]),...(many.length?[{keys:"Shift+Arrows",label:"move all"}]:canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},...(canWrite?[{keys:"Q",label:"quick entry"}]:[]),...(canNudge||many.length?[{keys:"Mod+D",label:"duplicate"}]:[]),...(view==="week"||view==="month"?[{keys:"Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight",label:view==="week"?"one day":"one week"}]:[]),...(sets.length?[{keys:"Alt+1–9",label:"set"}]:[]),{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
     <AreaSidebar label="Calendar">
       <MiniMonth day={day} first={first} now={now} onSelect={d=>go(d,view==="year" || view==="month"?"day":view)} />
         <AreaSection label="Calendars">
@@ -678,7 +732,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       }}>
         {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
           s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
-          <CalendarGrid weekends={weekends} narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:finish} openTask={t=>onNavigate({name:"page",id:t.rowID})} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} group={group} mark={mark} work={work} zoom={zoom} setZoom={calendarZoom.set} writable={canWrite&&!moving} open={pick} edit={setDialog}
+          <CalendarGrid weekends={weekends} narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:t=>finish([t])} openTask={openTask} pickedTasks={picked} markTask={readOnly?undefined:markTask} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} group={group} mark={mark} work={work} zoom={zoom} setZoom={calendarZoom.set} writable={canWrite&&!moving} open={pick} edit={setDialog}
             color={id=>id?.startsWith(PAGE_CALENDAR) ? (choices.length+Math.max(0,pageSources.indexOf(id.slice(PAGE_CALENDAR.length))))%5 : Math.max(0,choices.findIndex(c=>c.id===id))%5} />}
         {showTasks && hasLocal && !dialog && !panel ? <aside className="cal-tasks" aria-label="Schedule a task">
           <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={()=>setShowTasks(false)}/></div>
@@ -727,6 +781,16 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         }}/>:null}
         </aside>:null}
       </div>
+      {(manyTasks.length>0 || currentTask) && !dialog && !panel ? <section className="cal-selected" aria-label={manyTasks.length?"Selected tasks":"Selected task"} data-testid="calendar-tasks-bar">
+        <div className="cal-selected-info" aria-live="polite" aria-atomic>
+          <strong>{manyTasks.length?countedTasks(manyTasks.length)+" selected":currentTask!.title}</strong>
+          <span className="t-desc">{manyTasks.length?"Mark them done together. One undo brings them all back.":currentTask!.overdue?"Due "+dueDate(currentTask!):currentTask!.list}</span>
+        </div>
+        {manyTasks.length ? <BasedButton label="Clear" keys="Escape" variant="ghost" onClick={()=>{setPicked(NOBODY);body.current?.focus();}} /> : null}
+        {!readOnly && taskRows.length>1 && manyTasks.length<taskRows.length ? <BasedButton label="Select all" keys={ACTION_KEYS.selectAll} variant="ghost" onClick={()=>pickTasks(taskRows.map(t=>t.rowID),(currentTask??taskRows[0]!).rowID)} /> : null}
+        {!manyTasks.length ? <BasedButton label="Open" keys="Enter" variant="ghost" onClick={()=>openTask(currentTask!)} /> : null}
+        {!readOnly ? <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={()=>finish(manyTasks.length?manyTasks:[currentTask!])} /> : null}
+      </section> : null}
       {many.length>0 && !dialog && !panel ? <section className="cal-selected" aria-label="Selected events" data-testid="calendar-group">
         <div className="cal-selected-info" aria-live="polite" aria-atomic>
           <strong>{counted(many.length)+" selected"}</strong>
@@ -757,7 +821,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         </>}
       </section>}
     </div>
-    <BasedToast open={notice!==undefined} onClose={()=>{showToast(undefined);setUndo(undefined);}} testID="calendar-toast"
-      action={undo && notice==="Task done."?<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={()=>reopen(undo)} />:undefined}>{notice??""}</BasedToast>
+    <BasedToast key={justDone||"note"} open={notice!==undefined||justDone>0} onClose={()=>{showToast(undefined);closeDone();}} testID="calendar-toast"
+      action={justDone && notice===undefined?<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={undoTasks} />:undefined}>{notice??(justDone===1?"Task done.":justDone+" tasks done.")}</BasedToast>
   </div>;
 }

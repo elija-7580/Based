@@ -11,7 +11,7 @@ import { Icon } from "../icons.js";
 import { useTranscriptionSetup } from "../meeting/useTranscription.js";
 import { downloadPercent, megabytes, type TranscribeModelChoice, type TranscriptionStep } from "../meeting/whisper.js";
 import { featureVisible } from "../shell/beta.js";
-import { firstRun, type TourStepID } from "../shell/firstRun.js";
+import { type TourStepID } from "../shell/firstRun.js";
 import { aiEnabled } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
 import { Desk, Fix, Pen, type FigureName, type Tone } from "./Desk.js";

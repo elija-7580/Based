@@ -5,7 +5,7 @@ import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import { completionOf, dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, setCompleted, sortByHand, valueCase, type Completion, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
 import { CellView, Check } from "../cells/CellView.js";
 import { CellEditor, isEditable } from "../cells/CellEditor.js";
-import { InlineView, PhoneRows, RowNoun, TypeToEdit, useDB } from "../context.js";
+import { InlineView, PhoneRows, TypeToEdit, useDB } from "../context.js";
 import { dueLabel } from "../logic/due.js";
 import { scoped } from "../logic/filters.js";
 import { rowTitle } from "../logic/rowTitle.js";
@@ -14,7 +14,8 @@ import { hrefOf, optionTone, storedFiles } from "../logic/values.js";
 import { Icon, type Anchor } from "../ui.js";
 import { CardBody, cardProperties, GestureNote, GroupHeader, groupProperty, hasValue, NoRows, RowMenu, useAddRow, type NoteAction } from "./shared.js";
 import { useRowDrag } from "./rowDrag.js";
-import { DeletedBar, touchOnly, type RowTool } from "./Table.js";
+import { completedNote, completeRows, DeletedBar, SelectionBar, touchOnly, type RowTool } from "./Table.js";
+import { useRowPick } from "./rowPick.js";
 import { BasedIconButton, BasedRowEntry } from "@based/ui/astryx";
 import { useRowGestures } from "@based/ui/native";
 
@@ -39,7 +40,8 @@ function RowIcon({ row }: { row: Block }) {
 /** Aufgabe am Telefon wie bei Things: Kästchen vorn, Fälligkeit rechts, darunter klein, was sonst noch dazugehört. */
 interface TaskRow { completion: Completion; due: PropertySchema | undefined; onToggle: ((row: Block, done: boolean) => void) | undefined }
 
-const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool, stacked, task }: {
+const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool, stacked, task, picked }: {
+  picked: boolean;
   /** Handy: Name, darunter die ersten zwei Felder mit Wert; die ganze Zeile öffnet die Seite. */
   stacked: boolean;
   task: TaskRow | undefined;
@@ -57,7 +59,7 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
   const dueCase = task?.due ? valueCase(row.values?.[task.due.id]) : undefined;
   const due = dueCase?.[0] === "date" ? dueLabel(dueCase[1] as DateValue, task!.due) : undefined;
   return (
-    <div className="dbui-list-row" data-stacked={stacked ? "" : undefined} data-task={task ? (done ? "done" : "open") : undefined}
+    <div className="dbui-list-row" data-stacked={stacked ? "" : undefined} data-picked={picked ? "" : undefined} data-task={task ? (done ? "done" : "open") : undefined}
       onClick={stacked ? (e) => { if (!(e.target as Element).closest("button, a, input")) onOpenPage?.(row.id); } : undefined} role="listitem" data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} {...drag(row.id, groupID)}
       onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}
       // ⌘D / ⌘⌫ wie in der Tabelle (15.12.2026), solange der Fokus auf dem Namen der Zeile steht.
@@ -69,7 +71,7 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
       }}>
       {agent ? <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" /> : <span className="dbui-agent-bar off" aria-hidden />}
       {task && <span className="dbui-list-check"><Check checked={done} label={`${done ? "Reopen" : "Complete"} ${rowTitle(row)}`} onToggle={task.onToggle && (() => task.onToggle!(row, !done))} /></span>}
-      <button type="button" className="dbui-list-title" onClick={() => onOpenPage?.(row.id)}>{icons && (!task || emojiOf(row)) && <RowIcon row={row} />}<CellView row={row} prop={title} /></button>
+      <button type="button" className="dbui-list-title" aria-description={picked ? "Selected" : undefined} onClick={() => onOpenPage?.(row.id)}>{icons && (!task || emojiOf(row)) && <RowIcon row={row} />}<CellView row={row} prop={title} /></button>
       {due && <span className="dbui-list-due" data-tone={done ? undefined : due.tone} title={task!.due!.name}>{due.text}</span>}
       {fields.length > 0 && <span className="dbui-list-props">
         {fields.map((p) => onEdit && isEditable(p.type) ? (
@@ -166,7 +168,6 @@ function useGroups(result: QueryResult, locked: boolean, columns?: number) {
 }
 
 export function ListLayout({ view, result, search }: { view: DatabaseView; result: QueryResult; search?: string }) {
-  const noun = useContext(RowNoun);
   const stacked = useContext(PhoneRows);
   const { store, db, engine, locked, scope, isAgentEdit, onOpenPage } = useDB();
   const props = useMemo(() => cardProperties(view, db), [view, db]);
@@ -256,10 +257,19 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
     if (next) requestAnimationFrame(() => wrap.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(next)}"] .dbui-list-title`)?.focus());
   };
   const onTool = useMemo(() => (locked || touchOnly() ? undefined : (row: Block, t: RowTool) => tool.current(row, t)), [locked]);
+  // Mehrere auf einmal, in der Reihenfolge der Gruppen; am Telefon wischt man stattdessen.
+  const order = useMemo(() => (result.groups ? [...new Set(result.groups.flatMap((g) => g.rows.map((r) => r.id)))] : result.rows.map((r) => r.id)), [result]);
+  const markDone = (ids: string[]) => {
+    const n = completeRows(store, db, ids);
+    pick.clear();
+    if (n) setNote(undo(completedNote(n)));
+  };
+  const pick = useRowPick(order, !locked && !stacked, completionOf(db) ? markDone : undefined);
   return (
-    <div className="dbui-list-wrap" ref={wrap} data-row-entry-start={startEntry ? "" : undefined}>
-      {deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
-      {note ? <GestureNote note={note} onDone={() => setNote(null)} /> : null}
+    <div className="dbui-list-wrap" ref={wrap} {...pick.props} data-row-entry-start={startEntry ? "" : undefined}>
+      {pick.ids.length ? <SelectionBar ids={pick.ids} onClear={pick.clear} onDeleted={setDeleted} onDone={markDone} /> : null}
+      {deleted && !pick.ids.length ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
+      {note && !pick.ids.length ? <GestureNote note={note} onDone={() => setNote(null)} /> : null}
       <Virtual items={items} label={view.name} testID="list-scroll" keepLast={appending} container={drag.container} estimate={(it) => (it.kind === "group" ? GROUP_ROW : stacked ? PHONE_ROW : LIST_ROW)} render={(it) => {
         if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} drop={drag.marker(undefined, it.group.id)} />;
         if (it.kind === "new" && appending) return <div className="dbui-list-entry"><BasedRowEntry inputRef={entry} onAdd={(title) => { addRow(null, { title }); }} onFinish={finishEntry} /></div>;
@@ -268,7 +278,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
           const id = addRow(it.groupID);
           if (stacked && id) onOpenPage?.(id);
         }}><Icon name="plus" size={14} />New</button>;
-        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} stacked={stacked} task={task} />;
+        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} stacked={stacked} task={task} picked={pick.has(it.row.id)} />;
         return null;
       }} />
       {result.rows.length === 0 && <NoRows search={search} filtered={!!view.filter?.items.length} />}
@@ -307,7 +317,6 @@ function Cover({ row, view }: { row: Block; view: DatabaseView }) {
 const CARD_HEIGHT: Record<string, number> = { small: 180, medium: 220, large: 280 };
 
 export function GalleryLayout({ view, result, search }: { view: DatabaseView; result: QueryResult; search?: string }) {
-  const noun = useContext(RowNoun);
   const { store, db, locked, isAgentEdit } = useDB();
   const props = useMemo(() => cardProperties(view, db), [view, db]);
   const phone = useContext(PhoneRows);
