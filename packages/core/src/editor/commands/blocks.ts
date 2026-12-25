@@ -7,6 +7,7 @@
 //  - Rückgabe = der neue Fokus `{ blockId, offset }` / `{ blockId, range }` / `{ blockId, selected }`, oder
 //    `undefined`, wenn der Befehl hier nichts tut (dann gibt es auch keine Transaktion).
 //  - Nur bestehende Records, RichText und Sortierschlüssel; kein neues Datenformat.
+import { newBlockID } from "../block-id.js";
 import type { Block, BlockProps, RichText } from "../../model/records.js";
 import { keyBetween } from "../../sortkeys.js";
 import { graphemes } from "../../graphemes.js";
@@ -39,7 +40,7 @@ export interface TextRange {
   to: number;
 }
 
-export const newBlockID = () => globalThis.crypto.randomUUID().toUpperCase();
+export { newBlockID };
 
 // MARK: Hilfen in der Transaktion
 

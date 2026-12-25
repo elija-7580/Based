@@ -11,10 +11,12 @@ import { derivedID, mentionPlain } from "@based/core";
 import type { CalendarEvent } from "../calendar/ics.js";
 import { dayStart } from "../home/brief.js";
 import type { DueItem } from "../home/due.js";
-import { fromMs, toMs, type Rec, type RunData } from "../agents/records.js";
+import { fromMs, toMs } from "../agents/basics.js";
+import type { Rec, RunData } from "../agents/records.js";
 import { runActorName } from "../agents/squads.js";
 import { resultLine } from "../agents/resultLine.js";
-import { needsUser, type TaskData } from "../agents/task.js";
+import { needsUser } from "../agents/taskState.js";
+import type { TaskData } from "../agents/task.js";
 
 export const NOTIFICATION_TYPE = "notification";
 

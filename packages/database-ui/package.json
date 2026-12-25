@@ -4,10 +4,12 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
+  "sideEffects": ["**/*.css"],
   "description": "BSD-155: Datenbank-Ansichten (Tabelle, Board, Liste, Galerie, Diagramm, Dashboard) f\u00fcr Based \u2013 React, virtualisiert",
   "exports": {
     ".": "./src/index.ts",
-    "./styles.css": "./src/styles.css"
+    "./styles.css": "./src/styles.css",
+    "./work.css": "./src/work.css"
   },
   "scripts": {
     "dev": "vite",

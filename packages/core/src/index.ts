@@ -3,7 +3,8 @@ export const CORE_VERSION = "0.0.0";
 
 export * from "./json.js";
 export * as schema from "./model/schema.js";
-export { ENUMS, KNOWN_KEYS } from "./model/schema.js";
+export { ENUMS } from "./model/enums.js";
+export { KNOWN_KEYS } from "./model/schema.js";
 export * from "./model/records.js";
 // BSD-522: Herkunft pro Seite und Block (Regeln; Datenfelder in model/schema.ts).
 export { AUTHOR_KINDS, PAGE_ORIGINS, ProvenanceError, authorID, authorKindOf, checkOriginChange, contentChanged, isPageOrigin, originAfterEdit, type Actor, type Author, type AuthorKind, type PageOrigin } from "./model/provenance.js";

@@ -3,7 +3,8 @@
 // bekommt den neuen Stand und gibt die Ereignisse seit dem letzten aus. So sehen alle Oberflächen (Startseite, Watch,
 // MCP-Clients) dasselbe, egal ob die Änderung lokal, aus einem anderen Tab oder über Sync kam.
 import type { TaskView } from "./store.js";
-import { isFinished, type TaskState } from "./task.js";
+import { isFinished } from "./taskState.js";
+import type { TaskState } from "./task.js";
 
 export type JsonPatchOp =
   | { op: "add"; path: string; value: unknown }
