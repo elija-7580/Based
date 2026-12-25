@@ -37,6 +37,8 @@ export interface NativeRow {
   span?: [from: number, to: number];
   /** Termin: Ende neben dem Beginn (`end`), Farbe seines Kalenders, Überschneidung, keine belegte Zeit. */
   until?: string; tint?: NativeTint; clash?: true; free?: true;
+  /** Dritte Zeile (Anfang einer Mail) und kleine Zeichen von iOS hinter dem Titel. */
+  preview?: string; marks?: string[];
   /** Sein Platz im Raster des Tages: Minuten von und bis, Spalte und wie viele Spalten sich die Breite teilen. */
   spot?: [from: number, to: number, column: number, columns: number]; /** Lässt sich ziehen. */ moves?: true;
 }
@@ -50,7 +52,16 @@ export interface NativeApproval {
   key: string; who: string; action: string; title: string; fields: NativeField[]; body?: string; details: NativeField[]; note?: string;
   busy: boolean; checked: boolean; error?: string; decide: boolean; /** Diese Art künftig ohne Frage erlauben. */ always?: true; open?: string;
 }
-export interface NativeButton { id: string; label: string; primary?: true; quiet?: true }
+export interface NativeButton { id: string; label: string; primary?: true; quiet?: true; symbol?: string; disabled?: true }
+/** Hinweis mit eigenen Knöpfen: über einer Liste, an einer Unterhaltung oder an einer Nachricht. */
+export interface NativeNote { id: string; title?: string; lines: string[]; symbol?: string; danger?: true; buttons: NativeButton[] }
+export interface NativeMailFile { id: string; name: string; size: string; symbol: string; /** Bild, das gleich im Text steht. */ image?: true }
+/** Eine Nachricht. Zugeklappt nur ihr Kopf. `html` wechselt mit dem Dokument, das `document` dazu liefert. */
+export interface NativeMessage {
+  id: string; who: string; letter: string; address: string; time: string; snippet: string; open: boolean;
+  when?: string; to?: string; text?: string; quoted?: string; html?: string; notes?: NativeNote[]; details?: NativeField[]; files?: NativeMailFile[]; tools?: NativeChoice[];
+  /** Die Mail bringt eigene Farben mit und steht deshalb auf hellem Papier. */ paper?: true;
+}
 /** Ein Stück einer Antwort. `text` ist Markdown innerhalb der Zeile (fett, kursiv, Code, Links). */
 export type NativeBlock = { kind: "text" | "quote" | "code"; text: string } | { kind: "heading"; text: string; level: number }
   | { kind: "item"; text: string; mark: string; depth: number } | { kind: "row"; cells: string[]; head?: true };
@@ -72,7 +83,7 @@ export interface NativeParts {
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };
   /** Liste einer Datenbank, auch Tasks (NativeList.tsx). `page` sagt, welche: Jede hat in der Hülle ihren eigenen Schirm. */
   list: {
-    page: string; /** Fehlt sie, stehen die Zeilen untereinander. */ layout?: "board" | "gallery" | "calendar" | "timeline"; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
+    page: string; /** Was die Auswahl neben dem Titel wählt, sonst das Projekt. */ scopeLabel?: string; scopeSymbol?: string; notes?: NativeNote[]; /** Fehlt sie, stehen die Zeilen untereinander. */ layout?: "board" | "gallery" | "calendar" | "timeline"; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
     views: NativeChoice[]; tools: NativeChoice[]; sections: NativeSection[]; /** Die Zeilen folgen dem Suchfeld. */ searching?: true; more?: true; sortable?: true;
     /** Wechselt `rev`, öffnet sich das Feld für eine neue Zeile. */
     create?: { label: string; rev: number }; note?: { text: string; button: string }; empty?: NativeEmpty;
@@ -101,6 +112,16 @@ export interface NativeParts {
     /** `whole`: ganztägig und fällig. Tage ohne Eintrag sind leer. */
     days: { day: number; label: string; whole: NativeRow[]; rows: NativeRow[] }[]; marks: Record<number, number>;
     searching?: true; more?: true; create?: true; note?: { text: string; button: string }; empty?: NativeEmpty;
+  };
+  /** Eine Unterhaltung in Mail (NativeMail.tsx). Was mit ihr verbunden ist, kommt als `connected`. */
+  thread: { page: string; title: string; /** Unter dieser Kennung kommt `connected`. */ links?: string; loading?: true; error?: string; notes: NativeNote[]; messages: NativeMessage[]; buttons: NativeButton[] };
+  /** Schreiben (NativeCompose.tsx). Betreff und Text gelten beim Öffnen und wenn `id` wechselt; danach schreibt das Blatt sie. */
+  compose: {
+    id: string; title: string; from?: { value: string; choices: NativeChoice[] }; to: NativeChoice[]; cc: NativeChoice[]; bcc: NativeChoice[]; copies: boolean;
+    subject: string; text: string; quoted?: string; focus: "to" | "text"; files: NativeMailFile[]; originals?: { title: string; choices: NativeChoice[] }; weight?: string;
+    signature?: { on: boolean; text: string }; signatures?: { value: string; choices: NativeChoice[] };
+    delivery?: { value: string; choices: NativeChoice[]; day?: string; time?: string; note?: string }; after?: { value: string; choices: NativeChoice[]; note?: string };
+    problems: { to?: string; cc?: string; bcc?: string }; error?: string; busy?: true; dirty?: true; send: string;
   };
   /** Blatt mit Feldern (nativeForm.ts): Termin, Einstellungen eines Bereichs, Freigeben. */
   form: NativeForm;

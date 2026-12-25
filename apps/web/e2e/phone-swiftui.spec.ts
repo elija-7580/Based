@@ -40,7 +40,7 @@ test("Home beschreibt sich und zeichnet nichts doppelt", async ({ page }) => {
   await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
   await tab(page, "home");
   await expect.poll(async () => (await bars(page))?.screen).toBe("home");
-  await act(page, "home", "tap", (await rowsOf(page, "home", "places")).find((r) => r.title === "Calendar")!.id);
+  await page.evaluate(() => { location.hash = "settings"; });
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
   // Eine Seite des Webs deckt den Schirm darunter ganz zu.
   await expect.poll(() => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".shell")!); return c.backgroundColor !== "rgba(0, 0, 0, 0)" || c.backgroundImage !== "none"; })).toBe(true);

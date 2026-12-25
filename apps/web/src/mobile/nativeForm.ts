@@ -17,6 +17,8 @@ export type NativeItem = Base & (
   | { kind: "find"; value: string }
   /** Mehrere kurze Antworten nebeneinander, jede an oder aus. */
   | { kind: "chips"; choices: NativeChoice[] }
+  /** Empfänger: jede Adresse eine Marke. `set` meldet eine dazu (an) oder weg (aus); `false` heißt: Das ist keine Adresse, der Text bleibt stehen. */
+  | { kind: "people"; people: NativeChoice[] }
   /** Tag („2026-12-25“), mit `time` auch die Uhrzeit („14:30“). `none`: Der Tag darf fehlen, so heißt das dann. */
   | { kind: "date"; value: string; time?: string; min?: string; none?: string }
   /** Nur zu lesen; `link`: Ein Tipp meldet sich mit `press`. */
@@ -36,19 +38,26 @@ export interface NativeForm {
 export type NativeErrand = { copy: string } | { share: string } | void;
 export interface NativeFormHandlers {
   /** Datum mit Uhrzeit: „2026-12-25 14:30“. Schalter: Wahrheitswert. Chips: Kennung und an oder aus. */
-  set?: (id: string, value: string | boolean, on?: boolean) => void;
+  set?: (id: string, value: string | boolean, on?: boolean) => unknown;
   press?: (id: string) => NativeErrand | Promise<NativeErrand>;
-  find?: (id: string, words: string) => NativeChoice[];
+  find?: (id: string, words: string) => NativeChoice[] | Promise<NativeChoice[]>;
   save?: () => unknown; close: () => void;
+}
+
+/** Eine Auswahl als Blatt: Abschnitte aus Antworten, ein Tipp wählt und schließt. */
+export function useNativePicks(ask: { id: string; title: string; sections: { title?: string; choices: { label: string; detail?: string; symbol?: string; danger?: boolean; run: () => void }[] }[] } | undefined, close: () => void) {
+  useNativeForm(ask && { id: ask.id, title: ask.title, close: "Cancel", half: true, sections: ask.sections.map((s, i) => ({ id: String(i), ...(s.title ? { title: s.title } : {}),
+    items: s.choices.map(({ run: _, danger, ...c }, n) => ({ kind: "button" as const, id: i + ":" + n, ...c, ...(danger ? { role: "danger" as const } : {}) })) })) },
+  { close, press: (id) => { const [i, n] = id.split(":").map(Number); close(); ask?.sections[i!]?.choices[n!]?.run(); } });
 }
 
 /** Zeigt das Blatt, solange `form` da ist. Ohne Hülle geschieht nichts. */
 export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandlers) {
   useNativePart("form", form, {
     // Sofort übernommen: „Save“ kommt gleich danach und muss den Buchstaben davor schon kennen.
-    set: (id: string, value: string | boolean, state?: boolean) => { flushSync(() => on.set?.(id, value, state)); },
+    set: (id: string, value: string | boolean, state?: boolean) => { let said: unknown; flushSync(() => { said = on.set?.(id, value, state); }); return said ?? null; },
     press: async (id: string) => (await on.press?.(id)) ?? null,
-    find: (id: string, words: string) => on.find?.(id, words) ?? [],
+    find: async (id: string, words: string) => (await on.find?.(id, words)) ?? [],
     save: () => { void on.save?.(); }, close: () => { on.close(); },
   });
 }
