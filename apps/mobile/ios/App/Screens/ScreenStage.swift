@@ -88,6 +88,8 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         pulled = false
         remember(name)
         follow()
+        // Areas share one panel (agents and projects): opened anew it begins at its top, on the way back it stays.
+        if name.hasPrefix("panel:"), step >= 0 { settle(name, until: .now + Self.rest) }
     }
 
     /// Only the open screen, at its place.
@@ -212,6 +214,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         made.view.frame = view.bounds
         made.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(made.view)
+        ScreenEdge.add(to: made.view, color: made.view.backgroundColor ?? Palette.groundColor)
         made.didMove(toParent: self)
         return made
     }
@@ -235,6 +238,26 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         if found == nil, looks < 10 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.follow() } }
         changed?()
     }
+
+    /// A panel is read in steps, and its bar comes in between: its first rows ended up below the bar before anyone touched it.
+    /// Until nothing new has come for a moment it stays at its top, unless a finger, the keyboard or VoiceOver moves it.
+    private func settle(_ name: String, until end: Date, height: CGFloat = 0) {
+        guard let host = hosts[name], !UIAccessibility.isVoiceOverRunning else { return }
+        var end = end, height = height
+        if let scroll = Self.list(in: host.view) {
+            if scroll.isTracking || scroll.isDragging || scroll.isDecelerating || Self.isWriting(in: host.view) { return }
+            let top = -scroll.adjustedContentInset.top
+            if scroll.contentOffset.y > top + 0.5 { scroll.contentOffset.y = top }
+            // Every step that comes in late moves the end.
+            if scroll.contentSize.height != height { height = scroll.contentSize.height; end = .now + Self.rest }
+        }
+        guard end > .now else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, end, height] in self?.settle(name, until: end, height: height) }
+    }
+
+    private static let rest: TimeInterval = 1.5
+
+    private static func isWriting(in view: UIView) -> Bool { view.isFirstResponder || view.subviews.contains { isWriting(in: $0) } }
 
     private func moved(_ scroll: UIScrollView) {
         let next = scroll.contentOffset.y + scroll.adjustedContentInset.top > ((screen.flatMap { hosts[$0] } as? PageScreen)?.titleEnd ?? 44)
@@ -360,4 +383,41 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         case .compose: refused = store.compose?.id; store.act(.compose, "close", false)
         }
     }
+}
+
+/// What rolls away fades into the ground behind the clock and the bar, as in the workspace (phone/native.css). The edge of
+/// iOS lets the words shine through, and the title in the bar then stands on top of other words.
+final class ScreenEdge: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+    private let color: UIColor
+
+    static func add(to host: UIView, color: UIColor) {
+        let edge = ScreenEdge(color: color)
+        edge.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(edge)
+        NSLayoutConstraint.activate([
+            edge.topAnchor.constraint(equalTo: host.topAnchor), edge.bottomAnchor.constraint(equalTo: host.safeAreaLayoutGuide.topAnchor),
+            edge.leadingAnchor.constraint(equalTo: host.leadingAnchor), edge.trailingAnchor.constraint(equalTo: host.trailingAnchor)
+        ])
+    }
+
+    private init(color: UIColor) {
+        self.color = color
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        layer.zPosition = 1
+        (layer as? CAGradientLayer)?.locations = [0, 0.8, 1]
+        paint()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (edge: ScreenEdge, _: UITraitCollection) in edge.paint() }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    private func paint() {
+        let full = color.resolvedColor(with: traitCollection)
+        (layer as? CAGradientLayer)?.colors = [full.cgColor, full.cgColor, full.withAlphaComponent(0).cgColor]
+    }
+
+    override func didMoveToWindow() { super.didMoveToWindow(); paint() }
 }

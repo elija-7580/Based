@@ -96,7 +96,7 @@ struct ApprovalCard: View {
             ForEach(Array(list.enumerated()), id: \.offset) { _, field in
                 GridRow {
                     Text(field.label).foregroundStyle(Palette.quiet)
-                    Text(field.value).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                    Text(field.value).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                 }
             }
         }

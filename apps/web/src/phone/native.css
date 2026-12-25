@@ -32,6 +32,10 @@ html[data-native-bars] .settings-screen { padding-block-start: var(--bar-top); }
 html[data-native-bars] .settings-screen :is(.settings-leave strong, .settings-title h1) { font-size: 2.125rem; line-height: 2.5625rem; font-weight: var(--type-title-weight); letter-spacing: .01em; }
 /* Eine offene Nachricht hat ihren eigenen Titel, „Inbox“ steht dann klein in der Leiste. */
 html[data-native-bars] .shell[data-phone] .panel:has(.inbox[data-open]) .area-topbar .breadcrumb { display: none; }
+/* Rollt ein Schritt des Einstiegs, bleibt hinter der Uhr ein Streifen in der Farbe des Tischs. Er gehört dem Tisch, der auch
+   im Dunkeln hell bleibt. */
+html[data-native-bars] .shell[data-phone] .welcome .desk { z-index: 1; }
+html[data-native-bars] .shell[data-phone] .welcome .desk::after { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--desk); pointer-events: none; }
 /* Was nach oben rollt, verblasst hinter Uhr und Knöpfen, wie bei Apple. Hinter einem Blatt fehlt der Kopf, dann endet
    der Rand unter der Uhr. */
 html[data-native-bars] .shell[data-phone]::before { content: ""; position: fixed; z-index: 6; inset: 0 0 auto; height: var(--bar-top); pointer-events: none; background: linear-gradient(var(--bg) 65%, transparent); }

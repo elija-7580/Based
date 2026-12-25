@@ -37,7 +37,7 @@ struct PanelScreen: View {
                 }
                 if let empty = panel.empty {
                     Section {
-                        EmptyScreen(model: EmptyModel(title: empty.title, text: empty.text, symbol: empty.symbol, button: empty.button), symbol: searches ? "magnifyingglass" : "tray") {
+                        EmptyScreen(model: EmptyModel(title: empty.title, text: empty.text, symbol: empty.symbol, button: empty.button), symbol: searches ? "magnifyingglass" : "tray", figure: figure) {
                             if let press = empty.press { store.act(.panel, "press", press) }
                         }
                     }
@@ -49,6 +49,17 @@ struct PanelScreen: View {
         .screenList()
         .scrollDismissesKeyboard(.interactively)
         .accessibilityIdentifier("panel-\(page)")
+    }
+
+    /// Nothing here yet: who stands there says what belongs here.
+    private var figure: (name: String, tone: String) {
+        switch page {
+        case "team": ("run", "peach")
+        case "connections": ("plug", "lilac")
+        case "projects": ("build", "peach")
+        case "customers": ("crew", "sky")
+        default: ("safe", "mint")
+        }
     }
 
     /// Search and what changes the view, beside the title as in every list.

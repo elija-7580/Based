@@ -13,8 +13,9 @@ final class BasedUITests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
     /// `mail`: with a mail server that only lives in the app.
-    private func launch(mail: Bool = false) throws {
+    private func launch(mail: Bool = false, arguments: [String] = []) throws {
         app = XCUIApplication()
+        app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
         app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
@@ -104,8 +105,9 @@ final class BasedUITests: XCTestCase {
         photo("00-start")
         XCTAssertFalse(app.buttons["native-create"].firstMatch.exists, "There are bars before the workspace exists")
         press(begin, "Start on this device")
+        // The first step says "Continue tour".
         for step in 1...4 {
-            let next = app.buttons["Continue"].firstMatch
+            let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue")).firstMatch
             guard next.waitForExistence(timeout: 8) else { break }
             photo("00-tour-\(step)")
             XCTAssertFalse(app.buttons["tab-home"].exists, "The tour has bars above it")
@@ -143,6 +145,29 @@ final class BasedUITests: XCTestCase {
         open("Trash")
         pause(1)
         photo("82-trash")
+    }
+
+    /// Home with large text and lying on its side: nothing is lost and the bars stay in reach.
+    func testLooks() throws {
+        try launch(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        XCTAssertTrue(top.waitForExistence(timeout: 10), "Home does not begin with the day")
+        photo("90-home-large-text")
+        XCTAssertTrue(capsule("Chat").isHittable, "Large text pushes the last place out of the bar")
+        list.swipeUp(velocity: .slow)
+        pause(0.8)
+        photo("90b-home-large-text-below")
+        app.terminate()
+
+        try launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        pause(2)
+        photo("91-home-landscape")
+        XCTAssertTrue(capsule("Chat").isHittable, "A place is missing in landscape")
+        XCTAssertTrue(app.buttons["native-create"].firstMatch.isHittable, "The bottom row is missing in landscape")
+        list.swipeUp(velocity: .slow)
+        pause(0.8)
+        photo("91b-home-landscape-below")
     }
 
     func testWalk() throws {
@@ -457,6 +482,9 @@ final class BasedUITests: XCTestCase {
         entry.typeText("\n")
         XCTAssertTrue(find("Proofread the issue").waitForExistence(timeout: 8), "The new row is not on today")
         photo("40b-month-new")
+        // The new row pulled the list up, the choice of the view stands at its top.
+        app.swipeDown(velocity: .fast)
+        pause(0.8)
         show("Cards")
         photo("41-cards")
         app.swipeUp(velocity: .slow)
@@ -695,6 +723,7 @@ final class BasedUITests: XCTestCase {
         photo("71c-chat-top")
         press(any("chat-latest"), "Scroll to latest")
         pause(0.8)
+        XCTAssertFalse(any("chat-latest").exists, "The way to the end is offered at the end")
         press(any("chat-options"), "the options of an answer")
         XCTAssertTrue(app.buttons["Regenerate"].waitForExistence(timeout: 5), "No options at an answer")
         photo("71d-chat-options")
@@ -779,7 +808,9 @@ final class BasedUITests: XCTestCase {
     /// `item` stands in the open menu. Without one the tap would land on whatever lies below, once on "Deny".
     private func dismissMenu(_ item: String) {
         guard app.buttons[item].firstMatch.exists else { return }
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.6)).tap()
+        // Beside the menu, whichever side it opened on: on it, the tap would choose something.
+        let left = app.buttons[item].firstMatch.frame.midX < app.frame.midX
+        app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.95 : 0.1, dy: 0.6)).tap()
         pause(0.8)
     }
 }

@@ -44,7 +44,8 @@ test("Die Liste beschreibt sich, nichts ist doppelt gezeichnet", async ({ page }
   await openMail(page);
   await expect.poll(async () => (await rows(page)).length).toBeGreaterThan(10);
   const l = (await list(page))!;
-  expect(l.title).toBe("Inbox");
+  expect(l.title).toBe("Mail");
+  expect(l.views.find((v) => v.on)?.id).toBe("inbox");
   expect(l["detail"]).toMatch(/unread$/);
   expect(l.sections[0]!.title).toBe("Today");
   expect(l.scopes!.map((s) => s.id)).toEqual(["all", "work", "home"]);
@@ -68,7 +69,7 @@ test("Wischen, Halten, Postfach und Suche wirken", async ({ page }) => {
   await expect.poll(async () => !!(await row(page, "t-numbers"))).toBe(false);
   await act(page, "list", "view", "archive");
   await expect.poll(async () => !!(await row(page, "t-contract"))).toBe(true);
-  expect((await list(page))!.title).toBe("Archive");
+  expect((await list(page))!.views.find((v) => v.on)?.id).toBe("archive");
   // Im Archiv wischt man in den Papierkorb.
   expect((await row(page, "t-contract"))!.actions!.find((a) => a.edge === "trailing")!.id).toBe("trash");
   await act(page, "list", "search", "zebra");

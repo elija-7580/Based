@@ -64,7 +64,8 @@ import SwiftUI
             context.scaleBy(x: size / 24, y: size / 24)
             context.setLineCap(.round)
             context.setLineJoin(.round)
-            context.setLineWidth(2)
+            // Three dots of the width of a line would be weaker than every other sign.
+            context.setLineWidth(name == "ellipsis" ? 3 : 2)
             context.addPath(Strokes.path(own.line))
             context.drawPath(using: own.filled ? .fillStroke : .stroke)
             guard own.filled, let cut = SignPaths.cuts[own.base] else { return }

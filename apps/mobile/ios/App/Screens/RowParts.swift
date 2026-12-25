@@ -133,7 +133,8 @@ struct FieldsView: View {
         let look = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         return look {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(sign: field.symbol, 17).font(.footnote).frame(width: 20)
+                // A drawn sign has no baseline and would stand on the line: its middle belongs to that of the small letters.
+                Image(sign: field.symbol, 17).font(.footnote).frame(width: 20).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
                 Text(field.label).lineLimit(1)
             }
             .font(.subheadline).foregroundStyle(Palette.quiet)

@@ -36,7 +36,7 @@ test("schickt Orte, Titel und Knöpfe, zeichnet sie selbst nicht mehr", async ({
   expect(now.actions.every((a) => a.symbol && a.menu)).toBe(true);
   expect(now.showsTitle).toBe(false);
   // Ohne Modell sagt es das Feld, bevor man tippt.
-  await expect.poll(async () => (await state(page))?.ask).toBe("Ask Based… (no model yet)");
+  await expect.poll(async () => (await state(page))?.ask).toBe("No model yet");
   await expect(page.getByTestId("phone-search")).toBeHidden();
   await expect(page.getByTestId("phone-head-create")).toBeHidden();
 });

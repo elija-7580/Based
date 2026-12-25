@@ -120,12 +120,12 @@ struct ListScreen: View {
         }
     }
 
-    /// At the start of a place there is no title, so a list without any choice still says its name here.
+    /// At the start of a place there is no title, the open capsule has said its name: a list without any choice says how much there is.
     private func hasControls(_ list: ListModel) -> Bool { root || !list.views.isEmpty || (list.tabs?.count ?? 0) > 1 || list.scopes?.isEmpty == false }
 
     private func controls(_ list: ListModel) -> some View {
         let nameless = list.views.isEmpty && (list.tabs?.count ?? 0) < 2
-        return ScreenControls(store: store, part: .list, name: root && nameless ? list.title : nil, tabs: list.tabs ?? [], tab: list.tab, views: list.views, tools: list.tools,
+        return ScreenControls(store: store, part: .list, note: root && nameless ? list.detail ?? "" : nil, tabs: list.tabs ?? [], tab: list.tab, views: list.views, tools: list.tools,
                               find: list.views.isEmpty ? nil : "Search this list", searches: searches) {
             if searches { closeSearch(); store.act(.list, "search", "") } else { searches = true; focus = .search }
         } extra: { scope(list) }
@@ -430,7 +430,7 @@ private struct CardRow: View {
     let store: ScreenStore
     let row: RowModel
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
+        HStack(spacing: 4) {
             if row.lead?.check == true {
                 CheckButton(title: row.title, on: row.lead?.on == true) { store.act(.list, "check", row.id, $0) }
             }

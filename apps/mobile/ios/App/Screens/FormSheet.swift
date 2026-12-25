@@ -134,6 +134,29 @@ struct Answer<Value: Equatable, Content: View>: View {
     }
 }
 
+/// The name on the left and the value on the right. The value stays whole up to 60 % of the row, the name wraps in the rest.
+private struct NameAndValue: Layout {
+    private static let share = 0.6, gap: CGFloat = 8
+
+    private func sizes(_ width: CGFloat?, _ parts: Subviews) -> (name: CGSize, value: CGSize) {
+        let whole = parts[1].sizeThatFits(.unspecified)
+        guard let width, width.isFinite else { return (parts[0].sizeThatFits(.unspecified), whole) }
+        let value = parts[1].sizeThatFits(ProposedViewSize(width: min(whole.width, width * Self.share), height: nil))
+        return (parts[0].sizeThatFits(ProposedViewSize(width: max(0, width - value.width - Self.gap), height: nil)), value)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (name, value) = sizes(proposal.width, subviews), needed = name.width + Self.gap + value.width
+        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? needed, height: max(name.height, value.height))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (name, value) = sizes(bounds.width, subviews)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(name))
+        subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(value))
+    }
+}
+
 struct FormRow: View {
     let store: ScreenStore
     var part = ScreenStore.Part.form
@@ -150,7 +173,25 @@ struct FormRow: View {
             }
         case "pick":
             Answer(value: item.value ?? "") { store.act(part, "set", item.id, $0) } content: { chosen in
-                Picker(selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } } label: { name }.pickerStyle(.menu).tint(Palette.quiet)
+                // The whole row opens the choices. Name and value stand beside each other always: a list would put the value
+                // below a long explanation, where it hangs in the air.
+                Menu {
+                    Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } }.pickerStyle(.inline)
+                } label: {
+                    NameAndValue {
+                        name.multilineTextAlignment(.leading)
+                        HStack(spacing: 4) {
+                            Text((item.choices ?? []).first { $0.id == chosen.wrappedValue }?.label ?? "").lineLimit(1)
+                            Image(systemName: "chevron.up.chevron.down").font(.footnote)
+                        }
+                        .foregroundStyle(Palette.quiet)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .tint(.primary)
+                .accessibilityLabel(item.label)
+                .accessibilityValue((item.choices ?? []).first { $0.id == chosen.wrappedValue }?.label ?? "")
+                .accessibilityHint(item.detail ?? "")
             }
         case "segments":
             Answer(value: item.value ?? "") { store.act(part, "set", item.id, $0) } content: { chosen in

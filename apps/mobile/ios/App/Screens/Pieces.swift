@@ -117,6 +117,9 @@ struct RowLine: View {
     let row: RowModel
     var lines = 1
     var showsLead = true
+    @Environment(\.dynamicTypeSize) private var type
+    /// Large text takes more lines instead of losing its end.
+    private var limit: Int { type.isAccessibilitySize ? max(lines, 3) : lines }
     var body: some View {
         HStack(spacing: 12) {
             if showsLead, row.lead != nil { LeadView(lead: row.lead) }
@@ -124,8 +127,8 @@ struct RowLine: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title).font(.body).fontWeight(row.unread == true ? .semibold : .regular)
                     .strikethrough(row.lead?.on == true, color: Palette.quiet)
-                    .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary).lineLimit(row.detail == nil ? 2 : lines)
-                if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(lines) }
+                    .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary).lineLimit(row.detail == nil ? max(2, limit) : limit)
+                if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(limit) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -273,24 +276,25 @@ struct ScreenTitle<Trailing: View>: View {
     var icon: String?
     @ViewBuilder var trailing: Trailing
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                if let icon { Text(icon).font(.largeTitle).accessibilityHidden(true) }
+        VStack(alignment: .leading, spacing: 2) {
+            if let icon { Text(icon).font(.largeTitle).accessibilityHidden(true) }
+            // The signs stand at the height of the name, also with a line below it.
+            HStack(spacing: 8) {
                 Text(title).font(.title.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader)
-                if let detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet) }
+                Spacer(minLength: 0)
+                trailing
             }
-            Spacer(minLength: 8)
-            trailing
+            if let detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet) }
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-        // The row is cut to the round corners of its group. Without room below, they take a piece of the first letter.
-        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: detail == nil ? 0 : 12, trailing: 4))
+        // The row is cut to the round corners of its group. Without room above and below, they take a piece of the first letter.
+        .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: detail == nil ? 0 : 12, trailing: 4))
     }
 }
 
 extension ScreenTitle where Trailing == EmptyView {
-    init(title: String, detail: String? = nil) { self.init(title: title, detail: detail) { EmptyView() } }
+    init(title: String, detail: String? = nil, icon: String? = nil) { self.init(title: title, detail: detail, icon: icon) { EmptyView() } }
 }
 
 struct SectionTitle: View {
@@ -307,7 +311,7 @@ struct EmptyScreen: View {
     let symbol: String
     var figure: (name: String, tone: String)?
     var press: () -> Void = {}
-    private var shown: (name: String, tone: String)? { symbol == "magnifyingglass" || model.symbol?.hasPrefix("exclamationmark") == true ? nil : figure }
+    private var shown: (name: String, tone: String)? { symbol == "magnifyingglass" || model.symbol?.hasPrefix("exclamationmark") == true ? nil : figure ?? (model.symbol == "person" ? ("crew", "sky") : nil) }
     var body: some View {
         ContentUnavailableView {
             if let shown {
@@ -319,7 +323,7 @@ struct EmptyScreen: View {
                 Label { Text(model.title) } icon: { SignView(name: model.symbol ?? symbol, size: 36).foregroundStyle(Palette.quiet) }
             }
         } description: { Text(model.text) } actions: {
-            if let button = model.button { Button(button) { Haptics.shared.play(.soft); press() }.buttonStyle(.bordered).tint(.primary) }
+            if let button = model.button { Button(button) { Haptics.shared.play(.soft); press() }.font(.body.weight(.medium)).buttonStyle(SoftStyle()) }
         }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
     }

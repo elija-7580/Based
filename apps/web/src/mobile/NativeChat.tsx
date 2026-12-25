@@ -79,7 +79,7 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
   const coding = cli.connection && cli.list ? cli.list : [], connection = cli.connection;
   const hits = !q ? [] : search.hits.map((h) => rows.row({ id: JSON.stringify([h.id, h.message]), title: h.title || "New chat", ...(h.snippet ? { detail: h.snippet } : {}), lead: symbolLead("chat") }, () => onOpen(h.id, h.message)));
   useNativePart("list", {
-    page: "chats", title: "Chats", views: [], tools: onImport ? [{ id: "import", label: "Import old chats", symbol: "square.and.arrow.down" }] : [],
+    page: "chats", title: "Chats", ...(chats.length && !q ? { detail: chats.length === 1 ? "1 chat" : `${chats.length} chats` } : {}), views: [], tools: onImport ? [{ id: "import", label: "Import old chats", symbol: "square.and.arrow.down" }] : [],
     // Die Agenten als Gesichter über den Gesprächen (Vorbild Notion, 25.12.2026). Wer gerade arbeitet, trägt den Kreis.
     sections: q ? hits.length ? [{ id: "hits", rows: hits }] : [] : [
       ...(faces.length ? [{ id: "faces", faces: true as const, rows: [...faces, rows.row({ id: "face:more", title: "All agents", lead: symbolLead("more") }, () => go({ name: "team" }))] }] : []),

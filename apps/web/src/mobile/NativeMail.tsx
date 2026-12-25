@@ -119,7 +119,8 @@ export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote
     : view === "reminders" ? { title: "No reminders", text: "Hold a conversation and choose “Remind me…” to bring it back later.", symbol: "clock" }
     : { title: "Nothing in " + label, text: view === "vip" ? "Mail from people you add to VIP shows up here." : view === "flagged" ? "Hold a conversation to flag it." : "Mail in this mailbox shows up here.", symbol: "envelope" };
   useNativePart("list", {
-    page: "mail", title: label, detail: s.offline ? "Offline, showing the mail loaded last" : s.searching && s.threads.length ? "Searching older mail…" : unread && view !== "drafts" ? unread + " unread" : several ? s.accounts.find((a) => a.id === sel.accountId)?.name ?? "All accounts" : s.accounts[0]?.email ?? "",
+    // Welches Postfach offen ist, sagt schon die Kapsel darunter.
+    page: "mail", title: "Mail", detail: s.offline ? "Offline, showing the mail loaded last" : s.searching && s.threads.length ? "Searching older mail…" : unread && view !== "drafts" ? unread + " unread" : several ? s.accounts.find((a) => a.id === sel.accountId)?.name ?? "All accounts" : s.accounts[0]?.email ?? "",
     ...(several ? { scopeLabel: "Account", scopeSymbol: "person.crop.circle", scopes: [{ id: "all", label: "All accounts" }, ...s.accounts.map((a) => ({ id: a.id, label: a.name + (a.state === "reconnect" ? " · Needs attention" : count(a.unread)) }))], scope: sel.accountId ?? "all" } : {}),
     views, tools, notes: [...notes,
       ...(scheduled ? [{ id: "scheduled", symbol: "clock", lines: [scheduled === 1 ? "One message waits to be sent." : `${scheduled} messages wait to be sent.`], buttons: [{ id: "show", label: "Show" }] }] : []),

@@ -86,7 +86,7 @@ export function NativeCalendar(p: NativeCalendarProps) {
   const marks: Record<number, number> = {};
   if (!listed) for (const d of weekDates(p.from, count)) { const n = dayEntries(p.events, d).length + (p.tasks.get(d)?.length ?? 0); if (n) marks[dayNumber(d)] = n; }
 
-  const views: NativeChoice[] = [{ id: "day", label: "Day", symbol: "rectangle.portrait" }, { id: "week", label: columns + " days", symbol: "rectangle.split.3x1" }, { id: "month", label: "Month", symbol: "calendar" }, { id: "list", label: "List", symbol: "list.bullet" }]
+  const views: NativeChoice[] = [{ id: "day", label: "Day", symbol: "calendar.day.timeline.left" }, { id: "week", label: columns + " days", symbol: "rectangle.split.3x1" }, { id: "month", label: "Month", symbol: "calendar" }, { id: "list", label: "List", symbol: "list.bullet" }]
     .map((v) => ({ ...v, on: v.id === p.view }));
   useNativePart("calendar", p.loading ? undefined : {
     title: monthName(day, now), layout: listed ? "list" : p.view === "week" ? "days" : p.view === "month" ? "month" : "day", views,

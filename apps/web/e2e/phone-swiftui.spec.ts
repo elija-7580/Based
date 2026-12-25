@@ -42,7 +42,7 @@ test("Home beschreibt sich und zeichnet nichts doppelt", async ({ page }) => {
   await expect.poll(async () => (await bars(page))?.screen).toBe("home");
   await page.evaluate(() => { location.hash = "graph"; });
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
-  // Eine Seite des Webs deckt den Schirm darunter ganz zu.
+  // Eine Seite des Webs (die Einstellungen zeichnet inzwischen auch SwiftUI) deckt den Schirm darunter ganz zu.
   await expect.poll(() => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".shell")!); return c.backgroundColor !== "rgba(0, 0, 0, 0)" || c.backgroundImage !== "none"; })).toBe(true);
 });
 

@@ -133,9 +133,16 @@ struct ChatScreen: View {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     if let model = store.chat { content(model) } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 48) }
                     Color.clear.frame(height: 1).id(Self.end).accessibilityHidden(true)
-                        .onAppear { atEnd = true }.onDisappear { atEnd = false }
                 }
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 8)
+                // Read from where the content ends. A mark that appears and disappears in a lazy stack redraws the stack,
+                // which takes the mark away again: that never came to rest.
+                .background {
+                    GeometryReader { room in
+                        let near = room.frame(in: .scrollView).maxY - (room.bounds(of: .scrollView)?.height ?? 0) < 60
+                        Color.clear.onChange(of: near, initial: true) { _, near in if atEnd != near { atEnd = near } }
+                    }
+                }
             }
             .defaultScrollAnchor(store.turns.all.isEmpty ? .top : .bottom)
             .scrollDismissesKeyboard(.interactively)
@@ -174,6 +181,7 @@ struct ChatScreen: View {
         Button { Haptics.shared.play(.soft); toEnd(reader, animated: true) } label: {
             Image(systemName: "arrow.down").font(.body.weight(.semibold)).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Circle())
         }
+        .tint(.primary)
         .modifier(FloatLook())
         .padding(.bottom, 10)
         .transition(.opacity)
@@ -563,6 +571,7 @@ private struct ChatComposer: View {
                 } else { Button { Haptics.shared.play(.soft); store.act(.chat, "menu", item.id) } label: { Label(item.label, sign: item.symbol ?? "circle") } }
             }
         } label: { sign("plus") }
+        .tint(.primary)
         .padding(.leading, -10)
         .accessibilityLabel("Add and options").accessibilityIdentifier("chat-menu")
     }

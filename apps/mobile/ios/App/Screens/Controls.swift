@@ -8,6 +8,8 @@ struct ScreenControls<Extra: View>: View {
     let store: ScreenStore
     let part: ScreenStore.Part
     var name: String?
+    /// In place of a name, where the bar has said it already.
+    var note: String?
     var tabs: [ChoiceModel] = []
     var tab: String?
     let views: [ChoiceModel]
@@ -19,7 +21,9 @@ struct ScreenControls<Extra: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if let name { Text(name).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader).padding(.leading, 4) } else { ShowMenu(store: store, part: part, tabs: tabs, tab: tab, views: views) }
+            if let name { Text(name).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader).padding(.leading, 4) }
+            else if let note { Text(note).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1).padding(.leading, 4) }
+            else { ShowMenu(store: store, part: part, tabs: tabs, tab: tab, views: views) }
             Spacer(minLength: 8)
             extra
             if name != nil { ShowMenu(store: store, part: part, tabs: tabs, tab: tab, views: views, small: true) }

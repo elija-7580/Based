@@ -24,7 +24,8 @@ import "./welcome.css";
  * (Return drückt „Continue“, im letzten Schritt steht er auf der ersten Wahl). Nach einem Mausklick soll dabei kein
  * Fokusrahmen erscheinen (elements.md Abschnitt 3) – der Fokus bleibt, nur der Rahmen ruht, bis die Tastatur kommt.
  */
-let pointerLast = false;
+// Am Telefon ist die erste Eingabe immer ein Finger, auch wenn dieses Modul erst danach geladen wird.
+let pointerLast = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 if (typeof document !== "undefined") {
   document.addEventListener("pointerdown", () => { pointerLast = true; }, true);
   document.addEventListener("keydown", () => { pointerLast = false; }, true);

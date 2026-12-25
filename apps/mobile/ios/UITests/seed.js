@@ -11,8 +11,15 @@
     mark.style.cssText = "position:fixed;left:0;top:50%;width:1px;height:1px;pointer-events:none";
     document.body.append(mark); document.body.dataset.seeded = "";
   };
-  if (localStorage.getItem("based-ui-test")) { ready(); return; }
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  if (localStorage.getItem("based-ui-test")) {
+    // Die App macht dort weiter, wo sie zuletzt war. Jeder Test fängt auf Home an, egal welcher vor ihm lief.
+    for (let i = 0; i < 300 && !document.querySelector("[data-testid=based-root][data-ready]"); i++) await wait(100);
+    if (!document.querySelector("[data-testid=based-root][data-ready]")) return;
+    location.hash = "home";
+    await wait(500);
+    ready(); return;
+  }
   while (!document.querySelector("[data-testid=based-root][data-ready]") || !window.__based) {
     // Erster Start auf einem frischen Gerät: die Frage nach dem Anfang.
     [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Start on this device")?.click();

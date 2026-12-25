@@ -361,10 +361,10 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 
 | Was | In der App | Im Browser |
 |---|---|---|
-| Orte | Kapseln oben, siehe „Kapseln oben, eine Zeile unten“ | Punkt 3 |
-| Suche, „Ask Based…“, Mikrofon, laufende Aufnahme, Neu | eine Zeile unten, auf jedem Schirm | Feld auf Home, runder Knopf |
-| Kopf | am Anfang eines Ortes die Kapseln, darunter `UINavigationItem`: Zurück als Zeichen ohne Wort, Aktionen rechts | Punkt 7 |
-| Titel | am Anfang eines Ortes steht er in der Kapsel; eine Ebene tiefer 28 px im Inhalt, unter den Kopf gerollt klein in der Mitte | 21 px im Kopf |
+| Orte | Oben runde Kapseln (`CapsuleRow`, seit 25. 12. 2026): das Zeichen des Arbeitsbereichs mit dem Menü der übrigen Orte, dann Home, Inbox, Tasks, Chat. Nur der offene Ort nennt seinen Namen, wischen wechselt. Auf schmalen Geräten rücken die geschlossenen Zeichen zusammen, der Name bleibt ganz | Punkt 3 |
+| Suche, „Ask Based…“ mit Mikrofon, New | Eine Reihe unten (`BottomRow`), auch die laufende Aufnahme steht dort. Eine offene Mail hat stattdessen nur ihre Antwortreihe: nie zwei Reihen übereinander. Im ersten Start und in der Tour fehlen beide Leisten | Feld auf Home, runder Knopf |
+| Kopf | Auf den Orten die Kapseln, eine Ebene tiefer `UINavigationItem`: Zurück als Zeichen ohne Wort (gehalten: Home), Aktionen rechts. Was hinausrollt, verblasst hinter Uhr und Leiste in der Farbe des Schirms (`ScreenEdge`), nichts scheint durch | Punkt 7 |
+| Titel | Auf den Orten keiner, die Kapsel nennt ihn; ohne Ansichten steht in der einen Zeile nur, wie viel da ist („12 chats“). Tiefer groß im Inhalt; rollt er unter den Kopf, steht der Name klein in der Mitte | 21 px im Kopf |
 | Menüs, auch Filter und Ansichten | `UIMenu`, gewählt = Häkchen, Löschen rot | gezeichnetes Menü |
 | Rückfrage | `UIAlertController`, löschen = rot | `BasedConfirm` |
 

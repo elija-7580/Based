@@ -71,6 +71,9 @@ final class CapsuleButton: UIButton {
         self.id = id
         super.init(frame: .zero)
         accessibilityIdentifier = "tab-" + id
+        // On a narrow phone the closed signs move together, so that the open place keeps its whole name.
+        let wide = widthAnchor.constraint(greaterThanOrEqualToConstant: 44)
+        wide.priority = UILayoutPriority(740)
         showsLargeContentViewer = true
         addInteraction(UILargeContentViewerInteraction())
         layer.shadowColor = UIColor.black.cgColor
@@ -82,7 +85,7 @@ final class CapsuleButton: UIButton {
         dot.translatesAutoresizingMaskIntoConstraints = false
         addSubview(dot)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 38), widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            heightAnchor.constraint(equalToConstant: 38), widthAnchor.constraint(greaterThanOrEqualToConstant: 36), wide,
             dot.widthAnchor.constraint(equalToConstant: 9), dot.heightAnchor.constraint(equalToConstant: 9),
             dot.topAnchor.constraint(equalTo: topAnchor, constant: 6), dot.centerXAnchor.constraint(equalTo: centerXAnchor, constant: 11)
         ])
@@ -104,11 +107,12 @@ final class CapsuleButton: UIButton {
         look.imagePadding = 7
         look.baseForegroundColor = open ? .label : Palette.quietColor
         look.baseBackgroundColor = open ? Palette.chosenColor : .clear
-        look.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: open ? 13 : 11, bottom: 0, trailing: open ? 15 : 11)
+        look.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: open ? 13 : 7, bottom: 0, trailing: open ? 15 : 7)
         look.titleTextAttributesTransformer = Self.font(.semibold)
         look.titleLineBreakMode = .byTruncatingTail
         if open { look.title = next.label }
         configuration = look
+        setContentCompressionResistancePriority(UILayoutPriority(open ? 745 : 740), for: .horizontal)
         layer.shadowOpacity = open ? 0.08 : 0
         dot.isHidden = open || next.badge == nil
         largeContentTitle = next.label
@@ -213,9 +217,10 @@ final class BottomRow: UIStackView {
     }
 
     func show(_ state: BarsState) {
-        // A conversation has its own field. Only a recording that runs stays in sight there.
-        let chat = ScreenStage.isChat(state.screen)
-        let asks = state.ask != nil || state.speak != nil || state.recording != nil
+        // A chat has its own field, a mail its own answers: there is one row at the bottom, never two. Only a recording that
+        // runs stays in sight there.
+        let chat = ScreenStage.isChat(state.screen) || ScreenStage.isThread(state.screen)
+        let asks = state.recording != nil || !chat && (state.ask != nil || state.speak != nil)
         left.isHidden = chat
         middle.isHidden = !asks
         gap.isHidden = asks

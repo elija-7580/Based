@@ -104,7 +104,8 @@ final class AskAccessory: UIView {
         look.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 8)
         look.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { old in
             var new = old
-            new.font = UIFont.preferredFont(forTextStyle: .body)
+            // Bigger, the words would not fit between the round buttons.
+            new.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 17), maximumPointSize: 23)
             return new
         }
         field.configuration = look
@@ -174,9 +175,30 @@ final class AskAccessory: UIView {
     }
 }
 
-/// The field of the search in the bar. It takes all the room beside "Cancel".
+/// The place of the search in the bar. Like the capsules it takes all the room, here beside "Cancel": iOS gives a field
+/// that stands there by itself only a small spot in the middle.
+private final class SearchPlace: UIView {
+    init(_ field: UIView) {
+        super.init(frame: .zero)
+        field.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(field)
+        NSLayoutConstraint.activate([
+            field.leadingAnchor.constraint(equalTo: leadingAnchor), field.trailingAnchor.constraint(equalTo: trailingAnchor),
+            field.centerYAnchor.constraint(equalTo: centerYAnchor), field.heightAnchor.constraint(equalToConstant: 40)
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var intrinsicContentSize: CGSize { CGSize(width: UIView.layoutFittingExpandedSize.width, height: 44) }
+}
+
 private final class SearchField: UISearchTextField {
-    override var intrinsicContentSize: CGSize { CGSize(width: UIView.layoutFittingExpandedSize.width, height: 40) }
+    /// Outside of a search bar iOS calls this a plain text field.
+    override var accessibilityTraits: UIAccessibilityTraits {
+        get { super.accessibilityTraits.union(.searchField) }
+        set { super.accessibilityTraits = newValue }
+    }
 }
 
 /// Everything around the content on iPhone: the capsules or the way back at the top, one row at the bottom. The bar is that
@@ -191,6 +213,7 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private let capsules = CapsuleRow()
     private let row = BottomRow()
     private let field = SearchField()
+    private lazy var place = SearchPlace(field)
     private var state: BarsState?
     private var pinned: NSKeyValueObservation?
     private var ground: NSLayoutConstraint?
@@ -389,7 +412,11 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         let native = state.screen != nil && !state.covered
         let list = native ? stage.list : nil
         page.setContentScrollView(list ?? browser.scrollView)
-        if #available(iOS 26, *) { (fade as? UIScrollEdgeElementContainerInteraction)?.scrollView = list }
+        if #available(iOS 26, *) {
+            (fade as? UIScrollEdgeElementContainerInteraction)?.scrollView = list
+            // The screens bring their own upper edge (ScreenEdge).
+            list?.topEdgeEffect.isHidden = true
+        }
         stage.list?.scrollsToTop = native
         clock.scrollsToTop = !native
         fill(from: state)
@@ -418,9 +445,10 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         let item = page.navigationItem
         item.largeTitleDisplayMode = .never
         if state.screen == "search" {
-            guard item.titleView !== field else { return }
+            guard item.titleView !== place else { return }
             item.title = nil
-            item.titleView = field
+            place.isHidden = false
+            item.titleView = place
             item.leftBarButtonItem = nil
             let cancel = UIBarButtonItem(primaryAction: UIAction(title: "Cancel") { [weak self] _ in Haptics.shared.play(.soft); self?.store.act(.search, "close") })
             cancel.tintColor = .label
@@ -429,10 +457,12 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
             DispatchQueue.main.async { [weak self] in self?.field.becomeFirstResponder() }
             return
         }
-        let root = state.root == true, searched = item.titleView === field
+        let root = state.root == true, searched = item.titleView === place
         if root { showCapsules() }
         let turned = searched || root != (item.titleView === capsules)
         if turned { item.titleView = root ? capsules : nil }
+        // iOS may keep the view it was given and show it again beside a later title.
+        if searched { place.isHidden = true }
         let title = !root && (state.screen == nil ? state.showsTitle : stage.scrolled || ScreenStage.isChat(state.screen)) ? store.heading(state.screen) ?? state.title : ""
         if item.title != title { item.title = title }
         if old == nil || turned || old?.back != state.back || old?.root != state.root { item.leftBarButtonItem = root ? nil : way(state.back) }

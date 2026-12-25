@@ -173,7 +173,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
   const bars = useRef<ReturnType<typeof followBars>>(undefined);
   const barTabs = useEffectEvent(() => ({
     tabs: capsules.tabs.map((id) => ({ id, label: PLACE_LABEL[id], symbol: systemSymbol(placeIcon(id))!, ...(id === "notifications" && unread ? { badge: Math.min(99, unread) } : {}) })),
-    tab: last.current, ...(ai && writable ? { ask: missing ? "Ask Based… (no model yet)" : "Ask Based…" } : {}), ...(writable ? { speak: quickNote ? "Record an idea" : "Record a voice note" } : {}),
+    tab: last.current, ...(ai && writable ? { ask: missing ? "No model yet" : "Ask Based…" } : {}), ...(writable ? { speak: quickNote ? "Record an idea" : "Record a voice note" } : {}),
     workspace: client?.getState().outline?.workspaceName.trim() || "Workspace", ...(writable && create?.length ? { creates: true as const } : {}),
     // Eine Unterhaltung, ein Projekt, ein Agent liegen eine Ebene tiefer: Dort führt „Zurück“ hinaus.
     ...(active !== "search" && capsules.tabs.includes(active) && route.name === destination(active).name && !["id", "thread", "item", "plan", "page"].some((key) => (route as Record<string, unknown>)[key]) ? { root: true as const } : {}),
