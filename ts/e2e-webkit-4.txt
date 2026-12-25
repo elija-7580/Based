@@ -1,14 +1,18 @@
-success 3cf5bf7277717044b90dcce4a979021b0266c4ef
-  ✓  349 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (3.7s)
-  ✓  348 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (7.2s)
-  ✓  350 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (4.5s)
-  ✓  351 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (5.2s)
-  ✓  352 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (6.0s)
-  ✓  353 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (3.1s)
-  ✓  354 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (5.2s)
+failure e9cb45ea30623117cba6b1b63654a8a565528f40
+  ✓  342 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (7.9s)
+  ✓  344 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (4.7s)
+  ✓  345 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (5.6s)
+  ✓  346 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (5.3s)
+  ✓  348 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (3.5s)
+  ✓  347 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (7.6s)
+  ✓  349 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (4.8s)
+  ✓  350 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (6.5s)
+  ✓  351 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (6.3s)
+  ✓  352 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (3.2s)
+  ✓  353 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (5.2s)
 
 
-  1) [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 320 · light 
+  1) [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark 
 
     Test timeout of 30000ms exceeded.
 
@@ -26,36 +30,32 @@ success 3cf5bf7277717044b90dcce4a979021b0266c4ef
       91 |       await expect(detail.locator("h2").first()).toHaveText("Leseliste");
         at /home/runner/work/Based/Based/apps/web/e2e/phone-properties.spec.ts:88:39
 
-    Error Context: test-results/phone-properties-Zeilensei-61364-ion-per-Touch-·-320-·-light-webkit/error-context.md
+    Error Context: test-results/phone-properties-Zeilensei-42ad6-tion-per-Touch-·-844-·-dark-webkit/error-context.md
 
-  2) [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 390 · dark 
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
 
     Test timeout of 30000ms exceeded.
 
-    Error: expect(locator).toHaveValue(expected) failed
-
-    Locator: locator('dialog:has(.row-peek-body)').getByLabel('Row title')
-    Expected: "Die Verwandlung"
-    Error: Test timeout of 30000ms exceeded.
-
+    Error: locator.evaluate: Test timeout of 30000ms exceeded.
     Call log:
-      - Expect "toHaveValue" locator('dialog:has(.row-peek-body)').getByLabel('Row title') with timeout 5000ms
-      - waiting for locator('dialog:has(.row-peek-body)').getByLabel('Row title')
+      - waiting for locator('dialog:has(.row-peek-body)')
 
 
-      84 |       await row.tap();
-      85 |       const detail = page.locator("dialog:has(.row-peek-body)");
-    > 86 |       await expect(detail.getByLabel("Row title")).toHaveValue("Die Verwandlung");
-         |                                                    ^
+      86 |       await expect(detail.getByLabel("Row title")).toHaveValue("Die Verwandlung");
       87 |       // Auf dem ganzen Schirm wird nichts aufgezogen: keine Skalierung beim Öffnen (docs/design/elements.md, Abschnitt 5).
-      88 |       if (center) expect(await detail.evaluate(el => getComputedStyle(el).animationName)).toBe("fade-in");
+    > 88 |       if (center) expect(await detail.evaluate(el => getComputedStyle(el).animationName)).toBe("fade-in");
+         |                                       ^
       89 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(width);
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-properties.spec.ts:86:52
+      90 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0);
+      91 |       await expect(detail.locator("h2").first()).toHaveText("Leseliste");
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-properties.spec.ts:88:39
 
-    Error Context: test-results/phone-properties-Zeilensei-da307-tion-per-Touch-·-390-·-dark-webkit/error-context.md
+    Error Context: test-results/phone-properties-Zeilensei-42ad6-tion-per-Touch-·-844-·-dark-webkit-retry1/error-context.md
 
-  2 flaky
-    [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 320 · light 
-    [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 390 · dark 
+  1 failed
+    [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark 
   14 skipped
-  336 passed (20.3m)
+  337 passed (20.4m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=4/5 --grep-invert @perf
