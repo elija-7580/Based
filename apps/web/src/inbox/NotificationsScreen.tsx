@@ -6,7 +6,9 @@
 // gewählten Zeile. All, Needs you, Ideas, dazu ein Filter, „Clear“ für mehrere auf einmal. Tasten wie bei Macro: j/k wandern,
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
+import { offerUndo } from "../shell/pageUndo.js";
 import { AreaActions } from "../shell/AreaActions.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { InboxRun } from "../team/InboxRun.js";
 import { ideaProgress } from "../capture/filing.js";
 import { FilingHint, ideaFiling } from "../capture/FilingDialog.js";
@@ -66,7 +68,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   /** In diesem Besuch gelesen: bleibt unter „Unread only“ stehen, bis man den Bereich verlässt. */
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
-  const [toast, setToast] = useState<{ ids: string[]; text: string }>();
+  const [toast, setToast] = useState<{ text: string; undo: () => void }>();
   const [review, setReview] = useState(false);
   const [capture, setCapture] = useState<{ file?: File; text?: string }>();
   const writable = state.status.state !== "readonly";
@@ -143,14 +145,21 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     if (route) onNavigate(route);
   }, [onNavigate, snap, captures]);
 
-  const marking = useRef<Promise<void> | undefined>(undefined);
+  // Der Rückweg steht sofort in der gemeinsamen Liste (shell/pageUndo.ts), nicht erst mit der Antwort: Z oder ⌘Z direkt
+  // nach E geht so nicht verloren. Der Hinweis kommt, sobald wirklich etwas erledigt ist.
+  const last = useRef<(() => void) | undefined>(undefined);
+  const settle = useCallback((run: () => Promise<string[]>, text: (n: number) => string) => {
+    let job = run(), nothing = false;
+    const say = (ids: string[]) => { nothing = !ids.length; if (ids.length) setToast({ text: text(ids.length), undo: back }); };
+    const undo = async () => { setToast(undefined); const ids = await job.catch(() => []); if (ids.length) await client.agents({ op: "inboxUndo", ids }); };
+    const back = offerUndo(undefined, undo, { label: text(1), redo: () => (job = run()), valid: () => !nothing });
+    last.current = back;
+    job.then(say, () => { nothing = true; });
+  }, [client]);
   const done = useCallback((row: InboxRow) => {
     setSelected((s) => (s === row.key ? selectionAfterDone(keys, row.key) : s));
-    const job = client.agents<string[]>({ op: "inboxDone", ids: row.ids }).then((ids) => {
-      if (ids.length) setToast((t) => ({ ids: [...(t?.ids ?? []), ...ids], text: "Marked as done" }));
-    }).catch(() => undefined).finally(() => { if (marking.current === job) marking.current = undefined; });
-    marking.current = job;
-  }, [client, keys]);
+    settle(() => client.agents<string[]>({ op: "inboxDone", ids: row.ids }), () => "Marked as done");
+  }, [client, keys, settle]);
 
   // Am Telefon: links wischen erledigt, rechts wischen öffnet, langes Drücken zeigt das Menü der Zeile.
   const rowOf = (el: Element | null) => rows.find((r) => r.key === el?.closest<HTMLElement>(".inbox-row")?.dataset.key);
@@ -173,22 +182,12 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     ], { x: e.clientX, y: e.clientY }, { label: "Notification actions", scrollWith: e.currentTarget });
   };
 
-  const undo = useCallback(() => {
-    const back = () => setToast((t) => {
-      if (t) void client.agents({ op: "inboxUndo", ids: t.ids }).catch(() => undefined);
-      return undefined;
-    });
-    // U direkt nach E: die Zeile ist schon weg, der Hinweis kommt erst mit der Antwort. Der Druck geht nicht verloren.
-    if (marking.current) void marking.current.then(back);
-    else back();
-  }, [client]);
+  const undo = useCallback(() => { last.current?.(); last.current = undefined; }, []);
 
   const clear = (scope: { sinceMs?: number }) => {
     const filter = { ...scope, ...(unreadOnly ? { unreadOnly: true } : {}), ...(category ? { categories: [category] } : {}) };
-    void client.agents<string[]>({ op: "inboxClear", scope: filter }).then((ids) => {
-      if (ids.length) setToast({ ids, text: ids.length === 1 ? "Cleared 1 notification" : `Cleared ${ids.length} notifications` });
-      setSelected(undefined);
-    }).catch(() => undefined);
+    settle(() => client.agents<string[]>({ op: "inboxClear", scope: filter }), (n) => (n === 1 ? "Cleared 1 notification" : `Cleared ${n} notifications`));
+    setSelected(undefined);
   };
 
   // Auswahl nur, was noch in der Liste steht
@@ -196,10 +195,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const doneMany = useCallback((pickedKeys: readonly string[]) => {
     const ids = rows.filter((r) => pickedKeys.includes(r.key)).flatMap((r) => r.ids);
     setPicked(new Set());
-    void client.agents<string[]>({ op: "inboxDone", ids }).then((done) => {
-      if (done.length) setToast({ ids: done, text: pickedKeys.length === 1 ? "Marked as done" : `Marked ${pickedKeys.length} as done` });
-    }).catch(() => undefined);
-  }, [client, rows]);
+    settle(() => client.agents<string[]>({ op: "inboxDone", ids }), () => (pickedKeys.length === 1 ? "Marked as done" : `Marked ${pickedKeys.length} as done`));
+  }, [client, rows, settle]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
@@ -243,7 +240,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       case "move": setSelected(moveSelection(keys, selected, k.by)); break;
       case "open": if (!current) return; if (k.beside) asSplit(() => open(current)); else open(current); break;
       case "done": if (current) done(current); else return; break;
-      // Nicht am gezeichneten Hinweis prüfen: zwischen Antwort und Zeichnen gäbe es sonst eine Lücke, in der U verloren geht.
+      // Nicht am gezeichneten Hinweis prüfen: zwischen Antwort und Zeichnen gäbe es sonst eine Lücke, in der Z verloren geht.
       case "undo": undo(); break;
       case "expand": if (current && current.items.length > 1) setExpanded((x) => { const n = new Set(x); if (k.open) n.add(current.key); else n.delete(current.key); return n; }); else return; break;
       case "view": setView(k.view); break;
@@ -308,7 +305,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       {picked.size > 0 ? (
           <div className="inbox-picked" role="toolbar" aria-label="Selection" data-testid="notifications-picked">
             <span className="t-label">{picked.size} selected</span>
-            <BasedButton label="Mark done" keys="E" onClick={() => doneMany([...picked])} />
+            <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={() => doneMany([...picked])} />
             <BasedButton label="Clear" variant="ghost" keys="Escape" onClick={() => setPicked(new Set())} />
           </div>
         ) : null}
@@ -344,9 +341,9 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
           </>
         )}
       </div>}
-      {total > 0 && view !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: "U", label: "undo" }, { keys: showSuggestions ? "1 – 4" : "1 – 3", label: "switch view" }]} /> : null}
+      {total > 0 && view !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: ACTION_KEYS.undo, label: "undo" }, { keys: showSuggestions ? "1 – 4" : "1 – 3", label: "switch view" }]} /> : null}
       </div>
-      <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" variant="ghost" onClick={undo} />} testID="notifications-toast">{toast?.text}</BasedToast>
+      <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => toast?.undo()} />} testID="notifications-toast">{toast?.text}</BasedToast>
       {review || request ? <ApprovalDialog key={request} client={client} snapshot={snap} request={request} onClose={() => {
         setReview(false);
         if (request) onNavigate({ name: "notifications" });
@@ -423,7 +420,7 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
         </span> : null}
         {data?.kind === "capture" && data.captureFile && data.captureFiling?.status !== "pending" ? <FileCapture key={h.id} client={client} file={data.captureFile} suggestion={data.captureSuggestion} /> : null}
         {/* Solange eine Freigabe offen ist, gibt es hier nur die eine Entscheidung (24.12.2026). */}
-        {pending ? null : <BasedButton label="Mark done" keys="E" onClick={onDone} />}
+        {pending ? null : <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={onDone} />}
       </div>
       {unfiled ? <FilingHint /> : null}
       {row.items.length > 1 ? (

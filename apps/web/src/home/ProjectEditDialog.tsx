@@ -3,7 +3,7 @@
 //
 // Projekt bearbeiten (Codex-Review F22, 13.12.2026): Name, Ziel, Stand und Budget standen im Record und waren für
 // Agenten über `update_project` änderbar, für Menschen nur über den Hauptagenten. Jetzt direkt in der Projektseite
-// (Taste E), über dieselbe Aktion `updateProject` wie die Einstellungen.
+// (Taste F2), über dieselbe Aktion `updateProject` wie die Einstellungen.
 import { guarded } from "../shell/ViewBoundary.js";
 import type { ProjectData, ProjectStatus, Rec } from "@based/brain";
 import { BasedButton, BasedCheck, BasedInlineForm, BasedField, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
@@ -11,6 +11,7 @@ import { useState } from "react";
 import "./home.css";
 import { useBackgroundWork } from "./BackgroundWork.js";
 import type { StoreClient } from "../worker/client.js";
+import { changeProject } from "./projectChange.js";
 import { PROJECT_RULES, projectRuleError, toggleProjectRule } from "./projectPolicy.js";
 
 const STATUSES: Array<{ id: ProjectStatus; label: string }> = [{ id: "active", label: "Active" }, { id: "paused", label: "Paused" }, { id: "done", label: "Done" }];
@@ -61,7 +62,7 @@ function ProjectEditDialogContent({ client, project, onClose }: { client: StoreC
       ...(autoReview !== (initial.data.autoReview === true) ? { autoReview } : {}),
       ...(rulesChanged ? { permissions: rules } : {}),
     };
-    client.agents({ op: "updateProject", id: project.id, patch }).then(onClose, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
+    changeProject(client, initial, patch).then(onClose, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
   };
   return (
     <BasedInlineForm onClose={onClose} title="Edit project" subtitle={project.name} busy={busy} onSubmit={save} testID="project-edit-dialog"

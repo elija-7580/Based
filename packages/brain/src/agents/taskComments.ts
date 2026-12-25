@@ -102,7 +102,7 @@ export function changeTaskComment(store: WorkspaceStore, id: string, body?: stri
   const c = getRecord<CommentData>(store, COMMENT_TYPE, id);
   if (!c) throw new Error("This comment no longer exists.");
   if (c.data.author !== "me" || c.data.runID) throw new Error("You can only change your own comments.");
-  if (body === undefined) { store.transact("Delete comment", (tx) => removeRecord(tx, id), { undoable: false }); return; }
+  if (body === undefined) { store.transact("Delete comment", (tx) => removeRecord(tx, id)); return; }
   const text = body.trim().slice(0, COMMENT_MAX);
   if (!text) throw new Error("Write a comment first.");
   if (text !== c.data.body) store.transact("Edit comment", (tx) => updateRecord<CommentData>(tx, COMMENT_TYPE, id, (d) => { d.body = text; d.editedAt = store.now(); }), { undoable: false });

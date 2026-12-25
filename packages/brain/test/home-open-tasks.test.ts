@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Polish 12.12.2026: Offene Aufgaben ohne Datum aus Tasks stehen auf Home unter „No date“.
-import { addRow, createPage, ensureWorkspaceTasks, makeBlock, MemoryPersistence, pv, rowsOf, setValue, trashPages, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore } from "@based/core";
+import { addRow, createPage, ensureWorkspaceTasks, makeBlock, MemoryPersistence, pv, rowsOf, setPageFormat, setValue, trashPages, WORKSPACE_TASKS_DATABASE_ID, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { homeItemTime, homeList, openTasks, OpenTodoIndex, openTodos } from "../src/home/index.js";
+import { dueItems, HOME_MORE_TODOS, homeItemTime, homeList, homeListSummary, openTasks, OpenTodoIndex, openTodos } from "../src/home/index.js";
 import { checkTodo, domain, todoToTask } from "../src/index.js";
 
 describe("openTasks", () => {
@@ -30,6 +30,28 @@ describe("openTasks", () => {
     expect(l.items.map((i) => i.title)).toEqual(["Second", "First"]);
     expect(l.items[0]).toMatchObject({ kind: "due", canDone: true });
     expect(homeItemTime(l.items[0]!, Date.now())).toBe("");
+  });
+
+  // Elija 24.12.2026: „Woher kommen die ganzen Overdue-Sachen?“ – je Datenbank abschaltbar.
+  it("eine Datenbank mit „Show on Home“ aus zählt weder als fällig noch unter „No date“; wieder an zählt sie wieder", () => {
+    const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
+    const t = ensureWorkspaceTasks(store)!;
+    const db = store.databases.get(t.databaseID)!;
+    const due = db.properties.find((p) => p.type === "date" && /due/i.test(p.name))!;
+    addRow(store, t.databaseID, { title: "Undated" });
+    const dated = addRow(store, t.databaseID, { title: "Dated" })!;
+    setValue(store, dated, due.id, pv("date", { start: 0, includeTime: false }));
+    const all = () => dueItems(store, 0, Date.now()).map((d) => d.title);
+    expect(all()).toEqual(["Dated"]);
+    setPageFormat(store, db.blockID, { hideOnHome: true });
+    expect(store.blocks.get(db.blockID)?.props?.format?.hideOnHome).toBe(true);
+    expect(all()).toEqual([]);
+    expect(openTasks(store)).toEqual([]);
+    setPageFormat(store, db.blockID, { hideOnHome: false });
+    // „an“ ist der Standard und steht nicht im Record
+    expect(store.blocks.get(db.blockID)?.props?.format?.hideOnHome).toBeUndefined();
+    expect(all()).toEqual(["Dated"]);
+    expect(openTasks(store).map((o) => o.title)).toEqual(["Undated"]);
   });
 });
 
@@ -137,11 +159,37 @@ describe("openTodos", () => {
     trashPages(store, [other]);
     expect(openTodos(store).items.map((x) => x.todoID)).toEqual(["t5", "t1"]);
 
-    const l = homeList({ nowMs: Date.now(), todos: openTodos(store).items });
-    expect(l.groups.map((g) => [g.id, g.label])).toEqual([["todos", "To-dos in pages"]]);
+    // 24.12.2026: Kästchen stehen bei den Aufgaben ohne Datum, keine eigene Gruppe mehr
+    const todos = openTodos(store).items;
+    const nowMs = Math.max(...todos.map((x) => x.changedMs ?? 0)) + 60_000;
+    const l = homeList({ nowMs, todos });
+    expect(l.groups.map((g) => [g.id, g.label])).toEqual([["open", "No date"]]);
     expect(l.items.map((i) => [i.key, i.title, i.context, i.pageID, i.canDone])).toEqual([
       ["todo:t5", "Print tickets", "Trip to Vienna", page, true], ["todo:t1", "Book the train", "Trip to Vienna", page, true],
     ]);
+  });
+
+  it("eine Liste: ältere Kästchen sind eine Zeile, die aufklappt; frische stehen offen, höchstens acht", () => {
+    const day = 86_400_000, nowMs = 400 * day;
+    const todo = (n: number, ageDays: number) => ({ rowID: "p", title: "Step " + n, databaseID: "", databaseTitle: "Plan", dueMs: 0, allDay: true, undated: true, todoID: "t" + n, changedMs: nowMs - ageDays * day });
+    const task = { rowID: "r1", title: "Call Ana", databaseID: "d", databaseTitle: "Tasks", dueMs: 0, allDay: true, undated: true };
+    const todos = [todo(1, 1), todo(2, 13), todo(3, 15), todo(4, 200)];
+    const closed = homeList({ nowMs, open: [task], todos, todosTotal: 40 });
+    expect(closed.groups.map((g) => g.id)).toEqual(["open"]);
+    expect(closed.items.map((i) => [i.key, i.kind, i.title])).toEqual([
+      ["open:r1", "due", "Call Ana"], ["todo:t1", "due", "Step 1"], ["todo:t2", "due", "Step 2"], [HOME_MORE_TODOS, "more", "38 more to-dos in pages"],
+    ]);
+    expect(homeListSummary(closed)).toBe("3 in your list");
+    const open = homeList({ nowMs, open: [task], todos, todosTotal: 40, todosOpen: true });
+    expect(open.items.map((i) => i.key)).toEqual(["open:r1", "todo:t1", "todo:t2", "todo:t3", "todo:t4", HOME_MORE_TODOS]);
+    expect(open.items.at(-1)).toMatchObject({ title: "Show fewer to-dos", context: "Showing 4 of 40", expanded: true, canDone: false });
+    // nichts Älteres: keine Zeile zum Aufklappen
+    expect(homeList({ nowMs, todos: todos.slice(0, 2) }).items.map((i) => i.key)).toEqual(["todo:t1", "todo:t2"]);
+    // ein frischer Import flutet die Liste nicht
+    const many = Array.from({ length: 30 }, (_, n) => todo(n, 0));
+    const flood = homeList({ nowMs, todos: many, todosTotal: 300 });
+    expect(flood.items.length).toBe(9);
+    expect(flood.items.at(-1)?.title).toBe("292 more to-dos in pages");
   });
 
   it("abhaken ist ein Undo-Schritt; als Aufgabe: Zeile im Tracker, mit der Seite verbunden, Kästchen abgehakt, ein Undo holt alles zurück", () => {

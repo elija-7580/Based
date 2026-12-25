@@ -5,12 +5,14 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Center } from "@astryxdesign/core/Center";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { MemberAccount } from "../screens/settings/MemberAccount.js";
+import type { SyncConfig } from "../worker/protocol.js";
 
 /**
  * `member` (24.12.2026): ein Mitglied des Servers (eigenes Konto), dem noch keine Seite freigegeben ist. Das ist kein
- * Fehler: ein Satz, wer angemeldet ist, neu laden und abmelden.
+ * Fehler: ein Satz, wer angemeldet ist, neu laden und das Konto-Menü.
  */
-export function GuestRevoked({ onOpenBased, removed = false, member }: { onOpenBased: () => void; removed?: boolean; member?: { login: string; onSignOut: () => void } | undefined }) {
+export function GuestRevoked({ onOpenBased, removed = false, signedOut = false, member }: { onOpenBased: () => void; removed?: boolean; signedOut?: boolean; member?: { login: string; server: SyncConfig; onSignedOut: () => void } | undefined }) {
   if (member) return (
     <Center minHeight="100dvh" padding={6}>
       <EmptyState
@@ -19,7 +21,7 @@ export function GuestRevoked({ onOpenBased, removed = false, member }: { onOpenB
         description={`You are signed in as ${member.login}. Ask the person who manages this workspace to share a page with you, then reload.`}
         actions={<>
           <Button variant="secondary" label="Reload" onClick={() => location.reload()} />
-          <Button variant="ghost" label="Sign out" onClick={member.onSignOut} />
+          <MemberAccount server={member.server} onSignedOut={member.onSignedOut} />
         </>}
       />
     </Center>
@@ -28,8 +30,8 @@ export function GuestRevoked({ onOpenBased, removed = false, member }: { onOpenB
     <Center minHeight="100dvh" padding={6}>
       <EmptyState
         headingLevel={1}
-        title={removed ? "This page is no longer shared with you" : "This link no longer works"}
-        description={removed ? "The owner removed your access, or deleted the page. Ask them to share it again." : "The owner turned off this link, or it was removed. Ask them for a new one."}
+        title={signedOut ? "Your access on this device ended" : removed ? "This page is no longer shared with you" : "This link no longer works"}
+        description={signedOut ? "Sign in again, or ask the person who shared with you." : removed ? "The owner removed your access, or deleted the page. Ask them to share it again." : "The owner turned off this link, or it was removed. Ask them for a new one."}
         actions={<Button variant="secondary" label="Open Based" onClick={onOpenBased} />}
       />
     </Center>

@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Das eigene Konto eines Mitglieds (24.12.2026). Mitglieder sehen nur Freigegebenes und haben keine Einstellungen;
+// dieses Menü steht deshalb unten in ihrer Leiste und auf der Seite „Nothing is shared with you yet“.
+import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedMenu } from "@based/ui/astryx";
+import { useEffect, useState } from "react";
+import { useSecondFactor } from "../../components/SecondFactor.js";
+import { passwordHint } from "../../shell/account.js";
+import { changeOwnPassword, memberSelf, signOutMember } from "../../shell/members.js";
+import type { SyncConfig } from "../../worker/protocol.js";
+import { useSignInSecurity } from "./SignInSecurity.js";
+
+/** Zeigt nichts, solange nicht feststeht, dass hier ein Konto angemeldet ist (Gäste über einen Link haben keines). */
+export function MemberAccount({ server, onSignedOut }: { server: SyncConfig; onSignedOut: () => void }) {
+  const [login, setLogin] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    void memberSelf(server).then((me) => { if (live) setLogin(me?.login); });
+    return () => { live = false; };
+  }, [server.url, server.token]);
+  return login ? <Menu server={server} login={login} onSignedOut={onSignedOut} /> : null;
+}
+
+function Menu({ server, login, onSignedOut }: { server: SyncConfig; login: string; onSignedOut: () => void }) {
+  const security = useSignInSecurity(server);
+  const second = useSecondFactor();
+  const [step, setStep] = useState<"password" | "signout">();
+  const [current, setCurrent] = useState("");
+  const [password, setPassword] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [others, setOthers] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const open = (next: typeof step) => { setStep(next); setCurrent(""); setPassword(""); setRepeat(""); setOthers(true); setError(""); second.reset(); };
+  const close = () => { if (!busy) setStep(undefined); };
+  const save = async () => {
+    if (busy) return;
+    const weak = passwordHint(password, repeat);
+    if (weak) return setError(weak);
+    setBusy(true);
+    setError("");
+    try { await changeOwnPassword(server, current, password, others, second.value); setStep(undefined); } catch (e) { setError(second.explain(e, "Could not change the password.")); } finally { setBusy(false); }
+  };
+  return <span data-testid="member-account">
+    <BasedMenu label={login} variant="ghost" align="start" items={[
+      ...(security.company?.only ? [] : [{ label: "Change password…", onSelect: () => open("password") }]),
+      ...security.items,
+      {},
+      { label: "Sign out", danger: true, onSelect: () => open("signout") },
+    ]} />
+    {security.dialogs}
+    {step === "password" ? (
+      <BasedDialog open form busy={busy} onClose={close} onSubmit={() => void save()} title="Change password" testID="account-dialog"
+        actions={<>
+          <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
+          <BasedButton label="Change password" variant="primary" busy={busy} onClick={() => void save()} keys="Mod+Enter" />
+        </>}>
+        <BasedField label="Current password" type="password" autoComplete="current-password" autoFocus value={current} onChange={setCurrent} disabled={busy} />
+        <BasedField label="New password" type="password" autoComplete="new-password" value={password} onChange={setPassword} disabled={busy} hint="At least 12 characters." />
+        <BasedField label="Repeat password" type="password" autoComplete="new-password" value={repeat} onChange={setRepeat} disabled={busy} onEnter={() => void save()} />
+        {second.field({ disabled: busy, onEnter: () => void save() })}
+        <BasedCheck label="Sign out my other devices" checked={others} onChange={setOthers} disabled={busy} />
+        {error ? <p role="alert" className="dialog-error">{error}</p> : null}
+      </BasedDialog>
+    ) : null}
+    <BasedConfirm open={step === "signout"} title="Sign out on this device?" actionLabel="Sign out" busy={busy}
+      description="You can sign in again any time." onClose={close}
+      onConfirm={() => { setBusy(true); void signOutMember(server).catch(() => undefined).then(onSignedOut); }} />
+  </span>;
+}

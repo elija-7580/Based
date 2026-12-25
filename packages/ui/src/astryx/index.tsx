@@ -32,8 +32,8 @@ export { BasedChoiceRow, BasedGroupHead, type BasedChoiceRowProps, type BasedGro
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
 export { BasedButton, type BasedButtonProps } from "./button.js";
 export { BasedMenuOption, BasedDetailOverlay, BasedDetailPanel, BasedDialogFooter, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar } from "./work.js";
-import { BasedKeys, visibleKeys } from "./keys.js";
-export { BasedKeys, kbdKeys, visibleKeys } from "./keys.js";
+import { ariaKeys, BasedKeys, ButtonKeys } from "./keys.js";
+export { ariaKeys, BasedKeys, kbdKeys, visibleKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";
 export { BasedSwitcher, type BasedSwitcherItem, type BasedSwitcherProps } from "./switcher.js";
 export { BasedPicker, type BasedPickerProps } from "./picker.js";
@@ -63,15 +63,17 @@ export interface BasedIconButtonProps {
   pressed?: boolean;
   /** Öffnet ein Menü: aria-haspopup, aria-expanded und data-menu-trigger (Klick daneben schließt nicht doppelt). */
   menu?: { expanded: boolean };
+  /** Taste der Aktion, wie bei `BasedButton`: erscheint beim Halten von ⌘ am Knopf. */
+  keys?: string | undefined;
   /** Bekommt den Knopf (z. B. als Anker für ein Menü). */
   onClick?: (el: HTMLElement) => void;
   testID?: string;
 }
 
 /** Icon-Knopf (Kopfzeile, Schließen-×, Werkzeugleisten) – BSD-350. Klickfläche ≥ 24 px, Name und Tooltip immer gesetzt. */
-export function BasedIconButton({ label, icon, tooltip, variant = "ghost", size = "md", disabled = false, pressed, menu, onClick, testID }: BasedIconButtonProps) {
+export function BasedIconButton({ label, icon, tooltip, variant = "ghost", size = "md", disabled = false, pressed, menu, keys, onClick, testID }: BasedIconButtonProps) {
   return (
-    <IconButton label={label} tooltip={tooltip ?? label} variant={variant} size={size} icon={icon} isDisabled={disabled}
+    <IconButton label={label} tooltip={tooltip ?? label} variant={variant} size={size} icon={keys ? <>{icon}<ButtonKeys keys={keys} /></> : icon} isDisabled={disabled} {...(keys ? { "aria-keyshortcuts": ariaKeys(keys) } : {})}
       {...(pressed !== undefined ? { "aria-pressed": pressed } : {})} {...(testID ? { "data-testid": testID } : {})}
       {...(menu ? { "aria-haspopup": "menu" as const, "aria-expanded": menu.expanded, "data-menu-trigger": "" } : {})}
       {...(onClick ? { onClick: (e: { currentTarget: HTMLElement }) => onClick(e.currentTarget) } : {})} />
@@ -205,15 +207,15 @@ export interface BasedMenuProps {
   variant?: BasedButtonVariant;
   size?: "sm" | "md" | "lg";
   align?: "start" | "end";
-  /** Taste, die das Menü öffnet; steht als Kappe am Knopf wie bei `BasedButton`. */
+  /** Taste, die das Menü öffnet; erscheint am Knopf wie bei `BasedButton`. */
   keys?: string;
 }
 
 /** Astryx schneidet Menüs bei 300 px ab: Der letzte Eintrag („Delete“) lag dann ungesehen unter dem Rand. Das Fenster begrenzt weiter. */
 const MENU_MAX_H = 480;
 
-/** Kappe rechts im Menüeintrag; für Vorlesehilfen bleibt der Name des Eintrags der Name der Aktion. */
-const menuCap = (keys: string) => <span className="based-button-keys" aria-hidden="true"><BasedKeys keys={keys} /></span>;
+/** Kappe rechts im Menüeintrag, wie am Knopf erst beim Halten von ⌘ sichtbar; für Vorlesehilfen bleibt der Name des Eintrags der Name der Aktion. */
+const menuCap = (keys: string) => <span className="based-menu-keys" aria-hidden="true"><BasedKeys keys={keys} /></span>;
 
 /** Menü an einem Button: Einträge mit optionaler Beschreibung, Trennlinien (`{}`), zerstörende Einträge in danger. */
 export function BasedMenu(props: BasedMenuProps) {
@@ -225,8 +227,9 @@ export function BasedMenu(props: BasedMenuProps) {
 }
 
 function DrawnMenu({ label, items, title, icon, variant = "secondary", size = "md", align = "start", keys }: BasedMenuProps) {
-  const content = keys && !icon && !title ? { children: <>{label}{" "}<span className="based-button-keys" data-keys={keys}><BasedKeys keys={keys} /></span></> } : icon ? { icon, isIconOnly: true, tooltip: label } : title ? { width: "100%" as const, children: <span className="based-menu-title">{title}</span> } : {};
-  return <DropdownMenu button={{ label: keys ? `${label} ${visibleKeys(keys)}` : label, variant: buttonVariant(variant), size, ...content }} items={menuItems(items, menuCap)} alignment={align} menuMaxHeight={MENU_MAX_H} />;
+  const cap = keys ? <ButtonKeys keys={keys} /> : null;
+  const content = icon ? { icon: cap ? <>{icon}{cap}</> : icon, isIconOnly: true, tooltip: label } : title ? { width: "100%" as const, children: <span className="based-menu-title">{title}{cap}</span> } : cap ? { children: <>{label}{cap}</> } : {};
+  return <DropdownMenu button={{ label, variant: buttonVariant(variant), size, ...content, ...(keys ? { "aria-keyshortcuts": ariaKeys(keys) } : {}) }} items={menuItems(items, menuCap)} alignment={align} menuMaxHeight={MENU_MAX_H} />;
 }
 
 export interface BasedPopoverProps {

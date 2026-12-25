@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { connectIntent } from "../connections/intent.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
@@ -23,7 +24,7 @@ import { addGoogleCalendar } from "./googleCalendar.js";
 import { EventActions, EventDialog } from "./EventDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { idleFocus } from "../shell/idleFocus.js";
-import { changeEventUndoable } from "../shell/pageUndo.js";
+import { changeEventUndoable, offerUndo } from "../shell/pageUndo.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
@@ -293,10 +294,15 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     try {
       const local=item.calendarID===LOCAL_CALENDAR.id;
       const {title,allDay,location="",notes="",url="",free=false}=item;
-      if(copy && local) await client.agents({op:"calendarChange",change:{kind:"create",fields:{title,allDay,startMs:a,endMs:b,location,notes,url,free,taskID:"",zone:item.zone??deviceZone(),...(typeof item.remind==="number"?{remind:item.remind}:{})}}});
+      if(copy && local) await changeEventUndoable(client,{kind:"create",fields:{title,allDay,startMs:a,endMs:b,location,notes,url,free,taskID:"",zone:item.zone??deviceZone(),...(typeof item.remind==="number"?{remind:item.remind}:{})}},"Event duplicated",true);
       else if(copy) await caldavStore().run("calendar_create_event",{title,location,notes,url,free,calendar:item.calendarID??"",...remoteTimes(allDay,a,b)});
       else if(local) await changeEventUndoable(client,changeTime(item,a,b),item.seriesID?"Occurrence moved":"Event moved");
-      else await caldavStore().run("calendar_update_event",{id:item.ref!,...remoteTimes(allDay,a,b),...(item.etag?{ifVersion:item.etag}:{})});
+      else {
+        const put=(x:number,y:number,seen?:string)=>caldavStore().run("calendar_update_event",{id:item.ref!,...remoteTimes(allDay,x,y),...(seen?{ifVersion:seen}:{})});
+        await put(a,b,item.etag);
+        // Zurück gehen nur die Zeiten; was am Termin inzwischen sonst geändert wurde, bleibt.
+        offerUndo(undefined,()=>put(item.startMs,item.endMs).finally(()=>refresh(n=>n+1)),{label:"Event moved",redo:()=>put(a,b).finally(()=>refresh(n=>n+1))});
+      }
       if (a < from || a >= to) go(startOfDay(a), view);
       if(copy) {setFresh({title,startMs:a});showToast("Event duplicated.");}
       else if(!local) showToast("Event moved.");
@@ -420,7 +426,6 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       // Wie BusyCal (⌘⌥+ / ⌘⌥−): mehr oder weniger Tage in der Woche bzw. Wochen im Monat.
       else if((k==="+" || k==="=" || k==="-") && (view==="week" || view==="month")) resize(k==="-"?-1:1);
       else if(k==="h") calendarWeekends.set(!weekends);
-      else if(k==="f") {setQuick(false);setSearch(true);}
       else if(k==="q" && canWrite) {setSearch(false);setQuery("");setQuick(true);}
       else if((k==="j" || k==="k") && visible.length && view!=="year"){
         stepEvent(k==="j"?1:-1);
@@ -462,7 +467,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const unit=view==="list"?"week":view==="week"&&daysShown?daysShown+" days":view==="month"&&weeksShown?(weeksShown===1?"week":weeksShown+" weeks"):view;
   const title=titleFor(view,day,from,to,weeksShown);
   return <div className="content cal-planner" data-testid="calendar-screen">
-    <AreaKeys testID="calendar-keys" hints={[{keys:"D W M Y L",label:"view"},{keys:"F",label:"find"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},...(canWrite?[{keys:"Q",label:"quick entry"}]:[]),...(canNudge?[{keys:"Mod+D",label:"duplicate"}]:[]),...(view==="week"||view==="month"?[{keys:"Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight",label:view==="week"?"one day":"one week"}]:[]),...(sets.length?[{keys:"1–9",label:"set"}]:[]),{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
+    <AreaKeys testID="calendar-keys" hints={[{keys:"1–5",label:"view"},{keys:ACTION_KEYS.search,label:"search"},{keys:"J / K",label:"move"},{keys:"Enter",label:preview?"apply":"open"},...(current && notesEnabled && !preview?[{keys:"Shift+Enter",label:"notes"}]:[]),...(canNudge?[{keys:"Shift+Arrows",label:"move event"}]:[]),{keys:"N",label:"new event"},...(canWrite?[{keys:"Q",label:"quick entry"}]:[]),...(canNudge?[{keys:"Mod+D",label:"duplicate"}]:[]),...(view==="week"||view==="month"?[{keys:"Mod+Alt+ArrowLeft / Mod+Alt+ArrowRight",label:view==="week"?"one day":"one week"}]:[]),...(sets.length?[{keys:"Alt+1–9",label:"set"}]:[]),{keys:"[ / ]",label:unit},{keys:"T",label:"today"}]} />
     <AreaSidebar label="Calendar">
       <MiniMonth day={day} first={first} now={now} onSelect={d=>go(d,view==="year" || view==="month"?"day":view)} />
         <AreaSection label="Calendars">
@@ -516,8 +521,8 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         <div className="cal-actions">
           {/* Am Telefon eine Zeile Bedienung vor dem ersten Termin, die Ansicht steckt in einem Menü. */}
           {phone?<BasedPicker label="Calendar view" brief value={view} options={modes} onChange={v=>go(day,v as View)} />:null}
-          {canWrite?<BasedIconButton label="Quick entry" tooltip="Quick entry (Q)" icon={<Icon name="edit" size={16}/>} pressed={quick} testID="calendar-quick-toggle" onClick={()=>{setQuick(!quick);setSearch(false);setQuery("");}} />:null}
-          <BasedIconButton label="Search events" tooltip="Search events (F)" icon={<Icon name="search" size={16}/>} pressed={search} onClick={()=>{setSearch(!search);setQuery("");setQuick(false);}} />
+          {canWrite?<BasedIconButton label="Quick entry" tooltip="Quick entry (Q)" keys="Q" icon={<Icon name="edit" size={16}/>} pressed={quick} testID="calendar-quick-toggle" onClick={()=>{setQuick(!quick);setSearch(false);setQuery("");}} />:null}
+          <span data-area-search=""><BasedIconButton label="Search events" tooltip="Search events (/)" keys={ACTION_KEYS.search} icon={<Icon name="search" size={16}/>} pressed={search} onClick={()=>{setSearch(!search);setQuery("");setQuick(false);}} /></span>
           {hasLocal?<BasedIconButton label="Schedule a task" icon={<Icon name="tasks" size={16}/>} pressed={showTasks} onClick={()=>setShowTasks(!showTasks)} />:null}
         </div>
       </div>
@@ -605,6 +610,6 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       </section>}
     </div>
     <BasedToast open={notice!==undefined} onClose={()=>{showToast(undefined);setUndo(undefined);}} testID="calendar-toast"
-      action={undo && notice==="Task done."?<BasedButton label="Undo" variant="ghost" onClick={()=>reopen(undo)} />:undefined}>{notice??""}</BasedToast>
+      action={undo && notice==="Task done."?<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={()=>reopen(undo)} />:undefined}>{notice??""}</BasedToast>
   </div>;
 }

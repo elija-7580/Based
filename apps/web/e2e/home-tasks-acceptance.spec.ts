@@ -83,7 +83,7 @@ test("Home: „Buy milk tomorrow“ wird eine Aufgabe im Bereich Tasks, die Kart
   await expect(card).toContainText("Task “Buy milk tomorrow”");
   // Die Aufgabe steht auf Home unter „Tomorrow“ – als Zeile aus Tasks, nicht als Kästchen einer Seite
   await expect(group(page, "tomorrow").getByTestId("home-row").filter({ hasText: "Buy milk tomorrow" })).toBeVisible();
-  await expect(group(page, "todos")).toHaveCount(0);
+  await expect(group(page, "open")).toHaveCount(0);
   await card.getByRole("button", { name: "Open task" }).click();
   await expect(page.getByLabel("Page title")).toHaveValue("Buy milk tomorrow");
   // … und im Bereich Tasks, mit Status und Fälligkeit
@@ -219,7 +219,7 @@ test("Home: offene Kästchen aus Seiten stehen in der Liste, abhakbar und als Au
   await page.keyboard.type("Pack");
   await expect(editor.locator('.bx2-block[data-type="todo"]')).toHaveCount(3);
   await editor.locator('.bx2-block[data-type="todo"]').filter({ hasText: "Pack" }).getByRole("checkbox").click();
-  const todos = group(page, "todos");
+  const todos = group(page, "open");
   await page.goto("/#home");
   await expect(page.getByTestId("home")).toBeVisible();
   await expect(todos.getByTestId("home-row")).toHaveCount(2);
@@ -233,7 +233,7 @@ test("Home: offene Kästchen aus Seiten stehen in der Liste, abhakbar und als Au
   // als Aufgabe: steht danach unter „No date“ und im Bereich Tasks, das Kästchen ist erledigt
   await todos.getByTestId("home-row").filter({ hasText: "Print tickets" }).click();
   await page.getByTestId("home-preview").getByRole("button", { name: "Turn into task" }).click();
-  await expect(todos).toHaveCount(0);
+  await expect(todos.getByTestId("home-row")).toHaveCount(1);
   await expect(group(page, "open").getByTestId("home-row").filter({ hasText: "Print tickets" })).toBeVisible();
   await openTasks(page);
   await expect(tracker(page).getByRole("row").filter({ hasText: "Print tickets" })).toBeVisible();
@@ -263,7 +263,7 @@ test("Home mit Fast start: offene Kästchen stehen in der Liste, abhakbar, neue 
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   const info = () => page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: unknown): Promise<{ partial: boolean; loadedBlocks: number; totalBlocks: number; fullLoads: string[] }> } } }).__based.client.command({ op: "storeInfo" }));
-  const todos = group(page, "todos");
+  const todos = group(page, "open");
   await expect(todos.getByTestId("home-row")).toHaveCount(2);
   await expect(todos).toContainText("Book the train");
   await expect(todos).toContainText("Print tickets");

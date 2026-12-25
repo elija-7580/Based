@@ -312,7 +312,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   };
   const report = (p: Promise<unknown>) => void p.catch((e: unknown) => toast.show(e instanceof Error ? e.message : String(e)));
   const deleteChat = (id: string) => report(controller.remove(id).then(({ step, open }) => {
-    if (step) chatDeleted(step, open ? () => void controller.open(id) : undefined);
+    if (step) chatDeleted(step, open ? () => void controller.open(id) : undefined, async () => (await controller.remove(id)).step);
   }));
   const rowActions: ChatRowActions = {
     rename: (c) => setRenaming({ id: c.id, title: c.title, at: "row" }),

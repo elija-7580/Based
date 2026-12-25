@@ -23,6 +23,8 @@
 .home-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); outline: none; border-radius: var(--radius-md); scrollbar-gutter: stable; }
 .home-list:focus-visible:not(:has([aria-selected="true"])) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .home-list:focus-visible .home-row[aria-selected="true"] { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+/* Mehrfachauswahl: die gewählten Zeilen tragen die Fläche, kein Rahmen je Zeile (höchstens ein Fokusrahmen). */
+.home-list:focus-visible:has([data-picked]) .home-row[aria-selected="true"] { outline: none; }
 .home-group { display: flex; flex-direction: column; }
 .home-group-label { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); background: var(--bg); user-select: none; }
 .home-group-count { font-variant-numeric: tabular-nums; }

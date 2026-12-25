@@ -9,7 +9,7 @@
 import { hasSignature, SIGNATURE_CONTEXTS, signatureSlot, type SignatureSlot, invalidAddresses, parseAddressList, splitDraftText, withSignature, type MailSendInput, type MailSignature } from "@based/brain/mail";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { MentionText } from "../components/MentionText.js";
-import { BasedButton, BasedCheck, BasedConfirm, BasedInlineForm, BasedField, BasedIconButton, BasedKeys, BasedPicker, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedConfirm, BasedInlineForm, BasedField, BasedIconButton, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { RichBody } from "./RichBody.js";
 import { textToRich } from "./richText.js";
@@ -209,8 +209,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
         </span>
         <BasedButton label="Save draft" variant="ghost" disabled={s.sending} onClick={save} />
         <span className="mail-composer-send">
-          <BasedKeys keys="Mod+Enter" />
-          <BasedButton label={later ? (s.sending ? "Scheduling…" : "Schedule") : (s.sending ? "Sending…" : "Send")} variant="primary" busy={s.sending} onClick={send} />
+          <BasedButton label={later ? (s.sending ? "Scheduling…" : "Schedule") : (s.sending ? "Sending…" : "Send")} keys="Mod+Enter" variant="primary" busy={s.sending} onClick={send} />
         </span>
       </div>
     </div>

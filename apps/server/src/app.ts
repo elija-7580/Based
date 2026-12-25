@@ -64,6 +64,8 @@ import { registerCaptureIdeas } from "./capture-ideas.js";
 import { registerVoiceTranscripts } from "./voice-transcripts.js";
 import { registerCaptureTriage } from "./capture-triage.js";
 import { shareTools, type ShareToolRun } from "./share-tools.js";
+import { CompanyLogin, registerCompanyLogin } from "./company-login.js";
+import { OWNER_ACCOUNT, registerTwoFactor, secondFactorCheck, SignInVault, signInKeyFile, TwoFactor } from "./two-factor.js";
 import { CardDav } from "./carddav.js";
 import { registerContactRoutes } from "./contacts-routes.js";
 import { ContactsSync, contactsFile, registerContactsSyncRoutes } from "./contacts-sync.js";
@@ -256,6 +258,12 @@ export function createApp(opts: AppOptions): App {
   // Weitere Konten (members.ts) und das Protokoll (audit.ts). Wer handelt, bestimmt der Router je Anfrage.
   const members = new MemberAccounts(db, opts.nowMillis);
   const audit = new AuditLog(db, opts.nowMillis, log);
+  // Zweiter Faktor (two-factor.ts) und Firmen-Login (company-login.ts). Beides ist aus, bis es jemand einschaltet; die
+  // Schlüsseldatei entsteht erst dann.
+  const clock = opts.nowMillis ? { now: opts.nowMillis } : {};
+  const signInVault = new SignInVault(signInKeyFile(typeof opts.db === "string" ? opts.db : undefined));
+  const twoFactor = new TwoFactor(db, account, signInVault, opts.nowMillis);
+  const company = new CompanyLogin(db, signInVault, clock);
   const actorOf = (caller: Caller<unknown> | undefined): AuditActor => {
     if (!caller) return { kind: "unknown", label: "Someone" };
     const m = memberOf(members, caller);
@@ -649,16 +657,31 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/server/info", () => json({
     build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
     protocol: sync.protocol,
-    capabilities: { account: 1, members: 1, audit: 1, pairing: 1, mcpTokens: 1, mcpOAuth: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
+    capabilities: { account: 1, members: 1, audit: 1, twoFactor: 1, companySignIn: 1, pairing: 1, mcpTokens: 1, mcpOAuth: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
   }));
   // Verwalten (Geräte, Kopplung, MCP-Zugänge): Haupt-Token oder ein über das Konto angemeldetes Gerät.
   // Weitere Konten (members.ts): ein Admin verwaltet wie ein angemeldetes Gerät des Besitzers.
   const mainOnly = canManage(account, (device) => members.isAdminDevice(device));
   registerSharedAccounts(router, shared, sync.store, mainOnly);
   registerPairing(router, devices, opts.nowMillis, mainOnly, (device, by) => members.adopt(by, device), audit);
-  const otherAccounts = registerMembers(router, { members, account, devices, share, audit, manage: mainOnly, ...(opts.nowMillis ? { now: opts.nowMillis } : {}) });
-  const { attempt } = registerAccount(router, account, devices, opts.nowMillis, grants, otherAccounts, audit);
-  registerMcpOAuth(router, { account, grants, attempt, publicURL: opts.publicURL, audit });
+  const second = secondFactorCheck(router, twoFactor, opts.nowMillis, (id) => audit.failedSignIn(id === OWNER_ACCOUNT ? account.state().login : members.get(id)?.login, "second_factor"));
+  const otherAccounts = registerMembers(router, { members, account, devices, share, audit, manage: mainOnly, ...clock, second,
+    extra: (id) => { const c = company.of(id); return { twoFactor: twoFactor.enabled(id), companySignIn: c !== undefined, companyOnly: c?.only === true }; },
+    onRemoved: (id) => { twoFactor.remove(id); company.block(id); },
+    onPasswordSet: (id) => company.hasPassword(id) });
+  const { attempt, withPassword, signIn } = registerAccount(router, account, devices, opts.nowMillis, grants, otherAccounts, audit, second);
+  registerMcpOAuth(router, { account, grants, attempt, publicURL: opts.publicURL, audit, second, ...clock });
+  const ownAccount = {
+    account, members, audit, isOwner: canManage(account), memberOf: (caller: Caller<unknown> | undefined) => memberOf(members, caller),
+    ownerPassword: withPassword, memberPassword: otherAccounts.withPassword,
+  };
+  registerTwoFactor(router, { ...ownAccount, twoFactor });
+  const origins = opts.allowedOrigin === undefined ? [] : typeof opts.allowedOrigin === "string" ? [opts.allowedOrigin] : opts.allowedOrigin;
+  const companyLogin = registerCompanyLogin(router, { ...ownAccount, company, share, publicURL: opts.publicURL, webURL: opts.webURL, origins, ...clock, signInOwner: signIn, signInMember: otherAccounts.signIn, signOutMember: otherAccounts.signOutAll });
+  // Wer nur den Firmen-Login hat, bleibt höchstens `sessionDays` angemeldet; auch gleich nach dem Start prüfen.
+  companyLogin.sweep();
+  const companySweep = setInterval(() => companyLogin.sweep(), 60_000);
+  companySweep.unref();
   registerAudit(router, audit, mainOnly, opts.nowMillis);
   registerCloudFolders(router, assets, opts.cloudRoots);
 
@@ -902,6 +925,7 @@ export function createApp(opts: AppOptions): App {
       });
     },
     async close() {
+      clearInterval(companySweep);
       if (gc) clearInterval(gc);
       // Zuerst: laufende Läufe übergeben, solange Datenbank und Agenten-Sitzungen noch offen sind.
       await scheduler.stop();

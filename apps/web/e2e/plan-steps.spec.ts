@@ -17,7 +17,7 @@ test("Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide"
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId("team-plan-graph").locator(".plan-tile")).toHaveCount(1);
 
-  await page.keyboard.press("e");
+  await page.keyboard.press("F2");
   const steps = page.getByTestId("team-plan-steps-form");
   await expect(steps).toBeVisible();
   const step = (i: number) => steps.getByTestId("team-plan-step").nth(i);

@@ -7,7 +7,9 @@
 // Enter auf eine Kachel öffnet den Lauf. Aktionen des Plans mit Tastenkappe: Start (⌘↵), Cancel (⇧⌫), Retry (⇧R),
 // Budget (B; ist es aufgebraucht, steht ein Hinweis mit „Raise budget“ im Plan) und Delete (⌘⌫, mit Rückfrage).
 // „New plan“ (N) sitzt im Kopf des Bereichs (TeamScreen, Dialog in ./PlanForms.tsx).
+import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { reviewRun } from "./runReview.js";
 import type { AgentSnapshot } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -138,7 +140,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
     // danach den Nachbarn wählen (darunter, sonst darüber)
     const next = rows[keys.index + 1]?.id ?? rows[keys.index - 1]?.id;
     chosen.current = next;
-    try { await client.agents({ op: "deletePlan", id: plan.id }); } catch (e) { chosen.current = plan.id; setError(message(e)); }
+    try { await runUndoable(client, { op: "agents", q: { op: "deletePlan", id: plan.id } }, `Deleted ${plan.name || "plan"}`); } catch (e) { chosen.current = plan.id; setError(message(e)); }
     focusListSoon();
   };
   const retryAll = () => { if (retry.length) act(async () => { for (const t of retry) await client.agents({ op: "retryRun", id: t.id, attempt: t.attempt }); }); };
@@ -160,7 +162,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
       else if (!mod && e.shiftKey && e.key === "Backspace" && o.canCancel) { e.preventDefault(); o.ask(); }
       else if (!mod && e.shiftKey && (e.key === "R" || e.key === "r") && o.retry) { e.preventDefault(); o.retryAll(); }
       else if (!mod && !e.shiftKey && e.key === "b" && o.hasPlan) { e.preventDefault(); o.askBudget(); }
-      else if (!mod && !e.shiftKey && e.key === "e" && o.canEdit) { e.preventDefault(); o.askSteps(); }
+      else if (!mod && !e.shiftKey && e.key === ACTION_KEYS.edit && o.canEdit) { e.preventDefault(); o.askSteps(); }
       else if (mod && !e.shiftKey && e.key === "Backspace" && o.canDelete) { e.preventDefault(); o.askDelete(); }
     };
     document.addEventListener("keydown", onKey);
@@ -220,7 +222,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
             </span>
             {filling ? null : <span className="plan-actions">
               {canDelete ? <BasedButton label="Delete plan" variant="danger" keys="Mod+Backspace" onClick={() => setDeleting(true)} disabled={busy} /> : null}
-              {canEdit ? <BasedButton label="Edit steps" keys="E" onClick={() => setStepping(true)} disabled={busy} /> : null}
+              {canEdit ? <BasedButton label="Edit steps" keys={ACTION_KEYS.edit} onClick={() => setStepping(true)} disabled={busy} /> : null}
               {budget?.notice === "stop" ? null /* „Raise budget“ im Hinweis trägt B */ : <BasedButton label="Set budget" keys="B" onClick={askBudget} disabled={busy} />}
               {retry.length ? <BasedButton label={retry.length === 1 ? "Retry" : `Retry ${retry.length}`} keys="Shift+R" onClick={retryAll} disabled={busy} /> : null}
               {canCancel ? <BasedButton label="Cancel plan" variant="danger" keys="Shift+Backspace" onClick={() => setCancelling(true)} disabled={busy} /> : null}
@@ -299,7 +301,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
         ...(inGraph
           ? [{ keys: "H / L", label: "waves" }, { keys: "J / K", label: "steps" }, { keys: "Enter", label: "open run" }, { keys: "Esc", label: "back to plans" }]
           : [{ keys: "J / K", label: "move" }, { keys: "Enter", label: "graph" }]),
-        ...(canStart ? [{ keys: "Mod+Enter", label: "start" }, ...(inGraph ? [] : [{ keys: "E", label: "edit steps" }])]
+        ...(canStart ? [{ keys: "Mod+Enter", label: "start" }, ...(inGraph ? [] : [{ keys: ACTION_KEYS.edit, label: "edit steps" }])]
           : budget?.notice === "stop" ? [{ keys: "B", label: "raise budget" }]
           : retry.length ? [{ keys: "Shift+R", label: "retry" }]
           : canCancel ? [{ keys: "Shift+Backspace", label: "cancel" }]
@@ -311,7 +313,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
         description="Steps that wait or run stop now. Finished steps keep their results." actionLabel="Cancel plan"
         onConfirm={cancel} />
       <BasedConfirm open={deleting} onClose={() => setDeleting(false)} title={`Delete ${row?.name ?? "plan"}?`}
-        description={row?.status === "draft" ? "The draft and its steps go away. This can't be undone." : "The plan goes away. Its runs and their results stay under Recent tasks."} actionLabel="Delete plan"
+        description={row?.status === "draft" ? "The draft and its steps go away. You can undo this." : "The plan goes away. Its runs and their results stay under Recent tasks."} actionLabel="Delete plan"
         onConfirm={remove} />
     </section>
   );

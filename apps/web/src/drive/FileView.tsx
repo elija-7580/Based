@@ -6,6 +6,7 @@
 // den Download an. Die Bytes kommen aus dem Dateispeicher; fehlt die Datei noch (anderes Gerät, offline), steht der
 // Grund da und „Try again“.
 import { decodeTextBytes, driveIndex, driveParent, drivePath, driveTrashed, formatBytes, previewKind, splitExtension, type DriveSnapshot } from "@based/core";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { isWritableText } from "@based/brain/drive";
 import { saveDriveText } from "./aiTools.js";
 import { BasedButton, BasedInlineName, BasedIconButton, BasedToast } from "@based/ui/astryx";
@@ -127,12 +128,12 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
   // Wie in der Liste: sagen, was passiert ist, und den Weg zurück anbieten (auch ⌘Z).
   const trash = () => void run(async () => {
     await client.drive({ op: "trash", ids: [file.id] });
-    offerUndo(`“${file.name}” moved to Trash`, () => client.drive({ op: "restore", ids: [file.id] }));
+    offerUndo(`“${file.name}” moved to Trash`, () => client.drive({ op: "restore", ids: [file.id] }), { redo: () => client.drive({ op: "trash", ids: [file.id] }) });
     onNavigate(back);
   });
   const moveTo = (to: string | undefined, label: string) => void run(async () => {
     const n = await client.drive<number>({ op: "move", ids: [file.id], ...(to ? { folderID: to } : {}) });
-    if (n > 0) offerUndo(`Moved to ${to ? `“${label}”` : "My Drive"}`, () => client.drive({ op: "move", ids: [file.id], ...(parent ? { folderID: parent } : {}) }));
+    if (n > 0) offerUndo(`Moved to ${to ? `“${label}”` : "My Drive"}`, () => client.drive({ op: "move", ids: [file.id], ...(parent ? { folderID: parent } : {}) }), { redo: () => client.drive({ op: "move", ids: [file.id], ...(to ? { folderID: to } : {}) }) });
   });
   const menu = (at: HTMLElement) => {
     const entries: MenuEntry[] = trashed
@@ -166,15 +167,15 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
       case "ArrowRight": sibling(1); return;
       case "ArrowLeft": sibling(-1); return;
       case "d": done(); void run(() => downloadFile(client, file, data?.ok ? data.bytes : undefined)); return;
-      case "i": done(); setSide((v) => !v); return;
-      case ".": if (anchor) { done(); menu(anchor); } return;
+      case "l": done(); setSide((v) => !v); return;
+      case ACTION_KEYS.more: if (anchor) { done(); menu(anchor); } return;
     }
     if (trashed) { if (e.key === "r") { done(); void run(() => client.drive({ op: "restore", ids: [file.id] })); } return; }
     switch (e.key) {
-      case "r": case "F2": done(); setRenaming(true); return;
+      case ACTION_KEYS.edit: done(); setRenaming(true); return;
       case "b": done(); void run(() => client.drive({ op: "star", ids: [file.id], on: !file.starred })); return;
       case "m": if (anchor) { done(); moveMenu(anchor); } return;
-      case "e": case "Delete": case "Backspace": done(); trash(); return;
+      case "Delete": case "Backspace": done(); trash(); return;
     }
   };
 
@@ -195,9 +196,9 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
           <BasedButton label="Cancel" variant="ghost" keys="Escape" onClick={cancelEdit} disabled={saving} />
           <BasedButton label="Save" variant="primary" keys="Mod+S" busy={saving} onClick={save} />
         </> : editable ? <BasedButton label="Edit" keys="Enter" icon={<Icon name="edit" size={16} />} onClick={startEdit} /> : null}
-        <BasedButton label={side ? "Hide connected" : "Connected"} variant="ghost" keys="I" icon={<Icon name="link" size={16} />} onClick={() => setSide((v) => !v)} />
+        <BasedButton label={side ? "Hide connected" : "Connected"} variant="ghost" keys="L" icon={<Icon name="link" size={16} />} onClick={() => setSide((v) => !v)} />
         <BasedButton label="Download" icon={<Icon name="download" size={16} />} onClick={() => void run(() => downloadFile(client, file, data?.ok ? data.bytes : undefined))} />
-        <span ref={more} className="drive-file-more"><BasedIconButton label={`Actions for ${file.name}`} tooltip="More" icon={<Icon name="more" />} onClick={menu} /></span>
+        <span ref={more} className="drive-file-more"><BasedIconButton label={`Actions for ${file.name}`} tooltip="More" keys={ACTION_KEYS.more} icon={<Icon name="more" />} onClick={menu} /></span>
       </header>
       <div className="drive-file-main">
       <div className="drive-file-body">

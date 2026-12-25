@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Tasten eines Bildschirms (22.12.2026, Lücken in Calls und People): Die Kappe am Knopf IST die Belegung. Steht an
+// Tasten eines Bildschirms (22.12.2026, Lücken in Calls und People): `keys` am Knopf IST die Belegung. Steht an
 // einem sichtbaren Knopf `keys="M"`, drückt M genau diesen Knopf – die Anzeige und das, was passiert, können nicht
 // auseinanderlaufen, und ein gesperrter oder fehlender Knopf hat auch keine Taste. Was keinen eigenen Knopf hat
 // (Reiter, Einträge im Menü „More“), kommt über `extra` dazu. Nichts davon greift, solange getippt wird, ein Dialog
@@ -22,15 +22,17 @@ export function plainKey(e: KeyPress): string | undefined {
   return (e.shiftKey && named ? "Shift+" : "") + key;
 }
 
-/** Der sichtbare Knopf in `root`, der die Taste als Kappe trägt. */
-export function keyedButton(root: ParentNode, key: string): HTMLElement | undefined {
-  for (const cap of root.querySelectorAll<HTMLElement>(".based-button-keys[data-keys]")) {
-    if (!cap.dataset.keys!.split(" / ").includes(key)) continue;
+/** Die sichtbaren, bedienbaren Knöpfe in `root`, die diese Taste tragen (`keys`). */
+export function buttonsWithKey(root: ParentNode, key: string): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(".based-button-keys[data-keys]")].flatMap((cap) => {
+    if (!cap.dataset.keys!.split(" / ").includes(key)) return [];
     const button = cap.closest<HTMLElement>("button");
-    if (button && !button.matches(":disabled, [aria-disabled=true]") && !button.closest("[inert]") && button.getClientRects().length) return button;
-  }
-  return undefined;
+    return button && !button.matches(":disabled, [aria-disabled=true]") && !button.closest("[inert]") && button.getClientRects().length ? [button] : [];
+  });
 }
+
+/** Der erste davon: die Bildschirme tragen jede Taste nur an einem Knopf. */
+export const keyedButton = (root: ParentNode, key: string): HTMLElement | undefined => buttonsWithKey(root, key)[0];
 
 export function useScreenKeys(root: RefObject<HTMLElement | null>, extra?: Readonly<Record<string, () => void>>) {
   const active = useContext(ActivePane);
