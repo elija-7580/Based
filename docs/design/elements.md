@@ -764,7 +764,7 @@ In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass ne
 
 ### Telefon · Zeilenseite und Auswahlblatt
 
-Auf dem Telefon nutzt das Zeilendetail die verfügbare Seite. Im Kopf bleiben Blättern, Position, Öffnen und Schließen erreichbar. Eigenschaften stehen untereinander. Das Auswahlblatt zeigt die vorhandene Suche und Liste am unteren sichtbaren Rand. Es folgt der Bildschirmtastatur und hält den Sicherheitsabstand zum Home-Indikator ein. Anker, Auswahl, Schließen und Rückkehr zum Feld bleiben Aufgabe des vorhandenen Steuerelements.
+Auf dem Telefon nutzt das Zeilendetail die verfügbare Seite. Es blendet ein (180 ms) und wird nicht aufgezogen, in der iPhone-App fährt es wie eine Seite von rechts herein. Im Kopf bleiben Blättern, Position, Öffnen und Schließen erreichbar. Eigenschaften stehen untereinander. Das Auswahlblatt zeigt die vorhandene Suche und Liste am unteren sichtbaren Rand. Es folgt der Bildschirmtastatur und hält den Sicherheitsabstand zum Home-Indikator ein. Anker, Auswahl, Schließen und Rückkehr zum Feld bleiben Aufgabe des vorhandenen Steuerelements.
 
 ### Notiz auf dem Telefon
 
