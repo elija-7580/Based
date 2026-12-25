@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // BSD-153: Dedicated Worker mit dem Store. SQLite-WASM auf OPFS (opfs-sahpool); geht das nicht (kein OPFS, privates
 // Fenster, Datei schon in einem anderen Tab offen), läuft der Workspace im Speicher und der Status sagt es.
-import { openBlockedMessage, openWorkspace, SqliteHistoryStorage, SqliteYDocStorage } from "@based/sync";
+import { openBlockedMessage, openWorkspace, SqliteHistoryStorage, SqliteYDocStorage, type SqlDatabase } from "@based/sync";
 import { openWasmDatabase, preloadWasm, storageInUse, StorageNoAnswer, wasmReady } from "@based/sync/wasm";
 import { IDBAssetStore } from "./assets.js";
 import { answerWithin, bootSteps, NoAnswer } from "./bootSteps.js";
@@ -95,11 +95,24 @@ const reason = (e: unknown) => (e instanceof Error ? e.message : String(e)).slic
 /** Test-Haken (main.tsx, ?based-fail-store=…): diese Datei absichtlich nicht öffnen. */
 const forced = (name: string) => self.name.replace(/ again$/, "") === `based-store fail-${name}`;
 
+/** Legt die Tabellen einer neuen Datei in einem Zug an: jede Anweisung für sich kostet auf OPFS rund fünf fsync. */
+function created<T>(db: SqlDatabase, make: (db: SqlDatabase) => T): T {
+  db.exec("BEGIN");
+  try {
+    const made = make(db);
+    db.exec("COMMIT");
+    return made;
+  } catch (e) {
+    try { db.exec("ROLLBACK"); } catch { /* der ursprüngliche Fehler zählt */ }
+    throw e;
+  }
+}
+
 /** Versionsverlauf in history.sqlite neben dem Workspace (wie die Swift-App); geht das nicht, im Speicher. */
 async function openHistory(warnings: string[]) {
   try {
     if (forced("history")) throw new Error("forced by test");
-    return { history: new SqliteHistoryStorage(await openWasmDatabase({ opfs: "history.sqlite" })) };
+    return { history: created(await openWasmDatabase({ opfs: "history.sqlite" }), (db) => new SqliteHistoryStorage(db)) };
   } catch (e) {
     warnings.push(`Version history is kept in memory only (history.sqlite: ${reason(e)}).`);
     return {};
@@ -120,7 +133,8 @@ async function openYDocs(warnings: string[]) {
 /** Dateien im OPFS-Ordner `assets/` (BSD-78); geht das nicht, im Speicher (bis zum Neuladen). */
 async function openAssets(warnings: string[]) {
   try {
-    return { assets: await step("file storage", answerWithin("file storage", openOpfsAssets(), patience(8000))) };
+    return { assets: await step("file storage", answerWithin("file storage", openOpfsAssets(), patience(8000)))
+      .catch((e: unknown) => { if (e instanceof NoAnswer) return noAnswer("file storage", e); throw e; }) };
   } catch (e) {
     warnings.push(`Files you add are kept in memory only (assets: ${reason(e)}).`);
     return {};

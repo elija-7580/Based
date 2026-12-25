@@ -23,7 +23,7 @@ test.afterEach(async () => {
 const tab = async () => ctx.pages()[0] ?? (await ctx.newPage());
 const ready = (page: Page, timeout = 10_000) => expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout });
 
-type Lab = { __based: { client: { command(c: unknown): Promise<string>; settled(): Promise<void>; getState(): { status: { state: string } } } } };
+type Lab = { __based: { client: { command(c: unknown): Promise<string>; settled(): Promise<void>; getState(): { titles: Map<string, string>; status: { persistent: boolean } } } } };
 /** Workspace mit einer eigenen Seite; danach ist die Datei geschrieben. */
 async function seed(page: Page) {
   await page.goto("/");
@@ -34,8 +34,13 @@ async function seed(page: Page) {
     await client.settled();
   });
 }
-const logOf = (page: Page) => page.evaluate(() => (localStorage.getItem("based.session") ?? "") + JSON.stringify(Object.entries(localStorage)));
-const mine = (page: Page) => page.getByRole("treeitem", { name: "Meine Daten" });
+/** Das Diagnose-Log liegt mit der Sitzungs-Marke im localStorage. */
+const logOf = (page: Page) => page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
+/** Die eigene Seite ist wieder da: der Store hat die Datei geöffnet, nicht einen leeren Workspace im Speicher. */
+const expectMine = (page: Page) => expect.poll(() => page.evaluate(() => {
+  const { titles, status } = (globalThis as unknown as Lab).__based.client.getState();
+  return [[...titles.values()].includes("Meine Daten"), status.persistent];
+})).toEqual([true, true]);
 
 test("IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und nennt es nicht „kein Server“", async () => {
   const page = await tab();
@@ -49,7 +54,7 @@ test("IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und ne
   await page.reload();
   await expect(page.getByTestId("based-root")).toBeVisible({ timeout: 5000 });
   await ready(page, 40_000);
-  await expect(mine(page)).toBeVisible();
+  await expectMine(page);
   await expect(page.getByTestId("app-notice")).toContainText("couldn't read your server settings");
 });
 
@@ -57,12 +62,15 @@ test("Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Dat
   test.skip(browserName !== "chromium", "Playwright fängt Worker-Skripte nur in Chromium ab");
   const page = await tab();
   await seed(page);
-  let refused = 0;
-  await ctx.route(/store\.worker-[^/]*\.js/, (route) => (refused++ === 0 ? route.abort() : route.continue()));
+  let refused = false, asked = 0;
+  // Gezählt wird über „request“: die zweite Anfrage meldet Playwright mitunter beim Worker, dann läuft sie an `route` vorbei.
+  ctx.on("request", (r) => { if (/store\.worker-[^/]*\.js/.test(r.url())) asked++; });
+  await ctx.route(/store\.worker-[^/]*\.js/, (route) => { if (refused) return route.continue(); refused = true; return route.abort(); });
   await page.reload();
   await ready(page);
-  await expect(mine(page)).toBeVisible();
-  expect(refused).toBeGreaterThan(1);
+  await expectMine(page);
+  expect(refused).toBe(true);
+  expect(asked).toBeGreaterThan(1);
 });
 
 test("Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen", async () => {
@@ -90,7 +98,6 @@ test("Dateien noch von einem endenden Fenster gehalten: warten statt leer im Spe
   }));
   await page.goto("/");
   await ready(page, 30_000);
-  await expect(mine(page)).toBeVisible();
-  expect(await page.evaluate(() => (globalThis as unknown as Lab).__based.client.getState().status.state)).toBe("local");
+  await expectMine(page);
   await expect.poll(() => logOf(page), { timeout: 15_000 }).toContain("still waiting for workspace files");
 });

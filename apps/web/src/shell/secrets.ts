@@ -198,7 +198,7 @@ const noAnswer = () => Object.assign(new Error("IndexedDB did not answer"), { na
  */
 export function indexedDBKV(name = "based-secrets", opts: IndexedDBKVOptions = {}): SecretKV {
   const factory = () => opts.factory ?? indexedDB;
-  const answerMs = opts.answerMs ?? 4000;
+  const answerMs = opts.answerMs ?? 3000;
   let tries = opts.tries ?? 4;
   let opened: Promise<IDBDatabase> | undefined;
 

@@ -4,6 +4,7 @@
 // käme dort nichts an. IndexedDB nur als Ersatz, wo es keinen synchronen OPFS-Zugriff gibt. Fehler werden geschluckt:
 // ohne Speicher gibt es nur keinen Hinweis nach einem Hänger.
 import { parseHangMarker, type HangMarker } from "@based/core/hangs";
+import { idbMissing } from "./idbMissing.js";
 
 const DB = "based-diagnostics";
 const STORE = "hang-markers";
@@ -96,17 +97,9 @@ async function readOPFS(mine: string): Promise<HangMarker[]> {
   return out;
 }
 
-/** Gibt es die Datenbank noch nicht, ist auch kein Marker darin. Sie nur zum Nachsehen anzulegen hielte in WebKit beim
- *  ersten Start alle anderen Zugriffe hinter rund 20 fsync auf. */
-async function databaseMissing(): Promise<boolean> {
-  if (db || typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return false;
-  const list = await indexedDB.databases().catch(() => undefined);
-  return !!list && !list.some((d) => d.name === DB);
-}
-
 /** Alle Marker anderer Sitzungen (OPFS und IndexedDB). */
 export async function readMarkers(mine: string): Promise<HangMarker[]> {
-  const idb = (await databaseMissing()) ? [] : ((await tx("readonly", (s) => s.getAll() as IDBRequest<unknown[]>)) ?? []).map(parseHangMarker).filter((m): m is HangMarker => !!m);
+  const idb = !db && (await idbMissing(DB)) ? [] : ((await tx("readonly", (s) => s.getAll() as IDBRequest<unknown[]>)) ?? []).map(parseHangMarker).filter((m): m is HangMarker => !!m);
   return [...(await readOPFS(mine)), ...idb.filter((m) => m.session !== mine)];
 }
 
