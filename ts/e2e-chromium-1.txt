@@ -1,61 +1,61 @@
-failure 9ce928b38711b7c169de281fa85fe8e89ee17120
-    Error: expect(locator).toHaveText(expected) failed
+success 671466b5530445c0e565f167b034d9df67339919
+  ✓  360 [chromium] › e2e/compose-mention.spec.ts:198:1 › reply mentions only include visible reference text in the fake outgoing message (2.5s)
+  ✓  361 [chromium] › e2e/connections.spec.ts:41:3 › Verbindungen: leer, gefüllt, Suche, Anbieter, drei Größen (light) (5.0s)
+  ✓  362 [chromium] › e2e/contacts-sales.spec.ts:55:3 › Kontakte: Beziehung, Rolle, In Kontakt bleiben, Verlauf, Dublette (light) (6.8s)
+  ✓  364 [chromium] › e2e/contacts-sales.spec.ts:146:3 › Adressbuch: vCard aus iCloud oder Google importieren (light) (2.0s)
+  ✓  363 [chromium] › e2e/connections.spec.ts:41:3 › Verbindungen: leer, gefüllt, Suche, Anbieter, drei Größen (dark) (4.4s)
+  ✓  366 [chromium] › e2e/connections.spec.ts:136:1 › Verbindungen: alter Link „Connected accounts“ führt hierher; ohne Maus bedienbar (2.1s)
+  ✓  365 [chromium] › e2e/contacts-sales.spec.ts:166:3 › Kalender: Teilnehmer als Kontakte vorschlagen, nächster Termin an der Person (light) (3.7s)
+  ✓  367 [chromium] › e2e/connections.spec.ts:164:3 › Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen (light) (4.1s)
+  ✓  368 [chromium] › e2e/contacts-sales.spec.ts:213:3 › Netz einer Person: Mitte, Ring, außen; Personen sind Links (light) (3.4s)
+  ✓  370 [chromium] › e2e/contacts-sales.spec.ts:261:3 › Sales: leer, Prognose, nächste Schritte, fällige Kontakte, Tastatur (light) (2.8s)
+  ✓  369 [chromium] › e2e/connections.spec.ts:164:3 › Verbindungen als Bereich der Icon-Leiste: Kopf, Liste, drei Größen (dark) (4.3s)
+  ✓  372 [chromium] › e2e/connections.spec.ts:204:1 › Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen, entfernen (2.4s)
+  ✓  373 [chromium] › e2e/connections.spec.ts:321:1 › Marktplatz: Kategorien, Filter, Lesen/Schreiben je App, Google-Client, Anmeldung bei Notion (2.5s)
+  ✓  371 [chromium] › e2e/contacts-sales.spec.ts:55:3 › Kontakte: Beziehung, Rolle, In Kontakt bleiben, Verlauf, Dublette (dark) (6.8s)
+  ✓  374 [chromium] › e2e/connections.spec.ts:380:1 › Drive: „Connect Google Drive“ führt in den Marktplatz und öffnet gleich die Anmeldung (2.0s)
+  ✓  375 [chromium] › e2e/contacts-sales.spec.ts:146:3 › Adressbuch: vCard aus iCloud oder Google importieren (dark) (2.5s)
+  ✓  376 [chromium] › e2e/connections.spec.ts:395:1 › Karten: nichts läuft über den Rand, in drei Größen, mit und ohne offene Felder (2.1s)
+  ✓  378 [chromium] › e2e/connections.spec.ts:428:1 › Einrichtung beim Anbieter: „Copy setup prompt“ steht bei den Feldern für den Google-Client und bleibt in der Karte (2.1s)
+  ✓  379 [chromium] › e2e/connections.spec.ts:446:1 › Geführte Einrichtung: keine Zeile überlappt die nächste, in drei Größen (1.6s)
+  ✓  377 [chromium] › e2e/contacts-sales.spec.ts:166:3 › Kalender: Teilnehmer als Kontakte vorschlagen, nächster Termin an der Person (dark) (4.7s)
+  ✓  380 [chromium] › e2e/crash-report.spec.ts:27:1 › Ohne Einwilligung kein Hinweis; Settings bietet den Bericht trotzdem von Hand an (1.7s)
+  ✓  381 [chromium] › e2e/contacts-sales.spec.ts:213:3 › Netz einer Person: Mitte, Ring, außen; Personen sind Links (dark) (3.9s)
+  ✓  382 [chromium] › e2e/crash-report.spec.ts:50:1 › Mit Einwilligung: Hinweis beim Start, Vorschau ohne Inhalte, Abbrechen, danach nicht noch einmal (3.0s)
+  ✓  383 [chromium] › e2e/contacts-sales.spec.ts:261:3 › Sales: leer, Prognose, nächste Schritte, fällige Kontakte, Tastatur (dark) (3.2s)
+  ✓  384 [chromium] › e2e/crash-report.spec.ts:86:1 › Checkliste: Hinweis und Settings-Abschnitt in drei Größen, hell und dunkel – im Fenster, ohne waagrechtes Rollen (4.4s)
+  ✓  385 [chromium] › e2e/contacts-sales.spec.ts:318:1 › Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf der Seite einer Person (2.3s)
+  ✓  387 [chromium] › e2e/create-anything.spec.ts:23:1 › ⌘N zeigt jede Objektart nach den festen Ziffern 1–4 (2.4s)
+  ✓  388 [chromium] › e2e/create-anything.spec.ts:50:1 › ⌘N → New task: Tasks öffnet mit einer neuen Zeile zum Tippen (2.5s)
+  ✓  389 [chromium] › e2e/create-anything.spec.ts:62:1 › ⌘N → New person / New company: People öffnet mit dem Dialog, auch wenn People schon offen ist (2.3s)
+  ✓  390 [chromium] › e2e/create-anything.spec.ts:73:1 › ⌘N → Upload a file: Drive öffnet die Dateiauswahl; New event öffnet den Kalender (2.6s)
+  ✓  391 [chromium] › e2e/create-anything.spec.ts:85:1 › ⌘K: Art bei jedem Treffer, Personen werden gefunden, → zeigt Aktionen (3.2s)
+  ✓  392 [chromium] › e2e/create-anything.spec.ts:118:1 › ⌘K: Seiten-Treffer tragen „Page“ (1.4s)
+  ✓  393 [chromium] › e2e/create-anything.spec.ts:125:1 › New task returns from Requests and creates just one editable row (1.8s)
+  ✓  394 [chromium] › e2e/create-anything.spec.ts:146:3 › Typing right after New idea loses nothing (1.9s)
+  ✓  395 [chromium] › e2e/create-anything.spec.ts:146:3 › Typing right after New company loses nothing (2.4s)
+  ✓  396 [chromium] › e2e/create-anything.spec.ts:146:3 › Typing right after New agent loses nothing (2.5s)
+  ✓  397 [chromium] › e2e/create-anything.spec.ts:146:3 › Typing right after New event loses nothing (2.5s)
+  ✓  398 [chromium] › e2e/create-anything.spec.ts:154:1 › Typing right after New task names the task (2.0s)
+  ✓  399 [chromium] › e2e/create-anything.spec.ts:164:1 › Enter saves a new event, and the calendar scrolls to it (1.9s)
+  ✓  400 [chromium] › e2e/create-anything.spec.ts:177:1 › A company page names its place, not a contact (2.8s)
+  ✓  401 [chromium] › e2e/crm-native.spec.ts:18:3 › Companies: create, star, edit as database and embed (light) (4.3s)
+  ✓  402 [chromium] › e2e/crm-native.spec.ts:18:3 › Companies: create, star, edit as database and embed (dark) (4.4s)
+  ✓  403 [chromium] › e2e/customers.spec.ts:56:3 › Customers: leer, Firma, Person, Pipeline, archivieren, löschen (light) (9.3s)
+  ✓  404 [chromium] › e2e/customers.spec.ts:216:3 › Customers: 1 200 Firmen, lange Namen, suchen und sortieren (light) (7.2s)
+  ✓  405 [chromium] › e2e/customers.spec.ts:56:3 › Customers: leer, Firma, Person, Pipeline, archivieren, löschen (dark) (9.3s)
+  ✓  406 [chromium] › e2e/customers.spec.ts:216:3 › Customers: 1 200 Firmen, lange Namen, suchen und sortieren (dark) (7.2s)
+  ✓  407 [chromium] › e2e/customers.spec.ts:312:1 › failed record reads offer retry before showing a genuinely missing customer (2.2s)
+[chromium] Klick-Durchlauf: 132 Klicks, 1 ausgelassen
+  ✓  386 [chromium] › e2e/crawl.spec.ts:27:1 › Klick-Durchlauf: jeder Screen, kein toter Knopf, keine Konsolenfehler (1.8m)
+  ✓  408 [chromium] › e2e/crawl.spec.ts:71:1 › Start in einem frischen Profil ohne Konsolenfehler (OPFS-Pool nur einmal je Worker) (2.8s)
+  ✓  409 [chromium] › e2e/crawl.spec.ts:86:1 › Ein eingeschleuster toter Knopf fällt auf (1.9s)
+  -  410 [chromium] › e2e/crawl.spec.ts:131:1 › Fotos: Home, Chat, Diagnose
+  ✓  411 [chromium] › e2e/crawl.spec.ts:189:1 › keyboard and hostile text crawl in an isolated workspace (19.9s)
+  ✓  412 [chromium] › e2e/crawl.spec.ts:223:1 › Trash selects a range and restores and undoes the batch (1.7s)
+  ✓  413 [chromium] › e2e/crawl.spec.ts:243:1 › linked task opens from Quick Find and has its source (1.9s)
+  ✓  414 [chromium] › e2e/crawl.spec.ts:261:1 › Team creation through New opens the correct editor with its first field focused (1.9s)
+  ✓  415 [chromium] › e2e/crawl.spec.ts:280:1 › Home mentions keep the caret and literal email text through keyboard selection (1.7s)
 
-    Locator:  getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
-    Expected: "+9 more"
-    Received: "+8 more"
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveText" getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ }) with timeout 5000ms
-      - waiting for getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
-        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" aria-label="Show all 11 tasks due Thursday, 24 December 2026" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem…>…</button>
-           - unexpected value "+8 more"
-
-
-      85 |     await expect(today.getByTestId("calendar-due-task")).toHaveCount(3);
-      86 |     const more = today.getByRole("button", { name: /^Show all \d+ tasks due/ });
-    > 87 |     await expect(more).toHaveText("+9 more");
-         |                        ^
-      88 |     // Die Linie „jetzt“ liegt im sichtbaren Teil des Rasters, nicht unter dem Kopf.
-      89 |     const nowInView = () => screen.locator(".cal-scroll").evaluate((el) => {
-      90 |       const line = el.querySelector(".cal-now")?.getBoundingClientRect(), head = el.querySelector(".cal-grid-head")!.getBoundingClientRect(), box = el.getBoundingClientRect();
-        at /home/runner/work/Based/Based/apps/web/e2e/calendar-busycal-tasks.spec.ts:87:24
-
-    Error Context: test-results/calendar-busycal-tasks-Man-62bee-s-at-the-current-time-dark--chromium/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(locator).toHaveText(expected) failed
-
-    Locator:  getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
-    Expected: "+9 more"
-    Received: "+8 more"
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveText" getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ }) with timeout 5000ms
-      - waiting for getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
-        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" aria-label="Show all 11 tasks due Thursday, 24 December 2026" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem…>…</button>
-           - unexpected value "+8 more"
-
-
-      85 |     await expect(today.getByTestId("calendar-due-task")).toHaveCount(3);
-      86 |     const more = today.getByRole("button", { name: /^Show all \d+ tasks due/ });
-    > 87 |     await expect(more).toHaveText("+9 more");
-         |                        ^
-      88 |     // Die Linie „jetzt“ liegt im sichtbaren Teil des Rasters, nicht unter dem Kopf.
-      89 |     const nowInView = () => screen.locator(".cal-scroll").evaluate((el) => {
-      90 |       const line = el.querySelector(".cal-now")?.getBoundingClientRect(), head = el.querySelector(".cal-grid-head")!.getBoundingClientRect(), box = el.getBoundingClientRect();
-        at /home/runner/work/Based/Based/apps/web/e2e/calendar-busycal-tasks.spec.ts:87:24
-
-    Error Context: test-results/calendar-busycal-tasks-Man-62bee-s-at-the-current-time-dark--chromium-retry1/error-context.md
-
-  2 failed
-    [chromium] › e2e/calendar-busycal-tasks.spec.ts:77:3 › Many overdue tasks: three on today, the rest behind one button, and the week opens at the current time (light) 
-    [chromium] › e2e/calendar-busycal-tasks.spec.ts:77:3 › Many overdue tasks: three on today, the rest behind one button, and the week opens at the current time (dark) 
   16 skipped
-  381 passed (15.8m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=1/4 --grep-invert @perf
+  399 passed (16.0m)

@@ -1,61 +1,61 @@
-success 9ce928b38711b7c169de281fa85fe8e89ee17120
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:13735) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2026-12-24T23:13:28.895Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
-{"t":"2026-12-24T23:13:29.537Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  312 [chromium] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (10.0s)
-  ✓  313 [chromium] › e2e/verbindungen-abnahme.spec.ts:179:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (7.1s)
-{"t":"2026-12-24T23:13:39.943Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  314 [chromium] › e2e/verbindungen-abnahme.spec.ts:244:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (3.7s)
-(node:13863) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  315 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 390 light (8.9s)
-  ✓  306 [chromium] › e2e/two-devices.spec.ts:136:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (54.6s)
-  ✓  317 [chromium] › e2e/web-app.spec.ts:6:1 › installed shell can reopen the same workspace offline (2.4s)
-  ✓  316 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 390 dark (10.6s)
-  ✓  318 [chromium] › e2e/welcome.spec.ts:38:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (6.9s)
-  ✓  320 [chromium] › e2e/welcome.spec.ts:107:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (2.5s)
-  ✓  321 [chromium] › e2e/welcome.spec.ts:132:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (1.5s)
-  ✓  322 [chromium] › e2e/welcome.spec.ts:144:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (2.9s)
-  -  323 [chromium] › e2e/welcome.spec.ts:173:1 › Willkommen: Bildschirmfotos
-  ✓  319 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 430 light (10.1s)
-  ✓  324 [chromium] › e2e/welcome.spec.ts:216:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (6.0s)
-  ✓  325 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 430 dark (9.9s)
-  ✓  326 [chromium] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (7.3s)
-  ✓  328 [chromium] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (2.0s)
-  ✓  329 [chromium] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (4.0s)
-  ✓  327 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 900 light (9.2s)
-  ✓  330 [chromium] › e2e/welcome.spec.ts:331:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (4.1s)
-  ✓  332 [chromium] › e2e/welcome.spec.ts:360:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (4.2s)
-  ✓  331 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 900 dark (10.0s)
-  ✓  333 [chromium] › e2e/welcome.spec.ts:410:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (2.5s)
-  ✓  335 [chromium] › e2e/welcome.spec.ts:428:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.6s)
-  -  336 [chromium] › e2e/welcome.spec.ts:450:1 › Einstieg: Bildschirmfotos
-  ✓  337 [chromium] › e2e/welcome.spec.ts:501:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (4.0s)
-  ✓  338 [chromium] › e2e/welcome.spec.ts:540:1 › choosing an existing workspace starts no worker before credentials are checked (2.4s)
-  ✓  334 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 light (9.6s)
-  ✓  339 [chromium] › e2e/welcome.spec.ts:567:1 › First launch opens the workspace directly, with bottom navigation and project chat (5.2s)
-  ✓  341 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.6s)
-  ✓  340 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1280 dark (9.3s)
-  ✓  342 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (4.0s)
-  ✓  344 [chromium] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.4s)
-  ✓  345 [chromium] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.3s)
-  ✓  343 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (9.7s)
-  ✓  346 [chromium] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (5.0s)
-  ✓  348 [chromium] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.8s)
-  ✓  347 [chromium] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (8.7s)
-  ✓  349 [chromium] › e2e/workspace-overview.spec.ts:60:1 › Personal Home and agent overview remain separate (3.3s)
-  ✓  351 [chromium] › e2e/workspace-overview.spec.ts:78:1 › People opens from More, and calls and meetings share the calendar header (3.8s)
-  ✓  352 [chromium] › e2e/workspace-overview.spec.ts:97:1 › The overview header fits a small laptop without a separate menu row (2.4s)
-  ✓  350 [chromium] › e2e/voice.spec.ts:198:1 › Voice note survives the window closing before Stop (9.7s)
-  ✓  353 [chromium] › e2e/workspace-overview.spec.ts:109:1 › Memory matching is opt-in and an unavailable model keeps text search usable (3.5s)
-  ✓  354 [chromium] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.2s)
-  ✓  356 [chromium] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.2s)
-  ✓  355 [chromium] › e2e/workspace-overview.spec.ts:150:1 › A phone keeps the squad lead readable and the run accessible without hover (3.6s)
-  ✓  357 [chromium] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.5s)
-  ✓  358 [chromium] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (3.2s)
-  ✓  359 [chromium] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (2.1s)
+failure 671466b5530445c0e565f167b034d9df67339919
+  ✓  394 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (5.9s)
+  ✓  395 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (4.6s)
+  ✓  397 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (10.9s)
+  ✓  396 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (15.7s)
+  ✓  398 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (8.2s)
+  ✓  399 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (8.2s)
+  ✓  400 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (5.1s)
+  ✓  401 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (3.0s)
+  ✓  402 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (6.1s)
+  ✓  403 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (10.2s)
+  ✓  404 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (7.3s)
 
+
+  1) [chromium] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen 
+
+    Error: Calendar
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      32 |       const cut = el.closest(".breadcrumb")!.getBoundingClientRect(), r = text.getBoundingClientRect();
+      33 |       return r.right <= cut.right + 1 && el.scrollWidth <= el.clientWidth + 1;
+    > 34 |     }), title).toBe(true);
+         |                ^
+      35 |   }
+      36 | });
+      37 |
+        at /home/runner/work/Based/Based/apps/web/e2e/sweep-findings.spec.ts:34:16
+
+    Error Context: test-results/sweep-findings-900-px-mit--9a167-n-den-Reitern-ganz-zu-lesen-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: Calendar
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      32 |       const cut = el.closest(".breadcrumb")!.getBoundingClientRect(), r = text.getBoundingClientRect();
+      33 |       return r.right <= cut.right + 1 && el.scrollWidth <= el.clientWidth + 1;
+    > 34 |     }), title).toBe(true);
+         |                ^
+      35 |   }
+      36 | });
+      37 |
+        at /home/runner/work/Based/Based/apps/web/e2e/sweep-findings.spec.ts:34:16
+
+    Error Context: test-results/sweep-findings-900-px-mit--9a167-n-den-Reitern-ganz-zu-lesen-chromium-retry1/error-context.md
+
+  1 failed
+    [chromium] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen 
   11 skipped
-  348 passed (14.6m)
+  391 passed (14.6m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=4/4 --grep-invert @perf

@@ -1,61 +1,61 @@
-failure 9ce928b38711b7c169de281fa85fe8e89ee17120
-    Error: expect(locator).toHaveText(expected) failed
+failure 671466b5530445c0e565f167b034d9df67339919
+    Error: expect(locator).toHaveCount(expected) failed
 
-    Locator:  getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
-    Expected: "+9 more"
-    Received: "+8 more"
+    Locator:  getByRole('complementary', { name: 'Chat artifacts' }).getByText('The preview reported a script error')
+    Expected: 0
+    Received: 1
     Timeout:  5000ms
 
     Call log:
-      - Expect "toHaveText" getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ }) with timeout 5000ms
-      - waiting for getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
-        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" aria-label="Show all 11 tasks due Thursday 24 December 2026" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8…>…</button>
-           - unexpected value "+8 more"
+      - Expect "toHaveCount" getByRole('complementary', { name: 'Chat artifacts' }).getByText('The preview reported a script error') with timeout 5000ms
+      - waiting for getByRole('complementary', { name: 'Chat artifacts' }).getByText('The preview reported a script error')
+        14 × locator resolved to 1 element
+           - unexpected value "1"
 
 
-      85 |     await expect(today.getByTestId("calendar-due-task")).toHaveCount(3);
-      86 |     const more = today.getByRole("button", { name: /^Show all \d+ tasks due/ });
-    > 87 |     await expect(more).toHaveText("+9 more");
-         |                        ^
-      88 |     // Die Linie „jetzt“ liegt im sichtbaren Teil des Rasters, nicht unter dem Kopf.
-      89 |     const nowInView = () => screen.locator(".cal-scroll").evaluate((el) => {
-      90 |       const line = el.querySelector(".cal-now")?.getBoundingClientRect(), head = el.querySelector(".cal-grid-head")!.getBoundingClientRect(), box = el.getBoundingClientRect();
-        at /home/runner/work/Based/Based/apps/web/e2e/calendar-busycal-tasks.spec.ts:87:24
+      311 |   await page.getByRole("button", { name: "Show Grow" }).click();
+      312 |   await expect.poll(() => pane.locator("iframe").contentFrame().locator("#a").evaluate((el: HTMLElement) => el.offsetWidth)).toBe(60);
+    > 313 |   await expect(pane.getByText("The preview reported a script error")).toHaveCount(0);
+          |                                                                       ^
+      314 |   await page.getByTestId("artifact-close").click();
+      315 |   await page.getByRole("button", { name: "Show Plain" }).click();
+      316 |   await expect(pane.locator("iframe").contentFrame().locator("h1")).toHaveText("Hello");
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-answer.spec.ts:313:71
 
-    Error Context: test-results/calendar-busycal-tasks-Man-62bee-s-at-the-current-time-dark--webkit/error-context.md
+    Error Context: test-results/chat-answer-HTML-ohne-Skri-20800-is-des-Browsers-zählt-nicht-webkit-retry1/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+  2) [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1728, dark) ────
 
-    Error: expect(locator).toHaveText(expected) failed
+    Error: expect(locator).toHaveAttribute(expected) failed
 
-    Locator:  getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
-    Expected: "+9 more"
-    Received: "+8 more"
-    Timeout:  5000ms
+    Locator: getByTestId('chat-panel').getByTestId('assistant-message').first()
+    Expected: ""
+    Timeout: 5000ms
+    Error: element(s) not found
 
     Call log:
-      - Expect "toHaveText" getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ }) with timeout 5000ms
-      - waiting for getByTestId('calendar-screen').locator('.cal-whole').filter({ has: getByTestId('calendar-due-task') }).first().getByRole('button', { name: /^Show all \d+ tasks due/ })
-        14 × locator resolved to <button type="button" data-size="md" data-variant="ghost" data-elevation="none" data-astryx-pressable="" data-astryx-edge-comp="" aria-label="Show all 11 tasks due Thursday 24 December 2026" class="astryx-button x1k57tk5 x1vidyx5 x1t137rt x1jhp3zv xx47ajj x16bblx1 x1wfwxd8 x13aywxo x1n2onr6 x3nfvp2 x6s0dn4 xl56j7k x1txdalj xce4md1 xrrkdod xc342km xng3xce x1jxw6zd xjb2p0i xcr08ib x1kq96og x1e4wzip xuxw1ft xeuugli x193iq5w x1ypdohk x16khyan xrafxwg xuedmi6 x12w9bfk xlr8y92 x1ueg155 x11z29ks xli5ek3 xem8…>…</button>
-           - unexpected value "+8 more"
+      - Expect "toHaveAttribute" getByTestId('chat-panel').getByTestId('assistant-message').first() with timeout 5000ms
+      - waiting for getByTestId('chat-panel').getByTestId('assistant-message').first()
 
 
-      85 |     await expect(today.getByTestId("calendar-due-task")).toHaveCount(3);
-      86 |     const more = today.getByRole("button", { name: /^Show all \d+ tasks due/ });
-    > 87 |     await expect(more).toHaveText("+9 more");
-         |                        ^
-      88 |     // Die Linie „jetzt“ liegt im sichtbaren Teil des Rasters, nicht unter dem Kopf.
-      89 |     const nowInView = () => screen.locator(".cal-scroll").evaluate((el) => {
-      90 |       const line = el.querySelector(".cal-now")?.getBoundingClientRect(), head = el.querySelector(".cal-grid-head")!.getBoundingClientRect(), box = el.getBoundingClientRect();
-        at /home/runner/work/Based/Based/apps/web/e2e/calendar-busycal-tasks.spec.ts:87:24
+      31 |   await panel(page).getByLabel("Ask Based").fill(text);
+      32 |   await panel(page).getByLabel("Ask Based").press("Enter");
+    > 33 |   if (done) await expect(answers(page).nth(n)).toHaveAttribute("data-done", "");
+         |                                                ^
+      34 | }
+      35 |
+      36 | const HTML = "Here is the overview.\n\n```html\n<!doctype html><title>Garden budget</title><style>body{font:14px system-ui;padding:20px}</style><h1>Garden budget</h1><p>Soil, plants and tools for the spring season.</p><script>document.body.innerHTML='SCRIPT RAN'</script>\n```\n\nTell me if a number changed.";
+        at ask (/home/runner/work/Based/Based/apps/web/e2e/chat-release.spec.ts:33:48)
+        at /home/runner/work/Based/Based/apps/web/e2e/chat-release.spec.ts:119:7
 
-    Error Context: test-results/calendar-busycal-tasks-Man-62bee-s-at-the-current-time-dark--webkit-retry1/error-context.md
+    Error Context: test-results/chat-release-lange-und-breite-Antworten-passen-1728-dark--webkit/error-context.md
 
-  2 failed
-    [webkit] › e2e/calendar-busycal-tasks.spec.ts:77:3 › Many overdue tasks: three on today, the rest behind one button, and the week opens at the current time (light) 
-    [webkit] › e2e/calendar-busycal-tasks.spec.ts:77:3 › Many overdue tasks: three on today, the rest behind one button, and the week opens at the current time (dark) 
+  1 failed
+    [webkit] › e2e/chat-answer.spec.ts:307:1 › HTML ohne Skriptfehler meldet keinen: ein Layout-Hinweis des Browsers zählt nicht 
+  1 flaky
+    [webkit] › e2e/chat-release.spec.ts:111:5 › lange und breite Antworten passen (1728, dark) ─────
   21 skipped
-  312 passed (16.5m)
+  323 passed (19.7m)
 undefined
 /home/runner/work/Based/Based/apps/web:
  ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=1/5 --grep-invert @perf

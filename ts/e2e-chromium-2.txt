@@ -1,61 +1,61 @@
-success 9ce928b38711b7c169de281fa85fe8e89ee17120
-  ✓  363 [chromium] › e2e/key-hints.spec.ts:14:1 › ⌘/Strg halten zeigt Plaketten, Loslassen blendet aus; ⌘/Strg+Taste lässt nichts aufblitzen (3.2s)
-  ✓  364 [chromium] › e2e/interop.spec.ts:145:1 › Import eines Logseq-Graphs (ZIP): Journale, Namensräume, Alias-Links, Block-Verweise (BSD-260 Teil 8) (2.8s)
-  ✓  365 [chromium] › e2e/key-hints.spec.ts:46:3 › Screenshot Kürzel-Plaketten (light) (2.7s)
-  ✓  366 [chromium] › e2e/interop.spec.ts:172:1 › Import eines Bear-Exports (ZIP mit TextBundles): Seiten, Link, Hervorheben (BSD-260 Teil 9) (3.1s)
-  ✓  367 [chromium] › e2e/key-hints.spec.ts:46:3 › Screenshot Kürzel-Plaketten (dark) (2.8s)
-  ✓  368 [chromium] › e2e/interop.spec.ts:198:1 › Import von Apple-Notes-HTML (ZIP): Titel nicht doppelt, Liste und Text bleiben (BSD-260 Teil 10) (2.7s)
-  ✓  369 [chromium] › e2e/key-hints.spec.ts:60:1 › List hints stay hidden unless pinned in Keyboard shortcuts (3.2s)
-  ✓  370 [chromium] › e2e/interop.spec.ts:219:1 › Import eines Google-Docs-HTML-Exports (ZIP): Fett aus Klassen-CSS, Link ohne Google-Umleitung (BSD-260 Teil 11) (2.9s)
-  ✓  371 [chromium] › e2e/keyboard-everywhere.spec.ts:43:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke (2.5s)
-  ✓  373 [chromium] › e2e/keyboard-everywhere.spec.ts:118:1 › ⇧F10 öffnet das Menü am fokussierten Eintrag; nach Esc holt die nächste Pfeiltaste den Fokus zurück (1.7s)
-  ✓  372 [chromium] › e2e/interop.spec.ts:239:1 › Import eines Evernote-Notizbuchs (.enex) als Datenbank (BSD-260) (3.2s)
-  ✓  374 [chromium] › e2e/keyboard-everywhere.spec.ts:131:1 › Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück (1.8s)
-  ✓  376 [chromium] › e2e/keyboard-everywhere.spec.ts:150:1 › Übersicht aller Kürzel: ⇧⌘/ öffnet, Suche filtert, Esc schließt; auch über ⌘K @smoke (2.3s)
-  ✓  375 [chromium] › e2e/interop.spec.ts:259:1 › OPML: Gliederung importieren und als OPML wieder exportieren (BSD-260) (3.9s)
-  ✓  378 [chromium] › e2e/interop.spec.ts:291:1 › Word-Dokument (.docx) importieren (BSD-260) (4.0s)
-  ✓  377 [chromium] › e2e/keyboard-everywhere.spec.ts:178:1 › ⌘ halten zeigt die Tasten der Stelle: überall, Seitenleiste, Text, Blöcke, Datenbank (6.5s)
-  ✓  379 [chromium] › e2e/interop.spec.ts:309:1 › JSON Lines importieren: Liste von Objekten wird Datenbank (BSD-260 Teil 7) (3.2s)
-  ✓  380 [chromium] › e2e/keyboard-everywhere.spec.ts:203:1 › Editor: ⌘/ öffnet das Blockmenü, Pfeile und Enter wählen (2.1s)
-  ✓  381 [chromium] › e2e/interop.spec.ts:343:1 › Import aus Joplin (.jex): Notizbuch wird Seite, Link zwischen Notizen wird Erwähnung (BSD-563) (3.5s)
-  ✓  382 [chromium] › e2e/keyboard-everywhere.spec.ts:220:1 › Mac-Menü: ein Befehl aus dem Register läuft über dieselbe Taste (based:command) (2.9s)
-  ✓  383 [chromium] › e2e/interop.spec.ts:368:1 › Import eines ChatGPT-Exports (ZIP): Unterhaltungen werden eine Datenbank (BSD-563) (2.7s)
-  ✓  384 [chromium] › e2e/keyboard-everywhere.spec.ts:240:1 › Graph: ⌘ halten auf der Fläche zeigt die Graph-Tasten (3.4s)
-  ✓  385 [chromium] › e2e/interop.spec.ts:387:1 › Export: Markdown mit Frontmatter und JSON (BSD-260) (2.4s)
-  ✓  386 [chromium] › e2e/keyboard-select.spec.ts:41:1 › Einfache Tabelle: Tab, ⇧Tab, Pfeile, Enter, Tab am Ende legt eine Zeile an (2.4s)
-  ✓  387 [chromium] › e2e/interop.spec.ts:406:1 › Export: Seite als Markdown, Workspace als Based-Archiv @smoke (3.6s)
-  ✓  388 [chromium] › e2e/keyboard-select.spec.ts:79:1 › Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Einfügen, Leeren, Ziehen (3.0s)
-  ✓  390 [chromium] › e2e/keyboard-select.spec.ts:137:1 › @smoke Blockauswahl: Rechteck aus dem Seitenrand außerhalb der Textspalte, ⇧-Klick erweitert (2.5s)
-  ✓  389 [chromium] › e2e/interop.spec.ts:432:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (4.8s)
-  ✓  391 [chromium] › e2e/keyboard-select.spec.ts:174:1 › ⌫ ohne Textfeld im Fokus geht nicht zur vorigen Seite zurück (1.6s)
+success 671466b5530445c0e565f167b034d9df67339919
+  ✓  384 [chromium] › e2e/interop.spec.ts:406:1 › Export: Seite als Markdown, Workspace als Based-Archiv @smoke (4.0s)
+  ✓  386 [chromium] › e2e/keyboard.spec.ts:13:1 › F6 / ⇧F6: Seitenleiste → Kopfzeile → Seite @smoke (2.2s)
+  ✓  388 [chromium] › e2e/keyboard.spec.ts:28:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen (2.9s)
+  ✓  387 [chromium] › e2e/interop.spec.ts:432:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (5.9s)
+  ✓  389 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) (4.6s)
+  ✓  390 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Felder, Tabs, Pillen (light) (4.9s)
+  ✓  391 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (dark) (4.3s)
+  ✓  392 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Felder, Tabs, Pillen (dark) (4.9s)
+  ✓  393 [chromium] › e2e/kit-states.spec.ts:209:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (light) (3.5s)
+  ✓  394 [chromium] › e2e/kit-states.spec.ts:209:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (dark) (3.4s)
+  ✓  395 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (light) (6.4s)
+  ✓  396 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (dark) (6.3s)
+  ✓  397 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, light) (6.5s)
+  ✓  398 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, light) (7.8s)
+  ✓  399 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, dark) (7.0s)
+  ✓  400 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, dark) (5.6s)
+  ✓  401 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, light) (1.9s)
+  ✓  402 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, light) (1.9s)
+  ✓  403 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, dark) (1.9s)
+  ✓  404 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, dark) (1.8s)
+  ✓  405 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, light) (2.4s)
+  ✓  406 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, light) (2.4s)
+  ✓  407 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, dark) (2.4s)
+  ✓  408 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, dark) (2.4s)
+  ✓  409 [chromium] › e2e/kit-states.spec.ts:634:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe (1.4s)
+  ✓  410 [chromium] › e2e/kit-states.spec.ts:648:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (light) (7.1s)
+  ✓  411 [chromium] › e2e/kit-states.spec.ts:648:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (dark) (7.1s)
 
 
-  1) [chromium] › e2e/go-keys.spec.ts:59:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
+  1) [chromium] › e2e/home.spec.ts:509:3 › Screenshots Startseite (dark) ───────────────────────────
 
-    Error: expect(locator).toBeVisible() failed
+    Error: expect(locator).toHaveAttribute(expected) failed
 
-    Locator: locator('.panel[data-pane=right]').getByTestId('calendar-screen')
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
+    Locator:  getByTestId('home-task-card')
+    Expected: "done"
+    Received: "executing"
+    Timeout:  10000ms
 
     Call log:
-      - Expect "toBeVisible" locator('.panel[data-pane=right]').getByTestId('calendar-screen') with timeout 5000ms
-      - waiting for locator('.panel[data-pane=right]').getByTestId('calendar-screen')
+      - Expect "toHaveAttribute" getByTestId('home-task-card') with timeout 10000ms
+      - waiting for getByTestId('home-task-card')
+        24 × locator resolved to <article aria-live="polite" data-phase="executing" aria-label="Task card" data-testid="home-task-card" class="stage-item request-view" data-task-id="4af4f4b6-838c-4764-9120-1b33101e26d6">…</article>
+           - unexpected value "executing"
 
 
-      75 |   await page.keyboard.press("g");
-      76 |   await page.keyboard.press("d");
-    > 77 |   await expect(page.locator(".panel[data-pane=right]").getByTestId("calendar-screen")).toBeVisible();
-         |                                                                                        ^
-      78 |   await expect(page.locator(".panel[data-pane=left]").getByLabel("Page title")).toHaveValue("Alpha");
-      79 |   await page.keyboard.press("s");
-      80 |   await page.keyboard.press("c");
-        at /home/runner/work/Based/Based/apps/web/e2e/go-keys.spec.ts:77:88
+      580 |     await expect(card(page)).toHaveAttribute("data-phase", /done|proposal/, { timeout: 10_000 });
+      581 |     if ((await card(page).getAttribute("data-phase")) === "proposal") await card(page).getByRole("button", { name: "Go ahead" }).click();
+    > 582 |     await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
+          |                              ^
+      583 |     await card(page).getByRole("button", { name: /^Open Publit/ }).click();
+      584 |     await expect(page.getByTestId("project-detail")).toBeVisible();
+      585 |     await page.mouse.move(0, 0);
+        at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:582:30
 
-    Error Context: test-results/go-keys-geteilte-Ansicht-o-c9665-elt-die-Hälfte-s-c-löst-auf-chromium/error-context.md
+    Error Context: test-results/home-Screenshots-Startseite-dark--chromium/error-context.md
 
   1 flaky
-    [chromium] › e2e/go-keys.spec.ts:59:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf 
+    [chromium] › e2e/home.spec.ts:509:3 › Screenshots Startseite (dark) ────────────────────────────
   8 skipped
-  381 passed (13.1m)
+  401 passed (16.5m)

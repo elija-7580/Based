@@ -1,61 +1,61 @@
-success 9ce928b38711b7c169de281fa85fe8e89ee17120
-  ✓  363 [chromium] › e2e/phone.spec.ts:175:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark (3.9s)
-  ✓  364 [chromium] › e2e/polish.spec.ts:16:1 › Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz sichtbar (2.9s)
-  ✓  365 [chromium] › e2e/polish.spec.ts:36:1 › Home in 900 × 600: Umschalter der Projekte und Modellauswahl stehen ganz da (1.4s)
-  ✓  366 [chromium] › e2e/polish.spec.ts:47:1 › Tabs tragen das Icon ihres Ziels, nicht pauschal das Haus (1.5s)
-  ✓  367 [chromium] › e2e/polish.spec.ts:59:1 › Slash-Menü: Überfahren färbt die Zeile wie das Seitenmenü, nicht mit dem Blau der Bibliothek (1.9s)
-  ✓  368 [chromium] › e2e/polish.spec.ts:80:1 › Seitenleiste: Sync-Status in der offenen Leiste immer mit Punkt und ungekürztem Text (BSD-308) (1.5s)
-  ✓  369 [chromium] › e2e/polish.spec.ts:108:1 › Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Icon-Leiste und überdeckt nichts (2.3s)
-  ✓  370 [chromium] › e2e/polish.spec.ts:162:1 › Gliederung: die Markierung folgt dem Scrollen; am Seitenende gilt die letzte Überschrift (4.6s)
-  ✓  371 [chromium] › e2e/polish.spec.ts:239:1 › Fokusrahmen und Textauswahl neutral, unabhängig vom Marker (2.1s)
-  ✓  372 [chromium] › e2e/polish.spec.ts:270:1 › Icon-Auswahl: kein seitliches Rollen, Raster passt zur Breite (2.4s)
-  ✓  373 [chromium] › e2e/polish.spec.ts:292:1 › Icon-Auswahl: Rasterzellen überlappen sich nicht (1.6s)
-  ✓  374 [chromium] › e2e/polish.spec.ts:309:1 › Icon-Auswahl: Phosphor-Icon mit Farbe als Seiten-Icon (2.0s)
-  ✓  375 [chromium] › e2e/polish.spec.ts:337:1 › Unterseite, Erwähnung und Datei ohne Icon: Linien-Icon statt Emoji (2.0s)
-  ✓  376 [chromium] › e2e/polish.spec.ts:380:1 › Luft unter der letzten Zeile nur auf langen Seiten (2.1s)
-  ✓  377 [chromium] › e2e/polish.spec.ts:427:1 › Sync-Status: Karte beim Überfahren und mit der Tastatur, Klick öffnet die Sync-Einstellungen (1.5s)
-  ✓  378 [chromium] › e2e/polish.spec.ts:471:1 › Synced Block: Griff und Plus der Kinder schneiden die Randlinie nicht (3.2s)
-  ✓  379 [chromium] › e2e/polish.spec.ts:510:1 › Datei-Block: Vorschau für Text und CSV (2.1s)
-  ✓  380 [chromium] › e2e/polish.spec.ts:555:1 › Slash-Menü: Gruppenköpfe kommen je einmal vor, auch beim Filtern (2.2s)
-  ✓  381 [chromium] › e2e/polish.spec.ts:586:1 › Slash- und @-Menü überdecken die Eingabezeile nicht, auch unten im Fenster (5.4s)
-  ✓  382 [chromium] › e2e/polish.spec.ts:640:1 › Font „Based“: Komma und Punkt im Fließtext ohne Lücke, Zeiten behalten Tabellenziffern (697ms)
-  ✓  383 [chromium] › e2e/polish.spec.ts:670:1 › Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabelle, Zahlen fluchten (1.6s)
-  ✓  384 [chromium] › e2e/polish.spec.ts:757:1 › Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-567) (2.5s)
-  ✓  385 [chromium] › e2e/polish.spec.ts:792:1 › Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900 × 600 und 1280 × 820 (BSD-599) (3.0s)
-  ✓  386 [chromium] › e2e/polish.spec.ts:846:1 › Leerzustand: Trash zeigt die Icon-Kachel, Kalender und Agents sind sofort nutzbar (3.9s)
-  ✓  387 [chromium] › e2e/polish.spec.ts:874:1 › Hauptaktion zeigt ihr Tastenkürzel: „Assign task“ mit Kappe N, N öffnet dasselbe Formular (1.3s)
-  ✓  388 [chromium] › e2e/polish.spec.ts:885:1 › Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe (6.3s)
-  ✓  389 [chromium] › e2e/polish.spec.ts:903:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open (2.1s)
-  ✓  390 [chromium] › e2e/polish.spec.ts:921:1 › Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht (1.3s)
-  ✓  391 [chromium] › e2e/polish.spec.ts:938:1 › Notifications: Einstellungen mit Namen statt Sinnbild (in „More“) (947ms)
-  ✓  392 [chromium] › e2e/polish.spec.ts:947:1 › Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster (1.5s)
-  ✓  393 [chromium] › e2e/polish.spec.ts:969:1 › Agents: Aufgabe direkt mit Enter zuweisen, Shift+Enter für eine neue Zeile (1.4s)
-  ✓  394 [chromium] › e2e/polish.spec.ts:983:1 › Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war (1.3s)
-  ✓  395 [chromium] › e2e/polish.spec.ts:998:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (1.7s)
-  ✓  396 [chromium] › e2e/polish.spec.ts:1013:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (2.4s)
-  ✓  397 [chromium] › e2e/polish.spec.ts:1038:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (1.7s)
-  ✓  398 [chromium] › e2e/polish.spec.ts:1066:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (1.9s)
-  ✓  399 [chromium] › e2e/polish.spec.ts:1079:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (2.0s)
-  ✓  400 [chromium] › e2e/polish.spec.ts:1107:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (1.3s)
-  ✓  401 [chromium] › e2e/polish.spec.ts:1114:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (2.5s)
-  ✓  402 [chromium] › e2e/polish.spec.ts:1136:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne gewählten Agenten automatisch zu (1.9s)
-  ✓  403 [chromium] › e2e/polish.spec.ts:1152:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (1.9s)
-  ✓  404 [chromium] › e2e/polish.spec.ts:1162:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (2.6s)
-  ✓  405 [chromium] › e2e/polish.spec.ts:1176:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.4s)
-  ✓  406 [chromium] › e2e/polish.spec.ts:1194:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (1.6s)
-  ✓  407 [chromium] › e2e/polish.spec.ts:1212:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (1.8s)
-  ✓  408 [chromium] › e2e/polish.spec.ts:1228:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (1.0s)
-  ✓  409 [chromium] › e2e/polish.spec.ts:1255:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (1.4s)
-  ✓  410 [chromium] › e2e/polish.spec.ts:1267:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (1.8s)
-  ✓  411 [chromium] › e2e/polish.spec.ts:1298:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (2.3s)
-  ✓  412 [chromium] › e2e/polish.spec.ts:1327:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (3.4s)
-  ✓  413 [chromium] › e2e/polish.spec.ts:1359:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (2.5s)
-  ✓  414 [chromium] › e2e/polish.spec.ts:1383:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (2.6s)
-  ✓  415 [chromium] › e2e/polish.spec.ts:1417:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (10.8s)
-  ✓  416 [chromium] › e2e/polish.spec.ts:1441:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (2.5s)
-  ✓  417 [chromium] › e2e/polish.spec.ts:1458:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.3s)
-  ✓  418 [chromium] › e2e/polish.spec.ts:1470:1 › Tasks: the switcher stays on a phone screen (1.2s)
-  ✓  419 [chromium] › e2e/polish.spec.ts:1483:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (8.4s)
+failure 671466b5530445c0e565f167b034d9df67339919
+      1313 |       const t = (await title.boundingBox())!, d = (await detail.boundingBox())!, r = (await row.boundingBox())!;
+    > 1314 |       expect(d.x).toBeGreaterThanOrEqual(t.x + t.width);
+           |                   ^
+      1315 |       expect(d.x + d.width).toBeLessThanOrEqual(r.x + r.width);
+      1316 |       expect(r.height).toBe(32);
+      1317 |     } else {
+        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1314:19
 
+    Error Context: test-results/polish-Listen-Home-Inbox-und-Agents-dicht-md-Titel-ab-14-px-chromium-retry1/error-context.md
+
+  2) [chromium] › e2e/preview-match.spec.ts:109:1 › Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit der ersten Taste 
+
+    Error: expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 240
+    Received:    232
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      137 |   const cut = async (name: string) => { const col = await box(column(name)), around = await box(grid); return col.x + col.width - around.x - around.width; };
+      138 |   await page.setViewportSize(SIZES[0]!);
+    > 139 |   await expect.poll(async () => (await box(column("Name"))).width).toBeGreaterThanOrEqual(240);
+          |                                                                    ^
+      140 |   await expect.poll(() => cut("Project")).toBeLessThanOrEqual(0);
+      141 |   await page.setViewportSize(SIZES[1]!);
+      142 |   await expect.poll(() => cut("Due")).toBeLessThanOrEqual(0);
+        at /home/runner/work/Based/Based/apps/web/e2e/preview-match.spec.ts:139:68
+
+    Error Context: test-results/preview-match-Voller-Works-f0938-kommen-mit-der-ersten-Taste-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 240
+    Received:    232
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      137 |   const cut = async (name: string) => { const col = await box(column(name)), around = await box(grid); return col.x + col.width - around.x - around.width; };
+      138 |   await page.setViewportSize(SIZES[0]!);
+    > 139 |   await expect.poll(async () => (await box(column("Name"))).width).toBeGreaterThanOrEqual(240);
+          |                                                                    ^
+      140 |   await expect.poll(() => cut("Project")).toBeLessThanOrEqual(0);
+      141 |   await page.setViewportSize(SIZES[1]!);
+      142 |   await expect.poll(() => cut("Due")).toBeLessThanOrEqual(0);
+        at /home/runner/work/Based/Based/apps/web/e2e/preview-match.spec.ts:139:68
+
+    Error Context: test-results/preview-match-Voller-Works-f0938-kommen-mit-der-ersten-Taste-chromium-retry1/error-context.md
+
+  2 failed
+    [chromium] › e2e/polish.spec.ts:1298:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px 
+    [chromium] › e2e/preview-match.spec.ts:109:1 › Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit der ersten Taste 
   4 skipped
-  415 passed (15.6m)
+  394 passed (19.5m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --shard=3/4 --grep-invert @perf

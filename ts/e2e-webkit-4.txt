@@ -1,61 +1,61 @@
-success 9ce928b38711b7c169de281fa85fe8e89ee17120
-  ✓  254 [webkit] › e2e/project-page.spec.ts:113:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (900 × 600, light) (4.0s)
-  ✓  257 [webkit] › e2e/project-page.spec.ts:113:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1728 × 1000, light) (3.4s)
-  ✓  256 [webkit] › e2e/polish.spec.ts:1013:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (3.6s)
-  ✓  258 [webkit] › e2e/project-page.spec.ts:113:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1280 × 820, dark) (3.8s)
-  ✓  259 [webkit] › e2e/polish.spec.ts:1038:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (3.8s)
-  ✓  260 [webkit] › e2e/project-page.spec.ts:113:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (900 × 600, dark) (3.5s)
-  ✓  261 [webkit] › e2e/polish.spec.ts:1066:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (3.5s)
-  ✓  263 [webkit] › e2e/polish.spec.ts:1079:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (3.3s)
-  ✓  262 [webkit] › e2e/project-page.spec.ts:113:5 › Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1728 × 1000, dark) (4.0s)
-  ✓  264 [webkit] › e2e/polish.spec.ts:1107:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (2.2s)
-  ✓  266 [webkit] › e2e/polish.spec.ts:1114:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (3.8s)
-  ✓  267 [webkit] › e2e/polish.spec.ts:1136:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne gewählten Agenten automatisch zu (3.3s)
-  ✓  265 [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen (9.9s)
-  ✓  268 [webkit] › e2e/polish.spec.ts:1152:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (3.1s)
-  ✓  270 [webkit] › e2e/polish.spec.ts:1162:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (3.3s)
-  ✓  269 [webkit] › e2e/property-records.spec.ts:87:1 › neuer Workspace: Spalten sind von Anfang an eigene Records, Datenbank übersteht Neuladen (5.8s)
-  ✓  271 [webkit] › e2e/polish.spec.ts:1176:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.9s)
-(node:26378) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  273 [webkit] › e2e/polish.spec.ts:1194:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (3.4s)
-  ✓  274 [webkit] › e2e/polish.spec.ts:1212:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (2.8s)
-  ✓  275 [webkit] › e2e/polish.spec.ts:1228:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (2.3s)
-  ✓  276 [webkit] › e2e/polish.spec.ts:1255:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (1.6s)
-  ✓  272 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (light) (10.7s)
-  ✓  277 [webkit] › e2e/polish.spec.ts:1267:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (3.3s)
-  ✓  279 [webkit] › e2e/polish.spec.ts:1298:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (3.4s)
-  ✓  278 [webkit] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) (6.5s)
-  ✓  280 [webkit] › e2e/polish.spec.ts:1327:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (3.6s)
-  ✓  282 [webkit] › e2e/polish.spec.ts:1359:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (3.1s)
-  ✓  283 [webkit] › e2e/polish.spec.ts:1383:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (2.8s)
-  ✓  281 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (dark) (10.8s)
-  ✓  285 [webkit] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (dark) (5.4s)
-  ✓  284 [webkit] › e2e/polish.spec.ts:1417:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (7.7s)
-  ✓  286 [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an (3.0s)
-  ✓  287 [webkit] › e2e/polish.spec.ts:1441:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (4.1s)
-  ✓  289 [webkit] › e2e/polish.spec.ts:1458:1 › Sidebar labels keep their descenders, and route headings show no focus ring (2.2s)
-  ✓  288 [webkit] › e2e/quick-commands.spec.ts:32:1 › „routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihrer Stelle (4.0s)
-  ✓  290 [webkit] › e2e/polish.spec.ts:1470:1 › Tasks: the switcher stays on a phone screen (1.7s)
-  ✓  291 [webkit] › e2e/quick-commands.spec.ts:46:1 › eine gefundene Seite bleibt vor den Funktionen, Enter öffnet sie (2.5s)
-  -  293 [webkit] › e2e/replay/record-sample.spec.ts:59:1 › Beispielbündel Block-Editor
-  -  294 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (input): gleicher Endzustand, keine Überdeckung
-  -  295 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (steps): gleicher Endzustand, keine Überdeckung
-  ✓  296 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (input): gleicher Endzustand, keine Überdeckung (4.3s)
-  ✓  292 [webkit] › e2e/polish.spec.ts:1483:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (7.6s)
-  ✓  297 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (steps): gleicher Endzustand, keine Überdeckung (3.9s)
-  ✓  298 [webkit] › e2e/report.spec.ts:37:70 › ⇧⌘B (Block-Editor): Bündel mit Foto, Aufzeichnung, Blockbaum und Layout – ohne Nutzertext (6.2s)
-  ✓  299 [webkit] › e2e/report.spec.ts:79:1 › Echter Text nur per Häkchen, Foto abwählbar; ⌘K → Report a problem (3.8s)
-  ✓  300 [webkit] › e2e/report.spec.ts:103:1 › Problem melden: mehrzeiliges Feld ist eine Fläche mit feiner Kante, ein Fokusrahmen (2.9s)
-  ✓  301 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (light) (3.4s)
-  ✓  302 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (dark) (3.3s)
-  ✓  303 [webkit] › e2e/report.spec.ts:180:1 › Settings → Diagnostics: Gruppen, Log mit Stufe und Suche, Entwickler-Ansicht (3.0s)
-  ✓  304 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (3.4s)
-  ✓  305 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (2.4s)
-  ✓  306 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (2.5s)
-  ✓  307 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (3.6s)
-  ✓  308 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (3.9s)
-  ✓  309 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (7.7s)
+failure 671466b5530445c0e565f167b034d9df67339919
 
+      1312 |       await expect(detail).toContainText("Failed · No model is set up.");
+      1313 |       const t = (await title.boundingBox())!, d = (await detail.boundingBox())!, r = (await row.boundingBox())!;
+    > 1314 |       expect(d.x).toBeGreaterThanOrEqual(t.x + t.width);
+           |                   ^
+      1315 |       expect(d.x + d.width).toBeLessThanOrEqual(r.x + r.width);
+      1316 |       expect(r.height).toBe(32);
+      1317 |     } else {
+        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1314:19
+
+    Error Context: test-results/polish-Listen-Home-Inbox-und-Agents-dicht-md-Titel-ab-14-px-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 1212.8125
+    Received:    1036
+
+      1312 |       await expect(detail).toContainText("Failed · No model is set up.");
+      1313 |       const t = (await title.boundingBox())!, d = (await detail.boundingBox())!, r = (await row.boundingBox())!;
+    > 1314 |       expect(d.x).toBeGreaterThanOrEqual(t.x + t.width);
+           |                   ^
+      1315 |       expect(d.x + d.width).toBeLessThanOrEqual(r.x + r.width);
+      1316 |       expect(r.height).toBe(32);
+      1317 |     } else {
+        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1314:19
+
+    Error Context: test-results/polish-Listen-Home-Inbox-und-Agents-dicht-md-Titel-ab-14-px-webkit-retry1/error-context.md
+
+  2) [webkit] › e2e/preview-match.spec.ts:109:1 › Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit der ersten Taste 
+
+    Error: expect(received).toBeGreaterThanOrEqual(expected)
+
+    Expected: >= 240
+    Received:    224
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      137 |   const cut = async (name: string) => { const col = await box(column(name)), around = await box(grid); return col.x + col.width - around.x - around.width; };
+      138 |   await page.setViewportSize(SIZES[0]!);
+    > 139 |   await expect.poll(async () => (await box(column("Name"))).width).toBeGreaterThanOrEqual(240);
+          |                                                                    ^
+      140 |   await expect.poll(() => cut("Project")).toBeLessThanOrEqual(0);
+      141 |   await page.setViewportSize(SIZES[1]!);
+      142 |   await expect.poll(() => cut("Due")).toBeLessThanOrEqual(0);
+        at /home/runner/work/Based/Based/apps/web/e2e/preview-match.spec.ts:139:68
+
+    Error Context: test-results/preview-match-Voller-Works-f0938-kommen-mit-der-ersten-Taste-webkit/error-context.md
+
+  1 failed
+    [webkit] › e2e/polish.spec.ts:1298:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px 
+  1 flaky
+    [webkit] › e2e/preview-match.spec.ts:109:1 › Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit der ersten Taste 
   14 skipped
-  295 passed (12.8m)
+  302 passed (14.6m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=4/5 --grep-invert @perf

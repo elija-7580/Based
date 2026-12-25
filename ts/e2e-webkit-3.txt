@@ -1,61 +1,61 @@
-success 9ce928b38711b7c169de281fa85fe8e89ee17120
-  ✓  299 [webkit] › e2e/mail.spec.ts:1815:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (light) (5.7s)
-  ✓  300 [webkit] › e2e/model-picker.spec.ts:49:1 › Quick picker keeps the draft, confirmation mode and favorites across model changes (6.6s)
-  ✓  301 [webkit] › e2e/mail.spec.ts:1815:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (dark) (5.6s)
-  ✓  302 [webkit] › e2e/model-picker.spec.ts:114:1 › Agent model is a dialog draft and leaves the chat unchanged (3.2s)
-  ✓  303 [webkit] › e2e/mail.spec.ts:1887:1 › Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den Text stehen und sendet ohne HTML (2.4s)
-  ✓  304 [webkit] › e2e/model-picker.spec.ts:127:1 › Manage models opens the chat settings from the picker (3.6s)
-  ✓  305 [webkit] › e2e/mail.spec.ts:1913:1 › Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der Seite, Esc führt zur Liste zurück (3.0s)
-  ✓  307 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · light (4.7s)
-  ✓  306 [webkit] › e2e/model-picker.spec.ts:136:1 › Subscription models come from the CLI; model and thinking level are separate choices (6.9s)
-  ✓  309 [webkit] › e2e/model-picker.spec.ts:206:1 › Models are grouped by provider; a connected provider lists all its models, others lead to setup (3.2s)
-  ✓  308 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · dark (4.8s)
-  ✓  310 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light (3.7s)
-  ✓  311 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · dark (3.4s)
-  ✓  312 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · light (4.4s)
-  ✓  313 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · dark (3.3s)
-  ✓  314 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light (4.4s)
-  ✓  315 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark (4.2s)
-  ✓  316 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · light (4.8s)
-  ✓  317 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · dark (3.8s)
-  ✓  318 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (2.3s)
-  ✓  319 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (2.7s)
-  ✓  320 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (2.8s)
-  ✓  321 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (2.4s)
-  ✓  322 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · library (1.6s)
-  ✓  323 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · hidden tab (1.8s)
-  ✓  324 [webkit] › e2e/morning.spec.ts:165:1 › Home shows the history limit after a weekend and opens Inbox (1.8s)
-  ✓  325 [webkit] › e2e/morning.spec.ts:180:1 › all four long recent names stay reachable by keyboard on a phone (1.5s)
+success 671466b5530445c0e565f167b034d9df67339919
+  ✓  268 [webkit] › e2e/mail.spec.ts:1804:1 › adding a local attachment waits for Save draft, then .eml exports an original message (2.3s)
+  ✓  270 [webkit] › e2e/mail.spec.ts:1821:1 › j während ein Ordner lädt: nach dem Laden steht der Zeiger auf der ersten Zeile, der Fokus verlässt die Leiste (3.1s)
+  ✓  269 [webkit] › e2e/mention-everywhere.spec.ts:61:3 › Textzelle: @ wählt Seite und Aufgabe, die Zelle verlinkt, das Ziel nennt die Zeile (1280, light) (5.0s)
+  ✓  271 [webkit] › e2e/mail.spec.ts:1835:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (light) (5.9s)
+  ✓  272 [webkit] › e2e/mention-everywhere.spec.ts:165:3 › Seitenkommentar: @ wählt Seite und Aufgabe, der Kommentar verlinkt, das Ziel nennt die Seite (1280, light) (5.3s)
+  ✓  273 [webkit] › e2e/mail.spec.ts:1835:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (dark) (5.5s)
+  ✓  274 [webkit] › e2e/model-picker.spec.ts:49:1 › Quick picker keeps the draft, confirmation mode and favorites across model changes (6.0s)
+  ✓  275 [webkit] › e2e/mail.spec.ts:1907:1 › Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den Text stehen und sendet ohne HTML (2.9s)
+  ✓  276 [webkit] › e2e/model-picker.spec.ts:114:1 › Agent model is a dialog draft and leaves the chat unchanged (3.4s)
+  ✓  277 [webkit] › e2e/mail.spec.ts:1933:1 › Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der Seite, Esc führt zur Liste zurück (3.2s)
+  ✓  278 [webkit] › e2e/model-picker.spec.ts:127:1 › Manage models opens the chat settings from the picker (2.8s)
+  ✓  279 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · light (4.5s)
+  ✓  280 [webkit] › e2e/model-picker.spec.ts:136:1 › Subscription models come from the CLI; model and thinking level are separate choices (7.1s)
+  ✓  281 [webkit] › e2e/morning.spec.ts:11:44 › Home 900 › reopens an answer and keeps fast typing · dark (4.4s)
+  ✓  282 [webkit] › e2e/model-picker.spec.ts:206:1 › Models are grouped by provider; a connected provider lists all its models, others lead to setup (3.3s)
+  ✓  284 [webkit] › e2e/motion.spec.ts:17:1 › Einblenden nutzt die Motion-Tokens (Quick Find) (2.2s)
+  ✓  283 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · light (5.5s)
+  ✓  285 [webkit] › e2e/motion.spec.ts:43:3 › Bewegung reduzieren › keine Animation und kein Übergang beim Öffnen und Schließen (4.4s)
+  ✓  286 [webkit] › e2e/morning.spec.ts:11:44 › Home 1280 › reopens an answer and keeps fast typing · dark (4.8s)
+  ✓  287 [webkit] › e2e/native-free.spec.ts:27:1 › Rechtsklick auf freie Fläche: Based-Menü mit den Wegen der App, kein Systemmenü @smoke (2.1s)
+  ✓  289 [webkit] › e2e/native-free.spec.ts:44:1 › Rechtsklick an vielen Stellen: überall unterdrückt, Escape und Klick daneben schließen (3.5s)
+  ✓  288 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · light (5.2s)
+  ✓  290 [webkit] › e2e/native-free.spec.ts:67:1 › Rechtsklick im Text: Ausschneiden, Kopieren, Einfügen, Alles auswählen – Auswahl und Fokus bleiben (3.2s)
+  ✓  291 [webkit] › e2e/morning.spec.ts:11:44 › Home 1728 › reopens an answer and keeps fast typing · dark (4.8s)
+  ✓  292 [webkit] › e2e/native-free.spec.ts:88:1 › Bausteine mit eigenem Menü behalten es (Seitenleiste), ohne zweites Menü darüber (2.2s)
+  ✓  294 [webkit] › e2e/native-free.spec.ts:95:1 › Auswahlfeld: Klick öffnet die Based-Liste; Maus, Pfeile und Tippen wählen @smoke (4.2s)
+  ✓  295 [webkit] › e2e/native-free.spec.ts:134:1 › Tooltips: kein title mehr im Dokument, Based-Tooltip beim Überfahren, Name bleibt zugänglich (2.7s)
+  ✓  293 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · light (7.1s)
+  ✓  296 [webkit] › e2e/native-free.spec.ts:154:1 › Keine Systemauswahl für Datum und Uhrzeit in der App (2.4s)
+  ✓  298 [webkit] › e2e/native-free.spec.ts:172:1 › Blockmenü (⋮⋮) öffnet direkt am Griff, nicht je nach Block verschoben (3.0s)
+  ✓  297 [webkit] › e2e/morning.spec.ts:11:44 › Home 390 › reopens an answer and keeps fast typing · dark (6.0s)
+  ✓  299 [webkit] › e2e/native-free.spec.ts:190:1 › Glas wie die übrigen Menüs: Kontextmenü und Blockmenü sehen aus wie „…“ oben rechts (3.2s)
+  ✓  301 [webkit] › e2e/native-free.spec.ts:221:1 › Writing Tools und Schreibvorschläge sind überall aus, Rechtschreibprüfung bleibt (2.6s)
+  ✓  300 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · light (6.9s)
+  ✓  302 [webkit] › e2e/native-free.spec.ts:244:1 › Kästchen und Optionsfelder: Based-Zeichnung, Tastatur und Rolle unverändert (2.6s)
+  ✓  304 [webkit] › e2e/native-free.spec.ts:269:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (light) (4.0s)
+  ✓  303 [webkit] › e2e/morning.spec.ts:11:44 › Home 430 › reopens an answer and keeps fast typing · dark (6.2s)
+  ✓  305 [webkit] › e2e/native-free.spec.ts:269:49 › Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig (dark) (3.7s)
+  ✓  306 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · light (4.2s)
+  ✓  307 [webkit] › e2e/native-free.spec.ts:327:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (1280 × 820) (2.3s)
+  ✓  309 [webkit] › e2e/native-free.spec.ts:327:3 › Dialog mit sehr langem Text: Knöpfe bleiben erreichbar, der Text scrollt (900 × 600) (2.4s)
+  ✓  308 [webkit] › e2e/morning.spec.ts:100:44 › Touch 390 › keeps Send and a draft reachable when the viewport shrinks · dark (3.5s)
+  ✓  310 [webkit] › e2e/navigation-work.spec.ts:12:1 › Namen in der Leiste auch im kleinen Fenster und direkte Sprünge (3.5s)
+  ✓  311 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · light (3.5s)
+  ✓  313 [webkit] › e2e/morning.spec.ts:100:44 › Touch 430 › keeps Send and a draft reachable when the viewport shrinks · dark (3.2s)
+  ✓  312 [webkit] › e2e/navigation-work.spec.ts:39:1 › Die neunte Seite per Taste, die aktive Aktion bleibt im Bild (4.6s)
+  ✓  314 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · library (2.9s)
+  ✓  316 [webkit] › e2e/morning.spec.ts:130:47 › Home shows work completed while away and Enter opens the result · hidden tab (2.5s)
+  ✓  315 [webkit] › e2e/navigation-work.spec.ts:84:1 › Neue Person trotz vorheriger Suche sofort als Kontakt öffnen (6.4s)
+  ✓  317 [webkit] › e2e/morning.spec.ts:165:1 › Home shows the history limit after a weekend and opens Inbox (2.4s)
+  ✓  318 [webkit] › e2e/navigation-work.spec.ts:117:1 › Sofortiges Enter wartet auf diese Eingabe, kein Klick auf veraltete Treffer (2.6s)
+  ✓  319 [webkit] › e2e/morning.spec.ts:180:1 › all four long recent names stay reachable by keyboard on a phone (2.5s)
+  ✓  320 [webkit] › e2e/navigation-work.spec.ts:133:1 › Dateiname und Betreff öffnen Datei und Unterhaltung direkt (3.6s)
+  ✓  321 [webkit] › e2e/navigation-work.spec.ts:151:1 › Auch der Wert einer Textspalte führt zur Zeilenseite (1.9s)
+  ✓  322 [webkit] › e2e/navigation-work.spec.ts:171:1 › Ideenablage lädt das Sprachmodell nur nach Bestätigung (2.3s)
+  ✓  323 [webkit] › e2e/navigation-work.spec.ts:214:1 › Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den Fokus zurück (1.8s)
+  ✓  324 [webkit] › e2e/navigation-work.spec.ts:234:1 › Lange Seitennamen behalten ihre Endung (1.9s)
 
-
-  1) [webkit] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen 
-
-    Error: expect(locator).toHaveValue(expected) failed
-
-    Locator: getByRole('form', { name: 'Create linked task' }).getByLabel('Task title')
-    Expected: "Contract draft v3"
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toHaveValue" getByRole('form', { name: 'Create linked task' }).getByLabel('Task title') with timeout 5000ms
-      - waiting for getByRole('form', { name: 'Create linked task' }).getByLabel('Task title')
-
-
-      156 |   await page.keyboard.press("t");
-      157 |   const task = page.getByRole("form", { name: "Create linked task" });
-    > 158 |   await expect(task.getByLabel("Task title")).toHaveValue("Contract draft v3");
-          |                                               ^
-      159 |   await task.getByLabel("Task title").fill("Review clause 7");
-      160 |   await page.keyboard.press("Enter");
-      161 |   await expect(page.getByRole("form", { name: "Task linked" })).toBeVisible({ timeout: 15_000 });
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:158:47
-
-    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-webkit/error-context.md
-
-    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen 
   29 skipped
-  283 passed (13.0m)
+  295 passed (12.7m)
