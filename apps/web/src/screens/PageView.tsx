@@ -993,6 +993,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
     <h1 className="t-title page-title">
       <textarea
         ref={field}
+        dir="auto"
         aria-label="Page title"
         disabled={loading}
         aria-busy={loading || undefined}

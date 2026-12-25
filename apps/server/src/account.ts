@@ -19,6 +19,7 @@ import { clientAddress } from "./auth-guard.js";
 import type { OwnerDevices } from "./devices.js";
 import { error, tooMany, type Caller, type RouteResult, type Router } from "./router.js";
 import type { SecondFactorCheck } from "./two-factor.js";
+import { shortName } from "./names.js";
 
 export const PASSWORD_MIN = 12;
 export const PASSWORD_MAX = 256;
@@ -43,11 +44,15 @@ export function normalizeLogin(value: unknown): string | undefined {
   return login.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(login) ? login : undefined;
 }
 
+/** Mindestens ein sichtbares Zeichen: kein Leerraum (auch U+3000), kein Steuer- oder Nullbreitenzeichen. */
+const VISIBLE = /[^\p{White_Space}\p{C}\p{Default_Ignorable_Code_Point}]/u;
+
 /** Warum ein Passwort nicht geht (englisch, für die Oberfläche), sonst `undefined`. */
 export function passwordProblem(value: unknown, login?: string): string | undefined {
   if (typeof value !== "string" || value.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters.`;
   if (value.length > PASSWORD_MAX) return `Use at most ${PASSWORD_MAX} characters.`;
   if (login && value.toLowerCase() === login) return "Do not use your email address as the password.";
+  if (!VISIBLE.test(value)) return "Use letters, numbers or symbols, not only spaces.";
   if (/^(.)\1*$/.test(value)) return "Do not repeat a single character.";
   return undefined;
 }
@@ -178,7 +183,7 @@ const noStore = (value: unknown, status = 200): RouteResult => ({ status, json: 
 const parse = (body: Buffer): Record<string, unknown> => {
   try { return (JSON.parse(body.toString("utf8")) as Record<string, unknown> | null) ?? {}; } catch { return {}; }
 };
-const deviceName = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim().slice(0, 80) : "Signed-in device");
+const deviceName = (value: unknown) => (typeof value === "string" && value.trim() ? shortName(value) : "Signed-in device");
 
 /**
  * Wer Geräte, Kopplung und MCP-Zugänge verwalten darf: das Haupt-Token oder ein über das Konto angemeldetes Gerät.

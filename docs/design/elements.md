@@ -129,6 +129,12 @@ nicht durch Farbe oder Versalien. Lose Sätze ohne Aufgabe („1 agent is workin
 **15 · Einstieg.** Beim ersten Start und in der Tour steht der Titel auf einem farbigen Tisch mit einer Figur der Website
 (`Desk`, Tokens `desk-*`). Nur dort; Regeln in `README.md`, „Einstieg“.
 
+**16 · Von rechts nach links (26. 12. 2026).** Beginnt eine Zeile im Editor mit einem arabischen oder hebräischen
+Buchstaben, trägt sie `dir="rtl"` (`packages/editor/src/blocks/direction.ts`): Text, Punkt, Nummer, Haken, Pfeil und
+Zitatstrich stehen rechts, Eingerücktes rückt von rechts ein. Griff und Plus bleiben links. Titel und Tabellenzellen
+nehmen `dir="auto"`. Neue Zeilen-Teile deshalb mit `inline-start`/`inline-end` bauen, nicht mit links und rechts. Test:
+`e2e/text-direction.spec.ts`.
+
 ### Fenster nur im Notfall (seit 22. 12. 2026)
 
 Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor ein `BasedDialog` entsteht, gilt diese Reihenfolge:
