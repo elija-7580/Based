@@ -173,14 +173,14 @@ html:not([data-phone]) .home .home-preview-title { font-size: var(--type-greetin
   html:not([data-phone]) .home .home-needs .based-approval-text + * { grid-column: 2; justify-self: start; }
   html:not([data-phone]) .home .home-needs :is(.based-approval-title, .based-approval-detail) { white-space: normal; }
 }
-/* Schmale Agenda: bei Aufgaben bekommt der Titel den Platz; woher sie kommen, liest der Vorleser weiter und zeigt die
+/* Schmale Agenda: bei Aufgaben und Terminen bekommt der Titel den Platz; woher sie kommen, liest der Vorleser weiter und zeigt die
    Vorschau. Bei allem anderen („Failed · …“) bleibt vom zweiten Text immer das erste Wort lesbar. */
 html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
 @container agenda (max-width: 26rem) {
   html:not([data-phone]) .home .home-list .based-fit { flex-wrap: nowrap; }
   html:not([data-phone]) .home .home-list .based-row-desc { flex: 1 0 4rem; }
-  html:not([data-phone]) .home .home-list [data-kind="due"] .based-row-title { flex-grow: 1; }
-  html:not([data-phone]) .home .home-list [data-kind="due"] .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  html:not([data-phone]) .home .home-list :is([data-kind="due"], [data-kind="event"]) .based-row-title { flex-grow: 1; }
+  html:not([data-phone]) .home .home-list :is([data-kind="due"], [data-kind="event"]) .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
   /* Fertiges sagt mit seinem Ergebnis etwas, ein halbes Wort davon nicht: es steht unter dem Titel. */
   html:not([data-phone]) .home .home-list [data-kind="finished"] .based-fit { flex-wrap: wrap; height: auto; padding-block: var(--space-1); line-height: var(--space-5); }
   html:not([data-phone]) .home .home-list [data-kind="finished"] :is(.based-row-title, .based-row-desc) { flex: 0 0 100%; }

@@ -255,6 +255,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(link).toHaveCount(1);
     await expect(link).not.toHaveClass(/late/);
     await fits(page);
+    // Der Weg liegt unter Balken und Titeln (25. 12. 2026): Ist die Zeichnung anklickbar, trifft man dort trotzdem den Balken.
+    expect(await tracker.locator(".dbui-tl-bar").evaluateAll((bars) => {
+      const svg = document.querySelector<SVGElement>(".dbui-tl-links")!;
+      svg.style.pointerEvents = "all";
+      const hit = bars.map((el) => { const r = el.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".dbui-tl-bar"); });
+      svg.style.pointerEvents = "";
+      return hit;
+    })).toEqual([true, true]);
     await shots(page, "dependency", theme, browserName);
     // Zweite Abhängigkeit durch Ziehen: vom Punkt unter dem Balkenende von „Build“ auf „Ship“ – Ship wartet auf Build
     await tracker.getByRole("tab", { name: "All tasks", exact: true }).click();
