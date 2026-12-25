@@ -16,6 +16,17 @@ export function routineJournal(db: SqlDatabase): RoutineJournal {
     load: () => db.all("SELECT id, event FROM server_routine_pending").map((row) =>
       [String(row.id), JSON.parse(String(row.event)) as PendingRoutineEvent]),
     put: (key, event) => db.run("INSERT OR REPLACE INTO server_routine_pending VALUES (?, ?)", [key, JSON.stringify(event)]),
+    // One commit for a whole step. A savepoint also works inside a transaction that is already open.
+    batch(write) {
+      db.exec("SAVEPOINT routine_journal");
+      try {
+        write();
+        db.exec("RELEASE routine_journal");
+      } catch (e) {
+        db.exec("ROLLBACK TO routine_journal; RELEASE routine_journal");
+        throw e;
+      }
+    },
     remove: (key) => db.run("DELETE FROM server_routine_pending WHERE id = ?", [key]),
   };
 }
