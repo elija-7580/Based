@@ -683,8 +683,8 @@ export class SyncClient {
       return r.boot === this.boot && Date.now() - r.at < Math.min(PUSH_REFUSED_RETRY_MS * 2 ** (r.tries - 1), PUSH_REFUSED_RETRY_MAX_MS);
     };
 
-    /** JSON der Records, das schon für die Paketgröße gebraucht wurde. */
-    const texts = new WeakMap<WireRecord, string>();
+    /** JSON der Records des laufenden Pakets, das schon für dessen Größe gebraucht wurde. */
+    const texts = new Map<WireRecord, string>();
     const textOf = (r: WireRecord): string => {
       let text = texts.get(r);
       if (text === undefined) texts.set(r, (text = JSON.stringify(r)));
@@ -800,6 +800,7 @@ export class SyncClient {
       const read = skipping ? Math.max(limit, PULL_PAGE_MAX) : limit;
       const entries = this.persistence.changes(pushed, read);
       if (entries.length === 0) break;
+      texts.clear();
       const records: WireRecord[] = [];
       const deletions: WireDeletion[] = [];
       const unread: RecordKeyString[] = [];
@@ -850,6 +851,7 @@ export class SyncClient {
       }
       if (taken === entries.length && entries.length < read) break;
     }
+    texts.clear();
     if (saved !== pushed) this.persistence.setMeta(PUSHED_KEY, String(pushed));
     if (pushAll > 0) this.persistence.setMeta(PUSH_ALL_KEY, undefined);
 

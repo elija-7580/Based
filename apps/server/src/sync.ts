@@ -77,19 +77,15 @@ export interface PullPage {
   incomplete?: boolean;
 }
 
-/** JSON-Text der Records einer Seite: `pull` braucht ihn für die Byte-Grenze, `pageJSON` für die Antwort. */
-const recordTexts = new WeakMap<WireRecord, string>();
-
-function textOf(r: WireRecord): string {
-  let text = recordTexts.get(r);
-  if (text === undefined) recordTexts.set(r, (text = JSON.stringify(r)));
-  return text;
-}
+/** JSON-Texte der Records einer Seite, in derselben Reihenfolge: `pull` braucht sie für die Byte-Grenze, `pageJSON` für die Antwort. */
+const pageTexts = new WeakMap<WireRecord[], string[]>();
 
 /** Dasselbe wie `JSON.stringify({ ...page, ...extra })`, ohne die Records ein zweites Mal zu schreiben. */
 export function pageJSON(page: PullPage, extra: Record<string, unknown> = {}): string {
   const { records, ...rest } = page;
-  return `{"records":[${records.map(textOf).join(",")}],${JSON.stringify({ ...rest, ...extra }).slice(1)}`;
+  const known = pageTexts.get(records);
+  const texts = known?.length === records.length ? known : records.map((r) => JSON.stringify(r));
+  return `{"records":[${texts.join(",")}],${JSON.stringify({ ...rest, ...extra }).slice(1)}`;
 }
 
 /** Ungültige Anfrage (→ 400). Die Meldung enthält nie Nutzerinhalte. */
@@ -448,6 +444,7 @@ export class SyncService {
     const records: WireRecord[] = [];
     const deletions: WireDeletion[] = [];
     const unreadable: { kind: RecordKind; id: string }[] = [];
+    const texts: string[] = [];
     let taken = 0, bytes = 0;
     while (taken < n) {
       if (budget !== undefined && taken > 0 && bytes >= budget) break;
@@ -466,7 +463,11 @@ export class SyncService {
         const r = this.store.record(e.key);
         if (r) {
           records.push(r);
-          if (budget !== undefined) bytes += textOf(r).length;
+          if (budget !== undefined) {
+            const text = JSON.stringify(r);
+            texts.push(text);
+            bytes += text.length;
+          }
         } else if (this.persistence.rawStamp(e.key)) {
           // Die Zeile gibt es, nur lesen kann dieser Server sie nicht: ausliefern geht nicht, verschweigen darf er
           // sie nicht – ein Gerät im Voll-Pull hielte den Record sonst für gelöscht.
@@ -477,6 +478,7 @@ export class SyncService {
     }
     const page: PullPage = { records, deletions, next: taken > 0 ? entries[taken - 1]!.seq : after, more: entries.length > taken };
     if (unreadable.length > 0) page.unreadable = unreadable;
+    if (budget !== undefined) pageTexts.set(records, texts);
     return page;
   }
 
