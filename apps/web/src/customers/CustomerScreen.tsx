@@ -258,7 +258,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
     ...(fitting.length ? [{}] : []),
     { label: "New pipeline…", description: company ? "No company pipeline fits? Create one" : "No people pipeline fits? Create one", onSelect: () => setDialog("pipeline") },
   ];
-  const tabs: { id: Tab; label: string }[] = [{ id: "overview", label: "Overview" }, ...(company ? [{ id: "people" as const, label: "People" }] : []), { id: "timeline", label: "Timeline" }, { id: "calls", label: "Calls" }, { id: "notes", label: "Notes" }];
+  const tabs: { id: Tab; label: string }[] = [{ id: "overview", label: "Overview" }, ...(company ? [{ id: "people" as const, label: "People" }] : []), { id: "timeline", label: "Timeline" }, { id: "calls", label: "Meetings" }, { id: "notes", label: "Notes" }];
   // Abnahme 22.12. (am Handy nachschauen): die Nummer steht oben und lässt sich antippen, nicht erst im Formular unten.
   // Sie bleibt beisammen (cust-phone): am Handy brach die Zeile sonst mitten in der Nummer um („+43“ / „660 …“).
   const subtitle: ReactNode[] = (company
@@ -331,6 +331,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
             { label: "Delete…", keys: ACTION_KEYS.remove, danger: true, onSelect: () => setConfirm(true) },
           ]} />
         </div>
+        {dialog === "pipeline" ? <NewPipelineDialog client={client} tracks={company ? "company" : "contact"} onClose={() => setDialog(undefined)} onDone={(p) => { setDialog(undefined); void addTo(p); }} /> : null}
         <div className="cust-bar">
           <BasedSwitcher label="Show" value={tab} onChange={(v) => setTab(tabs.find((t) => t.id === v)?.id ?? "overview")} items={tabs} testID="customer-tabs" />
         </div>
@@ -363,8 +364,9 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
               <section className="cust-section cust-list" aria-label="Relationships" data-testid="customer-relations">
                 <div className="cust-section-head">
                   <h2 className="t-section">Relationships</h2>
-                  <BasedButton label="Add relationship" keys={ACTION_KEYS.create} icon={<Icon name="plus" size={16} />} onClick={() => setDialog("relation")} />
+                  {dialog === "relation" ? null : <BasedButton label="Add relationship" keys={ACTION_KEYS.create} icon={<Icon name="plus" size={16} />} onClick={() => setDialog("relation")} />}
                 </div>
+                {dialog === "relation" && detail.kind === "person" ? <AddRelationDialog client={client} person={{ id: recordID, name: title }} people={data?.people ?? []} onClose={() => setDialog(undefined)} onDone={(text) => { setDialog(undefined); setNotice(text); reload(); }} /> : null}
                 {extras && extras.network.nodes.length > 2 ? <NetworkView network={extras.network} onNavigate={onNavigate} /> : null}
                 {extras && extras.network.more > 0 ? <p className="t-desc">{extras.network.more} more people are connected further out. Open a person to see their network.</p> : null}
                 {extras?.relations.length ? (
@@ -443,8 +445,9 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
           <section className="cust-section cust-list" aria-label="People" data-testid="customer-people">
             <div className="cust-section-head">
               <h2 className="t-section">People</h2>
-              <BasedButton label="Add person" keys={ACTION_KEYS.create} icon={<Icon name="plus" size={16} />} onClick={() => setDialog("contact")} />
+              {dialog === "contact" ? null : <BasedButton label="Add person" keys={ACTION_KEYS.create} icon={<Icon name="plus" size={16} />} onClick={() => setDialog("contact")} />}
             </div>
+            {dialog === "contact" && company ? <NewContactDialog data={data} client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={() => { setDialog(undefined); reload(); }} /> : null}
             {detail.people.length ? (
               <ul className="group">
                 {detail.people.map((p) => (
@@ -468,8 +471,8 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
             <Timeline events={extras?.timeline} emails={emails} name={title} now={now} onNavigate={onNavigate} />
           </section>
         ) : tab === "calls" ? (
-          <section className="cust-section cust-list" aria-label="Calls" data-testid="customer-calls">
-            <h2 className="t-section">Calls</h2>
+          <section className="cust-section cust-list" aria-label="Meetings" data-testid="customer-calls">
+            <h2 className="t-section">Meetings</h2>
             {!linked ? <p className="t-desc" aria-busy="true">Loading…</p> : linked.length ? (
               <ul className="group">
                 {linked.map((c) => (
@@ -487,8 +490,8 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
               </ul>
             ) : (
               <div className="cust-empty">
-                <p className="t-desc">No calls linked yet. A recording appears here when one of its speakers or attendees is {company ? "a person at this company" : "this person"}, by name or email address, or when you link it under Connected.</p>
-                <BasedButton label="Open Calls" onClick={() => onNavigate({ name: "calls" })} />
+                <p className="t-desc">No meetings linked yet. A recording appears here when one of its speakers or attendees is {company ? "a person at this company" : "this person"}, by name or email address, or when you link it under Connected.</p>
+                <BasedButton label="Open Meetings" onClick={() => onNavigate({ name: "meetings" })} />
               </div>
             )}
           </section>
@@ -500,12 +503,9 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
         )}
       </div>
 
-      {dialog === "contact" && company ? <NewContactDialog data={data} client={client} company={{ id: recordID, name: title }} onClose={() => setDialog(undefined)} onDone={() => { setDialog(undefined); reload(); }} /> : null}
-      {dialog === "relation" && detail.kind === "person" ? <AddRelationDialog client={client} person={{ id: recordID, name: title }} people={data?.people ?? []} onClose={() => setDialog(undefined)} onDone={(text) => { setDialog(undefined); setNotice(text); reload(); }} /> : null}
       {dialog === "briefing" ? <WorkspaceAction job="person_context" id={recordID} client={client} close={() => setDialog(undefined)} /> : null}
       <BasedConfirm open={mergeFrom !== undefined} onClose={() => setMergeFrom(undefined)} title={company ? "Merge these companies?" : "Merge these people?"}
         description={`${title} stays. Details it lacks, notes, links, deals${company ? " and people" : " and relationships"} move over from the other record, which goes to Trash.`} actionLabel="Merge" danger={false} onConfirm={mergeNow} />
-      {dialog === "pipeline" ? <NewPipelineDialog client={client} tracks={company ? "company" : "contact"} onClose={() => setDialog(undefined)} onDone={(p) => { setDialog(undefined); void addTo(p); }} /> : null}
       <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title={company ? "Delete this company?" : "Delete this person?"}
         description={company ? `${title} moves to Trash. Its people stay in Customers without a company.` : `${title} moves to Trash. You can restore it from there.`} actionLabel="Delete"
         onConfirm={async () => { setDraft(saved); await runUndoable(client, { op: "crm", q: { op: "remove", id: recordID } }, `${title} moved to Trash`); setConfirm(false); onNavigate({ name: "customers", view: company ? "companies" : "people" }); }} />

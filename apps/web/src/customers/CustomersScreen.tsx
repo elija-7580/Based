@@ -419,7 +419,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
       <AreaKeys testID="people-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" },
         ...(at.list === "people" || at.list === "companies" ? [{ keys: ACTION_KEYS.done, label: archived ? "restore" : "archive" }, { keys: "M", label: "email" }, { keys: ACTION_KEYS.search, label: "search" }] : []),
         { keys: "1–4", label: "people, companies, follow-ups, pipelines" }]} />
-      <CustomersSidebar data={data} titles={state.titles} list={at.list} pipelineID={pipeline?.id} followUps={followUps} onNavigate={onNavigate} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
+      <CustomersSidebar data={data} titles={state.titles} list={at.list} pipelineID={pipeline?.id} followUps={followUps} onNavigate={(to) => { setEditing(undefined); onNavigate(to); }} onNewPipeline={() => setEditing({ kind: "pipeline" })} />
       <div className={at.list === "pipelines" && pipeline ? "column cust-wide" : "column"}>
         <AreaActions count={<>
             {/* Eigener Name der Datenbank oder Pipeline; der Pfad links nennt nur die Liste. */}
@@ -427,7 +427,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
             <p className="t-meta area-count" data-head-count="" data-testid="customers-count">{total}</p>
           </>}
           // Angelegt wird, was die Liste zeigt; alles andere steht unter „Create“ in der Leiste (C).
-          main={at.list === "people" ? { label: "New person", onClick: () => setEditing({ kind: "contact" }) }
+          main={editing ? undefined : at.list === "people" ? { label: "New person", onClick: () => setEditing({ kind: "contact" }) }
             : at.list === "companies" ? { label: "New company", onClick: () => setEditing({ kind: "company" }) }
             : at.list === "pipelines" && pipeline ? { label: pipeline.tracks === "company" ? "New deal" : "New person", onClick: () => setEditing({ kind: "entry", pipeline }) }
             : { label: "New pipeline", onClick: () => setEditing({ kind: "pipeline" }) }}
@@ -448,6 +448,12 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
             { label: "Export people", description: "All people as CSV", onSelect: () => saveFile("people.csv", peopleCSV(data?.people ?? [])), disabled: !data?.people.length },
             { label: "Export vCards", description: "Active people in one .vcf file", onSelect: () => saveFile("contacts.vcf", (data?.people ?? []).filter((p) => !p.archived).map(personVCard).join("")), disabled: !data?.people.some((p) => !p.archived) },
           ]} />
+        {/* Anlegen steht anstelle der Liste (elements.md, „Fenster nur im Notfall“); sie bleibt dahinter, wie sie war. */}
+        {editing?.kind === "company" ? <NewCompanyDialog data={data} client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id, kind: "company" }); }} /> : null}
+        {editing?.kind === "contact" ? <NewContactDialog data={data} client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
+        {editing?.kind === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setEditing(undefined)} onDone={(p) => { setEditing(undefined); reload(); go("pipelines", p.id); }} /> : null}
+        {editing?.kind === "entry" && data ? <AddEntryDialog client={client} pipeline={editing.pipeline} data={data} onClose={() => setEditing(undefined)} onDone={(text) => { setEditing(undefined); setNotice(text); reload(); }} /> : null}
+        <div className="form-behind" hidden={!!editing}>
         <div className="cust-bar">
           {sideShown ? null : <LibraryTabs value="customers" onNavigate={to => { if (to !== "customers") onNavigate({ name: to }); }} />}
           {sideShown ? null : <BasedSwitcher label="Show" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />}
@@ -499,6 +505,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
             ) : null}
           </section>
         )}
+        </div>
       </div>
 
       <input ref={fileRef} type="file" accept=".csv,.vcf,text/csv,text/vcard,text/plain" hidden aria-hidden="true" tabIndex={-1} data-testid="customers-file"
@@ -507,10 +514,6 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
       {embedding ? <PagePickerDialog state={state} pagesOnly title="Embed in page" onClose={() => setEmbedding(undefined)} onPick={page => void embed(embedding, page.id)} /> : null}
       {phone ? <PhoneDirectoryDialog onClose={() => setPhone(false)} onConnections={() => { setPhone(false); onNavigate({ name: "connections" }); }} /> : null}
       {peopleDB ? <PeopleDatabaseDialog client={client} onClose={() => setPeopleDB(false)} onDone={() => { setPeopleDB(false); reload(); }} /> : null}
-      {editing?.kind === "company" ? <NewCompanyDialog data={data} client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id, kind: "company" }); }} /> : null}
-      {editing?.kind === "contact" ? <NewContactDialog data={data} client={client} onClose={() => setEditing(undefined)} onDone={(r) => { setEditing(undefined); reload(); onNavigate({ name: "customer", id: r.id }); }} /> : null}
-      {editing?.kind === "pipeline" ? <NewPipelineDialog client={client} onClose={() => setEditing(undefined)} onDone={(p) => { setEditing(undefined); reload(); go("pipelines", p.id); }} /> : null}
-      {editing?.kind === "entry" && data ? <AddEntryDialog client={client} pipeline={editing.pipeline} data={data} onClose={() => setEditing(undefined)} onDone={(text) => { setEditing(undefined); setNotice(text); reload(); }} /> : null}
       <BasedToast open={notice !== undefined} onClose={() => setNotice(undefined)} testID="customers-notice">{notice}</BasedToast>
     </div>
   );

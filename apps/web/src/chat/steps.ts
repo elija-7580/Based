@@ -9,7 +9,8 @@ import { BRAIN_TOOL_LABELS, toolSummary, type ChatPart, type JSONValue } from "@
 
 const LABELS: Record<string, string> = {
   search: "Search", calendar_events: "Read calendar", workspace_calendar_find: "Find events", workspace_calendar_free: "Find free times",
-  workspace_calendar_create_event: "Create event", workspace_calendar_update_event: "Edit event", workspace_calendar_delete_event: "Request event deletion", read_page: "Read page", list_pages: "List pages", create_page: "Create page", append_markdown: "Append to page",
+  workspace_calendar_create_event: "Create event", workspace_calendar_update_event: "Edit event", workspace_calendar_delete_event: "Request event deletion",
+  booking_link_list: "List scheduling links", booking_link_create: "Create scheduling link", booking_link_delete: "Remove scheduling link", read_page: "Read page", list_pages: "List pages", create_page: "Create page", append_markdown: "Append to page",
   replace_page_content: "Rewrite page", find_replace: "Edit text", update_page: "Update page", list_databases: "List databases",
   query_database: "Query database", add_row: "Add row", update_row: "Update row",
   // Agent-Parität: dieselben Werkzeuge wie über MCP

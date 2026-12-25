@@ -22,7 +22,7 @@ const timing = {
   timeZone: str("IANA time zone, for example Europe/Berlin. Specify the user's zone for clock times."),
   budget_eur: { type: "number", minimum: 0, description: "Maximum euros per run. Defaults to the task budget." },
 };
-const SCHEDULE_FORMS = "“daily 07:30”, “weekdays 18:00”, “weekly mon,thu 09:00”, “monthly 1 08:00”, “every 2h”, “hourly” or once “2026-12-01 09:00” (local time)";
+const SCHEDULE_FORMS = "“daily 07:30”, “weekdays 18:00”, “weekly mon,thu 09:00”, “monthly 1 08:00”, “every 2h”, “every 2d 08:00” (every second day), “hourly” or once “2026-12-01 09:00” (local time)";
 
 export function agentTools(ctx: ToolCtx): ToolDef[] {
   const { store } = ctx;

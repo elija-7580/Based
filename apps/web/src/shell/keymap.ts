@@ -112,7 +112,6 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "go.mail", label: "Mail", keys: "G M", scope: "global", group: GO },
   { id: "go.connections", label: "Connections", keys: "G O", scope: "global", group: GO },
   { id: "go.settings", label: "Settings", keys: "G ,", scope: "global", group: GO },
-  { id: "go.calls", label: "Calls", keys: "G P", scope: "global", group: GO },
   { id: "go.customers", label: "People", keys: "G U", scope: "global", group: GO },
   // MARK: geteilte Ansicht
   { id: "split.open", label: "Open the focused item beside", keys: "Alt+Enter", scope: "global", group: SPLIT },
@@ -327,22 +326,22 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "foryou.lists", label: "Today, To do, Suggestions, Done", keys: "1 / 2 / 3 / 4", scope: "area", area: "For you", group: "For you", ai: true },
   // MARK: Projekt (home/ProjectDetail.tsx; Audit A12)
   on("project.edit", "edit", "Edit the project", "Project", { hud: true }),
-  // MARK: Calls (shell/areaKeys.ts)
-  { id: "calls.move", label: "Next or previous recording; on a recording: paragraph of the transcript", keys: "J / K", scope: "area", area: "Calls", group: "Calls", hud: true },
-  { id: "calls.open", label: "Open the recording; in a transcript: play from this paragraph", keys: "Enter", scope: "area", area: "Calls", group: "Calls" },
-  on("calls.search", "search", "Search names and transcripts", "Calls", { hud: true }),
-  { id: "calls.lists", label: "All, meetings, voice notes; on a recording: summary, transcript", keys: "1 / 2 / 3", scope: "area", area: "Calls", group: "Calls", hud: true },
-  { id: "calls.back", label: "Back to all calls", keys: "Escape", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.play", label: "Play or pause", keys: "Space", scope: "area", area: "Calls", group: "Calls", hud: true },
-  { id: "calls.skip", label: "Skip 10 seconds back or forward", keys: "ArrowLeft / ArrowRight", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.speed", label: "Play slower or faster", keys: "< / >", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.record", label: "Start or stop recording", keys: "R", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.task", label: "Make a task from the paragraph", keys: "T", scope: "area", area: "Calls", group: "Calls" },
-  { id: "calls.notes", label: "Open the notes page", keys: "O", scope: "area", area: "Calls", group: "Calls" },
-  on("calls.ask", "ask", "Ask Based about the recording", "Calls"),
-  on("calls.more", "more", "More actions", "Calls"),
-  on("calls.rename", "edit", "Rename the recording", "Calls"),
-  on("calls.delete", "remove", "Delete the recording (asks first)", "Calls"),
+  // MARK: Meetings (shell/areaKeys.ts)
+  { id: "calls.move", label: "Next or previous recording; on a recording: paragraph of the transcript", keys: "J / K", scope: "area", area: "Meetings", group: "Meetings", hud: true },
+  { id: "calls.open", label: "Open the recording; in a transcript: play from this paragraph", keys: "Enter", scope: "area", area: "Meetings", group: "Meetings" },
+  on("calls.search", "search", "Search names and transcripts", "Meetings", { hud: true }),
+  { id: "calls.lists", label: "Meetings, voice notes; on a recording: summary, transcript", keys: "1 / 2", scope: "area", area: "Meetings", group: "Meetings", hud: true },
+  { id: "calls.back", label: "Back to all meetings", keys: "Escape", scope: "area", area: "Meetings", group: "Meetings" },
+  { id: "calls.play", label: "Play or pause", keys: "Space", scope: "area", area: "Meetings", group: "Meetings", hud: true },
+  { id: "calls.skip", label: "Skip 10 seconds back or forward", keys: "ArrowLeft / ArrowRight", scope: "area", area: "Meetings", group: "Meetings" },
+  { id: "calls.speed", label: "Play slower or faster", keys: "< / >", scope: "area", area: "Meetings", group: "Meetings" },
+  { id: "calls.record", label: "Start or stop recording", keys: "R", scope: "area", area: "Meetings", group: "Meetings" },
+  { id: "calls.task", label: "Make a task from the paragraph", keys: "T", scope: "area", area: "Meetings", group: "Meetings" },
+  { id: "calls.notes", label: "Open the notes page", keys: "O", scope: "area", area: "Meetings", group: "Meetings" },
+  on("calls.ask", "ask", "Ask Based about the recording", "Meetings"),
+  on("calls.more", "more", "More actions", "Meetings"),
+  on("calls.rename", "edit", "Rename the recording", "Meetings"),
+  on("calls.delete", "remove", "Delete the recording (asks first)", "Meetings"),
   // MARK: People (customers/, shell/screenKeys.ts)
   on("people.new", "create", "New person, company, deal or pipeline; on a page: add a relationship or person", "People", { hud: true }),
   { id: "people.move", label: "Next or previous row", keys: "J / K", scope: "area", area: "People", group: "People" },
@@ -467,7 +466,7 @@ export function areaOf(el: ScopeTarget | null | undefined): string | undefined {
 
 /** Bereich je Route (für `data-key-area` an der Hälfte, App.tsx). */
 export const KEY_AREA: Readonly<Record<string, string>> = {
-  home: "Home", tasks: "Tasks", team: "Agents", agent: "Agents", calendar: "Calendar", calls: "Calls", call: "Calls", meetings: "Calls", customers: "People", customer: "People",
+  home: "Home", tasks: "Tasks", team: "Agents", agent: "Agents", calendar: "Calendar", calls: "Meetings", call: "Meetings", meetings: "Meetings", customers: "People", customer: "People",
   mail: "Mail", foryou: "For you", notifications: "Notifications", project: "Project", drive: "Drive", connections: "Connections",
 };
 

@@ -627,7 +627,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "calendar") {
     screen = <CalendarScreen client={client} onNavigate={navigate} eventID={route.event} onSettle={settle} />;
   } else if (route.name === "calls") {
-    screen = <CallsScreen key={route.voice ? "voice" : "all"} initialFilter={route.voice ? "voice" : "all"} client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = <CallsScreen key="recordings" initialFilter={route.voice ? "voice" : "meetings"} client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "call") {
     screen = <CallScreen key={route.id} client={client} state={state} callID={route.id} viewID={route.view} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "customers") {
@@ -654,7 +654,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     screen = <Graph client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />;
   } else if (route.name === "meetings" && commandVisible("calls")) {
     // 13.12.2026: Meeting-Notizen und Calls sind dieselben Meeting-Blöcke – eine Liste unter Calendar statt zwei Stellen.
-    screen = <CallsScreen key="meetings" initialFilter="meetings" client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = <CallsScreen key="recordings" initialFilter="meetings" client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
   } else if (route.name === "meetings") {
     screen = <Meetings client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} onNewMeeting={() => void newMeeting()} />;
   } else if (route.name === "settings") {

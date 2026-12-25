@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Bereich „Calls“ (Elija 11.12.2026, Aufbau nach Vorbild Macro): alle Aufnahmen – Meetings und Sprachnotizen – in
-// einer Liste nach Datum, mit Suche in Titeln und Transkripten. Eine Aufnahme ist ein Meeting-Block; die Zeile führt
+// Bereich „Meetings“ (bis 25.12.2026 „Calls“; Elija 11.12.2026, Aufbau nach Vorbild Macro): Meetings und Sprachnotizen,
+// je eine Liste nach Datum, mit Suche in Titeln und Transkripten. Eine Aufnahme ist ein Meeting-Block; die Zeile führt
 // auf ihre Call-Seite (CallScreen.tsx). Lokal: aufgenommen wird auf diesem Gerät, es gibt keine Anrufe über Based.
 import { AreaActions } from "../shell/AreaActions.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -18,7 +18,7 @@ import { routeToHash, type Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import type { CallListItem, CallSearchHit } from "../worker/calls.js";
 import { setJump } from "./jump.js";
-import { FILTERS, callRows, countLabel, groupCalls, rowDuration, rowTime, speakersLabel, statusBadge, type CallFilter, type CallRow } from "./model.js";
+import { FILTERS, callRows, countLabel, groupCalls, listRoute, matchesFilter, rowDuration, rowTime, speakersLabel, statusBadge, type CallFilter, type CallRow } from "./model.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import { useScreenKeys } from "../shell/screenKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -49,14 +49,14 @@ function audioDuration(file: Blob): Promise<number> {
 }
 
 export const CallsScreen = guarded("CallsScreen", CallsScreenContent);
-function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }: { initialFilter?: CallFilter; client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
+function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetings" }: { initialFilter?: CallFilter; client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; onOpenPage: (id: string) => void }) {
   const [calls, setCalls] = useState<CallListItem[]>();
   const filter = initialFilter;
   const setFilter = (value: CallFilter) => {
-    if (value !== filter) onNavigate(value === "meetings" ? { name: "meetings" } : value === "voice" ? { name: "calls", voice: true } : { name: "calls" });
+    if (value !== filter) onNavigate(listRoute(value));
   };
   const [query, setQuery] = useState("");
-  // Die Leiste des Bereichs zeigt All calls, Meetings, Voice notes; der gleiche Umschalter im Kopf nur, wenn sie fehlt.
+  // Die Leiste des Bereichs zeigt Meetings und Voice notes; der gleiche Umschalter im Kopf nur, wenn sie fehlt.
   const sideShown = useAreaSidebarShown();
   const [hits, setHits] = useState<{ query: string; hits: CallSearchHit[] }>();
   const [error, setError] = useState<string>();
@@ -128,21 +128,23 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
 
   // j/k und Pfeile wandern durch die Zeilen (shell/areaKeys.ts).
   useListKeys(root, "a.calls-row");
-  // 1–3 wechseln All, Meetings, Voice notes.
+  // 1 und 2 wechseln Meetings, Voice notes.
   useScreenKeys(root, Object.fromEntries(FILTERS.map((f, i) => [String(i + 1), () => setFilter(f.id)])));
 
   const canRecord = meetingHost()?.canRecord() ?? false;
-  const total = calls?.length ?? 0;
   const meetings = filter === "meetings";
-  const searchLabel = meetings ? "Search meetings" : "Search calls";
+  // Treffer nur in der anderen Liste: die Suche sagt es und führt hin, statt „nichts“ zu melden.
+  const other: CallFilter = meetings ? "voice" : "meetings";
+  const elsewhere = searching && !pending && !rows.length ? callRows(calls ?? [], other, hits?.hits ?? []).length : 0;
+  const searchLabel = meetings ? "Search meetings" : "Search voice notes";
 
   return (
     <div className="content" data-testid="calls-screen" data-loaded={calls ? "" : undefined} ref={root} data-arrow-nav="off">
-      <AreaKeys testID="calls-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.search, label: "search" }, { keys: "1–3", label: "all, meetings, voice notes" }]} />
+      <AreaKeys testID="calls-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.search, label: "search" }, { keys: "1 / 2", label: "meetings, voice notes" }]} />
       <CallsSidebar client={client} state={state} calls={calls} filter={filter} onFilter={setFilter} onNavigate={onNavigate} />
       <div className="column">
-        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="calls-count">{calls ? filter === "all" ? countLabel(total) : String(rows.length) : ""}</p>}
-          // Meetings, Calls und Voice notes sind Filter derselben Liste: das Anlegen heißt überall gleich.
+        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="calls-count">{calls ? countLabel((calls ?? []).filter((c) => matchesFilter(c, filter)).length, filter) : ""}</p>}
+          // Meetings und Voice notes sind Filter derselben Liste: das Anlegen heißt überall gleich.
           main={{ label: "New meeting", items: [
             { label: "New meeting notes", description: "Start with notes only", onSelect: () => void create(false, false) },
             { label: "Record a meeting", description: "Transcript when you stop, summary when you ask for it", onSelect: () => void create(false, true), disabled: !canRecord },
@@ -150,7 +152,7 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
             { label: "Import a recording", description: "An audio file from your phone or another app", onSelect: () => picker.current?.click() },
           ] }} />
         <div className="calls-bar">
-          {sideShown ? null : <BasedSwitcher label="Show" value={filter} onChange={(v) => setFilter(FILTERS.find((f) => f.id === v)?.id ?? "all")} items={[...FILTERS]} />}
+          {sideShown ? null : <BasedSwitcher label="Show" value={filter} onChange={(v) => setFilter(FILTERS.find((f) => f.id === v)?.id ?? "meetings")} items={[...FILTERS]} />}
           <span className="calls-search">
             <BasedField label={searchLabel} labelHidden type="search" placeholder={searchLabel} value={query} onChange={setQuery} />
           </span>
@@ -160,22 +162,20 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "all" }
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
 
         {!calls ? (
-          <p className="t-desc" aria-busy="true">{meetings ? "Loading meetings…" : "Loading calls…"}</p>
-        ) : meetings && !rows.length && !searching ? (
+          <p className="t-desc" aria-busy="true">{meetings ? "Loading meetings…" : "Loading voice notes…"}</p>
+        ) : meetings && !rows.length && !searching && !pending ? (
           <BasedEmpty testID="calls-empty" icon={<Icon name="calendar" />} title="No meetings yet"
             description="Start with an agenda or open a calendar event from Home. Recording is optional."
             action={{ label: "New meeting notes", onClick: () => void create(false, false) }} />
-        ) : filter === "voice" && !rows.length && !searching && !pending ? (
+        ) : !rows.length && !searching && !pending ? (
           <BasedEmpty testID="calls-empty" icon={<Icon name="mic" />} title="No voice notes yet"
             description="Capture an idea by talking. It appears here with its transcript."
             action={canRecord ? { label: "Record a voice note", onClick: toggleVoiceNote } : { label: "Import a recording", onClick: () => picker.current?.click() }} />
-        ) : total === 0 ? (
-          <BasedEmpty testID="calls-empty" icon={<Icon name="phone" />} title="No calls yet" description="Record a meeting or a voice note and it appears here with its transcript and summary."
-            action={canRecord ? { label: "Record a meeting", onClick: () => void create(false, true) } : { label: "Import a recording", onClick: () => picker.current?.click() }} />
         ) : rows.length === 0 && !pending ? (
           <p className="t-desc calls-empty" data-testid="calls-none">
-            {searching ? <>No {meetings ? "meetings" : "calls"} match “{q}”. The search looks at names and transcripts.</> : "No meetings yet."}{" "}
-            {searching ? <BasedButton label="Clear search" variant="ghost" onClick={() => setQuery("")} /> : <BasedButton label="Show all calls" variant="ghost" onClick={() => setFilter("all")} />}
+            No {meetings ? "meetings" : "voice notes"} match “{q}”. The search looks at names and transcripts.{" "}
+            {elsewhere ? <BasedButton label={`Show ${countLabel(elsewhere, other)}`} variant="ghost" onClick={() => setFilter(other)} /> : null}
+            <BasedButton label="Clear search" variant="ghost" onClick={() => setQuery("")} />
           </p>
         ) : (
           <div className="calls-list" data-testid="calls-list" aria-busy={pending || undefined}>

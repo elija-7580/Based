@@ -14,7 +14,7 @@ import "./commands.css";
 
 const CHORD_GROUP: Record<string, string> = { g: "Go to", s: "Split view" };
 
-const CALL_LISTS = ["calls-view-all", "calls-view-meetings", "calls-view-voice"];
+const CALL_LISTS = ["calls-view-meetings", "calls-view-voice"];
 const PEOPLE_LISTS = ["customers-nav-people", "customers-nav-companies", "customers-nav-sales", "customers-nav-pipelines"];
 
 type Props = { ai: boolean; commands: readonly { id: string }[] };

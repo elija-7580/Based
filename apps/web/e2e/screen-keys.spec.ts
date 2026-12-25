@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, test, type Page } from "@playwright/test";
 
-// Tastatur am Desktop, die Lücken in Calls, People, Zeitachse und Kalender (Elija 22.12.2026): jeder Ablauf hier läuft
+// Tastatur am Desktop, die Lücken in Meetings, People, Zeitachse und Kalender (Elija 22.12.2026): jeder Ablauf hier läuft
 // ganz ohne Maus. Die Kappe am Knopf ist die Belegung (shell/screenKeys.ts); ⌘/Strg halten zeigt, was keinen Knopf hat.
 // Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-keys-<zustand>-<theme>-<breite>.png.
 
@@ -85,22 +85,22 @@ for (const theme of ["light", "dark"] as const) {
     await open(page, "calls", theme);
     await call(page, "calls", { op: "seed", count: 12 });
     const rows = page.getByTestId("calls-row");
-    await expect(rows).toHaveCount(12);
+    await expect(rows).toHaveCount(9);
 
-    // ⌘ halten: 1–3 an den Listen, F im Suchfeld
+    // ⌘ halten: 1 und 2 an den Listen, F im Suchfeld
     await holding(page, async () => {
-      await expect(page.locator('[data-testid^="calls-view-"] [data-key-target="calls.lists"]')).toHaveText(["1", "2", "3"]);
+      await expect(page.locator('[data-testid^="calls-view-"] [data-key-target="calls.lists"]')).toHaveText(["1", "2"]);
       await expect(page.locator('.calls-search [data-key-target="go.search"]')).toHaveText("/");
       await shots(page, "calls", theme, browserName);
     });
-    await page.keyboard.press("3");
+    await page.keyboard.press("2");
     await expect(rows).toHaveCount(3);
     await page.keyboard.press("1");
-    await expect(rows).toHaveCount(12);
+    await expect(rows).toHaveCount(9);
     await page.keyboard.press("/");
-    await expect(page.getByRole("searchbox", { name: "Search calls" })).toBeFocused();
+    await expect(page.getByRole("searchbox", { name: "Search meetings" })).toBeFocused();
     await page.keyboard.type("1"); // im Feld ist die Ziffer Text
-    await expect(page.getByRole("searchbox", { name: "Search calls" })).toHaveValue("1");
+    await expect(page.getByRole("searchbox", { name: "Search meetings" })).toHaveValue("1");
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Escape");
     await expect(rows.first()).toBeFocused();
@@ -148,7 +148,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("alertdialog")).toHaveCount(0);
     await expect(screen.getByTestId("call-title")).toHaveText("Pilot with Northwind");
     await page.keyboard.press("Escape");
-    await expect(rows).toHaveCount(12);
+    await expect(rows).toHaveCount(9);
   });
 
   test(`People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (${theme})`, async ({ page, browserName }) => {

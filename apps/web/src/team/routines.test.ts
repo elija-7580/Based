@@ -123,7 +123,7 @@ describe("Routinen: Verlauf", () => {
 
 describe("Routinen: Formular", () => {
   it("Vorlagen: gültig, die Auslöser nimmt der Store an, sie fehlen, sobald es sie gibt", () => {
-    expect(ROUTINE_PRESETS.map((p) => p.id)).toEqual(["drive-review", "morning", "weekly", "meetings", "file-notes", "done-tasks", "before-meetings", "call-follow-up"]);
+    expect(ROUTINE_PRESETS.map((p) => p.id)).toEqual(["drive-review", "find-automations", "morning", "weekly", "meetings", "file-notes", "done-tasks", "before-meetings", "call-follow-up"]);
     for (const p of ROUTINE_PRESETS) {
       const f = routineForm(undefined, p);
       expect(routineProblem(f), p.id).toBeUndefined();
@@ -133,7 +133,7 @@ describe("Routinen: Formular", () => {
       // jeder Auftrag sagt, was nicht angefasst wird
       expect(p.prompt, p.id).toMatch(/Do not|do nothing/);
     }
-    expect(openPresets(snap([], [schedule("s1", "Morning briefing"), schedule("s2", "File new notes")])).map((p) => p.id)).toEqual(["drive-review", "weekly", "meetings", "done-tasks", "before-meetings", "call-follow-up"]);
+    expect(openPresets(snap([], [schedule("s1", "Morning briefing"), schedule("s2", "File new notes")])).map((p) => p.id)).toEqual(["drive-review", "find-automations", "weekly", "meetings", "done-tasks", "before-meetings", "call-follow-up"]);
   });
 
   it("Eingabe prüfen: ein Satz am ersten betroffenen Feld", () => {
@@ -212,6 +212,12 @@ describe("Routinen: Formular", () => {
     expect(f.start).toBe("other");
     expect(routineProblem({ ...f, when: "" })).toBeUndefined();
     expect(routinePatch({ ...f, name: " Mail in " }, newer, true)).toEqual({ name: "Mail in", prompt: "Do it", condition: "", agentID: MAIN_AGENT_ID });
+    // Zeitform einer neueren Version: unverändert bleibt sie stehen, eine neue muss lesbar sein
+    const later = schedule("s2", "Digest", { when: "fortnightly mon 08:00" });
+    const g = routineForm(later);
+    expect(routineProblem(g, later)).toBeUndefined();
+    expect("when" in routinePatch({ ...g, name: "Digest 2" }, later, false)).toBe(false);
+    expect(routineProblem({ ...g, when: "sometimes" }, later)?.field).toBe("when");
   });
 
   it("Anlegen: Zeit oder Auslöser, Agent nur wenn gewählt, Bedingung nur wenn gesetzt", () => {

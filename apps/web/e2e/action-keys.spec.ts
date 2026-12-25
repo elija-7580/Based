@@ -67,7 +67,7 @@ for (const area of ["home", "notifications", "foryou", "tasks", "team", "calenda
 
 test("„/“ und ⌘F gehen in jedem Bereich in seine Suche", async ({ page }) => {
   await open(page, "customers", { mail: true });
-  for (const [area, name] of [["customers", "Search people"], ["calls", "Search calls"], ["drive", "Search Drive"], ["library", /Search/], ["connections", "Search connections"], ["mail", "Search mail"]] as const) {
+  for (const [area, name] of [["customers", "Search people"], ["calls", "Search meetings"], ["drive", "Search Drive"], ["library", /Search/], ["connections", "Search connections"], ["mail", "Search mail"]] as const) {
     await go(page, area);
     const field = page.locator(".panel").getByRole("searchbox", { name });
     await expect(field).toBeVisible();

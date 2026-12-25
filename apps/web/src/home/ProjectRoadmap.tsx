@@ -4,10 +4,10 @@
 // Roadmap auf der Projektseite (Abnahme 22.12.2026, C5): die Meilensteine des Projekts in der Reihenfolge ihrer Tage,
 // je mit Fortschritt und Stand, aufklappbar zu den Aufgaben, die bis dahin fällig sind. Gelesen über
 // `domain.projectRoadmap`; geändert wird nur das Feld `milestones` am Projekt (docs/data-format.md). Aufbau nur aus
-// Elementen des Systems: Objektzeile (aufklappbar), Menü, Dialog mit Feldern, „Show more“.
+// Elementen des Systems: Objektzeile (aufklappbar), Menü, Felder an der Stelle (BasedInlineForm), „Show more“.
 import { runUndoable } from "../shell/pageUndo.js";
 import type { domain } from "@based/brain";
-import { BasedButton, BasedConfirm, BasedDialog, BasedField, BasedLinkRow, BasedMenu, BasedShowMore } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedField, BasedInlineForm, BasedLinkRow, BasedMenu, BasedShowMore } from "@based/ui/astryx";
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
@@ -71,6 +71,13 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
     </li>
   );
 
+  const form = (e: Exclude<Editing, { mode: "remove" }>) => (
+    <MilestoneForm key={e.mode + (e.mode === "add" ? "" : e.milestone.id)} editing={e} onClose={() => setEditing(undefined)}
+      onSave={(name, d) => client.agents(e.mode === "add"
+        ? { op: "addMilestone", id: projectID, name, day: d }
+        : { op: "updateMilestone", id: projectID, milestoneID: e.milestone.id, patch: { name, day: d }, nowMs: Date.now() }).then(() => setRev((n) => n + 1))} />
+  );
+
   // Ohne Meilenstein und ohne Schreibrecht gibt es nichts zu zeigen
   if (road.milestones.length === 0 && !writable) return null;
   return (
@@ -78,12 +85,15 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
       <span style={{ ...row, flexWrap: "wrap" }}>
         <h2 className="t-section" style={grow}>Milestones</h2>
         {onOpenTimeline ? <BasedButton variant="ghost" label="Open timeline" onClick={onOpenTimeline} /> : null}
-        {writable ? <BasedButton variant="ghost" label="Add milestone" onClick={() => setEditing({ mode: "add" })} /> : null}
+        {writable && editing?.mode !== "add" ? <BasedButton variant="ghost" label="Add milestone" onClick={() => setEditing({ mode: "add" })} /> : null}
       </span>
+      {editing?.mode === "add" ? form(editing) : null}
       {road.milestones.length === 0 ? null : (
         <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", minWidth: 0 }} aria-label="Milestones">
           {road.milestones.map((m) => {
             const isOpen = open.has(m.id);
+            // Name und Datum ändert man dort, wo der Meilenstein steht
+            if (editing && (editing.mode === "rename" || editing.mode === "date") && editing.milestone.id === m.id) return <li key={m.id} style={{ paddingBlock: "var(--space-2)" }}>{form(editing)}</li>;
             return (
               <li key={m.id} data-testid="roadmap-milestone" data-state={m.state} style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
                 <span style={row}>
@@ -110,12 +120,6 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
         </ol>
       )}
       {error ? <p className="t-desc" role="alert" style={{ margin: 0 }}>{error}</p> : null}
-      {editing && editing.mode !== "remove" ? (
-        <MilestoneDialog key={editing.mode + (editing.mode === "add" ? "" : editing.milestone.id)} editing={editing} onClose={() => setEditing(undefined)}
-          onSave={(name, d) => client.agents(editing.mode === "add"
-            ? { op: "addMilestone", id: projectID, name, day: d }
-            : { op: "updateMilestone", id: projectID, milestoneID: editing.milestone.id, patch: { name, day: d }, nowMs: Date.now() }).then(() => setRev((n) => n + 1))} />
-      ) : null}
       {editing?.mode === "remove" ? (
         <BasedConfirm open title="Remove milestone?" actionLabel="Remove" onClose={() => setEditing(undefined)}
           description={`“${editing.milestone.name}” leaves the roadmap. Its tasks stay as they are.`}
@@ -125,7 +129,7 @@ export function ProjectRoadmap({ client, projectID, projectName, writable, refre
   );
 }
 
-function MilestoneDialog({ editing, onSave, onClose }: {
+function MilestoneForm({ editing, onSave, onClose }: {
   editing: Exclude<Editing, { mode: "remove" }>; onSave: (name: string, day: string) => Promise<unknown>; onClose: () => void;
 }) {
   const current = editing.mode === "add" ? undefined : editing.milestone;
@@ -143,7 +147,7 @@ function MilestoneDialog({ editing, onSave, onClose }: {
   };
   const title = editing.mode === "add" ? "Add milestone" : editing.mode === "rename" ? "Rename milestone" : "Change date";
   return (
-    <BasedDialog open onClose={onClose} title={title} {...(current ? { subtitle: current.name } : {})} form busy={busy} onSubmit={save} testID="milestone-dialog"
+    <BasedInlineForm onClose={onClose} title={title} {...(current ? { subtitle: current.name } : {})} busy={busy} onSubmit={save} testID="milestone-form"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} /><BasedButton label={editing.mode === "add" ? "Add milestone" : "Save"} variant="primary" keys="Mod+Enter" busy={busy} onClick={save} /></>}>
       <BasedField label="Name" value={name} onChange={setName} autoFocus={editing.mode !== "date"} required placeholder="Beta is out"
         {...(tried && !name.trim() ? { error: "Give the milestone a name." } : {})} />
@@ -151,6 +155,6 @@ function MilestoneDialog({ editing, onSave, onClose }: {
         hint="Tasks due on or before this day count toward the milestone."
         {...(tried && !day ? { error: "Enter a date like 2027-01-31." } : {})} />
       {error ? <p role="alert" className="t-desc">{error}</p> : null}
-    </BasedDialog>
+    </BasedInlineForm>
   );
 }

@@ -27,9 +27,11 @@ function pageOf(store: WorkspaceStore, b: BlockData): string | undefined {
 
 /**
  * Zeilen „+ neu“, „~ geändert“, „− gelöscht/Papierkorb“ je Block; andere Records (Datenbanken, Ansichten,
- * Properties, Workspace) als Zählung. Höchstens zwölf Blockzeilen, der Rest als „… N more“.
+ * Properties, Workspace) als Zählung. Höchstens zwölf Blockzeilen, der Rest als „… N more“. Ausnahme: Seiten, die
+ * verschwinden, stehen zuerst und vollständig da – wer das Löschen erlaubt, sieht jede betroffene Seite (25.12.2026).
  */
 export function describeChanges(store: WorkspaceStore, changes: RecordChange[]): string {
+  const gone: string[] = [];
   const lines: string[] = [];
   const other = new Map<string, number>();
   let blocks = 0;
@@ -43,9 +45,14 @@ export function describeChanges(store: WorkspaceStore, changes: RecordChange[]):
     }
     const before = c.before?.kind === "block" ? c.before.data : undefined;
     const after = c.after?.kind === "block" ? c.after.data : undefined;
+    const leaves = !!before && (!after || (after.trashedAt !== undefined && before.trashedAt === undefined));
+    if (leaves && before.type === "page") {
+      gone.push(`− page: “${blockText(before) || "Untitled"}”${after ? " (to trash)" : ""}`);
+      continue;
+    }
     let line: string;
     if (!before && after) line = `+ ${after.type}${blockText(after) ? `: “${blockText(after)}”` : ""}`;
-    else if (before && (!after || (after.trashedAt !== undefined && before.trashedAt === undefined))) line = `− ${before.type}${blockText(before) ? `: “${blockText(before)}”` : ""}${after ? " (to trash)" : ""}`;
+    else if (before && leaves) line = `− ${before.type}${blockText(before) ? `: “${blockText(before)}”` : ""}${after ? " (to trash)" : ""}`;
     else if (before && after) {
       const t0 = blockText(before), t1 = blockText(after);
       if (t0 !== t1) line = `~ ${after.type}: “${t0}” → “${t1}”`;
@@ -60,7 +67,8 @@ export function describeChanges(store: WorkspaceStore, changes: RecordChange[]):
   if (blocks > lines.length) lines.push(`… ${blocks - lines.length} more block change${blocks - lines.length === 1 ? "" : "s"}`);
   const counts = [...other].map(([k, n]) => `${n} ${k}${n === 1 ? "" : "s"}`);
   if (counts.length) lines.push(`Also changes: ${counts.join(", ")}.`);
-  return lines.length ? lines.join("\n") : "No changes.";
+  const all = [...gone, ...lines];
+  return all.length ? all.join("\n") : "No changes.";
 }
 
 /** Werkzeug im Probelauf: läuft, wird zurückgedreht; Antwort = was es gesagt hätte plus was es geändert hätte. */

@@ -30,10 +30,10 @@ Elijá: „die Tastaturbedienung deutlich einheitlicher … Agents, Tasks, Peopl
 | Zuweisen | A | Home, Tasks, GitHub-Issues, Mail, People, Agents |
 | Auswählen, bis hier, alles | X, ⇧X, ⌘A | alle Listen |
 | Suchen | / oder ⌘F | Suchfeld des Bereichs; ohne eines öffnet / die Suche über alles |
-| Umbenennen, bearbeiten | F2 | Tasks, Drive, People, Calls, Projekt, Plan |
-| Löschen, Papierkorb | ⌫ | Drive, Mail, Calls, People, Kalender |
+| Umbenennen, bearbeiten | F2 | Tasks, Drive, People, Meetings, Projekt, Plan |
+| Löschen, Papierkorb | ⌫ | Drive, Mail, Meetings, People, Kalender |
 | Mehr | . | „More“ im Kopf oder am gewählten Eintrag |
-| Based fragen, Idee ablegen | I, Q | Home, Calls, People; Q in Home, Inbox, Kalender (Quick entry) |
+| Based fragen, Idee ablegen | I, Q | Home, Meetings, People; Q in Home, Inbox, Kalender (Quick entry) |
 | Freigabe: erlauben, immer, ablehnen | Y, ⇧Y, D | Home, Inbox, Chat, Lauf, Squad |
 
 Ein Bereich darf eigene Tasten haben, aber keine dieser Tasten für etwas anderes nehmen; `keymap.test.ts` prüft das.
@@ -97,9 +97,9 @@ Auf einem Bereichsknopf öffnet Umschalt+F10 das Menü zum Anpinnen. ↑ und ↓
 - In Mail blättern J und K. E archiviert und öffnet beim Lesen die nächste Unterhaltung. R antwortet, ⇧R allen, A weist zu, L markiert und Esc kehrt zur Liste zurück.
 - Unter Agents wählt J die erste Zeile. A weist ihr eine Aufgabe zu. W öffnet die laufende Arbeit, sonst das letzte abgeschlossene Ergebnis.
 
-### Calls, People, Zeitachse und Kalender in Datenbanken (22. 12. 2026)
+### Meetings, People, Zeitachse und Kalender in Datenbanken (22. 12. 2026)
 
-- **Calls:** J und K wandern, Enter öffnet, / sucht, 1 bis 3 wechseln zwischen allen, Meetings und Sprachnotizen. In einer Aufnahme spielt die Leertaste, ← und → springen zehn Sekunden, < und > ändern das Tempo. 2 führt ins Transkript, dort gehen J und K von Absatz zu Absatz: Enter spielt ab dieser Stelle, T macht eine Aufgabe daraus. R nimmt auf und stoppt, O öffnet die Notizen, I fragt Based.
+- **Meetings:** J und K wandern, Enter öffnet, / sucht, 1 und 2 wechseln zwischen Meetings und Sprachnotizen. In einer Aufnahme spielt die Leertaste, ← und → springen zehn Sekunden, < und > ändern das Tempo. 2 führt ins Transkript, dort gehen J und K von Absatz zu Absatz: Enter spielt ab dieser Stelle, T macht eine Aufgabe daraus. R nimmt auf und stoppt, O öffnet die Notizen, I fragt Based.
 - **People:** 1 bis 4 wechseln zwischen Personen, Firmen, Follow-ups und Pipelines. Auf einer Zeile legt E ins Archiv (⌘Z holt zurück), M schreibt eine Mail. Auf der Seite einer Person stehen die Tasten an den Knöpfen; 1 bis 5 wechseln den Reiter, F2 springt in den Namen, ⌘Enter speichert. Esc fragt bei ungespeicherten Angaben nach.
 - **Zeitachse:** ↓ führt vom Reiter oder der Seite zum ersten Balken, ↑ und ↓ gehen Zeile für Zeile, auch zu Balken außerhalb des Bildes. + und - zoomen, T geht zu heute, ⇧← und ⇧→ (oder [ und ]) blättern. U springt zu den Seiten ohne Datum, dort legt ⌥→ auf heute. L verknüpft: mit ↑ und ↓ die wartende Zeile wählen, Enter verbindet, Esc bricht ab.
 - **Kalender einer Datenbank:** dieselben Tasten; + zeigt die Woche, - den Monat, U die Seiten ohne Datum.

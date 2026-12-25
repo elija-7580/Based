@@ -49,8 +49,8 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
     case "meetings": return commandVisible("calls")
       ? { area: name("calendar"), root: { name: "calendar" }, place: "Meetings" }
       : { area: name("library"), root: { name: "library" }, place: "Meetings" };
-    case "calls": return { area: name("calendar"), root: { name: "calendar" }, place: route.voice ? "Voice notes" : "Calls" };
-    case "call": return { area: name("calendar"), root: { name: "calendar" }, mid: { label: "Calls", route: { name: "calls" } }, place: "Details" };
+    case "calls": return { area: name("calendar"), root: { name: "calendar" }, place: route.voice ? "Voice notes" : "Meetings" };
+    case "call": return { area: name("calendar"), root: { name: "calendar" }, mid: { label: "Meetings", route: { name: "meetings" } }, place: "Details" };
     case "connections": return { area: name("settings"), root: { name: "settings" }, place: "Connections" };
     case "trash": return { area: name("trash"), root: { name: "trash" } };
     default: return undefined;
@@ -136,9 +136,9 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
       }>
       {/* Orte eines Bereichs stehen in seiner Leiste; nur ohne Leiste übernimmt der Umschalter hier. */}
       {!sideShown && commandVisible("calls") && (route.name === "calendar" || route.name === "meetings" || route.name === "calls") &&
-        <span className="time-navigation"><BasedSwitcher label="Calendar areas" value={route.name}
-          items={[{ id: "calendar", label: "Calendar" }, { id: "meetings", label: "Meetings" }, { id: "calls", label: "Calls" }]}
-          onChange={v => onNavigate({ name: v === "meetings" || v === "calls" ? v : "calendar" })} /></span>}
+        <span className="time-navigation"><BasedSwitcher label="Calendar areas" value={route.name === "calendar" ? "calendar" : "meetings"}
+          items={[{ id: "calendar", label: "Calendar" }, { id: "meetings", label: "Meetings" }]}
+          onChange={v => onNavigate({ name: v === "meetings" ? v : "calendar" })} /></span>}
       <span className="area-actions" data-area-actions="" />
       {splitMenu ? <span className="area-split">{splitMenu}</span> : null}
       <span className="area-more" data-area-more="" />
