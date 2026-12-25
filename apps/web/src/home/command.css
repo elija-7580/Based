@@ -110,8 +110,7 @@ html[data-phone] .home .agenda-strip li button { width: min(100%, 2.5rem); heigh
 .branch-title > :last-child { color: var(--muted); }
 html[data-phone] .home .home-notes-row { flex-wrap: wrap; overflow: visible; }
 html[data-phone] .home .home-idle { order: 0; }
-html[data-phone] .content.welcome { padding: var(--space-4); }
-html[data-phone] .welcome .column { padding-top: 0; }
+html[data-phone] .content.welcome:not(.workspace-start) { padding: 0 var(--space-4) var(--space-4); }
 html[data-phone] .welcome .tour-actions { flex-wrap: wrap; gap: var(--space-1); }
 html[data-phone] .welcome .tour-point { padding-block: var(--space-2); }
 /* Keep the input above the project suggestions on tall phones too. */

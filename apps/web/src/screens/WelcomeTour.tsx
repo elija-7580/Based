@@ -14,6 +14,7 @@ import { featureVisible } from "../shell/beta.js";
 import { firstRun, type TourStepID } from "../shell/firstRun.js";
 import { aiEnabled } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
+import { Desk, Fix, Pen, type FigureName, type Tone } from "./Desk.js";
 import { skipTarget, stepAfter, tourStepText, tourSteps, type TourEnv } from "./welcomeTourSteps.js";
 import "./welcome.css";
 
@@ -56,13 +57,16 @@ interface StepProps {
   onNavigate: (r: Route) => void;
 }
 
+/** Farbe des Tischs und die Figur, die darauf steht. */
+const DESK: Record<StepProps["step"], [Tone, FigureName]> = { welcome: ["sun", "crew"], data: ["mint", "safe"], meetings: ["sky", "call"], beta: ["peach", "build"] };
+
 /** Ein Schritt des Einstiegs (alles außer der Wahl am Ende). */
 export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
   const steps = tourSteps(env);
   const workspace = aiEnabled() && step === "welcome" && !env.revisit;
   const t: ReturnType<typeof tourStepText> = workspace ? {
     title: "Welcome to Based",
-    lead: "Plan your day, delegate work and see which projects need a decision.",
+    lead: "Your agents run the errands. You decide what gets signed.",
     points: [
       { icon: "folder", title: "Set a goal", text: "Create a project and choose which actions, data and budget the agent can use." },
       { icon: "agent", title: "Review the work", text: "Connect a model to delegate tasks. Decisions and results come back to Home." },
@@ -95,17 +99,17 @@ export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
 
   return (
     <section ref={root} className="welcome-tour" aria-labelledby="tour-title" data-testid="tour-step" data-step={step} data-arrow-nav="off" data-quiet-focus={quiet ? "" : undefined} onKeyDown={onKey}>
-      <TourProgress steps={steps} at={step} />
-      <header className="welcome-head">
+      <Desk tone={DESK[step][0]} figure={DESK[step][1]}>
+        <TourProgress steps={steps} at={step} />
         {step === "welcome" ? <LogoIntro /> : null}
-        <h1 id="tour-title" className="t-title">{t.title}</h1>
+        <h1 id="tour-title" className="t-title">{t.fix ? <Fix {...t.fix} /> : t.title}</h1>
         <p className="t-desc welcome-lead">{t.lead}</p>
-      </header>
+      </Desk>
       {step === "meetings" ? <MeetingNotesOption /> : null}
       <ul className="tour-points">
         {t.points.map((p) => (
           <li key={p.title} className="tour-point">
-            <span className="tile" aria-hidden="true"><Icon name={p.icon} size={20} /></span>
+            {p.clause ? <span className="clause" aria-hidden="true">{p.clause}</span> : <span className="tile" aria-hidden="true"><Icon name={p.icon} size={20} /></span>}
             <span className="welcome-choice-text">
               <span className="tour-point-title"><strong>{p.title}</strong>{p.keys ? <BasedKeys keys={p.keys} /> : null}</span>
               <span className="t-desc">{p.text}</span>
@@ -113,8 +117,8 @@ export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
           </li>
         ))}
       </ul>
-      {step === "data" && env.mac ? (
-        <span className="tour-extra"><BasedButton label="Set up backups" variant="secondary" onClick={() => onNavigate({ name: "settings", page: "sync" })} /></span>
+      {step === "data" ? (
+        <span className="tour-extra">{env.mac ? <BasedButton label="Set up backups" variant="secondary" onClick={() => onNavigate({ name: "settings", page: "sync" })} /> : null}<span className="grow" /><Pen text="no small print" /></span>
       ) : null}
       <footer className="tour-actions">
         {first ? null : <BasedButton label="Back" variant="ghost" onClick={back} />}

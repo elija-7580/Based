@@ -188,6 +188,20 @@ Zeitfunktion in `logoTimeline.ts`): fünf Schritte von links, der Gang läuft au
 Das ist ein Markenmoment, kein UI-Übergang. Regeln: läuft genau einmal (1,5 s), nie in Schleife, nie als Ladeanzeige im
 Alltag; mit „Bewegung reduzieren“ steht sofort das fertige Zeichen; das letzte Bild ist das ruhende Zeichen.
 
+## Einstieg: der Charakter der Website
+
+Elijá, 25. 12. 2026: „Vielleicht können wir diesen Charakter auch ein bisschen in das Onboarding von Based bringen.“ Beim
+ersten Start und in der Tour (und nur dort) gilt eine Ausnahme von „Eine Farbe“ und „keine Kacheln“:
+
+- **Tisch** (`Desk` in `apps/web/src/screens/Desk.tsx`): eine farbige Fläche von Rand zu Rand mit Punkten, Titel und einem
+  Satz, je Schritt eine Farbe (`desk-*`). Die erste Frage steht ganz auf dem gelben Tisch. In Dunkel bleibt er hell.
+- **Figuren:** Büropapiere mit Beinen aus der Website, eine je Schritt, immer auf der Kante des Tischs. Nur Schmuck
+  (`alt=""`). Keine eigenen erfinden: `node docs/design/figures/build.mjs` holt sie aus `apps/website/src/next/lib/ink.mjs`.
+- **Blauer Kugelschreiber:** höchstens einer im Titel (gedrucktes Wort durchgestrichen, das richtige daneben) und eine
+  Anmerkung. Er ist immer ein Mensch. Vorgelesen wird nur, was stimmt. Die Wörter sind Umrisse (`pen.py`), keine Schrift.
+- **Darunter** ist es wieder die App: weiße Fläche, Zeilen mit Linien. „Your data“ liest sich als Vertrag mit Paragrafen.
+- Ein Witz je Schritt, nie in Knöpfen, Fehlern oder dem, was man zum Entscheiden braucht.
+
 ## Arbeiten mit der Tastatur · 18.12.2026
 
 Ein Pfad, ein Titel, eine vorrangige Aktion. Wie in Notion steht direkt unter einem Zeilentitel die
