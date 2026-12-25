@@ -475,7 +475,7 @@ describe("Chatwechsel, während in den Chat geschrieben wird", () => {
 
   it("die Zusammenfassung bleibt in ihrem Chat, und eine Nachricht dazwischen geht dem Modell nicht verloren", async () => {
     const { c, host, a, b, before, idle } = await two();
-    c.write = async () => { await new Promise((r) => setTimeout(r, 30)); return "Summary of A"; };
+    c.maskedWrite = async () => async () => { await new Promise((r) => setTimeout(r, 30)); return "Summary of A"; };
     const done = c.compact();
     expect(c.getState().compacting).toBe(true);
     await c.open(b);
