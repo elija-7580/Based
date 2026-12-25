@@ -266,7 +266,7 @@ function Thinking({ part }: { part: ChatPart }) {
   const running = part.status === "running";
   return (
     <Collapsible defaultIsOpen={false} chevronPosition="start" className="chat-thinking" data-testid="thinking" trigger={<span className="t-meta">{running ? "Thinking…" : "Thought"}</span>}>
-      <p className="t-desc chat-thinking-text">{part.text}</p>
+      <div className="t-desc chat-thinking-text"><AnswerMarkdown text={part.text} streaming={running} /></div>
     </Collapsible>
   );
 }

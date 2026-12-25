@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { AgentText } from "../components/AgentText.js";
 import { useRef, useEffect, useState } from "react";
 import { BasedButton, BasedDialog, BasedField, BasedSwitcher } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
@@ -84,10 +85,10 @@ function Review({ link }: { link: Link }) {
         </>}
         <div className="t-desc">{item.labels.map(l => l.name).join(" · ") || "No labels"}</div>
       </div>
-      {item.body && <p>{item.body}</p>}
+      {item.body && <AgentText text={item.body} />}
       <strong>Comments</strong>
       {comments === null ? "Comments unavailable" : !comments ? "Loading…" : !comments.length ? "No comments yet" :
-        comments.map((c,i) => <section key={i}><strong>{c.user.login}</strong> · {new Date(c.created_at).toLocaleDateString()}<p>{c.body}</p></section>)}
+        comments.map((c,i) => <section key={i}><strong>{c.user.login}</strong> · {new Date(c.created_at).toLocaleDateString()}<AgentText text={c.body} /></section>)}
       {comments?.length === 50 && <span>Showing the first 50 comments.</span>}
     </> : files === null ? "File changes unavailable" : !files ? "Loading changes…" : <>
       <span>{files.length} of {item.changed_files} files</span>

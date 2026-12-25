@@ -4,6 +4,7 @@
 // Eine Anfrage an den Main Agent auf der Bühne von Home (Elija, 22.12.2026: „kein Chat zum Scrollen“, Einbettung wie
 // bei Amie). Was man geschrieben hat, ist die Überschrift; darunter der Verlauf als Punkte mit Zeit und, mitten darin,
 // die Karte, an der man etwas tun kann. Die nächste Anfrage ersetzt diese; fertige stehen als Schritt im Projekt.
+import { AgentText, TaskText } from "../components/AgentText.js";
 import type { AgentSnapshot, Rec, RunData } from "@based/brain";
 import { toMs } from "@based/brain";
 import type { TaskCardView } from "@based/brain/home";
@@ -64,7 +65,8 @@ export function StepView({ step, snap, client, readOnly, onClose, onStop, onOpen
       {/* Elija 24.12.2026: „das ist nicht mal Markdown formatiert“ – das Ergebnis ist die Seite des Laufs, hier wie überall. */}
       {run && run.data.status === "done" && result
         ? <RunResultPage client={client} runID={run.id} fallback={String(result)} plain={false} readOnly={readOnly} onOpenPage={onOpenPage} />
-        : <p className="stage-text">{String(result || run?.data.instructions || step.title)}</p>}
+        : result ? <AgentText text={String(result)} />
+        : <TaskText className="stage-text" text={String(run?.data.instructions || step.title)} />}
     </BasedEmbed>
   </article>;
 }

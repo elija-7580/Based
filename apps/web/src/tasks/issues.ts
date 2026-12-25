@@ -37,7 +37,6 @@ export interface IssueCard {
 export interface IssueColumn { id: IssueColumnID; label: string; empty: string; cards: IssueCard[]; total: number }
 export interface IssueFilter { query?: string; repo?: string }
 
-const firstLine = (s: string | undefined) => (s ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
 const DAY = 86_400_000;
 const span = (ms: number) => (ms >= 2 * DAY ? `${Math.floor(ms / DAY)} days` : elapsed(Math.max(0, ms)));
 const ago = (ms: number) => { const t = span(ms); return t === "<1 min" ? "just now" : `${t} ago`; };
@@ -70,8 +69,8 @@ function card(task: TaskView, runs: readonly Rec<RunData>[], snap: AgentSnapshot
     if (s === "done") return { ...base, column: "review", state: ago(now - end), preview: resultLine(last.data.result), at: end };
   }
   const changed = toMs(d.updatedAt);
-  if (needsUser(d.state) && !triage) return { ...base, column: "needsYou", state: `for ${span(now - changed)}`, preview: firstLine(d.question?.text ?? d.proposal?.[0]), at: changed };
-  if (d.state === "failed") return { ...base, column: "needsYou", failed: true, state: `Failed ${ago(now - changed)}`, preview: firstLine(d.error), at: changed };
+  if (needsUser(d.state) && !triage) return { ...base, column: "needsYou", state: `for ${span(now - changed)}`, preview: resultLine(d.question?.text ?? d.proposal?.[0]), at: changed };
+  if (d.state === "failed") return { ...base, column: "needsYou", failed: true, state: `Failed ${ago(now - changed)}`, preview: resultLine(d.error), at: changed };
   if (["received", "understanding", "executing", "delegated"].includes(d.state)) return { ...base, people: base.people.length ? base.people : ["Main agent"], column: "working", state: `for ${span(now - changed)}`, preview: "", at: changed };
   if (d.state === "done") return { ...base, people: base.people.length ? base.people : ["Main agent"], column: "review", state: ago(now - changed), preview: resultLine(d.answer ?? d.result), at: changed };
   return { ...base, column: "new", state: ago(now - updated), preview: "", at: updated };

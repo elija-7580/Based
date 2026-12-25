@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { AgentText } from "../components/AgentText.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { useEffect, useRef, useState } from "react";
 import { BasedButton, BasedCheck, BasedDialog, BasedTextArea } from "@based/ui/astryx";
@@ -74,7 +75,7 @@ function CompareDialogContent({ config, controller, close, settings }: {
           <h3 className="t-section">{model}</h3>
           {answer ? <>
             <span className="t-meta">{metrics(answer)}</span>
-            <p>{answer.text}</p>
+            <AgentText text={answer.text} className="compare-answer" />
             <BasedButton label="Continue with this answer" ariaLabel={"Continue with " + model} disabled={saving} onClick={() => void choose(answer)} />
           </> : <p role="status">{error || "Waiting for answer…"}</p>}
         </section>)}
