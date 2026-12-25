@@ -11,7 +11,9 @@
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "lint": "eslint . && node ci/language-guard.mjs",
+    "test:unit": "vitest run --config vitest.all.config.ts",
+    "test:node": "pnpm --filter \"./apps/{desktop,mobile,website}\" test",
+    "lint": "eslint . --concurrency 4 && node ci/language-guard.mjs",
     "e2e": "pnpm --filter @based/web e2e"
   },
   "devDependencies": {

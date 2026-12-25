@@ -30,7 +30,7 @@ class Device {
   constructor(readonly name: string, private readonly dir: string, private readonly url: string) {}
   async start() {
     this.starts += 1;
-    this.child = fork(script, [this.name, this.dir, this.url, CHAIN_TOKEN, String(SEED * 1000 + this.starts * 17 + this.name.charCodeAt(0))], { execArgv: ["--import", "tsx"], stdio: ["ignore", "ignore", "inherit", "ipc"] });
+    this.child = fork(script, [this.name, this.dir, this.url, CHAIN_TOKEN, String(SEED * 1000 + this.starts * 17 + this.name.charCodeAt(0))], { cwd: fileURLToPath(new URL("..", import.meta.url)), execArgv: ["--import", "tsx"], stdio: ["ignore", "ignore", "inherit", "ipc"] });
     await this.answer("ready");
   }
   private answer(what: string): Promise<{ moved?: number }> {

@@ -93,12 +93,18 @@ jobs:
   ios:
     if: ${{ !inputs.inspect_build && !inputs.simulator }}
     name: Based (iPhone, Share, Watch, Complication)
+    # Intel: auf Apple Silicon bekommen Läufe immer wieder keinen Rechner (siehe desktop.yml).
     runs-on: macos-15-intel
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          # Ohne die Bildschirmfotos der Doku (490 MB, kein Teil der App).
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
       - name: Xcode mit iOS- und watchOS-SDK wählen
         run: |
           set -euo pipefail
@@ -108,7 +114,22 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           xcrun --sdk watchos --show-sdk-version
-          command -v xcodegen >/dev/null || brew install xcodegen
+      # Für macOS auf Intel liefert Homebrew kein fertiges XcodeGen mehr und baute es in jedem Lauf 5 bis 7 Minuten aus
+      # dem Quelltext. Einmal gebaut bleibt es im Cache; für eine neuere Version die Zahl im Schlüssel erhöhen.
+      - uses: actions/cache@v4
+        id: xcodegen
+        with:
+          path: /usr/local/Cellar/xcodegen
+          key: xcodegen-${{ runner.os }}-${{ runner.arch }}-1
+      - name: XcodeGen
+        run: |
+          set -euo pipefail
+          BIN="$(ls -d /usr/local/Cellar/xcodegen/*/bin 2>/dev/null | head -n 1 || true)"
+          if [ -n "$BIN" ] && "$BIN/xcodegen" --version; then
+            echo "$BIN" >> "$GITHUB_PATH"
+          else
+            command -v xcodegen >/dev/null || brew install xcodegen
+          fi
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:

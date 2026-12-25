@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createNew } from "./phone-helpers.js";
+import { fullShell } from "./full-shell.js";
 
 // Abnahme 22.12.2026 (H1, H2): „Record“ am Handy gegen den echten Server. Die Aufnahme wurde gespeichert, aber nie
 // transkribiert – sie hieß für immer „Voice note — …“. Jetzt bekommt sie ihren Text wie am Mac, heißt nach dem
@@ -78,6 +79,7 @@ async function open(playwright: PlaywrightWorkerArgs["playwright"], baseURL: str
     baseURL, viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, permissions: ["microphone"],
     args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
   });
+  await fullShell(context);
   await context.addInitScript(([url, token]) => {
     if (!localStorage.getItem("based.sync")) localStorage.setItem("based.sync", JSON.stringify({ url, token }));
   }, [serverURL, TOKEN] as const);

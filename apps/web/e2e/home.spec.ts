@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -454,6 +454,14 @@ for (const theme of ["light", "dark"] as const) {
 
 // MARK: Screenshots
 
+/** Foto für die Abnahme, nur mit BASED_SCREENSHOTS=1; die Wege dahin prüft der Test immer. */
+async function photo(page: Page, of: Page | Locator, name: string) {
+  if (process.env.BASED_SCREENSHOTS !== "1") return;
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(300);
+  await of.screenshot({ path: `../../docs/design/screens/${name}.png` });
+}
+
 async function seed(page: Page) {
   await call(page, "useRules", 0);
   await send(page, "Add this to the project: Publit");
@@ -499,11 +507,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(graph.getByTestId("plan-graph-wave").nth(2)).toContainText("reviewer · after write a comparison");
     // Anklickbares bleibt ≥ 14 px; die Schritte sind keine Knöpfe
     await expect(graph.getByRole("button")).toHaveCount(0);
-    if (browserName === "chromium") {
-      await page.mouse.move(0, 0);
-      await page.waitForTimeout(250);
-      await card(page).screenshot({ path: `../../docs/design/screens/web-home-card-plan-graph-${theme}.png` });
-    }
+    if (browserName === "chromium") await photo(page, card(page), `web-home-card-plan-graph-${theme}`);
     await card(page).getByRole("button", { name: "Go ahead" }).click();
     // übergeben: die Karte verlässt den Composer, die Schritte stehen als Läufe in der Liste
     await expect(card(page)).toHaveCount(0, { timeout: 10_000 });
@@ -518,35 +522,24 @@ for (const theme of ["light", "dark"] as const) {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1440, height: 960 });
     await open(page);
-    await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-home-empty-${theme}.png` });
+    await photo(page, page, `web-home-empty-${theme}`);
     await seed(page);
     await call(page, "useRules", 60_000);
     await send(page, "Plan the Lisbon trip in December");
     await expect(card(page)).toHaveAttribute("data-phase", "understanding");
-    await page.mouse.move(0, 0);
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-home-${theme}.png` });
+    await photo(page, page, `web-home-${theme}`);
 
     // Kartenzustände
-    const shot = async (name: string) => {
-      await page.mouse.move(0, 0);
-      await page.waitForTimeout(250);
-      await card(page).screenshot({ path: `../../docs/design/screens/web-home-card-states-${name}-${theme}.png` });
-    };
+    const shot = (name: string) => photo(page, card(page), `web-home-card-states-${name}-${theme}`);
     await shot("understanding");
 
     // Agent-Detail (vor dem Neuladen: danach gelten unterbrochene Unteragenten als gescheitert)
     await row(page, "competitors").click();
-    await page.mouse.move(0, 0);
-    await page.waitForTimeout(250);
-    await page.screenshot({ path: `../../docs/design/screens/web-home-preview-agent-${theme}.png` });
+    await photo(page, page, `web-home-preview-agent-${theme}`);
     await page.getByTestId("home-preview").getByRole("button", { name: "Details" }).click();
     await page.getByTestId("run-row").getByRole("button", { name: "Open the full log of this run" }).click();
     await expect(page.getByTestId("agent-detail")).toBeVisible();
-    await page.mouse.move(0, 0);
-    await page.waitForTimeout(250);
-    await page.screenshot({ path: `../../docs/design/screens/web-agent-detail-${theme}.png` });
+    await photo(page, page, `web-agent-detail-${theme}`);
     await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
     await page.reload();
     await open(page);
@@ -589,9 +582,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
     await card(page).getByRole("button", { name: /^Open Publit/ }).click();
     await expect(page.getByTestId("project-detail")).toBeVisible();
-    await page.mouse.move(0, 0);
-    await page.waitForTimeout(250);
-    await page.screenshot({ path: `../../docs/design/screens/web-project-detail-${theme}.png` });
+    await photo(page, page, `web-project-detail-${theme}`);
   });
 }
 

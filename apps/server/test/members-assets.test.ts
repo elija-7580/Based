@@ -4,8 +4,10 @@
 // Dateien für Mitglieder (members.ts, share-assets.ts): Auch wer mit eigenem Konto angemeldet ist, kommt mit dem
 // Hash einer fremden Datei nicht an ihren Inhalt. Eigene Anhänge gelten auf allen Geräten desselben Mitglieds.
 import { createHash } from "node:crypto";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { auth, post, startApp } from "./helpers.js";
+
+vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
 
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => { for (const f of cleanup.splice(0).reverse()) await f(); });

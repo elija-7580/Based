@@ -49,7 +49,9 @@ async function check(page: Page, screens: Screen[], shotPrefix: string, browserN
   for (const [w, h, suffix] of VIEWPORTS) {
     await page.setViewportSize({ width: w, height: h });
     for (const s of screens) {
-      await go(page, s.hash);
+      // Beides wartet zugleich: der Bereich hat 400 ms zum Zeichnen, der Zeiger liegt davon 200 ms auf seinem Platz.
+      await page.evaluate((x) => { location.hash = x; }, s.hash);
+      await page.waitForTimeout(200);
       await page.mouse.move(w / 2, h - 5);
       await page.waitForTimeout(200);
       for (const f of await overflows(page)) found.push(`${s.name} ${w}×${h}: ${f}`);
