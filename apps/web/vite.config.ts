@@ -1,7 +1,11 @@
+import { astryxCss } from "./scripts/astryx-css.js";
+import { astryxTheme } from "./scripts/astryx-theme.js";
+import { slimTokens } from "./scripts/slim-tokens.js";
 import { thirdPartyLicenses } from "./scripts/third-party-licenses.js";
 import { webAppShell } from "./scripts/web-app-shell.js";
 import react from "@vitejs/plugin-react";
 import { execSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 // BSD-319: Version und Commit für „Problem melden“ und Settings → Diagnostics. V setzt der Desktop-Workflow (0.1.<Lauf>).
@@ -15,7 +19,9 @@ const commit = (() => {
 })();
 
 export default defineConfig({
-  plugins: [react(), thirdPartyLicenses(), webAppShell()],
+  plugins: [react(), astryxCss(), astryxTheme(), slimTokens(), thirdPartyLicenses(), webAppShell()],
+  // Meldungen der Astryx-Bausteine: eigene kleine Umsetzung statt Parser und Formatierer von FormatJS (src/icuMessage.ts).
+  resolve: { alias: [{ find: /^intl-messageformat$/, replacement: fileURLToPath(new URL("./src/icuMessage.ts", import.meta.url)) }] },
   define: {
     __BASED_VERSION__: JSON.stringify(process.env.V ?? process.env.BASED_VERSION ?? ""),
     __BASED_COMMIT__: JSON.stringify(commit),
