@@ -113,8 +113,8 @@ describe("Laden nach Bedarf (ADR 0017 Stufe B)", () => {
     expect(s.millis > far.millis || (s.millis === far.millis && s.counter > far.counter)).toBe(true);
   });
 
-  for (const seed of [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]) {
-    it(`zufällige Änderungen, Undo/Redo, Sync und Neuöffnen: gleich wie ein voll geladener Store (Saat ${seed})`, () => {
+  for (const rest of [false, true]) for (const seed of [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]) {
+    it(`zufällige Änderungen, Undo/Redo, Sync und Neuöffnen: gleich wie ein voll geladener Store (Saat ${seed}${rest ? ", Rest im Hintergrund" : ""})`, () => {
       const rnd = rng(seed);
       const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rnd() * xs.length)]!;
       const { open } = pair(seedRecords(rnd));
@@ -151,6 +151,8 @@ describe("Laden nach Bedarf (ADR 0017 Stufe B)", () => {
             both((s) => { const r = s.applyRemote([rec]); expect(r).toBeDefined(); });
           } else if (!upsert) both((s) => void s.applyRemote([], [keyOf("block", id) as RecordKeyString], new Map([[keyOf("block", id) as RecordKeyString, stamp]])));
         } else ({ eager, lazy } = open()); // neu öffnen: wieder nur das Gerüst
+        // Den Rest im Hintergrund holen, während weiter geändert wird (auch mitten in einer Sitzung)
+        if (rest && step % 40 === 39) { expect(lazy.loadMore()).toBe(true); expect(lazy.isPartial).toBe(false); }
         expect(lazy.clock.current, `Uhr nach Schritt ${step} (op ${op.toFixed(2)}, ${id} → ${target})`).toEqual(eager.clock.current);
         if (step % 7 === 0) sameView(eager, lazy, [pick(ids), pick(ids), pick(ids)], [pick(parents), pick(parents), "w"], `Schritt ${step}`);
       }
