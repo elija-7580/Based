@@ -104,6 +104,9 @@ final class BasedUITests: XCTestCase {
 
         tab("Search")
         photo("10-search")
+        let keys = app.keyboards.firstMatch
+        XCTAssertTrue(keys.waitForExistence(timeout: 5), "Search opened without the keyboard")
+        XCTAssertLessThan(app.webViews.buttons["Close search"].firstMatch.frame.midY, app.frame.height / 4, "Search does not use the room above the keyboard")
         row("Calendar")
         photo("13-calendar")
         bar("native-back")

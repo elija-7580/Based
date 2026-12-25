@@ -170,7 +170,8 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
     private var pages: [UINavigationController] = []
     private var pinned: NSKeyValueObservation?
     /// A tap on the clock scrolls to the top. iOS offers it to the one scroll view that asks for it, and the workspace
-    /// scrolls inside its page, so an empty one behind it takes the tap and passes it on.
+    /// scrolls inside its page, so an empty one behind it takes the tap and passes it on. It lies behind the pages, not
+    /// inside one: UIKit takes the first scroll view of a page for its content and ties bars and safe area to it.
     private let clock = UIScrollView()
 
     init(browser: WKWebView, send: @escaping (String, [Any]) -> Void, ask: @escaping (String, [Any], @escaping (Any?) -> Void) -> Void) {
@@ -196,6 +197,15 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
         clock.isAccessibilityElement = false
         clock.showsVerticalScrollIndicator = false
         clock.contentInsetAdjustmentBehavior = .never
+        view.insertSubview(clock, at: 0)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard clock.frame != view.bounds else { return }
+        clock.frame = view.bounds
+        clock.contentSize = CGSize(width: 1, height: view.bounds.height + 1)
+        clock.contentOffset.y = 1
     }
 
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
@@ -282,10 +292,6 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
         visible = page
         if browser.superview !== page.view {
             browser.translatesAutoresizingMaskIntoConstraints = false
-            clock.frame = page.view.bounds
-            clock.contentSize = CGSize(width: 1, height: page.view.bounds.height + 1)
-            clock.contentOffset.y = 1
-            page.view.addSubview(clock)
             page.view.addSubview(browser)
             NSLayoutConstraint.activate([
                 browser.topAnchor.constraint(equalTo: page.view.topAnchor), browser.bottomAnchor.constraint(equalTo: page.view.bottomAnchor),
