@@ -6,16 +6,37 @@
 // die unberührte Seite vor dem ersten Push weg, sonst stünde sie je Gerät einmal in der Seitenleiste.
 import { deleteForever, insertPage, keysBetween, subtree, type Block, type WorkspaceStore } from "@based/core";
 import { WELCOME_TITLE } from "../shell/storage.js";
-import { WELCOME_GUIDES } from "./welcomeGuides.js";
+import { FULL_BUILD_TITLE, WELCOME_GUIDES } from "./welcomeGuides.js";
 
 const LINES: readonly (readonly [type: string, text: string])[] = [
   ["text", "This is your workspace. Everything you write is saved on this device; connect a sync server in Settings to use it on other devices too."],
   ["heading2", "Start here"],
   ["todo", "Create a page with Create at the top of the sidebar"],
   ["todo", "Press ⌘K (Ctrl+K) to find any page"],
-  ["todo", "Drag pages in the sidebar to reorder or nest them"],
+  ["todo", "Find all your pages in the Library"],
   ["todo", "Pages you delete wait in the Trash"],
 ];
+
+type Line = readonly [type: string, text: string];
+
+/**
+ * Frühere Fassungen einzelner Zeilen (heutiger Text → was dort einmal stand). Wer eine Zeile der Willkommensseite oder
+ * der Anleitungen ändert, trägt die alte hier ein: Seiten auf Geräten behalten ihren Text, und eine unberührte alte Seite
+ * muss beim Verbinden weiter als unberührt gelten (docs/data-format.md).
+ */
+const FORMER: Readonly<Record<string, readonly string[]>> = {
+  "Create a page with Create at the top of the sidebar": ["Create a page with + next to Private in the sidebar"],
+  "Find all your pages in the Library": ["Drag pages in the sidebar to reorder or nest them"],
+  "People and files, next to your pages in the Library. Meetings are in the Calendar.": ["People, calls and files, under More in the sidebar."],
+  "Based works without an account. Your workspace lives in a file on this device and nothing leaves it unless you ask.":
+    ["Based works without an account. Your workspace lives in a file on this Mac and nothing leaves it unless you ask."],
+};
+
+/** Fassungen einer Anleitung: die heutige und, bis 24.12.2026, die ohne den Abschnitt über Aufgaben, Kalender und Mail. */
+function versions(lines: readonly Line[]): readonly (readonly Line[])[] {
+  const at = lines.findIndex(([, text]) => text === FULL_BUILD_TITLE);
+  return at < 0 ? [lines] : [lines, lines.slice(0, at)];
+}
 
 export function createWelcomePage(store: WorkspaceStore): string {
   return store.transact("Welcome", (tx) => {
@@ -37,8 +58,10 @@ function untouched(store: WorkspaceStore, id: string, title: string, lines: read
   const children = store.children("b:" + id).map((c) => store.blocks.get(c)!);
   const subpages = guides ? children.filter((c) => c.type === "page") : [];
   const own = children.filter((c) => !subpages.includes(c));
-  return own.length === lines.length
-    && own.every((c, i) => c.type === lines[i]![0] && c.text === lines[i]![1] && Object.keys(c.props ?? {}).length === 0 && store.children("b:" + c.id).length === 0)
+  const asWritten = (now: readonly Line[]) => own.length === now.length
+    && own.every((c, i) => c.type === now[i]![0] && (c.text === now[i]![1] || (FORMER[now[i]![1]] ?? []).includes(c.text as string)));
+  return versions(lines).some(asWritten)
+    && own.every((c) => Object.keys(c.props ?? {}).length === 0 && store.children("b:" + c.id).length === 0)
     && subpages.every((p) => { const g = WELCOME_GUIDES.find((x) => x.title === p.text); return g !== undefined && untouched(store, p.id, g.title, g.lines); });
 }
 

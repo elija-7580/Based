@@ -325,15 +325,15 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
   // Elija 24.12.2026: Die Leiste bleibt, wie sie ist; die Listen stehen in der Spalte des Bereichs daneben
   await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
   // People öffnet mit den Personen (13.12.2026); Companies steht darunter
-  await expect(area.getByRole("button", { name: /^People/ })).toHaveAttribute("aria-current", "page");
+  await expect(area.getByRole("button", { name: /^All people/ })).toHaveAttribute("aria-current", "page");
   await area.getByRole("button", { name: /^Companies/ }).click();
   await expect(area.getByRole("button", { name: /^Companies/ })).toHaveAttribute("aria-current", "page");
   // Zeilen sind 32 px hoch (Standardgröße md)
-  expect((await area.getByRole("button", { name: /^People/ }).boundingBox())!.height).toBe(32);
-  await area.getByRole("button", { name: /^People/ }).click();
+  expect((await area.getByRole("button", { name: /^All people/ }).boundingBox())!.height).toBe(32);
+  await area.getByRole("button", { name: /^All people/ }).click();
   await expect(page).toHaveURL(/#customers-people$/);
-  await expect(area.getByRole("button", { name: /^People/ })).toHaveAttribute("aria-current", "page");
-  await expect(area.getByRole("button", { name: /^People/ })).toContainText("1");
+  await expect(area.getByRole("button", { name: /^All people/ })).toHaveAttribute("aria-current", "page");
+  await expect(area.getByRole("button", { name: /^All people/ })).toContainText("1");
   await area.getByRole("button", { name: "Follow-ups" }).click();
   await expect(page).toHaveURL(/#customers-sales$/);
   await area.getByRole("button", { name: "Sales", exact: true }).click();
@@ -369,7 +369,7 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
   }
   // die Seite einer Person behält die Leiste, „People“ bleibt markiert
   await open(page, "customer-" + person.id);
-  await expect(area.getByRole("button", { name: /^People/ })).toHaveAttribute("aria-current", "page");
+  await expect(area.getByRole("button", { name: /^All people/ })).toHaveAttribute("aria-current", "page");
   await area.getByRole("button", { name: /^Companies/ }).click();
   await expect(page).toHaveURL(/#customers-companies$/);
 });
