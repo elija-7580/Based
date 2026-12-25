@@ -79,13 +79,14 @@ final class BasedUITests: XCTestCase {
         photo("07-database")
         bar("native-back")
         row("Launch plan")
+        // A cold simulator draws seconds behind. Swipe the page that is on the screen, not the one before.
+        XCTAssertTrue(app.navigationBars.buttons["native-Page comments"].waitForExistence(timeout: 15), "The page did not open")
         photo("08-page")
         // From the edge, held halfway: the page follows the finger and Home lies below.
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
         edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        pause(1)
+        XCTAssertTrue(app.navigationBars.buttons["native-back"].waitForNonExistence(withTimeout: 8), "The swipe from the edge did not go back")
         photo("08b-swiped-back")
-        XCTAssertFalse(app.navigationBars.buttons["native-back"].exists, "The swipe from the edge did not go back")
         row("Launch plan")
         bar("native-Page menu")
         XCTAssertTrue(app.buttons["Version history"].waitForExistence(timeout: 5), "The page menu of iOS did not open")
