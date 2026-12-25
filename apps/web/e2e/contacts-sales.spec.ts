@@ -67,31 +67,31 @@ for (const theme of ["light", "dark"] as const) {
 
     // Beziehung zu einer bekannten Person: der Satz steht vor dem Speichern da
     await relations.getByRole("button", { name: "Add relationship" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByTestId("customers-relation-type").getByRole("button").click();
+    const form = page.getByTestId("customers-add-relation");
+    await form.getByTestId("customers-relation-type").getByRole("button").click();
     await page.getByRole("menuitem", { name: "Reports to" }).click();
-    await dialog.getByLabel("Person").fill("Jane Doe");
-    await expect(dialog.getByRole("button", { name: "Add relationship" })).toBeDisabled();
-    await dialog.getByLabel("Person").fill("lena haddad");
-    await expect(dialog.getByTestId("customers-relation-plan")).toHaveText("Jane Doe: reports to Lena Haddad.");
-    await dialog.getByLabel("Note").fill("Since 2025");
+    await form.getByLabel("Person").fill("Jane Doe");
+    await expect(form.getByRole("button", { name: "Add relationship" })).toBeDisabled();
+    await form.getByLabel("Person").fill("lena haddad");
+    await expect(form.getByTestId("customers-relation-plan")).toHaveText("Jane Doe: reports to Lena Haddad.");
+    await form.getByLabel("Note").fill("Since 2025");
     await shots(page, "relation-dialog", theme, browserName);
-    await dialog.getByRole("button", { name: "Add relationship" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await form.getByRole("button", { name: "Add relationship" }).click();
+    await expect(page.getByTestId("customers-add-relation")).toHaveCount(0);
     await expect(relations.locator("li")).toHaveCount(1);
     await expect(relations.locator("li")).toContainText("Lena Haddad");
     await expect(relations.locator("li")).toContainText("Reports to · Acme · Since 2025");
 
     // eine unbekannte Person wird angelegt; dieselbe Beziehung entsteht kein zweites Mal
     await relations.getByRole("button", { name: "Add relationship" }).click();
-    await page.getByRole("dialog").getByLabel("Person").fill("Newt Scamander");
+    await page.getByTestId("customers-add-relation").getByLabel("Person").fill("Newt Scamander");
     await expect(page.getByTestId("customers-relation-plan")).toContainText("isn't in Customers yet and will be added");
-    await page.getByRole("dialog").getByLabel("Person").press("Enter");
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByTestId("customers-add-relation").getByLabel("Person").press("Enter");
+    await expect(page.getByTestId("customers-add-relation")).toHaveCount(0);
     await expect(relations.locator("li")).toHaveCount(2);
     await relations.getByRole("button", { name: "Add relationship" }).click();
-    await page.getByRole("dialog").getByLabel("Person").fill("Newt Scamander");
-    await page.getByRole("dialog").getByLabel("Person").press("Enter");
+    await page.getByTestId("customers-add-relation").getByLabel("Person").fill("Newt Scamander");
+    await page.getByTestId("customers-add-relation").getByLabel("Person").press("Enter");
     await expect(page.getByTestId("customer-notice")).toContainText("already there");
     await expect(relations.locator("li")).toHaveCount(2);
 
