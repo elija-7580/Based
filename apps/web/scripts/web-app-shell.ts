@@ -31,7 +31,7 @@ export function shellManifest(files: string[], channel: string | undefined, hash
 }
 
 /**
- * Test builds only (BASED_LAZY_SHELL=on): the same worker, but it fetches and verifies each file on first use. The shipped
+ * Test builds only (BASED_LAZY_SHELL=on, used in Chromium): the same worker, but it fetches and verifies each file on first use. The shipped
  * worker stores all of the app right after the first load. Every browser test starts with an empty profile, so that
  * alone took a third of the computing time of the whole browser run.
  */

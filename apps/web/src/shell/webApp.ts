@@ -6,8 +6,10 @@ type ShellState = "installing" | "ready" | "waiting" | "unavailable" | "insecure
 interface WebAppState { shell: ShellState; prompt?: Prompt; installed?: boolean }
 
 // Test builds (scripts/web-app-shell.ts). A test that opens the app offline asks for the shipped worker instead.
+// Chromium only (userAgentData): the lazy worker is active within moments, and in WebKit Playwright no longer sees the
+// requests of a page with an active worker, so routes would silently stop applying after the first reload.
 declare const __BASED_LAZY_SHELL__: boolean;
-const lazyShell = () => typeof __BASED_LAZY_SHELL__ !== "undefined" && __BASED_LAZY_SHELL__
+const lazyShell = () => typeof __BASED_LAZY_SHELL__ !== "undefined" && __BASED_LAZY_SHELL__ && "userAgentData" in navigator
   && (globalThis as { __basedFullShell?: boolean }).__basedFullShell !== true;
 
 let state: WebAppState = { shell: "installing" };
