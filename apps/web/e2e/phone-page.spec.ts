@@ -27,22 +27,30 @@ const open = async (page: Page, title: string) => {
 };
 const write = async (page: Page, words: string) => { for (const c of words) { const at = (await text(page))!.caret?.from ?? 0; await edit(page, { op: "text", from: at, to: at, insert: c }); } };
 
-test("Eine Seite beschreibt sich, und was iOS schreibt, bleibt nach dem Neuladen", async ({ page }) => {
-  const id = await open(page, "Trip to Graz");
-  expect(await part(page, "page")).toMatchObject({ title: "Trip to Graz", links: [] });
-  await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
-  // Nichts doppelt: Den Text zeichnet nur iOS.
-  await expect(page.getByTestId("block-editor")).toHaveCount(0);
-  await edit(page, { op: "end" });
-  await write(page, "- Tickets\nHotel\n\n## Plan");
-  expect(await lines(page)).toEqual(["bullet:Tickets", "bullet:Hotel", "h2:Plan"]);
-  await act(page, "page", "title", "Trip to Linz");
-  await expect.poll(async () => (await part(page, "page"))?.title).toBe("Trip to Linz");
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __based: { client: { getState(): { status: { state: string } } } } }).__based.client.getState().status.state)).toMatch(/local|synced/);
-  await page.waitForTimeout(500);
-  await page.reload();
-  await expect.poll(() => lines(page), { timeout: 30000 }).toEqual(["bullet:Tickets", "bullet:Hotel", "h2:Plan"]);
-  expect((await part(page, "page"))?.title).toBe("Trip to Linz");
+// Mit dauerhaftem Profil: Ohne eins hat WebKit keinen Speicher, der ein Neuladen übersteht (BSD-416, persist-reload.spec.ts).
+test("Eine Seite beschreibt sich, und was iOS schreibt, bleibt nach dem Neuladen", async ({ playwright, browserName, baseURL }, info) => {
+  const context = await playwright[browserName].launchPersistentContext(info.outputPath("profile"), { baseURL: baseURL!, viewport: { width: 402, height: 874 }, hasTouch: true });
+  try {
+    const page = context.pages()[0] ?? await context.newPage();
+    await openShell(page);
+    const id = await open(page, "Trip to Graz");
+    expect(await part(page, "page")).toMatchObject({ title: "Trip to Graz", links: [] });
+    await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
+    // Nichts doppelt: Den Text zeichnet nur iOS.
+    await expect(page.getByTestId("block-editor")).toHaveCount(0);
+    await edit(page, { op: "end" });
+    await write(page, "- Tickets\nHotel\n\n## Plan");
+    expect(await lines(page)).toEqual(["bullet:Tickets", "bullet:Hotel", "h2:Plan"]);
+    await act(page, "page", "title", "Trip to Linz");
+    await expect.poll(async () => (await part(page, "page"))?.title).toBe("Trip to Linz");
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __based: { client: { getState(): { status: { state: string } } } } }).__based.client.getState().status.state)).toBe("local");
+    await page.waitForTimeout(500);
+    await page.reload();
+    await expect.poll(() => lines(page), { timeout: 30000 }).toEqual(["bullet:Tickets", "bullet:Hotel", "h2:Plan"]);
+    expect((await part(page, "page"))?.title).toBe("Trip to Linz");
+  } finally {
+    await context.close();
+  }
 });
 
 test("„@“ verlinkt eine Seite, ein Tipp öffnet sie, dort steht der Backlink", async ({ page }) => {

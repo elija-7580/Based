@@ -169,8 +169,8 @@ test("Umbenennen, Anheften, Suchen und Löschen", async ({ page }) => {
   await act(page, "list", "tap", (await rows(page))[0]!.id);
   await expect.poll(async () => (await part(page, "chat"))?.["focus"]).toMatchObject({ at: (await answer(page))!.id });
   await back(page);
-  await act(page, "list", "search", "");
-  await expect.poll(async () => (await list(page))!.sections[0]?.id).toBe("pinned");
+  // Zurück steht wieder die ganze Liste, die Suche ist vorbei.
+  await expect.poll(async () => (await list(page))?.sections[0]?.id).toBe("pinned");
   await act(page, "list", "action", (await rows(page))[0]!.id, "delete");
   await expect.poll(async () => (await list(page))!.empty?.title).toBe("No chats yet");
   await expect(page.locator(".based-toast")).toBeVisible();

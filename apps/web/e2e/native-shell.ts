@@ -25,7 +25,8 @@ export async function openShell(page: Page) {
         const old = shell.parts["text"] as unknown as Text | null | undefined;
         const lines = p.first ? [] : [...old!.lines];
         lines.splice(p.at, p.gone, ...p.lines);
-        shell.parts["text"] = { ...p, lines, suggest: p.suggest ?? (p.first ? [] : old!.suggest) } as unknown as Part;
+        // Ohne Schreibmarke im Stück bleibt sie, wo sie ist, wie im Textfeld von iOS (kommt nur eine Vorschlagsliste nach).
+        shell.parts["text"] = { ...p, ...(p.caret ?? p.first ? {} : { caret: old!.caret }), lines, suggest: p.suggest ?? (p.first ? [] : old!.suggest) } as unknown as Part;
       } else if (m.op === "part" && m.part === "turns" && m.model) {
         // Der Verlauf eines Chats: nur, was sich geändert hat (mobile/NativeChat.tsx).
         const p = m.model as unknown as { page: string; chat: string; order: string[]; set: { id: string }[] }, old = (shell.parts["turns"] as unknown as { all: { id: string }[] } | undefined)?.all ?? [];

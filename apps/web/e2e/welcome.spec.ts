@@ -614,7 +614,7 @@ test("Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen", a
       if (browserName === "webkit") await welcome(page).getByRole("button", { name: /^Continue/ }).click(); else await swipe(-120);
       await expect(step(page)).toHaveAttribute("data-step", "data");
       const data = await main();
-      expect(data.width).toBeGreaterThan(width - 40);
+      expect(data.width).toBeGreaterThanOrEqual(width - 40); // 2 × 16 Rand und in WebKit am Rechner 8 für den Rollbalken
       // Darunter nur „Back“ und „Skip“, dann endet der Schirm: Vor dem ersten Ort gibt es keine Leiste.
       await expect(page.locator(".phone-dock")).toBeHidden();
       const panel = (await welcome(page).locator("xpath=ancestor::*[contains(@class,'panel')][1]").boundingBox())!, rest = panel.y + panel.height - data.end;
