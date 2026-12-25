@@ -349,6 +349,8 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
     }
 
     private func adopt(_ page: BarsPage) {
+        // The page before lets go of its list first: tied to one that lies in another page, iOS lays both out in turns, forever.
+        if visible !== page { visible?.setContentScrollView(nil) }
         visible = page
         if stage.parent !== page {
             stage.willMove(toParent: nil)
