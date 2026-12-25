@@ -42,6 +42,8 @@ const WEB_READS = new Set(["web_fetch", "web_search"]);
 const STAMPED = new Set(["started", "toolStart", "toolUse", "toolResult", "thinking", "text", "usage", "failed", "result"]);
 export interface AgentRunBackend {
   runs(): Promise<Rec<RunData>[]>;
+  /** Ein einzelner Lauf. Ohne diesen Weg liest der Runner dafür alle Läufe (`runs`), auch die ganze Vergangenheit. */
+  run?(id: string): Promise<Rec<RunData> | undefined>;
   claimRun(id: string, owner: string): Promise<boolean>;
   updateRun(id: string, patch: RunPatch): Promise<Rec<RunData> | undefined>;
   /** Rückfrage eines Werkzeugs beantworten (Lauf der Art „request“): der Host führt den gespeicherten Aufruf aus. */
@@ -114,6 +116,11 @@ export interface AgentRunnerOptions {
   autoRetry?: boolean;
   now?: () => number;
   onChange?: () => void;
+  /**
+   * Ein Platz wurde frei, während beim letzten Takt noch Läufe warteten: der Host soll jetzt `tick` rufen, statt sie
+   * bis zu seinem nächsten Takt (30 s) stehen zu lassen.
+   */
+  onFree?: () => void;
   /** Welche Werkzeuge schreiben (für „Ask before edits“). */
   isWrite?: (name: string) => boolean;
   /** BSD-245: Pfade einer Seite für Pfad-Regeln (`pagePathCandidates` dort, wo der Store liegt). */
@@ -140,6 +147,10 @@ export class AgentRunner {
   private readonly owner: string;
   private stopped = false;
   private running = new Map<string, AbortController>();
+  /** Läufe, deren Übernahme gerade läuft: sie zählen schon als belegter Platz. */
+  private claiming = new Set<string>();
+  /** Beim letzten Takt blieben wartende Läufe liegen (`onFree`). */
+  private waiting = false;
   private approvals: { runID: string; call: ToolCall; resolve: (ok: boolean) => void }[] = [];
   /** BSD-168: Freigaben aus Run-Records, deren Lauf in keinem lebenden Prozess mehr wartet (Neuladen, anderer Tab). */
   private stored: (PendingRunApproval & { server?: string })[] = [];
@@ -149,6 +160,11 @@ export class AgentRunner {
   }
 
   private now = () => (this.o.now ?? Date.now)();
+
+  private async run(id: string): Promise<Rec<RunData> | undefined> {
+    const b = this.o.backend;
+    return b.run ? b.run(id) : (await b.runs()).find((r) => r.id === id);
+  }
 
   get pendingApprovals(): readonly PendingRunApproval[] {
     const live = this.approvals.map(({ runID, call }) => ({ runID, call }));
@@ -180,7 +196,7 @@ export class AgentRunner {
     this.stored = this.stored.filter((x) => x !== s);
     this.o.onChange?.();
     const b = this.o.backend;
-    const run = (await b.runs()).find((r) => r.id === runID);
+    const run = await this.run(runID);
     if (!run || run.data.status !== "needsYou" || run.data.approval?.callID !== callID) return;
     const expectedApproval = run.data.approval;
     if (expectedApproval.server !== s.server || expectedApproval.name !== s.call.name || !canonicalEqual(expectedApproval.arguments, s.call.arguments)) return;
@@ -266,7 +282,8 @@ export class AgentRunner {
     // Budget je Plan: ist es aufgebraucht, starten keine weiteren Schritte (der Plan zeigt „Needs you“).
     const budgets = this.o.backend.plans ? planBudgets(await this.o.backend.plans().catch(() => []), runs) : undefined;
     const holds = runs.filter((r) => r.data.budgetHold && toMs(r.data.budgetHold.until) > this.now());
-    const queued = startableRuns(runs).filter((r) => {
+    const startable = startableRuns(runs);
+    const queued = startable.filter((r) => {
       if (!onAgentDevice(r.data, this.o.deviceID, this.o.pinnedOnly)) return false;
       if (this.o.canStart && !this.o.canStart(r)) return false;
       if (retryWaits(r.data, this.now())) return false;
@@ -285,8 +302,17 @@ export class AgentRunner {
       busy.add(data.scheduleID);
       return true;
     });
-    const free = (this.o.concurrency ?? 2) - this.running.size;
-    for (const r of ready.slice(0, Math.max(0, free))) void this.start(r.id);
+    // Der Reihe nach übernehmen, bis alle Plätze belegt sind. Ein Lauf, den gerade niemand übernehmen darf (pausiertes
+    // Projekt, Agent noch nicht abgeglichen), hält die dahinter nicht auf.
+    let taken = 0;
+    for (const r of ready) {
+      if (this.stopped || this.running.size + this.claiming.size >= (this.o.concurrency ?? 2)) break;
+      const work = await this.take(r.id);
+      if (!work) continue;
+      taken += 1;
+      void work();
+    }
+    this.waiting = startable.length > taken;
   }
 
   /** Stand nach einem Fehler: von selbst wieder eingereiht, wenn das sicher ist und helfen kann, sonst gescheitert. */
@@ -329,11 +355,25 @@ export class AgentRunner {
 
   /** Einen wartenden Lauf ausführen (wartet bis zum Ende). */
   async start(runID: string): Promise<void> {
-    if (this.stopped || this.running.has(runID)) return;
+    await (await this.take(runID))?.();
+  }
+
+  /** Lauf übernehmen und seinen Platz belegen. Gibt die Arbeit zurück; `undefined`: nicht zu haben. */
+  private async take(runID: string): Promise<(() => Promise<void>) | undefined> {
+    if (this.stopped || this.running.has(runID) || this.claiming.has(runID)) return undefined;
+    this.claiming.add(runID);
+    try {
+      if (!(await this.o.backend.claimRun(runID, this.owner))) return undefined;
+      const abort = new AbortController();
+      this.running.set(runID, abort);
+      return () => this.work(runID, abort);
+    } finally {
+      this.claiming.delete(runID);
+    }
+  }
+
+  private async work(runID: string, abort: AbortController): Promise<void> {
     const b = this.o.backend;
-    if (!(await b.claimRun(runID, this.owner))) return;
-    const abort = new AbortController();
-    this.running.set(runID, abort);
     this.o.onChange?.();
     const started = this.now();
     let selected: string | undefined;
@@ -356,7 +396,7 @@ export class AgentRunner {
     }, 60_000);
     let claimed: { id: string; call: string } | undefined;
     const execute = async () => {
-      const run = (await b.runs()).find((r) => r.id === runID);
+      const run = await this.run(runID);
       if (!run || !onAgentDevice(run.data, this.o.deviceID, this.o.pinnedOnly)) return;
       const main = await b.main();
       const projects = await b.projects();
@@ -484,7 +524,9 @@ export class AgentRunner {
         }),
       };
       const agentID = run.data.agentID ?? MAIN_AGENT_ID;
-      const allRuns = await b.runs();
+      // Die ganze Vergangenheit nur lesen, wenn eine Grenze gesetzt ist, die daran gemessen wird.
+      const limited = main.monthlyBudgetEUR !== undefined || main.dailyTokenBudget !== undefined || project?.data.budgetEUR !== undefined || !!run.data.planID;
+      const allRuns = limited ? await b.runs() : [];
       const agentLow = budgetForceLow(main, allRuns, agentID, this.now());
       const projectSpent = project?.data.budgetEUR !== undefined ? projectSpentThisMonth(allRuns, project.id, this.now()) : 0;
       if (!agentLow.forceLow && project && budgetLevel(projectSpent, project.data.budgetEUR) === "warning") {
@@ -515,13 +557,18 @@ export class AgentRunner {
         : run.data.instructions ?? run.name;
       events.push({ type: "userMessage", text: prompt, at: this.now(), agentPrompt: true });
       let cost = run.data.costEUR, final = "", failed: string | undefined;
-      const meter = meteredEngine(engine, (patch) => update(patch), async (addUsage) => {
-        const updated = await update({ addUsage });
+      const meter = meteredEngine(engine, (patch) => update(patch), async (addUsage, _model, settled) => {
+        const updated = await update({ addUsage, ...(settled ? { reserveUSD: null } : {}) });
         if (!updated || updated.data.status === "cancelled") abort.abort();
         cost = updated?.data.costEUR ?? cost;
       });
+      const before: Rec<RunData>[] = [];
+      for (const id of Array.isArray(run.data.dependsOn) ? run.data.dependsOn : []) {
+        const dep = typeof id === "string" ? await this.run(id) : undefined;
+        if (dep) before.push(dep);
+      }
       const pack = b.contextPack ? await b.contextPack(runID).catch(() => "") : "";
-      const graph = [dependencyContext(run.data, runsByID(await b.runs())), pack].filter(Boolean).join("\n");
+      const graph = [dependencyContext(run.data, runsByID(before)), pack].filter(Boolean).join("\n");
       const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");
       const history = prior.length ? historyFromEvents(prior) : undefined;
       // Zeitachse des Laufs (Multica-Abgleich): fertige Ereignisse tragen ihre Uhrzeit (`at`, ms seit 1970; zusätzliches
@@ -564,7 +611,7 @@ export class AgentRunner {
       }
       if (expired || staleApproval) return;
       if (!meter.state.started && meter.state.refusal.includes(BUDGET_BUSY) && !abort.signal.aborted) {
-        const current = (await b.runs()).find((r) => r.id === runID);
+        const current = await this.run(runID);
         if (current?.data.status === "running" && current.data.lease?.owner === this.owner) {
           await update({ status: "queued", result: BUDGET_BUSY, lease: null, ...(resume ? { resume } : {}) });
         }
@@ -575,7 +622,7 @@ export class AgentRunner {
         // Erst nach dem letzten Ereignis speichern. Keine wartende Engine, kein belegter Slot und keine
         // Schlussmeldung, die die offene Frage beim nächsten Takt oder nach einem Neustart überschreibt.
         await b.chatSave(chat.id, 0, transcript());
-        const current = (await b.runs()).find((r) => r.id === runID);
+        const current = await this.run(runID);
         if (current?.data.status === "running" && current.data.lease?.owner === this.owner) {
           const server = this.o.approvalGate?.register(current, deferred);
           if (!server) throw new Error("Could not register the approval. No action was taken.");
@@ -598,7 +645,7 @@ export class AgentRunner {
         ? earlier + (approvedCallID === undefined || failed ? "\n\nThe memories of this run were not saved." : "")
         : failed ? failure(failed) : ((summary || "Done") + planned);
       if (earlier !== undefined) failed = undefined;
-      const stillThere = (await b.runs()).find((r) => r.id === runID);
+      const stillThere = await this.run(runID);
       if (!stillThere || stillThere.data.status === "cancelled") return;
       if (held.length && !failed && !abort.signal.aborted) {
         // Eine Freigabe für alle Merksätze, auf dem gespeicherten Weg: übersteht Neustart und geschlossene App.
@@ -625,7 +672,7 @@ export class AgentRunner {
         }, ms);
       })]);
     } catch (e) {
-      const current = (await b.runs().catch(() => [])).find((r) => r.id === runID);
+      const current = await this.run(runID).catch(() => undefined);
       const message = failure(e instanceof Error ? e.message : String(e));
       await b.updateRun(runID, { requireOwner: this.owner, ...(current ? this.outcome(current.data, message) : { status: "failed" as const, result: message }), durationMs: Math.max(0, this.now() - started), lease: null }).catch(() => undefined);
     } finally {
@@ -637,7 +684,12 @@ export class AgentRunner {
       this.o.onChange?.();
       // Endet der Lauf mit einer Frage am Record (gesammelte Merksätze), ist sie sofort zu beantworten, nicht erst
       // nach dem nächsten Takt.
-      if (!this.stopped) void this.o.backend.runs().then((runs) => this.syncStored(runs)).catch(() => undefined);
+      if (!this.stopped) {
+        void this.run(runID).then(async (r) => {
+          if (r?.data.status === "needsYou" || this.stored.some((s) => s.runID === runID)) this.syncStored(await b.runs());
+        }).catch(() => undefined);
+        if (this.waiting) this.o.onFree?.();
+      }
       if (claimed) {
         try { this.o.approvalGate?.finish(claimed.id, "uncertain"); }
         catch { /* Beim Beenden kann die Datenbank schon geschlossen sein. Auch „running“ bleibt gesperrt. */ }

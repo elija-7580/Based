@@ -11,7 +11,7 @@ import { onAgentDevice, TaskRowAgents, RunRows, RUN_TYPE, SCHEDULE_TYPE, type Ra
 import { isTaskTracker, parseKey, type WorkspaceStore } from "@based/core";
 import { configuredReplays } from "./replay.js";
 import { BackgroundProjects } from "./background.js";
-import { adoptHomeTasks } from "./home-tasks.js";
+import { adoptHomeTasks, HomeWatch } from "./home-tasks.js";
 import type { EffectLedger } from "./effect-ledger.js";
 import type { Logger } from "./log.js";
 
@@ -56,7 +56,7 @@ function approvalGate(ledger: EffectLedger): NonNullable<AgentRunnerOptions["app
 export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?: RankAgentFacts): AgentRunBackend {
   const a = <T>(f: () => T) => Promise.resolve().then(f);
   return {
-    runs: () => a(() => agents.runs()), claimRun: (id, o) => a(() => agents.claimRun(id, o)), updateRun: (id, p) => a(() => agents.updateRun(id, p)),
+    runs: () => a(() => agents.runs()), run: (id) => a(() => agents.run(id)), claimRun: (id, o) => a(() => agents.claimRun(id, o)), updateRun: (id, p) => a(() => agents.updateRun(id, p)),
     createRun: (d) => a(() => agents.createRun(d)), main: () => a(() => agents.main()), projects: () => a(() => agents.projects()),
     schedules: () => a(() => agents.schedules()), claimSchedule: (id, n) => a(() => agents.claimSchedule(id, n)),
     fireDueSchedule: (id, n) => a(() => agents.fireDueSchedule(id, n)),
@@ -83,6 +83,7 @@ export class Scheduler {
   /** Teil 2: führt Läufe aus, wenn ein Modell eingerichtet ist. */
   readonly runner: AgentRunner | undefined;
   readonly projects: BackgroundProjects | undefined;
+  private readonly home: HomeWatch | undefined;
   /** Mit aktiver Engine zählen auch Offline-Änderungen aus dem Sync. */
   readonly routines: RoutineWatcher;
   private wake: ReturnType<typeof setImmediate> | undefined;
@@ -102,9 +103,10 @@ export class Scheduler {
         replays: opts.replays ?? configuredReplays(opts.log),
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
         runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
-        approvals: "defer", autoRetry: true, companyPathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
+        approvals: "defer", autoRetry: true, onFree: () => this.wakeRunner(), companyPathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
+    this.home = this.runner && !opts.pinnedOnly && opts.modelReady ? new HomeWatch(this.agents, () => { void this.adoptHome(); }) : undefined;
     this.routines = new RoutineWatcher(store, () => this.ownedSchedules(), {
       now: this.now, receiveRemote: !!opts.engine, ...(opts.journal ? { journal: opts.journal } : {}),
     });
@@ -148,7 +150,10 @@ export class Scheduler {
       this.routines.note(c);
       this.armEvents();
       if (!this.store.isReadOnly) this.runRows.noteChange(c);
-      if (!tasks || this.store.isReadOnly) return;
+      if (this.store.isReadOnly) return;
+      this.projects?.noteChange(c);
+      this.home?.noteChange(c);
+      if (!tasks) return;
       tasks.noteChange(c);
       for (const key of c.keys) {
         const { kind, id } = parseKey(key);
@@ -237,6 +242,7 @@ export class Scheduler {
     this.unobserve?.();
     this.unobserve = undefined;
     this.projects?.stop();
+    this.home?.stop();
     return this.runner?.shutdown().catch(() => this.opts.log?.warning("scheduler: could not hand over active runs"));
   }
 
@@ -245,14 +251,17 @@ export class Scheduler {
     const fired = this.tick();
     const projects = this.projects?.cycle().catch((e: unknown) => this.opts.log?.warning("scheduler: project failed", { error: e instanceof Error ? e.name : "unknown" }));
     if (this.runner && !this.store.isReadOnly) {
-      if (!this.opts.pinnedOnly && this.opts.modelReady) {
-        await adoptHomeTasks(this.agents, this.owner, this.now(), this.opts.modelReady)
-          .catch((e: unknown) => this.opts.log?.warning("scheduler: request from Home failed", { error: e instanceof Error ? e.name : "unknown" }));
-      }
+      await this.adoptHome();
       await this.runner.tick(false).catch((e: unknown) => this.opts.log?.warning("scheduler: run failed", { error: e instanceof Error ? e.name : "unknown" }));
     }
     await projects;
     return fired;
+  }
+
+  private async adoptHome() {
+    if (!this.home || !this.opts.modelReady || this.store.isReadOnly) return;
+    await adoptHomeTasks(this.agents, this.owner, this.now(), this.opts.modelReady)
+      .catch((e: unknown) => this.opts.log?.warning("scheduler: request from Home failed", { error: e instanceof Error ? e.name : "unknown" }));
   }
 
   hasRun(id: string): boolean {
