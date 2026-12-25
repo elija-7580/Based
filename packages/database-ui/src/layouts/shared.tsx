@@ -235,6 +235,10 @@ export function useRowMenu() {
   return [menu, setMenu] as const;
 }
 
+/** Warum keine Zeile da ist: die Suche, ein Filter oder weil es noch keine gibt. */
+export const noRows = (noun: readonly [string, string] | undefined, search: string | undefined, filtered: boolean): string =>
+  `No ${noun?.[1] ?? "pages"} ${search?.trim() ? `match “${search.trim()}”` : filtered ? "match the filters" : "yet"}.`;
+
 export function EmptyState({ children }: { children: React.ReactNode }) {
   return <div className="dbui-empty" role="status">{children}</div>;
 }

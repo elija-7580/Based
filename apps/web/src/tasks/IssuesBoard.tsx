@@ -6,6 +6,7 @@
 // O öffnet es auf GitHub. Aktionen der gewählten Karte stehen oben rechts wie bei Runs. Spalten und
 // Karten sind dieselben Bausteine wie dort (team.css), gerechnet in ./issues.ts. Nichts hier schreibt ohne einen Klick
 // nach GitHub: Schließen geht nur über IssueReview mit eigener Bestätigung.
+import { AgentText } from "../components/AgentText.js";
 import type { AgentSnapshot, Assignee } from "@based/brain";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { StatusCircle, type CircleState } from "@based/ui";
@@ -156,7 +157,7 @@ export function IssuesBoard({ client, snap, writable }: { client: StoreClient; s
       </div>
       <BasedSheet open={!!detail} onClose={closeSheet} title={detail?.title ?? "Issue"} {...(detail ? { subtitle: `${detail.repo} #${detail.number} · ${labelOf(detail)} · ${detail.state}` } : {})} testID="issue-detail">
         {detail && detailTask ? <span className="issue-detail">
-          {result ? <span className="issue-result">{result}</span> : null}
+          {result ? <AgentText text={result} testID="issue-result" /> : null}
           {detail.people.length ? <span className="t-desc">{detail.column === "working" ? "Working on it: " : "Worked on by "}{detail.people.join(", ")}</span> : <span className="t-desc">Nobody works on this yet.</span>}
           <span className="task-actions">
             {canAssign(detail) ? <BasedMenu label="Assign" variant={detail.runID ? "secondary" : "primary"} items={assignItems(detail)} /> : null}

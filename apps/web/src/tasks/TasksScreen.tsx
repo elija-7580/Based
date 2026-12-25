@@ -5,7 +5,9 @@
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
 import { composerDraft } from "../shell/composerDraft.js";
 import { ModelState, type ModelSetup } from "../components/ModelState.js";
+import { askedPage } from "../home/ApprovalDetails.js";
 import { ApprovalRequest } from "../home/ApprovalRequest.js";
+import { askingAgent } from "../home/RunApproval.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
@@ -16,8 +18,9 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { useComposeMention } from "../components/useComposeMention.js";
+import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
-import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
+import { actionLabel, budgetLevel, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -26,6 +29,7 @@ import { WorkflowDialog } from "./WorkflowDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Icon } from "../icons.js";
 import { AreaActions } from "../shell/AreaActions.js";
+import { useAreaView } from "../shell/areaView.js";
 import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { needsUser } from "@based/brain";
 import { approvalSentence } from "@based/brain/home";
@@ -41,9 +45,8 @@ import { requestCreate, useCreateIntent } from "../shell/createIntent.js";
 import { holdTyping } from "../shell/holdTyping.js";
 
 type Tab = "tasks" | "issues" | "requests";
-const TAB_KEY = "based.tasks.tab";
-const asTab = (id: string | null): Tab => (id === "requests" || id === "issues" ? id : "tasks");
-const savedTab = (): Tab => { try { return asTab(sessionStorage.getItem(TAB_KEY)); } catch { return "tasks"; } };
+const asTab = (id: string | undefined): Tab => (id === "requests" || id === "issues" ? id : "tasks");
+const PROJECT = "project/";
 
 export function TasksScreen({ request, client, state, onReview, onSetup, onOpenProject }: {
   /** Dieser Auftrag aus der Adresse (#tasks/<id>): „Requests“ geht auf, seine Karte ist markiert. */
@@ -54,8 +57,9 @@ export function TasksScreen({ request, client, state, onReview, onSetup, onOpenP
 }) {
   // Ohne KI (Schalter in Einstellungen) bleibt Tasks da; es fehlen nur Requests und Workflow, die von Agenten handeln.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
-  const [picked, setTab] = useState<Tab>(() => (request ? "requests" : savedTab()));
-  useEffect(() => { if (request) setTab("requests"); }, [request]);
+  // Liste, Issues, Requests und ein gefiltertes Projekt stehen in der Adresse: Zurück geht durch sie.
+  const place = useAreaView();
+  const picked = asTab(place.at ?? (request ? "requests" : undefined));
   // GitHub-Issues gibt es erst, wenn der Server welche geholt hat (Verbindung GitHub).
   const hasIssues = (state.agents?.tasks ?? []).some(isIssue);
   const tab: Tab = !ai || (picked === "issues" && !hasIssues) ? "tasks" : picked;
@@ -78,7 +82,8 @@ export function TasksScreen({ request, client, state, onReview, onSetup, onOpenP
     return () => window.removeEventListener("keydown", onKey);
   }, [tab, paneActive, ai]);
   // Projekt aus der Leiste: filtert alle Ansichten (wie ein Projekt bei Macro); nochmal klicken hebt auf.
-  const [project, setProject] = useState<string>();
+  const project = place.at?.startsWith(PROJECT) ? place.at.slice(PROJECT.length) : undefined;
+  const setProject = (id: string | undefined, opts?: { settle?: boolean }) => place.go(id === undefined ? undefined : PROJECT + id, opts);
   const known = nav?.projects.some((p) => p.id === project) ? project : undefined;
   // Mit gewähltem Projekt zählt der Kopf nur dessen offene Aufgaben.
   const chosen = nav?.projects.find((p) => p.id === known);
@@ -103,16 +108,11 @@ export function TasksScreen({ request, client, state, onReview, onSetup, onOpenP
   const chosenProject = onOpenProject ? ownerOf(known) : undefined;
   const waiting = (state.agents?.tasks ?? []).filter((t) => needsUser(t.data.state) && !isIssue(t)).length;
   const sideShown = useAreaSidebarShown();
-  const pick = (id: string) => {
-    const next = asTab(id);
-    setTab(next);
-    try { sessionStorage.setItem(TAB_KEY, next); } catch { /* nur für diese Sitzung */ }
-  };
+  const pick = (id: string) => place.go(asTab(id) === "tasks" ? undefined : id);
   // Von der Projektseite: dieses Projekt filtern und, falls gewünscht, gleich den Gantt zeigen (projectIntent.ts).
   const [wantView, setWantView] = useState<TasksProjectIntent["view"]>();
   useTasksProjectIntent((intent) => {
-    pick("tasks");
-    setProject(intent.optionID);
+    setProject(intent.optionID, { settle: true });
     setWantView(intent.view);
   });
   useEffect(() => {
@@ -129,12 +129,8 @@ export function TasksScreen({ request, client, state, onReview, onSetup, onOpenP
   }, paneActive);
   return (
     <div className="tasks-screen" data-testid="tasks-screen" data-tab={tab}>
-      {/* Eigene Leiste des Bereichs (wie Macro): Aufgaben oder Aufträge, darunter Ansichten und Projekte des Trackers */}
-      <AreaSidebar label="Tasks" sub={<>
-          <BasedNavRow label="Task list" current={tab === "tasks" && !known} onClick={() => { setProject(undefined); pick("tasks"); }} testID="tasks-nav-tasks" />
-          {ai && hasIssues ? <BasedNavRow label="GitHub issues" count={openIssues(state.agents?.tasks ?? [])} current={tab === "issues"} onClick={() => pick("issues")} testID="tasks-nav-issues" /> : null}
-          {ai ? <BasedNavRow label="Requests" count={waiting} current={tab === "requests"} onClick={() => pick("requests")} testID="tasks-nav-requests" /> : null}
-        </>}>
+      {/* Task list, Issues und Requests füllt die Leiste (shell/areaPlaces.tsx); hier nur die Projekte des Trackers */}
+      <AreaSidebar label="Tasks">
         {/* Ansichten (Liste, Board, Gantt …) stehen als Reiter über dem Tracker, nicht noch einmal hier (13.12.2026). */}
         {tab === "tasks" && nav?.projects.length ? (
           <AreaSection label="Projects">
@@ -279,7 +275,7 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
                     <HStack gap={2} vAlign="center"><StatusDot variant="warning" label="Needs you" /><Text type="label">Needs you</Text></HStack>
                     {snap?.runs.find(r => r.id === a.runID)?.data.kind === "request"
                       ? <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} />
-                      : <ApprovalRequest tool={a.name} input={a.input} always={false} text={approvalSentence(snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent", a.name, a.input)}
+                      : <ApprovalRequest tool={a.name} input={a.input} always={false} text={approvalSentence(askingAgent(snap?.runs.find((r) => r.id === a.runID), snap), a.name, a.input, askedPage(a.input))}
                       onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} />}
                   </VStack>
                 </Card>
@@ -369,14 +365,14 @@ function TaskCard({ task, target, runs, projectName, onAnswer, onConfirm, onDism
               <StatusDot variant={r.data.status === "done" ? "success" : r.data.status === "failed" ? "error" : r.data.status === "needsYou" ? "warning" : "accent"} label={r.data.status} isPulsing={r.data.status === "running"} />
               <Text type="body">{r.name}</Text>
               <Text type="code" color="secondary">{`${r.data.status} · ${formatEUR(r.data.costEUR)}${r.data.budgetEUR !== undefined ? ` of ${formatEUR(r.data.budgetEUR)}` : ""}`}</Text>
-              {r.data.result && r.data.status !== "running" ? <Text type="supporting" color="secondary" maxLines={1}>{r.data.result}</Text> : null}
+              {r.data.result && r.data.status !== "running" ? <Text type="supporting" color="secondary" maxLines={1}>{resultLine(r.data.result)}</Text> : null}
             </HStack>
           ))}
 
-          {d.state === "delegated" && d.result ? <Text type="supporting" color="secondary">{d.result}</Text> : null}
+          {d.state === "delegated" && d.result ? <AgentText text={d.result} className="t-desc" /> : null}
           {d.state === "question" && d.question ? (
             <VStack gap={2} className="task-ask">
-              <Text type="label">{d.question.text}</Text>
+              <AgentQuestion text={d.question.text} />
               <HStack gap={2} wrap="wrap">
                 {d.question.options.map((o) => <Button key={o} variant="secondary" label={o} onClick={() => onAnswer(o)} />)}
               </HStack>

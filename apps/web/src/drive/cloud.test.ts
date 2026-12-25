@@ -3,7 +3,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
-import { listCloudFolders, parseDav, uploadCloudFile } from "./cloud.js";
+import { listCloudFiles, listCloudFolders, parseDav, uploadCloudFile } from "./cloud.js";
 import { davChild, fileURLPath, googleDownload, googleFile, googleID, kDriveOrigin } from "./cloudTypes.js";
 import { driveRouteFromHash, driveRouteToHash } from "./route.js";
 import type { StoreClient } from "../worker/client.js";
@@ -16,10 +16,12 @@ import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 const mock = vi.hoisted(() => ({
   request: vi.fn(),
   token: vi.fn(async () => "test-access"),
+  server: vi.fn((): string | undefined => undefined),
+  file: vi.fn(async (_id: string, _path: string, _body?: Blob) => new Response("{}")),
   drive: vi.fn((): { id: string } | undefined => ({ id: "google-1" })),
 }));
 vi.mock("../connections/oauth.js", () => ({ oauthFetch: async () => mock.request }));
-vi.mock("../chat/mcp.js", () => ({ mcpRuntime: () => ({ googleDrive: mock.drive, googleDriveToken: mock.token }) }));
+vi.mock("../chat/mcp.js", () => ({ mcpRuntime: () => ({ serverDrive: mock.server, serverDriveFile: mock.file, googleDrive: mock.drive, googleDriveToken: mock.token }) }));
 const client = {} as StoreClient;
 const origin = "https://12345.connect.kdrive.infomaniak.com";
 
@@ -187,5 +189,18 @@ describe("Google Drive agent access", () => {
     expect(JSON.parse(first.text)).toMatchObject({ nextPage: 1, nextOffset: 23999 });
     const last = await tools.call("cloud_drive_read_text", { source, id: "ticket", page: 1, offset: 23999 });
     expect(JSON.parse(last.text)).toMatchObject({ truncated: false, text: "📚end" });
+  });
+
+  it("asks the Based server for files when the sign-in lives there and leaves AI to Google's own tools", async () => {
+    mock.server.mockReturnValue("read");
+    mock.token.mockClear(); mock.request.mockClear();
+    mock.file.mockImplementation(async () => Response.json({ files: [{ id: "f1", name: "Offer.pdf", mimeType: "application/pdf" }] }));
+    try {
+      expect((await listCloudFiles(client, "google")).entries).toMatchObject([{ id: "f1", name: "Offer.pdf" }]);
+      expect(mock.file).toHaveBeenCalledWith("google-1", expect.stringMatching(/^\?q=/), undefined);
+      expect(mock.token).not.toHaveBeenCalled();
+      expect(mock.request).not.toHaveBeenCalled();
+      expect(cloudStorageTools(client, { chat: true })).toBeUndefined();
+    } finally { mock.server.mockReturnValue(undefined); }
   });
 });

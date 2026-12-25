@@ -98,7 +98,7 @@
 .task-tiles { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
 .task-tile { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--bg); font-size: var(--type-description-size); }
 .task-tile[data-blocked] { color: var(--muted); text-decoration: line-through; }
-.task-answer-x { white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--space-3); border-radius: var(--radius-md); background: color-mix(in srgb, var(--marker) 30%, transparent); }
+.task-answer-x { overflow-wrap: anywhere; padding: var(--space-3); border-radius: var(--radius-md); background: color-mix(in srgb, var(--marker) 30%, transparent); }
 .task-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .task-reasons { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--type-description-size); }
 .x-btn { border: 0; background: none; color: var(--muted); cursor: pointer; padding: var(--space-1); border-radius: var(--radius-pill); display: inline-flex; }
@@ -124,7 +124,6 @@
 .detail-col > .panel-box + .panel-box { border-top: 1px solid var(--line); padding-top: var(--space-4); }
 .panel-box.needs { border: 1px solid var(--accent); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-4); }
 .detail-part, .agent-follow-up { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.detail-result { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .detail .detail-inner h1 { font-size: var(--type-heading-size); font-weight: var(--type-heading-weight); line-height: var(--type-heading-leading); letter-spacing: var(--type-heading-tracking); }
 .plain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .plain-list li { display: flex; gap: var(--space-2); align-items: baseline; min-width: 0; }
@@ -322,15 +321,7 @@ html[data-phone] .project-page-dock { padding: var(--space-2) var(--space-4) var
 .project-page .project-page-body .shell-editor { margin-inline: calc(-1 * var(--space-8)) 0; }
 .project-page .project-page-body .bx2-editor { padding: 0 0 0 calc(var(--space-8) - var(--space-half)); }
 .project-page-body .bx2-tail { min-height: var(--space-4); }
-/* Dasselbe Feld wie auf Home (overview.css, „die Eingabe als eine runde Zeile“), hier ohne Projekt- und Modellwahl. */
+/* Dasselbe Feld wie auf Home (styles.css „Ein Eingabefeld überall“), hier ohne Projekt- und Modellwahl. */
 .project-page-dock .composer-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-page-dock .composer .popover { top: auto; bottom: calc(100% + var(--space-2)); }
-html:not([data-phone]) .project-page-dock {
-  .composer { border-radius: var(--radius-lg); background: none; padding: 0; }
-  .composer-field { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-1); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5); border-radius: var(--space-6); background: var(--surface-card); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); }
-  .composer-field:has(:focus-visible) { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
-  .composer-input { flex: 1 1 14rem; width: auto; min-width: 0; padding: calc((var(--control-md) - 1lh) / 2) 0; }
-  .composer-bar { display: contents; }
-  .composer-field > .based-inline-status { flex: 1 0 100%; }
-  .composer-bar .send { width: var(--control-md); height: var(--control-md); min-width: 0; min-height: 0; margin: 0 0 0 var(--space-1); border-radius: 50%; }
-}
+html:not([data-phone]) .project-page-dock .composer-field { box-shadow: inset 0 0 0 1px var(--control-edge), var(--shadow-float); }

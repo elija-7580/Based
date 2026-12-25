@@ -126,3 +126,59 @@ test("Seitenleiste: der Weg zur offenen Seite klappt nur für sie auf; von Hand 
 
   if (SHOTS && browserName === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-sidebar-open-path-light.png" });
 });
+
+// Elijá 25.12.2026: „vor und zurück … sollte immer zur letzten Ansicht gehen, manchmal geht das zu weit zurück“.
+test("Zurück geht genau einen Schritt: durch Reiter, Requests, Projects und einen schon besuchten Bereich", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#tasks");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const rail = page.getByTestId("rail"), at = () => new URL(page.url()).hash;
+  const column = page.getByTestId("area-column");
+  await column.getByTestId("tasks-nav-requests").click();
+  await column.getByTestId("family-projects").click();
+  await rail.getByRole("button", { name: /^Agents/ }).click();
+  await column.getByTestId("team-tab-runs").click();
+  await column.getByTestId("family-chat").click();
+  await expect(page.locator(".chat-view")).toBeVisible();
+  await rail.getByRole("button", { name: /^Tasks/ }).click();
+  await expect.poll(at).toBe("#tasks");
+  const steps = ["#chat", "#team-runs", "#team", "#team-projects", "#tasks~requests", "#tasks"];
+  // Der Knopf steht in jeder Ansicht, auch im Chat
+  for (const hash of steps) {
+    await page.getByRole("button", { name: "Back", exact: true }).first().click();
+    await expect.poll(at).toBe(hash);
+  }
+  await expect(page.locator(".tasks-screen")).toHaveAttribute("data-tab", "tasks");
+  for (const hash of [...steps].reverse().slice(1)) {
+    await page.getByRole("button", { name: "Forward", exact: true }).first().click();
+    await expect.poll(at).toBe(hash);
+  }
+});
+
+test("Zurück und Vor gehen auch durch geöffnete Chats", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/#chat");
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  const say = (question: string, text: string) => page.evaluate(([q, t]) => {
+    const chat = (globalThis as unknown as { __basedChat: { useScript(s: unknown): void; controller: { send(t: string): void } } }).__basedChat;
+    chat.useScript([{ text: t }]);
+    chat.controller.send(q!);
+  }, [question, text]);
+  const answer = page.locator(".chat-view").getByTestId("answer-text");
+  await say("First question", "Answer one");
+  await expect(answer).toHaveText(/Answer one/);
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(answer).toHaveCount(0);
+  await say("Second question", "Answer two");
+  await expect(answer).toHaveText(/Answer two/);
+  const back = page.getByRole("button", { name: "Back", exact: true }).first(), forward = page.getByRole("button", { name: "Forward", exact: true }).first();
+  await back.click();
+  await expect(answer).toHaveText(/Answer one/);
+  await forward.click();
+  await expect(answer).toHaveText(/Answer two/);
+  // „Chat“ in der Spalte lässt den offenen Chat stehen
+  await page.getByTestId("family-chat").click();
+  await expect(answer).toHaveText(/Answer two/);
+});

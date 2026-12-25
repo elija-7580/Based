@@ -5,6 +5,7 @@
 // „Model“ (das Modell denkt oder schreibt) und „Tools“ (ein Werkzeug läuft) – und die Schritte mit Uhrzeit und Dauer.
 // Rein, ohne DOM. Braucht die Uhrzeit `at` an den Ereignissen (agentRunner stempelt sie seit 11. 12. 2026); ältere
 // Transkripte ohne Zeiten liefern nur die Schritte.
+import { resultLine } from "../agents/resultLine.js";
 import type { StoredChatEvent } from "../events.js";
 
 export type LaneKind = "model" | "tool";
@@ -74,7 +75,7 @@ export function runLanes(events: readonly StoredChatEvent[], o: { startMs: numbe
     } else if (e.type === "text" || e.type === "thinking") {
       const text = (e as { text: string }).text.trim();
       if (!text) continue;
-      const step: RunStep = { id: `${e.type}-${steps.length}`, kind: e.type, label: e.type === "text" ? "Wrote" : "Thought", detail: short(text.replace(/\s+/g, " ")) };
+      const step: RunStep = { id: `${e.type}-${steps.length}`, kind: e.type, label: e.type === "text" ? "Wrote" : "Thought", detail: resultLine(text, 120) };
       if (t !== undefined) {
         if (t > modelFrom) bars.push({ lane: "model", startMs: modelFrom, endMs: t, label: step.label });
         step.atMs = t;

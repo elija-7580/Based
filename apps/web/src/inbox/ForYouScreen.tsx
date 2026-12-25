@@ -20,12 +20,15 @@ import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedToast } fr
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { clock, useNow } from "../home/hooks.js";
 import { Icon, type IconName } from "../icons.js";
+import { useAreaView } from "../shell/areaView.js";
 import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { forYouDateLine, forYouKey, refreshWaitLabel, suggestionIcon, targetLabel, targetRoute } from "./model.js";
 import { inboxTicker } from "./ticker.js";
+import { nativeRows, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
+import type { InboxFrame } from "./nativeInboxList.js";
 import "./inbox.css";
 
 const LIST_ICON: Record<SuggestionList, IconName> = { today: "bulb", toDo: "tasks", suggestions: "agent", done: "check" };
@@ -37,14 +40,18 @@ const press = (run: () => void) => (e: KeyboardEvent) => {
   run();
 };
 
+const TOPIC = "topic/";
 export const ForYouScreen = guarded("ForYouScreen", ForYouScreenContent);
 function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
   const snap = state.agents;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const now = useNow(30_000);
-  const [list, setList] = useState<SuggestionList>("today");
-  const [topic, setTopic] = useState<string>();
+  // Liste oder Thema steht in der Adresse: Zurück geht durch sie.
+  const place = useAreaView();
+  const topic = place.at?.startsWith(TOPIC) ? place.at.slice(TOPIC.length) : undefined;
+  const list = SUGGESTION_LISTS.find((l) => l.id === place.at)?.id ?? "today";
+  const setList = (l: SuggestionList) => place.go(l === "today" ? undefined : l);
   const { held, openID, setOpenID, toast, setToast, lastSettled, act, undo, settle, primary } = useSuggestionActions(client, onNavigate, ui.ready);
   const [refreshing, setRefreshing] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -104,7 +111,7 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
       case "done": if (waiting && focused.data.kind !== "routine") settle(focused, "done"); else return; break;
       case "dismiss": if (waiting) settle(focused, "dismissed"); else return; break;
       case "undo": if (lastSettled.current) undo(lastSettled.current.id); else return; break;
-      case "list": setTopic(undefined); setList(k.list); break;
+      case "list": setList(k.list); break;
       case "refresh": if (snap && !refreshing) refresh(); else return; break;
       case "leave": if (at >= 0) rootRef.current?.focus({ preventScroll: true }); else return; break;
     }
@@ -120,11 +127,11 @@ function ForYouScreenContent({ client, state, onNavigate }: { client: StoreClien
           <BasedNavRow label="Your routines" count={snap?.schedules.length ?? 0} onClick={() => onNavigate({ name: "team", tab: "routines" })} />
         </>}>
           <AreaSection label="For you">
-            {SUGGESTION_LISTS.map((l) => <BasedNavRow key={l.id} label={l.label} icon={<Icon name={LIST_ICON[l.id]} size={16} filled={false} />} count={counts[l.id]} current={!topic && list === l.id} onClick={() => { setTopic(undefined); setList(l.id); }} testID={`foryou-list-${l.id}`} />)}
+            {SUGGESTION_LISTS.map((l) => <BasedNavRow key={l.id} label={l.label} icon={<Icon name={LIST_ICON[l.id]} size={16} filled={false} />} count={counts[l.id]} current={!topic && list === l.id} onClick={() => setList(l.id)} testID={`foryou-list-${l.id}`} />)}
           </AreaSection>
           {topics.length ? (
             <AreaSection label="Topics">
-              {topics.map((t) => <BasedNavRow key={t.key} label={t.name} icon={<Icon name="pick" size={16} />} count={t.count} current={topic === t.key} onClick={() => setTopic(t.key)} />)}
+              {topics.map((t) => <BasedNavRow key={t.key} label={t.name} icon={<Icon name="pick" size={16} />} count={t.count} current={topic === t.key} onClick={() => place.go(TOPIC + t.key)} />)}
             </AreaSection>
           ) : null}
         </AreaSidebar>
@@ -245,7 +252,7 @@ export function SuggestionRow({ s, now, onOpen, onUndo, onDismiss }: { s: Sugges
  * Codex-Review F21: die Vorschläge von heute direkt im Eingang (Inbox → Suggestions), mit denselben Tasten wie in
  * For you: J/K, Enter öffnet, E erledigt, D verwirft, Z holt zurück. Kein Wechsel in eine andere Liste.
  */
-export function SuggestionQueue({ client, state, onNavigate }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
+export function SuggestionQueue({ client, state, onNavigate, frame }: { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void; /** Der Kopf des Eingangs, wenn SwiftUI die Liste zeichnet. */ frame?: InboxFrame | undefined }) {
   const snap = state.agents;
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(rt.subscribe, rt.getState);
@@ -254,6 +261,17 @@ export function SuggestionQueue({ client, state, onNavigate }: { client: StoreCl
   const all = snap?.suggestions ?? [];
   const rows = useMemo(() => suggestionList(all, "today", now, { held }), [all, now, held]);
   const opened = all.find((s) => s.id === openID);
+  const native = nativeRows();
+  useNativePart("inbox", frame && snap ? { title: frame.title, views: frame.views, view: frame.view,
+    sections: rows.length ? [{ id: "suggestions", rows: rows.map((s) => {
+      const settled = s.data.status === "done" || s.data.status === "dismissed", line = suggestionLine(s.data);
+      return native.row({ id: s.id, title: s.data.title, ...(line ? { detail: line } : {}), lead: symbolLead(suggestionIcon(s.data)),
+        end: s.held ? "Done" : settled ? clock(toMs(s.data.stateChangedAt)) : waitingAge(toMs(s.data.createdAt), now) }, () => setOpenID(s.id),
+      s.held ? [{ id: "undo", label: "Undo", symbol: "arrow.uturn.backward", edge: "trailing", run: () => undo(s.id) }]
+        : settled ? [] : [{ id: "dismiss", label: "Dismiss", symbol: "xmark", edge: "trailing", leaves: true, run: () => settle(s, "dismissed") }]);
+    }) }] : [],
+    ...(rows.length ? {} : { empty: { title: "No suggestions right now", text: "New suggestions show up here as agents finish, tasks come due and meetings approach." } }),
+  } : undefined, { ...native.on, view: frame?.onView ?? (() => undefined), refresh: frame?.onRefresh ?? (() => undefined) });
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => { listRef.current?.querySelector<HTMLElement>(".foryou-row")?.focus({ preventScroll: true }); }, [rows.length > 0]);
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {

@@ -52,7 +52,7 @@ test("Voller Workspace: Home, Eingabefeld auf einer Kante mit dem Inhalt und ohn
   await shoot(page, "home", browserName);
 });
 
-test("Eingabefeld auf Home mit verbundenem Modell: eine Zeile, kurzer Name, Denkstufe nur mit „Show agent details“", async ({ page, context, browserName }) => {
+test("Eingabefeld auf Home mit verbundenem Modell: Knöpfe in einer Zeile unter dem Text, kurzer Name, Denkstufe nur mit „Show agent details“", async ({ page, context, browserName }) => {
   await context.route("https://home.example/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     const json = path.endsWith("/providers") ? { providers: [{ id: "chatgpt", ready: true, summary: "Test" }], model: { ready: true, ref: "chatgpt/auto", source: "plan" } }
@@ -72,7 +72,7 @@ test("Eingabefeld auf Home mit verbundenem Modell: eine Zeile, kurzer Name, Denk
   await page.getByRole("option", { name: /^ChatGPT · Standard/ }).click();
   await expect(model).toHaveText("ChatGPT");
   const field = page.locator(".home-dock .composer-field");
-  const middles = () => field.evaluate((el) => [...el.querySelectorAll("textarea, button")].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); return r.top + r.height / 2; }));
+  const middles = () => field.evaluate((el) => [...el.querySelectorAll("button")].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); return r.top + r.height / 2; }));
   const m = await middles();
   expect(Math.max(...m) - Math.min(...m)).toBeLessThanOrEqual(2);
   await shoot(page, "composer", browserName);

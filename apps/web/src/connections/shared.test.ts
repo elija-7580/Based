@@ -6,7 +6,7 @@
 // e2e/shared-accounts.spec.ts.
 import { connectionFromCatalog, MCP_CATALOG, oauthRefFor } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CalendarStore } from "../calendar/store.js";
 import { AiConfig } from "../chat/aiConfig.js";
 import { McpRuntime, type ConnectionsBackend } from "../chat/mcp.js";
@@ -17,10 +17,10 @@ import { bindWorkspace } from "./googleServer.js";
 import { SharedAccountsClient, shareableModel } from "./shared.js";
 
 const SERVER = "https://based.example";
-type Row = { id: string; url: string; auth: string; token?: string; oauth?: { tokens: { access_token: string } }; accountID?: string; service?: string; at: number; signIn?: boolean };
+type Row = { id: string; url: string; auth: string; token?: string; oauth?: { tokens: { access_token: string } }; accountID?: string; service?: string; access?: string; at: number; signIn?: boolean };
 
 /** Der Based-Server mit einem MCP-Server dahinter, der nur `good` annimmt. */
-function based(o: { old?: boolean; manage?: boolean } = {}) {
+function based(o: { old?: boolean; manage?: boolean; drive?: boolean } = {}) {
   const rows = new Map<string, Row>();
   const models = new Map<string, { kind: string; key?: string; baseURL?: string; models: string[] }>();
   const calendars = new Map<string, { id: string; name: string; url: string; paused?: boolean }>();
@@ -43,14 +43,16 @@ function based(o: { old?: boolean; manage?: boolean } = {}) {
       return c ? new Response(ics("Shared")) : Response.json({ error: "gone" }, { status: 404 });
     }
     const [, , , area, id, relay] = path.split("/");
-    if (!area) return Response.json({ manage: o.manage !== false, connections: [...rows.values()].map((r) => ({ id: r.id, url: r.url, auth: r.auth, at: r.at, signIn: r.signIn === true, ...(r.accountID ? { google: { accountID: r.accountID, service: r.service } } : {}) })),
+    if (!area) return Response.json({ ...(o.drive ? { drive: true } : {}), manage: o.manage !== false, connections: [...rows.values()].map((r) => ({ id: r.id, url: r.url, auth: r.auth, at: r.at, signIn: r.signIn === true, ...(r.accountID ? { google: { accountID: r.accountID, service: r.service } } : {}), ...(o.drive && r.url.includes("//drivemcp.") ? { access: r.access ?? "read" } : {}) })),
       models: [...models.values()].map(({ key: _key, ...m }) => m), calendars: [...calendars.values()].map((c) => ({ id: c.id, name: c.name, host: new URL(c.url).hostname, ...(c.paused ? { paused: true } : {}) })) });
+    if (relay === "access") { rows.get(id!)!.access = String(body.access); return Response.json({}); }
+    if (relay?.startsWith("files")) return new Response(JSON.stringify({ status: 200, type: "application/json" }) + "\n" + JSON.stringify({ path: decodeURIComponent(relay.split("path=")[1]!) }));
     if (relay) {
       const r = rows.get(id!)!;
       if (r.token !== "good" && r.oauth?.tokens.access_token !== "good" && r.auth !== "google") { r.signIn = true; return Response.json({ error: "Sign in again.", signIn: true }, { status: 409 }); }
       const msg = body.message as { id?: number; method: string };
       const result = msg.method === "initialize" ? { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "fake", version: "1" } }
-        : msg.method === "tools/list" ? { tools: [{ name: "list_issues", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }] }
+        : msg.method === "tools/list" ? { tools: [{ name: "list_issues", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }, ...(rows.get(id!)!.url.includes("//drivemcp.") ? [{ name: "trash_file", inputSchema: { type: "object" } }] : [])] }
         : { content: [{ type: "text", text: "Grüße" }] };
       const head = msg.id === undefined ? { status: 202 } : { status: 200, type: "application/json", session: "s1" };
       const bytes = new TextEncoder().encode(JSON.stringify(head) + "\n" + (msg.id === undefined ? "" : JSON.stringify({ jsonrpc: "2.0", id: msg.id, result })));
@@ -152,7 +154,7 @@ describe("Verbindungen am Based-Server", () => {
     expect((await mac.rt.test(c.id)).status).toBe("ready");
   });
 
-  it("ohne passenden Server, nur gekoppelt oder für Google Drive bleibt alles auf dem Gerät", async () => {
+  it("ohne passenden Server, nur gekoppelt oder Google Drive an einem älteren Server: alles bleibt auf dem Gerät", async () => {
     for (const o of [{ old: true }, { manage: false }]) {
       const server = based(o), mac = device(server, workspace());
       const c = await mac.rt.add(tracker, "good", true);
@@ -164,6 +166,38 @@ describe("Verbindungen am Based-Server", () => {
     const mac = device(based(), workspace());
     const drive = await mac.rt.add(connectionFromCatalog(MCP_CATALOG.find((e) => e.id === "google-drive")!));
     expect(mac.rt.canShare(drive)).toBe(false);
+  });
+
+  it("Google Drive zieht mit seiner Einstellung um: Dateiansicht über den Server, KI nur wie erlaubt", async () => {
+    const server = based({ drive: true }), store = workspace();
+    const mac = device(server, store), phone = device(server, store);
+    const c = await mac.rt.add(connectionFromCatalog(MCP_CATALOG.find((e) => e.id === "google-drive")!));
+    await mac.secrets.setSecret(oauthRefFor(c.id), JSON.stringify({ tokens: { access_token: "good", token_type: "Bearer", refresh_token: "r" }, client: { client_id: "web" }, redirect: SERVER }));
+    expect(mac.rt.canShare(c)).toBe(true);
+    // Auf Ordner begrenzt: der Server kennt das nicht, also zieht nichts still auf das ganze Drive um.
+    const policies = new Map([["based.drive.google.access.v1." + c.id, JSON.stringify({ mode: "read", folders: [{ id: "deals", name: "Deals" }] })]]);
+    vi.stubGlobal("localStorage", { getItem: (k: string) => policies.get(k) ?? null });
+    await expect(mac.rt.share(c.id)).rejects.toThrow(/limited to chosen folders/);
+    expect(server.rows.size).toBe(0);
+    expect(await mac.secrets.getSecret(oauthRefFor(c.id))).toContain("good");
+    policies.clear();
+    await mac.rt.share(c.id);
+    expect(server.rows.get(c.id)).toMatchObject({ auth: "oauth", access: "read" });
+    expect(await mac.secrets.getSecret(oauthRefFor(c.id))).toBeUndefined();
+
+    await phone.rt.refresh();
+    await phone.rt.verify(c.id);
+    expect(phone.rt.serverDrive(c.id)).toBe("read");
+    expect(phone.rt.tools()!.specs.map((s) => s.name)).toEqual(["mcp__google_drive__list_issues"]);
+    expect(await (await phone.rt.serverDriveFile(c.id, "?q=x&pageSize=1")).json()).toEqual({ path: "?q=x&pageSize=1" });
+    const before = phone.rt.tools()!;
+    await phone.rt.setServerDrive(c.id, "edit");
+    expect(phone.rt.tools()!.specs).toHaveLength(2);
+    await phone.rt.setServerDrive(c.id, "off");
+    expect(phone.rt.tools()).toBeUndefined();
+    expect((await before.call("mcp__google_drive__list_issues", {})).isError).toBe(true);
+    expect([...mac.direct, ...phone.direct].filter((u) => u.includes("www.googleapis"))).toEqual([]);
+    vi.unstubAllGlobals();
   });
 
   it("ein kurzer Ausfall nimmt nichts weg", async () => {

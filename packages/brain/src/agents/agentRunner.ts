@@ -31,7 +31,9 @@ import type { NewRun, RunPatch } from "./store.js";
 const isMemories = (a: Pick<RunApproval, "callID" | "name">) => a.name === "remember" && a.callID.startsWith(MEMORIES_CALL);
 
 /** Werkzeuge, die fremden Text in den Lauf holen, und Abrufe im Web, die danach eine Freigabe brauchen. */
-const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue", "calendar_events", "calendar_find"]);
+const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue", "calendar_events", "calendar_find", "computer_read"]);
+/** Auch Dateien aus Google Drive (Werkzeugnamen von Googles MCP-Server) können von anderen stammen. */
+const readsForeign = (name: string) => FOREIGN_READS.has(name) || /^mcp__.+__(?:read_file_content|download_file_content)$/.test(name);
 /** Anlässe, deren Titel schon fremder Text ist: der Lauf fragt von Anfang an. */
 const FOREIGN_EVENTS: ReadonlySet<unknown> = new Set([MAIL_EVENT, "calendar.event"]);
 const WEB_READS = new Set(["web_fetch", "web_search"]);
@@ -387,7 +389,7 @@ export class AgentRunner {
       /** Der eine Aufruf, der mit der erlaubten Eingabe läuft. */
       let approvedCallID: string | undefined;
       let readForeign = FOREIGN_EVENTS.has((run.data.trigger as { event?: unknown } | undefined)?.event)
-        || prior.some((e) => e.type === "toolUse" && typeof e.name === "string" && FOREIGN_READS.has(e.name));
+        || prior.some((e) => e.type === "toolUse" && typeof e.name === "string" && readsForeign(e.name));
       const companyPathOf = this.o.companyPathOf ?? this.o.pathOf;
       const policy: ToolPolicy = {
         // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
@@ -396,7 +398,7 @@ export class AgentRunner {
           if (run.data.scheduleID && reviewDenied(run.data.instructions, call.name, call.arguments)) return "deny";
           // Abnahme Runde 2 (A3): Wer fremden Text gelesen hat (Mail, GitHub, Kalender), fragt vor jedem Abruf im Web. Sonst
           // könnte ein Modell, das einer Anweisung in der Mail folgt, Inhalte in einer Adresse nach außen tragen.
-          if (FOREIGN_READS.has(call.name)) readForeign = true;
+          if (readsForeign(call.name)) readForeign = true;
           const target = targetPage(call.arguments);
           let paths: readonly string[] | undefined, pathsUnknown = false;
           if (target && this.o.pathOf) try { paths = await this.o.pathOf(target); } catch { pathsUnknown = true; }

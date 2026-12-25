@@ -24,7 +24,7 @@ import {
   HOME_FINISHED_MAX, HOME_FINISHED_MS, briefWindow, composerTask, dayStart, greetingSentence, greetingWord, homeList, homeListSummary, homeModel, morningBrief, moveSelection, selectionAfterDone, taskCard,
   type DueItem, type HomeItem, type NeedsYou,
 } from "@based/brain/home";
-import { agentName, githubIssueRowID, inboxRows, isRunFinished, MAIN_AGENT_ID, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
+import { agentName, githubIssueRowID, inboxRows, isRunFinished, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
@@ -42,6 +42,7 @@ import { projectMap, type MapStep, type ProjectsWork } from "../home/mapSteps.js
 import { PlannerControls } from "../home/PlannerControls.js";
 import { ModelState } from "../components/ModelState.js";
 import { useHomeMail } from "../home/HomeMailReview.js";
+import { mailBriefLabel } from "../home/mailBrief.js";
 import { HomeBriefExport } from "../home/HomeBriefExport.js";
 
 import { BasedInlineForm, BasedSwitcher } from "@based/ui/astryx";
@@ -319,6 +320,10 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const slashCommands = useMemo(() => homeCommands(commands ?? [], skills), [commands, skills]);
 
   const isRequest = (id?: string) => snap?.runs.some(r => r.id === id && r.data.kind === "request");
+  const agentOf = (it: HomeItem) => {
+    const id = snap?.runs.find((r) => r.id === it.runID)?.data.agentID;
+    return id && agentName(id, snap?.agents ?? []);
+  };
   const canRemember = (n: Extract<NeedsYou, { kind: "approval" }>) => {
     const run = snap?.runs.find((r) => r.id === n.runID);
     return run?.data.approval?.callID === n.callID && canAlwaysAllow(run, n.tool, snap?.main.permissions.rules);
@@ -673,6 +678,17 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const keys = useRef({ list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign });
   keys.current = { list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign };
   const homeRef = useRef<HTMLDivElement>(null);
+  // Das Feld liegt über der Spalte und wächst mit dem Text: so weit lässt sich die Spalte darunter hervorrollen (overview.css).
+  const bottomRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => homeRef.current?.style.setProperty("--home-dock-height", `${el.offsetHeight}px`));
+    });
+    observer.observe(el);
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+  }, []);
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
   const paneActive = useContext(ActivePane);
   const recorded = useRef(false);
@@ -882,7 +898,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           <span className="t-meta home-date"><span data-testid="home-date">{brief.date}</span>{(replies.count || limited) && !allItems.items.length && !composerView ? null
             : <span className={prefs.briefing && segments.length ? "sr-only" : undefined}> · <span data-testid="home-summary">{composerView && !list.items.length ? composerView.head : summary}</span></span>}</span>
           {sentence}
-          {limited && <BasedLinkRow label={`Up to ${HOME_FINISHED_MAX} results · ${HOME_FINISHED_MS / 3_600_000}h`} meta="Inbox"
+          {limited && <BasedLinkRow label="Older results" meta="Inbox"
             icon={<Icon name="inbox" size={16} />} testID="home-history" onClick={() => onNavigate({ name: "notifications" })} />}
           {historyStart !== undefined && <FinishedHistory client={client} sinceMs={historyStart} onClose={() => setHistoryStart(undefined)}
             onOpen={item => { setHistoryStart(undefined); open(item); }} />}
@@ -999,12 +1015,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         {phone && state.ready && section === "pages" && !selected && <>
           {briefExport}
           <PhoneStart name={state.outline?.workspaceName.trim() || "Workspace"} now={now} ai={ai} onDone={done} snap={snap} items={list.items} onOpenPage={onOpenPage} onNavigate={onNavigate}
-            pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, at: recentList.find((e) => e.id === r.id)?.at,
+            pages={[...favorites, ...otherPages].map((r) => ({ id: r.id, title: r.title, kind: r.kind, icon: r.icon, at: recentList.find((e) => e.id === r.id)?.at,
               tile: <IconView icon={r.icon} fallback={<PageTile database={r.kind === "database"} />} /> }))}
             approvals={<>{snap ? <PhoneApprovals client={client} snap={snap} items={list.items.filter((it) => it.group === "needs")} approvals={ui.approvals}
               writable={state.status.state !== "readonly"} onOpen={openOnPhone} onAll={() => onNavigate({ name: "notifications" })} /> : null}{replies.action}</>}
             onAgenda={() => { setSection("agenda"); setFocusDay(undefined); }}
-            onCustomize={openLayout}
+            onCustomize={openLayout} error={error} mail={replies.count ? { label: mailBriefLabel(replies.count), review: replies.review } : undefined} onRefresh={() => client.syncNow()}
             onBriefing={prefs.briefing ? () => setBriefOpen((n) => n + 1) : undefined}
             onStart={!resume && !isGuest() && state.status.state !== "readonly" ? onNewPage : undefined}
             onItem={(item) => { if (item.group === "needs") openOnPhone(item); else open(item); }} />
@@ -1053,17 +1069,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const stageArea = (
     <aside className="home-side" aria-label={batch ? "Selection" : selected || step ? "Preview" : "Projects"}>
       {batch ? <HomeBatch items={batch} onDone={() => doneMany(batch)} onClear={clearPicked} /> : selected ? (
-        <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
+        <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
           onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}
             onPageEdited={() => setDueRev((n) => n + 1)} />
       ) : step && snap ? <StepView step={step} snap={snap} client={client} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label="Your day">
-            <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={(it) => {
-              const id = snap?.runs.find((r) => r.id === it.runID)?.data.agentID;
-              return id && (id === MAIN_AGENT_ID ? "Main agent" : agentName(id, snap?.agents ?? []));
-            }} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval} />
+            <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval} />
             {projects && requestCard ? <section className="home-request" aria-label="Your request" data-testid="home-request-section">
               <header className="home-section-head"><h2 className="t-heading">Your request</h2></header>
               {requestCard}
@@ -1089,7 +1102,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     </aside>
   );
   const bottom = (
-    <div className="home-bottom">
+    <div className="home-bottom" ref={bottomRef}>
       {error ? <p className="t-desc home-error" role="alert">{error}</p> : null}
       {phone && selected && !following ? null : dock}
     </div>

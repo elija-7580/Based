@@ -211,7 +211,7 @@ html[data-phone][data-sidebar] .shell > .main:not(:has(> .tabbar)) { padding-top
   /* Size the labelled controls, not just their glyphs. Keep table cells and inline editor marks
      out of this rule. Compact text buttons can shrink to the available width. */
   html body :is(.astryx-button, .astryx-tab, .astryx-segmented-control-item, .astryx-dropdown-menu-item,
-    .astryx-tab-menu-item, .nf-item, .nav-row, .backlink, .based-row-line, .composer-bar > button,
+    .astryx-tab-menu-item, .nf-item, .nav-row, .backlink, .based-row-line, .composer-bar button,
     .composer .option, .topbar .icon-btn, .based-row-actions button, dialog .icon-btn) {
     min-inline-size: var(--touch-hit);
     min-block-size: var(--touch-hit);
@@ -322,6 +322,11 @@ html[data-phone] body dialog:is([open], [popover]):has(.row-peek-body) {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   border: 0;
   border-radius: 0;
+}
+/* Sie füllt den ganzen Schirm: Aufgezogen von 95 % sähe man ringsum die Tabelle, und Safari blieb dabei zeitweise stehen.
+   In der iPhone-App fährt sie wie eine Seite herein (native.css). */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-phone]:not([data-native-bars]) dialog.astryx-dialog[open]:has(.row-peek-body) { animation-name: fade-in; }
 }
 html[data-phone] .astryx-dialog:has(.row-peek-body) :is(.astryx-layout, .astryx-layout > :has(> .astryx-layout-header)) {
   max-block-size: none;

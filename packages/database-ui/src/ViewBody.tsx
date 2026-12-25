@@ -30,7 +30,7 @@ export const ViewBody = memo(function ViewBody({ view, search, compact, requestE
     case "table": return <TableLayout view={view} search={search} result={result} requestEdit={requestEdit} />;
     case "board": return <BoardLayout view={view} result={result} />;
     case "list": return <ListLayout view={view} search={search} result={result} />;
-    case "gallery": return <GalleryLayout view={view} result={result} />;
+    case "gallery": return <GalleryLayout view={view} search={search} result={result} />;
     case "chart": return <ChartLayout view={view} result={result} {...(compact ? { height: 240 } : {})} />;
     case "dashboard": return <DashboardLayout view={view} Body={ViewBody} />;
     case "calendar": return <CalendarLayout view={view} result={result} />;

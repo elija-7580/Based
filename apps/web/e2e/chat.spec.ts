@@ -364,10 +364,12 @@ for (const theme of ["light", "dark"] as const) {
     await panel(page).getByRole("button", { name: "Close chat" }).click();
     await expect(dock).toHaveCount(0);
     // Seit der Icon-Leiste (PR 98) blendet ⌘\\ nur die Leiste des Bereichs aus; die Icon-Leiste (56 px) bleibt. Bei 900
-    // reicht der Platz dann noch immer nicht (900 − 56 − 420 < 480): das Panel schwebt weiter.
+    // passt das Panel dann schmaler daneben (25. 12. 2026): der Hauptspalte bleiben 480, nichts wird verdeckt.
     await page.keyboard.press(`${mod}+\\`);
     await page.keyboard.press(`${mod}+j`);
-    await expect(dock).toHaveAttribute("data-floating");
+    await expect(dock).not.toHaveAttribute("data-floating");
+    await expect.poll(async () => Math.round((await main.boundingBox())!.width)).toBeGreaterThanOrEqual(480);
+    expect((await dock.boundingBox())!.width).toBeGreaterThanOrEqual(360);
     await page.keyboard.press(`${mod}+\\`);
     await expect(dock).toHaveAttribute("data-floating");
     // Breitere Fenster: schiebt wie bisher, die Hauptspalte endet vor dem Panel.

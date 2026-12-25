@@ -263,7 +263,7 @@ gesetzt ist **oder** Coding-Sitzungen eingeschaltet sind (`--coding-root`, im Do
 
 | Anbieter (Präfix im Modell) | Einrichten |
 | --- | --- |
-| `claude` – Claude-Abo über Claude Code | in Based: Settings → Agents & AI → „Claude subscription“ → „Sign in on server“ (Claude Code meldet sich selbst an, Based reicht nur den Code von claude.ai weiter); von Hand: auf dem Server `claude` starten und `/login`; oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` plus `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN` |
+| `claude` – Claude-Abo über Claude Code | in Based: Settings → Models → „Claude subscription“ → „Sign in on server“ (Claude Code meldet sich selbst an, Based reicht nur den Code von claude.ai weiter); von Hand: auf dem Server `claude` starten und `/login`; oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` plus `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN` |
 | `chatgpt` – ChatGPT-Abo über Codex | in Based: „ChatGPT“ → „Sign in on server“ (Einmal-Code für auth.openai.com); von Hand: auf dem Server `codex login --device-auth` |
 | `gemini`, `opencode`, `copilot`, `cursor`, `grok`, `amp`, `goose`, `auggie`, `cline`, `droid`, `kilo`, `kimi`, `kiro`, `vibe`, `qwen`, `devin`, `hermes`, `pi-acp` – weitere CLIs über ACP (`CLI_AGENTS` in `@based/brain`) | CLI auf dem Server installieren und dort anmelden; angeboten wird sie, sobald ihr Befehl im PATH liegt. Based sieht die Anmeldung nicht. Im Image: Gemini CLI, OpenCode, Copilot (`BASED_EXTRA_CLIS`) |
 | `anthropic` | `BASED_ANTHROPIC_API_KEY` |
@@ -595,7 +595,7 @@ Der Besitzer legt fest, was Agenten auf seinem Server dürfen. Das gilt für all
 Regeln schränken nur ein: es gilt immer das Strengere aus persönlicher Einstellung und Regel für alle. Ohne gesetzte
 Regeln bleibt alles, wie es war. Code: `packages/brain/src/agents/companyPolicy.ts` (Urteil),
 `apps/server/src/agent-policy.ts` (Speicher, Routen), `packages/brain/src/acp/company.ts` (Abo-Agenten).
-Bedienung: Settings → Agents & AI → Agents → „Rules for everyone“.
+Bedienung: Settings → Agents → „Rules for everyone“.
 
 | Teil | Bedeutung |
 | --- | --- |

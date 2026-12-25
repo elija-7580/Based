@@ -22,7 +22,7 @@ import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
 import { syncConfig } from "../shell/storage.js";
 import { isGuest } from "../shell/guest.js";
-import type { Route } from "../shell/router.js";
+import type { Navigate } from "../shell/router.js";
 import { AI_OPTION, aiSetting } from "../shell/ai.js";
 import type { StoreClient } from "../worker/client.js";
 import { MARKET_ORDER, registerBuiltinConnections } from "./builtin.js";
@@ -46,7 +46,7 @@ export interface ConnectionsScreenProps {
   /** In den Einstellungen: die Seite dort hat schon Titel und Rand. */
   embedded?: boolean;
   setup?: "welcome" | "guided";
-  navigate?: (route: Route) => void;
+  navigate?: Navigate;
 }
 
 export const ConnectionsScreen = guarded("ConnectionsScreen", ConnectionsScreenContent);
@@ -380,7 +380,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
 
       {setup && navigate && !isGuest() && !open ? <SetupDialog items={all} offers={offers} ai={ai} state={guide} onState={setGuide}
         onPick={(offer) => { setScope("all"); setCategory("all"); setQuery(""); setOpen({ kind: "add", offer }); }}
-        onClose={() => navigate(setup === "welcome" ? { name: "home" } : { name: "connections" })} /> : null}
+        onClose={() => navigate(setup === "welcome" ? { name: "home" } : { name: "connections" }, { up: true })} /> : null}
       <BasedConfirm open={open?.kind === "confirm"} onClose={() => setOpen(undefined)} title={open?.kind === "confirm" ? `${open.action.label} ${open.name}?` : ""}
         description={open?.kind === "confirm" ? open.action.confirm ?? "This cannot be undone." : ""} actionLabel={open?.kind === "confirm" ? open.action.label : "Remove"}
         onConfirm={async () => { if (open?.kind === "confirm") await Promise.resolve(open.action.run()).catch((e: unknown) => setNote(message(e))); }} />

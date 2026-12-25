@@ -15,6 +15,7 @@ import { ModelState } from "../components/ModelState.js";
 import { runPages } from "../home/runPages.js";
 import { RunWait } from "../home/RunWait.js";
 import { RunApproval } from "../home/RunApproval.js";
+import { AgentText, TaskText } from "../components/AgentText.js";
 import { clock, useRunEvents } from "../home/hooks.js";
 import { Icon } from "../icons.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
@@ -149,7 +150,8 @@ export function AgentsView(p: Props) {
   };
 
   const working = workingCount(agents);
-  const waiting = agents.filter((a) => a.presence === "needsYou").length;
+  // Wartende Läufe, nicht Agenten: neben „1 needs you“ standen vier (25.12.2026).
+  const waiting = useMemo(() => agentWork(snap, now).find((g) => g.id === "needsYou")?.total ?? 0, [snap, now]);
   return (
     <div className="agents-view" data-front={front || undefined}>
       <div className="agents-grid">
@@ -292,11 +294,11 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     {origin ? <p className="t-desc agents-origin">{origin}</p> : null}
     <RunWait run={r} now={now} running={snap.runs.filter((x) => x.data.status === "running" && x.data.kind !== "chat" && x.data.kind !== "main").length} />
     {approvals.length ? approvals.map((a) => <section key={a.callID} aria-label="Needs you" className="agents-approval">
-      <RunApproval client={client} snap={snap} run={d.run} title={item.agent} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />
+      <RunApproval client={client} snap={snap} run={d.run} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />
     </section>) : r.status === "needsYou" && r.approval ? <p>{approvalText(r.approval.name, r.approval.arguments)}. Open the run to decide.</p> : null}
     {r.result && ended ? <section aria-label={r.status === "failed" ? "What went wrong" : "Result"}>
       <h3 className="t-label">{r.status === "failed" ? "What went wrong" : "Result"}</h3>
-      <p className="agents-result" data-testid="agents-result">{r.result}</p>
+      <AgentText text={r.result} testID="agents-result" />
     </section> : null}
     {(review?.status === "failed" || review?.status === "cancelled") && review.blocked ? <p className="t-desc">Retry blocked · {review.blocked}</p> : null}
     {error ? <p role="alert" className="routine-error t-desc">{error}</p> : null}
@@ -318,7 +320,7 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
       <BasedTextArea label="Next step" value={next} onChange={setNext} rows={3} autoFocus placeholder={r.status === "done" ? "Now turn this into a short summary" : "Try again with only the first part"} />
       <span className="agents-actions"><BasedButton label="Send" variant="primary" keys="Enter" busy={busy} disabled={!next.trim()} onClick={send} /><BasedButton label="Cancel" variant="ghost" keys="Escape" onClick={() => onAsk(false)} /></span>
     </form> : null}
-    {r.instructions && !same ? <section aria-label="Task text"><h3 className="t-label">Task</h3><p className="agents-result">{r.instructions}</p></section> : null}
+    {r.instructions && !same ? <section aria-label="Task text"><h3 className="t-label">Task</h3><TaskText text={r.instructions} /></section> : null}
     <Steps client={client} run={d.run} now={now} />
   </>;
 }

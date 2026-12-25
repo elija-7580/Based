@@ -7,7 +7,7 @@
 // Vorschau des letzten Stands auf der Karte, Färbung nur für „schau hier hin“, Suche über Titel, Agent und Vorschau.
 // Kein Code übernommen. Rein, ohne DOM.
 import { approvalText } from "@based/brain/home";
-import { retryText, retryWaits, runActivity, needsUser, openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
+import { resultLine, retryText, retryWaits, runActivity, needsUser, openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
 import { elapsed, mainActivity } from "./model.js";
 
 export type BoardColumnID = "needsYou" | "working" | "done" | "failed";
@@ -61,7 +61,6 @@ export function columnOf(s: RunStatus): BoardColumnID {
 /** Läufe, die aufs Board gehören: Arbeit von Agenten, keine Chats, keine Rückfragen-Records, kein Schleifenschutz. */
 const onBoard = (r: Rec<RunData>) => r.data.kind !== "chat" && r.data.kind !== "request" && r.data.loopGuard !== true;
 
-const firstLine = (s: string | undefined) => (s ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
 
 function ago(ms: number): string {
   const t = elapsed(ms);
@@ -85,8 +84,8 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: Reado
     : `Failed · ${ago(nowMs - (ended ?? started))}`;
   const preview =
     d.status === "needsYou" && d.approval ? approvalText(d.approval.name, d.approval.arguments)
-    : (d.status === "done" || d.status === "failed" || d.status === "cancelled" || retryWaits(d, nowMs)) && d.result ? firstLine(d.result)
-    : firstLine(d.instructions) || (d.status === "failed" ? "No reason given" : "");
+    : (d.status === "done" || d.status === "failed" || d.status === "cancelled" || retryWaits(d, nowMs)) && d.result ? resultLine(d.result)
+    : resultLine(d.instructions) || (d.status === "failed" ? "No reason given" : "");
   const title = d.title || r.name || "Task";
   // Der Auftrag ist oft nur der Titel noch einmal: dann keine Vorschau
   const same = (a: string, b: string) => a.toLowerCase().replace(/[.…\s]+$/, "") === b.toLowerCase().replace(/[.…\s]+$/, "");

@@ -15,7 +15,9 @@ import type { StoreClient } from "../worker/client.js";
 import { useMemo, useState } from "react";
 import type { AgentSnapshot } from "@based/brain";
 import { approvalText, memoryFacts } from "@based/brain/home";
-import { BasedButton, useChecked } from "@based/ui/astryx";
+import { BasedButton, BasedMenu, useChecked, type BasedMenuItem } from "@based/ui/astryx";
+import type { SeatDrag } from "./seatDrag.js";
+import "./squadEditor.css";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { Icon } from "../icons.js";
@@ -24,6 +26,9 @@ import { objectAttr } from "../shell/objects.js";
 import type { TasksUiState } from "../tasks/runtime.js";
 import { elapsed, squadMap, type SquadNode } from "./model.js";
 
+
+/** Bearbeiten im Bild (SquadsBoard): Karten ziehen, ihr Menü, „Add agent“. Fehlt bei nur lesen. */
+export interface SquadEdit { drag: SeatDrag; menu: (agentID: string) => BasedMenuItem[]; add: BasedMenuItem[] | undefined }
 
 interface Actions {
   client: StoreClient;
@@ -60,8 +65,8 @@ function Decision({ id, title, tool, args, input, preview, answer }: {
   </section>;
 }
 
-function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Actions & {
-  n: SquadNode; lead?: boolean; now: number; runs: AgentSnapshot["runs"];
+function Node({ n, lead, now, onNavigate, approvals, decide, runs, client, edit, squadID }: Actions & {
+  n: SquadNode; lead?: boolean; edit: SquadEdit | undefined; squadID: string; now: number; runs: AgentSnapshot["runs"];
 }) {
   const run = n.current;
   const time = n.now && n.presence === "working" && n.now.runID === run?.id ? elapsed(now - n.now.startedAt) : "";
@@ -71,13 +76,15 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Act
   return (
     <section className="squad-unit" aria-label={n.name}>
       <section className="squad-node" data-object={objectAttr("agent", n.id)} data-presence={n.presence} data-lead={lead ? "" : undefined}
+        {...edit?.drag.grab(n.id, n.name, squadID)} data-drop={lead ? edit?.drag.mark(squadID, "lead") : undefined}
         onClick={e => { if (!(e.target as Element).closest("button")) open(); }}>
         <span className="tile team-avatar"><Icon name="agent" /><StatusCircle state={circleOf(n.presence)} size={14} /></span>
         <span className="team-text">
-          <strong>{n.name}{lead ? <small className="t-meta squad-lead-tag"> · lead</small> : null}</strong>
-          <span className="t-meta squad-state" data-presence={n.presence}>{[n.state, time].filter(Boolean).join(" · ")}</span>
+          <strong title={n.name}>{n.name}</strong>
+          <span className="t-meta squad-state" data-presence={n.presence}>{[lead ? "Lead" : "", n.state, time].filter(Boolean).join(" · ")}</span>
         </span>
         <BasedButton label="Open" variant="ghost" ariaLabel={n.name + ": " + line + (run ? ". Open run" : ". Open agent")} onClick={open} />
+        {edit ? <BasedMenu label={`More for ${n.name}`} icon={<Icon name="more" />} variant="ghost" align="end" items={edit.menu(n.id)} /> : null}
         {task ? <span className="t-desc squad-task" title={task}>{task}</span> : null}
       </section>
       {run?.data.taskRowID ? <BasedButton variant="ghost" label="Open task" onClick={() => onNavigate({ name: "page", id: run.data.taskRowID! })} /> : null}
@@ -102,26 +109,29 @@ function Node({ n, lead, now, onNavigate, approvals, decide, runs, client }: Act
 }
 
 export const SquadMap = guarded("SquadMap", SquadMapContent);
-function SquadMapContent({ snap, squadID, now, ...actions }: Actions & { snap: AgentSnapshot; squadID: string; now: number }) {
+function SquadMapContent({ snap, squadID, now, edit, ...actions }: Actions & { snap: AgentSnapshot; squadID: string; now: number; edit?: SquadEdit | undefined }) {
   const runs = snap.runs.filter(r => r.data.squadID === squadID);
   const m = useMemo(() => squadMap(snap, squadID, now), [snap, squadID, now]);
   if (!m) return null;
   return (
     <section className="squad-map" data-object={objectAttr("squad", squadID)} aria-label={`${m.name} at work`} data-testid="squad-map">
-      <h2 className="t-section">{m.name}</h2>
-      <div className="squad-canvas" role="group" aria-description={m.label}>
-        <span className="squad-top"><Node n={m.lead} lead now={now} {...actions} runs={runs} /></span>
+      <header className="squad-map-head">
+        <h2 className="t-section">{m.name}</h2>
+        {edit?.add ? <BasedMenu label="Add agent" align="end" items={edit.add} /> : null}
+      </header>
+      <div className="squad-canvas" role="group" data-seat-squad={squadID} data-seat-drop="member" aria-description={m.label}>
+        <span className="squad-top" data-seat-drop="lead"><Node n={m.lead} lead now={now} {...actions} runs={runs} edit={edit} squadID={squadID} /></span>
         {m.members.length ? (
           <ul className="squad-members" style={{ ["--squad-cols" as string]: m.members.length }}>
-            {m.members.map((n) => (
-              <li key={n.id} className="squad-branch" data-live={n.live ? "" : undefined} data-testid="squad-member">
+            {m.members.map((n, i) => (
+              <li key={n.id} className="squad-branch" data-seat={i} data-drop={edit?.drag.mark(squadID, "member", i, m.members.length)} data-live={n.live ? "" : undefined} data-testid="squad-member">
                 <span className="squad-edge" aria-hidden="true" />
                 <span className="t-meta squad-handoffs" data-testid="squad-handoffs">{n.handoffs ? `${n.handoffs} ${n.handoffs === 1 ? "handoff" : "handoffs"}` : "no handoffs"}{n.live ? " · now" : ""}</span>
-                <Node n={n} now={now} {...actions} runs={runs} />
+                <Node n={n} now={now} {...actions} runs={runs} edit={edit} squadID={squadID} />
               </li>
             ))}
           </ul>
-        ) : <p className="t-desc">No members yet. Edit the squad to add agents.</p>}
+        ) : <p className="t-desc squad-none" data-drop={edit?.drag.mark(squadID, "member", undefined, 0)}>{edit ? "No members yet. Drag an agent here or press Add agent." : "No members yet."}</p>}
       </div>
     </section>
   );

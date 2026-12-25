@@ -191,7 +191,7 @@ export function AstryxKit() {
               <BasedChip label="Shared only" pressed={false} onChange={() => undefined} disabled />
             </HStack>
             {/* Tastenkürzel in der Schreibweise des Tastatur-Registers (shell/keymap.ts) */}
-            <BasedLinkRow label="Up to 10 results · 24h" meta="Inbox" icon={<Icon name="inbox" size={16} />} onClick={() => setPicked("Inbox")} />
+            <BasedLinkRow label="Older results" meta="Inbox" icon={<Icon name="inbox" size={16} />} onClick={() => setPicked("Inbox")} />
             {/* Einstellungen (25. 12. 2026): Wegzeile und Wahl mit Vorschau */}
             <LinkRows label="Settings links" links={[
               { id: "kit-sync", icon: "sync", label: "Sync & server", value: "Synced", onOpen: () => setPicked("Sync & server") },

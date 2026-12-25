@@ -174,3 +174,20 @@ test("Kalender: ein kurzer Termin zeigt nie eine halbe Zeile, Titel zuerst, dann
     expect(await lunch.evaluate((el) => { const [title, time] = [...el.children].map((c) => c.getBoundingClientRect()); return time!.left < title!.right && time!.top >= title!.bottom - 1; }), `${width}`).toBe(true);
   }
 });
+
+test("Home: ein Termin der nächsten Tage behält in der schmalen Agenda seinen Titel", async ({ page }) => {
+  await start(page, "light", "#home");
+  await page.evaluate(async () => {
+    const c = (globalThis as unknown as { __based: { client: Client } }).__based.client;
+    const startMs = new Date(new Date().setDate(new Date().getDate() + 3)).setHours(8, 30, 0, 0);
+    await c.agents({ op: "calendarChange", change: { kind: "create", fields: { title: "Standup", startMs, endMs: startMs + 900_000, allDay: false } } });
+  });
+  const row = page.locator("[data-group=week] .home-row[data-kind=event]");
+  await expect(row).toBeVisible();
+  for (const [width, height] of [...SIZES, [1360, 820] as const]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(150);
+    expect(await row.locator(".based-row-title").evaluate((el) => el.scrollWidth - el.clientWidth), `${width}`).toBeLessThanOrEqual(0);
+    await expect(row.locator(".based-row-meta")).toHaveText(/^[A-Z][a-z]{2} 08:30$/);
+  }
+});

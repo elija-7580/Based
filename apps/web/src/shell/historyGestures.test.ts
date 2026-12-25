@@ -34,8 +34,7 @@ it("senkrechtes Scrollen und scrollbare Elemente verbrauchen die Geste", () => {
 
 it("nach einer Pause beginnt eine neue Geste", () => {
   const first = run(Array.from({ length: 30 }, () => ({ deltaX: -20 })));
-  const r = swipeStep(first.state, { deltaX: -SWIPE_DISTANCE, deltaY: 0, time: first.state.last + 1000 });
-  expect(r.go).toBe(-1);
+  expect(run([{ deltaX: -4, time: first.state.last + 1000 }, { deltaX: -SWIPE_DISTANCE, time: first.state.last + 1016 }], first.state).gos).toEqual([-1]);
 });
 
 it("Richtungswechsel setzt neu an", () => {
@@ -52,5 +51,16 @@ it("Schwung, der nach dem Aufbau der neuen Ansicht ankommt, geht keinen zweiten 
     state = r.state;
     expect(r.go).toBeUndefined();
   }
-  expect(swipeStep(state, { deltaX: -SWIPE_DISTANCE, deltaY: 0, time: state.last + 300 }).go).toBe(-1);
+  const next = state.last + 300;
+  expect(run([{ deltaX: -4, time: next }, { deltaX: -SWIPE_DISTANCE, time: next + 16 }], state).gos).toEqual([-1]);
+});
+
+it("auch aufgestauter Schwung nach einer langsamen Ansicht geht keinen zweiten Schritt; danach zählt ein neuer Wisch", () => {
+  const first = run(Array.from({ length: 12 }, () => ({ deltaX: -20 })));
+  const at = first.state.last + 900; // länger als SWIPE_SETTLE
+  const coast = [300, 60, 48, 48, 36, 37, 28, 20, 12, 6, 3, 1];
+  const rest = run(coast.map((d, i) => ({ deltaX: -d, time: at + i * 16 })), first.state);
+  expect(rest.gos).toEqual([]);
+  const again = rest.state.last + 300;
+  expect(run([2, 9, 30, 70, 90, 80].map((d, i) => ({ deltaX: -d, time: again + i * 16 })), rest.state).gos).toEqual([-1]);
 });

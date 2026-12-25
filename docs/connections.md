@@ -112,8 +112,17 @@ there until **Manage → Use on all my devices**.
   device. A subscription or a key set up on the server stays the default. Servers on `localhost` are never shared.
 - **Calendar links** are fetched by the server; devices only see name and host.
 - A device that is only paired can use what is there but not add to it. Adding needs a signed-in device.
-- **Google Drive** stays on the device: the file view needs the token itself. Google tools that come with Gmail are
-  shared on their own, since that sign-in is on the server already.
+- **Google Drive** can live on the server too (a server that answers `drive: true`; an older one leaves it on the device).
+  It covers the whole Drive. **Drive → AI access** then sets Off, Read (default) or Edit once for chat and agents on
+  every device, and the server checks it before every call. In Edit, each change waits for approval, also when Based may
+  work freely. Agents use Google's MCP server; the file view goes through `/connections/v1/mcp/<id>/files`, which passes
+  only listing, details, download, new folder and upload. A Drive limited to chosen folders cannot be shared, because
+  Google's tools know no such limit; it stays on the device until "All accessible folders" is chosen.
+- Google tools that come with Gmail are shared on their own, since that sign-in is on the server already.
+- **What a run on the server can use**, with an API key and with a Claude or ChatGPT plan alike: shared connections,
+  `calendar_events` from shared calendar links, GitHub and the connected folders of the server. Company rules, project
+  limits and "Let agents use it" apply to each. Only in the open app: kDrive, sign-ins kept on one device, and MCP
+  servers started as a local program.
 - Row text: "all devices" or "this device only". Without such a server nothing changes and the row says nothing.
 - "Remove" takes the sign-in away everywhere. A sign-in whose connection is gone from the workspace is dropped after a
   week.
@@ -170,14 +179,14 @@ through the server) and, only for Workspace tools signed in on the device, the "
 A failed MCP connection reads as a sentence in its row ("The server did not accept the token. Check it and try
 again.", `toolProblem` in `connections/model.ts`) instead of the transport's raw message.
 
-With AI enabled and an updated server, **Include Workspace chat tools** adds Docs, Sheets, Slides, Gmail,
-Calendar or Tasks to that same consent. Each tool starts in chat only. Google tokens stay on the server.
+With AI enabled and an updated server, **Include Workspace chat tools** adds Drive, Docs, Sheets, Slides,
+Gmail, Calendar or Tasks to that same consent. Each tool starts in chat only. Google tokens stay on the server.
 A local binding for each service is kept in the device vault. The server accepts tool requests only for the
 selected catalogue entries. Signing in again replaces those bindings. Pause Gmail to suspend the linked tools.
 
-Direct device sign-in is still available and remains necessary for Drive with its folder controls. When the
+Direct device sign-in is still available and remains necessary for a Drive limited to chosen folders. When the
 server already has a Google client, the "Google Workspace tools" dialog says so and offers "Use the server sign-in"
-(the Gmail form), so nobody creates a second Google client for Docs, Sheets, Slides, Gmail, Calendar or Tasks.
+(the Gmail form), so nobody creates a second Google client for Drive, Docs, Sheets, Slides, Gmail, Calendar or Tasks.
 
 The row of an API key says where it works (`keyReach` in `connections/model.ts`): "all devices", "this device only", or
 "also set up on your server" when the server has a key of its own. Based copies a key from the device to the server only
@@ -187,4 +196,4 @@ Existing direct connections keep their own grants. See [Gmail setup](mail-google
 ## Writing
 
 Every tool without `readOnlyHint` counts as writing and goes through the approval in chat, runs and tasks unless the
-user lets Based work freely.
+user lets Based work freely. Changes in a Google Drive held by the server are always asked.
