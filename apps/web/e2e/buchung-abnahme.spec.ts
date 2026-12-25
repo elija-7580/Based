@@ -413,6 +413,8 @@ test("Routine „Before a calendar event“: ein lokaler Termin und einer aus ei
   await event.getByLabel("Start", { exact: true }).press("Tab");
   await event.getByRole("button", { name: "Create" }).click();
   await expect(page.getByTestId("calendar-toast")).toContainText("Event created.");
+  // Die App prüft Termine alle 30 Sekunden (tasks/runtime.ts): eine Runde vorstellen statt sie abzuwarten.
+  await owner.clock.fastForward(30_000);
   await expect.poll(() => fired(page, "Kickoff with Lena"), { timeout: 60_000 }).toHaveLength(1);
   const [kickoff] = await fired(page, "Kickoff with Lena");
   // Die gemeldete Zeit ist die des Termins in seiner Zone.

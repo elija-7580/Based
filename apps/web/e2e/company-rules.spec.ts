@@ -2,12 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, test, type Page } from "@playwright/test";
-import { spawn, type ChildProcess } from "node:child_process";
-import { createHmac } from "node:crypto";
+import type { ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ServerClock } from "./server-clock.js";
 
 // Regeln für alle Agenten (24.12.2026) gegen einen echten TS-Server: der Besitzer legt sie unter Settings → Agents mit
 // seinem Passwort fest, sie kommen per Sync in die App und gelten im Chat auch bei „Work freely“. Ein Admin sieht sie nur.
@@ -16,9 +16,8 @@ const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-company-token-0123456789abcdef";
 const LOGIN = "owner@example.org";
 const PASSWORD = "correct horse battery";
-const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
 const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
-let server: ChildProcess;
+let server: ChildProcess, clock: ServerClock;
 let dataDir: string;
 let serverURL: string;
 
@@ -28,9 +27,8 @@ test.beforeAll(async ({ browserName }) => {
   const port = 20_000 + webPort + 1700 + (browserName === "webkit" ? 100 : 0);
   serverURL = `http://127.0.0.1:${port}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-company-"));
-  server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", `http://localhost:${webPort}`], {
-    cwd: serverDir, env: { ...process.env, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" }, stdio: ["ignore", "ignore", "inherit"], detached: true,
-  });
+  clock = new ServerClock(["--db", join(dataDir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", `http://localhost:${webPort}`], { ...process.env, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" });
+  server = clock.server;
   for (let i = 0; i < 150; i++) {
     try { if ((await fetch(`${serverURL}/health`)).ok) return; } catch { /* startet noch */ }
     await new Promise((r) => setTimeout(r, 200));
@@ -39,7 +37,7 @@ test.beforeAll(async ({ browserName }) => {
 });
 
 test.afterAll(async () => {
-  if (server?.pid && server.exitCode === null) await new Promise<void>((r) => { server.once("exit", () => r()); try { process.kill(-server.pid!, "SIGTERM"); } catch { server.kill(); } setTimeout(r, 5000); });
+  if (server?.pid && server.exitCode === null) await new Promise<void>((r) => { server.once("exit", () => r()); server.kill(); setTimeout(r, 5000); });
   try { rmSync(dataDir, { recursive: true, force: true }); } catch { /* /tmp */ }
 });
 
@@ -69,19 +67,6 @@ const api = async (path: string, body?: unknown, token = TOKEN) => {
   const r = await fetch(serverURL + path, { method: body === undefined ? "GET" : "POST", headers: { Authorization: "Bearer " + token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   return { status: r.status, json: await r.json().catch(() => undefined) as Record<string, unknown> | undefined };
 };
-
-/** Code wie eine Authenticator-App; `after`: erst einen neuen, jeder gilt nur einmal. */
-async function appCode(secret: string, after = ""): Promise<string> {
-  const key = Buffer.from([...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("").match(/.{8}/g)!.map((b) => parseInt(b, 2)));
-  for (;;) {
-    const counter = Buffer.alloc(8);
-    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-    const mac = createHmac("sha1", key).update(counter).digest();
-    const code = String((mac.readUInt32BE(mac.at(-1)! & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
-    if (code !== after) return code;
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-}
 
 type Client = { findPages(q: string): Promise<{ title: string }[]>; agents(a: unknown): Promise<unknown> };
 
@@ -192,8 +177,7 @@ test("ein Admin sieht die Regeln und kann sie nicht ändern", async ({ page, bro
 test("mit zweitem Faktor fragt das Formular nach dem Code", async ({ page, browserName }) => {
   test.setTimeout(150_000);
   const { secret } = (await api("/two-factor/v1/start", { current: PASSWORD })).json as { secret: string };
-  const first = await appCode(secret);
-  expect((await api("/two-factor/v1/confirm", { code: first })).status).toBe(200);
+  expect((await api("/two-factor/v1/confirm", { code: await clock.appCode(secret) })).status).toBe(200);
   await connect(page, TOKEN);
   await openAgents(page);
   await page.getByRole("button", { name: "Edit rules" }).click();
@@ -213,7 +197,7 @@ test("mit zweitem Faktor fragt das Formular nach dem Code", async ({ page, brows
   await save.click();
   await expect(form.getByRole("alert")).toContainText("This code is wrong");
   await expect(choice(page, "Share pages", "Blocked")).toBeChecked();
-  await field.fill(await appCode(secret, first));
+  await field.fill(await clock.appCode(secret));
   await save.click();
   await expect(page.getByTestId("company-rules-summary")).toContainText("Blocked: Share pages, Delete.");
 });

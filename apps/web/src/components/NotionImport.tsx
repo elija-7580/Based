@@ -7,7 +7,7 @@ import { NotionWorkspaceImport, parseNotionTargets, type HybridMode } from "@bas
 import { useEffect, useRef, useState } from "react";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { HybridReport, HybridRunning, useHybridImport } from "./NotionHybrid.js";
-import { describeNotionError, notionBaseURL, notionToken, notionTransport } from "../shell/notionTransport.js";
+import { describeNotionError, notionBaseURL, notionTestRate, notionToken, notionTransport } from "../shell/notionTransport.js";
 import type { StoreClient } from "../worker/client.js";
 import { ImportCancelledError } from "../worker/importClient.js";
 import type { ImportSummary } from "../worker/interop.js";
@@ -118,7 +118,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
       setPhase({ k: "running", fraction: 0, message: "Connecting to Notion…" });
       const transport = await notionTransport();
       const running = runNotionImport({
-        token: t, targets, transport, baseURL: base,
+        token: t, targets, transport, baseURL: base, requestsPerSecond: notionTestRate(),
         options: { subpages, downloadFiles: files, rowContent },
         onProgress: (fraction, message) => alive.current && setPhase({ k: "running", fraction, message }),
         onAsset: (a) => client.importAsset(a),

@@ -36,7 +36,7 @@ self.addEventListener("message", (e: MessageEvent<NotionWorkerRequest>) => {
     return;
   }
   const post = (ev: NotionWorkerEvent, transfer: Transferable[] = []) => self.postMessage(ev, transfer);
-  const imp = new NotionWorkspaceImport(m.token, proxy, { options: m.options, ...(m.baseURL ? { client: { baseURL: m.baseURL } } : {}) });
+  const imp = new NotionWorkspaceImport(m.token, proxy, { options: m.options, ...(m.baseURL ? { client: { baseURL: m.baseURL, ...(m.requestsPerSecond !== undefined ? { requestsPerSecond: m.requestsPerSecond } : {}) } } : {}) });
   let last = -1, lastMessage = "";
   imp.onProgress = (fraction, message) => {
     if (fraction - last < 0.005 && message === lastMessage) return;
