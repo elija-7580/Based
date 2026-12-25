@@ -172,7 +172,7 @@
   /* `data-fields` (inline.tsx): ein Feld steht direkt im Formular. Die beiden Gruppen darin haben immer welche. */
   :is(.based-form[data-fields], .agent-edit-fields, .plan-step-edit) > :not(.based-form-head, .based-dialog-footer, .astryx-field, .agent-edit-fields, .plan-step-edit, .form-wide, legend) { margin-inline-start: calc(var(--form-label) + var(--space-4)); max-width: calc(100% - var(--form-label) - var(--space-4)); }
   .based-form:has(> .agent-edit-fields > .astryx-field) > .agent-designer { margin-inline-start: calc(var(--form-label) + var(--space-4)); }
-  .based-form:has(> .astryx-field) > button[data-variant="ghost"] { margin-inline-start: calc(var(--form-label) + var(--space-4) + var(--form-pull)); }
+  .based-form[data-fields] > button[data-variant="ghost"] { margin-inline-start: calc(var(--form-label) + var(--space-4) + var(--form-pull)); }
 }
 .based-inline-name { display: block; flex: 1; min-width: 0; max-width: 28rem; }
 /* Eigenschaftenzeile und Text, der an seiner Stelle zum Feld wird (elements.md, „Eigenschaften einer Seite“) */

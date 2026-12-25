@@ -769,6 +769,10 @@ Eine einzige CSS-Regel kann jede Eingabe der App bremsen, auch auf Seiten, auf d
 - `:nth-child()` und Verwandte ohne Klasse am selben Stück (`.row > :nth-child(2)`).
 - `:focus-within` in `:is()` oder `:not()` vor einem Nachfahren. Statt `.a:is(:hover, :focus-within) .b` also
   `.a:hover .b, .a:focus-within .b`; statt `.a:not(:focus-within) .b` die Regel umdrehen.
+- `::placeholder` hinter `:has()`, `:hover` oder Fokus eines Vorfahren. Den Wert als Eigenschaft an das Feld schreiben und
+  im Platzhalter mit `var()` lesen (`--hint-wrap` in `chat/artifacts.css`). Diese eine Regel kostete im langen Chat 400 ms je Taste.
+- `p + *` und `strong + button:not(:last-of-type)`: links vom `+` steht dann nichts mit Klasse, und jedes eingefügte
+  Element der App wird daran geprüft.
 
 Stattdessen: dem Ziel eine Klasse geben, am Vorfahren ein Attribut setzen (`shell/markAncestors.ts`) oder den Zustand als
 Eigenschaft an den Vorfahren schreiben und beim Kind mit `var()` lesen.
