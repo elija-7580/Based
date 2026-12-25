@@ -188,13 +188,13 @@ test("Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Librar
   await expect(menu.getByRole("menuitemcheckbox", { name: "Mail" })).toHaveAttribute("aria-checked", "true");
 });
 
-test("„Restore overview“ lässt den Seitenbaum, wie er eingestellt ist", async ({ page }) => {
+test("„Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
   await page.setViewportSize({ width: 1280, height: 820 });
   // Der Test-Build hat den Baum als Standard an; „aus“ (beforeEach) ist hier also die eigene Wahl
   await ready(page, "#home");
-  await areaMore(page, /^Customize overview/);
-  await page.getByTestId("overview-layout").getByRole("button", { name: "Restore overview" }).click();
+  await areaMore(page, /^Customize this page/);
+  await page.getByTestId("overview-layout").getByRole("button", { name: "Restore defaults" }).click();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("based.layout.v1")!).pageTree)).toBe(false);
   await expect(page.getByRole("tree", { name: "Pages" }).getByRole("treeitem", { name: "Private" })).toHaveCount(0);
 });

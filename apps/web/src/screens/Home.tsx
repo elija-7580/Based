@@ -79,7 +79,8 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { BasedActionStrip, BasedButton, BasedEmpty, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
-import { homeVisit, recentPages, WELCOME_TITLE } from "../shell/storage.js";
+import { homeVisit, recentPages, startPage, WELCOME_TITLE } from "../shell/storage.js";
+import { PagePickerDialog } from "../components/MoveDialog.js";
 
 // Back should return to the same section. A new Home history entry starts on Pages.
 const sections = new WeakMap<Route, string>();
@@ -137,6 +138,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const [eventsOnly, showEvents] = useState(false);
   const view = eventsOnly && prefs.calendar ? "events" : prefs.view;
   const [capture, setCapture] = useState(false);
+  const [pickingHome, setPickingHome] = useState(false);
   const [briefOpen, setBriefOpen] = useState(0);
   const canCapture = !phone && commandVisible("notifications") && state.ready && state.status.state !== "readonly";
   const [snoozed, updateSnoozed] = useState(readSnoozed);
@@ -303,7 +305,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     }
     if (!available || savingModel) return false;
     await rt.submit(text, projectID ? { projectID } : {});
-    if (!phone) { setSelectedKey(undefined); setStage("request"); }
+    if (!phone) setSelectedKey(undefined);
     return true;
   };
 
@@ -387,7 +389,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const clearPicked = () => { pickAnchor.current = undefined; setPicked((old) => (old.size ? new Set() : old)); };
   const moveSelectedKey: typeof selectKey = (next) => { setStep(undefined); setFollowRun(undefined); setWantRun(undefined); selectKey(next); };
   const setSelectedKey: typeof selectKey = (next) => { clearPicked(); moveSelectedKey(next); };
-  const [stage, setStage] = useState<StageView | "request">(prefs.stage);
+  const [stage, setStage] = useState<StageView>(prefs.stage);
   // Eine Seite, die in der Vorschau offen ist, bleibt offen, auch wenn ihr Eintrag die Liste verlässt (z. B. weil
   // man das Kästchen in der Seite selbst abhakt): sonst schlösse sich die Seite mitten im Schreiben.
   const lastSelected = useRef<HomeItem | undefined>(undefined);
@@ -864,7 +866,11 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const headActions = phone ? null : <AreaActions main={canCapture ? { label: "New idea", keys: "Q", onClick: () => setCapture(true) } : undefined}
     more={[
       ...(prefs.briefing ? [{ label: "Print briefing…", description: "Today on one page, as PDF or EPUB", onSelect: () => setBriefOpen((n) => n + 1) }] : []),
-      { label: "Customize overview…", description: "What this page shows", onSelect: openLayout },
+      // Elija 24.12.2026: Auf die Begrüßung folgt, was einen braucht. Älteres Fertiges steht hier statt im Kopf.
+      { label: "Completed work…", description: `Everything finished, beyond the last ${HOME_FINISHED_MS / 3_600_000} hours`, onSelect: () => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS)) },
+      { label: "Customize this page…", description: "What this page shows", onSelect: openLayout },
+      // Elija 24.12.2026: Home dort wählen, wo man es sucht – im Menü oben rechts, aus allen Seiten.
+      ...(isGuest() ? [] : [{ label: "Choose Home page…", description: "The page that Home in the sidebar opens", onSelect: () => setPickingHome(true) }]),
     ]} />;
   const briefExport = prefs.briefing && <HomeBriefExport request={briefOpen} waitingReplies={replies.count} list={allItems} {...(snap ? { snap } : {})} nowMs={now} capped={briefDue.capped} />;
   const greet = (
@@ -878,7 +884,6 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
           {sentence}
           {limited && <BasedLinkRow label={`Up to ${HOME_FINISHED_MAX} results · ${HOME_FINISHED_MS / 3_600_000}h`} meta="Inbox"
             icon={<Icon name="inbox" size={16} />} testID="home-history" onClick={() => onNavigate({ name: "notifications" })} />}
-          {limited && <BasedButton variant="ghost" label="View completed work" onClick={() => setHistoryStart(Math.min(since ?? now, now - HOME_FINISHED_MS))} />}
           {historyStart !== undefined && <FinishedHistory client={client} sinceMs={historyStart} onClose={() => setHistoryStart(undefined)}
             onOpen={item => { setHistoryStart(undefined); open(item); }} />}
           {replies.action}
@@ -914,17 +919,16 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Wer der Anfrage zusieht, sieht auch ihr Ergebnis: ist sie fertig, geht an derselben Stelle ihr Eintrag auf.
   const watched = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (requested) { watched.current = stage === "request" ? requested.id : undefined; return; }
+    if (requested) { watched.current = requested.id; return; }
     const id = watched.current;
-    if (!id || stage !== "request" || phone) return;
+    if (!id || phone) return;
     if (dismissed.has(id)) { watched.current = undefined; return; }
     const settled = snap?.tasks.find((t) => t.id === id)?.data.state !== "delegated";
     const item = list.items.find((it) => it.taskID === id && (it.kind === "question" || it.kind === "approval" || (settled && it.kind === "finished")));
     if (!item) return;
     watched.current = undefined;
-    setStage(prefs.stage);
     if (!selectedKey && !step) selectKey(item.key);
-  }, [requested?.id, stage, list, phone]);
+  }, [requested?.id, list, phone]);
   const openStep = (next: MapStep) => {
     // Eine Aufgabe ohne Lauf: ihre Zeile in der Liste zeigt die Vorschau (abhaken, „Open task“); sonst öffnet sie sich selbst.
     if (next.rowID && !next.runID) {
@@ -936,23 +940,23 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     const item = list.items.find((it) => (next.runID && it.runID === next.runID) || (next.taskID && it.taskID === next.taskID));
     // Wartet er auf dich, zeigt die Vorschau die Entscheidung; sonst steht dort, wer wann was getan hat.
     if (item && (next.state === "needs" || !next.runID)) setSelectedKey(item.key);
-    else if (next.runID) flushSync(() => { selectKey(undefined); setStep(next); });
+    // Elija 24.12.2026: ein fertiger Schritt ersetzt nicht mehr die Übersicht, er öffnet seinen Lauf (Zurück führt hierher).
+    else if (next.runID) onNavigate({ name: "agent", id: next.runID });
     else onNavigate({ name: "notifications" });
   };
   const requestWork = useMemo(() => requested && snap
     ? projectMap({ ...snap, tasks: [], runs: snap.runs.filter((r) => r.data.taskID === requested.id) }, now).flatMap((p) => p.steps) : [], [snap, minute, requested?.id]);
-  const shown: StageView | "request" = stage === "request" && !requested ? prefs.stage : stage;
   // Zurück schließt zuerst, was auf Home darüber liegt, und verlässt Home erst danach.
-  useBackStep(!phone && shown === "request", () => setStage(prefs.stage));
   useBackStep(!!selected || !!step, () => setSelectedKey(undefined));
   const requestCard = requested && <RequestView card={requested} asked={requestAsked(snap!, requested.id)} work={requestWork} projectName={projectName}
     testID={composerView ? "home-task-card" : "home-request"} {...taskHandlers(requested.id)} />;
-  const projects = prefs.projects && snap ? shown === "request" ? requestCard : 
-    <WorkStage client={client} snap={snap} work={projectWork} now={now} writable={state.status.state !== "readonly"} view={shown} focus={available ? projectID : ""}
+  // Elija 24.12.2026: Die Anfrage ist kein Reiter der Projekte. Sie steht als eigener Abschnitt über ihnen.
+  const projects = prefs.projects && snap ?
+    <WorkStage client={client} snap={snap} work={projectWork} now={now} writable={state.status.state !== "readonly"} view={stage} omit={requested?.id} focus={available ? projectID : ""}
       onFocus={(id) => { setProject(id); homeRef.current?.querySelector<HTMLElement>("#home-ask")?.focus(); }} onNavigate={onNavigate} onStep={openStep} /> : null;
   // Rechts steht nur, was die Fläche links nicht schon zeigt; ist so ein Eintrag gewählt, zeigt die Liste seine Gruppe.
   const elsewhere = phone ? undefined : new Set([...(!selected || selected.group !== "needs" ? ["needs"] : []),
-    ...(projects && shown !== "request" && view === "all" ? ["running", "queued"].filter((id) => id !== selected?.group) : [])]);
+    ...(projects && !requested && view === "all" ? ["running", "queued"].filter((id) => id !== selected?.group) : [])]);
   const listed = list.groups.some((g) => !elsewhere?.has(g.id));
   // Ohne die Projektfläche bleibt die Anfrage als Karte am Eingabefeld.
   const cardSlot = projects ? null : (
@@ -1060,19 +1064,24 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
               const id = snap?.runs.find((r) => r.id === it.runID)?.data.agentID;
               return id && (id === MAIN_AGENT_ID ? "Main agent" : agentName(id, snap?.agents ?? []));
             }} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval} />
+            {projects && requestCard ? <section className="home-request" aria-label="Your request" data-testid="home-request-section">
+              <header className="home-section-head"><h2 className="t-heading">Your request</h2></header>
+              {requestCard}
+            </section> : null}
             {projects && <header className="home-section-head">
               <h2 className="t-heading">Projects</h2>
-              <BasedSwitcher label="Home view" value={shown} onChange={(id) => {
-                setStage(id as typeof stage);
-                if (id !== "request") updateLayout({ stage: id as StageView });
-              }} items={[{ id: "overview", label: "Overview" }, { id: "timeline", label: "Timeline" }, ...(requested ? [{ id: "request", label: shortTitle(requested.input) }] : [])]} />
+              <BasedSwitcher label="Home view" value={stage} onChange={(id) => {
+                setStage(id as StageView);
+                updateLayout({ stage: id as StageView });
+              }} items={[{ id: "overview", label: "Overview" }, { id: "timeline", label: "Timeline" }]} />
             </header>}
             {projects}
             {prefs.progress && <WorkProgress list={list} onSelect={setSelectedKey} />}
             {prefs.briefing && !prefs.calendar && <MorningBrief brief={brief} capped={briefDue.capped} chart />}
             {prefs.notes ? <section className="home-notes" aria-label="Your notes" data-testid="home-notes">
               {recentStrip}
-              {quickActions}
+              {/* Elija 24.12.2026: „New page“, „Import from Notion“ … sind ein Schnellstart für den leeren Workspace. */}
+              {resume ? null : quickActions}
             </section> : null}
 
           </section>
@@ -1087,7 +1096,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   );
   // Termin und Anordnung stehen an der Stelle des Tages, nicht in einem Fenster darüber (Elija 22.12.2026)
   const beside = !customizing && !event ? null : <aside className="home-main home-beside" aria-label="Details">
-    {customizing ? <BasedInlineForm title="Customize overview" onClose={() => customize(false)} testID="overview-customize"
+    {customizing ? <BasedInlineForm title="Customize this page" onClose={() => customize(false)} testID="overview-customize"
       actions={<BasedButton label="Done" variant="primary" onClick={() => customize(false)} />}>
       <LayoutOptionsPanel area="overview" />
     </BasedInlineForm> : event ? <EventDialog key={event.id} client={client} event={event} calendars={cal.writable}
@@ -1106,6 +1115,12 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       {capture && <CaptureDialog client={client} onClose={id => {
         setCapture(false);
         if (id) { setFocusDay(undefined); setSelectedKey(undefined); }
+      }} />}
+      {pickingHome && <PagePickerDialog state={state} title="Choose Home" onClose={() => setPickingHome(false)} onPick={(p) => {
+        const before = startPage.withAgents();
+        startPage.set(p.id);
+        setPickingHome(false);
+        say(`Home opens “${p.label}”`, async () => startPage.set(before), async () => startPage.set(p.id));
       }} />}
       <BasedToast open={!!toast} onClose={closeToast} testID="home-toast"
         action={toast?.undo ? <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => { toast.undo?.(); setToast(undefined); }} /> : undefined}>

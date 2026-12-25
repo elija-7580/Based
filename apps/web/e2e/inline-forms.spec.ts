@@ -15,7 +15,7 @@ const FORMS: [name: string, hash: string, start: (p: Page) => Promise<unknown>, 
   ["New agent", "#team", (p) => p.getByRole("button", { name: /New agent/ }).first().click(), "team-agent-form"],
   ["New event", "#calendar", (p) => areaMain(p, "New event").click(), "event-dialog"],
   ["New project", "#team-projects", (p) => areaMain(p, "New project").click(), "project-new"],
-  ["Customize overview", "#home", (p) => areaMore(p, /^Customize overview/), "overview-customize"],
+  ["Customize this page", "#home", (p) => areaMore(p, /^Customize this page/), "overview-customize"],
   ["Workflow", "#tasks", (p) => areaMore(p, /^Workflow/), "tasks-workflow-dialog"],
 ];
 

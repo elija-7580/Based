@@ -19,6 +19,9 @@
 
 /* Zeitachse: Tage als Spalten, heute mit Linie, je Projekt eine Gruppe. */
 .axis { display: flex; flex-direction: column; min-width: 0; }
+.axis-nav { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); padding-block-end: var(--space-2); }
+.axis-nav > .t-meta { margin-inline-end: auto; }
+.axis-back { display: inline-flex; transform: scaleX(-1); }
 .axis-days, .axis-grid { display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); }
 .axis-days { padding-block-end: var(--space-2); border-block-end: 1px solid var(--line); }
 .axis-days > span { text-align: center; white-space: nowrap; overflow: hidden; }
