@@ -48,8 +48,10 @@ const MASKABLE = 0.62; // Android schneidet bis auf einen Kreis zu
 
 const mark = svg(glyph(LIGHT), "Based mark");
 const markDark = svg(glyph(DARK), "Based mark on dark");
-/** Browser-Tab: das stehende B ohne Kachel, die Farbe folgt dem System. */
-const favicon = svg(`<style>path{fill:${LIGHT.ink}}@media(prefers-color-scheme:dark){path{fill:${DARK.ink}}}</style><path d="${STILL}"/>`, "Based");
+/** Browser-Tab: das stehende B auf weißer Kachel. Safari beachtet `prefers-color-scheme` in einem SVG-Symbol nicht
+    (WebKit-Fehler 309949); ohne Kachel stünde in der dunklen Tableiste ein schwarzes B auf Schwarz. */
+const TAB = 0.78;
+const tab = svg(`<rect width="100" height="100" rx="23" fill="${LIGHT.tile}"/><rect x="1" y="1" width="98" height="98" rx="22" fill="none" stroke="${LIGHT.edge}" stroke-opacity=".12" stroke-width="2"/><g transform="translate(${+(50 * (1 - TAB)).toFixed(2)} ${+(50 * (1 - TAB)).toFixed(2)}) scale(${TAB})">${still(LIGHT.ink)}</g>`, "Based");
 const macTile = (body) => svg(`<svg x="100" y="100" width="824" height="824" viewBox="0 0 100 100">${body}</svg>`, "Based", "0 0 1024 1024");
 
 export const SVG_FILES = {
@@ -59,7 +61,8 @@ export const SVG_FILES = {
   "docs/design/logo/based-still-on-dark.svg": svg(still(DARK.ink), "Based mark on dark, small"),
   "docs/design/logo/based-icon-light.svg": svg(tile(LIGHT, ICON), "Based app icon"),
   "docs/design/logo/based-icon-dark.svg": svg(tile(DARK, ICON), "Based app icon, dark"),
-  "apps/web/public/favicon.svg": favicon,
+  // Safari behält ein Tab-Symbol sehr lange unter seinem Namen: ändert sich das Zeichen, bekommt die Datei einen neuen
+  "apps/web/public/based-tab.svg": tab,
   "docs/marketing/assets/src/mark.svg": mark,
   "docs/marketing/assets/src/mark-dark.svg": markDark,
   "docs/marketing/assets/src/still.svg": svg(still(LIGHT.ink), "Based mark, small"),

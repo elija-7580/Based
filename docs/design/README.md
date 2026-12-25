@@ -172,7 +172,7 @@ Das **schwarze B geht los** (Elijá, 25. 12. 2026): das große B aus der Übersc
 Expanded One, OFL 1.1), nach vorn geneigt, mit Beinen mitten im Schritt. Einfarbig, ohne Gesicht, Verlauf und Schatten.
 
 - **Farben:** #1D1D1F auf Weiß; dunkel #F5F5F7 auf #1C1C1E. Kein Blau: das bleibt dem, was ein Mensch entscheidet.
-- **Klein:** unter 24 px steht das B aufrecht und ohne Beine (`based-still.svg`): Browser-Tab, Chat, Mac-Icon bis 32 px.
+- **Klein:** unter 24 px steht das B aufrecht und ohne Beine (`based-still.svg`): Chat, Mac-Icon bis 32 px und, auf weißer Kachel, der Browser-Tab (`based-tab.svg`; Safari färbt SVG-Symbole im Dunkelmodus nicht um und merkt sie sich nach Dateinamen, ein geändertes Zeichen braucht also einen neuen).
 - **Eine Quelle:** `docs/design/logo/build.mjs` enthält die Geometrie und schreibt alle SVG- und PNG-Dateien (Web, Mac,
   iPhone hell und dunkel, Watch, Marketing), danach `desktop-icons.mjs` die Icons der Mac-App. Nie eine Datei von Hand
   ändern; `apps/web/src/logoFiles.test.ts` prüft das.
