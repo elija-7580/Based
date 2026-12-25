@@ -1,61 +1,61 @@
-failure 671466b5530445c0e565f167b034d9df67339919
+success a7fbeb7299ce98e8d752daa24a7277c023cfe2a3
+  ✓  265 [webkit] › e2e/welcome.spec.ts:540:1 › choosing an existing workspace starts no worker before credentials are checked (3.0s)
+  ✓  267 [webkit] › e2e/welcome.spec.ts:567:1 › First launch opens the workspace directly, with bottom navigation and project chat (5.5s)
+  ✓  266 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 light (10.1s)
+  ✓  268 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (2.7s)
+  ✓  270 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (2.9s)
+  ✓  271 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.2s)
+  ✓  272 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.4s)
+  ✓  269 [webkit] › e2e/voice.spec.ts:20:5 › Voice note from another area, offline, replay after reload · 1728 dark (10.8s)
+  -  274 [webkit] › e2e/voice.spec.ts:198:1 › Voice note survives the window closing before Stop
+  -  275 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  276 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  277 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  278 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  279 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  280 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  281 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  282 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  283 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  284 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  285 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  286 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  287 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  288 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  289 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  290 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  291 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  292 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calls
+  -  293 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  294 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  295 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  296 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  297 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  298 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  299 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  300 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  301 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  302 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  303 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  304 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  305 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  306 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  307 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  308 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  309 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  310 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  311 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  312 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  313 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  314 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  315 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  273 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (4.9s)
+  ✓  316 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.5s)
+  ✓  317 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (1.7s)
+  ✓  318 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (2.5s)
+  ✓  319 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (1.6s)
+  ✓  320 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (1.9s)
+  ✓  321 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (1.7s)
 
-      71 |   // Der Abschnitt merkt sich, ob er zugeklappt war; aufgeklappt zeigt er die Seiten (WebKit lädt sie in der CI langsamer).
-      72 |   if ((await priv.getAttribute("aria-expanded")) === "false") await priv.getByRole("button", { name: "Private" }).click();
-    > 73 |   await expect(tree.getByRole("treeitem", { name: "Beta" })).toBeVisible({ timeout: 15_000 });
-         |                                                              ^
-      74 | });
-      75 |
-      76 | test("Recent hält seine Plätze: Öffnen ordnet die Liste nicht um", async ({ page }) => {
-        at /home/runner/work/Based/Based/apps/web/e2e/sidebar-steady.spec.ts:73:62
-
-    Error Context: test-results/sidebar-steady-Leiste-ohne-898ba-lle-Seiten-über-die-Library-webkit-retry1/error-context.md
-
-  2) [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen 
-
-    Error: Calendar
-
-    expect(received).toBe(expected) // Object.is equality
-
-    Expected: true
-    Received: false
-
-      32 |       const cut = el.closest(".breadcrumb")!.getBoundingClientRect(), r = text.getBoundingClientRect();
-      33 |       return r.right <= cut.right + 1 && el.scrollWidth <= el.clientWidth + 1;
-    > 34 |     }), title).toBe(true);
-         |                ^
-      35 |   }
-      36 | });
-      37 |
-        at /home/runner/work/Based/Based/apps/web/e2e/sweep-findings.spec.ts:34:16
-
-    Error Context: test-results/sweep-findings-900-px-mit--9a167-n-den-Reitern-ganz-zu-lesen-webkit/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: Calendar
-
-    expect(received).toBe(expected) // Object.is equality
-
-    Expected: true
-    Received: false
-
-      32 |       const cut = el.closest(".breadcrumb")!.getBoundingClientRect(), r = text.getBoundingClientRect();
-      33 |       return r.right <= cut.right + 1 && el.scrollWidth <= el.clientWidth + 1;
-    > 34 |     }), title).toBe(true);
-         |                ^
-      35 |   }
-      36 | });
-      37 |
-        at /home/runner/work/Based/Based/apps/web/e2e/sweep-findings.spec.ts:34:16
-
-    Error Context: test-results/sweep-findings-900-px-mit--9a167-n-den-Reitern-ganz-zu-lesen-webkit-retry1/error-context.md
-
-  2 failed
-    [webkit] › e2e/sidebar-steady.spec.ts:41:1 › Leiste ohne Private: Favorites und Recent, alle Seiten über die Library 
-    [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen 
   76 skipped
-  243 passed (15.3m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=5/5 --grep-invert @perf
+  245 passed (10.9m)

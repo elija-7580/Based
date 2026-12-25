@@ -1,61 +1,61 @@
-failure 671466b5530445c0e565f167b034d9df67339919
+success a7fbeb7299ce98e8d752daa24a7277c023cfe2a3
+    > 228 |       await back.tap();
+          |                  ^
+      229 |       await expect(page).toHaveURL(/#home$/);
+      230 |       await expect(task).toBeInViewport();
+      231 |       await task.tap();
+        at /home/runner/work/Based/Based/apps/web/e2e/phone.spec.ts:228:18
 
-      1312 |       await expect(detail).toContainText("Failed · No model is set up.");
-      1313 |       const t = (await title.boundingBox())!, d = (await detail.boundingBox())!, r = (await row.boundingBox())!;
-    > 1314 |       expect(d.x).toBeGreaterThanOrEqual(t.x + t.width);
-           |                   ^
-      1315 |       expect(d.x + d.width).toBeLessThanOrEqual(r.x + r.width);
-      1316 |       expect(r.height).toBe(32);
-      1317 |     } else {
-        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1314:19
+    Error Context: test-results/phone-Nachschlagen-Zeile-ä-c0000-ufgabe-abhaken---430---dark-webkit/error-context.md
 
-    Error Context: test-results/polish-Listen-Home-Inbox-und-Agents-dicht-md-Titel-ab-14-px-webkit/error-context.md
+  2) [webkit] › e2e/polish.spec.ts:1483:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts 
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+    Error: notifications
 
-    Error: expect(received).toBeGreaterThanOrEqual(expected)
+    expect(received).toBeLessThanOrEqual(expected)
 
-    Expected: >= 1212.8125
-    Received:    1036
+    Expected: <= 1
+    Received:    1424
 
-      1312 |       await expect(detail).toContainText("Failed · No model is set up.");
-      1313 |       const t = (await title.boundingBox())!, d = (await detail.boundingBox())!, r = (await row.boundingBox())!;
-    > 1314 |       expect(d.x).toBeGreaterThanOrEqual(t.x + t.width);
-           |                   ^
-      1315 |       expect(d.x + d.width).toBeLessThanOrEqual(r.x + r.width);
-      1316 |       expect(r.height).toBe(32);
-      1317 |     } else {
-        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1314:19
+      1503 |     if (await more.count()) {
+      1504 |       const right = await more.evaluate((el) => el.getBoundingClientRect().right);
+    > 1505 |       expect(await bar.locator("button").evaluateAll((all) => Math.max(...all.map((b) => b.getBoundingClientRect().right))), hash).toBeLessThanOrEqual(right + 1);
+           |                                                                                                                                    ^
+      1506 |     }
+      1507 |   }
+      1508 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1505:132
 
-    Error Context: test-results/polish-Listen-Home-Inbox-und-Agents-dicht-md-Titel-ab-14-px-webkit-retry1/error-context.md
+    Error Context: test-results/polish-Ordnung-der-Knöpfe--29f74-pf-mit-N-„More“-ganz-rechts-webkit/error-context.md
 
-  2) [webkit] › e2e/preview-match.spec.ts:109:1 › Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit der ersten Taste 
+  3) [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) ──────────────────
 
-    Error: expect(received).toBeGreaterThanOrEqual(expected)
+    Error: expect(page).not.toHaveURL(expected) failed
 
-    Expected: >= 240
-    Received:    224
+    Expected pattern: not /36cfaf7f-7b77-4ee8-b826-8749fa8a91e8/
+    Received string: "http://localhost:4173/#agent-36cfaf7f-7b77-4ee8-b826-8749fa8a91e8"
+    Timeout: 5000ms
 
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
+    Call log:
+      - Expect "not toHaveURL" with timeout 5000ms
+        13 × locator resolved to <html lang="en" data-theme="dark" data-native-free="" data-material="glass" data-astryx-theme="based" writingsuggestions="false">…</html>
+           - unexpected value "http://localhost:4173/#agent-36cfaf7f-7b77-4ee8-b826-8749fa8a91e8"
 
-      137 |   const cut = async (name: string) => { const col = await box(column(name)), around = await box(grid); return col.x + col.width - around.x - around.width; };
-      138 |   await page.setViewportSize(SIZES[0]!);
-    > 139 |   await expect.poll(async () => (await box(column("Name"))).width).toBeGreaterThanOrEqual(240);
-          |                                                                    ^
-      140 |   await expect.poll(() => cut("Project")).toBeLessThanOrEqual(0);
-      141 |   await page.setViewportSize(SIZES[1]!);
-      142 |   await expect.poll(() => cut("Due")).toBeLessThanOrEqual(0);
-        at /home/runner/work/Based/Based/apps/web/e2e/preview-match.spec.ts:139:68
 
-    Error Context: test-results/preview-match-Voller-Works-f0938-kommen-mit-der-ersten-Taste-webkit/error-context.md
+      54 |     await box.getByRole("textbox", { name: "Next step" }).press("ControlOrMeta+Enter");
+      55 |     // der neue Lauf öffnet sich; ohne Modell scheitert er, sein Auftrag trägt den Zusammenhang
+    > 56 |     await expect(page).not.toHaveURL(new RegExp(done));
+         |                            ^
+      57 |     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Now write a short summary for the team");
+      58 |     const newID = page.url().split("#agent-")[1]!;
+      59 |     const data = await page.evaluate(async (id) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/run-follow-up.spec.ts:56:28
 
-  1 failed
-    [webkit] › e2e/polish.spec.ts:1298:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px 
-  1 flaky
-    [webkit] › e2e/preview-match.spec.ts:109:1 › Voller Workspace: Aufgaben öffnen ruhig, Rahmen und Werkzeuge kommen mit der ersten Taste 
+    Error Context: test-results/run-follow-up-Lauf-Nachfrage-und-Retry-dark--webkit/error-context.md
+
+  3 flaky
+    [webkit] › e2e/phone.spec.ts:175:5 › Nachschlagen, Zeile ändern, zurück und Aufgabe abhaken - 430 - dark 
+    [webkit] › e2e/polish.spec.ts:1483:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts 
+    [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) ───────────────────
   14 skipped
-  302 passed (14.6m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --shard=4/5 --grep-invert @perf
+  310 passed (13.2m)

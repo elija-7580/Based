@@ -1,61 +1,61 @@
-success 671466b5530445c0e565f167b034d9df67339919
-  ✓  384 [chromium] › e2e/interop.spec.ts:406:1 › Export: Seite als Markdown, Workspace als Based-Archiv @smoke (4.0s)
-  ✓  386 [chromium] › e2e/keyboard.spec.ts:13:1 › F6 / ⇧F6: Seitenleiste → Kopfzeile → Seite @smoke (2.2s)
-  ✓  388 [chromium] › e2e/keyboard.spec.ts:28:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen (2.9s)
-  ✓  387 [chromium] › e2e/interop.spec.ts:432:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (5.9s)
-  ✓  389 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) (4.6s)
-  ✓  390 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Felder, Tabs, Pillen (light) (4.9s)
-  ✓  391 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (dark) (4.3s)
+success a7fbeb7299ce98e8d752daa24a7277c023cfe2a3
+  ✓  378 [chromium] › e2e/keyboard-everywhere.spec.ts:206:1 › Editor: ⌘/ öffnet das Blockmenü, Pfeile und Enter wählen (2.6s)
+  ✓  380 [chromium] › e2e/keyboard-everywhere.spec.ts:223:1 › Mac-Menü: ein Befehl aus dem Register läuft über dieselbe Taste (based:command) (3.4s)
+  ✓  379 [chromium] › e2e/interop.spec.ts:406:1 › Export: Seite als Markdown, Workspace als Based-Archiv @smoke (4.2s)
+  ✓  381 [chromium] › e2e/keyboard-everywhere.spec.ts:243:1 › Graph: ⌘ halten auf der Fläche zeigt die Graph-Tasten (3.4s)
+  ✓  383 [chromium] › e2e/keyboard-select.spec.ts:41:1 › Einfache Tabelle: Tab, ⇧Tab, Pfeile, Enter, Tab am Ende legt eine Zeile an (2.0s)
+  ✓  382 [chromium] › e2e/interop.spec.ts:432:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (5.4s)
+  ✓  385 [chromium] › e2e/keyboard.spec.ts:13:1 › F6 / ⇧F6: Seitenleiste → Kopfzeile → Seite @smoke (2.5s)
+  ✓  384 [chromium] › e2e/keyboard-select.spec.ts:79:1 › Datenbank: Tab im Zellen-Editor, ⇧-Pfeile wählen Bereich, Kopieren, Einfügen, Leeren, Ziehen (3.4s)
+  ✓  386 [chromium] › e2e/keyboard.spec.ts:28:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen (3.1s)
+  ✓  387 [chromium] › e2e/keyboard-select.spec.ts:137:1 › @smoke Blockauswahl: Rechteck aus dem Seitenrand außerhalb der Textspalte, ⇧-Klick erweitert (3.0s)
+  ✓  389 [chromium] › e2e/keyboard-select.spec.ts:174:1 › ⌫ ohne Textfeld im Fokus geht nicht zur vorigen Seite zurück (2.6s)
+  ✓  388 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) (5.2s)
+  ✓  390 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Felder, Tabs, Pillen (light) (4.8s)
+  ✓  391 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (dark) (4.2s)
   ✓  392 [chromium] › e2e/kit-states.spec.ts:186:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Felder, Tabs, Pillen (dark) (4.9s)
-  ✓  393 [chromium] › e2e/kit-states.spec.ts:209:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (light) (3.5s)
-  ✓  394 [chromium] › e2e/kit-states.spec.ts:209:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (dark) (3.4s)
-  ✓  395 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (light) (6.4s)
-  ✓  396 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (dark) (6.3s)
-  ✓  397 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, light) (6.5s)
-  ✓  398 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, light) (7.8s)
-  ✓  399 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, dark) (7.0s)
-  ✓  400 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, dark) (5.6s)
-  ✓  401 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, light) (1.9s)
-  ✓  402 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, light) (1.9s)
-  ✓  403 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, dark) (1.9s)
+  ✓  393 [chromium] › e2e/kit-states.spec.ts:209:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (light) (3.4s)
+  ✓  394 [chromium] › e2e/kit-states.spec.ts:209:3 › Zustands-Galerie: Shell und Editor nutzen nur Token-Farben (dark) (3.5s)
+  ✓  395 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (light) (6.6s)
+  ✓  396 [chromium] › e2e/kit-states.spec.ts:261:3 › Zustands-Galerie: Media-Player und Willkommens-Karten nutzen nur Token-Farben (dark) (6.4s)
+  ✓  397 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, light) (6.7s)
+  ✓  398 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, light) (6.6s)
+  ✓  399 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (default, dark) (7.1s)
+  ✓  400 [chromium] › e2e/kit-states.spec.ts:496:3 › Zustands-Galerie: erzwungene Zustände im Bildvergleich (bold, dark) (6.2s)
+  ✓  401 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, light) (1.8s)
+  ✓  402 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, light) (1.8s)
+  ✓  403 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (default, dark) (1.8s)
   ✓  404 [chromium] › e2e/kit-states.spec.ts:550:3 › Zustands-Galerie: Seitenleiste in erzwungenen Zuständen im Bildvergleich (bold, dark) (1.8s)
-  ✓  405 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, light) (2.4s)
+  ✓  405 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, light) (2.5s)
   ✓  406 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, light) (2.4s)
   ✓  407 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (default, dark) (2.4s)
   ✓  408 [chromium] › e2e/kit-states.spec.ts:591:3 › Zustands-Galerie: Slash-Menü und Quick Find im Bildvergleich (bold, dark) (2.4s)
   ✓  409 [chromium] › e2e/kit-states.spec.ts:634:1 › Zustands-Galerie erkennt eine fremde Überfahren-Farbe (1.4s)
-  ✓  410 [chromium] › e2e/kit-states.spec.ts:648:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (light) (7.1s)
-  ✓  411 [chromium] › e2e/kit-states.spec.ts:648:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (dark) (7.1s)
+  ✓  410 [chromium] › e2e/kit-states.spec.ts:648:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (light) (7.0s)
+  ✓  411 [chromium] › e2e/kit-states.spec.ts:648:3 › Design-Kit: Umschalter, Filter, Seitenblatt und Hinweis nach dem Element-System (dark) (7.0s)
 
 
-  1) [chromium] › e2e/home.spec.ts:509:3 › Screenshots Startseite (dark) ───────────────────────────
+  1) [chromium] › e2e/drive.spec.ts:81:3 › Drive: hochladen, Ordner, öffnen, Papierkorb (dark) ─────
 
-    Error: expect(locator).toHaveAttribute(expected) failed
+    Test timeout of 120000ms exceeded.
 
-    Locator:  getByTestId('home-task-card')
-    Expected: "done"
-    Received: "executing"
-    Timeout:  10000ms
-
+    Error: locator.click: Test timeout of 120000ms exceeded.
     Call log:
-      - Expect "toHaveAttribute" getByTestId('home-task-card') with timeout 10000ms
-      - waiting for getByTestId('home-task-card')
-        24 × locator resolved to <article aria-live="polite" data-phase="executing" aria-label="Task card" data-testid="home-task-card" class="stage-item request-view" data-task-id="4af4f4b6-838c-4764-9120-1b33101e26d6">…</article>
-           - unexpected value "executing"
+      - waiting for locator('.nf-menu').last().getByRole('menuitem', { name: 'Contracts' })
 
 
-      580 |     await expect(card(page)).toHaveAttribute("data-phase", /done|proposal/, { timeout: 10_000 });
-      581 |     if ((await card(page).getAttribute("data-phase")) === "proposal") await card(page).getByRole("button", { name: "Go ahead" }).click();
-    > 582 |     await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
-          |                              ^
-      583 |     await card(page).getByRole("button", { name: /^Open Publit/ }).click();
-      584 |     await expect(page.getByTestId("project-detail")).toBeVisible();
-      585 |     await page.mouse.move(0, 0);
-        at /home/runner/work/Based/Based/apps/web/e2e/home.spec.ts:582:30
+      137 |     await row(page, "Offer 2026.pdf").click({ button: "right" });
+      138 |     await menuItem(page, "Move to…").click();
+    > 139 |     await menuItem(page, "Contracts").click();
+          |                                       ^
+      140 |     await expect(row(page, "Offer 2026.pdf")).toHaveCount(0);
+      141 |
+      142 |     // in den Ordner: Pfad, Suche gilt dort; hochladen landet dort
+        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:139:39
 
-    Error Context: test-results/home-Screenshots-Startseite-dark--chromium/error-context.md
+    Error Context: test-results/drive-Drive-hochladen-Ordner-öffnen-Papierkorb-dark--chromium/error-context.md
 
   1 flaky
-    [chromium] › e2e/home.spec.ts:509:3 › Screenshots Startseite (dark) ────────────────────────────
+    [chromium] › e2e/drive.spec.ts:81:3 › Drive: hochladen, Ordner, öffnen, Papierkorb (dark) ──────
   8 skipped
-  401 passed (16.5m)
+  401 passed (16.7m)
