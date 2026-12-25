@@ -9,7 +9,7 @@
 import { offerUndo, type UndoOptions } from "../shell/pageUndo.js";
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { imageDataUrl, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
@@ -555,31 +555,50 @@ export class MailStore {
     this.set({ ...patch, threads, cursor: cursor && threads.some((t) => t.id === cursor) ? cursor : undefined, picked: picked?.length ? picked : undefined });
   }
 
+  /** Bricht die Anfragen der gezeigten Liste ab: eine überholte Suche soll am Server nicht weiterlaufen. */
+  private listRequest: AbortController | undefined;
+
   /** Liste für die Auswahl holen. `quiet`: im Hintergrund auffrischen (kein Platzhalter, Geblättertes bleibt). */
   private async loadList(quiet = false): Promise<void> {
     if (!this.api) return;
-    const run = ++this.listRun;
+    const api = this.api, run = ++this.listRun;
+    this.listRequest?.abort();
+    const { signal } = (this.listRequest = new AbortController());
     // A superseded page request cannot clear its own flag after the generation changes.
     if (this.state.loadingMore) this.set({ loadingMore: false });
     if (!quiet) { this.serverThreads = []; this.publishThreads({ listLoading: true, more: false, error: undefined, searching: undefined }); }
+    const query = { ...queryFor(this.state.selection), limit: PAGE_SIZE };
+    // Eine Suche fragt auch den Mailserver, und der braucht oft Sekunden: erst zeigen, was der Based-Server schon hat.
+    const search = !!query.q || !!savedIDOf(query.folder ?? "");
+    let shown = false;
     try {
-      const page = await this.api.threads({ ...queryFor(this.state.selection), limit: PAGE_SIZE });
+      const first = await api.threads(query, { signal, ...(search ? { atOnce: true } : {}) });
       if (run !== this.listRun) return;
-      if (quiet && this.serverThreads.length > page.threads.length && page.more) {
-        // Weiter unten Geladenes behalten: alles, was älter ist als die frische erste Seite.
-        const ids = new Set(page.threads.map((t) => t.id));
-        const oldest = page.threads.at(-1);
-        this.serverThreads = [...page.threads, ...this.serverThreads.filter((t) => oldest && (placeOf(t) < placeOf(oldest) || (placeOf(t) === placeOf(oldest) && t.id > oldest.id)) && !ids.has(t.id))];
-        this.publishThreads({ listLoading: false, error: undefined, searching: page.searching || undefined });
-      } else {
-        this.serverThreads = page.threads;
-        this.publishThreads({ listLoading: false, more: page.more, error: undefined, searching: page.searching || undefined });
-      }
+      this.showPage(first, quiet);
+      shown = true;
+      if (!search || !first.searching) return;
+      const page = await api.threads(query, { signal });
+      if (run === this.listRun) this.showPage(page, true);
     } catch (e) {
       if (run !== this.listRun) return;
+      // Die ersten Treffer bleiben stehen, auch wenn der Rest nicht kam.
+      if (shown) { this.set({ searching: undefined }); return; }
       // Im Hintergrund bleibt die Liste stehen; der Long-Poll versucht es wieder.
       if (quiet) return;
       this.publishThreads({ listLoading: false, error: message(e) });
+    }
+  }
+
+  private showPage(page: Awaited<ReturnType<MailApi["threads"]>>, quiet: boolean) {
+    if (quiet && this.serverThreads.length > page.threads.length && page.more) {
+      // Weiter unten Geladenes behalten: alles, was älter ist als die frische erste Seite.
+      const ids = new Set(page.threads.map((t) => t.id));
+      const oldest = page.threads.at(-1);
+      this.serverThreads = [...page.threads, ...this.serverThreads.filter((t) => oldest && (placeOf(t) < placeOf(oldest) || (placeOf(t) === placeOf(oldest) && t.id > oldest.id)) && !ids.has(t.id))];
+      this.publishThreads({ listLoading: false, error: undefined, searching: page.searching || undefined });
+    } else {
+      this.serverThreads = page.threads;
+      this.publishThreads({ listLoading: false, more: page.more, error: undefined, searching: page.searching || undefined });
     }
   }
 
@@ -590,7 +609,7 @@ export class MailStore {
     const run = this.listRun;
     this.set({ loadingMore: true });
     try {
-      const page = await this.api.threads({ ...queryFor(s.selection), before: placeOf(last), beforeId: last.id, limit: PAGE_SIZE });
+      const page = await this.api.threads({ ...queryFor(s.selection), before: placeOf(last), beforeId: last.id, limit: PAGE_SIZE }, { signal: this.listRequest?.signal });
       if (run !== this.listRun) return;
       const have = new Set(this.serverThreads.map((t) => t.id));
       this.serverThreads = [...this.serverThreads, ...page.threads.filter((t) => !have.has(t.id))];
@@ -606,8 +625,10 @@ export class MailStore {
   async refresh(): Promise<void> {
     if (!this.api) return this.init(true);
     if (this.state.error) this.set({ listLoading: true, error: undefined });
-    await this.loadAccounts();
-    await Promise.all([this.loadFolders(), this.loadList(this.serverThreads.length > 0), this.reloadOpen(), this.loadSenders(), this.loadSaved()]);
+    // Ob der Server VIP und Erinnerungen kennt, steht an den Konten: ohne sie erst darauf warten.
+    const accounts = this.loadAccounts();
+    if (!this.state.accounts.length) await accounts;
+    await Promise.all([accounts, this.loadFolders(), this.loadList(this.serverThreads.length > 0), this.reloadOpen(), this.loadSenders(), this.loadSaved()]);
   }
 
   private async reloadOpen() {
