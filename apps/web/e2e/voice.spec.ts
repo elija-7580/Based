@@ -98,11 +98,14 @@ for (const [width, height] of [[390, 844], [430, 932], [900, 600], [1280, 820], 
           });
         });
         if (phone) {
-          const mic = page.getByTestId("voice-note");
-          await expect(mic).toBeInViewport();
-          const size = await mic.boundingBox();
-          expect(Math.min(size!.width, size!.height)).toBeGreaterThanOrEqual(44);
-          await mic.tap();
+          // The microphone in the bar records an idea in the background. The longer note on a page of its own, with
+          // Pause and playback, is one command in Search.
+          await page.getByTestId("phone-search").tap();
+          await page.getByRole("dialog", { name: "Quick Find" }).getByRole("combobox").fill("voice note");
+          const command = page.getByTestId("qf-command").filter({ hasText: "Record a voice note" });
+          await expect(command).toBeInViewport();
+          expect((await command.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+          await command.tap();
         } else await page.keyboard.press(shortcut);
         const block = page.getByTestId("meeting-block");
         await expect(block).toHaveAttribute("data-recording", "true");

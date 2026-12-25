@@ -147,7 +147,6 @@ test.describe("Kontakte auf dem Telefon", () => {
       await search.tap();
       const field = page.getByRole("combobox", { name: "Search pages", exact: true });
       await expect(field).toBeFocused();
-      await expect(page.getByTestId("phone-menu")).toHaveCount(0);
       const close = page.getByRole("button", { name: "Close search" });
       await expect(close).toBeInViewport({ ratio: 1 });
       const target = await close.boundingBox();
@@ -157,7 +156,6 @@ test.describe("Kontakte auf dem Telefon", () => {
       await expect(field).toHaveCount(0);
       await expect(people).toBeVisible();
       await expect(page).toHaveURL(/#customers-people$/);
-      await expect(page.getByTestId("phone-more")).toHaveAttribute("aria-current", "page");
     }
   });
 

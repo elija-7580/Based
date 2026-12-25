@@ -22,11 +22,11 @@ for (const theme of ["light", "dark"]) {
     const head = page.getByTestId("area-topbar");
     await expect(screen).toHaveAttribute("data-loaded", "");
     await areaMain(page, "New company").click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Domain").fill("https://www.acme.com/pricing");
-    await expect(dialog.getByLabel("Company name")).toHaveAttribute("placeholder", "Acme");
+    const form = page.getByTestId("customers-new-company");
+    await form.getByLabel("Domain").fill("https://www.acme.com/pricing");
+    await expect(form.getByLabel("Company name")).toHaveAttribute("placeholder", "Acme");
     await capture(page, "create", theme);
-    await dialog.getByRole("button", { name: "Create company" }).click();
+    await form.getByRole("button", { name: "Create company" }).click();
     await expect(page.getByTestId("customer-name")).toHaveText("Acme");
     await page.goto("/#customers-companies");
     await areaMore(page, /^Add to Favorites/);

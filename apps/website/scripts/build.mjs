@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Builds the static site for basednotes.app from the design artboards in src/pages/*.dc.html.
+// The site that was online until 25 December 2026, built from the design artboards in src/pages/*.dc.html.
+// basednotes.app comes from scripts/build-next.mjs now; this stays only until the switch has settled.
 //
-//   node apps/website/scripts/build.mjs          → apps/website/public/
+//   node apps/website/scripts/build.mjs          → apps/website/public-old/
 //
 // The artboards stay exactly as they come from the design canvas; everything that
 // differs on the real site (links, fonts, logo files, waitlist call, legal links) is
@@ -17,7 +18,7 @@ import { tmpdir } from "node:os";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "src");
-const OUT = process.env.WEBSITE_OUT || join(ROOT, "public");
+const OUT = process.env.WEBSITE_OUT || join(ROOT, "public-old");
 const SITE = "https://basednotes.app";
 const SPONSORS = "https://github.com/sponsors/elija-7580";
 

@@ -42,8 +42,9 @@ Von selbst: der Cron holt `main` alle 10 Minuten. Der Warteliste-Dienst merkt ei
 (`WAITLIST_RELOAD=1`) und startet sich innerhalb von etwa zwei Minuten mit dem neuen Code neu; laufende Downloads
 dürfen bis zu 10 Minuten zu Ende laufen. Ein Neustart von Hand ist dafür nicht mehr nötig.
 
-Die Seiten neu bauen (nach einer Änderung im Canvas oder an den Texten): `pnpm --filter @based/website build`
-(mit Google Chrome auf dem Rechner werden die Seiten vorgerendert) und `apps/website/public` committen.
+Die Seiten neu bauen (nach einer Änderung in `apps/website/src/next`, `src/docs`, `src/legal` oder `src/info`):
+`pnpm --filter @based/website build` und `apps/website/public` committen. basednotes.app holt den Branch `deploy`
+statt `main`: online geht ein Stand erst, wenn `deploy` darauf zeigt.
 
 ## Warteliste verwalten
 

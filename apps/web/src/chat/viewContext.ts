@@ -64,8 +64,8 @@ export function contextOfRoute(route: Route, titles: ReadonlyMap<string, string>
       return { key: `project:${route.id}`, label: name ? `Project ${quote(name)}` : "Project", prompt: `The user has ${name ? `the project ${quote(name)}` : "a project"} open (project id: ${route.id}).` };
     }
     case "agent": return { key: `agent:${route.id}`, label: "Agent run", prompt: `The user has an agent run open (run id: ${route.id}).` };
-    case "calls": return { key: "calls", label: "Calls", prompt: "The user is looking at their calls: recorded meetings and voice notes. list_meetings shows them (with query it searches the transcripts); read_meeting reads one." };
-    case "call": return { key: `call:${route.id}`, label: "Call", prompt: `The user has a recorded call open (meeting id: ${route.id}). Read it with read_meeting; part=transcript reads what was said.` };
+    case "calls": return { key: "calls", label: route.voice ? "Voice notes" : "Meetings", prompt: "The user is looking at their recorded meetings and voice notes. list_meetings shows them (with query it searches the transcripts); read_meeting reads one." };
+    case "call": return { key: `call:${route.id}`, label: "Meeting", prompt: `The user has a recorded meeting open (meeting id: ${route.id}). Read it with read_meeting; part=transcript reads what was said.` };
     case "customers": return { key: "customers", label: "Customers", prompt: "The user is looking at their customers: companies, people and pipelines. crm_search finds them; crm_summary gives the overview." };
     case "customer": return { key: `customer:${route.id}`, label: "Customer", prompt: `The user has a company or person open (id: ${route.id}). Read it with crm_get.` };
     case "mail": return route.thread

@@ -6,7 +6,8 @@
 // ändern keinen Inhalt des Menschen, deshalb ohne Rückfrage; Mengen sind im InboxStore begrenzt.
 import { AgentStore } from "../agents/store.js";
 import { InboxStore } from "../inbox/store.js";
-import { isWaiting } from "../inbox/suggestions.js";
+import { parseSchedule } from "../agents/schedule.js";
+import { declinedRoutines, isWaiting, scheduleInWords } from "../inbox/suggestions.js";
 import { inboxRows } from "../inbox/notifications.js";
 import { dueItems } from "../home/due.js";
 import { dayStart } from "../home/brief.js";
@@ -83,7 +84,7 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
         inputSchema: obj({ id: str("Suggestion id"), as: { type: "string", enum: ["done", "dismissed"] } }, ["id", "as"]),
       },
       run: (a) => guard(() => {
-        const s = inbox().settleSuggestion(needStr(a, "id"), needStr(a, "as") as "done" | "dismissed");
+        const s = inbox().settleSuggestion(needStr(a, "id"), needStr(a, "as") as "done" | "dismissed", "agent");
         return `“${s.data.title}” is ${s.data.status}.`;
       }),
     },
@@ -104,20 +105,25 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
       group: "team", write: false,
       spec: {
         name: "list_suggestions",
-        description: "The open suggestions on the user's “For you” list (title, kind, importance). Read it before add_suggestion so nothing is suggested twice.",
+        description: "The open suggestions on the user's “For you” list (title, kind, importance), and the routines the user declined. Read it before add_suggestion so nothing is suggested twice and nothing declined comes back.",
         inputSchema: obj({}),
       },
       run: () => {
-        const open = inbox().suggestions().filter((s) => isWaiting(s.data));
-        if (!open.length) return "No open suggestions.";
-        return open.map((s) => `- ${s.data.title} (${s.data.kind}, importance ${s.data.importance}, id: ${s.id})`).join("\n");
+        const all = inbox().suggestions();
+        const open = all.filter((s) => isWaiting(s.data));
+        // Elijá 24.12.2026: ein Nein gilt. Abgelehnte Automationen stehen hier, damit der Agent sie nicht umformuliert wiederbringt.
+        const declined = declinedRoutines(all, new Set(new AgentStore(store).schedules().map((x) => x.id))).slice(0, 40);
+        return [
+          open.length ? open.map((s) => `- ${s.data.title} (${s.data.kind}, importance ${s.data.importance}, id: ${s.id})`).join("\n") : "No open suggestions.",
+          ...(declined.length ? ["", "Declined routines (the user said no; do not suggest these or a reworded version again):", ...declined.map((s) => `- ${s.data.title} · ${parseSchedule(s.data.routine!.when) ? scheduleInWords(s.data.routine!.when) : "schedule not readable"}`)] : []),
+        ].join("\n");
       },
     },
     {
       group: "team", write: false,
       spec: {
         name: "add_suggestion",
-        description: "Put a suggestion on the user's “For you” list. kind “entity”: something they do themselves (pass page_id of the page or row it is about). kind “prompt”: something an agent can do for them; they start it with one click (pass prompt with the full instructions and sends with one sentence on what it will create or change). kind “routine”: a repeating job they can turn on (pass when, e.g. “weekdays 08:00”, and prompt).",
+        description: "Put a suggestion on the user's “For you” list. kind “entity”: something they do themselves (pass page_id of the page or row it is about). kind “prompt”: something an agent can do for them; they start it with one click (pass prompt with the full instructions and sends with one sentence on what it will create or change). kind “routine”: a repeating job they can turn on (pass when, e.g. “weekdays 08:00”, and prompt). A routine is only prepared: it is created and starts running when the user turns it on, and they see the schedule and the full prompt first. A routine the user declined is refused.",
         inputSchema: obj({
           kind: { type: "string", enum: ["entity", "prompt", "routine"] },
           title: { type: "string", minLength: 1, maxLength: 80, description: "What to do, 6 to 12 words" },
@@ -128,7 +134,7 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
           topic: { type: "string", maxLength: 40, description: "Optional area to group by, e.g. “Launch”" },
           prompt: { type: "string", maxLength: 8000, description: "For prompt and routine: the full instructions for the agent" },
           sends: { type: "string", maxLength: 200, description: "For prompt: one sentence on what the run creates or changes" },
-          when: str("For routine: “daily 07:00”, “weekdays 18:00”, “weekly mon,thu 09:00”, “every 2h”, “monthly 1 08:00”"),
+          when: str("For routine: “daily 07:00”, “weekdays 18:00”, “weekly mon,thu 09:00”, “every 2d 08:00”, “monthly 1 08:00” (a fixed time; no intervals in minutes or hours)"),
         }, ["kind", "title"]),
       },
       run: (a) => guard(() => {

@@ -30,9 +30,8 @@ async function drag(target: Locator, moves: [number, number][], startX?: number,
   }, { moves, startX, cancel });
 }
 
-test("Home swipes preserve drafts and give up on scroll, reversal or cancel", async ({ page }) => {
+test("Home swipes to the agenda and back and gives up on scroll, reversal or cancel", async ({ page }) => {
   const home = page.getByTestId("home");
-  const ask = page.locator("#home-ask");
   expect(await drag(home, [[-12, 14], [-110, 15]])).toEqual(["", ""]);
   expect(await drag(home, [[-110, 0], [-10, 0]])).toEqual(["Agenda", ""]);
   await drag(home, [[-110, 0]], undefined, true);
@@ -40,20 +39,18 @@ test("Home swipes preserve drafts and give up on scroll, reversal or cancel", as
   await drag(home, [[-105, 2]]);
   await expect(page.getByTestId("home-agenda")).toBeVisible();
   await drag(home, [[-100, 1]]);
-  await ask.fill("Plan Friday");
-  await ask.blur();
+  await expect(page.getByTestId("home-agenda")).toBeVisible();
   await drag(home, [[100, 3]]);
-  await expect(ask).toBeHidden();
-  await drag(home, [[-100, 1]]);
-  await expect(ask).toHaveValue("Plan Friday");
+  await expect(page.getByTestId("phone-today")).toBeVisible();
 });
 
 test("dock previews the destination, switches only on release and supports both history edges", async ({ page }) => {
   const home = page.getByTestId("phone-home"), inbox = page.getByTestId("phone-notifications");
-  const distance = (await inbox.boundingBox())!.x - (await home.boundingBox())!.x;
-  expect(await drag(home, [[distance, 0], [2 * distance, 0], [0, 0]])).toEqual(["Inbox", "Tasks", ""]);
+  const from = (await home.boundingBox())!.x;
+  const near = (await inbox.boundingBox())!.x - from, far = (await page.getByTestId("phone-tasks").boundingBox())!.x - from;
+  expect(await drag(home, [[near, 0], [far, 0], [0, 0]])).toEqual(["Inbox", "Tasks", ""]);
   await expect(home).toHaveAttribute("aria-current", "page");
-  await drag(home, [[2 * distance, 0], [distance, 0]]);
+  await drag(home, [[far, 0], [near, 0]]);
   await expect(inbox).toHaveAttribute("aria-current", "page");
   await drag(page.locator(".panel"), [[120, 0]], 8);
   await expect(home).toHaveAttribute("aria-current", "page");
@@ -65,27 +62,69 @@ test("bottom search and quick note respect the switch, overlays and cancelled re
   const search = page.getByRole("combobox", { name: "Search pages" });
   const note = page.getByTestId("phone-note");
   const up = (id: string) => drag(page.getByTestId(id), [[0, -15], [4, -100]]);
-  await drag(page.getByTestId("phone-create"), [[0, -110], [1, -7]]);
+  await drag(page.getByTestId("phone-speak"), [[0, -110], [1, -7]]);
   await expect(note).toHaveCount(0);
-  await up("phone-create");
+  await up("phone-speak");
   await expect(note.getByRole("textbox")).toBeFocused();
   await up("phone-tasks");
   await expect(search).toHaveCount(0);
   await note.getByRole("button", { name: "Close" }).tap();
-  await up("phone-more");
+  await up("phone-search");
   await expect(search).toBeFocused();
   await page.getByRole("button", { name: "Close search" }).tap();
-  await page.getByTestId("phone-more").tap();
-  await page.getByText("Gestures", { exact: true }).tap();
-  await page.getByRole("radio", { name: "Off" }).tap();
+  await page.goto("/#prefs-appearance");
+  await page.getByRole("radiogroup", { name: "Swipe gestures" }).getByRole("radio", { name: "Off" }).tap();
+  await page.goto("/#home");
   await page.reload();
   await expect(page.getByTestId("phone-today")).toBeVisible();
-  await up("phone-create");
+  await up("phone-speak");
   await up("phone-tasks");
   await expect(search).toHaveCount(0);
   await expect(note).toHaveCount(0);
   await page.getByTestId("phone-search").tap();
   await expect(search).toBeFocused();
+});
+
+test("holding the plus, sliding to an entry and letting go creates it", async ({ page }) => {
+  const slide = (to: string | undefined) => page.getByTestId("phone-head-create").evaluate(async (node, to) => {
+    const box = node.getBoundingClientRect();
+    let p = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, identifier: 7 };
+    const send = (type: string, end = false) => node.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }),
+      { touches: end ? [] : [p], changedTouches: [p] }));
+    send("touchstart");
+    await new Promise(done => setTimeout(done, 400));
+    const items = [...document.querySelectorAll(".nf-menu [role=menuitem]")];
+    const target = items.find(item => item.textContent === to)?.getBoundingClientRect();
+    p = { ...p, clientX: target ? target.x + 40 : 8, clientY: target ? target.y + target.height / 2 : 8 };
+    send("touchmove");
+    send("touchend", true);
+    return items.length;
+  }, to);
+  const menu = page.getByRole("menu", { name: "New", exact: true });
+  // Letting go beside the menu leaves it open for a tap.
+  expect(await slide(undefined)).toBe(5);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await slide("Quick note");
+  await expect(page.getByTestId("phone-note").getByRole("textbox")).toBeFocused();
+  await expect(menu).toBeHidden();
+  await page.getByTestId("phone-note").getByRole("button", { name: "Close" }).tap();
+  await slide("New page");
+  await expect(page).toHaveURL(/#page-/);
+});
+
+test("holding the microphone opens the typed note, a tap records", async ({ page }) => {
+  await page.getByTestId("phone-speak").evaluate(async (node) => {
+    const box = node.getBoundingClientRect(), p = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2, identifier: 9 };
+    const send = (type: string, end = false) => node.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }),
+      { touches: end ? [] : [p], changedTouches: [p] }));
+    send("touchstart");
+    await new Promise(done => setTimeout(done, 700));
+    send("touchend", true);
+  });
+  await expect(page.getByTestId("phone-note").getByRole("textbox")).toBeFocused();
+  await expect(page.getByTestId("phone-recording")).toHaveCount(0);
 });
 
 test("toolbar swipes keep the insertion point and never type a command", async ({ page }) => {
@@ -98,12 +137,13 @@ test("toolbar swipes keep the insertion point and never type a command", async (
   });
   const tools = page.getByTestId("phone-writing");
   await expect(tools).toBeVisible();
+  // Sideways the row rolls by itself; the gesture never switches or types anything.
   await drag(tools, [[-99, 0]]);
-  await expect(tools.getByRole("button", { name: "Bold" })).toBeVisible();
   await drag(tools, [[99, 0]]);
-  await expect(tools.getByRole("button", { name: "Indent" })).toBeVisible();
   await page.keyboard.insertText(" two");
   await expect(editorFields(page).last()).toHaveText("One two");
+  await drag(tools, [[0, 15], [2, 90]]);
+  await expect(editorFields(page).last()).not.toBeFocused();
 });
 
 test("browser touch arbitration keeps a released drag from triggering the button under it", async ({ page, browserName }) => {
@@ -125,9 +165,9 @@ test("browser touch arbitration keeps a released drag from triggering the button
     await expect(page.getByRole("combobox", { name: "Search pages" })).toBeFocused();
     await page.getByRole("button", { name: "Close search" }).tap();
     await expect(page.getByTestId("phone-today")).toBeVisible();
-    await slide("phone-create", -105);
+    await slide("phone-speak", -105);
     await expect(page.getByTestId("phone-note").getByRole("textbox")).toBeFocused();
-    await expect(page.getByTestId("new-palette")).toBeHidden();
+    await expect(page.getByRole("menu", { name: "New", exact: true })).toBeHidden();
     await page.getByTestId("phone-note").getByRole("button", { name: "Close" }).tap();
   }
 });

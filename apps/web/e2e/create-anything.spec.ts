@@ -139,7 +139,7 @@ test("New task returns from Requests and creates just one editable row", async (
 // Audit 21.12.2026: Wer nach „New…“ gleich weitertippt, verlor die ersten Buchstaben oder alles (shell/holdTyping.ts).
 for (const [kind, text, field] of [
   ["New idea", "Idea for the garden", (p: Page) => p.getByLabel("Note or link")],
-  ["New company", "Example Ltd", (p: Page) => p.getByRole("dialog").getByLabel("Company name")],
+  ["New company", "Example Ltd", (p: Page) => p.getByRole("form").getByLabel("Company name")],
   ["New agent", "Researcher", (p: Page) => p.getByRole("form").getByRole("textbox", { name: /^Name/ })],
   ["New event", "Dentist", (p: Page) => p.getByTestId("event-dialog").getByLabel("Title")],
 ] as const) {
@@ -177,8 +177,8 @@ test("Enter saves a new event, and the calendar scrolls to it", async ({ page })
 test("A company page names its place, not a contact", async ({ page }) => {
   await ready(page);
   await create(page, "New company");
-  await page.getByRole("dialog").getByLabel("Company name").fill("Example Ltd");
-  await page.getByRole("dialog").getByRole("button", { name: "Create company" }).click();
+  await page.getByRole("form").getByLabel("Company name").fill("Example Ltd");
+  await page.getByRole("form").getByRole("button", { name: "Create company" }).click();
   await expect(page).toHaveURL(/#company-/);
   const bar = page.getByTestId("area-topbar");
   await expect(bar.getByRole("link", { name: "Companies" })).toBeVisible();

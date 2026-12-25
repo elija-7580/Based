@@ -37,7 +37,6 @@
 .cust-pipeline { min-width: 0; }
 .cust-form { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .cust-form p { margin: 0; }
-.cust-sheet { display: grid; gap: var(--space-5); padding-block: var(--space-3) var(--space-5); overflow-wrap: anywhere; }
 /* Seite einer Firma oder Person */
 .cust-top { display: flex; align-items: center; gap: var(--space-2); }
 .cust-record-head { display: flex; align-items: flex-start; gap: var(--space-4); min-width: 0; }

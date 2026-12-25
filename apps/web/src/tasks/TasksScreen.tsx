@@ -5,7 +5,7 @@
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
 import { composerDraft } from "../shell/composerDraft.js";
 import { ModelState, type ModelSetup } from "../components/ModelState.js";
-import { ApprovalDetails } from "../home/ApprovalDetails.js";
+import { ApprovalRequest } from "../home/ApprovalRequest.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
@@ -21,7 +21,7 @@ import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type De
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { BasedButton, BasedTextArea, BasedNavRow, BasedSwitcher, BasedApproval } from "@based/ui/astryx";
+import { BasedButton, BasedTextArea, BasedNavRow, BasedSwitcher } from "@based/ui/astryx";
 import { WorkflowDialog } from "./WorkflowDialog.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Icon } from "../icons.js";
@@ -279,8 +279,8 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
                     <HStack gap={2} vAlign="center"><StatusDot variant="warning" label="Needs you" /><Text type="label">Needs you</Text></HStack>
                     {snap?.runs.find(r => r.id === a.runID)?.data.kind === "request"
                       ? <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} />
-                      : <><ApprovalDetails input={a.input} /><BasedApproval always={false} text={approvalSentence(snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent", a.name, a.input)}
-                      onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} /></>}
+                      : <ApprovalRequest tool={a.name} input={a.input} always={false} text={approvalSentence(snap?.runs.find((r) => r.id === a.runID)?.name ?? "An agent", a.name, a.input)}
+                      onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} />}
                   </VStack>
                 </Card>
               ))}
