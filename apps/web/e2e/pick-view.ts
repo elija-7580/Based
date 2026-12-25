@@ -6,12 +6,14 @@ import { expect, type Locator, type Page } from "@playwright/test";
 export async function pickView(scope: Page | Locator, name: string) {
   const page = "goto" in scope ? scope : scope.page();
   const tab = scope.getByRole("tab", { name, exact: true }), more = scope.getByRole("button", { name: /^More views/ });
-  await expect(tab.or(more).first()).toBeVisible();
-  if (await tab.isVisible()) await tab.click();
-  else {
-    await more.click();
-    await page.getByRole("menu", { name: "More views" }).getByRole("menuitem", { name, exact: true }).click();
-  }
+  // Beim Wechsel der Ansicht ändern sich auch die Werkzeuge daneben, und mit ihnen der Platz für Reiter: „More views“ kann
+  // zwischen Hinsehen und Klick verschwinden. Dann noch einmal hinsehen.
+  await expect(async () => {
+    await expect(tab.or(more).first()).toBeVisible({ timeout: 2000 });
+    if (await tab.isVisible()) return await tab.click({ timeout: 2000 });
+    await more.click({ timeout: 2000 });
+    await page.getByRole("menu", { name: "More views" }).getByRole("menuitem", { name, exact: true }).click({ timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
   await expect(tab).toHaveAttribute("aria-selected", "true");
 }
 
