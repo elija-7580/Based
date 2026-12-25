@@ -145,6 +145,9 @@ final class PageHeader: UIView, UITextViewDelegate {
         title.textContainer.lineFragmentPadding = 0
         title.returnKeyType = .next
         title.adjustsFontForContentSizeCategory = false
+        // Otherwise the bar of the text, in which the header lies, would stand above this keyboard too.
+        title.inputAccessoryView = UIView()
+        emoji.inputAccessoryView = UIView()
         title.accessibilityIdentifier = "page-title"
         title.accessibilityLabel = "Title"
         hint.text = "Untitled"
@@ -240,7 +243,10 @@ final class PageHeader: UIView, UITextViewDelegate {
     /// Where the title ends: from there on the bar shows it.
     var end: CGFloat { title.frame.maxY }
 
-    func textViewDidBeginEditing(_ view: UITextView) { sign(); resized?() }
+    /// "Add icon" moves the title down. That has to wait until iOS has placed the caret where the finger was.
+    func textViewDidBeginEditing(_ view: UITextView) {
+        DispatchQueue.main.async { [weak self] in self?.sign(); self?.resized?() }
+    }
     func textViewDidEndEditing(_ view: UITextView) {
         sign()
         if let model, title.text != model.title, title.text.isEmpty { title.text = model.title }

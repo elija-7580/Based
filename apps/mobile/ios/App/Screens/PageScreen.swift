@@ -25,6 +25,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private var shown = 0
     /// Typed and not sent yet: `from`–`to` of the old text is now `from`–`end`.
     private var pending: (from: Int, to: Int, end: Int)?
+    /// The text as the workspace knows it from us, without `pending`.
+    private var known: NSString = ""
     /// Bold and the like, switched on without a selection: they hold for what is typed next.
     private var marks: String?
     /// The selection right after the last edit went out. If it has moved since, the answer must not pull it back.
@@ -230,13 +232,29 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     /// While a word is being composed (Japanese, an accent) it belongs to the keyboard alone.
     private func flush() {
-        guard !applying, let held = pending, field.markedTextRange == nil else { return }
+        guard !applying, var held = pending, field.markedTextRange == nil else { return }
         pending = nil
-        let text = (field.textStorage.string as NSString).substring(with: NSRange(location: held.from, length: max(0, held.end - held.from)))
+        let now = field.textStorage.string as NSString
+        trim(&held, now)
+        known = now.copy() as? NSString ?? now
+        let text = now.substring(with: NSRange(location: held.from, length: max(0, held.end - held.from)))
         guard held.from != held.to || !text.isEmpty else { return }
         var edit: [String: Any] = ["op": "text", "from": held.from, "to": held.to, "insert": text]
         if let marks, !text.isEmpty { edit["marks"] = marks; self.marks = nil }
         send(edit)
+    }
+
+    /// iOS often counts the break behind a typed letter as changed too. Sent like that, "- " would look like pasted lines
+    /// and stay what it is, so only what really differs goes out.
+    private func trim(_ held: inout (from: Int, to: Int, end: Int), _ now: NSString) {
+        guard held.to <= known.length, held.end <= now.length else { return }
+        // Not past the caret: the answer places it at the end of what went out.
+        let caret = field.selectedRange.location
+        while held.to > held.from, held.end > max(held.from, caret), known.character(at: held.to - 1) == now.character(at: held.end - 1) { held.to -= 1; held.end -= 1 }
+        // Never through the middle of an emoji.
+        if held.to < known.length, held.end < now.length, UTF16.isTrailSurrogate(now.character(at: held.end)) { held.to += 1; held.end += 1 }
+        while held.from < held.to, held.from < held.end, known.character(at: held.from) == now.character(at: held.from) { held.from += 1 }
+        if held.from > 0, UTF16.isLeadSurrogate(now.character(at: held.from - 1)) { held.from -= 1 }
     }
 
     /// A command. What was typed before it goes first.
@@ -310,6 +328,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             storage.endEditing()
         }
         if let content { content.performEditingTransaction(write) } else { write() }
+        known = whole as NSString
 
         for at in span { if let source = lines[at].thing?.image { load(source) } }
         doc.shown()

@@ -25,8 +25,8 @@ final class BlockStyle: NSObject {
     /// The room for bullet, number, circle or chevron.
     var lead: CGFloat {
         switch look.kind {
-        case "bullet", "number": 24
-        case "todo", "toggle", "callout": 32
+        case "bullet", "number", "toggle": 24
+        case "todo", "callout": 32
         case "quote": 16
         default: look.folds ? 28 : 0
         }

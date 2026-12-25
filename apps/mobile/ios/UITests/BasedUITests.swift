@@ -40,7 +40,20 @@ final class BasedUITests: XCTestCase {
     private func tab(_ name: String, line: UInt = #line) { press(app.tabBars.buttons[name].firstMatch, "tab \(name)", line: line) }
     private func bar(_ id: String, line: UInt = #line) { press(app.navigationBars.buttons[id].firstMatch, id, line: line) }
     private func row(_ words: String, line: UInt = #line) {
-        press(find(words), words, line: line)
+        let wanted = find(words)
+        shelf(to: wanted)
+        press(wanted, words, line: line)
+    }
+
+    /// A card of "Jump back in" beside the screen can't be tapped. The finger pushes the shelf until it is there.
+    private func shelf(to card: XCUIElement) {
+        let width = app.frame.width
+        for _ in 0..<3 {
+            guard card.exists, !(0..<width).contains(card.frame.midX) else { return }
+            let left = card.frame.midX >= width, middle = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: width / 2, dy: card.frame.midY))
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: left ? -width * 0.45 : width * 0.45, dy: 0)), withVelocity: .default, thenHoldForDuration: 0.1)
+            pause(0.8)
+        }
     }
 
     /// In a list of SwiftUI or inside the workspace, wherever the words are.
@@ -127,11 +140,12 @@ final class BasedUITests: XCTestCase {
         press(scroll(to: "Library"), "Library")
         XCTAssertTrue(app.descendants(matching: .any)["list-options"].firstMatch.waitForExistence(timeout: 10), "The library is not drawn by SwiftUI")
         photo("07c-library")
-        _ = scroll(to: "Launch plan")
         press(app.descendants(matching: .any)["list-options"].firstMatch, "the options")
         XCTAssertTrue(app.buttons["Favorites only"].firstMatch.waitForExistence(timeout: 5), "The library has no options")
         photo("07d-library-options")
         dismissMenu("Favorites only")
+        // Last, because the options scroll away with the top of the list.
+        _ = scroll(to: "Launch plan")
         tab("Home")
         row("Launch plan")
         // A cold simulator draws seconds behind. Swipe the page that is on the screen, not the one before.
@@ -207,6 +221,11 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         bar("native-back")
 
+        // Home only shows the four pages opened last, and this one is older. Opened once from the library it is among them.
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "Interview questions"), "Interview questions")
+        XCTAssertTrue(text.waitForExistence(timeout: 10), "The library does not open the page")
+        tab("Home")
         row("Interview questions")
         XCTAssertTrue(text.waitForExistence(timeout: 10), "The empty page is not drawn by iOS")
         photo("21-page-empty")
@@ -244,7 +263,8 @@ final class BasedUITests: XCTestCase {
         pause(1)
         XCTAssertEqual(said, written, "What was written is not what came back")
         let title = app.textViews["page-title"].firstMatch
-        title.tap()
+        // At its end: in the middle iOS places the caret between the two words.
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
         pause(0.8)
         title.typeText(" for Mia")
         photo("22-page-title")
