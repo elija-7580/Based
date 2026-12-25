@@ -4,7 +4,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { Layout, LayoutContent, LayoutPanel, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedButton, BasedField, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedField } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import type { Appearance } from "../appearance.js";
@@ -14,12 +14,13 @@ import { aiSetting } from "../shell/ai.js";
 import { settingsPageVisible } from "../shell/beta.js";
 import { takeSettingsSection } from "../shell/quickCommands.js";
 import { devViewPref, syncConfig } from "../shell/storage.js";
-import { listedSettingsPages, resolveSettingsPage, searchSettings, settingsHome, settingsNavigation, settingsTabs, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
+import { listedSettingsPages, resolveSettingsPage, searchSettings, settingsDeeper, settingsHome, settingsHost, settingsNavigation, settingsParent, settingsParts, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { isGuest } from "../shell/guest.js";
 import { NARROW_WINDOW } from "../components/Sidebar.js";
 import { SYNC_LABEL } from "../shell/syncText.js";
 import { AstryxKit } from "./settings/AstryxKit.js";
+import { LinkRows } from "./settings/parts.js";
 import { settingsRegistry } from "./settings/registry.js";
 import { registerBuiltinSettings } from "./settings/sections.js";
 import "../brain/BrainSettings.js";
@@ -34,7 +35,7 @@ import "./settings/settings.css";
 registerBuiltinSettings();
 
 export interface SettingsProps {
-  /** Gewählte Seite (ID aus SETTINGS_PAGES); fehlt sie, gilt „Appearance“. */
+  /** Gewählte Seite (ID aus SETTINGS_PAGES); fehlt sie, gilt die Übersicht. */
   page?: string | undefined;
   value: Appearance;
   onChange: (a: Appearance) => void;
@@ -45,11 +46,11 @@ export interface SettingsProps {
   onClose: () => void;
 }
 
-const navIcons: Record<string, IconName> & { account: IconName } = {
-  sync: "sync", connections: "link", agents: "agent", notifications: "bell", workspace: "buildings",
-  people: "person", teamspaces: "teamspace", security: "lock", import: "export", billing: "star",
-  appearance: "palette", editor: "page", meetings: "mic", language: "calendar", account: deviceIcon(),
-  "ai-apps": "terminal", updates: "restore", diagnostics: "auto", about: "bulb",
+const navIcons: Record<string, IconName> = {
+  overview: "home", workspace: "buildings", sync: "sync", connections: "link", people: "person", teamspaces: "teamspace", security: "lock",
+  agents: "model", "agent-work": "agent", "agent-skills": "tutor", "ai-apps": "terminal",
+  appearance: "palette", sidebar: "sidebar", editor: "page", meetings: "mic", about: "bulb",
+  activity: "history", account: deviceIcon(), "sync-advanced": "settings", "agent-privacy": "perm", diagnostics: "auto",
 };
 
 const narrowQuery = () => globalThis.matchMedia?.(NARROW_WINDOW);
@@ -65,11 +66,14 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const pages = listedSettingsPages(visibleSettingsPages(SETTINGS_PAGES, view).filter((p) => settingsPageVisible(p.id)), settingsRegistry, view);
   const groups = settingsNavigation(pages);
   const kit = pageID === "kit";
-  const page = resolveSettingsPage(pageID, pages);
-  const sections = settingsRegistry.sectionsFor(page.id, view);
-  const subpage = page.id === "account" && pages.some((p) => p.id === "sync");
-  const selected = subpage ? "sync" : settingsHome(page, pages).id;
-  const tabs = settingsTabs(page, pages);
+  // `asked` ist die Seite der Adresse, `page` die, auf der ihre Abschnitte stehen (#prefs-import → General).
+  const asked = resolveSettingsPage(pageID, pages);
+  const page = settingsHost(asked, pages);
+  const sections = settingsParts(page, pages).flatMap((p) => settingsRegistry.sectionsFor(p.id, view))
+    .sort((a, b) => (a.order ?? 100) - (b.order ?? 100));
+  const selected = settingsHome(page, pages).id;
+  const parent = settingsParent(page, pages);
+  const deeper = settingsDeeper(page, pages);
   const [developer, setDeveloper] = useState(() => devViewPref.get());
   const props = { client, state, appearance: value, setAppearance: onChange, navigate: onNavigate };
   // Schmales Fenster (Handy): Liste und Seite passen nicht nebeneinander – erst die Liste, nach der Wahl die Seite
@@ -83,6 +87,9 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const hits = searchSettings(query, pages, settingsRegistry, view);
   const cur = Math.min(active, Math.max(0, hits.length - 1));
   const target = useRef<string | undefined>(undefined);
+  // Adresse einer Seite, die auf einer anderen erscheint: dort zu ihrem ersten Abschnitt.
+  const arrival = asked.id !== page.id ? settingsRegistry.sectionsFor(asked.id, view)[0]?.id : undefined;
+  const arrived = useRef<string | undefined>(undefined);
   const open = (hit: SettingsHit) => {
     const pairing = hit.page === "sync" && (hit.label === "Add a device" || hit.label === "Pair a device");
     target.current = pairing ? "pair" : hit.section;
@@ -144,7 +151,9 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
 
   // Nach dem Öffnen eines Treffers zum Abschnitt rollen und ihn fokussieren (Screenreader lesen die Überschrift).
   useEffect(() => {
-    const id = target.current ??= takeSettingsSection();
+    const jump = arrived.current !== asked.id ? arrival : undefined;
+    arrived.current = asked.id;
+    const id = target.current ??= takeSettingsSection() ?? jump;
     if (id === "diagnostics-dev") setDeveloper(true);
     if ((pairShortcut.current || id === "pair") && page.id === "sync") {
       pairShortcut.current = false;
@@ -186,6 +195,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
     sync: isGuest() ? "Shared link" : SYNC_LABEL[state.status.state],
     connections: "Mail & calendar",
   } : {};
+  const backTo = parent ? { label: parent.title, page: parent.id } : { label: "Settings", page: undefined };
   const nav = (
     <VStack gap={3}>
       <span className="settings-leave"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onClose} /><strong className="t-section">Settings</strong></span>
@@ -194,13 +204,13 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
           onChange={(v) => { setQuery(v); setActive(0); }} onKeyDown={onSearchKey} />
       </span>
       {searching ? <div ref={resultList}>{results}</div> : groups.map((g) => (
-        <List key={g.id} density={narrow ? "balanced" : "compact"} header={<Text type="supporting" weight="semibold" color="secondary" className="settings-nav-head">{g.title}</Text>}>
+        <List key={g.id} density={narrow ? "balanced" : "compact"} {...(g.title ? { header: <Text type="supporting" weight="semibold" color="secondary" className="settings-nav-head">{g.title}</Text> } : {})}>
           {g.pages.map((p) => (
             <ListItem
               key={p.id}
               data-testid={"settings-link-" + p.id}
               startContent={<span className="settings-nav-icon" aria-hidden><Icon name={navIcons[p.id] ?? "settings"} size={16} /></span>}
-              label={<Text type="body" weight={!kit && p.id === selected ? "semibold" : "medium"}>{p.navTitle ?? p.title}</Text>}
+              label={<Text type="body" weight={!kit && p.id === selected ? "semibold" : "medium"}>{p.title}</Text>}
               description={phoneHints[p.id]}
               isSelected={!kit && p.id === selected}
               onClick={() => onNavigate({ name: "settings", page: p.id })}
@@ -221,12 +231,9 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
       content={
         <LayoutContent padding={narrow ? 4 : 8} label={kit ? "Design kit" : page.title}>
           {kit ? <AstryxKit /> : (
-            <VStack key={page.id} gap={5} className="settings-page" data-testid="settings-page" data-page={page.id}>
-              {narrow ? <span className="settings-back"><BasedButton label="Settings" variant="ghost" icon={<Icon name="back" size={16} />} onClick={() => onNavigate({ name: "settings" })} /></span> : null}
-              {tabs.length ? <span className="settings-tabs" data-testid="settings-tabs">
-                <BasedSwitcher label={settingsHome(page, pages).navTitle ?? settingsHome(page, pages).title} value={page.id}
-                  onChange={(id) => onNavigate({ name: "settings", page: id })} items={tabs.map((t) => ({ id: t.id, label: t.title }))} />
-              </span> : null}
+            <VStack key={page.id} gap={6} className="settings-page" data-testid="settings-page" data-page={page.id}>
+              {narrow || parent ? <span className="settings-back"><BasedButton label={backTo.label} variant="ghost" icon={<Icon name="back" size={16} />}
+                onClick={() => onNavigate({ name: "settings", ...(backTo.page ? { page: backTo.page } : {}) })} /></span> : null}
               <div ref={header} className="settings-title" tabIndex={-1}>
                 <VStack gap={1}>
                   <Heading level={1}>{page.title}</Heading>
@@ -249,6 +256,9 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
                   </> : <s.component {...props} />}
                 </VStack>
               ))}
+              {deeper.length ? <LinkRows label={`More in ${page.title}`} links={deeper.map((p) => ({
+                id: p.id, label: p.title, hint: p.summary, icon: navIcons[p.id] ?? "settings", onOpen: () => onNavigate({ name: "settings", page: p.id }),
+              }))} /> : null}
             </VStack>
           )}
         </LayoutContent>

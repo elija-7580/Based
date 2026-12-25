@@ -56,7 +56,7 @@ Google Calendar kommt über Googles MCP-Server auf der Verbindungen-Seite, nicht
 
 **Infomaniak:** Connections → „Infomaniak Calendar“ (`CALDAV_PRESETS.infomaniak`, `https://sync.infomaniak.com/`): Benutzer ist
 die Infomaniak-Kennung (z. B. `AB12345`), nicht die Mailadresse; dazu ein Anwendungspasswort. Mail hat bei Infomaniak ein
-eigenes Passwort je Adresse, deshalb gibt es „Infomaniak Mail“ als zweiten Eintrag (`mail.infomaniak.com`, 993 TLS / 587
+eigenes Gerätepasswort je Adresse (Manager → Mail Service → Adresse → Devices), deshalb gibt es „Infomaniak Mail“ als zweiten Eintrag (`mail.infomaniak.com`, 993 TLS / 587
 STARTTLS, auch für eigene Domains) und kein gemeinsames Konto wie bei iCloud. Kontakte: „Infomaniak Contacts“ (CardDAV).
 
 **Gleichzeitige Änderung:** `/calendar/v1/events` liefert je Termin die Fassung (`etag`). Der Dialog gibt sie beim Ändern

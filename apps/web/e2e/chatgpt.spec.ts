@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 // BSD-257: „Mit ChatGPT anmelden“ über den Codex-Login. TS-based-server mit --coding-root, Fake-`codex` im PATH
 // (`codex login status` → „Logged in using ChatGPT“) und dem Fake-ACP-Agenten als „codex“. Anbieter ChatGPT in
-// Einstellungen → Agents & AI wählen, Status sehen, Chat-Turn über die Codex-Sitzung.
+// Einstellungen → Models wählen, Status sehen, Chat-Turn über die Codex-Sitzung.
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-chatgpt-token-0123456789";
@@ -85,7 +85,7 @@ test("ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn", async ({ page }
   const nav = page.getByRole("navigation", { name: "Settings pages" });
 
   // ohne Server: ehrlicher Hinweis
-  await nav.getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await nav.getByRole("button", { name: "Models", exact: true }).click();
   const section = page.getByTestId("settings-section-ai-providers");
   await section.getByTestId("ai-provider").getByRole("button").click();
   await page.getByRole("menuitem", { name: "ChatGPT" }).click();
@@ -97,7 +97,7 @@ test("ChatGPT über Codex: Anbieter wählen, Status, Chat-Turn", async ({ page }
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
 
-  await nav.getByRole("button", { name: "Agents & AI", exact: true }).click();
+  await nav.getByRole("button", { name: "Models", exact: true }).click();
   await section.getByTestId("ai-provider").getByRole("button").click();
   await page.getByRole("menuitem", { name: "ChatGPT" }).click();
   const status = section.getByTestId("chatgpt-status");

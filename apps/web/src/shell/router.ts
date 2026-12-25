@@ -1,4 +1,4 @@
-// BSD-153: Navigation über schlichte Hash-Namen (#home, #graph, #appearance, #prefs-<seite>, #trash, #page-<id>; die claude.ai-
+// BSD-153: Navigation über schlichte Hash-Namen (#home, #graph, #prefs, #prefs-<seite>, #trash, #page-<id>; die claude.ai-
 // Vorschau kennt nur #name, „settings“ ist dort reserviert) mit eigenem Verlauf für Vor/Zurück.
 
 import { backSteps } from "./backSteps.js";
@@ -67,7 +67,7 @@ export function routeToHash(r: Route): string {
     case "graph": return "graph";
     case "library": return "library";
     case "meetings": return "meetings";
-    case "settings": return r.page ? "prefs-" + enc(r.page) : "appearance";
+    case "settings": return r.page ? "prefs-" + enc(r.page) : "prefs";
     case "trash": return "trash";
     case "chat": return r.projectID ? "chat-project/" + enc(r.projectID) : r.id ? "chat/" + enc(r.id) + (r.message ? "/" + enc(r.message) : "") : "chat";
     case "tasks": return r.request ? "tasks/" + enc(r.request) : "tasks";
@@ -131,7 +131,9 @@ export function routeFromHash(hash: string): Route {
     case "graph": return { name: "graph" };
     case "library": return { name: "library" };
     case "meetings": return { name: "meetings" };
-    case "appearance": case "settings": return { name: "settings" };
+    case "prefs": case "settings": return { name: "settings" };
+    // Bis 24.12.2026 die Adresse der Einstellungen ohne Seite; dort stand „Appearance“.
+    case "appearance": return { name: "settings", page: "appearance" };
     case "trash": return { name: "trash" };
     case "chat": return { name: "chat" };
     case "tasks": return { name: "tasks" };

@@ -30,8 +30,8 @@ test("Einstellungen: Zurück, „Back“ und Escape führen zur Seite davor – 
 
   const visit = async () => {
     await page.keyboard.press("ControlOrMeta+Comma");
-    await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "appearance");
-    for (const [name, pageID] of [["Sync & server", "sync"], ["Import", "import"], ["About", "about"]] as const) {
+    await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "overview");
+    for (const [name, pageID] of [["Sync & server", "sync"], ["Appearance", "appearance"], ["About", "about"]] as const) {
       await settingsNav(page).getByText(name, { exact: true }).click();
       await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", pageID);
     }

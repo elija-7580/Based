@@ -5,6 +5,8 @@ import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedReviewCard } from "@based/ui/astryx";
+import { LinkRows } from "./parts.js";
+import { ThemeChoice } from "./ThemeChoice.js";
 import { PriorityIcon, ProgressCircle, StatusCircle } from "@based/ui";
 import { lazy, Suspense, useState } from "react";
 import type { ChatPart } from "@based/brain";
@@ -52,6 +54,7 @@ export function AstryxKit() {
   const [member, setMember] = useState(true);
   const [sheet, setSheet] = useState(false);
   const [toast, setToast] = useState(false);
+  const [kitTheme, setKitTheme] = useState<"light" | "dark" | "system">("light");
   return (
     <VStack gap={6} className="kit" data-testid="astryx-kit">
       <VStack gap={1}>
@@ -189,6 +192,12 @@ export function AstryxKit() {
             </HStack>
             {/* Tastenkürzel in der Schreibweise des Tastatur-Registers (shell/keymap.ts) */}
             <BasedLinkRow label="Up to 10 results · 24h" meta="Inbox" icon={<Icon name="inbox" size={16} />} onClick={() => setPicked("Inbox")} />
+            {/* Einstellungen (25. 12. 2026): Wegzeile und Wahl mit Vorschau */}
+            <LinkRows label="Settings links" links={[
+              { id: "kit-sync", icon: "sync", label: "Sync & server", value: "Synced", onOpen: () => setPicked("Sync & server") },
+              { id: "kit-model", icon: "model", label: "Choose a model", hint: "Chat and agents need one.", onOpen: () => setPicked("Choose a model") },
+            ]} />
+            <ThemeChoice value={kitTheme} onChange={setKitTheme} />
             <BasedActionStrip label="Recent"><BasedButton label="Packing list" variant="ghost" onClick={() => setPicked("Packing list")} /><BasedButton label="Reading list" variant="ghost" onClick={() => setPicked("Reading list")} /></BasedActionStrip>
             <HStack gap={4} wrap="wrap" vAlign="center" data-testid="kit-keys">
               <BasedKeys keys="Mod+K" />

@@ -127,7 +127,7 @@ test.beforeEach(async ({ page }) => fresh(page));
 
 test("Importiertes Notion-Bild erscheint mit Caption und Breite", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   await dialog.getByLabel("Choose files to import").setInputFiles({ name: "Export-abc.zip", mimeType: "application/zip", buffer: notionExportZip() });

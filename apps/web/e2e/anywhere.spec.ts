@@ -76,7 +76,7 @@ test("write anywhere: errors are said, Stop cancels, Esc hides, a password field
   await expect(panel).toHaveAttribute("data-phase", "ask");
   expect((await calls(page)).cancelled).toBe(1);
   await field.press("Enter");
-  await answer(page, { error: "No model is set up. Add a provider and a model in Settings → Agents & AI." });
+  await answer(page, { error: "No model is set up. Add a provider and a model in Settings → Models." });
   await expect(panel.getByRole("alert")).toContainText("No model is set up.");
   await page.screenshot({ path: `${SHOTS}anywhere-error-light.png` });
   await page.keyboard.press("Escape");

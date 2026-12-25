@@ -77,8 +77,8 @@ export function DriveSources({ client, navigate, google, panel, show }: {
     {panel && <BasedInlineForm title={panel==="automate" ? "Review changed files" : googleTab ? "Google Drive" : "iCloud Drive"}
       onClose={()=>show(undefined)} actions={<>
         <BasedButton variant="ghost" label="Close" onClick={()=>show(undefined)}/>
-        {panel==="automate" ? <BasedButton variant="primary" label={ai?"Set up routine":"Agents & AI"} onClick={ai?()=>void create():agents}/> :
-          googleTab ? <BasedButton variant="primary" label={!ai?"Agents & AI":connected?"Open Google Drive":account?"Connections":"Connect Google Drive"}
+        {panel==="automate" ? <BasedButton variant="primary" label={ai?"Set up routine":"AI settings"} onClick={ai?()=>void create():agents}/> :
+          googleTab ? <BasedButton variant="primary" label={!ai?"AI settings":connected?"Open Google Drive":account?"Connections":"Connect Google Drive"}
             onClick={!ai?agents:connected?()=>go({name:"drive",source:"google"}):account||!google?()=>go({name:"connections"}):google.onOpen}/> :
             <BasedButton variant="primary" label={list.length?"Manage access":"Sync & server"} onClick={list.length?folders:settings}/>}
       </>}>
@@ -90,7 +90,7 @@ export function DriveSources({ client, navigate, google, panel, show }: {
         </> : <>
           {googleTab && <>
             <strong>{status}</strong>
-            <p>{!ai ? "Enable AI in Agents & AI, then return here to connect a Google account." :
+            <p>{!ai ? "Enable AI in Settings → Models, then return here to connect a Google account." :
               connected ? "Open Google Drive to select folders and permissions. Under Connections, choose “Let agents use it” to allow delegated tasks." :
               "Sign in through Connections. Chat can read files within your Google permissions. Access for agents is a separate choice."}</p>
           </>}

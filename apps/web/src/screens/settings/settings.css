@@ -71,7 +71,7 @@
 .settings-screen.narrow-nav .settings-nav { width: 100% !important; max-width: none; flex: 1 1 auto; }
 .settings-screen.narrow-nav .settings-nav ~ * { display: none; }
 .settings-screen.narrow-page .settings-nav { display: none; }
-.settings-back { display: block; margin-inline-start: calc(-1 * var(--space-2)); }
+.settings-back { display: block; margin-inline-start: calc(-1 * var(--space-2)); margin-block-end: calc(-1 * var(--space-4)); }
 
 /* The workspace stays mounted to preserve focus and scroll when leaving settings. */
 .settings-screen .settings-leave {
@@ -94,6 +94,39 @@
 .licenses-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--type-meta-size); line-height: 1.6; color: var(--ink-2); -webkit-user-select: text; user-select: text; }
 .licenses-text:focus-visible { outline: none; }
 
-/* 24. 12. 2026: fünf Reiter (Preferences, Agents & AI) sind bei 900 px in Safari breiter als die Seite. Die Leiste
-   rollt dann in sich, statt die Seite seitlich rollen zu lassen. */
-.settings-tabs { display: block; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+/* 25. 12. 2026 (Gestaltung v13: volle Fläche, Haarlinien, keine Kästen): eine Gruppe ist eine Liste. Jede Zeile hat oben
+   ihre Linie, so laufen Überschrift, Gruppen und Wegzeilen in einem Raster weiter. Reine Sätze (Hinweis, Meldung)
+   gehören zur Zeile darüber und bekommen keine. */
+.settings-group > * { padding-block: var(--space-3); border-block-start: 1px solid var(--line); min-inline-size: 0; }
+.settings-group > :is(p, span, [role="status"], [role="alert"]) { border-block-start: 0; padding-block-start: 0; }
+/* „Save“ gehört zu den Feldern darüber. */
+.settings-group > .settings-save { border-block-start: 0; padding-block-start: 0; }
+.settings-group > :is(dialog, [hidden]) { padding: 0; border: 0; }
+.settings-group:last-child, .settings-links { border-block-end: 1px solid var(--line); }
+.settings-links { border-block-start: 1px solid var(--line); }
+.settings-links > * + * { border-block-start: 1px solid var(--line); }
+.settings-links .astryx-list-item { padding-inline: 0; border-radius: 0; }
+/* Die ganze Zeile ist klickbar, also auch ihr Satz mindestens 14 px (elements.md, Abschnitt 3). */
+.settings-links button span { font-size: var(--type-label-size); }
+/* Zwischenüberschrift in einer Gruppe (Schedules): wie ein Abschnitt, mit Luft darüber statt einer Linie. */
+.settings-group > .settings-subhead { border-block-start: 0; padding-block: var(--space-6) var(--space-1); font-size: var(--type-section-size); font-weight: var(--type-section-weight); line-height: var(--type-section-leading); }
+.settings-group > .ai-settings-provider { max-inline-size: none; padding-block: var(--space-3); }
+/* Name einer Einstellung: überall gleich stark, ob Schalter oder Zeile. */
+.settings-group .astryx-switch-label { font-weight: var(--weight-heading); }
+/* Viele gleiche Schalter untereinander (Bereiche der Leiste) stehen dichter. */
+[data-testid="settings-section-areas"] .settings-group > * { padding-block: var(--space-2); }
+
+/* Wahl mit Vorschau: Hell, Dunkel und System als kleine Fenster. Die Farben kommen über data-theme aus den Tokens. */
+.theme-choice .astryx-segmented-control { background: none; padding: 0; gap: var(--space-3); block-size: auto; }
+.theme-choice .astryx-segmented-control-item > span { inline-size: auto; block-size: auto; overflow: visible; }
+.theme-choice .astryx-segmented-control-item { block-size: auto; flex-direction: column; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-lg); }
+/* Am Handy sind Umschalter Pillen (phone/console.css); eine Vorschau bleibt ein Rechteck. */
+.shell[data-phone] .theme-choice .astryx-segmented-control-item.astryx-segmented-control-item { border-radius: var(--radius-lg); padding: var(--space-2); }
+.shell[data-phone] .theme-choice .astryx-segmented-control-item[aria-checked="true"]::before { inset: 0; }
+.theme-thumb { display: flex; inline-size: 5.5rem; block-size: 3.5rem; border-radius: var(--radius-md); overflow: hidden; border: 1px solid var(--line); }
+.theme-pane { flex: 1; min-inline-size: 0; display: flex; background: var(--bg); }
+.theme-pane-side { flex: none; inline-size: 30%; background: var(--sidebar); border-inline-end: 1px solid var(--line); }
+.theme-pane-lines { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; justify-content: center; gap: var(--space-1); padding: var(--space-2); }
+.theme-pane-lines > i { block-size: 3px; border-radius: var(--radius-pill); background: var(--muted); }
+.theme-pane-lines > i:first-child { inline-size: 55%; background: var(--ink); }
+.theme-pane-lines > i:last-child { inline-size: 75%; }

@@ -169,29 +169,33 @@ Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf j
    Galerien zeigen die ersten drei Felder (Status, Auswahl, Person, Datum). Karten weiß mit feiner Kante.
 8. **Leerzustand:** `BasedEmpty` mit derselben Aktion, demselben Namen und derselben Taste wie im Kopf.
 
-### Einstellungen: acht Einträge und Reiter (seit 22. 12. 2026)
+### Einstellungen: Übersicht, drei Gruppen, keine Reiter (seit 25. 12. 2026)
 
-Elija, 22. 12.: „die große Sache ist noch die Einstellungen“, Vorbild Notion. Die Leiste der Einstellungen zeigt
-höchstens acht Einträge in zwei Gruppen: **Workspace** (Sync & server, Connections, Agents & AI, Notifications,
-General, Import) und **App** (Preferences, About). Was dazugehört, ist ein Reiter über dem Titel der Seite
-(`BasedSwitcher` in `.settings-tabs`, 2–5 Einträge): unter Preferences „Appearance“, Editor, Meeting notes und
-Sprache; unter Connections „Connect AI apps“; unter About Updates, Diagnostics und Billing. Eine Seite wird Reiter
-über `under: "<id>"` in `SETTINGS_PAGES` (`apps/web/src/shell/settings.ts`); `settingsTabs` und `settingsHome`
-liefern Reiter und Eintrag der Leiste. Seiten-IDs, Adressen (`#prefs-<id>`) und die Suche bleiben, wie sie sind.
-Eine neue Seite der Einstellungen wird zuerst ein Reiter; ein neuer Eintrag in der Leiste braucht einen Grund.
+Elijá, 25. 12.: „bitte die Einstellungen krass überarbeiten“. Vorher (22. bis 24. 12.) standen Seiten als Reiter über dem
+Titel; das versteckte sie und ließ zwei Leisten gleichzeitig stehen. Jetzt:
 
-**Keine lange Seite (seit 24. 12. 2026).** Elijá: „manche Sachen in den Einstellungen sehr unübersichtlich“. Eine Seite
-der Einstellungen ist höchstens etwa zwei Fensterhöhen lang; was mehr braucht, wird in Reiter geteilt. Agents & AI:
-Models · Agents · Skills · Privacy · Memories. Sync & server: Sync & server · Advanced · This device (kein Knopf
-neben dem Titel mehr). Preferences: Appearance · Sidebar · Home & pages · Meeting notes · Language & region. Was selten
-gebraucht wird (Beta-Schalter, Speicherform), steht auf „Advanced“. Ein „Save“ steht in der Karte, deren Felder es
-speichert, nie zwischen zwei Karten. Jeder Abschnitt steht in derselben Karte (`Group`), keine eigenen Flächen.
-Test: `e2e/settings.spec.ts` („Übersicht: … keine Seite ist endlos“).
+1. **Übersicht zuerst.** ⌘, und „Settings“ öffnen `#prefs`, die Übersicht (`screens/settings/OverviewPage.tsx`): oben, was
+   dich braucht (Sync gestört, kein Modell, Verbindung abgelaufen; sonst fehlt der Teil), dann die Dinge, die man wirklich
+   umstellt (Theme, Chat model, What Based may do alone), dann der Stand mit einem Weg dorthin. Sie speichert nichts Eigenes.
+2. **Leiste in drei Gruppen:** Workspace (General, Sync & server, Connections), AI (Models, Agents, Skills & memories,
+   Based MCP), App (Appearance, Sidebar, Home & pages, Meeting notes, About). Der Name sagt, wonach man sucht. Keine Reiter.
+3. **Eine Seite hat genau einen Ort** (`SETTINGS_PAGES` in `apps/web/src/shell/settings.ts`): in der Leiste; mit `under`
+   eine Ebene tiefer, als Zeile am Ende der Seite darüber und mit einem Weg zurück (Activity log, This device, Advanced,
+   Privacy, Diagnostics), für Seltenes; oder mit `into` als Abschnitt auf einer anderen Seite (Import, Language, Updates,
+   Billing, Memories, Inbox captures), für Kleines. Nie zwei Ebenen tief. Kennungen, Adressen (`#prefs-<id>`) und Suche
+   bleiben; eine alte Adresse öffnet die Seite und rollt zum Abschnitt.
+4. **Keine Kästen.** `Group` ist eine Liste: über jeder Zeile eine Haarlinie, alle gleich lang und bündig mit dem Titel. Name
+   (650) und Satz links, eine Bedienung rechts, die sofort wirkt. „Save“ nur bei Textfeldern, ohne Linie darüber.
+5. **Kurz.** Höchstens etwa zwei Fensterhöhen. Eine Einstellung steht einmal; was in einem Bereich selbst geht (Projekte),
+   steht nicht noch einmal hier. Auf einer Seite heißt nur eine Zeile „Status“.
+6. **Auswahl:** zwei bis vier kurze Wörter als Umschalter, längere mit Erklärung als `BasedPicker` (Freigaben).
 
-**Eine Seite, eine Aufgabe (seit 24. 12. 2026).** „Based MCP“ (vorher „Connect AI apps“, Reiter unter Connections)
-verbindet nur AI-Apps; der Name sagt, wonach man sucht. „File ideas automatically“ (vorher „Idea filing“) und „Search
-by meaning“ stehen unter Agents & AI → Models. Sync & server zeigt vorn Server, Handy, AI-Apps und Sicherungen;
-Terminal-Befehl, verbundene Ordner und iCloud stehen auf „Advanced“. Auf einer Seite heißt nur eine Zeile „Status“.
+| Baustein | Quelle | Regel |
+|---|---|---|
+| Wegzeile | `LinkRows` (`screens/settings/parts.tsx`) | Zeichen, Name, Stand oder Satz, Pfeil. Ganze Zeile klickbar. Nur für Wege, nie für Schalter. |
+| Wahl mit Vorschau | `ThemeChoice` (`screens/settings/ThemeChoice.tsx`) | Umschalter mit kleinen Fenstern statt Wörtern; Farben über `data-theme` aus den Tokens. Nur wo das Aussehen gewählt wird. |
+
+Tests: `e2e/settings.spec.ts` („Aufbau: …“, „Übersicht: …“, „Alte Adressen …“).
 
 ### Karten für Angebote und Felder auf der Seite (seit 22. 12. 2026)
 

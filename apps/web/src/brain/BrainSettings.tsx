@@ -1,4 +1,4 @@
-// Einstellungen → Agents & AI: Skills (BSD-198/163), Privacy-Redact (BSD-199), Memories (BSD-163). Angemeldet über
+// Einstellungen → Skills & memories und Privacy: Skills (BSD-198/163), Privacy-Redact (BSD-199), Memories (BSD-163). Angemeldet über
 // die Registry (registerSettingsSection), Seite „agents“.
 import { isTauri } from "../desktop.js";
 import { aiSetting } from "../shell/ai.js";
@@ -60,7 +60,7 @@ function SkillsSection({ client: store, state, navigate }: SettingsSectionProps)
   };
 
   return (
-    <VStack gap={4}>
+    <VStack gap={0}>
       <Group>
         {ai ? (
           <Switch
@@ -109,7 +109,7 @@ function PrivacySection({ client: store }: SettingsSectionProps) {
   const preview = new Redactor({ names: [...known, ...r.names], kinds: new Set(r.kinds) }).redact(sample).text;
   const update = (patch: Partial<typeof r>) => brainSettings().update((s) => ({ ...s, redact: { ...s.redact, ...patch } }));
   return (
-    <VStack gap={4}>
+    <VStack gap={0}>
       <Group>
         <Switch
           label="Redact sensitive details"

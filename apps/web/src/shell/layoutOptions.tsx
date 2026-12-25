@@ -68,34 +68,23 @@ export function updateLayout(patch: Partial<LayoutOptions>) {
 }
 
 export const workViews = [{ id: "all", label: "All" }, { id: "agents", label: "Agents" }, { id: "tasks", label: "Tasks" }];
-const sizes = [{ id: "compact", label: "Compact" }, { id: "regular", label: "Default" }, { id: "large", label: "Large" }];
 
-export function LayoutOptionsPanel({ area }: { area: "sidebar" | "overview" }) {
+/** „Customize this page“ auf Today. In den Einstellungen stehen dieselben Angaben als Schalter (screens/settings/sections.tsx). */
+export function LayoutOptionsPanel() {
   const prefs = useLayoutOptions();
-  const check = (id: "create" | "railLabels" | "pageTree" | "calendar" | "progress" | "briefing" | "notes" | "lastMeeting" | "projects", label: string) =>
+  const check = (id: "calendar" | "progress" | "briefing" | "notes" | "lastMeeting" | "projects", label: string) =>
     <BasedCheck label={label} checked={prefs[id]} onChange={on => updateLayout({ [id]: on })} />;
-  return <section className="layout-options" data-testid={area + "-layout"}>
-    {area === "sidebar" ? <>
-      <strong className="t-label">Create and Search</strong>
-      <BasedSwitcher label="Shortcut size" value={prefs.actions} items={sizes}
-        onChange={v => updateLayout({ actions: v === "large" || v === "compact" ? v : "regular" })} />
-      {check("create", "Show Create")}
-      {check("railLabels", "Show names when collapsed")}
-      <strong className="t-label">Pages</strong>
-      {check("pageTree", "Show all pages in the sidebar")}
-      <p className="t-desc">Off: the sidebar shows Favorites and Recent. All pages are in the Library.</p>
-    </> : <>
-      <strong className="t-label">Work list</strong>
-      <BasedSwitcher label="Default work view" items={workViews} value={prefs.view}
-        onChange={v => updateLayout({ view: v === "agents" || v === "tasks" ? v : "all" })} />
-      <p className="t-desc">Decisions that need you stay visible in every view.</p>
-      {check("calendar", "Calendar and events")}
-      {check("briefing", "Daily briefing")}
-      {check("progress", "Work progress")}
-      {check("projects", "Projects")}
-      {prefs.calendar && check("lastMeeting", "Last meeting")}
-      {check("notes", "Recent pages")}
-      <div className="form-pull"><BasedButton label="Restore defaults" variant="ghost" onClick={() => updateLayout({ ...defaults, create: prefs.create, actions: prefs.actions, railLabels: prefs.railLabels, pageTree: prefs.pageTree })} /></div>
-    </>}
+  return <section className="layout-options" data-testid="overview-layout">
+    <strong className="t-label">Work list</strong>
+    <BasedSwitcher label="Default work view" items={workViews} value={prefs.view}
+      onChange={v => updateLayout({ view: v === "agents" || v === "tasks" ? v : "all" })} />
+    <p className="t-desc">Decisions that need you stay visible in every view.</p>
+    {check("calendar", "Calendar and events")}
+    {check("briefing", "Daily briefing")}
+    {check("progress", "Work progress")}
+    {check("projects", "Projects")}
+    {prefs.calendar && check("lastMeeting", "Last meeting")}
+    {check("notes", "Recent pages")}
+    <div className="form-pull"><BasedButton label="Restore defaults" variant="ghost" onClick={() => updateLayout({ ...defaults, create: prefs.create, actions: prefs.actions, railLabels: prefs.railLabels, pageTree: prefs.pageTree })} /></div>
   </section>;
 }

@@ -760,7 +760,7 @@ test("Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Import" }).click();
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "General", exact: true }).click();
   await page.getByRole("button", { name: "Import…" }).click();
   const dialog = page.getByRole("dialog", { name: "Import" });
   const list = dialog.getByTestId("import-sources");
@@ -1340,7 +1340,7 @@ test("Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den I
   await page.goto("/#settings");
   const side = page.getByRole("navigation", { name: "Settings pages" });
   await expect(side.getByRole("button", { name: "Back" })).toBeVisible();
-  await expect(side.getByText("Preferences", { exact: true })).toBeVisible();
+  await expect(side.getByText("Appearance", { exact: true })).toBeVisible();
   await expect(page.locator(".sidebar .tree")).toBeHidden();
   await expect(page.getByRole("navigation", { name: "Workspace" })).toBeHidden();
   await expect(page.locator(".panel .settings-nav")).toHaveCount(1);

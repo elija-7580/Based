@@ -67,15 +67,16 @@ test("Protokoll: lesen, filtern, ältere laden, exportieren, und was sonst sein 
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.goto("/#prefs-sync");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  const tabs = page.getByTestId("settings-tabs");
-  // Ohne Server kein Reiter.
-  await expect(tabs.getByRole("radio")).toHaveText(["Sync & server", "Advanced", "This device"]);
+  const log = page.getByTestId("settings-open-activity");
+  // Ohne Server führt keine Zeile zum Protokoll.
+  await expect(page.getByTestId("settings-open-account")).toBeVisible();
+  await expect(log).toHaveCount(0);
   await page.getByLabel("Server URL").fill(serverURL);
   await page.getByLabel("Token").fill(TOKEN);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
 
-  await tabs.getByRole("radio", { name: "Activity log" }).click();
+  await log.click();
   await expect(page.getByRole("heading", { level: 1, name: "Activity log" })).toBeVisible();
   await expect(page.getByTestId("activity-empty")).toContainText("Nothing recorded yet");
   await shots(page, "empty", browserName);
@@ -145,8 +146,8 @@ test("Protokoll: lesen, filtern, ältere laden, exportieren, und was sonst sein 
   }, status);
   const visit = async (status: number | "abort") => {
     await answer(status);
-    await tabs.getByRole("radio", { name: "Advanced" }).click();
-    await tabs.getByRole("radio", { name: "Activity log" }).click();
+    await page.goto("/#prefs-sync");
+    await log.click();
   };
   await visit(403);
   await expect(page.getByTestId("activity-refused")).toBeVisible();
