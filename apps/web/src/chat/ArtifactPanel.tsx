@@ -10,7 +10,7 @@ import { artifactKey, readArtifact, writeArtifact } from "./artifactStorage.js";
 import { PageDiscussion } from "../components/PageDiscussion.js";
 import { BasedButton, BasedCheck, BasedIconButton, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
-import { download } from "../components/ImportExport.js";
+import { download } from "../shell/download.js";
 import { SharePanel } from "../components/Share.js";
 import { Icon } from "../icons.js";
 import { featureVisible } from "../shell/beta.js";

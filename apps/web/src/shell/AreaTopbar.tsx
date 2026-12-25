@@ -16,7 +16,7 @@ import "./breadcrumbs.css";
 import { useAreaSidebarShown } from "./areaSidebar.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { TABS } from "../team/tabs.js";
-import { DRIVE_TABS } from "../drive/model.js";
+import { DRIVE_TABS } from "../drive/tabs.js";
 import { driveSources } from "../drive/cloudTypes.js";
 
 /** Bereich der Icon-Leiste und Ort darin, für den Pfad. Rein, getestet. */

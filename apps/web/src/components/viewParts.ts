@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Ansichten und Dialoge, deren Code erst bei Bedarf kommt (shell/part.tsx). Was gleich nach dem Start gebraucht werden
+// kann, holt main.tsx vorab im Leerlauf (`idleParts`); der Rest lädt beim ersten Öffnen.
+import { part, sidePart } from "../shell/part.js";
+import { slotParts } from "../slotParts.js";
+
+/** Eine Seite samt Editor und Datenbank: erst zeichnen, wenn alles da ist, damit sie in einem Stück erscheint. */
+export const PageView = part(() => Promise.all([import("../screens/PageView.js"), slotParts.preload()]).then(([m]) => m.PageView));
+export const BoardView = sidePart("Board", () => import("@based/editor").then((m) => m.BoardView));
+export const PhoneBar = sidePart("Phone bar", () => import("../phone/PhoneBar.js").then((m) => m.PhoneBar));
+
+export const ImportDialog = sidePart("ImportDialog", () => import("./ImportExport.js").then((m) => m.ImportDialog));
+export const ExportDialog = sidePart("ExportDialog", () => import("./ImportExport.js").then((m) => m.ExportDialog));
+export const MoveDialog = sidePart("MoveDialog", () => import("./MoveDialog.js").then((m) => m.MoveDialog));
+export const PagePickerDialog = sidePart("PagePickerDialog", () => import("./MoveDialog.js").then((m) => m.PagePickerDialog));
+export const ObjectActionDialog = sidePart("ObjectActions", () => import("./ObjectActions.js").then((m) => m.ObjectActionDialog));
+export const VersionHistory = sidePart("VersionHistory", () => import("./VersionHistory.js").then((m) => m.VersionHistory));
+export const TeamspaceDialog = sidePart("TeamspaceDialog", () => import("./TeamspaceDialog.js").then((m) => m.TeamspaceDialog));
+export const DeleteTeamspaceDialog = sidePart("DeleteTeamspaceDialog", () => import("./TeamspaceDialog.js").then((m) => m.DeleteTeamspaceDialog));
+export const MemberAccount = sidePart("MemberAccount", () => import("../screens/settings/MemberAccount.js").then((m) => m.MemberAccount));
+export const ReportProblemDialog = sidePart("ReportProblemDialog", () => import("./ReportProblem.js").then((m) => m.ReportProblemDialog));
+export const DevOverlay = sidePart("DevOverlay", () => import("./DevOverlay.js").then((m) => m.DevOverlay));
+export const IdeaFilingHost = sidePart("Idea filing", () => import("../capture/FilingDialog.js").then((m) => m.IdeaFilingHost));
+export const EventReminders = sidePart("Event reminders", () => import("../calendar/EventReminders.js").then((m) => m.EventReminders));
+
+/** In dieser Reihenfolge nach dem ersten Bild: häufige erste Handgriffe zuerst. */
+export const idleParts = [PageView, BoardView, MoveDialog, ImportDialog, VersionHistory, TeamspaceDialog] as const;
