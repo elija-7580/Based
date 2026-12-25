@@ -421,6 +421,11 @@ pre code { padding: 0 !important; background: none !important; font: inherit !im
 /* Fußzeile */
 .foot { padding: 64px 0 36px; font-size: 14.5px; }
 .foot-c { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 32px 24px; }
+.foot-c button { padding: 0; border: 0; background: none; font: inherit; color: var(--muted); text-align: left; cursor: pointer; } .foot-c button:hover { color: var(--ink); }
+/* The question about the visit statistics: a strip of paper at the lower edge, so it covers nothing one wants to press. Both answers look the same. */
+.vis { position: fixed; z-index: 40; bottom: 14px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px 20px; width: max-content; max-width: calc(100vw - 32px); padding: 9px 10px 9px 18px; box-shadow: var(--float); font-size: 14px; line-height: 1.45; }
+.vis[hidden] { display: none; } .vis p { margin: 0; } .vis div { display: flex; flex: none; gap: 6px; } .vis .btn { height: 32px; padding: 0 12px; font-size: 14px; }
+@media (max-width: 820px) { .vis { flex-direction: column; align-items: stretch; width: min(420px, calc(100vw - 32px)); padding: 14px 16px 16px; } .vis .btn { flex: 1; height: 38px; } }
 .foot h2 { font: 650 14.5px/1.4 var(--font); letter-spacing: 0; }
 .foot li { margin-top: 8px; }
 .foot li a, .foot-b a { color: var(--muted); text-decoration: none; }

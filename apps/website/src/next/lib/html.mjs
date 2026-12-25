@@ -60,8 +60,11 @@ const header = () => `<header class="top"><div class="wrap top-in">
 <details class="burger"><summary aria-label="Menu"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6.5h14"/><path d="M3 13.5h14"/></svg></summary><div class="bg-p">${Object.entries(NAV).map(([n, g]) => `<details><summary>${n}</summary><div>${g.flatMap(([, l]) => l).map(([h, t]) => `<a href="${h}">${t}</a>`).join("")}</div></details>`).join("")}<a href="/pricing/">Pricing</a><a href="${GITHUB}">GitHub</a></div></details></div>
 </div></header>`;
 
+/** Asks once whether the visit may be counted (client/visits.mjs). Without JavaScript there is nothing to count and nothing to ask. */
+const visits = `<aside class="vis sheet" data-visits aria-label="Privacy settings" hidden><p>May I count your visit? Anonymous, on my own server, no cookies. <a href="/privacy/#analytics">Details</a></p><div><button class="btn" type="button" data-yes>Allow</button><button class="btn" type="button" data-no>No thanks</button></div></aside>`;
+
 /** At the end of the page the mark is the first letter of the name, and it is already leaving. */
-const footer = () => `<footer class="foot"><div class="wrap"><div class="foot-c">${FOOT.map(([h, l]) => `<section><h2>${h}</h2><ul>${l.map((x) => `<li>${link(x)}</li>`).join("")}</ul></section>`).join("")}</div>
+const footer = () => `<footer class="foot"><div class="wrap"><div class="foot-c">${FOOT.map(([h, l]) => `<section><h2>${h}</h2><ul>${l.map((x) => `<li${x[0] === SPONSORS ? ' id="support"' : ""}>${link(x)}</li>${x[0] === "/privacy/" ? `<li hidden><button type="button" data-visits-again>Privacy settings</button></li>` : ""}`).join("")}</ul></section>`).join("")}</div>
 <div class="foot-b"><p>${NAME.full} is made in Vienna by Elija Friedrich-Ulrich. Open source under the AGPL-3.0. Product names on this site belong to their owners; Based is not affiliated with any of them.</p><p><a href="mailto:hello@basednotes.app">hello@basednotes.app</a></p></div><a class="foot-l" href="/">${MARK}<span class="sr">${NAME.full}, home</span><span aria-hidden="true">${NAME.full.slice(1)}</span></a></div></footer>`;
 
 /** Waitlist form. `blue`: the one blue button of a page. */
@@ -158,6 +161,7 @@ ${header()}
 ${main(p)}
 </main>
 ${footer()}
+${visits}
 </body>
 </html>
 `;

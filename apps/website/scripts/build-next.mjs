@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Builds the new website from src/next into its own folder. The site that is online comes from scripts/build.mjs and
-// public/, and neither is touched here.
+// Builds basednotes.app from src/next into public/. The server hands out public/ as it stands on the branch `deploy`.
 //
-//   node apps/website/scripts/build-next.mjs                 → apps/website/public-next/
+//   node apps/website/scripts/build-next.mjs                 → apps/website/public/
 //   node apps/website/scripts/build-next.mjs --out DIR
 //   node apps/website/scripts/build-next.mjs --preview DIR   → one index.html with every page inside, for a preview
 //                                                              without a web server of its own
@@ -41,7 +40,7 @@ export const quickEntry = () => stripTypeScriptTypes(readFileSync(QUICK_ENTRY, "
 
 /** One script from the modules: each becomes a function that returns its exports. No bundler needed for ten files. */
 export function bundle() {
-  const mods = [["world", read("demo/world.mjs")], ["views", read("demo/views.mjs")], ["act", read("demo/act.mjs")], ["scenes", read("demo/scenes.mjs")], ["minis", read("demo/minis.mjs")], ["quick-entry", quickEntry()], ["morph", read("client/morph.mjs")], ["demo", read("client/demo.mjs")], ["paper", read("client/paper.mjs")], ["site", read("client/site.mjs")]];
+  const mods = [["world", read("demo/world.mjs")], ["views", read("demo/views.mjs")], ["act", read("demo/act.mjs")], ["scenes", read("demo/scenes.mjs")], ["minis", read("demo/minis.mjs")], ["quick-entry", quickEntry()], ["morph", read("client/morph.mjs")], ["demo", read("client/demo.mjs")], ["paper", read("client/paper.mjs")], ["site", read("client/site.mjs")], ["visits", read("client/visits.mjs")]];
   const out = mods.map(([name, src]) => {
     const names = [];
     const body = src
@@ -85,7 +84,7 @@ const named = (html) => Object.entries(FILES).reduce((h, [a, b]) => h.replaceAll
 
 export function build(out) {
   rmSync(out, { recursive: true, force: true });
-  const css = fonts(out), js = `${bundle()}M.site.start();\n`;
+  const css = fonts(out), js = `${bundle()}M.site.start();\nM.visits.start();\n`;
   const cssPath = `/assets/site.${hash(css)}.css`, jsPath = `/assets/site.${hash(js)}.js`;
   put(out, cssPath.slice(1), css); put(out, jsPath.slice(1), js);
   const pics = pictures(out);
@@ -95,11 +94,13 @@ export function build(out) {
   }
   if (existsSync(join(NEXT, "og"))) cpSync(join(NEXT, "og"), join(out, "og"), { recursive: true });
   put(out, "sitemap.xml", sitemap()); put(out, "llms.txt", llms());
-  // Files the site already has: robots.txt, the picture for shared links, the Search Console proof.
-  for (const f of readdirSync(join(ROOT, "public"), { withFileTypes: true })) if (f.isFile() && !/^(index|404)\.html$|^sitemap\.xml$/.test(f.name)) cpSync(join(ROOT, "public", f.name), join(out, f.name));
+  put(out, "robots.txt", `User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`);
+  // The proof for the Search Console, and the picture for links that were shared before each page had its own.
+  cpSync(join(ROOT, "src", "static", "googleabce878e470a9194.html"), join(out, "googleabce878e470a9194.html"));
+  cpSync(join(NEXT, "og.png"), join(out, "og.png"));
   for (const [f, svg] of Object.entries(MARKS)) put(out, f, svg);
   // Mails that were already sent load their picture from here.
-  cpSync(join(ROOT, "public", "mail"), join(out, "mail"), { recursive: true });
+  cpSync(join(ROOT, "src", "static", "mail"), join(out, "mail"), { recursive: true });
   return PAGES.length;
 }
 
@@ -149,6 +150,6 @@ ${PAGES.filter((p) => p.path !== "/404.html").map((p) => `<template data-page="$
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const arg = (n) => { const i = process.argv.indexOf(n); return i < 0 ? undefined : process.argv[i + 1]; };
-  const p = arg("--preview"), out = resolve(p ?? arg("--out") ?? join(ROOT, "public-next"));
+  const p = arg("--preview"), out = resolve(p ?? arg("--out") ?? join(ROOT, "public"));
   console.log(`${p ? preview(out) : build(out)} pages → ${out}`);
 }

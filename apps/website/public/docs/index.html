@@ -1,48 +1,33 @@
 <!doctype html>
-<html lang="en" class="lg-intro">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Run your own Based server · Based Notes docs</title>
-<meta name="description" content="What the Based server does, what is tested and what is still missing, before you install it.">
-<meta property="og:title" content="Run your own Based server · Based Notes docs">
-<meta property="og:description" content="What the Based server does, what is tested and what is still missing, before you install it.">
-<script src="/assets/analytics.84790f3b95.js" defer></script>
+<title>Run your own Based server: overview of the docs</title>
+<meta name="description" content="What the Based server does, what has been tested on a real machine and what is still missing. Start here before you install it on your own server.">
 <link rel="canonical" href="https://basednotes.app/docs/">
-<meta name="color-scheme" content="light">
-<meta property="og:image" content="https://basednotes.app/og.png">
-<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#CBE2FF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#B4D2FA" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Based Notes"><meta property="og:url" content="https://basednotes.app/docs/">
+<meta property="og:title" content="Run your own Based server: overview of the docs"><meta property="og:description" content="What the Based server does, what has been tested on a real machine and what is still missing. Start here before you install it on your own server.">
+<meta property="og:image" content="https://basednotes.app/og/docs.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Run your own Based server: overview of the docs"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/assets/site.094b4f1f88.css">
+<link rel="preload" href="/assets/display.40f987b3cc.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.7287e4d47c.css">
+<script type="module" src="/assets/site.6d1ebe5c69.js"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://basednotes.app/#org","name":"Based Notes","url":"https://basednotes.app/","logo":"https://basednotes.app/mark.svg","email":"hello@basednotes.app","sameAs":["https://github.com/elija-7580/Based"],"founder":{"@type":"Person","name":"Elija Friedrich-Ulrich"},"address":{"@type":"PostalAddress","addressLocality":"Vienna","addressCountry":"AT"}},{"@type":"WebSite","@id":"https://basednotes.app/#site","url":"https://basednotes.app/","name":"Based Notes","alternateName":"Based","publisher":{"@id":"https://basednotes.app/#org"},"inLanguage":"en"},{"@type":"TechArticle","@id":"https://basednotes.app/docs/","url":"https://basednotes.app/docs/","name":"Run your own Based server: overview of the docs","headline":"Run your own Based server: overview of the docs","description":"What the Based server does, what has been tested on a real machine and what is still missing. Start here before you install it on your own server.","inLanguage":"en","dateModified":"2026-12-24","isPartOf":{"@id":"https://basednotes.app/#site"}}]}</script>
 </head>
-<body>
-<div class="bsd" data-theme="light" style="min-height: 100vh; display: flex; flex-direction: column;">
-<header class="nav" style="position: sticky; top: 0; z-index: 20; background: var(--glass); border-bottom: 1px solid var(--line);">
-<nav aria-label="Main" class="wrap" style="padding-top: 12px; padding-bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px;">
-<a href="/" class="logo-link" aria-label="Based home" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink);"><svg class="logo-svg" aria-hidden="true" width="34" height="34" viewBox="0 0 100 100"><path class="lg-stroke" d="M29.5 14.5V65a20.5 20.5 0 1 0 20.5 -20.5H29.5" pathLength="100" fill="none" stroke="var(--ink)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"></path><circle class="lg-dot" cx="50" cy="65" r="8" fill="#0A66F0"></circle></svg><span style="font-size: 24px; font-weight: 700; letter-spacing: -0.035em;">based</span></a>
-<div class="navlinks" style="display: flex; flex-wrap: wrap; gap: 4px 22px; flex: 1 1 auto; font-size: 14px;">
-<a href="/workspace" class="navlink">Workspace</a>
-<a href="/leaving-notion" class="navlink ">Leaving Notion?</a>
-<a href="/roadmap" class="navlink ">Roadmap</a>
-<a href="/manifesto" class="navlink ">Manifesto</a>
-<a href="https://github.com/elija-7580/Based" class="navlink">GitHub</a>
-<a href="https://github.com/sponsors/elija-7580" class="navlink" style="display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600;"><svg width="12" height="12" viewBox="0 0 24 24" fill="#E0C24A" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.2C1.1 8.5 3.2 5 6.6 5c2 0 3.4 1.1 4.4 2.5C12 6.1 13.4 5 15.4 5c3.4 0 5.5 3.5 4.1 6.8C19.5 16.4 12 21 12 21z"/></svg>Sponsor</a>
-</div>
-<a href="/#waitlist" class="btn" style="min-height: 40px; font-size: 14px; margin-left: auto;">Join the beta</a>
-<details class="mnav"><summary aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16"></path><path d="M4 12h16"></path><path d="M4 17h16"></path></svg></summary><div class="mnav-sheet">
-<a href="/">Home</a>
-<a href="/workspace">Workspace</a>
-<a href="/leaving-notion">Leaving Notion?</a>
-<a href="/roadmap">Roadmap</a>
-<a href="/manifesto">Manifesto</a>
-<a href="https://github.com/elija-7580/Based">GitHub</a>
-<a href="https://github.com/sponsors/elija-7580">Sponsor Based</a>
-</div></details>
-</nav>
-</header>
-<main class="legal docs wrap">
-<nav class="docs-nav" aria-label="Docs"><a href="/docs/" aria-current="page">Overview</a><a href="/docs/install/">Install</a><a href="/docs/connect/">Connect</a><a href="/docs/agents/">Agents</a><a href="/docs/backups/">Backups and updates</a></nav>
-<h1>Run your own Based server</h1>
+<body data-tone="sky">
+<a class="skip btn" href="#main">Skip to content</a>
+<header class="top"><div class="wrap top-in">
+<a class="brand" href="/" aria-label="Based Notes, home"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><g class="leg-b"><path d="M38.3 63.8Q35.5 78.8 19.5 79.8" fill="none" stroke="currentColor" stroke-width="6.6" stroke-linecap="round"/><path transform="translate(16.7 80.2) rotate(56) scale(.75)" d="M-5 -6L5 -6C9 -1 19 -1 20 5Q20 7 17 7L-5 7Z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></g><g class="leg-f"><path d="M58 63.8Q74.9 71.3 76.8 85.4" fill="none" stroke="currentColor" stroke-width="6.6" stroke-linecap="round"/><path transform="translate(76.8 88.2) rotate(-16) scale(.75)" d="M-5 -6L5 -6C9 -1 19 -1 20 5Q20 7 17 7L-5 7Z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></g><path d="M21.1 62.9 29.9 7.2 62.8 12.4Q73.7 14.2 79.2 18.8Q84.7 23.3 83.5 30.9Q82.8 34.9 80.3 37.8Q77.7 40.7 72.8 41.9Q77.9 44.5 79.7 47.9Q81.4 51.4 80.7 55.8Q79.5 63.8 72.7 66.9Q65.9 70 54.6 68.3ZM61 23.8 43.8 21.1 42.1 31.9 59.3 34.7Q67.2 35.9 68 30.8L68.1 30.1Q68.9 25.1 61 23.8ZM38.6 53.8 56.5 56.7Q64.6 57.9 65.4 52.5L65.5 51.8Q66.3 46.8 58.2 45.5L40.4 42.7Z" fill="currentColor"/></svg><span>Based<br>Notes</span></a>
+<nav aria-label="Main"><details class="mn" name="menu"><summary>Product</summary><div class="mn-p c3"><div><h5>Agents and work</h5><a href="/agents/">Agents<span>They do the work, you decide</span></a><a href="/tasks/">Tasks and projects<span>List, board, Gantt, GitHub issues</span></a><a href="/mcp/">MCP<span>Claude, ChatGPT and Cursor in your workspace</span></a><a href="/integrations/">Integrations<span>Accounts, models and tools</span></a></div><div><h5>Your workspace</h5><a href="/notes/">Notes and docs<span>Pages with blocks and links</span></a><a href="/databases/">Databases<span>One table, ten views</span></a><a href="/drive/">Drive<span>Files, folders, PDF search</span></a><a href="/crm/">People and CRM<span>Contacts, companies, follow-ups</span></a></div><div><h5>Your day</h5><a href="/mail/">Mail<span>Gmail, iCloud, Fastmail, any IMAP</span></a><a href="/calendar/">Calendar<span>Type an event as a sentence</span></a><a href="/meetings/">Meetings<span>Transcript, summary, tasks</span></a><a href="/mobile/">iPhone and Watch<span>Ideas and approvals on the go</span></a></div></div></details><details class="mn" name="menu"><summary>Compare</summary><div class="mn-p c2"><div><h5>Workspaces</h5><a href="/compare/notion/">Notion</a><a href="/compare/macro/">Macro</a><a href="/compare/appflowy/">AppFlowy</a><a href="/compare/anytype/">Anytype</a><a href="/compare/obsidian/">Obsidian</a></div><div><h5>Work, mail and calendar</h5><a href="/compare/linear/">Linear</a><a href="/compare/plane/">Plane</a><a href="/compare/multica/">Multica</a><a href="/compare/superhuman/">Superhuman Mail</a><a href="/compare/busycal/">BusyCal</a><a href="/compare/things/">Things</a></div><div><a href="/compare/">All comparisons</a></div></div></details><details class="mn" name="menu"><summary>Resources</summary><div class="mn-p c3"><div><h5>Start</h5><a href="/import/">Import your data<span>Notion, Obsidian and 15 more</span></a><a href="/leaving-notion/">Leaving Notion<span>How the move works, step by step</span></a><a href="/self-hosting/">Self-hosting<span>Docker on your own server</span></a><a href="/docs/">Docs<span>Install, connect, back up</span></a></div><div><h5>Guides</h5><a href="/guides/too-many-apps/">Too many apps<span>Count your errands, then merge</span></a><a href="/guides/ai-email-approval/">AI that asks before it sends<span>Three ways to set it up</span></a><a href="/guides/local-ai/">Local AI for mail and notes<span>With Ollama on your machine</span></a><a href="/guides/self-hosted-notion-alternatives/">Self-hosted Notion alternatives<span>Six of them, with licences</span></a><a href="/guides/open-source-workspaces/">Open source workspaces<span>Mail, tasks and docs in one</span></a></div><div><h5>About</h5><a href="/security/">Security<span>What leaves your server</span></a><a href="/keyboard/">Keyboard<span>Every shortcut on one page</span></a><a href="/roadmap/">Roadmap<span>What works, what comes next</span></a><a href="/inspirations/">Inspirations<span>The products I learned from</span></a><a href="/manifesto/">Manifesto<span>Why I build this</span></a><a href="/faq/">Questions<span>Short answers</span></a></div></div></details><a href="/pricing/">Pricing</a></nav>
+<div class="top-r"><a class="btn" href="/beta/">Join the waitlist</a>
+<details class="burger"><summary aria-label="Menu"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 6.5h14"/><path d="M3 13.5h14"/></svg></summary><div class="bg-p"><details><summary>Product</summary><div><a href="/agents/">Agents</a><a href="/tasks/">Tasks and projects</a><a href="/mcp/">MCP</a><a href="/integrations/">Integrations</a><a href="/notes/">Notes and docs</a><a href="/databases/">Databases</a><a href="/drive/">Drive</a><a href="/crm/">People and CRM</a><a href="/mail/">Mail</a><a href="/calendar/">Calendar</a><a href="/meetings/">Meetings</a><a href="/mobile/">iPhone and Watch</a></div></details><details><summary>Compare</summary><div><a href="/compare/notion/">Notion</a><a href="/compare/macro/">Macro</a><a href="/compare/appflowy/">AppFlowy</a><a href="/compare/anytype/">Anytype</a><a href="/compare/obsidian/">Obsidian</a><a href="/compare/linear/">Linear</a><a href="/compare/plane/">Plane</a><a href="/compare/multica/">Multica</a><a href="/compare/superhuman/">Superhuman Mail</a><a href="/compare/busycal/">BusyCal</a><a href="/compare/things/">Things</a></div></details><details><summary>Resources</summary><div><a href="/import/">Import your data</a><a href="/leaving-notion/">Leaving Notion</a><a href="/self-hosting/">Self-hosting</a><a href="/docs/">Docs</a><a href="/guides/too-many-apps/">Too many apps</a><a href="/guides/ai-email-approval/">AI that asks before it sends</a><a href="/guides/local-ai/">Local AI for mail and notes</a><a href="/guides/self-hosted-notion-alternatives/">Self-hosted Notion alternatives</a><a href="/guides/open-source-workspaces/">Open source workspaces</a><a href="/security/">Security</a><a href="/keyboard/">Keyboard</a><a href="/roadmap/">Roadmap</a><a href="/inspirations/">Inspirations</a><a href="/manifesto/">Manifesto</a><a href="/faq/">Questions</a></div></details><a href="/pricing/">Pricing</a><a href="https://github.com/elija-7580/Based">GitHub</a></div></details></div>
+</div></header>
+<main id="main" tabindex="-1">
+<div class="desk"><div class="wrap crumb"><nav aria-label="Breadcrumb"><ol><li><a href="/">Based</a></li><li aria-current="page">Overview</li></ol></nav><p>As of <time datetime="2026-12-24">24 December 2026</time></p></div></div><div class="wrap doc-grid"><nav class="side-n" aria-label="Docs"><a href="/docs/" aria-current="page">Overview</a><a href="/docs/install/">Install</a><a href="/docs/connect/">Connect</a><a href="/docs/agents/">Agents</a><a href="/docs/backups/">Backups and updates</a></nav><article class="prose"><h1>Run your own Based server</h1>
 <p class="note">Based works without a server. Your workspace lives on your Mac. A server is for when you want the same workspace on a second device, or want AI clients and scheduled agents to reach it while your Mac is asleep.</p>
 
 <h2>What the server does today</h2>
@@ -67,9 +52,8 @@
 
 <h2>What is missing</h2>
 <ul>
-<li>One owner per server. Whoever has the token can read and change everything. There are no user accounts.</li>
-<li>No web app. The server does not serve Based in the browser, you use the apps.</li>
-<li>Agents that run on the server only get the workspace tools. Their MCP connections stay in the app.</li>
+<li>One owner per server. Whoever has the main token can read and change everything. Once you have made an account you can turn the token off from outside.</li>
+<li>The web app is a separate folder of static files. You put it behind your own web server or Tailscale.</li>
 <li>Connect a second, empty device and you get its "Welcome to Based" page as a duplicate. Delete one.</li>
 </ul>
 
@@ -80,46 +64,10 @@
 <li><a href="/docs/agents/">Agents on the server</a>: runs with your plan or an API key</li>
 <li><a href="/docs/backups/">Backups and updates</a>: what is saved, how to restore, how to update</li>
 </ul>
-
+</article></div>
 </main>
-<footer style="border-top: 1px solid var(--line); background: var(--canvas);">
-<div class="wrap" style="padding-top: 56px; padding-bottom: 40px; display: flex; flex-direction: column; gap: 40px;">
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 32px;">
-<div style="display: flex; flex-direction: column; gap: 12px; grid-column: span 2; min-width: 0;">
-<div style="display: flex; align-items: center; gap: 8px;"><img src="/mark.svg" alt="" width="24" height="24" style="width: 24px; height: 24px;"><span style="font-size: 18px; font-weight: 650; letter-spacing: -0.03em;">based</span></div>
-<p style="margin: 0; max-width: 320px; font-size: 14px; line-height: 1.55; color: var(--muted);">Your data. Based. Notes and databases on your own Mac. Built in Vienna.</p>
-</div>
-<div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px;">
-<p style="margin: 0 0 4px; font-size: 13px; font-weight: 600;">Product</p>
-<a href="/workspace" class="navlink">Workspace</a>
-<a href="/workspace#databases" class="navlink">Databases</a>
-<a href="/workspace#sync" class="navlink">Sync and cloud</a>
-<a href="/agents" class="navlink">Agents</a>
-<a href="/workspace#backups" class="navlink">Backups</a>
-</div>
-<div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px;">
-<p style="margin: 0 0 4px; font-size: 13px; font-weight: 600;">Switch</p>
-<a href="/leaving-notion" class="navlink">Leaving Notion?</a>
-<a href="/leaving-notion#import" class="navlink">Import your workspace</a>
-<a href="/leaving-notion#compare" class="navlink">Notion, Based, Obsidian</a>
-</div>
-<div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px;">
-<p style="margin: 0 0 4px; font-size: 13px; font-weight: 600;">Open</p>
-<a href="/manifesto" class="navlink">Manifesto</a>
-<a href="/roadmap" class="navlink">Roadmap and ideas</a>
-<a href="https://github.com/elija-7580/Based" class="navlink">GitHub</a>
-<a href="https://github.com/sponsors/elija-7580" class="navlink">Sponsor Based</a>
-<a href="/docs/" class="navlink">Run your own server</a>
-<a href="https://github.com/elija-7580/Based/blob/main/replica/build-log.md" class="navlink">Build log</a>
-</div>
-</div>
-<div style="display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 24px;">
-<span style="flex: 1 1 100%; font-family: var(--display); font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink);">All your base are belong to you. Stay Based.</span>
-<span>© 2026 Based. Made in Vienna by <a href="https://friedrich-ulrich.com" style="color: var(--muted);">Elija Friedrich-Ulrich</a> and a night shift of agents.</span>
-<span style="display: flex; gap: 20px;"><a href="/privacy" class="navlink">Privacy</a><a href="/imprint" class="navlink">Imprint</a><span>Notion is a trademark of Notion Labs, Inc. Based is not affiliated with it.</span></span>
-</div>
-</div>
-</footer>
-</div>
+<footer class="foot"><div class="wrap"><div class="foot-c"><section><h2>Product</h2><ul><li><a href="/workspace/">Overview</a></li><li><a href="/agents/">Agents</a></li><li><a href="/tasks/">Tasks and projects</a></li><li><a href="/notes/">Notes and docs</a></li><li><a href="/databases/">Databases</a></li><li><a href="/mail/">Mail</a></li><li><a href="/calendar/">Calendar</a></li><li><a href="/meetings/">Meetings</a></li><li><a href="/crm/">People and CRM</a></li><li><a href="/drive/">Drive</a></li><li><a href="/mobile/">iPhone and Watch</a></li></ul></section><section><h2>Under the hood</h2><ul><li><a href="/self-hosting/">Self-hosting</a></li><li><a href="/security/">Security</a></li><li><a href="/mcp/">MCP server</a></li><li><a href="/integrations/">Integrations</a></li><li><a href="/keyboard/">Keyboard</a></li><li><a href="/import/">Import</a></li><li><a href="/docs/">Docs</a></li><li><a href="/docs/install/">Install the server</a></li><li><a href="/docs/backups/">Backups and updates</a></li></ul></section><section><h2>Compare</h2><ul><li><a href="/compare/">All comparisons</a></li><li><a href="/compare/notion/">Notion</a></li><li><a href="/compare/macro/">Macro</a></li><li><a href="/compare/linear/">Linear</a></li><li><a href="/compare/multica/">Multica</a></li><li><a href="/compare/plane/">Plane</a></li><li><a href="/compare/appflowy/">AppFlowy</a></li><li><a href="/compare/anytype/">Anytype</a></li></ul></section><section><h2>More to compare</h2><ul><li><a href="/compare/obsidian/">Obsidian</a></li><li><a href="/compare/superhuman/">Superhuman Mail</a></li><li><a href="/compare/busycal/">BusyCal</a></li><li><a href="/compare/things/">Things</a></li><li><a href="/leaving-notion/">Leaving Notion</a></li><li><a href="/inspirations/">Inspirations</a></li></ul></section><section><h2>Guides</h2><ul><li><a href="/guides/">All guides</a></li><li><a href="/guides/too-many-apps/">Too many apps</a></li><li><a href="/guides/ai-email-approval/">AI that asks before it sends</a></li><li><a href="/guides/local-ai/">Local AI for mail and notes</a></li><li><a href="/guides/self-hosted-notion-alternatives/">Self-hosted Notion alternatives</a></li><li><a href="/guides/open-source-workspaces/">Open source workspaces</a></li></ul></section><section><h2>Based</h2><ul><li><a href="/beta/">Private beta</a></li><li><a href="/pricing/">Pricing</a></li><li><a href="/roadmap/">Roadmap</a></li><li><a href="/manifesto/">Manifesto</a></li><li><a href="/faq/">Questions</a></li><li><a href="https://github.com/elija-7580/Based">GitHub</a></li><li id="support"><a href="https://github.com/sponsors/elija-7580">Sponsor Based</a></li><li><a href="/privacy/">Privacy</a></li><li hidden><button type="button" data-visits-again>Privacy settings</button></li><li><a href="/imprint/">Imprint</a></li></ul></section></div>
+<div class="foot-b"><p>Based Notes is made in Vienna by Elija Friedrich-Ulrich. Open source under the AGPL-3.0. Product names on this site belong to their owners; Based is not affiliated with any of them.</p><p><a href="mailto:hello@basednotes.app">hello@basednotes.app</a></p></div><a class="foot-l" href="/"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><g class="leg-b"><path d="M38.3 63.8Q35.5 78.8 19.5 79.8" fill="none" stroke="currentColor" stroke-width="6.6" stroke-linecap="round"/><path transform="translate(16.7 80.2) rotate(56) scale(.75)" d="M-5 -6L5 -6C9 -1 19 -1 20 5Q20 7 17 7L-5 7Z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></g><g class="leg-f"><path d="M58 63.8Q74.9 71.3 76.8 85.4" fill="none" stroke="currentColor" stroke-width="6.6" stroke-linecap="round"/><path transform="translate(76.8 88.2) rotate(-16) scale(.75)" d="M-5 -6L5 -6C9 -1 19 -1 20 5Q20 7 17 7L-5 7Z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></g><path d="M21.1 62.9 29.9 7.2 62.8 12.4Q73.7 14.2 79.2 18.8Q84.7 23.3 83.5 30.9Q82.8 34.9 80.3 37.8Q77.7 40.7 72.8 41.9Q77.9 44.5 79.7 47.9Q81.4 51.4 80.7 55.8Q79.5 63.8 72.7 66.9Q65.9 70 54.6 68.3ZM61 23.8 43.8 21.1 42.1 31.9 59.3 34.7Q67.2 35.9 68 30.8L68.1 30.1Q68.9 25.1 61 23.8ZM38.6 53.8 56.5 56.7Q64.6 57.9 65.4 52.5L65.5 51.8Q66.3 46.8 58.2 45.5L40.4 42.7Z" fill="currentColor"/></svg><span class="sr">Based Notes, home</span><span aria-hidden="true">ased Notes</span></a></div></footer>
+<aside class="vis sheet" data-visits aria-label="Privacy settings" hidden><p>May I count your visit? Anonymous, on my own server, no cookies. <a href="/privacy/#analytics">Details</a></p><div><button class="btn" type="button" data-yes>Allow</button><button class="btn" type="button" data-no>No thanks</button></div></aside>
 </body>
 </html>

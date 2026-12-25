@@ -16,8 +16,6 @@ import { CHECKED, TOOK } from "./compare.mjs";
 
 const SRC = path(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (f) => readFileSync(path(SRC, f), "utf8");
-/** Correct a sentence that was written for an older version. Fails when the source has changed. */
-const patch = (html, pairs) => pairs.reduce((h, [a, b]) => { if (!h.includes(a)) throw new Error(`docs patch did not match: ${a.slice(0, 60)}`); return h.replace(a, b); }, html);
 const D = "2026-12-24";
 const R = [["/faq/", "Resources"]];
 const prose = (html) => `<div class="wrap"><article class="prose" style="padding:36px 0 96px">${html}</article></div>`;
@@ -225,7 +223,7 @@ const beta = {
   description: "Based is in a private beta for Mac and the web. Join the waitlist and I will write when there is room. Free, no card, unsubscribe any time.",
   body: `<div class="desk desk-h"><div class="wrap page-h"><h1>Join the waitlist.</h1><div><p class="lead">I invite people in small groups, so I can fix what they find before the next group comes. You get one mail when it is your turn.</p>${join({ id: "waitlist" })}</div></div></div>` +
     sec("Is it for you?", "", `<div class="verdict"><div data-yes><h3>A good fit</h3><ul><li>You have a Mac with macOS 13 or later, or you use the web app</li><li>You can run a Docker container, or want to learn it</li><li>You write to me when something breaks</li></ul></div><div><h3>Better wait</h3><ul><li>You need an app for Windows, Android or the App Store today</li><li>Your team depends on it from day one</li><li>You can't keep a second copy of your data</li></ul></div></div>`, { cls: "flush" }) +
-    sec("What you get", "", status(STATUS)) +
+    sec("What you get", "Invitations still open the build from November: pages, databases, meeting notes and the import from Notion. Mail, calendar and agents are in the current code and not in that build yet.", status(STATUS)) +
     desk("The deal", "", facing(
       { h: "You", you: true, list: [["Tell me what breaks", "Help, Report a Problem in the app makes a file. It contains no text from your pages unless you tick the box."], ["Keep your old app for now", "Work with the beta, and keep a copy of what you can't lose."], ["Be blunt", "\"I don't get this screen\" helps more than a feature list."]] },
       { h: "Me", list: [["Small groups", "So I can fix what you find before the next group comes."], ["No bill", "The beta is free, and so is the app afterwards."], ["An open door", "You can take everything out at any time, as Markdown, CSV or a full archive."]] })),
@@ -303,20 +301,14 @@ const DOCS = [
   ["agents", "/docs/agents/", "Agents", "Run agents on your server with your own AI plan", "Agent runs while the app is closed: sign in with a Claude or ChatGPT plan, use an API key or your own model server, and know the limits."],
   ["backups", "/docs/backups/", "Backups and updates", "Back up, restore and update your Based server", "What the daily backup of a Based server contains, how to copy it off the machine, how to restore a day, how to update and which settings exist."],
 ];
-/** Sentences from 11 December that the main version has overtaken. */
-const FIX = {
-  index: [["<li>One owner per server. Whoever has the token can read and change everything. There are no user accounts.</li>\n<li>No web app. The server does not serve Based in the browser, you use the apps.</li>\n<li>Agents that run on the server only get the workspace tools. Their MCP connections stay in the app.</li>\n", "<li>One owner per server. Whoever has the main token can read and change everything. Once you have made an account you can turn the token off from outside.</li>\n<li>The web app is a separate folder of static files. You put it behind your own web server or Tailscale.</li>\n"]],
-  connect: [["The token gives full access. A read-only token for AI clients does not exist yet.", "Give each client its own token under <strong>Settings → System → Connect AI apps</strong>, so you can revoke one without touching the others. A read-only token does not exist yet."]],
-  agents: [["<li>Nobody is there to approve things. A step that would ask you first is declined, so give these agents a mode that fits.</li>", "<li>A step that needs your yes waits in the inbox. The approval is good for 24 hours and for exactly this one step.</li>"]],
-};
-const clean = (h) => h.replaceAll("<pre>", '<pre tabindex="0">').replaceAll(" → ", ", then ").replaceAll(" · ", ", ").replaceAll('href="/faq"', 'href="/faq/"').replaceAll('href="/privacy"', 'href="/privacy/"').replaceAll('href="/imprint"', 'href="/imprint/"').replaceAll("/#waitlist", "/beta/");
+const clean = (h) => h.replaceAll("<pre>", '<pre tabindex="0">').replaceAll(" → ", ", then ").replaceAll(" · ", ", ").replaceAll('href="/faq"', 'href="/faq/"').replaceAll('href="/privacy"', 'href="/privacy/"').replaceAll('href="/imprint"', 'href="/imprint/"').replaceAll("/#waitlist", "/beta/").replace('class="btn" id="dl-button"', 'class="btn big primary" id="dl-button"');
 const docs = DOCS.map(([f, p, name, title, description], i) => ({
   path: p, name, crumbs: i ? [["/docs/", "Docs"]] : undefined, date: D, article: true, title, description, end: false,
-  body: `<div class="wrap doc-grid"><nav class="side-n" aria-label="Docs">${DOCS.map(([, h, n]) => `<a href="${h}"${h === p ? ' aria-current="page"' : ""}>${n}</a>`).join("")}</nav><article class="prose">${clean(patch(read(`docs/${f}.html`), FIX[f] ?? []))}</article></div>`,
+  body: `<div class="wrap doc-grid"><nav class="side-n" aria-label="Docs">${DOCS.map(([, h, n]) => `<a href="${h}"${h === p ? ' aria-current="page"' : ""}>${n}</a>`).join("")}</nav><article class="prose">${clean(read(`docs/${f}.html`))}</article></div>`,
 }));
 const legal = [
-  { path: "/imprint/", name: "Imprint", date: "2026-11-17", end: false, title: "Imprint and media disclosure for basednotes.app", description: "Who is behind Based: media owner, contact and the disclosure required by Austrian media law, plus licence, links and trademark notes.", body: prose(clean(read("legal/imprint.html"))) },
-  { path: "/privacy/", name: "Privacy", date: "2026-11-17", end: false, title: "Privacy policy for basednotes.app and the waitlist", description: "How basednotes.app handles your data: no cookies, no ads, no scripts from other companies. Waitlist addresses stay on our own server in Germany.", body: prose(clean(read("legal/privacy.html"))) },
+  { path: "/imprint/", name: "Imprint", date: "2026-12-25", end: false, title: "Imprint and media disclosure for basednotes.app", description: "Who is behind Based: media owner, contact and the disclosure required by Austrian media law, plus licence, links and trademark notes.", body: prose(clean(read("legal/imprint.html"))) },
+  { path: "/privacy/", name: "Privacy", date: "2026-12-25", end: false, title: "Privacy policy for basednotes.app and the waitlist", description: "How basednotes.app handles your data: no cookies, no ads, no scripts from other companies. Waitlist addresses stay on our own server in Germany.", body: prose(clean(read("legal/privacy.html"))) },
   { path: "/download/", name: "Download", date: D, end: false, index: false, title: "Download the Based beta for Mac with your invitation", description: "Download the Based beta for macOS with the personal link from your invitation, install it, and send feedback when something doesn't work right.", body: prose(clean(read("info/download.html"))) },
   { path: "/404.html", name: "Not found", date: D, end: false, index: false, title: "This page doesn't exist, but these ones on Based do", description: "The address doesn't lead anywhere on basednotes.app. Go back to the home page, look at the product overview, or read the docs for your own server.", body: open(`This page was ${strike("crossed out")}.`, "The address is wrong or the page moved.", { btns: [["/", "Home", true], ["/workspace/", "Overview"], ["/docs/", "Docs"]] }) },
 ];

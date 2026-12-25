@@ -1,4 +1,4 @@
-# Neue Website (Entwurf, 24. 12. 2026)
+# Website basednotes.app (seit 25. 12. 2026)
 
 52 Seiten für das, was Based Notes jetzt ist: Startseite, zwölf Produktseiten, elf Vergleiche, fünf Ratgeber, Pricing,
 Self-hosting, Security, MCP, Keyboard, Import, Leaving Notion, Beta, Inspirations, Roadmap, Manifesto, FAQ, Docs und die
@@ -20,16 +20,15 @@ neben der Überschrift. Papiere sind eckig, Bedienelemente rund wie in der App (
 - **Logo:** Das schwarze B der Überschriften, mitten im Schritt (Elija, 25.12.2026). Quelle ist `lib/brand.mjs`; Kopf,
   Fuß, Browser-Tab, `mark.svg` und die Bilder zum Teilen nehmen es von dort. Oben steht es wie auf einem Briefkopf neben
   dem Namen, am Seitenende als Firmenschild über die ganze Breite. Im Browser-Tab hat es keine Beine, dort wären sie
-  nicht zu erkennen. Mac, iPhone, Watch und die Website, die online ist, behalten das Zeichen aus `docs/design/logo`.
+  nicht zu erkennen. Mac, iPhone und Watch haben noch das Zeichen aus `docs/design/logo`.
 
-**Nicht online.** Online ist, was `scripts/build.mjs` nach `public/` schreibt und auf dem Branch `deploy` liegt. Beides
-kennt diesen Ordner nicht.
+**Online** ist `public/` auf dem Branch `deploy`. Ein Merge nach main stellt nichts online.
 
 ## Bauen und ansehen
 
 ```
-node apps/website/scripts/build-next.mjs                 # nach apps/website/public-next/ (nicht im Git)
-python3 -m http.server -d apps/website/public-next 4322
+node apps/website/scripts/build-next.mjs                 # nach apps/website/public/, wird mit committet
+pnpm --filter @based/website serve                       # http://localhost:4321
 node apps/website/scripts/build-next.mjs --preview DIR   # eine einzige index.html mit allen Seiten, ohne Server
 node apps/website/scripts/og-next.mjs                    # Bilder für geteilte Links neu zeichnen (braucht Playwright)
 node --test apps/website/test/next.test.mjs
@@ -63,22 +62,17 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
 - **Bewegung:** Bewegt wird nur, was seinen Platz, seine Größe oder seinen Stand ändert (`data-f` gibt einem Ding
   einen Namen). Kein Einblenden beim Scrollen. „Weniger Bewegung“ im System schaltet alles ab.
 - **Kalender-Beispiel:** benutzt `apps/web/src/calendar/quickEntry.ts`, also denselben Leser wie die App.
-- **Docs, Imprint, Privacy, Download:** kommen aus `src/docs`, `src/legal`, `src/info`. Veraltete Sätze ersetzt
-  `pages/more.mjs` (`FIX`); ändert sich so ein Satz an der Quelle, bricht der Bau ab.
+- **Docs, Imprint, Privacy, Download:** kommen aus `src/docs`, `src/legal`, `src/info`. Dort ändern, dann neu bauen.
+- **Besuchsstatistik:** eigenes Matomo auf dem Server, geladen erst nach „Allow“ (`client/visits.mjs`, Datenschutz
+  `#analytics`). In der Vorschau gibt es sie nicht.
 - **Warteliste:** derselbe Aufruf wie bisher (`POST /api/waitlist`), Einwilligungssatz wörtlich aus `server/waitlist.mjs`.
 
-## Vor dem Umschalten
+## Offen seit dem Umschalten (25. 12. 2026)
 
-1. Elijá liest Pricing, Arbeitsvertrag, Vergleiche und Ratgeber. Entschieden am 24. 12.: Name „Based Notes“, für alle
-   kostenlos, Firmen zahlen für Support und eigene Lizenz, keine gehostete Version. „Export und Verlauf bleiben frei,
-   keine KI-Guthaben“ ist ein Vorschlag.
-2. Imprint und Privacy: Der Imprint sagt „private, nichts wird verkauft“. Vor bezahlten Plänen ändern. Privacy nennt
-   noch die Schrift der alten Seite (Schibsted Grotesk).
-3. Die Website beschreibt main. Die Beta, die Leute bekommen, muss auf diesem Stand sein.
-4. Bilder in `shots/` neu aufnehmen, sobald die Seitenleiste mit sieben Bereichen, „Today“ und die Tastenkappen beim
-   Halten von ⌘ auf main sind. Die Seite „Keyboard“ beschreibt die Kappen schon so.
-5. Statistik: Die alte Seite lädt `analytics.*.js`, die neue nicht. Entscheiden, dann Privacy anpassen.
-6. `build-next.mjs` nach `public/` schreiben lassen und `site.test.mjs` umstellen; `sitemap.xml` neu einreichen.
-7. Suche: `www` mit 301 auf die Adresse ohne `www`, Sitemap in Search Console und Bing einreichen, IndexNow anstoßen.
-   Für Antworten von KI-Suchen zählen vor allem Nennungen auf anderen Seiten (AlternativeTo, European Alternatives,
-   Awesome-Listen, Product Hunt, Show HN). `llms.txt` schadet nicht und bringt dort nichts.
+1. Imprint: Vor dem ersten bezahlten Angebot braucht er mehr als Ort und E-Mail (Anschrift, Gewerbe). Das entscheidet Elijá.
+2. Die Einladungen öffnen noch die Beta vom November (nur Notizen). `/beta/` und `/download/` sagen das; beide Sätze
+   ändern, sobald Eingeladene die volle App bekommen.
+3. Bilder in `shots/` neu aufnehmen, sobald „Today“ und die Tastenkappen beim Halten von ⌘ auf main sind.
+4. Suche: Sitemap in Search Console und Bing neu einreichen, IndexNow anstoßen. Für Antworten von KI-Suchen zählen vor
+   allem Nennungen auf anderen Seiten (AlternativeTo, European Alternatives, Awesome-Listen, Product Hunt, Show HN).
+5. „Export und Verlauf bleiben frei, keine KI-Guthaben“ auf der Seite Pricing war ein Vorschlag und ist nicht ausdrücklich bestätigt.

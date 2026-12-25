@@ -5,8 +5,9 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { PAGES, build, bundle, outFile, preview, quickEntry } from "../scripts/build-next.mjs";
 import { CONSENT as SITE_CONSENT, SITE, text } from "../src/next/lib/html.mjs";
@@ -86,6 +87,28 @@ test("Nothing is loaded from another host, pictures have a size and a text", () 
   each((p) => attrs(p.html, /<(?:script|img|source|iframe|link rel="(?:stylesheet|icon|preload)")[^>]*?\s(?:src|href|srcset)="(https?:[^"]+)"/g));
   assert.doesNotMatch(readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8"), /url\(\s*["']?https?:|@import/);
   each((p) => [...p.html.matchAll(/<img[^>]*>/g)].map(([i]) => /\swidth="\d+"/.test(i) && /\sheight="\d+"/.test(i) && /\salt="/.test(i) ? null : i.slice(0, 90)));
+});
+
+test("The folder the server hands out is what the sources build", () => {
+  const list = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => relative(dir, join(f.parentPath, f.name))).sort(), at = fileURLToPath(new URL("../public", import.meta.url));
+  assert.deepEqual(list(at), list(OUT), "run: pnpm --filter @based/website build");
+  assert.deepEqual(list(OUT).filter((f) => !readFileSync(join(at, f)).equals(readFileSync(join(OUT, f)))), [], "run: pnpm --filter @based/website build");
+});
+
+test("Visits are counted only after a yes, and the privacy policy describes this site", () => {
+  const code = readFileSync(new URL("../src/next/client/visits.mjs", import.meta.url), "utf8");
+  const visit = (stored) => {
+    const store = new Map(stored ? [["based-analytics-consent", stored]] : []), clicks = {}, scripts = [], node = (k) => ({ hidden: true, addEventListener: (_, f) => { clicks[k] = f; }, focus() {}, closest: () => ({}), querySelector: (q) => node(q) }), slip = node("slip");
+    const M = { window: {}, location: { origin: "https://basednotes.app", pathname: "/download/", search: "?i=secret" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, document: { head: { append: (s) => scripts.push(s.src) }, createElement: () => ({}), querySelector: (q) => (q === "[data-visits]" ? slip : node(q)) } };
+    new vm.Script(`${code.replace(/^export /gm, "")}\nstart();`).runInNewContext(M);
+    return { M, slip, clicks, scripts, store };
+  };
+  const first = visit(); assert.equal(first.slip.hidden, false); assert.deepEqual(first.scripts, []);
+  first.clicks["[data-yes]"](); assert.deepEqual(first.scripts, ["/matomo.js"]); assert.equal(first.slip.hidden, true); assert.ok(!JSON.stringify(first.M.window).includes("secret"), "an invitation link must not reach the statistics");
+  const no = visit(); no.clicks["[data-no]"](); assert.deepEqual(no.scripts, []); assert.equal(no.store.get("based-analytics-consent"), "declined");
+  assert.deepEqual([visit("declined").scripts, visit("declined").slip.hidden, visit("accepted").scripts], [[], true, ["/matomo.js"]]);
+  each((p) => /<aside class="vis[^>]* hidden>/.test(p.html) && p.html.includes("data-visits-again") ? null : "no way to change the answer");
+  const said = text(pages.find((p) => p.path === "/privacy/").html); assert.match(said, /Matomo/); assert.match(said, /Privacy settings/); assert.doesNotMatch(said, /Schibsted/);
 });
 
 test("The waitlist shows the sentence the server stores", () => {
