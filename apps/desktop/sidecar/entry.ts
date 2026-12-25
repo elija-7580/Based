@@ -12,6 +12,7 @@ import { existsSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { dirname, join } from "node:path";
 import { desktopChannel, desktopPlaces } from "../../../packages/core/src/desktop-channel.js";
+import { loginShellPath } from "../../server/src/login-path.js";
 
 const argv = process.argv.slice(2);
 const env = process.env;
@@ -55,8 +56,10 @@ async function desktop(): Promise<void> {
       if (!env.BASED_AGENT_DEVICE_ID) throw new Error("Set BASED_AGENT_DEVICE_ID when using peer sync in the desktop app.");
       env.BASED_NODE = env.BASED_AGENT_DEVICE_ID;
     }
+    // Die Login-Shell braucht je nach Einrichtung 0,1 bis 1 s: gleich starten, der Server lädt währenddessen.
+    const loginPath = loginShellPath(env.SHELL);
     const { main } = await import("../../server/src/main.js");
-    await main(["--local", "--port", env.BASED_PORT ?? String(desktopPlaces(channel).port), "--db", env.BASED_DB ?? "local-server.sqlite", "--coding-root", env.BASED_CODING_ROOT ?? homedir()]);
+    await main(["--local", "--port", env.BASED_PORT ?? String(desktopPlaces(channel).port), "--db", env.BASED_DB ?? "local-server.sqlite", "--coding-root", env.BASED_CODING_ROOT ?? homedir()], loginPath);
     return;
   }
   const { defaultTarget, installStarter, starterStatus, uninstallStarter } = await import("../../cli/src/install.js");

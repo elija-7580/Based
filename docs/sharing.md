@@ -92,6 +92,11 @@ server stays the reference until it is switched off.
   views, but not a page, a database row or a database, nothing inside one it tries to delete, and no block that
   would still hold a page afterwards. Those go to the Trash instead (`trashedAt`, an ordinary edit). Assets: guests read only files referenced from
   readable records and upload only with an edit role somewhere.
+- **Permission checks are remembered per parent (25 Dec 2026):** `ShareService.area` keeps, for one principal, what holds
+  under each parent, so siblings don't walk the page tree again. It lives until the end of the current event-loop step at
+  most and ends earlier with any change to a record, a grant, a link or a guest's Trash. The next request always starts
+  fresh, so revoking takes effect at once. `apps/server/test/share-speed.test.ts` compares it with the plain check after
+  hundreds of random changes; `pnpm --filter @based/server bench:share` measures guests, files, devices and the log.
 - **A guest's own Trash (22 Dec 2026):** the Trash is outside every shared area, with one exception. When the push
   of a guest with **Can edit** puts a page into the Trash, the server notes who did it (table `share_trashed`:
   block, `link:<id>` or `user:<id>`, the `trashedAt` of that push; the principal comes from the token, never from

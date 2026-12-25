@@ -4,7 +4,7 @@
 // `Databases`; hier stehen nur Name, Beschreibung, Argumente und die Antwort.
 import { LIBRARY_COLORS, ENUMS, plainText, titleOf, WIDGET_TYPES, type JSONValue } from "@based/core";
 const E = (k: keyof typeof ENUMS) => (ENUMS[k] as readonly string[]).join(", ");
-import { bool, limitSchema, needStr, obj, offsetSchema, optNum, optStr, paged, pageID, S, str, stringMap, ToolError, type Args, type ToolDef } from "./base.js";
+import { bool, limitSchema, needStr, obj, offsetSchema, optNum, optStr, paged, pagedBy, pageID, S, str, stringMap, ToolError, type Args, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 import { callFollowUp } from "../domain/callFollowUp.js";
 import type { MatchArgs, ViewArgs } from "./databases.js";
@@ -116,7 +116,7 @@ export function databaseTools(ctx: ToolCtx, allowMeetings = false): ToolDef[] {
           search: optStr(a, "search"), sort: optStr(a, "sort"), descending: a.descending === true, view: optStr(a, "view"),
           filters: a.filters as ViewArgs["filters"], filter_mode: optStr(a, "filter_mode"), properties: a.properties as string[] | undefined,
         });
-        const text = paged(r.lines, Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0));
+        const text = pagedBy(r.rows, r.line, Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0));
         return r.footer ? `${text}\n${r.footer}` : text;
       },
     },
