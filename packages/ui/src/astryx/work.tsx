@@ -52,6 +52,11 @@ export function BasedTableCell({ selected, staticTable, ...props }: GridPart & {
   return <div {...props} role={staticTable ? "cell" : "gridcell"} aria-selected={selected} />;
 }
 
+/** Stellvertreter für `BasedIconButton size="sm"` in ruhenden Zeilen: gleich groß, gleicher Name, gleiche Wirkung, ohne Tooltip und dessen Elemente. */
+export function BasedRestingTool({ label, tooltip, icon, onClick, className }: { label: string; tooltip: string; icon: ReactNode; onClick: () => void; className: string }) {
+  return <button type="button" className={className} aria-label={label} aria-description={tooltip} onClick={onClick}>{icon}</button>;
+}
+
 export function BasedDialogFooter({ children }: { children: ReactNode }) {
   return <HStack className="based-dialog-footer" gap={2} wrap="wrap" hAlign="end">{children}</HStack>;
 }

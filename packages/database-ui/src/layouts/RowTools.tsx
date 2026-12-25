@@ -10,7 +10,7 @@
 // nur neue Zeilen unter dem ruhenden Zeiger erscheinen (Filter, Sortierung, Rollen).
 import { useRef, useState, type FocusEvent, type PointerEvent } from "react";
 import { flushSync } from "react-dom";
-import { BasedIconButton } from "@based/ui/astryx";
+import { BasedIconButton, BasedRestingTool } from "@based/ui/astryx";
 import { Icon } from "../ui.js";
 
 export interface RowToolButton { label: string; tooltip: string; icon: string; run: () => void }
@@ -31,7 +31,7 @@ export function RowTools({ tools }: { tools: readonly RowToolButton[] }) {
   };
   return (
     <span ref={ref} className="dbui-contents" onPointerEnter={onPointerEnter} onFocus={onFocus}>
-      {tools.map((t) => <button key={t.icon} type="button" className="dbui-tool-rest" aria-label={t.label} aria-description={t.tooltip} onClick={t.run}><Icon name={t.icon} size={14} /></button>)}
+      {tools.map((t) => <BasedRestingTool key={t.icon} className="dbui-tool-rest" label={t.label} tooltip={t.tooltip} icon={<Icon name={t.icon} size={14} />} onClick={t.run} />)}
     </span>
   );
 }
