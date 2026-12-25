@@ -76,9 +76,11 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
 1. Imprint: Vor dem ersten bezahlten Angebot braucht er mehr als Ort und E-Mail (Anschrift, Gewerbe). Das entscheidet Elijá.
 2. Die Einladungen öffnen noch die Beta vom November (nur Notizen). `/beta/` und `/download/` sagen das; beide Sätze
    ändern, sobald Eingeladene die volle App bekommen.
-3. Bilder in `shots/`: am 25. 12. neu aufgenommen (706a40478). `home` und `phone-home` noch einmal, sobald „Today“ auf main
-   ist. Tastenkappen gehören nicht hinein: die App zeigt sie nur, solange ⌘ gehalten wird. Bereiche mit eigener Spalte neben
+3. Bilder in `shots/`: am 25. 12. neu aufgenommen (706a40478) und mit ba1212a80 („Today“) samt PR 403 Bildpunkt für
+   Bildpunkt verglichen: gleich. Tastenkappen gehören nicht hinein: die App zeigt sie nur, solange ⌘ gehalten wird. Bereiche mit eigener Spalte neben
    der Leiste stehen in `COLUMN` (`lib/html.mjs`), damit der Ausschnitt erst dahinter beginnt.
 4. Suche: Sitemap und IndexNow sind seit dem 25. 12. erledigt; geänderte Seiten nach dem Umschalten wieder per IndexNow
    melden. Für Antworten von KI-Suchen zählen vor allem Nennungen auf anderen Seiten (AlternativeTo, European Alternatives, Awesome-Listen, Product Hunt, Show HN).
 5. „Export und Verlauf bleiben frei, keine KI-Guthaben“ auf der Seite Pricing war ein Vorschlag und ist nicht ausdrücklich bestätigt.
+6. Konten für mehrere Personen, Firmen-Login, zweiter Faktor und Protokoll (PR 387, 390) stehen auf der Seite als neu. Sobald ein
+   echtes Firmenkonto angemeldet war: `FINE` in `pages/home.mjs`, Roadmap, `/compare/macro/` und die zwei Guides nachziehen.

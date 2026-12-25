@@ -54,7 +54,7 @@ const pricing = {
 
 /* ---------- Hosting, security, MCP ---------- */
 const hosting = {
-  path: "/self-hosting/", name: "Self-hosting", crumbs: R, date: D, app: true,
+  path: "/self-hosting/", name: "Self-hosting", crumbs: R, date: "2026-12-25", app: true,
   title: "Self-hosted workspace with Docker and your own data",
   description: "Run your workspace on your own server with Docker, reached over Tailscale or your own domain. What it needs, what it does and how backups work.",
   body: open(`Your office is on ${fix("someone else's", "your own")} computer.`, "Notes at one company, mail at another, client files at a third, each with its own terms. Based Notes is a self-hosted workspace: one Docker container holds your data, talks to your mail provider and runs your agents. A small VPS or a box at home is enough.", { btns: [["/docs/install/", "Install the server", true], [GITHUB, "Code on GitHub"]] }) +
@@ -66,11 +66,11 @@ docker compose up -d --build based backup`) + `<p class="cap">The <a href="/docs
     sec("Who does what", "The server takes the night shift. Looking after the machine stays with you.", facing(
       { h: "The server", list: [["Sync", "Every device keeps a full copy and catches up when it is online."], ["Agents and mail", "Runs go on when your laptop is closed. It talks to your accounts directly."], ["Backup", "Once a day, kept for 7 days, encrypted with age if you give it a key. Restore is one script."], ["Links and AI apps", "Public links have a port of their own that lets nothing else through. Claude Code, Codex or Cursor come in with their own token."]] },
       { h: "You", you: true, list: [["Keep the machine alive", "Disk space, system updates, a restart now and then."], ["Update Based", "When it suits you. The server never does it on its own."], ["Copy the backups away", "A backup on the same disk doesn't survive the disk."], ["Try a restore", "Once, before you need it."]] })),
-  faq: [["Can I use Based without a server?", "Yes, for pages and databases on one Mac. Sync, mail and agents that run in the background need the server."], ["Is it hard to set up?", "You need to be comfortable with a terminal. If you have run a Docker container before, you know what to do."], ["What happens if my server is down?", "Every device keeps working with its own copy and syncs later."], ["Can several people use one server?", "As guests. The server has one account, its owner, who invites others to single pages with their own rights. Guests reach neither the agents nor the mail. Accounts for several people are planned."]],
+  faq: [["Can I use Based without a server?", "Yes, for pages and databases on one Mac. Sync, mail and agents that run in the background need the server."], ["Is it hard to set up?", "You need to be comfortable with a terminal. If you have run a Docker container before, you know what to do."], ["What happens if my server is down?", "Every device keeps working with its own copy and syncs later."], ["Can several people use one server?", "Yes. The owner invites them with a code, and each person signs in with their own account. Members see only what is shared with them. Admins work in the whole workspace, mail and agents included."]],
   next: [["/docs/", "Docs", "Install, connect, back up."], ["/security/", "Security", "What the server can see."], ["/guides/self-hosted-notion-alternatives/", "Self-hosted Notion alternatives", "Six of them, compared fairly."]],
 };
 const security = {
-  path: "/security/", name: "Security", crumbs: R, date: D,
+  path: "/security/", name: "Security", crumbs: R, date: "2026-12-25",
   title: "Security and privacy: what leaves your server",
   description: "Where Based stores your data, which connections leave your server, what agents may do on their own, and what is not encrypted. In plain words.",
   body: open("What leaves your server, and what doesn't.", "Based sends me nothing. Your devices talk to your server, and your server talks to the accounts you connect. This page also says what isn't protected.") +
@@ -80,12 +80,12 @@ const security = {
     desk("What agents may do", "The right column has no switch. A yes counts once, for exactly that step.", lanes([
       { h: "Runs by itself", p: "Inside the areas you opened for this agent.", list: ["Read pages, tasks and mail", "Search the workspace", "Write a draft"] },
       { h: "You set it, per agent", p: "A mode, and rules for the exceptions.", list: ["Change pages, tasks and databases", "Use a tool you connected", "Search the web"] },
-      { h: "Always asks", p: "Whatever the settings say.", you: true, list: ["Send a mail or an invitation", "Comment or close something on GitHub", "Control the browser or the computer", "Delete for good"] }]) + `<p class="cap">Every run keeps its steps, text by an agent is marked, and changes can be taken back. Page history has no end date.</p>`) +
+      { h: "Always asks", p: "Whatever the settings say.", you: true, list: ["Send a mail or an invitation", "Comment or close something on GitHub", "Control the browser or the computer", "Delete for good"] }]) + `<p class="cap">Every run keeps its steps, text by an agent is marked, and changes can be taken back. Page history has no end date. The server also logs who signed in, shared something or answered an agent, and you can export that log.</p>`) +
     sec("What isn't protected", "You should know this before you move in.", gaps([
       ["No end-to-end encryption", "Your server can read the workspace, because mail, search and agents run there.", `Put it on a machine only you can open. If nobody may be able to read it, not even your server, take <a href="/compare/anytype/">Anytype</a>.`],
       ["Live data isn't encrypted by Based", "Whoever has the disk has the data.", "Use an encrypted disk. Give the backup a key and it is encrypted with age."],
       ["The token is a key", "Anyone who has the main token can read and change everything.", "Make an account, sign in with that, and turn the token off from outside."],
-      ["No second factor, no company login", "You sign in with the token or with an email and a password. An audit export doesn't exist either.", "Keep the server inside Tailscale. Then the sign-in page isn't on the internet."],
+      ["The second factor is up to each person", "Everyone can turn on a six-digit code for their own account, but you can't require it from all of them. The main token and paired devices never ask for one.", "Turn yours on and switch the token off from outside. Or keep the server inside Tailscale, then the sign-in page isn't on the internet."],
       ["No audit", "Nobody has reviewed the code from outside yet.", `It is public. <a href="${GITHUB}">Read it</a>, or ask somebody you trust to.`]], ["The gap", "What you can do"])) +
     sec("Report a problem", `Write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a>. Please don't open a public issue for something that puts people's data at risk.`),
   faq: [["Is my data used to train models?", "Not by Based. What your model provider does is in their terms for your account. With a local model the question doesn't come up."], ["Where is the waitlist stored?", `On a server in Germany. The <a href="/privacy/">privacy policy</a> has the details.`]],
@@ -233,14 +233,14 @@ const inspirations = {
   next: [["/compare/", "Comparisons", "Based next to eleven of them."], ["/manifesto/", "Manifesto", "What I care about."], ["/roadmap/", "Roadmap", "What comes next."]],
 };
 const roadmap = {
-  path: "/roadmap/", name: "Roadmap", crumbs: R, date: D,
+  path: "/roadmap/", name: "Roadmap", crumbs: R, date: "2026-12-25",
   title: "Roadmap: what works today and what comes next",
-  description: "What Based can do today, what is in testing and what is planned: accounts for several people, iPhone, automations, Windows. Updated December 2026.",
+  description: "What Based can do today, what is in testing and what is planned: iPhone, company login, automations, Windows. Updated December 2026.",
   body: open("What works, and what comes next.", "No dates, because I would get them wrong. The order is honest: things further up come first.", { btns: [[`${GITHUB}/issues`, "Suggest something", true]] }) +
     `<section class="band desk on"><div class="wrap"><h2 class="sr">The board</h2>${lanes([
       { s: "done", h: "Works today", list: [["Pages and databases", "Block editor, ten views, relations, formulas, history"], ["Tasks and projects", "Board, Gantt, milestones, GitHub issues"], ["Mail and calendar", "IMAP, Google, iCloud, CalDAV"], ["Agents", "Runs on the server, approvals, squads, plans, routines"], ["Import", "Notion and 14 other sources"], ["MCP", "Both directions"], ["Mac app, web app, server", "Docker, backups, sharing"]] },
-      { s: "working", h: "In testing", list: [["iPhone app", "Internal test"], ["Apple Watch app", "Together with the iPhone app"], ["Editing the same line together", "A switch in the settings"], ["Computer sound in calls", "Works in tests, needs more real calls"]] },
-      { s: "open", h: "Planned", list: [["Accounts for several people", "With roles and a company login. Today one server has one account and guests"], ["Support and licences for companies", "Prices will stand on the pricing page"], ["Public TestFlight", "After the Mac beta is stable"], ["Database automations", "When a field changes, do something"], ["Read-only tokens for AI apps", "So a client can look but not write"], ["Apps for Windows, Linux and Android", "The web app works there today"]] }])}</div></section>`,
+      { s: "working", h: "In testing", list: [["Accounts for several people", "Owner, admins and members, each with their own sign-in"], ["Company login", "OpenID Connect, tried with a test provider so far"], ["iPhone app", "Internal test"], ["Apple Watch app", "Together with the iPhone app"], ["Editing the same line together", "A switch in the settings"], ["Computer sound in calls", "Works in tests, needs more real calls"]] },
+      { s: "open", h: "Planned", list: [["Support and licences for companies", "Prices will stand on the pricing page"], ["Public TestFlight", "After the Mac beta is stable"], ["Database automations", "When a field changes, do something"], ["Read-only tokens for AI apps", "So a client can look but not write"], ["Apps for Windows, Linux and Android", "The web app works there today"]] }])}</div></section>`,
   next: [["/beta/", "Private beta", "Try what works."], ["/pricing/", "Pricing", "Free for everyone. Companies pay for help."], ["/manifesto/", "Manifesto", "Why I build this."]],
 };
 const manifesto = {
@@ -272,7 +272,7 @@ const ALL = [
   ["Where is my data stored?", `On your devices and on your own server. Nothing is stored with me. <a href="/security/">Security</a> lists every connection.`],
   ["Do I need a server?", "For one Mac with pages and databases, no. For sync, mail, the web app and agents that run in the background, yes."],
   ["Is it end-to-end encrypted?", `No. Your own server can read the workspace, because mail, search and agents run there. Backups can be encrypted.`],
-  ["Can I use it with a team?", "A small one, with limits. The server has one account, and you invite others as guests to the pages you share. Guests reach neither the agents nor the mail. Accounts for several people are planned."],
+  ["Can I use it with a team?", "A small one, with limits. You invite people with a code, and everyone signs in with their own account. Members see only what you share with them, and they have no mail and no agents of their own. Admins work in the whole workspace."],
   ["Do I need AI?", "No. Everything except the agents and the AI buttons works without a model."],
   ["Which AI models work?", "For yourself, Claude and ChatGPT subscriptions. Also API keys from eight providers and local models through Ollama, which is what a team needs."],
   ["Can agents do something I don't want?", `They ask before they send, delete or change something outside Based. You also choose which tools each agent has. <a href="/agents/">More on agents</a>`],
@@ -280,7 +280,7 @@ const ALL = [
 /** Headline, first and last question of a group in ALL. */
 const GROUPS = [["The app", 0, 4], ["Price and beta", 4, 9], ["Data and server", 9, 13], ["AI and agents", 13, 16]];
 const questions = {
-  path: "/faq/", name: "Questions", crumbs: undefined, date: D, faq: ALL,
+  path: "/faq/", name: "Questions", crumbs: undefined, date: "2026-12-25", faq: ALL,
   title: "Questions about Based: price, data, AI and import",
   description: "Short answers about Based: what it costs, where your data is stored, whether you need a server or AI, how the Notion import works and who builds it.",
   body: open("Questions.", `Short answers. If yours is missing, write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a>.`, { btns: [] }) + GROUPS.map(([h, from, to], i) => faq(ALL.slice(from, to), { h, first: !i })).join(""),
