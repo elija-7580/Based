@@ -255,6 +255,10 @@ export class Scheduler {
     return fired;
   }
 
+  hasRun(id: string): boolean {
+    return this.agents.run(id) !== undefined;
+  }
+
   mailFinished(id: string) {
     const run = this.agents.run(id);
     return run && ["done", "failed", "cancelled"].includes(run.data.status);
@@ -266,6 +270,11 @@ export class Scheduler {
 
   deliverMail(fire: RoutineFire, attempts = 0) {
     if (this.store.isReadOnly) throw new Error("Workspace is read-only");
+    if (fire.mail) {
+      // Zwischen Ankunft und Zustellung (Fehler, Neustart) kann die Routine geändert worden sein: neu zuordnen.
+      const current = this.mailRules(fire.mail).find((f) => f.routineID === fire.routineID);
+      if (!current || current.cause.mailTriage !== fire.cause.mailTriage) return undefined;
+    }
     try {
       const run = this.agents.fireRoutine(fire.routineID, fire.cause, this.now(), { recordSkipped: true });
       if (!this.executes && fire.cause.mailTriage && run?.data.status === "queued") {

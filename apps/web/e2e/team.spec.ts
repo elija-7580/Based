@@ -361,3 +361,52 @@ test("Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenflus
     await expect(button).toBeInViewport({ ratio: 1 });
   }
 });
+
+// 25.12.2026: Ein gelöschter Agent gibt seine Routinen nicht still an den Hauptagenten (der darf oft mehr) weiter.
+for (const theme of ["light", "dark"] as const) {
+  test(`Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (${theme})`, async ({ page, browserName }) => {
+    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await open(page);
+    const dialog = page.getByRole("form");
+    await page.getByRole("button", { name: "New agent" }).first().click();
+    await dialog.getByLabel("Name").fill("Writer");
+    await dialog.getByRole("button", { name: "Create agent" }).click();
+    await expect(dialog).toHaveCount(0);
+    await tab(page, "Routines").click();
+    await page.getByTestId("team-routine-presets").getByRole("button", { name: "Add Morning briefing" }).click();
+    await page.getByTestId("routine-agent").click();
+    await page.getByRole("menuitem", { name: "Writer" }).click();
+    await dialog.getByRole("button", { name: "Create routine" }).click();
+    const row = page.getByTestId("team-routines").getByRole("listitem", { name: "Morning briefing" }).first();
+    await expect(row).toContainText("Writer");
+
+    await tab(page, "Agents").click();
+    await page.getByTestId("team-agents").getByRole("button", { name: /^Writer/ }).click();
+    await page.getByRole("button", { name: "Edit Writer" }).click();
+    await dialog.getByRole("button", { name: "Remove agent" }).click();
+    const confirm = page.getByRole("alertdialog");
+    await expect(confirm).toContainText("Its routines are paused until you choose who runs them.");
+    await shots(page, "agent-remove", theme, browserName);
+    await confirm.getByRole("button", { name: "Remove agent" }).click();
+    await expect(confirm).toHaveCount(0);
+
+    await tab(page, "Routines").click();
+    await expect(row).toContainText("off");
+    await expect(row).toContainText("Removed agent");
+    await row.getByRole("button", { name: "Resume Morning briefing" }).click();
+    await expect(page.getByTestId("routine-error")).toContainText("choose who runs it");
+    await fits(page);
+    await shots(page, "routine-agent-removed", theme, browserName);
+
+    // Auch ohne weiteren eigenen Agenten steht „Run by“ im Dialog.
+    await row.getByRole("button", { name: "Edit Morning briefing" }).click();
+    await expect(page.getByTestId("routine-agent")).toContainText("Removed agent");
+    await page.getByTestId("routine-agent").click();
+    await page.getByRole("menuitem", { name: "Main agent" }).click();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await row.getByRole("button", { name: "Resume Morning briefing" }).click();
+    await expect(row).toContainText(/next (\w{3} )?07:00/);
+    await expect(page.getByTestId("routine-error")).toHaveCount(0);
+  });
+}

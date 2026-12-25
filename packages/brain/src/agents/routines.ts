@@ -168,6 +168,19 @@ export function runsLastHour(runs: readonly Rec<RunData>[], routineID: string, n
 export const loopGuardNoted = (runs: readonly Rec<RunData>[], routineID: string, nowMs: number) =>
   runs.some((r) => r.data.scheduleID === routineID && r.data.loopGuard === true && toMs(r.data.startedAt) > nowMs - HOUR_MS);
 
+/**
+ * Lauf, den die Routine selbst angelegt hat und den noch kein Mensch bestätigt hat. „Run now“, „Retry“ und eine erteilte
+ * Freigabe sind ausdrücklich gewollt und gelten auch, wenn die Routine inzwischen pausiert.
+ */
+export const isAutomaticRun = (d: RunData): boolean => d.kind === "schedule" && !!d.scheduleID && causeOf(d)?.kind !== "manual" && !d.retryCount && !d.resume;
+
+/** Routinen, von denen gerade ein Lauf arbeitet. Ein zweiter wartet so lange: er täte dasselbe noch einmal. */
+export function busyRoutines(runs: readonly Rec<RunData>[], nowMs: number): Set<string> {
+  const out = new Set<string>();
+  for (const { data } of runs) if (data.scheduleID && data.status === "running" && data.lease && toMs(data.lease.until) > nowMs) out.add(data.scheduleID);
+  return out;
+}
+
 // MARK: Werte einer Zeile
 
 /** Anzeige-Text eines gespeicherten Property-Werts (Optionen mit Namen), für Vergleich und Auftrag. */
@@ -209,7 +222,14 @@ const byAgent = (b: Block) => authorKindOf(b.author) === "agent";
 
 // MARK: Beobachter
 
-export interface RoutineFire { routineID: string; cause: RunCause; journalKey?: string; failures?: number }
+export interface RoutineFire {
+  routineID: string;
+  cause: RunCause;
+  journalKey?: string;
+  failures?: number;
+  /** Die Mail zu einer wartenden Zustellung: vor dem Start wird noch einmal geprüft, ob die Routine zu ihr passt. */
+  mail?: RoutineMailEvent;
+}
 
 export interface RoutineWatcherOptions {
   /** ms seit 1970. */

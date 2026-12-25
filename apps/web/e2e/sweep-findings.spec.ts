@@ -26,12 +26,13 @@ test("900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu 
     await open(page, hash);
     const here = page.getByTestId("area-topbar").locator(".crumb-destination");
     await expect(here).toHaveText(title);
-    expect(await here.evaluate((el) => {
+    // Beim Wechsel des Bereichs steht der Kopf einen Moment ohne Maße da: messen, bis er sitzt.
+    await expect.poll(() => here.evaluate((el) => {
       const text = document.createRange();
       text.selectNodeContents(el);
       const cut = el.closest(".breadcrumb")!.getBoundingClientRect(), r = text.getBoundingClientRect();
-      return r.right <= cut.right + 1 && el.scrollWidth <= el.clientWidth + 1;
-    }), title).toBe(true);
+      return r.width > 0 && r.right <= cut.right + 1 && el.scrollWidth <= el.clientWidth + 1;
+    }), { message: title }).toBe(true);
   }
 });
 
