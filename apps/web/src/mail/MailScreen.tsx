@@ -10,6 +10,7 @@
 // (j/k, Pfeile, Home/End, Enter, e, Esc) kommen aus shell/listKeys.ts, die eigenen stehen im Register
 // (shell/keymap.ts, Bereich „Mail“). `c` und `/` gehören sonst der Hülle (Create, Suche); in Mail heißen sie „neue
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
+import { EmptyDesk } from "../screens/Desk.js";
 import { AssignForm, AssignSource, useMayAssign } from "../components/AssignSource.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
@@ -558,7 +559,7 @@ function Blank({ s, store, onNavigate, native }: { s: MailState; store: MailStor
         </AreaSection>
       </AreaSidebar>
       <div className="column mail-setup">
-        <BasedEmpty icon={<Icon name="mail" />} title={title} description={text} action={action} testID="mail-empty" />
+        <BasedEmpty {...(!s.error && s.availability !== "server-too-old" ? { figure: <EmptyDesk area="mail" /> } : { icon: <Icon name="mail" /> })} title={title} description={text} action={action} testID="mail-empty" />
       </div>
     </>
   );
@@ -611,6 +612,7 @@ function ListEmpty({ s, label }: { s: MailState; label: string }) {
   else if (s.selection.view === "vip") { icon = "star"; text = "Mail from people you add to VIP shows up here."; }
   else if (savedIDOf(s.selection.view)) { icon = "search"; title = "Nothing matches yet"; text = "Mail that matches this search shows up here."; }
   else if (s.selection.view === "flagged") text = "Press L to flag a conversation.";
+  if (icon === "check" && !s.selection.unreadOnly) return <div className="mail-list-empty"><BasedEmpty testID="mail-list-empty" figure={<EmptyDesk area="inbox" />} title={title} {...(text ? { description: text } : {})} /></div>;
   return (
     <div className="mail-list-empty" data-testid="mail-list-empty">
       <span className="tile mail-empty-tile"><Icon name={icon} /></span>

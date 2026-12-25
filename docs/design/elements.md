@@ -128,7 +128,8 @@ nicht durch Farbe oder Versalien. Lose Sätze ohne Aufgabe („1 agent is workin
 
 **15 · Einstieg.** Beim ersten Start und in der Tour steht der Titel auf einem farbigen Tisch mit einer Figur der Website
 (`Desk`, Tokens `desk-*`). Vorlagen sind kleine Tische (`.welcome-template`), die Wege davor Zeilen mit Pfeil
-(`.welcome-choice`). Nur dort; Regeln in `README.md`, „Einstieg“.
+(`.welcome-choice`). So groß nur dort; klein auch in leeren Bereichen. Regeln in `README.md`, „Einstieg“ und „Figuren in
+leeren Bereichen“.
 
 ### Fenster nur im Notfall (seit 22. 12. 2026)
 
@@ -248,6 +249,23 @@ Aus einem Durchgang über alle Bereiche in 900 × 600, 1280 × 820 und 1728 × 1
   (ziehen, Pfeiltasten, Doppelklick setzt zurück); die Teilung merkt sich das Gerät.
 - **Leere Suche:** Satz mit dem Suchtext und „Clear search“ (`ghost`); der Fokus geht zurück ins Feld.
 - **Prozent nur mit Nenner:** „4 of 11“, die Prozentzahl daneben in `meta`.
+
+### Mac und iPhone aus einem Guss (seit 25. 12. 2026)
+
+Elija, 25. 12. 2026: „Es soll halt stimmig sein und beides für die usage optimiert“. Gemeinsam sind Zeichen, Farben, Figuren,
+Wörter und Reihenfolge; die Anordnung gehört dem Gerät. Am Rechner keine weißen Karten auf Grau und keine Einfassung ganzer Flächen.
+
+- **Bereichsname** im Kopf (`AreaTopbar`, `.chat-title`) in Überschriftgröße, der Pfad davor bleibt `label`.
+- **„Jump back in“** auf Home (`BasedJumpCard` mit `tone`): zuletzt Geöffnetes als fünf, vier oder drei Karten je nach Breite, nie
+  zum Schieben. Farbe je Seite aus ihrer Kennung (`home/pageTone.ts`), oben die Farbfläche, das Zeichen halb darauf, Name, Zeit.
+  Abschaltbar („Recent pages“). Im leeren Workspace heißt der Abschnitt „Start here“ und trägt den Schnellstart.
+- **Gesichter der Agenten** (`BasedFaces`): Anfangsbuchstabe auf einem der fünf Tische, derselbe Agent überall in derselben Farbe
+  (`faceTone`, auch am iPhone).
+- **Leere Bereiche** zeigen `EmptyDesk` (siehe **Leerzustand**), überall in derselben Höhe unter dem Kopf.
+- **Inbox** trägt überall die Ablage (`inbox`). Die Glocke gehört Benachrichtigungen des Systems (Einstellung, Stummschalten).
+- **Freigabe mit Einzelheiten** (`ApprovalRequest`, `details` an `BasedApproval`): wer möchte was (fett), dann die Angaben, dann
+  Deny und Allow. Dieselbe Reihenfolge wie die Freigabe am iPhone.
+- **Formulare** (`BasedInlineForm`): Titel in Überschriftgröße, wie die Blätter am iPhone.
 
 ### Arbeit im Überblick (Home)
 
@@ -716,9 +734,9 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Hinweis, Anzeige** | `BasedToast` (Rückmeldung) | unten Mitte, 24 px vom Rand, Fläche und Schatten wie das Menü (auf Apple: Glas), eine zur Zeit; so breit wie der Text, höchstens 32 rem und zwei Zeilen, der Knopf rechts wird nie gekürzt |
 | **Chip, Tag** | `BasedChip` | Höhe 24 (in Zellen 20), Radius `radius-sm`, Fläche aus den Block-Farben, Text Tinte in `description` |
 | **Tastenleiste** | `BasedHints`, im Bereich über `AreaKeys` (`apps/web/src/shell/AreaFootKeys.tsx`, seit 15. 12. 2026) | Erscheint, solange ⌘ gehalten wird, schwebend am Fuß und ohne Platz zu nehmen (seit 24. 12. 2026); über „Keyboard shortcuts“ dauerhaft anzuheften. In jedem Bereich an derselben Stelle: fest am Fuß der Fläche (`.panel > .area-keys`, Linie `line` darüber, auf der Titelkante `space-6`), der Inhalt rollt darunter weg. Bereiche schreiben `<AreaKeys>` statt `<BasedHints>`; nur eingebettet (ohne Fläche) und in Dialogen steht `BasedHints` an Ort und Stelle. In Tasks sind Buchstaben Befehle und schreiben nie in die Zelle (`typeToEdit={false}` an der Datenbank-Ansicht): Enter öffnet, F2 benennt um. Je Taste eine Tastenkappe und dahinter ein bis zwei Wörter in `meta`/`muted` („J / K move“, „Enter open“, „E done“). Reihenfolge überall gleich: bewegen, öffnen, erledigen, rückgängig, dann die Tasten des Bereichs. Höchstens sechs Einträge, eine Zeile, bricht um; auf Touch ausgeblendet. Jede Liste mit Tasten hat diese Leiste, keine eigene Form |
-| **Leerzustand** | `BasedEmpty` (seit 11. 12. 2026) | Mittig unter dem Kopf, Abstand `space-7`. Icon-Kachel `control-lg` (40) auf `surface-raised`, Radius `radius-md`, Icon 20 in `ink-2` – das Icon des Bereichs. Titel `label`, darunter ein Satz in `description`: was hierher kommt. Höchstens zwei nächste Schritte (`secondary`, daneben `ghost`); `primary` nur, wenn die Ansicht sonst keine primäre Aktion hat. Hat der erste Schritt ein Tastenkürzel, steht es als Tastenkappe daneben. Jeder Screen ohne Inhalt nutzt diesen Baustein, kein loser Satz |
+| **Leerzustand** | `BasedEmpty` (seit 11. 12. 2026) | Mittig unter dem Kopf, Abstand `space-7`. Icon-Kachel `control-lg` (40) auf `surface-raised`, Radius `radius-md`, Icon 20 in `ink-2` – das Icon des Bereichs. Ist im Bereich wirklich noch nichts, steht statt der Kachel eine Figur auf ihrem Tisch (`figure={<EmptyDesk area="…" />}`, 20rem × 9rem, seit 25. 12. 2026); bei Suche ohne Treffer, Filter, Fehler und Papierkorb bleibt das Icon. Titel `label`, darunter ein Satz in `description`: was hierher kommt. Höchstens zwei nächste Schritte (`secondary`, daneben `ghost`); `primary` nur, wenn die Ansicht sonst keine primäre Aktion hat. Hat der erste Schritt ein Tastenkürzel, steht es als Tastenkappe daneben. Jeder Screen ohne Inhalt nutzt diesen Baustein, kein loser Satz |
 | **Gekürzte Liste** | `useBasedShowMore` (`packages/ui/src/astryx/more.tsx`, seit 14. 12. 2026, Audit A-R5) | Ein Abschnitt zeigt höchstens seine übliche Zahl (8 oder 12), darunter ein `ghost`-Knopf „Show all N items“; aufgeklappt „Show fewer“ (`aria-expanded`). Der Rest erscheint an derselben Stelle, nicht auf einer anderen Seite. Die Gesamtzahl steht im Knopf. Kein Abschnitt schneidet ohne diesen Knopf ab |
-| **Kopf eines App-Screens** | `AreaTopbar` + `AreaActions` | Eine Zeile: Pfad und Titel (`label`, `h1`), rechts nach „Ordnung der Knöpfe“: Anzahl in `meta`, ein Textknopf (N), geteilte Ansicht, „More“. Darunter höchstens eine Zeile: links Umschalter, dann Filter, rechts Suchfeld – alle `md`, Abstand `space-2`. Der große Titel (`title`, 32) gehört nur eigenen Seiten und Datenbanken |
+| **Kopf eines App-Screens** | `AreaTopbar` + `AreaActions` | Eine Zeile: Pfad (`label`) und Titel (`heading`, `h1`), rechts nach „Ordnung der Knöpfe“: Anzahl in `meta`, ein Textknopf (N), geteilte Ansicht, „More“. Darunter höchstens eine Zeile: links Umschalter, dann Filter, rechts Suchfeld – alle `md`, Abstand `space-2`. Der große Titel (`title`, 32) gehört nur eigenen Seiten und Datenbanken |
 
 Langes Halten von ⌘ oder Strg zeigt `BasedKeys` direkt an den verfügbaren Bedienelementen.
 In der geöffneten Seitenleiste ersetzt die Kappe das Icon. Bei Tabellen und Text gilt die aktive Zeile.

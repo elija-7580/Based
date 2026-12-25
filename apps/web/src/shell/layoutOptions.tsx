@@ -10,7 +10,8 @@ export interface LayoutOptions {
   calendar: boolean;
   briefing: boolean;
   progress: boolean;
-  notes: boolean;
+  /** „Jump back in“ auf Home. Hieß bis 25. 12. 2026 `notes` und war von selbst aus. */
+  recent: boolean;
   lastMeeting: boolean;
   projects: boolean;
   view: "all" | "agents" | "tasks";
@@ -29,7 +30,7 @@ const PAGE_TREE_DEFAULT: boolean = typeof __BASED_PAGE_TREE_DEFAULT__ === "boole
 
 const defaults: LayoutOptions = {
   actions: "regular", create: true, railLabels: false, calendar: true, briefing: true, progress: false,
-  notes: false, lastMeeting: false, projects: true, pageTree: PAGE_TREE_DEFAULT, view: "all", stage: "overview",
+  recent: true, lastMeeting: false, projects: true, pageTree: PAGE_TREE_DEFAULT, view: "all", stage: "overview",
 };
 
 export function readLayout(raw: unknown): LayoutOptions {
@@ -38,11 +39,9 @@ export function readLayout(raw: unknown): LayoutOptions {
   if (o?.actions === "large" || o?.actions === "compact") result.actions = o.actions;
   if (o?.stage === "timeline") result.stage = o.stage;
   if (o?.view === "agents" || o?.view === "tasks") result.view = o.view;
-  for (const key of ["create", "railLabels", "calendar", "briefing", "progress", "notes", "lastMeeting", "projects", "pageTree"] as const) {
+  for (const key of ["create", "railLabels", "calendar", "briefing", "progress", "recent", "lastMeeting", "projects", "pageTree"] as const) {
     if (typeof o?.[key] === "boolean") result[key] = o[key];
   }
-  // The old default wrote notes=true even when only sidebar size changed.
-  if (!Object.hasOwn(o ?? {}, "lastMeeting") && o?.notes === true) result.notes = false;
   return result;
 }
 
@@ -72,7 +71,7 @@ export const workViews = [{ id: "all", label: "All" }, { id: "agents", label: "A
 /** „Customize this page“ auf Today. In den Einstellungen stehen dieselben Angaben als Schalter (screens/settings/sections.tsx). */
 export function LayoutOptionsPanel() {
   const prefs = useLayoutOptions();
-  const check = (id: "calendar" | "progress" | "briefing" | "notes" | "lastMeeting" | "projects", label: string) =>
+  const check = (id: "calendar" | "progress" | "briefing" | "recent" | "lastMeeting" | "projects", label: string) =>
     <BasedCheck label={label} checked={prefs[id]} onChange={on => updateLayout({ [id]: on })} />;
   return <section className="layout-options" data-testid="overview-layout">
     <strong className="t-label">Work list</strong>
@@ -84,7 +83,7 @@ export function LayoutOptionsPanel() {
     {check("progress", "Work progress")}
     {check("projects", "Projects")}
     {prefs.calendar && check("lastMeeting", "Last meeting")}
-    {check("notes", "Recent pages")}
+    {check("recent", "Recent pages")}
     <div className="form-pull"><BasedButton label="Restore defaults" variant="ghost" onClick={() => updateLayout({ ...defaults, create: prefs.create, actions: prefs.actions, railLabels: prefs.railLabels, pageTree: prefs.pageTree })} /></div>
   </section>;
 }

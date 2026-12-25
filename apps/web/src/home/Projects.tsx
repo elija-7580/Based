@@ -8,9 +8,10 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { projectSpentThisMonth, type AgentSnapshot } from "@based/brain";
 import { homeList, homeModel } from "@based/brain/home";
-import { BasedButton, BasedField, BasedMenu, BasedLinkRow, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedField, BasedMenu, BasedLinkRow, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
 import { ProgressCircle } from "@based/ui";
 import { Icon } from "../icons.js";
+import { EmptyDesk } from "../screens/Desk.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { guarded } from "../shell/ViewBoundary.js";
@@ -95,10 +96,9 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
       <p className="t-desc portfolio-summary" data-native-skip="">{overview && overview.rows.some((r) => r.needs)
         ? "Start with the projects waiting for a decision." : "Track goals, follow the work and set limits for each project."}</p>
       {error ?? (!snap ? <p role="status">Loading projects…</p> : !snap.projects.length ?
-        <section className="portfolio-start">
-          <Icon name="folder" size={24} /><h2 className="t-section">What would you like to move forward?</h2>
-          <p className="t-desc">Create a project, set its goal and give the main agent a first task. Set a budget before assigning paid work.</p>
-        </section> : <>
+        <BasedEmpty testID="projects-empty" figure={<EmptyDesk area="projects" />} title="No projects yet"
+          description="Create a project, set its goal and give the main agent a first task. Set a budget before assigning paid work."
+          {...(writable ? { action: { label: "New project", onClick: () => setAdding(true) } } : {})} /> : <>
         <div className="portfolio-tools">
           <BasedSwitcher label="Project status" items={views} value={filter} onChange={setFilter} />
           <div className="portfolio-filter"><BasedPicker label="Status" options={views} value={filter} onChange={setFilter} /></div>

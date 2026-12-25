@@ -191,7 +191,7 @@ Alltag; mit „Bewegung reduzieren“ steht sofort das fertige Zeichen; das letz
 ## Einstieg: der Charakter der Website
 
 Elijá, 25. 12. 2026: „Vielleicht können wir diesen Charakter auch ein bisschen in das Onboarding von Based bringen.“ Beim
-ersten Start und in der Tour (und nur dort) gilt eine Ausnahme von „Eine Farbe“ und „keine Kacheln“:
+ersten Start und in der Tour gilt eine Ausnahme von „Eine Farbe“ und „keine Kacheln“:
 
 - **Tisch** (`Desk` in `apps/web/src/screens/Desk.tsx`): eine farbige Fläche von Rand zu Rand mit Punkten, Titel und einem
   Satz, je Schritt eine Farbe (`desk-*`). Die erste Frage steht ganz auf dem gelben Tisch. In Dunkel bleibt er hell.
@@ -209,6 +209,17 @@ ersten Start und in der Tour (und nur dort) gilt eine Ausnahme von „Eine Farbe
   teilweise … diese Maskottchen“): Figuren dürfen dort auch stehen, wo noch nichts zu tun ist (beim Öffnen, im leeren
   Fragen-Blatt, in leeren Listen). Arbeit, Suche und Fehler bleiben ohne. Quelle `FigurePaths.swift`, erzeugt aus denselben SVGs.
 - Ein Witz je Schritt, nie in Knöpfen, Fehlern oder dem, was man zum Entscheiden braucht.
+
+## Figuren in leeren Bereichen
+
+Elijá, 25. 12. 2026: Mac und iPhone sollen „stimmig sein“. Dieselben Tische und Figuren stehen klein dort, wo ein Bereich
+noch leer ist (`EmptyDesk` in `apps/web/src/screens/Desk.tsx`), und die Tischfarben auf den Karten von „Jump back in“ und
+hinter den Gesichtern der Agenten. Arbeitsschirme bleiben ruhig:
+
+- **Eine Figur je Fläche**, je Bereich immer dieselbe Farbe und Figur (`EMPTY` in `Desk.tsx`).
+- **Nur wenn wirklich noch nichts da ist.** Nie bei einer Suche ohne Treffer, einem Filter, einem Fehler, im Papierkorb oder
+  neben Arbeit. Auf Home steht deshalb keine.
+- **Nur Schmuck:** Titel, Satz und nächster Schritt darunter sagen alles. Kein Stift, kein Witz.
 
 ## Arbeiten mit der Tastatur · 18.12.2026
 

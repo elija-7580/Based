@@ -4,7 +4,8 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedReviewCard } from "@based/ui/astryx";
+import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedReviewCard } from "@based/ui/astryx";
+import { EmptyDesk } from "../Desk.js";
 import { LinkRows } from "./parts.js";
 import { ThemeChoice } from "./ThemeChoice.js";
 import { PriorityIcon, ProgressCircle, StatusCircle } from "@based/ui";
@@ -226,6 +227,7 @@ export function AstryxKit() {
             </div></Suspense>
             <ModelNotice context="assignment" onSetup={() => setPicked("Set up a model")} />
             {/* Leerzustand: Icon-Kachel, Titel, ein Satz, nächster Schritt mit Tastenkappe */}
+            <BasedEmpty testID="kit-empty-figure" figure={<EmptyDesk area="library" />} title="Nothing here yet" description="Only where an area is really empty. Never for a search without a match." />
             <BasedEmpty testID="kit-empty" icon={<Icon name="library" />} title="Nothing here yet" description="Pages, databases and rows you create show up here."
               action={{ label: "New page", keys: "Mod+N", onClick: () => setPicked("New page") }} />
           </VStack>
@@ -277,6 +279,12 @@ export function AstryxKit() {
           <BasedMediaPlayer src={SILENCE} kind="audio" label="Two seconds of silence.wav" testID="kit-media" />
           <BasedRecordingBar testID="kit-recording" label="Recording" time="0:22" action={<BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={() => undefined} />} />
         </Card>
+        <Heading level={2}>Jump back in</Heading>
+        <div className="based-jump-row" data-testid="kit-jump">
+          <BasedJumpCard tone="sun" title="Garden party" end="now" icon={<Icon name="page" size={20} />} onClick={() => undefined} />
+          <BasedJumpCard tone="sky" title="Reading list" end="2 h" icon={<Icon name="database" size={20} />} onClick={() => undefined} />
+        </div>
+        <BasedFaces names={["Writer", "Researcher"]} />
         {/* Nur am Telefon: dort gibt es Leiste, Freigabekarte und Karten (elements.md, „Telefon“). */}
         {phone ? <>
           <Heading level={2}>Phone</Heading>

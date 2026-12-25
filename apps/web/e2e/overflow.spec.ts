@@ -205,7 +205,7 @@ test("Kopfzeile bleibt in 900 × 600 einzeilig, auch 6 Ebenen tief mit langen Na
 // BSD-338: Werkzeugleiste der Inline-Datenbank bleibt in 900 × 600 und in einer schmalen Spalte einzeilig („Open as
 // full page“ rutscht nicht allein in eine zweite Zeile); Filter/Sort zeigen dann nur ihr Icon.
 test("Inline-Datenbank: Werkzeugleiste in 900 × 600 einzeilig", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false })));
+  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ recent: true, lastMeeting: false })));
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/");
   await ready(page);
@@ -266,7 +266,7 @@ test("Datenbank: 1.000 Zeilen, lange Spaltennamen und Optionen", async ({ page, 
 // zu; die Icon-Leiste bleibt stehen (Elijá 14.12.2026). Die gespeicherte Einstellung „ausgeblendet“ ändert sich dabei
 // nicht. Kopf von Home und Seite bleiben einzeilig.
 test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false })));
+  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ recent: true, lastMeeting: false })));
   await page.goto("/");
   await ready(page);
   const id = (await command(page, { op: "createPage", title: "Narrow window page" })) as string;

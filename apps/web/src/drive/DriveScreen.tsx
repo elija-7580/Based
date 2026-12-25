@@ -6,6 +6,7 @@
 // Ablegen; Verschieben durch Ziehen auf einen Ordner oder „Move to…“; ein Klick öffnet die Datei in der Ansicht
 // (FileView.tsx). Alles liegt als Records im Workspace (synct wie Seiten), die Bytes im Dateispeicher des Syncs –
 // demselben wie für Bilder und Anhänge in Seiten. Gerechnet wird in ./model.ts und @based/core; eigener Code.
+import { EmptyDesk } from "../screens/Desk.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -432,7 +433,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
           <div className="screen-loading" role="status" aria-label="Loading" />
         ) : listing.empty && listing.filtered && matches > 0 ? null : listing.empty && !newFolder ? (
           // Gleicher Leerzustand wie in jedem Bereich (BasedEmpty, 14.12.2026), statt einer eigenen Fläche.
-          <BasedEmpty testID="drive-empty" icon={<Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} />}
+          <BasedEmpty testID="drive-empty" {...(tab === "drive" && !listing.filtered && !listing.missing ? { figure: <EmptyDesk area="drive" /> } : {})} icon={<Icon name={inTrash ? "trash" : tab === "starred" ? "star" : listing.filtered ? "search" : "drive"} />}
             title={listing.empty.title} description={listing.empty.text}
             {...(listing.missing ? { action: { label: "Back to Drive", onClick: () => onNavigate({ name: "drive" }) } }
               : listing.filtered ? { action: { label: "Clear search and filter", onClick: () => { setQuery(""); setKind("all"); } } }

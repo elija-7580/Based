@@ -3,13 +3,18 @@
 // zweites ⌘A die Blöcke. Wo es keine Seite gibt (Home, Einstellungen), passiert nichts, statt alles blau zu färben.
 export const SELECT_ALL_BLOCKS = "based:select-all-blocks";
 
+/** Felder ohne Text (Datei, Ankreuzfeld, Schalter): Darin gibt es nichts zu markieren. */
+const NO_TEXT = "[type='file'], [type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='button'], [type='submit'], [type='reset'], [type='image']";
+
 const isEditable = (el: Element | null): el is HTMLElement =>
-  el instanceof HTMLElement && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+  el instanceof HTMLElement && ((el.tagName === "INPUT" && !el.matches(NO_TEXT)) || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
 
 /** Was ⌘A an dieser Stelle tun soll. */
 export function selectAllTarget(target: Element | null, doc: Document): "native" | "blocks" | "nothing" {
-  // Dialoge, Menüs und Auswahllisten regeln ihre Tasten selbst; der Block-Editor auch (Text, dann alle Blöcke).
-  if (target?.closest("[role='dialog'], [role='menu'], [role='listbox'], [data-testid='block-editor']")) return "native";
+  // Menüs und Auswahllisten regeln ihre Tasten selbst; der Block-Editor auch (Text, dann alle Blöcke).
+  if (target?.closest("[role='menu'], [role='listbox'], [data-testid='block-editor']")) return "native";
+  // Im Dialog gilt ⌘A nur dem Feld. Sonst färbt WebKit den Dialog und die ganze Seite dahinter.
+  if (target?.closest("dialog, [role='dialog']")) return isEditable(target) ? "native" : "nothing";
   if (isEditable(target)) {
     const field = target as HTMLInputElement | HTMLTextAreaElement;
     const title = target.closest(".page-head") !== null && target.tagName === "TEXTAREA";

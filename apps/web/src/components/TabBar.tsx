@@ -67,7 +67,7 @@ export function routeIcon(r: Route): IconName {
     case "connections": return "link";
     case "mail": return "mail";
     case "foryou": return "bulb";
-    case "notifications": return "bell";
+    case "notifications": return "inbox";
     case "drive": return "drive";
     case "coding": return "terminal";
     case "library": return "library";

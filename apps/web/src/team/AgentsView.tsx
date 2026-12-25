@@ -5,6 +5,7 @@
 // Aufgaben nicht in einer Liste). Links wählt man den Agenten, in der Mitte stehen seine Aufgaben in Gruppen, rechts
 // die Vorschau: Freigabe, Schritte, Ergebnis und die Knöpfe dazu mit ihrer Taste. Das Eingabefeld ist zu und öffnet
 // sich in der Vorschau. Schmal liegt die Vorschau über den Aufgaben. Gerechnet wird in ./agentWork.ts und ./model.ts.
+import { EmptyDesk } from "../screens/Desk.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { isRunFinished, toMs, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
@@ -193,7 +194,7 @@ export function AgentsView(p: Props) {
           </header>
           <div className="agents-note">{composing ? null : <ModelState context="team" ready={ui.ready} testID="team-no-model" onSetup={onNavigate} />}</div>
           {all === 0 ? (
-            <BasedEmpty title={agent ? `${agent.name} has no tasks yet` : "No tasks yet"} description="Assign a task and follow its steps here."
+            <BasedEmpty figure={<EmptyDesk area="agents" />} title={agent ? `${agent.name} has no tasks yet` : "No tasks yet"} description="Assign a task and follow its steps here."
               {...(readOnly ? {} : { action: { label: "Assign task", onClick: assign } })} />
           ) : <>
             <div className="agents-cols t-meta" aria-hidden="true"><span>Task</span>{agent ? null : <span>Agent</span>}<span>When</span></div>
