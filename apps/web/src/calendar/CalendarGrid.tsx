@@ -211,7 +211,7 @@ export function CalendarGrid(p:GridProps) {
     const description=[timeRange(e),e.title,e.location,e.calendar,clash?"Overlaps another event":undefined,e.free?"Free":undefined].filter(Boolean).join(" · ");
     return <div key={eventKey(e)} className="cal-event" style={style} role="button" tabIndex={0} title={description} aria-label={description}
       data-conflict={clash||undefined} data-calendar={p.color(e.calendarID)} data-free={e.free||undefined} data-selected={p.selected===eventKey(e)||undefined}
-      ref={p.selected===eventKey(e)?selected:null} data-compact={compact||undefined} data-testid={e.ref?"agenda-editable":"agenda-event"}
+      ref={p.selected===eventKey(e)?selected:null} data-compact={compact||undefined} data-timed={!compact||undefined} data-testid={e.ref?"agenda-editable":"agenda-event"}
       onClick={(ev)=>{ev.stopPropagation();p.open(e);}} onKeyDown={keyboard(()=>p.open(e))}
       draggable={draggable} onDragStart={(ev)=>{
         ev.stopPropagation();
@@ -221,7 +221,7 @@ export function CalendarGrid(p:GridProps) {
       }} onDragEnd={()=>{dragged.current=undefined;setOver(undefined);}}>
       {compact && !e.allDay ? <span className="t-meta">{clock(e.startMs)} </span>:null}
       <strong>{clash?<span className="cal-clash" aria-hidden="true">! </span>:null}{e.taskID?"Task · ":""}{e.title}</strong>
-      {!compact ? <span className="t-meta">{timeRange(e)}{e.location?" · "+e.location:""}</span>:null}
+      {!compact ? <span className="t-meta">{timeRange(e)}{e.location?<span className="cal-place"> · {e.location}</span>:null}</span>:null}
       {!compact && draggable && (on===undefined ? startOfDay(e.startMs)===startOfDay(e.endMs-1) : on===startOfDay(e.endMs-1)) ? <span className="cal-resize" title="Drag to change end time" draggable={false}
         onPointerDown={(ev)=>{
           if(ev.button!==0 || ev.pointerType==="touch") return;
@@ -292,7 +292,7 @@ export function CalendarGrid(p:GridProps) {
   return <div ref={canvas} className="cal-scroll" aria-label="Time grid" data-count={days.length}>
     <div className="cal-layout" data-wide={!!zoneClock||undefined} data-days={days.length} data-many={days.length>7||undefined} style={{"--cal-columns":days.length} as CSSProperties}>
       <div className="cal-grid-head">
-        <div className="cal-zone t-meta">{zoneClock ? <span>{p.zone.split("/").at(-1)?.replaceAll("_"," ")}</span>:null}<span>Local</span></div>
+        <div className="cal-zone t-meta">{zoneClock ? <span>{p.zone.split("/").at(-1)?.replaceAll("_"," ")}</span>:null}{zoneClock ? <span>Local</span>:null}</div>
         {days.map(d=><div className="cal-day" key={d} data-today={d===today||undefined}>{dayButton(d)}</div>)}
         <div className="cal-zone t-meta">All day</div>
         {days.map((d,i)=><div key={"all"+d} className="cal-whole" data-over={over?.day===d&&over.min===undefined || (whole && d>=Math.min(whole.from,whole.to) && d<=Math.max(whole.from,whole.to)) || undefined} {...dropDay(d)}

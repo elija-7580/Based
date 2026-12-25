@@ -64,13 +64,12 @@ export function groupCalls(rows: readonly CallRow[], now: number): CallGroup[] {
   return BUCKETS.filter((b) => groups.has(b)).map((bucket) => ({ bucket, rows: groups.get(bucket)! }));
 }
 
-/** „1h 5m“, „5m 3s“, „42s“. */
+/** „1h 5m“, „5m“, „42s“: ab einer Minute zählen nur Minuten, wie bei Stunden. */
 export function durationLabel(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
-  if (h) return `${h}h ${m}m`;
-  if (m) return `${m}m ${r}s`;
-  return `${r}s`;
+  if (s < 60) return `${s}s`;
+  const min = Math.round(s / 60), h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h}h ${m}m` : `${m}m`;
 }
 
 /** Dauer in der Zeile: läuft die Aufnahme, „In progress“. */

@@ -77,7 +77,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(first).toContainText("Weekly sync with Northwind");
     await expect(first).toContainText("The export ships next week");
     await expect(first).toContainText("2 speakers");
-    await expect(first).toContainText("10m 0s");
+    await expect(first).toContainText("10m");
     await expect(screen.getByTestId("calls-row").nth(2)).toContainText("Processing");
     await fits(page, "calls-screen");
     await shots(page, "list", theme, browserName);
@@ -151,7 +151,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(call.getByTestId("call-meta")).toContainText("Me, Dana Okafor");
     await expect(call.getByTestId("call-meta")).toContainText(" – ");
     await expect(call.getByTestId("call-summary")).toContainText("Annual billing with a pilot discount");
-    await expect(call.getByTestId("call-details")).toContainText("10m 0s");
+    await expect(call.getByTestId("call-details")).toContainText("10m");
     await expect(call.getByTestId("call-details")).toContainText("Ended");
     await expect(call.getByTestId("call-details")).toContainText("dana@northwind.example");
     await expect(call.getByTestId("call-no-recording")).toBeVisible();

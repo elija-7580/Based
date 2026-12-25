@@ -53,6 +53,14 @@
   color:var(--ink); border-radius:var(--radius-sm); border-left:3px solid var(--marker); background:color-mix(in srgb,var(--marker) 13%,var(--bg));
   font-size:var(--type-ui-size); line-height:1.25; overflow-wrap:anywhere;
 }
+/* Nie eine halbe Zeile: der Titel bekommt nur ganze Zeilen, und was darunter nicht mehr passt, bricht in eine zweite Spalte
+   um und liegt damit außerhalb. Ein kurzer Termin hält den Titel in einer Zeile, damit die Zeit Platz hat. */
+.cal-event[data-timed] { container:calendar-event / size; display:flex; flex-flow:column wrap; align-content:flex-start; column-gap:var(--space-4); }
+.cal-event[data-timed] > :is(strong, .t-meta) { display:block; inline-size:100%; overflow:hidden; }
+.cal-event[data-timed] > strong { max-block-size:max(1lh, round(down, 100cqb, 1lh)); }
+@container calendar-event (max-height: 3rem) { .cal-event[data-timed] > :is(strong, .t-meta) { white-space:nowrap; text-overflow:ellipsis; } }
+@container calendar-event (max-height: 3rem) and (max-width: 8rem) { .cal-event[data-timed] .cal-place { display:none; } }
+@container calendar-event (max-height: 1.1rem) { .cal-event[data-timed] > strong { margin-block-start:calc((100cqb - 1lh) / 2); } }
 .cal-event[data-calendar="0"] { --marker:var(--block-blue-text); }
 .cal-event[data-calendar="1"] { --marker:var(--block-green-text); }
 .cal-event[data-calendar="2"] { --marker:var(--block-purple-text); }

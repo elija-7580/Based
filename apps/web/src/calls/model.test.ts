@@ -35,10 +35,11 @@ describe("Calls: Modell", () => {
 
   it("Dauer, Zustand, Zähler", () => {
     expect(durationLabel(3900)).toBe("1h 5m");
-    expect(durationLabel(303)).toBe("5m 3s");
+    expect(durationLabel(303)).toBe("5m");
+    expect(durationLabel(3599)).toBe("1h 0m");
     expect(durationLabel(42)).toBe("42s");
     expect(rowDuration({ status: "recording" })).toBe("In progress");
-    expect(rowDuration({ status: "done", durationS: 61 })).toBe("1m 1s");
+    expect(rowDuration({ status: "done", durationS: 61 })).toBe("1m");
     expect(rowDuration({ status: "done" })).toBe("");
     expect(statusBadge("done")).toBeUndefined();
     expect(statusBadge("processing")).toBe("Processing");

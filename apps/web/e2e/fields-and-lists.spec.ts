@@ -151,3 +151,26 @@ for (const theme of ["light", "dark"] as const) {
     await clean(page, "person", theme, "[data-testid=customers-new-contact]");
   });
 }
+
+test("Kalender: ein kurzer Termin zeigt nie eine halbe Zeile, Titel zuerst, dann die Zeit", async ({ page }) => {
+  await start(page, "light", "#calendar");
+  await page.evaluate(async () => {
+    const c = (globalThis as unknown as { __based: { client: Client } }).__based.client;
+    const at = (h: number, m: number) => new Date().setHours(h, m, 0, 0);
+    for (const [title, h, m, len] of [["Standup", 9, 30, 15], ["Lunch with Joe at the old harbour", 12, 0, 45], ["Garden planning", 14, 0, 60], ["Call the band", 14, 30, 30]] as const)
+      await c.agents({ op: "calendarChange", change: { kind: "create", fields: { title, startMs: at(h, m), endMs: at(h, m) + len * 60_000, allDay: false, location: "Cafe Blue" } } });
+  });
+  const lunch = page.locator(".cal-event[data-timed]", { hasText: "Lunch" });
+  await expect(lunch).toBeVisible();
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(150);
+    // Sichtbar ist eine Zeile ganz oder gar nicht: jeder Teil liegt entweder im Kasten oder rechts daneben.
+    expect(await page.locator(".cal-event[data-timed]").evaluateAll((events) => events.flatMap((el) => {
+      const box = el.getBoundingClientRect();
+      return [...el.querySelectorAll(":scope > strong, :scope > .t-meta")].filter((part) => { const r = part.getBoundingClientRect(); return r.left < box.right && r.bottom > box.bottom + 1; }).map((part) => part.textContent);
+    })), `${width}`).toEqual([]);
+    // Der Titel steht in einer Zeile, damit die Zeit darunter Platz hat; der Ort weicht in schmalen Spalten.
+    expect(await lunch.evaluate((el) => { const [title, time] = [...el.children].map((c) => c.getBoundingClientRect()); return time!.left < title!.right && time!.top >= title!.bottom - 1; }), `${width}`).toBe(true);
+  }
+});
