@@ -17,7 +17,7 @@ fi
 node --input-type=module -e '
 import { writeFileSync } from "node:fs";
 const { installMailFake } = await import(new URL("../../web/e2e/mail-fake.ts", "file://" + process.cwd() + "/"));
-writeFileSync("UITests/mail.js", `(${installMailFake})({ accounts: 2, marks: true, invites: true, imageProxy: true, scheduled: true });\n`);
+writeFileSync("UITests/mail.js", `(${installMailFake})({ accounts: 2, marks: true, invites: true, imageProxy: true, scheduled: true, correspondents: true });\n`);
 '
 ./generate.sh
 xcodegen generate --spec uitests.yml

@@ -31,7 +31,7 @@ struct SectionModel: Decodable, Equatable, Identifiable {
     let id: String; let title: String?; let cards: Bool?; let state: String?; let count: Int?; let open: Bool?; let rows: [RowModel]
 }
 struct FieldModel: Decodable, Equatable { let label: String; let value: String }
-struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let on: Bool?; let symbol: String?; let choices: [ChoiceModel]?; let many: Bool? }
+struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let detail: String?; let on: Bool?; let symbol: String?; let choices: [ChoiceModel]?; let many: Bool? }
 struct ButtonModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool?; let symbol: String?; let disabled: Bool? }
 /// A hint with its own buttons, above a list or at a message.
 struct NoteModel: Decodable, Equatable, Identifiable { let id: String; let title: String?; let lines: [String]; let symbol: String?; let danger: Bool?; let buttons: [ButtonModel] }
@@ -218,6 +218,13 @@ final class ScreenStore {
         case "panel": panels[id] = nil
         default: lists[id] = nil
         }
+    }
+
+    /// What stands large on the screen, for the bar once that has gone under it. Mail names itself "Mail" everywhere.
+    func heading(_ screen: String?) -> String? {
+        guard let screen else { return nil }
+        if screen == "list:mail" { return lists["mail"]?.title }
+        return screen.hasPrefix("thread:") ? threads[String(screen.dropFirst(7))]?.title : nil
     }
 
     func act(_ part: Part, _ name: String, _ values: Any...) { call(part.rawValue, name, values, nil) }

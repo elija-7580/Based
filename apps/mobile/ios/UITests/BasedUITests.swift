@@ -201,6 +201,7 @@ final class BasedUITests: XCTestCase {
         words.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
         pause(1)
         row("Calendar")
+        XCTAssertFalse(app.navigationBars.staticTexts["Calendar"].exists, "The small title stands above the large one")
         photo("13-calendar")
         bar("native-back")
         XCTAssertTrue(app.tabBars.buttons["Home"].isSelected, "Search is no place of its own")
@@ -401,6 +402,8 @@ final class BasedUITests: XCTestCase {
     /// The calendar: a day with its hours, holding, an event to read and to change, several days, month and list.
     func testCalendar() throws {
         try launch()
+        // Home has no row for it, the search does.
+        tab("Search")
         row("Calendar")
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
         XCTAssertTrue(any("calendar-view").waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
@@ -427,10 +430,28 @@ final class BasedUITests: XCTestCase {
         // Held and dragged: two hours later.
         let lunch = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lunch with Mia")).firstMatch
         XCTAssertTrue(lunch.waitForExistence(timeout: 8), "No lunch")
+        // To the middle of the hours, wherever the day has opened: at the edge the bar below would take the finger.
+        // Held at the end, so nothing glides on.
+        for _ in 0..<8 {
+            let off = lunch.frame.midY - app.frame.height * 0.52
+            if abs(off) <= 40 { break }
+            let grip = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: off > 0 ? 0.76 : 0.52))
+            grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: -max(min(off, 220), -180))), withVelocity: .slow, thenHoldForDuration: 0.4)
+            pause(0.8)
+        }
+        photo("52c-before-moving")
         let from = lunch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         from.press(forDuration: 0.7, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 120)), withVelocity: .slow, thenHoldForDuration: 0.3)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lunch with Mia, 15:00")).firstMatch.waitForExistence(timeout: 8), "Dragging did not move the event")
         photo("53-moved")
+        // Held still on an empty hour: a new event there. It has to start by itself, not only once the finger moves.
+        // 35 points below the lunch, which now ends at 16:00: the half hour the finger lies in, not the one before.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * 0.6, dy: lunch.frame.maxY + 35)).press(forDuration: 1.2)
+        XCTAssertTrue(title.waitForExistence(timeout: 8), "Holding an empty hour does nothing")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "16:30", "16:30")).firstMatch.waitForExistence(timeout: 4), "The new event starts at another time than the one held")
+        photo("53b-held")
+        press(app.buttons["Cancel"].firstMatch, "Cancel")
+        XCTAssertTrue(title.waitForNonExistence(timeout: 8), "The form for the held hour stayed")
         app.swipeLeft(velocity: .fast)
         pause(1.5)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Site visit")).firstMatch.waitForExistence(timeout: 8), "The next day did not come")
@@ -448,7 +469,7 @@ final class BasedUITests: XCTestCase {
         show("Month")
         photo("57-month")
         show("List")
-        XCTAssertTrue(find("Print deadline").waitForExistence(timeout: 8), "The list ends too early")
+        XCTAssertTrue(scroll(to: "Print deadline").exists, "The list ends too early")
         photo("58-list")
     }
 
@@ -489,9 +510,11 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         photo("61c-thread-files")
         press(contract, "the contract")
-        XCTAssertTrue(app.navigationBars.buttons["Done"].firstMatch.waitForExistence(timeout: 8) || app.buttons["Close"].firstMatch.exists, "iOS does not show the file")
+        // "Done" until iOS 18, a cross since iOS 26.
+        let leave = app.buttons.matching(NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Done", "Close")).firstMatch
+        XCTAssertTrue(leave.waitForExistence(timeout: 8), "iOS does not show the file")
         photo("61d-file")
-        press(app.navigationBars.buttons["Done"].exists ? app.navigationBars.buttons["Done"].firstMatch : app.buttons["Close"].firstMatch, "Done")
+        press(leave, "Done")
         bar("native-back")
 
         press(named("Kick-off house project"), "the invitation")
@@ -502,7 +525,14 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.webViews.staticTexts["Five ideas for calmer mornings"].waitForExistence(timeout: 10), "The mail does not show its own look")
         pause(1)
         photo("63-newsletter")
-        bar("native-back")
+        // From the edge, over a mail that is a web view of its own.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
+        XCTAssertTrue(any("message-head").waitForNonExistence(timeout: 8), "The swipe from the edge did not leave the mail")
+        // The list is where it was left: its head may have scrolled away, the mail just read is in sight.
+        XCTAssertTrue(named("The Weekly Brief").waitForExistence(timeout: 5) && named("The Weekly Brief").isHittable, "The swipe from the edge did not lead back to the same place")
+        pause(0.8)
+        photo("63b-swiped-back")
 
         press(named("Offsite planning"), "the long conversation")
         pause(1)
@@ -532,6 +562,20 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Not an email address")).firstMatch.exists, "A word was taken for an address")
         photo("66b-wrong-address")
         to.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
+        let chip = { (label: String) in self.app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch }
+        let lena = chip("Lena Hoffmann"), kim = chip("kim@home.example")
+        XCTAssertTrue(lena.exists, "Deleting the word took the address before it")
+        to.typeText("kim@home.example\n")
+        XCTAssertTrue(kim.waitForExistence(timeout: 3), "The second address is missing")
+        pause(0.5)
+        to.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(kim.waitForNonExistence(timeout: 3), "Delete in the empty field keeps the last address")
+        XCTAssertTrue(lena.exists, "One delete took two addresses")
+        to.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(lena.waitForNonExistence(timeout: 3), "The second delete keeps the address")
+        photo("66f-address-removed")
+        to.typeText("lena")
+        press(any("people-suggestion"), "the person offered again")
         press(any("compose-subject"), "Subject")
         any("compose-subject").typeText("Room list\n")
         text.typeText("Hi Lena,\nthe list is in the folder.")

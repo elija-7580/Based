@@ -334,6 +334,8 @@ struct SoftStyle: ButtonStyle {
 
 /// Buttons side by side; what doesn't fit goes to the next line.
 struct Flow: Layout {
+    /// A field takes what is left of its line, and goes on to the next one only when less than this is left.
+    struct Rest: LayoutValueKey { static let defaultValue: CGFloat? = nil }
     var spacing: CGFloat = 8
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let places = place(subviews, in: proposal.width ?? .infinity)
@@ -347,7 +349,8 @@ struct Flow: Layout {
     private func place(_ subviews: Subviews, in width: CGFloat) -> [CGRect] {
         var at = CGPoint.zero, height: CGFloat = 0
         return subviews.map { view in
-            let wish = view.sizeThatFits(.unspecified)
+            let left = width - at.x, rest = width.isFinite ? view[Rest.self].map { $0 <= left ? left : width } : nil
+            let wish = view.sizeThatFits(rest.map { ProposedViewSize(width: $0, height: nil) } ?? .unspecified)
             let size = wish.width <= width ? wish : view.sizeThatFits(ProposedViewSize(width: width, height: nil))
             if at.x > 0, at.x + size.width > width { at = CGPoint(x: 0, y: at.y + height + spacing); height = 0 }
             defer { at.x += size.width + spacing; height = max(height, size.height) }

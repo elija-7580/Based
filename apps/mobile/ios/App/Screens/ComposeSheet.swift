@@ -172,7 +172,7 @@ struct ComposeSheet: View {
     private func people(_ id: String, _ label: String, _ list: [ChoiceModel], _ problem: String?) -> some View {
         PeopleField(id: id, label: label, people: list, problem: problem, typed: Binding(get: { typed[id] ?? "" }, set: { typed[id] = $0 }), focus: $focus, find: { words, done in
             store.call(ScreenStore.Part.compose.rawValue, "find", [words]) { done(BarsController.decode([ChoiceModel].self, $0) ?? []) }
-        }, set: { text, on, done in person(id, text, on, done) })
+        }, set: { text, on, done in person(id, text, on, done) }, calm: { store.act(.compose, "set", "typed", id) })
     }
 
     private func person(_ line: String, _ text: String, _ on: Bool, _ done: @escaping (Bool) -> Void) {
@@ -254,7 +254,7 @@ struct ComposeSheet: View {
     }
 
     /// The server takes 15 MiB with one mail. Something much larger isn't even read.
-    private static let most = 16 << 20
+    nonisolated private static let most = 16 << 20
 
     private func attach(_ urls: [URL]) {
         fault = nil

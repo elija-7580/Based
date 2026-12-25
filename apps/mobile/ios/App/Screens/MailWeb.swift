@@ -100,9 +100,24 @@ private struct MailFrame: UIViewRepresentable {
             view.loadHTMLString(next, baseURL: nil)
         }
 
+        /// Many mails are laid out for a wide window. What does not fit is made smaller as a whole, as in Mail: nothing
+        /// scrolls sideways here, so the rest would be cut off. Asked again only for a new width or when more has arrived.
+        private static let look = """
+        (() => {
+          const b = document.body, r = document.documentElement; if (!b) return 0;
+          // A mail as high as its window would only ever measure the window.
+          for (const e of [r, b]) { e.style.setProperty("height", "auto", "important"); e.style.setProperty("min-height", "0", "important"); }
+          const w = r.clientWidth;
+          if (b.dataset.fit !== String(w)) { b.dataset.fit = String(w); b.style.zoom = ""; }
+          const now = Number(b.style.zoom) || 1, full = r.scrollWidth;
+          if (w > 0 && full > w + 1 && now > 0.35) b.style.zoom = String(Math.max(0.35, Math.floor(now * w / full * 1000) / 1000));
+          return Math.max(r.offsetHeight, b.style.zoom ? 0 : b.scrollHeight);
+        })()
+        """
+
         private func measure(_ view: WKWebView, settled: Bool = false) {
             // A world of its own: what the mail brings along stays switched off.
-            view.evaluateJavaScript("document.body ? Math.max(document.body.offsetHeight, document.body.scrollHeight) : 0", in: nil, in: .defaultClient) { [weak self, weak view] result in
+            view.evaluateJavaScript(Self.look, in: nil, in: .defaultClient) { [weak self, weak view] result in
                 guard let self, let view, case .success(let value) = result, let number = value as? Double, number > 0 else { return }
                 let next = min(CGFloat(number).rounded(.up), Self.most), width = view.bounds.width
                 // Heights in vh hang on the height of this view, and every answer makes the mail taller again. After a few

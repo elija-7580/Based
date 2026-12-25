@@ -15,12 +15,17 @@ struct PeopleField: View {
     let find: (_ words: String, _ done: @escaping ([ChoiceModel]) -> Void) -> Void
     /// One more or one less. `false`: this is no address, the text stays.
     let set: (_ text: String, _ on: Bool, _ done: @escaping (Bool) -> Void) -> Void
+    /// The text that was no address is being changed: what was said about it no longer holds.
+    var calm: () -> Void = {}
     @State private var found: [ChoiceModel] = []
     @State private var asked = 0
 
     /// iOS doesn't tell about the delete key in an empty field. So there is always a sign without width in it, and when
-    /// that goes, the last mark goes.
-    private static let mark = "\u{200B}"
+    /// that goes, the last mark goes. Two of them take turns: SwiftUI writes only what differs into the field, the same
+    /// sign would not come back and the next delete would go unnoticed.
+    private static let marks = ["\u{200B}", "\u{2060}"]
+    @State private var turn = 0
+    private var mark: String { Self.marks[turn] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -34,26 +39,29 @@ struct PeopleField: View {
             if let problem { Text(problem).font(.footnote).foregroundStyle(Palette.danger).padding(.bottom, 8) }
             if focus.wrappedValue == id, !typed.isEmpty { ForEach(found.prefix(5)) { suggestion($0) } }
         }
-        .onChange(of: typed) { look() }
+        .onChange(of: typed) { look(); if problem != nil { calm() } }
         .onChange(of: focus.wrappedValue) { old, new in if old == id, new != id { finish() } }
     }
 
     private var field: some View {
-        TextField(label, text: Binding(get: { Self.mark + typed }, set: change))
+        // Without a placeholder: the label already stands before it.
+        TextField("", text: Binding(get: { mark + typed }, set: change))
             .focused(focus, equals: id)
             .keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
             .submitLabel(.next)
             .onSubmit { typed.isEmpty ? (focus.wrappedValue = nil) : finish(again: true) }
-            .frame(minWidth: 120, idealWidth: 200, minHeight: 44)
+            .frame(minHeight: 44).layoutValue(key: Flow.Rest.self, value: 100)
             .accessibilityLabel(label).accessibilityIdentifier("people-\(id)")
     }
 
     private func change(_ new: String) {
-        guard new.hasPrefix(Self.mark) || !typed.isEmpty else {
-            if new.isEmpty, let last = people.last { Haptics.shared.play(.light); set(last.id, false) { _ in } } else { typed = new }
+        let text = Self.marks.reduce(new) { $0.replacingOccurrences(of: $1, with: "") }
+        let marked = Self.marks.contains { new.hasPrefix($0) }
+        if !marked { turn = 1 - turn }
+        if !marked, typed.isEmpty, text.isEmpty {
+            if let last = people.last { Haptics.shared.play(.light); set(last.id, false) { _ in } }
             return
         }
-        let text = new.replacingOccurrences(of: Self.mark, with: "")
         guard text != typed else { return }
         typed = text
         // A comma ends an address, a space only a complete one: names have spaces too.

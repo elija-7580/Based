@@ -74,3 +74,5 @@ html[data-native-bars] [data-native-sheet][data-native-sheet][data-native-sheet]
 html[data-native-bars] [data-native-sheet]::backdrop { opacity: 0; }
 /* Die Freigabekarte und „Ask Based…“ stehen in der Leiste von iOS; ein Hinweis liegt darüber. */
 html[data-native-screen] .based-toast { inset-block-end: calc(var(--bar-bottom) + var(--space-3)); }
+/* In einer Unterhaltung schweben dort „Reply“ und die anderen Antworten (ThreadScreen.swift: 50 pt, darunter 10). */
+html[data-native-screen^="thread:"] .based-toast { inset-block-end: calc(var(--bar-bottom) + var(--phone-hit) + var(--space-6)); }

@@ -44,6 +44,8 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
       if (!form || !d || !parts) return;
       setProblem(undefined); form.setDeliveryError("");
       if (name === "text") form.set({ text: parts.quoted ? value + "\n\n" + parts.quoted : value });
+      // Am Text, der keine Adresse war, wird weitergeschrieben: Der Hinweis dazu gilt nicht mehr.
+      else if (name === "typed") setWrong(({ [value as Line]: _, ...rest }) => rest);
       else if (name === "subject") form.set({ subject: value });
       else if (name === "from") form.set({ accountId: value, signatureSlot: undefined });
       else if (name === "copies") form.set({ showCc: true });

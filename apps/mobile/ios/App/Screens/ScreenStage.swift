@@ -205,6 +205,8 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         watch = found?.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scroll, _ in self?.moved(scroll) }
         // A board has no list of its own: after a second nobody looks for one any more.
         looks = found == nil ? looks + 1 : 0
+        // Nor may it keep the small title of the screen before, which had been scrolled.
+        if found == nil { scrolled = false }
         if found == nil, looks < 10 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.follow() } }
         changed?()
     }

@@ -122,7 +122,7 @@ struct CalendarScreen: View {
         let day = model.on(model.day)
         Section {
             if let day { entries(day) } else { Text("No events").foregroundStyle(Palette.quiet).listRowBackground(Palette.card) }
-        } header: { header(day?.label ?? DayText.long(model.day, today: model.today), today: model.day == model.today) }
+        } header: { header(day?.label ?? DayName.long(model.day, today: model.today), today: model.day == model.today) }
     }
 
     private func entries(_ day: CalendarModel.Day) -> some View {
@@ -135,7 +135,7 @@ struct CalendarScreen: View {
 }
 
 /// Names of days that hold nothing: the workspace only describes the others.
-enum DayText {
+enum DayName {
     private static let format: DateFormatter = {
         let format = DateFormatter()
         format.calendar = DayNumber.calendar
@@ -187,8 +187,8 @@ private struct WeekStrip: View {
             store.act(.calendar, "day", day)
         } label: {
             VStack(spacing: 4) {
-                Text(String(DayText.name(day).prefix(1))).font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
-                Text(DayText.number(day)).font(.title3.weight(chosen || today ? .semibold : .regular)).monospacedDigit()
+                Text(String(DayName.name(day).prefix(1))).font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
+                Text(DayName.number(day)).font(.title3.weight(chosen || today ? .semibold : .regular)).monospacedDigit()
                     .foregroundStyle(chosen ? (today ? Color.white : Palette.ground) : today ? Palette.action : weekend ? Palette.quiet : Color.primary)
                     .frame(width: 38, height: 38).background(chosen ? (today ? Palette.action : Color.primary) : .clear, in: Circle())
                 Circle().fill(Palette.quiet).frame(width: 5, height: 5).opacity(count > 0 ? 1 : 0)
@@ -197,7 +197,7 @@ private struct WeekStrip: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DayText.spoken(day)).accessibilityValue(count == 0 ? "No events" : count == 1 ? "1 event" : "\(count) events")
-        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+        .accessibilityLabel(DayName.spoken(day)).accessibilityValue(count == 0 ? "No events" : count == 1 ? "1 event" : "\(count) events")
+        .accessibilityAddTraits(chosen ? AccessibilityTraits([.isButton, .isSelected]) : .isButton)
     }
 }

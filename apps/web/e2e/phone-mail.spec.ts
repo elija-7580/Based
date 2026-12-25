@@ -171,6 +171,9 @@ test("Neue Mail: Empfänger als Marken, falsche Adresse bleibt stehen, Datei geh
   await expect.poll(async () => (await compose(page))?.problems["to"]).toBe("Add at least one recipient.");
   expect(await ask(page, "compose", "person", "to", "nobody", true)).toBe(false);
   await expect.poll(async () => (await compose(page))?.problems["to"]).toBe("Not an email address: nobody");
+  await act(page, "compose", "set", "typed", "to");
+  // Der Hinweis zum Wort geht weg. Was beim Senden fehlte, fehlt noch.
+  await expect.poll(async () => (await compose(page))?.problems["to"]).toBe("Add at least one recipient.");
   expect(await ask(page, "compose", "person", "to", '"Brandt, Eva" <eva@praxis.example>', true)).toBe(true);
   expect(await ask(page, "compose", "person", "to", "bob@y.example", true)).toBe(true);
   await expect.poll(async () => (await compose(page))?.to).toEqual([{ id: "eva@praxis.example", label: "Brandt, Eva" }, { id: "bob@y.example", label: "bob@y.example" }]);

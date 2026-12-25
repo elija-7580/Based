@@ -155,7 +155,9 @@ private struct MessageCard: View {
                         }
                         if !message.open { Text(message.snippet).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1) }
                     }
-                    .frame(maxWidth: .infinity, minHeight: message.open ? 28 : 44, alignment: .leading).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, minHeight: message.open ? 30 : 44, alignment: .leading)
+                    // Up to the edge of the card, so the finger has its 44 points.
+                    .padding(.top, 14).contentShape(Rectangle()).padding(.top, -14)
                 }
                 .buttonStyle(PressStyle()).accessibilityValue(message.open ? "Expanded" : "Collapsed").accessibilityIdentifier("message-head")
                 if message.open, let to = message.to {
@@ -164,7 +166,8 @@ private struct MessageCard: View {
                             Text(to).lineLimit(1)
                             Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).rotationEffect(.degrees(details ? 180 : 0))
                         }
-                        .font(.subheadline).foregroundStyle(Palette.quiet).frame(minHeight: 28, alignment: .leading).contentShape(Rectangle().inset(by: -8))
+                        .font(.subheadline).foregroundStyle(Palette.quiet).frame(minHeight: 28, alignment: .leading)
+                        .padding(.bottom, 16).padding(.trailing, 16).contentShape(Rectangle()).padding(.bottom, -16).padding(.trailing, -16)
                     }
                     .buttonStyle(PressStyle()).accessibilityLabel("Details").accessibilityValue(to).accessibilityIdentifier("message-details")
                 }

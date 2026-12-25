@@ -48,8 +48,8 @@ struct HourGrid: View {
                 .refreshable { await store.refresh(.calendar) }
                 .onAppear {
                     if shown == nil { shown = model.day }
-                    // The grid has its height only after the first layout.
-                    DispatchQueue.main.async { reader.scrollTo(model.open / 60, anchor: .top) }
+                    // The grid has its height only after the first layout. The hour stands across its line, so a little room stays above.
+                    DispatchQueue.main.async { reader.scrollTo(model.open / 60, anchor: UnitPoint(x: 0.5, y: 0.03)) }
                 }
             }
         }
@@ -77,12 +77,12 @@ struct HourGrid: View {
             ForEach(visible, id: \.self) { day in
                 let today = day == model.today
                 HStack(spacing: 6) {
-                    Text(DayText.name(day)).foregroundStyle(today ? Palette.action : Palette.quiet)
-                    Text(DayText.number(day)).fontWeight(.semibold).monospacedDigit().foregroundStyle(today ? Color.white : Color.primary)
+                    Text(DayName.name(day)).foregroundStyle(today ? Palette.action : Palette.quiet)
+                    Text(DayName.number(day)).fontWeight(.semibold).monospacedDigit().foregroundStyle(today ? Color.white : Color.primary)
                         .padding(.horizontal, today ? 7 : 0).frame(minHeight: 26).background(today ? Palette.action : .clear, in: Capsule())
                 }
                 .font(.subheadline).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
-                .accessibilityElement(children: .ignore).accessibilityLabel(DayText.spoken(day)).accessibilityAddTraits(.isHeader)
+                .accessibilityElement(children: .ignore).accessibilityLabel(DayName.spoken(day)).accessibilityAddTraits(.isHeader)
             }
         }
         .frame(height: 40)
@@ -104,7 +104,7 @@ struct HourGrid: View {
                     } else { Color.clear.frame(width: Self.gutter, height: 1) }
                 }
                 ForEach(lists, id: \.day) { list in
-                    VStack(spacing: 2) {
+                    VStack(spacing: 0) {
                         ForEach(all ? list.rows : Array(list.rows.prefix(2))) { WholeRow(store: store, row: $0, narrow: count > 1) }
                         if !all, list.rows.count > 2 { Text("\(list.rows.count - 2) more").font(.caption).foregroundStyle(Palette.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6) }
                     }
@@ -120,7 +120,7 @@ struct HourGrid: View {
     private var hours: some View {
         VStack(spacing: 0) {
             ForEach(0..<24, id: \.self) { at in
-                Text(at == 0 ? "" : DayText.clock(at * 60)).font(.caption2).monospacedDigit().foregroundStyle(Palette.quiet)
+                Text(at == 0 ? "" : DayName.clock(at * 60)).font(.caption2).monospacedDigit().foregroundStyle(Palette.quiet)
                     .offset(y: -7).frame(width: Self.gutter, height: hour, alignment: .top).id(at)
             }
         }
@@ -136,7 +136,7 @@ struct HourGrid: View {
                 }
             }
             .scrollTargetLayout()
-            .background { HoldCatcher(began: began, moved: moved, ended: ended) }
+            .background { HoldCatcher(days: days.count, began: began, moved: moved, ended: ended) }
         }
         .scrollIndicators(.hidden)
         .scrollTargetBehavior(.viewAligned)
@@ -226,7 +226,7 @@ private struct DayColumn: View {
             }
         }
         .frame(height: 24 * hour)
-        .accessibilityElement(children: .contain).accessibilityLabel(DayText.spoken(day))
+        .accessibilityElement(children: .contain).accessibilityLabel(DayName.spoken(day))
     }
 
     private func y(_ minute: Int) -> CGFloat { CGFloat(minute) / 60 * hour }
@@ -252,7 +252,7 @@ private struct DayColumn: View {
                 Circle().fill(Palette.danger).frame(width: 8, height: 8)
                 Rectangle().fill(Palette.danger).frame(height: 1.5)
             }
-            .offset(x: -4, y: y((parts.hour ?? 0) * 60 + (parts.minute ?? 0)) - 4)
+            .offset(y: y((parts.hour ?? 0) * 60 + (parts.minute ?? 0)) - 4)
         }
         .allowsHitTesting(false).accessibilityHidden(true)
     }
@@ -261,7 +261,7 @@ private struct DayColumn: View {
         let ink = Color(uiColor: Palette.inks[held.row?.tint ?? "blue"] ?? Palette.quietColor)
         return VStack(alignment: .leading, spacing: 2) {
             Text(held.row?.title ?? "New event").font(.footnote.weight(.semibold)).lineLimit(1)
-            Text("\(DayText.clock(held.minute)) – \(DayText.clock(min(held.minute + held.length, 1440)))").font(.caption).monospacedDigit().lineLimit(1)
+            Text("\(DayName.clock(held.minute)) – \(DayName.clock(min(held.minute + held.length, 1440)))").font(.caption).monospacedDigit().lineLimit(1)
         }
         .foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -321,9 +321,9 @@ private struct WholeRow: View {
                     Text(row.title).font(narrow ? .caption.weight(.medium) : .footnote.weight(.medium)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     if !narrow, let end = row.end, row.lead?.check == true { Text(end).font(.caption).monospacedDigit().foregroundStyle(row.tone == "danger" ? Palette.danger : Palette.quiet) }
                 }
-                .padding(.horizontal, narrow ? 5 : 10).frame(minHeight: narrow ? 26 : 30)
+                .padding(.horizontal, narrow ? 5 : 10).frame(minHeight: narrow ? 26 : 36)
                 .background(Color(uiColor: row.tint.flatMap { Palette.grounds[$0] } ?? Palette.wellColor), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .frame(minHeight: narrow ? 30 : 36).contentShape(Rectangle())
+                .frame(minHeight: narrow ? 30 : 44).contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
         }
@@ -334,38 +334,91 @@ private struct WholeRow: View {
 /// Holds and drags inside a scroll view. A recognizer of UIKit on the scroll view itself: until it speaks, scrolling is
 /// untouched, and once it does, nothing else moves.
 private struct HoldCatcher: UIViewRepresentable {
+    let days: Int
     let began: (CGPoint, CGSize) -> Bool
     let moved: (CGPoint, CGSize) -> Void
     let ended: (Bool) -> Void
 
     func makeUIView(context: Context) -> Pad { Pad() }
-    func updateUIView(_ pad: Pad, context: Context) { pad.began = began; pad.moved = moved; pad.ended = ended }
+    func updateUIView(_ pad: Pad, context: Context) { pad.days = days; pad.began = began; pad.moved = moved; pad.ended = ended }
 
-    final class Pad: UIView {
+    final class Pad: UIView, UIGestureRecognizerDelegate {
+        var days = 1
         var began: (CGPoint, CGSize) -> Bool = { _, _ in false }
         var moved: (CGPoint, CGSize) -> Void = { _, _ in }
         var ended: (Bool) -> Void = { _ in }
         private var active = false
+        private var down = CGPoint.zero
+        private var dragged = false
+        /// Less than this is a finger that lies still, and nothing may change its time.
+        private static let slack: CGFloat = 8
+        private let beside = NSHashTable<UIGestureRecognizer>.weakObjects()
+        private var watch: NSKeyValueObservation?
+        private var settling: Task<Void, Never>?
         private lazy var hold: UILongPressGestureRecognizer = {
             let made = UILongPressGestureRecognizer(target: self, action: #selector(held))
             made.minimumPressDuration = 0.35
+            made.delegate = self
             return made
         }()
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
             hold.view?.removeGestureRecognizer(hold)
+            watch = nil
+            settling?.cancel()
             guard window != nil else { return }
             var at = superview
             while let view = at, !(view is UIScrollView) { at = view.superview }
-            at?.addGestureRecognizer(hold)
+            guard let scroll = at as? UIScrollView else { return }
+            scroll.addGestureRecognizer(hold)
+            watch = scroll.observe(\.contentOffset) { [weak self] scroll, _ in MainActor.assumeIsolated { self?.settle(scroll) } }
+        }
+
+        /// The button of an event speaks at once and would keep the hold from ever starting. So both may, and once the
+        /// hold has begun the button is let go: it must not open what is being moved. Scrolling gives way by itself.
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            guard !(other is UIPanGestureRecognizer), !(other.view is UIWindow) else { return false }
+            beside.add(other)
+            return true
+        }
+
+        private func letGo() {
+            for other in beside.allObjects where other.isEnabled { other.isEnabled = false; other.isEnabled = true }
+            beside.removeAllObjects()
+        }
+
+        /// The event is held where the finger came down, not where it has got to when the hold starts.
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            down = touch.location(in: self)
+            return true
+        }
+
+        /// VoiceOver brings an event into view without caring for the days: the columns then stand between two of them.
+        /// Once nothing moves any more, they go to the nearest.
+        private func settle(_ scroll: UIScrollView) {
+            settling?.cancel()
+            settling = Task { [weak self, weak scroll] in
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled, let self, let scroll, !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating else { return }
+                let width = self.bounds.width / CGFloat(max(self.days, 1))
+                guard width > 1 else { return }
+                let near = (scroll.contentOffset.x / width).rounded() * width
+                if abs(near - scroll.contentOffset.x) > 1 { scroll.setContentOffset(CGPoint(x: near, y: scroll.contentOffset.y), animated: false) }
+            }
         }
 
         @objc private func held(_ gesture: UILongPressGestureRecognizer) {
             let point = gesture.location(in: self)
             switch gesture.state {
-            case .began: active = began(point, bounds.size)
-            case .changed: if active { moved(point, bounds.size) }
+            case .began:
+                active = began(down, bounds.size)
+                dragged = false
+                if active { letGo() }
+            case .changed:
+                guard active else { return }
+                if hypot(point.x - down.x, point.y - down.y) > Self.slack { dragged = true }
+                if dragged { moved(point, bounds.size) }
             case .ended: if active { active = false; ended(true) }
             case .cancelled, .failed: if active { active = false; ended(false) }
             default: break

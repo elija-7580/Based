@@ -62,8 +62,8 @@ struct FormSheet: View {
     }
 
     @ToolbarContentBuilder private func buttons(_ form: FormModel) -> some ToolbarContent {
-        ToolbarItem(placement: form.save == nil ? .confirmationAction : .cancellationAction) {
-            let label = form.close ?? (form.save == nil ? "Done" : "Cancel")
+        let label = form.close ?? (form.save == nil ? "Done" : "Cancel")
+        ToolbarItem(placement: label == "Done" ? .confirmationAction : .cancellationAction) {
             Button { Haptics.shared.play(.soft); focus = nil; store.act(.form, "close") } label: {
                 if label == "Close" { Image(systemName: "xmark").accessibilityLabel("Close") } else { Text(label) }
             }
@@ -85,7 +85,8 @@ struct FormSheet: View {
             ForEach(Array(lead.lines.enumerated()), id: \.offset) { Text($1).font(.subheadline).foregroundStyle(Palette.quiet) }
         }
         .listRowBackground(Color.clear).listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
+        // The row is cut to the round corners of its group. Without room they take a piece of the first and the last line.
+        .listRowInsets(EdgeInsets(top: 12, leading: 4, bottom: 12, trailing: 4))
     }
 
     /// The field to begin with, once the sheet stands. What is filled in already is to be read first.
@@ -219,8 +220,11 @@ struct FormRow: View {
         if item.link == true {
             Button { press(item) } label: {
                 HStack(spacing: 12) {
-                    if let symbol = item.symbol { Image(systemName: symbol).foregroundStyle(Palette.quiet) }
-                    Text(part == .panel ? item.label : item.value ?? item.label).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    let text = part == .panel ? item.label : item.value ?? item.label
+                    Group {
+                        if let symbol = item.symbol { Label { Text(text) } icon: { Image(systemName: symbol).foregroundStyle(Palette.quiet) } } else { Text(text) }
+                    }
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     if part == .panel, let value = item.value { Text(value).foregroundStyle(Palette.quiet).lineLimit(1) }
                     Image(systemName: part == .panel ? "chevron.right" : "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet)
                 }
@@ -308,6 +312,7 @@ struct DayField: View {
     /// The day may be missing, and is called this then.
     var none: String?
     let tell: (String) -> Void
+    @Environment(\.dynamicTypeSize) private var size
 
     private static let format: DateFormatter = {
         let format = DateFormatter()
@@ -341,15 +346,29 @@ struct DayField: View {
         } else {
             HStack(spacing: 4) {
                 Answer(value: Self.read(value ?? "", time) ?? .now) { tell(Self.write($0, time != nil)) } content: { date in
-                    DatePicker(label, selection: date, in: (min.flatMap { Self.read($0, "00:00") } ?? .distantPast)..., displayedComponents: time == nil ? .date : [.date, .hourAndMinute])
+                    let from = min.flatMap { Self.read($0, "00:00") } ?? .distantPast
+                    Group {
+                        if size.isAccessibilitySize {
+                            DatePicker(label, selection: date, in: from..., displayedComponents: time == nil ? .date : [.date, .hourAndMinute])
+                        } else {
+                            // The day and the time each on their own: together iOS measures them too narrow outside a list
+                            // and cuts the day off ("26/12/20…").
+                            HStack(spacing: 8) {
+                                Text(label).accessibilityHidden(true)
+                                Spacer(minLength: 0)
+                                DatePicker(label, selection: date, in: from..., displayedComponents: .date).labelsHidden()
+                                if time != nil { DatePicker("\(label), time", selection: date, in: from..., displayedComponents: .hourAndMinute).labelsHidden() }
+                            }
+                        }
+                    }
                         .datePickerStyle(.compact).tint(Palette.action)
                         .environment(\.timeZone, .gmt).environment(\.calendar, DayNumber.calendar).environment(\.locale, Locale(identifier: "en_GB"))
                 }
                 if none != nil {
                     Button { Haptics.shared.play(.light); tell("") } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 36, height: 44).contentShape(Rectangle())
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(.borderless).padding(.trailing, -10).accessibilityLabel("Remove \(label.lowercased())")
+                    .buttonStyle(.borderless).padding(.trailing, -14).accessibilityLabel("Remove \(label.lowercased())")
                 }
             }
         }
