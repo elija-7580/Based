@@ -4,10 +4,11 @@
 // „Ask Based“ am Telefon (Elijá, 24.12.2026: „kurze anfragen“): ein Blatt über dem, was man gerade ansieht. Feld mit
 // Tastatur, drei Vorschläge, und nach dem Senden steht die Antwort an derselben Stelle. Der Auftrag gehört dem
 // Hauptagenten: Schließt man das Blatt oder legt das Telefon weg, läuft er weiter, die Antwort steht dann auf Home.
-import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { SkillRecord } from "@based/brain";
 import { taskCard, type TaskCardView } from "@based/brain/home";
 import { BrainClient } from "../brain/client.js";
+import { feel } from "@based/ui/native";
 import { BasedChip, BasedDialog, BasedPhoneRow } from "@based/ui/astryx";
 import { AnswerMarkdown } from "../chat/ChatMessages.js";
 import { Composer } from "../components/Composer.js";
@@ -82,11 +83,15 @@ export function PhoneAsk({ client, taskID, page, create, onClose, onNavigate }: 
     window.addEventListener("hashchange", gone);
     return () => window.removeEventListener("hashchange", gone);
   }, []);
+  // Kam die Antwort, während das Blatt offen ist, spürt man es, auch ohne hinzusehen.
+  const answered = card ? card.answer !== undefined : undefined, before = useRef(answered);
+  useEffect(() => { if (before.current === false && answered) feel("light"); before.current = answered; }, [answered]);
   const sources = card?.answer === undefined ? [] : answerSources(card.answer, card.asked);
   const leave = (r: Route) => { onClose(); onNavigate(r); };
   const send = async (text: string) => {
     if (!writable) return false;
     setError(undefined);
+    feel("light");
     const task = await rt.submit(about ? aboutPage(text, about.title, linkOf({ type: "page", id: about.id })) : text);
     setAsked(task.id);
     return true;

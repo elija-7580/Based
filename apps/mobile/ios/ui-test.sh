@@ -26,6 +26,14 @@ run() {
     CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
 }
 run build-for-testing
+# Auf einem kalten Rechner (CI, 25.12.2026, zweimal) antwortete der Simulator beim ersten Bild zu spät: „Timed out while
+# requesting screenshot“. Vor dem ersten Durchgang muss er deshalb ein Bild geliefert haben.
+warm=0
+until xcrun simctl io "$device" screenshot "${TMPDIR:-/tmp}/based-ui-warm.png" >/dev/null 2>&1; do
+  warm=$((warm + 1))
+  [ "$warm" -lt 12 ] || { echo "The simulator delivers no picture." >&2; exit 1; }
+  sleep 5
+done
 status=0
 for look in light dark; do
   xcrun simctl ui "$device" appearance "$look"

@@ -41,7 +41,8 @@ export type Route =
   /** Coding-Agenten auf dem Server (BSD-223). */
   | { name: "coding" }
   /** Agent-Detail (ein Lauf) und Projekt-Detail der Startseite (BSD-133). */
-  | { name: "agent"; id: string }
+  /** `log` (24.12.2026): das ganze Protokoll des Laufs. Ohne `log` öffnet sich die Seite des Laufs in der Datenbank „Runs“. */
+  | { name: "agent"; id: string; log?: true }
   | { name: "project"; id: string }
   /** BSD-101: `block` = Sprungziel auf der Seite („Copy link to block“). */
   | { name: "page"; id: string; block?: string };
@@ -82,7 +83,7 @@ export function routeToHash(r: Route): string {
     case "notifications": return r.request ? "notifications/" + enc(r.request) : "notifications";
     case "drive": return driveRouteToHash(r);
     case "coding": return "coding";
-    case "agent": return "agent-" + enc(r.id);
+    case "agent": return (r.log ? "agentlog-" : "agent-") + enc(r.id);
     case "project": return "project-" + enc(r.id);
     case "page": return "page-" + enc(r.id) + (r.block ? "/" + enc(r.block) : "");
   }
@@ -104,6 +105,7 @@ export function routeFromHash(hash: string): Route {
     catch { return { name: "notifications" }; }
   }
   if (h.startsWith("agent-") && h.length > 6) return { name: "agent", id: dec(h.slice(6)) };
+  if (h.startsWith("agentlog-") && h.length > 9) return { name: "agent", id: dec(h.slice(9)), log: true };
   if (h.startsWith("team-plan-") && h.length > 10) return { name: "team", plan: dec(h.slice(10)) };
   if (/^team-[a-z]+$/.test(h)) return { name: "team", tab: h.slice(5) };
   const teamItem = /^team-([a-z]+)\/(.+)$/.exec(h);
@@ -390,6 +392,17 @@ export class History {
   get canForward() {
     const t = this.active;
     return t.index < t.entries.length - 1;
+  }
+
+  /**
+   * Wo man steht und wie tief, für die Bewegung zwischen Seiten am Telefon (phone/pageSlide.ts). `key` endet auf die
+   * Zahl der offenen Ebenen. Ein Abschnitt der Einstellungen und eine Sache, die ihre Liste ersetzt, liegen tiefer.
+   */
+  get place(): { key: string; depth: number } {
+    const { id, index } = this.active, r = this.route, layers = backSteps.count();
+    const inner = r.name === "settings" ? r.page !== undefined : isDetail(r);
+    const depth = index * 2 + (inner ? 1 : 0);
+    return { key: `${id}:${depth}:${layers}`, depth: depth + layers / 100 };
   }
 
   /**

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { derivedID, isGeneratedVoiceTitle } from "@based/core";
 import type { NotificationData, unreadCount } from "@based/brain/inbox";
 import { BasedButton, BasedDialog, BasedIconButton, BasedNavRow, BasedRecordingBar, BasedTextArea, BasedToast } from "@based/ui/astryx";
+import { feel } from "@based/ui/native";
 import { editorClient } from "../editorSlot.js";
 import { Icon } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
@@ -162,10 +163,12 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       if (item.text) { unsent.acknowledge(JSON.stringify(item)); setNote(textDraft("")); }
       if (item.file) await forgetVoice(item).catch(() => {});
       show("saved");
+      feel("success");
     } catch (e) {
       const reason = e instanceof Error ? e.message : "Couldn’t save this note.";
       setError(item.file && !staged ? reason + " Only in memory. Download before leaving." : reason);
       show("retry");
+      feel("error");
     } finally { saving.current = false; }
   }, [client, unsent]);
 
@@ -196,10 +199,13 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       await forgetVoice(item).catch(() => {});
       setVoice(undefined);
       setFiled(true);
+      // Während der Aufnahme schaltet iOS die Haptik stumm; erst hier kommt sie wieder an.
+      feel("success");
     } catch (e) {
       const reason = e instanceof Error ? e.message : "Couldn’t save this note.";
       kept.current = { item, reason: staged ? reason : reason + " Only in memory. Download before leaving." };
       setVoice("failed");
+      feel("error");
       if (!shown.current) review();
     }
   }, [client]);
@@ -220,6 +226,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
 
   const fail = (reason: string) => {
     setVoice(undefined);
+    feel("error");
     if (shown.current) return;
     setError(reason);
     show("error");
@@ -229,6 +236,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     permission.current = request;
     setFiled(false);
     setVoice("starting");
+    feel("medium");
     try {
       const session = await recordNote(request.signal, (file, duration, id) => {
         recording.current = undefined;

@@ -6,7 +6,7 @@ import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSy
 import { attachWheelPassThrough } from "./database/wheelPassThrough.js";
 import { weekStartPref } from "./shell/storage.js";
 import { aiSetting } from "./shell/ai.js";
-import { isTaskTracker, parseObjectLink, plainText, viewsForBlock } from "@based/core";
+import { isRunsDatabase, isTaskTracker, parseObjectLink, plainText, viewsForBlock } from "@based/core";
 import { AreaKeys } from "./shell/AreaFootKeys.js";
 import { DatabaseView, DBContext, RowProperties, ShellSlots, useDatabaseContext, type FormRenderProps, type MentionHost, type PeekOptions, type RowActions } from "@based/database-ui";
 import "@based/database-ui/styles.css";
@@ -105,7 +105,9 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   }, []);
   // Aufgaben-Tracker (11.12.2026): Agenten und Squads als Zuständige in Personen-Feldern
   const tracker = isTaskTracker(store.blocks.get(store.databases.get(databaseID)?.blockID ?? blockID));
-  const { assignees, version } = useAssignees(editorClient(), tracker);
+  // Datenbank der Läufe (24.12.2026): das Feld „Agent“ zeigt die Namen der Agenten wie im Tracker
+  const runs = isRunsDatabase(store.blocks.get(store.databases.get(databaseID)?.blockID ?? blockID));
+  const { assignees, version } = useAssignees(editorClient(), tracker || runs);
   const phone = useIsPhone();
   const wrap = useRef<HTMLDivElement>(null);
   // Audit A20: die Tastenleiste folgt der gezeigten Ansicht (Board öffnet mit Enter, Tabelle bearbeitet)
@@ -123,7 +125,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   return (
     <>
     <div ref={wrap} data-view-keys={keyHints.length ? "" : undefined} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : {})} phone={phone && !nested} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} scope={scope} onViewChange={setViewID} />
+      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker || runs ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : runs ? { noun: ["run", "runs"] as const } : {})} phone={phone && !nested} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} scope={scope} onViewChange={setViewID} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
       {keyHints.length ? <AreaKeys testID="database-keys" hints={keyHints} /> : null}

@@ -4,12 +4,12 @@
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
 import { dueRule, finishedSince, type FinishedQuery } from "@based/brain/home";
 import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
-import { isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
+import { ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
 import { pendingReviews } from "../inbox/approval.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
 
 export type AgentAction =
@@ -82,6 +82,11 @@ export type AgentAction =
   | { op: "scheduleActivity"; id: string }
   | { op: "retryRun"; id: string; attempt?: number }
   | { op: "followUp"; id: string; text: string }
+  /** Datenbank „Runs“ (24.12.2026): anlegen, falls sie fehlt, und Läufen von vorher eine Zeile geben. */
+  | { op: "ensureRuns" }
+  /** Lauf hinter einer Zeile der Datenbank „Runs“ und umgekehrt. */
+  | { op: "runOfRow"; rowID: string }
+  | { op: "rowOfRun"; id: string }
   /** Plans im Bereich Agents (11.12.2026): aus einer Vorlage anlegen, Name/Ziel/Budget ändern, löschen. */
   | { op: "createPlanFromTemplate"; templateID: string; input: { name: string; goal: string; projectID?: string; budgetEUR?: number } }
   | { op: "updatePlan"; id: string; patch: Partial<PlanInput> }
@@ -166,6 +171,8 @@ export class AgentHost {
   }
   /** Aufgaben-Tracker: Agent oder Squad als Zuständiger wird ein Lauf, das Ergebnis kommt in die Aufgabe (11.12.2026). */
   private readonly taskRows: TaskRowAgents;
+  /** Läufe als Zeilen der Datenbank „Runs“ (24.12.2026, brain agents/runRows.ts). */
+  private readonly runRows: RunRows;
   readonly inbox: InboxStore;
   private dirty = false;
   /** Routinen mit Auslösern: hört auf Änderungen, die in diesem Worker entstehen. */
@@ -175,13 +182,14 @@ export class AgentHost {
   private readonly rulesOff: () => void;
 
   /** `autoSync`: der Eingang gleicht sich nach Änderungen an Läufen und Aufträgen von selbst ab (im Store-Worker an). */
-  constructor(private readonly store: WorkspaceStore, private readonly tools: () => Promise<WorkspaceTools> = () => import("@based/brain/tools").then((m) => new m.WorkspaceTools(store, { groups: ["pages"] })), private readonly opts: { autoSync?: boolean } = {}) {
+  constructor(private readonly store: WorkspaceStore, private readonly tools: () => Promise<WorkspaceTools> = () => import("@based/brain/tools").then((m) => new m.WorkspaceTools(store, { groups: ["pages"] })), private readonly opts: { autoSync?: boolean; /** dürfen Zeilen der Datenbank „Runs“ entstehen? (host.ts `serverKnowsRuns`) */ runRows?: () => boolean } = {}) {
     this.agents = new AgentStore(store);
     this.rulesOff = addCompanyPolicySource(() => companyPolicyRecord(store));
     const file: unknown = store.persistence;
     this.routines = new RoutineWatcher(store, () => this.agents.schedules(), hasMeta(file) ? { journal: routineJournal(file) } : {});
     this.inbox = new InboxStore(store, this.agents);
     this.taskRows = new TaskRowAgents(store, this.agents, { onError: (e) => console.warn("task assignee:", e) });
+    this.runRows = new RunRows(store, this.agents, { onError: (e) => console.warn("run row:", e), ...(opts.runRows ? { allowed: opts.runRows } : {}) });
   }
 
   private snapshot(): AgentSnapshot {
@@ -386,6 +394,20 @@ export class AgentHost {
         return result;
       });
       case "followUp": return this.checked(() => s.followUp(a.id, a.text));
+      case "ensureRuns": {
+        const home = ensureWorkspaceRuns(this.store);
+        if (!home) return undefined;
+        const trashed = this.store.blocks.get(home.blockID)?.trashedAt !== undefined;
+        if (!trashed) this.runRows.backfill();
+        return { blockID: home.blockID, trashed, ...(this.runRows.allowed ? {} : { waiting: true }) };
+      }
+      case "runOfRow": return runOfRow(this.store.blocks.get(a.rowID));
+      case "rowOfRun": {
+        // Läufe von vorher: die Zeile entsteht, sobald jemand sie braucht.
+        if (!this.store.blocks.has(runRowID(a.id))) this.runRows.sync(a.id);
+        const row = this.store.blocks.get(runRowID(a.id));
+        return row && row.trashedAt === undefined && runOfRow(row) === a.id ? row.id : undefined;
+      }
       case "createPlanFromTemplate": return this.checked(() => s.createPlanFromTemplate(a.templateID, a.input));
       case "updatePlan": return this.checked(() => s.updatePlan(a.id, a.patch));
       case "deletePlan": return this.checked(() => s.deletePlan(a.id));
@@ -477,6 +499,7 @@ export class AgentHost {
   /** Hat sich ein Agenten-Record geändert (lokal, anderer Tab oder Sync)? Gelöschte erkennt man am fehlenden Block. */
   noteChange(change: StoreChange) {
     this.taskRows.noteChange(change);
+    this.runRows.noteChange(change);
     this.routines.note(change);
     for (const key of change.keys) {
       const { kind, id } = parseKey(key);

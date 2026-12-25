@@ -136,7 +136,7 @@ for (const theme of ["light", "dark"] as const) {
     // „Open“ führt zum Lauf (blendet beim Überfahren ein, BasedListRow); zurück in den Bereich
     await part.hover();
     await part.getByRole("button", { name: /^Open/ }).click();
-    await expect(page).toHaveURL(/#agent-/);
+    await expect(page).toHaveURL(/#page-/);
     await page.goBack();
     await expect(page.getByTestId("team-screen")).toBeVisible();
 
@@ -294,7 +294,8 @@ for (const theme of ["light", "dark"] as const) {
 
     // W öffnet den laufenden Lauf des gewählten Agenten
     await page.keyboard.press("w");
-    await expect(page).toHaveURL(/#agent-/);
+    // ein laufender Lauf öffnet sich mit dem Protokoll, in dem man zusieht; fertige Läufe öffnen ihre Seite
+    await expect(page).toHaveURL(/#agentlog-/);
     await page.goBack();
 
     // fertig: ruht wieder, der Lauf steht im Balken von heute

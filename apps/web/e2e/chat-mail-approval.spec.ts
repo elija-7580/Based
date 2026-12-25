@@ -61,6 +61,25 @@ for (const theme of ["light", "dark"]) for (const [width, height] of [[1280, 820
   });
 }
 
+test("Wächst der Verlauf genau beim eigenen Rollen, bleibt sein Ende im Bild; wer hochrollt, bleibt dort", async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await open(page);
+  await ask(page, REPLY);
+  await expect(allow(page)).toBeEnabled();
+  const log = panel(page).getByTestId("chat-messages");
+  const rest = () => log.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  const grow = () => log.evaluate((el) => { const line = document.createElement("div"); line.style.height = "60px"; el.append(line); });
+  await expect.poll(rest).toBeLessThanOrEqual(1);
+  // Das Ereignis zum eigenen Rollen kommt erst, wenn der Verlauf schon höher ist.
+  await log.evaluate((el) => { const line = document.createElement("div"); line.style.height = "60px"; el.append(line); el.dispatchEvent(new Event("scroll")); });
+  await expect.poll(rest).toBeLessThanOrEqual(1);
+  await log.evaluate((el) => { el.scrollTop -= 80; });
+  await expect.poll(rest).toBeGreaterThan(60);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await grow();
+  expect(await rest()).toBeGreaterThan(120);
+});
+
 test("ohne geprüfte Empfänger wartet Allow, auch per Taste; Deny geht", async ({ page }) => {
   await open(page);
   // Der Server fällt aus, gleich nachdem die Mail festgelegt wurde.

@@ -362,6 +362,104 @@ export function ensureWorkspaceTasks(store: WorkspaceStore): { blockID: string; 
   return { blockID: c.blockID, databaseID: c.databaseID, created: true };
 }
 
+// MARK: Läufe der Agenten als Datenbank (Elija 24.12.2026)
+//
+// „Diese Runs gehören einfach in eine Datenbank“: jeder Lauf eines Agenten steht als Zeile in einer gewöhnlichen
+// Datenbank „Runs“, sein Ergebnis ist der Inhalt der Seite. Der Lauf selbst bleibt der Record `agentRun` (er führt
+// aus); die Zeile ist das, was man ansieht, verlinkt, filtert und kommentiert. Feste Kennungen, damit zwei Geräte
+// dieselben Records anlegen. Was in die Zeile kommt, steht in `@based/brain` (agents/runRows.ts).
+export const RUNS_TRACKER_KIND = "runs";
+const wsRunID = (n: number) => "00000000-0000-4000-8000-0000A6E5" + n.toString(16).toUpperCase().padStart(4, "0");
+export const WORKSPACE_RUNS_BLOCK_ID = wsRunID(1);
+export const WORKSPACE_RUNS_DATABASE_ID = wsRunID(2);
+/** Stufen eines Laufs in der Reihenfolge des Boards; `key` ist der Stand am Lauf (`RunStatus`). */
+export const RUN_ROW_STATUSES: readonly { key: string; name: string; color: string; group: 0 | 1 | 2 }[] = [
+  { key: "queued", name: "Queued", color: "default", group: 0 },
+  { key: "needsYou", name: "Needs you", color: "blue", group: 1 }, { key: "running", name: "Working", color: "gray", group: 1 },
+  { key: "done", name: "Done", color: "green", group: 2 }, { key: "failed", name: "Failed", color: "red", group: 2 }, { key: "cancelled", name: "Stopped", color: "gray", group: 2 },
+];
+/** Woher ein Lauf kommt (Auswahl „Source“). */
+export const RUN_ROW_SOURCES = ["Home", "Task", "Routine", "Plan", "Assigned"] as const;
+export type RunRowSource = (typeof RUN_ROW_SOURCES)[number];
+/** Kennungen der Spalten (fest je Workspace). „Task“ entsteht erst mit dem ersten Lauf zu einer Aufgabe des Bereichs. */
+export const RUN_ROW_PROPERTIES = {
+  status: wsRunID(0x10), agent: wsRunID(0x20), started: wsRunID(0x21), minutes: wsRunID(0x22), cost: wsRunID(0x23),
+  source: wsRunID(0x24), task: wsRunID(0x30), follows: wsRunID(0x31), summary: wsRunID(0x32),
+} as const;
+export const runRowStatusOption = (key: string): string | undefined => {
+  const i = RUN_ROW_STATUSES.findIndex((s) => s.key === key);
+  return i < 0 ? undefined : wsRunID(0x11 + i);
+};
+export const runRowSourceOption = (source: RunRowSource): string => wsRunID(0x25 + RUN_ROW_SOURCES.indexOf(source));
+
+/** Ist das der Block der Datenbank „Runs“? */
+export const isRunsDatabase = (b: Block | undefined): boolean => b?.props?.tracker === RUNS_TRACKER_KIND;
+
+/**
+ * Die Datenbank der Läufe: gibt es sie (auch im Papierkorb), bleibt sie, wie sie ist; sonst wird sie oben im Workspace
+ * angelegt (nicht rückgängig zu machen, wie der Tracker des Bereichs „Tasks“). `undefined`: die Kennung ist anders belegt.
+ */
+export function ensureWorkspaceRuns(store: WorkspaceStore): { blockID: string; databaseID: string; created: boolean } | undefined {
+  const b = store.blocks.get(WORKSPACE_RUNS_BLOCK_ID);
+  if (b) {
+    const ok = b.props?.databaseID === WORKSPACE_RUNS_DATABASE_ID && store.databases.has(WORKSPACE_RUNS_DATABASE_ID);
+    return ok ? { blockID: b.id, databaseID: WORKSPACE_RUNS_DATABASE_ID, created: false } : undefined;
+  }
+  if (store.databases.has(WORKSPACE_RUNS_DATABASE_ID)) return undefined;
+  store.transact("New runs database", (tx) => {
+    const t = store.now();
+    const P = RUN_ROW_PROPERTIES;
+    const status: PropertySchema = { id: P.status, name: "Status", type: "status" };
+    status.options = RUN_ROW_STATUSES.map((o, i) => ({ id: wsRunID(0x11 + i), name: o.name, color: o.color }));
+    status.statusGroups = TASK_STATUS_GROUPS.map((g, i) => ({ id: wsRunID(0x18 + i), name: g.name, color: g.color, optionIDs: status.options!.filter((_, k) => RUN_ROW_STATUSES[k]!.group === i).map((o) => o.id) }));
+    const agent: PropertySchema = { id: P.agent, name: "Agent", type: "person" };
+    const started: PropertySchema = { id: P.started, name: "Started", type: "date" };
+    const minutes: PropertySchema = { id: P.minutes, name: "Minutes", type: "number" };
+    const cost: PropertySchema = { id: P.cost, name: "Cost (€)", type: "number" };
+    const source: PropertySchema = { id: P.source, name: "Source", type: "select", options: RUN_ROW_SOURCES.map((name) => ({ id: runRowSourceOption(name), name, color: "default" })) };
+    // Letzter Stand in einer Zeile (worauf der Lauf wartet, erste Zeile des Ergebnisses): steht auf der Karte im Board.
+    const summary: PropertySchema = { id: P.summary, name: "Summary", type: "text" };
+    const follows: PropertySchema = { id: P.follows, name: "Follows", type: "relation", relation: { databaseID: WORKSPACE_RUNS_DATABASE_ID } };
+    const db: Database = {
+      id: WORKSPACE_RUNS_DATABASE_ID, blockID: WORKSPACE_RUNS_BLOCK_ID, title: "Runs", createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP },
+      properties: [{ id: TITLE_PROPERTY_ID, name: "Name", type: "title" }, status, agent, summary, started, minutes, cost, source, follows],
+    };
+    tx.put({ kind: "database", data: db });
+    const keys = keysBetween(2, undefined, undefined);
+    const newest = [{ propertyID: started.id, ascending: false }];
+    const show = (...ids: string[]) => db.properties.map((p) => ({ id: p.id, visible: ids.includes(p.id) }));
+    const board = newView(store, db.id, WORKSPACE_RUNS_BLOCK_ID, "Board", "board", keys[0]!);
+    board.id = wsRunID(0x40);
+    // Jeder Lauf hat einen Stand: die leere Spalte bleibt zu; Stufen ohne Lauf zeigt das Board nicht.
+    board.groupBy = { propertyID: status.id, hiddenGroups: [""], hideEmptyGroups: true };
+    board.sorts = newest;
+    board.properties = show(TITLE_PROPERTY_ID, agent.id, summary.id);
+    const all = newView(store, db.id, WORKSPACE_RUNS_BLOCK_ID, "All runs", "table", keys[1]!);
+    all.id = wsRunID(0x41);
+    all.sorts = newest;
+    const widths: Record<string, number> = { [TITLE_PROPERTY_ID]: 280, [status.id]: 120, [agent.id]: 140, [summary.id]: 260, [started.id]: 150, [minutes.id]: 90, [cost.id]: 90, [source.id]: 110 };
+    all.properties = show(TITLE_PROPERTY_ID, status.id, agent.id, summary.id, started.id, minutes.id, cost.id, source.id).map((p) => (widths[p.id] ? { ...p, width: widths[p.id]! } : p));
+    for (const v of [board, all]) tx.put({ kind: "view", data: v });
+    const block = newBlock(store, { type: "databasePage", parent: "w", sk: sortKeyIn(store, "w", undefined) });
+    block.id = WORKSPACE_RUNS_BLOCK_ID;
+    block.props = { databaseID: db.id, viewIDs: [board.id, all.id], tracker: RUNS_TRACKER_KIND };
+    tx.put({ kind: "block", data: block });
+  }, { undoable: false });
+  return { blockID: WORKSPACE_RUNS_BLOCK_ID, databaseID: WORKSPACE_RUNS_DATABASE_ID, created: true };
+}
+
+/** Spalte „Task“ der Läufe (Relation auf den Tracker des Bereichs „Tasks“): entsteht beim ersten Lauf, der sie braucht. */
+export function ensureRunTaskProperty(store: WorkspaceStore): string | undefined {
+  const db = store.databases.get(WORKSPACE_RUNS_DATABASE_ID);
+  if (!db || !store.databases.has(WORKSPACE_TASKS_DATABASE_ID)) return undefined;
+  if (db.properties.some((p) => p.id === RUN_ROW_PROPERTIES.task)) return RUN_ROW_PROPERTIES.task;
+  if (db.locked || store.isReadOnly) return undefined;
+  store.transact("Add property", (tx) => updDB(tx, store, db.id, (d) => {
+    d.properties.push({ id: RUN_ROW_PROPERTIES.task, name: uniquePropertyName("Task", d), type: "relation", relation: { databaseID: WORKSPACE_TASKS_DATABASE_ID } });
+  }), { undoable: false });
+  return RUN_ROW_PROPERTIES.task;
+}
+
 // MARK: Wiederholung von Aufgaben (Abnahme 22.12.2026)
 //
 // Eine Aufgabe wiederholt sich über ein gewöhnliches Auswahl-Feld „Repeat“ (Daily … Yearly). Das Feld entsteht erst,
@@ -700,6 +798,8 @@ export interface AddRowOptions {
    * nach einem Neustart noch einmal, entsteht keine zweite Zeile). Gibt es den Block schon, wird nichts angelegt.
    */
   id?: string;
+  /** `false`: kein Undo-Schritt (Zeilen, die Based selbst führt, z. B. die Läufe der Agenten). */
+  undoable?: boolean;
 }
 
 /** Neue Zeile; vergibt die nächste ID-Nummer und verlinkt two-way-Relationen. Ein Undo-Schritt. */
@@ -740,7 +840,7 @@ export function addRow(store: WorkspaceStore, databaseID: string, opts: AddRowOp
     assignUniqueID(store, tx, databaseID, id);
     linkMirrors(store, id, tx);
     return id;
-  });
+  }, opts.undoable === false ? { undoable: false } : {});
 }
 
 /** Vorlage (Zeile mit `isTemplate`); erscheint nie in Ansichten. */

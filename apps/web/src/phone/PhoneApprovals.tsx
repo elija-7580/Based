@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain";
 import { approvalText, type HomeItem } from "@based/brain/home";
 import { BasedPhoneRow, BasedReviewCard } from "@based/ui/astryx";
+import { feel } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
 import { ApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
@@ -111,8 +112,10 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
         if (!review) throw new Error("This request changed. Read it again.");
         await client.agents<string>({ op: "reviewRequest", id: review.id, revision: review.revision, ok: allow });
       } else await tasksRuntime(client).agents.approve(needs.runID, needs.callID, allow);
+      feel(allow ? "success" : "light");
       onAnswered(allow);
     } catch {
+      feel("error");
       setError("Could not confirm this. Read it again before you decide.");
       reload();
       setBusy(false);

@@ -33,6 +33,7 @@ final class BasedScene: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         NativeInbox.active = controller.inbox
         controller.inbox.notify()
+        Haptics.shared.prepare()
     }
 
     func sceneWillResignActive(_ scene: UIScene) {
