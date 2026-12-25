@@ -13,6 +13,7 @@ import { useCompanyLabel, useCompanySignIn } from "../components/CompanySignIn.j
 import { useSecondFactor } from "../components/SecondFactor.js";
 import type { SyncConfig } from "../worker/protocol.js";
 import { LogoIntro } from "../components/LogoIntro.js";
+import { Figure } from "./Desk.js";
 import { PairingCode, ScanPairing, useInvitation, usePairing } from "./Pairing.js";
 import "./welcome.css";
 
@@ -113,7 +114,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     company.start(server, async () => { await prepare(); return startCompanySignIn(server, mode === "invite" ? code : undefined); });
   };
   const waiting = busy || company.busy;
-  return <main className="content welcome workspace-start" data-testid="workspace-start">
+  return <main className="content welcome workspace-start" data-testid="workspace-start" data-tone="sun" data-theme="light">
     <div className="column">
       <header className="welcome-head">
         <LogoIntro />
@@ -162,5 +163,6 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       </div>}
       <p className="t-desc">{join ? byAccount ? "Signing in gives this device its own key. You can sign it out later in Sync & server on any signed-in device." : "A device token gives this device access to the workspace. You can revoke it later from the main device." : "You can connect mail, calendars and models later in Connections."}</p>
     </div>
+    <Figure name={join ? "plug" : "run"} />
   </main>;
 }

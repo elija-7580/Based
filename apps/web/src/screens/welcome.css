@@ -1,27 +1,60 @@
 /* BSD-275: Willkommensbildschirm beim ersten Start (screens/Welcome.tsx). Nur Tokens (tokens-only.test.ts). */
-.welcome .column { gap: var(--space-6); padding-top: var(--space-6); }
-.welcome-head { display: flex; flex-direction: column; gap: var(--space-2); }
-.welcome-head h1 { margin: 0; }
+.content.welcome { padding-top: 0; overflow-x: hidden; }
+.welcome .column { gap: var(--space-6); }
+
+/* Tisch (Desk.tsx): farbige Fläche von Rand zu Rand, die Figur steht auf der unteren Kante. Die Farben sind die der
+   Website und stehen nur hier; darauf gelten immer die hellen Werte (data-theme="light"). */
+[data-tone="sun"] { --desk: var(--desk-sun); }
+[data-tone="mint"] { --desk: var(--desk-mint); }
+[data-tone="sky"] { --desk: var(--desk-sky); }
+[data-tone="peach"] { --desk: var(--desk-peach); }
+[data-tone="lilac"] { --desk: var(--desk-lilac); }
+.desk, .workspace-start { --muted: color-mix(in srgb, var(--ink) 76%, var(--desk)); --color-text-secondary: var(--muted); --unit: 0.05rem; color: var(--ink); color-scheme: light; }
+.desk { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: var(--space-5); min-height: 19.75rem; box-sizing: border-box; padding-top: calc(var(--space-8) + var(--space-3)); }
+/* von Rand zu Rand ohne waagrechten Rollweg: der Schatten zählt nicht zur Größe */
+.desk::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--desk); box-shadow: 0 0 0 100vmax var(--desk); clip-path: inset(0 -100vmax); }
+/* Neben dem Logo steht der Titel in einer Zeile, in jeder Schrift und auch als „Based Notes“: die Textspalte ist so breit
+   wie er, die Figur gibt nach. Sonst wäre dieser Schritt höher als die übrigen. */
+.desk-text { flex: 1 0 0; min-width: min-content; align-self: stretch; display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-6); }
+.desk-text h1, .welcome-head h1 { margin: 0; text-wrap: balance; }
+.desk .logo-intro ~ h1 { white-space: nowrap; }
+/* Punkte oben, Titel unten: beides bleibt von Schritt zu Schritt an seinem Platz */
+.desk .tour-dots { margin-bottom: auto; padding-bottom: var(--space-3); }
+.desk .tour-dots li { background: var(--ink); opacity: 0.25; }
+.desk .tour-dots li[aria-current="step"] { opacity: 1; }
+.desk-figure { display: block; flex: 0 1 auto; min-width: 0; width: calc(var(--figure) * var(--unit)); max-width: 100%; height: auto; user-select: none; pointer-events: none; }
+
+/* Blauer Kugelschreiber: so hoch wie die Schrift daneben */
+.pen-struck { position: relative; white-space: nowrap; }
+.pen-struck::after { content: ""; position: absolute; inset: 0.1em -0.1em 0; background: url("./figures/strike.svg") center / 100% 100% no-repeat; }
+.pen-text { display: inline-block; height: 0.88em; width: auto; vertical-align: -0.08em; margin-left: 0.1em; rotate: -4deg; user-select: none; }
+/* auf dunklem Grund braucht die Tinte mehr Licht; auf dem Tisch bleibt sie, wie sie ist */
+[data-theme="dark"] .tour-extra .pen-text { filter: brightness(1.7); }
+.pen-text[data-low] { height: 0.98em; vertical-align: -0.16em; }
+
+.welcome-head:not(.desk) { display: flex; flex-direction: column; gap: var(--space-2); }
 /* Logo-Intro über der Überschrift: optisch bündig mit dem Text (das Zeichen hat links Luft im Raster) */
-.welcome-head .logo-intro { margin-bottom: var(--space-2); margin-left: calc(var(--space-3) * -1); }
-/* niedriges Fenster (900 × 600): das Zeichen steht links neben Überschrift und Text, damit alle Wege ohne Scrollen sichtbar bleiben */
-/* BSD-551: nur, wenn das Zeichen da ist (Schritt „Welcome“); sonst stünden Überschrift und Text nebeneinander */
+.logo-intro { margin-bottom: var(--space-1); margin-left: calc(var(--space-3) * -1); }
+/* niedriges Fenster (900 × 600): alles enger, damit alle Wege ohne Scrollen sichtbar bleiben */
 @media (max-height: 44em) {
-  .welcome-head:has(.logo-intro) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); align-items: center; }
-  .welcome-head .logo-intro { grid-row: 1 / span 2; margin-bottom: 0; }
-  /* BSD-551: mit den Fortschrittspunkten enger, damit alle Wege und „Continue“ ohne Scrollen sichtbar bleiben */
-  .welcome .column { gap: var(--space-4); padding-top: 0; }
+  .welcome .column { gap: var(--space-4); }
   .welcome-tour { gap: var(--space-4); }
+  .desk { min-height: 9.5rem; padding-top: var(--space-5); --unit: 0.036rem; }
+  .desk-text { padding-bottom: var(--space-4); }
+  .desk .tour-dots { padding-bottom: var(--space-1); }
+  .desk .logo-intro { width: var(--space-7); margin-block: 0; }
+  .desk h1 { font-size: 1.5rem; }
+  .desk .welcome-lead { font-size: var(--type-ui-size); }
 }
 .welcome-lead { margin: 0; font-size: var(--type-body-size); }
 
 .welcome-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--page-measure) / 3), 1fr)); gap: var(--space-3); }
 .welcome-choice {
   display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; text-align: left; border: 0; cursor: pointer;
-  padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-raised); color: var(--ink);
+  padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--ink);
   transition: background var(--duration-fast) var(--ease-out);
 }
-@media (hover: hover) { .welcome-choice:hover:not(:disabled) { background: var(--selected); } }
+@media (hover: hover) { .welcome-choice:hover:not(:disabled) { background: var(--surface-raised); } }
 .welcome-choice:disabled { cursor: default; opacity: 0.6; }
 /* verschachtelte Rundung: Kachel innen = Karte außen minus Abstand */
 .welcome-choice .tile { border-radius: calc(var(--radius-xl) - var(--space-2)); }
@@ -44,35 +77,49 @@
 .welcome-choice.compact .tile { border-radius: calc(var(--radius-lg) - var(--space-1)); }
 .welcome-choice.compact .welcome-choice-text { gap: 0; }
 
-/* BSD-551: Einstieg in Schritten (WelcomeTour.tsx) – Fortschrittspunkte, Punkte als Flächen mit Kachel, Aktionen unten. */
+/* BSD-551: Einstieg in Schritten (WelcomeTour.tsx) – Fortschrittspunkte, Punkte als Zeilen mit Linie, Aktionen unten. */
 .welcome-tour { display: flex; flex-direction: column; gap: var(--space-5); }
 .tour-dots { display: flex; gap: var(--space-2); margin: 0; padding: 0; list-style: none; user-select: none; }
 .tour-dots li { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--muted); opacity: 0.4; }
 .tour-dots li[aria-current="step"] { background: var(--ink); opacity: 1; }
-.tour-points { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.tour-points { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .tour-point {
   display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0;
-  padding: var(--space-3) var(--space-4); border-radius: var(--radius-xl); background: var(--surface-raised);
+  padding: var(--space-3) 0;
 }
-/* verschachtelte Rundung wie bei den Karten der Wahl: Kachel innen = Fläche außen minus Abstand */
-.tour-point .tile { border-radius: calc(var(--radius-xl) - var(--space-2)); }
+.tour-point + .tour-point { border-top: 1px solid var(--line); }
+/* Vertrag: der Absatz steht, wo sonst das Icon steht */
+.clause { flex: none; min-width: 2.25rem; font-weight: var(--weight-heading); font-variant-numeric: tabular-nums; }
 .tour-point-title { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; user-select: none; }
 .tour-point-title strong { font-weight: var(--weight-heading); overflow-wrap: anywhere; }
 .tour-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .tour-actions .grow { flex: 1; }
 .tour-actions .welcome-foot { flex: 1 1 calc(var(--page-measure) / 2); }
 .tour-next { display: contents; }
-.tour-extra { display: flex; }
+.tour-extra { display: flex; align-items: center; gap: var(--space-3); }
+.tour-extra .grow { flex: 1; }
+.tour-extra .pen-text { height: 1.9rem; }
 /* BSD-620: Nach einem Mausklick setzt der Einstieg den Fokus ohne Rahmen; die erste Taste zeigt ihn wieder. */
 [data-quiet-focus] :focus-visible { outline: none; box-shadow: none; }
 
-.workspace-start { min-height: 100%; box-sizing: border-box; }
-.workspace-start .column { max-width: 35rem; margin-inline: auto; padding-block: clamp(var(--space-5), 12dvh, 10rem); }
+/* Erste Frage: die ganze Fläche ist der Tisch, die Figur läuft auf der Fensterkante. */
+.content.workspace-start { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; background: var(--desk); padding-bottom: 0; --unit: 0.07rem; }
+.workspace-start .column { width: 100%; max-width: 35rem; margin-inline: auto; padding-block: clamp(var(--space-5), 12dvh, 10rem) var(--space-6); }
+.workspace-start > .desk-figure { margin: auto max(0rem, 50% - 17.5rem) 0 auto; }
 .workspace-start .welcome-choices { gap: var(--space-2); }
 .workspace-start .welcome-choices > button { min-height: 2.75rem; }
-.workspace-start .welcome-head h1 { letter-spacing: -.03em; text-wrap: balance; }
+.workspace-start .welcome-head h1 { letter-spacing: -.03em; }
+/* Anmelden: die Felder brauchen Platz, die Figur wird kleiner */
+.content.workspace-start:has(form) { --unit: 0.048rem; }
+.workspace-start:has(form) .column { padding-block: var(--space-6) var(--space-4); }
+@media (max-height: 44em) { .content.workspace-start { --unit: 0.05rem; } }
 @media (max-width: 40rem) {
   .workspace-start .column { padding-block: var(--space-6); }
+  .desk { flex-direction: column; align-items: stretch; gap: 0; min-height: 0; padding-top: var(--space-5); --unit: 0.039rem; }
+  .desk-text { flex: none; min-width: 0; padding-bottom: var(--space-3); }
+  .desk .logo-intro ~ h1 { white-space: normal; }
+  .desk .desk-figure { align-self: flex-end; }
+  .desk .tour-dots { padding-bottom: var(--space-1); }
   .welcome .tour-actions > .grow { display: none; }
   .welcome .tour-actions { justify-content: space-between; row-gap: var(--space-2); }
   .welcome .tour-actions:has(.tour-next button[data-variant="secondary"]) > button:first-child { width: 100%; min-height: 2.75rem; }

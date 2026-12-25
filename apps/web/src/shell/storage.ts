@@ -145,24 +145,44 @@ export const recentPages = {
  */
 const startPageListeners = new Set<() => void>();
 const START_PAGE_FALLBACK = "based.startPage.fallback";
+const START_PAGE_AUTO = "based.startPage.auto";
 const START_PAGE_DECIDED = "based.startPage.decided";
 const START_PAGE_TRASHED = "based.startPage.trashed";
+const storedPage = (key: string): string | undefined => {
+  const v = read<unknown>(key, undefined);
+  return typeof v === "string" && v ? v : undefined;
+};
 export const startPage = {
-  get: (): string | undefined => {
-    const v = read<unknown>("based.startPage", undefined);
-    return typeof v === "string" && v ? v : undefined;
-  },
+  /** Wohin Home ohne AI führt: die gewählte Seite, sonst die automatisch besetzte. */
+  get: (): string | undefined => startPage.withAgents() ?? startPage.auto(),
   // An automatic start page for notes mode should never hide the agent dashboard.
   // Existing choices without a marker remain explicit, even on older devices.
+  /** Die selbst gewählte Seite (nie eine automatisch besetzte). */
   withAgents: (): string | undefined => {
-    const id = startPage.get();
+    const id = storedPage("based.startPage");
     return id && read<unknown>(START_PAGE_FALLBACK, undefined) !== id ? id : undefined;
   },
+  /**
+   * Die Seite, die die Shell ohne AI von sich aus als Home besetzt hat. Sie steht seit 24.12.2026 unter einem eigenen
+   * Schlüssel: bis dahin überschrieb sie die Wahl des Nutzers, sobald dessen Seite im Workspace (noch) fehlte, und galt
+   * vor dem 21.12. danach selbst als gewählt. Ältere Einträge (Wahl mit Markierung) werden weiter gelesen.
+   */
+  auto: (): string | undefined => {
+    const id = storedPage("based.startPage");
+    return storedPage(START_PAGE_AUTO) ?? (id && read<unknown>(START_PAGE_FALLBACK, undefined) === id ? id : undefined);
+  },
   set: (id: string | undefined, source: "user" | "fallback" = "user") => {
-    write("based.startPage", id);
-    write(START_PAGE_FALLBACK, source === "fallback" ? id : undefined);
-    write(START_PAGE_DECIDED, true);
-    write(START_PAGE_TRASHED, undefined);
+    if (source === "fallback") {
+      // Eine alte automatische Besetzung räumt ihren Platz; eine echte Wahl bleibt unberührt.
+      if (!startPage.withAgents()) { write("based.startPage", undefined); write(START_PAGE_FALLBACK, undefined); }
+      write(START_PAGE_AUTO, id);
+    } else {
+      write("based.startPage", id);
+      write(START_PAGE_FALLBACK, undefined);
+      write(START_PAGE_AUTO, undefined);
+      write(START_PAGE_DECIDED, true);
+      write(START_PAGE_TRASHED, undefined);
+    }
     startPageListeners.forEach((f) => f());
   },
   /**
@@ -191,6 +211,20 @@ export const startPage = {
  */
 export function homeTarget(chosen: string | undefined, live?: { has(id: string): boolean }): { name: "page"; id: string } | { name: "home" } {
   return chosen && (!live || live.has(chosen)) ? { name: "page", id: chosen } : { name: "home" };
+}
+
+/**
+ * Welche Seite ohne AI als Home gilt: die gewählte, solange der Workspace sie kennt (auch im Papierkorb) oder noch
+ * lädt; kennt er sie nicht, die automatisch besetzte. Die Wahl selbst wird dabei nie überschrieben.
+ */
+export function homeChoiceFor(
+  chosen: string | undefined,
+  auto: string | undefined,
+  outline: { nodes: Readonly<Record<string, unknown>>; trash: readonly { id: string }[] } | undefined,
+): string | undefined {
+  if (!chosen) return auto;
+  if (!outline || outline.nodes[chosen] || outline.trash.some((t) => t.id === chosen)) return chosen;
+  return auto ?? chosen;
 }
 
 /**

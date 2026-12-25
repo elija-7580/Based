@@ -108,8 +108,8 @@ test("Leerzustand → Senden → Karte durchläuft Zustände → landet; Undo; R
     await expect(page.getByTestId("home")).toBeVisible();
     await expect(group(page, "finished").getByTestId("home-row").filter({ hasText: "Buy milk tomorrow" })).toBeVisible();
     await expect(group(page, "tomorrow").getByTestId("home-row").filter({ hasText: "Buy milk tomorrow" })).toBeVisible();
-    // Home beginnt mit dem Überblick; die offene Anfrage steht als Reiter daneben
-    await page.getByRole("radio", { name: "Some thought #invalid" }).click();
+    // Home beginnt mit dem Überblick; die offene Anfrage steht als eigener Abschnitt über den Projekten (24.12.2026)
+    await expect(page.getByTestId("home-request-section")).toContainText("Some thought #invalid");
     await expect(card(page)).toHaveAttribute("data-phase", "fallback");
   } finally {
     await ctx.close();
@@ -218,7 +218,7 @@ test("Projekt-Detail aus echten Records", async ({ page }) => {
 });
 
 test("Work progress opens the matching row and respects the current view", async ({ page }) => {
-  // abgeschaltet im Standard (steht schon im Satz oben), über „Customize overview“ wählbar
+  // abgeschaltet im Standard (steht schon im Satz oben), über „Customize this page“ wählbar
   await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ progress: true })));
   await open(page);
   await seedDue(page);
@@ -227,10 +227,10 @@ test("Work progress opens the matching row and respects the current view", async
   await first.click();
   await expect(page.getByTestId("home-row").filter({ hasText: "File the tax return" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Escape");
-  // Was die Liste zeigt, steht in „Customize overview“
+  // Was die Liste zeigt, steht in „Customize this page“
   const show = async (name: string) => {
-    await areaMore(page, /^Customize overview/);
-    const dialog = page.getByRole("form", { name: "Customize overview" });
+    await areaMore(page, /^Customize this page/);
+    const dialog = page.getByRole("form", { name: "Customize this page" });
     await dialog.getByRole("radio", { name, exact: true }).click();
     await dialog.getByRole("button", { name: "Done", exact: true }).click();
   };
