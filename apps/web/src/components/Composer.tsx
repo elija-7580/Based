@@ -8,7 +8,8 @@ import { useDictation } from "./useDictation.js";
 import { useComposeMention } from "./useComposeMention.js";
 import { useComposeCommands, type ComposeCommand } from "./useComposeCommands.js";
 import { composerDraft, draftDelivery } from "../shell/composerDraft.js";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { editShownMentions, shownMentions } from "../shell/composeMention.js";
+import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "../icons.js";
 
 export interface ComposerOption { name: string; /** Kurzfassung für den Knopf im schmalen Panel. */ short?: string; desc: string; icon: IconName; meta?: string }
@@ -104,6 +105,23 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
     setTextState(t);
     onDraftChange?.(t);
   };
+  // Das Feld zeigt eine Erwähnung als „@Titel“; Entwurf und Nachricht behalten den Link.
+  const source = useRef(text);
+  source.current = text;
+  const shown = shownMentions(text);
+  const caret = useRef<number>(undefined);
+  const setShown = (value: string) => {
+    const next = editShownMentions(source.current, value);
+    source.current = next.text;
+    if (shownMentions(next.text) !== value) caret.current = next.cursor;
+    setText(next.text);
+    return caret.current;
+  };
+  useLayoutEffect(() => {
+    if (caret.current === undefined) return;
+    field.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = undefined;
+  });
   const ref = useRef<HTMLDivElement>(null);
   const menuID = useId();
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -111,8 +129,8 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
     setOpen(null);
     trigger.current?.focus({ preventScroll: true });
   };
-  const mention = useComposeMention(client, setText, "inline");
-  const slash = useComposeCommands(text, commands, setText, disabled);
+  const mention = useComposeMention(client, setShown, "inline");
+  const slash = useComposeCommands(shown, commands, setShown, disabled);
   const field = useRef<HTMLTextAreaElement>(null);
   const live = onSubmit !== undefined;
   // Codex-Review F25: im echten Eingabefeld nur Pillen mit echten Wahlen (von außen); die Vorschau-Optionen
@@ -128,7 +146,7 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
       if (accepted !== undefined) setTextState(now => now === accepted ? "" : now);
     });
   }, [delivery]);
-  const dictation = useDictation(field, setText, !live || disabled || sending, draftKey);
+  const dictation = useDictation(field, setShown, !live || disabled || sending, draftKey);
   const [failed, setFailed] = useState<string>();
   const submit = () => {
     if (!onSubmit || disabled || sendDisabled || sending || dictation.active || !text.trim()) return;
@@ -234,13 +252,13 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
             rows={1}
             className="composer-input"
             placeholder={placeholder ?? "Ask your notes, or tell Based what to do"}
-            value={text}
+            value={shown}
             disabled={disabled}
             autoFocus={autoFocus}
             data-autofocus={autoFocus || undefined}
             onChange={(e) => {
               dictation.cancel();
-              setText(e.target.value);
+              setShown(e.target.value);
               mention.onInput(e);
             }}
             {...(slash.controls ? { "aria-controls": slash.controls } : {})}
