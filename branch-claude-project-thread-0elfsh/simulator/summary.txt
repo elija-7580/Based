@@ -1,18 +1,11 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:56: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: native-Create
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:57: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The menu of iOS did not open
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:43: error: -[BasedUITests.BasedUITests testWalk] : Invalid key path label.length specified in predicate format string (XCTElementQueryInvalidPredicate)
-Test Case '-[BasedUITests.BasedUITests testWalk]' failed (102.492 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-24 21:50:38.644.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:50:38.644.
-Test Suite 'All tests' failed at 2026-12-24 21:50:38.645.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:29: error: -[BasedUITests.BasedUITests testWalk] : Failed to get screenshot: Timed out while requesting screenshot.
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (105.653 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-25 02:24:01.725.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-25 02:24:01.726.
+Test Suite 'All tests' failed at 2026-12-25 02:24:01.726.
 ** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:49: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:43: error: -[BasedUITests.BasedUITests testWalk] : Invalid key path label.length specified in predicate format string (XCTElementQueryInvalidPredicate)
-Test Case '-[BasedUITests.BasedUITests testWalk]' failed (40.487 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-24 21:52:46.082.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-24 21:52:46.083.
-Test Suite 'All tests' failed at 2026-12-24 21:52:46.083.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (148.166 seconds).
+** TEST EXECUTE SUCCEEDED **
