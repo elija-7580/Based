@@ -78,14 +78,17 @@ test("Verbinden öffnet die Auswahl über der Seite", async ({ page }) => {
   await expect.poll(async () => ((await part(page, "connected"))?.["tools"] as { id: string }[] | undefined)?.map((t) => t.id)).toEqual(["link", "task"]);
   expect((await bars(page))?.covered).toBe(false);
   await act(page, "connected", "tool", "link");
-  const dialog = page.getByTestId("connected-link-dialog");
-  await expect(dialog).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.covered).toBe(true);
-  await dialog.locator("input").first().fill("Floor");
-  await dialog.getByTestId("object-picker-hit").first().click();
+  // Der Dialog kommt als Blatt von iOS; gezeichnet wird er nicht, und die Leisten bleiben, wo sie sind.
+  await expect(page.getByTestId("connected-link-dialog")).toHaveAttribute("data-native-sheet", "");
+  await expect.poll(async () => (await part(page, "form"))?.["search"]).toBeTruthy();
+  await act(page, "form", "search", "Floor");
+  const hit = async () => (((await part(page, "form"))?.sections ?? []) as unknown as { items: { id: string; label?: string; row?: { title: string } }[] }[]).flatMap((s) => s.items).find((x) => (x.row?.title ?? x.label) === "Floor plan")?.id;
+  await expect.poll(hit).toBeTruthy();
+  await act(page, "form", "press", await hit());
   await expect.poll(async () => (await part(page, "connected"))?.sections?.flatMap((s) => s.rows).map((r) => r.title), { timeout: 10000 }).toEqual(["Floor plan"]);
-  await expect.poll(async () => (await bars(page))?.covered).toBe(false);
+  await expect.poll(() => part(page, "form")).toBeNull();
+  expect(await page.evaluate(() => (window as unknown as Shell).hid), "beim Verbinden").toBe(false);
   await act(page, "talk", "assign");
-  await expect(page.getByRole("dialog", { name: "Assign to agent" })).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.covered).toBe(true);
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Assign to agent");
+  expect(await page.evaluate(() => (window as unknown as Shell).hid)).toBe(false);
 });

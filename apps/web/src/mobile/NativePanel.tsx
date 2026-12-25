@@ -19,8 +19,10 @@ const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "dat
 /** Liest nach jeder Änderung neu, kurz gesammelt: Ein Bereich zeichnet oft in mehreren Schritten hintereinander. */
 function follow(root: Element, read: () => void) {
   let wait: ReturnType<typeof setTimeout> | undefined;
-  const soon = () => { wait ??= setTimeout(() => { wait = undefined; read(); }, 60); };
-  const watch = new MutationObserver(soon), events = ["input", "change", "toggle"];
+  const now = () => { clearTimeout(wait); wait = undefined; read(); };
+  const soon = () => { wait ??= setTimeout(now, 60); };
+  // Ein Dialog, der aufgeht, wartet nicht: Bis das Blatt da ist, stünde sonst kurz die Fassung des Webs im Bild und die Leisten verschwänden.
+  const watch = new MutationObserver((seen) => { if (seen.some((x) => x.attributeName === "open")) now(); else soon(); }), events = ["input", "change", "toggle"];
   watch.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: SEEN });
   for (const name of events) root.addEventListener(name, soon, true);
   read();
@@ -74,7 +76,8 @@ function openerOf(at: Element): string {
 
 function readSheet(at: Element, pressed: Pressed): NativeForm | undefined {
   const view = readMirror(at, pressed);
-  if (!view || !view.sections.length && !view.empty) return undefined;
+  // Ein Dialog, der noch sucht oder lädt, ist schon das Blatt: Sonst stünde bis zum ersten Treffer die Fassung des Webs da.
+  if (!view || !view.sections.length && !view.empty && !view.search && !view.loading) return undefined;
   // Schließen und Speichern stehen oben im Blatt, wie überall in iOS.
   const main: PanelItem[] = [];
   const sections = view.sections.map((s) => ({ ...s, items: s.items.filter((x) => {
@@ -109,8 +112,8 @@ function Sheets() {
   useLayoutEffect(() => {
     let last = "";
     return follow(document.body, look.again = () => {
-      // Ein geöffneter Dialog liegt über den früheren; was in ihm noch aufgeht, über ihm.
-      const at = [...document.querySelectorAll<HTMLElement>(SHEET)].filter((x) => !x.matches(NOT_SHEET) && x.getClientRects().length > 0).at(-1);
+      // Ein geöffneter Dialog liegt über den früheren; was in ihm noch aufgeht, über ihm. Die leere Fläche für Meldungen zählt nicht.
+      const at = [...document.querySelectorAll<HTMLElement>(SHEET)].filter((x) => !x.matches(NOT_SHEET) && x.getClientRects().length > 0 && (x instanceof HTMLDialogElement || !!x.textContent?.trim())).at(-1);
       const seen = at && readSheet(at, pressed), next = seen && { ...seen, id: seen.id + ":" + stays.current };
       if (open.current && open.current !== at) open.current.removeAttribute("data-native-sheet");
       if (at) at.toggleAttribute("data-native-sheet", !!next);

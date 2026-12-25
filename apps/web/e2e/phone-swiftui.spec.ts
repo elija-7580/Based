@@ -40,10 +40,36 @@ test("Home beschreibt sich und zeichnet nichts doppelt", async ({ page }) => {
   await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
   await tab(page, "home");
   await expect.poll(async () => (await bars(page))?.screen).toBe("home");
-  await page.evaluate(() => { location.hash = "settings"; });
+  await page.evaluate(() => { location.hash = "graph"; });
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
   // Eine Seite des Webs deckt den Schirm darunter ganz zu.
   await expect.poll(() => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".shell")!); return c.backgroundColor !== "rgba(0, 0, 0, 0)" || c.backgroundImage !== "none"; })).toBe(true);
+});
+
+test("oben die Orte, eine Ebene tiefer der Weg zurück", async ({ page }) => {
+  const root = async () => { const b = await bars(page); return [b?.tab, b?.root ?? false]; };
+  const go = (hash: string) => page.evaluate((to) => { location.hash = to; }, hash);
+  await expect.poll(root).toEqual(["home", true]);
+  expect((await bars(page))!.workspace).toBeTruthy();
+  expect((await bars(page))!.creates).toBe(true);
+  for (const id of ["notifications", "tasks", "chat"]) { await tab(page, id); await expect.poll(root).toEqual([id, true]); }
+  // Eine Seite, ein Gespräch und jeder Ort ohne eigene Kapsel liegen eine Ebene tiefer.
+  await tab(page, "home");
+  await go("page-" + await command(page, { op: "createPage", title: "Launch plan" }));
+  await expect.poll(root).toEqual(["home", false]);
+  await expect.poll(async () => (await bars(page))?.back).toBeTruthy();
+  // Die übrigen Orte stehen hinter dem Zeichen des Workspace, was schon oben steht nicht noch einmal.
+  const menu = (id: string) => page.evaluate((n) => (window as unknown as Shell).basedBars!["menu"]!(n) as { label?: string }[], id);
+  const places = await menu("places"), at = places.findIndex((x) => x.label === "Settings");
+  expect(places.map((x) => x.label)).toEqual(expect.arrayContaining(["Calendar", "Library", "Agents", "Settings", "Trash"]));
+  expect(places.map((x) => x.label)).not.toContain("Tasks");
+  await page.evaluate((n) => (window as unknown as Shell).basedBars!["pick"]!("places", n), at);
+  await expect.poll(async () => (await bars(page))?.screen).toMatch(/^panel:settings/);
+  await expect.poll(async () => (await bars(page))?.root ?? false).toBe(false);
+  // Unten rechts legt an, was hierher passt; oben steht derselbe Knopf nicht noch einmal ohne Kennzeichen.
+  await tab(page, "tasks");
+  await expect.poll(async () => (await bars(page))?.actions.filter((a) => a.create).map((a) => a.label)).toEqual(["New task"]);
+  expect((await menu("create")).map((x) => x.label)).toContain("New page");
 });
 
 test("eine Freigabe gilt nur dem, was gelesen wurde", async ({ page }) => {

@@ -9,7 +9,7 @@ export interface Part { title?: string; key?: string; fields?: { label: string; 
 export interface Line { id: string; kind: string; depth: number; on?: true; mark?: string; runs?: { t: string; m?: string; link?: string; atom?: true }[]; thing?: { title: string; link?: string } }
 export interface Text { page: string; feed: string; rev: number; ack: number; lines: Line[]; caret?: { from: number; to: number }; suggest: { id: string; title: string }[] }
 export type Client = { command(c: unknown): Promise<string>; agents(c: unknown): Promise<{ id: string }> };
-export type Shell = Window & { parts: Record<string, Part | null>; bars?: { tab: string; screen?: string; back?: string; covered: boolean; ask?: string; actions: { id: string; label: string }[] }; __based: { client: Client };
+export type Shell = Window & { parts: Record<string, Part | null>; bars?: { tab: string; screen?: string; back?: string; root?: boolean; plain?: boolean; creates?: boolean; workspace?: string; covered: boolean; ask?: string; actions: { id: string; label: string; create?: boolean }[] }; /** Verschwanden die Leisten je? Ein kurzes Zucken sieht der letzte Stand nicht. */ hid?: boolean; __based: { client: Client };
   basedBars?: Record<string, (...v: unknown[]) => unknown>; basedScreens?: { act(...v: unknown[]): unknown }; webkit?: unknown; basedShell?: unknown };
 
 export async function openShell(page: Page) {
@@ -18,7 +18,7 @@ export async function openShell(page: Page) {
     shell.parts = {};
     shell.basedShell = { screens: true };
     shell.webkit = { messageHandlers: { basedBars: { postMessage: async (m: { op: string; state?: Shell["bars"]; part?: string; model?: Part | null }) => {
-      if (m.op === "bars" && m.state) shell.bars = m.state;
+      if (m.op === "bars" && m.state) { shell.bars = m.state; shell.hid ||= m.state.covered; }
       if (m.op === "part" && m.part === "text") {
         // Der Text einer Seite kommt in Stücken: ab `at` fallen `gone` Zeilen weg, `lines` kommen (mobile/pageText.ts).
         const p = m.model as unknown as Text & { first?: boolean; at: number; gone: number; suggest?: Text["suggest"] };
