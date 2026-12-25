@@ -1208,8 +1208,11 @@ test("Mail list beside the reader: the first date heading sits right under the s
   expect(today.y - list.y).toBeLessThan(20);
   expect(first.y).toBeGreaterThanOrEqual(today.y + today.height);
   // Bis ans Ende rollen und mit den Pfeilen zurück: die Rechnung stimmt an beiden Enden.
-  await page.locator(".mail-rows").evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  await expect(rows(page).last()).toBeInViewport({ ratio: 0.9 });
+  // Zeilen, die zum ersten Mal erscheinen, werden erst dann gemessen: danach geht es noch ein Stück weiter.
+  await expect(async () => {
+    await page.locator(".mail-rows").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect(rows(page).last()).toBeInViewport({ ratio: 0.9, timeout: 500 });
+  }).toPass({ timeout: 10_000 });
 });
 
 test("Mail-Liste: Datumsgruppen Today, Yesterday, This week, Last week, dann der Monat", async ({ page }) => {

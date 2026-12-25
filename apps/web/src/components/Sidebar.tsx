@@ -22,12 +22,12 @@ import { SYNC_LABEL, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "./ImportExport.js";
-import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRange, RECENT_ROWS, rowIndexOf, steadyRecent, type SidebarRow } from "../shell/sidebarModel.js";
+import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRows, recentRows, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
 import { mailUnread } from "../mail/alerts.js";
 import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, recentPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
 import { AreaFamily, useAreaColumnRoom, useAreaSubFilled } from "../shell/areaSidebar.js";
-import { AREA_FAMILY, areaParent, cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navLayout, navPlace, navRoute, pinNav, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
+import { AREA_FAMILY, areaParent, cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navPlace, navRoute, pinNav, shownLayout, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
 import { meetingHost } from "../editorSlot.js";
@@ -99,7 +99,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const [moving, setMoving] = useState<string[] | undefined>();
   // BSD-203: Mehrfachauswahl (⇧-Klick, ⇧↑/⇧↓) für Sammelaktionen; Esc oder ein normaler Klick hebt sie auf.
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
-  const pickAnchor = useRef<string | undefined>(undefined);
+  const pickAnchor = useRef<{ id: string; key?: string } | undefined>(undefined);
   const [editTeamspace, setEditTeamspace] = useState<TeamspaceEdit | undefined>();
   const [deleteTeamspace, setDeleteTeamspace] = useState<{ id: string; name: string; pages: number } | undefined>();
   const dragging = useRef<string | undefined>(undefined);
@@ -222,19 +222,21 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     [outline, activeID, expanded, dismissed],
   );
 
-  // Elija 24.12.2026: ohne Seitenbaum (Einstellungen → Sidebar) zeigt die Leiste Favorites und Recent. Im Papierkorb
-  // Liegendes zählt nicht mit, deshalb etwas mehr Vorrat als Zeilen.
+  // Elija 24.12.2026: ohne Seitenbaum (Einstellungen → Sidebar) zeigt die Leiste Favorites und Recent.
   const pageTree = useLayoutOptions().pageTree;
-  const [recent, setRecent] = useState<string[]>(() => recentPages.get().map((r) => r.id).slice(0, RECENT_ROWS * 2));
-  useEffect(() => recentPages.subscribe((list) => setRecent((shown) => steadyRecent(shown, list.map((r) => r.id), RECENT_ROWS * 2))), []);
+  const [history, setHistory] = useState<string[]>(() => recentPages.get().map((r) => r.id));
+  useEffect(() => recentPages.subscribe((list) => setHistory(list.map((r) => r.id))), []);
+  const [recent, setRecent] = useState<string[]>([]);
+  const nextRecent = outline ? recentRows(recent, history, outline) : recent;
+  if (nextRecent.length !== recent.length || nextRecent.some((id, i) => id !== recent[i])) setRecent(nextRecent);
   const rows = useMemo(() => (outline ? flattenSidebar(outline, unfolded, collapsed, { guest: isGuest(), ...(pageTree ? {} : { recent }) }) : []), [outline, unfolded, collapsed, pageTree, recent]);
-  const pageRowIDs = useMemo(() => rows.flatMap((r) => (r.kind === "page" && !r.key.startsWith("fav/") ? [r.id] : [])), [rows]);
-  const pick = useCallback((id: string, mode: "toggle" | "range") => {
+  const pageRows = useMemo(() => rows.flatMap((r) => (r.kind === "page" && !r.key.startsWith("fav/") ? [{ key: r.key, id: r.id }] : [])), [rows]);
+  const pick = useCallback((id: string, mode: "toggle" | "range", key: string) => {
     setPicked((prev) => {
       // ⇧-Klick: Bereich vom Anker (zuletzt gewählt, sonst die offene Seite) bis hier – wie im Finder.
-      const anchor = pickAnchor.current ?? activeID;
+      const anchor = pickAnchor.current ?? (activeID ? { id: activeID } : undefined);
       if (mode === "range" && anchor) {
-        const ids = pickRange(pageRowIDs, anchor, id);
+        const ids = pickRows(pageRows, anchor, { id, key });
         if (ids.length) {
           if (!pickAnchor.current) pickAnchor.current = anchor;
           return new Set(ids);
@@ -245,10 +247,10 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       if (next.size === 0 && activeID && activeID !== id) next.add(activeID);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      pickAnchor.current = id;
+      pickAnchor.current = { id, key };
       return next;
     });
-  }, [pageRowIDs, activeID]);
+  }, [pageRows, activeID]);
   const clearPicked = useCallback(() => {
     pickAnchor.current = undefined;
     setPicked((p) => (p.size ? new Set() : p));
@@ -504,15 +506,12 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // Sieben Bereiche (Elija 24.12.2026): was zu einem Bereich gehört, steht in seiner Spalte daneben. Nur wo für die
   // Spalte kein Platz ist (Icon-Leiste, schmales Fenster) und für Gäste führt weiter „More“ dorthin.
   const familyMode = !rail && !guest && columnRoom;
-  // Home ist die frei gewählte Seite, „Today“ (früher Overview) steht daneben: unter dem einen Eintrag Home, in dessen Spalte.
-  const todayBeside = familyMode && AI_OPTION && ai && !!homePage;
-  if (todayBeside && route.name === "home") entries.home.active = true;
-  const baseLayout = navLayout(navPrefs, { advanced, ai, workspace: !railOnly });
-  // Ohne Seitenbaum ist die Library der Weg zu allen Seiten: sie steht dann immer bei den Bereichen, auch wenn sie
-  // früher ausgeblendet oder in den Fuß gezogen wurde.
-  const layout = options.pageTree || guest || baseLayout.top.includes("library") || !navAvailable("library", { advanced, ai })
-    ? baseLayout : { top: [...baseLayout.top, "library" as const], footer: baseLayout.footer.filter((id) => id !== "library") };
+  const layout = shownLayout(navPrefs, { advanced, ai, workspace: !railOnly, pageTree: options.pageTree || guest });
   const direct = (id: NavID) => layout.top.includes(id) || layout.footer.includes(id);
+  // Home ist die frei gewählte Seite, „Today“ (früher Overview) steht daneben: unter dem einen Eintrag Home, in dessen
+  // Spalte. Ist Home ausgeblendet, bleibt die eigene Zeile oben, sonst gäbe es keinen Weg dorthin.
+  const todayBeside = familyMode && AI_OPTION && ai && !!homePage && direct("home");
+  if (todayBeside && route.name === "home") entries.home.active = true;
   // „More“: die selteneren Bereiche. Offen steht der Bereich, in dem man ist, sichtbar über „More“; so ist immer markiert,
   // wo man ist. Meetings steht für Calls (und auf Kanälen ohne Calls für die Meeting-Notizen).
   const listed = (id: NavID) => navAvailable(id, { advanced, ai }) && !direct(id) && !navPrefs.hidden.includes(id);
@@ -524,12 +523,16 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     ...(["projects", "chat"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
     ...(meetings && orphan("calls") ? [meetings] : []),
     ...(["customers", "drive", "graph", "connections", "coding"] as const).filter((id) => listed(id) && orphan(id)).map((id) => entries[id]),
+    // For you ist eine Unterseite der Inbox; ist die ausgeblendet, bleibt es hier erreichbar.
+    ...(listed("foryou") && !direct("notifications") ? [entries.foryou] : []),
   ];
   // Familie des offenen Bereichs für seine Spalte: der Bereich selbst (wenn er keine eigenen Unterseiten zeigt) und was dazugehört.
   const openChild = AREA_FAMILY.flatMap((f) => f.children).map((id) => (id === "calls" && meetings ? meetings : entries[id])).find((n) => n.active);
-  const openTop = openChild ? areaParent(openChild.id) : layout.top.find((id) => entries[id].active);
+  const openTop = openChild ? areaParent(openChild.id) : [...layout.top, ...layout.footer].find((id) => entries[id].active);
   const familyOf = familyMode ? AREA_FAMILY.find((f) => f.parent === openTop) : undefined;
   const familyRows = (familyOf?.own ? [] : familyOf?.children ?? []).flatMap((id) => (id === "calls" ? (meetings ? [meetings] : []) : listed(id) ? [entries[id]] : []));
+  // Die Zeile zurück zum Bereich nur, wenn es ihn auf diesem Kanal und mit diesen Einstellungen gibt.
+  const familyHead = !!familyOf && !subFilled && navAvailable(familyOf.parent, { advanced, ai });
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
     ["drive", "library"], ["graph", "library"], ["customers", "library"], ["coding", "team"], ["projects", "tasks"],
@@ -774,9 +777,9 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           <BasedNavRow label={TODAY_NAME} icon={<Icon name="board" size={16} />} current={route.name === "home"} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" />
         </AreaFamily>
       ) : null}
-      {familyOf && (familyRows.length || (familyOf.own && openChild)) ? (
+      {familyOf && (familyRows.length || (familyOf.own && openChild && familyHead)) ? (
         <AreaFamily label={entries[familyOf.parent].name}>
-          {subFilled ? null : <BasedNavRow label={familyOf.label} icon={<Icon name={entries[familyOf.parent].icon} size={16} />} current={!openChild} onClick={entries[familyOf.parent].go} testID={"family-" + familyOf.parent} />}
+          {!familyHead ? null : <BasedNavRow label={familyOf.label} icon={<Icon name={entries[familyOf.parent].icon} size={16} />} current={!openChild} onClick={entries[familyOf.parent].go} testID={"family-" + familyOf.parent} />}
           {/* Neben Unterseiten ohne Zeichen (Reiter von Tasks und Agents) stehen auch diese Zeilen ohne. */}
           {familyRows.map((n) => <BasedNavRow key={n.id} label={n.name} {...(subFilled ? {} : { icon: <Icon name={n.icon} size={16} /> })} current={n.active} onClick={n.go} testID={"family-" + n.id} />)}
         </AreaFamily>
@@ -822,7 +825,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         <MoreMenu at={moreAt} onClose={closeMore}>{inMore.map((n) => railButton(n, "top", true, MORE_TEST[n.id]))}</MoreMenu>
       ) : null}
       {navMenu ? (
-        <NavMenu menu={navMenu} place={navPlace(navMenu.id, navPrefs, { advanced, ai })} advanced={advanced} ai={ai} prefs={navPrefs} onClose={closeNavMenu}
+        <NavMenu menu={navMenu} shown={layout} searchTop={navPlace("search", navPrefs, { advanced, ai })} advanced={advanced} ai={ai} prefs={navPrefs} onClose={closeNavMenu}
           onPin={() => changeNav((p) => pinNav(p, navMenu.id))} onUnpin={() => changeNav((p) => unpinNav(p, navMenu.id))} onHide={() => changeNav((p) => hideNav(p, navMenu.id))}
           onToggle={(id, on) => changeNav((p) => (on ? showNav(p, id) : hideNav(p, id)))}
           onLower={() => changeNav((p) => moveNav(p, navMenu.id, "footer", undefined, { advanced, ai, workspace: !railOnly }))}
@@ -932,7 +935,7 @@ interface RowProps {
   libraryType: import("@based/core").LibraryType | undefined;
   active: boolean;
   picked: boolean;
-  onPick: (id: string, mode: "toggle" | "range") => void;
+  onPick: (id: string, mode: "toggle" | "range", key: string) => void;
   favorite: boolean;
   renaming: boolean;
   dropClass: string;
@@ -955,7 +958,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter") p.onOpen(row.id);
-    else if (e.key === " " && e.shiftKey) { e.preventDefault(); p.onPick(row.id, "toggle"); }
+    else if (e.key === " " && e.shiftKey) { e.preventDefault(); p.onPick(row.id, "toggle", row.key); }
     else if (e.key === "ArrowRight" && !row.expanded) p.onToggle(row.id);
     else if (e.key === "ArrowLeft" && row.expanded) p.onToggle(row.id);
   };
@@ -975,7 +978,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
       onClick={(e) => {
         if (e.shiftKey) {
           e.preventDefault();
-          p.onPick(row.id, e.altKey ? "toggle" : "range");
+          p.onPick(row.id, e.altKey ? "toggle" : "range", row.key);
         } else p.onOpen(row.id);
       }}
       onKeyDown={onKey}
@@ -1162,9 +1165,11 @@ function MoreMenu({ at, onClose, children }: { at: { x: number; y: number }; onC
   return <div ref={ref} role="group" aria-label="More areas" className="menu" style={pos} data-testid="rail-more-menu">{children}</div>;
 }
 
-function NavMenu({ menu, place, advanced, ai, prefs, onClose, onPin, onUnpin, onHide, onToggle, onLower, onReset }: {
+function NavMenu({ menu, shown, searchTop, advanced, ai, prefs, onClose, onPin, onUnpin, onHide, onToggle, onLower, onReset }: {
   menu: { id: NavID; x: number; y: number; opener: HTMLElement };
-  place: "top" | "footer" | "none";
+  /** Was gerade zu sehen ist (shell/sidebarNav.ts, `shownLayout`); Search steht in der beschrifteten Leiste im Kopf. */
+  shown: ReturnType<typeof shownLayout>;
+  searchTop: "top" | "footer" | "none";
   advanced: boolean;
   ai: boolean;
   prefs: NavPrefs;
@@ -1192,8 +1197,10 @@ function NavMenu({ menu, place, advanced, ai, prefs, onClose, onPin, onUnpin, on
     f();
   };
   const def = NAV.find((n) => n.id === menu.id)!;
-  const l = navLayout(prefs, { advanced, ai });
-  const visible = new Set<NavID>([...l.top, ...l.footer]);
+  const visible = new Set<NavID>([...shown.top, ...shown.footer, ...(searchTop !== "none" ? ["search" as const] : [])]);
+  const place = shown.top.includes(menu.id) ? "top" : shown.footer.includes(menu.id) ? "footer" : menu.id === "search" ? searchTop : "none";
+  // Ohne Seitenbaum bleibt die Library stehen: Weglegen und Ausblenden hätten keine Wirkung und werden nicht angeboten.
+  const fixed = (id: NavID) => id === "library" && shown.libraryFixed;
   const pinned = prefs.pinned.includes(menu.id);
   const keyNav = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "Escape") {
@@ -1215,12 +1222,12 @@ function NavMenu({ menu, place, advanced, ai, prefs, onClose, onPin, onUnpin, on
   return (
     <div ref={ref} role="menu" aria-label={`${def.name} in the sidebar`} className="menu" style={pos} data-testid="nav-menu" onKeyDown={keyNav}>
       {place !== "top" ? <button type="button" role="menuitem" className="menu-item" onClick={run(onPin)}><Icon name="plus" size={16} />Pin to top</button> : null}
-      {place === "top" && pinned ? <button type="button" role="menuitem" className="menu-item" onClick={run(onUnpin)}><Icon name="back" size={16} />{def.home === "footer" ? "Move back to the bottom" : "Unpin from top"}</button> : null}
-      {place === "top" && def.home === "top" ? <button type="button" role="menuitem" className="menu-item" onClick={run(onLower)}><Icon name="back" size={16} />Move to the bottom</button> : null}
-      {menu.id !== "settings" && <button type="button" role="menuitem" className="menu-item" onClick={run(onHide)}><Icon name="close" size={16} />Hide from sidebar</button>}
+      {place === "top" && pinned && !fixed(menu.id) ? <button type="button" role="menuitem" className="menu-item" onClick={run(onUnpin)}><Icon name="back" size={16} />{def.home === "footer" ? "Move back to the bottom" : "Unpin from top"}</button> : null}
+      {place === "top" && def.home === "top" && !fixed(menu.id) ? <button type="button" role="menuitem" className="menu-item" onClick={run(onLower)}><Icon name="back" size={16} />Move to the bottom</button> : null}
+      {menu.id !== "settings" && !fixed(menu.id) && <button type="button" role="menuitem" className="menu-item" onClick={run(onHide)}><Icon name="close" size={16} />Hide from sidebar</button>}
       <div className="menu-sep" role="separator" />
       <span className="menu-label t-meta">Show in sidebar</span>
-      {NAV.filter((n) => n.id !== "settings" && navAvailable(n.id, { advanced, ai })).map((n) => {
+      {NAV.filter((n) => n.id !== "settings" && !fixed(n.id) && navAvailable(n.id, { advanced, ai })).map((n) => {
         const on = visible.has(n.id);
         return (
           <button key={n.id} type="button" role="menuitemcheckbox" aria-checked={on} className="menu-item" onClick={run(() => onToggle(n.id, !on))}>

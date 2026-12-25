@@ -1,6 +1,6 @@
 // Agent Brain im Chat: ChatController + echter ChatHost/BrainHost auf einem In-Memory-Store (ohne Worker, ohne DOM).
 import { createPage, MemoryPersistence, WorkspaceStore, attachSearchIndex, type JSONValue } from "@based/core";
-import { ScriptedEngine, WorkspaceTools, type ChatMeta, type StoredChatEvent } from "@based/brain";
+import { ScriptedEngine, WorkspaceTools, type ChatMeta, type StoredChatEvent, type ToolHost, type ToolPolicy } from "@based/brain";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatController, type ChatBackend } from "../chat/controller.js";
 import { BrainHost } from "../worker/brain.js";
@@ -53,8 +53,7 @@ function setup() {
 }
 
 const send = (brain: BrainChat, c: ChatController, text: string) => {
-  brain.captureSend(text);
-  c.send(text);
+  c.send(text, brain.captureSend(text));
   brain.setDraft("");
 };
 
@@ -114,7 +113,9 @@ describe("Agent Brain in the chat", () => {
     expect(engines[0]!.requests[0]!.prompt).toBe("Call <PHONE_1>");
     send(brain, c, "Call +49 30 1234567 again");
     await idle();
-    expect(engines[1]!.requests[0]!.prompt).toBe("Call +49 30 1234567 again");
+    // Der Verlauf geht mit raus: was einmal geschwärzt war, bleibt es auch in den nächsten Nachrichten.
+    expect(engines[1]!.requests[0]!.prompt).toBe("Call <PHONE_1> again");
+    expect(JSON.stringify(engines[1]!.requests[0])).not.toContain("1234567");
   });
 
   it("a plan agent gets placeholders, and the chat says once that its tools read pages unredacted", async () => {
@@ -130,9 +131,10 @@ describe("Agent Brain in the chat", () => {
     const { c, brain, settings, idle, saved } = setup();
     const mail = "anna@example.org";
     const prompts: string[] = [];
-    c.write = async (_system, prompt) => { prompts.push(prompt); return `About <EMAIL_1>`; };
     send(brain, c, "Write to " + mail);
     await idle();
+    const answer = (ctx: { tools: ToolHost; policy: ToolPolicy }) => new ScriptedEngine({ script: (req) => { prompts.push(req.prompt); return [{ text: "About " + (/<EMAIL_\d>/.exec(req.prompt)?.[0] ?? "it") }]; }, tools: ctx.tools, policy: ctx.policy });
+    c.setEngineFactory(answer);
     settings.update((s) => ({ ...s, redact: { ...s.redact, enabled: false, check: false } }));
     await c.compact();
     expect(prompts.at(-1)).toContain(mail);
@@ -146,11 +148,78 @@ describe("Agent Brain in the chat", () => {
     expect(prompts.at(-1)).not.toContain(mail);
     expect(saved().at(-1)).toMatchObject({ type: "compacted", summary: "About " + mail });
     brain.setRedactOnce(true);
-    brain.captureSend("/research " + mail);
-    expect(await (await c.maskedWrite({ text: "/research " + mail }))("", mail, new AbortController().signal)).toBe("About " + mail);
+    const choice = brain.captureSend("/research " + mail);
+    expect(await (await c.maskedWrite({ text: "/research " + mail, choice }))("", mail, new AbortController().signal)).toBe("About " + mail);
     expect(prompts.at(-1)).toBe("<EMAIL_1>");
     await (await c.maskedWrite({ text: "/research " + mail }))("", mail, new AbortController().signal);
     expect(prompts.at(-1)).toBe(mail);
+  });
+
+  it("the choice belongs to its message: the same text in a queue goes out as decided each time", async () => {
+    const { c, brain, settings, engines, idle } = setup();
+    settings.update((s) => ({ ...s, redact: { ...s.redact, check: true } }));
+    const text = "Mail anna@example.org";
+    const ask = (d: "raw" | "redact") => {
+      expect(brain.gate(text, "external")).toBe(false);
+      brain.decide(d);
+      expect(brain.gate(text, "external")).toBe(true);
+      send(brain, c, text);
+    };
+    ask("raw");
+    ask("redact");
+    await idle();
+    expect(engines.map((e) => e.requests[0]!.prompt)).toEqual([text, "Mail <EMAIL_1>"]);
+    // „Send anyway“ gilt für die Angaben dieser Nachricht, nicht für den geschwärzten Verlauf.
+    const other = "And bob@example.org?";
+    expect(brain.gate(other, "external")).toBe(false);
+    brain.decide("raw");
+    expect(brain.gate(other, "external")).toBe(true);
+    send(brain, c, other);
+    await idle();
+    expect(engines[2]!.requests[0]!.prompt).toBe(other);
+    expect(JSON.stringify(engines[2]!.requests[0]!.history)).not.toContain("anna@example.org");
+  });
+
+  it("nobody was asked (a local model was picked when sending): an external model gets placeholders", async () => {
+    const { c, brain, settings, engines, idle } = setup();
+    settings.update((s) => ({ ...s, redact: { ...s.redact, check: true } }));
+    expect(brain.gate("Mail anna@example.org", "local")).toBe(true);
+    send(brain, c, "Mail anna@example.org");
+    await idle();
+    expect(engines[0]!.requests[0]!.prompt).toBe("Mail <EMAIL_1>");
+  });
+
+  it("writing a redacted answer again stays redacted", async () => {
+    const { c, brain, engines, idle } = setup();
+    brain.setDraft("Mail anna@example.org");
+    brain.setRedactOnce(true);
+    send(brain, c, "Mail anna@example.org");
+    await idle();
+    await c.rewrite(1, "again");
+    await idle();
+    await c.rewrite(1, "shorter");
+    await idle();
+    expect(engines).toHaveLength(3);
+    for (const e of engines) expect(JSON.stringify(e.requests)).not.toContain("anna@example.org");
+  });
+
+  it("without the names to hide nothing is sent; names loaded before keep working", async () => {
+    const { c, brain, settings, engines, idle, saved } = setup();
+    settings.update((s) => ({ ...s, redact: { ...s.redact, enabled: true } }));
+    const names = vi.spyOn(brain.client, "personNames");
+    await idle();
+    (brain as unknown as { names: undefined }).names = undefined;
+    names.mockRejectedValue(new Error("worker"));
+    send(brain, c, "Ask Anna Schmidt");
+    await idle();
+    expect(engines).toHaveLength(0);
+    expect(saved().find((e) => e.type === "failed")).toMatchObject({ message: expect.stringContaining("nothing was sent") });
+    names.mockResolvedValueOnce(["Anna Schmidt"]);
+    send(brain, c, "Ask Anna Schmidt");
+    await idle();
+    send(brain, c, "Ask Anna Schmidt again");
+    await idle();
+    expect(engines.map((e) => e.requests[0]!.prompt)).toEqual(["Ask <PERSON_1>", "Ask <PERSON_1> again"]);
   });
 
   it("memory suggestions are only saved after confirmation", async () => {

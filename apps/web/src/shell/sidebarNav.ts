@@ -181,6 +181,18 @@ export function foldRail(top: readonly NavID[], fit: number, active?: NavID, alw
   return { shown, more };
 }
 
+/**
+ * Das Layout, wie es zu sehen ist. Ohne Seitenbaum ist die Library der Weg zu allen Seiten: sie steht dann immer bei den
+ * Bereichen (`libraryFixed`), auch wenn sie früher ausgeblendet oder in den Fuß gezogen wurde. Leiste, ihr Menü und die
+ * Einstellungen lesen alle dieses Layout.
+ */
+export function shownLayout(prefs: NavPrefs, opts: NavOpts & { pageTree: boolean }): NavLayout & { libraryFixed: boolean } {
+  const base = navLayout(prefs, opts);
+  const libraryFixed = !opts.pageTree && navAvailable("library", opts);
+  if (!libraryFixed || base.top.includes("library")) return { ...base, libraryFixed };
+  return { top: [...base.top, "library"], footer: base.footer.filter((id) => id !== "library"), libraryFixed };
+}
+
 /** Wo steht der Eintrag gerade? */
 export function navPlace(id: NavID, prefs: NavPrefs, opts: NavOpts): "top" | "footer" | "none" {
   const l = navLayout(prefs, opts);

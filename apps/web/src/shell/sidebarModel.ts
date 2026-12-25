@@ -126,6 +126,26 @@ export function dropZone(offsetY: number, height: number, canNest: boolean): "be
   return f < 0.25 ? "before" : f > 0.75 ? "after" : "inside";
 }
 
+/**
+ * Die Plätze von „Recent“ aus dem ganzen Verlauf: die jüngsten Seiten, die es noch gibt und die nicht schon unter
+ * Favorites stehen, auf ihren bisherigen Plätzen. Erst aussieben, dann Plätze vergeben: sonst landet neu Geöffnetes
+ * hinter den sichtbaren Zeilen und Recent veraltet.
+ */
+export function recentRows(shown: readonly string[], history: readonly string[], outline: Outline, max = RECENT_ROWS): string[] {
+  return steadyRecent(shown, history.filter((id) => outline.nodes[id] && !outline.favorites.includes(id)), max);
+}
+
+/**
+ * ⇧-Klick über Zeilen: die Seiten vom Anker bis zur geklickten Zeile. Zeilen haben eigene Schlüssel, weil eine Seite in
+ * „Recent“ zweimal stehen kann (selbst geöffnet und unter ihrer aufgeklappten Elternseite). Ohne passenden Schlüssel
+ * (Favorites, zugeklappt) zählt die erste Zeile der Seite.
+ */
+export function pickRows(rows: readonly { key: string; id: string }[], from: { id: string; key?: string | undefined }, to: { id: string; key?: string | undefined }): string[] {
+  const keyOf = (x: { id: string; key?: string | undefined }) => (rows.find((r) => r.key === x.key) ?? rows.find((r) => r.id === x.id))?.key ?? "";
+  const ids = new Map(rows.map((r) => [r.key, r.id]));
+  return [...new Set(pickRange(rows.map((r) => r.key), keyOf(from), keyOf(to)).map((k) => ids.get(k)!))];
+}
+
 /** BSD-203: Seiten zwischen `from` und `to` (beide eingeschlossen) in Anzeige-Reihenfolge; leer, wenn eine fehlt. */
 export function pickRange(order: readonly string[], from: string, to: string): string[] {
   const a = order.indexOf(from), b = order.indexOf(to);
