@@ -4,7 +4,7 @@
 // Abnahme 22. 12. 2026: Ein eingereihter Lauf sagte nur „Queued“ oder „Tries again 12:30“. War der Server nicht
 // erreichbar, dort kein Modell bereit oder der letzte Versuch gescheitert, erfuhr man es nicht und wartete ins Leere.
 // Hier steht der eine Satz dazu, für die Vorschau unter Agents, die Lauf-Seite und Home.
-import { BUDGET_BUSY, retryText, retryWaits, type RunData } from "@based/brain";
+import { BUDGET_BUSY, resultLine, retryText, retryWaits, type RunData } from "@based/brain";
 
 /** Was die App vom verbundenen Server weiß (chat/serverRuntime.ts). */
 export interface ServerSeen {
@@ -17,12 +17,10 @@ export interface ServerSeen {
   ready: boolean;
 }
 
-const firstLine = (s: string | undefined) => (s ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
-
 /** Warum ein eingereihter Lauf noch nicht läuft; `undefined`, wenn es nichts zu sagen gibt. */
 export function waitReason(d: Pick<RunData, "status" | "retryAt" | "result" | "dependsOn">, nowMs: number, o: { server?: ServerSeen | undefined; running?: number } = {}): string | undefined {
   if (d.status !== "queued") return undefined;
-  const last = firstLine(d.result);
+  const last = resultLine(d.result);
   if (retryWaits(d as RunData, nowMs)) return `${retryText(d as RunData)} on its own.${last ? ` Last attempt: ${last}` : ""}`;
   if (last === BUDGET_BUSY) return last;
   if (d.dependsOn?.length) return undefined;

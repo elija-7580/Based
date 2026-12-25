@@ -16,8 +16,9 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { useComposeMention } from "../components/useComposeMention.js";
+import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
-import { actionLabel, budgetLevel, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
+import { actionLabel, budgetLevel, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -369,14 +370,14 @@ function TaskCard({ task, target, runs, projectName, onAnswer, onConfirm, onDism
               <StatusDot variant={r.data.status === "done" ? "success" : r.data.status === "failed" ? "error" : r.data.status === "needsYou" ? "warning" : "accent"} label={r.data.status} isPulsing={r.data.status === "running"} />
               <Text type="body">{r.name}</Text>
               <Text type="code" color="secondary">{`${r.data.status} · ${formatEUR(r.data.costEUR)}${r.data.budgetEUR !== undefined ? ` of ${formatEUR(r.data.budgetEUR)}` : ""}`}</Text>
-              {r.data.result && r.data.status !== "running" ? <Text type="supporting" color="secondary" maxLines={1}>{r.data.result}</Text> : null}
+              {r.data.result && r.data.status !== "running" ? <Text type="supporting" color="secondary" maxLines={1}>{resultLine(r.data.result)}</Text> : null}
             </HStack>
           ))}
 
-          {d.state === "delegated" && d.result ? <Text type="supporting" color="secondary">{d.result}</Text> : null}
+          {d.state === "delegated" && d.result ? <AgentText text={d.result} className="t-desc" /> : null}
           {d.state === "question" && d.question ? (
             <VStack gap={2} className="task-ask">
-              <Text type="label">{d.question.text}</Text>
+              <AgentQuestion text={d.question.text} />
               <HStack gap={2} wrap="wrap">
                 {d.question.options.map((o) => <Button key={o} variant="secondary" label={o} onClick={() => onAnswer(o)} />)}
               </HStack>

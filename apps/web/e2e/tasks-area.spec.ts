@@ -429,7 +429,7 @@ test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verla
   await open(page);
   await addTask(page, "Plan the offsite");
   await page.waitForFunction(() => "__basedTasks" in globalThis);
-  await hook(page, "useAgentScript", [{ text: "Book the cabin for Friday." }]);
+  await hook(page, "useAgentScript", [{ text: "Book the **cabin** for Friday." }]);
   const tracker = page.getByTestId("tasks-tracker");
   await (await cell(page, "Plan the offsite", "Name")).hover();
   await tracker.getByRole("button", { name: "Open Plan the offsite" }).click();
@@ -442,6 +442,7 @@ test("Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verla
   await expect(activity.getByTestId("task-comment").nth(1)).toContainText("Book the cabin for Friday.", { timeout: 20_000 });
   await expect(activity.getByTestId("task-run")).toHaveAttribute("data-status", "done");
   await expect(activity.getByTestId("task-comment").nth(1)).toHaveAttribute("data-author", "agent");
+  await expect(activity.getByTestId("task-comment").nth(1).locator("strong", { hasText: "cabin" })).toBeVisible(); // Markdown formatiert (25.12.2026)
   if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-tasks-activity-light-1280.png" });
   // Nur der eigene Kommentar lässt sich ändern; die Antwort gehört zum Lauf.
   await expect(activity.getByRole("button", { name: "Comment actions" })).toHaveCount(1);
