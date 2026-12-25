@@ -60,9 +60,14 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix }: Props
     setFailed(false);
     window.addEventListener("message", receive);
     // Die Meldung „ResizeObserver loop …“ ist ein Hinweis des Browsers zum Layout, kein Fehler im Skript der Datei.
-    const report = '<script>{let sent=false;const report=e=>{if(sent||/ResizeObserver loop/.test(e&&e.message||""))return;' +
-      'sent=true;parent.postMessage("based:artifact-error","*")};' +
-      'addEventListener("error",report);addEventListener("unhandledrejection",report)}</script>';
+    // WebKit schwärzt in diesem Rahmen jede Meldung zu „Script error.“: dort zählt, ob gerade ein ResizeObserver lief.
+    // Wirft dessen Funktion selbst, wird das gemeldet, bevor der Hinweis verschluckt wird.
+    const report = '<script>{let sent=false,sizing=false;const send=()=>{if(sent)return;sent=true;parent.postMessage("based:artifact-error","*")};' +
+      'addEventListener("error",e=>{if(/ResizeObserver loop/.test(e.message||"")||(sizing&&!e.error&&!e.lineno))return;send()});' +
+      'addEventListener("unhandledrejection",send);' +
+      'const RO=window.ResizeObserver;if(RO)window.ResizeObserver=class ResizeObserver extends RO{constructor(run){' +
+      'super(typeof run!=="function"?run:function(...a){sizing=true;setTimeout(()=>{sizing=false},0);' +
+      'try{return run.apply(this,a)}catch(error){send();throw error}})}}}</script>';
     el.srcdoc = htmlPreviewDoc(report + init + inputs + source, htmlThemeAt(el));
     return () => { active = false; window.removeEventListener("message", receive); };
   }, [source, counts, initial, data, slot]);

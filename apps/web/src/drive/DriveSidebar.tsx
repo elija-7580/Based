@@ -12,7 +12,7 @@ import { driveSidebar } from "./model.js";
 import { driveSources, type DriveSource } from "./cloudTypes.js";
 import type { DriveRoute } from "./route.js";
 
-export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google, onLibrary }: {
+export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google }: {
   /** Zurück zu den Seiten der Library (Drive ist ein Teil davon). */
   onLibrary?: (() => void) | undefined;
   snap: DriveSnapshot | undefined;
@@ -32,12 +32,7 @@ export function DriveSidebar({ snap, route, at, onNavigate, onNewFolder, google,
   const view = route.file || here || route.source ? undefined : (route.view ?? "drive");
   return (
     <AreaSidebar label="Drive">
-      {/* Drive ist ein Teil der Library (13.12.2026): von hier zurück zu den Seiten. */}
-      {onLibrary ? (
-        <AreaSection label="Library">
-          <BasedNavRow label="Pages" icon={<Icon name="library" size={16} />} onClick={onLibrary} testID="drive-nav-pages" />
-        </AreaSection>
-      ) : null}
+      {/* Zurück zu den Seiten der Library führt die Zeile „Pages“ der Familie darüber (components/Sidebar.tsx). */}
       <AreaSection label="Drive">
         <BasedNavRow label="My Drive" icon={<Icon name="drive" size={16} />} current={view === "drive"} onClick={() => onNavigate({ name: "drive" })} testID="drive-nav-drive" />
         <BasedNavRow label="Recent" icon={<Icon name="history" size={16} />} current={view === "recent"} onClick={() => onNavigate({ name: "drive", view: "recent" })} testID="drive-nav-recent" />

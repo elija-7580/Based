@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Elija 24.12.2026: „In der Seitenleiste wichtig ist, dass ich immer aufs Gleiche hinklicken kann und weiß, ich erwische
+// das Richtige immer zur gleichen Position, außer ich klappe etwas aus.“ Und: „warum es Private überhaupt geben soll,
+// wenn es eh eine Library gibt“. Die Leiste zeigt überall dieselben Bereiche an denselben Plätzen, darunter Favorites
+// und Recent; was ein Bereich selbst braucht, steht in seiner Spalte daneben. Der Seitenbaum ist eine Einstellung.
+import { expect, type Page } from "@playwright/test";
+// Festes Profil: WebKit verliert die angelegten Seiten sonst beim Neuladen.
+import { test } from "./replay/fixture.js";
+
+type Client = { command(c: unknown): Promise<string> };
+const command = (page: Page, c: unknown) => page.evaluate((cmd) => (globalThis as unknown as { __based: { client: Client } }).__based.client.command(cmd), c);
+
+async function ready(page: Page, hash: string) {
+  await page.goto(`/${hash}`);
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+}
+
+/** Plätze aller Zeilen der Leiste: Name → obere Kante. „More“ und ein dort offener Bereich teilen sich einen Platz. */
+async function places(page: Page) {
+  return page.locator("nav.sidebar").evaluate((nav) => {
+    const out: Record<string, number> = {};
+    for (const el of nav.querySelectorAll<HTMLElement>(".workspace-nav .rail-btn, .tree-header, .tree-row, .sidebar-create, .sidebar-foot")) {
+      const slot = el.closest(".rail-more");
+      const name = slot ? "More" : (el.getAttribute("aria-label") ?? el.textContent ?? "").replace(/\d+$/, "").trim();
+      out[name] = Math.round(el.getBoundingClientRect().top);
+    }
+    return out;
+  });
+}
+
+// Die Leiste, wie sie ausgeliefert wird: ohne Seitenbaum. Der Test-Build schaltet ihn für die übrigen Specs ein
+// (playwright.config.ts), deshalb setzt jeder Test hier die Einstellung einmal je Tab zurück.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("steady")) return;
+    sessionStorage.setItem("steady", "1");
+    localStorage.setItem("based.layout.v1", JSON.stringify({ pageTree: false }));
+  });
+});
+
+test("Leiste ohne Private: Favorites und Recent, alle Seiten über die Library", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await ready(page, "#library");
+  const tree = page.getByRole("tree", { name: "Pages" });
+  await expect(tree.getByRole("treeitem", { name: "Private" })).toHaveCount(0);
+  await expect(tree.getByRole("treeitem", { name: "Teamspaces" })).toHaveCount(0);
+  await expect(page.getByTestId("rail").getByRole("button", { name: "Library" })).toBeVisible();
+  const a = await command(page, { op: "createPage", title: "Alpha" });
+  const b = await command(page, { op: "createPage", title: "Beta" });
+  // Angelegt, aber nie geöffnet: steht in der Library, nicht in der Leiste
+  await expect(page.getByTestId("library").getByText("Beta", { exact: true })).toBeVisible();
+  await expect(tree.getByRole("treeitem", { name: "Beta" })).toHaveCount(0);
+  await page.goto("/#page-" + a);
+  await expect(tree.getByRole("treeitem", { name: "Alpha" })).toBeVisible();
+  await expect(tree.getByRole("treeitem", { name: "Recent" })).toBeVisible();
+  // Ein Favorit steht unter Favorites und nicht noch einmal unter Recent
+  await command(page, { op: "favorite", ids: [a], on: true });
+  await expect(tree.getByRole("treeitem", { name: "Alpha" })).toHaveCount(1);
+  await expect(tree.getByRole("treeitem", { name: "Favorites" })).toBeVisible();
+  // Die Library ist auch dann da, wenn sie früher aus der Leiste genommen wurde
+  await page.evaluate(() => localStorage.setItem("based.sidebar.nav", JSON.stringify({ pinned: [], hidden: ["library"] })));
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("rail").getByRole("button", { name: "Library" })).toBeVisible();
+  // Einstellungen → Sidebar holt den Seitenbaum zurück
+  await page.evaluate(() => localStorage.setItem("based.layout.v1", JSON.stringify({ pageTree: true })));
+  await page.goto("/#page-" + b);
+  await page.reload();
+  const priv = tree.getByRole("treeitem", { name: "Private" });
+  await expect(priv).toBeVisible();
+  // Der Abschnitt merkt sich, ob er zugeklappt war; aufgeklappt zeigt er die Seiten (WebKit lädt sie in der CI langsamer).
+  if ((await priv.getAttribute("aria-expanded")) === "false") await priv.getByRole("button", { name: "Private" }).click();
+  await expect(tree.getByRole("treeitem", { name: "Beta" })).toBeVisible({ timeout: 15_000 });
+});
+
+test("Recent hält seine Plätze: Öffnen ordnet die Liste nicht um", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await ready(page, "#library");
+  const ids: string[] = [];
+  for (const title of ["One", "Two", "Three"]) ids.push(await command(page, { op: "createPage", title }));
+  for (const id of ids) {
+    await page.evaluate((i) => { location.hash = "page-" + i; }, id);
+    await expect(page.getByLabel("Page title")).toBeVisible();
+  }
+  const tree = page.getByRole("tree", { name: "Pages" });
+  await expect(tree.getByRole("treeitem", { name: "Three" })).toBeVisible();
+  const before = await places(page);
+  await tree.getByRole("treeitem", { name: "One" }).click();
+  await expect(page).toHaveURL(new RegExp("#page-" + ids[0]));
+  await tree.getByRole("treeitem", { name: "Two" }).click();
+  await expect(page).toHaveURL(new RegExp("#page-" + ids[1]));
+  expect(await places(page)).toEqual(before);
+});
+
+test("Jeder Eintrag bleibt in jedem Bereich an seinem Platz", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.ai", "true"));
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await ready(page, "#home");
+  await expect(page.getByTestId("rail").getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  const home = await places(page);
+  // Sieben Bereiche, kein „More“: was dazugehört, steht in der Spalte daneben
+  expect(Object.keys(home).slice(0, 8)).toEqual(["Create", "Home", "Inbox", "Tasks", "Calendar", "Mail", "Agents", "Library"]);
+  for (const hash of ["#notifications", "#foryou", "#tasks", "#team", "#team-projects", "#calendar", "#mail", "#chat", "#library", "#customers", "#drive", "#calls", "#graph"]) {
+    await page.evaluate((h) => { location.hash = h; }, hash);
+    await expect(page.locator(".panel h1, .panel [role=heading]").first()).toBeVisible();
+    await expect.poll(() => places(page), { message: `Plätze der Leiste in ${hash}` }).toEqual(home);
+  }
+  // Was der Bereich selbst braucht, steht in seiner Spalte neben der Leiste, nicht in ihr
+  await page.evaluate(() => { location.hash = "#customers"; });
+  const column = page.getByTestId("area-column");
+  await expect(column.getByTestId("customers-nav-people")).toBeVisible();
+  const nav = (await page.locator("nav.sidebar").boundingBox())!;
+  expect((await column.boundingBox())!.x).toBeGreaterThanOrEqual(nav.x + nav.width - 1);
+  await expect(page.locator("nav.sidebar").getByTestId("customers-nav-people")).toHaveCount(0);
+  // Im schmalen Fenster weicht die Spalte, der Umschalter im Kopf übernimmt
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await expect(column).toBeHidden();
+  await expect(page.getByTestId("customers-lists")).toBeVisible();
+});

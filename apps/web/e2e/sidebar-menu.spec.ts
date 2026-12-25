@@ -98,7 +98,7 @@ test("Alle Bereiche bleiben im kleinsten Fenster sichtbar, auch mit den Orten vo
   await ready(page);
   await page.setViewportSize({ width: 900, height: 600 });
   await page.goto("/#tasks");
-  await expect(page.locator(".workspace-nav").getByText("Requests", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("tasks-screen")).toBeVisible();
   // Erst wenn die Seitenliste steht, teilen sich beide die Höhe.
   await expect(page.getByRole("tree", { name: "Pages" }).getByRole("treeitem").first()).toBeInViewport();
   // „toBeInViewport“ zählt auch, was der Rand der Bereiche abschneidet.
