@@ -1,12 +1,12 @@
 # iCloud Drive und Google Drive für Server-Agenten
 
-Die Anbindung nutzt Ordner, die Finder oder Google Drive für Desktop auf dem Server-Rechner synchronisiert. Sie benötigt keine weitergereichten Zugangsdaten von Apple oder Google. Dateien müssen lokal verfügbar sein. Google-Dokumente als bloße Verknüpfung benötigen die Google-Verbindung in der App.
+Die Anbindung nutzt Ordner, die Finder oder Google Drive für Desktop auf dem Server-Rechner synchronisiert. Sie benötigt keine weitergereichten Zugangsdaten von Apple oder Google. Dateien müssen lokal verfügbar sein. Google-Dokumente als bloße Verknüpfung benötigen die Google-Verbindung (`docs/connections.md`).
 
 ## Freigeben
 
 In der Mac-App unter **Sync & server → Connected folders** einen Projektordner auswählen und anschließend die Agenten für den Lesezugriff auf dem Server freigeben. Ein für die Oberfläche verbundener Ordner allein gibt noch keinem Hintergrundagenten Zugriff.
 
-Für Zeitpläne bei geschlossener App muss ein eigenständiger Based-Server auf dem Rechner weiterlaufen. Der von der Mac-App gestartete Prozess endet beim Beenden der App. Einen eigenständigen Server mit dem gewünschten Workspace verbinden und dort ein API-Modell einrichten. Die CLI-Abos übernehmen diese Werkzeuge nicht. Für den Server eine private JSON-Datei außerhalb synchronisierter Ordner anlegen und ihren absoluten Pfad als `BASED_CLOUD_ROOTS_FILE` setzen. Die Datei gehört dem Server-Benutzer, darf kein symbolischer Link sein und muss für Gruppe und andere unzugänglich sein (Dateirechte 0600). Keine Server-Instanzen parallel auf dieselbe SQLite-Datei zugreifen lassen.
+Für Zeitpläne bei geschlossener App muss ein eigenständiger Based-Server auf dem Rechner weiterlaufen. Der von der Mac-App gestartete Prozess endet beim Beenden der App. Einen eigenständigen Server mit dem gewünschten Workspace verbinden und dort ein API-Modell oder ein Claude- oder ChatGPT-Abo einrichten. Läufe mit Abo bekommen dieselben Lesewerkzeuge über den MCP-Zugang des Servers. Für den Server eine private JSON-Datei außerhalb synchronisierter Ordner anlegen und ihren absoluten Pfad als `BASED_CLOUD_ROOTS_FILE` setzen. Die Datei gehört dem Server-Benutzer, darf kein symbolischer Link sein und muss für Gruppe und andere unzugänglich sein (Dateirechte 0600). Keine Server-Instanzen parallel auf dieselbe SQLite-Datei zugreifen lassen.
 
 Dieses Beispiel gibt dem Based-Hauptagenten zwei Projektordner zum Lesen frei. Die Pfade müssen durch die lokalen Pfade ersetzt werden. Für andere Agenten die jeweiligen IDs verwenden.
 

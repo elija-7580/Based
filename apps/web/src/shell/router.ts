@@ -16,7 +16,8 @@ export type Route =
   | { name: "chat"; id?: string; message?: string; projectID?: string }
   /** Aufträge des Hauptagenten (BSD-195). */
   /** `request`: dieser Auftrag, unter „Requests“ aufgeschlagen (Ziel einer Meldung, 22.12.2026). */
-  | { name: "tasks"; request?: string }
+  /** `at` (25.12.2026): Ort im Bereich, der ein eigener Schritt für Vor und Zurück ist (Requests, ein Projekt, ein Postfach); fehlt für den ersten. */
+  | { name: "tasks"; request?: string; at?: string }
   /** `plan`: Agents → Plans mit diesem Plan gewählt (Agenten-Graph); `tab`: offener Reiter (#team-runs), fehlt für „Agents“. */
   /** `item`: Agent, Squad oder Routine, die im Reiter gewählt und sichtbar werden (Codex-Review F04–F06). */
   | { name: "team"; plan?: string; tab?: string; item?: string }
@@ -32,10 +33,10 @@ export type Route =
   /** Codex-Review F14: `kind: "company"` gibt Firmen eine eigene Adresse (`#company-<id>`), Personen bleiben `#customer-<id>`. */
   | { name: "customer"; id: string; kind?: "company"; tab?: CustomerTab }
   | { name: "connections"; setup?: "welcome" | "guided" }
-  | { name: "mail"; thread?: string }
+  | { name: "mail"; thread?: string; at?: string }
   /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
-  | { name: "foryou" }
-  | { name: "notifications"; request?: string }
+  | { name: "foryou"; at?: string }
+  | { name: "notifications"; request?: string; at?: string }
   /** Drive (11.12.2026): Dateien und Ordner; Adressen in drive/route.ts. */
   | DriveRoute
   /** Coding-Agenten auf dem Server (BSD-223). */
@@ -61,6 +62,13 @@ export function dec(s: string): string {
   try { return decodeURIComponent(s); } catch { return s; }
 }
 
+/** Weg zu einer Ansicht. `up`: ihre Liste oder ihr Bereich, aus einem „Back“ oder Escape der Ansicht selbst (kein neuer Schritt). */
+export type Navigate = (r: Route, opts?: { up?: boolean }) => void;
+
+/** Ort im Bereich hinter „~“: `#tasks~requests`, `#mail~sent`. Nur diese Bereiche haben welche. */
+const PLACE = /^(tasks|mail|foryou|notifications)~(.+)$/;
+const withPlace = (name: string, at: string | undefined) => (at ? name + "~" + enc(at).replaceAll("%2F", "/") : name);
+
 export function routeToHash(r: Route): string {
   switch (r.name) {
     case "home": return "home";
@@ -70,7 +78,7 @@ export function routeToHash(r: Route): string {
     case "settings": return r.page ? "prefs-" + enc(r.page) : "appearance";
     case "trash": return "trash";
     case "chat": return r.projectID ? "chat-project/" + enc(r.projectID) : r.id ? "chat/" + enc(r.id) + (r.message ? "/" + enc(r.message) : "") : "chat";
-    case "tasks": return r.request ? "tasks/" + enc(r.request) : "tasks";
+    case "tasks": return r.request ? "tasks/" + enc(r.request) : withPlace("tasks", r.at);
     case "team": return r.plan ? "team-plan-" + enc(r.plan) : r.item ? `team-${r.tab ?? "agents"}/${enc(r.item)}` : r.tab && r.tab !== "agents" ? "team-" + r.tab : "team";
     case "calendar": return r.event ? "calendar/" + enc(r.event) : "calendar";
     case "calls": return r.voice ? "voice-notes" : "calls";
@@ -78,9 +86,9 @@ export function routeToHash(r: Route): string {
     case "customers": return r.view ? "customers-" + enc(r.view) : "customers";
     case "customer": return (r.kind === "company" ? "company-" : "customer-") + enc(r.id) + (r.tab ? "/" + r.tab : "");
     case "connections": return r.setup === "welcome" ? "connections/welcome" : r.setup ? "connections/setup" : "connections";
-    case "mail": return r.thread ? "mail/" + enc(r.thread) : "mail";
-    case "foryou": return "foryou";
-    case "notifications": return r.request ? "notifications/" + enc(r.request) : "notifications";
+    case "mail": return r.thread ? "mail/" + enc(r.thread) : withPlace("mail", r.at);
+    case "foryou": return withPlace("foryou", r.at);
+    case "notifications": return r.request ? "notifications/" + enc(r.request) : withPlace("notifications", r.at);
     case "drive": return driveRouteToHash(r);
     case "coding": return "coding";
     case "agent": return (r.log ? "agentlog-" : "agent-") + enc(r.id);
@@ -91,6 +99,8 @@ export function routeToHash(r: Route): string {
 
 export function routeFromHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");
+  const place = PLACE.exec(h);
+  if (place) return { name: place[1] as "tasks" | "mail" | "foryou" | "notifications", at: dec(place[2]!) };
   const projectChat = /^chat-project\/([^/]+)$/.exec(h);
   if (projectChat) return { name: "chat", projectID: dec(projectChat[1]!) };
   const chat = /^chat\/([^/]+)(?:\/([^/]+))?$/.exec(h);
@@ -159,8 +169,10 @@ export const sameRoute = (a: Route, b: Route) => routeToHash(a) === routeToHash(
  * ersetzt den Eintrag; „Zurück“ führt dorthin, wo man vor den Einstellungen war.
  */
 const sameStop = (a: Route, b: Route) => (a.name === "settings" && b.name === "settings")
-  // Reiter im Bereich Agents (12.12.2026): ein Halt, „Zurück“ aus einem Lauf führt auf den Reiter, von dem er kam
-  || (a.name === "team" && b.name === "team");
+  // Ein Reiter von Agents ist ein Halt (25.12.2026, vorher alle zusammen: Zurück verließ gleich den Bereich). Was in ihm
+  // gewählt ist (Agent, Squad, Plan), schreibt nur die Adresse fort.
+  || (a.name === "team" && b.name === "team" && teamTab(a) === teamTab(b));
+const teamTab = (r: Route & { name: "team" }) => (r.plan ? "plans" : r.tab ?? "agents");
 
 /** Eine einzelne Sache (Seite, Lauf, Anruf, Datei, Mail …) im Unterschied zu einem Bereich mit seiner Liste. */
 function isDetail(r: Route): boolean {
@@ -181,9 +193,10 @@ const areaOf = (r: Route): Route["name"] =>
   r.name === "call" ? "calls" : r.name === "customer" ? "customers" : r.name === "agent" ? "team" : r.name;
 
 /**
- * Wohin im Verlauf ein Bereich gehört, den man wieder aufruft (22.12.2026). Home → Seite → Home ist eine Rückkehr und
- * kein neuer Schritt: sonst führte Zurück von Home wieder in die Seite, die man gerade verlassen hat, und von dort
- * wieder nach Home. Ergebnis: Platz des Eintrags, auf den der Tab zurückgeht; "replace", wenn man aus einer Sache in
+ * Wohin im Verlauf „Back“ oder Escape einer Ansicht gehört (`up`, 22.12.2026): zurück auf ihre Liste, damit man nicht
+ * zwischen Liste und Sache pendelt. Home aus einer Seite heraus gilt ebenso als Rückkehr (Elijá 22.12.2026: „zurück mit
+ * Wischen geht immer in die zuletzt geöffnete Seite hinein“). Ein Klick auf jeden anderen Bereich ist dagegen immer ein neuer Schritt (Elijá 25.12.2026:
+ * „vor und zurück … sollte immer zur letzten Ansicht gehen, manchmal geht das zu weit zurück“). Ergebnis: Platz des Eintrags, auf den der Tab zurückgeht; "replace", wenn man aus einer Sache in
  * ihre Liste geht, ohne von dort gekommen zu sein; sonst `undefined` (ein gewöhnlicher neuer Schritt).
  */
 export function returnTo(entries: readonly Route[], index: number, r: Route): number | "replace" | undefined {
@@ -419,17 +432,17 @@ export class History {
     void g.ask().then((ok) => { if (ok) go(); });
   }
 
-  navigate(r: Route, opts: { replace?: boolean } = {}) {
+  navigate(r: Route, opts: { replace?: boolean; up?: boolean } = {}) {
     if (sameRoute(r, this.route) && !opts.replace) return;
     // Ersetzen (dieselbe Ansicht schreibt nur ihre Adresse fort) lässt den Entwurf stehen.
-    if (!opts.replace) return this.guarded(() => this.go(r));
+    if (!opts.replace) return this.guarded(() => this.go(r, opts));
     this.go(r, opts);
   }
 
-  private go(r: Route, opts: { replace?: boolean } = {}) {
+  private go(r: Route, opts: { replace?: boolean; up?: boolean } = {}) {
     if (sameRoute(r, this.route) && !opts.replace) return;
     const tab = this.active;
-    const at = opts.replace || sameStop(r, this.route) ? "replace" : returnTo(tab.entries, tab.index, r);
+    const at = opts.replace || sameStop(r, this.route) ? "replace" : opts.up || r.name === "home" ? returnTo(tab.entries, tab.index, r) : undefined;
     if (typeof at === "number") {
       tab.index = at;
       this.syncURL();
@@ -464,14 +477,17 @@ export class History {
 
   /** Einstellungen verlassen: zurück zum letzten Eintrag davor; gibt es keinen (Link direkt in die Einstellungen), zur Startseite. */
   leaveSettings() {
-    if (this.route.name !== "settings") return;
-    this.guarded(() => this.leaveSettingsNow());
+    this.leaveArea("settings");
   }
-  private leaveSettingsNow() {
+  /** Ebenso aus dem Chat als Seite („Open as side panel“), auch wenn man darin mehrere Chats geöffnet hat. */
+  leaveArea(name: "settings" | "chat") {
+    if (this.route.name === name) this.guarded(() => this.leaveNow(name));
+  }
+  private leaveNow(name: Route["name"]) {
     const tab = this.active;
-    if (this.route.name !== "settings") return;
+    if (this.route.name !== name) return;
     let i = tab.index - 1;
-    while (i >= 0 && tab.entries[i]!.name === "settings") i -= 1;
+    while (i >= 0 && tab.entries[i]!.name === name) i -= 1;
     if (i < 0) return this.go(this.home());
     tab.index = i;
     this.syncURL();

@@ -22,6 +22,18 @@ struct StateMark: View {
     }
 }
 
+/// Where a group of a status stands. A mark, not an activity: nothing spins here.
+struct GroupMark: View {
+    let state: String
+    var body: some View {
+        Image(systemName: state == "done" ? "checkmark.circle.fill" : state == "running" ? "circle.lefthalf.filled" : state == "needs" ? "circle.inset.filled"
+            : state == "failed" ? "xmark.circle.fill" : state == "stopped" ? "minus.circle.fill" : "circle")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(state == "needs" ? Palette.action : state == "failed" ? Palette.danger : Palette.quiet)
+            .accessibilityHidden(true)
+    }
+}
+
 struct LetterMark: View {
     let letter: String
     var body: some View {
@@ -46,16 +58,25 @@ struct LeadView: View {
 }
 
 /// Ticks a task off. It fills at once, the row leaves when the hand is gone.
-private struct CheckButton: View {
+struct CheckButton: View {
     let title: String
-    let done: () -> Void
-    @State private var ticked = false
+    var on = false
+    let done: (Bool) -> Void
+    /// What the hand said, until the workspace says the same.
+    @State private var said: Bool?
+    private var ticked: Bool { said ?? on }
     var body: some View {
         Button {
-            guard !ticked else { return }
-            withAnimation(.snappy) { ticked = true }
-            Haptics.shared.play(.medium)
-            Task { try? await Task.sleep(for: .milliseconds(350)); done() }
+            guard said == nil else { return }
+            let next = !on
+            withAnimation(.snappy) { said = next }
+            Haptics.shared.play(next ? .medium : .light)
+            Task {
+                try? await Task.sleep(for: .milliseconds(350))
+                done(next)
+                try? await Task.sleep(for: .seconds(2))
+                said = nil
+            }
         } label: {
             Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
                 .font(.title2).foregroundStyle(ticked ? Color.primary : Palette.quiet)
@@ -65,7 +86,8 @@ private struct CheckButton: View {
         .buttonStyle(.borderless)
         .padding(.leading, -8)
         .padding(.vertical, -8)
-        .accessibilityLabel("Complete \(title)")
+        .accessibilityLabel("\(ticked ? "Reopen" : "Complete") \(title)")
+        .onChange(of: on) { said = nil }
     }
 }
 
@@ -79,7 +101,8 @@ struct RowLine: View {
             if showsLead, row.lead != nil { LeadView(lead: row.lead) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title).font(.body).fontWeight(row.unread == true ? .semibold : .regular)
-                    .foregroundStyle(.primary).lineLimit(row.detail == nil ? 2 : lines)
+                    .strikethrough(row.lead?.on == true, color: Palette.quiet)
+                    .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary).lineLimit(row.detail == nil ? 2 : lines)
                 if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(lines) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -105,7 +128,9 @@ struct ListRow: View {
         Group {
             if row.lead?.check == true {
                 HStack(spacing: 4) {
-                    CheckButton(title: row.title) { if let action = row.actions?.first(where: { $0.leaves == true }) { store.run(action, on: row, in: part) } }
+                    CheckButton(title: row.title, on: row.lead?.on == true) { on in
+                        if part == .list { store.act(part, "check", row.id, on) } else if let action = row.actions?.first(where: { $0.leaves == true }) { store.run(action, on: row, in: part) }
+                    }
                     Button { store.tap(part, row) } label: { RowLine(row: row, lines: lines, showsLead: false) }.buttonStyle(.borderless)
                 }
             } else {
@@ -127,7 +152,7 @@ struct ListRow: View {
     }
 }
 
-private struct HoldMenu: ViewModifier {
+struct HoldMenu: ViewModifier {
     let store: ScreenStore
     let part: ScreenStore.Part
     let row: RowModel
@@ -135,7 +160,17 @@ private struct HoldMenu: ViewModifier {
         if let actions = row.actions, !actions.isEmpty {
             content.contextMenu {
                 ForEach(actions) { action in
-                    Button(role: action.danger == true ? .destructive : nil) { store.run(action, on: row, in: part) } label: { Label(action.label, systemImage: action.symbol ?? "circle") }
+                    if let choices = action.choices {
+                        Menu {
+                            ForEach(choices) { choice in
+                                Button { store.run(action, on: row, in: part, choice: choice.id) } label: {
+                                    if choice.on == true { Label(choice.label, systemImage: "checkmark") } else if let symbol = choice.symbol { Label(choice.label, systemImage: symbol) } else { Text(choice.label) }
+                                }
+                            }
+                        } label: { Label(action.label, systemImage: action.symbol ?? "circle") }
+                    } else {
+                        Button(role: action.danger == true ? .destructive : nil) { store.run(action, on: row, in: part) } label: { Label(action.label, systemImage: action.symbol ?? "circle") }
+                    }
                 }
             }
         } else { content }
@@ -146,10 +181,12 @@ private struct HoldMenu: ViewModifier {
 struct ScreenTitle<Trailing: View>: View {
     let title: String
     var detail: String?
+    var icon: String?
     @ViewBuilder var trailing: Trailing
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
+                if let icon { Text(icon).font(.largeTitle).accessibilityHidden(true) }
                 Text(title).font(.largeTitle.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader)
                 if let detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet) }
             }
@@ -177,8 +214,13 @@ struct SectionTitle: View {
 struct EmptyScreen: View {
     let model: EmptyModel
     let symbol: String
+    var press: () -> Void = {}
     var body: some View {
-        ContentUnavailableView(model.title, systemImage: symbol, description: Text(model.text))
+        ContentUnavailableView {
+            Label(model.title, systemImage: model.symbol ?? symbol)
+        } description: { Text(model.text) } actions: {
+            if let button = model.button { Button(button) { Haptics.shared.play(.soft); press() }.buttonStyle(.bordered).tint(.primary) }
+        }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
     }
 }

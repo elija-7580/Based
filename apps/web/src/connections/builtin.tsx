@@ -184,8 +184,9 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   const [existing] = useState(() => googleToolStatus(rt.getState()));
   const [another, setAnother] = useState(false);
   const [selected, setSelected] = useState<string[]>(() => existing.has(entry.id) ? [] : [entry.id]);
-  // Google Drive bleibt am Gerät (./shared.ts); ist nur Drive gewählt, gibt es nichts zu teilen.
-  const share = useShare(!google || selected.some((id) => id !== "google-drive"));
+  // Ein älterer Server kann Google Drive nicht führen (./shared.ts); ist nur Drive gewählt, gibt es dort nichts zu teilen.
+  const serverDrive = sharedAccounts().getState().drive;
+  const share = useShare(!google || serverDrive || selected.some((id) => id !== "google-drive"));
   // Weiterleitungsadresse dieses Geräts für den Einrichtungs-Prompt (Mac: lokaler Server, Browser: diese Seite).
   const [redirect, setRedirect] = useState<string>();
   useEffect(() => { let on = true; void signInRedirect().then(r => { if (on) setRedirect(r); }); return () => { on = false; }; }, []);
@@ -257,7 +258,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
             disabled={busy} onClick={() => setSelected(allSelected ? [] : choices.map(c => c.id))} /> : null}
         </div>
         {serverClient ? <div className="conn-shared" data-testid="google-server-client">
-          <p className="t-desc">Your Based server already has a Google sign-in set up, the one Gmail uses. Docs, Sheets, Slides, Gmail, Calendar and Tasks can share it, so you need no second Google client. Only Drive signs in on this device.</p>
+          <p className="t-desc">Your Based server already has a Google sign-in set up, the one Gmail uses. {serverDrive ? "Drive, Docs, Sheets, Slides, Gmail, Calendar and Tasks can share it, so you need no second Google client." : "Docs, Sheets, Slides, Gmail, Calendar and Tasks can share it, so you need no second Google client. Only Drive signs in on this device."}</p>
           <BasedButton label="Use the server sign-in" disabled={busy} onClick={() => setViaServer(true)} />
         </div> : null}
         <p className="t-desc">New tools start in chat only. To share a tool with agents later, choose Manage → Let agents use it. No extra sign-in.</p>
@@ -296,7 +297,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
           <BasedField label="Client secret" disabled={busy} type="password" value={clientSecret} onChange={setClientSecret} autoComplete="off" placeholder="GOCSPX-…" hint="Stored encrypted on this device and only sent to Google." />
         </>
       ) : null}
-      {signedIn ? null : <ShareCheck share={share} disabled={busy} then={google ? "Google Drive still signs in on each device." : "Your agents can use it once you let them."} />}
+      {signedIn ? null : <ShareCheck share={share} disabled={busy} then={google && !serverDrive ? "Google Drive still signs in on each device." : "Your agents can use it once you let them."} />}
       {error ? <p className="t-desc conn-error" role="alert" data-testid="connection-error">{error}</p> : null}
     </ConnectionForm>
   );

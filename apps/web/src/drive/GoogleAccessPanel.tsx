@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedCheck, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
 import { mcpRuntime } from "../chat/mcp.js";
 import type { StoreClient } from "../worker/client.js";
+import type { DriveAccess } from "../connections/shared.js";
 import { googleAccess, setGoogleAccess, subscribeGoogleAccess, type GoogleAccess } from "./googleAccess.js";
 
 interface Props { client: StoreClient; folderID?: string; folderName: string }
@@ -13,11 +14,16 @@ export function GoogleAccessPanel({ client, folderID, folderName }: Props) {
   useSyncExternalStore(rt.subscribe, rt.getState);
   const connection = rt.googleDrive();
   if (!connection) return null;
-  return <Access key={connection.id} id={connection.id} agents={!!connection.data.exposeToAgents} folderID={folderID} folderName={folderName} />;
+  return <Access key={connection.id} id={connection.id} everywhere={rt.serverDrive(connection.id)} onServer={(mode) => rt.setServerDrive(connection.id, mode)} agents={!!connection.data.exposeToAgents} folderID={folderID} folderName={folderName} />;
 }
 
-function Access({ id, agents, folderID, folderName }: Omit<Props, "client"> & { id: string; agents: boolean }) {
-  const snapshot = useSyncExternalStore(subscribeGoogleAccess, () => JSON.stringify(googleAccess(id)));
+/** `everywhere`: die Anmeldung liegt am Based-Server, die Einstellung dann auch. Sie gilt für das ganze Drive. */
+function Access({ id, agents, folderID, folderName, everywhere, onServer }: Omit<Props, "client"> & {
+  id: string; agents: boolean; everywhere: DriveAccess | undefined; onServer: (mode: DriveAccess) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const stored = () => JSON.stringify(everywhere ? { mode: everywhere, folders: null } : googleAccess(id));
+  const snapshot = useSyncExternalStore(subscribeGoogleAccess, stored);
   const saved: GoogleAccess = JSON.parse(snapshot);
   const [draft, setDraft] = useState<GoogleAccess>();
   const [error, setError] = useState("");
@@ -28,24 +34,30 @@ function Access({ id, agents, folderID, folderName }: Omit<Props, "client"> & { 
   const options = draft?.folders ?? [];
   const choices = current && !options.some((f) => f.id === current.id) ? [current, ...options] : options;
   const save = () => {
-    if (!draft || initial !== JSON.stringify(googleAccess(id))) return setError("Access changed. Reopen this dialog.");
+    if (!draft || busy) return;
+    if (initial !== stored()) return setError("Access changed. Reopen this dialog.");
+    if (everywhere) {
+      setBusy(true); setError("");
+      void onServer(draft.mode).then(close, (e: unknown) => setError(e instanceof Error ? e.message : "Could not save access. Try again.")).finally(() => setBusy(false));
+      return;
+    }
     try { setGoogleAccess(id, draft); close(); }
     catch { setError("Could not save access. Check this device’s storage."); }
   };
   return <>
     <BasedButton variant="ghost" label={active ? "AI access · " + (saved.mode === "read" ? "Read" : saved.folders ? "Create" : "Edit") : "AI access · Off"}
       onClick={() => { setInitial(snapshot); setDraft(saved); setError(""); }} />
-    {draft && <BasedDialog open title="Google Drive access" subtitle={agents ? "Chat and permitted agents on this device" : "Chat only on this device"}
+    {draft && <BasedDialog open title="Google Drive access" subtitle={(agents ? "Chat and permitted agents" : "Chat only") + (everywhere ? " on all your devices" + (agents ? " and your server" : "") : " on this device")}
       onClose={close} form actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={close} />
-        <BasedButton label="Save access" variant="primary" onClick={save} disabled={draft.mode !== "off" && draft.folders?.length === 0} />
+        <BasedButton label="Save access" variant="primary" busy={busy} onClick={save} disabled={draft.mode !== "off" && draft.folders?.length === 0} />
       </>}>
       <section className="fields">
         <BasedSwitcher label="AI access" fill value={draft.mode} items={[{ id: "off", label: "Off" }, { id: "read", label: "Read" },
           { id: "edit", label: draft.folders ? "Create" : "Edit" }]} onChange={(mode) => setDraft({ ...draft, mode: mode as GoogleAccess["mode"] })} />
         {draft.mode !== "off" && <>
-          <BasedCheck label="All accessible folders" checked={draft.folders === null}
-            onChange={(all) => setDraft({ ...draft, folders: all ? null : current ? [current] : [] })} />
+          {!everywhere && <BasedCheck label="All accessible folders" checked={draft.folders === null}
+            onChange={(all) => setDraft({ ...draft, folders: all ? null : current ? [current] : [] })} />}
           {draft.folders && <>
             <p className="t-desc">Open a folder to include it and its subfolders. Uncheck a folder to remove it.</p>
             {choices.map((f) => <BasedCheck key={f.id} label={f.name} description={f.id === current?.id ? "Current folder" : choices.some((o) => o.id !== f.id && o.name === f.name) ? f.id : undefined}

@@ -181,3 +181,33 @@ test("Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Ad
   expect(phone.received.join("\n")).not.toContain("secret-address");
   await mac.close(); await phone.close();
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (${theme})`, async ({ browser, baseURL, browserName }) => {
+    test.setTimeout(120_000);
+    await ask({ drive: true });
+    const mac = await device(browser, baseURL!, theme), phone = await device(browser, baseURL!, theme);
+    await expect(row(mac.page, "Google Drive").getByTestId("connection-detail")).toContainText("all devices");
+    await mac.page.goto("/#drive-cloud-google");
+    await expect(mac.page.getByText("Offer Berlin.pdf")).toBeVisible();
+    await expect(mac.page.getByText("Deals", { exact: true })).toBeVisible();
+    await shots(mac.page, "drive-dateien", theme, browserName);
+    await mac.page.getByRole("button", { name: "AI access · Read" }).click();
+    const dialog = mac.page.getByRole("dialog", { name: "Google Drive access" });
+    await expect(dialog).toContainText("Chat and permitted agents on all your devices and your server");
+    await expect(dialog.getByText("All accessible folders")).toHaveCount(0);
+    await dialog.getByText("Edit", { exact: true }).click();
+    await expect(dialog).toContainText("You confirm each change.");
+    await shots(mac.page, "drive-zugriff", theme, browserName);
+    await dialog.getByRole("button", { name: "Save access" }).click();
+    await expect(mac.page.getByRole("button", { name: "AI access · Edit" })).toBeVisible();
+
+    await phone.page.goto("/#drive-cloud-google");
+    await phone.page.reload();
+    await expect(phone.page.getByText("Offer Berlin.pdf")).toBeVisible();
+    await expect(phone.page.getByRole("button", { name: "AI access · Edit" })).toBeVisible();
+    expect(await ask({})).toContain("www.googleapis.com Bearer good");
+    expect([...mac.received, ...phone.received].join("\n")).not.toContain("Bearer good");
+    await mac.close(); await phone.close();
+  });
+}

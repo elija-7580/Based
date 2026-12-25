@@ -50,13 +50,13 @@ html[data-native-bars] .shell[data-phone] .panel:is([data-slide="over"], [data-s
 /* Unterwegs trägt jede Seite ihren eigenen Rand hinter der Uhr: Papier und getönter Grund liegen dann nebeneinander. */
 html[data-native-bars] .shell[data-phone]:has(.panel:is([data-slide], [data-sliding]))::before { display: none; }
 html[data-native-bars] .shell[data-phone] .panel:is([data-slide], [data-sliding])::before { content: ""; flex: none; position: sticky; z-index: 6; inset-block-start: 0; block-size: var(--bar-top); margin-block-end: calc(-1 * var(--bar-top)); pointer-events: none; background: linear-gradient(var(--bg) 65%, transparent); }
-html[data-native-bars] dialog[open]:is([data-testid="phone-ask-sheet"], [data-testid="phone-note"], :has(.row-peek-body)) { animation: none; transition: translate var(--duration-page) var(--ease-page); }
+html[data-native-bars] dialog:is([open], [popover]):is([data-testid="phone-ask-sheet"], [data-testid="phone-note"], :has(.row-peek-body)) { animation: none; transition: translate var(--duration-page) var(--ease-page); }
 @starting-style {
   html[data-native-bars] dialog[open]:is([data-testid="phone-ask-sheet"], [data-testid="phone-note"]) { translate: 0 100dvh; }
-  html[data-native-bars] dialog[open]:has(.row-peek-body) { translate: 100dvw 0; }
+  html[data-native-bars] dialog:is([open], [popover]):has(.row-peek-body) { translate: 100dvw 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  html[data-native-bars] dialog[open]:is([data-testid="phone-ask-sheet"], [data-testid="phone-note"], :has(.row-peek-body)) { transition: none; }
+  html[data-native-bars] dialog:is([open], [popover]):is([data-testid="phone-ask-sheet"], [data-testid="phone-note"], :has(.row-peek-body)) { transition: none; }
 }
 
 /* Home, Inbox, Fragen und Suche zeichnet SwiftUI hinter dem Web (mobile/nativeScreens.ts). Das Web ist dort durchsichtig;
@@ -68,6 +68,6 @@ html[data-native-bars] .shell[data-phone] .panel:has([data-native-page])::before
 html[data-native-bars] .shell[data-phone] .panel[data-sliding="waiting"] { visibility: hidden; }
 html[data-native-screen] .shell[data-phone]::before { display: none; }
 html[data-native-screen="search"] .shell[data-phone] .main { visibility: hidden; }
-html[data-native-bars] :is(dialog[open], [aria-modal="true"], .based-toast, .app-notice) { visibility: visible; }
+html[data-native-bars] :is(dialog[open], dialog[popover], [aria-modal="true"], .based-toast, .app-notice, .vh-toast, .dbui-popover) { visibility: visible; }
 /* Die Freigabekarte und „Ask Based…“ stehen in der Leiste von iOS; ein Hinweis liegt darüber. */
 html[data-native-screen] .based-toast { inset-block-end: calc(var(--bar-bottom) + var(--space-3)); }

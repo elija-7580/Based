@@ -8,7 +8,7 @@ import type { SharedAccountsClient } from "./shared.js";
 import { googleServices, trustedGoogleService } from "./googleWorkspace.js";
 
 export const serverServices = googleServices.filter(s =>
-  ["google-docs", "google-sheets", "google-slides", "google-gmail", "google-calendar", "google-tasks"].includes(s.id));
+  ["google-drive", "google-docs", "google-sheets", "google-slides", "google-gmail", "google-calendar", "google-tasks"].includes(s.id));
 export type ToolBinding = { service: string; key: string };
 type Link = ToolBinding & { server: string; accountID: string };
 

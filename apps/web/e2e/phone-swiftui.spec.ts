@@ -6,33 +6,12 @@
 // apps/mobile/ios/UITests im Simulator. Ohne Hülle bleibt alles gezeichnet (phone-today, phone-inbox, phone-lookup).
 import { expect, test, type Page } from "@playwright/test";
 
-interface Row { id: string; title: string; detail?: string; end?: string; lead?: Record<string, unknown>; actions?: { id: string; label: string; edge?: string }[] }
-interface Part { title?: string; key?: string; fields?: { label: string; value: string }[]; body?: string; rows?: Row[]; sections?: { id: string; title?: string; rows: Row[] }[]; [key: string]: unknown }
-type Client = { command(c: unknown): Promise<string>; agents(c: unknown): Promise<{ id: string }> };
-type Shell = Window & { parts: Record<string, Part | null>; bars?: { tab: string; screen?: string; covered: boolean; ask?: string }; __based: { client: Client };
-  basedBars?: Record<string, (...v: unknown[]) => unknown>; basedScreens?: { act(...v: unknown[]): unknown }; webkit?: unknown; basedShell?: unknown };
+import { act, bars, openShell, part, tab, type Row, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true });
 
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    const shell = window as unknown as Shell;
-    shell.parts = {};
-    shell.basedShell = { screens: true };
-    shell.webkit = { messageHandlers: { basedBars: { postMessage: async (m: { op: string; state?: Shell["bars"]; part?: string; model?: Part | null }) => {
-      if (m.op === "bars" && m.state) shell.bars = m.state;
-      if (m.op === "part") shell.parts[m.part!] = m.model ?? null;
-      return m.op === "menu" ? -1 : true;
-    } } } };
-  });
-  await page.goto("/#home");
-  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
-});
+test.beforeEach(({ page }) => openShell(page));
 
-const part = (page: Page, name: string) => page.evaluate((n) => (window as unknown as Shell).parts[n], name);
-const act = (page: Page, ...values: unknown[]) => page.evaluate((v) => { void (window as unknown as Shell).basedScreens!.act(...v); }, values);
-const bars = (page: Page) => page.evaluate(() => (window as unknown as Shell).bars);
-const tab = (page: Page, id: string) => page.evaluate((to) => { (window as unknown as Shell).basedBars!["tab"]!(to); }, id);
 const agents = (page: Page, message: object) => page.evaluate((m) => (window as unknown as Shell).__based.client.agents(m), message);
 const command = (page: Page, message: object) => page.evaluate((m) => (window as unknown as Shell).__based.client.command(m), message);
 const rowsOf = async (page: Page, name: string, id?: string) => ((await part(page, name))?.sections ?? []).filter((s) => !id || s.id === id).flatMap((s) => s.rows);

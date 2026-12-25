@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import type { ToolHost } from "@based/brain";
-import { decodeTextBytes, previewKind } from "@based/core";
+import { AgentStore, MAIN_AGENT_ID, type ProjectData, type ToolHost } from "@based/brain";
+import { decodeTextBytes, previewKind, type WorkspaceStore } from "@based/core";
 import { approvedCloudFolders, listCloudFolder, readCloudFile, type CloudSource } from "./cloud-folders.js";
 import { pdfTextNode } from "./drive-tools.js";
 
@@ -15,6 +15,39 @@ const characterLimit = 24000;
 const limit = 8 * 1024 * 1024;
 
 type Entry = { id: string; name: string; folder: boolean; size?: number; modifiedTime?: string | undefined; provider?: string };
+
+/** Darf dieser laufende Lauf eine örtliche Freigabe (Ordner, Station …) benutzen? Agent und Projekt gelten bei jedem Aufruf neu. */
+export function runAllows(store: WorkspaceStore, runID: string, agentID: string, id: string, project?: ProjectData): boolean {
+  const agents = new AgentStore(store);
+  const run = agents.run(runID)?.data;
+  if (!run || run.status !== "running" || (run.agentID || MAIN_AGENT_ID) !== agentID) return false;
+  if (agentID !== MAIN_AGENT_ID && !agents.agents().some(a => a.id === agentID)) return false;
+  if (!run.projectID) return !project;
+  const now = agents.projects().find(p => p.id === run.projectID)?.data;
+  return now?.status === "active" && (!now.connections || now.connections.includes(id)) && (!project?.connections || project.connections.includes(id));
+}
+
+/**
+ * Dieselben Ordner für Läufe über ein Abo: die CLI holt Werkzeuge je Anfrage neu über `/mcp?run=`, der Satz „schon
+ * aufgelistet“ muss aber den Lauf über halten. Endet der Lauf, verfällt er.
+ */
+export class RunFolders {
+  private readonly hosts = new Map<string, Promise<ToolHost | undefined>>();
+  constructor(private readonly store: WorkspaceStore, private readonly source: CloudSource) {}
+
+  async host(runID: string): Promise<ToolHost | undefined> {
+    const agents = new AgentStore(this.store);
+    for (const id of this.hosts.keys()) if (agents.run(id)?.data.status !== "running") this.hosts.delete(id);
+    const run = agents.run(runID)?.data;
+    if (run?.status !== "running") return undefined;
+    const agentID = run.agentID || MAIN_AGENT_ID;
+    let host = this.hosts.get(runID);
+    if (!host) this.hosts.set(runID, host = backgroundFolderTools(this.source, agentID, root => runAllows(this.store, runID, agentID, root)));
+    const ready = await host;
+    if (!ready) this.hosts.delete(runID);
+    return ready;
+  }
+}
 
 /** One capability set per active run. The host, never the model or a synced record, grants access to roots. */
 export async function backgroundFolderTools(source: CloudSource, agentID: string, allowed: (id: string) => boolean): Promise<ToolHost | undefined> {

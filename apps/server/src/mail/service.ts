@@ -9,7 +9,7 @@
 import { randomBytes } from "node:crypto";
 import { CalDavError, GOOGLE_CALENDAR_SIGN_IN } from "@based/brain/calendar";
 import { GoogleContactsBook } from "../google-contacts.js";
-import { googleWorkspace, type WorkspaceRequest } from "./workspace.js";
+import { googleWorkspace, grantedService, type WorkspaceRequest } from "./workspace.js";
 import { configuredClient, GmailOAuth, gmailSettings, isGmail, readGrant, sealGrant, type GmailAccess, type GmailGrant, type GmailStart } from "./gmail.js";
 import { MAIL_IMPORT_FOLDER, mailImportDestination, type MailAddress, type MailImportTarget, type MailImportResult } from "@based/brain/mail";
 import { prepareImport } from "./archive.js";
@@ -24,6 +24,8 @@ import type { Logger } from "../log.js";
 import { composeMail, newMessageId, parseMail, threadIdFor, threadKey, type ParsedAttachment, type ComposeInput } from "./message.js";
 import { assignRoles, providerStoresSent, ROLE_NAMES } from "./roles.js";
 import { sanitizeMailHtml } from "./sanitize.js";
+import { driveRequest } from "../google-drive.js";
+import type { GoogleDriveRelay } from "../shared-accounts.js";
 import { invitationReply, type Invitation } from "@based/brain/calendar";
 import { BODY_VERSION, MailStore, MailVault, messageIdFor, type AccountRow, type FolderRow, type MessageBody, type MessageRow } from "./store.js";
 import type { MailRoutines } from "./routines.js";
@@ -895,6 +897,16 @@ export class MailService implements MailApi {
     if (!credentials?.accessToken) throw new MailError("Reconnect or resume Gmail.", 403);
     return googleWorkspace(this.options.googleFetch ?? fetch, input, grants, credentials.accessToken,
       () => !this.closed && this.googleCredentials.get(a.id) === credentials && this.store.getAccount(a.id)?.paused === false, signal);
+  }
+
+  /** Eine Anfrage der Drive-Dateiansicht (google-drive.ts prüft die Adresse). Das Token bleibt hier. */
+  async driveFile(input: Parameters<GoogleDriveRelay>[0], signal: AbortSignal): Promise<Response> {
+    const a = this.requireAccount(input.accountID);
+    const grants = this.workspaceGrant(a.id);
+    const credentials = grants.length && !a.paused && !this.closed ? this.credentials(a) : undefined;
+    const token = input.service === "google-drive" && grantedService(grants, input.service, input.key) ? await credentials?.accessToken?.().catch(() => undefined) : undefined;
+    if (!token || this.googleCredentials.get(a.id) !== credentials) throw new MailError("Reconnect or resume Gmail.", 403);
+    return driveRequest(this.options.googleFetch ?? fetch, input.url, token, signal, input.upload);
   }
 
   startGmail(given: GmailStart) {
@@ -2020,7 +2032,9 @@ export class MailService implements MailApi {
     accepted?.();
     this.log.info("mail: sent", { recipients: recipients.length, reply: !!original });
     // Sofort, nicht erst mit der Kopie in „Gesendet“ (die es nicht bei jedem Anbieter gibt); die ist danach nicht neuer.
-    this.contacts(recipients.map((email) => ({ email, atMs: this.now() })));
+    // Eine Mail, ein Zeitpunkt: alle Empfänger bekommen denselben.
+    const sentAt = this.now();
+    this.contacts(recipients.map((email) => ({ email, atMs: sentAt })));
     // Ab hier ist die Mail verschickt – was jetzt scheitert, darf den Aufruf nicht mehr scheitern lassen.
     const w = this.workers.get(account.id);
     if (original && !original.answered) {

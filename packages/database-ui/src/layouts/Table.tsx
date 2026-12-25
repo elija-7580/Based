@@ -21,7 +21,7 @@ import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } from "../ui.js";
 import { useColumnDrag, type ColumnDrag } from "./columnDrag.js";
-import { EmptyState, GroupHeader, groupProperty, RowMenu, StatusMenu, useAddRow } from "./shared.js";
+import { EmptyState, GroupHeader, groupProperty, noRows, RowMenu, StatusMenu, useAddRow } from "./shared.js";
 
 // Zeile in Bedienhöhe `md` (32 px, 14.12.2026: dichter, wie Notion/Linear); vorher 36.
 export const ROW_HEIGHT = 32;
@@ -1002,7 +1002,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
         </button>
       )}
       {/* Auf einer Seite sagt „+ New“ schon alles; der Text darunter schob nur den Scrollbalken ins Leere (22.12.2026). */}
-      {result.rows.length === 0 && !(inline && !view.filter?.items.length && items.some((it) => it.kind === "new")) && <EmptyState>{view.filter?.items.length ? `No ${noun?.[1] ?? "pages"} match the filters.` : `No ${noun?.[1] ?? "pages"} yet.`}</EmptyState>}
+      {result.rows.length === 0 && !(inline && !view.filter?.items.length && items.some((it) => it.kind === "new")) && <EmptyState>{noRows(noun, search, !!view.filter?.items.length)}</EmptyState>}
       {/* BSD-444: Fuß liegt außerhalb des Grids – also keine Zeile, sondern eine benannte Gruppe.
           22.12.2026: ohne Zeilen gibt es nichts zu rechnen; der leere, unsichtbare Fuß öffnete trotzdem sein Menü. */}
       {(result.rows.length > 0 || props.some((p) => (view.calculations?.[p.id] ?? "none") !== "none")) && (

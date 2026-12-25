@@ -11,4 +11,7 @@ it("one wording for every place that asks for approval", () => {
   expect(approvalText("send_invoice")).toBe("Wants to send invoice");
   expect(approvalText("github_labels")).toBe("Wants to use github labels");
   expect(approvalSentence("Writer", "create_page")).toBe("Writer wants to create a page.");
+  // Welche Seite, wenn sie bekannt ist; Zeichen wie „$&“ im Titel bleiben, wie sie sind.
+  expect(approvalSentence("Writer", "trash_page", { id: "p" }, "“Budget $&”")).toBe("Writer wants to move “Budget $&” to the Trash.");
+  expect(approvalText("trash_page", undefined, "3 pages")).toBe("Wants to move 3 pages to the Trash");
 });

@@ -44,10 +44,9 @@ html:not([data-phone]) .home {
   .home-sentence { font-size: var(--type-ui-size); line-height: 1.5; }
   .home-preview { min-height: 8rem; overflow-y: auto; }
   .home-preview > * { flex-shrink: 0; }
+  /* Die Vorschau rollt als Ganzes; die Seite darin hatte eine zweite Laufleiste daneben (25.12.2026). */
+  .home-preview > .home-preview-page { flex: none; overflow: visible; }
   .home-side .home-dock { margin-top: auto; }
-  .home-dock .composer { border-radius: var(--radius-lg); background: none; padding: 0; }
-  .home-dock .composer-field { background: var(--bg); box-shadow: inset 0 0 0 1px var(--control-edge); }
-  .home-dock .composer-field:has(:focus-visible) { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
   .home-list .home-group { flex: none; }
   .home-list .home-row { cursor: pointer; }
   .home-list .home-row[data-agent] .based-row-title { max-width: none; }
@@ -100,13 +99,9 @@ html:not([data-phone]) .home {
   .home-title .t-greeting { font-size: var(--size-greeting); line-height: var(--type-greeting-leading, 1.2); }
   .home-date { order: -1; }
   .home-sentence { max-width: 60rem; font-size: var(--type-ui-size); }
-  .home-side { grid-column: 1; grid-row: 2 / 4; max-height: none; border: 0; border-radius: 0; background: none; padding: var(--space-4) var(--space-6) calc(var(--space-9, 6rem) + var(--space-8)); overflow-x: hidden; }
+  .home-side { grid-column: 1; grid-row: 2 / 4; max-height: none; border: 0; border-radius: 0; background: none; padding: var(--space-4) var(--space-6) calc(var(--home-dock-height, 8rem) + var(--space-4)); overflow-x: hidden; }
   .home-bottom { grid-column: 1; grid-row: 3; z-index: 1; min-width: 0; padding: var(--space-7) var(--space-6) var(--space-4); background: linear-gradient(transparent, var(--bg) var(--space-7)); pointer-events: none; }
   .home-bottom > * { pointer-events: auto; max-width: 46rem; margin-inline: auto; }
-  .home-dock .composer-field { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-2) var(--space-2) var(--space-3); border-radius: var(--radius-xl); box-shadow: 0 0 0 1px var(--control-edge), var(--shadow-float); }
-  .home-dock .composer-input { padding-inline: var(--space-1); }
-  .home-dock .composer-bar { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-  .home-dock .composer-bar > .home-planner { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); margin: calc(-1 * var(--space-half)) auto calc(-1 * var(--space-half)) calc(-1 * var(--space-half)); padding: var(--space-half); overflow: hidden; }
   .home-main { grid-column: 2; grid-row: 1 / 4; gap: var(--space-3); border-inline-start: 1px solid var(--line); padding: var(--space-5) var(--space-4) var(--space-3); min-height: 0; }
   .home-main > * { flex: none; }
   /* Termin und Anordnung stehen an der Stelle des Tages. */
@@ -117,20 +112,19 @@ html:not([data-phone]) .home {
   .home-agenda { border: 0; padding: 0; }
   .home-agenda-head { min-height: var(--control-md); }
   .agenda-strip { padding: 0; }
-  .home-planner .based-quick-trigger { min-width: 5.5rem; }
-  .home-dock .composer-bar > .send { margin-inline-start: var(--space-1); }
   .work-views > .t-meta { display: none; }
   .home-list .home-row { position: relative; }
   .home-list .home-row::before { display: none; }
 }
 /* Home am Rechner, Designsprache v13: „Needs you“ und „Projects“ als Abschnitte ohne Rahmen, der Tag ohne Balken und
-   die Eingabe als eine runde Zeile (Text, Erwähnen, Projekt, Modell, Diktat, Senden). Ein Hinweis zum Modell steht im
-   Feld als eigene Zeile darüber, langer Text wächst nach oben. */
+   das gemeinsame Eingabefeld (styles.css „Ein Eingabefeld überall“). Ein Hinweis zum Modell steht im Feld als eigene Zeile
+   darüber, langer Text wächst nach oben, und die Spalte dahinter lässt sich so weit rollen, wie das Feld hoch ist. */
 html:not([data-phone]) .home {
   .home-top { border: 0; padding-block-end: var(--space-1); }
   .home-idle { gap: var(--space-7); }
   .home-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-block-end: calc(-1 * var(--space-4)); min-height: var(--control-md); }
   /* „Recent“ bricht um, statt seitlich zu rollen (Elija 24.12.2026: Bildlaufleiste unter der Zeile). */
+  .home-dock .composer-field { box-shadow: inset 0 0 0 1px var(--control-edge), var(--shadow-float); }
   .home-notes .based-action-strip { flex-wrap: wrap; overflow: visible; }
   /* Die Anfrage an den Main Agent: eigener Abschnitt über den Projekten, bündig mit den Überschriften. */
   .home-request { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
@@ -147,10 +141,6 @@ html:not([data-phone]) .home {
   .home-agenda-head nav .astryx-button { color: var(--muted); }
   .home-group-label > span:first-child { color: var(--ink); font-weight: var(--weight-heading); }
   .home-quiet { margin: 0; padding-inline: var(--space-2); }
-  .home-dock .composer-field { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-1); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5); border-radius: calc(var(--space-6) - 1px); background: var(--surface-card); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); }
-  .home-dock .composer-input { flex: 1 1 14rem; width: auto; min-width: 0; padding: calc((var(--control-md) - 1lh) / 2) 0; }
-  .home-dock .composer-bar { display: contents; }
-  .home-dock .composer-bar > .home-planner { display: contents; }
   /* Eine Kante mit dem, was darüber steht: so breit wie „Projects“; über einem geöffneten Eintrag so breit wie dieser. */
   .home-bottom > * { max-width: none; }
   &[data-selected] .home-bottom > * { max-width: 46rem; }
@@ -158,10 +148,6 @@ html:not([data-phone]) .home {
      Platz nimmt oder nicht; sonst rückt er in Safari bei vollem Home gegen das Eingabefeld ein. */
   .home-inner { --home-day: 19rem; --home-edge: var(--space-6); grid-template-columns: minmax(0, 1fr) var(--home-day); }
   .home-idle { flex: 1 0 auto; box-sizing: border-box; width: calc(100cqw - var(--home-day) - 2 * var(--home-edge)); overflow: visible; }
-  .home-dock .composer-field > .based-inline-status { flex: 1 0 100%; }
-  .home-dock .home-planner > * { flex: 0 1 auto; min-width: 0; }
-  .home-dock .home-planner .based-quick-trigger, .home-dock .home-planner .based-picker .astryx-button { min-width: 0; border-color: transparent; background: none; box-shadow: none; color: var(--muted); }
-  .home-dock .composer-bar .send { width: var(--control-md); height: var(--control-md); min-width: 0; min-height: 0; margin: 0 0 0 var(--space-1); border-radius: 50%; }
 }
 /* Die Vorschau eines Eintrags liest sich wie jedes andere Geöffnete: eine Spalte, großer Titel. */
 html:not([data-phone]) .home .home-preview { max-width: 44rem; width: 100%; margin-inline: auto; gap: var(--space-4); }
@@ -194,12 +180,7 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
 @container home (max-width: 60rem) {
   /* Schmal: die Suche steht ohnehin in der Leiste. */
   html:not([data-phone]) .home .home-search { display: none; }
-  /* Der Text behält die ganze Breite, die Knöpfe stehen in einer Zeile darunter. */
-  html:not([data-phone]) .home .composer-field .composer-input { flex-basis: 100%; padding-inline-end: var(--space-3); }
-  html:not([data-phone]) .home .home-dock .composer-bar { display: flex; flex: 1 0 100%; gap: var(--space-1); min-width: 0; }
-  html:not([data-phone]) .home .home-dock .home-planner :is(.based-quick-trigger, .based-picker .astryx-button) { padding-inline: var(--space-1); }
-  html:not([data-phone]) .home .composer-bar > .home-planner + * { margin-inline-start: auto; }
-  html:not([data-phone]) .home .composer-bar > :first-child { margin-inline-start: calc(-1 * var(--space-2)); }
+  html:not([data-phone]) .home .home-planner :is(.based-quick-trigger, .based-picker .astryx-button) { padding-inline: var(--space-1); }
   html:not([data-phone]) .home .home-notes-row { gap: var(--space-1); .astryx-button span:has(> svg:only-child) { display: none; } }
   html:not([data-phone]) .home .work-views [role="radio"] { padding-inline: var(--space-2); }
   html:not([data-phone]) .home .home-inner { --home-day: 16rem; --home-edge: var(--space-4); }
@@ -214,7 +195,7 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
   html:not([data-phone]) .home .home-idle { width: auto; }
   html:not([data-phone]) .home .home-main { order: 1; border: 0; border-top: 1px solid var(--line); padding: var(--space-3) var(--space-4) 0; }
   html:not([data-phone]) .home :is(.home-main, .home-main > .home-list, .home-side, .home-idle) { overflow: visible; flex: none; }
-  html:not([data-phone]) .home .home-bottom { order: 2; position: sticky; bottom: 0; }
+  html:not([data-phone]) .home .home-bottom { order: 2; position: sticky; bottom: 0; z-index: 3; }
 }
 @media (max-height: 43rem) {
   html:not([data-phone]) .home { .home-top { padding-block-start: var(--space-3); } .home-greet > .home-sentence { display: none; } .home-main { padding-block-start: var(--space-3); } .home-bottom { padding-block-end: var(--space-2); } }

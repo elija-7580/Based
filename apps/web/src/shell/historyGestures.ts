@@ -12,6 +12,8 @@ export interface SwipeState {
   spent: boolean;
   /** Bis dahin (ms) gehört alles noch zum Nachlauf der Geste, die zuletzt navigiert hat. */
   settle?: number;
+  /** Bis dahin (ms) könnte noch Schwung des letzten Schritts ankommen; `low`: kleinster Ausschlag seitdem. */
+  coast?: { until: number; low: number };
 }
 
 export const SWIPE_DISTANCE = 240;
@@ -24,6 +26,12 @@ export const SWIPE_IDLE = 220;
  */
 export const SWIPE_SETTLE = 600;
 
+/**
+ * So lange nach einem Schritt muss eine neue Geste sich als solche zeigen: Finger werden schneller, Schwung wird nur
+ * langsamer. Braucht die neue Ansicht länger als SWIPE_SETTLE, kam ihr Schwung sonst als zweiter Schritt an (25.12.2026).
+ */
+export const SWIPE_COAST = 2500;
+
 export const newSwipe = (): SwipeState => ({ dx: 0, last: -Infinity, spent: false });
 
 export interface WheelLike { deltaX: number; deltaY: number; time: number; ctrlKey?: boolean; blocked?: boolean }
@@ -34,7 +42,8 @@ export interface WheelLike { deltaX: number; deltaY: number; time: number; ctrlK
  */
 export function swipeStep(s: SwipeState, e: WheelLike): { state: SwipeState; go?: -1 | 1; progress: number } {
   const settling = s.settle !== undefined && e.time < s.settle;
-  let state: SwipeState = e.time - s.last > SWIPE_IDLE && !settling ? newSwipe() : { ...s };
+  const coast = s.coast && e.time < s.coast.until ? s.coast : undefined;
+  let state: SwipeState = e.time - s.last > SWIPE_IDLE && !settling ? { ...newSwipe(), ...(coast ? { coast: { until: coast.until, low: Infinity } } : {}) } : { ...s };
   state.last = e.time;
   if (e.ctrlKey) return { state: { ...state, spent: true }, progress: 0 }; // Zoomen
   const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY) * 2;
@@ -45,12 +54,18 @@ export function swipeStep(s: SwipeState, e: WheelLike): { state: SwipeState; go?
     return { state, progress: 0 };
   }
   if (!horizontal) return { state, progress: state.dx / SWIPE_DISTANCE };
+  if (state.coast) {
+    const size = Math.abs(e.deltaX), low = state.coast.low;
+    // Das erste Ereignis kann aufgestauter Schwung sein, es setzt nur das Maß.
+    if (e.time < state.coast.until && !(size > low + 2)) return { state: { ...state, coast: { ...state.coast, low: Math.min(low, size) } }, progress: 0 };
+    delete state.coast;
+  }
   // Richtungswechsel setzt neu an.
   if (state.dx !== 0 && Math.sign(state.dx) !== Math.sign(-e.deltaX)) state.dx = 0;
   state.dx -= e.deltaX; // Finger nach rechts = deltaX negativ = zurück
   if (Math.abs(state.dx) >= SWIPE_DISTANCE) {
     const go = state.dx > 0 ? -1 : 1;
-    return { state: { ...state, dx: 0, spent: true, settle: e.time + SWIPE_SETTLE }, go, progress: 0 };
+    return { state: { ...state, dx: 0, spent: true, settle: e.time + SWIPE_SETTLE, coast: { until: e.time + SWIPE_COAST, low: Infinity } }, go, progress: 0 };
   }
   return { state, progress: state.dx / SWIPE_DISTANCE };
 }

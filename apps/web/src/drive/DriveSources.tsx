@@ -34,11 +34,17 @@ export function DriveSources({ client, navigate, google, panel, show }: {
   const account = runtime.googleDrive() ?? state.connections.find(c => c.data.catalogID === "google-drive");
   const getMode = () => {
     if (!account) return "off";
+    const everywhere = runtime.serverDrive(account.id);
+    if (everywhere) return everywhere;
     const policy = googleAccess(account.id);
     if (policy.folders?.length === 0) return "off";
     return policy.mode === "edit" && policy.folders ? "create" : policy.mode;
   };
-  const mode = useSyncExternalStore(subscribeGoogleAccess, getMode);
+  const [subscribe] = useState(() => (f: () => void) => {
+    const off = [subscribeGoogleAccess(f), runtime.subscribe(f)];
+    return () => off.forEach(stop => stop());
+  });
+  const mode = useSyncExternalStore(subscribe, getMode);
   const cloud = roots?.filter(r => r.provider === "icloud") ?? [];
   const desktopGoogle = roots?.filter(r => r.provider === "google") ?? [];
   const connected = ai && !!account?.data.enabled;

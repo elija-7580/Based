@@ -1600,7 +1600,7 @@ test("Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; 
   await page.keyboard.press("e");
   await expect(r).toHaveCount(0);
   await expect(page.getByTestId("mail-list-empty")).toContainText("Nothing in Flagged");
-  await expect(page).toHaveURL(/#mail$/);
+  await expect(page).toHaveURL(/#mail~flagged$/);
   await page.keyboard.press(`${MOD}+z`);
   await expect(rows(page)).toHaveCount(1);
   expect(errors).toEqual([]);

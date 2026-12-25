@@ -8,7 +8,7 @@ import type { ToolHost, ToolResult } from "../engine.js";
 import type { JSONValue } from "@based/core";
 import type { ToolSpec } from "../messages.js";
 import { dayStart } from "../home/brief.js";
-import type { CalendarEvent } from "./ics.js";
+import { fromWall, wallAt, type CalendarEvent } from "./ics.js";
 import { calendarLine, untrustedCalendar } from "./untrusted.js";
 
 export const CALENDAR_TOOL = "calendar_events";
@@ -35,19 +35,24 @@ export interface CalendarSource {
   events(fromMs: number, toMs: number): Promise<readonly CalendarEvent[]>;
 }
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-const dayLabel = (ms: number) => `${new Date(ms).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })} ${new Date(ms).getFullYear()}`;
+const DAY_MS = 86_400_000;
+/** Beginn des Tages in `zone`; ohne Zone gilt die des Geräts. */
+const startOf = (ms: number, offset: number, zone?: string) => (zone ? fromWall(Math.floor(wallAt(ms, zone) / DAY_MS + offset) * DAY_MS, zone) : dayStart(ms, offset));
+const at = (zone?: string) => (zone ? { timeZone: zone } : {});
+const clockIn = (ms: number, zone?: string) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...at(zone) });
+const dayLabel = (ms: number, zone?: string) => `${new Date(ms).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", ...at(zone) })} ${new Date(ms).toLocaleDateString("en-GB", { year: "numeric", ...at(zone) })}`;
 
 /** Die Termine eines Zeitraums als Text, je Tag eine Überschrift (ein mehrtägiger Termin steht an jedem Tag). */
-export function formatEvents(events: readonly CalendarEvent[], fromMs: number, days: number): string {
+export function formatEvents(events: readonly CalendarEvent[], fromMs: number, days: number, zone?: string): string {
+  const clock = (ms: number) => clockIn(ms, zone);
   const out: string[] = [];
   let lines = 0;
   for (let i = 0; i < days && lines < MAX_LINES; i++) {
-    const from = dayStart(fromMs, i), to = dayStart(fromMs, i + 1);
+    const from = startOf(fromMs, i, zone), to = startOf(fromMs, i + 1, zone);
     const today = events.filter((e) => e.startMs < to && (e.endMs > from || (e.endMs === e.startMs && e.startMs >= from)))
       .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.startMs - b.startMs);
     if (!today.length) continue;
-    out.push(`## ${dayLabel(from)}`);
+    out.push(`## ${dayLabel(from, zone)}`);
     for (const e of today) {
       const time = e.allDay || (e.startMs < from && e.endMs > to) ? "all day" : e.startMs < from ? `until ${clock(e.endMs)}` : e.endMs > to ? `from ${clock(e.startMs)}` : e.endMs > e.startMs ? `${clock(e.startMs)}–${clock(e.endMs)}` : clock(e.startMs);
       out.push(`- ${time}: ${calendarLine(e.title)}${e.location ? ` (${calendarLine(e.location)})` : ""}${e.calendar ? ` [${e.calendar}]` : ""}${e.free ? " (free)" : ""}`);
@@ -57,27 +62,29 @@ export function formatEvents(events: readonly CalendarEvent[], fromMs: number, d
   return out.join("\n");
 }
 
-export function calendarToolHost(source: CalendarSource, now: () => number = Date.now): ToolHost {
+/** `zoneOf`: Zeitzone des Menschen, wenn das Werkzeug woanders läuft als bei ihm (der Server läuft in UTC). */
+export function calendarToolHost(source: CalendarSource, now: () => number = Date.now, zoneOf?: () => string | undefined): ToolHost {
   return {
     specs: CALENDAR_TOOL_SPECS,
     isWrite: () => false,
     async call(name: string, input: JSONValue): Promise<ToolResult> {
       if (name !== CALENDAR_TOOL) return { text: `Unknown tool ${name}`, isError: true };
       const a = (input !== null && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, JSONValue>;
-      let fromMs = dayStart(now());
+      const zone = zoneOf?.();
+      let fromMs = startOf(now(), 0, zone);
       if (typeof a.from === "string" && a.from.trim()) {
         const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(a.from.trim());
         const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : undefined;
         if (!d || !m || Number.isNaN(d.getTime()) || d.getMonth() + 1 !== Number(m[2]) || d.getDate() !== Number(m[3])) return { text: "`from` must be a date like 2026-12-11.", isError: true };
-        fromMs = d.getTime();
+        fromMs = zone ? fromWall(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])), zone) : d.getTime();
       }
       const days = typeof a.days === "number" && Number.isFinite(a.days) ? Math.min(CALENDAR_TOOL_MAX_DAYS, Math.max(1, Math.floor(a.days))) : 7;
       try {
         const names = await source.calendars();
         if (!names.length) return { text: "No calendar is connected. The user can connect one in Connections.", isError: false };
-        const events = await source.events(fromMs, dayStart(fromMs, days));
-        const text = formatEvents(events, fromMs, days);
-        const range = `${dayLabel(fromMs)}${days > 1 ? ` to ${dayLabel(dayStart(fromMs, days - 1))}` : ""}`;
+        const events = await source.events(fromMs, startOf(fromMs, days, zone));
+        const text = formatEvents(events, fromMs, days, zone);
+        const range = `${dayLabel(fromMs, zone)}${days > 1 ? ` to ${dayLabel(startOf(fromMs, days - 1, zone), zone)}` : ""}${zone ? ` (times in ${zone})` : ""}`;
         return { text: text ? `Calendars: ${names.join(", ")}\n${range}\n\n${untrustedCalendar(text)}` : `No events from ${range} (calendars: ${names.join(", ")}).`, isError: false };
       } catch (e) {
         return { text: `The calendars could not be read: ${e instanceof Error ? e.message : String(e)}`, isError: true };

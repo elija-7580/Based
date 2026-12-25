@@ -188,7 +188,7 @@ export function AstryxKit() {
               <BasedChip label="Shared only" pressed={false} onChange={() => undefined} disabled />
             </HStack>
             {/* Tastenkürzel in der Schreibweise des Tastatur-Registers (shell/keymap.ts) */}
-            <BasedLinkRow label="Up to 10 results · 24h" meta="Inbox" icon={<Icon name="inbox" size={16} />} onClick={() => setPicked("Inbox")} />
+            <BasedLinkRow label="Older results" meta="Inbox" icon={<Icon name="inbox" size={16} />} onClick={() => setPicked("Inbox")} />
             <BasedActionStrip label="Recent"><BasedButton label="Packing list" variant="ghost" onClick={() => setPicked("Packing list")} /><BasedButton label="Reading list" variant="ghost" onClick={() => setPicked("Reading list")} /></BasedActionStrip>
             <HStack gap={4} wrap="wrap" vAlign="center" data-testid="kit-keys">
               <BasedKeys keys="Mod+K" />

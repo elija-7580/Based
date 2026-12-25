@@ -68,6 +68,12 @@ async function google(client: StoreClient, path: string, scope: StorageScope = {
     if (rt.googleDrive(scope)?.id !== connection.id || (scope.googleGuard && !scope.googleGuard(connection.id))) throw new Error("Drive access changed.");
   };
   guard();
+  if (rt.serverDrive(connection.id)) {
+    // Die Anmeldung liegt am Based-Server: er stellt die Anfrage, das Token bleibt dort.
+    const response = await rt.serverDriveFile(connection.id, path, body);
+    guard();
+    return checked(response);
+  }
   const url = "https://www.googleapis.com/" + (body ? "upload/" : "") + "drive/v3/files" + path;
   const send = async (renew: boolean) => {
     const token = await rt.googleDriveToken(connection.id, renew, scope);

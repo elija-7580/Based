@@ -5,7 +5,7 @@ import type { ChatInfo } from "@based/brain";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { History, Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
-import { useChatFloats } from "./dockLayout.js";
+import { dockWidth, sidebarSpace, useChatDock } from "./dockLayout.js";
 import { chatController, onOpenChatPanel, openChatPanel, restoreLastChat, setChatPanelOpen } from "./runtime.js";
 import { openOverlay } from "@based/ui/native";
 // BSD-280: die Chat-Ansicht (Markdown, Code) erst laden, wenn der Chat aufgeht – nicht im Start-Bundle.
@@ -58,7 +58,7 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
   const onPage = route.name === "chat";
   useEffect(() => { if (onPage) setAsked(false); }, [onPage]);
   // BSD-607: bliebe der Hauptspalte zu wenig Platz, schwebt das Panel über dem Inhalt (dockLayout.ts).
-  const floats = useChatFloats(width);
+  const { width: shown, floats } = useChatDock(width);
 
   const setOpenSaved = useCallback((v: boolean) => {
     setOpen(v);
@@ -75,13 +75,13 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
       const mod = e.metaKey || e.ctrlKey;
       if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        if (onPage) history.back({ leave: true });
+        if (onPage) history.leaveArea("chat");
         else setOpenSaved(!open);
       }
       // Ganz öffnen und zurück (24.12.2026): dieselbe Taste mit Shift, derselbe Weg wie der Knopf im Chat-Kopf.
       if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        if (onPage) { setOpenSaved(true); history.back({ leave: true }); }
+        if (onPage) { setOpenSaved(true); history.leaveArea("chat"); }
         else { setOpenSaved(false); history.navigate({ name: "chat" }); }
       }
     };
@@ -108,14 +108,15 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
   // Breite ziehen (Zeiger) oder mit den Pfeiltasten am Griff ändern.
   const drag = useRef<{ x: number; w: number } | undefined>(undefined);
   const resize = (w: number) => {
-    const v = Math.round(Math.min(MAX, Math.max(MIN, w)));
+    const doc = document.documentElement;
+    const v = Math.round(dockWidth(window.innerWidth, sidebarSpace(doc), Math.min(MAX, Math.max(MIN, w))));
     setWidth(v);
     write(WIDTH_KEY, String(v));
   };
 
   if (onPage || !open) return null;
   return (
-    <aside className="chat-dock" style={{ width }} data-testid="chat-dock" data-floating={floats || undefined}>
+    <aside className="chat-dock" style={{ width: shown }} data-testid="chat-dock" data-floating={floats || undefined}>
       <div
         className="chat-resize"
         role="separator"
@@ -123,10 +124,10 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
         aria-label="Resize chat"
         aria-valuemin={MIN}
         aria-valuemax={MAX}
-        aria-valuenow={width}
+        aria-valuenow={shown}
         tabIndex={0}
         onPointerDown={(e) => {
-          drag.current = { x: e.clientX, w: width };
+          drag.current = { x: e.clientX, w: shown };
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
@@ -134,8 +135,8 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
         }}
         onPointerUp={() => { drag.current = undefined; }}
         onKeyDown={(e) => {
-          if (e.key === "ArrowLeft") resize(width + 24);
-          else if (e.key === "ArrowRight") resize(width - 24);
+          if (e.key === "ArrowLeft") resize(shown + 24);
+          else if (e.key === "ArrowRight") resize(shown - 24);
         }}
       />
       <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
@@ -154,7 +155,7 @@ function ChatPageContent({ client, history, route = history.route }: { client: S
   return (
     <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading chat" />}>
       {projectID ? <ProjectChat key={projectID} client={client} history={history} projectID={projectID} /> :
-        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" history={history} onToggleMode={() => { openChatPanel(); history.back({ leave: true }); }} />}
+        <ChatView client={client} controller={controller} chats={chats} onImport={() => client.chatImportLegacy().then((r) => r.length)} mode="page" history={history} onToggleMode={() => { openChatPanel(); history.leaveArea("chat"); }} />}
     </Suspense>
   );
 }

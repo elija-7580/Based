@@ -7,6 +7,7 @@
 import { AgentStore, connectionsFor, defaultMainAgent, listConnections, MAIN_AGENT_ID, Permissions, type AgentData, type Connection, type ProjectData, type ToolHost, type ToolResult } from "@based/brain";
 import { httpTransport, McpConnection, McpToolHost } from "@based/brain/mcp";
 import type { JSONValue, WorkspaceStore } from "@based/core";
+import { drivePermits, driveReads } from "./google-drive.js";
 import type { SharedAccounts } from "./shared-accounts.js";
 
 /** `{}` = der Mensch selbst im Chat: alle eingeschalteten Verbindungen. `undefined` = keine. */
@@ -41,7 +42,7 @@ export function runScope(store: WorkspaceStore, runID: string): (ConnectionScope
 export function scopeRefusal(scope: ConnectionScope | undefined, tool: string, write: boolean): string | undefined {
   if (!scope) return "This run has ended.";
   for (const rules of [scope.agent?.permissions?.rules, scope.project?.permissions]) {
-    const effect = rules ? Permissions.from(rules).ruleVerdict({ tool }, write)?.effect : undefined;
+    const effect = rules ? Permissions.from(rules).ruleVerdict({ tool: tool.startsWith("mcp__") ? tool : "based." + tool }, write)?.effect : undefined;
     if (effect === "deny" || (effect === "ask" && !write)) return "Not allowed by the permission rules in Based.";
   }
   return undefined;
@@ -100,15 +101,26 @@ export class SharedConnectionTools {
     clearTimeout(timer);
     const conns = records.map((c) => ({ id: c.id, conn: use.get(c.id)?.conn ?? new McpConnection(c.name, () => { throw new Error("Not allowed."); }) }));
     const tools = new McpToolHost(conns.map((c) => c.conn));
-    if (!tools.specs.length) return undefined;
     const idOf = (name: string) => conns.find((c) => tools.belongsTo(name, c.conn))?.id;
     const gone: ToolResult = { text: "Connection access changed.", isError: true };
+    // Google Drive: was KI dort darf, steht am Server und gilt für jeden Aufruf neu. Änderungen fragen in jedem Modus.
+    const isDrive = (name: string) => { const id = idOf(name); return id !== undefined && this.shared.driveAccess(id) !== undefined; };
+    const toolOf = (name: string) => tools.origin(name)?.tool ?? name;
+    const permitted = (name: string) => {
+      const id = idOf(name), access = id === undefined ? undefined : this.shared.driveAccess(id);
+      return access === undefined || drivePermits(access, toolOf(name), !tools.isWrite(name));
+    };
+    const isWrite = (name: string) => tools.isWrite(name) && !(isDrive(name) && driveReads(toolOf(name), false));
+    const specs = tools.specs.filter((s) => permitted(s.name));
+    if (!specs.length) return undefined;
     return {
-      specs: tools.specs,
-      isWrite: (name) => tools.isWrite(name),
+      specs,
+      isWrite,
+      asks: (name) => isDrive(name) && isWrite(name),
       call: async (name: string, input: JSONValue, signal?: AbortSignal) => {
         const id = idOf(name);
         if (!id) return { text: `Unknown tool ${name}`, isError: true };
+        if (!permitted(name)) return { text: "Google Drive access in Based does not allow this.", isError: true };
         const l = this.live.get(id);
         if (!l || l !== use.get(id) || !this.allowed(scope, id)) return gone;
         l.used = this.now();

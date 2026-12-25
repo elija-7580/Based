@@ -80,6 +80,7 @@ export function AreaSidebar({ label, sub, children }: { label: string; sub?: Rea
   const active = useContext(ActivePane);
   const el = useSyncExternalStore(subscribe, areaSlot.element, () => null);
   const subEl = useSyncExternalStore(subscribe, areaSlot.subElement, () => null);
+  const filledNow = useAreaSidebarFilled();
   const collection = children !== undefined && children !== null && children !== false;
   useEffect(() => {
     if (!active || !collection) return;
@@ -97,7 +98,7 @@ export function AreaSidebar({ label, sub, children }: { label: string; sub?: Rea
   if (!active) return null;
   return (
     <>
-      {sub && subEl ? createPortal(<div className="area-sidebar area-sub" role="group" aria-label={label} data-testid={collection ? "area-sub" : "area-sidebar"}>{sub}</div>, subEl) : null}
+      {sub && subEl ? createPortal(<div className="area-sidebar area-sub" role="group" aria-label={label} data-testid={filledNow ? "area-sub" : "area-sidebar"}>{sub}</div>, subEl) : null}
       {collection && el ? createPortal(<div className="area-sidebar" role="navigation" aria-label={label} data-testid="area-sidebar">{children}</div>, el) : null}
     </>
   );
