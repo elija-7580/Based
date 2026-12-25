@@ -2,7 +2,7 @@
 // scrollbar; Karten per Drag & Drop in andere Spalten bzw. an andere Stellen (moveRowToGroup, ein Undo-Schritt).
 // Swimlanes (11.12.2026, Tasks wie Macro): mit `swimlanePropertyID` steht das Board in Bahnen übereinander, je
 // Wert dieser Property eine; eine Karte in eine andere Zelle ziehen setzt Spalte und Bahn zugleich (moveRowToCell).
-import { createContext, memo, useContext, useMemo, useRef, useState, type DragEvent } from "react";
+import { createContext, memo, useCallback, useContext, useMemo, useRef, useState, type DragEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { completionOf, moveRowToCell, moveRowToGroup, propertyOf, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
@@ -71,13 +71,15 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView, to
   const inlineCtx = useContext(InlineView);
   const inline = inlineCtx ?? (lane ? { pageSize: Infinity } : null);
   const [limit, setLimit] = useState(inline?.pageSize ?? Infinity);
-  const rows = inline ? group.rows.slice(0, limit) : group.rows;
+  const rows = inline && limit < group.rows.length ? group.rows.slice(0, limit) : group.rows;
   const hiddenCards = group.rows.length - rows.length;
+  // Feste Funktion je Kartenliste: mit einer neuen je Rendern legt der Virtualisierer die Maße aller Karten neu an.
+  const getItemKey = useCallback((i: number) => rows[i]?.id ?? i, [rows]);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => CARD_ESTIMATE,
-    getItemKey: (i) => rows[i]?.id ?? i,
+    getItemKey,
     gap: CARD_GAP,
     overscan: 6,
   });
@@ -251,7 +253,7 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
     };
   };
   // Mehrere Karten auf einmal, Spalte für Spalte wie zu sehen; am Telefon hält man die Karte zum Verschieben.
-  const order = useMemo(() => [...new Set((result.groups ?? []).flatMap((g) => g.rows.map((r) => r.id)))], [result]);
+  const order = useCallback(() => [...new Set((result.groups ?? []).flatMap((g) => g.rows.map((r) => r.id)))], [result]);
   const [note, setNote] = useState<NoteAction | null>(null);
   const [deleted, setDeleted] = useState(0);
   const markDone = (ids: string[]) => {

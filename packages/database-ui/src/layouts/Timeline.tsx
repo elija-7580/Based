@@ -233,9 +233,11 @@ function Timeline({ view, result }: { view: DatabaseView; result: QueryResult })
     return out;
   }, [result.groups, v, collapsed]);
 
+  // Feste Funktion je Liste: mit einer neuen je Rendern legt der Virtualisierer die Maße aller Zeilen neu an.
+  const getItemKey = useCallback((i: number) => items[i]?.key ?? i, [items]);
   const virtualizer = useVirtualizer({
     count: items.length, getScrollElement: () => scrollRef.current, paddingStart: HEAD_H, scrollPaddingStart: HEAD_H, overscan: 6,
-    estimateSize: (i) => (items[i]?.kind === "group" ? GROUP_H : ROW_H), getItemKey: (i) => items[i]?.key ?? i,
+    estimateSize: (i) => (items[i]?.kind === "group" ? GROUP_H : ROW_H), getItemKey,
   });
 
   // Sichtbares Zeitfenster (in Schritten, damit nicht jedes Scroll-Ereignis neu rendert)
