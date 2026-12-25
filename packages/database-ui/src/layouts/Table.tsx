@@ -22,7 +22,7 @@ import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } from "../ui.js";
 import { useColumnDrag, type ColumnDrag } from "./columnDrag.js";
 import { useItemKeys } from "./itemKeys.js";
-import { RowTools, wakeRowTools } from "./RowTools.js";
+import { RowTools } from "./RowTools.js";
 import { GestureNote, GroupHeader, groupProperty, type NoteAction, NoRows, RowMenu, StatusMenu, useAddRow } from "./shared.js";
 
 // Zeile in Bedienhöhe `md` (32 px, 14.12.2026: dichter, wie Notion/Linear); vorher 36.
@@ -269,9 +269,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (h.row === row) return;
     h.row?.removeAttribute("data-hot");
     h.row = row;
-    if (!row) return;
-    row.setAttribute("data-hot", "");
-    wakeRowTools(row);
+    row?.setAttribute("data-hot", "");
   }, []);
   const onHotMove = useCallback((e: { target: EventTarget; clientX: number; clientY: number }) => {
     hot.current.x = e.clientX;
