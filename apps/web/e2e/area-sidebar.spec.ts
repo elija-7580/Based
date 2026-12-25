@@ -36,8 +36,6 @@ test("Calendar zeigt seine eigene Spalte neben der Leiste, der Seitenbaum bleibt
   await page.keyboard.press("ArrowDown");
   await expect(area.getByRole("button", { name: "Meetings", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(area.getByRole("button", { name: "Calls", exact: true })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
   await expect(area.getByRole("button", { name: "Voice notes", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(area.getByRole("button", { name: "Connect a calendar" })).toBeFocused();

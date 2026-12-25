@@ -36,7 +36,7 @@ const PLACES: readonly Place[] = [
   { label: "Companies", where: "People", icon: "buildings", route: { name: "customers", view: "companies" }, keywords: "customers crm organizations" },
   { label: "Pipelines", where: "People", icon: "board", route: { name: "customers", view: "pipelines" }, keywords: "deals crm board sales" },
   { label: "Sales", where: "People", icon: "graph", route: { name: "customers", view: "sales" }, keywords: "revenue deals crm forecast" },
-  { label: "Voice notes", where: "Calls", icon: "mic", route: { name: "calls", voice: true }, keywords: "recordings audio memos" },
+  { label: "Voice notes", where: "Meetings", icon: "mic", route: { name: "calls", voice: true }, keywords: "recordings audio memos" },
   { label: "Recent files", where: "Drive", icon: "drive", route: { name: "drive", view: "recent" }, keywords: "documents" },
   { label: "Starred files", where: "Drive", icon: "drive", route: { name: "drive", view: "starred" }, keywords: "favorites documents" },
   { label: "Deleted files", where: "Drive", icon: "trash", route: { name: "drive", view: "trash" }, keywords: "trash restore documents" },

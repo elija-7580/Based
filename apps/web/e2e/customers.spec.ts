@@ -84,7 +84,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // Firma anlegen: ungültige Domain wird abgelehnt
     await areaMain(page, "New company").click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByTestId("customers-new-company");
     await expect(dialog.getByRole("button", { name: "Create company" })).toBeDisabled();
     await dialog.getByLabel("Company name").fill("Acme");
     await dialog.getByLabel("Domain").fill("not a domain");
@@ -93,7 +93,7 @@ for (const theme of ["light", "dark"] as const) {
     await dialog.getByLabel("Domain").fill("https://www.acme.com/pricing");
     if (theme === "light") await shots(page, "new-company", theme, browserName);
     await dialog.getByRole("button", { name: "Create company" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByTestId("customers-new-company")).toHaveCount(0);
 
     // … öffnet die Seite der Firma
     await expect(record(page)).toHaveAttribute("data-kind", "company");
@@ -115,9 +115,9 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByTestId("customer-tabs").getByRole("radio", { name: "People" }).click();
     await expect(page.getByTestId("customer-people")).toContainText("No contacts yet");
     await page.getByTestId("customer-people").getByRole("button", { name: "Add person" }).click();
-    await page.getByRole("dialog").getByLabel("Name").fill("Jane Doe");
-    await page.getByRole("dialog").getByLabel("Email").fill("jane@acme.com");
-    await page.getByRole("dialog").getByRole("button", { name: "Create person" }).click();
+    await page.getByTestId(/^customers-new|^customer-new/).getByLabel("Name").fill("Jane Doe");
+    await page.getByTestId(/^customers-new|^customer-new/).getByLabel("Email").fill("jane@acme.com");
+    await page.getByTestId(/^customers-new|^customer-new/).getByRole("button", { name: "Create person" }).click();
     await expect(page.getByTestId("customer-people").getByRole("link", { name: "Jane Doe" })).toContainText("jane@acme.com");
     await expect(record(page).getByRole("button", { name: /^Email/ })).toBeEnabled();
     await shots(page, "company-people", theme, browserName);
@@ -127,9 +127,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(screen(page)).toHaveAttribute("data-loaded", "");
     for (const [name, email] of [["Omar Haddad", "omar@acme.io"], ["Sam Private", "sam@gmail.com"], ["Mei Chen", "mei@globex.com"]]) {
       await areaMain(page, "New person").click();
-      await page.getByRole("dialog").getByLabel("Name").fill(name!);
-      await page.getByRole("dialog").getByLabel("Email").fill(email!);
-      await page.getByRole("dialog").getByRole("button", { name: "Create person" }).click();
+      await page.getByTestId(/^customers-new|^customer-new/).getByLabel("Name").fill(name!);
+      await page.getByTestId(/^customers-new|^customer-new/).getByLabel("Email").fill(email!);
+      await page.getByTestId(/^customers-new|^customer-new/).getByRole("button", { name: "Create person" }).click();
       await expect(page.getByTestId("customer-name")).toHaveText(name!);
       await page.goto("/#customers-people");
       await expect(screen(page)).toHaveAttribute("data-loaded", "");
@@ -145,8 +145,8 @@ for (const theme of ["light", "dark"] as const) {
     // Pipeline: anlegen, Deal hinzufügen (bekannte Firma wird genommen, unbekannte angelegt), Board zeigt die Karten
     await page.getByTestId("customers-nav-pipelines").click();
     await areaMain(page, "New pipeline").click();
-    await page.getByRole("dialog").getByLabel("Pipeline name").fill("Sales");
-    await page.getByRole("dialog").getByRole("button", { name: "Create pipeline" }).click();
+    await page.getByTestId(/^customers-new|^customer-new/).getByLabel("Pipeline name").fill("Sales");
+    await page.getByTestId(/^customers-new|^customer-new/).getByRole("button", { name: "Create pipeline" }).click();
     await expect(page).toHaveURL(/#customers-pipeline-/);
     const pipeline = page.getByTestId("customers-pipeline");
     await expect(pipeline).toContainText("Lead");
@@ -179,8 +179,8 @@ for (const theme of ["light", "dark"] as const) {
     await fits(page, "customer-screen");
 
     // Calls und Notes: leerer Zustand bzw. die Zeile als Seite zum Schreiben
-    await page.getByTestId("customer-tabs").getByRole("radio", { name: "Calls" }).click();
-    await expect(page.getByTestId("customer-calls")).toContainText("No calls linked yet");
+    await page.getByTestId("customer-tabs").getByRole("radio", { name: "Meetings" }).click();
+    await expect(page.getByTestId("customer-calls")).toContainText("No meetings linked yet");
     await page.getByTestId("customer-tabs").getByRole("radio", { name: "Notes" }).click();
     const notes = page.getByTestId("customer-notes");
     await notes.getByTestId("block-editor-tail").click();

@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import type { MailApi, MailMessage } from "@based/brain/mail";
 
 vi.mock("../mail/store.js", () => ({ mailApi: async () => undefined }));
-const { replyTarget } = await import("./ApprovalDetails.js");
+const { pageTitles, replyTarget } = await import("./ApprovalDetails.js");
 
 const message = (more: Partial<MailMessage>) => ({ id: "m1", accountId: "a1", subject: "Offer for\n the workshop", from: { name: "Lena Hoffmann", address: "lena@northwind.test" }, to: [{ address: "me@based.test" }], cc: [], replyTo: [], text: "", date: 0, ...more }) as MailMessage;
 const api = (thread: MailMessage[], single?: MailMessage) => async () => ({
@@ -36,4 +36,14 @@ it("shows the whole mail as it leaves, the quoted one below it (PR 378)", async 
 it("names who did not get the quoted mail", async () => {
   expect((await replyTarget({ reply_to: "m1", to: "lena@northwind.test, kim@outside.test", text: "Ok" }, api([], message({}))))?.newcomers).toBe("kim@outside.test");
   expect((await replyTarget({ reply_to: "m1", text: "Ok" }, api([], message({}))))?.newcomers).toBeUndefined();
+});
+
+it("names every page of a call instead of its ids (Durchlauf 25.12.2026)", () => {
+  const titles = new Map([["P1", "Garden"], ["P2", ""]]);
+  expect(pageTitles(["P1", "P2", "GONE"], titles)).toEqual(["Garden", "Untitled", "GONE"]);
+  expect(pageTitles("P1", titles)).toEqual(["Garden"]);
+  // Anything that is no page stays as it was sent.
+  expect(pageTitles("hello", titles)).toBeUndefined();
+  expect(pageTitles([1, "P1"], titles)).toBeUndefined();
+  expect(pageTitles("P1", undefined)).toBeUndefined();
 });
