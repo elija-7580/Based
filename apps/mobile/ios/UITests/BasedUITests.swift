@@ -388,6 +388,60 @@ final class BasedUITests: XCTestCase {
         bar("native-back")
     }
 
+    /// The calendar: a day with its hours, holding, an event to read and to change, several days, month and list.
+    func testCalendar() throws {
+        try launch()
+        row("Calendar")
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        XCTAssertTrue(any("calendar-view").waitForExistence(timeout: 15), "The calendar is not drawn by SwiftUI")
+        let show = { (name: String) in
+            self.press(any("calendar-view"), "the view")
+            self.press(self.app.buttons[name].firstMatch, name)
+            self.pause(1)
+        }
+        show("Day")
+        photo("50-day")
+        let review = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Layout review")).firstMatch
+        press(review, "Layout review")
+        XCTAssertTrue(app.staticTexts["Bring the printed pages of the January issue."].waitForExistence(timeout: 8), "The event does not show its notes")
+        photo("51-event")
+        press(any("form-save"), "Edit")
+        let title = any("form-title")
+        XCTAssertTrue(title.waitForExistence(timeout: 8), "No form")
+        photo("52-event-form")
+        press(title, "the title")
+        title.typeText(" with Ana")
+        photo("52b-event-writing")
+        press(any("form-save"), "Save")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Layout review with Ana")).firstMatch.waitForExistence(timeout: 10), "The new title did not arrive")
+        // Held and dragged: two hours later.
+        let lunch = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lunch with Mia")).firstMatch
+        XCTAssertTrue(lunch.waitForExistence(timeout: 8), "No lunch")
+        let from = lunch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.7, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 120)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Lunch with Mia, 15:00")).firstMatch.waitForExistence(timeout: 8), "Dragging did not move the event")
+        photo("53-moved")
+        app.swipeLeft(velocity: .fast)
+        pause(1.5)
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Site visit")).firstMatch.waitForExistence(timeout: 8), "The next day did not come")
+        photo("54-tomorrow")
+        press(any("calendar-today"), "Today")
+        bar("native-New event")
+        XCTAssertTrue(title.waitForExistence(timeout: 8), "No form for a new event")
+        pause(0.8)
+        photo("55-new-event")
+        title.typeText("Pick up the proofs")
+        press(any("form-save"), "Add")
+        XCTAssertTrue(any("form-save").waitForNonExistence(timeout: 8), "The form stayed")
+        show("3 days")
+        photo("56-days")
+        show("Month")
+        photo("57-month")
+        show("List")
+        XCTAssertTrue(find("Print deadline").waitForExistence(timeout: 8), "The list ends too early")
+        photo("58-list")
+    }
+
     /// Write two tasks, tick one off and take it back, give one a day, hold one.
     private func tasks() {
         bar("native-New task")

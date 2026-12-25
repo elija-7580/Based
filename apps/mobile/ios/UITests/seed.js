@@ -86,6 +86,12 @@
     { const { store } = await c.openPage(o.v), id = [...store.blocks.values()].find((b) => b.text === 'Schmid Removals' || b.text?.[0]?.t === 'Schmid Removals').id, there = (await c.openPage(id)).store;
       there.transact('Seed', (tx) => [block('text', 'Two people, one van, four hours. They bring blankets.', undefined, id), block('todo', 'Send them the floor plan', undefined, id)].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + i } })));
       await c.linkObjects(id, o.p3); }
+  // Ein paar Tage im Kalender (testCalendar).
+  { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, on = (n, h, m = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, h, m).getTime(); };
+    for (const [title, from, to, extra] of [["Standup", on(0, 9), on(0, 9, 30)], ["Layout review", on(0, 10), on(0, 11, 30), { location: "Studio, second floor", notes: "Bring the printed pages of the January issue." }],
+      ["Call with the printer", on(0, 11), on(0, 12), { url: "https://meet.google.com/abc-defg-hij" }], ["Lunch with Mia", on(0, 13), on(0, 14), { location: "Café Mitte" }], ["Team week", on(0, 0), on(3, 0), { allDay: true }],
+      ["Site visit", on(1, 14), on(1, 16)], ["Standup", on(1, 9), on(1, 9, 30)], ["Dentist", on(2, 8, 30), on(2, 9, 15)], ["Print deadline", on(6, 17), on(6, 18)]])
+      await c.command({ op: "calendar", change: { kind: "create", fields: { title, startMs: from, endMs: to, allDay: false, location: "", notes: "", url: "", free: false, taskID: "", zone, ...extra } } }); }
   for (const title of ["Call the printer about the January issue", "Collect three quotes for the new site", "Renew the studio insurance"])
     await c.command({ op: 'linkedTask', title, from: o.p1 });
   for (const id of [o.p2, o.db, o.p3, o.p1]) { location.hash = "page-" + id; await wait(700); }

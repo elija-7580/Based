@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import SwiftUI
+
+/// The calendar as the workspace describes it (apps/web/src/mobile/NativeCalendar.tsx). Days count from 1970
+/// (DayNumber), times are minutes of the day.
+struct CalendarModel: Decodable, Equatable {
+    struct Day: Decodable, Equatable, Identifiable {
+        let day: Int; let label: String
+        /// All day and due.
+        let whole: [RowModel]; let rows: [RowModel]
+        var id: Int { day }
+    }
+    enum Layout: String, Decodable { case day, days, month, list }
+    let title: String; let layout: Layout; let views: [ChoiceModel]; let tools: [ChoiceModel]
+    let day: Int; let today: Int; let weekStart: Int; let columns: Int; let zoom: Double; let work: [Int]?; let open: Int
+    /// Only days that hold something.
+    let days: [Day]; let marks: [String: Int]
+    let searching: Bool?; let more: Bool?; let create: Bool?; let note: ListModel.Note?; let empty: EmptyModel?
+
+    func on(_ day: Int) -> Day? { days.first { $0.day == day } }
+    /// 0 is Sunday; the first of January 1970 was a Thursday.
+    static func weekday(_ day: Int) -> Int { ((day + 4) % 7 + 7) % 7 }
+    func week(of day: Int) -> Int { day - (Self.weekday(day) - weekStart + 7) % 7 }
+}
+
+/// A day or several beside each other, a month, a list. A tap opens an event as a sheet, a held one can be dragged, and
+/// holding a free place begins a new one there.
+struct CalendarScreen: View {
+    let store: ScreenStore
+    @State private var searches = false
+
+    private var model: CalendarModel? { store.calendar }
+
+    var body: some View {
+        Group {
+            if let model {
+                switch model.layout {
+                case .day, .days: grid(model)
+                case .month, .list: rows(model)
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(Palette.ground.ignoresSafeArea())
+        // Coming back, the workspace shows everything again: the field must not claim otherwise.
+        .onChange(of: store.calendar?.layout) { old, new in if old == .list, new != .list { searches = false } }
+    }
+
+    // MARK: Head
+
+    private func controls(_ model: CalendarModel) -> some View {
+        ScreenControls(store: store, part: .calendar, views: model.views, tools: model.tools, find: "Search events", searches: $searches) {
+            if model.day != model.today, model.searching != true {
+                Button { Haptics.shared.play(.selection); store.act(.calendar, "day", model.today) } label: { Text("Today").modifier(PillLook()) }
+                    .accessibilityIdentifier("calendar-today")
+            }
+        }
+    }
+
+    private var search: some View { ScreenSearch(store: store, part: .calendar, prompt: "Title, guest or location") }
+
+    @ViewBuilder private func note(_ model: CalendarModel) -> some View {
+        if let note = model.note {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(Palette.quiet)
+                Text(note.text).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                Button(note.button) { Haptics.shared.play(.soft); store.act(.calendar, "note") }.font(.subheadline.weight(.semibold)).buttonStyle(.borderless).tint(.primary).frame(minHeight: 44)
+            }
+        }
+    }
+
+    // MARK: Days
+
+    private func grid(_ model: CalendarModel) -> some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                ScreenTitle(title: model.title).padding(.horizontal, 4)
+                controls(model).padding(.top, 4)
+                if searches { search.padding(.top, 4) }
+                note(model)
+            }
+            .padding(.horizontal, 16)
+            if let empty = model.empty { EmptyScreen(model: empty, symbol: "calendar") { store.act(.calendar, "clear") }.frame(maxHeight: .infinity) } else {
+                if model.layout == .day { WeekStrip(store: store, model: model).padding(.horizontal, 8).padding(.bottom, 8) }
+                HourGrid(store: store, model: model, count: model.layout == .day ? 1 : max(2, model.columns)).id(model.layout == .day ? 1 : model.columns)
+            }
+        }
+    }
+
+    // MARK: Month and list
+
+    private func rows(_ model: CalendarModel) -> some View {
+        List {
+            Section {
+                ScreenTitle(title: model.title)
+                controls(model).listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0))
+                if searches { search.listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0)) }
+            }
+            if model.note != nil { Section { note(model).listRowBackground(Palette.card) } }
+            if let empty = model.empty { Section { EmptyScreen(model: empty, symbol: "calendar") { store.act(.calendar, "clear") } } } else {
+                if model.layout == .month { month(model) } else {
+                    ForEach(model.days) { day in Section { entries(day) } header: { header(day.label, today: day.day == model.today) } }
+                }
+                if model.more == true {
+                    ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
+                        .id("more-\(model.days.count)-\(model.days.last?.day ?? 0)").onAppear { store.act(.calendar, "more") }
+                }
+            }
+        }
+        .screenList()
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable { await store.refresh(.calendar) }
+    }
+
+    @ViewBuilder private func month(_ model: CalendarModel) -> some View {
+        Section {
+            MonthView(model: ListModel.Month(day: model.day, today: model.today, weekStart: model.weekStart, marks: model.marks)) { store.act(.calendar, "day", $0) } turn: { store.act(.calendar, "month", $0) }
+                .listRowBackground(Palette.card).listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8))
+        }
+        let day = model.on(model.day)
+        Section {
+            if let day { entries(day) } else { Text("No events").foregroundStyle(Palette.quiet).listRowBackground(Palette.card) }
+        } header: { header(day?.label ?? DayText.long(model.day, today: model.today), today: model.day == model.today) }
+    }
+
+    private func entries(_ day: CalendarModel.Day) -> some View {
+        ForEach(store.rows(day.whole + day.rows)) { ListRow(store: store, part: .calendar, row: $0, lines: 2) }
+    }
+
+    private func header(_ label: String, today: Bool) -> some View {
+        Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(today ? Palette.action : Color.primary).textCase(nil).padding(.leading, -12)
+    }
+}
+
+/// Names of days that hold nothing: the workspace only describes the others.
+enum DayText {
+    private static let format: DateFormatter = {
+        let format = DateFormatter()
+        format.calendar = DayNumber.calendar
+        format.timeZone = .gmt
+        format.locale = Locale(identifier: "en_GB")
+        return format
+    }()
+    private static func text(_ day: Int, _ look: String) -> String {
+        format.dateFormat = look
+        return format.string(from: Date(timeIntervalSince1970: Double(day) * 86_400))
+    }
+    static func long(_ day: Int, today: Int) -> String { (day == today ? "Today · " : day == today + 1 ? "Tomorrow · " : day == today - 1 ? "Yesterday · " : "") + text(day, "EEE, d MMM") }
+    static func spoken(_ day: Int) -> String { text(day, "EEEE, d MMMM") }
+    static func name(_ day: Int) -> String { text(day, "EEE") }
+    static func number(_ day: Int) -> String { text(day, "d") }
+    static func clock(_ minute: Int) -> String { String(format: "%02d:%02d", minute / 60, minute % 60) }
+}
+
+/// The week of the chosen day. Pushed sideways, it shows the week before or after.
+private struct WeekStrip: View {
+    let store: ScreenStore
+    let model: CalendarModel
+    @State private var forward = true
+
+    var body: some View {
+        let first = model.week(of: model.day)
+        HStack(spacing: 0) {
+            ForEach(first..<first + 7, id: \.self) { day in cell(day) }
+        }
+        .id(first)
+        .transition(.push(from: forward ? .trailing : .leading))
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .animation(.snappy, value: first)
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
+            guard abs(drag.translation.width) > 40, abs(drag.translation.width) > abs(drag.translation.height) * 1.5 else { return }
+            Haptics.shared.play(.selection)
+            store.act(.calendar, "day", model.day + (drag.translation.width < 0 ? 7 : -7))
+        })
+        .onChange(of: model.day) { old, new in forward = new > old }
+    }
+
+    private func cell(_ day: Int) -> some View {
+        let chosen = day == model.day, today = day == model.today, weekend = [0, 6].contains(CalendarModel.weekday(day)), count = model.marks[String(day)] ?? 0
+        return Button {
+            guard !chosen else { return }
+            Haptics.shared.play(.selection)
+            store.act(.calendar, "day", day)
+        } label: {
+            VStack(spacing: 4) {
+                Text(String(DayText.name(day).prefix(1))).font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
+                Text(DayText.number(day)).font(.title3.weight(chosen || today ? .semibold : .regular)).monospacedDigit()
+                    .foregroundStyle(chosen ? (today ? Color.white : Palette.ground) : today ? Palette.action : weekend ? Palette.quiet : Color.primary)
+                    .frame(width: 38, height: 38).background(chosen ? (today ? Palette.action : Color.primary) : .clear, in: Circle())
+                Circle().fill(Palette.quiet).frame(width: 5, height: 5).opacity(count > 0 ? 1 : 0)
+            }
+            .frame(maxWidth: .infinity).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(DayText.spoken(day)).accessibilityValue(count == 0 ? "No events" : count == 1 ? "1 event" : "\(count) events")
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+    }
+}

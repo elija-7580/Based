@@ -19,13 +19,17 @@ struct RowModel: Decodable, Equatable, Identifiable {
     let cover: Cover?
     /// First and last day on a timeline.
     let span: [Int]?
+    /// An event: when it ends (`end` says when it begins), the colour of its calendar, whether another one takes the same time.
+    let until: String?; let tint: String?; let clash: Bool?; let free: Bool?
+    /// Its place in the day: minutes from and to, its column and how many share the width. `moves`: it may be dragged.
+    let spot: [Int]?; let moves: Bool?
 }
 
 struct SectionModel: Decodable, Equatable, Identifiable {
     let id: String; let title: String?; let cards: Bool?; let state: String?; let count: Int?; let open: Bool?; let rows: [RowModel]
 }
 struct FieldModel: Decodable, Equatable { let label: String; let value: String }
-struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let on: Bool?; let symbol: String?; let choices: [ChoiceModel]? }
+struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let on: Bool?; let symbol: String?; let choices: [ChoiceModel]?; let many: Bool? }
 struct EmptyModel: Decodable, Equatable { let title: String; let text: String; let symbol: String?; let button: String? }
 
 struct HomeModel: Decodable, Equatable { let title: String; let date: String; let sections: [SectionModel]; let note: String? }
@@ -106,7 +110,7 @@ enum DayNumber {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk, calendar, form }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -117,6 +121,9 @@ final class ScreenStore {
     private(set) var request: ApprovalModel?
     private(set) var ask: AskModel?
     private(set) var search: SearchModel?
+    private(set) var calendar: CalendarModel?
+    private(set) var form: FormModel?
+    private(set) var lastForm: FormModel?
     /// By page. The screens of the lists seen last stay as they were (ScreenStage).
     private(set) var lists: [String: ListModel] = [:]
     /// Pages with text, by id. They tell their screen themselves: SwiftUI has no part in what is typed.
@@ -146,6 +153,8 @@ final class ScreenStore {
         case .subtasks: if let next = read(SubtasksModel.self) { doc(next.page).take(\.subtasks, next) } else { return empty }
         case .connected: if let next = read(ConnectedModel.self) { doc(next.page).take(\.connected, next) } else { return empty }
         case .talk: if let next = read(TalkModel.self) { doc(next.page).take(\.talk, next) } else { return empty }
+        case .calendar: if let next = read(CalendarModel.self) { calendar = next; settle(next.days.flatMap { $0.whole + $0.rows }) } else { return empty }
+        case .form: form = read(FormModel.self); if form != nil { lastForm = form }; return empty || form != nil
         case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
         case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
         case .request: request = read(ApprovalModel.self); return empty || request != nil
@@ -155,7 +164,7 @@ final class ScreenStore {
     }
 
     /// A page that loads again starts from nothing: no sheet may stay that nobody answers.
-    func reset() { approval = nil; waiting = nil; request = nil; ask = nil; dating = nil; gone = [] }
+    func reset() { approval = nil; waiting = nil; request = nil; ask = nil; form = nil; dating = nil; gone = [] }
 
     func doc(_ page: String) -> PageDoc {
         if let held = docs[page] { return held }
@@ -209,8 +218,9 @@ final class ScreenStore {
 
     func rows(_ rows: [RowModel]) -> [RowModel] { gone.isEmpty ? rows : rows.filter { !gone.contains($0.id) } }
 
-    private func settle(_ sections: [SectionModel]) {
+    private func settle(_ sections: [SectionModel]) { settle(sections.flatMap(\.rows)) }
+    private func settle(_ rows: [RowModel]) {
         guard !gone.isEmpty else { return }
-        gone.formIntersection(sections.flatMap { $0.rows.map(\.id) })
+        gone.formIntersection(rows.map(\.id))
     }
 }

@@ -22,7 +22,7 @@ export function eventDetails(event: CalendarEvent, can: { edit?: boolean; remove
   const meeting = meetingLink(event.url, event.location, event.notes), url = eventURL(event.url?.trim() ?? "");
   const place = event.location?.trim() ?? "", away = meetingLink(place) ?? eventURL(place);
   const form: NativeForm = {
-    id: "event:" + event.id, title: "Event", half: true, close: "Done",
+    id: "event:" + event.id, title: "Event", half: true, close: "Close",
     lead: { title: event.title, lines: some(when(event), event.recurrence && repeatLabel(event.recurrence), event.calendar + " · " + (event.free ? "Free" : "Busy")) },
     sections: ([
       { id: "links", items: some<NativeItem>(

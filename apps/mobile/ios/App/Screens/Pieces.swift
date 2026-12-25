@@ -99,6 +99,7 @@ struct RowLine: View {
     var body: some View {
         HStack(spacing: 12) {
             if showsLead, row.lead != nil { LeadView(lead: row.lead) }
+            if let tint = row.tint { Capsule().fill(Color(uiColor: Palette.inks[tint] ?? Palette.quietColor)).frame(width: 4).padding(.vertical, 2).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title).font(.body).fontWeight(row.unread == true ? .semibold : .regular)
                     .strikethrough(row.lead?.on == true, color: Palette.quiet)
@@ -108,8 +109,11 @@ struct RowLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             if let end = row.end {
-                Text(end).font(.subheadline).monospacedDigit().lineLimit(1).layoutPriority(1)
-                    .foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.action : Palette.quiet)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(end).foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.action : row.until == nil ? Palette.quiet : Color.primary)
+                    if let until = row.until { Text(until).foregroundStyle(Palette.quiet) }
+                }
+                .font(.subheadline).monospacedDigit().lineLimit(1).layoutPriority(1)
             }
             if row.unread == true { Circle().fill(Palette.action).frame(width: 8, height: 8).accessibilityLabel("Unread") }
         }

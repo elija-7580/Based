@@ -379,7 +379,7 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. Das geschieht Schirm für Schirm, die App bleibt
 dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks,
 Library, Datenbanken als Liste, Board, Galerie, Kalender und Zeitleiste (eine Tabelle steht am Telefon als Liste), Seiten mit
-Text und die Zeilen der Datenbanken. Noch Web: Boards mit Bahnen, Diagramm, Karte, Formular, Dashboard, Zeilen mit GitHub-Issue, Kalender, Mail, Chat, Agenten, Einstellungen und Seiten, in denen
+Text, die Zeilen der Datenbanken und den Bereich Kalender. Noch Web: Boards mit Bahnen, Diagramm, Karte, Formular, Dashboard, Zeilen mit GitHub-Issue, Mail, Chat, Agenten, Einstellungen und Seiten, in denen
 etwas steht, das iOS noch nicht zeichnet (Tabelle, Spalten, Datenbank, Board, Datei, Formel als Block, Embed, Meeting).
 
 | Was | Element von iOS |
@@ -410,6 +410,11 @@ etwas steht, das iOS noch nicht zeichnet (Tabelle, Spalten, Datenbank, Board, Da
 | Zeile einer Datenbank | eine Seite, die sich hereinschiebt (kein Peek): Titel, Eigenschaften, Text, darunter Unteraufgaben, Connected, Activity, Backlinks |
 | Eigenschaften | Name links (132 pt, leise), Wert rechts, Zeilen 44 pt; bei sehr großer Schrift untereinander. Auswahl als farbige Marke (Radius 7), Status mit Kreis, leer steht „Empty“. Ab neun Feldern stecken leere hinter „n empty properties“ |
 | Wert ändern | Status und Auswahl: `Menu`; Kästchen: ein Tipp; Datum: Blatt mit `DatePicker`, Time, End date, Clear; mehrere Optionen, Personen, Relationen: Blatt mit Suche und Haken; Text, Zahl, Link: Blatt mit Feld und Tastatur der Art; Dateien: Fenster aus dem Web |
+| Bereich Kalender | vier Ansichten: Day, „3 days“ (2 bis 7 unter „Calendars and display“), Month, List. Titel ist der Monat; „Today“ steht nur da, wenn ein anderer Tag gewählt ist |
+| Tag, mehrere Tage | Über dem Tag die Woche (Kreis 38 pt, Punkt: da ist etwas; seitlich wischen: andere Woche), ganztägig und Fälliges in höchstens zwei Zeilen, dann die Stunden (60 pt mal Zoom) auf `phone-card`; außerhalb der Arbeitszeit `phone-panel-well`. Seitlich wischen: nächster Tag. Jetzt ist eine Linie in `danger` |
+| Termin im Raster | Fläche `block-*` seines Kalenders, links 3 pt `block-*-text`, Radius 8; ohne belegte Zeit nur ein Rand, bei Überschneidung der Strich in `danger`. Halten und ziehen verschiebt in Viertelstunden, Halten auf freier Stelle legt an |
+| Termin öffnen | Blatt auf halber Höhe zum Lesen (Zeit, Ort, Gäste, „Join …“ als einzige blaue Schaltfläche); „Edit“ oben rechts macht daraus das Formular über die ganze Höhe |
+| Blatt mit Feldern | `useNativeForm` (`apps/web/src/mobile/nativeForm.ts`) → `FormSheet.swift`: Text, Schalter, Menü, Segmente, Suche in vielen Antworten, kurze Antworten nebeneinander, Datum, Knopf. Neue Blätter beschreiben ihre Felder, eigene Formulare in Swift gibt es nicht. Angefangenes lässt sich nicht wegwischen, es fragt nach |
 | Kommentar, Unteraufgabe | Blatt mit Feld; eine weggewischte Nachricht bleibt als Entwurf stehen. Return legt die nächste Unteraufgabe an, leer schließt es |
 | Freigabe | Karte mit „Deny“ und „Allow“; beide warten eine halbe Sekunde, nachdem sie erscheinen oder wechseln |
 

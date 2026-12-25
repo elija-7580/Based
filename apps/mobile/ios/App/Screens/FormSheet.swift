@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import SwiftUI
+import UIKit
+
+/// A sheet with fields, described by the workspace (apps/web/src/mobile/nativeForm.ts). Every change goes back at once,
+/// and what the workspace makes of it comes here again: no field decides anything itself.
+struct FormModel: Decodable, Equatable {
+    struct Lead: Decodable, Equatable { let title: String; let lines: [String]; let tint: String? }
+    struct Save: Decodable, Equatable { let label: String; let disabled: Bool? }
+    struct Part: Decodable, Equatable, Identifiable { let id: String; let title: String?; let note: String?; let items: [Item] }
+    struct Item: Decodable, Equatable, Identifiable {
+        let id: String; let kind: String; let label: String; let symbol: String?; let detail: String?; let disabled: Bool?
+        let value: String?; let placeholder: String?; let keys: String?; let long: Bool?; let focus: Bool?
+        let on: Bool?; let choices: [ChoiceModel]?; let time: String?; let min: String?; let none: String?
+        let link: Bool?; let role: String?
+    }
+    let id: String; let title: String; let lead: Lead?; let sections: [Part]
+    let save: Save?; let close: String?; let busy: Bool?; let error: String?; let half: Bool?; let dirty: Bool?
+}
+
+struct FormSheet: View {
+    let store: ScreenStore
+    @FocusState private var focus: String?
+    @State private var shared: Shared?
+    private struct Shared: Identifiable { let id = UUID(); let text: String }
+
+    var body: some View {
+        NavigationStack {
+            // While the sheet leaves, it still shows what it held.
+            if let form = store.form ?? store.lastForm {
+                List {
+                    if let lead = form.lead { Section { head(lead) } }
+                    if let error = form.error {
+                        Section { Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).listRowBackground(Palette.card) }
+                    }
+                    ForEach(form.sections) { part in
+                        Section {
+                            ForEach(part.items) { item in
+                                FormRow(store: store, item: item, focus: $focus, press: press).disabled(item.disabled == true || form.busy == true)
+                                    .listRowBackground(Palette.card)
+                            }
+                        } header: { SectionTitle(title: part.title) } footer: {
+                            if let note = part.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet).padding(.leading, -12) }
+                        }
+                    }
+                }
+                .screenList()
+                .id(form.id)
+                .contentMargins(.top, 8, for: .scrollContent)
+                .scrollDismissesKeyboard(.interactively)
+                .navigationTitle(form.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { buttons(form) }
+                .task(id: form.id) { await start(form) }
+            }
+        }
+        .sheet(item: $shared) { ShareSheet(text: $0.text).presentationDetents([.medium, .large]) }
+    }
+
+    @ToolbarContentBuilder private func buttons(_ form: FormModel) -> some ToolbarContent {
+        ToolbarItem(placement: form.save == nil ? .confirmationAction : .cancellationAction) {
+            let label = form.close ?? (form.save == nil ? "Done" : "Cancel")
+            Button { Haptics.shared.play(.soft); focus = nil; store.act(.form, "close") } label: {
+                if label == "Close" { Image(systemName: "xmark").accessibilityLabel("Close") } else { Text(label) }
+            }
+            .tint(.primary).disabled(form.busy == true && form.save != nil)
+        }
+        if let save = form.save {
+            ToolbarItem(placement: .confirmationAction) {
+                if form.busy == true { ProgressView() } else {
+                    Button(save.label) { Haptics.shared.play(.light); focus = nil; store.act(.form, "save") }
+                        .fontWeight(.semibold).tint(Palette.action).disabled(save.disabled == true).accessibilityIdentifier("form-save")
+                }
+            }
+        }
+    }
+
+    private func head(_ lead: FormModel.Lead) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(lead.title).font(.title2.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader).textSelection(.enabled)
+            ForEach(Array(lead.lines.enumerated()), id: \.offset) { Text($1).font(.subheadline).foregroundStyle(Palette.quiet) }
+        }
+        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
+    }
+
+    /// The field to begin with, once the sheet stands. What is filled in already is to be read first.
+    private func start(_ form: FormModel) async {
+        guard let first = form.sections.flatMap(\.items).first(where: { $0.focus == true && $0.value?.isEmpty != false }) else { return }
+        try? await Task.sleep(for: .milliseconds(450))
+        if !Task.isCancelled { focus = first.id }
+    }
+
+    private func press(_ item: FormModel.Item) {
+        Haptics.shared.play(item.role == "danger" ? .light : .soft)
+        focus = nil
+        store.call(ScreenStore.Part.form.rawValue, "press", [item.id]) { value in
+            guard let errand = value as? [String: Any] else { return }
+            if let text = errand["copy"] as? String { UIPasteboard.general.string = text; Haptics.shared.play(.success) }
+            if let text = errand["share"] as? String { shared = Shared(text: text) }
+        }
+    }
+}
+
+/// What the hand has just said, until the workspace says the same. Otherwise a switch would jump back for a moment.
+struct Answer<Value: Equatable, Content: View>: View {
+    let value: Value
+    let tell: (Value) -> Void
+    @ViewBuilder let content: (Binding<Value>) -> Content
+    @State private var said: Value?
+    @State private var wait: Task<Void, Never>?
+
+    var body: some View {
+        content(Binding(get: { said ?? value }, set: { next in
+            guard next != said ?? value else { return }
+            Haptics.shared.play(.selection)
+            said = next
+            tell(next)
+            wait?.cancel()
+            wait = Task { try? await Task.sleep(for: .seconds(2)); if !Task.isCancelled { said = nil } }
+        }))
+        .onChange(of: value) { _, new in if new == said { said = nil } }
+    }
+}
+
+private struct FormRow: View {
+    let store: ScreenStore
+    let item: FormModel.Item
+    let focus: FocusState<String?>.Binding
+    let press: (FormModel.Item) -> Void
+
+    var body: some View {
+        switch item.kind {
+        case "text": FormText(store: store, item: item, focus: focus)
+        case "toggle":
+            Answer(value: item.on == true) { store.act(.form, "set", item.id, $0) } content: { on in
+                Toggle(isOn: on) { name }.tint(Palette.action)
+            }
+        case "pick":
+            Answer(value: item.value ?? "") { store.act(.form, "set", item.id, $0) } content: { chosen in
+                Picker(selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } } label: { name }.pickerStyle(.menu).tint(Palette.quiet)
+            }
+        case "segments":
+            Answer(value: item.value ?? "") { store.act(.form, "set", item.id, $0) } content: { chosen in
+                Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } }.pickerStyle(.segmented)
+            }
+            .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+        case "find":
+            NavigationLink { FindPage(store: store, item: item) } label: { LabeledContent { Text(item.value ?? "").lineLimit(1) } label: { name } }
+        case "chips": chips
+        case "date": FormDate(store: store, item: item)
+        case "info": info
+        default: button
+        }
+    }
+
+    @ViewBuilder private var name: some View {
+        if let symbol = item.symbol { Label { words } icon: { Image(systemName: symbol).foregroundStyle(Palette.quiet) } } else { words }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(item.label)
+            if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet) }
+        }
+    }
+
+    private var chips: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(item.label)
+            Flow(spacing: 8) {
+                ForEach(item.choices ?? []) { choice in
+                    Answer(value: choice.on == true) { store.act(.form, "set", item.id, choice.id, $0) } content: { on in
+                        Button { on.wrappedValue.toggle() } label: {
+                            Text(choice.label).font(.subheadline.weight(.medium)).monospacedDigit().padding(.horizontal, 12).frame(minHeight: 34)
+                                .foregroundStyle(on.wrappedValue ? Palette.ground : Color.primary)
+                                .background(on.wrappedValue ? Color.primary : Palette.well, in: Capsule())
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(PressStyle()).accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private var info: some View {
+        if item.link == true {
+            Button { press(item) } label: {
+                HStack(spacing: 12) {
+                    if let symbol = item.symbol { Image(systemName: symbol).foregroundStyle(Palette.quiet) }
+                    Text(item.value ?? item.label).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet)
+                }
+                .contentShape(Rectangle())
+            }
+            .tint(.primary).accessibilityLabel("\(item.label), \(item.value ?? "")")
+        } else if item.label.isEmpty {
+            Text(item.value ?? "").textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+        } else {
+            LabeledContent { Text(item.value ?? "").textSelection(.enabled) } label: { name }
+        }
+    }
+
+    @ViewBuilder private var button: some View {
+        if item.role == "primary" {
+            Button { press(item) } label: {
+                Label(item.label, systemImage: item.symbol ?? "checkmark").labelStyle(.titleAndIcon).font(.body.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 34)
+            }
+            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Palette.action)
+            .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)).listRowSeparator(.hidden)
+        } else {
+            Button { press(item) } label: { name.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+                .tint(item.role == "danger" ? Palette.danger : .primary)
+                .foregroundStyle(item.role == "danger" ? Palette.danger : Color.primary)
+        }
+    }
+}
+
+/// The hand writes here, the workspace hears every letter. What it says back counts only when it is none of those.
+private struct FormText: View {
+    let store: ScreenStore
+    let item: FormModel.Item
+    let focus: FocusState<String?>.Binding
+    @State private var text = ""
+    @State private var told: [String] = []
+
+    var body: some View {
+        Group {
+            if item.keys == "secret" { SecureField(item.placeholder ?? item.label, text: $text) } else {
+                TextField(item.placeholder ?? item.label, text: $text, axis: item.long == true ? .vertical : .horizontal)
+                    .lineLimit(item.long == true ? 3...12 : 1...1)
+            }
+        }
+        .focused(focus, equals: item.id)
+        .keyboardType(item.keys == "url" ? .URL : item.keys == "email" ? .emailAddress : item.keys == "number" ? .numbersAndPunctuation : .default)
+        .textInputAutocapitalization(item.keys == nil ? .sentences : .never)
+        .autocorrectionDisabled(item.keys != nil)
+        .submitLabel(.done)
+        .accessibilityLabel(item.label).accessibilityIdentifier("form-\(item.id)")
+        .onAppear { if told.isEmpty { text = item.value ?? "" } }
+        .onChange(of: text) { _, new in
+            guard new != told.last ?? item.value ?? "" else { return }
+            told.append(new)
+            store.act(.form, "set", item.id, new)
+        }
+        .onChange(of: item.value) { _, new in
+            let new = new ?? ""
+            if let at = told.lastIndex(of: new) { told.removeFirst(at + 1) } else if new != text { told = [new]; text = new }
+        }
+    }
+}
+
+/// A day, with its time when there is one. Both are plain numbers: the sheet names the zone, iOS must not convert.
+private struct FormDate: View {
+    let store: ScreenStore
+    let item: FormModel.Item
+
+    private static let format: DateFormatter = {
+        let format = DateFormatter()
+        format.calendar = DayNumber.calendar
+        format.timeZone = .gmt
+        format.locale = Locale(identifier: "en_US_POSIX")
+        return format
+    }()
+
+    private static func read(_ day: String, _ time: String?) -> Date? {
+        format.dateFormat = "yyyy-MM-dd HH:mm"
+        return format.date(from: day + " " + (time ?? "12:00"))
+    }
+
+    private static func write(_ date: Date, _ timed: Bool) -> String {
+        format.dateFormat = timed ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd"
+        return format.string(from: date)
+    }
+
+    private static var today: String {
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: .now)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    var body: some View {
+        if let none = item.none, item.value?.isEmpty != false {
+            Button { Haptics.shared.play(.selection); store.act(.form, "set", item.id, item.min ?? Self.today) } label: {
+                LabeledContent(item.label) { Text(none) }.contentShape(Rectangle())
+            }
+            .tint(.primary)
+        } else {
+            HStack(spacing: 4) {
+                Answer(value: Self.read(item.value ?? "", item.time) ?? .now) { store.act(.form, "set", item.id, Self.write($0, item.time != nil)) } content: { date in
+                    DatePicker(item.label, selection: date, in: (item.min.flatMap { Self.read($0, "00:00") } ?? .distantPast)..., displayedComponents: item.time == nil ? .date : [.date, .hourAndMinute])
+                        .datePickerStyle(.compact).tint(Palette.action)
+                        .environment(\.timeZone, .gmt).environment(\.calendar, DayNumber.calendar).environment(\.locale, Locale(identifier: "en_GB"))
+                }
+                if item.none != nil {
+                    Button { Haptics.shared.play(.light); store.act(.form, "set", item.id, "") } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 36, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless).padding(.trailing, -10).accessibilityLabel("Remove \(item.label.lowercased())")
+                }
+            }
+        }
+    }
+}
+
+/// Many answers: the workspace searches, a tap chooses and goes back.
+private struct FindPage: View {
+    let store: ScreenStore
+    let item: FormModel.Item
+    @State private var words = ""
+    @State private var found: [ChoiceModel]?
+    @State private var asked = 0
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            ForEach(found ?? []) { choice in
+                Button { Haptics.shared.play(.selection); store.act(.form, "set", item.id, choice.id); dismiss() } label: {
+                    HStack {
+                        Text(choice.label).frame(maxWidth: .infinity, alignment: .leading)
+                        if choice.on == true { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.action) }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .tint(.primary).listRowBackground(Palette.card).accessibilityAddTraits(choice.on == true ? .isSelected : [])
+            }
+            if found?.isEmpty == true { ContentUnavailableView.search(text: words).listRowBackground(Color.clear).listRowSeparator(.hidden) }
+        }
+        .screenList()
+        .navigationTitle(item.label).navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $words, placement: .navigationBarDrawer(displayMode: .always)).autocorrectionDisabled()
+        .onAppear { find() }
+        .onChange(of: words) { find() }
+    }
+
+    private func find() {
+        asked += 1
+        let now = asked
+        store.call(ScreenStore.Part.form.rawValue, "find", [item.id, words]) { value in
+            if now == asked { found = BarsController.decode([ChoiceModel].self, value) ?? [] }
+        }
+    }
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let text: String
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        // A link is shared as one, so Messages and Mail show where it leads.
+        let link = URL(string: text).flatMap { $0.scheme == "https" ? $0 : nil }
+        return UIActivityViewController(activityItems: [link as Any? ?? text], applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
