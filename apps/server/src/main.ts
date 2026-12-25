@@ -15,6 +15,7 @@ import { homedir } from "node:os";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { revertPropertyRecords } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
+import { AuditLog } from "./audit.js";
 import { OwnerAccount } from "./account.js";
 import { McpGrants } from "./mcp-oauth.js";
 import { OwnerDevices } from "./devices.js";
@@ -27,6 +28,7 @@ import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
 import type { SharedConnectionTools } from "./shared-tools.js";
 import { cloudSource } from "./cloud-folders.js";
 import { desktopChannel } from "@based/core";
+import { liveSession, SelfAccess } from "./self-access.js";
 import { DockerSandboxProvider, LocalSandboxProvider, SandboxManager } from "./sandbox.js";
 import { createLogger, fileLog, parseLogLevel, type Logger } from "./log.js";
 import { lifecycle, LOCAL_STOP_LIMIT_MS, STOP_LIMIT_MS } from "./lifecycle.js";
@@ -252,6 +254,12 @@ export function chatMcpAddress(base: string, connections?: ChatConnections, sess
   return `${base}/mcp${q.size > 0 ? `?${q}` : ""}`;
 }
 
+/** Verbindung einer eigenen Sitzung zu /mcp, mit einem Token nur für sie (self-access.ts). */
+export function selfMcpServer(base: string, access: SelfAccess, connections?: ChatConnections, sessionID?: string): AcpMcpServer {
+  const url = chatMcpAddress(base, connections, sessionID);
+  return { name: "based", url, headers: { Authorization: `Bearer ${access.token(url)}` } };
+}
+
 /** Adresse, unter der der Server sich selbst erreicht (Wildcard → Loopback). */
 export function selfHost(host: string): string {
   if (host === "0.0.0.0" || host === "::" || host === "") return "127.0.0.1";
@@ -340,6 +348,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     // Apps, die sich mit dem Konto verbunden haben (claude.ai), verlieren ihren Zugang mit.
     new McpGrants(db, resetDevices).removeAll();
     const had = new OwnerAccount(db).reset(resetDevices);
+    if (had) new AuditLog(db).add("account_reset", { actor: { kind: "server", label: "Server console" } });
     db.close();
     process.stderr.write(had ? `based-server: the account is removed (${opts.db}). The main token works from anywhere again; restart the server and set up a new account.\n` : `based-server: ${opts.db} has no account.\n`);
     return;
@@ -383,9 +392,13 @@ export async function main(argv: string[] = process.argv.slice(2)) {
     throw new Error("Invalid BASED_AGENT_DEVICE_ID. Use a unique device name with 1–64 letters, digits, dots, underscores or hyphens.");
   }
   const bound: { port?: number } = {};
-  const token = opts.token;
-  const selfMcp = (c?: ChatConnections, session?: string): AcpMcpServer[] => (bound.port ? [{ name: "based", url: chatMcpAddress(`http://${selfHost(opts.host)}:${bound.port}`, c, session), headers: { Authorization: `Bearer ${token}` } }] : []);
-  const coding = opts.codingRoots.length > 0 ? codingSessions(opts, log, selfMcp) : undefined;
+  // Nie das Haupt-Token: die CLI und damit das Modell kann den Header lesen (self-access.ts).
+  const selfAccess = new SelfAccess((id) => liveSession(coding, id));
+  const selfMcp = (c?: ChatConnections, session?: string): AcpMcpServer[] => {
+    if (!bound.port) return [];
+    return [selfMcpServer(`http://${selfHost(opts.host)}:${bound.port}`, selfAccess, c, session)];
+  };
+  const coding: CodingSessions | undefined = opts.codingRoots.length > 0 ? codingSessions(opts, log, selfMcp) : undefined;
   const codingHost = { home: homedir(), env: process.env, approvedEnv: opts.codingEnv };
   // Outside the desktop sidecar, only an explicit private host file can grant background access.
   const cloudRoots = opts.local || process.env.BASED_CLOUD_ROOTS_FILE ? cloudSource(process.env) : undefined;
@@ -396,7 +409,7 @@ export async function main(argv: string[] = process.argv.slice(2)) {
   const shared = new SharedAccounts(sharedAccountFiles(opts.db));
   const serverAgents = (store: WorkspaceStore, mail?: MailApi, calendar?: ToolHost, web?: ToolHost, github?: ToolHost, connections?: SharedConnectionTools) => new ServerAgents(store, { env: agentEnv, coding, codingHost, mail, calendar, web, github, cloudRoots, shared, connections });
   const dummy = undefined as unknown as WorkspaceStore; // `configured` braucht den Store nicht
-  const app = createApp({ agentPinnedOnly, shared, ...(agentDeviceID ? { agentDeviceID } : {}), token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS, opts.webURL),
+  const app = createApp({ selfAccess, agentPinnedOnly, shared, ...(agentDeviceID ? { agentDeviceID } : {}), token: opts.token, db: opts.db, node: opts.node, ...(desktopChannel(process.env.BASED_CHANNEL) === "beta" ? { requestPlace: BETA_REQUEST_PLACE } : {}), ...(opts.propertyRecords ? { propertyRecords: true } : {}), allowedOrigin: opts.local ? (allowedOrigin(opts.publicURL) ?? localAppOrigin(process.env.BASED_APP_ORIGIN)) : serverOrigins(opts.publicURL, process.env.BASED_ALLOWED_ORIGINS, opts.webURL),
     log,
     ...(opts.webURL ? { webURL: opts.webURL } : {}),
     ...(opts.shareURL ? { shareURL: opts.shareURL } : {}),

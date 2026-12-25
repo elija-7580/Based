@@ -24,6 +24,8 @@ export const PUSHED_KEY = "sync.v2.pushed";
 export const PULLED_KEY = "sync.v2.pulled";
 /** Adresse des Servers, zu dem `pushed` und `pulled` gehören. Wechselt sie, beginnen beide Cursor bei 0. */
 export const SERVER_KEY = "sync.v2.server";
+/** Adresse des Servers, der „Runs“ kennt (`info.sync.runs`); fehlt bei älteren Servern. Nur auf diesem Gerät. */
+export const SERVER_RUNS_KEY = "sync.v2.server-runs";
 /** "1": ein Voll-Pull kam mit unlesbaren Einträgen an und wird je Sitzung einmal wiederholt, bis er ganz lesbar ist. */
 export const FULL_PULL_OWED_KEY = "sync.v2.fullPullOwed";
 /** JSON-Liste von Record-Schlüsseln: lokale Änderungen, die beim Push nicht lesbar waren und nachgereicht werden. */
@@ -332,7 +334,7 @@ export interface ServerInfo {
   /** Der mitgeschickte Punkt (`boot`, `at`) gehört nicht zum Verlauf dieses Servers: aus einer Sicherung zurückgespielt oder neu aufgesetzt. */
   restored?: boolean;
   /** ADR 0017 A2: Zusatzfähigkeiten des Servers (fehlt bei älteren Servern). */
-  sync?: { maxPage?: number; pageBytes?: boolean; gzip?: boolean };
+  sync?: { maxPage?: number; pageBytes?: boolean; gzip?: boolean; /** kennt die Datenbank „Runs“: ihre Zeilen lösen dort keine Routinen aus */ runs?: boolean };
 }
 
 /** Zielgröße einer Pull-Seite (ADR 0017 A2): groß genug für wenige Anfragen, klein genug für eine Transaktion. */
@@ -578,6 +580,8 @@ export class SyncClient {
     }
     const caps = syncCapabilities(info, this.pageSize, this.opts.pageBytes ?? PULL_PAGE_BYTES);
     this.bindCursors(info);
+    // Nur eine Antwort zählt: ohne Verbindung gilt, was dieser Server zuletzt gesagt hat.
+    if (info) this.persistence.setMeta(SERVER_RUNS_KEY, info.sync?.runs === true ? this.baseURL : undefined);
 
     // Erst jetzt steht fest, dass dieser Server den lokalen Stand bekommen darf – auch die Dateien.
     try {

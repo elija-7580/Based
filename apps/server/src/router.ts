@@ -115,11 +115,16 @@ export interface RouterConfig {
   /** Geteilte Principals aus einem Token (Geräte-Token `bdu_…`, Link-Geheimnis `bdl_…`); ohne: nur der Owner. */
   sharedPrincipal?: ((token: string) => unknown) | undefined;
   /** BSD-315: Geräte-Token des Besitzers (`bdo_…`) → Geräte-ID; gilt wie der Besitzer. */
+  selfMcp?: ((token: string, req: IncomingMessage) => boolean) | undefined;
   mcpClient?: ((token: string) => string | undefined) | undefined;
   ownerDevice?: ((token: string) => string | undefined) | undefined;
   /** Gilt das Haupt-Token für diese Anfrage? Ohne: immer. Mit Based-Konto lässt es sich von außen abschalten (account.ts). */
   mainToken?: ((req: IncomingMessage) => boolean) | undefined;
   /** `WWW-Authenticate` für ein 401 an dieser Route (MCP: wo die Anmeldung beginnt, mcp-oauth.ts); ohne: keiner. */
+  /** Absage für einen angemeldeten Aufrufer vor dem Handler (Admins, members.ts); ohne: keine. */
+  refuse?: ((caller: Caller<unknown>, method: string, routePath: string) => string | undefined) | undefined;
+  /** Führt den Handler im Namen des Aufrufers aus (Protokoll, audit.ts); ohne: direkt. */
+  within?: ((caller: Caller<unknown> | undefined, run: () => Promise<RouteResult> | RouteResult) => Promise<RouteResult>) | undefined;
   challenge?: ((req: IncomingMessage, route: Route, hadToken: boolean) => string | undefined) | undefined;
 }
 
@@ -222,6 +227,8 @@ export class Router {
   private identify(req: IncomingMessage, token: string, route: Route): Caller<unknown> | undefined {
     if (tokenEquals(token, this.config.token)) return this.config.mainToken && !this.config.mainToken(req) ? undefined : { kind: "owner" };
     if (route.access === "public") return undefined;
+    // Agenten-Sitzung dieses Servers (self-access.ts): nur sein eigenes /mcp.
+    if (token.startsWith("bds_")) return route.path === "/mcp" && route.method === "POST" && this.config.selfMcp?.(token, req) ? { kind: "owner" } : undefined;
     if (token.startsWith("bdm_")) {
       const device = this.config.mcpClient?.(token);
       return device ? { kind: "mcp", device } : undefined;
@@ -267,6 +274,8 @@ export class Router {
         if (route.path !== "/mcp" || method !== "POST") return error("forbidden", 403);
       } else if (route.access === "owner" && caller.kind !== "owner") return error("forbidden", 403);
     }
+    const refused = caller && this.config.refuse?.(caller, method, route.path);
+    if (refused) return error(refused, 403);
     let body: Buffer;
     try {
       body = method === "GET" || method === "HEAD" ? Buffer.alloc(0) : await readBody(req, route.bodyLimit);
@@ -290,7 +299,8 @@ export class Router {
       }
       throw e;
     }
-    return route.handler({ req, res, url, body, signal, caller, params: matchPath(route.path, path) ?? {} });
+    const run = () => route.handler({ req, res, url, body, signal, caller, params: matchPath(route.path, path) ?? {} });
+    return this.config.within ? this.config.within(caller, run) : run();
   }
 }
 

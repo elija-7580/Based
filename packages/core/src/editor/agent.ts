@@ -221,16 +221,21 @@ export function blockOutline(store: WorkspaceStore, pageID: string, opts: BlockO
 
 // MARK: Schreiben
 
-/** Markdown-Blöcke in einer Transaktion schreiben; `firstID` = ID des ersten Blocks. Gibt die IDs der obersten Ebene zurück. */
-export function putMarkdownBlocks(store: WorkspaceStore, tx: Tx, items: MarkdownBlock[], parent: string, keys: string[], firstID?: string): string[] {
+/**
+ * Markdown-Blöcke in einer Transaktion schreiben; `firstID` = ID des ersten Blocks. Gibt die IDs der obersten Ebene zurück.
+ * `firstID` als Funktion: Kennung jedes Blocks aus seiner Stelle („0“, „2.1“), damit zwei Geräte, die denselben Inhalt
+ * ohne Verbindung schreiben, dieselben Blöcke anlegen statt doppelter.
+ */
+export function putMarkdownBlocks(store: WorkspaceStore, tx: Tx, items: MarkdownBlock[], parent: string, keys: string[], firstID?: string | ((path: string) => string), at = ""): string[] {
   const ids: string[] = [];
   items.forEach((item, i) => {
     const props: BlockProps = { ...item.props };
     if (item.type === "table" && props.tableColumns === undefined) props.tableColumns = 2;
-    const id = i === 0 && firstID ? firstID : makeRecordID();
+    const path = at + i;
+    const id = typeof firstID === "function" ? firstID(path) : i === 0 && firstID ? firstID : makeRecordID();
     ids.push(id);
     tx.put({ kind: "block", data: makeBlock({ id, type: item.type, parent, sk: keys[i]!, text: toRichText(item.text), props, createdBy: store.userID }, store.now()) });
-    if (item.children.length > 0) putMarkdownBlocks(store, tx, item.children, "b:" + id, sortKeys(store, "b:" + id, { kind: "end" }, item.children.length));
+    if (item.children.length > 0) putMarkdownBlocks(store, tx, item.children, "b:" + id, sortKeys(store, "b:" + id, { kind: "end" }, item.children.length), typeof firstID === "function" ? firstID : undefined, path + ".");
   });
   return ids;
 }

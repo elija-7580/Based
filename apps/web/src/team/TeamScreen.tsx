@@ -35,7 +35,7 @@ import { SquadMap } from "./SquadMap.js";
 import { RoutinesView } from "./RoutinesView.js";
 import { PlansView } from "./PlansView.js";
 import { AgentsView } from "./AgentsView.js";
-import { RunsBoard } from "./RunsBoard.js";
+import { RunsDatabase } from "./RunsDatabase.js";
 import { TeamSidebar } from "./TeamSidebar.js";
 import { usageWarnings, usePlanUsage, warningText } from "./planUsage.js";
 import { TAB_KEYS, TABS, type Tab } from "./tabs.js";
@@ -190,7 +190,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         ) : tab === "runtimes" ? (
           <RuntimesView rows={runtimes} now={now} usage={usage} onSetup={() => onNavigate({ name: "settings", page: "agents" })} />
         ) : tab === "runs" ? (
-          <RunsBoard client={client} snap={snap} now={now} onNavigate={onNavigate} onAssign={() => { setTab("agents"); assign("auto"); }} tabKeys={TAB_KEYS} />
+          <RunsDatabase client={client} state={state} />
         ) : tab === "plans" ? (
           <PlansView client={client} snap={snap} planID={planID} titles={state.titles} onNavigate={onNavigate} onNewPlan={() => setEditing({ kind: "plan" })} />
         ) : tab === "analytics" ? (
@@ -232,7 +232,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         </section>}
         </div></ActivePane.Provider>
         {form || tab === "plans" || tab === "runs"
-          ? null /* PlansView und RunsBoard zeigen die Tasten, die für die Auswahl gelten */
+          ? null /* PlansView und die Datenbank der Läufe zeigen ihre Tasten selbst */
           : tab === "runtimes" || tab === "memory"
           ? <AreaKeys testID="team-keys" hints={[{ keys: TAB_KEYS, label: "switch tab" }]} />
           : tab === "analytics"

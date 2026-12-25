@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { accountConfigured, accountInfo, changePassword, createAccount, newRecoveryCodes, passwordHint, setTokenAccess, signIn, signOut, type AccountInfo } from "../../shell/account.js";
 import { copyText } from "../../shell/copyText.js";
 import { takeSignInAgain } from "../../shell/syncProblem.js";
+import { changeOwnPassword, signOutMember } from "../../shell/members.js";
 import type { SyncConfig } from "../../worker/protocol.js";
 import { Row, Snippet } from "./parts.js";
 
@@ -95,7 +96,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
     if (step === "password") {
       const weak = passwordHint(password, repeat);
       if (weak) return setError(weak);
-      return void run(async () => { await changePassword(server, current, password, others); }, "Could not change the password.");
+      return void run(async () => { await (info?.admin ? changeOwnPassword : changePassword)(server, current, password, others); }, "Could not change the password.");
     }
     if (step === "codes") return void run(async () => showCodes((await newRecoveryCodes(server, current)).recoveryCodes), "Could not create recovery codes.");
     if (step === "token-off" || step === "token-on") return void run(async () => { await setTokenAccess(server, current, step === "token-on"); }, "Could not change the setting.");
@@ -140,10 +141,11 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
         <BasedButton label="Create account…" onClick={() => { setLogin(""); open("create"); }} />
       </Row>
     ) : info.session ? (
-      <Row label="Based account" hint={`${info.login} · signed in on this device${few ? ` · ${info.recoveryCodes} recovery ${info.recoveryCodes === 1 ? "code" : "codes"} left` : ""}`}>
+      <Row label="Based account" hint={`${info.login}${info.admin ? " · Admin" : ""} · signed in on this device${few && !info.admin ? ` · ${info.recoveryCodes} recovery ${info.recoveryCodes === 1 ? "code" : "codes"} left` : ""}`}>
         <BasedMenu label="Manage" align="end" items={[
           { label: "Change password…", onSelect: () => open("password") },
-          { label: "New recovery codes…", description: `${info.recoveryCodes} left`, onSelect: () => open("codes") },
+          // Wiederherstellungs-Codes gehören zum Konto des Besitzers; ein Admin bekommt bei Bedarf einen Code vom Besitzer.
+          ...(info.admin ? [] : [{ label: "New recovery codes…", description: `${info.recoveryCodes} left`, onSelect: () => open("codes") }]),
           {},
           { label: "Sign out", danger: true, onSelect: () => open("signout") },
         ]} />
@@ -153,7 +155,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
         <BasedButton label="Sign in…" onClick={() => open("signin")} />
       </Row>
     )}
-    {info.configured && info.session ? (
+    {info.configured && info.session && !info.admin ? (
       // Kein Schalter: der Schritt fragt das Passwort ab, ein Knopf sagt das ehrlicher.
       <Row label="Server token from other devices"
         hint={info.tokenRemote ? "Allowed: the server token still opens this server from anywhere. Turn it off once all your devices are signed in." : "Off: only signed-in and paired devices get in. Agents on the server keep working."}>
@@ -193,6 +195,6 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
     <BasedConfirm open={step === "signout"} title="Sign out on this device?" actionLabel="Sign out" busy={busy}
       description="This device loses access to the server and stops syncing. Pages already stored here stay."
       onClose={close}
-      onConfirm={() => void run(async () => { await signOut(server); onSignedOut(); }, "Could not sign out.")} />
+      onConfirm={() => void run(async () => { await (info?.admin ? signOutMember : signOut)(server); onSignedOut(); }, "Could not sign out.")} />
   </>;
 }

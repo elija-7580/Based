@@ -72,12 +72,12 @@ describe("Beta-Gate", () => {
 
 describe("Beta-Gate: Einstellungen", () => {
   it("blendet AI-/Agenten-Seiten nur auf beta aus", () => {
-    for (const id of ["agents", "connections", "notifications"]) {
+    for (const id of ["agents", "connections", "notifications", "activity"]) {
       expect(settingsPageVisible(id, "beta"), id).toBe(false);
       expect(settingsPageVisible(id, "dev"), id).toBe(true);
     }
     for (const id of ["appearance", "sidebar", "editor", "meetings", "import", "sync", "ai-apps", "updates", "diagnostics", "about"]) expect(settingsPageVisible(id, "beta"), id).toBe(true);
-    expect(BETA_HIDDEN_SETTINGS.size).toBe(11);
+    expect(BETA_HIDDEN_SETTINGS.size).toBe(12);
   });
 
   it("BSD-460: „Not yet“-Seiten ohne eigene Einstellungen fehlen auf beta, in dev bleiben sie", () => {

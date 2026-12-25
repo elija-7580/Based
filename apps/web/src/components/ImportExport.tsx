@@ -15,7 +15,7 @@ import { ImportCancelledError, prepareInWorker, readFiles, type PreparingImport 
 import type { ExportFile, ImportSummary, PageExportFormat, WorkspaceExportFormat } from "../worker/interop.js";
 
 /** Datei im Browser herunterladen. */
-export function download(file: ExportFile) {
+export function download(file: Omit<ExportFile, "summary"> & Partial<Pick<ExportFile, "summary">>) {
   const url = URL.createObjectURL(new Blob([file.data as BlobPart], { type: file.mime }));
   const a = document.createElement("a");
   a.href = url;

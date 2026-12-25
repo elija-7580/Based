@@ -6,11 +6,13 @@
 // Titel kommen aus `listDatabases`, die Properties aus dem Store-Worker (`databaseProperties`).
 import type { StoreClient } from "../worker/client.js";
 import { watchable, type RoutineProperty } from "./routines.js";
+import { WORKSPACE_RUNS_DATABASE_ID } from "@based/core";
 
 export interface RoutineDatabase { id: string; title: string }
 
 export async function listRoutineDatabases(client: StoreClient): Promise<RoutineDatabase[]> {
-  return (await client.listDatabases("", 500)).map((d) => ({ id: d.id, title: d.title }));
+  // ohne „Runs“: ihre Zeilen sind das Abbild der Läufe und lösen keine Routine aus (brain agents/routines.ts)
+  return (await client.listDatabases("", 500)).filter((d) => d.id !== WORKSPACE_RUNS_DATABASE_ID).map((d) => ({ id: d.id, title: d.title }));
 }
 
 /** Properties, auf deren Änderung eine Routine hören kann. `undefined`: die Datenbank gibt es nicht (mehr). */

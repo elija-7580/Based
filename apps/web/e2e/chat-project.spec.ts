@@ -93,7 +93,9 @@ test("an assignment from a page links its task and run back to that page", async
   }, id);
   expect(links.map(link => link.type)).toEqual(expect.arrayContaining(["task", "run"]));
   await assignment.getByRole("button", { name: "Open run" }).click();
-  await expect(page).toHaveURL(/#agent-/);
+  // der Lauf öffnet als seine Seite (Zeile der Datenbank „Runs“, 24.12.2026)
+  await expect(page).toHaveURL(/#page-/);
+  await expect(page.getByTestId("run-row")).toBeVisible();
 });
 
 test("databases and boards delegate inline to a squad or main agent, once per submit", async ({ page }) => {

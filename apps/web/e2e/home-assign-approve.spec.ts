@@ -76,7 +76,7 @@ const FOCUS: Record<string, (page: Page) => Promise<unknown>> = {
   },
   "nach Details und zurück": async (page) => {
     await preview(page).getByRole("button", { name: "Details" }).click();
-    await expect(page.getByTestId("agent-detail")).toBeVisible();
+    await expect(page.getByTestId("run-row")).toBeVisible();
     await page.goBack();
     await expect(page.getByTestId("home")).toBeVisible();
     await needs(page, "sync engines").click();

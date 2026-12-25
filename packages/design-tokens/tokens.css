@@ -273,8 +273,10 @@
   --radius-icon: 23%;
   --duration-fast: 120ms;
   --duration: 180ms;
+  --duration-page: 350ms;
   --duration-pulse: 1600ms;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-page: cubic-bezier(0.32, 0.72, 0, 1);
   --glass-blur: 22px;
   --glass-saturate: 180%;
   --sidebar-blur: 30px;

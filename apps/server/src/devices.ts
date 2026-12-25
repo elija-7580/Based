@@ -10,6 +10,8 @@ const hash = (t: string) => createHash("sha256").update(t).digest("hex");
 
 export class OwnerDevices {
   private readonly seen = new Map<string, number>();
+  /** Wird nach jedem Widerruf gerufen: offene Verbindungen dieses Geräts enden, Zuordnungen fallen weg. */
+  readonly removed = new Set<(id: string) => void>();
   constructor(private readonly db: SqlDatabase, private readonly now: () => number = Date.now) {
     db.exec("CREATE TABLE IF NOT EXISTS owner_devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, created REAL NOT NULL, last_seen REAL)");
     db.exec("CREATE TABLE IF NOT EXISTS mcp_commands (device TEXT PRIMARY KEY, commands TEXT NOT NULL)");
@@ -41,6 +43,11 @@ export class OwnerDevices {
     return { device, token };
   }
 
+  name(id: string): string | undefined {
+    const r = this.db.all("SELECT name FROM owner_devices WHERE id = ?", [id])[0];
+    return r ? String(r.name) : undefined;
+  }
+
   list(): OwnerDevice[] {
     return this.db.all("SELECT id, name, created, last_seen FROM owner_devices ORDER BY created").map((r) => ({
       ...(String(r.id).startsWith("mcp-") ? { scope: "mcp" as const } : {}),
@@ -53,6 +60,7 @@ export class OwnerDevices {
     this.db.run("DELETE FROM owner_devices WHERE id = ?", [id]);
     this.db.run("DELETE FROM mcp_commands WHERE device=?", [id]);
     this.seen.delete(id);
+    if (before > 0) for (const tell of this.removed) tell(id);
     return before > 0;
   }
 

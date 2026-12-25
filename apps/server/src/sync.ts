@@ -254,7 +254,7 @@ export class SyncService {
   info() {
     // ADR 0017 A2: was dieser Server zusätzlich kann. Ein Client nutzt es nur, wenn es hier steht; ohne das Feld
     // (ältere Server, Swift) schickt er dieselben Anfragen wie bisher.
-    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true } };
+    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true } };
   }
 
   /** Push zusammenführen (Last-Writer-Wins). Ungestempelte Löschungen stempelt der Server beim Empfang. */

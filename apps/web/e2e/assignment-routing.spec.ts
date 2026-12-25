@@ -53,7 +53,7 @@ test("Quick Find handoff creates a task and opens the linked run", async ({ page
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByLabel("Search pages").fill("plan quarterly zeppelin flights");
   await page.getByTestId("qf-command").filter({ hasText: "Hand to the main agent" }).click();
-  await expect(page).toHaveURL(/#agent-/);
+  await expect(page).toHaveURL(/#page-/);
   expect(await runs(page)).toHaveLength(1);
   await expect(page.getByTestId("connected")).toContainText("plan quarterly zeppelin flights");
 });

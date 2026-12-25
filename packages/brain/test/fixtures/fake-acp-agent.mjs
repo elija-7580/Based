@@ -147,6 +147,11 @@ async function prompt(p) {
     text(sid, JSON.stringify((s.mcp ?? []).map((m) => m.name)));
     return { stopReason: "end_turn" };
   }
+  if (t === "mcp-access") {
+    // Was ein Modell über seine Verbindung verraten kann: Adresse und Header.
+    text(sid, JSON.stringify(s.mcp));
+    return { stopReason: "end_turn" };
+  }
   if (t.startsWith("mcp-call ")) {
     // „mcp-call <Werkzeug> <JSON>“: ruft das Werkzeug über den ersten MCP-Server der Sitzung auf, wie eine echte CLI
     const [, name, args] = /^mcp-call (\S+) ([\s\S]*)$/.exec(t);

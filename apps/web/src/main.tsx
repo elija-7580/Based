@@ -14,6 +14,7 @@ import { browserTabsStorage, History, routeToHash } from "./shell/router.js";
 import { installShareLinks, resolveShare } from "./shell/shareLinks.js";
 import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
+import { memberSelf, signOutMember } from "./shell/members.js";
 import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { GuestRevoked } from "./shell/GuestRevoked.js";
@@ -57,6 +58,7 @@ import { connectEditor, meetingHost, ShellPageEditor } from "./editorSlot.js";
 import { registerSlots } from "./slots.js";
 import { RowConnected } from "./components/Connected.js";
 import { connectTaskActivity, TaskActivity } from "./tasks/TaskActivity.js";
+import { connectRunRow, RunRow } from "./team/RunRowSlot.js";
 import { connectTaskGithub, TaskGithub } from "./tasks/TaskGithub.js";
 import { connectTaskSubtasks, TaskSubtasks } from "./tasks/TaskSubtasks.js";
 import type { RowActivityProps } from "./slots.js";
@@ -69,7 +71,7 @@ import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
 /** Unter einer Aufgabe: zuerst die Unteraufgaben, dann GitHub (nur bei einem gespiegelten Issue), Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
-function TaskRowExtras(p: RowActivityProps) { return <><TaskSubtasks {...p} /><TaskGithub {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
+function TaskRowExtras(p: RowActivityProps) { return <><RunRow {...p} /><TaskSubtasks {...p} /><TaskGithub {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
 capturePairingFragment();
 registerSlots({ PageEditor: ShellPageEditor, DatabaseView: ShellDatabaseView, RowActivity: TaskRowExtras });
 /** Kleine Fenster der Mac-App (Meeting erkannt, Write anywhere): ohne Speicher-Worker, Tabs und eigene Diagnose. */
@@ -143,7 +145,9 @@ if (handleOAuthReturn()) {
       if (guestHasNothing(me)) {
         // Der Zugang gilt noch, nennt aber keine Seite mehr (Zugriff entzogen): ein Satz statt einer leeren Gast-Ansicht.
         diagnosticsLog.add("warning", "guest access names no page");
-        return showGuestRevoked(true);
+        // Ein Mitglied ohne Freigaben ist angemeldet, nur ist noch nichts für es da.
+        const account = await memberSelf({ url: config.server, token: config.secret });
+        return showGuestRevoked(true, account ? { login: account.login, onSignOut: () => void signOutMember({ url: config.server, token: config.secret }).catch(() => undefined).then(() => location.replace(location.pathname)) } : undefined);
       }
       // Sync-Einstellungen des Gastes nur im Speicher – nie die des Besitzers überschreiben.
       syncConfig._use(new SecretStore(memoryKV()), { noMigrate: true });
@@ -238,15 +242,15 @@ async function showAnywherePanel() {
   );
 }
 
-function showGuestRevoked(removed = false) {
+function showGuestRevoked(removed = false, member?: { login: string; onSignOut: () => void }) {
   const root = document.getElementById("root");
   if (!root) throw new Error("#root is missing");
-  document.title = removed ? "No longer shared · Based" : "Link no longer works · Based";
+  document.title = member ? "Signed in · Based" : removed ? "No longer shared · Based" : "Link no longer works · Based";
   const appearance = appearanceStore.get();
   createRoot(root).render(
     <StrictMode>
       <Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>
-        <GuestRevoked removed={removed} onOpenBased={() => location.replace(location.pathname)} />
+        <GuestRevoked removed={removed} member={member} onOpenBased={() => location.replace(location.pathname)} />
       </Theme>
     </StrictMode>,
   );
@@ -333,6 +337,7 @@ function start(guest: GuestBoot | undefined) {
   installSelectAll(window);
   connectEditor(client);
   connectTaskActivity(client);
+  connectRunRow(client);
   connectTaskGithub(client);
   connectTaskSubtasks(client);
   link.onReconnect = () => void client.resync();
