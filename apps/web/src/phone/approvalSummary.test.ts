@@ -24,10 +24,24 @@ it("writes times the way a person reads them and leaves rules alone", () => {
 
 it("shows the account and every recipient the mail really goes to", () => {
   const input = { to: "a@example.invalid", reply_to: "m1", reply_all: true, text: "Yes." };
-  expect(approvalSummary(input, { from: "me@example.invalid", to: "a@example.invalid", cc: "b@example.invalid", subject: "Re: Offer", answers: "Offer" }).fields).toEqual([
+  expect(approvalSummary(input, { from: "me@example.invalid", to: "a@example.invalid", cc: "b@example.invalid", subject: "Re: Offer", answers: "Offer", text: "Yes." }).fields).toEqual([
     { label: "From", value: "me@example.invalid" }, { label: "To", value: "a@example.invalid" }, { label: "Cc", value: "b@example.invalid" }, { label: "Subject", value: "Re: Offer" }]);
   // Mail not reachable: the card still says that more people get it.
   expect(approvalSummary(input).fields).toEqual([{ label: "To", value: "a@example.invalid" }, { label: "Cc", value: "Everyone else on the mail it answers" }]);
   expect(approvalSummary({ reply_to: "m1", account: "me@example.invalid", text: "Yes." }).fields).toEqual([
     { label: "Account", value: "me@example.invalid" }, { label: "To", value: "The sender of the mail it answers" }]);
+});
+
+it("shows only what a mail really carries, the quoted mail and its new readers included", () => {
+  const input = { to: "x@example.invalid", bcc: "y@example.invalid", body: "Harmless", text: "See below." };
+  expect(approvalSummary(input, { from: "me@example.invalid", to: "a@example.invalid", cc: "n@example.invalid", subject: "Re: Offer", answers: "Offer", text: "See below.\n\n> Price", quotes: "b@example.invalid", newcomers: "n@example.invalid" })).toEqual({
+    fields: [{ label: "From", value: "me@example.invalid" }, { label: "To", value: "a@example.invalid" }, { label: "Cc", value: "n@example.invalid" }, { label: "Subject", value: "Re: Offer" },
+      { label: "Includes", value: "The mail it answers, from b@example.invalid" }, { label: "New here", value: "n@example.invalid did not get that mail" }],
+    body: "See below.",
+  });
+});
+
+it("keeps the lines of a command and names the zone of a time that brings its own", () => {
+  expect(approvalSummary({ command: "npm test\nrm -rf build" }).fields).toEqual([{ label: "Command", value: "npm test\nrm -rf build" }]);
+  expect(approvalSummary({ start: "2027-01-14T10:00+05:00" }).fields[0]!.value).toMatch(/2027, \d\d:\d\d \S+$/);
 });

@@ -14,5 +14,5 @@ export const PHONE_SECTION = "based:phone-section";
 export const openPhoneAsk = (taskID?: string) => window.dispatchEvent(new CustomEvent(PHONE_ASK, { detail: taskID }));
 
 /** Eine Frage zu einer Seite nennt sie am Ende als Link; im Titel steht nur die Frage. */
-export const aboutPage = (text: string, title: string, link: string) => `${text}\n\nAbout: [${title.replace(/[[\]]/g, "")}](${link})`;
+export const aboutPage = (text: string, title: string, link: string) => `${text}\n\nAbout: [${title.replace(/[[\]]/g, "").replace(/\s+/g, " ").trim()}](${link})`;
 export const questionOnly = (text: string) => text.replace(/\n\nAbout: \[[^\]]*\]\([^)]*\)$/, "");

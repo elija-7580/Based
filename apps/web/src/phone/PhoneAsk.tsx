@@ -103,8 +103,9 @@ export function PhoneAsk({ client, taskID, page, create, onClose, onNavigate }: 
       : <section className="phone-ideas" aria-label="Suggestions">{(about ? PAGE_IDEAS : IDEAS).map((s) =>
         <BasedPhoneRow key={s.text} lead={<Icon name={s.icon} size={20} />} title={s.text} onClick={() => act(() => send(s.text))} />)}</section>}
     {sources.length ? <section className="phone-sources" aria-label="Sources"><h2>Sources</h2><div className="phone-group">{sources.map((s) =>
-      <BasedPhoneRow key={s.type + s.title} lead={<Icon name={SOURCE_ICON[s.type] ?? "page"} size={20} />} title={s.title} testID="phone-source" onClick={() => leave(s.route)} />)}</div></section> : null}
-    {page && !card ? <BasedChip label={`About “${page.title}”`} pressed={withPage} onChange={setWithPage} /> : null}
+      <BasedPhoneRow key={s.key} lead={<Icon name={SOURCE_ICON[s.type] ?? "page"} size={20} />} title={s.title} testID="phone-source" onClick={() => leave(s.route)} />)}</div></section> : null}
+    {/* Auch unter einer Antwort: Die nächste Frage nimmt die Seite wieder mit, das soll man sehen und abwählen können. */}
+    {page ? <BasedChip label={`About “${page.title}”`} pressed={withPage} onChange={setWithPage} /> : null}
     {error ? <p role="alert" className="t-desc">{error}</p> : null}
     <Composer client={client} showDetails={false} onSubmit={send} disabled={!writable} inputID="phone-ask-input" draftKey="phone-ask" commands={commands} autoFocus={!taskID}
       label="Ask Based" placeholder={card ? "Ask something else…" : about ? "Ask about this page…" : "Ask Based…"}

@@ -351,7 +351,7 @@
 .based-review-fields { display: grid; gap: .125rem; margin: 0; font-size: .9375rem; line-height: 1.375rem; }
 .based-review-fields > div { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); }
 .based-review-fields dt { color: var(--muted); }
-.based-review-fields dd { margin: 0; overflow-wrap: anywhere; }
+.based-review-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .based-review-body { margin: 0; font-size: .9375rem; line-height: 1.375rem; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: pre-line; }
 .based-review-all { max-height: 45dvh; overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; font-size: .9375rem; line-height: 1.375rem; }
 .based-review-more { justify-self: start; min-height: 2.75rem; margin-block: calc(-1 * var(--space-3)); padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: .9375rem; font-weight: var(--type-label-weight); cursor: pointer; }

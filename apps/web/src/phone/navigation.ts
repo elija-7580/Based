@@ -21,7 +21,7 @@ const shortcuts: Area[] = ["tasks", "calendar", "mail", "chat", "team", "library
 export function phoneNavigation(opts: NavOpts, choice?: string | null) {
   const available = (id: Area) => navAvailable(id, opts);
   const tabs: Area[] = ["home", available("notifications") ? "notifications" : "library"];
-  const options = available("tasks") ? shortcuts.filter(available) : [];
+  const options = available("tasks") ? shortcuts.filter((id) => available(id) && !tabs.includes(id)) : [];
   const shortcut = options.find(id => id === choice) ?? options[0];
   if (shortcut) tabs.push(shortcut);
   tabs.push("search");

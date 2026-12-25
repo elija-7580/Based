@@ -6,6 +6,12 @@
 function stored(key: string) {
   const listeners = new Set<() => void>();
   let value: string | null = null, read = false;
+  // Ein zweites Fenster hat es geändert.
+  if (typeof window !== "undefined") window.addEventListener("storage", (e) => {
+    if (e.key !== key && e.key !== null) return;
+    read = false;
+    for (const fn of listeners) fn();
+  });
   return {
     get() {
       if (!read) { read = true; try { value = localStorage.getItem(key); } catch { /* Privates Fenster. */ } }

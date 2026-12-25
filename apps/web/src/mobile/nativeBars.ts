@@ -38,7 +38,8 @@ const ids = new WeakMap<Element, string>();
 let count = 0;
 const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el, id = "b" + ++count); return id; };
 const drawn = (el: Element | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
-const text = (el: Element | null | undefined) => el?.textContent?.trim() ?? "";
+/** Was in einem Feld steht, sagt `value`; `textContent` wäre dort der Stand vom ersten Zeichnen. */
+const text = (el: Element | null | undefined) => ((el as HTMLTextAreaElement | null | undefined)?.value ?? el?.textContent)?.trim() ?? "";
 /** Der Name eines Knopfs ohne die Taste, die am Desktop daneben steht („Assign task N“). */
 const nameOf = (el: Element) => {
   const own = el.cloneNode(true) as Element;
@@ -71,7 +72,7 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
   // Der große Titel steht im Inhalt. Erst wenn er unter den Kopf gerollt ist, steht der Name oben.
   const big = home?.querySelector("h1") ?? panel?.querySelector(".topbar .area-title, .project-page-title h1") ?? panel?.querySelector(".title-input") ?? [...panel?.querySelectorAll(".settings-leave strong, .settings-title h1") ?? []].find(drawn);
   const small = home?.querySelector("small");
-  const title = home ? text(big).slice(0, text(big).length - text(small).length) : text(big) || (big as HTMLTextAreaElement | null)?.value || text(panel?.querySelector(".topbar .crumb-current"));
+  const title = home ? text(big).slice(0, text(big).length - text(small).length) : text(big) || text(panel?.querySelector(".topbar .crumb-current"));
   const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;
   return { title, ...(small ? { subtitle: text(small) } : {}), showsTitle: !drawn(big) || big.getBoundingClientRect().bottom <= top + 4,
     ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) };
@@ -90,7 +91,9 @@ type Given = Pick<BarState, "tabs" | "tab" | "ask" | "speak">;
 export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   const root = document.documentElement;
   const buttons = new Map<string, HTMLElement>();
-  let sent = "", frame = 0, open: readonly MenuEntry[] = [];
+  let sent = "", frame = 0, misses = 0, again: ReturnType<typeof setTimeout> | undefined;
+  // Je Knopf das Menü, das iOS dafür zuletzt geholt hat: Zwei Menüs dicht hintereinander vertauschen ihre Zeilen nicht.
+  const open = new Map<string, readonly MenuEntry[]>();
   const send = () => {
     frame = 0;
     const now = given();
@@ -111,33 +114,40 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     const next = JSON.stringify(state);
     if (next === sent) return;
     sent = next;
-    void port.postMessage({ op: "bars", state }).catch(() => { sent = ""; });
+    void port.postMessage({ op: "bars", state }).then(() => { misses = 0; }, () => {
+      sent = "";
+      // Beim Start kann die Hülle noch nicht bereit sein. Bleibt sie stumm, holt es die nächste Änderung nach.
+      if (++misses <= 5) { clearTimeout(again); again = setTimeout(soon, 300 * misses); }
+    });
   };
   const soon = () => { frame ||= requestAnimationFrame(send); };
   const api = {
     tab: on.tab, ask: on.ask, speak: on.speak,
-    press: (id: string) => { buttons.get(id)?.click(); },
+    press: (id: string) => { const el = buttons.get(id); if (drawn(el) && el.getAttribute("aria-disabled") !== "true") el.click(); },
     menu: (id: string): SystemMenuItem[] => {
       const el = buttons.get(id);
-      open = !el ? [] : el.dataset.testid === "phone-head-create" ? on.create() : systemMenuOf(el) ?? [];
-      return systemItems(open);
+      const entries = !el ? [] : el.dataset.testid === "phone-head-create" ? on.create() : systemMenuOf(el) ?? [];
+      open.set(id, entries);
+      return systemItems(entries);
     },
-    pick: (index: number) => pickEntry(open, index),
+    pick: (id: string, index: number) => { const entries = open.get(id); open.delete(id); if (entries) pickEntry(entries, index); },
     recording: () => document.querySelector<HTMLElement>(".based-recording button")?.click(),
   };
   root.setAttribute("data-native-bars", "");
   (window as Window & { basedBars?: typeof api }).basedBars = api;
   const seen = new MutationObserver(soon);
-  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-route", "data-tone", "aria-modal"] });
+  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal"] });
   const theme = new MutationObserver(soon);
   theme.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   document.addEventListener("scroll", soon, { capture: true, passive: true });
+  document.addEventListener("input", soon, { capture: true, passive: true });
   window.addEventListener("resize", soon);
   send();
   return { update: soon, stop() {
-    cancelAnimationFrame(frame);
+    cancelAnimationFrame(frame); clearTimeout(again);
     seen.disconnect(); theme.disconnect();
     document.removeEventListener("scroll", soon, { capture: true });
+    document.removeEventListener("input", soon, { capture: true });
     window.removeEventListener("resize", soon);
     delete (window as Window & { basedBars?: typeof api }).basedBars;
     for (const key of ["--bar-top", "--bar-bottom"]) root.style.removeProperty(key);

@@ -6,7 +6,12 @@ import { answerSources } from "./answerSources.js";
 it("nennt jedes Ding einmal, erst aus der Antwort, dann aus der Frage", () => {
   const answer = "Bis 31. März, siehe [Lease](based://page/p1) und noch einmal [here](based://page/p1). [Web](https://example.invalid) ![x](based://page/p9)";
   expect(answerSources(answer, "Wann?\n\nAbout: [Studio](based://person/c1)")).toEqual([
-    { title: "Lease", type: "page", route: { name: "page", id: "p1" } }, { title: "Studio", type: "person", route: { name: "customer", id: "c1" } },
+    { key: "pagep1", title: "Lease", type: "page", route: { name: "page", id: "p1" } }, { key: "personc1", title: "Studio", type: "person", route: { name: "customer", id: "c1" } },
   ]);
   expect(answerSources("Nichts verlinkt.")).toEqual([]);
+});
+
+it("nimmt keine Beispiele aus Code, auch nicht aus einem offenen Block, und verliert die Frage dabei nicht", () => {
+  const answer = "So: `[a](based://page/p1)`\n```md\n[b](based://page/p2)\n```\n[Echt](based://page/p3)\n```\n[c](based://page/p4)";
+  expect(answerSources(answer, "About: [Studio](based://person/c1)").map((s) => s.title)).toEqual(["Echt", "Studio"]);
 });

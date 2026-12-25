@@ -54,7 +54,7 @@ const request = (page: Page, title: string, to: string) => page.evaluate(async (
   const client = (window as unknown as Harness).__based.client;
   await client.agents({ op: "createRun", data: {
     kind: "request", status: "needsYou", title, agentID: "test",
-    approval: { name: "mail_send", callID: "request", arguments: { to, subject: "Friday", body: "See you at ten." } },
+    approval: { name: "mail_send", callID: "request", arguments: { to, subject: "Friday", text: "See you at ten." } },
   } });
   await client.agents({ op: "inboxSync" });
 }, { title, to });
@@ -86,7 +86,7 @@ test("A reply to all names the sending account and every Cc before it is allowed
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
   await page.evaluate(async () => {
     const based = (window as unknown as Harness & { __based: { mailApi?: unknown } }).__based;
-    const mail = { id: "m1", accountId: "a1", threadId: "t1", folder: "INBOX", subject: "Offer", text: "", date: 0, from: { address: "lena@example.invalid" },
+    const mail = { id: "m1", accountId: "a1", threadId: "t1", folder: "INBOX", subject: "Offer", text: "The price is 900.", date: 0, from: { address: "lena@example.invalid" },
       to: [{ address: "me@example.invalid" }], cc: [{ address: "boss@example.invalid" }], bcc: [], replyTo: [] };
     based.mailApi = { accounts: async () => [{ id: "a1", name: "Me", email: "me@example.invalid", state: "connected", unread: 0 }], thread: async () => ({ messages: [mail] }), message: async () => mail,
       threads: async () => ({ threads: [], more: false }), folders: async () => [], wait: () => new Promise(() => undefined) };
@@ -95,7 +95,31 @@ test("A reply to all names the sending account and every Cc before it is allowed
     await based.client.agents({ op: "inboxSync" });
   });
   const fields = page.getByTestId("phone-approval").locator(".based-review-fields > div");
-  await expect(fields).toHaveText(["Fromme@example.invalid", "Tolena@example.invalid", "Ccboss@example.invalid", "SubjectRe: Offer"]);
+  await expect(fields).toHaveText(["Fromme@example.invalid", "Tolena@example.invalid", "Ccboss@example.invalid", "SubjectRe: Offer", "IncludesThe mail it answers, from lena@example.invalid"]);
+  await expect(page.getByTestId("phone-approval").getByRole("button", { name: "Allow", exact: true })).toBeEnabled();
+  await page.getByTestId("phone-approval").getByRole("button", { name: "Show all", exact: true }).tap();
+  await expect(page.getByTestId("phone-approval")).toContainText("> The price is 900.");
+});
+
+test("A mail nobody could check yet can be denied, not allowed", async ({ page }) => {
+  await page.goto("/#home");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
+  await page.evaluate(() => {
+    const based = (window as unknown as Harness & { __based: { mailApi?: unknown } }).__based, shell = window as Window & { reachable?: boolean };
+    const offline = async (value: unknown) => { if (!shell.reachable) throw new Error("offline"); return value; };
+    based.mailApi = { accounts: () => offline([{ id: "a1", name: "Me", email: "me@example.invalid", state: "connected", unread: 0 }]), thread: () => offline({ messages: [] }), message: () => offline(null),
+      threads: async () => ({ threads: [], more: false }), folders: async () => [], wait: () => new Promise(() => undefined) };
+  });
+  await request(page, "Answer Lena", "lena@example.invalid");
+  const card = page.getByTestId("phone-approval"), allow = card.getByRole("button", { name: "Allow", exact: true });
+  await expect(card.getByRole("alert")).toContainText("Could not check who gets this mail.");
+  await expect(allow).toBeDisabled();
+  await expect(card.getByRole("button", { name: "Deny", exact: true })).toBeEnabled();
+  // Sobald die Mail wieder erreichbar ist, prüft die Karte von selbst nach.
+  await page.evaluate(() => { (window as Window & { reachable?: boolean }).reachable = true; });
+  await expect(allow).toBeEnabled({ timeout: 15000 });
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await expect(card).toContainText("me@example.invalid");
 });
 
 test("Several requests wait behind the first and the Inbox shows the same card", async ({ page }) => {

@@ -321,17 +321,20 @@ async function move(api: MailApi, a: Args): Promise<ToolResult> {
   return ok(`Moved ${plural(ids.length, "message")} to ${to}. They have new ids now – call mail_list to see them.`);
 }
 
-interface Envelope { account: MailAccount; original?: MailMessage; draft?: ReplyDraft; to: MailAddress[]; cc: MailAddress[]; subject: string }
+interface Envelope { account: MailAccount; original?: MailMessage; /** `reply_to` nannte die Unterhaltung, nicht eine Mail. */ thread: boolean; draft?: ReplyDraft; to: MailAddress[]; cc: MailAddress[]; subject: string }
 
 /** Konto, Empfänger und Betreff aus den Argumenten. Gilt fürs Senden und für die Anzeige vor der Freigabe. */
 async function envelope(api: MailApi, accounts: readonly MailAccount[], a: Args): Promise<Envelope | ToolResult> {
   const replyId = str(a.reply_to);
   let original: MailMessage | undefined;
+  let newest = false;
   if (replyId) {
     const thread = await api.thread(replyId).catch(() => undefined);
+    newest = !!thread?.messages.length;
     original = thread?.messages.length ? thread.messages[thread.messages.length - 1] : await api.message(replyId).catch(() => undefined);
     if (!original) return fail(`No conversation or message with the id “${replyId}” to reply to. Ids change when a message is moved – call mail_list again.`);
   }
+  for (const field of ["account", "to", "cc", "subject", "reply_to"] as const) if (a[field] !== undefined && a[field] !== null && typeof a[field] !== "string") return fail(`\`${field}\` must be text.`);
   const wanted = str(a.account);
   let account: MailAccount | undefined;
   if (wanted) {
@@ -348,10 +351,18 @@ async function envelope(api: MailApi, accounts: readonly MailAccount[], a: Args)
   }
   const to = str(a.to) ? parseAddressList(str(a.to)) : draft?.to ?? [];
   const cc = str(a.cc) ? parseAddressList(str(a.cc)) : (draft?.cc ?? []).filter((c) => !to.some((t) => t.address.toLowerCase() === c.address.toLowerCase()));
-  return { account, ...(original ? { original } : {}), ...(draft ? { draft } : {}), to, cc, subject: oneLine(str(a.subject) || draft?.subject || "") };
+  return { account, thread: newest, ...(original ? { original } : {}), ...(draft ? { draft } : {}), to, cc, subject: oneLine(str(a.subject) || draft?.subject || "") };
 }
 
-export interface MailEnvelope { from: string; to: string; cc: string; subject: string; answers?: string }
+export interface MailEnvelope {
+  from: string; to: string; cc: string; subject: string; answers?: string;
+  /** Der ganze Text, wie er hinausgeht: der des Agenten, die Signatur und die zitierte Mail. */
+  text: string;
+  /** Von wem die Mail ist, die unter dem Text zitiert wird. */
+  quotes?: string;
+  /** Empfänger, die auf der zitierten Mail nicht standen: Sie lesen sie hier zum ersten Mal. */
+  newcomers?: string;
+}
 
 /**
  * Was `mail_send` / `mail_draft` mit diesen Argumenten wirklich täte: absendendes Konto, alle Empfänger, Betreff und
@@ -361,13 +372,17 @@ export async function mailEnvelope(api: MailApi, input: unknown): Promise<MailEn
   if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
   const accounts = await api.accounts().catch(() => undefined);
   if (!accounts?.length) return undefined;
-  const e = await envelope(api, accounts, input as Args);
-  if ("isError" in e) return undefined;
-  return { from: e.account.email, to: addresses(e.to), cc: addresses(e.cc), subject: e.subject, ...(e.original ? { answers: oneLine(e.original.subject) } : {}) };
+  const c = await compose(api, accounts, input as Args, false);
+  if ("isError" in c) return undefined;
+  const { account, original, to, cc, subject } = c.envelope;
+  const known = new Set(original ? [account.email, ...[original.from, ...original.to, ...original.cc, ...original.replyTo].map((x) => x.address)].map((x) => x.toLowerCase()) : []);
+  const newcomers = original ? [...to, ...cc].filter((x) => !known.has(x.address.toLowerCase())) : [];
+  return { from: account.email, to: addresses(to), cc: addresses(cc), subject, text: c.input.text,
+    ...(original ? { answers: oneLine(original.subject), quotes: oneLine(formatAddress(original.from)) } : {}), ...(newcomers.length ? { newcomers: addresses(newcomers) } : {}) };
 }
 
 /** Aus den Argumenten von `mail_draft` / `mail_send` die fertige Mail machen (oder der Grund, warum es nicht geht). */
-async function compose(api: MailApi, accounts: readonly MailAccount[], a: Args, sending: boolean): Promise<{ input: MailSendInput; account: MailAccount } | ToolResult> {
+async function compose(api: MailApi, accounts: readonly MailAccount[], a: Args, sending: boolean): Promise<{ input: MailSendInput; account: MailAccount; envelope: Envelope } | ToolResult> {
   const text = typeof a.text === "string" ? a.text.replace(/\r\n?/g, "\n").replace(/\s+$/, "") : "";
   if (!text.trim()) return fail("`text` is required: the body of the email.");
   const e = await envelope(api, accounts, a);
@@ -384,23 +399,47 @@ async function compose(api: MailApi, accounts: readonly MailAccount[], a: Args, 
     ...(cc.length ? { cc } : {}),
     ...(draft?.replyTo ? { replyTo: draft.replyTo } : {}),
   };
-  return { input, account };
+  return { input, account, envelope: e };
 }
 
-const recipients = (input: MailSendInput) => `to ${input.to.length ? addresses(input.to) : "nobody yet"}${input.cc?.length ? `, cc ${addresses(input.cc)}` : ""}`;
+/**
+ * `mail_send` und `mail_draft` vor der Rückfrage festlegen: Konto, alle Empfänger, Betreff und genau die eine Mail, die
+ * beantwortet und zitiert wird. Sonst ginge eine Antwort auf „die neueste Mail“ an jemand anderen als erlaubt, wenn
+ * zwischen Freigabe und Senden noch eine Mail ankommt. Unbekannte Felder fallen weg, die Karte zeigt nur, was gilt.
+ */
+async function settle(api: MailApi, name: string, a: Args): Promise<Args> {
+  const accounts = await api.accounts();
+  if (!accounts.length) throw new Error(MAIL_NO_ACCOUNT);
+  const c = await compose(api, accounts, a, name === MAIL_SEND_TOOL);
+  if ("isError" in c) throw new Error(c.text);
+  const { account, original, to, cc, subject } = c.envelope;
+  const asked = str(a.reply_to);
+  return {
+    account: findAccount(accounts, account.email) === account ? account.email : account.id,
+    ...(to.length ? { to: addresses(to) } : {}), ...(cc.length ? { cc: addresses(cc) } : {}), ...(subject ? { subject } : {}),
+    text: a.text!,
+    // Eine einzelne Mail behält ihre Kennung: Der Server findet sie auch, nachdem sie abgelegt wurde.
+    ...(original ? { reply_to: c.envelope.thread ? original.id : asked } : {}),
+  };
+}
+
+// Nur Adressen: Anzeigename und Betreff einer Antwort schrieb jemand anderes, das Modell liest diese Zeile als unsere.
+const plainAddresses = (list: readonly MailAddress[]) => list.map((x) => x.address).join(", ");
+const recipients = (input: MailSendInput) => `to ${input.to.length ? plainAddresses(input.to) : "nobody yet"}${input.cc?.length ? `, cc ${plainAddresses(input.cc)}` : ""}`;
+const about = (input: MailSendInput) => input.replyTo ? ", as a reply" : `, subject “${input.subject || "(no subject)"}”`;
 
 async function draft(api: MailApi, accounts: readonly MailAccount[], a: Args): Promise<ToolResult> {
   const c = await compose(api, accounts, a, false);
   if ("isError" in c) return c;
   await api.saveDraft(c.input);
-  return ok(`Saved a draft in Drafts of ${c.account.email}: ${recipients(c.input)}, subject “${c.input.subject || "(no subject)"}”${c.input.replyTo ? ", as a reply" : ""}. Nothing was sent – the user can review and send it in Mail.`);
+  return ok(`Saved a draft in Drafts of ${c.account.email}: ${recipients(c.input)}${about(c.input)}. Nothing was sent – the user can review and send it in Mail.`);
 }
 
 async function send(api: MailApi, accounts: readonly MailAccount[], a: Args): Promise<ToolResult> {
   const c = await compose(api, accounts, a, true);
   if ("isError" in c) return c;
   await api.send(c.input);
-  return ok(`Sent from ${c.account.email} ${recipients(c.input)}, subject “${c.input.subject}”${c.input.replyTo ? ", as a reply" : ""}.`);
+  return ok(`Sent from ${c.account.email} ${recipients(c.input)}${about(c.input)}.`);
 }
 
 // MARK: Host
@@ -415,6 +454,10 @@ export function mailToolHost(api: MailApi, opts: { now?: () => number } = {}): T
   return {
     specs: MAIL_TOOL_SPECS,
     isWrite: (name: string) => MAIL_WRITE_TOOLS.includes(name),
+    async settle(name: string, input: JSONValue): Promise<JSONValue> {
+      const a = (input !== null && typeof input === "object" && !Array.isArray(input) ? input : {}) as Args;
+      return name === MAIL_SEND_TOOL || (name === MAIL_DRAFT_TOOL && a.review !== true) ? await settle(api, name, a) : input;
+    },
     async call(name: string, input: JSONValue): Promise<ToolResult> {
       if (!MAIL_TOOL_SPECS.some((s) => s.name === name)) return fail(`Unknown tool ${name}`);
       const a = (input !== null && typeof input === "object" && !Array.isArray(input) ? input : {}) as Args;

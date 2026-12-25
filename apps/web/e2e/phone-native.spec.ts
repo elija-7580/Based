@@ -7,7 +7,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 interface State { title: string; tab: string; tabs: { id: string; label: string; symbol: string }[]; back?: string; showsTitle: boolean; covered: boolean; ask?: string; actions: { id: string; label: string; symbol?: string; menu?: boolean }[] }
-type Bars = Record<string, (value?: unknown) => unknown>;
+type Bars = Record<string, (...values: unknown[]) => unknown>;
 type Shell = Window & { nativeState?: State | null; nativeConfirm?: { title: string; danger: boolean }; basedBars?: Bars; webkit?: unknown };
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true });
@@ -26,7 +26,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const state = (page: Page) => page.evaluate(() => (window as Shell).nativeState);
-const call = (page: Page, name: string, value?: unknown) => page.evaluate(([n, v]) => (window as Shell).basedBars![n as string]!(v), [name, value] as const);
+const call = (page: Page, name: string, ...values: unknown[]) => page.evaluate(([n, v]) => (window as Shell).basedBars![n]!(...v), [name, values] as const);
 
 test("schickt Orte, Titel und Knöpfe, zeichnet sie selbst nicht mehr", async ({ page }) => {
   await expect.poll(async () => (await state(page))?.tabs.map((t) => t.label)).toEqual(["Home", "Inbox", "Tasks", "Search"]);
@@ -51,7 +51,9 @@ test("Tab, Menü und Zurück gehen durch die Seite", async ({ page }) => {
   const index = items.findIndex((i) => i.label === "New page" || i.label === "Page");
   expect(index).toBeGreaterThanOrEqual(0);
   expect(items[index]!.symbol).toBeTruthy();
-  await call(page, "pick", index);
+  // Ein zweites Menü dazwischen ändert nicht, was die Zeile des ersten tut.
+  await call(page, "menu", (await state(page))!.actions[1]!.id);
+  await call(page, "pick", create.id, index);
   await expect(page.locator(".title-input")).toBeVisible();
   await expect.poll(async () => (await state(page))?.back).toBeTruthy();
   // Das Menü der Seite zeichnet sonst Based selbst; hier öffnet es iOS.
@@ -60,6 +62,8 @@ test("Tab, Menü und Zurück gehen durch die Seite", async ({ page }) => {
   const more = (await pageMenu())!;
   const entries = (await call(page, "menu", more.id) as { label?: string; danger?: boolean }[]).map((i) => i.label);
   expect(entries).toEqual(expect.arrayContaining(["Duplicate", "Version history", "Serif", "Lock page", "Move to Trash"]));
+  await page.locator(".title-input").fill("Lease");
+  await expect.poll(async () => (await state(page))?.title).toBe("Lease");
   await call(page, "press", (await state(page))!.back);
   await expect(page.locator(".phone-home-head")).toBeVisible();
 });

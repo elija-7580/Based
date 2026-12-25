@@ -36,6 +36,14 @@ describe("phone destinations", () => {
     expect(phoneNavigation({ ...opts, channel: "beta", ai: false }, "calendar").shortcut).toBeUndefined();
   });
 
+  it("never offers a place that already has its tab", () => {
+    for (const channel of ["beta", "dev"] as const) for (const ai of [true, false]) {
+      const { tabs, options } = phoneNavigation({ advanced: true, ai, channel }, "library");
+      expect(new Set(tabs).size).toBe(tabs.length);
+      for (const id of options) expect(tabs.filter((t) => t === id).length).toBeLessThanOrEqual(1);
+    }
+  });
+
   it("keeps nested records under their parent", () => {
     expect(currentArea({ name: "page", id: "q" })).toBe("library");
     expect(currentArea({ name: "team", tab: "projects" })).toBe("projects");

@@ -303,7 +303,7 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate {
             let children = UIDeferredMenuElement.uncached { [weak self] done in
                 guard let self else { done([]); return }
                 self.ask("menu", [action.id]) { [weak self] value in
-                    done(BarsMenuItem.menu(Self.decode([BarsMenuItem].self, value) ?? []) { self?.send("pick", [$0]) })
+                    done(BarsMenuItem.menu(Self.decode([BarsMenuItem].self, value) ?? []) { self?.send("pick", [action.id, $0]) })
                 }
             }
             made = UIBarButtonItem(title: image == nil ? action.label : nil, image: image, menu: UIMenu(children: [children]))

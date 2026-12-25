@@ -72,6 +72,8 @@ export interface BasedReviewCardProps {
   /** Statt Deny und Allow ein Knopf („Answer“). */
   open?: { label: string; onClick: () => void } | undefined;
   busy?: boolean;
+  /** Steht fest, was geschieht? Solange nicht, geht nur Deny. */
+  checked?: boolean;
   error?: string | undefined;
   testID?: string;
 }
@@ -80,12 +82,19 @@ export interface BasedReviewCardProps {
  * Freigabe am Telefon (Elijá, 24.12.2026: „sachen approven“): lesen und entscheiden an derselben Stelle. Wer was will,
  * Empfänger und Anfang des Textes stehen offen da; „Show all“ zeigt jede Angabe. Deny links, Allow rechts.
  */
-export function BasedReviewCard({ who, action, title, fields = [], body, details, onAnswer, open, busy = false, error, testID }: BasedReviewCardProps) {
+export function BasedReviewCard({ who, action, title, fields = [], body, details, onAnswer, open, busy = false, checked = true, error, testID }: BasedReviewCardProps) {
   const [all, setAll] = useState(false);
   // Nach einer Antwort rückt die nächste Karte an dieselbe Stelle: ein zweiter, zu schneller Tipp darf sie nicht treffen.
   const [armed, setArmed] = useState(false);
+  // Dasselbe, wenn die geprüften Angaben erst nachkommen: Erst lesen, dann erlauben.
+  const [read, setRead] = useState(false);
   useEffect(() => { const t = setTimeout(() => setArmed(true), 500); return () => clearTimeout(t); }, []);
-  return <article className="based-review" data-arming={armed ? undefined : ""} aria-label={`${who} ${action}: ${title}`} {...(testID ? { "data-testid": testID } : {})}>
+  useEffect(() => {
+    if (!checked) return;
+    const t = setTimeout(() => setRead(true), 500);
+    return () => { clearTimeout(t); setRead(false); };
+  }, [checked]);
+  return <article className="based-review" data-arming={armed && (read || !checked) ? undefined : ""} aria-label={`${who} ${action}: ${title}`} {...(testID ? { "data-testid": testID } : {})}>
     <header className="based-review-head">
       <span className="based-review-mark" aria-hidden="true">{who.slice(0, 1).toUpperCase()}</span>
       <span className="based-review-who"><b>{who}</b> {action}</span>
@@ -100,7 +109,7 @@ export function BasedReviewCard({ who, action, title, fields = [], body, details
     <footer className="based-review-actions">
       {onAnswer ? <>
         <BasedButton label="Deny" variant="secondary" disabled={busy || !armed} onClick={() => onAnswer(false)} />
-        <BasedButton label="Allow" variant="primary" disabled={busy || !armed} onClick={() => onAnswer(true)} />
+        <BasedButton label="Allow" variant="primary" disabled={busy || !armed || !read} onClick={() => onAnswer(true)} />
       </> : open ? <BasedButton label={open.label} variant="primary" onClick={open.onClick} /> : null}
     </footer>
   </article>;

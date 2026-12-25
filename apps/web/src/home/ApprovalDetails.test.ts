@@ -14,9 +14,9 @@ const api = (thread: MailMessage[], single?: MailMessage) => async () => ({
 }) as unknown as MailApi;
 
 it("names the person a reply goes to instead of the mail's id (Abnahme Runde 2, A3)", async () => {
-  expect(await replyTarget({ reply_to: "m1" }, api([], message({})))).toBe("Lena Hoffmann <lena@northwind.test> · “Offer for the workshop”");
+  expect((await replyTarget({ reply_to: "m1", text: "Ok" }, api([], message({}))))?.line).toBe("Lena Hoffmann <lena@northwind.test> · “Offer for the workshop”");
   // A thread id means its newest message; Reply-To wins over From, as on the server.
-  expect(await replyTarget({ reply_to: "t1", reply_all: true }, api([message({ subject: "old" }), message({ subject: "", replyTo: [{ address: "office@northwind.test" }], cc: [{ address: "team@northwind.test" }] })])))
+  expect((await replyTarget({ reply_to: "t1", reply_all: true, text: "Ok" }, api([message({ subject: "old" }), message({ subject: "", replyTo: [{ address: "office@northwind.test" }], cc: [{ address: "team@northwind.test" }] })])))?.line)
     .toBe("office@northwind.test, cc team@northwind.test · “(no subject)”");
   // Unknown mail or no mail on this server: the id stays visible, nothing is invented.
   expect(await replyTarget({ reply_to: "gone" }, api([]))).toBeUndefined();
@@ -24,6 +24,11 @@ it("names the person a reply goes to instead of the mail's id (Abnahme Runde 2, 
 });
 
 it("keeps the Cc of a reply to all visible when the agent also names a recipient (PR 378)", async () => {
-  expect(await replyTarget({ reply_to: "m1", reply_all: true, to: "lena@northwind.test" }, api([], message({ cc: [{ address: "boss@northwind.test" }] }))))
+  expect((await replyTarget({ reply_to: "m1", reply_all: true, to: "lena@northwind.test", text: "Ok" }, api([], message({ cc: [{ address: "boss@northwind.test" }] }))))?.line)
     .toBe("lena@northwind.test, cc boss@northwind.test · “Offer for the workshop”");
+});
+
+it("shows the whole mail as it leaves, the quoted one below it (PR 378)", async () => {
+  const found = await replyTarget({ reply_to: "m1", text: "Fine." }, api([], message({ text: "The price is 900." })));
+  expect(found?.text).toMatch(/^Fine\.\n\n.*Lena Hoffmann.* wrote:\n> The price is 900\./);
 });

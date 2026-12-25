@@ -257,6 +257,8 @@ in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`
    getönt, Allow rechts in `--button`, beide mit 12-px-Ecken. Warten mehrere, stehen
    die übrigen als Zeilen darunter (höchstens drei, dann „n more in Inbox“); ein Tipp holt sie in die Karte.
    Dieselbe Karte steht im Eingang. Bei Mails kommen Konto und Empfänger aus `mailEnvelope`, nie aus den Angaben des Agenten.
+   Solange der Umschlag fehlt, geht nur Deny (`checked={false}`); „Includes“ nennt die zitierte Mail, „New here“, wer
+   sie zum ersten Mal liest, und „Show all“ zeigt den Text, wie er hinausgeht. Befehle und Pfade behalten ihre Zeilen.
 5. **Fragen** (`phone/PhoneAsk.tsx`). Ein Blatt von unten über dem Schirm, auf dem man gerade ist; mit offener Tastatur
    sitzt es direkt darauf. Drei Vorschläge und das Feld. Danach ist die Frage der Titel des Blatts, darunter die Antwort,
    die Quellen als Zeilen zum Antippen (`answerSources`), „Save as page“ und „Continue in chat“. Fehlt ein Modell,

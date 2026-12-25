@@ -21,9 +21,11 @@ function moment(text: string): string {
   const at = m ? new Date(m[1] ? text : text + "T00:00") : undefined;
   if (!at || Number.isNaN(at.getTime())) return text;
   const day = at.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }).replace(",", "");
-  return m![1] ? `${day}, ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}` : day;
+  return m![1] ? `${day}, ${at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(/(Z|[+-]\d{2}:?\d{2})$/.test(text) ? { timeZoneName: "short" } : {}) })}` : day;
 }
 
+// Befehl und Pfad stehen wörtlich da: Zwei Zeilen sind zwei Befehle.
+const LITERAL = new Set(["command", "path"]);
 const words = (v: unknown): string => typeof v === "string" ? v.replace(/\s+/g, " ").trim()
   : typeof v === "number" ? String(v) : Array.isArray(v) ? v.map(words).filter(Boolean).join(", ")
     : v && typeof v === "object" ? words((v as { email?: unknown; address?: unknown; name?: unknown }).email ?? (v as { address?: unknown }).address ?? (v as { name?: unknown }).name) : "";
@@ -43,8 +45,15 @@ export function approvalSummary(input: unknown, envelope?: MailEnvelope): Approv
   if (typeof input === "string" && input.trim()) return { fields: [], body: input.trim() };
   if (!input || typeof input !== "object" || Array.isArray(input)) return { fields: [] };
   const raw = input as Record<string, unknown>;
-  const o: Record<string, unknown> = envelope ? { ...raw, account: envelope.from, to: envelope.to, cc: envelope.cc, subject: envelope.subject } : { ...raw, ...replyHints(raw) };
-  const fields = FIELDS.flatMap(([key, label]) => { const value = words(o[key]); return value ? [{ label: key === "account" && envelope ? "From" : label, value: TIMES.has(key) ? moment(value) : value }] : []; });
+  // Eine Mail: nur, was wirklich hinausgeht. Andere Angaben des Agenten gelten beim Senden nicht und stehen hier nicht.
+  if (envelope) return {
+    fields: [["From", envelope.from], ["To", envelope.to || "Nobody yet"], ["Cc", envelope.cc], ["Subject", envelope.subject],
+      ["Includes", envelope.quotes ? `The mail it answers, from ${envelope.quotes}` : ""], ["New here", envelope.newcomers ? `${envelope.newcomers} did not get that mail` : ""],
+    ].flatMap(([label, value]) => value ? [{ label: label!, value }] : []),
+    ...(typeof raw.text === "string" && raw.text.trim() ? { body: raw.text.trim() } : {}),
+  };
+  const o: Record<string, unknown> = { ...raw, ...replyHints(raw) };
+  const fields = FIELDS.flatMap(([key, label]) => { const given = o[key], value = LITERAL.has(key) && typeof given === "string" ? given.trim() : words(given); return value ? [{ label, value: TIMES.has(key) ? moment(value) : value }] : []; });
   const body = BODY.map((key) => o[key]).find((v): v is string => typeof v === "string" && !!v.trim())?.trim();
   return { fields, ...(body ? { body } : {}) };
 }

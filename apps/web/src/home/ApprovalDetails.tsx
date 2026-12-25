@@ -10,13 +10,14 @@ import "./approval.css";
 /**
  * Who a reply goes to (Abnahme Runde 2, A3). `mail_send` and `mail_draft` name the mail they answer only by its id;
  * whoever approves the send has to see every address, not the id. The answer comes from the same code that sends
- * (`mailEnvelope`), so an explicit `to` next to `reply_all` still shows the Cc of the old mail.
+ * (`mailEnvelope`), so an explicit `to` next to `reply_all` still shows the Cc of the old mail. `text` is the mail as it
+ * leaves, with the quoted one below: that part goes out too, and nobody should find out afterwards.
  */
-export async function replyTarget(input: unknown, api: () => Promise<MailApi | undefined> = mailApi): Promise<string | undefined> {
+export async function replyTarget(input: unknown, api: () => Promise<MailApi | undefined> = mailApi): Promise<{ line: string; text: string } | undefined> {
   const mail = await api().catch(() => undefined);
   const sends = mail && await mailEnvelope(mail, input);
   if (!sends) return undefined;
-  return `${sends.to || "nobody yet"}${sends.cc ? `, cc ${sends.cc}` : ""} · “${sends.answers || "(no subject)"}”`;
+  return { line: `${sends.to || "nobody yet"}${sends.cc ? `, cc ${sends.cc}` : ""} · “${sends.answers || "(no subject)"}”`, text: sends.text };
 }
 
 /** Keep every input inspectable. Even a mail body or Markdown snippet is plain text here. */
@@ -26,11 +27,11 @@ export function ApprovalDetails({ input }: { input: unknown }) {
   const reply = fields.find(([key, value]) => key === "reply_to" && typeof value === "string" && value.trim())?.[1] as string | undefined;
   // The input arrives as a new object with every snapshot; only its content decides whether to ask again.
   const asked = reply ? JSON.stringify(input) : "";
-  const [target, setTarget] = useState<{ asked: string; text: string }>();
+  const [target, setTarget] = useState<{ asked: string; line: string; text: string }>();
   useEffect(() => {
     if (!asked) return;
     let live = true;
-    void replyTarget(JSON.parse(asked)).then((text) => { if (live && text) setTarget({ asked, text }); });
+    void replyTarget(JSON.parse(asked)).then((found) => { if (live && found) setTarget({ asked, ...found }); });
     return () => { live = false; };
   }, [asked]);
   // Gesammelte Merksätze eines Laufs: die Sätze selbst, einer je Zeile, statt des JSON.
@@ -47,7 +48,8 @@ export function ApprovalDetails({ input }: { input: unknown }) {
       <div key={key}>
         <dt className="t-meta">{key.replace(/_/g, " ")}</dt>
         {key === "reply_to" && target && target.asked === asked
-          ? <dd className="t-ui" title={reply}>{target.text}</dd>
+          ? <dd className="t-ui" title={reply}>{target.line}</dd>
+          : key === "text" && target && target.asked === asked ? <dd className="t-ui">{target.text}</dd>
           : <dd className="t-ui">{typeof value === "string" && value.trim() ? value : JSON.stringify(value, null, 2)}</dd>}
       </div>
     ))}
