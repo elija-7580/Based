@@ -81,7 +81,7 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
       store.eventsBetween(fromMs,toMs).then(rows=>rows.filter(e=>e.calendarID!==LOCAL_CALENDAR.id)),
     ];
     if(remote.accounts.length) for(let start=fromMs; start<toMs; start=nextDay(start,91))
-      parts.push(dav.eventsBetween(start,Math.min(toMs,nextDay(start,91))));
+      parts.push(dav.eventsBetween(start,Math.min(toMs,nextDay(start,91)),true));
     void Promise.allSettled(parts).then(results=>{
       if(!active) return;
       const map=new Map<string,CalendarEvent>();
