@@ -156,8 +156,8 @@ private struct MailFrame: UIViewRepresentable {
             guard let url = element.linkURL else { completionHandler(nil); return }
             completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: { nil }) { [weak self] _ in
                 UIMenu(title: url.absoluteString, children: [
-                    UIAction(title: "Open", image: UIImage(systemName: "arrow.up.forward")) { _ in self?.follow(url) },
-                    UIAction(title: "Copy link", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.string = url.absoluteString; Haptics.shared.play(.success) }
+                    UIAction(title: "Open", image: Sign.image("arrow.up.forward")) { _ in self?.follow(url) },
+                    UIAction(title: "Copy link", image: Sign.image("doc.on.doc")) { _ in UIPasteboard.general.string = url.absoluteString; Haptics.shared.play(.success) }
                 ])
             })
         }

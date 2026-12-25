@@ -87,7 +87,7 @@ struct FieldsView: View {
             let rest = model.fields.count - shown.count
             if rest > 0 {
                 Button { host?.showAllFields() } label: {
-                    Label("\(rest) empty \(rest == 1 ? "property" : "properties")", systemImage: "chevron.down").font(.subheadline).foregroundStyle(Palette.quiet)
+                    Label("\(rest) empty \(rest == 1 ? "property" : "properties")", sign: "chevron.down").font(.subheadline).foregroundStyle(Palette.quiet)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(PressStyle())
@@ -101,10 +101,10 @@ struct FieldsView: View {
         case "pick":
             Menu {
                 ForEach(field.choices ?? []) { choice in
-                    Button { host?.pick(field, choice.id) } label: { if choice.on == true { Label(choice.label, systemImage: "checkmark") } else { Text(choice.label) } }
+                    Button { host?.pick(field, choice.id) } label: { if choice.on == true { Label(choice.label, sign: "checkmark") } else { Text(choice.label) } }
                 }
                 Divider()
-                Button { host?.change(field) } label: { Label("Search or create…", systemImage: "magnifyingglass") }
+                Button { host?.change(field) } label: { Label("Search or create…", sign: "magnifyingglass") }
             } label: { row(field) }
             .tint(.primary).modifier(Named(field: field))
         case "check":
@@ -122,10 +122,10 @@ struct FieldsView: View {
     /// Where a value leads: its address, or the pages it links.
     @ViewBuilder private func away(_ field: PropertyModel) -> some View {
         if let url = field.address {
-            Button { host?.follow(url) } label: { Label(url.scheme == "tel" ? "Call" : url.scheme == "mailto" ? "Write a mail" : "Open link", systemImage: url.scheme == "tel" ? "phone" : url.scheme == "mailto" ? "envelope" : "safari") }
-            Button { UIPasteboard.general.string = field.source ?? field.text } label: { Label("Copy", systemImage: "doc.on.doc") }
+            Button { host?.follow(url) } label: { Label(url.scheme == "tel" ? "Call" : url.scheme == "mailto" ? "Write a mail" : "Open link", sign: url.scheme == "tel" ? "phone" : url.scheme == "mailto" ? "envelope" : "safari") }
+            Button { UIPasteboard.general.string = field.source ?? field.text } label: { Label("Copy", sign: "doc.on.doc") }
         }
-        ForEach(field.pages ?? []) { page in Button { host?.open(page: page.id) } label: { Label(page.label.isEmpty ? "Untitled" : page.label, systemImage: "arrow.up.forward") } }
+        ForEach(field.pages ?? []) { page in Button { host?.open(page: page.id) } label: { Label(page.label.isEmpty ? "Untitled" : page.label, sign: "arrow.up.forward") } }
     }
 
     private func row(_ field: PropertyModel) -> some View {
@@ -133,7 +133,7 @@ struct FieldsView: View {
         let look = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         return look {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: field.symbol).font(.footnote).frame(width: 20)
+                Image(sign: field.symbol, 17).font(.footnote).frame(width: 20)
                 Text(field.label).lineLimit(1)
             }
             .font(.subheadline).foregroundStyle(Palette.quiet)
@@ -145,7 +145,7 @@ struct FieldsView: View {
 
     @ViewBuilder private func value(_ field: PropertyModel) -> some View {
         if field.on != nil {
-            Image(systemName: field.on == true ? "checkmark.square.fill" : "square").foregroundStyle(field.on == true ? Palette.action : Palette.quiet)
+            Image(sign: field.on == true ? "checkmark.square.fill" : "square").foregroundStyle(field.on == true ? Palette.action : Palette.quiet)
         } else if let pills = field.pills {
             Flow(spacing: 6) { ForEach(Array(pills.enumerated()), id: \.offset) { _, pill in PillView(pill: pill) } }
         } else if field.text.isEmpty {
@@ -208,7 +208,7 @@ struct RowTail: View {
             Button { host?.tap(part, row) } label: { RowLine(row: row).padding(.vertical, 6).frame(minHeight: 48) }.buttonStyle(PressStyle())
                 .contextMenu {
                     ForEach(row.actions ?? []) { action in
-                        Button(role: action.danger == true ? .destructive : nil) { host?.act(action, row, part) } label: { Label(action.label, systemImage: action.symbol ?? "circle") }
+                        Button(role: action.danger == true ? .destructive : nil) { host?.act(action, row, part) } label: { Label(action.label, sign: action.symbol ?? "circle") }
                     }
                 }
         }
@@ -216,7 +216,7 @@ struct RowTail: View {
 
     private func quiet(_ label: String, _ symbol: String, _ id: String, _ press: @escaping () -> Void) -> some View {
         Button(action: press) {
-            HStack(spacing: 12) { Image(systemName: symbol).font(.title3).frame(width: 28, height: 28); Text(label) }
+            HStack(spacing: 12) { Image(sign: symbol).font(.title3).frame(width: 28, height: 28); Text(label) }
                 .foregroundStyle(Palette.quiet).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(PressStyle()).accessibilityIdentifier(id)
@@ -236,8 +236,8 @@ struct RowTail: View {
                 title("Connected")
                 if !model.tools.isEmpty {
                     Menu {
-                        ForEach(model.tools) { tool in Button { host?.connect(tool.id) } label: { Label(tool.label, systemImage: tool.symbol ?? "link") } }
-                    } label: { Image(systemName: "plus").foregroundStyle(Palette.quiet).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle()) }
+                        ForEach(model.tools) { tool in Button { host?.connect(tool.id) } label: { Label(tool.label, sign: tool.symbol ?? "link") } }
+                    } label: { Image(sign: "plus").foregroundStyle(Palette.quiet).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle()) }
                     .accessibilityLabel("Connect").accessibilityIdentifier("row-connect")
                 }
             }
@@ -274,7 +274,7 @@ struct RowTail: View {
 
     private func chip(_ label: String, _ symbol: String, _ press: @escaping () -> Void) -> some View {
         Button(action: press) {
-            Label(label, systemImage: symbol).font(.subheadline).padding(.horizontal, 14).frame(minHeight: 36)
+            Label(label, sign: symbol).font(.subheadline).padding(.horizontal, 14).frame(minHeight: 36)
                 .overlay(Capsule().strokeBorder(Color(uiColor: .separator)))
                 .padding(.vertical, 4).contentShape(Rectangle())
         }
@@ -303,9 +303,9 @@ struct RowTail: View {
                     Spacer(minLength: 0)
                     if post.source != nil {
                         Menu {
-                            Button { host?.edit(post) } label: { Label("Edit", systemImage: "pencil") }
-                            Button(role: .destructive) { host?.remove(post) } label: { Label("Delete", systemImage: "trash") }
-                        } label: { Image(systemName: "ellipsis").foregroundStyle(Palette.quiet).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle()) }
+                            Button { host?.edit(post) } label: { Label("Edit", sign: "pencil") }
+                            Button(role: .destructive) { host?.remove(post) } label: { Label("Delete", sign: "trash") }
+                        } label: { Image(sign: "ellipsis").foregroundStyle(Palette.quiet).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle()) }
                         .padding(.vertical, -12).accessibilityLabel("Comment actions")
                     }
                 }
@@ -417,7 +417,7 @@ struct FindSheet: View {
                         }
                         .accessibilityAddTraits(choice.on == true ? .isSelected : [])
                     }
-                    if let name = found?.add { Button { Haptics.shared.play(.soft); add(name); query = ""; after() } label: { Label("Add “\(name)”", systemImage: "plus") } }
+                    if let name = found?.add { Button { Haptics.shared.play(.soft); add(name); query = ""; after() } label: { Label("Add “\(name)”", sign: "plus") } }
                     if let found, found.choices.isEmpty, found.add == nil { Text(found.hint ?? "Nothing found").foregroundStyle(Palette.quiet) }
                 }
                 .tint(.primary).listRowBackground(Palette.card)

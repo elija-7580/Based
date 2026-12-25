@@ -51,7 +51,10 @@ struct CalendarScreen: View {
     // MARK: Head
 
     private func controls(_ model: CalendarModel) -> some View {
-        ScreenControls(store: store, part: .calendar, views: model.views, tools: model.tools, find: "Search events", searches: $searches) {
+        ScreenControls(store: store, part: .calendar, name: model.title, views: model.views, tools: model.tools, find: "Search events", searches: searches) {
+            searches.toggle()
+            if !searches { store.act(.calendar, "search", "") }
+        } extra: {
             if model.day != model.today, model.searching != true {
                 Button { Haptics.shared.play(.selection); store.act(.calendar, "day", model.today) } label: { Text("Today").modifier(PillLook()) }
                     .accessibilityIdentifier("calendar-today")
@@ -76,8 +79,7 @@ struct CalendarScreen: View {
     private func grid(_ model: CalendarModel) -> some View {
         VStack(spacing: 0) {
             VStack(spacing: 0) {
-                ScreenTitle(title: model.title).padding(.horizontal, 4)
-                controls(model).padding(.top, 4)
+                controls(model)
                 if searches { search.padding(.top, 4) }
                 note(model)
             }
@@ -94,9 +96,8 @@ struct CalendarScreen: View {
     private func rows(_ model: CalendarModel) -> some View {
         List {
             Section {
-                ScreenTitle(title: model.title)
-                controls(model).listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0))
-                if searches { search.listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0)) }
+                controls(model).plainRow()
+                if searches { search.plainRow(top: 4) }
             }
             if model.note != nil { Section { note(model).listRowBackground(Palette.card) } }
             if let empty = model.empty { Section { EmptyScreen(model: empty, symbol: "calendar") { store.act(.calendar, "clear") } } } else {

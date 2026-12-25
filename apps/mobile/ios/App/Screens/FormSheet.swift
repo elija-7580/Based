@@ -42,7 +42,7 @@ struct FormSheet: View {
                 List {
                     if let lead = form.lead { Section { head(lead) } }
                     if let error = form.error {
-                        Section { Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).listRowBackground(Palette.card) }
+                        Section { Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).listRowBackground(Palette.card) }
                     }
                     if let search = form.search { ScreenSearch(store: store, part: .form, prompt: search.placeholder, starts: false).plainRow() }
                     if let tabs = form.tabs { TabLine(tabs: tabs.choices) { store.act(.form, "set", tabs.id, $0) }.plainRow() }
@@ -174,7 +174,7 @@ struct FormRow: View {
     }
 
     @ViewBuilder private var name: some View {
-        if let symbol = item.symbol { Label { words } icon: { Image(systemName: symbol).foregroundStyle(Palette.quiet) } } else { words }
+        if let symbol = item.symbol { Label { words } icon: { Image(sign: symbol).foregroundStyle(Palette.quiet) } } else { words }
     }
 
     private var words: some View {
@@ -222,7 +222,7 @@ struct FormRow: View {
                 HStack(spacing: 12) {
                     let text = part == .panel ? item.label : item.value ?? item.label
                     Group {
-                        if let symbol = item.symbol { Label { Text(text) } icon: { Image(systemName: symbol).foregroundStyle(Palette.quiet) } } else { Text(text) }
+                        if let symbol = item.symbol { Label { Text(text) } icon: { Image(sign: symbol).foregroundStyle(Palette.quiet) } } else { Text(text) }
                     }
                     .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                     if part == .panel, let value = item.value { Text(value).foregroundStyle(Palette.quiet).lineLimit(1) }
@@ -241,7 +241,7 @@ struct FormRow: View {
     @ViewBuilder private var button: some View {
         if item.role == "primary" {
             Button { press(item) } label: {
-                Label(item.label, systemImage: item.symbol ?? "checkmark").labelStyle(.titleAndIcon).font(.body.weight(.semibold))
+                Label(item.label, sign: item.symbol ?? "checkmark").labelStyle(.titleAndIcon).font(.body.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 34)
             }
             .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Palette.action)

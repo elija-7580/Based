@@ -49,7 +49,10 @@ struct AskSheet: View {
                             group(model.sources)
                         }
                     }
-                } else { ForEach(model.ideas) { idea($0) } }
+                } else {
+                    if text.isEmpty { FigureDesk(name: "call", tone: "sky", height: 96) }
+                    ForEach(model.ideas) { idea($0) }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20).padding(.vertical, 12)
@@ -119,7 +122,7 @@ struct AskSheet: View {
                     .padding(.vertical, 8).disabled(!model.writable)
                     .accessibilityIdentifier("native-ask-field")
                 HStack(spacing: 4) {
-                    Button("Mention", systemImage: "at") {
+                    Button("Mention", sign: "at") {
                         Haptics.shared.play(.soft)
                         text += text.isEmpty || text.last?.isWhitespace == true ? "@" : " @"
                         writing = true
@@ -127,7 +130,7 @@ struct AskSheet: View {
                     .labelStyle(.iconOnly).foregroundStyle(.primary).frame(width: 44, height: 44).padding(.leading, -12)
                     if let about = model.about {
                         Button { Haptics.shared.play(.selection); store.act(.ask, "about") } label: {
-                            Label(about.title, systemImage: about.on ? "doc.text.fill" : "doc.text").lineLimit(1).font(.subheadline)
+                            Label(about.title, sign: about.on ? "doc.text.fill" : "doc.text").lineLimit(1).font(.subheadline)
                                 .foregroundStyle(about.on ? Color.primary : Palette.quiet)
                                 .padding(.horizontal, 12).frame(height: 32)
                                 .background(about.on ? Palette.raised : Color.clear, in: Capsule())

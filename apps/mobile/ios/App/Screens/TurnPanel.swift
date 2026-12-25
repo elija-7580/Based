@@ -44,7 +44,7 @@ private struct TurnList: View {
                     let on = (Self.names[item.id] ?? item.id) == kind
                     Button { Haptics.shared.play(.selection); pick(item.id) } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: item.symbol).foregroundStyle(Palette.quiet).frame(width: sign)
+                            Image(sign: item.symbol).foregroundStyle(Palette.quiet).frame(width: sign)
                             Text(item.title).lineLimit(type.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                             if on { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.action) }

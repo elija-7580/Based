@@ -88,7 +88,7 @@ struct ThreadScreen: View {
                 if index == 1 { Spacer(minLength: 0) }
                 Button { Haptics.shared.play(.soft); store.act(.thread, "press", button.id) } label: {
                     HStack(spacing: 8) {
-                        if let symbol = button.symbol { Image(systemName: symbol).font(.body.weight(.medium)) }
+                        if let symbol = button.symbol { Image(sign: symbol).font(.body.weight(.medium)) }
                         // The first says what it does, the others are the signs known from every mail app.
                         if index == 0 || button.symbol == nil { Text(button.label).font(.body.weight(.semibold)).lineLimit(1) }
                     }
@@ -174,9 +174,9 @@ private struct MessageCard: View {
             }
             if message.open, let tools = message.tools, !tools.isEmpty {
                 Menu {
-                    ForEach(tools) { tool in Button { use(tool.id) } label: { Label(tool.label, systemImage: tool.symbol ?? "circle") } }
+                    ForEach(tools) { tool in Button { use(tool.id) } label: { Label(tool.label, sign: tool.symbol ?? "circle") } }
                 } label: {
-                    Image(systemName: "ellipsis").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
+                    Image(sign: "ellipsis").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .padding(.top, -8).padding(.trailing, -12)
                 .accessibilityLabel("Message options").accessibilityIdentifier("message-options")
@@ -192,7 +192,7 @@ private struct MessageCard: View {
                     Text(field.value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            Button("Write to \(message.address)", systemImage: "square.and.pencil") { Haptics.shared.play(.soft); store.act(.thread, "write", message.address) }
+            Button("Write to \(message.address)", sign: "square.and.pencil") { Haptics.shared.play(.soft); store.act(.thread, "write", message.address) }
                 .labelStyle(.titleAndIcon).fontWeight(.medium).frame(minHeight: 44).contentShape(Rectangle()).buttonStyle(PressStyle())
         }
         .font(.subheadline).padding(.horizontal, 14).padding(.top, 12)
@@ -206,7 +206,7 @@ private struct MessageCard: View {
             LinkedText(text: text)
             if let quoted = message.quoted {
                 Button { Haptics.shared.play(.selection); quote.toggle() } label: {
-                    Image(systemName: "ellipsis").font(.footnote.weight(.bold)).foregroundStyle(Palette.quiet)
+                    Image(sign: "ellipsis", 17).font(.footnote.weight(.bold)).foregroundStyle(Palette.quiet)
                         .padding(.horizontal, 12).frame(minHeight: 24).background(Palette.raised, in: Capsule())
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }
@@ -228,7 +228,7 @@ private struct MessageCard: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if file.image == true { MailPicture(store: store, message: message.id, file: file.id) }
                         HStack(spacing: 12) {
-                            Image(systemName: file.symbol).foregroundStyle(Palette.quiet).frame(width: 24).accessibilityHidden(true)
+                            Image(sign: file.symbol).foregroundStyle(Palette.quiet).frame(width: 24).accessibilityHidden(true)
                             Text(file.name).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                             if fetching == file.id { ProgressView() } else { Text(file.size).monospacedDigit().foregroundStyle(Palette.quiet) }
                         }
@@ -364,7 +364,7 @@ private struct ThreadLinks: View {
         VStack(alignment: .leading, spacing: 0) {
             if rows.isEmpty, !model.tools.isEmpty {
                 Menu { tools } label: {
-                    HStack(spacing: 12) { Image(systemName: "link").frame(width: 28); Text("Connect to a task, a person or a page"); Spacer(minLength: 0) }
+                    HStack(spacing: 12) { Image(sign: "link").frame(width: 28); Text("Connect to a task, a person or a page"); Spacer(minLength: 0) }
                         .font(.subheadline).foregroundStyle(Palette.quiet).frame(minHeight: 48).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityIdentifier("thread-connect")
@@ -373,7 +373,7 @@ private struct ThreadLinks: View {
                     Text("Connected").font(.headline).accessibilityAddTraits(.isHeader)
                     Spacer()
                     if !model.tools.isEmpty {
-                        Menu { tools } label: { Image(systemName: "plus").foregroundStyle(Palette.quiet).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle()) }
+                        Menu { tools } label: { Image(sign: "plus").foregroundStyle(Palette.quiet).frame(width: 44, height: 44, alignment: .trailing).contentShape(Rectangle()) }
                             .accessibilityLabel("Connect").accessibilityIdentifier("thread-connect")
                     }
                 }
@@ -399,7 +399,7 @@ private struct ThreadLinks: View {
 
     private var tools: some View {
         ForEach(model.tools) { tool in
-            Button { Haptics.shared.play(.soft); store.act(.connected, "tool", tool.id) } label: { Label(tool.label, systemImage: tool.symbol ?? "link") }
+            Button { Haptics.shared.play(.soft); store.act(.connected, "tool", tool.id) } label: { Label(tool.label, sign: tool.symbol ?? "link") }
         }
     }
 }

@@ -15,6 +15,6 @@ it("SwiftUI hat dieselben Farben wie tokens.json", () => {
   };
   walk(JSON.parse(at("packages/design-tokens/tokens.json")));
   const drawn = [...at("apps/mobile/ios/App/Screens/Palette.swift").matchAll(/pair\(0x(\w{6}), 0x(\w{6})\)[),]? \/\/ ([\w-]+)/g)];
-  expect(drawn.length).toBe(25);
+  expect(drawn.length).toBe(30);
   for (const [, light, dark, name] of drawn) expect(`#${light} #${dark}`.toUpperCase(), name).toBe(values.get(name!));
 });

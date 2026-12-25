@@ -42,7 +42,7 @@ struct ApprovalCard: View {
             }
             if let note = model.note, !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Palette.quiet) }
             if let error = model.error, !error.isEmpty {
-                Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger)
+                Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger)
             }
             if model.decide { decision } else if let open = model.open {
                 Button { Haptics.shared.play(.soft); store.act(part, "open") } label: { Text(open).frame(maxWidth: .infinity) }
@@ -63,11 +63,11 @@ struct ApprovalCard: View {
     private var more: some View {
         Menu {
             if model.always == true {
-                Button("Always allow this", systemImage: "checkmark.circle") { answer(true, always: true) }.disabled(!mayAllow)
+                Button("Always allow this", sign: "checkmark.circle") { answer(true, always: true) }.disabled(!mayAllow)
             }
-            if let open = model.open { Button(open, systemImage: "arrow.up.forward") { store.act(part, "open") } }
+            if let open = model.open { Button(open, sign: "arrow.up.forward") { store.act(part, "open") } }
         } label: {
-            Image(systemName: "ellipsis").font(.body).foregroundStyle(Palette.quiet).frame(width: 44, height: 32).contentShape(Rectangle())
+            Image(sign: "ellipsis").font(.body).foregroundStyle(Palette.quiet).frame(width: 44, height: 32).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .padding(.trailing, -10)
@@ -136,6 +136,6 @@ struct RequestSheet: View {
 struct CloseButton: View {
     let close: () -> Void
     var body: some View {
-        Button("Close", systemImage: "xmark") { Haptics.shared.play(.soft); close() }.labelStyle(.iconOnly).tint(.primary)
+        Button("Close", sign: "xmark") { Haptics.shared.play(.soft); close() }.labelStyle(.iconOnly).tint(.primary)
     }
 }

@@ -92,8 +92,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         bar.colored = { [weak self] in self?.color($0) }
         bar.picked = { [weak self] in self?.edit(["op": "pick", "id": $0]) }
         bar.menu(more: [
-            UIAction(title: "Duplicate", image: UIImage(systemName: "plus.square.on.square")) { [weak self] _ in self?.edit(on: "duplicate") },
-            UIAction(title: "Delete block", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.edit(on: "delete") }
+            UIAction(title: "Duplicate", image: Sign.image("plus.square.on.square")) { [weak self] _ in self?.edit(on: "duplicate") },
+            UIAction(title: "Delete block", image: Sign.image("trash"), attributes: .destructive) { [weak self] _ in self?.edit(on: "delete") }
         ])
         doc.modelChanged = { [weak self] in self?.describe() }
         doc.textChanged = { [weak self] in self?.apply() }

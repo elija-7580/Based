@@ -92,8 +92,8 @@ struct PeopleField: View {
     private func chip(_ person: ChoiceModel) -> some View {
         Menu {
             Section(person.id) {
-                Button("Copy address", systemImage: "doc.on.doc") { UIPasteboard.general.string = person.id; Haptics.shared.play(.success) }
-                Button("Remove", systemImage: "xmark", role: .destructive) { Haptics.shared.play(.light); set(person.id, false) { _ in } }
+                Button("Copy address", sign: "doc.on.doc") { UIPasteboard.general.string = person.id; Haptics.shared.play(.success) }
+                Button("Remove", sign: "xmark", role: .destructive) { Haptics.shared.play(.light); set(person.id, false) { _ in } }
             }
         } label: {
             Text(person.label).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(1)

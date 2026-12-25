@@ -69,7 +69,7 @@ struct ComposeSheet: View {
 
     @ToolbarContentBuilder private func buttons(_ model: ComposeModel) -> some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Close", systemImage: "xmark") {
+            Button("Close", sign: "xmark") {
                 Haptics.shared.play(.soft)
                 focus = nil
                 if model.dirty == true { store.leavesCompose = true } else { store.act(.compose, "close", true) }
@@ -103,7 +103,7 @@ struct ComposeSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let error = model.error ?? fault {
-                    Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).padding(.vertical, 12).accessibilityIdentifier("compose-error")
+                    Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).padding(.vertical, 12).accessibilityIdentifier("compose-error")
                 }
                 if let from = model.from { line { choice("From", from, "from") } }
                 line {
@@ -138,7 +138,7 @@ struct ComposeSheet: View {
                 if let after = model.after, after.value != "none", let task = after.choices.first(where: { $0.id == after.value }) {
                     line {
                         VStack(alignment: .leading, spacing: 2) {
-                            Label(task.label, systemImage: "checkmark.circle").lineLimit(1)
+                            Label(task.label, sign: "checkmark.circle").lineLimit(1)
                             if let note = after.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet) }
                         }
                         .font(.subheadline).padding(.vertical, 12)
@@ -205,7 +205,7 @@ struct ComposeSheet: View {
     private func quotes(_ quoted: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { Haptics.shared.play(.selection); withAnimation(.snappy) { quote.toggle() } } label: {
-                Image(systemName: "ellipsis").font(.footnote.weight(.bold)).foregroundStyle(Palette.quiet)
+                Image(sign: "ellipsis", 17).font(.footnote.weight(.bold)).foregroundStyle(Palette.quiet)
                     .padding(.horizontal, 12).frame(minHeight: 24).background(Palette.raised, in: Capsule())
                     .frame(minHeight: 44).contentShape(Rectangle())
             }
@@ -234,7 +234,7 @@ struct ComposeSheet: View {
             }
             ForEach(model.files) { file in
                 HStack(spacing: 12) {
-                    Image(systemName: file.symbol).foregroundStyle(Palette.quiet).frame(width: 24).accessibilityHidden(true)
+                    Image(sign: file.symbol).foregroundStyle(Palette.quiet).frame(width: 24).accessibilityHidden(true)
                     Text(file.name).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                     Text(file.size).monospacedDigit().foregroundStyle(Palette.quiet)
                     Button { Haptics.shared.play(.light); store.act(.compose, "detach", file.id) } label: {
@@ -302,8 +302,8 @@ struct ComposeSheet: View {
     private func tools(_ model: ComposeModel) -> some View {
         HStack(spacing: 0) {
             Menu {
-                Button("Photos", systemImage: "photo.on.rectangle") { picksPhotos = true }
-                Button("Files", systemImage: "folder") { picksFiles = true }
+                Button("Photos", sign: "photo.on.rectangle") { picksPhotos = true }
+                Button("Files", sign: "folder") { picksFiles = true }
             } label: { sign("paperclip") }
                 .accessibilityLabel("Attach").accessibilityIdentifier("compose-attach")
             if let delivery = model.delivery {
@@ -330,7 +330,7 @@ struct ComposeSheet: View {
     }
 
     private func sign(_ name: String) -> some View {
-        Image(systemName: name).font(.title3).foregroundStyle(.primary).frame(width: 48, height: 48).contentShape(Rectangle())
+        Image(sign: name).font(.title3).foregroundStyle(.primary).frame(width: 48, height: 48).contentShape(Rectangle())
     }
 
     private func menu(_ label: String, _ pick: ComposeModel.Pick, _ name: String, symbol: String) -> some View {

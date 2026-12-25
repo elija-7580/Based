@@ -12,7 +12,7 @@ enum Palette {
     static let panel = Color(uiColor: pair(0xFFFFFF, 0x202125)) // phone-panel
     static let wellColor = pair(0xF1F1EF, 0x2B2D31) // phone-panel-well
     static let well = Color(uiColor: wellColor)
-    static let raised = Color(uiColor: pair(0xE9E9E6, 0x383A40)) // phone-panel-raised
+    static let raised = Color(uiColor: raisedColor)
     static let quietColor = pair(0x66666A, 0x9B9CA3) // phone-quiet
     static let quiet = Color(uiColor: quietColor)
     static let action = Color(uiColor: pair(0x0A66F0, 0x1470F5)) // button
@@ -44,6 +44,22 @@ enum Palette {
         "red": pair(0xFDEBEC, 0x522E2A), // block-red
         "gray": wellColor
     ]
+
+    /// The tables of the first start. On Home they give the cards their colour, in empty places the figures stand on them.
+    static let desks: [String: UIColor] = [
+        "sun": pair(0xFFDF7E, 0xF3CD62), // desk-sun
+        "mint": pair(0xC4EBD0, 0xABDDBB), // desk-mint
+        "sky": pair(0xCBE2FF, 0xB4D2FA), // desk-sky
+        "peach": pair(0xFFD9BC, 0xF8C5A0), // desk-peach
+        "lilac": pair(0xDDD3FF, 0xCCBEFA) // desk-lilac
+    ]
+    static func desk(_ tone: String?) -> Color { Color(uiColor: tone.flatMap { desks[$0] ?? grounds[$0] } ?? wellColor) }
+    /// Text on a table: ink in the dark too.
+    static let inkColor = UIColor(red: 0x1D / 255, green: 0x1D / 255, blue: 0x1F / 255, alpha: 1)
+
+    /// The open one among capsules: paper in the light, a step brighter in the dark.
+    static let chosenColor = UIColor { $0.userInterfaceStyle == .dark ? color(0x383A40) : color(0xFFFFFF) }
+    static let raisedColor = pair(0xE9E9E6, 0x383A40) // phone-panel-raised
 
     private static func pair(_ light: UInt32, _ dark: UInt32) -> UIColor {
         UIColor { $0.userInterfaceStyle == .dark ? color(dark) : color(light) }

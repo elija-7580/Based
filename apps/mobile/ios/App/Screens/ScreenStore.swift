@@ -29,9 +29,14 @@ struct RowModel: Decodable, Equatable, Identifiable {
 
 struct SectionModel: Decodable, Equatable, Identifiable {
     let id: String; let title: String?; let cards: Bool?; let state: String?; let count: Int?; let open: Bool?; let rows: [RowModel]
+    /// Places beside each other, and the agents as round faces.
+    let tiles: Bool?; let faces: Bool?
 }
 struct FieldModel: Decodable, Equatable { let label: String; let value: String }
 struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let detail: String?; let on: Bool?; let symbol: String?; let choices: [ChoiceModel]?; let many: Bool? }
+extension ChoiceModel {
+    init(id: String, label: String, on: Bool) { self.init(id: id, label: label, detail: nil, on: on, symbol: nil, choices: nil, many: nil) }
+}
 struct ButtonModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool?; let symbol: String?; let disabled: Bool? }
 /// A hint with its own buttons, above a list or at a message.
 struct NoteModel: Decodable, Equatable, Identifiable { let id: String; let title: String?; let lines: [String]; let symbol: String?; let danger: Bool?; let buttons: [ButtonModel] }
@@ -150,6 +155,8 @@ final class ScreenStore {
     /// The list the workspace is showing.
     @ObservationIgnored private var page = ""
     var dating: Dating?
+    /// Screens at the start of a place. Its capsule says the name already, so they begin with their content.
+    private(set) var roots: Set<String> = ["home", "inbox"]
     /// Rows swiped or ticked away. The workspace takes a moment to agree, and until then they must not come back.
     private(set) var gone: Set<String> = []
     @ObservationIgnored var call: (_ part: String, _ name: String, _ values: [Any], _ done: ((Any?) -> Void)?) -> Void = { _, _, _, done in done?(nil) }
@@ -218,6 +225,11 @@ final class ScreenStore {
         case "panel": panels[id] = nil
         default: lists[id] = nil
         }
+    }
+
+    func mark(_ screen: String, root: Bool) {
+        guard screen != "search", roots.contains(screen) != root else { return }
+        if root { roots.insert(screen) } else { roots.remove(screen) }
     }
 
     /// What stands large on the screen, for the bar once that has gone under it. Mail names itself "Mail" everywhere.

@@ -20,7 +20,7 @@ final class BasedUITests: XCTestCase {
         app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 5), "No tab bar")
+        XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top")
         pause(1.5)
     }
 
@@ -39,7 +39,19 @@ final class BasedUITests: XCTestCase {
         pause(1.2)
     }
 
-    private func tab(_ name: String, line: UInt = #line) { press(app.tabBars.buttons[name].firstMatch, "tab \(name)", line: line) }
+    /// The capsules stand at the start of a place. From deeper down the way there leads back first, as for a person.
+    private func tab(_ name: String, line: UInt = #line) {
+        if name == "Search" { press(app.buttons["native-search"].firstMatch, "the search", line: line); return }
+        let wanted = capsule(name)
+        for _ in 0..<5 where !wanted.exists { bar("native-back", line: line) }
+        press(wanted, "capsule \(name)", line: line)
+    }
+    private func capsule(_ name: String) -> XCUIElement {
+        app.buttons[["Home": "tab-home", "Inbox": "tab-notifications", "Tasks": "tab-tasks", "Chat": "tab-chat"][name] ?? name].firstMatch
+    }
+    /// The button at the bottom right makes what fits the screen.
+    private func create(line: UInt = #line) { press(app.buttons["native-create"].firstMatch, "the button for something new", line: line) }
+    private var top: XCUIElement { app.staticTexts["home-date"].firstMatch }
     private func bar(_ id: String, line: UInt = #line) { press(app.navigationBars.buttons[id].firstMatch, id, line: line) }
     private func row(_ words: String, line: UInt = #line) {
         let wanted = find(words)
@@ -81,26 +93,92 @@ final class BasedUITests: XCTestCase {
         return wanted
     }
 
+    /// The first start on a fresh device: the figures on their tables, and no bars before there is a place to go.
+    /// Its name puts it first; afterwards the device holds the examples.
+    func testAFirstStart() throws {
+        app = XCUIApplication()
+        app.launch()
+        let begin = app.buttons["Start on this device"].firstMatch
+        XCTAssertTrue(begin.waitForExistence(timeout: 90), "The first question did not come")
+        pause(1.5)
+        photo("00-start")
+        XCTAssertFalse(app.buttons["native-create"].firstMatch.exists, "There are bars before the workspace exists")
+        press(begin, "Start on this device")
+        for step in 1...4 {
+            let next = app.buttons["Continue"].firstMatch
+            guard next.waitForExistence(timeout: 8) else { break }
+            photo("00-tour-\(step)")
+            XCTAssertFalse(app.buttons["tab-home"].exists, "The tour has bars above it")
+            XCTAssertTrue(next.isHittable, "The way on is cut off in step \(step)")
+            press(next, "Continue")
+        }
+        photo("00-tour-end")
+    }
+
+    /// Areas without a screen of their own: agents, projects, connections and the settings, reached from the workspace sign.
+    func testPanel() throws {
+        try launch()
+        let open = { (name: String) in
+            if !self.app.buttons["native-places"].firstMatch.exists { self.tab("Home") }
+            self.press(self.app.buttons["native-places"].firstMatch, "the sign of the workspace")
+            self.press(self.app.buttons[name].firstMatch, name)
+        }
+        for (name, page) in [("Agents", "team"), ("Projects", "projects"), ("Connections", "connections"), ("Contacts", "customers"), ("Settings", "settings")] {
+            open(name)
+            let shown = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "panel-")).firstMatch
+            XCTAssertTrue(shown.waitForExistence(timeout: 12), "\(name) is not drawn by SwiftUI")
+            pause(1)
+            photo("80-\(page)")
+            app.swipeUp(velocity: .slow)
+            pause(0.8)
+            photo("80b-\(page)-below")
+        }
+        app.swipeDown(velocity: .fast)
+        row("Appearance")
+        pause(0.8)
+        photo("81-appearance")
+        bar("native-back")
+        XCTAssertTrue(find("Appearance").waitForExistence(timeout: 8), "Back does not lead to the settings")
+        // Nothing here yet: a figure says so.
+        open("Trash")
+        pause(1)
+        photo("82-trash")
+    }
+
     func testWalk() throws {
         try launch()
         XCTAssertTrue(list.waitForExistence(timeout: 10), "Home is not drawn by SwiftUI")
-        XCTAssertTrue(app.staticTexts["My Workspace"].waitForExistence(timeout: 10), "Home has no title")
+        XCTAssertTrue(top.waitForExistence(timeout: 10), "Home does not begin with the day")
         photo("01-home")
-        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected)
+        XCTAssertTrue(capsule("Home").isSelected)
         list.swipeUp(velocity: .slow)
         pause(0.8)
         photo("02-home-scrolled")
         // A tap on the clock leads to the top, like in every app of iOS.
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 20)).tap()
         pause(1)
-        XCTAssertTrue(app.staticTexts["My Workspace"].firstMatch.isHittable, "The clock did not lead to the top")
+        XCTAssertTrue(top.isHittable, "The clock did not lead to the top")
         list.swipeUp(velocity: .slow)
         pause(0.8)
-        // A second tap on the tab leads back to the top.
+        // A second tap on the capsule leads back to the top.
         tab("Home")
-        XCTAssertTrue(app.staticTexts["My Workspace"].firstMatch.isHittable, "The tab did not lead to the top")
+        XCTAssertTrue(top.isHittable, "The capsule did not lead to the top")
 
-        bar("native-Create")
+        // The places lie beside each other: a swipe over the capsules, and one from the right edge.
+        app.navigationBars.firstMatch.swipeLeft()
+        pause(1.2)
+        XCTAssertTrue(capsule("Inbox").isSelected, "The swipe over the capsules did not lead to the inbox")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
+        pause(1.2)
+        XCTAssertTrue(capsule("Tasks").isSelected, "The swipe from the edge did not lead to the next place")
+        tab("Home")
+        press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
+        XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5), "The other places are missing")
+        photo("02b-places")
+        dismissMenu("Settings")
+
+        create()
         XCTAssertTrue(app.buttons["Quick note"].waitForExistence(timeout: 5), "The menu of iOS did not open")
         photo("03-new-menu")
         dismissMenu("Quick note")
@@ -136,7 +214,7 @@ final class BasedUITests: XCTestCase {
         // From the edge, back to Home, which lies below.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        XCTAssertTrue(app.staticTexts["My Workspace"].firstMatch.waitForExistence(timeout: 8), "The swipe from the edge did not lead home")
+        XCTAssertTrue(top.waitForExistence(timeout: 8), "The swipe from the edge did not lead home")
         pause(1.2)
         photo("07b-home-after-swipe")
         press(scroll(to: "Library"), "Library")
@@ -164,7 +242,7 @@ final class BasedUITests: XCTestCase {
         tab("Tasks")
         XCTAssertTrue(app.descendants(matching: .any)["list-view"].firstMatch.waitForExistence(timeout: 10), "Tasks did not open")
         tab("Home")
-        XCTAssertTrue(app.staticTexts["My Workspace"].firstMatch.waitForExistence(timeout: 8), "Home did not come back")
+        XCTAssertTrue(top.waitForExistence(timeout: 8), "Home did not come back")
         row("Launch plan")
         bar("native-Page menu")
         XCTAssertTrue(app.buttons["Version history"].waitForExistence(timeout: 5), "The page menu of iOS did not open")
@@ -204,7 +282,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertFalse(app.navigationBars.staticTexts["Calendar"].exists, "The small title stands above the large one")
         photo("13-calendar")
         bar("native-back")
-        XCTAssertTrue(app.tabBars.buttons["Home"].isSelected, "Search is no place of its own")
+        XCTAssertTrue(capsule("Home").isSelected, "Search is no place of its own")
         photo("14-home-again")
     }
 
@@ -322,7 +400,7 @@ final class BasedUITests: XCTestCase {
         bar("native-back")
 
         tab("Tasks")
-        bar("native-New task")
+        create()
         let entry = app.textFields["list-entry"].firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new task")
         entry.typeText("Plan the moving day\n")
@@ -371,7 +449,7 @@ final class BasedUITests: XCTestCase {
         press(day, "day \(other)")
         press(app.buttons["list-today"].firstMatch, "Today")
         XCTAssertTrue(app.buttons["list-today"].waitForNonExistence(timeout: 5), "Today is not chosen")
-        bar("native-New row")
+        create()
         let entry = app.textFields["list-entry"].firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new row")
         entry.typeText("Proofread the issue\n")
@@ -457,7 +535,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Site visit")).firstMatch.waitForExistence(timeout: 8), "The next day did not come")
         photo("54-tomorrow")
         press(any("calendar-today"), "Today")
-        bar("native-New event")
+        create()
         XCTAssertTrue(title.waitForExistence(timeout: 8), "No form for a new event")
         pause(0.8)
         photo("55-new-event")
@@ -549,7 +627,7 @@ final class BasedUITests: XCTestCase {
         photo("65b-sent")
         bar("native-back")
 
-        bar("native-Compose")
+        create()
         let to = any("people-to")
         XCTAssertTrue(to.waitForExistence(timeout: 8), "No field for the addresses")
         pause(0.8)
@@ -600,8 +678,7 @@ final class BasedUITests: XCTestCase {
     func testChat() throws {
         try launch()
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
-        tab("Search")
-        row("Chat")
+        tab("Chat")
         XCTAssertTrue(find("Moving the studio").waitForExistence(timeout: 15), "The chats are not drawn by SwiftUI")
         pause(0.8)
         photo("70-chats")
@@ -631,7 +708,7 @@ final class BasedUITests: XCTestCase {
         photo("71f-chat-commands")
         bar("native-back")
 
-        bar("native-New chat")
+        create()
         XCTAssertTrue(field.waitForExistence(timeout: 10), "No field in a new chat")
         pause(0.8)
         photo("72-new-chat")
@@ -663,7 +740,7 @@ final class BasedUITests: XCTestCase {
 
     /// Write two tasks, tick one off and take it back, give one a day, hold one.
     private func tasks() {
-        bar("native-New task")
+        create()
         let entry = app.textFields["list-entry"].firstMatch
         guard entry.waitForExistence(timeout: 5) else { XCTFail("No field for a new task"); return }
         entry.typeText("Order the paper samples\n")

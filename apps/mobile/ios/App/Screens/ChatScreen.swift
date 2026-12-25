@@ -183,14 +183,14 @@ struct ChatScreen: View {
     @ViewBuilder private func content(_ model: ChatModel) -> some View {
         if let detail = model.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).padding(.horizontal, 4) }
         if model.loading == true { ProgressView().frame(maxWidth: .infinity).padding(.top, 48) }
-        else if let empty = model.empty { EmptyScreen(model: empty, symbol: "bubble.left").padding(.top, 96) }
+        else if let empty = model.empty { EmptyScreen(model: empty, symbol: "bubble.left", figure: ("call", "sky")).padding(.top, 48) }
         ForEach(store.turns.all) { TurnView(store: store, turn: $0, speaker: speaker) }
         ForEach(model.queue) { waiting($0) }
         if let approval = model.approval { ApprovalCard(store: store, part: .chat, model: approval).padding(16).background(Palette.card, in: Self.card) }
         ForEach(model.notes) { note in
             NoteCard(note: note) { store.act(.chat, "button", note.id, $0.id) }.padding(16).background(Palette.card, in: Self.card)
         }
-        if let error = model.error { Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).padding(.horizontal, 4) }
+        if let error = model.error { Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).padding(.horizontal, 4) }
     }
 
     /// Written while Based still answered. It goes out next, unless one sends it now.
@@ -201,9 +201,9 @@ struct ChatScreen: View {
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.raised, lineWidth: 1.5) }
             Menu {
-                Button("Send now", systemImage: "arrow.up") { Haptics.shared.play(.soft); store.act(.chat, "now", item.id) }
-                Button("Remove", systemImage: "trash", role: .destructive) { Haptics.shared.play(.light); store.act(.chat, "drop", item.id) }
-            } label: { Image(systemName: "ellipsis").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                Button("Send now", sign: "arrow.up") { Haptics.shared.play(.soft); store.act(.chat, "now", item.id) }
+                Button("Remove", sign: "trash", role: .destructive) { Haptics.shared.play(.light); store.act(.chat, "drop", item.id) }
+            } label: { Image(sign: "ellipsis").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle()) }
             .accessibilityLabel("Queued message").padding(.trailing, -10)
         }
     }
@@ -248,7 +248,7 @@ private struct ToolButtons: View {
     var body: some View {
         ForEach(tools) { tool in
             Button { use(tool.id) } label: {
-                if tool.id == "speak", reading { Label("Stop reading", systemImage: "stop.circle") } else { Label(tool.label, systemImage: tool.symbol ?? "circle") }
+                if tool.id == "speak", reading { Label("Stop reading", sign: "stop.circle") } else { Label(tool.label, sign: tool.symbol ?? "circle") }
             }
         }
     }
@@ -264,12 +264,12 @@ private struct AskedView: View {
         VStack(alignment: .trailing, spacing: 6) {
             if let about = model.about {
                 Button { Haptics.shared.play(.soft); store.act(.chat, "about", model.id) } label: {
-                    Label(about, systemImage: "doc.text").font(.subheadline).lineLimit(1).foregroundStyle(Palette.quiet).frame(minHeight: 32).contentShape(Rectangle().inset(by: -6))
+                    Label(about, sign: "doc.text").font(.subheadline).lineLimit(1).foregroundStyle(Palette.quiet).frame(minHeight: 32).contentShape(Rectangle().inset(by: -6))
                 }
                 .buttonStyle(PressStyle()).accessibilityLabel("About \(about)")
             }
             VStack(alignment: .leading, spacing: 4) {
-                if let tag = model.tag { Label(tag, systemImage: "magnifyingglass").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet) }
+                if let tag = model.tag { Label(tag, sign: "magnifyingglass").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet) }
                 Text(words).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 16).padding(.vertical, 11)
@@ -367,7 +367,7 @@ private struct AnsweredView: View {
         if let artifact = piece.artifact {
             Button { Haptics.shared.play(.soft); store.act(.chat, "artifact", model.id, piece.id) } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: artifact.symbol).font(.title3).foregroundStyle(Palette.quiet).frame(width: 28).accessibilityHidden(true)
+                    Image(sign: artifact.symbol).font(.title3).foregroundStyle(Palette.quiet).frame(width: 28).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(artifact.title).fontWeight(.medium).lineLimit(1)
                         Text(artifact.detail).font(.subheadline).foregroundStyle(Palette.quiet)
@@ -406,7 +406,7 @@ private struct AnsweredView: View {
     }
 
     private func sign(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.callout).foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
+        Image(sign: symbol, 20).font(.callout).foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
     }
 
     private func step(_ symbol: String, _ label: String, _ at: Int, _ can: Bool) -> some View {
@@ -543,7 +543,7 @@ private struct ChatComposer: View {
     }
 
     private func sign(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.body.weight(.medium)).foregroundStyle(.primary).frame(width: 40, height: 44).contentShape(Rectangle())
+        Image(sign: symbol).font(.body.weight(.medium)).foregroundStyle(.primary).frame(width: 40, height: 44).contentShape(Rectangle())
     }
 
     private var more: some View {
@@ -553,14 +553,14 @@ private struct ChatComposer: View {
                     Menu {
                         ForEach(choices) { choice in
                             Button { Haptics.shared.play(.selection); store.act(.chat, "menu", item.id, choice.id) } label: {
-                                if choice.on == true { Label(choice.label, systemImage: "checkmark") } else { Text(choice.label) }
+                                if choice.on == true { Label(choice.label, sign: "checkmark") } else { Text(choice.label) }
                             }
                         }
                     } label: {
-                        Label(item.label, systemImage: item.symbol ?? "circle")
+                        Label(item.label, sign: item.symbol ?? "circle")
                         if let now = choices.first(where: { $0.on == true }) { Text(now.label) }
                     }
-                } else { Button { Haptics.shared.play(.soft); store.act(.chat, "menu", item.id) } label: { Label(item.label, systemImage: item.symbol ?? "circle") } }
+                } else { Button { Haptics.shared.play(.soft); store.act(.chat, "menu", item.id) } label: { Label(item.label, sign: item.symbol ?? "circle") } }
             }
         } label: { sign("plus") }
         .padding(.leading, -10)
@@ -577,7 +577,7 @@ private struct ChatComposer: View {
             focus = false
             sent()
         } label: {
-            Image(systemName: stops ? "stop.fill" : "arrow.up").font(stops ? .footnote.weight(.semibold) : .body.weight(.semibold))
+            Image(sign: stops ? "stop.fill" : "arrow.up", 17).font(stops ? .footnote.weight(.semibold) : .body.weight(.semibold))
                 .foregroundStyle(stops ? Color(uiColor: .systemBackground) : .white)
                 .frame(width: 36, height: 36).background(stops ? Color.primary : Palette.action.opacity(off ? 0.4 : 1), in: Circle())
                 .frame(width: 44, height: 44).contentShape(Rectangle())

@@ -19,6 +19,10 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     var changed: (() -> Void)?
     /// Goes back where the workspace came from. Nil when there is nothing before.
     var back: (() -> Void)?
+    /// Goes to the place beside this one: -1 before it, 1 after it.
+    var beside: ((Int) -> Void)?
+    /// Deeper than the start of a place. Only there the edges belong to the way back.
+    var rests = false
     /// The screen a list was opened from, when SwiftUI drew that one too: it lies below while the finger pulls.
     private var from: [String: String] = [:]
     /// The lists and pages seen last, the newest at the end.
@@ -41,6 +45,12 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         made.delegate = self
         return made
     }()
+    private lazy var far: UIScreenEdgePanGestureRecognizer = {
+        let made = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(aside))
+        made.edges = .right
+        made.delegate = self
+        return made
+    }()
 
     init(store: ScreenStore) {
         self.store = store
@@ -54,10 +64,12 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         view.backgroundColor = Palette.groundColor
         view.clipsToBounds = true
         view.addGestureRecognizer(edge)
+        view.addGestureRecognizer(far)
     }
 
-    /// `step` says how the workspace got there: 1 deeper, -1 back, 0 beside (another tab, or from a page of its own).
-    func show(_ name: String?, step: Int = 0) {
+    /// `step` says how the workspace got there: 1 deeper, -1 back, 0 from a page of its own. `beside`: another place, 1 to
+    /// the right of the last one and -1 to its left.
+    func show(_ name: String?, step: Int = 0, beside side: Int = 0) {
         guard let name = name ?? (screen == "search" ? base : nil) else { return }
         if name != "search" { base = name }
         guard name != screen, let host = hosts[name] ?? make(name) else { return }
@@ -67,12 +79,12 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         // From one list back to the one it was opened from.
         let step = step > 0 && screen.flatMap({ from[$0] }) == name ? -1 : step
         // The next conversation takes the place of the last one: back leads to the same list.
-        let beside = Self.isThread(screen) && Self.isThread(name)
-        if beside { from[name] = screen.flatMap { from[$0] } } else if step > 0, let screen { from[name] = screen } else if step == 0 { from[name] = nil }
+        let next = Self.isThread(screen) && Self.isThread(name)
+        if next { from[name] = screen.flatMap { from[$0] } } else if step > 0, let screen { from[name] = screen } else if step == 0 { from[name] = nil }
         screen = name
         looks = 0
         host.view.isHidden = false
-        if step != 0, !beside, !pulled, let old, !UIAccessibility.isReduceMotionEnabled { move(old.view, host.view, step) } else { rest() }
+        if step != 0 || side != 0, !next, !pulled, let old, !UIAccessibility.isReduceMotionEnabled { move(old.view, host.view, side != 0 ? side : step, whole: side != 0) } else { rest() }
         pulled = false
         remember(name)
         follow()
@@ -91,10 +103,11 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     }
 
     /// Deeper comes in from the right, back leaves to the right, the one below moves a little (as in every app of iOS).
-    private func move(_ old: UIView, _ next: UIView, _ step: Int) {
+    /// Places lie side by side: there both move the `whole` way.
+    private func move(_ old: UIView, _ next: UIView, _ step: Int, whole: Bool = false) {
         let width = view.bounds.width
         view.bringSubviewToFront(step > 0 ? next : old)
-        let away = CGAffineTransform(translationX: width, y: 0), aside = CGAffineTransform(translationX: -width * 0.3, y: 0)
+        let away = CGAffineTransform(translationX: width, y: 0), aside = CGAffineTransform(translationX: -width * (whole ? 1 : 0.3), y: 0)
         next.transform = step > 0 ? away : aside
         let run = UIViewPropertyAnimator(duration: 0.38, dampingRatio: 1) {
             next.transform = .identity
@@ -123,12 +136,24 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
 
     // MARK: Back from the edge
 
-    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool { gesture !== edge || back != nil && slide == nil }
+    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        if gesture === far { return !rests && slide == nil }
+        return gesture !== edge || (back != nil || !rests) && slide == nil
+    }
 
     /// The list and its swipes wait for the edge.
-    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { gesture === edge }
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { gesture === edge || gesture === far && !rests }
+
+    /// From the edge at the start of a place: over to the one beside it, once the finger means it.
+    @objc private func aside(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard gesture.state == .changed, abs(gesture.translation(in: view).x) > 36 else { return }
+        gesture.isEnabled = false
+        gesture.isEnabled = true
+        beside?(gesture === far ? 1 : -1)
+    }
 
     @objc private func pull(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard rests else { aside(gesture); return }
         guard let screen, let over = hosts[screen]?.view else { return }
         let width = view.bounds.width, x = max(0, gesture.translation(in: view).x)
         let below = from[screen].flatMap { hosts[$0]?.view }

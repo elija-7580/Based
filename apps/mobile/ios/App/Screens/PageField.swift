@@ -202,8 +202,8 @@ final class PageHeader: UIView, UITextViewDelegate {
         icon.titleLabel?.font = has ? .systemFont(ofSize: 52) : .preferredFont(forTextStyle: .subheadline)
         icon.tintColor = Palette.quietColor
         icon.isUserInteractionEnabled = editable
-        let choose = UIAction(title: "Change icon", image: UIImage(systemName: "face.smiling")) { [weak self] _ in self?.emoji.becomeFirstResponder() }
-        let remove = UIAction(title: "Remove icon", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in self?.iconPicked?("") }
+        let choose = UIAction(title: "Change icon", image: Sign.image("face.smiling")) { [weak self] _ in self?.emoji.becomeFirstResponder() }
+        let remove = UIAction(title: "Remove icon", image: Sign.image("trash"), attributes: .destructive) { [weak self] _ in self?.iconPicked?("") }
         icon.menu = has ? UIMenu(children: [choose, remove]) : nil
         icon.showsMenuAsPrimaryAction = has
         icon.removeTarget(nil, action: nil, for: .touchUpInside)
@@ -343,7 +343,7 @@ final class PageBar: UIView {
             })
         }
         buttons[.color]?.menu = UIMenu(children: [
-            UIAction(title: "Default", image: UIImage(systemName: "textformat")) { [weak self] _ in self?.colored?("") },
+            UIAction(title: "Default", image: Sign.image("textformat")) { [weak self] _ in self?.colored?("") },
             UIMenu(title: "Text color", children: [palette("", "", Palette.inks)]), UIMenu(title: "Background", children: [palette("", "Background", Palette.grounds)])
         ])
         buttons[.color]?.showsMenuAsPrimaryAction = true

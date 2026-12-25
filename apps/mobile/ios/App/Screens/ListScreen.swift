@@ -19,6 +19,18 @@ struct ListScreen: View {
     private enum Field { case entry, search }
 
     private var list: ListModel? { store.lists[page] }
+    private var root: Bool { store.roots.contains("list:" + page) }
+    /// Who stands where nothing is yet.
+    private var figure: (name: String, tone: String)? {
+        switch page {
+        case "tasks": ("build", "peach")
+        case "mail": ("crew", "sky")
+        case "chats": ("call", "sky")
+        case "library": ("move", "lilac")
+        case "runs": ("run", "mint")
+        default: nil
+        }
+    }
 
     var body: some View {
         content
@@ -61,10 +73,9 @@ struct ListScreen: View {
         List {
             if let list {
                 Section {
-                    ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) { scope(list) }
-                    if let tabs = list.tabs { tabPicker(tabs, list.tab) }
-                    if !list.views.isEmpty { controls(list) }
-                    if searches { searchField }
+                    if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) }
+                    if hasControls(list) { controls(list).plainRow() }
+                    if searches { searchField.plainRow(top: 4) }
                 }
                 if let notes = list.notes, !notes.isEmpty {
                     Section { ForEach(notes) { note in NoteCard(note: note) { store.act(.list, "button", note.id, $0.id) }.listRowBackground(Palette.card) } }
@@ -76,7 +87,7 @@ struct ListScreen: View {
                     }
                 }
                 if entry == Self.top, let create = list.create { Section { entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "") } }
-                if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle") { closeSearch(); store.act(.list, "clear") } } }
+                if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle", figure: figure) { closeSearch(); store.act(.list, "clear") } } }
                 ForEach(list.sections) { section(list, $0) }
                 if list.more == true {
                     ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -102,89 +113,33 @@ struct ListScreen: View {
                     ForEach(scopes) { Text($0.label).tag($0.id) }
                 }
             } label: {
-                Image(systemName: chosen == first.id ? symbol : symbol + ".fill")
-                    .font(.title3).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
+                ControlSymbol(name: symbol, on: chosen != first.id)
             }
             .buttonStyle(.borderless).tint(.primary)
             .accessibilityLabel(name).accessibilityValue(scopes.first { $0.id == chosen }?.label ?? "")
         }
     }
 
-    private func tabPicker(_ tabs: [ChoiceModel], _ tab: String?) -> some View {
-        TabLine(tabs: tabs, chosen: tab ?? tabs[0].id) { store.act(.list, "tab", $0) }
-            .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
-    }
+    /// At the start of a place there is no title, so a list without any choice still says its name here.
+    private func hasControls(_ list: ListModel) -> Bool { root || !list.views.isEmpty || (list.tabs?.count ?? 0) > 1 || list.scopes?.isEmpty == false }
 
-    /// The view on the left, what changes it on the right.
     private func controls(_ list: ListModel) -> some View {
-        let current = list.views.first { $0.on == true }
-        let active = list.tools.contains { $0.on == true }
-        return HStack(spacing: 4) {
-            Menu {
-                Picker("View", selection: Binding(get: { current?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(.list, "view", $0) })) {
-                    ForEach(list.views) { Label($0.label, systemImage: $0.symbol ?? "list.bullet").tag($0.id) }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: current?.symbol ?? "list.bullet")
-                    Text(current?.label ?? "View").lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
-                }
-                .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                .padding(.horizontal, 14).frame(minHeight: 36)
-                .background(Palette.raised, in: Capsule())
-                .frame(minHeight: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("View").accessibilityValue(current?.label ?? "").accessibilityIdentifier("list-view")
-            Spacer(minLength: 8)
-            Button {
-                if searches { closeSearch(); store.act(.list, "search", "") } else { searches = true; focus = .search }
-            } label: { symbol(searches ? "xmark" : "magnifyingglass") }
-                .accessibilityLabel(searches ? "Close search" : "Search this list")
-            Menu {
-                ForEach(list.tools) { tool in
-                    if let choices = tool.choices { pick(tool, from: choices) } else { Button { Haptics.shared.play(.soft); store.act(.list, "tool", tool.id) } label: {
-                        Label(tool.label, systemImage: tool.symbol ?? "circle")
-                        if tool.on == true { Text("On") }
-                    } }
-                }
-            } label: { symbol(active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") }
-                .accessibilityLabel("View options").accessibilityIdentifier("list-options")
-        }
-        .buttonStyle(.borderless).tint(.primary)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0))
-    }
-
-    /// A tool with a few answers asks for them right in the menu.
-    private func pick(_ tool: ChoiceModel, from choices: [ChoiceModel]) -> some View {
-        let chosen = choices.first { $0.on == true }
-        return Picker(selection: Binding(get: { chosen?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(.list, "tool", tool.id, $0) })) {
-            ForEach(choices) { Text($0.label).tag($0.id) }
-        } label: {
-            Label(tool.label, systemImage: tool.symbol ?? "circle")
-            Text(chosen?.label ?? "")
-        }
-        .pickerStyle(.menu)
+        let nameless = list.views.isEmpty && (list.tabs?.count ?? 0) < 2
+        return ScreenControls(store: store, part: .list, name: root && nameless ? list.title : nil, tabs: list.tabs ?? [], tab: list.tab, views: list.views, tools: list.tools,
+                              find: list.views.isEmpty ? nil : "Search this list", searches: searches) {
+            if searches { closeSearch(); store.act(.list, "search", "") } else { searches = true; focus = .search }
+        } extra: { scope(list) }
     }
 
     private func closeSearch() { words = ""; searches = false; if focus == .search { focus = nil } }
 
-    private func symbol(_ name: String) -> some View {
-        Image(systemName: name).font(.title3).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
-            .contentTransition(.symbolEffect(.replace))
-    }
-
     private var searchField: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Palette.quiet)
+            Image(sign: "magnifyingglass").foregroundStyle(Palette.quiet)
             TextField("Search this list", text: $words).focused($focus, equals: .search)
                 .submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
         }
         .padding(.horizontal, 12).frame(minHeight: 44).background(Palette.raised, in: Capsule())
-        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0))
         .onChange(of: words) { store.act(.list, "search", words) }
     }
 
@@ -192,7 +147,8 @@ struct ListScreen: View {
 
     @ViewBuilder private func section(_ list: ListModel, _ section: SectionModel) -> some View {
         let rows = store.rows(section.rows)
-        if section.title != nil || !rows.isEmpty {
+        if section.faces == true { FaceShelf(rows: rows) { store.tap(.list, $0) } }
+        else if section.title != nil || !rows.isEmpty {
             Section {
                 ForEach(rows) { ListRow(store: store, part: .list, row: $0, letter: page == "mail") }
                     .onMove(perform: list.sortable == true ? { move(rows, from: $0, to: $1, in: section.id) } : nil)
@@ -257,9 +213,8 @@ struct ListScreen: View {
     /// Title and controls where they are no rows of a list of iOS.
     private func top(_ list: ListModel) -> some View {
         VStack(spacing: 0) {
-            ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) { scope(list) }.padding(.horizontal, 4)
-            if let tabs = list.tabs { tabPicker(tabs, list.tab).padding(.top, 10) }
-            controls(list).padding(.top, 4)
+            if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon).padding(.horizontal, 4) }
+            if hasControls(list) { controls(list) }
             if searches { searchField.padding(.top, 4) }
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
@@ -295,7 +250,7 @@ struct ListScreen: View {
                 Spacer(minLength: 8)
                 if let create = list.create {
                     Button { Haptics.shared.play(.soft); write(in: section.id) } label: {
-                        Image(systemName: "plus").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
+                        Image(sign: "plus").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .accessibilityLabel("\(create.label) in \(section.title ?? "")")
                 }
@@ -400,7 +355,7 @@ struct ListScreen: View {
     private func newButton(_ create: ListModel.Create, in group: String) -> some View {
         Button { Haptics.shared.play(.soft); write(in: group) } label: {
             HStack(spacing: 12) {
-                Image(systemName: "plus").font(.body.weight(.medium)).frame(width: 28, height: 28)
+                SignView(name: "plus").frame(width: 28, height: 28)
                 Text(create.label).font(.body)
                 Spacer(minLength: 0)
             }
@@ -518,7 +473,7 @@ private struct DaySheet: View {
                     quick("Tomorrow", "sunrise", 1)
                     quick("Next week", "calendar.badge.clock", Self.toMonday)
                     if asked.action.day?.isEmpty == false {
-                        Button { choose("") } label: { Label("No date", systemImage: "xmark.circle") }.tint(.primary)
+                        Button { choose("") } label: { Label("No date", sign: "xmark.circle") }.tint(.primary)
                     }
                 }
                 .listRowBackground(Palette.card)
@@ -531,7 +486,7 @@ private struct DaySheet: View {
             .screenList()
             .navigationTitle(asked.action.label)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() }.tint(.primary) } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", sign: "xmark") { dismiss() }.tint(.primary) } }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -541,7 +496,7 @@ private struct DaySheet: View {
         let to = Calendar.current.date(byAdding: .day, value: days, to: .now) ?? .now
         return Button { choose(Self.text(to)) } label: {
             HStack {
-                Label(label, systemImage: symbol)
+                Label(label, sign: symbol)
                 Spacer(minLength: 8)
                 Text(to.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "en_US")))).foregroundStyle(Palette.quiet)
             }

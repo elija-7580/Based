@@ -63,7 +63,7 @@ struct PanelScreen: View {
                     .accessibilityLabel(searches ? "Close search" : search.placeholder).accessibilityIdentifier("panel-search")
             }
             if let tools = panel.tools, !tools.isEmpty {
-                Menu { ForEach(tools) { tool($0) } } label: { ControlSymbol(name: "line.3.horizontal.decrease.circle") }
+                Menu { ForEach(tools) { tool($0) } } label: { ControlSymbol(name: "line.3.horizontal.decrease") }
                     .accessibilityLabel("View options").accessibilityIdentifier("panel-options")
             }
         }
@@ -182,11 +182,11 @@ struct FormLine: View {
         Menu {
             ForEach(actions) { action in
                 Button(role: action.danger == true ? .destructive : nil) { store.run(action, on: row, in: part) } label: {
-                    if let symbol = action.symbol { Label(action.label, systemImage: symbol) } else { Text(action.label) }
+                    if let symbol = action.symbol { Label(action.label, sign: symbol) } else { Text(action.label) }
                 }
             }
         } label: {
-            Image(systemName: "ellipsis").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
+            Image(sign: "ellipsis").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .padding(.trailing, -12).accessibilityLabel("More for \(row.title)")
     }
@@ -223,7 +223,7 @@ struct MenuItems: View {
     }
 
     @ViewBuilder private func words(_ entry: Entry) -> some View {
-        if let symbol = entry.item.symbol { Label(entry.label, systemImage: symbol) } else { Text(entry.label) }
+        if let symbol = entry.item.symbol { Label(entry.label, sign: symbol) } else { Text(entry.label) }
         if let detail = entry.item.detail { Text(detail) }
     }
 }
