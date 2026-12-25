@@ -118,7 +118,12 @@ test("Home wählen im Menü oben rechts: auf der Seite und in der Übersicht", a
   expect(await stored(page, "based.startPage")).toBe(id);
   await expect(page.getByTestId("home-toast")).toContainText("Home opens “My start”");
   await page.getByTestId("home-toast").getByRole("button", { name: "Undo" }).click();
-  expect(await stored(page, "based.startPage")).toBeNull();
+  await expect.poll(() => stored(page, "based.startPage")).toBeNull();
+  // Wie überall: ⇧⌘Z wählt sie wieder, ⌘Z nimmt die Wahl zurück, auch ohne den Hinweis.
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(() => stored(page, "based.startPage")).toBe(id);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => stored(page, "based.startPage")).toBeNull();
 });
 
 test("ohne AI: die automatisch besetzte Home-Seite überschreibt die gewählte nicht", async ({ page }) => {

@@ -1120,7 +1120,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         const before = startPage.withAgents();
         startPage.set(p.id);
         setPickingHome(false);
-        setToast({ text: `Home opens “${p.label}”`, undo: () => startPage.set(before) });
+        say(`Home opens “${p.label}”`, async () => startPage.set(before), async () => startPage.set(p.id));
       }} />}
       <BasedToast open={!!toast} onClose={closeToast} testID="home-toast"
         action={toast?.undo ? <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => { toast.undo?.(); setToast(undefined); }} /> : undefined}>
