@@ -1,6 +1,25 @@
 # @based/website – basednotes.app
 
-Die Marketing-Website von Based. Quelle sind die Artboards aus dem Design-Canvas „Based – Website“ (v7), unverändert in
+**Seit dem 25. 12. 2026 kommt basednotes.app aus `src/next`** (Aufbau, Gestaltung und Regeln: [`src/next/README.md`](src/next/README.md)):
+
+```bash
+pnpm --filter @based/website build      # src/next → public/
+pnpm --filter @based/website waitlist   # Warteliste-Dienst auf :8790 (WAITLIST_ORIGINS=http://localhost:4321 lokal)
+pnpm --filter @based/website serve      # Vorschau auf http://localhost:4321, /api/* geht an den Dienst
+pnpm --filter @based/website test
+```
+
+`public/` wird mit committet; ein Test vergleicht es mit einem frischen Bau. Online geht, was auf dem Branch `deploy`
+liegt ([`deploy/website/README.md`](../../deploy/website/README.md)), und das nur mit Elijas Ja. Docs, Imprint, Privacy
+und Download kommen weiter aus `src/docs`, `src/legal` und `src/info`: dort ändern, dann neu bauen.
+
+**Zurück zum alten Stand:** `public/` aus dem Commit 488b87ed8 holen und auf `deploy` legen.
+
+## Die alte Website (bis 25. 12. 2026)
+
+`scripts/build.mjs` baut sie noch nach `public-old/` (nicht im Git). Sie bleibt, bis die Umstellung sich gesetzt hat.
+
+Quelle sind die Artboards aus dem Design-Canvas „Based – Website“ (v7), unverändert in
 `src/pages/*.dc.html`. Sie sind identisch mit `website/canvas/` auf dem Branch `website` (dort erzeugt `website/src/build.py`
 sie aus den Seitenquellen). Nach einer Änderung dort die Dateien hierher kopieren und neu bauen. Dieser Build ersetzt den
 älteren GitHub-Pages-Export (`website/export`, Branch `gh-pages`), weil die Seite jetzt auf dem eigenen Server mit Warteliste läuft. `scripts/build.mjs` macht daraus die statische Seite in `public/`:
@@ -29,12 +48,3 @@ sie aus den Seitenquellen). Nach einer Änderung dort die Dateien hierher kopier
   nennen die Adresse mit Schrägstrich am Ende (`/workspace/`), weil der Server `/workspace` dorthin umleitet. Impressum und
   Datenschutz haben eine eigene Beschreibung (`LEGAL` in `build.mjs`). Test: `seo audit (1.12.2026)`.
 - `src/legal/`: Impressum (Offenlegung § 25 MedienG) und Datenschutzerklärung, Deutsch mit kurzer englischer Zusammenfassung.
-
-```bash
-pnpm --filter @based/website build      # → public/
-pnpm --filter @based/website waitlist   # Warteliste-Dienst auf :8790 (WAITLIST_ORIGINS=http://localhost:4321 lokal)
-pnpm --filter @based/website serve      # Vorschau auf http://localhost:4321, /api/* geht an den Dienst
-pnpm --filter @based/website test       # Build-Prüfungen + Warteliste
-```
-
-Online stellen: [`deploy/website/README.md`](../../deploy/website/README.md).

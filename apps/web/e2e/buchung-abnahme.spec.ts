@@ -499,8 +499,13 @@ test("Dialog und Buchungsseite passen in 1280 × 820, 900 × 600 und 1728 × 100
       const small = await guest.locator("#times label, #submit, #day").evaluateAll((all) => all.filter((el) => el.getBoundingClientRect().height < 44).length);
       expect(small).toBe(0);
       // Das Zeichen ist auf dunklem Grund hell (es war dunkel auf dunkel).
-      const mark = await guest.locator("header svg path").evaluate((el) => getComputedStyle(el).stroke);
-      expect(mark).toBe(colorScheme === "dark" ? "rgb(246, 246, 239)" : "rgb(38, 38, 34)");
+      const mark = await guest.locator("header svg path").evaluateAll((parts) => parts.flatMap((el) => {
+        const { fill, stroke } = getComputedStyle(el);
+        return [fill, stroke].filter((paint) => paint !== "none");
+      }));
+      // B, zwei Beine, zwei Schuhe: alles in derselben Tinte
+      expect(mark.length).toBeGreaterThanOrEqual(5);
+      expect([...new Set(mark)]).toEqual([colorScheme === "dark" ? "rgb(246, 246, 239)" : "rgb(38, 38, 34)"]);
       if (shoot) await guest.screenshot({ path: `${screens}web-booking-page-${colorScheme}-${viewport.width}.png`, fullPage: true });
       await context.close();
     }
