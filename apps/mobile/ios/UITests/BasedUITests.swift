@@ -85,7 +85,7 @@ final class BasedUITests: XCTestCase {
         // From the edge, held halfway: the page follows the finger and Home lies below.
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
         edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        XCTAssertTrue(app.navigationBars.buttons["native-back"].waitForNonExistence(withTimeout: 8), "The swipe from the edge did not go back")
+        XCTAssertTrue(app.navigationBars.buttons["native-back"].waitForNonExistence(timeout: 8), "The swipe from the edge did not go back")
         photo("08b-swiped-back")
         row("Launch plan")
         bar("native-Page menu")
