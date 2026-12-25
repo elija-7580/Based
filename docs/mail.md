@@ -496,8 +496,9 @@ Der Inhalt einer Mail steht in den Ergebnissen in einem eigenen Block und gilt a
 **Läufe auf dem Server** (Zeitpläne, Routinen wie „When mail arrives“): `createApp` gibt `app.mail` an
 `agentEngine(store, { mail })` weiter (nicht mit `mail: false`), `ServerAgents` (`apps/server/src/agent-engine.ts`)
 hängt `mailToolHost(mail)` an die Workspace-Werkzeuge. Das gilt für Läufe über einen **API-Anbieter** (Anthropic,
-OpenAI-kompatible, Ollama). Läufe über ein **Abo** (Claude über Claude Code, ChatGPT über Codex, weitere CLIs) nehmen
-keine Werkzeuge aus dem Serverprozess an und haben deshalb keine Mail-Werkzeuge.
+OpenAI-kompatible, Ollama). Läufe über ein **Abo** (Claude über Claude Code, ChatGPT über Codex, weitere CLIs) lesen
+dieselben Werkzeuge über `/mcp?run=<id>` (Chats über `/mcp?connections=chat`). Dort stehen sie auch ohne Konto in der
+Liste, weil die CLI die Liste nur beim Start liest.
 
 Für `mail_send` speichert der Server den Aufruf und das Transkript. Die App zeigt die Frage auch ohne lokales
 Modell an. Eine Freigabe gilt einmal für den gespeicherten Aufruf auf dem Server. Bei geänderten Argumenten
