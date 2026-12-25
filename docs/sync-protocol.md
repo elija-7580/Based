@@ -145,7 +145,9 @@ Reply:
 
 `newer` lists records where the server already had a newer version than the pushed one (also when a pushed
 deletion lost against a newer edit). `deleted` (optional, may be missing from older servers) lists pushed
-records the server keeps deleted because its tombstone is newer. The client applies both. Push in batches of about 500 records.
+records the server keeps deleted because its tombstone is newer. The client applies both. Push in batches of about 500 records. When
+`info.sync` lists `pageBytes` and `gzip`, the TypeScript client sends up to 2,000 records or about 1 MiB of JSON per push,
+compressed; after a `413` (a proxy with a smaller limit) it goes back to 500 for the session.
 
 `restamped` (optional, TS server, BSD-427) lists pushed records (`{kind, id}`) whose stamp was more than an hour in
 the future; the server stored them with its own receive stamp (BSD-279) and sends that copy in `newer`. The client
