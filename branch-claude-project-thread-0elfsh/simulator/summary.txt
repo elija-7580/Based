@@ -1,11 +1,11 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
 /Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:29: error: -[BasedUITests.BasedUITests testWalk] : Failed to get screenshot: Timed out while requesting screenshot.
-Test Case '-[BasedUITests.BasedUITests testWalk]' failed (105.653 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-25 02:24:01.725.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-25 02:24:01.726.
-Test Suite 'All tests' failed at 2026-12-25 02:24:01.726.
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (73.590 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-25 03:12:50.627.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-25 03:12:50.628.
+Test Suite 'All tests' failed at 2026-12-25 03:12:50.628.
 ** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-Test Case '-[BasedUITests.BasedUITests testWalk]' passed (148.166 seconds).
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (162.958 seconds).
 ** TEST EXECUTE SUCCEEDED **
