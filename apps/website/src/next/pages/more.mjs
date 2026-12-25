@@ -7,8 +7,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join as path } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GITHUB, SPONSORS, esc, faq, join, lines, open, sec, shot, split, status, table } from "../lib/html.mjs";
-import { chip, desk, facing, gaps, lanes, matrix, pen, plate, relay, sheet, shifts, side, tiles, typed } from "../lib/pairs.mjs";
+import { chip, desk, facing, gaps, keys, lanes, matrix, pen, plate, relay, sheet, shifts, side, tiles, typed } from "../lib/pairs.mjs";
 import { PRICE } from "../lib/facts.mjs";
+import { KEYS, MAP, ROWS } from "../lib/keys.mjs";
 import { invoice } from "../lib/paper.mjs";
 import { fix, ring, strike, under } from "../lib/pen.mjs";
 import { STATUS, flowScene } from "./home.mjs";
@@ -133,29 +134,22 @@ const mcp = {
 };
 
 /* ---------- Keyboard ---------- */
-const MAP = {
-  Everywhere: { c: "Create", "/": "Search", "?": "Show shortcuts", g: "Go to: then H Home, I Inbox, T Tasks, D Calendar, M Mail, A Agents", s: "Split: then S or C", j: "Next in a list", k: "Previous in a list", e: "Mark as done", x: "Select" },
-  Tasks: { n: "New task", s: "Change status", e: "Complete", w: "Assign to a person or an agent", j: "Next task", k: "Previous task", x: "Select", 1: "First view", 2: "Second view", 3: "Third view" },
-  Mail: { j: "Next conversation", k: "Previous conversation", e: "Archive", r: "Reply", u: "Unread", l: "Flag", "#": "Trash", "/": "Search mail" },
-  Calendar: { n: "New event", q: "Quick entry as a sentence", d: "Day", w: "Week", m: "Month", y: "Year", l: "List", h: "Hide the weekend", t: "Today", "[": "Back", "]": "Forward", "-": "Fewer days", "=": "More days" },
-  Agents: { a: "Allow", d: "Deny", n: "Assign a task", r: "Retry a failed run", j: "Next run", k: "Previous run" },
-};
-const ROWS = ["1234567890-=", "qwertyuiop[]", "asdfghjkl", "zxcvbnm,./"];
-const KEYS = [
-  ["Everywhere", [["Search", "⌘K"], ["New", "⌘N"], ["New page", "⌥⌘N"], ["Chat", "⌘J"], ["Settings", "⌘,"], ["Show or hide the sidebar", "⌘\\"], ["Back and forward", "⌘[ ⌘]"], ["Light and dark", "⇧⌘L"], ["Link something", "⌥⌘L"], ["Share", "⌥⌘S"], ["New tab, close tab", "⌘T ⌘W"]]],
-  ["Go to", [["Home", "G H"], ["Inbox", "G I"], ["Tasks", "G T"], ["Projects", "G R"], ["Calendar", "G D"], ["Mail", "G M"], ["Agents", "G A"], ["Library", "G L"], ["Drive", "G V"], ["People", "G U"], ["Calls", "G P"], ["Connections", "G O"], ["Trash", "G X"]]],
-  ["Requests", [["Allow", "A"], ["Always allow", "⇧A"], ["Deny", "D"]]],
-  ["Lists", [["Move", "J K"], ["Open", "↵"], ["Open beside", "⌥↵"], ["Done", "E"], ["Select", "X"]]],
-  ["Tasks", [["New task", "N"], ["Status", "S"], ["Complete", "E"], ["Assign", "W"], ["Views", "1 … 9"]]],
-  ["Mail", [["Archive", "E"], ["Reply", "R"], ["Unread", "U"], ["Flag", "L"], ["Trash", "#"]]],
-  ["Calendar", [["New event", "N"], ["Quick entry", "Q"], ["Day, week, month, year", "D W M Y"], ["List", "L"], ["Weekend", "H"], ["More or fewer days", "+ -"], ["Today", "T"], ["Duplicate", "⌘D"]]],
+/** One key, and what it means in the areas that know it. */
+const SAME = [
+  ["Something new", "A task, a mail, an event, a person, a file. N is the big button of the area you are in.", ["N"]],
+  ["Done with it", "Completes a task, archives a mail, puts a person in the archive.", ["E"]],
+  ["Give it away", "To a person, an agent or a squad. Works on tasks, mail and people.", ["A"]],
+  ["Take several", "One, up to here, all of them. Then E or ⌫ goes for the lot.", ["X", "⇧X", "⌘A"]],
+  ["Answer an agent", "Allow, always allow, deny. The oldest request on the screen comes first.", ["Y", "⇧Y", "D"]],
+  ["Take it back", "Undoes the last thing you did, even if you have moved on to another area.", ["⌘Z"]],
 ];
 const keyboard = {
-  path: "/keyboard/", name: "Keyboard", crumbs: R, date: D,
+  path: "/keyboard/", name: "Keyboard", crumbs: R, date: "2026-12-25",
   title: "Keyboard shortcuts for tasks, mail, calendar and agents",
   description: "Every keyboard shortcut in Based on one page: search, tasks, mail, calendar and agent approvals. Try them on the interactive keyboard, then filter.",
   body: open(`Keep your hands ${under("where they are")}.`, "The way to the mouse is short, and you take it all day. Based has keyboard shortcuts for tasks, mail, calendar and agent approvals. Hold ⌘ in the app and every button shows its key, so you learn them while you work.") +
-    `<section class="band flush"><div class="wrap" data-keyboard><script type="application/json">${JSON.stringify(Object.fromEntries(Object.entries(MAP).map(([a, m]) => [a, Object.fromEntries(Object.entries(m).map(([k, v]) => [k === "?" ? "/" : k === "#" ? "3" : k, k === "?" ? "Search. With Shift: show shortcuts" : k === "#" ? "With Shift: trash" : v]))])))}</script><fieldset class="opts"><legend class="opts-l">Area</legend>${Object.keys(MAP).map((a, i) => `<label class="opt"><input type="radio" name="area" value="${a}"${i ? "" : " checked"}>${a}</label>`).join("")}</fieldset><div class="scene"><div class="kb">${ROWS.map((r) => `<div class="kb-r">${[...r].map((k) => `<button type="button" class="key" data-key="${k}"${k in MAP.Everywhere || k === "/" ? " data-on" : ""}>${k.toUpperCase()}</button>`).join("")}</div>`).join("")}</div><p class="kb-s" data-key-says aria-live="polite">Everywhere: press a key or point at one.</p></div></div></section>` +
+    `<section class="band flush"><div class="wrap" data-keyboard><script type="application/json">${JSON.stringify(Object.fromEntries(Object.entries(MAP).map(([a, m]) => [a, Object.fromEntries(Object.entries(m).map(([k, [says]]) => [k, says]))])))}</script><fieldset class="opts"><legend class="opts-l">Area</legend>${Object.keys(MAP).map((a, i) => `<label class="opt"><input type="radio" name="area" value="${a}"${i ? "" : " checked"}>${a}</label>`).join("")}</fieldset><div class="scene"><div class="kb">${ROWS.map((r) => `<div class="kb-r">${[...r].map((k) => `<button type="button" class="key" data-key="${k}"${k in MAP.Everywhere ? " data-on" : ""}${k === "⌫" ? ' aria-label="Backspace"' : ""}>${k.toUpperCase()}</button>`).join("")}</div>`).join("")}</div><p class="kb-s" data-key-says aria-live="polite">Everywhere: press a key or point at one.</p></div></div></section>` +
+    sec("Learn a key once.", "It does the same thing wherever you are, so there is one list to remember and not one per area.", tiles(SAME.map(([h, p, k]) => [h, p, keys(k)]), "caps")) +
     `<section class="band"><div class="wrap" data-filter><div class="head"><h2>The whole list</h2><p><label class="sr" for="key-q">Filter shortcuts</label><input type="search" id="key-q" placeholder="Filter, for example calendar"></p></div><div class="keys">${KEYS.map(([h, l]) => `<section data-group><h3>${h}</h3>${l.map(([n, k]) => `<p data-row>${n}<span class="sr"> ${h} </span><span>${kbd(k)}</span></p>`).join("")}</section>`).join("")}</div><p data-none hidden>No shortcut with that name.</p></div></section>`,
   faq: [["Do the shortcuts work on Windows and Linux?", "In the web app, yes. Use Ctrl where this page shows ⌘."], ["Can I change them?", "Not yet."]],
   next: [["/mail/", "Mail", "Try J, K and E in the demo."], ["/calendar/", "Calendar", "The sentence field."], ["/tasks/", "Tasks", "Move cards with the arrow keys."]],

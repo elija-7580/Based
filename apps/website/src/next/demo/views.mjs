@@ -50,7 +50,7 @@ const btn = (label, action, { key, cls = "", k, disabled } = {}) => `<button typ
 /** One request with Deny and Allow. Only the first carries the blue button and the keys. */
 const ask = (r, first) => `<div class="ask" data-f="r:${r.id}">
   ${circle(r.status, "r:" + r.id)}<button type="button" class="ask-t" data-do="run:${r.id}" data-k="ask-${r.id}"><strong>${esc(r.title)}</strong><span>${esc(r.who)} ${esc(r.wants)}</span></button>
-  <span class="ask-b">${btn("Deny", "deny:" + r.id, { key: first ? "D" : "", k: "deny-" + r.id })}${btn("Allow", "allow:" + r.id, { key: first ? "A" : "", cls: first ? "blue" : "", k: "allow-" + r.id })}</span></div>`;
+  <span class="ask-b">${btn("Deny", "deny:" + r.id, { key: first ? "D" : "", k: "deny-" + r.id })}${btn("Allow", "allow:" + r.id, { key: first ? "Y" : "", cls: first ? "blue" : "", k: "allow-" + r.id })}</span></div>`;
 
 const head = (title, right = "") => `<header class="ah"><strong>${title}</strong><span class="ah-r">${right}</span></header>`;
 
@@ -112,7 +112,7 @@ function mail(s) {
   const list = findMails(s.mails, s.q), m = s.mails.find((x) => x.id === s.mail && !x.archived);
   return head("Mail", `${s.mails.filter((x) => x.unread && !x.archived).length || "0"} unread`) + `<div class="a-mail"><div class="ml"><label class="ms">${icon("search")}<span class="sr">Search mail</span><input data-in="q" data-k="q" value="${esc(s.q)}" placeholder="from:lena or has:attachment" autocomplete="off"></label><div class="mls" data-scroll="mail">
   ${list.map((x) => `<button type="button" class="mr" data-f="m:${x.id}" data-do="mail:${x.id}" data-k="m-${x.id}" aria-pressed="${x.id === s.mail}" data-unread="${!!x.unread}"><strong>${esc(x.from)}</strong><time>${x.at}</time><span>${esc(x.subject)}</span></button>`).join("") || `<p class="a-none">No mail matches.</p>`}</div></div>
-  <div class="mv">${m ? `<div class="mb">${btn("Archive", "archive:" + m.id, { key: "E", k: "mb-e" })}${btn(m.task ? "Task added" : "Make a task", "mailTask:" + m.id, { k: "mb-t", disabled: m.task })}${btn(m.agent ? "Writer is on it" : "Assign to agent", "mailAgent:" + m.id, { k: "mb-a", disabled: m.agent })}</div><div data-lv="3">${esc(m.subject)}</div><p class="mf">${ava(m.from)}<span><strong>${esc(m.from)}</strong>${esc(m.addr)}</span></p>${m.text.map((t) => `<p>${esc(t)}</p>`).join("")}${m.file ? `<p class="att">${icon("file")}${esc(m.file)}</p>` : ""}` : `<p class="a-none mid">Choose a conversation. J and K move, E archives.</p>`}</div></div>`;
+  <div class="mv">${m ? `<div class="mb">${btn("Archive", "archive:" + m.id, { key: "E", k: "mb-e" })}${btn(m.task ? "Task added" : "Make a task", "mailTask:" + m.id, { key: "T", k: "mb-t", disabled: m.task })}${btn(m.agent ? "Writer is on it" : "Assign to agent", "mailAgent:" + m.id, { key: "A", k: "mb-a", disabled: m.agent })}</div><div data-lv="3">${esc(m.subject)}</div><p class="mf">${ava(m.from)}<span><strong>${esc(m.from)}</strong>${esc(m.addr)}</span></p>${m.text.map((t) => `<p>${esc(t)}</p>`).join("")}${m.file ? `<p class="att">${icon("file")}${esc(m.file)}</p>` : ""}` : `<p class="a-none mid">Choose a conversation. J and K move, E archives.</p>`}</div></div>`;
 }
 
 function agents(s) {
@@ -121,7 +121,7 @@ function agents(s) {
   const first = s.runs.find((x) => x.status === "needs");
   return head("Agents", `${s.runs.filter((x) => x.status === "needs").length} need you`) + `<div class="a-runs"><div class="rb">${cols.map(([id, label, st]) => { const l = s.runs.filter((x) => st.includes(x.status)); return `<section class="bcol"><div data-lv="4" class="grp">${circle(id)}${label} <span class="n">${l.length || ""}</span></div>${l.map((x) => `<button type="button" class="bc" data-f="r:${x.id}" data-do="run:${x.id}" data-k="rb-${x.id}" aria-pressed="${x.id === r.id}"><span class="who">${circle(x.status, "r:" + x.id)}${esc(x.who)}</span><strong>${esc(x.title)}</strong></button>`).join("")}</section>`; }).join("")}</div>
   <aside class="rd"><div data-lv="3">${esc(r.title)}</div><p class="rs">${circle(r.status)}${esc(r.who)}, ${(WORD[r.status] ?? "").toLowerCase()}</p>${r.mail ? `<blockquote>${esc(r.detail)}</blockquote>` : `<p>${esc(r.detail)}</p>`}
-  ${r.status === "needs" ? `<p class="rw">${esc(r.who)} ${esc(r.wants)}.</p><span class="ask-b">${btn("Deny", "deny:" + r.id, { key: first === r ? "D" : "", k: "deny-" + r.id })}${btn("Allow", "allow:" + r.id, { key: first === r ? "A" : "", cls: "blue", k: "allow-" + r.id })}</span>` : r.status === "failed" ? btn("Retry", "retry:" + r.id, { key: "R", k: "retry" }) : ""}
+  ${r.status === "needs" ? `<p class="rw">${esc(r.who)} ${esc(r.wants)}.</p><span class="ask-b">${btn("Deny", "deny:" + r.id, { key: first === r ? "D" : "", k: "deny-" + r.id })}${btn("Allow", "allow:" + r.id, { key: first === r ? "Y" : "", cls: "blue", k: "allow-" + r.id })}</span>` : r.status === "failed" ? btn("Retry", "retry:" + r.id, { key: "R", k: "retry" }) : ""}
   <div data-lv="4">Steps</div><ol class="steps">${r.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></aside></div>`;
 }
 

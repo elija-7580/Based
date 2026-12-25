@@ -241,7 +241,7 @@ const C = [
 /** The part of the demo that shows what the comparison is about. */
 const TRY = {
   notion: ["database", "", "Switch the views. The rows stay the same."], macro: ["home", "", "Allow a request, open Mail, turn a mail into a task."], linear: ["tasks", "list", "Complete a task, or switch to the board and drag one."],
-  multica: ["agents", "", "Press Allow, or A, and watch the run move."], plane: ["tasks", "gantt", "Keys 1, 2 and 3 switch the view."], appflowy: ["database", "gallery", "Switch the views. The rows stay the same."],
+  multica: ["agents", "", "Press Allow, or Y, and watch the run move."], plane: ["tasks", "gantt", "Keys 1, 2 and 3 switch the view."], appflowy: ["database", "gallery", "Switch the views. The rows stay the same."],
   anytype: ["page", "", "Click into the empty line and type / for blocks."], obsidian: ["page", "", "Click into the empty line and type / for blocks."], superhuman: ["mail", "", "J and K move, E archives. Search with from:lena."],
   busycal: ["calendar", "", "Type \"Dinner with Mara Friday 7pm\" and press Enter."], things: ["tasks", "list", "Click a circle to complete a task."],
 };

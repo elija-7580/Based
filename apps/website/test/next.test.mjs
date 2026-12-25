@@ -18,6 +18,7 @@ import { SCREENS, app } from "../src/next/demo/views.mjs";
 import { world } from "../src/next/demo/world.mjs";
 import { MARK } from "../src/next/lib/brand.mjs";
 import { NAMES, art } from "../src/next/lib/ink.mjs";
+import { KEYS, MAP, ROWS } from "../src/next/lib/keys.mjs";
 import { DESK, drawing, tone } from "../src/next/lib/look.mjs";
 import { VIEW_NAMES } from "../src/next/lib/pairs.mjs";
 import { SENTENCES } from "../src/next/pages/product.mjs";
@@ -242,4 +243,50 @@ test("Tab icons bring their own background and get a new address with every new 
 test("The key for IndexNow lies where Bing looks for it", () => {
   const [key] = readdirSync(OUT).filter((f) => /^[0-9a-f]{32}\.txt$/.test(f));
   assert.equal(readFileSync(join(OUT, key), "utf8"), key.slice(0, -4));
+});
+
+/** The app's own register, read as text: id of an entry to the keys it names. */
+function register() {
+  const src = (f) => readFileSync(new URL(`../../../${f}`, import.meta.url), "utf8");
+  const shared = Object.fromEntries([...src("packages/ui/src/actionKeys.ts").matchAll(/^ {2}(\w+): "([^"]+)",$/gm)].map((m) => [m[1], m[2]]));
+  const out = {};
+  for (const line of src("apps/web/src/shell/keymap.ts").split("\n")) {
+    const on = /\bon\("([\w.]+)", "(\w+)"/.exec(line), id = on?.[1] ?? /\{ id: "([\w.]+)"/.exec(line)?.[1];
+    if (!id) continue;
+    const keys = /\bkeys: (?:"((?:[^"\\]|\\.)*)"|ACTION_KEYS\.(\w+)|(ALLOW))/.exec(line);
+    out[id] = keys ? keys[1]?.replace(/\\(.)/g, "$1") ?? (keys[3] ? `${shared.allow} / ${shared.allowAlways}` : shared[keys[2]]) : shared[on?.[2]];
+  }
+  return out;
+}
+const SIGN = { Mod: "⌘", Shift: "⇧", Alt: "⌥", Enter: "↵", Backspace: "⌫" };
+/** "Mod+Shift+L" as a Mac writes it: ⇧⌘L. */
+const mac = (k) => { const p = k.split(/\+(?=.)/), last = p.pop(); return ["Alt", "Shift", "Mod"].filter((m) => p.includes(m)).map((m) => SIGN[m]).join("") + (SIGN[last] ?? last); };
+
+test("Every key on the website is the key in the app", () => {
+  const reg = register(), bad = [];
+  const has = (ids, want, where) => {
+    const l = ids.split(" ").flatMap((id) => { if (!reg[id]) bad.push(`${where}: ${id} is not in the app's register`); return (reg[id] ?? "").split(" / "); })
+      .flatMap((k) => k.includes("–") ? ["…", ..."123456789".slice(k[0] - 1, k.at(-1))] : mac(k).split(" "));
+    if (!want.split(" ").every((k) => l.includes(k))) bad.push(`${where}: shows ${want}, the app has ${l.join(", ")}`);
+  };
+  for (const [group, rows] of KEYS) for (const [name, keys, ids] of rows) has(ids, keys, `${group}, ${name}`);
+  for (const [area, keys] of Object.entries(MAP)) for (const [k, [name, ids]] of Object.entries(keys)) {
+    assert.ok(ROWS.some((r) => r.includes(k)), `${area}: no key ${k} on the drawn keyboard`);
+    has(ids, k === "=" ? "+" : k.toUpperCase(), `${area}, ${name}`);
+  }
+  assert.deepEqual(bad, []);
+  // The buttons of the small demo carry the same ones.
+  const w = { ...world(), palette: null }, html = Object.keys(SCREENS).map((x) => app({ ...w, screen: x })).join("");
+  for (const [label, id] of [["Allow", "approval.allow"], ["Deny", "approval.deny"], ["Archive", "list.done"], ["Make a task", "mail.task"], ["Assign to agent", "mail.assign"], ["Retry", "team.run"]]) {
+    const seen = new Set(attrs(html, new RegExp(`>${label}<kbd>([^<]+)</kbd>`, "g")));
+    if (label !== "Retry") assert.ok(seen.size, `${label} has no key in the demo`);
+    for (const k of seen) assert.ok(reg[id].split(" / ").includes(k), `${label} shows ${k}, the app has ${reg[id]}`);
+  }
+});
+
+test("The demo takes steps back one by one, also after the message is gone", () => {
+  const s = world(); s.screen = "mail"; const [a, b] = s.mails.map((m) => m.id);
+  act(s, "archive", a); act(s, "archive", b); act(s, "hush", s.toast);
+  act(s, "undo"); assert.deepEqual([a, b].map((id) => !!s.mails.find((m) => m.id === id).archived), [true, false]);
+  act(s, "undo"); assert.ok(s.mails.every((m) => !m.archived)); assert.deepEqual(act(s, "undo"), []);
 });

@@ -30,7 +30,7 @@ function world() {
     run: "wiki",
     q: "",
     palette: null,
-    toast: null,
+    toast: null, past: [],
     quick: "",
     say: "",
     tasks: [
@@ -133,7 +133,7 @@ const btn = (label, action, { key, cls = "", k, disabled } = {}) => `<button typ
 /** One request with Deny and Allow. Only the first carries the blue button and the keys. */
 const ask = (r, first) => `<div class="ask" data-f="r:${r.id}">
   ${circle(r.status, "r:" + r.id)}<button type="button" class="ask-t" data-do="run:${r.id}" data-k="ask-${r.id}"><strong>${esc(r.title)}</strong><span>${esc(r.who)} ${esc(r.wants)}</span></button>
-  <span class="ask-b">${btn("Deny", "deny:" + r.id, { key: first ? "D" : "", k: "deny-" + r.id })}${btn("Allow", "allow:" + r.id, { key: first ? "A" : "", cls: first ? "blue" : "", k: "allow-" + r.id })}</span></div>`;
+  <span class="ask-b">${btn("Deny", "deny:" + r.id, { key: first ? "D" : "", k: "deny-" + r.id })}${btn("Allow", "allow:" + r.id, { key: first ? "Y" : "", cls: first ? "blue" : "", k: "allow-" + r.id })}</span></div>`;
 
 const head = (title, right = "") => `<header class="ah"><strong>${title}</strong><span class="ah-r">${right}</span></header>`;
 
@@ -195,7 +195,7 @@ function mail(s) {
   const list = findMails(s.mails, s.q), m = s.mails.find((x) => x.id === s.mail && !x.archived);
   return head("Mail", `${s.mails.filter((x) => x.unread && !x.archived).length || "0"} unread`) + `<div class="a-mail"><div class="ml"><label class="ms">${icon("search")}<span class="sr">Search mail</span><input data-in="q" data-k="q" value="${esc(s.q)}" placeholder="from:lena or has:attachment" autocomplete="off"></label><div class="mls" data-scroll="mail">
   ${list.map((x) => `<button type="button" class="mr" data-f="m:${x.id}" data-do="mail:${x.id}" data-k="m-${x.id}" aria-pressed="${x.id === s.mail}" data-unread="${!!x.unread}"><strong>${esc(x.from)}</strong><time>${x.at}</time><span>${esc(x.subject)}</span></button>`).join("") || `<p class="a-none">No mail matches.</p>`}</div></div>
-  <div class="mv">${m ? `<div class="mb">${btn("Archive", "archive:" + m.id, { key: "E", k: "mb-e" })}${btn(m.task ? "Task added" : "Make a task", "mailTask:" + m.id, { k: "mb-t", disabled: m.task })}${btn(m.agent ? "Writer is on it" : "Assign to agent", "mailAgent:" + m.id, { k: "mb-a", disabled: m.agent })}</div><div data-lv="3">${esc(m.subject)}</div><p class="mf">${ava(m.from)}<span><strong>${esc(m.from)}</strong>${esc(m.addr)}</span></p>${m.text.map((t) => `<p>${esc(t)}</p>`).join("")}${m.file ? `<p class="att">${icon("file")}${esc(m.file)}</p>` : ""}` : `<p class="a-none mid">Choose a conversation. J and K move, E archives.</p>`}</div></div>`;
+  <div class="mv">${m ? `<div class="mb">${btn("Archive", "archive:" + m.id, { key: "E", k: "mb-e" })}${btn(m.task ? "Task added" : "Make a task", "mailTask:" + m.id, { key: "T", k: "mb-t", disabled: m.task })}${btn(m.agent ? "Writer is on it" : "Assign to agent", "mailAgent:" + m.id, { key: "A", k: "mb-a", disabled: m.agent })}</div><div data-lv="3">${esc(m.subject)}</div><p class="mf">${ava(m.from)}<span><strong>${esc(m.from)}</strong>${esc(m.addr)}</span></p>${m.text.map((t) => `<p>${esc(t)}</p>`).join("")}${m.file ? `<p class="att">${icon("file")}${esc(m.file)}</p>` : ""}` : `<p class="a-none mid">Choose a conversation. J and K move, E archives.</p>`}</div></div>`;
 }
 
 function agents(s) {
@@ -204,7 +204,7 @@ function agents(s) {
   const first = s.runs.find((x) => x.status === "needs");
   return head("Agents", `${s.runs.filter((x) => x.status === "needs").length} need you`) + `<div class="a-runs"><div class="rb">${cols.map(([id, label, st]) => { const l = s.runs.filter((x) => st.includes(x.status)); return `<section class="bcol"><div data-lv="4" class="grp">${circle(id)}${label} <span class="n">${l.length || ""}</span></div>${l.map((x) => `<button type="button" class="bc" data-f="r:${x.id}" data-do="run:${x.id}" data-k="rb-${x.id}" aria-pressed="${x.id === r.id}"><span class="who">${circle(x.status, "r:" + x.id)}${esc(x.who)}</span><strong>${esc(x.title)}</strong></button>`).join("")}</section>`; }).join("")}</div>
   <aside class="rd"><div data-lv="3">${esc(r.title)}</div><p class="rs">${circle(r.status)}${esc(r.who)}, ${(WORD[r.status] ?? "").toLowerCase()}</p>${r.mail ? `<blockquote>${esc(r.detail)}</blockquote>` : `<p>${esc(r.detail)}</p>`}
-  ${r.status === "needs" ? `<p class="rw">${esc(r.who)} ${esc(r.wants)}.</p><span class="ask-b">${btn("Deny", "deny:" + r.id, { key: first === r ? "D" : "", k: "deny-" + r.id })}${btn("Allow", "allow:" + r.id, { key: first === r ? "A" : "", cls: "blue", k: "allow-" + r.id })}</span>` : r.status === "failed" ? btn("Retry", "retry:" + r.id, { key: "R", k: "retry" }) : ""}
+  ${r.status === "needs" ? `<p class="rw">${esc(r.who)} ${esc(r.wants)}.</p><span class="ask-b">${btn("Deny", "deny:" + r.id, { key: first === r ? "D" : "", k: "deny-" + r.id })}${btn("Allow", "allow:" + r.id, { key: first === r ? "Y" : "", cls: "blue", k: "allow-" + r.id })}</span>` : r.status === "failed" ? btn("Retry", "retry:" + r.id, { key: "R", k: "retry" }) : ""}
   <div data-lv="4">Steps</div><ol class="steps">${r.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></aside></div>`;
 }
 
@@ -291,7 +291,7 @@ const id = (p) => `${p}${++n}`;
 
 function act(s, name, arg, parse) {
   const run = s.runs.find((r) => r.id === arg), task = s.tasks.find((t) => t.id === arg), mail = s.mails.find((m) => m.id === arg);
-  const say = (kind, text, undo) => { s.toast = { kind, text, undo: undo || null }; return { in: 5200, do: ["hush", s.toast] }; };
+  const say = (kind, text, undo) => { if (undo) s.past.push(undo); s.toast = { kind, text, undo: undo || null }; return { in: 5200, do: ["hush", s.toast] }; };
   switch (name) {
     case "hush": if (s.toast === arg) s.toast = null; return [];
     case "go": s.screen = arg; s.palette = null; return [];
@@ -318,7 +318,7 @@ function act(s, name, arg, parse) {
       return [say("stopped", "Denied. Nothing was changed.", { run: run.id })];
     }
     case "undo": {
-      const u = s.toast?.undo; s.toast = null;
+      const u = s.past.pop(); s.toast = null;
       if (!u) return [];
       const r = s.runs.find((x) => x.id === u.run);
       if (r) { r.status = "needs"; delete r.note; r.steps = r.steps.filter((x) => !/^(You said|Sent the|Finished)/.test(x)); }
@@ -391,7 +391,7 @@ function story(step) {
     0: `<div class="st-mail" data-f="o"><span class="ava">P</span><div><strong>Can you send the offer by Thursday?</strong><p>Priya Raman, 09:22</p><p class="st-q">We need the menu page and online reservations, the shop can wait.</p></div></div>`,
     1: `<div class="st-row" data-f="o">${circle("open", "o")}<strong>Send the offer to Harbour Café</strong><span>Urgent</span><span>Thu 14 Jan</span></div>`,
     2: `<div class="st-row" data-f="o">${circle("working", "o")}<strong>Send the offer to Harbour Café</strong><span>Writer</span><span>Working</span></div>`,
-    3: `<div class="st-ask" data-f="o"><p class="st-w">${circle("needs", "o")}<strong>Writer wants to send a mail</strong></p><blockquote>Hi Priya, the final offer is attached: menu page and reservations now, the shop later. Would Tuesday at 10:00 work for the timeline?</blockquote><p class="st-b"><button type="button" class="ab" data-story="no">Deny<kbd>D</kbd></button><button type="button" class="ab blue" data-story="yes">Allow<kbd>A</kbd></button></p></div>`,
+    3: `<div class="st-ask" data-f="o"><p class="st-w">${circle("needs", "o")}<strong>Writer wants to send a mail</strong></p><blockquote>Hi Priya, the final offer is attached: menu page and reservations now, the shop later. Would Tuesday at 10:00 work for the timeline?</blockquote><p class="st-b"><button type="button" class="ab" data-story="no">Deny<kbd>D</kbd></button><button type="button" class="ab blue" data-story="yes">Allow<kbd>Y</kbd></button></p></div>`,
     4: `<div class="st-row" data-f="o">${circle("done", "o")}<strong>Send the offer to Harbour Café</strong><span>Sent 09:41</span></div>`,
   }[step];
   const around = {
@@ -920,6 +920,7 @@ function mount(root) {
     const inside = root.contains(document.activeElement);
     if (!inside && !(over && (document.activeElement === document.body || !document.activeElement))) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); return go(s.palette === null ? "find" : "close"); }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && s.past.length && !field(e.target)) { e.preventDefault(); return go("undo"); }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (s.palette !== null) {
       if (e.key === "Escape") return go("close");
@@ -934,11 +935,14 @@ function mount(root) {
     if (g && Date.now() - g < 1200 && !s.bare) { g = 0; const to = { h: "home", i: "inbox", t: "tasks", d: "calendar", m: "mail", a: "agents" }[k]; if (to) return done("go", to); }
     if (k === "g") { g = Date.now(); return; }
     if (k === "z" && s.toast?.undo) return done("undo");
-    if ((k === "a" || k === "d") && need && ["home", "inbox", "agents"].includes(s.screen)) return done(k === "a" ? "allow" : "deny", need.id);
+    if ((k === "y" || k === "d") && need && ["home", "inbox", "agents"].includes(s.screen)) return done(k === "y" ? "allow" : "deny", need.id);
+    if (k === "/") { const q = root.querySelector("[data-in='q']"); if (q) { e.preventDefault(); return q.focus(); } if (!s.bare) return done("find"); }
     if (k === "r" && s.screen === "agents") { const f = s.runs.find((r) => r.id === s.run && r.status === "failed"); if (f) return done("retry", f.id); }
     if (s.screen === "mail") {
       const l = findMails(s.mails, s.q), i = l.findIndex((m) => m.id === s.mail);
       if (k === "e" && l[i]) return done("archive", s.mail);
+      if (k === "a" && l[i] && !l[i].agent) return done("mailAgent", s.mail);
+      if (k === "t" && l[i] && !l[i].task) return done("mailTask", s.mail);
       if ((k === "j" || k === "k") && l.length) return done("mail", l[Math.max(0, Math.min(l.length - 1, i + (k === "j" ? 1 : -1)))].id);
     }
     const views = s.screen === "tasks" ? ["tasksView", ["list", "board", "gantt"]] : s.screen === "database" ? ["dbView", ["table", "board", "timeline", "gallery", "chart"]] : null;
@@ -1255,7 +1259,7 @@ function keyboards() {
     el.addEventListener("pointerover", (e) => { const k = e.target.closest("[data-key]"); if (k) hint(k.dataset.key); });
     el.addEventListener("focusin", (e) => { const k = e.target.closest("[data-key]"); if (k) hint(k.dataset.key); });
     let seen = false; new IntersectionObserver((es) => { seen = es[0].isIntersecting; }, { threshold: 0.5 }).observe(el);
-    document.addEventListener("keydown", (e) => { const k = e.key.toLowerCase(); if (!seen || typing(e.target) || e.metaKey || e.ctrlKey || !keys.has(k)) return; keys.get(k).setAttribute("data-down", ""); hint(k); });
+    document.addEventListener("keydown", (e) => { const k = e.key === "Backspace" ? "⌫" : e.key.toLowerCase(); if (!seen || typing(e.target) || e.metaKey || e.ctrlKey || !keys.has(k)) return; keys.get(k).setAttribute("data-down", ""); hint(k); });
     document.addEventListener("keyup", () => { for (const k of keys.values()) k.removeAttribute("data-down"); });
     paint();
   }

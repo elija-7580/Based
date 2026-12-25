@@ -48,6 +48,7 @@ function mount(root) {
     const inside = root.contains(document.activeElement);
     if (!inside && !(over && (document.activeElement === document.body || !document.activeElement))) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); return go(s.palette === null ? "find" : "close"); }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z" && s.past.length && !field(e.target)) { e.preventDefault(); return go("undo"); }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (s.palette !== null) {
       if (e.key === "Escape") return go("close");
@@ -62,11 +63,14 @@ function mount(root) {
     if (g && Date.now() - g < 1200 && !s.bare) { g = 0; const to = { h: "home", i: "inbox", t: "tasks", d: "calendar", m: "mail", a: "agents" }[k]; if (to) return done("go", to); }
     if (k === "g") { g = Date.now(); return; }
     if (k === "z" && s.toast?.undo) return done("undo");
-    if ((k === "a" || k === "d") && need && ["home", "inbox", "agents"].includes(s.screen)) return done(k === "a" ? "allow" : "deny", need.id);
+    if ((k === "y" || k === "d") && need && ["home", "inbox", "agents"].includes(s.screen)) return done(k === "y" ? "allow" : "deny", need.id);
+    if (k === "/") { const q = root.querySelector("[data-in='q']"); if (q) { e.preventDefault(); return q.focus(); } if (!s.bare) return done("find"); }
     if (k === "r" && s.screen === "agents") { const f = s.runs.find((r) => r.id === s.run && r.status === "failed"); if (f) return done("retry", f.id); }
     if (s.screen === "mail") {
       const l = findMails(s.mails, s.q), i = l.findIndex((m) => m.id === s.mail);
       if (k === "e" && l[i]) return done("archive", s.mail);
+      if (k === "a" && l[i] && !l[i].agent) return done("mailAgent", s.mail);
+      if (k === "t" && l[i] && !l[i].task) return done("mailTask", s.mail);
       if ((k === "j" || k === "k") && l.length) return done("mail", l[Math.max(0, Math.min(l.length - 1, i + (k === "j" ? 1 : -1)))].id);
     }
     const views = s.screen === "tasks" ? ["tasksView", ["list", "board", "gantt"]] : s.screen === "database" ? ["dbView", ["table", "board", "timeline", "gallery", "chart"]] : null;
