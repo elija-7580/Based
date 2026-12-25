@@ -8,7 +8,7 @@ import { weekStartPref } from "./shell/storage.js";
 import { aiSetting } from "./shell/ai.js";
 import { isRunsDatabase, isTaskTracker, parseObjectLink, plainText, viewsForBlock } from "@based/core";
 import { AreaKeys } from "./shell/AreaFootKeys.js";
-import { DatabaseView, DBContext, RowProperties, ShellSlots, useDatabaseContext, type FormRenderProps, type MentionHost, type PeekOptions, type RowActions, type SystemListProps } from "@based/database-ui";
+import { DatabaseView, DBContext, RowProperties, ShellSlots, SystemFields, useDatabaseContext, type FormRenderProps, type MentionHost, type PeekOptions, type RowActions, type SystemFieldsProps, type SystemListProps } from "@based/database-ui";
 import "@based/database-ui/styles.css";
 // BSD-280: Formular-Ansicht (Astryx-Formfelder) erst bei Bedarf laden.
 const FormView = lazy(() => import("./database/FormView.js").then((m) => ({ default: m.FormView })));
@@ -27,6 +27,7 @@ import { ASSET_URL_PREFIX } from "@based/editor";
 import type { DatabaseViewProps } from "./slots.js";
 import { useAssignees } from "./tasks/assignees.js";
 import { sharedObjectActions } from "./shell/objects.js";
+import { NativeFields } from "./mobile/NativeFields.js";
 import { NativeList } from "./mobile/NativeList.js";
 import { nativeScreens } from "./mobile/nativeScreens.js";
 import { useIsPhone } from "./phone/usePhoneLayout.js";
@@ -53,19 +54,22 @@ const mentions: MentionHost = {
   },
 };
 
+const renderSystemFields = (p: SystemFieldsProps) => <NativeFields {...p} />;
 const renderForm = (p: FormRenderProps) => <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading form" />}><FormView {...p} /></Suspense>;
 
-export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly, onOpenPage, asPage, scope, historyEntry, createRowRef, native }: DatabaseViewProps) {
+export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly, onOpenPage, asPage, scope, historyEntry, createRowRef, native, drawn }: DatabaseViewProps) {
   // Ganze Seite: Datenbankseite, oder eine Inline-Datenbank, die per „Open as full page“ als Seite offen ist (BSD-255).
   const fullPage = store.blocks.get(blockID)?.type === "databasePage" || asPage === true;
   // BSD-205: Wochenbeginn aus Einstellungen → Language & region (sonst aus der Sprache des Systems).
   const weekStart = useSyncExternalStore(weekStartPref.subscribe, weekStartPref.get);
-  const nested = useContext(InPeek);
-  const peek = useMemo<PeekOptions | undefined>(() => (nested ? undefined : {
+  const nested = useContext(InPeek), phone = useIsPhone();
+  // iPhone-App: Eine Zeile ist eine Seite und schiebt sich herein, statt im Fenster darüber zu liegen.
+  const pushed = phone && nativeScreens();
+  const peek = useMemo<PeekOptions | undefined>(() => (nested || pushed ? undefined : {
     storage: peekStorage(blockID),
     bypass: wantsNewTab,
     render: (p) => <RowPeek {...p} databaseTitle={plainText(store.databases.get(databaseID)?.title) || "Untitled"} readOnly={readOnly} onOpenPage={onOpenPage} />,
-  }), [nested, blockID, databaseID, store, readOnly, onOpenPage]);
+  }), [nested, pushed, blockID, databaseID, store, readOnly, onOpenPage]);
   // BSD-213: Sammelaktionen für ausgewählte Zeilen – in Hintergrund-Tabs öffnen, Links kopieren.
   const rowActions = useMemo<RowActions>(() => ({
     ...(onOpenPage ? { openInTabs: (ids: string[]) => asNewTabs(() => ids.forEach((id) => onOpenPage(id))) } : {}),
@@ -110,8 +114,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   // Datenbank der Läufe (24.12.2026): das Feld „Agent“ zeigt die Namen der Agenten wie im Tracker
   const runs = isRunsDatabase(store.blocks.get(store.databases.get(databaseID)?.blockID ?? blockID));
   const { assignees, version } = useAssignees(editorClient(), tracker || runs);
-  const phone = useIsPhone();
-  const listed = !!native && phone && !nested && fullPage && nativeScreens();
+  const listed = !!native && pushed && !nested && fullPage;
   const wrap = useRef<HTMLDivElement>(null);
   // Audit A20: die Tastenleiste folgt der gezeigten Ansicht (Board öffnet mit Enter, Tabelle bearbeitet)
   const [viewID, setViewID] = useState<string>();
@@ -120,7 +123,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   const keyHints = fullPage && !tracker && !nested ? viewKeyHints(shownView?.type) : [];
   useEffect(() => (!fullPage && wrap.current ? attachWheelPassThrough(wrap.current) : undefined), [fullPage]);
   if (rowID) {
-    return <ShellSlots.Provider value={{ files, people, assignees, relations, mentions }}>
+    return <ShellSlots.Provider value={{ files, people, assignees, relations, mentions, ...(drawn ? { renderSystemFields } : {}) }}>
       <PageProperties store={store} databaseID={databaseID} rowID={rowID} readOnly={readOnly}
         onOpenPage={onOpenPage} weekStart={weekStart} />
     </ShellSlots.Provider>;
@@ -140,5 +143,7 @@ function PageProperties({ store, databaseID, rowID, readOnly, onOpenPage, weekSt
   Pick<DatabaseViewProps, "store" | "databaseID" | "readOnly" | "onOpenPage"> &
   { rowID: string; weekStart: number | undefined }) {
   const ctx = useDatabaseContext(store, databaseID, { readOnly, onOpenPage, weekStart });
-  return ctx ? <DBContext.Provider value={ctx}><RowProperties rowID={rowID} /></DBContext.Provider> : null;
+  // iPhone-App: dieselben Felder, gezeichnet von iOS.
+  const Fields = useContext(ShellSlots).renderSystemFields ? SystemFields : RowProperties;
+  return ctx ? <DBContext.Provider value={ctx}><Fields rowID={rowID} /></DBContext.Provider> : null;
 }

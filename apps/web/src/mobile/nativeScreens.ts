@@ -8,6 +8,7 @@
 // Regeln: docs/design/elements.md, „In SwiftUI“.
 import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon } from "@based/editor";
+import type { SystemField } from "@based/database-ui";
 import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import { phoneGestures } from "../phone/phonePrefs.js";
@@ -70,7 +71,18 @@ export interface NativeParts {
     /** Wechselt `rev`, geht die Schreibmarke dorthin. */
     focus?: { at: "title" | "end"; rev: number }; /** Wechselt es, öffnet sich die Suche von iOS in der Seite. */ find?: number;
   };
+  /** Datenbankzeile als Seite (NativeFields.tsx): Eigenschaften über dem Text, darunter Unteraufgaben, Verbundenes und Verlauf. */
+  fields: { page: string; fields: NativeProperty[]; /** Die Datenbank war nicht zu laden; `retry` versucht es noch einmal. */ failed?: string };
+  /** Zeile der Datenbank „Runs“: der Weg zum Lauf. */
+  run: { page: string; row: NativeRow };
+  subtasks: { page: string; rows: NativeRow[]; done: number; /** Es lassen sich neue anlegen. */ create?: true };
+  connected: { page: string; sections: NativeSection[]; tools: NativeChoice[]; note?: { text: string; button?: string } };
+  talk: { page: string; items: NativePost[]; quick: NativeChoice[]; /** Darf man schreiben? */ writable?: true; assign?: true; busy?: true; error?: string; focus?: string };
 }
+/** Eine Eigenschaft: ein SystemField (packages/database-ui) mit Zeichen und Tastatur. */
+export type NativeProperty = Omit<SystemField, "type"> & { symbol: string; keys?: "number" | "url" | "email" | "phone" };
+/** Kommentar oder Lauf im Verlauf einer Aufgabe. */
+export type NativePost = { id: string; who: string; when: string } & ({ text: NativeBlock[]; /** Klartext zum Ändern; nur an eigenen. */ source?: string } | { state: CircleState; line: string });
 export type NativePart = keyof NativeParts;
 export type NativeHandlers = Record<string, (...values: never[]) => unknown>;
 

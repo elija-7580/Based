@@ -9,13 +9,14 @@ import type { SubtaskItem } from "@based/brain";
 import "./tasks.css";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { useCallback, useEffect, useState } from "react";
+import { nativeRows, useNativePart } from "../mobile/nativeScreens.js";
 import type { RowActivityProps } from "../slots.js";
 import type { StoreClient } from "../worker/client.js";
 
 let client: StoreClient | undefined;
 export function connectTaskSubtasks(c: StoreClient) { client = c; }
 
-export function TaskSubtasks({ rowID, readOnly }: RowActivityProps) {
+export function TaskSubtasks({ rowID, readOnly, drawn }: RowActivityProps) {
   const c = client;
   const [items, setItems] = useState<SubtaskItem[] | undefined | null>(null);
   const [draft, setDraft] = useState("");
@@ -24,14 +25,19 @@ export function TaskSubtasks({ rowID, readOnly }: RowActivityProps) {
     void c.agents<SubtaskItem[] | undefined>({ op: "taskSubtasks", rowID }).then(setItems, () => setItems(undefined));
   }, [c, rowID]);
   useEffect(() => { load(); return c?.subscribe(load); }, [load, c]);
-  if (!c || !items) return null;
-  const add = () => {
-    const t = draft.trim();
-    if (!t) return;
+  const add = (title = draft) => {
+    const t = title.trim();
+    if (!t || readOnly) return;
     setDraft("");
-    void c.agents({ op: "addSubtask", rowID, title: t }).then(load);
+    void c?.agents({ op: "addSubtask", rowID, title: t }).then(load);
   };
-  const done = items.filter((i) => i.done).length;
+  const done = items?.filter((i) => i.done).length ?? 0;
+  const rows = nativeRows();
+  useNativePart("subtasks", drawn && items && (items.length || !readOnly) ? {
+    page: rowID, done, ...(readOnly ? {} : { create: true as const }),
+    rows: items.map((it) => rows.row({ id: it.id, title: it.title || "Untitled", lead: { state: it.done ? "done" : "open" } }, () => { location.hash = "page-" + it.id; })),
+  } : undefined, { ...rows.on, add });
+  if (!c || !items || drawn) return null;
   return (
     <section className="task-subtasks" aria-label="Sub-tasks" data-testid="task-subtasks">
       <h3 className="t-label">Sub-tasks{items.length ? <span className="t-meta"> {done}/{items.length}</span> : null}</h3>
@@ -46,7 +52,7 @@ export function TaskSubtasks({ rowID, readOnly }: RowActivityProps) {
         </ul>
       ) : null}
       {readOnly ? null : (
-        <BasedField label="New sub-task" labelHidden value={draft} onChange={setDraft} placeholder="Add a sub-task…" onEnter={add} />
+        <BasedField label="New sub-task" labelHidden value={draft} onChange={setDraft} placeholder="Add a sub-task…" onEnter={() => add()} />
       )}
     </section>
   );

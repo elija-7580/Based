@@ -83,7 +83,7 @@ test("„New task“ im Kopf öffnet das Feld der Hülle, der Name legt die Aufg
   expect(labels.length).toBeLessThanOrEqual(9);
 });
 
-test("Suchen, löschen mit Undo, eine Zeile öffnet ihr Blatt über der Liste", async ({ page }) => {
+test("Suchen, löschen mit Undo, eine Zeile öffnet sich als Seite", async ({ page }) => {
   await tasks(page);
   await act(page, "list", "search", "gam");
   await expect.poll(() => names(page)).toEqual(["Gamma"]);
@@ -95,9 +95,10 @@ test("Suchen, löschen mit Undo, eine Zeile öffnet ihr Blatt über der Liste", 
   await expect.poll(() => names(page)).toHaveLength(3);
   await act(page, "list", "note");
   await expect.poll(() => names(page)).toHaveLength(4);
-  await act(page, "list", "tap", (await row(page, "Gamma")).id);
-  await expect(page.getByTestId("row-peek")).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.covered).toBe(true);
+  const { id } = await row(page, "Gamma");
+  await act(page, "list", "tap", id);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
+  await expect(page.getByTestId("row-peek")).toHaveCount(0);
 });
 
 test("Filter und Sort öffnen ihr Blatt über der Liste", async ({ page }) => {

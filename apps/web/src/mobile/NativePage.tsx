@@ -46,7 +46,7 @@ const sourceOf = (value: { asset?: { id: string }; url?: string } | undefined) =
 /** Steht diese Seite ganz in iOS? Was dort noch fehlt (Tabellen, Datenbanken in der Seite, Verläufe als Cover), zeichnet das Web. */
 export function pageDrawnNatively(store: WorkspaceStore, page: Block): boolean {
   const cover = pageCover(store, page.id), icon = page.props?.icon as unknown;
-  return page.type === "page" && !page.parent.startsWith("d:") && (!cover || "asset" in cover || "url" in cover)
+  return page.type === "page" && (!cover || "asset" in cover || "url" in cover)
     && (typeof icon !== "string" || !icon || isEmojiIcon(icon)) && nativePageFits(store, page.id);
 }
 
