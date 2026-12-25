@@ -24,7 +24,7 @@
 <pre><code>claude mcp add --transport http based https://based.example.com/mcp \
   --header "Authorization: Bearer YOUR_TOKEN"</code></pre>
 <p>Any client that can send a bearer header to an HTTP MCP server works the same way. The tools cover pages (search, read, create, append, move, trash and restore) and databases (schema, query, add and update rows). Changes made through MCP reach your devices through sync.</p>
-<p>The token gives full access. A read-only token for AI clients does not exist yet.</p>
+<p>Give each client its own token under <strong>Settings → System → Connect AI apps</strong>, so you can revoke one without touching the others. A read-only token does not exist yet.</p>
 
 <h2>Without a server</h2>
 <p>If you only want AI clients on your own Mac to reach your workspace, you don't need any of this. In the Mac app, <strong>Settings → Sync &amp; server → Local server</strong> starts one inside the app, and <strong>Settings → Connections → Based MCP</strong> shows the address and token. It runs while the app is open.</p>
