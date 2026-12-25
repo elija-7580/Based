@@ -13,7 +13,7 @@ struct FormModel: Decodable, Equatable {
         let id: String; let kind: String; let label: String; let symbol: String?; let detail: String?; let disabled: Bool?
         let value: String?; let placeholder: String?; let keys: String?; let long: Bool?; let focus: Bool?
         let on: Bool?; let choices: [ChoiceModel]?; let time: String?; let min: String?; let none: String?
-        let link: Bool?; let role: String?
+        let link: Bool?; let role: String?; let people: [ChoiceModel]?
     }
     let id: String; let title: String; let lead: Lead?; let sections: [Part]
     let save: Save?; let close: String?; let busy: Bool?; let error: String?; let half: Bool?; let dirty: Bool?
@@ -149,7 +149,8 @@ private struct FormRow: View {
         case "find":
             NavigationLink { FindPage(store: store, item: item) } label: { LabeledContent { Text(item.value ?? "").lineLimit(1) } label: { name } }
         case "chips": chips
-        case "date": FormDate(store: store, item: item)
+        case "date": DayField(label: item.label, value: item.value, time: item.time, min: item.min, none: item.none) { store.act(.form, "set", item.id, $0) }
+        case "people": FormPeople(store: store, item: item, focus: focus)
         case "info": info
         default: button
         }
@@ -255,9 +256,14 @@ private struct FormText: View {
 }
 
 /// A day, with its time when there is one. Both are plain numbers: the sheet names the zone, iOS must not convert.
-private struct FormDate: View {
-    let store: ScreenStore
-    let item: FormModel.Item
+struct DayField: View {
+    let label: String
+    let value: String?
+    var time: String?
+    var min: String?
+    /// The day may be missing, and is called this then.
+    var none: String?
+    let tell: (String) -> Void
 
     private static let format: DateFormatter = {
         let format = DateFormatter()
@@ -283,26 +289,42 @@ private struct FormDate: View {
     }
 
     var body: some View {
-        if let none = item.none, item.value?.isEmpty != false {
-            Button { Haptics.shared.play(.selection); store.act(.form, "set", item.id, item.min ?? Self.today) } label: {
-                LabeledContent(item.label) { Text(none) }.contentShape(Rectangle())
+        if let none, value?.isEmpty != false {
+            Button { Haptics.shared.play(.selection); tell(min ?? Self.today) } label: {
+                LabeledContent(label) { Text(none) }.contentShape(Rectangle())
             }
             .tint(.primary)
         } else {
             HStack(spacing: 4) {
-                Answer(value: Self.read(item.value ?? "", item.time) ?? .now) { store.act(.form, "set", item.id, Self.write($0, item.time != nil)) } content: { date in
-                    DatePicker(item.label, selection: date, in: (item.min.flatMap { Self.read($0, "00:00") } ?? .distantPast)..., displayedComponents: item.time == nil ? .date : [.date, .hourAndMinute])
+                Answer(value: Self.read(value ?? "", time) ?? .now) { tell(Self.write($0, time != nil)) } content: { date in
+                    DatePicker(label, selection: date, in: (min.flatMap { Self.read($0, "00:00") } ?? .distantPast)..., displayedComponents: time == nil ? .date : [.date, .hourAndMinute])
                         .datePickerStyle(.compact).tint(Palette.action)
                         .environment(\.timeZone, .gmt).environment(\.calendar, DayNumber.calendar).environment(\.locale, Locale(identifier: "en_GB"))
                 }
-                if item.none != nil {
-                    Button { Haptics.shared.play(.light); store.act(.form, "set", item.id, "") } label: {
+                if none != nil {
+                    Button { Haptics.shared.play(.light); tell("") } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 36, height: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(.borderless).padding(.trailing, -10).accessibilityLabel("Remove \(item.label.lowercased())")
+                    .buttonStyle(.borderless).padding(.trailing, -10).accessibilityLabel("Remove \(label.lowercased())")
                 }
             }
         }
+    }
+}
+
+/// Addresses in a form.
+private struct FormPeople: View {
+    let store: ScreenStore
+    let item: FormModel.Item
+    let focus: FocusState<String?>.Binding
+    @State private var typed = ""
+
+    var body: some View {
+        PeopleField(id: item.id, label: item.label, people: item.people ?? [], typed: $typed, focus: focus, find: { words, done in
+            store.call(ScreenStore.Part.form.rawValue, "find", [item.id, words]) { done(BarsController.decode([ChoiceModel].self, $0) ?? []) }
+        }, set: { text, on, done in
+            store.call(ScreenStore.Part.form.rawValue, "set", [item.id, text, on]) { done($0 as? Bool != false) }
+        })
     }
 }
 

@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// A mail being written (apps/web/src/mobile/NativeCompose.tsx). Subject and text belong to the hand as soon as the sheet
+/// stands; the workspace hears every letter, checks and sends.
+struct ComposeModel: Decodable, Equatable {
+    struct Pick: Decodable, Equatable { let value: String; let choices: [ChoiceModel]; let day: String?; let time: String?; let note: String? }
+    struct Originals: Decodable, Equatable { let title: String; let choices: [ChoiceModel] }
+    struct Signature: Decodable, Equatable { let on: Bool; let text: String }
+    let id: String; let title: String; let from: Pick?; let to: [ChoiceModel]; let cc: [ChoiceModel]; let bcc: [ChoiceModel]; let copies: Bool
+    let subject: String; let text: String; let quoted: String?; let focus: String; let files: [MailFileModel]; let originals: Originals?; let weight: String?
+    let signature: Signature?; let signatures: Pick?; let delivery: Pick?; let after: Pick?
+    let problems: [String: String]; let error: String?; let busy: Bool?; let dirty: Bool?; let send: String
+}
+
+struct ComposeSheet: View {
+    let store: ScreenStore
+    @State private var taken: String?
+    @State private var subject = ""
+    @State private var text = ""
+    /// Addresses begun and not finished, by line.
+    @State private var typed: [String: String] = [:]
+    @State private var quote = false
+    @State private var picksFiles = false
+    @State private var picksPhotos = false
+    @State private var photos: [PhotosPickerItem] = []
+    @State private var reading = 0
+    @State private var fault: String?
+    @FocusState private var focus: String?
+
+    var body: some View {
+        NavigationStack {
+            // While the sheet leaves, it still shows what it held.
+            if let model = store.compose ?? store.lastCompose {
+                content(model)
+                    .background(Palette.panel.ignoresSafeArea())
+                    .navigationTitle(model.title).navigationBarTitleDisplayMode(.inline)
+                    .toolbar { buttons(model) }
+                    .safeAreaInset(edge: .bottom, spacing: 0) { tools(model) }
+                    .task(id: model.id) { await take(model) }
+            }
+        }
+        .confirmationDialog("Keep this message?", isPresented: Binding(get: { store.leavesCompose }, set: { store.leavesCompose = $0 }), titleVisibility: .visible) {
+            Button("Save draft") { focus = nil; store.act(.compose, "save") }
+            Button("Discard", role: .destructive) { Haptics.shared.play(.medium); store.act(.compose, "close", true) }
+            Button("Keep writing", role: .cancel) {}
+        }
+        .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { attach(urls) } }
+        .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 10, matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible)
+        .onChange(of: photos) { _, now in if !now.isEmpty { photos = []; attach(now) } }
+    }
+
+    private func take(_ model: ComposeModel) async {
+        guard taken != model.id else { return }
+        subject = model.subject
+        text = model.text
+        typed = [:]
+        quote = false
+        fault = nil
+        taken = model.id
+        try? await Task.sleep(for: .milliseconds(450))
+        if !Task.isCancelled { focus = model.focus == "to" && model.to.isEmpty ? "to" : "text" }
+    }
+
+    // MARK: Bar
+
+    @ToolbarContentBuilder private func buttons(_ model: ComposeModel) -> some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Close", systemImage: "xmark") {
+                Haptics.shared.play(.soft)
+                focus = nil
+                if model.dirty == true { store.leavesCompose = true } else { store.act(.compose, "close", true) }
+            }
+            .labelStyle(.iconOnly).tint(.primary).disabled(model.busy == true)
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            if model.busy == true { ProgressView() } else {
+                Button(model.send) { send(model) }.fontWeight(.semibold).tint(Palette.action).disabled(reading > 0).accessibilityIdentifier("compose-send")
+            }
+        }
+    }
+
+    /// Whoever types an address and presses "Send" means it.
+    private func send(_ model: ComposeModel) {
+        let open = typed.filter { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let next = open.first else {
+            Haptics.shared.play(.light)
+            focus = nil
+            store.act(.compose, "send")
+            return
+        }
+        person(next.key, next.value, true) { fits in
+            if fits { typed[next.key] = ""; send(model) } else { Haptics.shared.play(.error); focus = next.key }
+        }
+    }
+
+    // MARK: Lines
+
+    private func content(_ model: ComposeModel) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let error = model.error ?? fault {
+                    Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).padding(.vertical, 12).accessibilityIdentifier("compose-error")
+                }
+                if let from = model.from { line { choice("From", from, "from") } }
+                line {
+                    HStack(alignment: .top, spacing: 8) {
+                        people("to", "To", model.to, model.problems["to"])
+                        if !model.copies {
+                            Button("Cc") { Haptics.shared.play(.selection); store.act(.compose, "set", "copies", ""); focus = "cc" }
+                                .foregroundStyle(Palette.quiet).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()).buttonStyle(PressStyle()).accessibilityLabel("Add Cc and Bcc")
+                        }
+                    }
+                }
+                if model.copies {
+                    line { people("cc", "Cc", model.cc, model.problems["cc"]) }
+                    line { people("bcc", "Bcc", model.bcc, model.problems["bcc"]) }
+                }
+                line {
+                    TextField("Subject", text: $subject, axis: .vertical).lineLimit(1...3).font(.body.weight(.semibold)).focused($focus, equals: "subject").submitLabel(.next)
+                        .frame(minHeight: 48).accessibilityIdentifier("compose-subject")
+                        .onChange(of: subject) { _, new in
+                            // A subject has one line; Return goes on to the text.
+                            if new.contains(where: \.isNewline) { subject = new.replacingOccurrences(of: "\n", with: ""); focus = "text" } else { tell("subject", new, model.subject) }
+                        }
+                }
+                if let delivery = model.delivery, delivery.value == "later" {
+                    line {
+                        VStack(alignment: .leading, spacing: 2) {
+                            DayField(label: "Send", value: delivery.day, time: delivery.time) { store.act(.compose, "set", "at", $0) }.frame(minHeight: 48)
+                            if let note = delivery.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet).padding(.bottom, 10) }
+                        }
+                    }
+                }
+                if let after = model.after, after.value != "none", let task = after.choices.first(where: { $0.id == after.value }) {
+                    line {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(task.label, systemImage: "checkmark.circle").lineLimit(1)
+                            if let note = after.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet) }
+                        }
+                        .font(.subheadline).padding(.vertical, 12)
+                    }
+                }
+                TextField("Write something…", text: $text, axis: .vertical).lineLimit(6...).focused($focus, equals: "text")
+                    .padding(.vertical, 14).accessibilityIdentifier("compose-text")
+                    .onChange(of: text) { _, new in tell("text", new, model.text) }
+                if !model.files.isEmpty || model.originals != nil || reading > 0 { attached(model) }
+                if let signature = model.signature, signature.on {
+                    Text(signature.text).font(.subheadline).foregroundStyle(Palette.quiet).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel("Signature").accessibilityValue(signature.text)
+                }
+                if let quoted = model.quoted { quotes(quoted) }
+                // A tap below the text writes on.
+                Color.clear.frame(height: 160).contentShape(Rectangle()).onTapGesture { focus = "text" }.accessibilityHidden(true)
+            }
+            .padding(.horizontal, 20)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .disabled(model.busy == true)
+    }
+
+    private func line(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            content().frame(maxWidth: .infinity, alignment: .leading)
+            Divider()
+        }
+    }
+
+    private func people(_ id: String, _ label: String, _ list: [ChoiceModel], _ problem: String?) -> some View {
+        PeopleField(id: id, label: label, people: list, problem: problem, typed: Binding(get: { typed[id] ?? "" }, set: { typed[id] = $0 }), focus: $focus, find: { words, done in
+            store.call(ScreenStore.Part.compose.rawValue, "find", [words]) { done(BarsController.decode([ChoiceModel].self, $0) ?? []) }
+        }, set: { text, on, done in person(id, text, on, done) })
+    }
+
+    private func person(_ line: String, _ text: String, _ on: Bool, _ done: @escaping (Bool) -> Void) {
+        store.call(ScreenStore.Part.compose.rawValue, "person", [line, text, on]) { done($0 as? Bool != false) }
+    }
+
+    private func choice(_ label: String, _ pick: ComposeModel.Pick, _ name: String) -> some View {
+        Menu {
+            Picker(label, selection: Binding(get: { pick.value }, set: { Haptics.shared.play(.selection); store.act(.compose, "set", name, $0) })) {
+                ForEach(pick.choices) { Text($0.label).tag($0.id) }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Text(label).foregroundStyle(Palette.quiet)
+                Text(pick.choices.first { $0.id == pick.value }?.label ?? "").foregroundStyle(.primary).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(label).accessibilityValue(pick.choices.first { $0.id == pick.value }?.label ?? "")
+    }
+
+    private func tell(_ name: String, _ new: String, _ known: String) {
+        // What the sheet took over from the workspace is no news for it.
+        guard taken != nil, new != known else { return }
+        store.act(.compose, "set", name, new)
+    }
+
+    private func quotes(_ quoted: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { Haptics.shared.play(.selection); withAnimation(.snappy) { quote.toggle() } } label: {
+                Image(systemName: "ellipsis").font(.footnote.weight(.bold)).foregroundStyle(Palette.quiet)
+                    .padding(.horizontal, 12).frame(minHeight: 24).background(Palette.raised, in: Capsule())
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle()).accessibilityLabel(quote ? "Hide quoted text" : "Show quoted text")
+            if quote {
+                Text(quoted).foregroundStyle(Palette.quiet).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 14)
+                    .overlay(alignment: .leading) { Capsule().fill(Palette.raised).frame(width: 3) }
+            }
+        }
+    }
+
+    // MARK: Files
+
+    private func attached(_ model: ComposeModel) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let originals = model.originals {
+                Text(originals.title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.quiet)
+                ForEach(originals.choices) { file in
+                    Answer(value: file.on == true) { store.act(.compose, "set", "original", file.id, $0) } content: { on in
+                        Toggle(isOn: on) {
+                            HStack(spacing: 8) { Text(file.label).lineLimit(1).truncationMode(.middle); Text(file.detail ?? "").foregroundStyle(Palette.quiet).lineLimit(1).layoutPriority(1) }.font(.subheadline)
+                        }
+                        .tint(Palette.action).frame(minHeight: 44)
+                    }
+                }
+            }
+            ForEach(model.files) { file in
+                HStack(spacing: 12) {
+                    Image(systemName: file.symbol).foregroundStyle(Palette.quiet).frame(width: 24).accessibilityHidden(true)
+                    Text(file.name).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(file.size).monospacedDigit().foregroundStyle(Palette.quiet)
+                    Button { Haptics.shared.play(.light); store.act(.compose, "detach", file.id) } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 44, height: 48).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle()).accessibilityLabel("Remove \(file.name)")
+                }
+                .font(.subheadline).padding(.leading, 12).frame(minHeight: 48)
+                .background(Palette.well, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            HStack(spacing: 8) {
+                if reading > 0 { ProgressView() }
+                if let weight = model.weight { Text(weight).font(.footnote).monospacedDigit().foregroundStyle(Palette.quiet) }
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    /// The server takes 15 MiB with one mail. Something much larger isn't even read.
+    private static let most = 16 << 20
+
+    private func attach(_ urls: [URL]) {
+        fault = nil
+        for url in urls {
+            reading += 1
+            Task {
+                let made = await Task.detached(priority: .userInitiated) { () -> (type: String, data: String)? in
+                    let open = url.startAccessingSecurityScopedResource()
+                    defer { if open { url.stopAccessingSecurityScopedResource() } }
+                    let facts = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey, .isDirectoryKey])
+                    guard facts?.isDirectory != true, facts?.fileSize ?? 0 <= Self.most, let data = try? Data(contentsOf: url), data.count <= Self.most else { return nil }
+                    return (facts?.contentType?.preferredMIMEType ?? "application/octet-stream", data.base64EncodedString())
+                }.value
+                hand(url.lastPathComponent, made?.type, made?.data)
+            }
+        }
+    }
+
+    private func attach(_ items: [PhotosPickerItem]) {
+        fault = nil
+        for (index, item) in items.enumerated() {
+            reading += 1
+            let type = item.supportedContentTypes.first { $0.conforms(to: .image) || $0.conforms(to: .movie) } ?? .jpeg
+            let name = (type.conforms(to: .movie) ? "Video" : "Photo") + (items.count > 1 ? " \(index + 1)" : "") + "." + (type.preferredFilenameExtension ?? "jpg")
+            Task {
+                let data = try? await item.loadTransferable(type: Data.self)
+                let text = await Task.detached(priority: .userInitiated) { data.flatMap { $0.count <= Self.most ? $0.base64EncodedString() : nil } }.value
+                hand(name, type.preferredMIMEType, text)
+            }
+        }
+    }
+
+    private func hand(_ name: String, _ type: String?, _ data: String?) {
+        guard let data else {
+            reading -= 1
+            fault = "“\(name)” could not be attached. One mail takes up to 15 MiB."
+            Haptics.shared.play(.error)
+            return
+        }
+        store.call(ScreenStore.Part.compose.rawValue, "attach", [name, type ?? "application/octet-stream", data]) { _ in reading -= 1 }
+    }
+
+    // MARK: Tools
+
+    private func tools(_ model: ComposeModel) -> some View {
+        HStack(spacing: 0) {
+            Menu {
+                Button("Photos", systemImage: "photo.on.rectangle") { picksPhotos = true }
+                Button("Files", systemImage: "folder") { picksFiles = true }
+            } label: { sign("paperclip") }
+                .accessibilityLabel("Attach").accessibilityIdentifier("compose-attach")
+            if let delivery = model.delivery {
+                menu("Delivery", delivery, "delivery", symbol: delivery.value == "later" ? "clock.fill" : "clock")
+            }
+            if let signature = model.signature {
+                Menu {
+                    Toggle("Signature", isOn: Binding(get: { signature.on }, set: { Haptics.shared.play(.selection); store.act(.compose, "set", "signature", "", $0) }))
+                    if let kinds = model.signatures { entries("Which one", kinds, "slot") }
+                } label: { sign("signature") }
+                    .accessibilityLabel("Signature").accessibilityValue(signature.on ? "On" : "Off")
+            } else if let kinds = model.signatures { menu("Signature", kinds, "slot", symbol: "signature") }
+            if let after = model.after { menu("After sending", after, "after", symbol: after.value == "none" ? "checkmark.circle" : "checkmark.circle.fill") }
+            Spacer(minLength: 0)
+            if focus != nil {
+                Button { Haptics.shared.play(.soft); focus = nil } label: { sign("keyboard.chevron.compact.down") }.accessibilityLabel("Hide keyboard")
+            }
+        }
+        .buttonStyle(.borderless).tint(.primary)
+        .padding(.horizontal, 6)
+        .modifier(FloatLook())
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .disabled(model.busy == true)
+    }
+
+    private func sign(_ name: String) -> some View {
+        Image(systemName: name).font(.title3).foregroundStyle(.primary).frame(width: 48, height: 48).contentShape(Rectangle())
+    }
+
+    private func menu(_ label: String, _ pick: ComposeModel.Pick, _ name: String, symbol: String) -> some View {
+        Menu { entries(label, pick, name) } label: { sign(symbol) }
+            .accessibilityLabel(label).accessibilityValue(pick.choices.first { $0.id == pick.value }?.label ?? "").accessibilityIdentifier("compose-" + name)
+    }
+
+    private func entries(_ label: String, _ pick: ComposeModel.Pick, _ name: String) -> some View {
+        Picker(label, selection: Binding(get: { pick.value }, set: { Haptics.shared.play(.selection); store.act(.compose, "set", name, $0) })) {
+            ForEach(pick.choices) { choice in
+                Text(choice.label).tag(choice.id)
+            }
+        }
+        .pickerStyle(.inline)
+    }
+}

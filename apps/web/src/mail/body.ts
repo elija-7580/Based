@@ -196,7 +196,7 @@ export function mailDocument(html: string, o: MailDocumentOptions): string {
   // Breiten gegen das Fenster des Rahmens (vw): nur so schrumpfen Tabellen und Bilder mit fester Breite (Newsletter, 560–600 px)
   // in einer schmalen Lesefläche, statt seitlich herauszulaufen.
   const base = `body{margin:0;padding:1rem;font:${o.phone ? "1.0625rem" : "0.875rem"}/1.55 ${cssValue(o.font)};overflow-wrap:anywhere}img,table{max-width:min(100%,calc(100vw - 2rem))}img{height:auto}td,th{max-width:calc(100vw - 2rem)}pre{white-space:pre-wrap}blockquote{margin:0.5rem 0;padding-left:0.75rem}`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHTML(csp)}">${o.phone ? '<meta name="viewport" content="width=device-width,initial-scale=1">' : ""}<base target="_blank">${nonce ? `<script nonce="${nonce}">${FRAME_SCRIPT}</script>` : ""}<style>${base}${colors}</style></head><body>${body}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${escapeHTML(csp)}">${o.phone ? '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">' : ""}<base target="_blank">${nonce ? `<script nonce="${nonce}">${FRAME_SCRIPT}</script>` : ""}<style>${base}${colors}</style></head><body>${body}</body></html>`;
 }
 
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();

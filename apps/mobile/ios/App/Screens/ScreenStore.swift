@@ -23,6 +23,8 @@ struct RowModel: Decodable, Equatable, Identifiable {
     let until: String?; let tint: String?; let clash: Bool?; let free: Bool?
     /// Its place in the day: minutes from and to, its column and how many share the width. `moves`: it may be dragged.
     let spot: [Int]?; let moves: Bool?
+    /// A conversation: how its last message begins, and small signs beside the time.
+    let preview: String?; let marks: [String]?
 }
 
 struct SectionModel: Decodable, Equatable, Identifiable {
@@ -30,6 +32,9 @@ struct SectionModel: Decodable, Equatable, Identifiable {
 }
 struct FieldModel: Decodable, Equatable { let label: String; let value: String }
 struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let on: Bool?; let symbol: String?; let choices: [ChoiceModel]?; let many: Bool? }
+struct ButtonModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool?; let symbol: String?; let disabled: Bool? }
+/// A hint with its own buttons, above a list or at a message.
+struct NoteModel: Decodable, Equatable, Identifiable { let id: String; let title: String?; let lines: [String]; let symbol: String?; let danger: Bool?; let buttons: [ButtonModel] }
 struct EmptyModel: Decodable, Equatable { let title: String; let text: String; let symbol: String?; let button: String? }
 
 struct HomeModel: Decodable, Equatable { let title: String; let date: String; let sections: [SectionModel]; let note: String? }
@@ -87,6 +92,8 @@ struct ListModel: Decodable, Equatable {
     let views: [ChoiceModel]; let tools: [ChoiceModel]; let sections: [SectionModel]
     let searching: Bool?; let more: Bool?; let sortable: Bool?; let create: Create?; let note: Note?; let empty: EmptyModel?
     let month: Month?; let axis: Axis?; let cards: String?
+    /// What the menu beside the title chooses. Without a name it is the project.
+    let scopeLabel: String?; let scopeSymbol: String?; let notes: [NoteModel]?
 }
 
 /// Days are counted from 1970, as the workspace counts them. A day is no moment: no time zone may move it.
@@ -110,7 +117,7 @@ enum DayNumber {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk, calendar, form }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk, calendar, form, thread, compose }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -124,6 +131,13 @@ final class ScreenStore {
     private(set) var calendar: CalendarModel?
     private(set) var form: FormModel?
     private(set) var lastForm: FormModel?
+    private(set) var compose: ComposeModel?
+    private(set) var lastCompose: ComposeModel?
+    /// The sheet was pulled down with something written in it.
+    var leavesCompose = false
+    /// Conversations by id, and what they are linked to by the id under which that arrives.
+    private(set) var threads: [String: ThreadModel] = [:]
+    private(set) var links: [String: ConnectedModel] = [:]
     /// By page. The screens of the lists seen last stay as they were (ScreenStage).
     private(set) var lists: [String: ListModel] = [:]
     /// Pages with text, by id. They tell their screen themselves: SwiftUI has no part in what is typed.
@@ -151,10 +165,18 @@ final class ScreenStore {
         case .fields: if let next = read(FieldsModel.self) { doc(next.page).take(\.fields, next) } else { return empty }
         case .run: if let next = read(RunLinkModel.self) { doc(next.page).take(\.run, next) } else { return empty }
         case .subtasks: if let next = read(SubtasksModel.self) { doc(next.page).take(\.subtasks, next) } else { return empty }
-        case .connected: if let next = read(ConnectedModel.self) { doc(next.page).take(\.connected, next) } else { return empty }
+        case .connected: 
+            guard let next = read(ConnectedModel.self) else { return empty }
+            if next.page.hasPrefix("mail:") { links[next.page] = next } else { doc(next.page).take(\.connected, next) }
         case .talk: if let next = read(TalkModel.self) { doc(next.page).take(\.talk, next) } else { return empty }
         case .calendar: if let next = read(CalendarModel.self) { calendar = next; settle(next.days.flatMap { $0.whole + $0.rows }) } else { return empty }
         case .form: form = read(FormModel.self); if form != nil { lastForm = form }; return empty || form != nil
+        case .thread: if let next = read(ThreadModel.self) { threads[next.page] = next } else { return empty }
+        case .compose:
+            compose = read(ComposeModel.self)
+            if compose != nil { lastCompose = compose }
+            leavesCompose = false
+            return empty || compose != nil
         case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
         case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
         case .request: request = read(ApprovalModel.self); return empty || request != nil
@@ -164,7 +186,7 @@ final class ScreenStore {
     }
 
     /// A page that loads again starts from nothing: no sheet may stay that nobody answers.
-    func reset() { approval = nil; waiting = nil; request = nil; ask = nil; form = nil; dating = nil; gone = [] }
+    func reset() { approval = nil; waiting = nil; request = nil; ask = nil; form = nil; compose = nil; dating = nil; gone = [] }
 
     func doc(_ page: String) -> PageDoc {
         if let held = docs[page] { return held }
@@ -173,9 +195,17 @@ final class ScreenStore {
         return made
     }
 
-    /// `screen` is a list or a page: "list:…", "page:…".
+    /// `screen` is a list, a page or a conversation: "list:…", "page:…", "thread:…".
     func forget(_ screen: String) {
-        if screen.hasPrefix("page:") { docs[String(screen.dropFirst(5))] = nil } else { lists[String(screen.dropFirst(5))] = nil }
+        guard let colon = screen.firstIndex(of: ":") else { return }
+        let id = String(screen[screen.index(after: colon)...])
+        switch screen[..<colon] {
+        case "page": docs[id] = nil
+        case "thread":
+            if let link = threads[id]?.links { links[link] = nil }
+            threads[id] = nil
+        default: lists[id] = nil
+        }
     }
 
     func act(_ part: Part, _ name: String, _ values: Any...) { call(part.rawValue, name, values, nil) }

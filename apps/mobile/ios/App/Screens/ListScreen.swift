@@ -63,8 +63,11 @@ struct ListScreen: View {
                 Section {
                     ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) { scope(list) }
                     if let tabs = list.tabs { tabPicker(tabs, list.tab) }
-                    controls(list)
+                    if !list.views.isEmpty { controls(list) }
                     if searches { searchField }
+                }
+                if let notes = list.notes, !notes.isEmpty {
+                    Section { ForEach(notes) { note in NoteCard(note: note) { store.act(.list, "button", note.id, $0.id) }.listRowBackground(Palette.card) } }
                 }
                 if let month = list.month {
                     Section {
@@ -93,17 +96,17 @@ struct ListScreen: View {
 
     @ViewBuilder private func scope(_ list: ListModel) -> some View {
         if let scopes = list.scopes, let first = scopes.first {
-            let chosen = list.scope ?? first.id
+            let chosen = list.scope ?? first.id, name = list.scopeLabel ?? "Project", symbol = list.scopeSymbol ?? "folder"
             Menu {
-                Picker("Project", selection: Binding(get: { chosen }, set: { Haptics.shared.play(.selection); store.act(.list, "scope", $0) })) {
+                Picker(name, selection: Binding(get: { chosen }, set: { Haptics.shared.play(.selection); store.act(.list, "scope", $0) })) {
                     ForEach(scopes) { Text($0.label).tag($0.id) }
                 }
             } label: {
-                Image(systemName: chosen == first.id ? "folder" : "folder.fill")
+                Image(systemName: chosen == first.id ? symbol : symbol + ".fill")
                     .font(.title3).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.borderless).tint(.primary)
-            .accessibilityLabel("Project").accessibilityValue(scopes.first { $0.id == chosen }?.label ?? "")
+            .accessibilityLabel(name).accessibilityValue(scopes.first { $0.id == chosen }?.label ?? "")
         }
     }
 
@@ -194,13 +197,16 @@ struct ListScreen: View {
         let rows = store.rows(section.rows)
         if section.title != nil || !rows.isEmpty {
             Section {
-                ForEach(rows) { ListRow(store: store, part: .list, row: $0, lines: 1) }
+                ForEach(rows) { ListRow(store: store, part: .list, row: $0, letter: page == "mail") }
                     .onMove(perform: list.sortable == true ? { move(rows, from: $0, to: $1, in: section.id) } : nil)
                 if let create = list.create, section.open != false {
                     if entry == section.id { entryField(create, group: section.id) } else { newButton(create, in: section.id).id(list.month != nil && section.id == list.sections.first?.id ? Self.dayEnd : "new-" + section.id) }
                 }
             } header: {
-                if let month = list.month, section.id == list.sections.first?.id { dayHeader(section, month) } else if let title = section.title { header(title, section) }
+                if let month = list.month, section.id == list.sections.first?.id { dayHeader(section, month) } else if let title = section.title {
+                    // Dates of a mailbox only divide it: nothing to count, nothing to fold.
+                    if section.open == nil, section.count == nil { SectionTitle(title: title) } else { header(title, section) }
+                }
             }
         }
     }

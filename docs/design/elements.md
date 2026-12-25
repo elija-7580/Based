@@ -379,7 +379,7 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. Das geschieht Schirm für Schirm, die App bleibt
 dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks,
 Library, Datenbanken als Liste, Board, Galerie, Kalender und Zeitleiste (eine Tabelle steht am Telefon als Liste), Seiten mit
-Text, die Zeilen der Datenbanken und den Bereich Kalender. Noch Web: Boards mit Bahnen, Diagramm, Karte, Formular, Dashboard, Zeilen mit GitHub-Issue, Mail, Chat, Agenten, Einstellungen und Seiten, in denen
+Text, die Zeilen der Datenbanken und die Bereiche Kalender und Mail. Noch Web: Boards mit Bahnen, Diagramm, Karte, Formular, Dashboard, Zeilen mit GitHub-Issue, Konten, Signaturen und formatierte Entwürfe in Mail, Chat, Agenten, Einstellungen und Seiten, in denen
 etwas steht, das iOS noch nicht zeichnet (Tabelle, Spalten, Datenbank, Board, Datei, Formel als Block, Embed, Meeting).
 
 | Was | Element von iOS |
@@ -415,7 +415,11 @@ etwas steht, das iOS noch nicht zeichnet (Tabelle, Spalten, Datenbank, Board, Da
 | Tag, mehrere Tage | Über dem Tag die Woche (Kreis 38 pt, Punkt: da ist etwas; seitlich wischen: andere Woche), ganztägig und Fälliges in höchstens zwei Zeilen, dann die Stunden (60 pt mal Zoom) auf `phone-card`; außerhalb der Arbeitszeit `phone-panel-well`. Seitlich wischen: nächster Tag. Jetzt ist eine Linie in `danger` |
 | Termin im Raster | Fläche `block-*` seines Kalenders, links 3 pt `block-*-text`, Radius 8; ohne belegte Zeit nur ein Rand, bei Überschneidung der Strich in `danger`. Halten und ziehen verschiebt in Viertelstunden, Halten auf freier Stelle legt an |
 | Termin öffnen | Blatt auf halber Höhe zum Lesen (Zeit, Ort, Gäste, „Join …“ als einzige blaue Schaltfläche); „Edit“ oben rechts macht daraus das Formular über die ganze Höhe |
-| Blatt mit Feldern | `useNativeForm` (`apps/web/src/mobile/nativeForm.ts`) → `FormSheet.swift`: Text, Schalter, Menü, Segmente, Suche in vielen Antworten, kurze Antworten nebeneinander, Datum, Knopf. Neue Blätter beschreiben ihre Felder, eigene Formulare in Swift gibt es nicht. Angefangenes lässt sich nicht wegwischen, es fragt nach |
+| Mail, Liste | drei Zeilen: Name (ungelesen halbfett, davor ein Punkt 9 pt in `button`) mit Zeichen und Uhrzeit, Betreff, Anfang der Mail. Tage teilen nur, sie zählen und klappen nicht. Postfächer sind die Ansichten, das Konto wählt der Knopf neben dem Titel. Wischen links Archive, rechts Read/Unread |
+| Hinweis mit Knöpfen | Text in 15 pt, darunter Kapseln (34 pt hoch, 44 pt Tippfläche) auf `phone-panel-raised`, höchstens eine in `button`. In der Liste eine eigene Gruppe, in einer Nachricht eine Fläche `phone-panel-well`, Radius 14 |
+| Unterhaltung | Jede Nachricht eine Karte (`phone-card`, Radius 20), ältere zugeklappt auf Name und Anfang. Antworten schwebt unten: „Reply“ mit Wort, der Rest als Zeichen, 50 pt. Zitate hinter „…“. Eine Mail mit eigenem Aussehen steht in voller Höhe in der Karte, bringt sie Farben mit, auf Weiß; Skripte sind aus, Links gehen nach draußen und zeigen gehalten ihr Ziel. Dateien öffnet iOS (Quick Look) |
+| Mail schreiben | Blatt über die ganze Höhe: Empfänger als Kapseln (Löschen im leeren Feld nimmt die letzte), Vorschläge als Zeilen darunter, Betreff, Text. Über der Tastatur Anhang, Zeitpunkt, Signatur, Aufgabe danach. Mit Text fragt Schließen „Save draft“, „Discard“, „Keep writing“ |
+| Blatt mit Feldern | `useNativeForm` (`apps/web/src/mobile/nativeForm.ts`) → `FormSheet.swift`: Text, Schalter, Menü, Segmente, Suche in vielen Antworten, kurze Antworten nebeneinander, Adressen, Datum, Knopf. Neue Blätter beschreiben ihre Felder, eigene Formulare in Swift gibt es nicht. Angefangenes lässt sich nicht wegwischen, es fragt nach |
 | Kommentar, Unteraufgabe | Blatt mit Feld; eine weggewischte Nachricht bleibt als Entwurf stehen. Return legt die nächste Unteraufgabe an, leer schließt es |
 | Freigabe | Karte mit „Deny“ und „Allow“; beide warten eine halbe Sekunde, nachdem sie erscheinen oder wechseln |
 
@@ -437,7 +441,7 @@ etwas steht, das iOS noch nicht zeichnet (Tabelle, Spalten, Datenbank, Board, Da
 - Neue Angaben sind optional, damit eine ältere Hülle sie überliest. Farben: `Palette.swift`, geprüft gegen `tokens.json`.
 - Ohne `window.basedShell.screens` zeichnet das Web dieselben Schirme wie bisher. Beide Fassungen zeigen dasselbe: Wer einen
   dieser Schirme ändert, ändert auch das Modell.
-- Geprüft: `e2e/phone-swiftui.spec.ts`, `e2e/phone-lists.spec.ts` (was das Web beschreibt), `apps/mobile/ios/UITests` (was man sieht und tippt).
+- Geprüft: `e2e/phone-swiftui.spec.ts`, `e2e/phone-lists.spec.ts`, `e2e/phone-mail.spec.ts` (was das Web beschreibt), `apps/mobile/ios/UITests` (was man sieht und tippt).
 
 #### Gefühl und Bewegung in der iPhone-App (seit 25. 12. 2026)
 

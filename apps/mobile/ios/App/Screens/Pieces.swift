@@ -121,12 +121,37 @@ struct RowLine: View {
     }
 }
 
+/// A conversation: who and when, what it is about, how it begins. The place for the dot stays free, so all names stand on one edge.
+struct LetterLine: View {
+    let row: RowModel
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Circle().fill(row.unread == true ? Palette.action : .clear).frame(width: 9, height: 9).padding(.leading, -8)
+                .accessibilityHidden(row.unread != true).accessibilityLabel("Unread")
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(row.title).font(.body.weight(row.unread == true ? .semibold : .regular)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    ForEach(row.marks ?? [], id: \.self) { Image(systemName: $0).font(.caption).foregroundStyle(Palette.quiet).accessibilityHidden(true) }
+                    if let end = row.end { Text(end).font(.subheadline).monospacedDigit().foregroundStyle(row.unread == true ? Palette.action : Palette.quiet).lineLimit(1).layoutPriority(1) }
+                }
+                if let detail = row.detail { Text(detail).font(.subheadline.weight(row.unread == true ? .medium : .regular)).lineLimit(1) }
+                if let preview = row.preview { Text(preview).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1) }
+            }
+            .foregroundStyle(.primary)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
+    }
+}
+
 /// A row in a list of iOS with what it can do: tap, swipe, hold.
 struct ListRow: View {
     let store: ScreenStore
     let part: ScreenStore.Part
     let row: RowModel
     var lines = 1
+    var letter = false
 
     var body: some View {
         Group {
@@ -138,7 +163,7 @@ struct ListRow: View {
                     Button { store.tap(part, row) } label: { RowLine(row: row, lines: lines, showsLead: false) }.buttonStyle(.borderless)
                 }
             } else {
-                Button { store.tap(part, row) } label: { RowLine(row: row, lines: lines) }
+                Button { store.tap(part, row) } label: { if letter { LetterLine(row: row) } else { RowLine(row: row, lines: lines) } }
             }
         }
         .tint(.primary)
@@ -251,6 +276,41 @@ struct EdgeToEdge: ViewModifier {
     }
     func body(content: Content) -> some View {
         if #available(iOS 26, *) { content.listSectionMargins(.horizontal, 0) } else { content }
+    }
+}
+
+/// A hint and what can be done about it. It stands in a group of its own, as quiet as a row.
+struct NoteCard: View {
+    let note: NoteModel
+    let press: (ButtonModel) -> Void
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            if let symbol = note.symbol { Image(systemName: symbol).foregroundStyle(note.danger == true ? Palette.danger : Palette.quiet).frame(width: 24).accessibilityHidden(true) }
+            VStack(alignment: .leading, spacing: 4) {
+                if let title = note.title { Text(title).font(.body.weight(.semibold)) }
+                ForEach(Array(note.lines.enumerated()), id: \.offset) { Text($1).font(.subheadline).foregroundStyle(note.title == nil ? Color.primary : Palette.quiet) }
+                if !note.buttons.isEmpty { Flow(spacing: 8) { ForEach(note.buttons) { button($0) } }.padding(.top, 2) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func button(_ model: ButtonModel) -> some View {
+        Button { Haptics.shared.play(.soft); press(model) } label: {
+            Text(model.label).font(.subheadline.weight(.semibold))
+                .foregroundStyle(model.primary == true ? Color.white : model.quiet == true ? Palette.quiet : Color.primary)
+                .padding(.horizontal, model.quiet == true ? 6 : 14).frame(minHeight: 34)
+                .background(model.primary == true ? Palette.action : model.quiet == true ? .clear : Palette.raised, in: Capsule())
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle()).disabled(model.disabled == true).opacity(model.disabled == true ? 0.4 : 1)
+    }
+}
+
+/// A button that floats over what scrolls: glass since iOS 26, before that the material of the bars.
+struct FloatLook: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) { content.glassEffect(.regular.interactive(), in: Capsule()) } else { content.background(.regularMaterial, in: Capsule()) }
     }
 }
 

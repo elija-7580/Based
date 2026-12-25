@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import SwiftUI
+
+/// Addresses, each a mark that can be taken out, and the field for the next one. The workspace says who fits and whether
+/// something is an address at all (apps/web/src/mail/RecipientField.tsx).
+struct PeopleField: View {
+    let id: String
+    let label: String
+    let people: [ChoiceModel]
+    var problem: String?
+    /// Kept outside: "Send" also takes what was typed and not finished.
+    @Binding var typed: String
+    let focus: FocusState<String?>.Binding
+    let find: (_ words: String, _ done: @escaping ([ChoiceModel]) -> Void) -> Void
+    /// One more or one less. `false`: this is no address, the text stays.
+    let set: (_ text: String, _ on: Bool, _ done: @escaping (Bool) -> Void) -> Void
+    @State private var found: [ChoiceModel] = []
+    @State private var asked = 0
+
+    /// iOS doesn't tell about the delete key in an empty field. So there is always a sign without width in it, and when
+    /// that goes, the last mark goes.
+    private static let mark = "\u{200B}"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(label).foregroundStyle(Palette.quiet).frame(minHeight: 44).accessibilityHidden(true)
+                Flow(spacing: 4) {
+                    ForEach(people) { chip($0) }
+                    field
+                }
+            }
+            if let problem { Text(problem).font(.footnote).foregroundStyle(Palette.danger).padding(.bottom, 8) }
+            if focus.wrappedValue == id, !typed.isEmpty { ForEach(found.prefix(5)) { suggestion($0) } }
+        }
+        .onChange(of: typed) { look() }
+        .onChange(of: focus.wrappedValue) { old, new in if old == id, new != id { finish() } }
+    }
+
+    private var field: some View {
+        TextField(label, text: Binding(get: { Self.mark + typed }, set: change))
+            .focused(focus, equals: id)
+            .keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
+            .submitLabel(.next)
+            .onSubmit { typed.isEmpty ? (focus.wrappedValue = nil) : finish(again: true) }
+            .frame(minWidth: 120, idealWidth: 200, minHeight: 44)
+            .accessibilityLabel(label).accessibilityIdentifier("people-\(id)")
+    }
+
+    private func change(_ new: String) {
+        guard new.hasPrefix(Self.mark) || !typed.isEmpty else {
+            if new.isEmpty, let last = people.last { Haptics.shared.play(.light); set(last.id, false) { _ in } } else { typed = new }
+            return
+        }
+        let text = new.replacingOccurrences(of: Self.mark, with: "")
+        guard text != typed else { return }
+        typed = text
+        // A comma ends an address, a space only a complete one: names have spaces too.
+        if let end = text.last, end == "," || end == ";" || end == " " && text.contains("@") && !text.contains("<") { finish(again: true) }
+    }
+
+    private func finish(again: Bool = false) {
+        let text = typed.trimmingCharacters(in: CharacterSet(charactersIn: " ,;\n\t"))
+        guard !text.isEmpty else { typed = ""; return }
+        add(text, again: again)
+    }
+
+    private func add(_ text: String, again: Bool) {
+        set(text, true) { fits in
+            if fits { typed = ""; found = []; Haptics.shared.play(.selection) } else { Haptics.shared.play(.error) }
+        }
+        // Return takes the focus for a moment.
+        if again { Task { try? await Task.sleep(for: .milliseconds(80)); focus.wrappedValue = id } }
+    }
+
+    private func look() {
+        asked += 1
+        let now = asked
+        guard !typed.isEmpty else { found = []; return }
+        find(typed) { if now == asked { found = $0 } }
+    }
+
+    private func chip(_ person: ChoiceModel) -> some View {
+        Menu {
+            Section(person.id) {
+                Button("Copy address", systemImage: "doc.on.doc") { UIPasteboard.general.string = person.id; Haptics.shared.play(.success) }
+                Button("Remove", systemImage: "xmark", role: .destructive) { Haptics.shared.play(.light); set(person.id, false) { _ in } }
+            }
+        } label: {
+            Text(person.label).font(.subheadline.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                .padding(.horizontal, 12).frame(minHeight: 32).background(Palette.raised, in: Capsule())
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless).tint(.primary)
+        .accessibilityLabel(person.label).accessibilityValue(person.label == person.id ? "" : person.id)
+    }
+
+    private func suggestion(_ person: ChoiceModel) -> some View {
+        Button { add(person.id, again: true) } label: {
+            HStack(spacing: 12) {
+                LetterMark(letter: String(person.label.prefix(1)).uppercased())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(person.label).lineLimit(1)
+                    if let detail = person.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet).lineLimit(1) }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 48).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle()).foregroundStyle(.primary).accessibilityIdentifier("people-suggestion")
+    }
+}

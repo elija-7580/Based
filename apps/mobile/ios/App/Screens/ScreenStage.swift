@@ -24,8 +24,12 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// The lists and pages seen last, the newest at the end.
     private var deep: [String] = []
     private static let kept = 6
-    /// Lists and pages lie deeper than Home, the inbox and the search.
-    static func isDeep(_ screen: String?) -> Bool { screen?.hasPrefix("list:") == true || screen?.hasPrefix("page:") == true || screen == "calendar" }
+    /// Lists, pages and conversations lie deeper than Home, the inbox and the search.
+    static func isDeep(_ screen: String?) -> Bool {
+        guard let screen else { return false }
+        return screen == "calendar" || ["list:", "page:", "thread:"].contains { screen.hasPrefix($0) }
+    }
+    static func isThread(_ screen: String?) -> Bool { screen?.hasPrefix("thread:") == true }
     private var slide: UIViewPropertyAnimator?
     /// The finger has already moved the screens, the workspace only follows.
     private var pulled = false
@@ -61,11 +65,13 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         old?.view.endEditing(true)
         // From one list back to the one it was opened from.
         let step = step > 0 && screen.flatMap({ from[$0] }) == name ? -1 : step
-        if step > 0, let screen { from[name] = screen } else if step == 0 { from[name] = nil }
+        // The next conversation takes the place of the last one: back leads to the same list.
+        let beside = Self.isThread(screen) && Self.isThread(name)
+        if beside { from[name] = screen.flatMap { from[$0] } } else if step > 0, let screen { from[name] = screen } else if step == 0 { from[name] = nil }
         screen = name
         looks = 0
         host.view.isHidden = false
-        if step != 0, !pulled, let old, !UIAccessibility.isReduceMotionEnabled { move(old.view, host.view, step) } else { rest() }
+        if step != 0, !beside, !pulled, let old, !UIAccessibility.isReduceMotionEnabled { move(old.view, host.view, step) } else { rest() }
         pulled = false
         remember(name)
         follow()
@@ -168,6 +174,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         case "search": made = UIHostingController(rootView: SearchScreen(store: store))
         case let list where list.hasPrefix("list:"): made = UIHostingController(rootView: ListScreen(store: store, page: String(list.dropFirst(5))))
         case let page where page.hasPrefix("page:"): made = PageScreen(store: store, page: String(page.dropFirst(5)))
+        case let thread where Self.isThread(thread): made = UIHostingController(rootView: ThreadScreen(store: store, page: String(thread.dropFirst(7))))
         default: return nil
         }
         hosts[name] = made
@@ -189,7 +196,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// SwiftUI makes its list when it draws, so the first look may come too early.
     private func follow() {
         guard let screen, let host = hosts[screen] else { return }
-        let found = (host as? PageScreen)?.field ?? Self.list(in: host.view)
+        let found = (host as? PageScreen)?.field ?? (Self.isThread(screen) ? Self.scroll(in: host.view) : Self.list(in: host.view))
         guard found !== list || found == nil else { return }
         list = found
         watch = found?.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scroll, _ in self?.moved(scroll) }
@@ -212,22 +219,29 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         return nil
     }
 
+    /// A conversation is no list. The outermost scroll view is found first, those of its messages lie deeper.
+    private static func scroll(in view: UIView) -> UIScrollView? {
+        if let found = view as? UIScrollView { return found }
+        for child in view.subviews { if let found = scroll(in: child) { return found } }
+        return nil
+    }
+
     func toTop() {
         guard let list else { return }
         list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: !UIAccessibility.isReduceMotionEnabled)
     }
 }
 
-/// The sheets of iOS: "Ask Based", a request of the inbox and a form. They open and close with what the workspace says; pulled
+/// The sheets of iOS: "Ask Based", a request of the inbox, a mail being written and a form. They open and close with what the workspace says; pulled
 /// down by hand, they tell it.
 @MainActor
 final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
-    private enum Kind { case ask, request, form }
+    private enum Kind { case ask, request, compose, form }
     private let store: ScreenStore
     private let top: () -> UIViewController?
     private var shown: (kind: Kind, sheet: UIViewController)?
     private var closing = false
-    /// Pulled down by hand. Until the workspace has heard of it, the form must not come back.
+    /// Pulled down by hand. Until the workspace has heard of it, the form or the mail must not come back.
     private var refused: String?
 
     init(store: ScreenStore, top: @escaping () -> UIViewController?) {
@@ -236,12 +250,13 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
     }
 
     func update() {
-        if store.form?.id != refused { refused = nil }
-        let wanted: Kind? = store.ask != nil ? .ask : store.request != nil ? .request : store.form != nil && refused == nil ? .form : nil
+        if let refused, store.form?.id != refused, store.compose?.id != refused { self.refused = nil }
+        let wanted: Kind? = store.ask != nil ? .ask : store.request != nil ? .request : store.compose != nil && refused != store.compose?.id ? .compose : store.form != nil && refused == nil ? .form : nil
         if let shown {
             if shown.kind == wanted {
                 if shown.kind == .ask, store.ask?.answer.isEmpty == false { grow(shown.sheet) }
                 if shown.kind == .form { fit(shown.sheet) }
+                if shown.kind == .compose { hold(shown.sheet) }
                 return
             }
             guard !closing else { return }
@@ -258,6 +273,7 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         let sheet: UIViewController = switch wanted {
         case .ask: UIHostingController(rootView: AskSheet(store: store))
         case .request: UIHostingController(rootView: RequestSheet(store: store))
+        case .compose: UIHostingController(rootView: ComposeSheet(store: store))
         case .form: UIHostingController(rootView: FormSheet(store: store))
         }
         sheet.modalPresentationStyle = .pageSheet
@@ -265,12 +281,13 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         if let look = sheet.sheetPresentationController {
             // Half the screen cuts off "Deny" and "Allow", and a request is there to be decided.
             let half: UISheetPresentationController.Detent = wanted == .ask ? .medium() : .custom { $0.maximumDetentValue * 0.72 }
-            look.detents = [half, .large()]
-            look.prefersGrabberVisible = true
+            look.detents = wanted == .compose ? [.large()] : [half, .large()]
+            look.prefersGrabberVisible = wanted != .compose
             look.prefersScrollingExpandsWhenScrolledToEdge = true
             if wanted == .ask, store.ask?.answer.isEmpty == false { look.selectedDetentIdentifier = .large }
         }
         if wanted == .form { fit(sheet, animated: false) }
+        if wanted == .compose { hold(sheet) }
         sheet.presentationController?.delegate = self
         shown = (wanted, sheet)
         top.present(sheet, animated: true)
@@ -291,7 +308,11 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         if animated { look.animateChanges(set) } else { set() }
     }
 
+    /// What was written isn't pulled away without a question.
+    private func hold(_ sheet: UIViewController) { sheet.isModalInPresentation = store.compose?.dirty == true || store.compose?.busy == true }
+
     func presentationControllerDidAttemptToDismiss(_ controller: UIPresentationController) {
+        if shown?.kind == .compose, store.compose?.busy != true { store.leavesCompose = true }
         if shown?.kind == .form, store.form?.busy != true { store.act(.form, "close") }
     }
 
@@ -302,7 +323,11 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         guard let shown else { return }
         self.shown = nil
         grown = false
-        if shown.kind == .form { refused = store.form?.id }
-        store.act(shown.kind == .ask ? .ask : shown.kind == .form ? .form : .request, "close")
+        switch shown.kind {
+        case .ask: store.act(.ask, "close")
+        case .request: store.act(.request, "close")
+        case .form: refused = store.form?.id; store.act(.form, "close")
+        case .compose: refused = store.compose?.id; store.act(.compose, "close", false)
+        }
     }
 }
