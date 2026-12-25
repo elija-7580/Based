@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { runTurn, type AgentSnapshot } from "@based/brain";
+import type { AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedCheck, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
 import { aiConfig } from "../chat/aiConfig.js";
 import { contextPrompt, DESIGNER_SYSTEM, distinctName, parseDesign, templates, type Blueprint, type Named } from "./agentBlueprint.js";
+import { draftText } from "./draftText.js";
 import "./agentDesigner.css";
 
 interface Props {
@@ -48,24 +49,12 @@ export function AgentDesigner({ client, snap, skills, connections, editing, curr
     setBusy(true); onBusy(true); setNote("");
     const timeout = setTimeout(() => controller.abort(), 90_000);
     try {
-      const { brainChatOf } = await import("../brain/setup.js");
-      const { chatController } = await import("../chat/runtime.js");
-      const mask = await brainChatOf(chatController(client))?.comparisonMask();
       const data = contextPrompt({ brief, draft: template ?? (current.name || current.instructions || current.role ? current : undefined),
         project: context && { name: context.name, goal: context.data.goal },
         agents: include ? team.map((a) => ({ name: a.name, role: a.data.role })) : [],
         skills: include ? skills : [], connections: include ? allowed : [] });
-      const engine = await config.engine(choice, { policy: { mode: "plan" }, maxSteps: 1, maxTokensPerReply: 1800 });
-      let answer = "";
-      const signal = controller.signal;
-      signal.throwIfAborted();
-      for await (const event of runTurn(engine, { prompt: mask?.redact(data).text ?? data, system: DESIGNER_SYSTEM }, signal)) {
-        if (event.type === "failed" || (event.type === "result" && event.isError)) throw new Error("The model could not complete the draft. Check the selected account.");
-        if (event.type === "text") answer += event.text;
-        if (event.type === "result") answer = event.text || answer;
-      }
-      signal.throwIfAborted();
-      const result = parseDesign(mask?.restore(answer) ?? answer, include ? skills : [], include ? allowed : []);
+      const answer = await draftText({ client, config, choice, data, system: DESIGNER_SYSTEM, signal: controller.signal, maxTokens: 1800 });
+      const result = parseDesign(answer, include ? skills : [], include ? allowed : []);
       apply(result.draft, [...result.skills, ...result.connections].map((s) => s.name));
     } catch (e) {
       setNote(controller.signal.aborted ? "Draft canceled." : e instanceof Error ? e.message : "No response. Try again.");

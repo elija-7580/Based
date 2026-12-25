@@ -240,6 +240,19 @@
         "(?:until|through|thru|till|bis(?:\\s+zum)?)\\s+",
         "all[- ]?day|ganztägig|ganztaegig|ganztags"
       ]
+    },
+    "apps/web/src/team/squadSuggest.ts": {
+      "reason": "Suchwörter, an denen eine deutsche Beschreibung eines Squads erkannt wird",
+      "texts": [
+        "fehler",
+        "prüf",
+        "antwort",
+        "kalender",
+        "termin",
+        "buchung",
+        "datei",
+        "rechnung"
+      ]
     }
   }
 }

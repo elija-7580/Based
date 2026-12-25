@@ -88,6 +88,9 @@
 /* Squad als Bild: Leitung oben, Mitglieder darunter; Linien wie ein Organigramm (1-px-Linie), eine laufende Übergabe als Marker. */
 .squad-map { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-4); min-width: 0; }
 .squad-map h2 { margin: 0; }
+.squad-map-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.squad-none { box-sizing: border-box; width: 100%; margin: 0; padding: var(--space-5); border: 1px dashed var(--line); border-radius: var(--radius-lg); text-align: center; user-select: none; }
+.squad-none[data-drop] { background: var(--selected); }
 .squad-canvas { display: flex; flex-direction: column; align-items: center; padding: var(--space-4) 0; overflow-x: auto; }
 .squad-top { display: flex; justify-content: center; padding-bottom: var(--space-4); position: relative; }
 .squad-top::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 1px; height: var(--space-4); background: var(--line); }
@@ -102,12 +105,11 @@
 .squad-branch[data-live] .squad-edge { background: var(--ink); }
 .squad-handoffs { user-select: none; white-space: nowrap; }
 .squad-branch[data-live] .squad-handoffs { color: var(--ink); }
-.squad-node { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-2); box-sizing: border-box; width: 18rem; max-width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); color: var(--ink); text-align: left; }
+.squad-node { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-1) var(--space-2); box-sizing: border-box; width: 18rem; max-width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--bg); color: var(--ink); text-align: left; }
 .squad-node:hover { border-color: var(--control-edge); }
 .squad-node .team-text { min-width: 0; }
 .squad-state[data-presence="needsYou"] { color: var(--danger); }
 .squad-task { grid-column: 1 / -1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.squad-lead-tag { color: var(--muted); font-weight: normal; }
 /* Plans (Agenten-Graph): oben die Pläne als Auswahlliste wie auf Home, darunter der Graph – Spalten = Wellen,
    Kacheln = Schritte, Pfeile = Abhängigkeiten. Lage in Rastereinheiten (--x, --y, --w, --h; 1 = --space-1),
    dieselbe Rechnung für Kacheln und Pfeile (planGraph.ts). */
