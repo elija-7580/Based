@@ -25,10 +25,13 @@ export function CustomersSidebar({ data, titles, list, pipelineID, followUps, on
   const go = (to: ListName, id?: string) => { const view = viewFor(to, id); onNavigate({ name: "customers", ...(view ? { view } : {}) }); };
   const live = <T extends { archived?: boolean }>(rows: readonly T[] | undefined) => rows?.filter((r) => !r.archived).length ?? 0;
   const pipelines = data?.pipelines ?? [];
+  // „People“ heißt schon der Bereich in der Zeile darüber; die Liste mit allen heißt deshalb „All people“. Ein eigener Name bleibt.
+  const ownName = titles.get(PEOPLE_BLOCK_ID);
+  const peopleName = !ownName || ownName === "People" ? "All people" : ownName;
   return (
     <AreaSidebar label="People">
       <AreaSection label="Contacts">
-        <BasedNavRow label={titles.get(PEOPLE_BLOCK_ID) || "People"} icon={<Icon name="teamspace" size={16} />} count={live(data?.people)} current={list === "people"} onClick={() => go("people")} testID="customers-nav-people" />
+        <BasedNavRow label={peopleName} icon={<Icon name="teamspace" size={16} />} count={live(data?.people)} current={list === "people"} onClick={() => go("people")} testID="customers-nav-people" />
         <BasedNavRow label={titles.get(COMPANIES_BLOCK_ID) || "Companies"} icon={<Icon name="buildings" size={16} />} count={live(data?.companies)} current={list === "companies"} onClick={() => go("companies")} testID="customers-nav-companies" />
       </AreaSection>
       <AreaSection label="Sales">

@@ -128,6 +128,8 @@ export const EVERYTHING: readonly FeatureGroup[] = [
 /** Beta-Zeilen in features.csv, die keine Funktion für Tester sind (nicht auf der Seite). */
 export const EVERYTHING_INTERNAL: readonly string[] = ["CI build on every push"];
 
+/** Überschrift des Abschnitts darunter; welcomePage.ts erkennt daran Seiten, die ihn noch nicht hatten. */
+export const FULL_BUILD_TITLE = "Work and other people";
 /**
  * Bereiche des vollen Builds, die die Tester-Beta ausblendet. Eigene Liste, weil EVERYTHING nur Zeilen mit beta = beta
  * nennen darf. Agenten fehlen hier: sie sind aus, bis man sie einschaltet („Your data“ sagt das).
@@ -136,7 +138,7 @@ const FULL_BUILD: readonly string[] = [
   "Tasks and projects: one list of what is open, waiting and done.",
   "Calendar: events, tasks and your subscribed calendars side by side.",
   "Mail: your own mailbox in Based. It needs a Based server; the Mac app can run one locally.",
-  "People, calls and files, under More in the sidebar.",
+  "People and files, next to your pages in the Library. Meetings are in the Calendar.",
   "Share a page with a link, and use the same workspace on several devices, through your own Based server.",
 ];
 
@@ -156,7 +158,7 @@ export function everythingGuide(channel: Channel = CHANNEL): WelcomeGuide {
     for (const l of g.lines) lines.push(["bulletedList", l.text]);
   }
   if (channel !== "beta") {
-    lines.push(["heading2", "Work and other people"]);
+    lines.push(["heading2", FULL_BUILD_TITLE]);
     for (const t of FULL_BUILD) lines.push(["bulletedList", t]);
   } else {
     lines.push(["heading2", "Not in this beta yet"]);

@@ -277,3 +277,25 @@ it("distinguishes a missing calendar decision from a deliberate null", async () 
   expect(box.sent).toHaveLength(0);
   expect(workspaceEvents(second.app.sync.store)).toEqual([]);
 });
+
+// 25.12.2026 (zweite Meinung zu PR 370, Befund 6): zwischen Ankunft und Zustellung kann die Routine eine andere sein.
+it("drops a delayed delivery when the routine no longer matches the mail, and keeps it otherwise", async () => {
+  const s = setup();
+  const one = await s.start(null);
+  const reply = one.agents.schedules()[0]!;
+  const add = (name: string, prompt = "Old instructions.") => one.agents.createSchedule(name, "", prompt, { trigger: { kind: "event", event: "mail.received", titleContains: "Plan" } });
+  const clock = add("Clock"), filter = add("Filter"), stays = add("Stays");
+  const broken = vi.spyOn(one.app.scheduler, "deliverMail").mockImplementation(() => { throw new Error("busy"); });
+  s.deliver();
+  await until(() => broken.mock.calls.length >= 4);
+  one.agents.updateSchedule(reply.id, { trigger: { kind: "event", event: "mail.received", titleContains: "Invoice" } });
+  one.agents.updateSchedule(clock.id, { trigger: null, when: "daily 07:00", prompt: "New instructions." });
+  one.agents.updateSchedule(filter.id, { trigger: { kind: "event", event: "mail.received", titleContains: "Invoice" } });
+  await one.stop();
+  const two = await s.start(null);
+  await until(() => two.agents.runs().some((r) => r.data.scheduleID === stays.id));
+  expect(two.agents.runs().filter((r) => (r.data.trigger as { event?: string }).event === "mail.received").map((r) => r.data.scheduleID)).toEqual([stays.id]);
+  const db = (two.app.mail as unknown as { store: { db: { all(q: string): Record<string, unknown>[] } } }).store.db;
+  expect(db.all("SELECT * FROM mail_routine_pending")).toHaveLength(0);
+  expect(db.all("SELECT * FROM mail_triage WHERE active=1")).toHaveLength(0);
+});

@@ -128,6 +128,13 @@ test("privacy check (BSD-184): hits shown before sending; redact and send, or se
   await input(page).press("Enter");
   await check.getByRole("button", { name: "Send anyway" }).click();
   await expect.poll(async () => (await seen()).at(-1)).toBe("Call +49 30 1234567 please");
+  // Eine Recherche geht genauso nach außen und fragt genauso.
+  await expect(input(page)).toHaveValue("");
+  await input(page).fill("/research who is behind info@example.org");
+  await input(page).press("Escape");
+  await input(page).press("Enter");
+  await expect(check).toContainText("1 sensitive detail");
+  await expect(input(page)).toHaveValue("/research who is behind info@example.org");
 });
 
 async function citationFlow(page: Page): Promise<string> {

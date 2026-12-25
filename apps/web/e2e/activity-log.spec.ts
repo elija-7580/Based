@@ -132,24 +132,31 @@ test("Protokoll: lesen, filtern, ältere laden, exportieren, und was sonst sein 
   expect((JSON.parse(await save("JSON")) as { entries: unknown[] }).entries.length).toBeGreaterThan(50);
 
   // Kein Recht, älterer Server, nicht erreichbar: je ein Satz, kein leeres Feld.
+  // Die Antwort wird in der Seite selbst ersetzt: `page.route` griff nach dem Neuladen in WebKit nicht zuverlässig
+  // (fremde Adresse mit CORS-Vorabfrage).
+  const answer = (status: number | "abort" | "real") => page.evaluate((wanted) => {
+    const w = window as unknown as { realFetch?: typeof fetch };
+    const real = (w.realFetch ??= window.fetch.bind(window));
+    window.fetch = wanted === "real" ? real : async (input, init) => {
+      if (!new URL(input instanceof Request ? input.url : String(input), location.href).pathname.startsWith("/audit/v1")) return real(input, init);
+      if (wanted === "abort") throw new TypeError("Load failed");
+      return new Response(JSON.stringify({ error: "x" }), { status: wanted as number, headers: { "Content-Type": "application/json" } });
+    };
+  }, status);
   const visit = async (status: number | "abort") => {
-    // WebKit schickt auch die CORS-Vorabfrage hier durch; mit dem Fehlerstatus beantwortet, käme die Anfrage selbst nie an.
-    const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization", "Access-Control-Allow-Methods": "GET, OPTIONS" };
-    await page.route("**/audit/v1*", (r) => (status === "abort" ? r.abort() : r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors }) : r.fulfill({ status, json: { error: "x" }, headers: cors })));
+    await answer(status);
     await tabs.getByRole("radio", { name: "Advanced" }).click();
     await tabs.getByRole("radio", { name: "Activity log" }).click();
   };
   await visit(403);
   await expect(page.getByTestId("activity-refused")).toBeVisible();
   await shots(page, "refused", browserName, ["light"]);
-  await page.unroute("**/audit/v1*");
   await visit(404);
   await expect(page.getByTestId("activity-missing")).toBeVisible();
-  await page.unroute("**/audit/v1*");
   await visit("abort");
   await expect(page.getByTestId("settings-page").getByRole("alert")).toContainText("Could not reach the server");
   await shots(page, "offline", browserName, ["light"]);
-  await page.unroute("**/audit/v1*");
+  await answer("real");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(list).toContainText("Exported this log as JSON");
 });
