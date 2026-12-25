@@ -1,61 +1,61 @@
-success cd92a3d009a383420b6055a2270af7f62fe97a9e
-  ✓  304 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (4.7s)
-  ✓  305 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (3.4s)
-  ✓  306 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (3.7s)
-  ✓  302 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) (20.9s)
-  ✓  307 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (5.7s)
-  ✓  309 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (5.1s)
-  ✓  310 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (9.7s)
-  ✓  308 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (18.5s)
-  ✓  311 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (3.0s)
-  ✓  312 [webkit] › e2e/routines.spec.ts:232:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (3.4s)
-  ✓  313 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (3.5s)
-  ✓  314 [webkit] › e2e/routines.spec.ts:288:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (3.4s)
-  ✓  316 [webkit] › e2e/routines.spec.ts:315:1 › Create a routine for completed call transcripts (2.4s)
-  ✓  315 [webkit] › e2e/run-memories.spec.ts:19:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (light) (5.8s)
-  ✓  318 [webkit] › e2e/run-memories.spec.ts:19:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (dark) (5.8s)
-  ✓  317 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (light) (7.6s)
-(node:30548) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 298dd3b5ea8b1d01e69f5f365927249766cd10c5
+  ✓  278 [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an (2.5s)
+  ✓  279 [webkit] › e2e/quick-commands.spec.ts:32:1 › „routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihrer Stelle (3.2s)
+  ✓  277 [webkit] › e2e/polish.spec.ts:1417:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (8.9s)
+  ✓  280 [webkit] › e2e/quick-commands.spec.ts:46:1 › eine gefundene Seite bleibt vor den Funktionen, Enter öffnet sie (1.8s)
+  -  282 [webkit] › e2e/replay/record-sample.spec.ts:59:1 › Beispielbündel Block-Editor
+  -  283 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (input): gleicher Endzustand, keine Überdeckung
+  -  284 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (steps): gleicher Endzustand, keine Überdeckung
+  ✓  281 [webkit] › e2e/polish.spec.ts:1441:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (3.3s)
+  ✓  286 [webkit] › e2e/polish.spec.ts:1458:1 › Sidebar labels keep their descenders, and route headings show no focus ring (2.1s)
+  ✓  285 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (input): gleicher Endzustand, keine Überdeckung (4.4s)
+  ✓  287 [webkit] › e2e/polish.spec.ts:1470:1 › Tasks: the switcher stays on a phone screen (1.6s)
+  ✓  288 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (steps): gleicher Endzustand, keine Überdeckung (3.6s)
+  ✓  289 [webkit] › e2e/polish.spec.ts:1483:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (7.5s)
+  ✓  290 [webkit] › e2e/report.spec.ts:37:70 › ⇧⌘B (Block-Editor): Bündel mit Foto, Aufzeichnung, Blockbaum und Layout – ohne Nutzertext (4.9s)
+  ✓  292 [webkit] › e2e/report.spec.ts:79:1 › Echter Text nur per Häkchen, Foto abwählbar; ⌘K → Report a problem (4.7s)
+  ✓  291 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (light) (6.1s)
+  ✓  293 [webkit] › e2e/report.spec.ts:103:1 › Problem melden: mehrzeiliges Feld ist eine Fläche mit feiner Kante, ein Fokusrahmen (3.6s)
+  ✓  294 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (dark) (6.4s)
+  ✓  295 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (light) (4.0s)
+  ✓  297 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (dark) (4.2s)
+  ✓  298 [webkit] › e2e/report.spec.ts:180:1 › Settings → Diagnostics: Gruppen, Log mit Stufe und Suche, Entwickler-Ansicht (3.6s)
+  ✓  299 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (4.2s)
+  ✓  300 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (2.7s)
+  ✓  301 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (3.0s)
+  ✓  296 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) (19.0s)
+  ✓  302 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (4.9s)
+  ✓  304 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (4.5s)
+  ✓  305 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (8.3s)
+  ✓  303 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (17.8s)
+  ✓  306 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (2.8s)
+  ✓  307 [webkit] › e2e/routines.spec.ts:232:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (3.0s)
+  ✓  308 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (3.6s)
+  ✓  309 [webkit] › e2e/routines.spec.ts:288:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (3.0s)
+  ✓  311 [webkit] › e2e/routines.spec.ts:315:1 › Create a routine for completed call transcripts (2.3s)
+  ✓  310 [webkit] › e2e/run-memories.spec.ts:19:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (light) (5.0s)
+  ✓  312 [webkit] › e2e/runs-database.spec.ts:80:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (light) (6.1s)
+  ✓  313 [webkit] › e2e/run-memories.spec.ts:19:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (dark) (4.7s)
+(node:30170) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  319 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (4.6s)
-  ✓  320 [webkit] › e2e/runs-board.spec.ts:64:3 › Agents → Runs: Board, Suche, Tasten, Retry und Stop (dark) (8.2s)
-  ✓  321 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (light) (4.8s)
-  ✓  322 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (4.9s)
-  ✓  324 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (3.2s)
-  ✓  323 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (6.9s)
-  ✓  325 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (3.5s)
-  ✓  326 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (3.9s)
-  ✓  327 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (3.8s)
-  ✓  329 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.7s)
-  ✓  328 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (6.0s)
-  ✓  330 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (3.5s)
-  ✓  331 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (5.1s)
-  ✓  332 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (4.8s)
-  ✓  333 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (2.3s)
-  ✓  334 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (4.2s)
+  ✓  314 [webkit] › e2e/runs-database.spec.ts:80:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (dark) (5.9s)
+  ✓  315 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (3.7s)
+  ✓  316 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (light) (4.3s)
+  ✓  317 [webkit] › e2e/scroll-latch.spec.ts:6:1 › Einstellungen: inneres Feld fängt laufendes Scrollen nicht ab, neue Geste rollt es (4.9s)
+  ✓  319 [webkit] › e2e/select-all.spec.ts:21:1 › ⌘A neben dem Text wählt alle Blöcke der Seite – keinen Titel, keine Metazeile, nichts von der Oberfläche @smoke (2.6s)
+  ✓  318 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (5.8s)
+  ✓  320 [webkit] › e2e/select-all.spec.ts:34:1 › im Titel: erstes ⌘A markiert den Titel, das zweite die Blöcke (3.1s)
+  ✓  321 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (3.3s)
+  ✓  322 [webkit] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (3.0s)
+  ✓  324 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.5s)
+  ✓  323 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (5.4s)
+  ✓  325 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (2.6s)
+  ✓  326 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (4.7s)
+  ✓  327 [webkit] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (6.5s)
+  ✓  329 [webkit] › e2e/server-change.spec.ts:5:1 › a server switch waits for keyboard approval and Escape leaves the device disconnected (2.9s)
+  ✓  328 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (5.7s)
+  ✓  330 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (2.0s)
+  ✓  331 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (4.1s)
 
-
-  1) [webkit] › e2e/polish.spec.ts:1483:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts 
-
-    Error: notifications
-
-    expect(received).toBeLessThanOrEqual(expected)
-
-    Expected: <= 1
-    Received:    1424
-
-      1503 |     if (await more.count()) {
-      1504 |       const right = await more.evaluate((el) => el.getBoundingClientRect().right);
-    > 1505 |       expect(await bar.locator("button").evaluateAll((all) => Math.max(...all.map((b) => b.getBoundingClientRect().right))), hash).toBeLessThanOrEqual(right + 1);
-           |                                                                                                                                    ^
-      1506 |     }
-      1507 |   }
-      1508 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1505:132
-
-    Error Context: test-results/polish-Ordnung-der-Knöpfe--29f74-pf-mit-N-„More“-ganz-rechts-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/polish.spec.ts:1483:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts 
   14 skipped
-  318 passed (14.6m)
+  317 passed (12.8m)
