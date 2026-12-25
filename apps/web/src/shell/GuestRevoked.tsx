@@ -6,7 +6,24 @@ import { Button } from "@astryxdesign/core/Button";
 import { Center } from "@astryxdesign/core/Center";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 
-export function GuestRevoked({ onOpenBased, removed = false }: { onOpenBased: () => void; removed?: boolean }) {
+/**
+ * `member` (24.12.2026): ein Mitglied des Servers (eigenes Konto), dem noch keine Seite freigegeben ist. Das ist kein
+ * Fehler: ein Satz, wer angemeldet ist, neu laden und abmelden.
+ */
+export function GuestRevoked({ onOpenBased, removed = false, member }: { onOpenBased: () => void; removed?: boolean; member?: { login: string; onSignOut: () => void } | undefined }) {
+  if (member) return (
+    <Center minHeight="100dvh" padding={6}>
+      <EmptyState
+        headingLevel={1}
+        title="Nothing is shared with you yet"
+        description={`You are signed in as ${member.login}. Ask the person who manages this workspace to share a page with you, then reload.`}
+        actions={<>
+          <Button variant="secondary" label="Reload" onClick={() => location.reload()} />
+          <Button variant="ghost" label="Sign out" onClick={member.onSignOut} />
+        </>}
+      />
+    </Center>
+  );
   return (
     <Center minHeight="100dvh" padding={6}>
       <EmptyState

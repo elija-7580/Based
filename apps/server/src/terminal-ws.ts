@@ -46,6 +46,20 @@ export class TerminalSockets {
     return true;
   };
 
+  /** Offene Terminals mit dem Token, das sie geöffnet hat. */
+  private readonly open = new Map<WebSocket, string>();
+
+  /** Nach einem Widerruf: Terminals schließen, deren Token nicht mehr gilt. */
+  recheck(): number {
+    let closed = 0;
+    for (const [ws, token] of this.open) {
+      if (typeof this.accept === "string" ? tokenEquals(token, this.accept) : this.accept(token)) continue;
+      ws.close(4401, "unauthorized");
+      closed++;
+    }
+    return closed;
+  }
+
   private connect(ws: WebSocket, sessionId: string, client: string) {
     const send = (o: unknown) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(o)); };
     const fail = (message: string, code = 4000) => { send({ type: "error", message }); ws.close(code, message.slice(0, 100)); };
@@ -74,13 +88,14 @@ export class TerminalSockets {
           this.log.warning("terminal failed to start", { session: sessionId, error: e instanceof Error ? e.message : String(e) });
           return fail(`Could not start the shell: ${e instanceof Error ? e.message : String(e)}`, 4500);
         }
+        this.open.set(ws, token);
         this.log.info("terminal attached", { session: sessionId });
         return;
       }
       const msg = parseTerminalMessage(text);
       if (msg) link.input(msg);
     });
-    ws.on("close", () => { clearTimeout(timer); link?.detach(); });
+    ws.on("close", () => { clearTimeout(timer); this.open.delete(ws); link?.detach(); });
   }
 
   close() {

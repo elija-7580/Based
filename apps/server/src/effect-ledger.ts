@@ -38,6 +38,12 @@ export class EffectLedger {
     this.db.run("INSERT INTO server_effects VALUES (?, ?, ?, ?, ?, 'pending', ?)", [id, device ?? null, tool, fingerprint(tool, args), at, at]);
   }
 
+  /** App-Zugang, über den die Anfrage kam. */
+  device(id: string): string | undefined {
+    const r = this.db.all("SELECT device FROM server_effects WHERE id=?", [id])[0];
+    return r?.device == null ? undefined : String(r.device);
+  }
+
   // This conditional UPDATE is the single winner, including across restarts or competing processes.
   claim(id: string, tool: string, args: unknown): boolean {
     const at = this.now();

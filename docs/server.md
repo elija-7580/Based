@@ -412,7 +412,110 @@ docs/mcp.md „Sign in from Claude“): öffentlich sind dafür `/.well-known/oa
 und `POST /oauth/revoke`. Der Zugang steht als MCP-App in der Geräteliste und ist dort einzeln widerrufbar.
 
 Noch nicht gebaut: Passkeys als zweiter Weg, Anmeldung im `based`-Werkzeug (es nimmt
-weiter ein Geräte-Token), mehrere Konten.
+weiter ein Geräte-Token).
+
+## Mitglieder: mehrere Konten je Server (24.12.2026)
+
+Neben dem Konto des Besitzers gibt es Konten für weitere Personen, jedes mit eigener E-Mail und eigenem Passwort.
+Code: `apps/server/src/members.ts`, Tests: `apps/server/test/members.test.ts`. Das Konto des Besitzers
+(`owner_account`) bleibt, wie es ist; die neuen Konten liegen in eigenen Tabellen derselben Server-Datenbank
+(`member_accounts`, `member_codes`, `member_devices`). Ein Server von vorher verhält sich unverändert, ein älterer
+Server lässt die Tabellen liegen.
+
+| Rolle | Darf | Token |
+| --- | --- | --- |
+| Besitzer | alles, dazu sein eigenes Konto (Passwort, Codes, Haupt-Token) | Haupt-Token oder `bdo_…` |
+| `admin` | arbeitet im ganzen Arbeitsbereich wie der Besitzer (auch Mail, Agenten, MCP), verwaltet Mitglieder, koppelt eigene Geräte und Apps; nicht das Konto des Besitzers, nicht andere Admins oder die eigene Rolle, keine Coding-Sitzungen und kein Terminal, nicht die Geräte des Besitzers oder anderer Admins | `bdo_…` |
+| `member` | sieht und ändert nur, was über Teilen freigegeben ist (Rollen je Seite, `docs/sharing.md`); zu Beginn nichts. Erreicht weder Agenten noch Mail noch MCP | `bdu_…` |
+
+- **Einladen:** `POST /members/v1/invites` gibt einen Einmal-Code (`bdi_…`, 7 Tage). Der Server verschickt keine
+  Mail: wer verwaltet, gibt den Code weiter. Mit `POST /members/v1/join` setzt die Person ihr Passwort und ist
+  angemeldet. Ein neuer Code für dieselbe Adresse ersetzt den alten.
+- **Anmelden:** dieselbe Route wie beim Besitzer, `POST /account/v1/login`. Die Antwort trägt zusätzlich `role`
+  (`owner`, `admin`, `member`). Je Versuch läuft genau eine Passwortprüfung, egal wem die Adresse gehört.
+- **Seiten freigeben:** ein Mitglied ist ein Nutzer des Teilens (`shareUser` in der Liste); Freigaben wie bisher über
+  `POST /share/v1/grants`. Anders als ein eingeladener Gast kann es sich auf mehreren Geräten anmelden und sein
+  Passwort ändern.
+- **Rolle ändern, entfernen, Passwort vergessen:** Rollenwechsel und Entfernen beenden alle Anmeldungen der Person;
+  Entfernen löscht auch ihre Freigaben. Ein vergessenes Passwort setzt ein Einmal-Code zurück
+  (`POST /members/v1/accounts/:id/reset`, einlösen wieder mit `/members/v1/join`).
+- **Was ein Konto anlegt, endet mit ihm:** Geräte und App-Zugänge (MCP), die ein Admin anlegt oder koppelt, gehören
+  zu seinem Konto. Rollenwechsel und Entfernen beenden sie mit, ebenso Einmal-Codes, die er ausgestellt hat, eine
+  offene Gerätekopplung und die Links, Einladungen und veröffentlichten Seiten des Teilens, die ein Admin oder Mitglied
+  angelegt hat (`by` am Link; auch über eine App oder einen Agenten). Hat jemand die Rolle eines fremden Links
+  angehoben, gilt danach wieder die vorherige (`raised`). Gäste, die über so eine Einladung schon beigetreten sind,
+  bleiben und stehen im Teilen-Menü der Seite.
+- **Admins verwaltet nur der Besitzer:** einladen, ernennen, zurückstufen, zurücksetzen und entfernen; ein Admin bekommt
+  dafür 403. Sonst könnte er sich über einen selbst eingelösten Code ein zweites Admin-Konto behalten.
+- **Konten mit einem Code vom Admin:** löst jemand den Code eines Admins ein (Einladung oder Zurücksetzen), könnte es der
+  Admin selbst gewesen sein. Das Konto trägt deshalb dessen Adresse (`codeBy`), die Liste zeigt sie, und die Rückfrage
+  beim Entfernen oder Zurückstufen des Admins nennt diese Konten. Sie bleiben bestehen; setzt der Besitzer das Passwort
+  zurück, verschwindet der Hinweis. Im Protokoll steht der Aussteller am Beitritt und am Zurücksetzen (`codeFrom`).
+- **Nur für den Besitzer** (`ownerOnlyRoute`, Admins bekommen 403): das Adressbuch-Passwort (`/contacts/v1/phone`) und das
+  Webhook-Geheimnis von GitHub (`/github/v1/connection/webhook`), weil sie für alle gelten und das Konto überlebten;
+  Coding-Sitzungen, ihr Terminal und die Abo-Anmeldungen (`/coding/*`), weil man damit Befehle am Server ausführt und
+  das Haupt-Token lesen könnte. Den Stand der Modelle lesen Admins weiter.
+- **Einem Admin vertraut man den Server an** (Entscheidung vom 24.12.2026): Hintergrund-Agenten mit Abo laufen über eine CLI
+  (Claude Code, Codex …), die Befehle am Server ausführt. Ein Admin schreibt ihre Aufträge und erlaubt ihre Rückfragen und
+  kann so an alles kommen, auch an das Haupt-Token. Die Sperren oben schützen vor Versehen und einzelnen Zugängen, nicht vor
+  einem Admin, der es darauf anlegt. Wer einen solchen Admin entfernt, wechselt danach `BASED_TOKEN`.
+- **Agenten-Sitzungen kennen das Haupt-Token nicht:** für das eigene `/mcp` bekommen sie ein Token `bds_…`
+  (`self-access.ts`). Es gilt nur für diese Sitzung mit ihrem Lauf, nur vom Server selbst aus und endet mit ihr.
+- **Widerruf gilt sofort:** wird ein Gerät entfernt (auch eines des Besitzers), schließt der Server dessen offene
+  `/collab`- und Terminal-Verbindungen; vorher galt eine offene Verbindung bis zum nächsten Verbindungsaufbau.
+- **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse des Anfragenden; zusätzlich
+  sperren 30 falsche Passwörter in 10 Minuten das eine Konto, an dem geraten wurde, nicht die anderen.
+- **Apps über die Anmeldeseite (OAuth, `mcp-oauth.ts`):** dort meldet sich weiter nur der Besitzer an; Mitglieder und
+  Admins kommen über diese Seite nicht hinein. Ein Admin verbindet Apps über „Connect AI apps“ (Token), und der Zugang
+  endet mit seinem Konto.
+- `--account-reset` betrifft nur das Konto des Besitzers. `GET /server/info` meldet `capabilities.members: 1`.
+
+| Methode | Pfad | Zugriff | Zweck |
+| --- | --- | --- | --- |
+| GET | `/members/v1` | verwaltend | `{owner, members[], invites[]}`; je Mitglied `id, login, name, role, signedIn, codeBy?`, bei `member` auch `shareUser, pages` |
+| POST | `/members/v1/invites` | verwaltend | `{login, role, name?}` → 201 `{id, code, expiresAt}`; 409 bei vergebener Adresse; 403, wenn ein Admin einen Admin einlädt |
+| DELETE | `/members/v1/invites/:id` | verwaltend | Code zurückziehen |
+| POST | `/members/v1/accounts/:id/role` | verwaltend | `{role}` → `{signedOut}`; nicht für sich selbst |
+| POST | `/members/v1/accounts/:id/reset` | verwaltend | → 201 `{code}` zum Zurücksetzen des Passworts |
+| DELETE | `/members/v1/accounts/:id` | verwaltend | entfernt Konto, Anmeldungen und Freigaben; nicht für sich selbst |
+| POST | `/members/v1/join` | öffentlich | `{code, password, name?, device?}` → 201 `{token, role, login, name}`; der Code gilt einmal |
+| GET | `/members/v1/me` | jede Anmeldung | `{role, login?, name?, manage}`; Gäste über einen Link: `role: "guest"` |
+| POST | `/members/v1/me/password` | Mitglied, Admin | `{current, password, signOutOthers?}` → `{signedOut}` |
+| POST | `/members/v1/me/logout` | Mitglied, Admin | meldet dieses Gerät ab |
+
+Noch nicht gebaut: eigene Mail-, Kalender- und Agenten-Bereiche je Mitglied (ein Mitglied arbeitet heute nur an
+freigegebenen Seiten), zweiter Faktor, Anmeldung über den Firmen-Login (OIDC).
+
+## Protokoll (24.12.2026)
+
+Der Server schreibt mit, wer sich anmeldet, wer eingeladen, geändert oder entfernt wird, welche Geräte und Apps dazukommen
+oder gehen, was geteilt wird und welche Rückfrage eines Agenten jemand erlaubt oder ablehnt. Code:
+`apps/server/src/audit.ts`, Tests: `apps/server/test/audit.test.ts`. In der App: Settings → Sync & server → „Activity log“.
+
+- **Eigene Tabelle** `audit_log` in der Server-Datenbank, leer ab dem Update; nichts wird nachgetragen. Sie ist kein Teil
+  des Arbeitsbereichs und geht über keinen Sync. Sicherungen der Server-Datenbank enthalten sie.
+- **Lesen und Exportieren** dürfen Besitzer (Haupt-Token oder angemeldetes Gerät) und Admins, sonst niemand: 403 für
+  Mitglieder, Gäste, nur gekoppelte Geräte und MCP-Apps. Jeder Export steht selbst im Protokoll.
+- **Nur anhängen:** keine Route ändert oder löscht Einträge, und Trigger in der Datenbank lehnen beides ab. Wer Zugriff
+  auf den Server selbst hat, kann die Datei trotzdem verändern.
+- **Was nicht drinsteht:** Passwörter, Tokens, Codes, Links, Inhalte und Titel von Seiten, Inhalte von Mails, IP-Adressen.
+  Seiten und Läufe stehen mit ihrer Kennung da, Agenten-Freigaben nur mit dem Namen des Werkzeugs
+  (freier Text an dieser Stelle wird zu „other“, Läufe außerhalb des Arbeitsbereichs zählen nicht). Bei veröffentlichten
+  Seiten fehlt die Kennung des Links, sie wäre die Adresse. Die App zeigt den
+  Seitentitel, wenn das Gerät die Seite hat.
+- **Falsche Anmeldungen** stehen je Adresse höchstens einmal pro Minute da. Eine unbekannte Adresse wird nicht genannt,
+  weil in dem Feld auch ein vertipptes Passwort stehen kann.
+- **Was fehlt:** die Links, die ein Rollenwechsel oder Entfernen beendet, stehen als Anzahl am Eintrag, nicht einzeln.
+  Scheitert das Schreiben eines Eintrags, geht die Aktion weiter und der Fehler steht im Log des Servers.
+- **Personenbezogene Daten:** Einträge enthalten E-Mail-Adressen und Namen, auch nachdem ein Konto entfernt wurde, und
+  bleiben ohne Frist. Eine Aufbewahrungsfrist gibt es noch nicht.
+
+| Methode | Pfad | Zugriff | Zweck |
+| --- | --- | --- | --- |
+| GET | `/audit/v1?category=&before=&limit=` | verwaltend | `{entries[], more}`, neueste zuerst, höchstens 200 je Anfrage; Bereiche `sign_in, members, devices, sharing, agents, log` |
+| GET | `/audit/v1/export?format=csv\|json&category=` | verwaltend | Datei mit allen Einträgen, älteste zuerst; in der CSV beginnt keine Zelle mit einer Formel, auch nicht nach `;`, `,`, `\|` oder Tab im Text |
+
+`GET /server/info` meldet `capabilities.audit: 1`.
 
 ## Betrieb und Härtung (BSD-75)
 
