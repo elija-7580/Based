@@ -13,13 +13,16 @@
 .desk { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: var(--space-5); min-height: 19.75rem; box-sizing: border-box; padding-top: calc(var(--space-8) + var(--space-3)); }
 /* von Rand zu Rand ohne waagrechten Rollweg: der Schatten zählt nicht zur Größe */
 .desk::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--desk); box-shadow: 0 0 0 100vmax var(--desk); clip-path: inset(0 -100vmax); }
-.desk-text { flex: 1 1 0; min-width: 0; align-self: stretch; display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-6); }
+/* Neben dem Logo steht der Titel in einer Zeile, in jeder Schrift und auch als „Based Notes“: die Textspalte ist so breit
+   wie er, die Figur gibt nach. Sonst wäre dieser Schritt höher als die übrigen. */
+.desk-text { flex: 1 0 0; min-width: min-content; align-self: stretch; display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-6); }
 .desk-text h1, .welcome-head h1 { margin: 0; text-wrap: balance; }
+.desk .logo-intro ~ h1 { white-space: nowrap; }
 /* Punkte oben, Titel unten: beides bleibt von Schritt zu Schritt an seinem Platz */
 .desk .tour-dots { margin-bottom: auto; padding-bottom: var(--space-3); }
 .desk .tour-dots li { background: var(--ink); opacity: 0.25; }
 .desk .tour-dots li[aria-current="step"] { opacity: 1; }
-.desk-figure { display: block; flex: none; width: calc(var(--figure) * var(--unit)); max-width: 100%; height: auto; user-select: none; pointer-events: none; }
+.desk-figure { display: block; flex: 0 1 auto; min-width: 0; width: calc(var(--figure) * var(--unit)); max-width: 100%; height: auto; user-select: none; pointer-events: none; }
 
 /* Blauer Kugelschreiber: so hoch wie die Schrift daneben */
 .pen-struck { position: relative; white-space: nowrap; }
@@ -113,7 +116,8 @@
 @media (max-width: 40rem) {
   .workspace-start .column { padding-block: var(--space-6); }
   .desk { flex-direction: column; align-items: stretch; gap: 0; min-height: 0; padding-top: var(--space-5); --unit: 0.039rem; }
-  .desk-text { flex: none; padding-bottom: var(--space-3); }
+  .desk-text { flex: none; min-width: 0; padding-bottom: var(--space-3); }
+  .desk .logo-intro ~ h1 { white-space: normal; }
   .desk .desk-figure { align-self: flex-end; }
   .desk .tour-dots { padding-bottom: var(--space-1); }
   .welcome .tour-actions > .grow { display: none; }

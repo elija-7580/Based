@@ -619,6 +619,18 @@ test("Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts 
       await expect(page.getByRole("heading", { level: 1, name: title, exact: true })).toBeVisible();
       for (const sel of ["h1", ".welcome-lead"]) expect(await light(`.desk ${sel}`), `${s} ${sel}`).toBeLessThan(110);
       expect(await welcome(page).evaluate((el) => el.scrollWidth - el.clientWidth), s).toBeLessThanOrEqual(0);
+      if (s === "welcome") {
+        // Breitere Systemschrift oder „Based Notes“ im Titel: der Text bekommt den Platz, die Figur gibt nach (WebKit-CI, 25.12.)
+        const heights = await page.evaluate(() => {
+          const desk = document.querySelector(".desk")!, title = desk.querySelector("h1")!, before = desk.getBoundingClientRect().height;
+          title.style.letterSpacing = "0.12em";
+          const wide = desk.getBoundingClientRect().height, over = desk.scrollWidth - desk.clientWidth;
+          title.style.letterSpacing = "";
+          return { before, wide, over };
+        });
+        expect(heights.wide).toBe(heights.before);
+        expect(heights.over).toBeLessThanOrEqual(0);
+      }
       places.push(await page.evaluate(() => [Math.round(document.querySelector(".tour-dots")!.getBoundingClientRect().top), Math.round(document.querySelector(".desk")!.getBoundingClientRect().bottom)].join(" ")));
       if (s !== "start") await welcome(page).locator(".tour-next button").click();
     }
