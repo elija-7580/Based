@@ -53,11 +53,13 @@ export function chooseButton(buttons: readonly HTMLElement[], focus: Element | n
 export function installActionKeys(win: Window): () => void {
   const doc = win.document;
   const last = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.repeat || e.isComposing || doc.documentElement.dataset.chord || overlayOpen() || ownsPlainKeys(e.target)) return;
+    if (e.defaultPrevented || e.repeat || e.isComposing || doc.documentElement.dataset.chord) return;
     const undo = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z";
     const key = undo ? ACTION_KEYS.undo : plainKey(e);
     // Nur Buchstaben, F2 und „.“: Enter, Leertaste, Pfeile und Esc gehören dem, was den Fokus hat.
     if (!key || !/^(?:(?:Shift\+)?[A-Z]|F2|\.)$/.test(key)) return;
+    // Zuletzt, weil `overlayOpen` das ganze Dokument durchsucht: im Textfeld ist vorher Schluss.
+    if (ownsPlainKeys(e.target) || overlayOpen()) return;
     const toasts = [...doc.querySelectorAll<HTMLElement>(".based-toast")].flatMap((t) => buttonsWithKey(t, key));
     // ⌘Z nimmt nur zurück, was der Hinweis gerade anbietet.
     const panel = undo ? null : activePanel(doc);
