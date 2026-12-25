@@ -126,7 +126,7 @@ for (const theme of ["light", "dark"] as const) {
     const talk = page.getByRole("form", { name: "Comments" });
     await talk.getByLabel("New comment").fill("Who pays the band?");
     await talk.getByRole("button", { name: "Post comment" }).click();
-    // Gleich nach dem Start arbeitet der Worker noch seine Startaufgaben ab, die Antwort kommt erst danach.
+    // Playwright tippt ohne Abstand: jeder Buchstabe wird gespeichert (rund 30 ms), der Kommentar kommt danach an die Reihe.
     await expect(talk.getByTestId("page-comment")).toHaveCount(1, { timeout: 20_000 });
     // Der Text bleibt daneben beschreibbar, nichts liegt übereinander.
     await expect(page.getByRole("dialog")).toHaveCount(0);
