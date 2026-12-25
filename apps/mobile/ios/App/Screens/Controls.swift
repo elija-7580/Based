@@ -101,6 +101,8 @@ struct ScreenSearch: View {
     let store: ScreenStore
     let part: ScreenStore.Part
     let prompt: String
+    /// Takes the keyboard as soon as it stands there.
+    var starts = true
     @State private var words = ""
     @FocusState private var focused: Bool
 
@@ -111,7 +113,7 @@ struct ScreenSearch: View {
                 .accessibilityIdentifier("\(part.rawValue)-words")
         }
         .padding(.horizontal, 12).frame(minHeight: 44).background(Palette.raised, in: Capsule())
-        .onAppear { focused = true }
+        .onAppear { focused = starts }
         .onChange(of: words) { store.act(part, "search", words) }
     }
 }

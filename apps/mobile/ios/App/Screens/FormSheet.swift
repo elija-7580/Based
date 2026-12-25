@@ -8,15 +8,25 @@ import UIKit
 struct FormModel: Decodable, Equatable {
     struct Lead: Decodable, Equatable { let title: String; let lines: [String]; let tint: String? }
     struct Save: Decodable, Equatable { let label: String; let disabled: Bool? }
-    struct Part: Decodable, Equatable, Identifiable { let id: String; let title: String?; let note: String?; let items: [Item] }
+    /// `fold` names the button that opens and closes the section, `count` is what it holds then.
+    struct Part: Decodable, Equatable, Identifiable {
+        let id: String; let title: String?; let note: String?; let count: String?; let fold: String?; let open: Bool?; let items: [Item]
+    }
+    struct Point: Decodable, Equatable, Identifiable { let label: String; let value: Double; var id: String { label } }
+    struct Search: Decodable, Equatable { let placeholder: String; let value: String }
+    struct Tabs: Decodable, Equatable { let id: String; let choices: [ChoiceModel] }
     struct Item: Decodable, Equatable, Identifiable {
         let id: String; let kind: String; let label: String; let symbol: String?; let detail: String?; let disabled: Bool?
         let value: String?; let placeholder: String?; let keys: String?; let long: Bool?; let focus: Bool?
         let on: Bool?; let choices: [ChoiceModel]?; let time: String?; let min: String?; let none: String?
         let link: Bool?; let role: String?; let people: [ChoiceModel]?
+        /// What an area without its own screen holds besides fields (nativeMirror.ts): rows, words, a menu, bars.
+        let row: RowModel?; let tap: Bool?; let bold: Bool?; let tone: String?; let blocks: [AskModel.Block]?; let items: [BarsMenuItem]?; let points: [Point]?
+        /// The label of a field stands above it, because the placeholder says something else.
+        let named: Bool?
     }
     let id: String; let title: String; let lead: Lead?; let sections: [Part]
-    let save: Save?; let close: String?; let busy: Bool?; let error: String?; let half: Bool?; let dirty: Bool?
+    let save: Save?; let close: String?; let busy: Bool?; let error: String?; let half: Bool?; let dirty: Bool?; let search: Search?; let tabs: Tabs?
 }
 
 struct FormSheet: View {
@@ -34,16 +44,9 @@ struct FormSheet: View {
                     if let error = form.error {
                         Section { Label(error, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).listRowBackground(Palette.card) }
                     }
-                    ForEach(form.sections) { part in
-                        Section {
-                            ForEach(part.items) { item in
-                                FormRow(store: store, item: item, focus: $focus, press: press).disabled(item.disabled == true || form.busy == true)
-                                    .listRowBackground(Palette.card)
-                            }
-                        } header: { SectionTitle(title: part.title) } footer: {
-                            if let note = part.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet).padding(.leading, -12) }
-                        }
-                    }
+                    if let search = form.search { ScreenSearch(store: store, part: .form, prompt: search.placeholder, starts: false).plainRow() }
+                    if let tabs = form.tabs { TabLine(tabs: tabs.choices) { store.act(.form, "set", tabs.id, $0) }.plainRow() }
+                    ForEach(form.sections) { FormSection(store: store, model: $0, focus: $focus, busy: form.busy == true, press: press) }
                 }
                 .screenList()
                 .id(form.id)
@@ -107,9 +110,15 @@ struct FormSheet: View {
 struct Answer<Value: Equatable, Content: View>: View {
     let value: Value
     let tell: (Value) -> Void
-    @ViewBuilder let content: (Binding<Value>) -> Content
+    let content: (Binding<Value>) -> Content
     @State private var said: Value?
     @State private var wait: Task<Void, Never>?
+
+    init(value: Value, tell: @escaping (Value) -> Void, @ViewBuilder content: @escaping (Binding<Value>) -> Content) {
+        self.value = value
+        self.tell = tell
+        self.content = content
+    }
 
     var body: some View {
         content(Binding(get: { said ?? value }, set: { next in
@@ -124,34 +133,41 @@ struct Answer<Value: Equatable, Content: View>: View {
     }
 }
 
-private struct FormRow: View {
+struct FormRow: View {
     let store: ScreenStore
+    var part = ScreenStore.Part.form
     let item: FormModel.Item
     let focus: FocusState<String?>.Binding
     let press: (FormModel.Item) -> Void
 
     var body: some View {
         switch item.kind {
-        case "text": FormText(store: store, item: item, focus: focus)
+        case "text": FormText(store: store, part: part, item: item, focus: focus)
         case "toggle":
-            Answer(value: item.on == true) { store.act(.form, "set", item.id, $0) } content: { on in
+            Answer(value: item.on == true) { store.act(part, "set", item.id, $0) } content: { on in
                 Toggle(isOn: on) { name }.tint(Palette.action)
             }
         case "pick":
-            Answer(value: item.value ?? "") { store.act(.form, "set", item.id, $0) } content: { chosen in
+            Answer(value: item.value ?? "") { store.act(part, "set", item.id, $0) } content: { chosen in
                 Picker(selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } } label: { name }.pickerStyle(.menu).tint(Palette.quiet)
             }
         case "segments":
-            Answer(value: item.value ?? "") { store.act(.form, "set", item.id, $0) } content: { chosen in
+            Answer(value: item.value ?? "") { store.act(part, "set", item.id, $0) } content: { chosen in
                 Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } }.pickerStyle(.segmented)
             }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         case "find":
-            NavigationLink { FindPage(store: store, item: item) } label: { LabeledContent { Text(item.value ?? "").lineLimit(1) } label: { name } }
+            NavigationLink { FindPage(store: store, part: part, item: item) } label: { LabeledContent { Text(item.value ?? "").lineLimit(1) } label: { name } }
         case "chips": chips
-        case "date": DayField(label: item.label, value: item.value, time: item.time, min: item.min, none: item.none) { store.act(.form, "set", item.id, $0) }
-        case "people": FormPeople(store: store, item: item, focus: focus)
+        case "date": DayField(label: item.label, value: item.value, time: item.time, min: item.min, none: item.none) { store.act(part, "set", item.id, $0) }
+        case "people": FormPeople(store: store, part: part, item: item, focus: focus)
         case "info": info
+        case "row": if let row = item.row { FormLine(store: store, part: part, item: item, row: row) }
+        case "words": Text(inlineMarkdown(item.label)).font(item.tone == nil ? .body : .subheadline).foregroundStyle(item.tone == "danger" ? Palette.danger : item.tone == nil ? Color.primary : Palette.quiet)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        case "blocks": AnswerView(blocks: item.blocks ?? []).padding(.vertical, 4)
+        case "menu": menu
+        case "chart": FormChart(label: item.label, points: item.points ?? [])
         default: button
         }
     }
@@ -167,12 +183,24 @@ private struct FormRow: View {
         }
     }
 
+    private var menu: some View {
+        Menu { MenuItems(items: item.items ?? []) { store.act(part, "pick", item.id, $0, $1) } } label: {
+            HStack(spacing: 8) {
+                name.frame(maxWidth: .infinity, alignment: .leading)
+                if let value = item.value { Text(value).foregroundStyle(Palette.quiet).lineLimit(1) }
+                Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(Palette.quiet)
+            }
+            .contentShape(Rectangle())
+        }
+        .tint(.primary)
+    }
+
     private var chips: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(item.label)
             Flow(spacing: 8) {
                 ForEach(item.choices ?? []) { choice in
-                    Answer(value: choice.on == true) { store.act(.form, "set", item.id, choice.id, $0) } content: { on in
+                    Answer(value: choice.on == true) { store.act(part, "set", item.id, choice.id, $0) } content: { on in
                         Button { on.wrappedValue.toggle() } label: {
                             Text(choice.label).font(.subheadline.weight(.medium)).monospacedDigit().padding(.horizontal, 12).frame(minHeight: 34)
                                 .foregroundStyle(on.wrappedValue ? Palette.ground : Color.primary)
@@ -192,8 +220,9 @@ private struct FormRow: View {
             Button { press(item) } label: {
                 HStack(spacing: 12) {
                     if let symbol = item.symbol { Image(systemName: symbol).foregroundStyle(Palette.quiet) }
-                    Text(item.value ?? item.label).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet)
+                    Text(part == .panel ? item.label : item.value ?? item.label).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    if part == .panel, let value = item.value { Text(value).foregroundStyle(Palette.quiet).lineLimit(1) }
+                    Image(systemName: part == .panel ? "chevron.right" : "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet)
                 }
                 .contentShape(Rectangle())
             }
@@ -224,12 +253,24 @@ private struct FormRow: View {
 /// The hand writes here, the workspace hears every letter. What it says back counts only when it is none of those.
 private struct FormText: View {
     let store: ScreenStore
+    var part = ScreenStore.Part.form
     let item: FormModel.Item
     let focus: FocusState<String?>.Binding
     @State private var text = ""
     @State private var told: [String] = []
 
     var body: some View {
+        if item.named == true {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.label).font(.footnote).foregroundStyle(Palette.quiet).accessibilityHidden(true)
+                field
+                if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet) }
+            }
+            .padding(.vertical, 2)
+        } else { field }
+    }
+
+    private var field: some View {
         Group {
             if item.keys == "secret" { SecureField(item.placeholder ?? item.label, text: $text) } else {
                 TextField(item.placeholder ?? item.label, text: $text, axis: item.long == true ? .vertical : .horizontal)
@@ -241,12 +282,15 @@ private struct FormText: View {
         .textInputAutocapitalization(item.keys == nil ? .sentences : .never)
         .autocorrectionDisabled(item.keys != nil)
         .submitLabel(.done)
+        // Some fields save with Return, others once the hand leaves them.
+        .onSubmit { if item.long != true { store.act(part, "submit", item.id) } }
+        .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { store.act(part, "leave", item.id) } }
         .accessibilityLabel(item.label).accessibilityIdentifier("form-\(item.id)")
         .onAppear { if told.isEmpty { text = item.value ?? "" } }
         .onChange(of: text) { _, new in
             guard new != told.last ?? item.value ?? "" else { return }
             told.append(new)
-            store.act(.form, "set", item.id, new)
+            store.act(part, "set", item.id, new)
         }
         .onChange(of: item.value) { _, new in
             let new = new ?? ""
@@ -315,15 +359,16 @@ struct DayField: View {
 /// Addresses in a form.
 private struct FormPeople: View {
     let store: ScreenStore
+    var part = ScreenStore.Part.form
     let item: FormModel.Item
     let focus: FocusState<String?>.Binding
     @State private var typed = ""
 
     var body: some View {
         PeopleField(id: item.id, label: item.label, people: item.people ?? [], typed: $typed, focus: focus, find: { words, done in
-            store.call(ScreenStore.Part.form.rawValue, "find", [item.id, words]) { done(BarsController.decode([ChoiceModel].self, $0) ?? []) }
+            store.call(part.rawValue, "find", [item.id, words]) { done(BarsController.decode([ChoiceModel].self, $0) ?? []) }
         }, set: { text, on, done in
-            store.call(ScreenStore.Part.form.rawValue, "set", [item.id, text, on]) { done($0 as? Bool != false) }
+            store.call(part.rawValue, "set", [item.id, text, on]) { done($0 as? Bool != false) }
         })
     }
 }
@@ -331,6 +376,7 @@ private struct FormPeople: View {
 /// Many answers: the workspace searches, a tap chooses and goes back.
 private struct FindPage: View {
     let store: ScreenStore
+    var part = ScreenStore.Part.form
     let item: FormModel.Item
     @State private var words = ""
     @State private var found: [ChoiceModel]?
@@ -340,7 +386,7 @@ private struct FindPage: View {
     var body: some View {
         List {
             ForEach(found ?? []) { choice in
-                Button { Haptics.shared.play(.selection); store.act(.form, "set", item.id, choice.id); dismiss() } label: {
+                Button { Haptics.shared.play(.selection); store.act(part, "set", item.id, choice.id); dismiss() } label: {
                     HStack {
                         Text(choice.label).frame(maxWidth: .infinity, alignment: .leading)
                         if choice.on == true { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.action) }
@@ -361,7 +407,7 @@ private struct FindPage: View {
     private func find() {
         asked += 1
         let now = asked
-        store.call(ScreenStore.Part.form.rawValue, "find", [item.id, words]) { value in
+        store.call(part.rawValue, "find", [item.id, words]) { value in
             if now == asked { found = BarsController.decode([ChoiceModel].self, value) ?? [] }
         }
     }

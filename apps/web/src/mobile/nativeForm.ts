@@ -5,11 +5,12 @@
 // gleich mit den Elementen von iOS (apps/mobile/ios/App/Screens/FormSheet.swift). Werte, Prüfung und Speichern bleiben
 // in dem Bauteil, das im Browser dasselbe Formular zeichnet.
 import { flushSync } from "react-dom";
+import type { PanelItem, PanelSection } from "./nativeMirror.js";
 import { useNativePart, type NativeChoice } from "./nativeScreens.js";
 
 interface Base { id: string; label: string; symbol?: string; detail?: string; disabled?: true }
 export type NativeItem = Base & (
-  | { kind: "text"; value: string; placeholder?: string; keys?: "url" | "number" | "email" | "secret"; /** Mehrere Zeilen. */ long?: true; /** Bekommt beim Öffnen die Tastatur. */ focus?: true }
+  | { kind: "text"; value: string; placeholder?: string; keys?: "url" | "number" | "email" | "secret"; /** Mehrere Zeilen. */ long?: true; /** Bekommt beim Öffnen die Tastatur. */ focus?: true; /** Der Name steht über dem Feld, weil der Platzhalter etwas anderes sagt. */ named?: true }
   | { kind: "toggle"; on: boolean }
   /** Menü mit wenigen Antworten; `segments` zeigt sie nebeneinander. */
   | { kind: "pick" | "segments"; value: string; choices: NativeChoice[] }
@@ -29,7 +30,8 @@ export interface NativeForm {
   id: string; title: string;
   /** Wovon die Rede ist, groß über den Feldern. */
   lead?: { title: string; lines: string[]; tint?: string };
-  sections: { id: string; title?: string; note?: string; items: NativeItem[] }[];
+  sections: (Omit<PanelSection, "items"> & { items: (NativeItem | PanelItem)[] })[];
+  /** Auswahl mit Suchfeld (nativeMirror.ts); meldet `search`. */ search?: { placeholder: string; value: string }; tabs?: { id: string; choices: NativeChoice[] };
   /** Knopf rechts oben; ohne ihn steht dort nichts. Links steht `close` (sonst „Cancel“ bzw. „Done“). */
   save?: { label: string; disabled?: true }; close?: string; busy?: true; error?: string;
   /** Beginnt auf halber Höhe. */ half?: true; /** Angefangenes: Wegwischen fragt erst nach. */ dirty?: true;

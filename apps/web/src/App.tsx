@@ -29,6 +29,7 @@ import { bringToFront, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./des
 import { meetingHost } from "./editorSlot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
+import { NativeDialogs, NativePanel } from "./mobile/NativePanel.js";
 import { phoneNavigation, phonePlaces } from "./phone/places.js";
 import { phoneShortcut } from "./phone/phonePrefs.js";
 import { PhoneBar } from "./phone/PhoneBar.js";
@@ -633,7 +634,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (route.name === "team" && route.tab === "projects") {
     screen = <Projects client={client} state={state} onNavigate={navigate} />;
   } else if (route.name === "team") {
-    screen = <TeamScreen client={client} state={state} onNavigate={navigate} planID={route.plan} tabID={route.tab} itemID={route.item} />;
+    screen = <TeamScreen client={client} state={state} onNavigate={(r) => { if (phone && r.name === "team" && !r.item && !r.plan) history.navigate(r, { replace: true }); else navigate(r); }} planID={route.plan} tabID={route.tab} itemID={route.item} />;
   } else if (route.name === "mail") {
     screen = <MailScreen client={client} onNavigate={navigate} threadId={route.thread} />;
   } else if (route.name === "calendar") {
@@ -723,6 +724,7 @@ export function App({ client, history }: { client: StoreClient; history: History
                   {screenFor(t.route, split ? history.pane(t.id) : history, on)}
                   {on && <RouteFocus route={t.route} />}
                 </Suspense>
+                {phone && on ? <NativePanel route={t.route} /> : null}
                 <div className="area-keys" />
               </div>
             );
@@ -743,6 +745,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={assignmentError ?? state.notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
       <PromptHost />
+      {phone ? <NativeDialogs /> : null}
       <EventReminders client={client} enabled={state.ready && !isGuest()} onOpen={(event) => navigate({ name: "calendar", event: event.id })} />
       <ServerChangeDialog client={client} status={state.status} />
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}

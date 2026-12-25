@@ -10,6 +10,7 @@ import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon } from "@based/editor";
 import type { SystemField, SystemListProps } from "@based/database-ui";
 import type { NativeForm } from "./nativeForm.js";
+import type { PanelView } from "./nativeMirror.js";
 import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import { phoneGestures } from "../phone/phonePrefs.js";
@@ -150,6 +151,8 @@ export interface NativeParts {
   };
   /** Blatt mit Feldern (nativeForm.ts): Termin, Einstellungen eines Bereichs, Freigeben. */
   form: NativeForm;
+  /** Jeder Bereich ohne eigenen Schirm, abgelesen von seinen Bausteinen (nativeMirror.ts). */
+  panel: PanelView & { page: string; title: string };
   talk: { page: string; items: NativePost[]; quick: NativeChoice[]; /** Darf man schreiben? */ writable?: true; assign?: true; busy?: true; error?: string; focus?: string };
 }
 /** Eine Eigenschaft: ein SystemField (packages/database-ui) mit Zeichen und Tastatur. */

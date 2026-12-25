@@ -37,7 +37,7 @@ export function installSystemUI(port = barsPort()) {
 
 const HEAD_BUTTONS = ":is(.area-actions, .area-more, .page-tools, .phone-home-tools) button";
 /** Eine Zeile „an der Seite“ ist ein Popover ohne `open`; am Telefon nimmt auch sie den ganzen Schirm. */
-const MODAL = "dialog[open], [aria-modal=true], dialog:has(.row-peek-body)";
+const MODAL = ":is(dialog[open], [aria-modal=true], dialog:has(.row-peek-body)):not([data-native-sheet])";
 /** Was über einem Schirm aus SwiftUI liegt und einen Tipp braucht: Hinweise mit „Undo“, wartende Aufnahmen. */
 const ISLAND = ".based-toast, .phone-pending, .app-notice, .vh-toast";
 /** Auswahl und Blätter einer Liste (Filter, Sort …): über einem Schirm aus SwiftUI bekommt das Web dafür alle Finger. */
@@ -157,7 +157,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   root.setAttribute("data-native-bars", "");
   (window as Window & { basedBars?: typeof api }).basedBars = api;
   const seen = new MutationObserver(soon);
-  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal", "data-native-page"] });
+  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal", "data-native-page", "data-native-sheet"] });
   const theme = new MutationObserver(soon);
   theme.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   document.addEventListener("scroll", soon, { capture: true, passive: true });

@@ -69,5 +69,8 @@ html[data-native-bars] .shell[data-phone] .panel[data-sliding="waiting"] { visib
 html[data-native-screen] .shell[data-phone]::before { display: none; }
 html[data-native-screen="search"] .shell[data-phone] .main { visibility: hidden; }
 html[data-native-bars] :is(dialog[open], dialog[popover], [aria-modal="true"], .based-toast, .app-notice, .vh-toast, .dbui-popover) { visibility: visible; }
+/* Ein Dialog oder eine Auswahl, die iOS als Blatt zeigt (mobile/NativePanel.tsx), bleibt gebaut, aber unsichtbar. */
+html[data-native-bars] [data-native-sheet][data-native-sheet][data-native-sheet] { visibility: hidden; pointer-events: none; }
+html[data-native-bars] [data-native-sheet]::backdrop { opacity: 0; }
 /* Die Freigabekarte und „Ask Based…“ stehen in der Leiste von iOS; ein Hinweis liegt darüber. */
 html[data-native-screen] .based-toast { inset-block-end: calc(var(--bar-bottom) + var(--space-3)); }

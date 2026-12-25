@@ -111,12 +111,9 @@ struct ListScreen: View {
     }
 
     private func tabPicker(_ tabs: [ChoiceModel], _ tab: String?) -> some View {
-        Picker("Show", selection: Binding(get: { tab ?? tabs[0].id }, set: { Haptics.shared.play(.selection); store.act(.list, "tab", $0) })) {
-            ForEach(tabs) { Text($0.label).tag($0.id) }
-        }
-        .pickerStyle(.segmented)
-        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
+        TabLine(tabs: tabs, chosen: tab ?? tabs[0].id) { store.act(.list, "tab", $0) }
+            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
     }
 
     /// The view on the left, what changes it on the right.

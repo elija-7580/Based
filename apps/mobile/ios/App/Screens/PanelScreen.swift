@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import Charts
+import SwiftUI
+
+/// Every area without a screen of its own: agents, settings, connections, Drive, people. The workspace reads what the
+/// area holds (apps/web/src/mobile/nativeMirror.ts), and it is drawn here with the elements of iOS. A tap goes back with
+/// the id of the element it means.
+struct PanelModel: Decodable, Equatable {
+    struct Empty: Decodable, Equatable { let title: String; let text: String; let symbol: String?; let button: String?; let press: String? }
+    let page: String; let title: String; let detail: String?; let loading: Bool?
+    let tabs: FormModel.Tabs?; let search: FormModel.Search?; let tools: [FormModel.Item]?
+    let sections: [FormModel.Part]; let empty: Empty?
+}
+
+struct PanelScreen: View {
+    let store: ScreenStore
+    let page: String
+    @State private var searches = false
+    @FocusState private var focus: String?
+
+    var body: some View {
+        List {
+            if let panel = store.panels[page] {
+                Section {
+                    ScreenTitle(title: panel.title, detail: panel.detail) { controls(panel) }
+                    if let tabs = panel.tabs { TabLine(tabs: tabs.choices) { store.act(.panel, "set", tabs.id, $0) }.plainRow(top: 10) }
+                    if searches, let search = panel.search { ScreenSearch(store: store, part: .panel, prompt: search.placeholder).plainRow(top: 4) }
+                }
+                if panel.loading == true { ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden) }
+                ForEach(panel.sections) { part in
+                    FormSection(store: store, part: .panel, model: part, focus: $focus, leads: page.hasPrefix("settings")) { item in
+                        Haptics.shared.play(item.role == "danger" ? .light : .soft)
+                        focus = nil
+                        store.act(.panel, "press", item.id)
+                    }
+                }
+                if let empty = panel.empty {
+                    Section {
+                        EmptyScreen(model: EmptyModel(title: empty.title, text: empty.text, symbol: empty.symbol, button: empty.button), symbol: searches ? "magnifyingglass" : "tray") {
+                            if let press = empty.press { store.act(.panel, "press", press) }
+                        }
+                    }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
+            }
+        }
+        .screenList()
+        .scrollDismissesKeyboard(.interactively)
+        .accessibilityIdentifier("panel-\(page)")
+    }
+
+    /// Search and what changes the view, beside the title as in every list.
+    private func controls(_ panel: PanelModel) -> some View {
+        HStack(spacing: 0) {
+            if let search = panel.search {
+                Button {
+                    Haptics.shared.play(.soft)
+                    searches.toggle()
+                    if !searches { store.act(.panel, "search", "") }
+                } label: { ControlSymbol(name: searches ? "xmark" : "magnifyingglass") }
+                    .accessibilityLabel(searches ? "Close search" : search.placeholder).accessibilityIdentifier("panel-search")
+            }
+            if let tools = panel.tools, !tools.isEmpty {
+                Menu { ForEach(tools) { tool($0) } } label: { ControlSymbol(name: "line.3.horizontal.decrease.circle") }
+                    .accessibilityLabel("View options").accessibilityIdentifier("panel-options")
+            }
+        }
+        .buttonStyle(.borderless).tint(.primary)
+    }
+
+    @ViewBuilder private func tool(_ item: FormModel.Item) -> some View {
+        switch item.kind {
+        case "toggle": Toggle(item.label, isOn: Binding(get: { item.on == true }, set: { Haptics.shared.play(.selection); store.act(.panel, "set", item.id, $0) }))
+        case "menu":
+            Menu { MenuItems(items: item.items ?? []) { store.act(.panel, "pick", item.id, $0, $1) } } label: {
+                Text(item.label)
+                if let value = item.value { Text(value) }
+            }
+        default:
+            Picker(selection: Binding(get: { item.value ?? "" }, set: { Haptics.shared.play(.selection); store.act(.panel, "set", item.id, $0) })) {
+                ForEach(item.choices ?? []) { Text($0.label).tag($0.id) }
+            } label: {
+                Text(item.label)
+                Text(item.choices?.first { $0.id == item.value }?.label ?? "")
+            }
+            .pickerStyle(.menu)
+        }
+    }
+}
+
+/// One group of a screen or a sheet: its name, its fields and rows, and below what there is to say about it.
+struct FormSection: View {
+    let store: ScreenStore
+    var part = ScreenStore.Part.form
+    let model: FormModel.Part
+    let focus: FocusState<String?>.Binding
+    var busy = false
+    /// Rows that lead somewhere say so with an arrow, as in Settings.
+    var leads = false
+    let press: (FormModel.Item) -> Void
+
+    var body: some View {
+        Section {
+            ForEach(model.items) { item in
+                FormRow(store: store, part: part, item: item, focus: focus, press: press).disabled(item.disabled == true || busy)
+                    .environment(\.rowLeads, leads)
+                    .listRowBackground(Palette.card)
+            }
+        } header: {
+            if let fold = model.fold { header(fold) } else { SectionTitle(title: model.title) }
+        } footer: {
+            if let note = model.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet).padding(.leading, -12) }
+        }
+    }
+
+    private func header(_ fold: String) -> some View {
+        Button { Haptics.shared.play(.selection); store.act(part, "press", fold) } label: {
+            HStack(spacing: 6) {
+                Text(model.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                if let count = model.count { Text(count).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet) }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Palette.quiet).rotationEffect(.degrees(model.open == false ? -90 : 0))
+            }
+            .textCase(nil).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).padding(.leading, -12)
+        .animation(.snappy, value: model.open)
+        .accessibilityValue(model.open == false ? "Collapsed" : "Expanded")
+    }
+}
+
+private struct RowLeads: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var rowLeads: Bool { get { self[RowLeads.self] } set { self[RowLeads.self] = newValue } }
+}
+
+/// A row among fields. One that leads somewhere is a button and holds the rest in its menu; one that only says something
+/// shows what can be done at its end.
+struct FormLine: View {
+    let store: ScreenStore
+    let part: ScreenStore.Part
+    let item: FormModel.Item
+    let row: RowModel
+    @Environment(\.rowLeads) private var leads
+
+    var body: some View {
+        if item.tap == true, leads {
+            Button { store.tap(part, row) } label: {
+                HStack(spacing: 8) {
+                    RowLine(row: row, lines: 3)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet).accessibilityHidden(true)
+                }
+            }
+            .tint(.primary).modifier(HoldMenu(store: store, part: part, row: row))
+        } else if item.tap == true {
+            ListRow(store: store, part: part, row: row, lines: 3)
+        } else if item.bold == true {
+            RowLine(row: row, lines: 3).fontWeight(.semibold)
+        } else {
+            HStack(spacing: 8) {
+                RowLine(row: row, lines: 4)
+                if let actions = row.actions, let first = actions.first {
+                    if actions.count == 1 { single(first) } else { more(actions) }
+                }
+            }
+        }
+    }
+
+    private func single(_ action: RowModel.Action) -> some View {
+        Button { store.run(action, on: row, in: part) } label: {
+            Text(action.label).font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
+                .foregroundStyle(action.danger == true ? Palette.danger : Color.primary)
+                .padding(.horizontal, 14).frame(minHeight: 34).background(Palette.raised, in: Capsule())
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle()).accessibilityLabel("\(action.label), \(row.title)")
+    }
+
+    private func more(_ actions: [RowModel.Action]) -> some View {
+        Menu {
+            ForEach(actions) { action in
+                Button(role: action.danger == true ? .destructive : nil) { store.run(action, on: row, in: part) } label: {
+                    if let symbol = action.symbol { Label(action.label, systemImage: symbol) } else { Text(action.label) }
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .padding(.trailing, -12).accessibilityLabel("More for \(row.title)")
+    }
+}
+
+/// The entries of a menu of Based, in a menu of iOS. An entry without words divides, one with a heading names what follows.
+struct MenuItems: View {
+    let items: [BarsMenuItem]
+    let pick: (Int, String) -> Void
+    private struct Group: Identifiable { let id: Int; let title: String; var entries: [Entry] }
+    private struct Entry: Identifiable { let id: Int; let label: String; let item: BarsMenuItem }
+
+    private var groups: [Group] {
+        var all = [Group(id: -1, title: "", entries: [])]
+        for (index, item) in items.enumerated() {
+            if let label = item.label { all[all.count - 1].entries.append(Entry(id: index, label: label, item: item)) } else { all.append(Group(id: index, title: item.heading ?? "", entries: [])) }
+        }
+        return all.filter { !$0.entries.isEmpty }
+    }
+
+    var body: some View {
+        ForEach(groups) { group in
+            Section(group.title) { ForEach(group.entries) { row($0) } }
+        }
+    }
+
+    @ViewBuilder private func row(_ entry: Entry) -> some View {
+        let choose = { Haptics.shared.play(.selection); pick(entry.id, entry.label) }
+        if entry.item.checked == true {
+            Toggle(isOn: Binding(get: { true }, set: { _ in choose() })) { words(entry) }
+        } else {
+            Button(role: entry.item.danger == true ? .destructive : nil, action: choose) { words(entry) }.disabled(entry.item.disabled == true)
+        }
+    }
+
+    @ViewBuilder private func words(_ entry: Entry) -> some View {
+        if let symbol = entry.item.symbol { Label(entry.label, systemImage: symbol) } else { Text(entry.label) }
+        if let detail = entry.item.detail { Text(detail) }
+    }
+}
+
+/// The parts of an area. A few short names stand side by side as in every app of iOS, more of them slide.
+struct TabLine: View {
+    let tabs: [ChoiceModel]
+    var chosen: String?
+    let choose: (String) -> Void
+    private var on: String { chosen ?? tabs.first { $0.on == true }?.id ?? tabs.first?.id ?? "" }
+    private var short: Bool { tabs.count <= 4 && tabs.reduce(0) { $0 + $1.label.count } <= 36 }
+
+    var body: some View {
+        Answer(value: on, tell: choose) { said in
+            if short {
+                Picker("Show", selection: said) { ForEach(tabs) { Text($0.label).tag($0.id) } }.pickerStyle(.segmented)
+            } else {
+                ScrollViewReader { reader in
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            ForEach(tabs) { tab in
+                                Button { said.wrappedValue = tab.id } label: {
+                                    Text(tab.label).font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 34)
+                                        .foregroundStyle(said.wrappedValue == tab.id ? Palette.ground : Color.primary)
+                                        .background(said.wrappedValue == tab.id ? Color.primary : Palette.raised, in: Capsule())
+                                        .frame(minHeight: 44).contentShape(Rectangle())
+                                }
+                                .buttonStyle(PressStyle()).id(tab.id).accessibilityAddTraits(said.wrappedValue == tab.id ? .isSelected : [])
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden).scrollClipDisabled()
+                    .onAppear { reader.scrollTo(on, anchor: .center) }
+                    .onChange(of: said.wrappedValue) { _, new in withAnimation(.snappy) { reader.scrollTo(new, anchor: .center) } }
+                }
+            }
+        }
+        .accessibilityIdentifier("tabs")
+    }
+}
+
+/// Bars per day or group, read from what the chart of the workspace says about itself.
+struct FormChart: View {
+    let label: String
+    let points: [FormModel.Point]
+    /// The first, the middle and the last name. All of them would stand on each other.
+    private var names: [String] { points.count <= 5 ? points.map(\.label) : [points[0].label, points[points.count / 2].label, points[points.count - 1].label] }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(label).font(.subheadline).foregroundStyle(Palette.quiet)
+            Chart(points) { point in
+                BarMark(x: .value("Day", point.label), y: .value(label, point.value)).foregroundStyle(Palette.action).cornerRadius(3)
+            }
+            .chartXAxis { AxisMarks(values: names) { AxisValueLabel().foregroundStyle(Palette.quiet) } }
+            .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) { AxisGridLine().foregroundStyle(Palette.raised); AxisValueLabel().foregroundStyle(Palette.quiet) } }
+            .frame(height: 160)
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+extension View {
+    /// A control between the groups of a list, without a card of its own.
+    func plainRow(top: CGFloat = 0) -> some View {
+        listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: top, leading: 0, bottom: 0, trailing: 0))
+    }
+}

@@ -117,7 +117,7 @@ enum DayNumber {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk, calendar, form, thread, compose, chat, turns }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk, calendar, form, thread, compose, chat, turns, panel }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -143,6 +143,8 @@ final class ScreenStore {
     let turns = ChatTurns()
     /// By page. The screens of the lists seen last stay as they were (ScreenStage).
     private(set) var lists: [String: ListModel] = [:]
+    /// Areas without a screen of their own, by address.
+    private(set) var panels: [String: PanelModel] = [:]
     /// Pages with text, by id. They tell their screen themselves: SwiftUI has no part in what is typed.
     @ObservationIgnored private var docs: [String: PageDoc] = [:]
     /// The list the workspace is showing.
@@ -182,6 +184,7 @@ final class ScreenStore {
             return empty || compose != nil
         case .chat: if let next = read(ChatModel.self) { chat = next } else { return empty }
         case .turns: if let next = read(TurnsPatch.self) { return turns.take(next) } else { return empty }
+        case .panel: if let next = read(PanelModel.self) { panels[next.page] = next } else { return empty }
         case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
         case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
         case .request: request = read(ApprovalModel.self); return empty || request != nil
@@ -212,6 +215,7 @@ final class ScreenStore {
         case "chat":
             chat = nil
             turns.clear()
+        case "panel": panels[id] = nil
         default: lists[id] = nil
         }
     }

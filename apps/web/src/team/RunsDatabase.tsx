@@ -7,13 +7,15 @@
 // Zeile öffnet als Seite; ihr Inhalt ist das Ergebnis des Laufs. Aufbau wie der Bereich „Tasks“ (TaskTracker.tsx).
 import { BasedButton } from "@based/ui/astryx";
 import { useEffect, useState } from "react";
+import { nativeListPage, type NativeListFrame } from "../mobile/NativeList.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { slots } from "../slots.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 
 /** `waiting`: der verbundene Server kennt „Runs“ noch nicht, neue Läufe kommen erst nach seinem Update in die Datenbank. */
 interface RunsHome { blockID: string; trashed: boolean; waiting?: boolean }
 
-export function RunsDatabase({ client, state }: { client: StoreClient; state: ShellState }) {
+export function RunsDatabase({ client, state, native }: { client: StoreClient; state: ShellState; native?: NativeListFrame }) {
   const [home, setHome] = useState<RunsHome | null>();
   const [replica, setReplica] = useState<PageReplica>();
   const [failed, setFailed] = useState<string>();
@@ -57,11 +59,11 @@ export function RunsDatabase({ client, state }: { client: StoreClient; state: Sh
   const store = replica?.store;
   const databaseID = store && blockID ? store.blocks.get(blockID)?.props?.databaseID : undefined;
   const View = slots.DatabaseView;
-  if (!store || !blockID || typeof databaseID !== "string" || !View) return <div className="screen-loading" role="status" aria-label="Loading runs" />;
+  if (!store || !blockID || typeof databaseID !== "string" || !View) return <div className="screen-loading" role="status" aria-label="Loading runs" {...(native && nativeScreens() ? nativeListPage(native.page) : {})} />;
   return (
     <div className="page-body" data-testid="runs-database" data-letters="free">
       {home?.waiting ? <p className="t-desc" role="status">New runs appear here after you update your Based server.</p> : null}
-      <View store={store} blockID={blockID} databaseID={databaseID} readOnly={state.status.state === "readonly"} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage />
+      <View store={store} blockID={blockID} databaseID={databaseID} readOnly={state.status.state === "readonly"} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage native={native} />
     </div>
   );
 }

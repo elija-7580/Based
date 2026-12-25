@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Der Schirm der iPhone-App für jeden Bereich ohne eigenen (Agenten, Einstellungen, Verbindungen …) und das Blatt für
+// jeden Dialog: Beide lesen, was Based gezeichnet hat (nativeMirror.ts), und schicken es an PanelScreen.swift und
+// FormSheet.swift. Der Bereich und der Dialog selbst wissen davon nichts.
+import { useLayoutEffect, useRef, useState } from "react";
+import type { Route } from "../shell/router.js";
+import type { NativeForm } from "./nativeForm.js";
+import { idOf, mirrorHandlers, nameOf, readMirror, type PanelItem, type PanelView, type Pressed } from "./nativeMirror.js";
+import { nativeScreens, useNativePart } from "./nativeScreens.js";
+
+/** Bereiche, die hier entstehen. Die übrigen haben ihren eigenen Schirm oder bringen eine Seite mit Editor mit. */
+const AREAS: ReadonlySet<Route["name"]> = new Set(["team", "agent", "project", "connections", "drive", "calls", "call", "customers", "customer", "foryou", "coding", "meetings", "trash", "settings", "library", "notifications", "mail", "tasks"]);
+/** Diese zeigen beim Laden schon ihren eigenen Schirm oder gleich danach: Ein leerer davor wäre nur ein Zucken. */
+const OWN: ReadonlySet<Route["name"]> = new Set(["library", "notifications", "mail", "tasks"]);
+const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "data-variant", "data-tone", "data-unread", "data-selected", "aria-checked", "aria-selected", "aria-pressed", "aria-expanded", "aria-disabled", "aria-current", "aria-label"];
+
+/** Liest nach jeder Änderung neu, kurz gesammelt: Ein Bereich zeichnet oft in mehreren Schritten hintereinander. */
+function follow(root: Element, read: () => void) {
+  let wait: ReturnType<typeof setTimeout> | undefined;
+  const soon = () => { wait ??= setTimeout(() => { wait = undefined; read(); }, 60); };
+  const watch = new MutationObserver(soon), events = ["input", "change", "toggle"];
+  watch.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: SEEN });
+  for (const name of events) root.addEventListener(name, soon, true);
+  read();
+  return () => { clearTimeout(wait); watch.disconnect(); for (const name of events) root.removeEventListener(name, soon, true); };
+}
+
+/** Reiter und Filter eines Bereichs bleiben derselbe Schirm; ein anderes Ding ist ein anderer. */
+export function panelPage(route: Route): string {
+  const rest = route.name === "settings" ? route.page : route.name === "drive" ? JSON.stringify({ ...route, name: undefined }) : "id" in route ? route.id : route.name === "team" ? route.item : undefined;
+  return route.name + (rest && rest !== "{}" ? "/" + rest : "");
+}
+
+export function NativePanel({ route }: { route: Route }) {
+  return nativeScreens() && AREAS.has(route.name) ? <Mirror key={panelPage(route)} page={panelPage(route)} own={OWN.has(route.name)} /> : null;
+}
+
+function Mirror({ page, own }: { page: string; own: boolean }) {
+  const mark = useRef<HTMLSpanElement>(null);
+  const [view, setView] = useState<PanelView & { title: string }>();
+  const [pressed] = useState<Pressed>(() => new Map());
+  useLayoutEffect(() => {
+    const panel = mark.current!.closest(".panel")!;
+    let last = "";
+    return follow(panel, () => {
+      const seen = panel.querySelector("[data-native-page]:not([data-native-mirror])") ? undefined : readMirror(panel, pressed);
+      const loading = !!panel.querySelector(".screen-loading") || seen && !seen.sections.length && !seen.empty && !seen.detail;
+      const title = seen?.title ?? [...panel.querySelectorAll(".settings-leave strong, .topbar .area-title, .topbar .crumb-current")].map((x) => x.textContent?.trim() ?? "").find(Boolean) ?? "";
+      // Ein Lauf ist ein Ding für sich: Die Reiter von „Agents“ gehören nicht über ihn.
+      if (seen && page.startsWith("agent/")) delete seen.tabs;
+      const next = !seen || own && loading ? undefined : { ...seen, title, ...(loading ? { loading: true as const } : {}) };
+      const text = JSON.stringify(next) ?? "";
+      if (text !== last) { last = text; setView(next); }
+    });
+  }, [own, page, pressed]);
+  const [on] = useState(() => mirrorHandlers(pressed));
+  useNativePart("panel", view && { page, ...view }, on);
+  return <span ref={mark} hidden data-native-mirror="" {...(view ? { "data-native-page": "panel:" + page } : {})} />;
+}
+
+/** Dialoge und Auswahlen, die iOS als Blatt zeigen kann. Hinweise, Tipps und was ein eigenes Blatt hat, gehören nicht dazu. */
+const SHEET = "dialog[open], [popover]:popover-open";
+const NOT_SHEET = "[role=tooltip], .based-toast, .vh-toast, [data-testid=phone-ask-sheet], [data-testid=phone-note], :has(.row-peek-body), :has([data-native-page])";
+const LEAVE = /^(cancel|close|done|not now)$/i;
+
+function readSheet(at: Element, pressed: Pressed): NativeForm | undefined {
+  const view = readMirror(at, pressed);
+  if (!view || !view.sections.length && !view.empty) return undefined;
+  // Schließen und Speichern stehen oben im Blatt, wie überall in iOS.
+  const main: PanelItem[] = [];
+  const sections = view.sections.map((s) => ({ ...s, items: s.items.filter((x) => {
+    if (x.kind !== "button") return true;
+    if (x.role === "primary") main.push(x);
+    return x.role !== "primary" && !LEAVE.test(x.label);
+  }) }));
+  const save = main.at(-1);
+  const heading = at.getAttribute("aria-label") ?? at.ownerDocument.getElementById(at.getAttribute("aria-labelledby") ?? "")?.textContent?.trim();
+  const title = view.title ?? heading ?? sections[0]?.title ?? "";
+  if (sections[0]?.title === title) delete sections[0].title;
+  const items = sections.flatMap((s) => s.items);
+  return {
+    id: idOf(at), title, ...(items.length <= 6 && !items.some((x) => x.kind === "text" || x.kind === "blocks") ? { half: true as const } : {}), ...(view.detail ? { lead: { title, lines: [view.detail] } } : {}),
+    sections: [...sections.filter((s) => s.items.length || s.note || s.fold), ...(main.length > 1 ? [{ id: "main", items: main.slice(0, -1) }] : []),
+      ...(view.empty ? [{ id: "empty", items: [{ kind: "words" as const, id: "empty", label: [view.empty.title, view.empty.text].filter(Boolean).join(". "), tone: "quiet" as const }, ...(view.empty.press ? [{ kind: "button" as const, id: view.empty.press, label: view.empty.button! }] : [])] }] : [])],
+    ...(save && "label" in save ? { save: { label: save.label, ...("disabled" in save && save.disabled ? { disabled: true as const } : {}) } } : {}),
+    ...(view.search ? { search: view.search } : {}), ...(view.tabs ? { tabs: view.tabs } : {}),
+  };
+}
+
+/** Der oberste offene Dialog als Blatt von iOS. */
+export function NativeDialogs() {
+  return nativeScreens() ? <Sheets /> : null;
+}
+
+function Sheets() {
+  const [form, setForm] = useState<NativeForm>();
+  const [pressed] = useState<Pressed>(() => new Map());
+  const open = useRef<HTMLElement>(undefined), stays = useRef(0);
+  const [look] = useState<{ again?: () => void }>({});
+  useLayoutEffect(() => {
+    let last = "";
+    return follow(document.body, look.again = () => {
+      // Ein geöffneter Dialog liegt über den früheren; was in ihm noch aufgeht, über ihm.
+      const at = [...document.querySelectorAll<HTMLElement>(SHEET)].filter((x) => !x.matches(NOT_SHEET) && x.getClientRects().length > 0).at(-1);
+      const seen = at && readSheet(at, pressed), next = seen && { ...seen, id: seen.id + ":" + stays.current };
+      if (open.current && open.current !== at) open.current.removeAttribute("data-native-sheet");
+      if (at) at.toggleAttribute("data-native-sheet", !!next);
+      open.current = next ? at : undefined;
+      const text = JSON.stringify(next) ?? "";
+      if (text !== last) { last = text; setForm(next); }
+    });
+  }, [look, pressed]);
+  const [on] = useState(() => mirrorHandlers(pressed));
+  const button = (test: (el: HTMLElement) => boolean) => [...open.current?.querySelectorAll<HTMLElement>("button") ?? []].filter((x) => x.getClientRects().length > 0 && test(x)).at(-1);
+  useNativePart("form", form, {
+    ...on,
+    save: () => { button((x) => x.dataset["variant"] === "primary")?.click(); },
+    close: () => {
+      const at = open.current, leave = button((x) => LEAVE.test(x.getAttribute("aria-label") ?? nameOf(x)));
+      if (leave) leave.click();
+      else if (at) {
+        at.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+        if (at.matches("[popover]:popover-open")) at.hidePopover();
+        else if (at instanceof HTMLDialogElement && at.open && at.dispatchEvent(new Event("cancel", { cancelable: true }))) at.close();
+      }
+      // Der Dialog kann bleiben („Save or discard?“). Das weggezogene Blatt kommt dann wieder.
+      setTimeout(() => { if (at && open.current === at) { stays.current++; look.again?.(); } }, 600);
+    },
+  });
+  return null;
+}

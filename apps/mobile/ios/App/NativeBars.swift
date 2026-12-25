@@ -31,7 +31,7 @@ struct BarsState: Decodable, Equatable {
     let islands: [BarsRect]?
 }
 
-struct BarsMenuItem: Decodable {
+struct BarsMenuItem: Decodable, Equatable {
     let label: String?; let symbol: String?; let detail: String?; let heading: String?
     let checked: Bool?; let disabled: Bool?; let danger: Bool?
 
