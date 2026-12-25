@@ -115,25 +115,20 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
           xcrun --sdk watchos --show-sdk-version
       # Für macOS auf Intel liefert Homebrew kein fertiges XcodeGen mehr und baute es in jedem Lauf 5 bis 7 Minuten aus
-      # dem Quelltext. Darum das fertige Programm des Projekts (MIT, universell), dieselbe Version, Prüfsumme gepinnt;
-      # passt etwas nicht, bleibt der Weg über Homebrew.
+      # dem Quelltext. Einmal gebaut bleibt es im Cache; für eine neuere Version die Zahl im Schlüssel erhöhen.
+      - uses: actions/cache@v4
+        id: xcodegen
+        with:
+          path: /usr/local/Cellar/xcodegen
+          key: xcodegen-${{ runner.os }}-${{ runner.arch }}-1
       - name: XcodeGen
-        env:
-          XCODEGEN: 2.49.1
-          XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
         run: |
           set -euo pipefail
-          if ! command -v xcodegen >/dev/null; then
-            ZIP="$RUNNER_TEMP/xcodegen.zip"
-            BIN="$RUNNER_TEMP/xcodegen/bin"
-            if curl -fsSL --retry 3 --max-time 120 -o "$ZIP" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN/xcodegen.zip" \
-              && echo "$XCODEGEN_SHA256  $ZIP" | shasum -a 256 -c - \
-              && unzip -q "$ZIP" -d "$RUNNER_TEMP" && "$BIN/xcodegen" --version; then
-              echo "$BIN" >> "$GITHUB_PATH"
-            else
-              echo "::warning::XcodeGen $XCODEGEN nicht geladen oder Prüfsumme falsch – Bau über Homebrew."
-              brew install xcodegen
-            fi
+          BIN="$(ls -d /usr/local/Cellar/xcodegen/*/bin 2>/dev/null | head -n 1 || true)"
+          if [ -n "$BIN" ] && "$BIN/xcodegen" --version; then
+            echo "$BIN" >> "$GITHUB_PATH"
+          else
+            command -v xcodegen >/dev/null || brew install xcodegen
           fi
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4

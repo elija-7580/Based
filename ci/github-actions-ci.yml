@@ -3,9 +3,13 @@
 # „Actions“, als ✓ / ✗ am Commit und auf dem Branch ci-logs (nur bei Pushes).
 #
 # BSD-322 „CI schnell und verlässlich“ – Jobs:
-#   ts-fast   Merge-Check (Ziel < 10 min): typecheck, lint, Unit-Tests (beide Datenformate), Playwright-Smoke (@smoke,
-#             Chromium), Beta-Build-Durchgang (e2e/beta-*, BASED_CHANNEL=beta, Chromium; BSD-612). Wer mergen will, wartet nur hierauf. Lokal: ci/typecheck/run-ts.sh --fast
-#   e2e       voller Playwright-Lauf ohne @perf als Matrix: Chromium und WebKit, vier bzw. fünf Shards, fail-fast aus.
+#   static    typecheck, lint, Tests der CI-Skripte.
+#   unit      Unit-Tests, ein Job je Datenformat.
+#   smoke     baut die App einmal für alle Browser-Jobs; Playwright-Smoke (@smoke, Chromium) und Beta-Build-Durchgang
+#             (e2e/beta-*, BASED_CHANNEL=beta, Chromium; BSD-612).
+#   ts-fast   Merge-Check (Ziel < 10 min): grün, wenn static, unit und smoke grün sind. Wer mergen will, wartet nur
+#             hierauf. Lokal: ci/typecheck/run-ts.sh --fast
+#   e2e       voller Playwright-Lauf ohne @perf als Matrix, fail-fast aus; ci/e2e-shard.mjs verteilt die Specs nach Dauer.
 #   perf      Zeitmessungen (@perf) in eigenem Job, blockiert nicht (continue-on-error); Ergebnis als Warnung im Log.
 #   report    sammelt alles und schreibt ts/status.txt (grün | rot | abgebrochen) – auch bei Abbruch oder Zeitlimit.
 #   fixtures  BSD-168: Swift (legacy/) nur noch als Golden-Fixture-Quelle, nur wenn legacy/ oder fixtures/ sich ändern.
@@ -23,10 +27,17 @@ on:
     branches: [main, "nightly/**"]
     paths-ignore: ["replica/**", "**/*.md"]
   pull_request:
+  # Von Hand ohne Angaben: der volle Lauf. Mit „only“: nur diese Fälle, oft hintereinander und ohne zweiten Versuch,
+  # um einen Test einzugrenzen, der nur manchmal scheitert (Job „repeat“).
   workflow_dispatch:
+    inputs:
+      only: { description: "Nur diese Specs (Dateiname), leer = voller Lauf", default: "", type: string }
+      title: { description: "Dazu ein Muster für den Titel", default: ".", type: string }
+      browser: { description: "Browser", default: webkit, type: choice, options: [webkit, chromium] }
+      times: { description: "Wie oft jeder Fall läuft", default: "20", type: string }
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}${{ inputs.only && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -38,13 +49,95 @@ env:
   LOG_PREFIX: ${{ github.ref != 'refs/heads/main' && format('branch-{0}/', github.ref_name) || '' }}
 
 jobs:
-  ts-fast:
-    name: Merge-Check (typecheck, lint, unit, Smoke, Beta)
+  static:
+    name: Typen und Lint
+    if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
-    # BSD-612: +5 für den Beta-Build-Durchgang (eigener vite build + Specs)
-    timeout-minutes: 32
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Ohne die Bildschirmfotos der Doku (490 MB, kein Test liest sie): 3 statt rund 28 Sekunden.
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 8
+      - name: Typecheck, Lint, Tests der CI-Skripte
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          { pnpm -r --no-sort --workspace-concurrency=4 typecheck && pnpm lint && node --test ci/ci-template.test.mjs ci/e2e-shard.test.mjs; } 2>&1 | tee static.log
+      - name: Log sichern
+        if: always()
+        run: mkdir -p out && { echo "--- typen und lint"; grep -E "error|not ok|^# (pass|fail)" static.log | head -n 100; } > out/ts-static.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-ts-static
+          path: out/
+          retention-days: 7
+
+  # Beide Datenformate (BSD-30) nebeneinander statt nacheinander; je Format alle Pakete in einem Vitest-Lauf.
+  unit:
+    name: Unit-Tests (${{ matrix.format }})
+    if: ${{ !inputs.only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { format: altes Datenformat, records: "" }
+          - { format: neues Datenformat, records: "1" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 8
+      - name: Unit-Tests (inkl. Fixture-Runner)
+        timeout-minutes: 16
+        env: { BASED_PROPERTY_RECORDS: "${{ matrix.records }}" }
+        run: |
+          set -o pipefail
+          { pnpm test:unit && pnpm test:node; } 2>&1 | tee unit.log
+      - name: Log sichern
+        if: always()
+        run: mkdir -p out && { echo "--- unit ${{ matrix.format }}"; grep -E "error|FAIL|Tests |grün|portiert|Zeitmessung" unit.log | head -n 100; } > "out/ts-unit${{ matrix.records }}.txt" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: log-ts-unit${{ matrix.records }}
+          path: out/
+          retention-days: 7
+
+  smoke:
+    name: Bau, Smoke und Beta (Chromium)
+    if: ${{ !inputs.only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -59,17 +152,29 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: pw-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
-      - name: Typecheck, Lint, Tests (inkl. Fixture-Runner, beide Datenformate)
-        timeout-minutes: 12
-        run: |
-          set -o pipefail
-          { pnpm -r typecheck && pnpm lint && pnpm -r test && BASED_PROPERTY_RECORDS=1 pnpm -r test; } 2>&1 | tee ts.log
+      # Einmal bauen, alle Browser-Jobs nehmen diesen Build (vorher baute jeder der zehn Jobs dieselbe App 40 Sekunden
+      # lang selbst). Die Schalter sind die aus apps/web/playwright.config.ts.
+      - name: Test-Build
+        id: build
+        timeout-minutes: 5
+        env: { BASED_AI_DEFAULT: "on", BASED_PAGE_TREE_DEFAULT: "on" }
+        run: pnpm --filter @based/web build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: apps/web/dist/
+          include-hidden-files: true
+          retention-days: 7
+          overwrite: true
+      - name: Browser holen (BSD-548)
+        timeout-minutes: 16
+        run: bash ci/playwright-install.sh chromium
       - name: Playwright-Smoke (@smoke, Chromium)
         if: ${{ !cancelled() }}
         timeout-minutes: 10
+        env: { BASED_E2E_DIST: "${{ steps.build.outcome == 'success' && '1' || '' }}" }
         run: |
           set -o pipefail
-          bash ci/playwright-install.sh chromium
           CI=1 pnpm --filter @based/web exec playwright test --project=chromium --grep @smoke 2>&1 | tee smoke.log
       # BSD-612: Durchgang im echten Beta-Build (erster Start, Einstellungen, Problem melden, Rückfragen von KI-Apps).
       # Ohne BASED_CHANNEL=beta überspringen sich diese Specs – hier eigener Build auf eigenem Port.
@@ -81,27 +186,56 @@ jobs:
           BASED_CHANNEL=beta BASED_E2E_PORT=4179 CI=1 pnpm --filter @based/web exec playwright test --project=chromium e2e/beta- 2>&1 | tee beta.log
       - name: Log sichern
         if: always()
-        run: |
-          mkdir -p /tmp/out
-          { grep -E "error|FAIL|Tests |grün|portiert|Zeitmessung" ts.log | head -n 200; echo "--- smoke"; tail -n 40 smoke.log 2>/dev/null; echo "--- beta"; tail -n 40 beta.log 2>/dev/null; } > /tmp/out/ts.txt || true
+        run: mkdir -p out && { echo "--- smoke"; tail -n 40 smoke.log 2>/dev/null; echo "--- beta"; tail -n 40 beta.log 2>/dev/null; } > out/ts-smoke.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: log-ts-fast
-          path: /tmp/out/ts.txt
+          name: log-ts-smoke
+          path: out/
           retention-days: 7
+
+  # Der Merge-Check als ein Ergebnis: grün nur, wenn alle Teile grün sind.
+  ts-fast:
+    name: Merge-Check (typecheck, lint, unit, Smoke, Beta)
+    needs: [static, unit, smoke]
+    if: ${{ !cancelled() && !inputs.only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'push'
+        continue-on-error: true
+        with:
+          pattern: log-ts-*
+          merge-multiple: true
+          path: /tmp/parts
+      - name: Ergebnis
+        id: result
+        env: { ALL: "${{ needs.static.result }} ${{ needs.unit.result }} ${{ needs.smoke.result }}" }
+        run: |
+          echo "Typen und Lint, Unit-Tests, Smoke und Beta: $ALL"
+          test "$ALL" = "success success success"
       - name: Publish log
         if: always() && github.event_name == 'push'
         run: |
-          echo "${{ job.status }} ${{ github.sha }} ${{ github.ref_name }}" > /tmp/out/status.txt
+          mkdir -p /tmp/out
+          cat /tmp/parts/ts-*.txt > /tmp/out/ts.txt 2>/dev/null || true
+          echo "${{ steps.result.outcome }} ${{ github.sha }} ${{ github.ref_name }}" > /tmp/out/status.txt
           bash scripts/publish-logs.sh "${LOG_PREFIX}ts-fast"
 
   e2e:
     name: Playwright ${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.total }}
     # 24.12.2026: erst der Merge-Check, dann der volle Lauf (auch nach einem roten Merge-Check). Bei vielen offenen PRs
     # standen die Merge-Checks sonst stundenlang hinter den neun Browser-Jobs der anderen an.
-    needs: ts-fast
-    if: ${{ !cancelled() }}
+    needs: [static, unit, smoke]
+    if: ${{ !cancelled() && !inputs.only }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
     runs-on: ubuntu-24.04
     # BSD-548: Browser holen (≤ 16) + Tests (≤ 35) + Rest – das Job-Limit liegt darüber, damit „Log sichern“ noch läuft
@@ -109,9 +243,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # WebKit 1/3 erreichte das 25-Minuten-Limit nach 288 von 389 Fällen.
-        # Chromium 1/3 am 23. 12. ebenso: 501 Fälle grün, Rest nach 25 Minuten abgeschnitten.
-        # Kleinere Gruppen behalten alle Tests und dieselben Zeitgrenzen bei.
+        # Jede Zeile bekommt ihren Teil der Specs aus ci/e2e-shard.mjs; „total“ muss je Browser zur Zahl der Zeilen
+        # passen (ci/e2e-shard.test.mjs), sonst fielen Specs weg.
         include:
           - { browser: chromium, shard: 1, total: 4 }
           - { browser: chromium, shard: 2, total: 4 }
@@ -124,6 +257,11 @@ jobs:
           - { browser: webkit, shard: 5, total: 5 }
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -156,17 +294,27 @@ jobs:
         with:
           path: ~/.cache/apt-archives
           key: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.browser }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # Auf langsamen Läufern braucht WebKit 1/5 für 371 Tests gut 24 Minuten; 25 machten den Lauf ohne roten Test rot
+      # Ohne den Artefakt (Bau rot) baut Playwright selbst, wie lokal.
+      - uses: actions/download-artifact@v4
+        id: dist
+        continue-on-error: true
+        with: { name: web-dist, path: apps/web/dist }
       - name: Playwright (ohne @perf)
         timeout-minutes: 35
+        env: { BASED_E2E_DIST: "${{ steps.dist.outcome == 'success' && '1' || '' }}" }
         run: |
           set -o pipefail
-          CI=1 pnpm --filter @based/web exec playwright test --project=${{ matrix.browser }} --shard=${{ matrix.shard }}/${{ matrix.total }} --grep-invert @perf 2>&1 | tee e2e.log
+          # Specs nach gemessener Dauer verteilt, damit alle Jobs etwa gleich lange laufen (ci/e2e-shard.mjs)
+          mapfile -t specs < <(node ci/e2e-shard.mjs ${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.total }})
+          test "${#specs[@]}" -gt 0
+          CI=1 pnpm --filter @based/web exec playwright test --project=${{ matrix.browser }} --workers=WORKERS --grep-invert @perf "${specs[@]}" 2>&1 | tee e2e.log
       - name: Log sichern
         if: always()
         run: |
           mkdir -p out
           { echo "${{ job.status }} ${{ github.sha }}"; tail -n 60 e2e.log 2>/dev/null || { echo "(kein Testlog – Lauf vor den Tests beendet; Ende des Playwright-Setups:)"; tail -n 15 pw-install.log 2>/dev/null; }; } > out/e2e-${{ matrix.browser }}-${{ matrix.shard }}.txt
+          # Was beim Fehler auf der Seite stand (Textfassung, klein): ohne sie sagt ein Zeitablauf nicht, woran er hing
+          (cd apps/web && find test-results -name error-context.md -exec cp --parents {} ../../out/ \; 2>/dev/null) || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -176,14 +324,19 @@ jobs:
 
   perf:
     name: Zeitmessungen (@perf, nicht blockierend)
-    needs: ts-fast
-    if: ${{ !cancelled() }}
+    needs: [static, unit, smoke]
+    if: ${{ !cancelled() && !inputs.only }}
     # BSD-440: ubuntu-latest ist seit 15.11. Ubuntu 26.04 (ICU 78); Playwright 1.65 bringt WebKit für 24.04 mit (braucht libicudata.so.74)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -216,8 +369,13 @@ jobs:
         with:
           path: ~/.cache/apt-archives
           key: apt-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium-webkit-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/download-artifact@v4
+        id: dist
+        continue-on-error: true
+        with: { name: web-dist, path: apps/web/dist }
       - name: Playwright @perf
         timeout-minutes: 20
+        env: { BASED_E2E_DIST: "${{ steps.dist.outcome == 'success' && '1' || '' }}" }
         run: |
           set -o pipefail
           CI=1 pnpm --filter @based/web exec playwright test --grep @perf 2>&1 | tee perf.log || {
@@ -234,14 +392,49 @@ jobs:
           path: out/
           retention-days: 7
 
+  repeat:
+    name: Wiederholen (${{ inputs.browser }})
+    if: ${{ inputs.only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 8
+      - name: Browser holen (BSD-548)
+        timeout-minutes: 16
+        run: bash ci/playwright-install.sh ${{ inputs.browser }}
+      - name: Fälle wiederholen
+        timeout-minutes: 30
+        env: { ONLY: "${{ inputs.only }}", TITLE: "${{ inputs.title }}", TIMES: "${{ inputs.times }}", BROWSER: "${{ inputs.browser }}" }
+        run: CI=1 pnpm --filter @based/web exec playwright test "$ONLY" --project="$BROWSER" --grep "$TITLE" --repeat-each="$TIMES" --retries=0
+      - name: Was beim Fehler auf der Seite stand
+        if: failure()
+        run: find apps/web/test-results -name error-context.md | head -n 3 | while read -r f; do echo "== $f"; head -n 120 "$f"; done
+
   report:
     name: Status (ts/status.txt)
     needs: [ts-fast, e2e, perf]
-    if: always()
+    if: ${{ always() && !inputs.only }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
@@ -257,7 +450,8 @@ jobs:
         run: |
           mkdir -p /tmp/out
           # perf zählt nicht (continue-on-error); abgebrochen schlägt rot, rot schlägt grün
-          if [ "$FAST" = cancelled ] || [ "$E2E" = cancelled ]; then s=abgebrochen
+          # „skipped“ gibt es bei beiden nur, wenn der Lauf vorher abgebrochen wurde
+          if [ "$FAST" = cancelled ] || [ "$FAST" = skipped ] || [ "$E2E" = cancelled ] || [ "$E2E" = skipped ]; then s=abgebrochen
           elif [ "$FAST" = success ] && [ "$E2E" = success ]; then s=grün
           else s=rot; fi
           echo "$s ${{ github.sha }} ${{ github.ref_name }} · ts-fast=$FAST e2e=$E2E perf=$PERF (nicht blockierend) · run ${{ github.run_id }}" | tee /tmp/out/status.txt
@@ -271,6 +465,7 @@ jobs:
   # BSD-168: Swift-Code nur noch als Fixture-Quelle (legacy/). Läuft nur, wenn sich legacy/ oder fixtures/ ändern.
   fixtures:
     name: Golden-Fixture-Quelle (legacy/Swift/BasedCore, Linux, Swift 6.2)
+    if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
     container: swift:6.2-noble
     timeout-minutes: 30
@@ -281,13 +476,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Nur bei Änderungen an legacy/ oder fixtures/
         id: changed
         run: |
           base="${{ github.event.pull_request.base.sha || github.event.before }}"
           if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null; then base=HEAD~1; fi
-          if git diff --name-only "$base" HEAD | grep -qE '^(legacy|fixtures)/' || [ "${{ github.event_name }}" = workflow_dispatch ]; then
+          if git diff --name-only --no-renames "$base" HEAD | grep -qE '^(legacy|fixtures)/' || [ "${{ github.event_name }}" = workflow_dispatch ]; then
             echo "run=1" >> "$GITHUB_OUTPUT"; else echo "run=0" >> "$GITHUB_OUTPUT"; echo "legacy/ und fixtures/ unverändert – übersprungen"; fi
       - if: steps.changed.outputs.run == '1'
         # DNS im Container fällt manchmal kurz aus: dreimal versuchen

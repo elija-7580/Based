@@ -18,7 +18,8 @@ export default defineConfig({
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: {
-    command: `pnpm exec vite build && pnpm exec vite preview --port ${port} --strictPort`,
+    // BASED_E2E_DIST=1: dist/ liegt schon fertig da (die CI baut einmal je Lauf und reicht den Build an alle Browser-Jobs).
+    command: `${process.env.BASED_E2E_DIST === "1" ? "" : "pnpm exec vite build && "}pnpm exec vite preview --port ${port} --strictPort`,
     url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
     // AI-Schalter: die bestehenden Specs testen die AI-Flächen mit AI an; e2e/ai-switch.spec.ts prüft „aus“.
