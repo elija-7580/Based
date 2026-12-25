@@ -1,0 +1,7 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (195.679 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (238.715 seconds).
+** TEST EXECUTE SUCCEEDED **
