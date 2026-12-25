@@ -3,10 +3,10 @@
 // Meeting Notes für Agenten (Matrix M2–M5): auflisten, Notizen/Zusammenfassung/Transkript lesen, Titel,
 // Zusammenfassung, Sprechernamen und Kontext ändern. Aufnehmen und Abspielen bleiben am Gerät (M6, M7).
 import {
-  addMeetingContext, applyMeetingSummary, findMeetingSection, isTrashed, meetingInfo, meetingNotesText, meetingSummaryTexts, meetingTranscript,
+  addMeetingContext, applyMeetingSummary, findMeetingSection, isTrashed, meetingBlocks, meetingInfo, meetingNotesText, meetingSummaryTexts, meetingTranscript,
   plainText, removeMeetingContext, renameSpeaker, setMeetingTitle, timecode, transcriptParagraphs, updateMeeting,
 } from "@based/core";
-import { limitSchema, needStr, obj, offsetSchema, optNum, optStr, paged, S, str, stringMap, ToolError, type ToolDef } from "./base.js";
+import { limitSchema, needStr, obj, offsetSchema, optNum, optStr, pagedBy, S, str, stringMap, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 
 const SWIFT_EPOCH_S = 978_307_200;
@@ -26,7 +26,7 @@ export function meetingTools(ctx: ToolCtx): ToolDef[] {
       group: "pages", write: false,
       spec: { name: "list_meetings", description: "Meetings, calls and voice notes (everything under Calls) with date, length, state and the page they are on, newest first. With query: only those whose title, summary or transcript contains the words, with the place in the transcript.", inputSchema: obj({ query: str("Words to find in titles, summaries and transcripts"), limit: limitSchema, offset: offsetSchema }) },
       run: (a) => {
-        const every = [...store.blocks.values()].filter((b) => b.type === "meeting" && !isTrashed(store, b.id))
+        const every = meetingBlocks(store).filter((b) => !isTrashed(store, b.id))
           .sort((x, y) => (y.props?.meeting?.startedAt ?? y.createdAt) - (x.props?.meeting?.startedAt ?? x.createdAt));
         if (every.length === 0) return "No meetings yet.";
         // „KI überall“ (Elijá, 11.12.2026): Aufnahmen nach Inhalt finden, nicht nur der Reihe nach lesen.
@@ -40,12 +40,12 @@ export function meetingTools(ctx: ToolCtx): ToolDef[] {
           return !!para;
         });
         if (all.length === 0) return `No meeting mentions “${optStr(a, "query")}”.`;
-        return paged(all.map((b) => {
+        return pagedBy(all, (b) => {
           const m = b.props?.meeting ?? { status: "ready" as const };
           const page = store.containingPage(b.id);
           const has = [findMeetingSection(store, b.id, "summary") && meetingSummaryTexts(store, b.id).length ? "summary" : "", meetingTranscript(store, b.id, false).length ? "transcript" : ""].filter(Boolean).join(", ");
           return `- ${plainText(b.text) || "Untitled meeting"} (id: ${b.id}) — ${[day(m.startedAt ?? b.createdAt), length(m.duration), m.status, has].filter(Boolean).join(" · ")}${page ? ` — on “${ctx.title(page)}” (${page})` : ""}${found.has(b.id) ? `\n  ${found.get(b.id)}` : ""}`;
-        }), Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0));
+        }, Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0));
       },
     },
     {
@@ -61,7 +61,7 @@ export function meetingTools(ctx: ToolCtx): ToolDef[] {
         if (optStr(a, "part") === "transcript") {
           const paras = transcriptParagraphs(meetingTranscript(store, id, false));
           if (paras.length === 0) return "No transcript.";
-          return paged(paras.map((p) => `[${timecode(p.start)}] ${speakerName(info, p.speaker)}: ${p.text}`), Math.max(1, optNum(a, "limit", 80)), optNum(a, "offset", 0));
+          return pagedBy(paras, (p) => `[${timecode(p.start)}] ${speakerName(info, p.speaker)}: ${p.text}`, Math.max(1, optNum(a, "limit", 80)), optNum(a, "offset", 0));
         }
         const b = store.blocks.get(id)!;
         const notes = findMeetingSection(store, id, "notes"), summary = findMeetingSection(store, id, "summary");

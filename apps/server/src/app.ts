@@ -13,7 +13,8 @@ import { Collab, YStateStore } from "./collab.js";
 import { createLogger, type Logger } from "./log.js";
 import { RunOwners } from "./run-owners.js";
 import { EffectLedger } from "./effect-ledger.js";
-import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolList } from "./mcp.js";
+import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolHandlers, mcpToolList, type McpServerOptions } from "./mcp.js";
+import { answerDirect, directRequest } from "./mcp-direct.js";
 import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
 import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
@@ -836,14 +837,22 @@ export function createApp(opts: AppOptions): App {
       const device = caller?.kind === "shared" ? undefined : caller?.device;
       const app = device && devices.list().find((d) => d.id === device);
       if (device && !app) return error("Access revoked", 401);
-      const server = createMcpServer(pages, {
+      const access: McpServerOptions = {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
         refuse: (name, write) => scope && scoped(name) ? scopeRefusal(scope(), name, write) : undefined,
         ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
         registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
-      });
+      };
+      // Gewöhnliche Werkzeugaufrufe ohne den Umweg über das SDK (mcp-direct.ts); Rechte und Aufrufer wie unten.
+      const direct = directRequest(req.headers, parsed);
+      if (direct) {
+        await answerDirect(res, direct, mcpToolHandlers(pages, access));
+        return undefined;
+      }
+      const messages: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
+      const server = createMcpServer(pages, access, new Set(messages.map((m) => String((m as { method?: unknown } | null)?.method ?? ""))));
       const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true }) // ohne sessionIdGenerator: zustandslos;
       res.on("close", () => {
         void transport.close();

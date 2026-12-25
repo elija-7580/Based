@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { buildOutline, coverHeight, iconText, isBoardPage, pageCover, pageFormat, sectionKey } from "@based/core";
+import { coverHeight, iconText, isBoardPage, pageCover, pageFormat, sectionKey, sidebarTree } from "@based/core";
 import { obj, offsetSchema, optNum, optStr, pageID, ToolError, type Args } from "./base.js";
 import type { ToolCtx } from "./context.js";
 
@@ -15,7 +15,7 @@ export const workspaceSchema = obj({
 /** Use the same outline as the client, including pages inside toggles and owned inline databases. */
 export function layoutTree(ctx: ToolCtx, args: Args): string {
   const { store } = ctx;
-  const outline = buildOutline(store);
+  const outline = sidebarTree(store);
   const root = optStr(args, "root");
   if (root !== undefined && !Object.hasOwn(outline.nodes, root)) throw new ToolError("Root must be a visible sidebar page or database id. For database rows use query_database.");
   const roots = root === undefined ? outline.sections.flatMap((s) => outline.children[sectionKey(s.id)] ?? []) : [root];

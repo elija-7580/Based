@@ -1052,6 +1052,11 @@ export class WorkspaceStore {
 
   private joined: Tx | undefined;
 
+  /** Läuft gerade `atomic` oder ein Probelauf? Dann kann der Stand noch zurückgedreht werden (live.ts). */
+  get inAtomic(): boolean {
+    return this.joined !== undefined;
+  }
+
   /**
    * Alles, was `body` schreibt – auch über mehrere `transact`-Aufrufe und Kern-Funktionen hinweg – wird EINE
    * Transaktion: ein Undo-Schritt, ein Commit, alles oder nichts (wirft `body`, ist nichts geschrieben). So ist jeder

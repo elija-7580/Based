@@ -22,8 +22,8 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
     try { return f(); } catch (e) { throw e instanceof ToolError ? e : new ToolError(e instanceof Error ? e.message : String(e)); }
   };
   /** Zeilen einer Rubrik, gekürzt auf `max` mit „… N more“. */
-  const section = (title: string, lines: string[], max: number): string[] =>
-    lines.length ? [`## ${title} (${lines.length})`, ...lines.slice(0, max), ...(lines.length > max ? [`- … ${lines.length - max} more`] : [])] : [];
+  const section = <T>(title: string, items: readonly T[], line: (item: T) => string, max: number): string[] =>
+    items.length ? [`## ${title} (${items.length})`, ...items.slice(0, max).map((x) => line(x)), ...(items.length > max ? [`- … ${items.length - max} more`] : [])] : [];
   const day = (ms: number, allDay: boolean) => {
     const d = new Date(ms), two = (n: number) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}${allDay ? "" : ` ${two(d.getHours())}:${two(d.getMinutes())}`}`;
@@ -49,13 +49,13 @@ export function inboxTools(ctx: ToolCtx): ToolDef[] {
         const snap = inbox().snapshot();
         const unread = inboxRows(snap.notifications, { status: "unread" });
         const out = [
-          ...section("Overdue", due.filter((d) => d.dueMs < today).map(dueLine), 15),
-          ...section("Due today", due.filter((d) => d.dueMs >= today && d.dueMs < tomorrow).map(dueLine), 15),
-          ...section(`Due in the next ${days} days`, due.filter((d) => d.dueMs >= tomorrow).map(dueLine), 15),
-          ...section("Waiting for the user", runs.filter((r) => r.data.status === "needsYou").sort((x, y) => x.data.startedAt - y.data.startedAt).map(runLine), 10),
-          ...section("Unread notifications", unread.map((r) => `- ${[r.head.title, r.head.subject, r.head.body].filter(Boolean).join(" · ")}${r.items.length > 1 ? ` (${r.items.length})` : ""} (ids: ${r.items.map((i) => i.id).join(", ")})`), 15),
-          ...section("Open suggestions (For you)", snap.suggestions.filter((s) => isWaiting(s.data)).map((s) => `- ${s.data.title} (${s.data.kind}, id: ${s.id})`), 10),
-          ...section("Finished by agents in the last 24 hours", runs.filter((r) => (r.data.status === "done" || r.data.status === "failed") && r.data.endedAt !== undefined && toMs(r.data.endedAt) > now - 86_400_000).map((r) => `${runLine(r)}${r.data.status === "failed" ? " [failed]" : ""}`), 10),
+          ...section("Overdue", due.filter((d) => d.dueMs < today), dueLine, 15),
+          ...section("Due today", due.filter((d) => d.dueMs >= today && d.dueMs < tomorrow), dueLine, 15),
+          ...section(`Due in the next ${days} days`, due.filter((d) => d.dueMs >= tomorrow), dueLine, 15),
+          ...section("Waiting for the user", runs.filter((r) => r.data.status === "needsYou").sort((x, y) => x.data.startedAt - y.data.startedAt), runLine, 10),
+          ...section("Unread notifications", unread, (r) => `- ${[r.head.title, r.head.subject, r.head.body].filter(Boolean).join(" · ")}${r.items.length > 1 ? ` (${r.items.length})` : ""} (ids: ${r.items.map((i) => i.id).join(", ")})`, 15),
+          ...section("Open suggestions (For you)", snap.suggestions.filter((s) => isWaiting(s.data)), (s) => `- ${s.data.title} (${s.data.kind}, id: ${s.id})`, 10),
+          ...section("Finished by agents in the last 24 hours", runs.filter((r) => (r.data.status === "done" || r.data.status === "failed") && r.data.endedAt !== undefined && toMs(r.data.endedAt) > now - 86_400_000), (r) => `${runLine(r)}${r.data.status === "failed" ? " [failed]" : ""}`, 10),
         ];
         const more = "Not in this list: calendar events (workspace_calendar_find and calendar_events) and mail (mail_list), if those tools are available to you.";
         return out.length ? `${out.join("\n")}\n\n${more}` : `Nothing is due, waiting or unread right now.\n\n${more}`;
