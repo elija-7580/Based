@@ -10,10 +10,11 @@ import { withoutSlide } from "./pageSlide.js";
 import { PhoneWriting } from "./PhoneWriting.js";
 import { PhoneCapture } from "./PhoneCapture.js";
 import { openPhoneNew, PHONE_CREATE, PHONE_PLUS, phoneNewEntries } from "./phoneNew.js";
+import type { MenuEntry } from "@based/ui/native";
 import type { PaletteCommand } from "../components/NewPalette.js";
-import { PHONE_ASK, PHONE_SEARCH, QUICK_NOTE } from "./phoneEvents.js";
+import { PHONE_ASK, PHONE_SEARCH, PHONE_SECTION, QUICK_NOTE } from "./phoneEvents.js";
 import { phoneGestures, phoneShortcut } from "./phonePrefs.js";
-import { currentArea, phoneNavigation, PLACE_LABEL, type Area } from "./navigation.js";
+import { capsuleNavigation, currentArea, phoneNavigation, PLACE_LABEL, type Area } from "./navigation.js";
 import { destination, placeIcon } from "./places.js";
 import type { StoreClient } from "../worker/client.js";
 import type { History, Route } from "../shell/router.js";
@@ -127,6 +128,8 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
   const offline = useSyncExternalStore(subscribeNetwork, () => navigator.onLine === false, () => false);
   useEffect(watchOfflineEditor, []);
   const { tabs } = phoneNavigation({ ai, advanced }, choice);
+  // In der iPhone-App sind es andere Reiter: Kapseln oben, die Suche liegt unten (mobile/nativeBars.ts).
+  const capsules = capsuleNavigation({ ai, advanced }, choice);
   const quickNote = !!writable && !!create?.length && tabs.includes("notifications");
   const onCreate = (at: Element) => openPhoneNew(at, phoneNewEntries(create ?? [], quickNote));
   const createAt = useEffectEvent((e: Event) => {
@@ -166,14 +169,19 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
 
   // In der iPhone-App zeichnet iOS Leiste und Kopf (mobile/nativeBars.ts); was hier steht, bleibt als Quelle im DOM.
   const last = useRef<Area>("home");
-  if (tabs.includes(active)) last.current = active;
+  if ((barsPort() ? capsules.tabs as Area[] : tabs).includes(active)) last.current = active;
   const bars = useRef<ReturnType<typeof followBars>>(undefined);
   const barTabs = useEffectEvent(() => ({
-    tabs: tabs.map((id) => ({ id, label: PLACE_LABEL[id], symbol: systemSymbol(placeIcon(id))!, ...(id === "notifications" && unread ? { badge: Math.min(99, unread) } : {}) })),
+    tabs: capsules.tabs.map((id) => ({ id, label: PLACE_LABEL[id], symbol: systemSymbol(placeIcon(id))!, ...(id === "notifications" && unread ? { badge: Math.min(99, unread) } : {}) })),
     tab: last.current, ...(ai && writable ? { ask: missing ? "Ask Based… (no model yet)" : "Ask Based…" } : {}), ...(writable ? { speak: quickNote ? "Record an idea" : "Record a voice note" } : {}),
+    workspace: client?.getState().outline?.workspaceName.trim() || "Workspace", ...(writable && create?.length ? { creates: true as const } : {}),
+    // Eine Unterhaltung, ein Projekt, ein Agent liegen eine Ebene tiefer: Dort führt „Zurück“ hinaus.
+    ...(active !== "search" && capsules.tabs.includes(active) && route.name === destination(active).name && !["id", "thread", "item", "plan", "page"].some((key) => (route as Record<string, unknown>)[key]) ? { root: true as const } : {}),
   }));
   const barTab = useEffectEvent((id: string) => {
     if (id !== "search") closeNativeSearch();
+    // Die Agenda ist in der App ein Schritt innerhalb von Home; die Kapsel führt an dessen Anfang.
+    if (id === "home") window.dispatchEvent(new CustomEvent(PHONE_SECTION, { detail: "pages" }));
     // Wie in jeder iPhone-App: ein zweiter Tipp auf denselben Ort führt an seinen Anfang.
     if (id === active) document.querySelector(".shell[data-phone] .panel")?.scrollTo({ top: 0, behavior: scrollBehavior() });
     withoutSlide(() => go(id as Area));
@@ -183,10 +191,16 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
     else toggleVoiceNote();
   });
   const barCreate = useEffectEvent(() => phoneNewEntries(create ?? [], quickNote));
+  // Alles, was keine eigene Kapsel hat, hinter dem Zeichen des Workspace: ein Tipp, kein Umweg über Home.
+  const barPlaces = useEffectEvent((): MenuEntry[] => {
+    const entry = (id: Area): MenuEntry => ({ label: PLACE_LABEL[id], icon: placeIcon(id), run: () => barTab(id) });
+    const last: Area[] = ["settings", "trash"];
+    return [...capsules.places.filter((id) => !last.includes(id)).map(entry), { separator: true }, ...capsules.places.filter((id) => last.includes(id)).map(entry)];
+  });
   useLayoutEffect(() => {
     const port = barsPort();
     if (!port) return;
-    bars.current = followBars(port, () => barTabs(), { tab: (id) => barTab(id), ask: () => setAsking({}), speak: (kind) => barSpeak(kind), create: () => barCreate() });
+    bars.current = followBars(port, () => barTabs(), { tab: (id) => barTab(id), ask: () => setAsking({}), speak: (kind) => barSpeak(kind), create: () => barCreate(), places: () => barPlaces() });
     return () => bars.current?.stop();
   }, []);
   useEffect(() => { bars.current?.update(); });

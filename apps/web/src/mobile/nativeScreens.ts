@@ -18,7 +18,7 @@ import { barsPort } from "./nativeBars.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 /** Was vor einer Zeile steht: Zeichen von iOS, Emoji der Seite, Anfangsbuchstabe, Stand oder ein Kreis zum Abhaken. */
-export type NativeLead = { symbol: string } | { emoji: string } | { letter: string } | { state: CircleState } | { check: true; on?: true };
+export type NativeLead = { symbol: string } | { emoji: string } | { letter: string; /** Arbeitet gerade. */ state?: CircleState } | { state: CircleState } | { check: true; on?: true };
 /** Aktion einer Zeile. Mit `edge` liegt sie auch auf der Wischgeste, `leaves`: die Zeile verschwindet danach. */
 export interface NativeAction {
   id: string; label: string; symbol?: string; danger?: true; edge?: "leading" | "trailing"; leaves?: true;
@@ -43,10 +43,13 @@ export interface NativeRow {
   /** Sein Platz im Raster des Tages: Minuten von und bis, Spalte und wie viele Spalten sich die Breite teilen. */
   spot?: [from: number, to: number, column: number, columns: number]; /** Lässt sich ziehen. */ moves?: true;
 }
+/** Weiche Farben einer Karte ohne Bild: die Tische des Einstiegs (`desk-*`). Dieselbe Kennung bekommt immer dieselbe. */
+export const NATIVE_TONES = ["sun", "mint", "sky", "peach", "lilac"] as const;
+export const nativeTone = (id: string) => NATIVE_TONES[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % NATIVE_TONES.length]!;
 /** Farben der Kalender, dieselbe Reihe wie `data-calendar` in calendar/planner.css. */
 export const NATIVE_TINTS = ["blue", "green", "purple", "orange", "pink"] as const;
 export type NativeTint = typeof NATIVE_TINTS[number];
-export interface NativeSection { id: string; title?: string; /** Karten zum Schieben statt Zeilen. */ cards?: true; /** Gruppe einer Liste: ihr Stand, wie viele Zeilen sie hat, und ob sie aufgeklappt ist. */ state?: CircleState; count?: number; open?: boolean; rows: NativeRow[] }
+export interface NativeSection { id: string; title?: string; /** Karten zum Schieben statt Zeilen, zwei Kacheln nebeneinander, oder runde Gesichter in einer Reihe. */ cards?: true; tiles?: true; faces?: true; /** Gruppe einer Liste: ihr Stand, wie viele Zeilen sie hat, und ob sie aufgeklappt ist. */ state?: CircleState; count?: number; open?: boolean; rows: NativeRow[] }
 export interface NativeField { label: string; value: string }
 export interface NativeApproval {
   /** Wechselt sie, liest man etwas Neues: Die Knöpfe warten dann wieder einen Augenblick. */

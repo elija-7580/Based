@@ -41,7 +41,7 @@ import { routeToHash, type Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { useNativeDraft } from "./nativeDraft.js";
 import { useNativeForm, useNativePicks } from "./nativeForm.js";
-import { nativeRows, sendPart, symbolLead, useNativePart, type NativeApproval, type NativeBlock, type NativeChoice, type NativeNote, type NativePiece, type NativeStep, type NativeTurn, type TurnsPatch } from "./nativeScreens.js";
+import { nativeRows, nativeTone, sendPart, symbolLead, useNativePart, type NativeApproval, type NativeBlock, type NativeChoice, type NativeNote, type NativePiece, type NativeStep, type NativeTurn, type TurnsPatch } from "./nativeScreens.js";
 
 const PAGE = "main";
 const go = (r: Route) => { window.location.hash = routeToHash(r); };
@@ -51,6 +51,8 @@ const upper = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 
 /** So viele zeigt die Liste, dann holt sie weitere. */
 const STEP = 40;
+/** So viele Agenten stehen als Gesichter über den Gesprächen, alle zeigt ihr Bereich. */
+const FACES = 8;
 /** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
 const fromSwift = (t: number) => (t + 978_307_200) * 1000;
 
@@ -61,7 +63,7 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
   const [query, setQuery] = useState(""), [limit, setLimit] = useState(STEP), [folded, setFolded] = useState(true);
   const [naming, setNaming] = useState<ChatInfo>();
   const search = useChatSearch(client, query);
-  const runs = useSyncExternalStore(client.subscribe, client.getState).agents?.runs;
+  const team = useSyncExternalStore(client.subscribe, client.getState).agents, runs = team?.runs;
   const cli = useCliChats(), rows = nativeRows(), q = query.trim();
   const { pinned, recent, agent } = groupChats(chats, runs ?? [], current);
   const row = (c: ChatInfo) => rows.row({ id: c.id, title: c.title || "New chat", ...(active[c.id] === "needs" ? { detail: "Needs approval", tone: "needs" as const } : active[c.id] ? { detail: "Working…" } : c.summary ? { detail: c.summary } : {}),
@@ -72,11 +74,15 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
     { id: "export", label: "Export as Markdown", symbol: "square.and.arrow.up", run: () => actions.exportChat?.(c) },
     { id: "delete", label: "Delete", symbol: "trash", danger: true, edge: "trailing", leaves: true, run: () => onDelete(c.id) },
   ]);
+  const busy = new Set((runs ?? []).filter((r) => r.data.status === "running" || r.data.status === "queued").map((r) => r.data.agentID));
+  const faces = (team?.agents ?? []).slice(0, FACES).map((a) => rows.row({ id: "face:" + a.id, title: a.name || "Agent", lead: { letter: (a.name || "A").slice(0, 1).toUpperCase(), ...(busy.has(a.id) ? { state: "running" as const } : {}) }, cover: { color: nativeTone(a.id) } }, () => go({ name: "team", tab: "agents", item: a.id })));
   const coding = cli.connection && cli.list ? cli.list : [], connection = cli.connection;
   const hits = !q ? [] : search.hits.map((h) => rows.row({ id: JSON.stringify([h.id, h.message]), title: h.title || "New chat", ...(h.snippet ? { detail: h.snippet } : {}), lead: symbolLead("chat") }, () => onOpen(h.id, h.message)));
   useNativePart("list", {
     page: "chats", title: "Chats", views: [], tools: onImport ? [{ id: "import", label: "Import old chats", symbol: "square.and.arrow.down" }] : [],
+    // Die Agenten als Gesichter über den Gesprächen (Vorbild Notion, 25.12.2026). Wer gerade arbeitet, trägt den Kreis.
     sections: q ? hits.length ? [{ id: "hits", rows: hits }] : [] : [
+      ...(faces.length ? [{ id: "faces", faces: true as const, rows: [...faces, rows.row({ id: "face:more", title: "All agents", lead: symbolLead("more") }, () => go({ name: "team" }))] }] : []),
       ...(pinned.length ? [{ id: "pinned", title: "Pinned", rows: pinned.map(row) }] : []),
       ...(recent.length ? [{ id: "recent", ...(pinned.length || agent.length || coding.length ? { title: "Recent" } : {}), rows: recent.slice(0, limit).map(row) }] : []),
       ...(agent.length ? [{ id: "agent", title: "Agent transcripts", count: agent.length, open: !folded, rows: folded ? [] : agent.map(row) }] : []),
