@@ -1,6 +1,6 @@
 // ADR 0017 Stufe B: Laden nach Bedarf auf SQLite – Indizes über dem JSON, ohne die Zeilen umzuschreiben.
 import { describe, expect, it } from "vitest";
-import { isSkeletonBlock, keysBetween, WorkspaceStore, type Block, type WireRecord } from "@based/core";
+import { canonicalStringify, isSkeletonBlock, keysBetween, WorkspaceStore, type Block, type WireRecord } from "@based/core";
 import { LAZY_INDEXES, openWorkspace, PARENT_SQL, SKELETON_SQL, SqlitePersistence } from "../src/index.js";
 import { openNodeDatabase } from "../src/drivers/node.js";
 import { openWasmDatabase } from "../src/drivers/wasm.js";
@@ -27,6 +27,8 @@ function seeded(db: SqlDatabase) {
   return p;
 }
 const utf8 = (s: string) => new TextEncoder().encode(s);
+/** Derselbe Stand, voll geladen – ohne die Indizes der Datei anzufassen (das täte `openWorkspace`). */
+const openWorkspaceEager = (db: SqlDatabase) => new WorkspaceStore({ persistence: new SqlitePersistence(db), node: "dev", lazy: false, propertyRecords: false, now: () => 1000 });
 
 for (const [name, open] of [["node:sqlite", async () => openNodeDatabase()], ["SQLite-WASM (wie im Browser)", () => openWasmDatabase()]] as const) {
   describe(`Laden nach Bedarf auf ${name}`, () => {
@@ -39,6 +41,21 @@ for (const [name, open] of [["node:sqlite", async () => openNodeDatabase()], ["S
       expect(expected).toContain("P2-5"); // im Papierkorb, kein Seitentyp
       expect(expected).toContain("P0-4"); // databaseInline
       expect(expected).not.toContain("P0-0");
+      db.close();
+    });
+
+    it("Gerüst in Stücken: mehr Seiten als ein Stück, leere ID und eine kaputte Seite mitten darin", async () => {
+      const db = await open();
+      const p = new SqlitePersistence(db);
+      p.write(Array.from({ length: 4500 }, (_, i) => block("S" + i, i % 9 === 0 ? "text" : "page", "w", "a" + i)), [], new Map(), true);
+      const want = () => p.loadAll().filter((r) => r.kind === "block" && isSkeletonBlock(r.data)).sort((a, b) => (a.data.id < b.data.id ? -1 : 1));
+      const got = () => p.lazy.loadSkeleton().sort((a, b) => (a.data.id < b.data.id ? -1 : 1));
+      expect(got()).toEqual(want());
+      db.run("INSERT INTO records(kind, id, data) VALUES('block', '', ?)", [utf8(JSON.stringify(block("", "page", "w", "a").data))]);
+      db.run("UPDATE records SET data = ? WHERE id = 'S3001'", [utf8('{"id":"S3001","type":"page","parent":7}')]);
+      expect(got()).toHaveLength(4000);
+      expect(got()).toEqual(want());
+      expect(p.undecodable.map((u) => u.key)).toEqual(["block:S3001"]);
       db.close();
     });
 
@@ -122,6 +139,50 @@ for (const [name, open] of [["node:sqlite", async () => openNodeDatabase()], ["S
       expect(sorted(b)).toEqual(sorted(eager));
       for (const parent of ["w", ...workspace().map((r) => "b:" + r.data.id)]) expect(lazy().children(parent)).toEqual(eager.children(parent));
       db.close();
+    });
+
+    it("den Rest in Stücken holen, während gelesen, geschrieben und gelöscht wird: danach wie voll geladen", async () => {
+      for (const seed of [1, 2, 3]) {
+        const db = await open();
+        const p = seeded(db);
+        db.run("INSERT INTO records(kind, id, data) VALUES('block', 'broken', ?)", [utf8("{kein json")]);
+        let s = seed;
+        const rnd = () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+        const ids = workspace().map((r) => r.data.id);
+        const pick = () => ids[Math.floor(rnd() * ids.length)]!;
+        const store = openWorkspace(db, { node: "dev", lazy: true, propertyRecords: false, now: () => 1000 }).store;
+        const eager = () => openWorkspaceEager(db);
+        let steps = 0;
+        while (!store.loadMore(5)) {
+          steps++;
+          expect(store.isPartial).toBe(true);
+          const id = pick(), op = rnd();
+          if (op < 0.25) store.transact("t", (tx) => tx.update(id, (b) => { b.text = "neu " + steps; }));
+          else if (op < 0.5) { const to = "b:" + pick(); if (to !== "b:" + id && !store.descendants(id).includes(to.slice(2))) store.transact("t", (tx) => tx.update(id, (b) => { b.parent = to; b.sk = store.endKey(to); })); }
+          else if (op < 0.65) store.transact("t", (tx) => { for (const d of [id, ...store.descendants(id)]) tx.remove(`block:${d}`); });
+          else if (op < 0.8) { store.transact("t", (tx) => tx.put(block("n" + steps, "text", "b:" + id, "zz"))); ids.push("n" + steps); }
+          else if (op < 0.9) store.undo();
+          else expect(() => store.transact("t", (tx) => { tx.remove(`block:${id}`); throw new Error("zurück"); })).toThrow("zurück");
+          // Unterwegs sieht jeder Zugriff schon den ganzen Stand der Datei
+          const full = eager();
+          const probe = pick();
+          expect(store.blocks.get(probe)).toEqual(full.blocks.get(probe));
+          expect(store.children("b:" + probe)).toEqual(full.children("b:" + probe));
+          expect(store.blocks.size).toBe(full.blocks.size + 1); // die unlesbare Zeile zählt mit, bis alles gelesen ist
+        }
+        expect(steps).toBeGreaterThan(6);
+        expect(store.isPartial).toBe(false);
+        expect(store.loadMore()).toBe(true);
+        expect(store.fullLoads).toBe(0);
+        const full = eager();
+        const sorted = (x: WorkspaceStore) => x.allRecords().map((r) => canonicalStringify(r)).sort();
+        expect(sorted(store)).toEqual(sorted(full));
+        for (const parent of ["w", ...ids.map((i) => "b:" + i)]) expect(store.children(parent)).toEqual(full.children(parent));
+        expect([...store.skeletonBlocks()].map((b) => b.id).sort()).toEqual([...full.skeletonBlocks()].map((b) => b.id).sort());
+        expect((store.persistence as SqlitePersistence).undecodable.map((u) => u.key)).toEqual(["block:broken"]);
+        expect(p.recordCount()).toBe(full.blocks.size + 1);
+        db.close();
+      }
     });
 
     it("Suche in der Datei: Groß/Klein egal, % und _ wörtlich, leere Liste = alle Blöcke", async () => {

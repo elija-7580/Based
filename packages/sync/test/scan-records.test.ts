@@ -78,6 +78,41 @@ describe.each(drivers)("Laden in Stücken (%s)", (_name, open) => {
     db.close();
   });
 
+  it("in kleinen Stücken (Rest im Hintergrund) dasselbe wie in einem Zug, auch an kaputten Zeilen", async () => {
+    const db = await open();
+    const p = new SqlitePersistence(db);
+    fill(db, 3100);
+    const want = p.lazy.loadRemaining(() => false);
+    for (const limit of [7, 512]) {
+      const got = [];
+      let chunks = 0;
+      for (let after: number | undefined = 0; after !== undefined; chunks++) {
+        const c: ReturnType<NonNullable<typeof p.lazy.loadRemainingChunk>> = p.lazy.loadRemainingChunk!(after, limit, () => false);
+        got.push(...c.blocks);
+        after = c.next;
+      }
+      expect(got).toEqual(want);
+      expect(chunks).toBeGreaterThan(3000 / limit);
+    }
+    db.close();
+  });
+
+  it("Daten, die sich über die Zeilengrenze zu gültigem JSON ergänzen, werden kein Record", async () => {
+    const db = await open();
+    const p = new SqlitePersistence(db);
+    const put = (id: string, data: string) => db.run("INSERT INTO records(kind, id, data) VALUES('block', ?, ?)", [id, utf8(data)]);
+    put("a", JSON.stringify(block("a")));
+    put("auf", "[" + JSON.stringify(block("auf")));
+    put("zu", JSON.stringify(block("zu")) + "]");
+    put("mehr", JSON.stringify(block("mehr")) + ",9,\"block\",\"x\"," + JSON.stringify(block("x")));
+    put("b", JSON.stringify(block("b")));
+    const want = reference(db);
+    expect(want.records.map((r) => r.data.id)).toEqual(["a", "b"]);
+    expect(p.loadAll()).toEqual(want.records);
+    expect(p.undecodable).toEqual(want.undecodable);
+    db.close();
+  });
+
   it("loadRemaining: nur Blöcke, ohne die schon bekannten", async () => {
     const db = await open();
     const p = new SqlitePersistence(db);
