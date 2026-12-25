@@ -127,7 +127,8 @@ Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor e
 2. **Mehrere Angaben** stehen als `BasedInlineForm` auf der Seite: Anlegen und Bearbeiten anstelle der Liste, Einzelnes zu
    einem Objekt unter dessen Kopf, Termine in der Spalte neben dem Kalender. Dahinter Liegendes bleibt eingehängt (`.form-behind`).
    Ab 34 rem Breite steht der Name links neben dem Feld. Hat eine Zeile mehrere Felder (Datum und Uhrzeit), bekommt das
-   Formular `form-stacked`: dort steht jeder Name in jeder Breite über seinem Feld.
+   Formular `form-stacked`: dort steht jeder Name in jeder Breite über seinem Feld. Zeilen mit eigenem Namen und eigener
+   Bedienung (`Row`) stehen in `.form-wide` und nehmen die ganze Breite.
    Kommentare zu einer Seite stehen in einer Spalte neben dem Text (`.page-talk`, 21 rem), unter 52 rem Breite als Streifen
    darüber. Der Text bleibt dabei beschreibbar. Personen, Firmen, Pipelines und Meilensteine folgen derselben Regel (25. 12. 2026).
 3. **Einstellungen einer Ansicht** stehen in der Ansicht oder in Settings, nie an beiden Orten.

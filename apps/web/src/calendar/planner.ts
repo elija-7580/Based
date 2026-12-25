@@ -66,8 +66,9 @@ export function titleFor(view:View, day:number, from:number, to:number, weeks=0)
 }
 
 export interface Positioned { item: CalendarEvent; from:number; to:number; column:number; columns:number }
-/** Each connected group of overlapping events shares the available width. */
-export function place(items:readonly CalendarEvent[], day:number):Positioned[] {
+/** Each connected group of overlapping events shares the available width.
+ * `shortest`: minutes the smallest chip covers. Zoomed out a short event is taller than its time. */
+export function place(items:readonly CalendarEvent[], day:number, shortest=24):Positioned[] {
   const end = nextDay(day);
   const sorted = dayEntries(items,day).filter((e)=> !e.allDay).map((item)=>{
     const from = item.startMs <= day ? 0 : minutes(item.startMs);
@@ -81,7 +82,7 @@ export function place(items:readonly CalendarEvent[], day:number):Positioned[] {
     if (pos.from >= until) { finish(i); lanes = []; group = i; }
     const lane=lanes.findIndex((t)=>t<=pos.from);
     pos.column = lane < 0 ? lanes.length : lane;
-    lanes[pos.column]=Math.max(pos.to,pos.from+24);
+    lanes[pos.column]=Math.max(pos.to,pos.from+shortest);
     until=Math.max(until,lanes[pos.column]!);
   });
   finish(sorted.length);
@@ -108,6 +109,37 @@ export function nudgeEvent(event: CalendarEvent, start: number, key: string) {
     start += key === "ArrowDown" ? 900_000 : -900_000;
   } else return;
   return { startMs: start, endMs: shiftedEnd(event, start) };
+}
+
+/** How far a selection moves: whole days, and minutes of the wall clock. */
+export type Delta = { days:number; minutes:number };
+export const NO_DELTA:Delta = {days:0,minutes:0};
+/** The move from one start to another. An all-day event only counts days. */
+export function deltaOf(e:CalendarEvent, start:number):Delta {
+  const days=Math.round((startOfDay(start)-startOfDay(e.startMs))/86_400_000);
+  return {days, minutes:e.allDay ? 0 : minutes(start)-minutes(e.startMs)};
+}
+/** One event of the selection after the move. All-day events ignore the minutes. */
+export function shiftBy(e:CalendarEvent, d:Delta) {
+  const day=nextDay(startOfDay(e.startMs),d.days);
+  const startMs=e.allDay ? day : atMinutes(day,minutes(e.startMs)+d.minutes);
+  return {startMs, endMs:shiftedEnd(e,startMs)};
+}
+/** Shift + arrow for a selection: one day or a quarter of an hour further. */
+export function nudgeDelta(d:Delta, key:string):Delta|undefined {
+  if (key==="ArrowRight" || key==="ArrowLeft") return {...d,days:d.days+(key==="ArrowRight"?1:-1)};
+  if (key==="ArrowUp" || key==="ArrowDown") return {...d,minutes:d.minutes+(key==="ArrowDown"?15:-15)};
+}
+/** „1 day later, 30 min earlier“ */
+export function deltaText({days,minutes:min}:Delta) {
+  const way=(n:number)=>n>0?" later":" earlier";
+  const m=Math.abs(min), time=[Math.floor(m/60)?Math.floor(m/60)+" h":"",m%60?m%60+" min":""].filter(Boolean).join(" ");
+  return [days?Math.abs(days)+(Math.abs(days)===1?" day":" days")+way(days):"",min?time+way(min):""].filter(Boolean).join(", ");
+}
+/** All events from the selected one to `to`, in the order they are shown. */
+export function between(events:readonly CalendarEvent[], from:string|undefined, to:string) {
+  const keys=events.map(eventKey), b=keys.indexOf(to), a=from===undefined?b:keys.indexOf(from);
+  return a<0 || b<0 ? [to] : keys.slice(Math.min(a,b),Math.max(a,b)+1);
 }
 
 export const isoDay = (ms:number) => { const d=new Date(ms); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };

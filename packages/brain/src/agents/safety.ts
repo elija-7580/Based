@@ -34,6 +34,8 @@ export type RuleDecider = (a: PlannedAction) => { effect: "allow" | "ask" | "den
 export interface SafetyContext {
   mode: PermissionMode;
   rules?: RuleDecider | undefined;
+  /** Der Besitzer hat „vor Änderungen fragen“ für alle gesetzt: eine Erlaubt-Regel hebt die Modus-Frage nicht auf. */
+  fixedMode?: boolean;
   /** Unter dieser Sicherheit fragt die Karte nach (Standard 0.5). */
   minConfidence?: number;
   /** Was ein Unteragent pro Auftrag ohne Bestätigung kosten darf (€); `undefined` = kein Limit. */
@@ -104,7 +106,7 @@ export function assess(plan: ValidPlan, ctx: SafetyContext): SafetyResult {
       } else if (rule.effect === "ask" && d !== "deny") {
         d = "propose";
         reasons.push(rule.reason);
-      } else if (rule.effect === "allow" && d === "propose" && a.type !== "plan_graph" && !(a.type === "spawn_agent" && reasons.some((r) => r.includes("€")))) {
+      } else if (rule.effect === "allow" && d === "propose" && !ctx.fixedMode && a.type !== "plan_graph" && !(a.type === "spawn_agent" && reasons.some((r) => r.includes("€")))) {
         // Erlaubt-Regel hebt die Modus-Frage auf, nie die Budgetgrenze
         d = "auto";
         reasons.splice(reasons.findIndex((r) => r.startsWith("Ask")), 1);

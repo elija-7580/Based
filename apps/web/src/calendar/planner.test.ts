@@ -3,7 +3,7 @@
 
 import { expect, it } from "vitest";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentEvent, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
+import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentEvent, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
 
 const d = new Date(2028,1,29).getTime();
 const event = (a:number,b:number):CalendarEvent=>({id:String(a),title:"Talk",calendarID:LOCAL_CALENDAR.id,
@@ -84,4 +84,33 @@ it("shows a chosen number of days or weeks and pages by that length",()=>{
   expect(nudgeView(tue,"month",-1)).toBe(nextDay(tue,-7));
   expect(titleFor("month",tue,weeks.from,weeks.to,2)).toBe("21 Dec 2026 – 3 Jan 2027");
   expect(titleFor("month",tue,0,0)).toBe("December 2026");
+});
+it("moves a selection by whole days and wall-clock minutes, also across the clock change",()=>{
+  // 28.3.2026 ist der Samstag vor der Umstellung auf Sommerzeit.
+  const sat=new Date(2026,2,28).getTime();
+  const talk={...event(0,60),startMs:atMinutes(sat,540),endMs:atMinutes(sat,600)};
+  const trip={...talk,allDay:true,startMs:sat,endMs:nextDay(sat,2)};
+  const by=deltaOf(talk,atMinutes(nextDay(sat),570));
+  expect(by).toEqual({days:1,minutes:30});
+  expect(shiftBy(talk,by)).toEqual({startMs:atMinutes(nextDay(sat),570),endMs:atMinutes(nextDay(sat),630)});
+  expect(shiftBy(trip,by)).toEqual({startMs:nextDay(sat),endMs:nextDay(sat,3)});
+  expect(deltaOf(trip,nextDay(sat,-3))).toEqual({days:-3,minutes:0});
+});
+it("steps and names the move of a selection",()=>{
+  const day=nudgeDelta(NO_DELTA,"ArrowRight")!;
+  expect(nudgeDelta(day,"ArrowUp")).toEqual({days:1,minutes:-15});
+  expect(nudgeDelta(day,"x")).toBeUndefined();
+  expect(deltaText({days:1,minutes:-30})).toBe("1 day later, 30 min earlier");
+  expect(deltaText({days:-2,minutes:90})).toBe("2 days earlier, 1 h 30 min later");
+});
+it("selects a range in either direction",()=>{
+  const list=[0,60,120,180].map(m=>event(m,m+30)), keys=list.map(eventKey);
+  expect(between(list,keys[2],keys[0]!)).toEqual(keys.slice(0,3));
+  expect(between(list,undefined,keys[1]!)).toEqual([keys[1]]);
+  expect(between(list,"gone",keys[1]!)).toEqual([keys[1]]);
+});
+it("puts short events side by side when the hours are small",()=>{
+  const list=[event(540,550),event(570,600)];
+  expect(place(list,d).map(p=>p.columns)).toEqual([1,1]);
+  expect(place(list,d,48).map(p=>p.columns)).toEqual([2,2]);
 });

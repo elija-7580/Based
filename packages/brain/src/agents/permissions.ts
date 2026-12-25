@@ -9,6 +9,7 @@
 // Abschnitte. Vorrang bleibt deny > ask > allow (sicher zuerst); unter Treffern gleicher Wirkung nennt der Grund die
 // spezifischste Regel. Modus `plan`: nur lesen, Schreiben wird als Planschritt gesammelt (engine.ts).
 import type { PermissionMode } from "../engine.js";
+import { companyAsksBeforeChanges, companyVerdict } from "./companyPolicy.js";
 import { isPageLike, pageAncestors, sectionOf, titleOf, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export type PermissionEffect = "allow" | "ask" | "deny";
@@ -30,6 +31,13 @@ export interface PermissionCall {
   sandboxed?: boolean | undefined;
   /** BSD-245: Pfade der Zielseite (siehe `pagePathCandidates`); ohne: Pfad-Regeln greifen nicht. */
   paths?: readonly string[] | undefined;
+  /** Weitere Namen desselben Aufrufs; nur die Regeln für alle (companyPolicy.ts) prüfen sie. */
+  names?: readonly string[] | undefined;
+  /** Alle Angaben, auf die ein Muster zielen kann; nur die Regeln für alle prüfen mehr als das Hauptargument. */
+  args?: readonly string[] | undefined;
+  /** Pfade bzw. Angaben ließen sich nicht ermitteln: einschränkende Regeln mit Muster gelten dann als getroffen. */
+  pathsUnknown?: boolean | undefined;
+  argsUnknown?: boolean | undefined;
 }
 
 export const PATH_PREFIX = "path:";
@@ -221,27 +229,44 @@ export function ruleMatches(r: PermissionRule, call: PermissionCall): boolean {
     && (r.effect === "allow" || !restrictCalendarRead(name, want))) return false;
   if (r.pattern === undefined) return true;
   if (r.pattern.toLowerCase().startsWith(PATH_PREFIX)) {
+    if (call.pathsUnknown && r.effect !== "allow") return true;
     const pat = r.pattern.slice(PATH_PREFIX.length);
     return (call.paths ?? []).some((p) => pathGlobMatch(pat, p));
   }
+  if (call.argsUnknown && r.effect !== "allow") return true;
   if (call.argument === undefined) return false;
   if (SHELL_TOOLS.has(name)) {
     // Claude Code: `cmd:*` = Präfix des Befehls an einer Wortgrenze (`git status:*` trifft nicht `git statusx`).
     const cmd = call.argument.trim();
-    if (r.pattern.endsWith(":*")) {
-      const prefix = r.pattern.slice(0, -2).trim();
-      return cmd === prefix || cmd.startsWith(prefix + " ");
-    }
-    return globMatch(r.pattern, cmd);
+    // Einschränkende Regeln prüfen auch jeden Teil einer Befehlskette und lassen sich nicht mit Tabs oder doppelten
+    // Leerzeichen umgehen. „allow“ bleibt wörtlich, sonst erlaubte `git status:*` auch, was hinter einem Umbruch steht.
+    const pattern = r.pattern, prefix = pattern.endsWith(":*") ? pattern.slice(0, -2).trim() : undefined;
+    const hit = (c: string) => (prefix === undefined ? globMatch(pattern, c) : c === prefix || c.startsWith(prefix + " "));
+    return hit(cmd) || (r.effect !== "allow" && [cmd, ...cmd.split(/[;&|\r\n()`{}]+/)].some((c) => hit(c.trim().replace(/\s+/g, " "))));
   }
   return globMatch(r.pattern, call.argument);
+}
+
+const STRENGTH: Record<PermissionEffect, number> = { allow: 0, ask: 1, deny: 2 };
+/** Das strengere Urteil; bei Gleichstand das persönliche. */
+function stricter(own: PermissionVerdict | undefined, company: PermissionVerdict | undefined): PermissionVerdict | undefined {
+  return company && (!own || STRENGTH[company.effect] > STRENGTH[own.effect]) ? company : own;
 }
 
 /** Wie genau eine Regel ist (für den Grund): feste Zeichen im Muster, dann im Werkzeugnamen. */
 const specificity = (r: PermissionRule) => (r.pattern ?? "").replace(/[*?]/g, "").length * 1000 + r.tool.replace(/[*?]/g, "").length;
 
+/**
+ * Persönliche Berechtigungen. Die Regeln des Besitzers für alle (companyPolicy.ts) sind in jedem Urteil schon
+ * enthalten, deshalb gelten sie an jeder Stelle, die hier fragt. Sie können ein Urteil nur verschärfen.
+ */
 export class Permissions {
-  constructor(readonly mode: PermissionMode = "askEdits", readonly rules: readonly PermissionRule[] = []) {}
+  constructor(private readonly ownMode: PermissionMode = "askEdits", readonly rules: readonly PermissionRule[] = []) {}
+
+  /** Der geltende Modus: „Work freely“ gibt es nicht, solange für alle „vor Änderungen fragen“ gilt. */
+  get mode(): PermissionMode {
+    return this.ownMode === "free" && companyAsksBeforeChanges() ? "askEdits" : this.ownMode;
+  }
 
   static from(text: string, mode: PermissionMode = "askEdits"): Permissions {
     const l = parseLayer(text);
@@ -252,11 +277,19 @@ export class Permissions {
   layered(text: string | undefined): Permissions {
     if (!text?.trim()) return this;
     const l = parseLayer(text);
-    return new Permissions(l.mode ?? this.mode, [...this.rules, ...l.rules]);
+    return new Permissions(l.mode ?? this.ownMode, [...this.rules, ...l.rules]);
   }
 
-  /** Nur was die Regeln sagen (`undefined`: keine Regel greift). */
-  ruleVerdict(call: PermissionCall): PermissionVerdict | undefined {
+  /**
+   * Nur was die Regeln sagen (`undefined`: keine Regel greift). `write: false` nur, wenn der Aufruf sicher nichts
+   * ändert oder danach noch einmal geprüft wird (`executeTool`); sonst zählt er für „vor Änderungen fragen“.
+   */
+  ruleVerdict(call: PermissionCall, write = true): PermissionVerdict | undefined {
+    return stricter(this.ownRules(call), companyVerdict(call, write));
+  }
+
+  /** Nur die persönlichen Regeln, ohne die für alle (für Stellen, die beide getrennt behandeln: mcp.ts). */
+  ownRules(call: PermissionCall): PermissionVerdict | undefined {
     const hits = this.rules.filter((r) => ruleMatches(r, call));
     for (const e of ["deny", "ask", "allow"] as const) {
       const same = hits.filter((h) => h.effect === e);
@@ -272,7 +305,12 @@ export class Permissions {
 
   /** Urteil für einen Werkzeugaufruf: Regeln, sonst Modus (`write` = ändert etwas). */
   decide(call: PermissionCall, write: boolean): PermissionVerdict {
-    const r = this.ruleVerdict(call);
+    const own = this.ownDecision(call, write);
+    return stricter(own, companyVerdict(call, write)) ?? own;
+  }
+
+  private ownDecision(call: PermissionCall, write: boolean): PermissionVerdict {
+    const r = this.ownRules(call);
     if (r) return r;
     const must = mustAsk(call.tool);
     if (must && this.mode !== "plan") return { effect: "ask", reason: `always asks (${must})` };
@@ -296,13 +334,31 @@ export function mainArgument(input: JSONValue | Record<string, unknown>): string
   return undefined;
 }
 
+const PAGE_KEYS = ["page_id", "row_id", "taskID", "databaseID", "parent_id", "block_id", "id", "parent", "database_id", "view_id", "board"] as const;
+const strings = (v: unknown): string[] => (typeof v === "string" && v !== "" ? [v] : Array.isArray(v) ? v.flatMap((x) => (typeof x === "string" && x !== "" ? [x] : [])) : []);
+const asRecord = (v: unknown) => (v !== null && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : undefined);
+
+/** Alle Seiten, die ein Aufruf nennt (Ziel, Elternseite, `ids`, einzelne Zeilen), für die Regeln des Besitzers. */
+export function touchedPages(input: unknown): string[] {
+  const o = asRecord(input);
+  if (!o) return [];
+  const rows = Array.isArray(o.rows) ? o.rows.flatMap((r) => { const row = asRecord(r); return row ? PAGE_KEYS.flatMap((k) => strings(row[k])) : []; }) : [];
+  return [...new Set([...PAGE_KEYS.flatMap((k) => strings(o[k])), ...strings(o.ids), ...rows])];
+}
+
+/** Alle Angaben eines Aufrufs, auf die das Muster einer Regel zielen kann (nicht der Inhalt einer Seite). */
+export function ruleArguments(input: unknown): string[] {
+  const o = asRecord(input);
+  return o ? [...new Set(["page_id", "database_id", "projectName", "projectID", "project_id", "project", "title", "name", "query", "id", "ids", "url", "command", "path", "to"].flatMap((k) => strings(o[k])))] : [];
+}
+
 /** Zielseite eines Aufrufs (für Pfad-Regeln): die Seite selbst oder die Elternseite, unter der etwas entsteht. */
 export function targetPage(input: JSONValue | Record<string, unknown>): string | undefined {
   if (input === null || typeof input !== "object" || Array.isArray(input)) return undefined;
   const o = input as Record<string, unknown>;
   // `id`/`parent`: die Namen der einen Werkzeug-Schicht (docs/agent-parity.md); die älteren gehen weiter. Auch die ID
   // einer Datenbank oder Ansicht zählt – `pagePathCandidates` findet die Seite, auf der sie liegt.
-  for (const k of ["page_id", "row_id", "taskID", "databaseID", "parent_id", "block_id", "id", "parent", "database_id", "view_id", "board"]) if (typeof o[k] === "string" && o[k] !== "") return o[k];
+  for (const k of PAGE_KEYS) if (typeof o[k] === "string" && o[k] !== "") return o[k];
   return undefined;
 }
 

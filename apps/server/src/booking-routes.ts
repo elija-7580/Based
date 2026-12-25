@@ -3,7 +3,7 @@
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { BOOKING_CREATE_TOOL, BOOKING_DELETE_TOOL, BOOKING_LIST_TOOL, BOOKING_TOOL_SPECS, bookingToolWrites, changeWorkspaceEvent, deviceZone, fromWall, wallAt, workspaceEvents, zoneKnown } from "@based/brain/calendar";
-import type { JSONValue, ToolHost, ToolResult } from "@based/brain";
+import { companyCall, companyVerdict, type JSONValue, type ToolHost, type ToolResult } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
 import type { SqlDatabase } from "@based/sync";
 import { bookingPage } from "./booking-page.js";
@@ -238,6 +238,9 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
   router.add("POST", root + "/tool", async ({ body }) => {
     const { name, input } = parse(body);
     if (typeof name !== "string" || !tools.specs.some((spec) => spec.name === name)) return fail("Unknown tool.", 400);
+    // Gesperrtes läuft hier auch dann nicht, wenn die App die Regeln des Besitzers noch nicht kennt.
+    const barred = companyVerdict(companyCall(name, input ?? {}), tools.isWrite(name));
+    if (barred?.effect === "deny") return reply({ text: `Not allowed on this server (${barred.reason}).`, isError: true });
     const result = await tools.call(name, (input ?? {}) as JSONValue);
     return reply({ text: result.text, isError: result.isError });
   }, { bodyLimit: 8192 });

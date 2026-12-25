@@ -41,13 +41,13 @@ export interface PlanStepResult {
 export async function runPlan(
   host: ToolHost,
   steps: readonly PlannedStep[],
-  policy: Pick<ToolPolicy, "rules">,
+  policy: Pick<ToolPolicy, "rules" | "paths">,
   signal: AbortSignal,
   emit: (e: ChatEvent) => void,
   newID: () => string = () => globalThis.crypto.randomUUID(),
 ): Promise<PlanStepResult[]> {
   const out: PlanStepResult[] = [];
-  const approved: ToolPolicy = { mode: "free", rules: policy.rules, approve: async () => true };
+  const approved: ToolPolicy = { mode: "free", rules: policy.rules, paths: policy.paths, approve: async () => true };
   for (const step of steps) {
     if (signal.aborted) break;
     const id = newID();

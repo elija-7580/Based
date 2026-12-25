@@ -36,14 +36,14 @@ function visibleList(agents: AgentStore, name: string, input: Record<string, unk
         : t.project ? options.get(JSON.stringify([t.project.databaseID, t.project.optionID])) : undefined;
       const call = { ...context, paths: pagePathCandidates(agents.store, t.ref.id) };
       return [main, project].every(policy => {
-        const rule = policy?.ruleVerdict(call);
+        const rule = policy?.ruleVerdict(call, false);
         return rule?.effect !== "deny" && rule?.effect !== "ask";
       });
     }) };
   }
   const hidden = new Set<string>();
   for (const p of agents.projects()) {
-    const rule = Permissions.from(p.data.permissions ?? "").ruleVerdict(context);
+    const rule = Permissions.from(p.data.permissions ?? "").ruleVerdict(context, false);
     if (rule?.effect !== "deny" && rule?.effect !== "ask") continue;
     hidden.add(p.id);
   }

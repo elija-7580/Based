@@ -8,8 +8,9 @@
 import type { EventRecurrence } from "@based/brain/calendar";
 
 export interface QuickEntry {
-  /** `event`: anlegen. `jump`: nur ein Datum, die Ansicht springt dorthin. `empty`: noch nichts Brauchbares. */
-  kind: "event" | "jump" | "empty";
+  /** `task`: eine Aufgabe („todo …“ oder „- …“); `dated` sagt, ob ein Tag genannt ist. `event`: anlegen. `jump`: nur ein Datum, die Ansicht springt dorthin. `empty`: noch nichts Brauchbares. */
+  kind: "event" | "task" | "jump" | "empty";
+  dated?: boolean;
   title: string;
   startMs: number;
   endMs: number;
@@ -190,12 +191,35 @@ export function matchCalendar<T extends { name: string }>(query: string, calenda
   });
 }
 
+/** „todo Rechnung schreiben morgen 15:00“, „- Milch kaufen“, „Task: …“ (BusyCal: „-“ oder „todo“). Ohne Doppelpunkt zählt „task“ nicht: „Task force Tuesday“ ist ein Termin. */
+const TASK = /^(?:[-–]\s*|to-?do(?::\s*|\s+)|(?:task|aufgabe):\s*)/iu;
+const TRAILING = /(?:\s|^)(?:on|at|am|um|from|von|ab|by|due|bis|fällig|,|-|–)$/iu;
+
+/** Aus einer Aufgabe werden nur Tag und Uhrzeit gelesen; alles andere („@ Studio“, „/work“) bleibt im Titel stehen. */
+function parseTask(text: string, today: number, empty: QuickEntry): QuickEntry {
+  const quoted: string[] = [];
+  let rest = text.replace(/"([^"]*)"/g, (_, q: string) => { quoted.push(q); return "\uE000" + (quoted.length - 1) + "\uE001"; });
+  const date = findDate(rest, today);
+  if (date) rest = rest.slice(0, date.index) + " " + rest.slice(date.index + date.length);
+  const time = date && findTime(rest, date.index);
+  if (time) rest = rest.slice(0, time.index) + " " + rest.slice(time.index + time.length);
+  rest = rest.replace(/\s+/g, " ").trim();
+  while (TRAILING.test(rest)) rest = rest.replace(TRAILING, "").trim();
+  const title = rest.replace(/^[,;\s]+|[,;\s]+$/g, "").replace(/\uE000(\d+)\uE001/g, (_, i: string) => quoted[+i] ?? "");
+  if (!title) return empty;
+  const day = date?.day ?? today, p = parts(day);
+  const startMs = time ? new Date(p.y, p.m, p.d, 0, time.start).getTime() : day;
+  return { kind: "task", title, dated: !!date, startMs, endMs: time ? startMs : addDays(day, 1), allDay: !time };
+}
+
 /** `fallbackDay`: der in der Ansicht gewählte Tag; er gilt, wenn der Satz kein Datum nennt. */
 export function parseQuickEntry(input: string, nowMs: number, fallbackDay?: number): QuickEntry {
   const today = new Date(nowMs).setHours(0, 0, 0, 0);
   const empty: QuickEntry = { kind: "empty", title: "", startMs: today, endMs: addDays(today, 1), allDay: true };
   const whole = input.trim().replace(/\s+/g, " ");
   if (!whole) return empty;
+  const task = TASK.exec(whole);
+  if (task) return parseTask(whole.slice(task[0].length), today, empty);
   for (const [rule, read] of JUMP_RULES) {
     const m = rule.exec(whole);
     const value = m && m[0].length === whole.length ? read(m, today) : undefined;

@@ -42,7 +42,7 @@ export async function adoptHomeTasks(agents: AgentStore, owner: string, nowMs: n
   const waiting = open();
   const { rules, mode } = agents.main().permissions;
   if (parseLayer(rules).errors.length) return 0;
-  const permission = Permissions.from(rules, mode).ruleVerdict({ tool: "based.background_tasks", argument: "home" });
+  const permission = Permissions.from(rules, mode).ruleVerdict({ tool: "based.background_tasks", argument: "home" }, false);
   if (permission && permission.effect !== "allow") return 0;
   let adopted = 0;
   for (const { id, title, data } of waiting) {
