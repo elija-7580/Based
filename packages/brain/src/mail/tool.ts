@@ -29,6 +29,7 @@ export const MAIL_WRITE_TOOLS: readonly string[] = [MAIL_MARK_TOOL, MAIL_MOVE_TO
 /** Höchstens so viele Zeichen je Mailtext und für ein ganzes Ergebnis von `mail_read`. */
 export const MAIL_BODY_LIMIT = 6_000;
 export const MAIL_READ_LIMIT = 24_000;
+const OMITTED_MAX = 20;
 const LIST_DEFAULT = 20, LIST_MAX = 50;
 /** Höchstens so viele Unterhaltungen oder Nachrichten je Aufruf von `mail_mark` / `mail_move`. */
 const IDS_MAX = 100;
@@ -223,7 +224,40 @@ async function list(api: MailApi, accounts: readonly MailAccount[], a: Args, now
 
 const bodyText = (m: MailMessage) => m.text.replace(/\r\n?/g, "\n").trim();
 
-function messageBlock(m: MailMessage, index: number, total: number, room: number, offset = 0): { block: string; next: string } {
+/** So viele Einträge, wie in `max` Zeichen passen; der Rest als Zahl. Der Absender bestimmt sonst, wie lang der Kopf wird. */
+function listed(items: readonly string[], max: number): string {
+  const shown: string[] = [];
+  let used = 0;
+  for (const item of items) {
+    const text = item.length > 200 ? item.slice(0, 199).replace(/[\uD800-\uDBFF]$/, "") + "…" : item;
+    if (used + text.length > max) return `${shown.join(", ")} (+${items.length - shown.length} more)`;
+    shown.push(text);
+    used += text.length + 2;
+  }
+  return shown.join(", ");
+}
+
+function messageHead(m: MailMessage, index: number, total: number): string {
+  const files = m.attachments.filter((x) => !x.inline);
+  const marks = [m.unread ? "unread" : "", m.flagged ? "flagged" : "", m.answered ? "answered" : ""].filter(Boolean).join(", ");
+  const people = (list: readonly MailAddress[]) => listed(list.map((x) => oneLine(formatAddress(x))), 1_500);
+  return [
+    `--- Message ${index + 1} of ${total} · id ${m.id} ---`,
+    `From: ${people([m.from])}`,
+    `To: ${people(m.to)}`,
+    ...(m.cc.length ? [`Cc: ${people(m.cc)}`] : []),
+    ...(m.replyTo.length ? [`Reply-To: ${people(m.replyTo)}`] : []),
+    `Date: ${mailDateLabel(m.date, " ")}`,
+    `Subject: ${oneLine(m.subject).slice(0, 500) || "(no subject)"}`,
+    ...(marks ? [`Status: ${marks}`] : []),
+    ...(files.length ? [`Attachments: ${listed(files.map((f) => `${(oneLine(f.filename) || "unnamed").slice(0, 160)} (${size(f.size)})`), 1_500)}`] : []),
+    "",
+    "",
+  ].join("\n");
+}
+
+/** `room` gilt für den Text der Nachricht, der Kopf kommt dazu. */
+function messageBlock(m: MailMessage, head: string, room: number, offset = 0): { block: string; next: string } {
   const body = bodyText(m);
   let end = Math.min(body.length, offset + Math.max(0, Math.min(MAIL_BODY_LIMIT, room)));
   // A continuation starts at a Unicode character boundary, even when the last character is an emoji.
@@ -231,22 +265,7 @@ function messageBlock(m: MailMessage, index: number, total: number, room: number
   const tail = end < body.length ? `\n[… cut: ${body.length - end} more characters of this message are not shown]` : "";
   const shown = body.slice(offset, end) + tail;
   const next = tail ? `\n\nContinue with mail_read, id: ${JSON.stringify(m.id)}, offset: ${end}.` : "";
-  const files = m.attachments.filter((x) => !x.inline);
-  const marks = [m.unread ? "unread" : "", m.flagged ? "flagged" : "", m.answered ? "answered" : ""].filter(Boolean).join(", ");
-  const block = [
-    `--- Message ${index + 1} of ${total} · id ${m.id} ---`,
-    `From: ${oneLine(formatAddress(m.from))}`,
-    `To: ${oneLine(addresses(m.to))}`,
-    ...(m.cc.length ? [`Cc: ${oneLine(addresses(m.cc))}`] : []),
-    ...(m.replyTo.length ? [`Reply-To: ${oneLine(addresses(m.replyTo))}`] : []),
-    `Date: ${mailDateLabel(m.date, " ")}`,
-    `Subject: ${oneLine(m.subject) || "(no subject)"}`,
-    ...(marks ? [`Status: ${marks}`] : []),
-    ...(files.length ? [`Attachments: ${files.map((f) => `${oneLine(f.filename) || "unnamed"} (${size(f.size)})`).join(", ")}`] : []),
-    "",
-    shown || "(no text)",
-  ].join("\n");
-  return { block, next };
+  return { block: head + (shown || "(no text)"), next };
 }
 
 async function read(api: MailApi, accounts: readonly MailAccount[], a: Args): Promise<ToolResult> {
@@ -259,7 +278,7 @@ async function read(api: MailApi, accounts: readonly MailAccount[], a: Args): Pr
     if (!message) return fail("Continuation requires an available individual message id. Use mail_read without offset to check a thread.");
     const text = bodyText(message);
     if (offset > text.length || (offset > 0 && /[\uDC00-\uDFFF]/.test(text.charAt(offset)))) return fail("Invalid offset. Re-read the message and use the returned offset.");
-    const { block, next } = messageBlock(message, 0, 1, MAIL_BODY_LIMIT, offset);
+    const { block, next } = messageBlock(message, messageHead(message, 0, 1), MAIL_BODY_LIMIT, offset);
     return ok(`Message text at offset ${offset}.\n${untrusted(block)}${next}`);
   }
   const thread = await api.thread(id).catch(() => undefined);
@@ -284,14 +303,15 @@ async function read(api: MailApi, accounts: readonly MailAccount[], a: Args): Pr
   const continuations: string[] = [];
   let used = 0;
   for (let i = messages.length - 1; i >= 0; i--) {
-    const room = budget - used - 400;
+    const top = messageHead(messages[i]!, i, messages.length);
+    const room = budget - used - top.length - 400;
     if (room < 600 && blocks.length) { omitted.unshift(messages[i]!.id); continue; }
-    const { block, next } = messageBlock(messages[i]!, i, messages.length, room);
+    const { block, next } = messageBlock(messages[i]!, top, room);
     blocks.unshift(block);
     if (next) continuations.unshift(next);
     used += block.length + next.length + 2;
   }
-  const cutNote = omitted.length ? `\n\n${plural(omitted.length, "earlier message")} not shown to keep this short. Read them one at a time with mail_read and the message id: ${omitted.join(", ")}.` : "";
+  const cutNote = omitted.length ? `\n\n${plural(omitted.length, "earlier message")} not shown to keep this short. Read them one at a time with mail_read and the message id: ${omitted.length > OMITTED_MAX ? `${omitted.slice(-OMITTED_MAX).join(", ")} (the ${OMITTED_MAX} newest of them; find older ones with mail_list and a query)` : omitted.join(", ")}.` : "";
   return ok(`${head}${account ? `, account ${account.email}` : ""}.\n${untrusted(blocks.join("\n\n"))}${continuations.join("")}${cutNote}`);
 }
 
