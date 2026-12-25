@@ -7,10 +7,12 @@ export function useChatScroll(chat: string | undefined, visible: boolean, search
   const messages = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
   const follow = useRef(true);
+  const at = useRef(0); // Stand nach dem letzten eigenen Rollen
   const latest = () => {
     const el = messages.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
+    at.current = el.scrollTop;
     follow.current = true;
     setAway(false);
   };
@@ -18,6 +20,9 @@ export function useChatScroll(chat: string | undefined, visible: boolean, search
     const el = messages.current;
     if (!visible || !el) return;
     const scroll = () => {
+      // Das Ereignis kommt erst im nächsten Bild. Ist der Verlauf bis dahin gewachsen, ist das Ende weiter weg, ohne dass
+      // jemand gerollt hat: weg vom Ende ist nur, wer nach oben gerollt ist.
+      if (follow.current && el.scrollTop >= at.current - 1 && el.scrollHeight - el.scrollTop - el.clientHeight > 24) return latest();
       follow.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
       setAway(!follow.current);
     };
