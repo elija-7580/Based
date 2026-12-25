@@ -173,7 +173,7 @@ test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die
   const budget = await item(page, "Budget");
   expect(budget).toMatchObject({ kind: "info", value: "No limit", link: true });
   await act(page, "panel", "press", budget.id);
-  await expect.poll(async () => (await items(page)).find((x) => /budget/i.test(x.label))).toMatchObject({ kind: "text", focus: true });
+  await expect.poll(async () => (await items(page)).find((x) => /budget/i.test(x.label))).toMatchObject({ kind: "text", focus: true, keys: "number" });
   const amount = await item(page, /budget/i);
   await act(page, "panel", "set", amount.id, "20");
   await act(page, "panel", "submit", amount.id);

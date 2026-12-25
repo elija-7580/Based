@@ -155,6 +155,22 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "The budget does not become a field to write in")
         pause(0.6)
         photo("83b-project-budget")
+        // A wrong amount says so below. Correcting it keeps the keyboard, and the row says the new limit.
+        let amount = app.textFields["Budget"].firstMatch
+        amount.typeText("abc\n")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Enter an amount")).firstMatch.waitForExistence(timeout: 5), "A wrong amount is not explained")
+        pause(0.6)
+        photo("83c-project-budget-wrong")
+        // At its end, so that the hand deletes what stands there.
+        amount.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        pause(0.8)
+        amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
+        pause(0.6)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard leaves while the amount is corrected")
+        amount.typeText("20\n")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Budget,", "20")).firstMatch.waitForExistence(timeout: 8), "The new limit is not kept")
+        pause(0.6)
+        photo("83d-project-budget-kept")
     }
 
     /// Home with large text and lying on its side: nothing is lost and the bars stay in reach.

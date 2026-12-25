@@ -133,7 +133,7 @@ struct FormSection: View {
     private func header(_ fold: String) -> some View {
         Button { Haptics.shared.play(.selection); store.act(part, "press", fold) } label: {
             HStack(spacing: 6) {
-                Text(model.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                Text(model.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.quiet)
                 if let count = model.count { Text(count).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet) }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Palette.quiet).rotationEffect(.degrees(model.open == false ? -90 : 0))
@@ -269,6 +269,8 @@ struct TabLine: View {
                                 .buttonStyle(PressStyle()).id(tab.id).accessibilityAddTraits(said.wrappedValue == tab.id ? .isSelected : [])
                             }
                         }
+                        // The row is cut to the round corners of its group. Without room they take a piece of the first capsule.
+                        .padding(.horizontal, 4)
                     }
                     .scrollIndicators(.hidden).scrollClipDisabled()
                     .onAppear { reader.scrollTo(on, anchor: .center) }

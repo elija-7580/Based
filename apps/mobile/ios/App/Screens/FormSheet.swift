@@ -265,7 +265,9 @@ struct FormRow: View {
                     Group {
                         if let symbol = item.symbol { Label { Text(text) } icon: { Image(sign: symbol).foregroundStyle(Palette.quiet) } } else { Text(text) }
                     }
-                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading)
+                    // The name only takes what it needs, so the value stays whole as long as there is room.
+                    Spacer(minLength: 0)
                     if part == .panel, let value = item.value { Text(value).foregroundStyle(Palette.quiet).lineLimit(1) }
                     Image(systemName: part == .panel ? "chevron.right" : "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet)
                 }
@@ -275,7 +277,7 @@ struct FormRow: View {
         } else if item.label.isEmpty {
             Text(item.value ?? "").textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
         } else {
-            LabeledContent { Text(item.value ?? "").textSelection(.enabled) } label: { name }
+            LabeledContent { Text(item.value ?? "").foregroundStyle(Palette.quiet).textSelection(.enabled) } label: { name }
         }
     }
 
@@ -303,9 +305,21 @@ private struct FormText: View {
     let focus: FocusState<String?>.Binding
     @State private var text = ""
     @State private var told: [String] = []
+    @Environment(\.dynamicTypeSize) private var type
+    /// A value of an area that became a field where it stands: name left, value right, so the row keeps its height.
+    private var inPlace: Bool { part == .panel && item.named == true && item.focus == true && item.long != true && !type.isAccessibilitySize }
 
     var body: some View {
-        if item.named == true {
+        if inPlace {
+            // What is wrong with the value stands below. The field keeps its place, or the keyboard would leave with it.
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(item.label).lineLimit(1).accessibilityHidden(true)
+                    field.multilineTextAlignment(.trailing).frame(minWidth: 120)
+                }
+                if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet) }
+            }
+        } else if item.named == true {
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.label).font(.footnote).foregroundStyle(Palette.quiet).accessibilityHidden(true)
                 field

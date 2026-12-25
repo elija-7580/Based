@@ -93,7 +93,7 @@ struct AskSheet: View {
         VStack(spacing: 0) {
             ForEach(rows) { row in
                 Button { store.tap(.ask, row) } label: { RowLine(row: row).padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48) }.buttonStyle(PressStyle())
-                if row.id != rows.last?.id { Divider().padding(.leading, 54) }
+                if row.id != rows.last?.id { Divider().padding(.leading, 54).padding(.trailing, 14) }
             }
         }
         .background(Palette.well, in: RoundedRectangle(cornerRadius: 18, style: .continuous))

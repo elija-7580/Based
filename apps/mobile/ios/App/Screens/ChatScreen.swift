@@ -447,7 +447,7 @@ private struct StepsView: View {
                     if step.open == true || step.undo != nil { buttons(step).padding(.leading, 34) }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 4)
-                if step.id != steps.last?.id { Divider().padding(.leading, 48) }
+                if step.id != steps.last?.id { Divider().padding(.leading, 48).padding(.trailing, 14) }
             }
         }
         .background(Palette.card, in: ChatScreen.card)
@@ -614,7 +614,7 @@ private struct ChatComposer: View {
             VStack(spacing: 0) {
                 ForEach(field.suggest) { row in
                     Button { store.tap(.chat, row) } label: { RowLine(row: row).padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48) }.buttonStyle(PressStyle())
-                    if row.id != field.suggest.last?.id { Divider().padding(.leading, 54) }
+                    if row.id != field.suggest.last?.id { Divider().padding(.leading, 54).padding(.trailing, 14) }
                 }
             }
         }
