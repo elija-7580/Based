@@ -274,7 +274,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Start on this device" }).click();
   });
       await page.goto("/");
-      await expect(page.getByTestId("welcome")).toBeVisible();
+      // Kaltstart mit leerem Profil, samt Startwahl: bei vierfach gedrosseltem Prozessor 3,3–4,8 s bis hierher.
+      await expect(page.getByTestId("welcome")).toBeVisible({ timeout: 20_000 });
       const allowed = await tokenColors(page);
       const found: string[] = [];
       const look = async (name: string, loc: Locator, states: State[]) => {
