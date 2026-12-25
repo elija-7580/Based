@@ -36,5 +36,25 @@ html[data-native-bars] .shell[data-phone] .panel:has(.inbox[data-open]) .area-to
 html[data-native-bars] .shell[data-phone] .welcome { padding-block-start: var(--bar-top); }
 /* Was nach oben rollt, verblasst hinter Uhr und Knöpfen, wie bei Apple. Hinter einem Blatt fehlt der Kopf, dann endet
    der Rand unter der Uhr. */
-html[data-native-bars] .shell[data-phone]::before { content: ""; position: fixed; z-index: 6; inset: 0 0 auto; height: var(--bar-top); pointer-events: none; background: linear-gradient(var(--phone-ground) 65%, transparent); }
-html[data-native-bars][data-bars-covered] .shell[data-phone]::before { height: calc(var(--bar-top) + var(--space-2)); background: linear-gradient(var(--phone-ground) 80%, transparent); }
+html[data-native-bars] .shell[data-phone]::before { content: ""; position: fixed; z-index: 6; inset: 0 0 auto; height: var(--bar-top); pointer-events: none; background: linear-gradient(var(--bg) 65%, transparent); }
+html[data-native-bars][data-bars-covered] .shell[data-phone]::before { height: calc(var(--bar-top) + var(--space-2)); background: linear-gradient(var(--bg) 80%, transparent); }
+
+/* Seiten und Blätter bewegen sich wie bei iOS (phone/pageSlide.ts, phone/sheetDrag.ts). `data-slide` ist das Abbild der
+   Seite, die nicht mehr oder noch nicht da ist, `data-sliding` die echte Fläche, solange sie unterwegs ist. */
+html[data-native-bars] .shell[data-phone] > .main { position: relative; overflow: hidden; }
+html[data-native-bars] .shell[data-phone] .panel:is([data-slide], [data-sliding]) { background: linear-gradient(var(--bg), var(--phone-fade)); will-change: transform; }
+html[data-native-bars] .shell[data-phone] .panel[data-slide] { position: absolute; z-index: 4; box-sizing: border-box; pointer-events: none; }
+html[data-native-bars] .shell[data-phone] .panel[data-sliding] { position: relative; z-index: 3; }
+html[data-native-bars] .shell[data-phone] .panel:is([data-slide="under"], [data-sliding="under"]) { z-index: 2; }
+html[data-native-bars] .shell[data-phone] .panel:is([data-slide="over"], [data-sliding="over"]) { box-shadow: var(--phone-float); }
+/* Unterwegs trägt jede Seite ihren eigenen Rand hinter der Uhr: Papier und getönter Grund liegen dann nebeneinander. */
+html[data-native-bars] .shell[data-phone]:has(.panel:is([data-slide], [data-sliding]))::before { display: none; }
+html[data-native-bars] .shell[data-phone] .panel:is([data-slide], [data-sliding])::before { content: ""; flex: none; position: sticky; z-index: 6; inset-block-start: 0; block-size: var(--bar-top); margin-block-end: calc(-1 * var(--bar-top)); pointer-events: none; background: linear-gradient(var(--bg) 65%, transparent); }
+html[data-native-bars] dialog[open]:is([data-testid="phone-ask-sheet"], [data-testid="phone-note"], :has(.row-peek-body)) { animation: none; transition: translate var(--duration-page) var(--ease-page); }
+@starting-style {
+  html[data-native-bars] dialog[open]:is([data-testid="phone-ask-sheet"], [data-testid="phone-note"]) { translate: 0 100dvh; }
+  html[data-native-bars] dialog[open]:has(.row-peek-body) { translate: 100dvw 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-native-bars] dialog[open]:is([data-testid="phone-ask-sheet"], [data-testid="phone-note"], :has(.row-peek-body)) { transition: none; }
+}

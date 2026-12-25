@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import type { Feel } from "@based/ui/native";
 import { editorClient } from "../editorSlot.js";
 
 /** WKScriptMessageHandlerWithReply in the bundled iOS application. No dependency on Tauri or a server. */
@@ -12,7 +13,7 @@ export interface NativeCapture {
 }
 
 interface Transfer extends Omit<NativeCapture, "file"> { mime: string; name: string }
-type Request = { op: "pending" | "pair" | "selection" } | { op: "read" | "done"; id: string }
+type Request = { op: "pending" | "pair" } | { op: "feel"; kind: Feel } | { op: "read" | "done"; id: string }
   | { op: "recording"; state: "live" | "paused" | "ended"; seconds: number };
 export type CapturePort = { postMessage(request: Request): Promise<unknown> };
 

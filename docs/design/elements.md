@@ -349,6 +349,44 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 - Durch Halten geöffnete Menüs an Zeilen bleiben gezeichnet: nur so zieht der Finger ohne abzusetzen zum Eintrag (Punkt 8).
 - In der Pille eines Pickers steht am Telefon nur der Wert (`brief`), der volle Name bleibt für VoiceOver.
 
+#### Gefühl und Bewegung in der iPhone-App (seit 25. 12. 2026)
+
+Elija, 25. 12. 2026, 03:16: „Die ist bis jetzt nicht nativ, die spielt sich nicht nativ an. Kein Feedback, keine
+Vibrationen und so weiter, gar nichts.“ Vorbilder: Claude, Linear, Notion, Things und Apples Richtlinien für Haptik.
+
+**Spüren** (`feel` in `packages/ui/src/native/feel.ts`, gespielt von `apps/mobile/ios/App/Haptics.swift`). Jede Art bedeutet
+überall dasselbe:
+
+| Art | Wann |
+|---|---|
+| `soft` | Tippen: etwas öffnet sich (Zeile, Knopf, Zurück, „Ask Based…“) |
+| `selection` | ein Wert wechselt: Reiter, Filter, Eintrag unter dem ziehenden Finger |
+| `light` | Kleines geschieht: senden, ablehnen, Haken entfernen, Schalter, eine Antwort ist da |
+| `medium` | Greifbares: abhaken, eine Zeile anheben, Schwelle beim Wischen, Aufnahme beginnt |
+| `success` | freigegeben, Notiz gesichert |
+| `warning` | Rückfrage vor dem Löschen |
+| `error` | gescheitert |
+
+- Tippen spürt man von selbst (`feelOf` liest Rolle und Zustand). Ein Bereich ruft `feel(…)` nur für einen Ausgang auf, den
+  der Tipp noch nicht kennt. Ausnahmen am Element: `data-feel="light"`, `data-feel="none"`.
+- Eine Handlung ist ein Gefühl: Was im selben Augenblick zusammenkommt, wird zum stärksten davon.
+- Settings > Appearance > Phone > „Haptics“ schaltet alles ab. „Bewegung reduzieren“ hat damit nichts zu tun.
+- Während das Mikrofon läuft, schaltet iOS die Haptik stumm. Deshalb steht das Zeichen vor dem Start und nach dem Sichern.
+
+**Gedrückt** (`phone/rows.css`, auch im Browser am Handy). Zeilen bekommen die Fläche `--phone-panel-well`, Knöpfe und Karten
+55 % Deckkraft, solange der Finger liegt.
+
+**Seiten** (`phone/pageSlide.ts`). Tiefer kommt von rechts, zurück geht nach rechts weg, die Seite darunter rückt 30 % mit.
+Vom linken Rand gezogen hängt die Seite am Finger; losgelassen entscheidet der Schwung, sonst die Mitte des Schirms. Orte der
+Leiste liegen nebeneinander und wechseln ohne Bewegung. Bereiche brauchen dafür nichts Eigenes: Adresse und
+`useBackStep` sagen, was tiefer liegt.
+
+**Blätter** (`phone/sheetDrag.ts`). „Ask Based“ und die getippte Notiz kommen von unten, jedes Blatt mit „Close“ lässt sich
+nach unten wegziehen. Eine Datenbankzeile füllt den Schirm, kommt von rechts und geht vom linken Rand nach rechts weg.
+Geschlossen wird immer über „Close“, damit ungesicherte Eingaben gefragt werden.
+
+Ein Tipp auf die Uhr rollt an den Anfang.
+
 ## Warum es diese Datei gibt
 
 Rückmeldung von Elija (17. 11.): Elemente sind oft zu klein (Reiter „Pages · Graph · Meetings“ in der Library),
@@ -528,6 +566,8 @@ Vier Arten. Jede Einblendung in Based ist eine davon.
 | Dialog, Seitenblatt | 180 ms einblenden + 8 px (Blatt: von rechts) | 120 ms | Aktion, Escape; Klick daneben nur ohne Eingaben |
 | Hinweis | 180 ms einblenden + 8 px von unten | 120 ms | nach 4 s, oder wenn der Anlass endet (Taste losgelassen) |
 
+- Nur in der iPhone-App kommen zwei Wege über den ganzen Schirm dazu, Seite und Blatt, mit `duration-page` (350 ms) und
+  `ease-page` („Gefühl und Bewegung in der iPhone-App“). Sonst benutzt diese Werte niemand.
 - Nichts verschiebt den Inhalt darunter. Was aufgeht, liegt darüber (`openLayer`/`showMenu`, Top Layer).
 - Ein Menü öffnet an der linken Kante seines Auslösers, `overlay-gap` (4 px) darunter; reicht der Platz nicht,
   darüber. Es bleibt 8 px vom Fensterrand.

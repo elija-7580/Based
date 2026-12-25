@@ -6,6 +6,7 @@ import { BasedAskField, BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
 import { PhoneGestures } from "./PhoneGestures.js";
+import { withoutSlide } from "./pageSlide.js";
 import { PhoneWriting } from "./PhoneWriting.js";
 import { PhoneCapture } from "./PhoneCapture.js";
 import { openPhoneNew, PHONE_CREATE, PHONE_PLUS, phoneNewEntries } from "./phoneNew.js";
@@ -173,7 +174,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
   const barTab = useEffectEvent((id: string) => {
     // Wie in jeder iPhone-App: ein zweiter Tipp auf denselben Ort führt an seinen Anfang.
     if (id === active) document.querySelector(".shell[data-phone] .panel")?.scrollTo({ top: 0, behavior: scrollBehavior() });
-    go(id as Area);
+    withoutSlide(() => go(id as Area));
   });
   const barSpeak = useEffectEvent((kind: "voice" | "text") => {
     if (quickNote) window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: kind }));

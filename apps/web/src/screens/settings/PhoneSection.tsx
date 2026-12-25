@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useSyncExternalStore } from "react";
 import { BasedPicker, BasedSwitcher } from "@based/ui/astryx";
-import { phoneGestures, phoneShortcut } from "../../phone/phonePrefs.js";
+import { nativePort } from "../../mobile/nativeInbox.js";
+import { phoneGestures, phoneHaptics, phoneShortcut } from "../../phone/phonePrefs.js";
 import { phoneNavigation, PLACE_LABEL } from "../../phone/navigation.js";
 import { aiSetting } from "../../shell/ai.js";
 import { Group, Note, Row } from "./parts.js";
@@ -24,6 +25,7 @@ export function PhoneSection({ appearance }: SettingsSectionProps) {
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const choice = useSyncExternalStore(phoneShortcut.subscribe, phoneShortcut.get);
   const swipe = useSyncExternalStore(phoneGestures.subscribe, phoneGestures.get) !== "off";
+  const haptics = useSyncExternalStore(phoneHaptics.subscribe, phoneHaptics.get) !== "off";
   const { shortcut, options } = phoneNavigation({ ai, advanced: appearance.agentDetails }, choice);
   return <Group>
     {shortcut ? <Row label="Place in the bar" hint="Next to Home, Inbox and Search">
@@ -32,6 +34,9 @@ export function PhoneSection({ appearance }: SettingsSectionProps) {
     <Row label="Swipe gestures" hint="Tapping and holding always work">
       <BasedSwitcher label="Swipe gestures" value={swipe ? "on" : "off"} items={[{ id: "on", label: "On" }, { id: "off", label: "Off" }]} onChange={phoneGestures.set} />
     </Row>
+    {nativePort() ? <Row label="Haptics" hint="A light tap you feel when you press, finish or approve">
+      <BasedSwitcher label="Haptics" value={haptics ? "on" : "off"} items={[{ id: "on", label: "On" }, { id: "off", label: "Off" }]} onChange={phoneHaptics.set} />
+    </Row> : null}
     <dl className="phone-guide">{GUIDE.map(([name, text]) => <div key={name}><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
     <Note>Slide back to where you started to cancel a gesture.</Note>
   </Group>;
