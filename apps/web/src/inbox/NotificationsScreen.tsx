@@ -40,6 +40,7 @@ import { nativeRows, nativeScreens, useNativePart } from "../mobile/nativeScreen
 import { inboxSections, type InboxFrame } from "./nativeInboxList.js";
 import { InboxApproval, useAskedRun, useInboxApproval } from "./InboxApproval.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
+import { useAreaView } from "../shell/areaView.js";
 import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { shownIn, useBackStep } from "../shell/backSteps.js";
 import "./inbox.css";
@@ -58,7 +59,10 @@ const full = (ms: number) => new Date(ms).toLocaleString("en-GB", { weekday: "sh
 export function NotificationsScreen({ client, state, onNavigate, showSuggestions, request }: { request?: string; showSuggestions: boolean; client: StoreClient; state: ShellState; onNavigate: (r: Route) => void }) {
   const snap = state.agents;
   const now = useNow(30_000);
-  const [view, setView] = useState<InboxView>("all");
+  // Die Ansicht steht in der Adresse: Zurück geht durch sie.
+  const place = useAreaView();
+  const view = [...VIEWS, ...(showSuggestions ? [SUGGESTIONS] : [])].find((v) => v.id === place.at)?.id ?? "all";
+  const setView = (v: InboxView) => { if (v !== view) place.go(v === "all" ? undefined : v); };
   const [filter, setFilter] = useState<string>(ALL);
   const unreadOnly = filter === UNREAD;
   /** Eine Ansicht mit eigener Art hat Vorrang; der Filter nach Art gilt nur unter „All“. */

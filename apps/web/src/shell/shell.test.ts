@@ -147,18 +147,18 @@ describe("Routen und Verlauf", () => {
     expect(h.canForward).toBe(false);
   });
 
-  it("Reiter im Bereich Agents sind ein Halt: Zurück aus einem Lauf führt auf den Reiter, von dem er kam", () => {
+  it("jeder Reiter von Agents ist ein Schritt; was darin gewählt ist, schreibt nur die Adresse fort", () => {
     const { win } = fakeWindow();
     const h = new History(win, isolatedTabs);
-    h.navigate({ name: "home" });
     h.navigate({ name: "team" });
+    h.navigate({ name: "team", item: "a1" });
     h.navigate({ name: "team", tab: "plans" });
+    h.navigate({ name: "team", plan: "p1" });
     h.navigate({ name: "team", tab: "runs" });
     h.navigate({ name: "agent", id: "run-1" });
-    h.back();
-    expect(h.route).toEqual({ name: "team", tab: "runs" });
-    h.back();
-    expect(h.route).toEqual({ name: "home" });
+    const seen: Route[] = [];
+    while (h.canBack) { h.back(); seen.push(h.route); }
+    expect(seen).toEqual([{ name: "team", tab: "runs" }, { name: "team", plan: "p1" }, { name: "team", item: "a1" }, { name: "home" }]);
   });
 
   it("Einstellungen sind ein Halt im Verlauf: Zurück führt zur Seite davor, nicht durch die Einstellungs-Seiten", () => {
@@ -343,6 +343,24 @@ describe("Zurück führt dorthin, wo man herkam (22.12.2026)", () => {
     expect(h.route).toEqual(page("a"));
   });
 
+  it("ein Klick auf einen schon besuchten Bereich ist ein neuer Schritt: Zurück führt auf das, was man zuletzt sah", () => {
+    const h = at({ name: "mail" }, page("a"), { name: "mail" }, { name: "home" });
+    const seen: Route[] = [];
+    while (h.canBack) { h.back(); seen.push(h.route); }
+    expect(seen).toEqual([{ name: "mail" }, page("a"), { name: "mail" }, { name: "home" }]);
+  });
+
+  it("Orte im Bereich sind Schritte mit eigener Adresse", async () => {
+    const { routeFromHash, routeToHash } = await import("./router.js");
+    const h = at({ name: "tasks" }, { name: "tasks", at: "requests" }, { name: "graph" });
+    h.back();
+    expect(h.route).toEqual({ name: "tasks", at: "requests" });
+    h.back();
+    expect(h.route).toEqual({ name: "tasks" });
+    for (const r of [{ name: "tasks", at: "project/p 1" }, { name: "mail", at: "sent/a%b" }, { name: "foryou", at: "topic/x" }, { name: "notifications", at: "mentions" }] as Route[])
+      expect(routeFromHash("#" + routeToHash(r))).toEqual(r);
+  });
+
   it("ein anderer Bereich dazwischen bleibt ein eigener Schritt", () => {
     const h = at(page("a"), { name: "mail" }, { name: "home" });
     h.back();
@@ -354,17 +372,21 @@ describe("Zurück führt dorthin, wo man herkam (22.12.2026)", () => {
   });
 
   it("„Back“ in einer Aufnahme, Person oder Datei pendelt nicht zwischen Liste und Sache", () => {
-    const list = at({ name: "calls" }, { name: "call", id: "c" }, { name: "calls" });
+    const list = at({ name: "calls" }, { name: "call", id: "c" });
+    list.navigate({ name: "calls" }, { up: true });
     list.back();
     expect(list.route).toEqual({ name: "home" });
     // direkt von einer Seite in die Aufnahme: ihre Liste nimmt ihren Platz ein
-    const direct = at(page("a"), { name: "call", id: "c" }, { name: "calls" });
+    const direct = at(page("a"), { name: "call", id: "c" });
+    direct.navigate({ name: "calls" }, { up: true });
     direct.back();
     expect(direct.route).toEqual(page("a"));
-    const drive = at({ name: "drive" }, { name: "drive", folder: "f" }, { name: "drive", file: "x" }, { name: "drive", folder: "f" });
+    const drive = at({ name: "drive" }, { name: "drive", folder: "f" }, { name: "drive", file: "x" });
+    drive.navigate({ name: "drive", folder: "f" }, { up: true });
     drive.back();
     expect(drive.route).toEqual({ name: "drive" });
-    const run = at({ name: "team", tab: "runs" }, { name: "agent", id: "r" }, { name: "team", tab: "runs" });
+    const run = at({ name: "team", tab: "runs" }, { name: "agent", id: "r" });
+    run.navigate({ name: "team", tab: "runs" }, { up: true });
     run.back();
     expect(run.route).toEqual({ name: "home" });
   });

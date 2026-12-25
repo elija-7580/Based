@@ -8,13 +8,14 @@ import { useModel } from "../ai/model.js";
 import { routeToHash } from "../shell/router.js";
 import { ModelState } from "../components/ModelState.js";
 import { GithubReview } from "./GithubReview.js";
+import { HistoryButtons } from "../shell/AreaTopbar.js";
 import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { Highlight } from "../components/QuickFind.js";
 import { useBackStep } from "../shell/backSteps.js";
 import { copyText } from "../shell/copyText.js";
 import { linkOf, objectAttr } from "../shell/objects.js";
 import { chatDeleted } from "../shell/pageUndo.js";
-import type { History } from "../shell/router.js";
+import type { History, Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { useChatSearch } from "./useChatSearch.js";
@@ -213,7 +214,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const [jump, setJump] = useState<{ id: string; message?: string }>();
   const reading = pane === "chat" && !cli && !s.loading;
   const { messages, away, latest } = useChatScroll(s.chatID, reading, !!jump?.message, t.items, s.approvals.length > 0);
-  const openHit = useCallback((id: string, message?: string) => {
+  const show = useCallback((id: string, message?: string) => {
     setPane("chat");
     setCli(undefined);
     setJump({ id, ...(message ? { message } : {}) });
@@ -236,12 +237,40 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     observer.observe(el);
     return () => observer.disconnect();
   }, [mode]);
+  const last = useRef(destination);
   useEffect(() => {
-    if (ready && destination?.id) {
-      openHit(destination.id, destination.message);
-      history?.navigate({ name: "chat" }, { replace: true });
+    const from = last.current;
+    last.current = destination;
+    if (!ready || !destination) return;
+    if (!destination.id) {
+      // Zurück auf einen Schritt, in dem noch kein Chat offen war.
+      if (from?.id && !destination.projectID && controller.getState().chatID) controller.newChat();
+      return;
     }
-  }, [ready, destination, history, openHit]);
+    // Zurück und Vor führen auf den Chat aus der Adresse; steht er schon da, bleibt er, wie er ist.
+    if (destination.message || controller.getState().chatID !== destination.id) show(destination.id, destination.message);
+    if (destination.message) history?.navigate({ name: "chat", id: destination.id }, { replace: true });
+  }, [ready, destination, history, show, controller]);
+  // Jeder Chat ist ein Schritt im Verlauf (25.12.2026). Vorher schreibt der offene sich in seinen Eintrag, damit Zurück ihn wiederfindet.
+  const step = useCallback((to: Route) => {
+    if (!history || history.route.name !== "chat") return;
+    const id = controller.getState().chatID;
+    if (id && !history.route.projectID) history.navigate({ name: "chat", id }, { replace: true });
+    history.navigate(to);
+  }, [history, controller]);
+  const openHit = useCallback((id: string, message?: string) => {
+    if (id !== controller.getState().chatID) step({ name: "chat", id });
+    show(id, message);
+  }, [controller, step, show]);
+  // Neuer, abgezweigter oder gelöschter Chat: die Adresse zeigt weiter das, was offen ist.
+  // Nur wenn der Chat wechselt; wechselt die Adresse, öffnet der Effekt oben.
+  const opened = useRef(s.chatID);
+  useEffect(() => {
+    if (opened.current === s.chatID) return;
+    opened.current = s.chatID;
+    const at = history?.route, id = controller.getState().chatID;
+    if (at?.name === "chat" && !at.projectID && at.id !== id) history!.navigate({ name: "chat", ...(id ? { id } : {}) }, { replace: true });
+  }, [s.chatID, history, controller]);
   useEffect(() => {
     if (!jump?.message || jump.id !== s.chatID || s.loading) return;
     const index = t.items.findIndex(item => item.id === jump.message);
@@ -357,7 +386,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
         if (cmd.arg) return false; // Normal submit path, including approval and privacy checks.
         toast.show("Describe what to build after /artifact, for example /artifact a travel budget calculator.");
         break;
-      case "new": controller.newChat(); setCli(undefined); setPane("chat"); break;
+      case "new": step({ name: "chat" }); controller.newChat(); setCli(undefined); setPane("chat"); break;
       case "retry": if (lastUser) report(controller.rewrite(lastUser, "again")); else toast.show("No answer to write again."); break;
       case "shorter": case "simpler": if (lastUser) report(controller.rewrite(lastUser, cmd.name)); else toast.show("No answer to rewrite."); break;
       // Das Feld leert sich nach dem Befehl; die Nachricht kommt danach hinein.
@@ -457,7 +486,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const scope = mode === "page" && history && !showSettings && !showHistory && !cli
     ? <ChatScope snap={agents} history={history} /> : null;
   const nothingNew = !cli && pane === "chat" && t.items.length === 0 && !s.chatID;
-  const startNew = () => { controller.newChat(); setCli(undefined); setPane("chat"); };
+  const startNew = () => { step({ name: "chat" }); controller.newChat(); setCli(undefined); setPane("chat"); };
   return (
     <BrainChatContext.Provider value={brain}>
     <AnswerHooksContext.Provider value={answerHooks}>
@@ -465,6 +494,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
       inputID={s.editing === undefined ? inputID : undefined}>
     <section ref={view} onFocusCapture={touch} onPointerDownCapture={touch} className={`chat-view chat-${mode}`} data-compact={compact || undefined} aria-label="Chat with Based" data-testid={mode === "panel" ? "chat-panel" : "chat-page"}>
       <header className="chat-head">
+        {mode === "page" && history && !document.documentElement.hasAttribute("data-phone") ? <span className="chat-history-buttons"><HistoryButtons history={history} /></span> : null}
         {renaming?.at === "title" && !showSettings && !showHistory ? <BasedInlineName label="Chat name" value={renaming.title || title} testID="chat-rename" onSave={saveName} onClose={endRename} />
           : <span className="chat-title t-section" title={title}>{showSettings ? "Chat settings" : showHistory ? "Chats" : title}</span>}
         <span className="chat-head-actions">

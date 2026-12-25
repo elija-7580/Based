@@ -35,6 +35,7 @@ import { PhoneBar } from "./phone/PhoneBar.js";
 import { PHONE_CREATE } from "./phone/phoneNew.js";
 import { usePhoneLayout } from "./phone/usePhoneLayout.js";
 import { Sidebar } from "./components/Sidebar.js";
+import { AreaViewContext, type AreaView } from "./shell/areaView.js";
 import { ActivePane, AreaColumn } from "./shell/areaSidebar.js";
 import { KEY_AREA } from "./shell/keymap.js";
 import { Notice } from "./components/Notice.js";
@@ -66,7 +67,7 @@ import { installActionKeys, openAreaSearch } from "./shell/actionKeys.js";
 import { installNewTabIntent, wantsNewTab, wantsSplit } from "./shell/newTabIntent.js";
 import { cycleRegion, toggleSidebarFocus } from "./shell/regions.js";
 import { FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell/shortcuts.js";
-import { sameRoute, type History, type PaneHistory, type Route } from "./shell/router.js";
+import { sameRoute, type History, type PaneHistory, type Navigate, type Route } from "./shell/router.js";
 import { calendarStore } from "./calendar/store.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { ideaFiling, IdeaFilingHost } from "./capture/FilingDialog.js";
@@ -227,13 +228,19 @@ export function App({ client, history }: { client: StoreClient; history: History
 
   // ⌘-Klick / Mittelklick: in einem neuen Tab im Hintergrund (shell/newTabIntent.ts)
   // ⌥-Klick: daneben, in der geteilten Ansicht (wie Macro; ⇧-Klick wählt in der Seitenleiste schon mehrere Seiten)
-  const navigate = useCallback((target: Route) => {
+  const onPhone = useRef(phone);
+  onPhone.current = phone;
+  const navigate = useCallback<Navigate>((target, opts) => {
     const r = target.name === "settings" && !target.page && history.route.name !== "settings"
       && isTauri() && ai && !isGuest() && needsModelSetup()
       ? { name: "settings", page: "agents" } as const : target;
     if (wantsNewTab()) history.openTab(r, { background: true });
     else if (wantsSplit()) history.openBeside(r);
-    else history.navigate(r);
+    // „Chat“ bei offenem Chat: man ist schon da, der offene bleibt.
+    else if (r.name === "chat" && !r.id && !r.projectID && history.route.name === "chat" && !history.route.projectID) return;
+    // Am Telefon sind die Orte der Leiste Wurzeln und die Reiter eines Bereichs keine Schritte (phone/pageSlide.ts).
+    else if (onPhone.current) history.navigate(r, r.name === "team" && history.route.name === "team" ? { replace: true } : { up: true });
+    else history.navigate(r, opts);
   }, [history, ai]);
   /** Dieselbe Ansicht schreibt ihre Adresse fort (Reiter, gezeigter Termin): kein neuer Schritt für „Zurück“. */
   const settle = useCallback((r: Route) => {
@@ -675,7 +682,17 @@ export function App({ client, history }: { client: StoreClient; history: History
     const ownHead = route.name === "page" || route.name === "settings" || (!ai && wantsHome) || (guest && hidden) || !!state.error || (tourOpen && main) || hidden
       || (route.name === "home" && !!welcome);
     const head = !ownHead ? <AreaTopbar route={route} history={paneHistory} onNavigate={navigate} splitMenu={headerAction} /> : null;
-    return <ActivePane.Provider value={main}><ViewBoundary area={route.name} reset={JSON.stringify(route)}>{head}{screen}</ViewBoundary></ActivePane.Provider>;
+    // Ort im Bereich als Schritt des Verlaufs (shell/areaView.tsx). Nur die aktive Hälfte wechselt ihn.
+    const place: AreaView = {
+      at: "at" in route ? route.at : undefined,
+      go: (at, opts) => {
+        if (!main || (route.name !== "tasks" && route.name !== "mail" && route.name !== "foryou" && route.name !== "notifications")) return;
+        const to: Route = { name: route.name, ...(at ? { at } : {}) };
+        if (opts?.settle || phone) history.navigate(to, { replace: true });
+        else navigate(to);
+      },
+    };
+    return <AreaViewContext.Provider value={place}><ActivePane.Provider value={main}><ViewBoundary area={route.name} reset={JSON.stringify(route)}>{head}{screen}</ViewBoundary></ActivePane.Provider></AreaViewContext.Provider>;
   };
 
   return (
