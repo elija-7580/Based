@@ -33,6 +33,8 @@ import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
 import { StoreClient } from "./worker/client.js";
+import { atMost, noteBootWait, watchStep } from "./shell/bootWatch.js";
+import { followSync } from "./shell/followSync.js";
 
 /** BSD-416: Journal unbestätigter Editor-Änderungen (localStorage; gesperrt → ohne). */
 const journalStorage = () => { try { return globalThis.localStorage ?? undefined; } catch { return undefined; } };
@@ -133,7 +135,8 @@ if (handleOAuthReturn()) {
   const id = guestIDFromSearch(location.search);
   if (!id) void startOwner();
   else {
-    void loadGuest(secretVault(), id).then(async (config) => {
+    // Nicht lesbar ist wie unbekannt: weiter unten normal starten statt ein leeres Fenster zu lassen.
+    void watchStep("guest link", loadGuest(secretVault(), id)).catch((e: unknown) => { diagnosticsLog.add("error", `guest link could not be read: ${e instanceof Error ? e.name : "error"}`); return undefined; }).then(async (config) => {
       if (!config) {
         // unbekannt (anderes Profil, gelöscht): normal starten
         history.replaceState(null, "", location.pathname);
@@ -199,7 +202,7 @@ async function startOwner() {
       keywords: ["Offline access", "Install Based", "Home Screen", "Add to Dock", "PWA"] });
     installWebApp();
   }
-  if ((!welcomeAllowed() && !pairingInbox.get()) || isPageWindow() || deviceNode.get() || firstRun.get() || await syncConfig.load()) return start(undefined);
+  if ((!welcomeAllowed() && !pairingInbox.get()) || isPageWindow() || deviceNode.get() || firstRun.get() || await watchStep("server settings", syncConfig.load()) || syncConfig.unread()) return start(undefined);
   const element = document.getElementById("root")!;
   const { WorkspaceStart } = await import("./screens/WorkspaceStart.js");
   const root = createRoot(element);
@@ -271,11 +274,16 @@ function start(guest: GuestBoot | undefined) {
   const link = new StoreLink({
     ...browserLinkOptions(guest ? `based-guest-${guest.id}` : undefined),
     ...(guest ? { lockName: `based-guest-${guest.id}` } : {}),
-    startStore() {
+    onWait: noteBootWait,
+    startStore(attempt) {
       // BSD-330 (Test-Haken): ?based-fail-store=history|ydocs lässt diese Nebendatei absichtlich in den Speicher fallen.
       const fail = new URLSearchParams(location.search).get("based-fail-store");
-      const worker = new Worker(new URL("./worker/store.worker.ts", import.meta.url), { type: "module", name: fail && /^(history|ydocs)$/.test(fail) ? `based-store fail-${fail}` : "based-store" });
-      return { endpoint: worker as unknown as Endpoint<Event, RequestMessage>, terminate: () => worker.terminate() };
+      const worker = new Worker(new URL("./worker/store.worker.ts", import.meta.url), { type: "module", name: (fail && /^(history|ydocs)$/.test(fail) ? `based-store fail-${fail}` : "based-store") + (attempt > 1 ? " again" : "") });
+      return {
+        endpoint: worker as unknown as Endpoint<Event, RequestMessage>,
+        terminate: () => worker.terminate(),
+        onFailed: (fn) => worker.addEventListener("error", (e) => fn(e.message ? `script error: ${e.message.slice(0, 120)}` : "its script did not load")),
+      };
     },
     async initParams() {
       // bei jeder Übernahme frisch: ein anderer Tab kann Server oder Gerätekennung inzwischen gesetzt haben
@@ -285,7 +293,7 @@ function start(guest: GuestBoot | undefined) {
       // BSD-30: ein Gast richtet sich nach dem Server (sein Store lebt nur im Speicher und muss dessen Protokoll sprechen)
       // BSD-579: ein Gast schreibt nie als „me“ (das ist der Besitzer), sondern als Gast mit seinem Namen bzw. Link
       if (guest) return { userID: authorID({ kind: "guest", name: guest.me?.name || guest.id }), ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(sync ? { propertyRecords: (await serverUsesPropertyRecords(sync.url)) === true } : {}) };
-      return { opfs: "based.sqlite", ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(propertyRecordsSetting.get() ? { propertyRecords: true } : propertyRecordsSetting.pinnedOld() ? { propertyRecords: false } : {}), ...(lazyStoreSetting.get() ? { lazy: true } : {}) };
+      return { opfs: "based.sqlite", ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(syncConfig.unread() ? { syncUnread: true } : {}), ...(propertyRecordsSetting.get() ? { propertyRecords: true } : propertyRecordsSetting.pinnedOld() ? { propertyRecords: false } : {}), ...(lazyStoreSetting.get() ? { lazy: true } : {}) };
     },
   });
   const client = new StoreClient(link);
@@ -405,6 +413,7 @@ function start(guest: GuestBoot | undefined) {
     .then((r) => {
       if (!guest) void client.replayJournal(journalStorage()).then((n) => { if (n > 0) diagnosticsLog.add("info", `restored ${n} unsaved change${n === 1 ? "" : "s"} from the last session`); }, () => undefined);
       if (r.created && r.homePageID) recentPages.touch(r.homePageID);
+      if (!guest && syncConfig.unread()) followSync(client);
       // BSD-275: frischer Workspace → Willkommensbildschirm an Stelle von Home (nicht für Gäste, nicht in E2E-Browsern)
       if (!guest) firstRun.noteInit(r);
       // Native transfers remain queued if this device cannot persist the workspace.
@@ -456,9 +465,12 @@ function start(guest: GuestBoot | undefined) {
   if (!root) throw new Error("#root is missing");
   // Sync-Server erst aus IndexedDB lesen (wenige ms), damit die Einstellungen ihn beim ersten Zeichnen kennen.
   bootMark("shell started");
-  void Promise.all([firstSync.catch(() => undefined), fontsBeforeFirstPaint, phone && !guest ? PhoneBar.preload() : undefined]).finally(() => {
+  // Bleibt die Antwort aus, zeichnet die App ohne sie (statt eines leeren Fensters) und zeichnet nach, wenn sie kommt.
+  const settings = firstSync.catch(() => undefined);
+  void Promise.all([atMost(settings, 1500), fontsBeforeFirstPaint, phone && !guest ? PhoneBar.preload() : undefined]).then(([read]) => {
     firstSync = undefined;
-    bootMark("settings read");
+    bootMark(read === "late" ? "settings late" : "settings read");
+    if (read === "late") void settings.then((c) => { if (c) syncConfig.announce(); });
     createRoot(root).render(<StrictMode><Root /></StrictMode>);
   });
 }

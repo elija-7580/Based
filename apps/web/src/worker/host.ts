@@ -308,7 +308,7 @@ export class StoreHost {
     const op = this.currentRequest, began = Date.now();
     try {
       switch (msg.type) {
-        case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID)); void this.loadFeatures().catch(() => undefined); break;
+        case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID, msg.syncUnread)); void this.loadFeatures().catch(() => undefined); break;
         case "command": reply(this.command(msg.command)); break;
         case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort); break;
         // ADR 0017 Stufe B: Der Suchindex braucht heute den ganzen Inhalt im Speicher. Mit Laden nach Bedarf wird er
@@ -506,7 +506,7 @@ export class StoreHost {
 
   // MARK: Start
 
-  async init(device: string | undefined, sync: SyncConfig | undefined, opfs: string | undefined, propertyRecords?: boolean, lazy?: boolean, userID?: string): Promise<InitResult> {
+  async init(device: string | undefined, sync: SyncConfig | undefined, opfs: string | undefined, propertyRecords?: boolean, lazy?: boolean, userID?: string, syncUnread?: boolean): Promise<InitResult> {
     if (this.ws) return { node: this.store.clock.node, persistent: this.ws.persistent, created: false };
     this.device = device;
     const deviceStore: DeviceNodeStore = {
@@ -528,6 +528,11 @@ export class StoreHost {
     let homePageID: string | undefined;
     // Erststart ohne Daten und ohne Server: leerer Workspace mit einer Willkommensseite.
     const created = store.blocks.size === 0 && !sync?.url && !store.isReadOnly;
+    // Es gibt einen Server, er ist nur gerade nicht lesbar: kein neuer Workspace daneben (InitParams.syncUnread).
+    if (created && syncUnread) {
+      this.ws = undefined;
+      throw new Error("Based couldn't read the settings of your sync server, and this device has no copy of the workspace yet. Reload this window to try again.");
+    }
     if (created) homePageID = (await this.loadFeatures()).createWelcomePage(store);
     // BSD-430: Uploads des Block-Editors vor 56bc6e4f standen nur als `url: based-asset:<id>` im Block – einmalig auf
     // `asset` umstellen (Exporte, Archive und die Swift-App sehen die Datei sonst nicht).
