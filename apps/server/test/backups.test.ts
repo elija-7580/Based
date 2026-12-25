@@ -1,11 +1,11 @@
 // BSD-274: Backups des Server-Stores – Ordner auf der Platte (atomar), „Jetzt sichern“, Vorschau, Wiederherstellen
 // nach „Seite gelöscht und Papierkorb geleert“, vorher automatisch ein Stand (rückgängig machbar), Sichern beim Beenden.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { ARCHIVE_VERSION, createPage, emptyTrash, encodeArchive, keyOf, snapshotName, trashPages, WorkspaceStore, type WireRecord } from "@based/core";
+import { ARCHIVE_VERSION, createPage, emptyTrash, encodeArchive, keyOf, readArchive, snapshotName, trashPages, WorkspaceStore, type WireRecord } from "@based/core";
 import { AssetStore } from "../src/assets.js";
 import { Backups } from "../src/backups.js";
 import { silentLogger } from "../src/log.js";
@@ -188,5 +188,116 @@ describe("Backups (BSD-274)", () => {
     // „Jetzt sichern“ (force) sichert immer
     expect(await backups.snapshot(true)).toBeDefined();
     expect(exports).toBe(3);
+  });
+
+  describe("in Portionen", () => {
+    /** Store mit `pages` Seiten und einem Dienst, der an jeder möglichen Stelle unterbricht und dort `between` ruft. */
+    function setup(pages: number) {
+      const dir = mkdtempSync(join(tmpdir(), "based-backups-"));
+      const store = new WorkspaceStore({ node: "BACKUPSTEP000001" });
+      const ids = Array.from({ length: pages }, (_, i) => createPage(store, { title: "Page " + i }));
+      const hook: { between?: (() => void) | undefined } = {};
+      const backups = new Backups(dir, store, new AssetStore(mkdtempSync(join(tmpdir(), "based-backup-assets-"))), silentLogger, true,
+        { sliceMs: 0, pause: async () => { hook.between?.(); await new Promise<void>((r) => setImmediate(r)); } });
+      const titles = (name: string) => readArchive(readFileSync(join(dir, "snapshots", name), "utf8")).records.filter((r) => r.kind === "block").map((r) => String(r.data.text)).sort();
+      const now = () => [...store.blocks.values()].map((b) => String(b.text)).sort();
+      return { dir, store, ids, hook, backups, titles, now, files: () => readdirSync(join(dir, "snapshots")) };
+    }
+    const nextSecond = () => new Promise((r) => setTimeout(r, 1100));
+
+    it("Wiederherstellen, während weitergeschrieben wird: der Stand davor enthält alles bis direkt vor der Transaktion", async () => {
+      const { store, ids, hook, backups, titles, now, files } = setup(400);
+      const original = now();
+      const saved = (await backups.snapshot(true))!;
+      store.setText(ids[7]!, "Edited after the backup");
+      await nextSecond();
+      let restored = false, n = 0, state: string[] = [];
+      store.observe((c) => { if (c.name === "Restore from backup") restored = true; });
+      hook.between = () => {
+        if (restored) return;
+        if (++n % 5 === 0) { createPage(store, { title: "Written meanwhile " + n }); store.setText(ids[n % 400]!, "Typed meanwhile " + n); }
+        state = now();
+      };
+      const result = await backups.restore(saved.name);
+      expect(n).toBeGreaterThan(50);
+      expect(now()).toEqual(original);
+      expect(titles(result.before!)).toEqual(state);
+      expect(state).toContain("Edited after the backup");
+      expect(files()).toHaveLength(2);
+      // und zurück: nichts von dem, was währenddessen kam, ist verloren
+      hook.between = undefined;
+      await nextSecond();
+      await backups.restore(result.before!);
+      expect(now()).toEqual(state);
+    });
+
+    it("scheitert der Stand davor, wird nichts eingespielt; scheitert nur das Nachtragen, bleibt der erste", async () => {
+      const { store, ids, hook, backups, titles, now, files } = setup(200);
+      const original = now();
+      const saved = (await backups.snapshot(true))!;
+      store.setText(ids[1]!, "Later");
+      const later = now();
+      const writeChunks = backups.target.writeChunks!;
+      let writes = 0, failOn = 1;
+      backups.target.writeChunks = async (p, chunks) => writeChunks(p, (async function* () { writes += 1; for await (const c of chunks) { yield c; if (writes === failOn) throw new Error("disk full"); } })());
+      await nextSecond();
+      await expect(backups.restore(saved.name)).rejects.toThrow("disk full");
+      expect(now()).toEqual(later);
+      expect(files()).toEqual([saved.name]); // kein Rest, auch keine .tmp
+      failOn = 3;
+      hook.between = () => { if (writes === 2) { hook.between = undefined; createPage(store, { title: "While writing" }); } };
+      const result = await backups.restore(saved.name);
+      expect(writes).toBe(3);
+      expect(now()).toEqual(original);
+      expect(titles(result.before!)).toEqual(later);
+      expect(backups.lastError).toBe("disk full");
+      expect(files().filter((f) => f.endsWith(".tmp"))).toEqual([]);
+    });
+
+    it("nicht beschreibbare Datenbank: Wiederherstellen meldet den Fehler, statt Erfolg zu behaupten", async () => {
+      const { store, ids, backups } = setup(3);
+      const saved = (await backups.snapshot(true))!;
+      store.setText(ids[1]!, "Later");
+      await nextSecond();
+      Object.assign(store, { persistence: { write: () => { throw new Error("disk is full"); }, tombstone: () => undefined, loadAll: () => [] } });
+      await expect(backups.restore(saved.name)).rejects.toThrow("disk is full");
+      expect(store.blocks.get(ids[1]!)?.text).toBe("Later");
+    });
+
+    it("Sichern wartet auf ein laufendes Wiederherstellen (auch beim Beenden) und sichert dessen Ergebnis", async () => {
+      const { store, ids, backups, titles, now } = setup(300);
+      const original = now();
+      const saved = (await backups.snapshot(true))!;
+      store.setText(ids[1]!, "Later");
+      await nextSecond();
+      const restoring = backups.restore(saved.name);
+      const last = (await backups.snapshot())!;
+      expect(titles(last.name)).toEqual(original);
+      expect((await restoring).pages).toEqual({ added: 0, changed: 1, removed: 0 });
+    });
+
+    it("der Server antwortet, während er sichert, vergleicht und einspielt", async () => {
+      const app = await startApp({ backupDir: mkdtempSync(join(tmpdir(), "based-backups-")), backupEvery: 3_600_000 });
+      apps.push(app);
+      const store = app.sync.store;
+      store.transact("many", (tx) => { for (let i = 0; i < 20_000; i++) tx.put({ kind: "block", data: { id: "p" + i, type: "paragraph", parent: "w", sk: "a" + i, text: "Text ".repeat(20) + i, createdAt: 0, updatedAt: 0 } } as WireRecord); }, { undoable: false });
+      /** Wie viele Anfragen kommen durch, solange `path` arbeitet? */
+      const during = async (path: string, method = "GET") => {
+        let on = true, answers = 0;
+        const work = call(app.url + path, method).then((r) => { on = false; return r; });
+        while (on) { expect((await fetch(app.url + "/health")).status).toBe(200); if (on) answers += 1; }
+        return { ...(await work), answers };
+      };
+      const made = await during("/backups", "POST");
+      expect(made.status).toBe(201);
+      expect(made.answers).toBeGreaterThan(0);
+      const name = (made.body.snapshot as { name: string }).name;
+      const preview = await during(`/backups/${name}/preview`);
+      expect(preview.body.pages).toEqual({ added: 0, changed: 0, removed: 0 });
+      expect(preview.answers).toBeGreaterThan(0);
+      const restored = await during(`/backups/${name}/restore`, "POST");
+      expect(restored.status).toBe(200);
+      expect(restored.answers).toBeGreaterThan(0);
+    });
   });
 });

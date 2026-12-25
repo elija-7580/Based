@@ -105,6 +105,7 @@ export { ARCHIVE_FORMAT, ARCHIVE_PLAIN_VERSION, ARCHIVE_VERSION, ArchiveError, P
   archiveDamage, assetRefForEntry, encodeArchive, importArchive, importArchiveRecords, isArchive, loadArchive, mergeWorkspace, readArchive, writeArchive, writeArchivePackage } from "./interop/archive.js";
 export type { ArchiveHeader, ArchiveImportResult, ArchiveReadResult, LoadedArchive } from "./interop/archive.js";
 export * from "./backup/backup.js";
+export { Steps, type StepOptions } from "./backup/steps.js";
 // BSD-456: Sicherung vor jedem App-Update.
 export * from "./backup/pre-update.js";
 // BSD-455: feste Namen/Ports pro Desktop-Kanal (Based Next / Based Beta).

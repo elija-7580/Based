@@ -207,7 +207,14 @@ export class ShareService {
     }
     if (gone.length > 0) {
       seq ??= this.persistence.maxSeq();
-      for (const [key, chain] of gone) this.persistence.db.run("INSERT OR REPLACE INTO share_deleted(key, chain, seq) VALUES(?, ?, ?)", [key, JSON.stringify(chain), seq]);
+      // Zusammen statt je Zeile auf die Platte: 50 000 Löschungen (Wiederherstellen) kosteten sonst 5 s am Stück.
+      const db = this.persistence.db;
+      if (gone.length > 1) db.exec("SAVEPOINT share_deleted");
+      try {
+        for (const [key, chain] of gone) db.run("INSERT OR REPLACE INTO share_deleted(key, chain, seq) VALUES(?, ?, ?)", [key, JSON.stringify(chain), seq]);
+      } finally {
+        if (gone.length > 1) db.exec("RELEASE share_deleted");
+      }
       this.deletedSincePrune += gone.length;
       if (this.deletedSincePrune >= 500) {
         this.deletedSincePrune = 0;

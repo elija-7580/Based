@@ -1,17 +1,23 @@
 // BSD-274: automatische lokale Backups des Server-Stores (der lokale Server der Desktop-App schreibt sie nach
 // ~/Documents/Based Backups). BSD-449: oder in einen selbst gewählten Ordner (z. B. externes Laufwerk) – den legt der
 // Server nie selbst an (`create: false`): ist er weg (Laufwerk ab), schlägt die Sicherung mit klarer Meldung fehl,
-// statt still auf die interne Platte zu schreiben (unter /Volumes entstünde sonst ein gleichnamiger Ordner). Logik in @based/core (`writeSnapshot`, `pruneBackups`, `planRestore`); hier nur das
+// statt still auf die interne Platte zu schreiben (unter /Volumes entstünde sonst ein gleichnamiger Ordner). Logik in @based/core (`writeSnapshot`, `pruneBackups`, `planRestoreInSteps`); hier nur das
 // Dateisystem (atomar: .tmp + rename), der Takt (stündlich, wenn sich etwas geändert hat, und beim Beenden) und
 // die Dateien aus dem Asset-Speicher.
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { applyRestore, listSnapshots, planRestore, pruneBackups, readSnapshot, snapshotAssetIDs, writeSnapshot, type BackupTarget, type SnapshotAssetCache, type SnapshotInfo, type WorkspaceStore } from "@based/core";
+import { applyRestore, listSnapshots, planRestoreInSteps, pruneBackups, readSnapshot, snapshotAssetIDsInSteps, writeSnapshot, type BackupTarget, type SnapshotAssetCache, type SnapshotInfo, type StepOptions, type WireRecord, type WorkspaceStore } from "@based/core";
 import type { AssetStore } from "./assets.js";
 import type { Logger } from "./log.js";
 
 /** BSD-449: Meldung, wenn der gewählte Backup-Ordner fehlt (Laufwerk nicht angeschlossen, Ordner umbenannt). */
 export const unreachableMessage = (dir: string) => `The backup folder isn't available: ${dir}. Connect the drive or choose another folder.`;
+
+/** Datei lesen, ohne sie noch einmal zu kopieren: bei 60 MB hielt allein die Kopie den Server rund 40 ms an. */
+async function bytesOf(path: string): Promise<Uint8Array> {
+  const b = await readFile(path);
+  return new Uint8Array(b.buffer, b.byteOffset, b.length);
+}
 
 export function nodeBackupTarget(root: string, opts: { create?: boolean } = {}): BackupTarget {
   const create = opts.create ?? true;
@@ -26,18 +32,32 @@ export function nodeBackupTarget(root: string, opts: { create?: boolean } = {}):
     if (p.split("/").some((s) => s === ".." || s === "")) throw new Error("bad backup path");
     return join(root, ...p.split("/"));
   };
+  const prepare = async (p: string) => {
+    await ensureRoot();
+    const file = abs(p);
+    await mkdir(dirname(file), { recursive: true });
+    return { file, tmp: `${file}.${process.pid}.tmp` };
+  };
   return {
     list: async (dir) => { await ensureRoot(); return (await readdir(abs(dir), { withFileTypes: true }).catch((e: NodeJS.ErrnoException) => { if (e.code === "ENOENT") return []; throw e; })).filter((e) => e.isFile() && !e.name.endsWith(".tmp")).map((e) => e.name); },
     exists: async (p) => stat(abs(p)).then(() => true, () => false),
     write: async (p, data) => {
-      await ensureRoot();
-      const file = abs(p);
-      await mkdir(dirname(file), { recursive: true });
-      const tmp = `${file}.${process.pid}.tmp`;
+      const { file, tmp } = await prepare(p);
       await writeFile(tmp, data);
       await rename(tmp, file);
     },
-    read: async (p) => new Uint8Array(await readFile(abs(p))),
+    writeChunks: async (p, chunks) => {
+      const { file, tmp } = await prepare(p);
+      try {
+        const out = await open(tmp, "w");
+        try { for await (const c of chunks) await out.writeFile(c); } finally { await out.close(); }
+        await rename(tmp, file);
+      } catch (e) {
+        await rm(tmp, { force: true }).catch(() => undefined);
+        throw e;
+      }
+    },
+    read: async (p) => bytesOf(abs(p)),
     remove: async (p) => rm(abs(p), { force: true }),
   };
 }
@@ -48,13 +68,13 @@ export class Backups {
   /** Store-Revision des zuletzt gesicherten Stands. */
   private revision: number | undefined;
   private timer: NodeJS.Timeout | undefined;
-  private running: Promise<SnapshotInfo | undefined> | undefined;
+  private running: Promise<unknown> | undefined;
   /** BSD-491: Datei-IDs je Stand – das Aufräumen liest jeden Stand nur einmal je Serverlauf. */
   private readonly assetCache: SnapshotAssetCache = new Map();
   last: { at: number; name: string } | undefined;
   lastError: string | undefined;
 
-  constructor(readonly dir: string, private readonly store: WorkspaceStore, private readonly assets: AssetStore, private readonly log: Logger, readonly create = true) {
+  constructor(readonly dir: string, private readonly store: WorkspaceStore, private readonly assets: AssetStore, private readonly log: Logger, readonly create = true, private readonly steps: StepOptions = {}) {
     this.target = nodeBackupTarget(dir, { create });
   }
 
@@ -75,40 +95,54 @@ export class Backups {
 
   /** Jetzt sichern; `force` auch ohne Änderung (z. B. vor dem Wiederherstellen). */
   snapshot(force = false): Promise<SnapshotInfo | undefined> {
-    // nacheinander: ein laufender Stand kann älter sein als die Anfrage („Jetzt sichern“ direkt nach einer Änderung)
-    const prev = this.running ?? Promise.resolve(undefined);
-    const next: Promise<SnapshotInfo | undefined> = prev.catch(() => undefined).then(() => this.write(force));
+    return this.queue(() => this.write(force));
+  }
+
+  /**
+   * Nacheinander: ein laufender Stand kann älter sein als die Anfrage („Jetzt sichern“ direkt nach einer Änderung), und
+   * ein Wiederherstellen läuft in Portionen – das Beenden wartet hierüber darauf, bevor die Datenbank schließt.
+   */
+  private queue<T>(work: () => Promise<T>): Promise<T> {
+    const next = (this.running ?? Promise.resolve()).catch(() => undefined).then(work);
     this.running = next;
     void next.finally(() => { if (this.running === next) this.running = undefined; }).catch(() => undefined);
     return next;
   }
 
+  /** Einen Stand aus `records` schreiben, samt der Dateien, die sie nennen. */
+  private async writeRecords(records: WireRecord[], opts: { force: boolean; now?: Date }): Promise<SnapshotInfo | undefined> {
+    const workspaceName = this.store.workspace.name;
+    const assets = (await snapshotAssetIDsInSteps(records, this.steps)).map((id) => ({ id, read: async () => { const f = this.assets.locate(id); return f ? bytesOf(f.path) : undefined; } }));
+    return writeSnapshot(this.target, { records, workspaceName, assets, ...(this.digest !== undefined ? { previousDigest: this.digest } : {}), ...opts, cache: this.assetCache, steps: this.steps });
+  }
+
   private async write(force: boolean): Promise<SnapshotInfo | undefined> {
-    {
-      // Seit dem letzten Stand hat sich nichts geändert: nicht stündlich den ganzen Workspace ausgeben und hashen, nur um
-      // das festzustellen (bei 600 000 Records einige Sekunden je Stunde, auch in der Mac-App im Hintergrund).
-      const revision = this.store.revision;
-      if (!force && this.revision === revision) return undefined;
-      try {
-        const records = this.store.exportRecords();
-        const assets = snapshotAssetIDs(records).map((id) => ({ id, read: async () => { const f = this.assets.locate(id); return f ? new Uint8Array(await readFile(f.path)) : undefined; } }));
-        const info = await writeSnapshot(this.target, { records, workspaceName: this.store.workspace.name, assets, ...(this.digest !== undefined ? { previousDigest: this.digest } : {}), force, cache: this.assetCache });
-        if (info) {
-          this.digest = info.digest;
-          this.last = { at: info.at, name: info.name };
-          await pruneBackups(this.target, undefined, this.assetCache);
-          this.log.info("backup written", { records: info.records, assets: info.assetsWritten, missing: info.missing.length });
-        }
-        // Dieser Stand ist gesichert (eben geschrieben oder gleich dem letzten).
-        this.revision = revision;
-        this.lastError = undefined;
-        return info;
-      } catch (e) {
-        this.lastError = e instanceof Error ? e.message : String(e);
-        this.log.warning("backup failed", { error: e instanceof Error ? e.name : "unknown" });
-        throw e;
+    // Seit dem letzten Stand hat sich nichts geändert: nicht stündlich den ganzen Workspace ausgeben und hashen, nur um
+    // das festzustellen (bei 600 000 Records einige Sekunden je Stunde, auch in der Mac-App im Hintergrund).
+    const revision = this.store.revision;
+    if (!force && this.revision === revision) return undefined;
+    try {
+      // Der Stand dieses Augenblicks; was während des Schreibens dazukommt, steht im nächsten (die Revision ist dann neuer).
+      const info = await this.writeRecords(this.store.exportRecords(), { force });
+      if (info) {
+        this.digest = info.digest;
+        this.last = { at: info.at, name: info.name };
+        await pruneBackups(this.target, undefined, this.assetCache, this.steps);
+        this.log.info("backup written", { records: info.records, assets: info.assetsWritten, missing: info.missing.length });
       }
+      // Dieser Stand ist gesichert (eben geschrieben oder gleich dem letzten).
+      this.revision = revision;
+      this.lastError = undefined;
+      return info;
+    } catch (e) {
+      this.failed(e);
+      throw e;
     }
+  }
+
+  private failed(e: unknown) {
+    this.lastError = e instanceof Error ? e.message : String(e);
+    this.log.warning("backup failed", { error: e instanceof Error ? e.name : "unknown" });
   }
 
   list() { return listSnapshots(this.target); }
@@ -118,30 +152,55 @@ export class Backups {
    * BSD-649: ein beschädigter Stand bringt nur seinen lesbaren Teil zurück und entfernt nichts.
    */
   async preview(name: string) {
-    const read = await readSnapshot(this.target, name);
-    const pages = planRestore(this.store, read.records, { keepUnlisted: !!read.damaged }).pages;
-    return read.damaged ? { pages, damaged: read.damaged } : { pages };
+    const read = await readSnapshot(this.target, name, { reuse: this.store, steps: this.steps });
+    const live = await planRestoreInSteps(this.store, read.records, { keepUnlisted: !!read.damaged, steps: this.steps });
+    try {
+      const pages = live.current().pages;
+      return read.damaged ? { pages, damaged: read.damaged } : { pages };
+    } finally {
+      live.close();
+    }
   }
 
   /**
    * Wiederherstellen (ersetzen; bei beschädigtem Stand nur ergänzen, BSD-649). Vorher wird der aktuelle Stand gesichert – so ist es selbst rückgängig zu machen.
    * `missing`: Dateien, die der Stand nennt, die aber weder hier noch im Backup lesbar sind.
    */
-  async restore(name: string): Promise<{ before: string | undefined; pages: { added: number; changed: number; removed: number }; missing: string[] }> {
-    const read = await readSnapshot(this.target, name);
+  restore(name: string): Promise<{ before: string | undefined; pages: { added: number; changed: number; removed: number }; missing: string[] }> {
+    return this.queue(() => this.replace(name));
+  }
+
+  private async replace(name: string) {
+    const read = await readSnapshot(this.target, name, { reuse: this.store, steps: this.steps });
     // BSD-558: fehlende Dateien ZUERST aus dem Backup zurück in den Asset-Speicher. Der Stand davor räumt auf und
     // kann dabei genau diesen Stand samt der Dateien löschen, auf die nur er zeigt (z. B. ein inzwischen gelöschtes Bild).
     const missing: string[] = [];
-    for (const id of snapshotAssetIDs(read.records)) {
+    for (const id of await snapshotAssetIDsInSteps(read.records, this.steps)) {
       if (!/^[0-9a-f]{64}$/.test(id) || this.assets.locate(id)) continue;
       const data = await this.target.read(`assets/${id}`).catch(() => undefined);
       const ok = data !== undefined && await this.assets.write(id, 0, data.length, Buffer.from(data)).then((s) => s.complete, () => false);
       if (!ok) missing.push(id);
     }
-    const before = await this.snapshot(true);
-    const plan = planRestore(this.store, read.records, { keepUnlisted: !!read.damaged });
-    applyRestore(this.store, plan);
+    const live = await planRestoreInSteps(this.store, read.records, { keepUnlisted: !!read.damaged, steps: this.steps });
+    let before: SnapshotInfo | undefined, plan, late: WireRecord[] | undefined;
+    try {
+      // Erst ein vollständiger Stand auf der Platte (scheitert er, wird nichts eingespielt), dann die Transaktion.
+      before = await this.write(true);
+      const saved = this.revision;
+      await live.settle();
+      // Ab hier ohne Unterbrechung bis zur Transaktion: Plan und `late` gelten für genau diesen Augenblick.
+      plan = live.current();
+      if (this.store.revision !== saved) late = this.store.exportRecords();
+      const rejected = this.store.writeFailure?.rejected ?? 0;
+      applyRestore(this.store, plan);
+      if (this.store.writeFailure && this.store.writeFailure.rejected !== rejected) throw new Error(`Couldn't restore the backup: ${this.store.writeFailure.message}`);
+    } finally {
+      live.close();
+    }
     this.digest = undefined;
+    // Während der Stand davor geschrieben wurde, kam noch etwas dazu, das die Transaktion eben ersetzt hat: denselben
+    // Stand mit dem Inhalt von direkt vor der Transaktion ersetzen. Misslingt das, bleibt der von eben.
+    if (before && late) await this.writeRecords(late, { force: true, now: new Date(before.at) }).catch((e: unknown) => this.failed(e));
     this.log.info("backup restored", { added: plan.pages.added, removed: plan.pages.removed, missing: missing.length });
     return { before: before?.name, pages: plan.pages, missing };
   }
