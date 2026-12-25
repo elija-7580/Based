@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
+import { offerUndo } from "../shell/pageUndo.js";
 import { useBatchSelection, useListPreference } from "../shell/batchSelection.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { localModels, toMs, type AgentSnapshot } from "@based/brain";
 import { BasedButton, BasedEmpty, BasedField, BasedPicker } from "@based/ui/astryx";
@@ -104,7 +106,7 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
   const [query, setQuery] = useState("");
   const [edit, setEdit] = useState<{ id: string; title: string }>();
   type Command = Parameters<StoreClient["command"]>[0];
-  const [undo, setUndo] = useState<{ message: string; command: Command }>();
+  const [undo, setUndo] = useState<{ message: string; run: () => void }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -121,7 +123,8 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
     setError("");
     try {
       await client.command(command);
-      setUndo(inverse ? { message, command: inverse } : undefined);
+      const again = (c: Command) => async () => { setUndo(undefined); await client.command(c); reload(n => n + 1); };
+      setUndo(inverse ? { message, run: offerUndo(undefined, again(inverse), { label: message.replace(/\.$/, ""), redo: again(command) }) } : undefined);
       setEdit(undefined);
       reload(n => n + 1);
     } catch { setError("Could not change the memory. Try again."); }
@@ -139,7 +142,7 @@ function MemoryViewContent({ client, snap, only, onShowAll, onNavigate }: {
   return (
     <section data-batch-list="" aria-label="Memory selection">
       <MemoryEmbeddings client={client} />
-      {undo && <div role="status">{undo.message} <BasedButton label="Undo" disabled={busy} onClick={() => void change(undo.command)} /></div>}
+      {undo && <div role="status">{undo.message} <BasedButton label="Undo" keys={ACTION_KEYS.undo} disabled={busy} onClick={undo.run} /></div>}
       {error && <p role="alert">{error}</p>}
       {(all.length > 0 || only) && <div className="memory-controls">
         {batch.controls}

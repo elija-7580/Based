@@ -3,6 +3,7 @@
 // Transkript); der Pfad steht in der Kopfzeile. Rechts „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
 import { circleOf, StatusCircle } from "@based/ui";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { IssueReview } from "./IssueReview.js";
 import { reviewRun } from "../team/runReview.js";
 import { RunReplies } from "./HomeMailReview.js";
@@ -172,7 +173,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
               ...(r.external && r.status !== "cancelled" ? [{ label: "Update external run…", description: "Report progress for an agent outside Based", onSelect: () => setReporting(true) }] : []),
             ]} />
           <AreaKeys testID="agent-keys" hints={[
-            ...(approvals.length && r.kind !== "request" ? [{ keys: "A / D", label: "allow or deny" }] : []),
+            ...(approvals.length && r.kind !== "request" ? [{ keys: `${ACTION_KEYS.allow} / ${ACTION_KEYS.deny}`, label: "allow or deny" }] : []),
             ...(retryable ? [{ keys: "R", label: "retry" }] : []),
             ...(!finished ? [{ keys: "Shift+Backspace", label: "stop" }] : []),
             ...(canFollowUp ? [{ keys: "F", label: "follow up" }] : []),

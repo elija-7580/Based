@@ -2,11 +2,13 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Freigabe (docs/design/elements.md, Abschnitt 4): der eine Baustein für „ein Agent will etwas tun und wartet auf
-// dich“ – im Chat, auf der Lauf-Seite, bei Aufträgen. Ein Satz, dann Deny (D), Always allow (Shift+A) und Allow (A)
+// dich“ – im Chat, auf der Lauf-Seite, bei Aufträgen. Ein Satz, dann Deny (D), Always allow (Shift+Y) und Allow (Y)
 // mit sichtbaren Tastenkappen. Die Tasten gelten für die älteste offene Freigabe auf dem Bildschirm; nur sie zeigt
-// die Kappen, damit klar ist, was A trifft. Nach der Antwort bleibt ein kurzer Beleg stehen („Allowed“), bis der
+// die Kappen, damit klar ist, was Y trifft. Nach der Antwort bleibt ein kurzer Beleg stehen („Allowed“), bis der
 // Aufrufer die Freigabe entfernt. Vorbild: die Freigabe-Hinweise von Multica (Verhalten, kein Code).
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ACTION_KEYS } from "../actionKeys.js";
+import { openOverlay } from "../native/openOverlay.js";
 import { StatusCircle, type CircleState } from "../StatusCircle.js";
 import { BasedButton } from "./index.js";
 
@@ -45,7 +47,7 @@ const store = {
   subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); },
   first: () => open[0],
 };
-/** So lange nach einer Antwort per Taste gilt keine weitere: ein doppeltes A soll nicht die nächste, nachgerückte Freigabe treffen. */
+/** So lange nach einer Antwort per Taste gilt keine weitere: ein doppeltes Y soll nicht die nächste, nachgerückte Freigabe treffen. */
 const PAUSE = 1000;
 let answeredAt = -Infinity;
 const ARMING = 500;
@@ -73,19 +75,23 @@ export function ownsKeys(t: EventTarget | null): boolean {
   return el.isContentEditable || !!el.closest("input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='menu'], [role='dialog'], [role='alertdialog'], [role='grid']");
 }
 
-/** Liegt ein modaler Dialog über der Freigabe? Dann trifft A oder D etwas, das man gerade nicht sieht. */
+/** Liegt ein modaler Dialog über der Freigabe? Dann trifft Y oder D etwas, das man gerade nicht sieht. */
 export function behindModal(el: Element | null, doc: Pick<Document, "querySelectorAll">): boolean {
   const modal = globalThis.CSS?.supports?.("selector(:modal)") ? "dialog:modal" : "dialog[open]";
   return Array.from(doc.querySelectorAll(modal + ", [role=dialog][aria-modal=true]")).some((d) => !el || !d.contains(el));
 }
 
+/** Ist ein Menü oder eine Auswahl offen? Nicht am Fokus ablesen: WebKit setzt ihn erst nach dem Öffnen hinein, bis dahin liegt er am Knopf. */
+export const behindMenu = (doc: Pick<Document, "querySelector" | "querySelectorAll">): boolean => !!openOverlay(doc, "[role=menu], [popover] [role=listbox]");
+
 /** Welche Antwort eine Taste meint (ohne Mod/Alt), sonst `undefined`. */
 export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey"> & { repeat?: boolean }, always: boolean): BasedApprovalChoice | undefined {
-  // Gehalten ist nicht noch einmal gedrückt: sonst beantwortet ein langes A auch die nächste Freigabe.
+  // Gehalten ist nicht noch einmal gedrückt: sonst beantwortet ein langes Y auch die nächste Freigabe.
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return undefined;
   const k = e.key.toLowerCase();
-  if (k === "a") return e.shiftKey ? (always ? "always" : undefined) : "allow";
-  if (k === "d" && !e.shiftKey) return "deny";
+  // Y wie „yes“: A heißt in jedem Bereich „zuweisen“ (actionKeys.ts).
+  if (k === ACTION_KEYS.allow.toLowerCase()) return e.shiftKey ? (always ? "always" : undefined) : "allow";
+  if (k === ACTION_KEYS.deny.toLowerCase() && !e.shiftKey) return "deny";
   return undefined;
 }
 
@@ -115,8 +121,8 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
   useEffect(() => {
     if (!active || done) return;
     const onKey = (e: KeyboardEvent) => {
-      // mitten in einer Tastenfolge der Hülle (g a = „Go to Agents“) gehört die Taste ihr; gehaltene Taste antwortet nicht
-      if (e.defaultPrevented || e.isComposing || e.repeat || document.documentElement.dataset.chord || ownsKeys(e.target) || behindModal(root.current, document)) return;
+      // mitten in einer Tastenfolge der Hülle (g d = „Go to Calendar“) gehört die Taste ihr; gehaltene Taste antwortet nicht
+      if (e.defaultPrevented || e.isComposing || e.repeat || document.documentElement.dataset.chord || ownsKeys(e.target) || behindModal(root.current, document) || behindMenu(document)) return;
       const c = approvalKey(e, always);
       if (!c) return;
       e.preventDefault();
@@ -138,9 +144,9 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
         <span className="based-approval-receipt" role="status">{RECEIPT[done]}</span>
       ) : action ? <span className="based-approval-actions">{action}</span> : (
         <span className="based-approval-actions">
-          <BasedButton label={denyLabel} {...(active ? { keys: "D" } : {})} disabled={busy} onClick={() => answer("deny")} />
-          {always ? <BasedButton label="Always allow" {...(active ? { keys: "Shift+A" } : {})} disabled={busy || !free} onClick={() => answer("always")} /> : null}
-          <BasedButton label="Allow" variant="primary" {...(active ? { keys: "A" } : {})} busy={busy} disabled={!free} onClick={() => answer("allow")} />
+          <BasedButton label={denyLabel} {...(active ? { keys: ACTION_KEYS.deny } : {})} disabled={busy} onClick={() => answer("deny")} />
+          {always ? <BasedButton label="Always allow" {...(active ? { keys: ACTION_KEYS.allowAlways } : {})} disabled={busy || !free} onClick={() => answer("always")} /> : null}
+          <BasedButton label="Allow" variant="primary" {...(active ? { keys: ACTION_KEYS.allow } : {})} busy={busy} disabled={!free} onClick={() => answer("allow")} />
         </span>
       )}
     </div>

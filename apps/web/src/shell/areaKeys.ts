@@ -13,9 +13,11 @@ const typingIn = (el: Element | null) => {
   return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
 };
 // Menüs stehen auch geschlossen im DOM: offen heißt, der Fokus liegt darin oder ein Dialog/Popover ist geöffnet.
+// Die eigene Liste eines Bereichs (`data-list-keys`: Home, Inbox, Agents) ist kein Menü: dort gelten ⌘Z, „/“ und alle Tasten weiter.
+// Ein Tooltip ist auch ein Popover, aber kein Fenster: über einem Knopf mit Fokus schluckte er sonst ⌘Z und alle Tasten.
 export const overlayOpen = () => {
-  if (document.activeElement?.closest('[role="dialog"], [role="menu"], [role="listbox"], dialog')) return true;
-  try { return document.querySelector("dialog[open], :popover-open") !== null; } catch { return document.querySelector("dialog[open]") !== null; }
+  if (document.activeElement?.closest('[role="dialog"], [role="menu"], [role="listbox"]:not([data-list-keys]), dialog')) return true;
+  try { return document.querySelector("dialog[open], :popover-open:not([role=tooltip])") !== null; } catch { return document.querySelector("dialog[open]") !== null; }
 };
 
 /** Nächste Zeile bei j/k/Pfeil/Home/End; -1 = keine Bewegung. Rein, getestet. */

@@ -76,15 +76,15 @@ async function lisbonFlow(page: Page) {
   await expect(card).toHaveAttribute("data-status", "waiting");
   await expect(page.getByRole("treeitem", { name: "Lisbon trip" })).toHaveCount(0);
   await expect(panel(page).getByRole("button", { name: "Stop" })).toBeVisible();
-  // Freigabe per Taste (Multica-Abgleich): die älteste offene Freigabe zeigt A und D; außerhalb des Eingabefelds gilt A
+  // Freigabe per Taste (Multica-Abgleich): die älteste offene Freigabe trägt Y und D (Kappen erst beim Halten von ⌘); außerhalb des Eingabefelds gilt Y
   const approval = card.getByTestId("chat-approval");
-  await expect(approval.locator(".keycap")).toHaveText(["D", "A"]);
+  await expect(approval.locator(".keycap")).toHaveText(["D", "Y"]);
   if (process.env.BASED_SCREENSHOTS === "1") await approval.screenshot({ path: "../../docs/design/screens/web-chat-approval-keys.png" });
-  await input(page).press("a"); // im Feld bleibt „a“ ein Buchstabe
+  await input(page).press("y"); // im Feld bleibt „y“ ein Buchstabe
   await expect(card).toHaveAttribute("data-status", "waiting");
   await input(page).fill("");
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.keyboard.press("a");
+  await page.keyboard.press("y");
   await expect(card).toHaveAttribute("data-status", "done");
   await expect(page.getByRole("treeitem", { name: "Lisbon trip" })).toBeVisible();
 

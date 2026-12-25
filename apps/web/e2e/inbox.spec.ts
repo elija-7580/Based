@@ -97,7 +97,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(rows).toHaveCount(n - 1);
     await expect(page.getByTestId("notifications-toast")).toContainText("Marked as done");
     await expect(rows.first()).toHaveAttribute("aria-selected", "true");
-    await page.keyboard.press("u");
+    await page.keyboard.press("z");
     await expect(rows).toHaveCount(n);
 
     // 2 = nur was auf eine Antwort wartet, 3 = Ideen, 1 = alle
@@ -206,7 +206,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(firstRow).toBeFocused();
     await page.keyboard.press("d");
     await expect(firstRow).toHaveAttribute("data-settled", "");
-    await page.keyboard.press("u");
+    await page.keyboard.press("z");
     await expect(firstRow).not.toHaveAttribute("data-settled", "");
     await page.keyboard.press("ArrowDown");
     await expect(screen.locator(".foryou-row").nth(1)).toBeFocused();
@@ -285,7 +285,7 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 // Elijá, 22. 12. 2026: Eingang wie bei Linear – zwei Zeilen je Eintrag, Freigabe direkt beantworten
-test("Eingang: eine Freigabe lässt sich mit A beantworten, ohne den Eingang zu verlassen", async ({ page }) => {
+test("Eingang: eine Freigabe lässt sich mit Y beantworten, ohne den Eingang zu verlassen", async ({ page }) => {
   await open(page, "notifications", "light");
   await page.evaluate(async () => {
     const t = (globalThis as unknown as { __basedTasks: { useRules: (n: number) => void; useAgentScript: (s: unknown[]) => void; runtime: { client: { agents: (a: unknown) => Promise<unknown> } } } }).__basedTasks;
@@ -304,7 +304,7 @@ test("Eingang: eine Freigabe lässt sich mit A beantworten, ohne den Eingang zu 
   await expect(preview.getByTestId("run-approval").getByRole("button", { name: /^Allow( A)?$/ })).toBeVisible();
   // Neben der offenen Freigabe steht keine zweite Entscheidung; danach ist „Mark done“ wieder da.
   await expect(preview.getByRole("button", { name: /^Mark done/ })).toHaveCount(0);
-  await page.keyboard.press("a");
+  await page.keyboard.press("y");
   await expect(row).toContainText("Main agent finished", { timeout: 15_000 });
   await expect(preview.getByTestId("run-approval")).toHaveCount(0);
   await expect(preview.getByRole("button", { name: /^Mark done/ })).toBeVisible();
@@ -353,7 +353,7 @@ test("Inbox → Suggestions: Vorschläge im Eingang verwerfen und zurückholen",
   await page.keyboard.press("d");
   await expect(page.getByTestId("inbox-suggestions-toast")).toContainText("Dismissed");
   await expect(row).toHaveAttribute("data-settled", "");
-  await page.keyboard.press("u");
+  await page.keyboard.press("z");
   await expect(row).not.toHaveAttribute("data-settled", "");
   // Enter öffnet den Vorschlag als Dialog, auch hier
   await row.focus();
@@ -432,7 +432,7 @@ for (const theme of ["light", "dark"] as const) test(`Notifications: X wählt me
   await page.keyboard.press("e");
   await expect(rows).toHaveCount(n - 3);
   await expect(page.getByTestId("notifications-toast")).toContainText("Marked 3 as done");
-  await page.keyboard.press("u");
+  await page.keyboard.press("z");
   await expect(rows).toHaveCount(n);
   // ⌘A wählt alle, Esc hebt auf
   await list.focus();
@@ -442,7 +442,7 @@ for (const theme of ["light", "dark"] as const) test(`Notifications: X wählt me
   await expect(list.locator("[data-picked]")).toHaveCount(0);
 });
 
-test("Notifications: aus der leeren Ansicht „Ideas“ führt 1 zurück zu allen, E und U gelten auch im schmalen Fenster", async ({ page }) => {
+test("Notifications: aus der leeren Ansicht „Ideas“ führt 1 zurück zu allen, E und Z gelten auch im schmalen Fenster", async ({ page }) => {
   await open(page, "notifications", "light");
   await seed(page);
   const rows = page.getByTestId("notifications-list").getByRole("option");
@@ -469,6 +469,6 @@ test("Notifications: aus der leeren Ansicht „Ideas“ führt 1 zurück zu alle
   const all = page.getByTestId("notifications-list").locator("[role=option]");
   await page.keyboard.press("e");
   await expect(all).toHaveCount(n - 1);
-  await page.keyboard.press("u");
+  await page.keyboard.press("z");
   await expect(all).toHaveCount(n);
 });

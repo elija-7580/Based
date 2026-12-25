@@ -9,8 +9,11 @@ import { pendingReviews } from "../inbox/approval.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
+
+/** Löschen und Verwandtes, das ⌘Z zurückholt. */
+export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "deletePlan" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
 
 export type AgentAction =
   | { op: "snapshot" }
@@ -45,6 +48,8 @@ export type AgentAction =
   /** Home-Vorschau: wer an der Aufgabe arbeitet (Antwort: TaskAssignees), und Agenten/Squads aus ihrem Feld nehmen (Antwort: entfernte Werte). */
   | { op: "taskAssignees"; rowID: string }
   | { op: "unassignTask"; rowID: string }
+  /** ⌘Z nach „Assign“: nur zurück, was diese Zuweisung geändert hat. */
+  | { op: "undoAssign"; rowID: string; back: AssignBack }
   | { op: "delegate"; deviceID?: string; to: Assignee; text: string; rowID?: string; projectID?: string; source?: { type: "page" | "person"; id: string } }
   /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
   | { op: "assignIssue"; id: string; to: Assignee }
@@ -298,6 +303,7 @@ export class AgentHost {
       case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.source ? { source: a.source } : {}), ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
       case "taskAssignees": return taskAssignees(this.store, a.rowID);
       case "unassignTask": return this.checked(() => unassignTask(this.store, a.rowID));
+      case "undoAssign": return this.checked(() => undoAssign(this.store, a.rowID, a.back));
       // Tasks → GitHub issues: derselbe Weg wie der Befehl task.assign, ohne etwas nach GitHub zu schreiben
       case "assignIssue": return this.checked(() => s.assignIssue(a.id, a.to, "Review and propose a response."));
       case "callTranscribed": return this.routines.transcribed(a.id);
@@ -354,10 +360,9 @@ export class AgentHost {
           throw new Error("Write targets changed. Reopen the agent and review them.");
         return s.updateAgent(a.id, a.patch);
       });
-      case "deleteAgent": return this.checked(() => s.deleteAgent(a.id));
+      case "deleteAgent": case "deleteSquad": case "deletePlan": case "deleteSchedule": case "removeMilestone": return this.remove(a);
       case "createSquad": return this.checked(() => s.createSquad(a.input));
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
-      case "deleteSquad": return this.checked(() => s.deleteSquad(a.id));
       case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
       case "createPlan": return this.checked(() => s.createPlan(a.input, a.id));
       case "startPlan": return this.checked(() => s.startPlan(a.id));
@@ -403,7 +408,6 @@ export class AgentHost {
       }
       case "createPlanFromTemplate": return this.checked(() => s.createPlanFromTemplate(a.templateID, a.input));
       case "updatePlan": return this.checked(() => s.updatePlan(a.id, a.patch));
-      case "deletePlan": return this.checked(() => s.deletePlan(a.id));
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, a.goal ? { goal: a.goal } : {}));
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
@@ -416,7 +420,6 @@ export class AgentHost {
       case "projectRoadmap": return domain.projectRoadmap(this.store, a.id, a.nowMs);
       case "addMilestone": return this.checked(() => domain.addMilestone(this.store, a.id, { name: a.name, day: a.day }));
       case "updateMilestone": return this.checked(() => domain.updateMilestone(this.store, a.id, a.milestoneID, a.patch, a.nowMs));
-      case "removeMilestone": return this.checked(() => domain.removeMilestone(this.store, a.id, a.milestoneID));
       case "projectUpdate": return s.projectUpdate(a.id, a.markdown, a.runID);
       case "contextPack": return s.contextPack(a.id);
       case "plans": return s.plans();
@@ -438,12 +441,7 @@ export class AgentHost {
         });
         return { canComment: !this.store.isReadOnly, comments: pageDiscussion(this.store, a.pageID, commentOwner(!this.store.isReadOnly)) };
       }
-      case "changePageComment": return this.checked(() => {
-        if (this.store.userID !== "me") throw new Error("Page unavailable.");
-        const r = changePageComment(this.store, a.pageID, a.id, commentOwner(), a.change);
-        if (r !== "ok") throw new Error(r === "missing" ? "This comment no longer exists." : r === "forbidden" ? "You can't change this comment." : "Write a comment first.");
-      });
-      case "changeTaskComment": return this.checked(() => changeTaskComment(this.store, a.id, a.body));
+      case "changePageComment": case "changeTaskComment": return this.remove(a);
       case "taskComment": return this.checked(() => addTaskComment(s, a.rowID, a.body));
       case "taskActivity": return taskActivity(s, a.rowID);
       case "workflow": {
@@ -458,7 +456,6 @@ export class AgentHost {
       case "fireRoutine": return this.checked(() => s.fireRoutine(a.id, a.cause));
       case "routinesFlush": return this.flushRoutines(a.nowMs);
       case "databaseProperties": return this.store.databases.get(a.id)?.properties.map((p) => ({ id: p.id, name: p.name, type: p.type as string, options: (p.options ?? []).map((o) => o.name) }));
-      case "deleteSchedule": return s.deleteSchedule(a.id);
       case "claimSchedule": return s.claimSchedule(a.id, a.nowMs);
       case "fireDueSchedule": return s.fireDueSchedule(a.id, a.nowMs);
       case "connections": return listConnections(this.store);
@@ -480,6 +477,26 @@ export class AgentHost {
       case "suggestionSettle": return this.checked(() => this.inbox.settleSuggestion(a.id, a.as));
       case "suggestionsRefresh": return this.checked(() => this.inbox.requestRefresh());
     }
+  }
+
+  /** Was mit ⌘Z zurückkommt: auch als Befehl `undoable` (host.ts), der die Schrittkennung mitgibt. */
+  remove(a: AgentRemoval): unknown {
+    const s = this.agents;
+    return this.checked(() => {
+      switch (a.op) {
+        case "deleteAgent": return s.deleteAgent(a.id);
+        case "deleteSquad": return s.deleteSquad(a.id);
+        case "deletePlan": return s.deletePlan(a.id);
+        case "deleteSchedule": return s.deleteSchedule(a.id);
+        case "removeMilestone": return domain.removeMilestone(this.store, a.id, a.milestoneID);
+        case "changeTaskComment": return changeTaskComment(this.store, a.id, a.body);
+        case "changePageComment": {
+          if (this.store.userID !== "me") throw new Error("Page unavailable.");
+          const r = changePageComment(this.store, a.pageID, a.id, commentOwner(), a.change);
+          if (r !== "ok") throw new Error(r === "missing" ? "This comment no longer exists." : r === "forbidden" ? "You can't change this comment." : "Write a comment first.");
+        }
+      }
+    });
   }
 
   /** Der Store weist Schreiben still ab, wenn er schreibgeschützt ist: als Fehler melden, nicht als Erfolg. */

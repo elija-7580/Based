@@ -483,8 +483,8 @@ export class StoreClient {
   }
 
   /** Startseite (BSD-686): offene Kästchen aus allen Seiten, zuletzt geänderte zuerst. */
-  openTodos(): Promise<{ items: DueItem[]; total: number }> {
-    return this.request({ type: "openTodos" });
+  openTodos(limit?: number): Promise<{ items: DueItem[]; total: number }> {
+    return this.request(limit === undefined ? { type: "openTodos" } : { type: "openTodos", limit });
   }
 
   /** Startseite: ein Kästchen in seiner Seite abhaken. Rückgängig mit „undo“. */
@@ -722,6 +722,13 @@ export class StoreClient {
         // Seite weg oder Store nicht bereit: die Replik behält ihren Stand
       }
     }));
+  }
+
+  /** Wann (ms) der Schritt entstand, den eine offene Seite als Nächstes zurücknähme bzw. wiederholte. */
+  pageStepAt(kind: "undo" | "redo"): number | undefined {
+    const at = [...this.replicas.values()].flatMap((r) => r.store.stepTime(kind) ?? []);
+    // Uhr des Stores: Sekunden seit 2001
+    return at.length ? ((kind === "undo" ? Math.max(...at) : Math.min(...at)) + 978_307_200) * 1000 : undefined;
   }
 
   /** @internal */

@@ -31,15 +31,21 @@
 .based-empty { display: flex; justify-content: center; padding: var(--space-7) var(--space-3); user-select: none; }
 .based-empty-icon { width: var(--control-lg); height: var(--control-lg); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink-2); }
 
-/* Tastenkappe in einem Button (BasedButton `keys`): hinter dem Label; auf Tinte (primary) 20 % `button-ink`. */
-.based-button-keys { display: inline-flex; margin-inline-start: var(--space-2); }
-/* Taste im Knopf: nur der Buchstabe, ruhig hinter dem Wort (22.12.2026); Kappen stehen in Menüs und Übersichten. */
-.based-button-keys .keycap { min-width: 0; padding: 0; background: none; color: var(--muted); }
-.astryx-button[data-variant="primary"] .based-button-keys .keycap { color: color-mix(in srgb, var(--button-ink) 72%, transparent); }
+/* Tastenkappe an einem Knopf (`keys`): erst solange ⌘ gehalten wird (24.12.2026), dann halb über der unteren rechten Ecke.
+   Sie liegt über dem Knopf statt in ihm: nichts verschiebt sich, und das Wort bleibt lesbar. Im Menü hält die Kappe ihren Platz. */
+.based-button-keys { position: absolute; z-index: 3; inset-inline-end: 0; inset-block-end: calc(var(--keycap) / -2); display: none; pointer-events: none; }
+:root[data-show-keys] .based-button-keys { display: inline-flex; }
+/* Ein gesperrter Knopf hat keine Taste, also auch keine Kappe (auch beim Halten: gleiche Stärke wie die Regel darüber). */
+:root :is(button:disabled, button[aria-disabled="true"]) .based-button-keys { display: none; }
+.based-button-keys .keycap, .based-menu-keys .keycap { background: var(--surface-raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.based-menu-keys { display: inline-flex; margin-inline-start: var(--space-2); }
+:root:not([data-show-keys]) .based-menu-keys { visibility: hidden; }
 
 /* Tastenleiste (BasedHints): Kappe + Wort, eine Zeile, bricht um; auf Touch ausgeblendet. */
 .based-hints { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); margin: 0; min-height: var(--control-sm); color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); user-select: none; }
 .based-hints > span { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+/* In Ruhe unsichtbar, der Platz bleibt: sie zeigt sich, solange ⌘ gehalten wird, oder angeheftet (⇧⌘/). */
+:root:not([data-show-keys], [data-pin-area-keys]) .based-hints { visibility: hidden; }
 @media (pointer: coarse) { .based-hints { display: none; } }
 /* Freigabe: Kreis (wartet auf dich, beantwortet, abgelehnt), Satz, Knöpfe; nach der Antwort ein Beleg. Keine eigene Fläche. */
 .based-approval { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-2) 0; min-width: 0; }

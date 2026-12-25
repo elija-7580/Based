@@ -5,6 +5,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { keyHints } from "../shell/keyHints.js";
 import { chordHint, ownsPlainKeys } from "../shell/goKeys.js";
+import { areaSearch } from "../shell/actionKeys.js";
 import { idleFocus } from "../shell/idleFocus.js";
 import { listSupport, scopeOf } from "../shell/keymap.js";
 import { workspaceKeys } from "../shell/jumpKeys.js";
@@ -34,6 +35,8 @@ function InlineHints({ ai, commands }: Props) {
     if (modal && !modal.contains(target)) return;
     const host = target.matches("input, textarea, [contenteditable=true]") ? target.parentElement : target;
     if (!host || host.closest("[contenteditable=true]") || !host.getClientRects().length) return;
+    // Ein Knopf, der seine Taste selbst nennt (`keys`), zeigt schon eine Kappe
+    if (host.querySelector(".based-button-keys")) return;
     const row = id.startsWith("list.") || target.matches(".bx2-block, [data-editable-id], [role=gridcell], [role=treeitem], #home-ask, [data-testid=block-editor], [role=grid]");
     results.push(createPortal(<span className="command-hint" data-key-target={id} data-row={row || undefined} aria-hidden="true">
       <BasedKeys keys={keys} />
@@ -54,9 +57,8 @@ function InlineHints({ ai, commands }: Props) {
     for (const button of document.querySelectorAll("[data-testid=sidebar-hide], [data-testid=sidebar-show]")) add(button, "toggleSidebar");
     if (plain) {
       add(active?.querySelector("#home-ask"), "home.ask");
-      add(active?.querySelector(".drive-search input"), "drive.find");
-      add(active?.querySelector(".mail-search input"), "mail.search");
-      add(active?.querySelector(".mail-head button[data-variant=primary]"), "mail.compose");
+      // Dieselbe Suche, die „/“ und ⌘F in der offenen Fläche nehmen
+      add(areaSearch(), "go.search");
       const list = focus?.closest("[data-list-keys]") ?? active?.querySelector(".home-list");
       if (list && listSupport(list)?.has("open")) {
         const selected = list.querySelector('[aria-selected=true], [data-cursor], .lib-title:focus');
@@ -69,13 +71,10 @@ function InlineHints({ ai, commands }: Props) {
         const tabs = active?.querySelectorAll(`[data-testid=${screen}] .based-switcher [role=radio]`) ?? [];
         tabs.forEach((tab, i) => add(tab, id, i));
       }
-      add(active?.querySelector(".calls-search input"), "calls.search", 0);
-      add(active?.querySelector(".cust-search input"), "people.search", 0);
       const calendar = active?.querySelector(".cal-planner");
       if (calendar) {
         add(calendar.querySelector('button[aria-label^="Previous "]'), "calendar.week", 0);
         add(calendar.querySelector('button[aria-label^="Next "]'), "calendar.week", 1);
-        add(calendar.querySelector('button[aria-label="Search events"]'), "calendar.find");
         for (const [index, item] of [...calendar.querySelectorAll(".cal-controls .based-switcher [role=radio]")].entries()) {
           add(item, "calendar.views", index);
         }

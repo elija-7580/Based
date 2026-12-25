@@ -71,7 +71,7 @@ test("Lauf-Seite und Vorschau: ohne Prüfung wartet Allow, auch per Taste, und w
   const preview = page.getByTestId("home-preview");
   await expect(preview.getByRole("alert")).toContainText("Could not check who gets this mail");
   await expect(allow(preview)).toBeDisabled();
-  await page.keyboard.press("a");
+  await page.keyboard.press("y");
   expect(await sent(page)).toEqual([]);
   await preview.getByRole("button", { name: "Details" }).click();
   const main = page.locator("main");

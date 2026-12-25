@@ -1,5 +1,6 @@
 // Teamspace anlegen oder bearbeiten (Name, Icon) und löschen. Astryx-Dialoge; geschrieben wird im Store-Worker in das
 // Workspace-Record (`teamspaces: [{id, name, icon?, createdAt}]`, wie die Swift-App).
+import { runUndoable } from "../shell/pageUndo.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
@@ -85,7 +86,7 @@ function DeleteTeamspaceDialogContent({ client, id, name, pages, onClose }: { cl
       isActionLoading={busy}
       onAction={() => {
         setBusy(true);
-        void client.command({ op: "deleteTeamspace", id }).finally(onClose);
+        void runUndoable(client, { op: "deleteTeamspace", id }, `Deleted “${name}”`).finally(onClose);
       }}
     />
   );

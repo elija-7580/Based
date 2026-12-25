@@ -17,10 +17,31 @@ const apple = (): boolean => {
   return /Mac|iPhone|iPad/.test(nav.platform ?? "") || /Mac OS X|iPhone|iPad/.test(nav.userAgent ?? "");
 };
 
-/** Was die Kappen sichtbar zeigen; Knöpfe mit Kappe nehmen das in ihren Namen auf (axe label-content-name-mismatch). */
+/** Eine Taste als Text für Tooltips und Namen („⌘K“ bzw. „Ctrl+K“). */
 export function visibleKeys(keys: string): string {
   const mac = apple();
   return keys.split(" / ").map((k) => comboLabel(k, mac)).join(" ");
+}
+
+const ARIA_KEY: Record<string, string> = { esc: "Escape", escape: "Escape", enter: "Enter", space: "Space", backspace: "Backspace", delete: "Delete", tab: "Tab", arrowup: "ArrowUp", arrowdown: "ArrowDown", arrowleft: "ArrowLeft", arrowright: "ArrowRight" };
+
+/** Register-Schreibweise → `aria-keyshortcuts`: so kennt eine Vorlesehilfe die Taste, ohne dass sie im Namen des Knopfs steht. */
+export function ariaKeys(keys: string): string {
+  const mac = apple();
+  return keys.split(" / ").map((k) => {
+    const c = parseCombo(k);
+    const key = ARIA_KEY[c.key] ?? (c.key.length === 1 || /^f\d+$/.test(c.key) ? c.key.toUpperCase() : c.key);
+    return [...(c.mod ? [mac ? "Meta" : "Control"] : []), ...(c.ctrl ? ["Control"] : []), ...(c.alt ? ["Alt"] : []), ...(c.shift ? ["Shift"] : []), key].join("+");
+  }).join(" ");
+}
+
+/**
+ * Tastenkappe eines Knopfs (24.12.2026, Elijá: „das sollte doch erst auftauchen, wenn man lange Command gedrückt hält“):
+ * in Ruhe unsichtbar, beim Halten von ⌘ hängt sie an der unteren Kante, ohne etwas zu verschieben (elements.css).
+ * `data-keys` ist zugleich die Belegung: der Bildschirm drückt den Knopf mit dieser Taste (apps/web/src/shell/screenKeys.ts).
+ */
+export function ButtonKeys({ keys }: { keys: string }) {
+  return <span className="based-button-keys" data-keys={keys} aria-hidden="true"><BasedKeys keys={keys} /></span>;
 }
 
 export function BasedKeys({ keys }: { keys: string }) {

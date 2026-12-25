@@ -5,10 +5,10 @@
 // je eine Liste nach Datum, mit Suche in Titeln und Transkripten. Eine Aufnahme ist ein Meeting-Block; die Zeile führt
 // auf ihre Call-Seite (CallScreen.tsx). Lokal: aufgenommen wird auf diesem Gerät, es gibt keine Anrufe über Based.
 import { AreaActions } from "../shell/AreaActions.js";
+import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedEmpty, BasedField, BasedSwitcher } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, useContext } from "react";
-import { ActivePane } from "../shell/areaSidebar.js";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { timecode } from "@based/core";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
 import { meetingHost } from "../editorSlot.js";
@@ -60,7 +60,6 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
   const sideShown = useAreaSidebarShown();
   const [hits, setHits] = useState<{ query: string; hits: CallSearchHit[] }>();
   const [error, setError] = useState<string>();
-  const search = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const now = useNow(60_000);
@@ -82,22 +81,6 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
     }, SEARCH_DELAY_MS);
     return () => { live = false; clearTimeout(timer); };
   }, [client, q, calls]);
-
-  // ⌘F / Strg+F: ins Suchfeld statt in die Suche des Browsers.
-  // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
-  const paneActive = useContext(ActivePane);
-  useEffect(() => {
-    if (!paneActive) return;
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
-        e.preventDefault();
-        search.current?.focus();
-        search.current?.select();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [paneActive]);
 
   const searching = q !== "";
   const pending = searching && hits?.query !== q;
@@ -145,11 +128,8 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
 
   // j/k und Pfeile wandern durch die Zeilen (shell/areaKeys.ts).
   useListKeys(root, "a.calls-row");
-  // F sucht (wie Drive und Calendar), 1 und 2 wechseln Meetings, Voice notes.
-  useScreenKeys(root, {
-    F: () => { search.current?.focus(); search.current?.select(); },
-    ...Object.fromEntries(FILTERS.map((f, i) => [String(i + 1), () => setFilter(f.id)])),
-  });
+  // 1 und 2 wechseln Meetings, Voice notes.
+  useScreenKeys(root, Object.fromEntries(FILTERS.map((f, i) => [String(i + 1), () => setFilter(f.id)])));
 
   const canRecord = meetingHost()?.canRecord() ?? false;
   const meetings = filter === "meetings";
@@ -160,7 +140,7 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
 
   return (
     <div className="content" data-testid="calls-screen" data-loaded={calls ? "" : undefined} ref={root} data-arrow-nav="off">
-      <AreaKeys testID="calls-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "F", label: "search" }, { keys: "1 / 2", label: "meetings, voice notes" }]} />
+      <AreaKeys testID="calls-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.search, label: "search" }, { keys: "1 / 2", label: "meetings, voice notes" }]} />
       <CallsSidebar client={client} state={state} calls={calls} filter={filter} onFilter={setFilter} onNavigate={onNavigate} />
       <div className="column">
         <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="calls-count">{calls ? countLabel((calls ?? []).filter((c) => matchesFilter(c, filter)).length, filter) : ""}</p>}
@@ -174,7 +154,7 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
         <div className="calls-bar">
           {sideShown ? null : <BasedSwitcher label="Show" value={filter} onChange={(v) => setFilter(FILTERS.find((f) => f.id === v)?.id ?? "meetings")} items={[...FILTERS]} />}
           <span className="calls-search">
-            <BasedField label={searchLabel} labelHidden type="search" placeholder={searchLabel} value={query} onChange={setQuery} inputRef={search} />
+            <BasedField label={searchLabel} labelHidden type="search" placeholder={searchLabel} value={query} onChange={setQuery} />
           </span>
         </div>
         <input ref={picker} type="file" accept="audio/*,video/mp4,video/webm" hidden data-testid="calls-file"
