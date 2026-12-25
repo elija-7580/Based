@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { describeNotionError, notionBaseURL } from "./notionTransport.js";
+import { describeNotionError, notionBaseURL, notionTestRate } from "./notionTransport.js";
 
 it("Browser ohne Desktop-Hülle: Netzwerkfehler erklärt die CORS-Grenze, in der App die Verbindung", () => {
   expect(describeNotionError(new TypeError("Failed to fetch"), { tauri: false })).toMatch(/desktop app/);
@@ -14,4 +14,11 @@ it("API-Fehler bleiben wörtlich (ohne Token)", () => {
 it("Test-Adresse nur aus __based.notionBaseURL", () => {
   expect(notionBaseURL({})).toBeUndefined();
   expect(notionBaseURL({ __based: { notionBaseURL: "http://localhost:1/v1" } })).toBe("http://localhost:1/v1");
+});
+
+it("Test-Takt nur zusammen mit einer Test-Adresse, nie gegen Notion selbst", () => {
+  expect(notionTestRate({})).toBeUndefined();
+  expect(notionTestRate({ __based: { notionRequestsPerSecond: 20 } })).toBeUndefined();
+  expect(notionTestRate({ __based: { notionBaseURL: "http://localhost:1/v1" } })).toBeUndefined();
+  expect(notionTestRate({ __based: { notionBaseURL: "http://localhost:1/v1", notionRequestsPerSecond: 20 } })).toBe(20);
 });

@@ -551,6 +551,7 @@ describe("MCP über stdio", () => {
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: ["--import", "tsx", join(root, "src/main.ts"), "--stdio", "--db", db],
+      cwd: root,
       env: { PATH: process.env.PATH ?? "", BASED_LOG_LEVEL: "warning" },
       stderr: "ignore",
     });

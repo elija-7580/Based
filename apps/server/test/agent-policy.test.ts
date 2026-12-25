@@ -12,6 +12,8 @@ import type { SqlDatabase, SqlValue } from "@based/sync";
 import { AgentPolicy, POLICY_KEY } from "../src/agent-policy.js";
 import { get, post, startApp, TOKEN } from "./helpers.js";
 
+vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
+
 const OWNER = "owner@example.org", PASSWORD = "correct horse battery";
 const closers: (() => Promise<void> | void)[] = [];
 afterEach(async () => { for (const c of closers.splice(0).reverse()) await c(); expect(companyPolicies()).toEqual([]); });

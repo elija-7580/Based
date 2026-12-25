@@ -15,6 +15,16 @@ async function openCalendar(page: Page) {
   await expect(page.getByTestId("area-topbar").getByRole("button", { name: "New event" })).toBeEnabled();
   return page.getByTestId("calendar-screen");
 }
+/** Wie der Takt der Erinnerung (calendar/EventReminders.tsx), nur ohne ihn abzuwarten: die Uhr der Seite geht je 20 s vor, bis der Hinweis steht. */
+async function untilReminder(page: Page, text: string) {
+  const note = page.getByTestId("event-reminder");
+  await expect(async () => {
+    // Steht er schon (er bleibt 30 s), nicht weiterstellen: sonst wäre er wieder weg.
+    if (!await note.isVisible()) await page.clock.fastForward(20_000);
+    await expect(note).toContainText(text, { timeout: 700 });
+  }).toPass({ timeout: 100_000, intervals: [0] });
+  return note;
+}
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 const shot = (page: Page, browserName: string, name: string) => process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium"
   ? page.screenshot({ path: `../../docs/design/screens/web-calendar-${name}.png` }) : Promise.resolve();
@@ -170,6 +180,8 @@ test("Calendar sets: save the selection under a name, switch with Alt+1 and Alt+
 
 test("Reminder before an event: a note in the app with Open, off by default", async ({ page }) => {
   test.slow();
+  // Die Uhr der Seite läuft normal weiter und lässt sich vorstellen (untilReminder).
+  await page.clock.install();
   await page.addInitScript(() => localStorage.setItem("based.calendar.remind", "60"));
   await page.setViewportSize(SIZES[0]!);
   const screen = await openCalendar(page);
@@ -182,8 +194,7 @@ test("Reminder before an event: a note in the app with Open, off by default", as
   await field.fill(`Call with Ana today ${pad(start.getHours())}:${pad(start.getMinutes())} at Studio`);
   await field.press("Enter");
   await expect(field).toHaveValue("");
-  const note = page.getByTestId("event-reminder");
-  await expect(note).toContainText("Call with Ana", { timeout: 100_000 });
+  const note = await untilReminder(page, "Call with Ana");
   await expect(note).toContainText(/In (60|59) minutes · Studio/);
   await page.goto("/#home");
   await note.getByRole("button", { name: "Open" }).click();
@@ -192,6 +203,8 @@ test("Reminder before an event: a note in the app with Open, off by default", as
 
 test("An event carries its own reminder: chosen in the event, it fires although the device's reminder is off", async ({ page, browserName }) => {
   test.slow();
+  // Die Uhr der Seite läuft normal weiter und lässt sich vorstellen (untilReminder).
+  await page.clock.install();
   await page.setViewportSize(SIZES[0]!);
   const screen = await openCalendar(page);
   // Beginn in 61 vollen Minuten: die eigene Erinnerung (1 Stunde vorher) fällt in die nächste Minute.
@@ -227,8 +240,7 @@ test("An event carries its own reminder: chosen in the event, it fires although 
   await shot(page, browserName, "event-reminder-light-1280");
   await form.getByRole("button", { name: "Save", exact: true }).click();
   await expect(form).toHaveCount(0);
-  const note = page.getByTestId("event-reminder");
-  await expect(note).toContainText("Review with Ben", { timeout: 100_000 });
+  const note = await untilReminder(page, "Review with Ben");
   await expect(note).toContainText(/In (60|59) minutes · Studio/);
   // Die Wahl steht im Termin und ist beim nächsten Öffnen wieder da.
   await event.click();

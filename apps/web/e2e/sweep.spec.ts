@@ -4,7 +4,7 @@ import { expect, test as base, type Page } from "@playwright/test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { command, crawl, goHash, quiet, ready, reset } from "./crawl-tools.js";
+import { command, crawl, goHash, quiet, ready, reset, resized } from "./crawl-tools.js";
 import { fillWorkspace } from "./full-workspace.js";
 import { overflows, overlaps } from "./layout-checks.js";
 import { installMailFake } from "./mail-fake.js";
@@ -88,7 +88,7 @@ for (const area of AREAS) {
     await quiet(page, 300, 3000);
     for (const [width, height] of SIZES) {
       await page.setViewportSize({ width, height });
-      await page.waitForTimeout(250);
+      await resized(page);
       found.push(...(await layout(page)).map((f) => `${width}: ${f}`));
       await shot(page, `${slug(area.name)}-${width}`);
     }
@@ -106,6 +106,7 @@ for (const area of AREAS) {
       const here = await page.evaluate(() => location.hash);
       if (!open || seen.has(name) || (here !== "" && here !== hash)) return;
       seen.add(name);
+      if (process.env.CRAWL_DEBUG) console.log(area.name, "geprüft nach", JSON.stringify(name));
       found.push(...(await layout(page)).filter((f) => !found.some((g) => g.endsWith(f))).map((f) => `nach „${name}“: ${f}`));
       await shot(page, `${slug(area.name)}-klick-${slug(name)}`);
     });

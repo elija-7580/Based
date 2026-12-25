@@ -226,11 +226,14 @@ async function main() {
   if (tls) await new Promise<void>((r) => tls.listen(port("share-port"), "127.0.0.1", r));
   const shareURL = tls ? `https://127.0.0.1:${(tls.address() as { port: number }).port}` : undefined;
 
+  // Die Uhr der Mail lässt sich vorstellen (`/mail-clock`): ein Test wartet die Sekunden zum Zurückholen nicht ab.
+  let mailAhead = 0;
+
   // Der echte Based-Server. Nur hier im Test: dem selbstsignierten Zertifikat trauen und http für CalDAV erlauben.
   const app = createApp({
     ...(shareURL ? { shareURL } : {}),
     token: STACK_TOKEN, log: silentLogger, db: join(dir, "based.sqlite"), allowedOrigin: web, compactEvery: false, scheduleEvery: 1000,
-    mail: { transport: createImapSmtpTransport({ tls: { rejectUnauthorized: false }, connectTimeoutMs: 4000 }), pollMs: 2000, retryMs: 300, ...(arg("inbox-limit", "") ? { inboxLimit: Number(arg("inbox-limit", "")) } : {}) },
+    mail: { transport: createImapSmtpTransport({ tls: { rejectUnauthorized: false }, connectTimeoutMs: 4000 }), pollMs: 2000, retryMs: 300, now: () => Date.now() + mailAhead, ...(arg("inbox-limit", "") ? { inboxLimit: Number(arg("inbox-limit", "")) } : {}) },
     caldav: { allowHttp: true },
   });
   const addr = await app.listen(port("port"), "127.0.0.1");
@@ -255,6 +258,7 @@ async function main() {
           else if (body.up === true && !imapUp) { imapUp = true; imap = hoodiecrow({ ...imapOptions, users: { [STACK_USER]: { password: pass } } }); await new Promise<void>((r) => imap.listen(imapPort, "127.0.0.1", r)); }
           return reply({ ok: true });
         }
+        if (path === "/mail-clock") { mailAhead += Number(body.advanceMs ?? 0); void app.mail.delivery.flush(); return reply({ ok: true }); }
         if (path === "/password") { pass = String(body.password ?? STACK_PASSWORD); imap.users[STACK_USER] = { password: pass }; return reply({ ok: true }); }
         if (path === "/smtp") { smtpMode = body.mode === "reject" ? "reject" : "ok"; return reply({ ok: true }); }
         if (path === "/caldav") { dav.setDown(body.up === false); return reply({ ok: true }); }

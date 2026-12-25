@@ -27,9 +27,23 @@ const command = (page: Page, c: Record<string, unknown>) =>
 
 interface Stop { name: string; tag: string; problems: string[]; x: number; y: number; h: number; region: string }
 
-/** Prüft das gerade fokussierte Element. */
+/**
+ * Prüft das gerade fokussierte Element, sobald sein Fokusrahmen steht: mindestens zwei Bilder nach dem Tastendruck, dann
+ * bis kein Übergang mehr läuft und das Element an seinem Platz bleibt (statt einer festen Wartezeit).
+ */
 async function inspect(page: Page): Promise<Stop | undefined> {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    const frame = () => new Promise<void>((done) => requestAnimationFrame(() => done()));
+    const place = () => { const r = document.activeElement?.getBoundingClientRect(); return r ? `${r.left} ${r.top} ${r.width} ${r.height}` : ""; };
+    const moving = () => document.getAnimations().some((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations !== Infinity);
+    await frame();
+    let before = place();
+    for (const until = performance.now() + 1000; performance.now() < until;) {
+      await frame();
+      const now = place();
+      if (now === before && !moving()) break;
+      before = now;
+    }
     const el = document.activeElement as HTMLElement | null;
     if (!el || el === document.body || el === document.documentElement) return undefined;
     const problems: string[] = [];
@@ -104,12 +118,11 @@ async function walk(page: Page, screen: string, max = 60, within?: string): Prom
   let prev: Stop | undefined;
   for (let i = 0; i < max; i++) {
     await page.keyboard.press("Tab");
-    await page.waitForTimeout(140); // Fokus-Übergänge (--duration-fast) abwarten
+    const s = await inspect(page);
     if (within && !(await page.evaluate((sel) => !!document.activeElement?.closest(sel), within))) {
       found.push(`${screen}: Fokus verlässt den Dialog`);
       break;
     }
-    const s = await inspect(page);
     if (!s) continue;
     const key = `${s.tag}|${s.name}`;
     if (seen.has(key) && seen.size > 3) break;

@@ -28,6 +28,12 @@ export function notionBaseURL(g: { __based?: { notionBaseURL?: string } } = glob
   return typeof u === "string" && u ? u : undefined;
 }
 
+/** Schnellerer Takt für Tests mit eigener Adresse: `__based.notionRequestsPerSecond`. Gegen Notion selbst gilt er nie. */
+export function notionTestRate(g: { __based?: { notionBaseURL?: string; notionRequestsPerSecond?: number } } = globalThis as never): number | undefined {
+  const n = g.__based?.notionRequestsPerSecond;
+  return notionBaseURL(g) !== undefined && typeof n === "number" ? n : undefined;
+}
+
 /**
  * Fehlermeldung für Menschen. Im Browser scheitert die Anfrage schon vor Notion (CORS) – das ist kein Tippfehler im
  * Token, sondern eine Grenze des Browsers.
