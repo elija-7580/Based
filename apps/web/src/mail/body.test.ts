@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { MailMessage } from "@based/brain/mail";
 import { printDocument } from "./print.js";
-import { FRAME_MESSAGE, INLINE_CHARS, frameNonce, imageDataUrl, isTracker, remoteImageUrls, dateGroup, fileSize, groupByDate, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
+import { FRAME_MESSAGE, INLINE_CHARS, frameNonce, imageDataUrl, isTracker, remoteImageUrls, dateGroup, fileSize, fullTime, groupByDate, hasOwnColors, linkParts, listTime, mailDocument, prefersHtml, recipientLine, senderLine, splitQuoted } from "./body.js";
 
 const frame = { images: false, ink: "black", muted: "gray", bg: "white", line: "silver", font: "system-ui", dark: false };
 
@@ -115,6 +115,17 @@ describe("Mail anzeigen", () => {
     expect(sheet).toContain("default-src 'none'; img-src data:; style-src");
     expect(sheet).not.toMatch(/\ssrc=/);
     expect(printDocument("x", [m], true)).toContain("img-src data: https:;");
+  });
+
+  it("schreibt Monate wie die Sprache, aber ohne einen Formatierer je Zeile (2 000 Unterhaltungen)", () => {
+    const now = new Date(2026, 11, 11, 15, 0);
+    const months = Array.from({ length: 12 }, (_, m) => new Date(2025, m, 7, 9, 5));
+    const locale = vi.spyOn(Date.prototype, "toLocaleDateString");
+    const got = months.map((d) => [listTime(d.getTime(), now), dateGroup(d.getTime(), now), fullTime(d.getTime())]);
+    expect(locale).not.toHaveBeenCalled();
+    locale.mockRestore();
+    const short = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    expect(got).toEqual(months.map((d) => [short(d), `${d.toLocaleDateString("en-US", { month: "long" })} 2025`, `${short(d)}, 09:05`]));
   });
 
   it("Zeit, Absender, Empfänger und Größe in Kurzform", () => {
