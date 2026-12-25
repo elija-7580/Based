@@ -92,6 +92,26 @@ describe("Sync-Runden: wenig schreiben, nichts verlieren", () => {
     expect(texts(a)).toEqual(texts(b));
   });
 
+  it("nach 413 kommt auch ein Elternteil an, das mit dem abgewiesenen Paket vorgezogen war", async () => {
+    const app = await start();
+    const small: typeof fetch = async (input, init) => {
+      if (String(input).includes("/push") && gunzipSync(init?.body as Uint8Array).length > 200_000) return new Response("too large", { status: 413 });
+      return fetch(input, init);
+    };
+    const a = device(app, "aaaa", openNodeDatabase(), small);
+    fill(a, 0, 1);
+    a.store.transact("Children", (tx) => {
+      for (let i = 0; i < 3000; i++) tx.put({ kind: "block", data: { id: `c${i}`, type: "text", parent: "b:p0", sk: `a${String(i).padStart(6, "0")}`, text: `child ${i}`, createdAt: 0, updatedAt: 0 } } as never);
+    });
+    // Der Eintrag der Seite liegt jetzt hinter allen Kindern.
+    a.store.transact("Rename", (tx) => tx.update("p0", (b) => { b.text = "renamed"; }));
+    await a.client.syncOnce();
+    const b = device(app, "bbbb");
+    await b.client.syncOnce();
+    expect(b.store.blocks.get("p0")?.text).toBe("renamed");
+    expect(texts(b)).toEqual(texts(a));
+  });
+
   it("die nächste Seite ist unterwegs, bevor die vorige angewendet ist; ein Fehler dort lässt den Cursor hinter der angewendeten stehen", async () => {
     const app = await start();
     const a = device(app, "aaaa");

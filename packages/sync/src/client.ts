@@ -596,7 +596,7 @@ export class SyncClient {
     const caps = syncCapabilities(info, this.pageSize, this.opts.pageBytes ?? PULL_PAGE_BYTES);
     this.bindCursors(info);
     // Nur eine Antwort zählt: ohne Verbindung gilt, was dieser Server zuletzt gesagt hat.
-    if (info) this.note(SERVER_RUNS_KEY, info.sync?.runs === true ? this.baseURL : undefined);
+    if (info) this.persistence.setMeta(SERVER_RUNS_KEY, info.sync?.runs === true ? this.baseURL : undefined);
 
     // Erst jetzt steht fest, dass dieser Server den lokalen Stand bekommen darf – auch die Dateien.
     try {
@@ -715,7 +715,7 @@ export class SyncClient {
       // Der Punkt im Verlauf steht spätestens mit dem Cursor auf der Platte, der ihn voraussetzt (bricht es vorher ab,
       // geht das Paket noch einmal hinaus). Kam etwas vom Server zurück, das gleich gespeichert wird: sofort.
       confirmed = { boot: reply.boot, seq: reply.seq };
-      if (newer.length > 0 || deleted.keys.length > 0) this.save(this.seenHistory(confirmed.boot, confirmed.seq));
+      if (newer.length > 0 || deleted.keys.length > 0) this.persistence.setMetas(this.seenHistory(confirmed.boot, confirmed.seq));
       // BSD-285: vom Server abgelehnt (geteilte Seite ohne Bearbeiten-Recht): seine Kopie gilt trotz eigenem Stempel.
       const rejected = new Set(decodeDeletions(reply.rejected).keys);
       if (rejected.size > 0) log?.("warning", `Sync: ${rejected.size} change${rejected.size === 1 ? "" : "s"} not allowed on this shared page; reverted to the server's version`);
@@ -784,7 +784,7 @@ export class SyncClient {
       const queue = parentsFirst(withParents(ready, pushed));
       for (let i = 0; i < queue.length; i += this.pageSize) keep.push(...(await pushValid(queue.slice(i, i + this.pageSize), [])));
       if (keep.length !== waiting.length) {
-        if (confirmed) this.save(this.seenHistory(confirmed.boot, confirmed.seq));
+        if (confirmed) this.persistence.setMetas(this.seenHistory(confirmed.boot, confirmed.seq));
         this.saveDeferred(keep);
       }
       const late = waiting.length - keep.length;
@@ -830,7 +830,10 @@ export class SyncClient {
         } catch (e) {
           if (!(e instanceof SyncHTTPError && e.status === 413 && limit > this.pageSize)) throw e;
           // Noch einmal ab dem Cursor, in kleinen Paketen; was davon schon ankam, erkennt der Server am Stempel.
+          // Vorgezogene Eltern gelten wieder als offen: vom abgewiesenen Paket kam vielleicht keiner an.
           this.largePushRefused = true;
+          early.clear();
+          checkedParents.clear();
           log?.("warning", "Sync: a large push was refused (HTTP 413); sending smaller ones");
           continue;
         }
@@ -842,7 +845,7 @@ export class SyncClient {
       skipping = records.length === 0 && deletions.length === 0;
       // Ein Stück, aus dem nichts hinausging, braucht keine eigene Transaktion: bis dahin steht der Cursor nur weiter hinten.
       if (records.length > 0 || deletions.length > 0 || unread.length > 0) {
-        this.save({ ...(confirmed ? this.seenHistory(confirmed.boot, confirmed.seq) : {}), [PUSHED_KEY]: String(pushed) });
+        this.persistence.setMetas({ ...(confirmed ? this.seenHistory(confirmed.boot, confirmed.seq) : {}), [PUSHED_KEY]: String(pushed) });
         saved = pushed;
       }
       if (taken === entries.length && entries.length < read) break;
@@ -966,7 +969,7 @@ export class SyncClient {
         this.saveSkipped([...skippedBefore, ...fresh]);
       }
       after = p.next;
-      this.save({ ...(fullPull ? {} : { [PULLED_KEY]: String(after) }), ...this.seenHistory(p.boot, after) });
+      this.persistence.setMetas({ ...(fullPull ? {} : { [PULLED_KEY]: String(after) }), ...this.seenHistory(p.boot, after) });
       if (!p.more) break;
     }
     // Nachholen: je Sitzung einmal (nach einem Update ist das die erste Runde), danach höchstens stündlich. Jede
@@ -1139,7 +1142,7 @@ export class SyncClient {
   }
 
   /**
-   * Der weitergerückte Punkt als Meta-Eintrag (leer: nichts Neues), zum Speichern mit `save`. Nur, wenn die Antwort vom selben Serverstart kommt wie `info` in dieser Runde: startet der
+   * Der weitergerückte Punkt als Meta-Eintrag (leer: nichts Neues), zum Speichern mit `setMetas`. Nur, wenn die Antwort vom selben Serverstart kommt wie `info` in dieser Runde: startet der
    * Server mittendrin neu (vielleicht mit einer Sicherung), prüft ihn erst die nächste Runde gegen den alten Punkt.
    */
   private seenHistory(boot: unknown, seq: unknown): Record<string, string> {
@@ -1183,33 +1186,6 @@ export class SyncClient {
     return compareStamps(row.stamp, incoming) > 0 ? "newer" : undefined;
   }
 
-  /** Meta-Wert nur schreiben, wenn er sich ändert: jedes Schreiben ist eine eigene Transaktion auf der Platte. */
-  private note(key: string, value: string | undefined) {
-    if (this.persistence.meta(key) !== value) this.persistence.setMeta(key, value);
-  }
-
-  /** Mehrere Meta-Werte in einer Transaktion (alle oder keiner); unveränderte bleiben unberührt. */
-  private save(values: Record<string, string>) {
-    const changed = Object.entries(values).filter(([key, value]) => this.persistence.meta(key) !== value);
-    if (changed.length < 2) {
-      for (const [key, value] of changed) this.persistence.setMeta(key, value);
-      return;
-    }
-    const db = this.persistence.db;
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      for (const [key, value] of changed) this.persistence.setMeta(key, value);
-      db.exec("COMMIT");
-    } catch (e) {
-      try {
-        db.exec("ROLLBACK");
-      } catch {
-        // nichts offen
-      }
-      throw e;
-    }
-  }
-
   private skippedRanges(): SkippedRange[] {
     try {
       const v = JSON.parse(this.persistence.meta(PULL_SKIPPED_KEY) ?? "[]") as unknown;
@@ -1223,7 +1199,7 @@ export class SyncClient {
 
   private saveSkipped(ranges: SkippedRange[]) {
     const merged = mergeRanges(ranges);
-    this.note(PULL_SKIPPED_KEY, merged.length > 0 ? JSON.stringify(merged) : undefined);
+    this.persistence.setMeta(PULL_SKIPPED_KEY, merged.length > 0 ? JSON.stringify(merged) : undefined);
   }
 
   private deferredKeys(): RecordKeyString[] {

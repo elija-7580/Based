@@ -45,11 +45,6 @@ export interface Persistence {
   /** Stempel der Löschung, falls der Record hier gelöscht wurde (und die Löschung einen Stempel hatte). */
   tombstone(key: RecordKeyString): Stamp | undefined;
   /**
-   * `false`: hier steht sicher keine einzige Löschung – ein Merge muss dann nicht je neuem Record nach ihr fragen (erster
-   * Abgleich in eine leere Datei). Im Zweifel `true`; fehlt die Methode, wird immer gefragt.
-   */
-  hasTombstones?(): boolean;
-  /**
    * Eine spätere Löschung von etwas, das hier schon fehlt: der neuere Zeitpunkt gilt. `unknown`: auch für Records, von
    * denen dieser Speicher nichts weiß, eine Löschung eintragen. Vorhandene Zeilen (auch unlesbare) bleiben unberührt.
    */
@@ -120,9 +115,6 @@ export class MemoryPersistence implements Persistence {
   }
   tombstone(key: RecordKeyString): Stamp | undefined {
     return this.tombs.get(key);
-  }
-  hasTombstones(): boolean {
-    return this.tombs.size > 0;
   }
   raiseTombstones(stamps: ReadonlyMap<RecordKeyString, Stamp>, unknown: boolean): void {
     for (const [k, s] of stamps) {
@@ -1467,7 +1459,6 @@ export class WorkspaceStore {
       for (const k of deletions) if (k.startsWith("block:")) ids.push(k.slice(6));
       this.prefetchBlocks(ids);
     }
-    const deletedHere = this.persistence?.hasTombstones?.() !== false;
     for (const r of records) {
       if (r.kind === "workspace" && r.data.id !== this.workspace.id) continue; // ein Workspace pro Store (BSD-23)
       const key = recordKey(r);
@@ -1480,7 +1471,7 @@ export class WorkspaceStore {
           continue;
         }
       } else {
-        const ts = deletedHere ? this.persistence?.tombstone(key) : undefined;
+        const ts = this.persistence?.tombstone(key);
         if (ts && !force?.has(key) && compareStamps(ts, stampOf(r)) >= 0) {
           tombstoned.set(key, ts); // hier gelöscht, nachdem diese Version entstand: bleibt gelöscht
           continue;

@@ -1,6 +1,7 @@
 // Der TS-based-server als Ganzes: Routen (Sync v2, v1-Kompatibilität, MCP, Health) über einem SyncService.
 import type { PlanUsage } from "./plan-usage.js";
 import { createReadStream, mkdtempSync } from "node:fs";
+import { pipeline } from "node:stream";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -451,7 +452,7 @@ export function createApp(opts: AppOptions): App {
       throw e;
     }
     // BSD-75: Grenze je Client (Owner bzw. geteilter Principal); darüber 429 mit Retry-After statt offener Verbindung.
-    const client = caller?.kind === "shared" ? "shared:" + JSON.stringify(caller.principal).slice(0, 200) : "owner";
+    const client = caller?.kind === "shared" ? "shared:" + (ShareService.who(caller.principal) ?? caller.principal.kind) : "owner";
     try {
       return json({ seq: await sync.wait(after, timeout, signal, client) });
     } catch (e) {
@@ -541,7 +542,8 @@ export function createApp(opts: AppOptions): App {
         ...(range ? { "Content-Range": `bytes ${start}-${end}/${found.size}` } : {}),
       });
       if (found.size === 0) res.end();
-      else createReadStream(found.path, { start, end }).on("error", () => res.destroy()).pipe(res);
+      // `pipeline` schließt die Datei auch, wenn der Empfänger mittendrin auflegt.
+      else pipeline(createReadStream(found.path, { start, end }), res, () => {});
       return undefined;
     }), { access: "shared" },
   );
