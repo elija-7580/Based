@@ -1,61 +1,61 @@
-success 760991dc2e0ea2fed95ca7bd243f7c5c5c550d00
-  ✓  296 [webkit] › e2e/polish.spec.ts:1255:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (2.0s)
-  ✓  297 [webkit] › e2e/polish.spec.ts:1267:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (2.8s)
-  ✓  293 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (dark) (11.3s)
-  ✓  298 [webkit] › e2e/polish.spec.ts:1298:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (4.0s)
-  ✓  299 [webkit] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (dark) (6.8s)
-  ✓  300 [webkit] › e2e/polish.spec.ts:1327:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (3.2s)
-  ✓  301 [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an (2.8s)
-  ✓  302 [webkit] › e2e/polish.spec.ts:1359:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (4.1s)
-  ✓  303 [webkit] › e2e/quick-commands.spec.ts:32:1 › „routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihrer Stelle (3.8s)
-  ✓  304 [webkit] › e2e/polish.spec.ts:1383:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (4.0s)
-  ✓  305 [webkit] › e2e/quick-commands.spec.ts:46:1 › eine gefundene Seite bleibt vor den Funktionen, Enter öffnet sie (2.5s)
-  -  307 [webkit] › e2e/replay/record-sample.spec.ts:59:1 › Beispielbündel Block-Editor
-  -  308 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (input): gleicher Endzustand, keine Überdeckung
-  -  309 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-chromium wiedergeben (steps): gleicher Endzustand, keine Überdeckung
-  ✓  310 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (input): gleicher Endzustand, keine Überdeckung (4.5s)
-  ✓  306 [webkit] › e2e/polish.spec.ts:1417:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (9.9s)
-  ✓  311 [webkit] › e2e/replay/replay.spec.ts:21:5 › blocks-typing-basics-webkit wiedergeben (steps): gleicher Endzustand, keine Überdeckung (3.5s)
-  ✓  312 [webkit] › e2e/polish.spec.ts:1441:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (4.0s)
-  ✓  314 [webkit] › e2e/polish.spec.ts:1458:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.7s)
-  ✓  315 [webkit] › e2e/polish.spec.ts:1470:1 › Tasks: the switcher stays on a phone screen (1.7s)
-  ✓  313 [webkit] › e2e/report.spec.ts:37:70 › ⇧⌘B (Block-Editor): Bündel mit Foto, Aufzeichnung, Blockbaum und Layout – ohne Nutzertext (7.7s)
-  ✓  317 [webkit] › e2e/report.spec.ts:79:1 › Echter Text nur per Häkchen, Foto abwählbar; ⌘K → Report a problem (5.5s)
-  ✓  316 [webkit] › e2e/polish.spec.ts:1483:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (6.8s)
-  ✓  318 [webkit] › e2e/report.spec.ts:103:1 › Problem melden: mehrzeiliges Feld ist eine Fläche mit feiner Kante, ein Fokusrahmen (4.1s)
-  ✓  319 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (light) (6.8s)
-  ✓  320 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (light) (5.3s)
-  ✓  321 [webkit] › e2e/routine-result-page.spec.ts:30:3 › Routine mit Zielseite: Vorlage wählt „New page“, Lauf hängt ohne Rückfrage an (dark) (6.5s)
-  ✓  322 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (dark) (4.6s)
-  ✓  324 [webkit] › e2e/report.spec.ts:180:1 › Settings → Diagnostics: Gruppen, Log mit Stufe und Suche, Entwickler-Ansicht (4.8s)
-  ✓  325 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (6.0s)
-  ✓  326 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (3.4s)
-  ✓  327 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (4.1s)
-  ✓  323 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (light) (19.6s)
-  ✓  328 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (light) (5.8s)
-  ✓  330 [webkit] › e2e/report.spec.ts:286:49 › ⇧⌘B → Send to Based: Bericht kommt beim Server an, ohne Nutzertext (dark) (5.2s)
-  ✓  329 [webkit] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (18.3s)
-  ✓  331 [webkit] › e2e/report.spec.ts:336:1 › Send to Based ohne Server: Warteschlange, nach dem Neuladen gesendet (9.1s)
-  ✓  332 [webkit] › e2e/routines.spec.ts:232:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (3.2s)
-  ✓  333 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (light) (3.6s)
-  ✓  334 [webkit] › e2e/routines.spec.ts:288:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (3.8s)
-  ✓  335 [webkit] › e2e/run-follow-up.spec.ts:20:3 › Lauf: Nachfrage und Retry (dark) (3.6s)
-  ✓  336 [webkit] › e2e/routines.spec.ts:315:1 › Create a routine for completed call transcripts (2.6s)
-  ✓  337 [webkit] › e2e/run-memories.spec.ts:19:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (light) (5.6s)
-  ✓  338 [webkit] › e2e/runs-database.spec.ts:80:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (light) (7.2s)
-  ✓  339 [webkit] › e2e/run-memories.spec.ts:19:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (dark) (5.2s)
-(node:31949) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  340 [webkit] › e2e/runs-database.spec.ts:80:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (dark) (6.7s)
-  ✓  341 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (4.2s)
-  ✓  342 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (light) (4.8s)
-  ✓  343 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (light) (4.8s)
-  ✓  344 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (light) (2.4s)
-  ✓  345 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (4.0s)
-  ✓  346 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (4.4s)
-  ✓  347 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (5.1s)
-  ✓  348 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (2.4s)
-  ✓  349 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (4.4s)
+success 2809d01c8cbaa78d94779a7e6a08e8c01a656831
+  1) [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
 
+    Test timeout of 30000ms exceeded.
+
+    Error Context: test-results/page-comments-Besitzer-kom-0ae71-pf-und-bleibt-nach-Neuladen-webkit/error-context.md
+
+  2) [webkit] › e2e/page-comments.spec.ts:88:1 › Markierten Text kommentieren: Stelle im Text, Gespräch am Block, Sprung zurück, Wortlaut weg 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('form', { name: 'Comments' }).getByText('No longer in the text')
+    Expected: 1
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('form', { name: 'Comments' }).getByText('No longer in the text') with timeout 5000ms
+      - waiting for getByRole('form', { name: 'Comments' }).getByText('No longer in the text')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      151 |   await page.keyboard.press("Backspace");
+      152 |   await expect(mark).toHaveCount(1);
+    > 153 |   await expect(dialog.getByText("No longer in the text")).toHaveCount(1);
+          |                                                           ^
+      154 |   await dialog.getByRole("button", { name: "Resolve", exact: true }).last().click();
+      155 |   await expect(dialog.getByTestId("page-comment")).toHaveCount(1);
+      156 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/page-comments.spec.ts:153:59
+
+    Error Context: test-results/page-comments-Markierten-T-4ba6b--Sprung-zurück-Wortlaut-weg-webkit/error-context.md
+
+  3) [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 844
+    Received: 802
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      85 |       const detail = page.locator("dialog:has(.row-peek-body)");
+      86 |       await expect(detail.getByLabel("Row title")).toHaveValue("Die Verwandlung");
+    > 87 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(width);
+         |                                                                                                    ^
+      88 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0);
+      89 |       await expect(detail.locator("h2").first()).toHaveText("Leseliste");
+      90 |       await expect(detail.getByLabel("Row title")).not.toBeFocused();
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-properties.spec.ts:87:100
+
+    Error Context: test-results/phone-properties-Zeilensei-42ad6-tion-per-Touch-·-844-·-dark-webkit/error-context.md
+
+  3 flaky
+    [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
+    [webkit] › e2e/page-comments.spec.ts:88:1 › Markierten Text kommentieren: Stelle im Text, Gespräch am Block, Sprung zurück, Wortlaut weg 
+    [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark 
   14 skipped
-  335 passed (15.1m)
+  332 passed (16.1m)
