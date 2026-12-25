@@ -218,6 +218,12 @@ final class BarsController: UITabBarController, UITabBarControllerDelegate, UISc
         tabBar.tintColor = .label
         if #available(iOS 18, *) { mode = .tabBar }
         browser.scrollView.scrollsToTop = false
+        // iOS 26 fades a scroll view out below the bars. The workspace would turn transparent there and show the screen
+        // of SwiftUI it covers. It draws its own edge (phone/native.css).
+        if #available(iOS 26, *) {
+            browser.scrollView.topEdgeEffect.isHidden = true
+            browser.scrollView.bottomEdgeEffect.isHidden = true
+        }
         clock.delegate = self
         clock.isAccessibilityElement = false
         clock.showsVerticalScrollIndicator = false

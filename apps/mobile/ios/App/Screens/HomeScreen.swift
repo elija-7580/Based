@@ -39,11 +39,13 @@ struct HomeScreen: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) { ForEach(section.rows) { JumpCard(row: $0) { row in store.tap(.home, row) } } }
             }
+            .contentMargins(.horizontal, EdgeToEdge.margin, for: .scrollContent)
             .scrollClipDisabled()
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-        } header: { SectionTitle(title: section.title) }
+        } header: { SectionTitle(title: section.title).padding(.leading, EdgeToEdge.margin) }
+        .modifier(EdgeToEdge())
     }
 }
 

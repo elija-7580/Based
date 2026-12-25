@@ -47,6 +47,7 @@ struct InboxScreen: View {
                     .font(.title2).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
+            .tint(.primary)
             .accessibilityLabel("Filter")
             .accessibilityValue(filters.first { $0.id == chosen }?.label ?? "")
         }

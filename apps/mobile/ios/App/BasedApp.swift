@@ -51,8 +51,16 @@ final class BasedWebView: WKWebView {
     var islands: [CGRect] = []
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        gives && !islands.contains { $0.contains(point) } ? nil : super.hitTest(point, with: event)
+        givesWay(at: point) ? nil : super.hitTest(point, with: event)
     }
+
+    /// VoiceOver asks on its own way. Without this it finds the empty workspace instead of the row below the finger.
+    @available(iOS 18, *)
+    override func accessibilityHitTest(_ point: CGPoint, event: UIEvent?) -> Any? {
+        givesWay(at: point) ? nil : super.accessibilityHitTest(point, event: event)
+    }
+
+    private func givesWay(at point: CGPoint) -> Bool { gives && !islands.contains { $0.contains(point) } }
 }
 
 final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {

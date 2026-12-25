@@ -46,6 +46,9 @@ final class BasedUITests: XCTestCase {
     /// In a list of SwiftUI or inside the workspace, wherever the words are.
     private func find(_ words: String) -> XCUIElement {
         let said = NSPredicate(format: "label CONTAINS %@ AND NOT (label MATCHES %@)", words, "(?s).{260,}")
+        // First the row of that name: an answer further down may mention it too.
+        let named = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+        if named.waitForExistence(timeout: 4) { return named }
         let native = app.buttons.matching(said).firstMatch
         return native.waitForExistence(timeout: 4) ? native : app.webViews.descendants(matching: .any).matching(said).firstMatch
     }
@@ -90,7 +93,9 @@ final class BasedUITests: XCTestCase {
         } else { XCTFail("Missing: the second request in the inbox") }
         row("Send the issue to 240 readers")
         photo("05-request")
-        XCTAssertTrue(app.buttons["Allow"].firstMatch.isEnabled, "Allow stays off")
+        // Without a mail account nobody can check who gets it, so the mail must not be allowed. What can be is on Home.
+        XCTAssertTrue(app.buttons["Deny"].firstMatch.isHittable, "The decision is cut off")
+        XCTAssertFalse(app.buttons["Allow"].firstMatch.isEnabled, "A mail nobody checked can be allowed")
         press(app.navigationBars.buttons["Close"].firstMatch, "Close")
         XCTAssertTrue(app.buttons["Allow"].waitForNonExistence(timeout: 5), "The sheet stays open")
 

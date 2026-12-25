@@ -83,6 +83,7 @@ struct RowLine: View {
                 if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(lines) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             if let end = row.end {
                 Text(end).font(.subheadline).monospacedDigit().lineLimit(1).layoutPriority(1)
                     .foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.action : Palette.quiet)
@@ -157,7 +158,8 @@ struct ScreenTitle<Trailing: View>: View {
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+        // The row is cut to the round corners of its group. Without room below, they take a piece of the first letter.
+        .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: detail == nil ? 0 : 12, trailing: 4))
     }
 }
 
@@ -190,6 +192,16 @@ extension View {
             .listSectionSpacing(20)
             .contentMargins(.top, 0, for: .scrollContent)
             .environment(\.defaultMinListRowHeight, 44)
+    }
+}
+
+/// A section whose content is pushed sideways: it starts at the margin of the list and leaves at the edge of the screen.
+/// Before iOS 26 a section can't give up its margin, there it ends with the list.
+struct EdgeToEdge: ViewModifier {
+    /// What the content has to keep free itself: the margin of a grouped list on iPhone.
+    static var margin: CGFloat { if #available(iOS 26, *) { 16 } else { 0 } }
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) { content.listSectionMargins(.horizontal, 0) } else { content }
     }
 }
 

@@ -20,6 +20,8 @@ trap 'xcrun simctl shutdown "$device" 2>/dev/null || true; xcrun simctl delete "
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b >/dev/null
 xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+# Der Hinweis „Speed up your typing“ verdeckt auf einem frischen Gerät sonst die Tastatur.
+xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 run() {
   xcodebuild "$1" -project Based.xcodeproj -scheme BasedUITests -destination "id=$device" \
     -derivedDataPath "$PWD/.build/ui" -parallel-testing-enabled NO \

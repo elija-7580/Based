@@ -17,6 +17,7 @@ struct ApprovalCard: View {
             HStack(spacing: 10) {
                 LetterMark(letter: String(model.who.prefix(1)).uppercased()).accessibilityHidden(true)
                 (Text(model.who).fontWeight(.semibold) + Text(" " + model.action).foregroundStyle(Palette.quiet)).font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if hasMore { more }
             }
@@ -82,7 +83,7 @@ struct ApprovalCard: View {
             Button { answer(true) } label: {
                 ZStack { Text("Allow").opacity(model.busy ? 0 : 1); if model.busy { ProgressView() } }.frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent).tint(Palette.action).disabled(!mayAllow)
+            .buttonStyle(AllowStyle()).disabled(!mayAllow)
         }
         .controlSize(.large)
         .font(.body.weight(.semibold))
@@ -100,6 +101,18 @@ struct ApprovalCard: View {
             }
         }
         .font(.subheadline)
+    }
+}
+
+/// The blue button of a decision. Switched off, the one of iOS turns black on a dark sheet and vanishes on a white one;
+/// this one pales like "Send" in Ask Based.
+private struct AllowStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.foregroundStyle(.white).tint(.white)
+            .padding(.horizontal, 20).frame(minHeight: 50)
+            .background(Palette.action.opacity(!enabled ? 0.4 : configuration.isPressed ? 0.75 : 1), in: Capsule())
+            .contentShape(Capsule())
     }
 }
 

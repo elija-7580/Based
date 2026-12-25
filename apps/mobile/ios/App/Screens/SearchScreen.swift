@@ -9,7 +9,7 @@ struct SearchScreen: View {
     var body: some View {
         List {
             if let search = store.search {
-                if !search.chips.isEmpty { Section { chips(search.chips) } }
+                if !search.chips.isEmpty { Section { chips(search.chips) }.modifier(EdgeToEdge()) }
                 ForEach(search.sections) { section in
                     Section { ForEach(section.rows) { ListRow(store: store, part: .search, row: $0) } } header: { SectionTitle(title: section.title) }
                 }
@@ -46,6 +46,7 @@ struct SearchScreen: View {
                 }
             }
         }
+        .contentMargins(.horizontal, EdgeToEdge.margin, for: .scrollContent)
         .scrollClipDisabled()
         .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
     }

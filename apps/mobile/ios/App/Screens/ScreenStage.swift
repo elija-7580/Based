@@ -130,7 +130,9 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         sheet.modalPresentationStyle = .pageSheet
         sheet.overrideUserInterfaceStyle = top.view.window?.rootViewController?.overrideUserInterfaceStyle ?? .unspecified
         if let look = sheet.sheetPresentationController {
-            look.detents = [.medium(), .large()]
+            // Half the screen cuts off "Deny" and "Allow", and a request is there to be decided.
+            let half: UISheetPresentationController.Detent = wanted == .ask ? .medium() : .custom { $0.maximumDetentValue * 0.72 }
+            look.detents = [half, .large()]
             look.prefersGrabberVisible = true
             look.prefersScrollingExpandsWhenScrolledToEdge = true
             if wanted == .ask, store.ask?.answer.isEmpty == false { look.selectedDetentIdentifier = .large }
