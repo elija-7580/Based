@@ -1,61 +1,61 @@
-success fd9de3424907f303a0c9dce995d95ff699b58af8
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  342 [webkit] › e2e/gast-abnahme.spec.ts:128:1 › Gast sieht nur das Geteilte: keine Bereiche, kein Create, keine Kürzel hinaus; wessen Seite, welche Rolle, Weg hinaus (7.8s)
-{"t":"2026-12-25T17:01:18.928Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":1}
-  ✓  344 [webkit] › e2e/gast-abnahme.spec.ts:227:1 › Teilen-Link im offenen Tab: eigener Workspace öffnet die Seite, ein fremder wechselt in den Gast-Modus und zurück (6.0s)
-  ✓  343 [webkit] › e2e/github-connection.spec.ts:65:1 › GitHub in Connections einrichten und die Kette Issue → Aufgabe → Agent → Freigabe → GitHub durchspielen (20.4s)
-{"t":"2026-12-25T17:01:32.738Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/share/v1/me","attempts":2}
-  ✓  346 [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt (3.7s)
-  ✓  345 [webkit] › e2e/gast-abnahme.spec.ts:275:1 › Bearbeiten-Link von Anfang bis Ende: teilen, Gast tippt, Rolle auf „Can view“, Link aus (10.5s)
-  ✓  347 [webkit] › e2e/github-issues.spec.ts:114:1 › Ohne GitHub-Issues steht kein leerer Ort in der Leiste (1.1s)
-  ✓  348 [webkit] › e2e/gast-abnahme.spec.ts:351:1 › Gast mit „Can comment“ kommentiert eine mit der Maus markierte Textstelle (3.1s)
-  ✓  349 [webkit] › e2e/github-issues.spec.ts:122:1 › Zuweisen trifft das gewählte Issue, auch wenn das Seitenblatt verspätet schließt (5.1s)
-  ✓  351 [webkit] › e2e/github-review.spec.ts:5:1 › GitHub preview waits for consent, shows checks and changes and keeps the user in chat (3.6s)
-  ✓  352 [webkit] › e2e/go-keys.spec.ts:21:1 › g + Buchstabe springt in jeden Bereich; c öffnet Create, / die Suche @smoke (2.6s)
-  ✓  353 [webkit] › e2e/go-keys.spec.ts:53:1 › in Titel und Text einer Seite bleiben die Buchstaben Text (1.9s)
-  ✓  354 [webkit] › e2e/go-keys.spec.ts:65:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf (3.4s)
-  ✓  355 [webkit] › e2e/go-keys.spec.ts:91:1 › ⌥Enter gilt nur für sich: die Tasten danach öffnen nicht mehr daneben, auch wenn die App gerade beschäftigt ist (2.4s)
-  ✓  350 [webkit] › e2e/gast-abnahme.spec.ts:417:1 › Gast mit „Can edit“ löscht eine Unterseite: Hinweis mit Undo, ⌘Z nach dem Sync, Papierkorb in der Leiste; Fremdes bleibt unsichtbar, „Can view“ löscht nicht (19.1s)
-  ✓  356 [webkit] › e2e/go-keys.spec.ts:108:1 › Übersicht aller Kürzel nennt die Sprünge, die geteilte Ansicht und die Listen-Tasten (2.7s)
-  ✓  358 [webkit] › e2e/go-keys.spec.ts:116:1 › Nach g erscheinen die Folgetasten, wenn man zögert; die zweite Taste schließt die Anzeige (3.6s)
-  ✓  359 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · light (10.4s)
-  ✓  357 [webkit] › e2e/gast-abnahme.spec.ts:529:1 › Besitzer löscht die Seite, die der Gast offen hat: Titel bleibt, ein Satz mit dem Weg weiter; zurückgeholt ist sie ohne Neuladen wieder da (15.4s)
-  ✓  360 [webkit] › e2e/go-keys.spec.ts:219:3 › Contacts remains a two-tap destination · light (3.7s)
-  ✓  361 [webkit] › e2e/gast-abnahme.spec.ts:607:1 › Eingeladene Person von Anfang bis Ende: beitreten, tippen, mit Namen kommentieren, eigener Papierkorb, Rolle gesenkt, Zugriff entzogen (8.3s)
-{"t":"2026-12-25T17:02:22.033Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/calendar/v1/accounts","attempts":3}
-  ✓  363 [webkit] › e2e/gast-abnahme.spec.ts:700:1 › Abgewiesenes Gerät erfährt es auf Home und auf einer Seite: ein Satz, „Sign in again…“ öffnet die Anmeldung (4.4s)
-  ✓  362 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · dark (10.2s)
-  ✓  364 [webkit] › e2e/go-keys.spec.ts:219:3 › Contacts remains a two-tap destination · dark (2.8s)
-  ✓  365 [webkit] › e2e/go-keys.spec.ts:242:1 › the Library link remains usable in a narrow People header without a page overflow menu (1.8s)
-  ✓  366 [webkit] › e2e/go-keys.spec.ts:262:1 › the title cannot take input before the page replica is ready (1.9s)
+success 3cf5bf7277717044b90dcce4a979021b0266c4ef
 
+    Error: expect(locator).toHaveAttribute(expected) failed
 
-  1) [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 1728 dark ──────────
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first()
-    Expected: visible
-    Timeout: 5000ms
-    Error: element(s) not found
+    Locator:  getByTestId('based-root')
+    Expected: ""
+    Received: serializes to the same string
+    Timeout:  5000ms
 
     Call log:
-      - Expect "toBeVisible" getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first() with timeout 5000ms
-      - waiting for getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first()
+      - Expect "toHaveAttribute" getByTestId('based-root') with timeout 5000ms
+      - waiting for getByTestId('based-root')
+        - locator resolved to <div class="shell" data-route="home" data-testid="based-root">…</div>
+        - unexpected value "null"
 
 
-      32 |       await page.getByRole("button", {name:"Devices", exact:true}).click();
-      33 |       const dialog = page.getByRole("dialog", { name: /Connected devices/ });
-    > 34 |       await expect(dialog.getByText("MacBook", { exact: false }).first()).toBeVisible();
-         |                                                                           ^
-      35 |       await dialog.getByRole("button", { name: "Take over" }).click();
-      36 |       await expect(dialog.getByText(/You have control/)).toBeVisible();
-      37 |       const preview = dialog.getByRole("img", { name: "Live browser preview" });
-        at /home/runner/work/Based/Based/apps/web/e2e/connected-devices.spec.ts:34:75
+      17 |   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+      18 |   await page.reload();
+    > 19 |   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+         |                                                ^
+      20 | }
+      21 | const go = (page: Page, hash: string) => page.evaluate((h) => { location.hash = h; }, hash);
+      22 |
+        at start (/home/runner/work/Based/Based/apps/web/e2e/daily-flows.spec.ts:19:48)
+        at /home/runner/work/Based/Based/apps/web/e2e/daily-flows.spec.ts:615:3
 
-    Error Context: test-results/connected-devices-control-a-connected-browser-1728-dark-webkit/error-context.md
+    Error Context: test-results/daily-flows-Zurück-zu-Pers-dce1d-iter-auch-nach-dem-Neuladen-webkit/error-context.md
 
-  1 flaky
-    [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 1728 dark ───────────
+  2) [webkit] › e2e/database-create.spec.ts:22:1 › „/Linked view of database“ zeigt eine Datenbank einer anderen Seite und bleibt aktuell @smoke 
+
+    Error: expect(locator).toHaveAttribute(expected) failed
+
+    Locator:  getByTestId('based-root')
+    Expected: ""
+    Received: serializes to the same string
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveAttribute" getByTestId('based-root') with timeout 5000ms
+      - waiting for getByTestId('based-root')
+        4 × locator resolved to <div class="shell" data-route="home" data-testid="based-root">…</div>
+          - unexpected value "null"
+
+
+       8 |   await page.setViewportSize({ width: 1400, height: 900 });
+       9 |   await page.goto("/");
+    > 10 |   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+         |                                                ^
+      11 | }
+      12 |
+      13 | async function newDatabase(page: Page) {
+        at ready (/home/runner/work/Based/Based/apps/web/e2e/database-create.spec.ts:10:48)
+        at /home/runner/work/Based/Based/apps/web/e2e/database-create.spec.ts:23:3
+
+    Error Context: test-results/database-create-„-Linked-v-ecc7e-en-Seite-und-bleibt-aktuell-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/daily-flows.spec.ts:614:1 › Zurück zu Person, Firma und Aufnahme landet auf dem zuletzt offenen Reiter, auch nach dem Neuladen 
+    [webkit] › e2e/database-create.spec.ts:22:1 › „/Linked view of database“ zeigt eine Datenbank einer anderen Seite und bleibt aktuell @smoke 
   12 skipped
-  352 passed (18.0m)
+  351 passed (22.9m)

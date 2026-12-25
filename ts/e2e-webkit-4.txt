@@ -1,61 +1,61 @@
-success fd9de3424907f303a0c9dce995d95ff699b58af8
-  ✓  353 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (2.3s)
-  ✓  354 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (3.8s)
+success 3cf5bf7277717044b90dcce4a979021b0266c4ef
+  ✓  349 [webkit] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (3.7s)
+  ✓  348 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (light) (7.2s)
+  ✓  350 [webkit] › e2e/select-all.spec.ts:71:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (4.5s)
+  ✓  351 [webkit] › e2e/screen-keys.spec.ts:84:3 › Calls ohne Maus: Listen, Suche, Transkript, Aufgabe, Umbenennen, Löschen (dark) (5.2s)
+  ✓  352 [webkit] › e2e/screen-keys.spec.ts:154:3 › People ohne Maus: Listen, Archiv mit Undo, Personenseite, Entwurf (dark) (6.0s)
+  ✓  353 [webkit] › e2e/screen-keys.spec.ts:260:3 › Tasks-Gantt ohne Maus: auf heute legen, verschieben, verknüpfen (dark) (3.1s)
+  ✓  354 [webkit] › e2e/screen-keys.spec.ts:316:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) (5.2s)
 
 
-  1) [webkit] › e2e/plan-steps.spec.ts:7:1 › Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide 
+  1) [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 320 · light 
 
-    Error: expect(locator).toBeChecked() failed
+    Test timeout of 30000ms exceeded.
 
-    Locator: getByTestId('team-plan-steps-form').getByTestId('team-plan-step').nth(2).getByRole('checkbox', { name: 'Draft the agenda' })
-    Expected: checked
-    Timeout: 5000ms
-    Error: element(s) not found
+    Error: locator.evaluate: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for locator('dialog:has(.row-peek-body)')
+
+
+      86 |       await expect(detail.getByLabel("Row title")).toHaveValue("Die Verwandlung");
+      87 |       // Auf dem ganzen Schirm wird nichts aufgezogen: keine Skalierung beim Öffnen (docs/design/elements.md, Abschnitt 5).
+    > 88 |       if (center) expect(await detail.evaluate(el => getComputedStyle(el).animationName)).toBe("fade-in");
+         |                                       ^
+      89 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(width);
+      90 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().left))).toBe(0);
+      91 |       await expect(detail.locator("h2").first()).toHaveText("Leseliste");
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-properties.spec.ts:88:39
+
+    Error Context: test-results/phone-properties-Zeilensei-61364-ion-per-Touch-·-320-·-light-webkit/error-context.md
+
+  2) [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 390 · dark 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: locator('dialog:has(.row-peek-body)').getByLabel('Row title')
+    Expected: "Die Verwandlung"
+    Error: Test timeout of 30000ms exceeded.
 
     Call log:
-      - Expect "toBeChecked" getByTestId('team-plan-steps-form').getByTestId('team-plan-step').nth(2).getByRole('checkbox', { name: 'Draft the agenda' }) with timeout 5000ms
-      - waiting for getByTestId('team-plan-steps-form').getByTestId('team-plan-step').nth(2).getByRole('checkbox', { name: 'Draft the agenda' })
+      - Expect "toHaveValue" locator('dialog:has(.row-peek-body)').getByLabel('Row title') with timeout 5000ms
+      - waiting for locator('dialog:has(.row-peek-body)').getByLabel('Row title')
 
 
-      30 |   await step(2).getByLabel("Title").fill("Send the invite");
-      31 |   await step(2).getByRole("checkbox", { name: "Find a venue" }).check();
-    > 32 |   await expect(step(2).getByRole("checkbox", { name: "Draft the agenda" })).toBeChecked();
-         |                                                                             ^
-      33 |   await shots(page, "team-plan-steps");
-      34 |   // ⌘↵ speichert auch direkt nach dem Ankreuzen (das Kästchen hat den Fokus)
-      35 |   await expect(step(2).getByRole("checkbox", { name: "Find a venue" })).toBeFocused();
-        at /home/runner/work/Based/Based/apps/web/e2e/plan-steps.spec.ts:32:77
+      84 |       await row.tap();
+      85 |       const detail = page.locator("dialog:has(.row-peek-body)");
+    > 86 |       await expect(detail.getByLabel("Row title")).toHaveValue("Die Verwandlung");
+         |                                                    ^
+      87 |       // Auf dem ganzen Schirm wird nichts aufgezogen: keine Skalierung beim Öffnen (docs/design/elements.md, Abschnitt 5).
+      88 |       if (center) expect(await detail.evaluate(el => getComputedStyle(el).animationName)).toBe("fade-in");
+      89 |       await expect.poll(() => detail.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(width);
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-properties.spec.ts:86:52
 
-    Error Context: test-results/plan-steps-Plan-frei-bauen-b0c1e-llel-einer-wartet-auf-beide-webkit/error-context.md
-
-  2) [webkit] › e2e/run-memories.spec.ts:19:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (dark) 
-
-    Error: expect(locator).toBeVisible() failed
-
-    Locator: getByText('Elija prefers short mails.')
-    Expected: visible
-    Error: strict mode violation: getByText('Elija prefers short mails.') resolved to 2 elements:
-        1) <span class="t-desc"> {"fact":"Elija prefers short mails."}</span> aka getByText('{"fact":"Elija prefers short mails."}', { exact: true })
-        2) <span class="t-desc"> {"facts":[{"fact":"Elija prefers short mails."},…</span> aka getByText('{"facts":[{"fact":"Elija')
-
-    Call log:
-      - Expect "toBeVisible" getByText('Elija prefers short mails.') with timeout 5000ms
-      - waiting for getByText('Elija prefers short mails.')
-
-
-      59 |     expect((await runOf(page, first.id)).result).toBe("Read the three pages.");
-      60 |     await page.getByTestId("team-tab-memory").click();
-    > 61 |     await expect(page.getByText("Elija prefers short mails.")).toBeVisible();
-         |                                                                ^
-      62 |     await expect(page.getByText("Elija works from Vienna.")).toBeVisible();
-      63 |
-      64 |     // Deny: nichts wird gespeichert, der Lauf gilt als erledigt, nicht als gescheitert.
-        at /home/runner/work/Based/Based/apps/web/e2e/run-memories.spec.ts:61:64
-
-    Error Context: test-results/run-memories-Merksätze-ein-77d43-sst-den-Lauf-erledigt-dark--webkit/error-context.md
+    Error Context: test-results/phone-properties-Zeilensei-da307-tion-per-Touch-·-390-·-dark-webkit/error-context.md
 
   2 flaky
-    [webkit] › e2e/plan-steps.spec.ts:7:1 › Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide 
-    [webkit] › e2e/run-memories.spec.ts:19:3 › Merksätze eines Laufs: eine Freigabe am Ende, Allow speichert sie, Deny lässt den Lauf erledigt (dark) 
+    [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 320 · light 
+    [webkit] › e2e/phone-properties.spec.ts:66:5 › Zeilenseite, Auswahl und Relation per Touch · 390 · dark 
   14 skipped
-  336 passed (13.6m)
+  336 passed (20.3m)
