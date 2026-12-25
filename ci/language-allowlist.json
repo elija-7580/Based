@@ -240,6 +240,12 @@
         "(?:until|through|thru|till|bis(?:\\s+zum)?)\\s+",
         "all[- ]?day|ganztägig|ganztaegig|ganztags"
       ]
+    },
+    "packages/brain/src/home/dayPage.ts": {
+      "reason": "Deutsche Monatsnamen in Seitennamen erkennen (Tagesseiten)",
+      "texts": [
+        "jan(?:uary|uar)?|jän(?:ner)?|feb(?:ruary|ruar|er)?|mar(?:ch)?|märz?|apr(?:il)?|may|mai|june?|juni|july?|juli|aug(?:ust)?|sept?(?:ember)?|o[ck]t(?:ober)?|nov(?:ember)?|de[cz](?:ember)?"
+      ]
     }
   }
 }
