@@ -32,6 +32,7 @@ export function attributeMemories(host: ToolHost, agent: { id: string; name: str
     ...(host.listed ? { listed: host.listed } : {}),
     isWrite: (n) => host.isWrite(n),
     recordsWrites: (n) => host.recordsWrites?.(n) ?? false,
+    settle: async (n, input, signal) => await host.settle?.(n, input, signal) ?? input,
     call: (n, input, signal) => host.call(n, withSavedBy(n, input, agent), signal),
   };
 }

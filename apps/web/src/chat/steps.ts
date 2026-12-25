@@ -63,7 +63,7 @@ function humanize(tool: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-const acpKind = (input: JSONValue | undefined): string | undefined => {
+export const acpKind = (input: JSONValue | undefined): string | undefined => {
   const kind = obj(input)?.kind;
   return typeof kind === "string" ? kind : undefined;
 };
@@ -79,10 +79,14 @@ export function stepLabel(name: string, input?: JSONValue): string {
   return title || "Step";
 }
 
+const MAILS = new Set(["mail_send", "mail_draft"]);
+
 /** Woran der Schritt arbeitet (Titel, Suchwort, Pfad, Befehl). Nie die Art aus dem Protokoll („execute“). */
 export function stepTarget(part: Pick<ChatPart, "detail" | "input" | "toolName">): string {
   const input = obj(part.input);
   const kind = acpKind(part.input);
+  // Eine Mail heißt nach ihrem Betreff oder Empfänger, nie nach der Kennung der Mail, die sie beantwortet.
+  if (input && MAILS.has(basedTool(part.toolName) ?? "") && !kind) return [input.subject, input.to].find((v): v is string => typeof v === "string" && !!v.trim()) ?? "";
   if (input && kind !== undefined && ("rawInput" in input || "path" in input || Object.keys(input).length === 1)) {
     // Schritt eines ACP-Agenten: `kind` ist die Art, das Ziel steht in `path` oder im rohen Aufruf.
     const raw = obj(input.rawInput);

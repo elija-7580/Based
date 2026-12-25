@@ -2,9 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useEffect, useRef, useState } from "react";
-import { BasedButton, BasedDialog, BasedIconButton, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
 import { download } from "../components/ImportExport.js";
-import { Icon } from "../icons.js";
 import { printHTML } from "../shell/print.js";
 import { paperBrief, paperDocument, paperEpub, paperLogo, type BriefInput, type PaperBrief } from "./paperBrief.js";
 import "./paperBrief.css";
@@ -31,10 +30,10 @@ function PaperView({ brief }: { brief: PaperBrief }) {
 }
 
 /**
- * Das Briefing zum Drucken. Am Telefon mit eigenem Knopf neben der Begrüßung; sonst öffnet es das Menü „More“ der
- * Kopfzeile: jeder neue Wert von `request` steht für einen Klick.
+ * Das Briefing zum Drucken, geöffnet aus dem Menü „More“ von Home: jeder neue Wert von `request` steht für einen Klick.
+ * Der Wert beim Einhängen zählt nicht, sonst ginge es nach dem Weg zur Agenda und zurück von selbst wieder auf.
  */
-export function HomeBriefExport({ request, ...props }: BriefInput & { request?: number | undefined }) {
+export function HomeBriefExport({ request, ...props }: BriefInput & { request: number }) {
   const [snapshot, setSnapshot] = useState<{ home: PaperBrief; focus: PaperBrief }>();
   const [focus, setFocus] = useState(false);
   const [error, setError] = useState("");
@@ -70,10 +69,14 @@ export function HomeBriefExport({ request, ...props }: BriefInput & { request?: 
 
   const show = useRef(open);
   show.current = open;
-  useEffect(() => { if (request) show.current(); }, [request]);
+  const seen = useRef(request);
+  useEffect(() => {
+    if (request === seen.current) return;
+    seen.current = request;
+    show.current();
+  }, [request]);
 
   return <>
-    {request === undefined ? <BasedIconButton label="Briefing" tooltip="Briefing" icon={<Icon name="export" size={16} />} onClick={open} /> : null}
     {brief && <BasedDialog open onClose={() => setSnapshot(undefined)} title="Briefing" width={640} testID="paper-brief"
       actions={<>
         <BasedButton label="Print / PDF" disabled={printing} onClick={print} />

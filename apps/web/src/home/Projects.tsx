@@ -7,6 +7,7 @@ import { projectSpentThisMonth, type AgentSnapshot, type domain } from "@based/b
 import { homeList, homeModel } from "@based/brain/home";
 import { BasedButton, BasedField, BasedMenu, BasedLinkRow, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
+import { useCreateIntent } from "../shell/createIntent.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import type { Route } from "../shell/router.js";
@@ -37,6 +38,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const [adding, setAdding] = useState(false);
   const [edit, setEdit] = useState("");
   const writable = state.status.state !== "readonly";
+  useCreateIntent("project", () => setAdding(true), writable && !!snap);
   // Aufgaben je Projekt aus dem Tracker (22.12.2026, ein Projekt): dieselben Zähler wie auf der Projektseite.
   const [taskCounts, setTaskCounts] = useState<ReadonlyMap<string, domain.ProjectCounts>>(new Map());
   const projects = snap?.projects;

@@ -63,18 +63,9 @@
 .shell[data-phone] .dbui-list-row[data-task="done"] > .dbui-list-title { color: var(--muted); text-decoration: line-through; }
 .shell[data-phone] .dbui-list-row[data-task="done"] > .dbui-list-props { opacity: .6; }
 
-/* Bereich Tasks: die Liste ist eine weiße Karte auf dem getönten Grund, wie Eingang und Start. */
-.shell[data-phone] .tasks-screen .dbui-root:not(.inline) { background: transparent; }
-.shell[data-phone] .tasks-screen .dbui-body[data-view-type="list"] { overflow: visible; }
-.shell[data-phone] .tasks-screen .shell-database.full { height: calc(100dvh - var(--phone-hit) - var(--space-6) - env(safe-area-inset-top)); }
-.shell[data-phone] .tasks-screen .page { padding-block-start: var(--space-2); }
-.shell[data-phone] .tasks-screen .dbui-actions .dbui-split-more { background: transparent; box-shadow: none; }
-.shell[data-phone] .tasks-screen .dbui-view-pill > button { background: var(--surface-card); box-shadow: var(--phone-edge); border-color: transparent; }
-.shell[data-phone] .tasks-screen .dbui-body[data-view-type="list"] .dbui-scroll { margin-inline: calc(-1 * var(--space-2)); padding: var(--space-half) var(--space-2) calc(var(--phone-hit) * 3 + env(safe-area-inset-bottom)); border: 0; }
-.shell[data-phone] .tasks-screen .dbui-body[data-view-type="list"] .dbui-vlist { margin: 0; box-sizing: content-box; border-block: var(--space-2) solid transparent; overflow: clip; border-radius: var(--phone-soft); background: var(--surface-card); box-shadow: var(--shadow-card); }
-.shell[data-phone] .tasks-screen .dbui-list-row[data-stacked] { padding-inline: var(--space-4); }
-.shell[data-phone] .tasks-screen .dbui-vitem:last-child .dbui-list-row { border-block-end: 0; }
-.shell[data-phone] .tasks-screen .dbui-root .dbui-new-row { padding-inline: var(--space-4); }
+/* Bereich Tasks: die Liste füllt die Höhe zwischen Kopf und Konsole (je eine Zeile, 3.25rem und 4.75rem). */
+.shell[data-phone] .tasks-screen .shell-database.full { height: calc(var(--phone-height, 100dvh) - 8.5rem - env(safe-area-inset-top) - max(0rem, env(safe-area-inset-bottom) - var(--space-5))); }
+.shell[data-phone] .tasks-screen .page { padding-block: 0; }
 
 /* To-dos in Seiten wie bei Things: Luft zwischen den Zeilen, Abschnitte mit einer Linie unter der Überschrift. */
 .shell[data-phone] .bx2-block[data-type="todo"] > .bx2-row { min-height: var(--phone-hit); align-items: center; box-sizing: border-box; }

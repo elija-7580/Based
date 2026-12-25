@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+/* global document, window, location */
+// Beispieldaten für die UI-Tests im Simulator (BasedUITests.swift). Läuft nur in Debug-Bauten und nur in einem leeren
+// Workspace des Test-Simulators.
+(async () => {
+  // Woran der Test sieht, dass alles liegt: der Name eines unsichtbaren Punkts.
+  const ready = () => {
+    const mark = document.createElement("div");
+    mark.setAttribute("role", "img"); mark.setAttribute("aria-label", "Examples ready");
+    mark.style.cssText = "position:fixed;left:0;top:50%;width:1px;height:1px;pointer-events:none";
+    document.body.append(mark); document.body.dataset.seeded = "";
+  };
+  if (localStorage.getItem("based-ui-test")) { ready(); return; }
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  while (!document.querySelector("[data-testid=based-root][data-ready]") || !window.__based) {
+    // Erster Start auf einem frischen Gerät: die Frage nach dem Anfang.
+    [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Start on this device")?.click();
+    await wait(200);
+  }
+  localStorage.setItem("based-ui-test", "1");
+  const c = window.__based.client, o = {};
+    const day = new Date(); day.setHours(0, 0, 0, 0); const at = (n) => (new Date(day.getFullYear(), day.getMonth(), day.getDate() + n).getTime() - 978307200000) / 1000;
+    const seed = async (title, props, rows, views) => {
+      const blockID = await c.command({ op: 'createDatabase', rows: 1, title }); const { store } = await c.openPage(blockID);
+      const block = store.blocks.get(blockID), dbID = block.props.databaseID, db = store.databases.get(dbID), now = (Date.now() - 978307200000) / 1000;
+      store.transact('Seed', (tx) => {
+        for (const x of [...store.children('d:' + dbID)]) tx.remove('block:' + x);
+        for (const v of [...store.views.values()]) if (v.blockID === blockID) tx.remove('view:' + v.id);
+        tx.put({ kind: 'database', data: { ...db, properties: [{ id: 'title', name: 'Name', type: 'title' }, ...props] } });
+        views.forEach((v, i) => tx.put({ kind: 'view', data: { id: title.slice(0, 3) + 'v' + i, databaseID: dbID, blockID, type: 'list', sortKey: 'a' + i, createdAt: now, updatedAt: now, stamp: db.stamp, properties: ['title', 'st', 'ch', 'du'].map((id) => ({ id, visible: true })), ...v } }));
+        tx.put({ kind: 'block', data: { ...block, props: { ...block.props, viewIDs: views.map((v, i) => title.slice(0, 3) + 'v' + i) } } });
+        rows.forEach((x, i) => tx.put({ kind: 'block', data: { id: crypto.randomUUID(), type: 'page', parent: 'd:' + dbID, sk: 'c0' + i, text: x[0], values: x[1], createdAt: now, updatedAt: now } }));
+      }); return blockID; };
+    const st = (id) => ({ status: { _0: id } }), sel = (id) => ({ select: { _0: id } }), dt = (n) => ({ date: { _0: { start: at(n), includeTime: false } } });
+    const sel2 = { id: 'ch', name: 'Channel', type: 'select', options: [{ id: 'bl', name: 'Blog', color: 'gray' }, { id: 'nl', name: 'Newsletter', color: 'gray' }, { id: 'ig', name: 'Instagram', color: 'gray' }, { id: 'yt', name: 'YouTube', color: 'gray' }] };
+    const status = { id: 'st', name: 'Status', type: 'status', options: [{ id: 'dr', name: 'Drafting', color: 'blue' }, { id: 'id', name: 'Idea', color: 'gray' }, { id: 'pb', name: 'Published', color: 'green' }], statusGroups: [{ id: 'g1', name: 'To-do', color: 'gray', optionIDs: ['id'] }, { id: 'g2', name: 'In progress', color: 'blue', optionIDs: ['dr'] }, { id: 'g3', name: 'Complete', color: 'green', optionIDs: ['pb'] }] };
+    
+    const sort = { sorts: [{ propertyID: 'du', ascending: true }] };
+    const views = [{ name: 'All', ...sort }, { name: 'Drafting', ...sort }, { name: 'Ideas', ...sort }, { name: 'Published', ...sort }];
+    o.t = await seed('Tasks this week', [{ id: 'st', name: 'Status', type: 'status', options: [{ id: 'to', name: 'To do', color: 'gray' }, { id: 'dn', name: 'Done', color: 'green' }], statusGroups: [{ id: 'g1', name: 'To-do', color: 'gray', optionIDs: ['to'] }, { id: 'g3', name: 'Complete', color: 'green', optionIDs: ['dn'] }] }, { id: 'du', name: 'Due', type: 'date' }],
+      [['Review the landing page copy', { st: st('to'), du: dt(0) }], ['Send invoice to Studio Nord', { st: st('to'), du: dt(0) }]], [{ name: 'List' }]);
+    o.p1 = await c.command({ op: 'createPage', title: 'Launch plan' }); o.p2 = await c.command({ op: 'createPage', title: 'Interview questions' }); 
+    o.db = await seed('Content plan', [status, { ...sel2 }, { id: 'du', name: 'Publish', type: 'date' }], [
+      ['Why we rebuilt our calendar', { st: st('dr'), ch: sel('bl'), du: dt(4) }], ['January issue', { st: st('dr'), ch: sel('nl'), du: dt(8) }], ['Studio tour in 60 seconds', { st: st('dr'), ch: sel('ig'), du: dt(12) }],
+      ['Notes from ten customer calls', { st: st('id'), ch: sel('bl'), du: dt(18) }], ['How we plan a week', { st: st('id'), ch: sel('yt'), du: dt(21) }], ['Reading list for founders', { st: st('id'), ch: sel('nl'), du: dt(29) }],
+      ['Hello, new website', { st: st('pb'), ch: sel('bl'), du: dt(-6) }], ['December issue', { st: st('pb'), ch: sel('nl'), du: dt(-13) }]], views);
+    const a = await c.agents({ op: 'createAgent', input: { name: 'Researcher', role: 'Research', instructions: 'Research.' } });
+    const w = await c.agents({ op: 'createProject', name: 'Website relaunch', goal: 'Ship the new site before the January launch' });
+    const n = await c.agents({ op: 'createProject', name: 'Newsletter', goal: 'One issue every second Friday' });
+    const run = (data) => c.agents({ op: 'createRun', data: { kind: 'request', agentID: a.id, ...data } });
+    await run({ status: 'done', title: 'Collect reader questions', projectID: n.id }); await run({ status: 'done', title: 'Outline the January issue', projectID: n.id }); await run({ status: 'queued', title: 'Write the January issue', projectID: n.id });
+    await run({ status: 'needsYou', title: 'Send the issue to 240 readers', approval: { name: 'mail_send', callID: 'request', arguments: { to: 'readers@example.invalid', subject: 'January: what changes for you', body: 'Hi everyone,\nthe new calendar is live. Three things are different from Monday on, and one of them saves you the weekly export.\n\nThe calendar now keeps drafts, so you can plan without sending invites.' } } });
+    await run({ status: 'needsYou', title: 'Book the studio for 14 January', approval: { name: 'calendar_create_event', callID: 'r2', arguments: { title: 'Studio', start: '2027-01-14T10:00' } } });
+    await run({ status: 'running', title: 'Compare pricing pages', projectID: w.id });
+    const q = await c.agents({ op: 'createTask', input: 'When does the lease for the studio end?', source: 'composer' });
+    const plan = { actions: [{ type: 'answer', id: 'a1', text: 'x', reason: '', confidence: 1 }] };
+    try { await c.agents({ op: 'apply', id: q.id, event: { type: 'understand' } }); await c.agents({ op: 'apply', id: q.id, event: { type: 'planned', plan, decisions: { a1: 'auto' }, next: 'executing' } });
+      await c.agents({ op: 'apply', id: q.id, event: { type: 'executed', applied: ['a1'], undo: [], result: 'Answered', answer: 'The lease ends on **31 March** ([Launch plan](based://page/' + o.p1 + ')). You can extend it by a year if you write to them before 31 January.' } }); } catch (e) { console.log('SEED', e.message); }
+    o.pr = w.id; await c.agents({ op: 'inboxSync' });
+  for (const title of ["Call the printer about the January issue", "Collect three quotes for the new site", "Renew the studio insurance"])
+    await c.command({ op: 'linkedTask', title, from: o.p1 });
+  for (const id of [o.p2, o.db, o.p1]) { location.hash = "page-" + id; await wait(700); }
+  location.hash = "home";
+  await wait(500);
+  // Auf dem frischen Gerät steht an Stelle von Home noch die Tour: überspringen und leer anfangen.
+  const press = (name) => [...document.querySelectorAll(".welcome button")].find((b) => b.textContent.trim().startsWith(name))?.click();
+  for (let i = 0; i < 20 && document.querySelector("[data-testid=welcome]"); i++) {
+    for (const name of ["Skip", "Start empty"]) press(name);
+    await wait(400);
+  }
+  location.hash = "home";
+  await wait(800);
+  ready();
+})().catch((e) => { document.title = "SEED " + e.message; console.error("SEED", e); });

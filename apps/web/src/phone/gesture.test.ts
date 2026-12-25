@@ -3,26 +3,26 @@
 import { describe, expect, it } from "vitest";
 import { lockGesture, progress, type Zone } from "./gesture.js";
 
-function lock(zone: Zone, x: number, y = 0, atTop = true, formatting = false) {
-  return lockGesture({ zone, width: 390, atTop, formatting }, x, y);
+function lock(zone: Zone, x: number, y = 0, atTop = true) {
+  return lockGesture({ zone, width: 390, atTop }, x, y);
 }
 
 describe("gesture intent", () => {
   it("leaves taps and ordinary scrolling alone", () => {
     expect(lock("tabs", 5, 4)).toBe("wait");
     expect(lock("agenda", -9, 8)).toBeUndefined();
-    expect(lock("ask", 2, -25)).toBeUndefined();
+    expect(lock("agenda", 2, -25)).toBeUndefined();
     expect(lock("pages", 0, 10, false)).toBeUndefined();
     expect(lock("page", -100)).toBeUndefined();
     expect(lock("writing", 65)).toBeUndefined();
-    expect(lock("writing", 65, 0, false, true)).toMatchObject({ action: "blocks" });
+    // Seitlich rollt die Schreibleiste selbst.
+    expect(lock("writing", -65)).toBeUndefined();
   });
   it("never wraps sections or reverses edge direction", () => {
     expect(lock("pages", 30)).toBeUndefined();
-    expect(lock("ask", -30)).toBeUndefined();
     expect(lock("back", -30)).toBeUndefined();
     expect(lock("forward", 30)).toBeUndefined();
-    expect(lock("agenda", -30)).toMatchObject({ action: "ask" });
+    expect(lock("agenda", -30)).toBeUndefined();
     expect(lock("agenda", 30)).toMatchObject({ action: "pages" });
   });
   it("accepts a deliberate flick but ignores noise and reversal", () => {

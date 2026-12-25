@@ -125,7 +125,7 @@ export function CalendarGrid(p:GridProps) {
       const hourHeight=timeline.current.offsetHeight/24;
       const visible=canvas.current.clientHeight-(canvas.current.querySelector(".cal-grid-head")?.clientHeight ?? 0);
       const start=firstVisibleMinute(now, days.includes(today), events, Math.max(100,visible) * 60 / Math.max(1,hourHeight)) / 60 * hourHeight;
-      canvas.current.scrollTop=start;
+      canvas.current.scrollTop=Math.max(0,start-10); // die Zahl steht mittig auf ihrer Linie
       if(view==="week" && days.includes(today)) {
         const width=timeline.current.offsetWidth/days.length;
         canvas.current.scrollLeft=Math.max(0,(days.indexOf(today)-1)*width);

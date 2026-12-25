@@ -32,6 +32,9 @@ describe("Freigaben", () => {
     const a = items[0]!;
     expect(a).toMatchObject({ kind: "approval", group: "decide", read: false, done: false, decision: { pending: true, tool: "trash_page", requestedBy: "claude-code" } });
     expect(a.sources.notificationIDs).toHaveLength(1);
+    // Eine AI-App ist kein Agent des Workspace: sie heißt überall, wie sie sich nennt, nie „Removed agent“.
+    expect(a.actor?.name).toBe("claude-code");
+    expect(s.inbox.notifications().map((n) => n.data.actor?.name)).toEqual(["claude-code"]);
     expect(a.actions).toEqual(expect.arrayContaining(["approve", "deny", "done"]));
 
     // „Erledigt“ über die Benachrichtigungen des Eintrags
