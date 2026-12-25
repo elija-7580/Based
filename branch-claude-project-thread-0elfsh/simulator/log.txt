@@ -1,300 +1,300 @@
-    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target x86_64-apple-watchos10.0-simulator -isysroot /Applications/Xcode_26.6.app/Contents/Developer/Platforms/WatchSimulator.platform/Developer/SDKs/WatchSimulator26.5.sdk -O0 -L/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -F/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator -Xlinker -rpath -Xlinker @executable_path -rdynamic -Xlinker -no_deduplicate -Xlinker -objc_abi_version -Xlinker 2 -e ___debug_blank_executor_main -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_dylib -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-DebugDylibPath-normal-x86_64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __debug_instlnm -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-DebugDylibInstallName-normal-x86_64.txt -Xlinker -filelist -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch-ExecutorLinkFileList-normal-x86_64.txt -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch.app-Simulated.xcent -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/BasedWatch.app-Simulated.xcent.der /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/BasedWatch.debug.dylib -Xlinker -no_adhoc_codesign -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/BasedWatch
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_AvailabilityInternal-1LWGB74BPW8LENPPJJP279DR8.pcm
-
-CreateUniversalBinary /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.app/BasedWatch normal arm64\ x86_64 (in target 'BasedWatch' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo -create /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/arm64/Binary/BasedWatch /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-watchsimulator/BasedWatch.build/Objects-normal/x86_64/Binary/BasedWatch -output /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-watchsimulator/BasedWatch.app/BasedWatch
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_float-CG2U10K5OOKOKASE3IBOBXVX9.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/ptrcheck-Z5DWNRO4BDQ5L4DB3QBUKTWM.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/DeveloperToolsSupport-NG893D32KV4S77G0OQPW52PV.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/ptrauth-CRCUJCVSGS7N3GTRNR0T6R85P.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_stdbool-5AGYG9QG38WQ2GAT3Y31AKCB9.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_stddef-2U51LVQ0GCQB8NXNKSMZB5ZJH.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_DarwinFoundation1-CHIFZT6G4ESV6AA5DW3ZOBFSI.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/ActivityKit-6B0MMY7NOKEK9YO11949TSYWL.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/ExtensionFoundation-7V8ZYPOGVWJ5V5Q7R98UV4JIS.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_limits-7YD5FTIUDWKWPQBTGD2SO06PD.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_stdarg-3T106RWDDCBJOBF12SUB362KK.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_DarwinFoundation2-ILBGA7YVDS6U2L3KOVPE8PSO.pcm
-
-Touch /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex (in target 'BasedActivity' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /usr/bin/touch -c /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/BasedActivity.appex
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_stdint-DT8OJYRNRW1FNDWUYHOTB4FF3.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/sys_types-7IU3NMLZ7MQDRWYC0V90RDQSA.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_stdatomic-8TKTXPAQMPOX7DIKS7HUASVUV.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_intrinsics-15K8TLVS01IP5DCXZQO45OVQH.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_tgmath-69FU6UGQWZBY5LBMLIER74ODD.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_DarwinFoundation3-3BMHQUQLCW1L7EB2MLVFFX7W3.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/simd-4HY8YZAIRWRP8FCATQCIDQWTS.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_inttypes-BB5NA9X32LPG63IIXAQRXRMBA.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Spatial-C0JKT9ZN9JTCXNVONXBYUJNQU.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Darwin-BIDUVLW1NCQB281VVKUB4H73H.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/MachO-A93E1DLAXNMPX5HO6ECTHKK4.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/ObjectiveC-1F3X5B6SPBP45KF39TCBEES4U.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os_object-97I3TAGAU9QH78SFWFNIHINKE.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os_workgroup-EUIMVDWK5UMKY6ZG2JUTZH0W2.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Dispatch-4TTZYCHV8WJ3WZC5SUS0TQYH7.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/dnssd-1DFX8FCG6SA93QT7T7GRCS82V.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/XPC-87IGM9AHCSAF57FD5US2F0WZ0.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreFoundation-DM4Q1YQE7C94G20D0E7WKW58C.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os-5XMO3GTMEPF4XGDT8QJ12UQV4.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreGraphics-78GE13SQPSW8F6K1NV24HWDBD.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CFNetwork-C477Q6E1R582I8D4NC7MX1IHR.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreText-5HE74JO3EC93D4UCCJJRY0K0R.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/ImageIO-8MA1CZV3XAZTWUM6XG8WVH302.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Security-EJM9DLA952O9911SJ0C7KBYBS.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Foundation-8KMO5I9DI01K8EPFOMMHPZYCZ.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Symbols-7MUJHJTVCNSUJOCYXFOEHI7K0.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreTransferable-5AL2JODX6ZMY492MWVP6MZB8P.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/WatchConnectivity-331Q0DXAFP4O6H4CMLXGFWNGT.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/RelevanceKit-744WC342G2YTMTCVXFUUCCIG2.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_LocationEssentials-5TCIY5Z7W9YA8I0XOND15PBRX.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UniformTypeIdentifiers-8UGBCBESFRH4UJ6140GG4919O.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreLocation-69EXV18ALWWZLSTA0MM2WIRT8.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreSpotlight-9344WU3D1OV709TDHK64TCUWK.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Accessibility-6ELBDP30SQ1OXOHQNIHI6LC9P.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/OSLog-EJL9HZFKY2Q9HJ6MDXXSX1ATG.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UIUtilities-75YT2D45PZRIOQQTN9BPNC5QH.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UserNotifications-DF0V1TJUTS01Q6V5PPG5POWCO.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Network-27IX64CX0JIL75OX6KWMYNXOD.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/OpenGLES-BMMMK02NJ8FLHXD5ETHA78PVO.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/IOSurface-ELFCNO0CZR90KAS0UB9SKFEZI.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/AppIntents-2NSNTD8CA4LHW95ZOEDE6U1P6.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Metal-7SZ4QT2KV53WQWGOKLQSBTRKJ.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/DataDetection-ENLPC39QIPF6FMIYHU7A5VKSY.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreVideo-B844RQL4BTH6VXUWU0VWQHM7F.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/FileProvider-4MCRV4J3MI1MKO96CGEXBTTJU.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreImage-CX89PH8FD35CK87LAMLRDKEZH.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/QuartzCore-9NZBAXIW2FQMTZF99W76N15RN.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/LocalAuthentication-6ZO8RDKUWK484W9M5VIW9QYDW.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/SwiftUICore-7JTXYOWHM5YLOGHNY8YU4P2NP.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UIKit-1Z877IRTI77TS81BIQOV0J2PO.pcm
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/WebKit-5YU5OSRVGOTMHEODA00HX1GRS.pcm
-
-SwiftEmitModule normal arm64 Emitting\ module\ for\ Based (in target 'Based' from project 'Based')
-
-EmitSwiftModule normal arm64 (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 Compiling\ AppRoutes.swift,\ BasedApp.swift,\ BundleHost.swift,\ CaptureQueue.swift,\ Haptics.swift /Users/runner/work/Based/Based/apps/mobile/ios/Shared/AppRoutes.swift /Users/runner/work/Based/Based/apps/mobile/ios/App/BasedApp.swift /Users/runner/work/Based/Based/apps/mobile/ios/App/BundleHost.swift /Users/runner/work/Based/Based/apps/mobile/ios/Shared/CaptureQueue.swift /Users/runner/work/Based/Based/apps/mobile/ios/App/Haptics.swift (in target 'Based' from project 'Based')
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/Shared/AppRoutes.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/App/BasedApp.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/App/BundleHost.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/Shared/CaptureQueue.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/App/Haptics.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftDriverJobDiscovery normal arm64 Emitting module for Based (in target 'Based' from project 'Based')
-
-SwiftDriver\ Compilation\ Requirements Based normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Based -Onone @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -F /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-generated-files.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-own-target-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-project-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based-Swift.h -working-directory /Users/runner/work/Based/Based/apps/mobile/ios -experimental-emit-module-separately -disable-cmo
-
-SwiftDriverJobDiscovery normal arm64 Compiling AppRoutes.swift, BasedApp.swift, BundleHost.swift, CaptureQueue.swift, Haptics.swift (in target 'Based' from project 'Based')
-
-SwiftCompile normal arm64 Compiling\ WatchCapture.swift,\ WatchCaptureTransfer.swift,\ WorkspaceMove.swift,\ GeneratedAssetSymbols.swift /Users/runner/work/Based/Based/apps/mobile/ios/App/WatchCapture.swift /Users/runner/work/Based/Based/apps/watch/Shared/WatchCaptureTransfer.swift /Users/runner/work/Based/Based/apps/mobile/ios/App/WorkspaceMove.swift /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'Based' from project 'Based')
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/App/WatchCapture.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/watch/Shared/WatchCaptureTransfer.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/App/WorkspaceMove.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/GeneratedAssetSymbols.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftMergeGeneratedHeaders /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/Based-Swift.h /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based-Swift.h (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-swiftHeaderTool -arch arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based-Swift.h -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/Based-Swift.h
-
-SwiftDriverJobDiscovery normal arm64 Compiling WatchCapture.swift, WatchCaptureTransfer.swift, WorkspaceMove.swift, GeneratedAssetSymbols.swift (in target 'Based' from project 'Based')
-
-Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.swiftmodule/arm64-apple-ios-simulator.swiftmodule /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.swiftmodule (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.swiftmodule /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.swiftmodule/arm64-apple-ios-simulator.swiftmodule
-
-Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.swiftmodule/arm64-apple-ios-simulator.swiftdoc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.swiftdoc (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.swiftdoc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.swiftmodule/arm64-apple-ios-simulator.swiftdoc
-
-Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.swiftmodule/arm64-apple-ios-simulator.abi.json /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.abi.json (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.abi.json /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.swiftmodule/arm64-apple-ios-simulator.abi.json
-
-Copy /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.swiftsourceinfo (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.swiftsourceinfo /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/Based.swiftmodule/Project/arm64-apple-ios-simulator.swiftsourceinfo
-
-SwiftCompile normal arm64 Compiling\ NativeBars.swift,\ NativeInbox.swift,\ RecordingActivity.swift,\ RecordingStatus.swift /Users/runner/work/Based/Based/apps/mobile/ios/App/NativeBars.swift /Users/runner/work/Based/Based/apps/mobile/ios/App/NativeInbox.swift /Users/runner/work/Based/Based/apps/mobile/ios/Recording/RecordingActivity.swift /Users/runner/work/Based/Based/apps/mobile/ios/App/RecordingStatus.swift (in target 'Based' from project 'Based')
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/App/NativeBars.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/App/NativeInbox.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/Recording/RecordingActivity.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/App/RecordingStatus.swift (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftDriverJobDiscovery normal arm64 Compiling NativeBars.swift, NativeInbox.swift, RecordingActivity.swift, RecordingStatus.swift (in target 'Based' from project 'Based')
-
-SwiftDriver\ Compilation Based normal arm64 com.apple.xcode.tools.swift.compiler (in target 'Based' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-Swift-Compilation -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name Based -Onone @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.SwiftFileList -DDEBUG -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -F /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-generated-files.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-own-target-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Based-project-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/Based.build/Objects-normal/arm64/Based-Swift.h -working-directory /Users/runner/work/Based/Based/apps/mobile/ios -experimental-emit-module-separately -disable-cmo
-
-ProcessProductPackaging "" /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.xctest-Simulated.xcent (in target 'BasedUITests' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-    Entitlements:
-    
-    {
-    "application-identifier" = "FAKETEAMID.com.friedrich-ulrich.based.next.uitests.xctrunner";
-    "keychain-access-groups" =     (
-        "FAKETEAMID.com.friedrich-ulrich.based.next.uitests.xctrunner"
-    );
-}
-    
-    builtin-productPackagingUtility -entitlements -format xml -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.xctest-Simulated.xcent
-
-ProcessProductPackagingDER /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.xctest-Simulated.xcent /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.xctest-Simulated.xcent.der (in target 'BasedUITests' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    /usr/bin/derq query -f xml -i /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.xctest-Simulated.xcent -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests.xctest-Simulated.xcent.der --raw
-
-SwiftDriver BasedUITests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'BasedUITests' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-SwiftDriver -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name BasedUITests -Onone @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -parse-as-library -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-generated-files.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-own-target-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-project-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests-Swift.h -working-directory /Users/runner/work/Based/Based/apps/mobile/ios -experimental-emit-module-separately -disable-cmo
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-BTNSADQL97VN9K99B2CEJM8ZT.pcm
-
-SwiftExplicitDependencyCompileModuleFromInterface arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCUIAutomation-3B7X236WW9OD8.swiftmodule
-
-SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-9TO69R6VPO17XBGZHF50J10WC.pcm
-
-SwiftExplicitDependencyCompileModuleFromInterface arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules/XCTest-2RKLA5YY7Q3L5.swiftmodule
-
-SwiftEmitModule normal arm64 Emitting\ module\ for\ BasedUITests (in target 'BasedUITests' from project 'Based')
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift (in target 'BasedUITests' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-
-SwiftCompile normal arm64 Compiling\ BasedUITests.swift /Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift (in target 'BasedUITests' from project 'Based')
-Failed frontend command:
-/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c -primary-file /Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift -emit-dependencies-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.d -emit-const-values-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.swiftconstvalues -emit-reference-dependencies-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.swiftdeps -serialize-diagnostics-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.dia -target arm64-apple-ios17.0-simulator -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libFoundationMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#FoundationMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libObservationMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#ObservationMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libPreviewsMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#PreviewsMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libSwiftMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#SwiftMacros -load-resolved-plugin /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/lib/swift/host/plugins/libSwiftUIMacros.dylib\#/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/usr/bin/swift-plugin-server\#SwiftUIMacros -disable-implicit-swift-modules -Xcc -fno-implicit-modules -Xcc -fno-implicit-module-maps -explicit-swift-module-map-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests-dependencies-1.json -debug-module-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.swiftmodule -Xllvm -aarch64-use-tbi -enable-objc-interop -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -I /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -no-color-diagnostics -Xcc -fno-color-diagnostics -enable-testing -g -debug-info-format\=dwarf -dwarf-version\=4 -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -swift-version 5 -Onone -D DEBUG -serialize-debugging-options -const-gather-protocols-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests_const_extract_protocols.json -enable-experimental-feature DebugDescriptionMacro -module-alias Testing\=_Testing_Unavailable -enable-bare-slash-regex -empty-abi-descriptor -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Session.modulevalidation -Xcc -working-directory -Xcc /Users/runner/work/Based/Based/apps/mobile/ios -enable-anonymous-context-mangled-names -file-compilation-dir /Users/runner/work/Based/Based/apps/mobile/ios -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -Xcc -ivfsstatcache -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/swift-overrides.hmap -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-generated-files.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-own-target-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-project-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/DerivedSources -Xcc -DDEBUG\=1 -no-auto-bridging-header-chaining -module-name BasedUITests -frontend-parseable-output -disable-clang-spi -clang-target arm64-apple-ios26.5-simulator -target-sdk-version 26.5 -target-sdk-name iphonesimulator26.5 -in-process-plugin-server-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/libSwiftInProcPluginServer.dylib -parse-as-library -o /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.o -index-unit-output-path /Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.o
-
-SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift (in target 'BasedUITests' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:88:84: error: incorrect argument label in call (have 'withTimeout:', expected 'timeout:')
-        XCTAssertTrue(app.navigationBars.buttons["native-back"].waitForNonExistence(withTimeout: 8), "The swipe from the edge did not go back")
-                                                                                   ^~~~~~~~~~~~
-                                                                                    timeout
-
-SwiftDriverJobDiscovery normal arm64 Emitting module for BasedUITests (in target 'BasedUITests' from project 'Based')
-
-SwiftDriver\ Compilation\ Requirements BasedUITests normal arm64 com.apple.xcode.tools.swift.compiler (in target 'BasedUITests' from project 'Based')
-    cd /Users/runner/work/Based/Based/apps/mobile/ios
-    builtin-Swift-Compilation-Requirements -- /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -module-name BasedUITests -Onone @/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.SwiftFileList -DDEBUG -module-alias Testing\=_Testing_Unavailable -plugin-path /Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro -sdk /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk -target arm64-apple-ios17.0-simulator -g -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -Xfrontend -serialize-debugging-options -enable-testing -Xcc -D_LIBCPP_HARDENING_MODE\=_LIBCPP_HARDENING_MODE_DEBUG -swift-version 5 -I /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -Isystem /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/usr/lib -F /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks -F /Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/Developer/Library/Frameworks -parse-as-library -c -j3 -enable-batch-mode -incremental -Xcc -ivfsstatcache -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/SDKStatCaches.noindex/iphonesimulator26.5-23F81a-688ef53f1462e2c8f657fdc38a81448ff45c64a1807a658693f2a61704f17a36.sdkstatcache -output-file-map /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests-OutputFileMap.json -use-frontend-parseable-output -save-temps -no-color-diagnostics -explicit-module-build -module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/SwiftExplicitPrecompiledModules -clang-scanner-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -sdk-module-cache-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex -serialize-diagnostics -emit-dependencies -emit-module -emit-module-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests.swiftmodule -validate-clang-modules-once -clang-build-session-file /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Session.modulevalidation -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/swift-overrides.hmap -emit-const-values -Xfrontend -const-gather-protocols-file -Xfrontend /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests_const_extract_protocols.json -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-generated-files.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-own-target-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-all-target-headers.hmap -Xcc -iquote -Xcc /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/BasedUITests-project-headers.hmap -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Products/Debug-iphonesimulator/include -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/DerivedSources-normal/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/DerivedSources/arm64 -Xcc -I/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/DerivedSources -Xcc -DDEBUG\=1 -emit-objc-header -emit-objc-header-path /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Build/Intermediates.noindex/Based.build/Debug-iphonesimulator/BasedUITests.build/Objects-normal/arm64/BasedUITests-Swift.h -working-directory /Users/runner/work/Based/Based/apps/mobile/ios -experimental-emit-module-separately -disable-cmo
-
-** TEST BUILD FAILED **
-
-
-The following build commands failed:
-	SwiftCompile normal arm64 Compiling\ BasedUITests.swift /Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift (in target 'BasedUITests' from project 'Based')
-	SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift (in target 'BasedUITests' from project 'Based')
-	Building project Based for testing with scheme BasedUITests
-(3 failures)
+    t =    15.25s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    15.28s         Checking existence of `"Examples ready" Image`
+    t =    19.80s         Capturing element debug description
+    t =    20.24s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    20.27s         Checking existence of `"Examples ready" Image`
+    t =    22.18s         Capturing element debug description
+    t =    22.27s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    22.28s         Checking existence of `"Examples ready" Image`
+    t =    22.57s Waiting 5.0s for TabBar (First Match) to exist
+    t =    23.62s     Checking `Expect predicate `existsNoRetry == 1` for object TabBar (First Match)`
+    t =    23.62s         Checking existence of `TabBar (First Match)`
+    t =    27.68s Find the "Home" Button
+    t =    28.13s Swipe up WebView (First Match)
+    t =    28.13s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    28.13s     Find the WebView (First Match)
+    t =    28.21s     Check for interrupting elements affecting WebView
+    t =    28.45s     Synthesize event
+    t =    29.53s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    33.70s Tap Target Application 'com.friedrich-ulrich.based.next'[0.00, 0.00] -> (60.0, 20.0)
+    t =    33.70s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    33.71s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    33.87s     Check for interrupting elements affecting "Based" Application
+    t =    33.96s     Synthesize event
+    t =    33.97s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    34.03s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    34.10s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    34.46s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    35.75s Swipe up WebView (First Match)
+    t =    35.75s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    35.76s     Find the WebView (First Match)
+    t =    36.24s     Check for interrupting elements affecting WebView
+    t =    36.36s     Synthesize event
+    t =    37.20s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    39.15s Waiting 8.0s for "Home" Button to exist
+    t =    40.21s     Checking `Expect predicate `existsNoRetry == 1` for object "Home" Button`
+    t =    40.21s         Checking existence of `"Home" Button`
+    t =    40.30s Tap "Home" Button
+    t =    40.30s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    40.31s     Find the "Home" Button
+    t =    40.38s     Check for interrupting elements affecting "Home" Button
+    t =    40.45s     Synthesize event
+    t =    40.77s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    42.79s Waiting 8.0s for "native-Create" Button to exist
+    t =    43.81s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Create" Button`
+    t =    43.81s         Checking existence of `"native-Create" Button`
+    t =    43.87s Tap "native-Create" Button
+    t =    43.87s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    43.88s     Find the "native-Create" Button
+    t =    43.92s     Check for interrupting elements affecting "native-Create" Button
+    t =    44.03s     Synthesize event
+    t =    44.38s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    46.97s Waiting 5.0s for "Quick note" Button to exist
+    t =    47.99s     Checking `Expect predicate `existsNoRetry == 1` for object "Quick note" Button`
+    t =    47.99s         Checking existence of `"Quick note" Button`
+    t =    48.43s Tap Target Application 'com.friedrich-ulrich.based.next'[0.10, 0.60]
+    t =    48.44s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    48.44s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    48.53s     Check for interrupting elements affecting "Based" Application
+    t =    48.62s     Synthesize event
+    t =    48.63s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    48.68s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    48.76s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    49.14s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    51.04s Waiting 8.0s for "Inbox" Button to exist
+    t =    52.09s     Checking `Expect predicate `existsNoRetry == 1` for object "Inbox" Button`
+    t =    52.09s         Checking existence of `"Inbox" Button`
+    t =    52.17s Tap "Inbox" Button
+    t =    52.17s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    52.18s     Find the "Inbox" Button
+    t =    52.30s     Check for interrupting elements affecting "Inbox" Button
+    t =    52.44s     Synthesize event
+    t =    52.88s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    55.77s Waiting 8.0s for Any (First Match) to exist
+    t =    56.84s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    56.84s         Checking existence of `Any (First Match)`
+    t =    57.14s Tap Any (First Match)
+    t =    57.14s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    57.15s     Find the Any (First Match)
+    t =    57.40s     Check for interrupting elements affecting "A tool asks for your approval · Send the issue to 240 readers" Other
+    t =    57.45s     Synthesize event
+    t =    57.82s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    60.53s Waiting 8.0s for "native-back" Button to exist
+    t =    61.63s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =    61.63s         Checking existence of `"native-back" Button`
+    t =    62.66s Tap "native-back" Button
+    t =    62.66s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    62.67s     Find the "native-back" Button
+    t =    62.95s     Check for interrupting elements affecting "native-back" Button
+    t =    63.06s     Synthesize event
+    t =    63.46s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    65.44s Checking existence of `"native-back" Button`
+    t =    65.52s Waiting 8.0s for "Tasks" Button to exist
+    t =    66.55s     Checking `Expect predicate `existsNoRetry == 1` for object "Tasks" Button`
+    t =    66.55s         Checking existence of `"Tasks" Button`
+    t =    66.84s Tap "Tasks" Button
+    t =    66.84s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    66.84s     Find the "Tasks" Button
+    t =    67.07s     Check for interrupting elements affecting "Tasks" Button
+    t =    67.27s     Synthesize event
+    t =    67.75s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    70.63s Waiting 8.0s for "Home" Button to exist
+    t =    71.68s     Checking `Expect predicate `existsNoRetry == 1` for object "Home" Button`
+    t =    71.68s         Checking existence of `"Home" Button`
+    t =    71.74s Tap "Home" Button
+    t =    71.74s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    71.74s     Find the "Home" Button
+    t =    71.80s     Check for interrupting elements affecting "Home" Button
+    t =    71.87s     Synthesize event
+    t =    72.51s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    74.96s Waiting 8.0s for Any (First Match) to exist
+    t =    76.01s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    76.01s         Checking existence of `Any (First Match)`
+    t =    76.29s Tap Any (First Match)
+    t =    76.29s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    76.30s     Find the Any (First Match)
+    t =    76.54s     Check for interrupting elements affecting "Content plan Now" Button
+    t =    76.65s     Synthesize event
+    t =    76.97s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    78.50s Waiting 8.0s for "native-back" Button to exist
+    t =    79.54s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =    79.54s         Checking existence of `"native-back" Button`
+    t =    79.73s Tap "native-back" Button
+    t =    79.73s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    79.73s     Find the "native-back" Button
+    t =    79.89s     Check for interrupting elements affecting "native-back" Button
+    t =    80.21s     Synthesize event
+    t =    80.64s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    82.69s Waiting 8.0s for Any (First Match) to exist
+    t =    83.72s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    83.72s         Checking existence of `Any (First Match)`
+    t =    84.11s Tap Any (First Match)
+    t =    84.11s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    84.11s     Find the Any (First Match)
+    t =    84.38s     Check for interrupting elements affecting "Launch plan 1m" Button
+    t =    84.48s     Synthesize event
+    t =    84.81s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    86.03s Waiting 15.0s for "native-Page comments" Button to exist
+    t =    87.08s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Page comments" Button`
+    t =    87.08s         Checking existence of `"native-Page comments" Button`
+    t =    87.47s Press Target Application 'com.friedrich-ulrich.based.next'[0.01, 0.50] for 0.1 seconds, then drag to Target Application 'com.friedrich-ulrich.based.next'[0.85, 0.50] with velocity of 500.00 pixels per second, and then hold for 0.1 seconds 
+    t =    87.47s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    87.48s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    87.62s     Check for interrupting elements affecting "Based" Application
+    t =    87.70s     Synthesize event
+    t =    87.72s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    87.78s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    87.86s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    87.94s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    88.02s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    89.18s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    89.22s Waiting 8.0s for "native-back" Button to not exist
+    t =    90.28s     Checking `Expect predicate `existsNoRetry == 0` for object "native-back" Button`
+    t =    90.28s         Checking existence of `"native-back" Button`
+    t =    90.69s Waiting 8.0s for Any (First Match) to exist
+    t =    91.72s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    91.72s         Checking existence of `Any (First Match)`
+    t =    92.09s Tap Any (First Match)
+    t =    92.09s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    92.10s     Find the Any (First Match)
+    t =    92.68s     Check for interrupting elements affecting "Launch plan Now" Button
+    t =    92.81s     Synthesize event
+    t =    93.14s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    94.39s Waiting 8.0s for "native-Page menu" Button to exist
+    t =    95.42s     Checking `Expect predicate `existsNoRetry == 1` for object "native-Page menu" Button`
+    t =    95.42s         Checking existence of `"native-Page menu" Button`
+    t =    95.57s Tap "native-Page menu" Button
+    t =    95.58s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    95.58s     Find the "native-Page menu" Button
+    t =    95.71s     Check for interrupting elements affecting "native-Page menu" Button
+    t =    95.80s     Synthesize event
+    t =    96.17s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    99.06s Waiting 5.0s for "Version history" Button to exist
+    t =   100.07s     Checking `Expect predicate `existsNoRetry == 1` for object "Version history" Button`
+    t =   100.07s         Checking existence of `"Version history" Button`
+    t =   100.46s Tap Target Application 'com.friedrich-ulrich.based.next'[0.10, 0.60]
+    t =   100.46s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   100.47s     Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   100.53s     Check for interrupting elements affecting "Based" Application
+    t =   100.60s     Synthesize event
+    t =   100.61s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   100.66s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   100.74s         Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   101.17s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   103.14s Waiting 8.0s for "native-back" Button to exist
+    t =   104.17s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   104.17s         Checking existence of `"native-back" Button`
+    t =   104.20s Tap "native-back" Button
+    t =   104.20s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   104.21s     Find the "native-back" Button
+    t =   104.24s     Check for interrupting elements affecting "native-back" Button
+    t =   104.31s     Synthesize event
+    t =   104.63s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   106.65s Waiting 8.0s for "native-ask" Button to exist
+    t =   107.72s     Checking `Expect predicate `existsNoRetry == 1` for object "native-ask" Button`
+    t =   107.72s         Checking existence of `"native-ask" Button`
+    t =   107.89s Tap "native-ask" Button
+    t =   107.89s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   107.90s     Find the "native-ask" Button
+    t =   108.06s     Check for interrupting elements affecting "native-ask" Button
+    t =   108.22s     Synthesize event
+    t =   108.54s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   112.99s Find the TabBar (First Match)
+    t =   114.22s     Find the TabBar (First Match) (retry 1)
+    t =   115.41s     Find the TabBar (First Match) (retry 2)
+    t =   115.69s Waiting 8.0s for "Close" Button to exist
+    t =   116.74s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
+    t =   116.74s         Checking existence of `"Close" Button`
+    t =   116.95s Tap "Close" Button
+    t =   116.95s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   116.95s     Find the "Close" Button
+    t =   117.15s     Check for interrupting elements affecting "Close" Button
+    t =   117.21s     Synthesize event
+    t =   117.70s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   119.81s Waiting 8.0s for Any (First Match) to exist
+    t =   120.84s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   120.84s         Checking existence of `Any (First Match)`
+    t =   121.14s Tap Any (First Match)
+    t =   121.14s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   121.14s     Find the Any (First Match)
+    t =   121.40s     Check for interrupting elements affecting "When does the lease for the studio end? The lease ends on 31 March (Launch plan). You can extend it by a year if you write to them before 31 January. 1m" Button
+    t =   121.49s     Synthesize event
+    t =   121.79s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   123.21s Waiting 8.0s for "Close" Button to exist
+    t =   124.25s     Checking `Expect predicate `existsNoRetry == 1` for object "Close" Button`
+    t =   124.26s         Checking existence of `"Close" Button`
+    t =   124.39s Tap "Close" Button
+    t =   124.39s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   124.40s     Find the "Close" Button
+    t =   124.49s     Check for interrupting elements affecting "Close" Button
+    t =   124.55s     Synthesize event
+    t =   124.86s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   126.07s Waiting 8.0s for "Search" Button to exist
+    t =   127.12s     Checking `Expect predicate `existsNoRetry == 1` for object "Search" Button`
+    t =   127.12s         Checking existence of `"Search" Button`
+    t =   127.23s Tap "Search" Button
+    t =   127.23s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   127.24s     Find the "Search" Button
+    t =   127.33s     Check for interrupting elements affecting "Search" Button
+    t =   127.44s     Synthesize event
+    t =   128.00s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   130.72s Waiting 5.0s for Keyboard (First Match) to exist
+    t =   131.72s     Checking `Expect predicate `existsNoRetry == 1` for object Keyboard (First Match)`
+    t =   131.72s         Checking existence of `Keyboard (First Match)`
+    t =   131.78s Find the "Close search" Button
+    t =   132.19s Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =   132.23s Waiting 8.0s for Any (First Match) to exist
+    t =   133.26s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   133.26s         Checking existence of `Any (First Match)`
+    t =   133.58s Tap Any (First Match)
+    t =   133.59s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   133.59s     Find the Any (First Match)
+    t =   133.88s     Check for interrupting elements affecting "Calendar" Other
+    t =   133.96s     Synthesize event
+    t =   134.54s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   136.95s Waiting 8.0s for "native-back" Button to exist
+    t =   137.99s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =   137.99s         Checking existence of `"native-back" Button`
+    t =   138.19s Tap "native-back" Button
+    t =   138.19s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   138.20s     Find the "native-back" Button
+    t =   138.37s     Check for interrupting elements affecting "native-back" Button
+    t =   138.46s     Synthesize event
+    t =   138.87s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   140.84s Waiting 8.0s for "Search" Button to exist
+    t =   141.89s     Checking `Expect predicate `existsNoRetry == 1` for object "Search" Button`
+    t =   141.89s         Checking existence of `"Search" Button`
+    t =   142.04s Tap "Search" Button
+    t =   142.04s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   142.04s     Find the "Search" Button
+    t =   142.15s     Check for interrupting elements affecting "Search" Button
+    t =   142.27s     Synthesize event
+    t =   142.90s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   144.60s Waiting 8.0s for "Close search" Button to exist
+    t =   145.64s     Checking `Expect predicate `existsNoRetry == 1` for object "Close search" Button`
+    t =   145.64s         Checking existence of `"Close search" Button`
+    t =   145.84s Tap "Close search" Button
+    t =   145.84s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   145.85s     Find the "Close search" Button
+    t =   146.05s     Check for interrupting elements affecting "Close search" Button
+    t =   146.12s     Synthesize event
+    t =   146.48s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   148.56s Find the "Home" Button
+    t =   148.67s Tear Down
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (149.258 seconds).
+Test Suite 'BasedUITests' passed at 2026-12-25 05:41:09.404.
+	 Executed 1 test, with 0 failures (0 unexpected) in 149.258 (149.260) seconds
+Test Suite 'BasedUITests.xctest' passed at 2026-12-25 05:41:09.406.
+	 Executed 1 test, with 0 failures (0 unexpected) in 149.258 (149.263) seconds
+Test Suite 'All tests' passed at 2026-12-25 05:41:09.407.
+	 Executed 1 test, with 0 failures (0 unexpected) in 149.258 (149.264) seconds
+2026-12-25 05:41:11.868 xcodebuild[21711:68395] [MT] IDETestOperationsObserverDebug: 190.238 elapsed -- Testing started completed.
+2026-12-25 05:41:11.868 xcodebuild[21711:68395] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-25 05:41:11.868 xcodebuild[21711:68395] [MT] IDETestOperationsObserverDebug: 190.238 sec, +190.238 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.25_05-37-56-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

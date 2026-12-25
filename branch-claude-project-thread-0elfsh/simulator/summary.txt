@@ -1,3 +1,13 @@
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:88:84: error: incorrect argument label in call (have 'withTimeout:', expected 'timeout:')
-** TEST BUILD FAILED **
-The following build commands failed:
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:20: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The examples did not load
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:21: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - No tab bar
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:49: error: -[BasedUITests.BasedUITests testWalk] : Failed to get matching snapshot: No matches found for Descendants matching type TabBar from input {(
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (153.515 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-25 05:36:50.555.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-25 05:36:50.557.
+Test Suite 'All tests' failed at 2026-12-25 05:36:50.558.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (149.258 seconds).
+** TEST EXECUTE SUCCEEDED **
