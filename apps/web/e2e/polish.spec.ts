@@ -6,6 +6,9 @@ import { blockEditor, focusEditorEnd } from "./editor-helpers.js";
 // Feinschliff (docs/quality/checklist.md): Mängel aus dem Durchgang vom 11. 11., jeweils mit einem Test, der den
 // Rückfall verhindert.
 
+// Fotos für die Abnahme nur mit BASED_SCREENSHOTS=1; geprüft wird immer.
+const PHOTOS = process.env.BASED_SCREENSHOTS === "1";
+
 async function fresh(page: Page) {
   await page.goto("/");
   await page.evaluate(() => localStorage.clear());
@@ -571,11 +574,13 @@ test("Slash-Menü: Gruppenköpfe kommen je einmal vor, auch beim Filtern", async
     const filtered = await heads();
     expect(new Set(filtered).size, `/${q}: ${filtered.join(", ")}`).toBe(filtered.length);
     if (q === "h" && browserName === "chromium") {
-      await page.screenshot({ path: "../../docs/design/screens/slash-menu-groups-light.png" });
+      if (PHOTOS) await page.screenshot({ path: "../../docs/design/screens/slash-menu-groups-light.png" });
       await page.keyboard.press("ControlOrMeta+Shift+l");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: "../../docs/design/screens/slash-menu-groups-dark.png" });
+      if (PHOTOS) {
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: "../../docs/design/screens/slash-menu-groups-dark.png" });
+      }
       await page.keyboard.press("ControlOrMeta+Shift+l");
     }
     for (let i = 0; i < q.length; i++) await page.keyboard.press("Backspace");
@@ -611,11 +616,13 @@ test("Slash- und @-Menü überdecken die Eingabezeile nicht, auch unten im Fenst
       expect(m.y).toBeGreaterThanOrEqual(0);
       expect(m.y + m.height).toBeLessThanOrEqual(h);
       if (key === "/" && w === 1280 && browserName === "chromium") {
-        await page.screenshot({ path: "../../docs/design/screens/slash-menu-above-light.png" });
+        if (PHOTOS) await page.screenshot({ path: "../../docs/design/screens/slash-menu-above-light.png" });
         await page.keyboard.press("ControlOrMeta+Shift+l");
         await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-        await page.waitForTimeout(400);
-        await page.screenshot({ path: "../../docs/design/screens/slash-menu-above-dark.png" });
+        if (PHOTOS) {
+          await page.waitForTimeout(400);
+          await page.screenshot({ path: "../../docs/design/screens/slash-menu-above-dark.png" });
+        }
         await page.keyboard.press("ControlOrMeta+Shift+l");
       }
       // Filtern: das Menü bleibt über der Zeile
