@@ -3,7 +3,7 @@
 // Bedienung messen (25.12.2026): Tippen, Rollen, Datenbank, Wechsel zwischen Bereichen, ⌘K – an einem Workspace mit
 // 5 000 Seiten, einer Seite mit 2 000 Blöcken, einer Datenbank mit 10 000 Zeilen und 500 Aufgaben (alles erfunden).
 //   BASED_AI_DEFAULT=on BASED_PAGE_TREE_DEFAULT=on pnpm --filter @based/web exec vite build --minify false
-//   node ci/perf/interactions.mjs [--only typing,scroll,database,areas,search] [--out datei.json] [--port 4192]
+//   node ci/perf/interactions.mjs [--only typing,scroll,database,areas,lists,search] [--out datei.json] [--port 4192]
 //                                 [--dist ordner] [--profile "Teil des Namens"] [--runs 1]
 // Je Handlung: `wait` = Eingabe bis zur letzten Änderung im Fenster (ms, Wanduhr), `cpu` = Rechenzeit des Hauptthreads
 // (Thread-Uhr, unter Last vergleichbar; `script`/`style`/`layout` davon), `long` = längste Aufgabe. Bei mehreren
@@ -223,6 +223,29 @@ const groups = {
   areas: async ({ page, act, go }) => {
     const areas = ["home", "tasks", "library", "calendar", "customers", "calls", "drive", "mail", "team", "notifications", "chat", "graph", "prefs", "page-" + ids.page300];
     for (const round of ["erstes Mal", "wieder"]) for (const a of areas) await act(`Wechsel zu ${a.startsWith("page-") ? "Seite mit 300 Blöcken" : a}, ${round}`, () => go("#" + a), { quiet: 400 });
+  },
+  // Viele Läufe (200) und viele Meldungen (500): in der Kopie dieser Sitzung angelegt, das Beispielprofil bleibt, wie es ist.
+  lists: async ({ page, act, go, settle }) => {
+    const runs = (from, to) => page.evaluate(async ([a, b]) => {
+      const c = globalThis.__based.client, now = Date.now() / 1000 - 978307200;
+      for (let i = a; i < b; i++) {
+        const run = await c.agents({ op: "createRun", data: { kind: "subagent", status: "running", agentID: "00000000-0000-4000-8000-0000000a6e17", title: `Sort the seeds of bed ${i}`, instructions: `Sort the seeds of bed ${i}`, startedAt: now - i * 600 } });
+        const status = ["done", "failed", "done", "needsYou"][i % 4];
+        await c.agents({ op: "updateRun", id: run.id, patch: { status, ...(status === "needsYou" ? { approval: { callID: "c" + i, name: "trash_page", arguments: { id: run.id } } } : { result: status === "done" ? "Done. Three pages changed." : "The model did not answer." }) } });
+      }
+      await c.agents({ op: "inboxSync" }); await c.settled();
+    }, [from, to]);
+    await runs(0, 200); await settle(800, 20_000);
+    await act("Wechsel zu Runs mit 200 Läufen", () => go("#team-runs"), { quiet: 500 });
+    await act("Wechsel zu team mit 200 Läufen", () => go("#team"), { quiet: 500 });
+    await go("#library"); await runs(200, 500); await settle(800, 20_000);
+    await act("Wechsel zu notifications mit 500 Meldungen", () => go("#notifications"), { quiet: 500 });
+    await act("J in notifications mit 500 Meldungen (je Taste)", async () => { for (let i = 0; i < 20; i++) await page.keyboard.press("j", { delay: 30 }); }, { n: 20 });
+    const list = await page.getByTestId("notifications-list").boundingBox();
+    await page.mouse.move(list.x + 80, list.y + 200);
+    await act("Rollen, notifications mit 500 Meldungen (je Schritt)", () => wheel(page, 80, 300), { n: 80 });
+    await act("Wechsel zu home mit 500 Meldungen", () => go("#home"), { quiet: 500 });
+    await act("Wechsel zu tasks mit 500 Läufen", () => go("#tasks"), { quiet: 500 });
   },
   search: async ({ page, act }) => {
     const box = page.getByRole("combobox", { name: "Search pages" });
