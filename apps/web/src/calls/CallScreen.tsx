@@ -83,7 +83,7 @@ function CallScreenContent({ client, state, callID, viewID, onSettle, onNavigate
   const pageID = typeof found === "object" ? found.pageID : undefined;
   const store = useReplica(client, pageID);
   const [ref, wide] = useWide();
-  const back = () => onNavigate({ name: "calls" });
+  const back = () => onNavigate({ name: "meetings" });
   const block = store?.blocks.get(callID);
 
   return (
@@ -91,10 +91,10 @@ function CallScreenContent({ client, state, callID, viewID, onSettle, onNavigate
       <CallsSidebar client={client} state={state} currentID={callID} onNavigate={onNavigate} />
       {found === "missing" || (store && block?.type !== "meeting") ? (
         <div className="call">
-          <p className="t-desc call-note" data-testid="call-missing">This call no longer exists. It may be in the Trash. <BasedButton label="Back to Calls" variant="ghost" onClick={back} /></p>
+          <p className="t-desc call-note" data-testid="call-missing">This recording no longer exists. It may be in the Trash. <BasedButton label="Back to Meetings" variant="ghost" onClick={back} /></p>
         </div>
       ) : !store || !pageID ? (
-        <div className="call"><p className="t-desc" aria-busy="true">Loading call…</p></div>
+        <div className="call"><p className="t-desc" aria-busy="true">Loading recording…</p></div>
       ) : (
         <Call key={callID} viewID={viewID} onSettle={onSettle} client={client} store={store} id={callID} pageID={pageID} readOnly={state.status.state === "readonly"} wide={wide} onBack={back} onNavigate={onNavigate} onOpenPage={onOpenPage} />
       )}
@@ -381,7 +381,7 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
         </div>
       </div>
       <header className="call-head">
-        {renaming ? <BasedInlineName label={notesOnly ? "Meeting name" : "Call name"} value={title} testID="call-rename" onClose={() => setRenaming(false)}
+        {renaming ? <BasedInlineName label={notesOnly ? "Meeting name" : "Recording name"} value={title} testID="call-rename" onClose={() => setRenaming(false)}
           onSave={(name) => client.calls({ op: "rename", id, title: name })} />
           : <h1 className="t-heading" data-testid="call-title">{title}</h1>}
         <p className="t-desc" data-testid="call-meta">{notesOnly ? "Meeting notes" : [speakers.join(", "), startMs !== undefined ? rangeLabel(startMs, endMs) : importedMs !== undefined ? "Imported " + dateTimeLabel(importedMs) : ""].filter(Boolean).join(" · ") || "Not recorded yet"}</p>
@@ -418,7 +418,7 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
           {info?.attendees?.length ? <p className="t-desc call-result">Attendees · {info.attendees.join(", ")}</p> : null}
         </section>
       ) : info?.error ? null : (
-        <p className="t-desc" data-testid="call-no-recording">This call has no recording on this device.</p>
+        <p className="t-desc" data-testid="call-no-recording">This meeting has no recording on this device.</p>
       )}
       {/* Der Grund steht am Meeting (unterbrochene Aufnahme, Transkript oder Zusammenfassung fehlgeschlagen), wie im Block auf der Seite. */}
       {!recordingHere && !processing && info?.error && info.error !== error && info.error !== transcriptionError ? <p className="t-desc" role="alert" data-testid="call-error">{info.error}</p>
@@ -468,7 +468,7 @@ function Call({ viewID, onSettle, client, store, id, pageID, readOnly, wide, onB
             else setTranscriptionError(host.errorFor(id) ?? "No transcript returned. Check the audio and transcription service.");
           } catch { setTranscriptionError("Couldn’t transcribe the recording. Check the service and try again."); }
         }} /> : null}
-      <BasedConfirm open={deleting} onClose={() => setDeleting(false)} title={notesOnly ? "Delete these meeting notes?" : "Delete this call?"} actionLabel="Delete" onConfirm={remove}
+      <BasedConfirm open={deleting} onClose={() => setDeleting(false)} title={notesOnly ? "Delete these meeting notes?" : "Delete this recording?"} actionLabel="Delete" onConfirm={remove}
         description={notesOnly ? "If the page contains only this meeting, it goes to Trash. Other content on a shared page stays in place. You can undo this."
           : "The recording, its transcript and its summary go to the Trash with their page. If the page holds other notes, only the recording is removed. You can undo this."} />
     </div>

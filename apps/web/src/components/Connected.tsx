@@ -31,7 +31,7 @@ import { OBJECT_ICON, ObjectPicker } from "./ObjectPicker.js";
 import "./backlinks.css";
 
 const GROUP: Record<string, string> = {
-  page: "Pages", task: "Tasks", project: "Projects", person: "People", company: "Companies", call: "Calls", file: "Files", folder: "Folders",
+  page: "Pages", task: "Tasks", project: "Projects", person: "People", company: "Companies", call: "Meetings", file: "Files", folder: "Folders",
   mail: "Mail", chat: "Chats", request: "Requests", agent: "Agents", squad: "Squads", run: "Runs", routine: "Routines", plan: "Plans",
 };
 const ORDER = Object.keys(GROUP);

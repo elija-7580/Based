@@ -45,7 +45,7 @@ export const objectSourceTypes = (): string[] => [...sources.keys()];
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const objectNoun = (type: string) => capitalize(OBJECT_NOUN[type] ?? type);
 const GROUP: Record<string, string> = {
-  person: "People", company: "Companies", call: "Calls", mail: "Mail", file: "Files", folder: "Folders", project: "Projects",
+  person: "People", company: "Companies", call: "Meetings", mail: "Mail", file: "Files", folder: "Folders", project: "Projects",
   agent: "Agents", squad: "Squads", run: "Runs", plan: "Plans", event: "Events", routine: "Routines", chat: "Chats",
 };
 

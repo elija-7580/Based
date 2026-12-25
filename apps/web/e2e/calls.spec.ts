@@ -57,8 +57,8 @@ for (const theme of ["light", "dark"] as const) {
     const screen = page.getByTestId("calls-screen");
 
     // leer: ein Satz und der nächste Schritt; die Leiste führt hierher
-    await expect(screen.getByTestId("calls-empty")).toContainText("No calls yet");
-    await expect(page.getByTestId("calls-count")).toHaveText("0 calls");
+    await expect(screen.getByTestId("calls-empty")).toContainText("No meetings yet");
+    await expect(page.getByTestId("calls-count")).toHaveText("0 meetings");
     // Meetings gehören zum Kalender: dort ist die Leiste markiert.
     await expect(page.getByTestId("rail").getByRole("button", { name: "Calendar", exact: true })).toHaveAttribute("aria-current", "page");
     await shots(page, "empty", theme, browserName);
@@ -70,8 +70,8 @@ for (const theme of ["light", "dark"] as const) {
 
     // zwölf Aufnahmen über mehrere Tage, eine mit sehr langem Titel
     await calls(page, { op: "seed", count: 12, longTitle: true });
-    await expect(page.getByTestId("calls-count")).toHaveText("12 calls");
-    await expect(screen.getByTestId("calls-row")).toHaveCount(12);
+    await expect(page.getByTestId("calls-count")).toHaveText("9 meetings");
+    await expect(screen.getByTestId("calls-row")).toHaveCount(9);
     await expect(screen.getByRole("region", { name: "Today" }).getByTestId("calls-row")).not.toHaveCount(0);
     const first = screen.getByTestId("calls-row").first();
     await expect(first).toContainText("Weekly sync with Northwind");
@@ -86,11 +86,11 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByTestId("calls-view-voice").click();
     await expect(screen.getByTestId("calls-row")).toHaveCount(3);
     await expect(screen.getByTestId("calls-row").first()).toContainText("Voice note");
-    await page.getByTestId("calls-view-all").click();
+    await page.getByTestId("calls-view-meetings").click();
 
     // ⌘F ins Suchfeld; Suche im Transkript zeigt Sprecher, Zeit und Ausschnitt
     await page.keyboard.press("ControlOrMeta+f");
-    await expect(screen.getByRole("searchbox", { name: "Search calls" })).toBeFocused();
+    await expect(screen.getByRole("searchbox", { name: "Search meetings" })).toBeFocused();
     await page.keyboard.type("warehouse");
     await expect(screen.getByTestId("calls-hit").first()).toContainText("Dana Okafor · 0:14");
     await expect(screen.getByTestId("calls-hit").first()).toContainText("warehouse");
@@ -98,19 +98,19 @@ for (const theme of ["light", "dark"] as const) {
     await shots(page, "search", theme, browserName);
 
     // Suche im Titel
-    await screen.getByRole("searchbox", { name: "Search calls" }).fill("interview");
+    await screen.getByRole("searchbox", { name: "Search meetings" }).fill("interview");
     await expect(screen.getByTestId("calls-row").first()).toContainText("Interview debrief");
     await expect(screen.getByTestId("calls-row")).toHaveCount(1);
 
     // nichts gefunden: Satz und Ausweg
-    await screen.getByRole("searchbox", { name: "Search calls" }).fill("zzzz nothing");
-    await expect(screen.getByTestId("calls-none")).toContainText("No calls match");
+    await screen.getByRole("searchbox", { name: "Search meetings" }).fill("zzzz nothing");
+    await expect(screen.getByTestId("calls-none")).toContainText("No meetings match");
     if (theme === "light") await shots(page, "search-empty", theme, browserName);
     await screen.getByTestId("calls-none").getByRole("button", { name: "Clear search" }).click();
-    await expect(screen.getByTestId("calls-row")).toHaveCount(12);
+    await expect(screen.getByTestId("calls-row")).toHaveCount(9);
 
     // Tastatur: Pfeil aus dem Suchfeld in die Liste, j/k wandern, Enter öffnet; Treffer springt an die Stelle
-    await screen.getByRole("searchbox", { name: "Search calls" }).fill("warehouse");
+    await screen.getByRole("searchbox", { name: "Search meetings" }).fill("warehouse");
     await expect(screen.getByTestId("calls-row")).toHaveCount(4);
     await page.keyboard.press("ArrowDown");
     await expect(screen.getByTestId("calls-row").first()).toBeFocused();
@@ -125,16 +125,16 @@ for (const theme of ["light", "dark"] as const) {
     await expect(call.locator(".call-line[data-active]")).toContainText("warehouse");
     // eigene Spalte des Bereichs neben der Leiste: auf der Seite einer Aufnahme markiert sie die offene; die Leiste bleibt, wie sie ist
     const area = page.getByTestId("area-sidebar");
-    await expect(area).toHaveAttribute("aria-label", "Calls");
+    await expect(area).toHaveAttribute("aria-label", "Meetings");
     await expect(area.getByRole("button", { name: "Weekly sync with Northwind" }).first()).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
     // Tastatur: Esc führt zurück zur Liste, ⌘F ins Suchfeld, Esc wieder heraus
     await page.keyboard.press("Escape");
     await expect(screen).toBeVisible();
     await page.keyboard.press("ControlOrMeta+f");
-    await expect(screen.getByRole("searchbox", { name: "Search calls" })).toBeFocused();
+    await expect(screen.getByRole("searchbox", { name: "Search meetings" })).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(screen.getByRole("searchbox", { name: "Search calls" })).not.toBeFocused();
+    await expect(screen.getByRole("searchbox", { name: "Search meetings" })).not.toBeFocused();
   });
 
   test(`Calls: Seite einer Aufnahme – Zusammenfassung, Transkript, umbenennen, löschen mit Undo (${theme})`, async ({ page, browserName }) => {
@@ -218,14 +218,14 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     const screen = page.getByTestId("calls-screen");
-    await expect(page.getByTestId("calls-count")).toHaveText("11 calls");
+    await expect(page.getByTestId("calls-count")).toHaveText("8 meetings");
     await command(page, { op: "undo" });
-    await expect(page.getByTestId("calls-count")).toHaveText("12 calls");
+    await expect(page.getByTestId("calls-count")).toHaveText("9 meetings");
 
     // gelöschte oder unbekannte Aufnahme: Satz und Rückweg
     await open(page, "call-NOPE");
     await expect(call.getByTestId("call-missing")).toContainText("no longer exists");
-    await call.getByRole("button", { name: "Back to Calls" }).click();
+    await call.getByRole("button", { name: "Back to Meetings" }).click();
     await expect(screen).toBeVisible();
   });
 }
@@ -236,18 +236,18 @@ test("Calls: 1.000 Aufnahmen – Liste steht, Suche antwortet", async ({ page, b
   await open(page);
   await calls(page, { op: "seed", count: 1000 });
   const screen = page.getByTestId("calls-screen");
-  await expect(page.getByTestId("calls-count")).toHaveText("1,000 calls", { timeout: 60_000 });
+  await expect(page.getByTestId("calls-count")).toHaveText("750 meetings", { timeout: 60_000 });
   await expect(screen.getByRole("region", { name: "Older" })).toBeAttached();
   await fits(page, "calls-screen");
   await shots(page, "many", "light", browserName);
   const t = Date.now();
-  await screen.getByRole("searchbox", { name: "Search calls" }).fill("roadmap planning 100");
+  await screen.getByRole("searchbox", { name: "Search meetings" }).fill("roadmap planning 100");
   await expect(screen.getByTestId("calls-row")).toHaveCount(1);
   expect(Date.now() - t).toBeLessThan(3000);
   // neu laden: die Liste steht wieder (WebKit hat im flüchtigen Testprofil kein OPFS, dort wären die Daten weg)
   if (browserName === "webkit") return;
   await page.reload();
-  await expect(page.getByTestId("calls-count")).toHaveText("1,000 calls", { timeout: 60_000 });
+  await expect(page.getByTestId("calls-count")).toHaveText("750 meetings", { timeout: 60_000 });
 });
 
 // Aufnahme mit dem Fake-Mikrofon von Chromium (wie e2e/meeting.spec.ts): eigener Kontext mit den Schaltern dafür.
@@ -317,7 +317,7 @@ recording("Calls: Meeting aufnehmen → Stop → abspielen, Tempo, Zusammenfassu
   await expect(call.getByTestId("call-title")).toHaveText("Friday release and release notes");
 
   // in der Liste steht sie oben, mit Dauer (zurück über den Seitenkopf: Calendar / Calls / Recording)
-  await page.getByTestId("area-topbar").getByRole("link", { name: "Calls" }).click();
-  await expect(page.getByTestId("calls-count")).toHaveText("1 call");
+  await page.getByTestId("area-topbar").getByRole("link", { name: "Meetings" }).click();
+  await expect(page.getByTestId("calls-count")).toHaveText("1 meeting");
   await expect(screen.getByTestId("calls-row").first()).toContainText("The release ships on Friday");
 });

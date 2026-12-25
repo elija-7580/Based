@@ -22,7 +22,7 @@ test("Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Hal
 
 test("900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 600 });
-  for (const [hash, title] of [["#calls", "Calls"], ["#calendar", "Calendar"], ["#tasks", "Tasks"]] as const) {
+  for (const [hash, title] of [["#meetings", "Meetings"], ["#calendar", "Calendar"], ["#tasks", "Tasks"]] as const) {
     await open(page, hash);
     const here = page.getByTestId("area-topbar").locator(".crumb-destination");
     await expect(here).toHaveText(title);
@@ -36,7 +36,7 @@ test("900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu 
   }
 });
 
-test("Voice notes: eigener Leerzustand statt „No calls yet“", async ({ page }) => {
+test("Voice notes: eigener Leerzustand statt „No meetings yet“", async ({ page }) => {
   await open(page, "#voice-notes");
   await expect(page.getByTestId("calls-empty")).toContainText("No voice notes yet");
 });

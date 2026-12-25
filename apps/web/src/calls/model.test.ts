@@ -27,9 +27,9 @@ describe("Calls: Modell", () => {
     const calls = [call("a", at(2026, 12, 11, 9)), call("b", at(2026, 12, 10, 9), { kind: "voiceNote" }), call("c", at(2026, 9, 1))];
     expect(callRows(calls, "voice", undefined).map((r) => r.id)).toEqual(["b"]);
     expect(callRows(calls, "meetings", undefined).map((r) => r.id)).toEqual(["a", "c"]);
-    const rows = callRows(calls, "all", [{ id: "c", snippet: "…the export…", seconds: 14, speaker: "Dana" }, { id: "a" }]);
+    const rows = callRows(calls, "meetings", [{ id: "c", snippet: "…the export…", seconds: 14, speaker: "Dana" }, { id: "a" }]);
     expect(rows.map((r) => [r.id, r.hit?.seconds])).toEqual([["a", undefined], ["c", 14]]);
-    expect(groupCalls(callRows(calls, "all", undefined), now).map((g) => [g.bucket, g.rows.length])).toEqual([["Today", 1], ["Yesterday", 1], ["Older", 1]]);
+    expect(groupCalls(calls, now).map((g) => [g.bucket, g.rows.length])).toEqual([["Today", 1], ["Yesterday", 1], ["Older", 1]]);
     expect(groupCalls([], now)).toEqual([]);
   });
 
@@ -44,8 +44,8 @@ describe("Calls: Modell", () => {
     expect(statusBadge("processing")).toBe("Processing");
     expect(speakersLabel(0)).toBe("");
     expect(speakersLabel(2)).toBe("2 speakers");
-    expect(countLabel(1)).toBe("1 call");
-    expect(countLabel(1200)).toBe("1,200 calls");
+    expect(countLabel(1, "meetings")).toBe("1 meeting");
+    expect(countLabel(1200, "voice")).toBe("1,200 voice notes");
   });
 
   it("Zeitspanne: Ende am selben Tag nur als Uhrzeit", () => {

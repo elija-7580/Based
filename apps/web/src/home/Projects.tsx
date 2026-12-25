@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+//
+// Projekte als dichte Liste (25.12.2026): je Zeile Name und Ziel, was als Nächstes dran ist, wer daran sitzt und wie weit
+// es ist. Alles kommt aus denselben Zahlen wie die Projektseite; Budget steht nur da, wo eines gesetzt ist.
 import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { projectSpentThisMonth, type AgentSnapshot, type domain } from "@based/brain";
+import { projectSpentThisMonth, type AgentSnapshot } from "@based/brain";
 import { homeList, homeModel } from "@based/brain/home";
 import { BasedButton, BasedField, BasedMenu, BasedLinkRow, BasedPicker, BasedShowMore, BasedSwitcher } from "@based/ui/astryx";
+import { ProgressCircle } from "@based/ui";
 import { Icon } from "../icons.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { guarded } from "../shell/ViewBoundary.js";
@@ -14,6 +18,8 @@ import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient, ShellState } from "../worker/client.js";
 import { NewProject } from "./NewProject.js";
 import { projectFlow } from "./branches.js";
+import { formatDay } from "./milestoneDay.js";
+import type { ProjectsWork } from "./mapSteps.js";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow } from "./hooks.js";
 import "./command.css";
@@ -22,6 +28,8 @@ const views = [
   { id: "all", label: "All" }, { id: "decide", label: "Needs you" },
   { id: "active", label: "Active" }, { id: "paused", label: "Paused" }, { id: "done", label: "Done" },
 ];
+/** In der dichten Zeile steht das Jahr nur, wenn es nicht das laufende ist. */
+const shortDay = (day: string) => formatDay(day).replace(" " + new Date().getFullYear(), "");
 const money = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
 
 type Props = { client: StoreClient; state: ShellState; onNavigate: (r: Route) => void };
@@ -37,14 +45,13 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const [adding, setAdding] = useState(false);
   const [edit, setEdit] = useState("");
   const writable = state.status.state !== "readonly";
-  // Aufgaben je Projekt aus dem Tracker (22.12.2026, ein Projekt): dieselben Zähler wie auf der Projektseite.
-  const [taskCounts, setTaskCounts] = useState<ReadonlyMap<string, domain.ProjectCounts>>(new Map());
+  // Aufgaben je Projekt aus dem Tracker (22.12.2026, ein Projekt): dieselben Zahlen wie auf der Projektseite und Home.
+  const [work, setWork] = useState<ProjectsWork>({});
   const projects = snap?.projects;
   useEffect(() => {
     if (!state.ready || !projects?.length) return;
     let live = true;
-    client.agents<domain.ProjectView[]>({ op: "projectViews" })
-      .then((views) => { if (live) setTaskCounts(new Map(views.flatMap((v) => (v.ref.kind === "agent" ? [[v.ref.id, v.counts] as const] : [])))); }, () => undefined);
+    client.agents<ProjectsWork>({ op: "projectsWork" }).then((w) => { if (live) setWork(w); }, () => undefined);
     return () => { live = false; };
   }, [state.ready, client, projects, state.titles, state.outline]);
   const overview = useMemo(() => {
@@ -74,7 +81,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const needle = search.trim().toLocaleLowerCase();
   const rows = overview?.rows.filter(({ p, needs, steps }) =>
     (filter === "all" || (filter === "decide" ? needs > 0 : p.data.status === filter))
-    && (!needle || [p.name, p.data.goal, ...steps.map((s) => s.detail)].some((v) => v?.toLocaleLowerCase().includes(needle))));
+    && (!needle || [p.name, p.data.goal, ...steps.map((s) => s.detail), ...(work[p.id]?.open ?? []).flatMap((t) => [t.title, ...t.assignees])].some((v) => v?.toLocaleLowerCase().includes(needle))));
   const chat = (p: AgentSnapshot["projects"][number]) => onNavigate({ name: "chat", projectID: p.id });
   return <div className="content portfolio" data-testid="projects">
     <section className="portfolio-inner">
@@ -99,40 +106,51 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
           <BasedButton label="Show all projects" onClick={() => { setSearch(""); setFilter("all"); }} />
         </section> : null}
         <BasedShowMore items={rows ?? []} limit={24} noun="projects">
-          {(shown) => <ol className="portfolio-list">{shown.map(({ p, steps, needs, status, spent }) =>
-            <li key={p.id} data-waiting={needs ? "" : undefined} className="portfolio-row">
-              <div className="portfolio-title">
-                <BasedLinkRow label={p.name} meta={status} icon={<Icon name={needs ? "ask" : "folder"} size={18} />} onClick={() => onNavigate({ name: "project", id: p.id })} />
+          {(shown) => <>
+            <div className="portfolio-cols t-meta" aria-hidden="true"><span>Project</span><span>Next</span><span>People</span><span>Progress</span></div>
+            <ol className="portfolio-list">{shown.map(({ p, steps, needs, status, spent }) => {
+              const tasks = work[p.id];
+              const open = tasks?.open ?? [], done = tasks?.doneIDs.length ?? 0, total = open.length + done;
+              const people = [...new Set(open.flatMap((t) => t.assignees))];
+              const milestone = (p.data.milestones ?? []).filter((m) => m.doneAt === undefined).sort((a, b) => a.day.localeCompare(b.day))[0];
+              // Zuerst, was auf eine Entscheidung wartet oder läuft; sonst die Aufgabe, die als Nächstes fällig ist.
+              const step = steps.find((x) => x.status !== "Result"), task = open[0];
+              const item = step && overview?.byKey.get(step.key);
+              const next = step ? {
+                label: step.detail, meta: step.status, icon: <Icon name={needs ? "ask" : "agent"} size={16} />,
+                open: () => item?.runID ? onNavigate({ name: "agent", id: item.runID }) : item?.pageID ? onNavigate({ name: "page", id: item.pageID }) : chat(p),
+              } : task ? {
+                label: task.title, meta: task.dueDay ? "Due " + shortDay(task.dueDay) : task.status ?? "", icon: <Icon name="tasks" size={16} />,
+                open: () => onNavigate({ name: "page", id: task.id }),
+              } : undefined;
+              // „Ready“ und „Done“ sagen neben den Zahlen nichts Neues: dann bleibt die Zeile still.
+              const quiet = status === "Ready" ? "No tasks" : status === "Done" ? "Done" : "";
+              const budget = p.data.budgetEUR ? `${money.format(spent)} of ${money.format(p.data.budgetEUR)}` : spent > 0 ? money.format(spent) + " this month" : "";
+              return <li key={p.id} data-waiting={needs ? "" : undefined} className="portfolio-row" data-testid="project-row">
+                <div className="portfolio-name">
+                  <BasedLinkRow label={p.name} icon={<ProgressCircle part={total ? done / total : p.data.status === "done" ? 1 : 0} size={16} />} onClick={() => onNavigate({ name: "project", id: p.id })} />
+                  {p.data.goal ? <p className="t-desc portfolio-goal" title={p.data.goal}>{p.data.goal}</p> : null}
+                </div>
+                <div className="portfolio-next" data-testid="project-next">
+                  {next ? <BasedLinkRow label={next.label} icon={next.icon} onClick={next.open} /> : <span className="t-desc portfolio-none">{p.data.status === "done" ? "Done" : "No next step"}</span>}
+                  {next?.meta || milestone ? <span className="t-meta portfolio-sub">{[next?.meta, milestone ? `${milestone.name} ${shortDay(milestone.day)}` : ""].filter(Boolean).join(" · ")}</span> : null}
+                </div>
+                <span className="portfolio-people t-ui" data-testid="project-people" title={people.join(", ")}>
+                  {people.length ? <><span>{people[0]}</span>{people.length > 1 ? <span className="t-meta">+{people.length - 1}</span> : null}</> : null}
+                </span>
+                <div className="portfolio-progress">
+                  <span className="t-ui" data-testid="project-task-count">{total ? `${done} of ${total} done` : quiet || status}</span>
+                  <span className="t-meta">{[total && !quiet ? status : "", budget].filter(Boolean).join(" · ")}</span>
+                </div>
                 {/* Weiteres an einer Zeile steht überall im Menü rechts, geöffnet wird mit einem Klick auf den Namen. */}
                 <BasedMenu label={"More for " + p.name} icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
                   { label: "Open", onSelect: () => onNavigate({ name: "project", id: p.id }) },
                   { label: "Open chat", onSelect: () => chat(p) },
                   ...(writable ? [{ label: "Edit project…", description: "Goal, budget and permissions", onSelect: () => setEdit(p.id) }] : []),
                 ]} />
-              </div>
-              <p className="t-desc portfolio-goal">{p.data.goal || "No goal set"}</p>
-              {steps.length ? <div className="portfolio-work">
-                <BasedShowMore items={steps} limit={2} noun="steps">{(current) => current.map((step) => {
-                  const item = overview?.byKey.get(step.key);
-                  const open = () => {
-                    if (item?.runID) onNavigate({ name: "agent", id: item.runID });
-                    else if (item?.pageID) onNavigate({ name: "page", id: item.pageID });
-                    else chat(p);
-                  };
-                  return <BasedLinkRow key={step.key} label={step.detail} meta={step.status}
-                    icon={<Icon name={item?.group === "needs" ? "ask" : "agent"} size={16} />} onClick={open} />;
-                })}</BasedShowMore>
-              </div> : null}
-              <div className="portfolio-foot">
-                {taskCounts.get(p.id)?.tasks ? <span className="t-meta" data-testid="project-task-count">
-                  {`${taskCounts.get(p.id)!.openTasks} open ${taskCounts.get(p.id)!.openTasks === 1 ? "task" : "tasks"} · ${taskCounts.get(p.id)!.tasks - taskCounts.get(p.id)!.openTasks} done`}
-                </span> : null}
-                <span className="t-meta" title="Estimated API charges this month">
-                  {p.data.budgetEUR === 0 ? "Paid runs off" : money.format(spent) + (p.data.budgetEUR !== undefined ? " of " + money.format(p.data.budgetEUR) : "") + " this month"}
-                </span>
-                <span className="t-meta">{p.data.autoReview ? "Auto review" : "Manual review"}</span>
-              </div>
-            </li>)}</ol>}
+              </li>;
+            })}</ol>
+          </>}
         </BasedShowMore>
       </>)}
       </div>

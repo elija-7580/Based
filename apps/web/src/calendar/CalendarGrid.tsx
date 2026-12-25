@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEven
 import type { CalendarEvent } from "@based/brain/calendar";
 import { BasedButton, BasedCheck, BasedIconButton } from "@based/ui/astryx";
 import { dueDate, taskHint, type DayTask } from "./dayTasks.js";
+import { MONTH_ROWS_MIN, shareRows, useMonthRows, weekRows } from "./monthRoom.js";
 import { Icon } from "../icons.js";
 import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
 
@@ -104,6 +105,10 @@ export function CalendarGrid(p:GridProps) {
   const timeline=useRef<HTMLDivElement>(null);
   const selected=useRef<HTMLDivElement>(null);
   const zoneClock=useMemo(()=> p.zone ? new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit", timeZone:p.zone}):null,[p.zone]);
+  const month=useRef<HTMLDivElement>(null);
+  // Eine volle Woche bekommt mehr Höhe, leere Wochen bleiben niedrig.
+  const weeks=useMemo(()=>view==="month" ? Array.from({length:Math.ceil(days.length/7)},(_,w)=>weekRows(days.slice(w*7,w*7+7).map(d=>dayEntries(events,d).length+(p.tasks?.get(d)?.length??0)))) : [],[view,days,events,p.tasks]);
+  const monthRows=useMonthRows(month,view==="month",weeks);
   const yearDays=useMemo(()=>{
     const busy=new Set<number>();
     if(view==="year") for(const e of events) {
@@ -144,7 +149,7 @@ export function CalendarGrid(p:GridProps) {
       onSelect={(d)=>p.go(d,"month")}/>)}
   </div>;
   // Im Raster zählt die Breite: dort nur Häkchen und Titel. In der Liste führt ein Knopf zur Aufgabe.
-  const due=(d:number,limit=Infinity,roomy=false)=>{
+  const due=(d:number,limit=Infinity,roomy=false,rest=true)=>{
     const rows=p.tasks?.get(d) ?? [];
     if(!rows.length) return null;
     return <div className="cal-due" role="group" aria-label={"Tasks due "+keyForDay(d)} onClick={ev=>ev.stopPropagation()}>
@@ -153,7 +158,7 @@ export function CalendarGrid(p:GridProps) {
         {t.overdue && roomy ? <span className="t-meta cal-due-date">{dueDate(t)}</span> : null}
         {p.openTask && roomy ? <BasedIconButton label={"Open task: "+t.title} icon={<Icon name="forward" size={14} />} onClick={()=>p.openTask!(t)} /> : null}
       </div>)}
-      {rows.length>limit ? <BasedButton label={"+"+(rows.length-limit)+" more"} ariaLabel={"Show all "+rows.length+" tasks due "+keyForDay(d)} variant="ghost" onClick={()=>p.go(d,"list")} /> : null}
+      {rest && rows.length>limit ? <BasedButton label={"+"+(rows.length-limit)+" more"} ariaLabel={"Show all "+rows.length+" tasks due "+keyForDay(d)} variant="ghost" onClick={()=>p.go(d,"list")} /> : null}
     </div>;
   };
   if(view==="list") return <div className="cal-list" data-testid="calendar-agenda">
@@ -230,22 +235,26 @@ export function CalendarGrid(p:GridProps) {
   }
   const dayButton=(d:number, short=false)=><BasedButton label={short?(p.flow && new Date(d).getDate()===1?monthDay.format(d):String(new Date(d).getDate())):(p.narrow?dayOnly:shortDate).format(d)} ariaLabel={keyForDay(d)}
     variant={d===today?"primary":"ghost"} onClick={()=>p.go(d,"day")} />;
-  if(view==="month") return <div className="cal-month" role="grid" aria-label="Month">
+  if(view==="month") return <div ref={month} className="cal-month" style={{"--weeks":weeks.map(n=>`minmax(calc(var(--month-head) + var(--month-line) * ${n}), 1fr)`).join(" ")} as CSSProperties} role="grid" aria-label="Month">
     {days.slice(0,7).map(d=><span key={d} role="columnheader" className="t-meta">{weekday.format(d)}</span>)}
-    {days.map(d=>{
+    {days.map((d,i)=>{
       const items=dayEntries(events,d);
-      const shown=items.slice(0,3);
-      // Keep a keyboard selection beyond the first three events visible.
+      // Die Zelle zeigt, was hineinpasst; was fehlt, steht als eine Zahl neben dem Datum und öffnet den Tag als Liste.
+      const tasks=p.tasks?.get(d)?.length ?? 0;
+      const fits=shareRows(Math.max(MONTH_ROWS_MIN,monthRows[Math.floor(i/7)]??weeks[Math.floor(i/7)]!),items.length,tasks);
+      const shown=items.slice(0,fits.events);
+      const hidden=items.length+tasks-fits.events-fits.tasks;
+      // Keep a keyboard selection beyond the visible events in view.
       const selected=p.selected && items.find(e=>eventKey(e)===p.selected);
-      if(selected && !shown.includes(selected)) shown[2]=selected;
+      if(selected && !shown.includes(selected)) shown[Math.max(0,shown.length-1)]=selected;
       return <div key={d} role="gridcell" aria-label={keyForDay(d)} className="cal-date" data-dim={(!p.flow && new Date(day).getMonth()!==new Date(d).getMonth())||undefined}
         data-weekend={weekend(d)||undefined} data-over={over?.day===d||undefined} data-today={d===today||undefined} {...dropDay(d)}
         onClick={ev=>{ if(ev.target===ev.currentTarget && p.writable) p.edit({defaultStart:atMinutes(d,540)}); }}>
         {dayButton(d,true)}
         {shown.map(e=>chip(e,undefined,true))}
-        {items.length>3 ? <BasedButton label={"+"+(items.length-3)} variant="ghost" onClick={()=>p.go(d,"day")} />:null}
-        {due(d,2)}
-        {items.length ? <span className="cal-mobile-count t-meta" data-conflict={items.some(e=>p.conflicts.has(eventKey(e)))||undefined}>{items.length}</span> : null}
+        {hidden>0 ? <BasedButton label={"+"+hidden} ariaLabel={`Show all ${items.length+tasks} on ${keyForDay(d)}`} variant="ghost" onClick={()=>p.go(d,tasks>fits.tasks?"list":"day")} />:null}
+        {fits.tasks ? due(d,fits.tasks,false,false) : null}
+        {items.length+tasks ? <span className="cal-mobile-count t-meta" data-conflict={items.some(e=>p.conflicts.has(eventKey(e)))||undefined}>{items.length+tasks}</span> : null}
       </div>;
     })}
   </div>;

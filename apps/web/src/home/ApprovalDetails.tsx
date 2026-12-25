@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { memoryFacts } from "@based/brain/home";
 import { formatAddress, type MailApi } from "@based/brain/mail";
+import { editorClient } from "../editorSlot.js";
 import { mailApi } from "../mail/store.js";
 import "./approval.css";
 
@@ -21,6 +22,15 @@ export async function replyTarget(id: string, all: boolean, api: () => Promise<M
   const to = original.replyTo.length ? original.replyTo : [original.from];
   return `${to.map(formatAddress).join(", ")}${all ? " and everyone else on it" : ""} · “${original.subject.replace(/\s+/g, " ").trim() || "(no subject)"}”`;
 }
+
+/** Pages a call names by id: whoever approves has to see every title, not the ids (25.12.2026). */
+export function pageTitles(value: unknown, titles: ReadonlyMap<string, string> | undefined): string[] | undefined {
+  const ids = typeof value === "string" ? [value] : Array.isArray(value) ? value : [];
+  if (!titles || !ids.length || !ids.every((id): id is string => typeof id === "string") || !ids.some((id) => titles.has(id))) return undefined;
+  return ids.map((id) => titles.get(id)?.trim() || (titles.has(id) ? "Untitled" : id));
+}
+const fieldName = (key: string, pages: readonly string[] | undefined) =>
+  pages && (key === "id" || key === "ids") ? (pages.length === 1 ? "page" : `${pages.length} pages`) : key.replace(/_/g, " ").replace(/ ids?$/, "");
 
 /** Keep every input inspectable. Even a mail body or Markdown snippet is plain text here. */
 export function ApprovalDetails({ input }: { input: unknown }) {
@@ -44,14 +54,16 @@ export function ApprovalDetails({ input }: { input: unknown }) {
     </div>
   </dl>;
   if (!fields.length) return null;
+  const known = editorClient()?.getState().titles;
   return <dl aria-label="Request details" data-testid="approval-details" className="approval-details">
-    {fields.map(([key, value]) => (
-      <div key={key}>
-        <dt className="t-meta">{key.replace(/_/g, " ")}</dt>
-        {key === "reply_to" && target && target.id === value
+    {fields.map(([key, value]) => {
+      const pages = pageTitles(value, known);
+      return <div key={key}>
+        <dt className="t-meta">{pages ? fieldName(key, pages) : key.replace(/_/g, " ")}</dt>
+        {pages ? pages.map((name, i) => <dd key={i} className="t-ui">{name}</dd>) : key === "reply_to" && target && target.id === value
           ? <dd className="t-ui" title={target.id}>{target.text}</dd>
           : <dd className="t-ui">{typeof value === "string" && value.trim() ? value : JSON.stringify(value, null, 2)}</dd>}
-      </div>
-    ))}
+      </div>;
+    })}
   </dl>;
 }

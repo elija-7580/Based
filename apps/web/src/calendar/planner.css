@@ -112,13 +112,16 @@
   .cal-toolbar { gap:var(--space-1); }
   .cal-actions { flex:1; justify-content:flex-end; }
   .cal-controls { flex-direction:column; align-items:stretch; }
+  .cal-list-item { grid-template-columns:auto 1fr; padding-inline:var(--space-1); }
+  .cal-list-item > .t-meta { grid-column:2; }
+}
+/* Erst wenn eine Zelle keine lesbare Zeile mehr fasst, zeigt sie nur noch die Anzahl. */
+@container planner (max-width:34rem) {
   .cal-month { grid-auto-rows:minmax(3.5rem,1fr); }
   .cal-date { padding:0; align-items:center; }
   .cal-date > button:first-child { align-self:center; padding-inline:var(--space-1); }
   .cal-date .cal-event, .cal-date .cal-due, .cal-date button:not(:first-child) { display:none; }
   .cal-mobile-count { display:inline; pointer-events:none; }
-  .cal-list-item { grid-template-columns:auto 1fr; padding-inline:var(--space-1); }
-  .cal-list-item > .t-meta { grid-column:2; }
 }
 .cal-summary { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
 .cal-summary button { font-size:var(--type-meta-size); }
@@ -151,9 +154,9 @@
 /* The selected event already has the focus outline. Avoid framing the whole calendar as well. */
 /* Die Fläche nimmt den Fokus nur für die Tasten: kein Rahmen um den ganzen Kalender (höchstens ein Fokusrahmen zur Zeit). */
 .cal-body:focus-visible { outline: none; }
-/* Reserve enough room for three rows, with the overflow action beside the date. */
-@container planner (width > 40rem) {
-  .cal-month { grid-auto-rows: minmax(calc(var(--control-lg) + var(--keycap) * 3 + var(--space-2)), 1fr); }
+/* Jede Woche hat Platz für die Zeilen ihres vollsten Tages (monthRoom.ts), der Rest steht als Zahl neben dem Datum. */
+@container planner (width > 34rem) {
+  .cal-month { --month-head: calc(var(--control-lg) + var(--space-1)); --month-line: calc(var(--space-5) + 1px); grid-template-rows: auto var(--weeks); }
   .cal-date { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-auto-rows: max-content; align-content: start; }
   .cal-date > button:first-child { justify-self: start; }
   .cal-date > button:not(:first-child) { grid-area: 1 / 2; padding-inline: var(--space-1); }
@@ -234,6 +237,8 @@
 .cal-due-task > button { flex:none; }
 .cal-whole .cal-due > .astryx-button { padding-inline:var(--space-1); }
 .cal-date .cal-due-task label, .cal-whole .cal-due-task label { -webkit-line-clamp:1; }
+/* In der schmalen Zelle zählt jeder Buchstabe: der Titel steht direkt am Kreis. */
+.cal-date .cal-due-task .astryx-checkbox-input > div { gap:0; }
 /* Mehr Aufgaben, als in die Zeile passen: ein Knopf zeigt alle in der Liste. */
 .cal-due > button { justify-self:start; }
 .cal-list .cal-due { padding-block:var(--space-1); }

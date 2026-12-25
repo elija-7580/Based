@@ -66,7 +66,7 @@ describe("Seitenleiste: Einträge", () => {
   });
 
   it("⌘K: Calendar über Name und Suchwörter; Team heißt Agents und bleibt über „team“ und „automations“ erreichbar", () => {
-    expect(matchCommands("cal").map((c) => c.id)).toEqual(["calendar", "calls"]);
+    expect(matchCommands("cal").map((c) => c.id)).toEqual(["calendar", "meetings"]);
     for (const q of ["events", "schedule"]) expect(matchCommands(q).map((c) => c.id), q).toEqual(["calendar"]);
     expect(NAV_COMMANDS.find((c) => c.id === "calendar")?.label).toBe("Calendar");
     expect(NAV_COMMANDS.find((c) => c.id === "team")?.label).toBe("Agents");
@@ -115,7 +115,7 @@ describe("Seitenleiste: Einträge ziehen", () => {
   it("keeps all secondary destinations searchable and pinnable", () => {
     for (const id of ["customers", "drive", "connections", "calls", "foryou"] as const) {
       expect(navLayout(showNav(EMPTY_NAV_PREFS, id), basic).top).toEqual([...TOP, id]);
-      expect(matchCommands(NAV.find(n => n.id === id)!.name).some(c => c.id === id)).toBe(true);
+      expect(matchCommands(NAV.find(n => n.id === id)!.name).some(c => c.id === (id === "calls" ? "meetings" : id))).toBe(true);
     }
     for (const q of ["Inbox", "Notifications"]) expect(matchCommands(q)[0]?.id).toBe("notifications");
   });
@@ -149,7 +149,7 @@ describe("AI-Schalter in der Seitenleiste und in ⌘K", () => {
     expect(matchCommands("team", { ai: false })).toEqual([]);
     expect(matchCommands("chat").map((c) => c.id)).toContain("chat");
     expect(matchCommands("meet", { ai: false }).map((c) => c.id)).toEqual(["meetings", "meeting"]);
-    expect(matchCommands("cal", { ai: false }).map((c) => c.id)).toEqual(["calendar", "calls"]);
+    expect(matchCommands("cal", { ai: false }).map((c) => c.id)).toEqual(["calendar", "meetings"]);
   });
 });
 

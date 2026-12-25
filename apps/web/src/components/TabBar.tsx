@@ -32,8 +32,8 @@ export function routeTitle(r: Route, titles: ReadonlyMap<string, string>): strin
     case "tasks": return "Tasks";
     case "team": return "Agents";
     case "calendar": return "Calendar";
-    case "calls": return "Calls";
-    case "call": return "Call";
+    case "calls": return r.voice ? "Voice notes" : "Meetings";
+    case "call": return "Meeting";
     case "customers": return "People";
     case "customer": return r.kind === "company" ? "Company" : "Person";
     case "connections": return "Connections";

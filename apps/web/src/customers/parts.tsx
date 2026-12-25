@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Bereich Customers: was Liste und Seite einer Firma oder Person gemeinsam brauchen – Daten laden, Zeilen, Dialoge.
+// Bereich Customers: was Liste und Seite einer Firma oder Person gemeinsam brauchen – Daten laden, Zeilen, Formulare zum Anlegen.
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedCheck, BasedDialogFooter, BasedField, BasedPicker, BasedSheet } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedField, BasedInlineForm, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useObjectRevision } from "../shell/useObjectRevision.js";
 import { calendarStore } from "../calendar/store.js";
@@ -64,22 +64,18 @@ export function Tile({ name, fallback }: { name: string; fallback?: string }) {
 export const companyLabel = (c: Pick<CompanyItem, "name" | "domains">) => c.name || c.domains[0] || "Untitled";
 export const personLabel = (p: Pick<PersonItem, "name" | "email">) => p.name || p.email || "Untitled";
 
-// MARK: Dialoge
+// MARK: Formulare
 
 interface DialogProps { client: StoreClient; onClose: () => void; data?: CustomersOverview | undefined }
 
-/** Der Ausschnitt bleibt neben der Liste. Im schmalen Fenster übernimmt das gemeinsame Sheet
- * den verfügbaren Platz; Escape und ein Klick daneben schließen es wie andere Seitenblätter. */
-function RecordSheet({ title, subtitle, onClose, testID, busy, children, actions }: {
-  title: string; subtitle?: string; onClose: () => void; testID: string; busy: boolean; children: ReactNode; actions: ReactNode;
+/** Felder auf der Seite, anstelle der Liste oder unter dem Kopf (elements.md, „Fenster nur im Notfall“; 25.12.2026, vorher ein Seitenblatt). */
+function RecordForm({ title, subtitle, onClose, testID, busy, children, actions, onSubmit }: {
+  title: string; subtitle?: string; onClose: () => void; onSubmit: () => void; testID: string; busy: boolean; children: ReactNode; actions: ReactNode;
 }) {
   return (
-    <BasedSheet open title={title} {...(subtitle ? { subtitle } : {})} onClose={() => { if (!busy) onClose(); }} testID={testID}>
-      <div className="cust-sheet" aria-busy={busy}>
-        {children}
-        <BasedDialogFooter>{actions}</BasedDialogFooter>
-      </div>
-    </BasedSheet>
+    <BasedInlineForm title={title} {...(subtitle ? { subtitle } : {})} onClose={onClose} busy={busy} onSubmit={onSubmit} testID={testID} actions={actions}>
+      {children}
+    </BasedInlineForm>
   );
 }
 
@@ -106,16 +102,16 @@ function NewCompanyDialogContent({ client, onClose, onDone, data }: DialogProps 
     }
   };
   return (
-    <RecordSheet onClose={onClose} title="New company" busy={busy} testID="customers-new-company"
+    <RecordForm onClose={onClose} onSubmit={() => void save()} title="New company" busy={busy} testID="customers-new-company"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={existing ? "Open company" : "Create company"} variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
-      <div className="cust-form">
+      <>
         <BasedField label="Company name" placeholder={suggestion || "Acme"} value={name} onChange={setName} autoFocus onEnter={() => void save()} />
         <BasedField label="Domain" value={domain} onChange={setDomain} placeholder="acme.com" hint={existing ? `Already in Companies as ${companyLabel(existing)}. No duplicate will be created.`
             : suggestion ? `Save ${name.trim() || suggestion} with domain ${normalized}.` : "Optional. A work domain links new people automatically."}
           {...(badDomain ? { error: personal ? "Use a company domain or leave this blank." : "Enter a domain like acme.com." } : {})} onEnter={() => void save()} />
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
-      </div>
-    </RecordSheet>
+      </>
+    </RecordForm>
   );
 }
 
@@ -143,9 +139,9 @@ function NewContactDialogContent({ client, onClose, onDone, company, data }: Dia
     }
   };
   return (
-    <RecordSheet onClose={onClose} title={company ? `New person at ${company.name}` : "New person"} busy={busy} testID="customers-new-contact"
+    <RecordForm onClose={onClose} onSubmit={() => void save()} title={company ? `New person at ${company.name}` : "New person"} busy={busy} testID="customers-new-contact"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={existing ? "Open person" : "Create person"} variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
-      <div className="cust-form">
+      <>
         <BasedField label="Name" placeholder={normalized ? personNameFromEmail(normalized) : "Jane Doe"} value={name} onChange={setName} autoFocus onEnter={() => void save()} />
         <BasedField label="Email" type="email" value={email} onChange={setEmail} placeholder="jane@acme.com"
           hint={existing ? `Already saved as ${personLabel(existing)}. No duplicate will be created.`
@@ -156,8 +152,8 @@ function NewContactDialogContent({ client, onClose, onDone, company, data }: Dia
             description={domain} checked={linkCompany} onChange={setLinkCompany} />
         ) : null}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
-      </div>
-    </RecordSheet>
+      </>
+    </RecordForm>
   );
 }
 
@@ -185,14 +181,14 @@ function NewPipelineDialogContent({ client, onClose, onDone, tracks: fixed }: Di
     }
   };
   return (
-    <RecordSheet onClose={onClose} title="New pipeline" subtitle={fixed ? `Tracks ${fixed === "company" ? "companies" : "contacts"}. You can edit the stages on the board.` : "Choose what moves through the pipeline. You can edit the stages on the board."} busy={busy} testID="customers-new-pipeline"
+    <RecordForm onClose={onClose} onSubmit={() => void save()} title="New pipeline" subtitle={fixed ? `Tracks ${fixed === "company" ? "companies" : "contacts"}. You can edit the stages on the board.` : "Choose what moves through the pipeline. You can edit the stages on the board."} busy={busy} testID="customers-new-pipeline"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label="Create pipeline" variant="primary" busy={busy} disabled={!ok} onClick={() => void save()} /></>}>
-      <div className="cust-form">
+      <>
         <BasedField label="Pipeline name" value={name} onChange={setName} placeholder="Sales" autoFocus onEnter={() => void save()} />
         {fixed ? null : <BasedPicker label="Tracks" options={[...TRACKS]} value={tracks} onChange={(v) => setTracks(v === "contact" ? "contact" : "company")} />}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
-      </div>
-    </RecordSheet>
+      </>
+    </RecordForm>
   );
 }
 
@@ -249,15 +245,15 @@ function AddEntryDialogContent({ client, onClose, onDone, pipeline, data }: Dial
   };
   const title = company ? "Add deal" : "Add person";
   return (
-    <RecordSheet onClose={onClose} title={title} subtitle={pipeline.name} busy={busy} testID="customers-add-entry"
+    <RecordForm onClose={onClose} onSubmit={() => void save()} title={title} subtitle={pipeline.name} busy={busy} testID="customers-add-entry"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label={title} variant="primary" busy={busy} disabled={!q} onClick={() => void save()} /></>}>
-      <div className="cust-form">
+      <>
         <BasedField label={company ? "Company" : "Person"} value={text} onChange={setText} placeholder={company ? "Name or domain, like acme.com" : "Name or address, like jane@acme.com"} autoFocus onEnter={() => void save()} />
         {pipeline.stages.length ? <BasedPicker label="Stage" options={pipeline.stages.map((s) => ({ id: s.id, label: s.name }))} value={stage} onChange={setStage} /> : null}
         {plan ? <p className="t-desc" data-testid="customers-entry-plan">{plan}</p> : null}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
-      </div>
-    </RecordSheet>
+      </>
+    </RecordForm>
   );
 }
 
@@ -300,16 +296,16 @@ function AddRelationDialogContent({ client, onClose, onDone, person, people }: D
     }
   };
   return (
-    <RecordSheet onClose={onClose} title="Add relationship" subtitle={person.name} busy={busy} testID="customers-add-relation"
+    <RecordForm onClose={onClose} onSubmit={() => void save()} title="Add relationship" subtitle={person.name} busy={busy} testID="customers-add-relation"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} /><BasedButton label="Add relationship" variant="primary" busy={busy} disabled={!q || self} onClick={() => void save()} /></>}>
-      <div className="cust-form">
+      <>
         <BasedPicker label="Relationship" options={RELATION_CHOICES.map((c) => ({ id: c.id, label: c.label }))} value={type} onChange={setType} testID="customers-relation-type" />
         <BasedField label="Person" value={text} onChange={setText} placeholder="Name or address, like omar@acme.com" autoFocus onEnter={() => void save()}
           {...(self ? { error: "A person can't be related to themselves." } : {})} />
         <BasedField label="Note" value={note} onChange={setNote} placeholder="Optional, like how they met" onEnter={() => void save()} />
         {plan ? <p className="t-desc" data-testid="customers-relation-plan">{plan}</p> : null}
         {error ? <p className="t-desc" role="alert">{error}</p> : null}
-      </div>
-    </RecordSheet>
+      </>
+    </RecordForm>
   );
 }

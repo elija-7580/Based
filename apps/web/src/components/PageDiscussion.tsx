@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import type { AnchoredThread } from "@based/editor";
 import { ShareAPI, shareErrorMessage, type CommentAnchor, type PageComment } from "@based/sync";
-import { BasedButton, BasedConfirm, BasedDialog, BasedIconButton, BasedMenu, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedIconButton, BasedInlineForm, BasedMenu, BasedTextArea } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { useNow } from "../home/hooks.js";
 import { isGuest } from "../shell/guest.js";
@@ -17,7 +18,7 @@ import { MentionText } from "./MentionText.js";
 import { useComposeMention } from "./useComposeMention.js";
 import "./pageDiscussion.css";
 
-/** Womit das Fenster aufgeht: neuer Kommentar zu einer Textstelle, die Gespräche an einem Block, oder alles. */
+/** Womit die Kommentare aufgehen: neuer Kommentar zu einer Textstelle, die Gespräche an einem Block, oder alles. */
 export type TalkRequest = { anchor: CommentAnchor } | { threads: string[] } | "all";
 /** Aus dem Eingang geöffnet: diese Seite zeigt ihre Kommentare, sobald sie da ist. */
 let wanted: string | undefined;
@@ -25,8 +26,10 @@ export function openTalkOn(pageID: string) { wanted = pageID; }
 /** Was die Seite über ihre Kommentare wissen muss, um sie im Text zu zeigen. */
 export interface PageTalk { canComment: boolean; threads: readonly AnchoredThread[] }
 type Props = {
-  client: StoreClient; pageID: string; title: string;
-  /** Nur neben dem Seitentext (PageView): dort öffnet auch der Text das Fenster. Ohne: nur der Knopf. */
+  client: StoreClient; pageID: string;
+  /** Wo die Kommentare stehen (25.12.2026, vorher ein Fenster): neben dem Text der Seite, in der Vorschau unter ihr. */
+  place: HTMLElement | null;
+  /** Nur neben dem Seitentext (PageView): dort öffnet auch der Text die Kommentare. Ohne: nur der Knopf. */
   text?: PageTalkHost;
 };
 export interface PageTalkHost {
@@ -89,24 +92,27 @@ export function PageDiscussion(props: Props) {
     if (wanted === pageID && known) { wanted = undefined; onRequest("all"); }
   }, [pageID, known, onRequest]);
   useEffect(() => { if (wanted !== pageID) wanted = undefined; }, [pageID]);
+  // Der Entwurf überlebt den Wechsel zu einer anderen Textstelle; „Close“ verwirft ihn.
+  const [draft, setDraft] = useState("");
+  const close = () => { setDraft(""); onRequest(undefined); };
+  const toggle = () => { if (open) close(); else onRequest("all"); };
   const icon = <Icon name="comments" size={18} />;
   return <>
-    {count ? <BasedButton variant="ghost" label={String(count)} ariaLabel={`Page comments, ${count}`} icon={icon} onClick={() => onRequest("all")} />
-      : <BasedIconButton label="Page comments" testID="page-comments" icon={icon} onClick={() => onRequest("all")} />}
-    {request && <Discussion key={pageID} {...props} request={request} known={known} api={api} close={() => onRequest(undefined)} />}
+    {count ? <BasedButton variant="ghost" label={String(count)} ariaLabel={`Page comments, ${count}`} icon={icon} onClick={toggle} />
+      : <BasedIconButton label="Page comments" testID="page-comments" icon={icon} pressed={open} onClick={toggle} />}
+    {request && props.place ? createPortal(<Discussion key={JSON.stringify(request)} {...props} request={request} known={known} api={api} draft={draft} setDraft={setDraft} close={close} />, props.place) : null}
   </>;
 }
 
 type Change = { body: string } | { resolved: boolean } | { remove: true };
 
-function Discussion({ client, pageID, title, request, known, text, api, close }: Props & { request: TalkRequest; known: Feed | undefined; api: ShareAPI | undefined; close: () => void }) {
+function Discussion({ client, pageID, request, known, text, api, close, draft, setDraft }: Props & { request: TalkRequest; known: Feed | undefined; api: ShareAPI | undefined; close: () => void; draft: string; setDraft: (v: string | ((d: string) => string)) => void }) {
   const agents = useSyncExternalStore(client.subscribe, () => client.getState().agents);
   const now = useNow(30_000);
   // Mit dem Stand, den die Seite schon hat: das Eingabefeld steht sofort da und kein Tastendruck geht verloren.
   const [feed, setFeed] = useState(known);
   const [anchor, setAnchor] = useState(typeof request === "object" && "anchor" in request ? request.anchor : undefined);
   const [only, setOnly] = useState(typeof request === "object" && "threads" in request ? request.threads : undefined);
-  const [draft, setDraft] = useState("");
   const [reply, setReply] = useState<PageComment>();
   const [editing, setEditing] = useState<{ id: string; body: string }>();
   const [removing, setRemoving] = useState<PageComment>();
@@ -178,7 +184,7 @@ function Discussion({ client, pageID, title, request, known, text, api, close }:
       replies.get(c.threadID)!.push(c);
     }
   }
-  // Geht das Fenster zusammen mit der Seite auf, zeichnet der Editor die Stellen erst danach: kurz nachsehen, statt
+  // Gehen die Kommentare zusammen mit der Seite auf, zeichnet der Editor die Stellen erst danach: kurz nachsehen, statt
   // „No longer in the text“ stehen zu lassen.
   const [looks, look] = useReducer((n: number) => n + 1, 0);
   const unplaced = !!text && looks < 10 && roots.some((r) => r.anchor && !r.resolvedAtMs && !text.reveal(r.id));
@@ -216,7 +222,7 @@ function Discussion({ client, pageID, title, request, known, text, api, close }:
   };
   const quote = (words: string, show?: () => void, missing = false) => <blockquote className="discussion-quote t-desc" data-testid="comment-quote">
     <span>{words}</span>
-    {show ? <BasedButton variant="ghost" label="Show in text" onClick={() => { close(); show(); }} /> : missing ? <span className="t-meta">No longer in the text</span> : null}
+    {show ? <BasedButton variant="ghost" label="Show in text" onClick={show} /> : missing ? <span className="t-meta">No longer in the text</span> : null}
   </blockquote>;
   const thread = (root: PageComment) => <section key={root.id} className="discussion-thread" aria-label={"Thread by " + root.name} data-resolved={root.resolvedAtMs ? "" : undefined}>
     {root.anchor && quote(root.anchor.quote, root.resolvedAtMs ? undefined : text?.reveal(root.id), !!text && !root.resolvedAtMs && !unplaced)}
@@ -230,7 +236,7 @@ function Discussion({ client, pageID, title, request, known, text, api, close }:
   </section>;
   const removingReplies = removing && !removing.threadID ? replies.get(removing.id)?.length ?? 0 : 0;
   return <>
-    <BasedDialog open title="Comments" subtitle={title} onClose={close} form busy={busy}
+    <BasedInlineForm title="Comments" onClose={close} busy={busy}
       onSubmit={() => { if (removing) return; if (editing) save(); else post(); }} testID="page-discussion" actions={<>
         {isGuest() && <BasedButton variant="ghost" label="Refresh" disabled={busy} onClick={() => void load()} />}
         <BasedButton variant="secondary" label="Close" disabled={busy} onClick={close} />
@@ -255,7 +261,7 @@ function Discussion({ client, pageID, title, request, known, text, api, close }:
           <p className="t-desc">Anyone with access to this page can read comments.</p>
         </div> : <p className="t-desc">You can read comments on this page.</p>}
       </>}
-    </BasedDialog>
+    </BasedInlineForm>
     {mention.dialog}{editMention.dialog}
     <BasedConfirm open={!!removing} onClose={() => setRemoving(undefined)} title={removingReplies ? "Delete this thread?" : "Delete this comment?"}
       description={removingReplies ? `The comment and ${removingReplies === 1 ? "its reply" : `its ${removingReplies} replies`} are deleted for everyone. This can't be undone.` : "It is deleted for everyone. This can't be undone."}

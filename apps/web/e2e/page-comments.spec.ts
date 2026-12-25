@@ -23,7 +23,7 @@ test("Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt n
     const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: object): Promise<string> } } }).__based.client.command({ op: "createPage", title: "Offer" }));
     await page.goto("/#page-" + id);
     await page.getByRole("button", { name: "Page comments" }).click();
-    const dialog = page.getByRole("dialog", { name: "Comments" });
+    const dialog = page.getByRole("form", { name: "Comments" });
     await dialog.getByLabel("New comment").fill("Price is missing");
     await dialog.getByRole("button", { name: "Post comment" }).click();
     await expect(dialog.getByText("Price is missing")).toBeVisible();
@@ -43,7 +43,7 @@ test("Kommentar bearbeiten, beantworten, erledigen, wieder öffnen und löschen"
   const id = await page.evaluate(() => (globalThis as unknown as { __based: { client: { command(c: object): Promise<string> } } }).__based.client.command({ op: "createPage", title: "Offer" }));
   await page.goto("/#page-" + id);
   await page.getByRole("button", { name: "Page comments" }).click();
-  const dialog = page.getByRole("dialog", { name: "Comments" });
+  const dialog = page.getByRole("form", { name: "Comments" });
   const count = (n: number) => expect(page.locator(n ? `button[aria-label="Page comments, ${n}"]` : 'button[aria-label="Page comments"]')).toBeAttached();
   await dialog.getByLabel("New comment").fill("Prise is missing");
   await dialog.getByRole("button", { name: "Post comment" }).click();
@@ -105,7 +105,7 @@ test("Markierten Text kommentieren: Stelle im Text, Gespräch am Block, Sprung z
   await page.getByTestId("format-bar").getByRole("button", { name: "Comment", exact: true }).click();
   // Ohne zu warten: das Feld ist mit dem Fenster da, auch wenn die Antwort noch aussteht.
   await page.keyboard.type("April is safer");
-  const dialog = page.getByRole("dialog", { name: "Comments" });
+  const dialog = page.getByRole("form", { name: "Comments" });
   await expect(dialog.getByTestId("comment-quote")).toContainText("in March");
   await expect(dialog.getByLabel("Comment on this text")).toBeFocused();
   await expect(dialog.getByLabel("Comment on this text")).toHaveValue("April is safer");
@@ -142,14 +142,14 @@ test("Markierten Text kommentieren: Stelle im Text, Gespräch am Block, Sprung z
   await dialog.getByRole("button", { name: "Show all comments" }).click();
   await expect(dialog.getByTestId("page-comment")).toHaveCount(2);
   await dialog.getByRole("button", { name: "Show in text" }).first().click();
-  await expect(dialog).toHaveCount(0);
+  // Die Kommentare stehen neben dem Text und bleiben offen.
+  await expect(dialog).toBeVisible();
   await expect(page.locator(".bx2-block.bx2-flash")).toContainText("in March");
 
   // Wortlaut gelöscht: das Gespräch bleibt und sagt es.
   await pick(18, 26);
   await page.keyboard.press("Backspace");
   await expect(mark).toHaveCount(1);
-  await page.getByRole("button", { name: "Page comments, 2" }).click();
   await expect(dialog.getByText("No longer in the text")).toHaveCount(1);
   await dialog.getByRole("button", { name: "Resolve", exact: true }).last().click();
   await expect(dialog.getByTestId("page-comment")).toHaveCount(1);
@@ -168,7 +168,7 @@ test("Gesperrte Seite: nur lesen, markierter Text lässt sich trotzdem kommentie
   await page.locator("[data-editable-id][contenteditable=false]").filter({ hasText: "Deliver" }).dblclick({ position: { x: 20, y: 12 } });
   await expect(page.getByTestId("format-bar")).toHaveCount(0);
   await page.getByTestId("read-bar").getByRole("button", { name: "Comment" }).click();
-  const dialog = page.getByRole("dialog", { name: "Comments" });
+  const dialog = page.getByRole("form", { name: "Comments" });
   await expect(dialog.getByTestId("comment-quote")).toContainText("Deliver");
   await page.keyboard.type("When?");
   await dialog.getByRole("button", { name: "Post comment" }).click();
@@ -212,6 +212,6 @@ test("Gast kann über die Freigabe kommentieren, lesender Gast nur lesen", async
     await expect(page).toHaveURL(new RegExp("#page-" + fixture.pageID));
     await expect(page.getByRole("button", { name: "Page comments, 1" })).toBeVisible();
     // Ohne Stelle im Text geht das Gespräch gleich mit auf.
-    await expect(page.getByRole("dialog", { name: "Comments" })).toContainText("@main bleibt Text");
+    await expect(page.getByRole("form", { name: "Comments" })).toContainText("@main bleibt Text");
   } finally { child.kill(); }
 });

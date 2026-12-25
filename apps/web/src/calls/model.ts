@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Bereich „Calls“ (Elija 11.12.2026, Aufbau nach Vorbild Macro): was Liste und Seite einer Aufnahme zeigen – rein,
+// Bereich „Meetings“ (bis 25.12.2026 „Calls“; Elija 11.12.2026, Aufbau nach Vorbild Macro): was Liste und Seite einer Aufnahme zeigen – rein,
 // ohne DOM. Gruppen nach Datum, Dauer, Zeitspanne, Filter und die Texte für „Ask Based“ und den Titelvorschlag.
 import type { CallListItem, CallSearchHit } from "../worker/calls.js";
 
-export type CallFilter = "all" | "meetings" | "voice";
+/** Zwei Listen, keine dritte über beide: „Meetings“ und „Calls“ waren dieselben Aufnahmen (Elija 25.12.2026: „einen Eintrag“). */
+export type CallFilter = "meetings" | "voice";
 export const FILTERS: readonly { id: CallFilter; label: string }[] = [
-  { id: "all", label: "All" }, { id: "meetings", label: "Meetings" }, { id: "voice", label: "Voice notes" },
+  { id: "meetings", label: "Meetings" }, { id: "voice", label: "Voice notes" },
 ];
 
 export const BUCKETS = ["Today", "Yesterday", "Last 7 days", "Earlier this month", "Last month", "Older"] as const;
@@ -37,7 +38,7 @@ export interface CallRow extends CallListItem {
 
 export interface CallGroup { bucket: Bucket; rows: CallRow[] }
 
-export const matchesFilter = (c: CallListItem, f: CallFilter) => f === "all" || (f === "voice" ? c.kind === "voiceNote" : c.kind === "meeting");
+export const matchesFilter = (c: CallListItem, f: CallFilter) => (c.kind === "voiceNote") === (f === "voice");
 
 /** Zeilen der Liste: nach Art gefiltert, bei einer Suche nur die Treffer (mit Fundstelle); neueste zuerst. */
 export function callRows(calls: readonly CallListItem[], filter: CallFilter, hits: readonly CallSearchHit[] | undefined): CallRow[] {
@@ -101,7 +102,12 @@ export function statusLabel(status: string): string {
 }
 
 export const speakersLabel = (n: number) => (n === 0 ? "" : n === 1 ? "1 speaker" : `${n} speakers`);
-export const countLabel = (n: number) => (n === 1 ? "1 call" : `${n.toLocaleString("en-US")} calls`);
+export const countLabel = (n: number, f: CallFilter) => {
+  const one = f === "voice" ? "voice note" : "meeting";
+  return n === 1 ? `1 ${one}` : `${n.toLocaleString("en-US")} ${one}s`;
+};
+/** Wohin eine Liste führt. */
+export const listRoute = (f: CallFilter): { name: "meetings" } | { name: "calls"; voice: true } => (f === "voice" ? { name: "calls", voice: true } : { name: "meetings" });
 
 const time = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 // Aus Teilen gebaut: die Schreibweise mit Komma hängt sonst von der ICU-Fassung des Geräts ab.

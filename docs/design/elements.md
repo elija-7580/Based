@@ -124,9 +124,20 @@ Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor e
    einem Objekt unter dessen Kopf, Termine in der Spalte neben dem Kalender. Dahinter Liegendes bleibt eingehängt (`.form-behind`).
    Ab 34 rem Breite steht der Name links neben dem Feld. Hat eine Zeile mehrere Felder (Datum und Uhrzeit), bekommt das
    Formular `form-stacked`: dort steht jeder Name in jeder Breite über seinem Feld.
+   Kommentare zu einer Seite stehen in einer Spalte neben dem Text (`.page-talk`, 21 rem), unter 52 rem Breite als Streifen
+   darüber. Der Text bleibt dabei beschreibbar. Personen, Firmen, Pipelines und Meilensteine folgen derselben Regel (25. 12. 2026).
 3. **Einstellungen einer Ansicht** stehen in der Ansicht oder in Settings, nie an beiden Orten.
 4. **Ein Fenster** bleibt für: Löschen und anderes Unumkehrbares (`BasedConfirm`), Freigaben nach außen, Anmeldung und Codes,
    Wechsel des Servers und die Suche nach einem Ziel (⌘K, Verschieben).
+
+### Projekte und Monat auf einen Blick (seit 25. 12. 2026)
+
+- **Projekte-Liste:** je Zeile Name mit Fortschrittskreis und Ziel, der nächste Schritt (Entscheidung oder laufende Arbeit,
+  sonst die nächste fällige Aufgabe) mit Fälligkeit und nächstem Meilenstein, die Zuständigen, die Zahl der erledigten
+  Aufgaben. Budget nur, wenn eines gesetzt oder etwas ausgegeben ist. „Ready“ steht nirgends, weil es nichts sagt.
+- **Monat:** eine Woche ist so hoch wie ihr vollster Tag, zwischen drei und sieben Zeilen, auf großen Bildschirmen mehr. Termine und
+  Aufgaben teilen sich den Platz (`calendar/monthRoom.ts`). Was fehlt, steht als eine Zahl neben dem Datum.
+- **Meetings** ist ein Eintrag; „Calls“ gibt es als Namen nicht mehr. Voice notes stehen daneben.
 
 ### Ordnung der Knöpfe (seit 22. 12. 2026)
 
@@ -567,7 +578,7 @@ Die sieben Hauptbereiche nutzen die vorhandenen Knöpfe der Schiene. Search, Tra
 
 Bei langen Folgen im Tastenhinweis stehen die Ziele in zwei Spalten, sobald der Platz reicht. So bleiben auf kleinen Rechnern alle Ziele der laufenden Tastenfolge sichtbar. Auf dem Telefon nutzt die Vorschau die Breite innerhalb der Ränder.
 
-Der Pfad im AreaTopbar bleibt auch bei ausgeblendeten Knöpfen sichtbar. Für Meetings folgt der Hauptbereich dem verfügbaren Einstieg. Mit Calls ist es Calendar, ohne Calls der Meetings-Reiter der Library. Eine ausgeblendete Hauptnavigation wird für einen Sprung nicht automatisch wieder eingeblendet.
+Der Pfad im AreaTopbar bleibt auch bei ausgeblendeten Knöpfen sichtbar. Für Meetings folgt der Hauptbereich dem verfügbaren Einstieg. Mit eingeschalteten Aufnahmen ist es Calendar, sonst der Meetings-Reiter der Library. Eine ausgeblendete Hauptnavigation wird für einen Sprung nicht automatisch wieder eingeblendet.
 
 ### J5 · Tasten im Bereich
 
