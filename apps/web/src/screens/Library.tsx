@@ -2,7 +2,7 @@
 // gleicher Titel), Sortierung und Mehrfachauswahl für Verschieben, Duplizieren, Favorisieren und Papierkorb.
 // Vorlage: Swift legacy/App/Shared/Views/Library/LibraryView.swift. Die Einträge kommen aus dem Store-Worker
 // (`client.library()`), gefiltert und sortiert wird hier mit `filterLibrary` aus @based/core; die Liste ist
-// virtualisiert (nur sichtbare Zeilen im DOM).
+// virtualisiert (nur sichtbare Zeilen im DOM). In der iPhone-App zeichnet SwiftUI die Liste (mobile/NativeLibrary.tsx).
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { emptyHints, libraryHints } from "../shell/listHints.js";
 import { useVirtualRowKeys } from "../shell/virtualRowKeys.js";
@@ -29,6 +29,8 @@ import { Icon, type IconName } from "../icons.js";
 import { movedToTrash } from "../shell/pageUndo.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { NativeLibrary } from "../mobile/NativeLibrary.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import "./library.css";
 import { objectAttr } from "../shell/objects.js";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
@@ -264,17 +266,58 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   };
 
   const total = filtered ? items?.length ?? 0 : rows.length;
+  const readOnly = state.status.state === "readonly";
+  const system = nativeScreens();
+  // In der App steht die Meldung unter dem Titel und macht der Anzahl wieder Platz.
+  useEffect(() => {
+    if (!system || !notice) return;
+    const t = setTimeout(() => setNotice(undefined), 6000);
+    return () => clearTimeout(t);
+  }, [system, notice]);
+  const counted = filtered ? `${rows.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} items` : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`;
+  const head = (
+    <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite" data-testid="library-count" data-head-count="">
+        {items === undefined ? "Loading…" : counted}
+        {notice ? ` · ${notice}` : ""}
+      </p>}
+      main={onNewPage && !readOnly ? { label: "New page", onClick: onNewPage } : undefined}
+      more={[
+        { label: sameTitle ? "Show all titles" : "Find same titles", description: duplicates > 0 ? `${duplicates} ${duplicates === 1 ? "title is" : "titles are"} used more than once` : "No title is used more than once", onSelect: () => setSameTitle(!sameTitle) },
+        { label: "Manage types…", description: "Types like Task or Person, and their databases", onSelect: () => setManaging(true) },
+      ]} />
+  );
+  const dialogs = <>
+    {managing ? <LibraryTypes client={client} sources={sources} readOnly={readOnly}
+      onClose={() => setManaging(false)} onOpen={onOpenPage} onFilter={filterType}
+      onChange={() => setRevision(r => r + 1)} /> : null}
+    {moving && state.outline ? (
+      <MoveDialog client={client} state={state} ids={ids} onClose={() => { setMoving(false); if (system) setSelected(new Set()); }} onMoved={(t) => {
+        setNotice(`Moved ${things(n)} to ${t.label}.`);
+        setSelected(new Set());
+      }} />
+    ) : null}
+  </>;
+  if (system) {
+    const options = (list: DropdownMenuOption[]) => list.flatMap((o) => ("onClick" in o && typeof o.label === "string" && o.id ? [{ id: o.id, label: o.label, run: o.onClick as () => void }] : []));
+    const pick = (value: string, list: DropdownMenuOption[]) => { const all = options(list); return { value, options: all.map(({ id, label }) => ({ id, label })), pick: (id: string) => all.find((o) => o.id === id)?.run() }; };
+    return (
+      <div className="lib" data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
+        {head}
+        <NativeLibrary items={rows} loading={items === undefined && !failed} failed={failed} detail={notice ?? counted} filtered={filtered && total > 0} searching={text !== ""} readOnly={readOnly}
+          type={pick(type, typeItems)} place={pick(activeSection ?? "any", locationItems)} sort={pick(sort, sortItems.slice(0, SORTS.length))} order={pick(ascending ? "asc" : "desc", sortItems.slice(SORTS.length))}
+          favorites={{ on: favoritesOnly, toggle: () => setFavoritesOnly(!favoritesOnly) }} onArea={onSwitch}
+          onSearch={setText} onOpen={onOpenPage} onClear={() => { setText(""); clearFilters(); }} onRefresh={() => client.syncNow()}
+          onFavorite={(i) => void run(i.favorite ? "Removed from Favorites." : "Added to Favorites.", () => client.command({ op: "favorite", ids: [i.id], on: !i.favorite }))}
+          onDuplicate={(id) => void run("Duplicated 1 item.", () => client.command({ op: "duplicate", ids: [id] }))}
+          onMove={(id) => { setSelected(new Set([id])); setMoving(true); }}
+          onTrash={(id) => void run("Moved 1 item to Trash.", async () => { await client.command({ op: "trash", ids: [id] }); movedToTrash([id], undefined, client); })} />
+        {dialogs}
+      </div>
+    );
+  }
   return (
     <div className="lib" ref={keys.root} data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
-      <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite" data-testid="library-count" data-head-count="">
-          {items === undefined ? "Loading…" : filtered ? `${rows.length.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} items` : `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`}
-          {notice ? ` · ${notice}` : ""}
-        </p>}
-        main={onNewPage && state.status.state !== "readonly" ? { label: "New page", onClick: onNewPage } : undefined}
-        more={[
-          { label: sameTitle ? "Show all titles" : "Find same titles", description: duplicates > 0 ? `${duplicates} ${duplicates === 1 ? "title is" : "titles are"} used more than once` : "No title is used more than once", onSelect: () => setSameTitle(!sameTitle) },
-          { label: "Manage types…", description: "Types like Task or Person, and their databases", onSelect: () => setManaging(true) },
-        ]} />
+      {head}
 
       <div className="lib-switch">
       <Toolbar
@@ -348,15 +391,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
       </div>
 
       <AreaKeys testID="library-keys" hints={rows.length ? libraryHints : emptyHints} />
-      {managing ? <LibraryTypes client={client} sources={sources} readOnly={state.status.state === "readonly"}
-        onClose={() => setManaging(false)} onOpen={onOpenPage} onFilter={filterType}
-        onChange={() => setRevision(r => r + 1)} /> : null}
-      {moving && state.outline ? (
-        <MoveDialog client={client} state={state} ids={ids} onClose={() => setMoving(false)} onMoved={(t) => {
-          setNotice(`Moved ${things(n)} to ${t.label}.`);
-          setSelected(new Set());
-        }} />
-      ) : null}
+      {dialogs}
     </div>
   );
 }

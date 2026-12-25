@@ -374,10 +374,12 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 - Durch Halten geöffnete Menüs an Zeilen bleiben gezeichnet: nur so zieht der Finger ohne abzusetzen zum Eintrag (Punkt 8).
 - In der Pille eines Pickers steht am Telefon nur der Wert (`brief`), der volle Name bleibt für VoiceOver.
 
-#### In SwiftUI: Home, Inbox, Fragen und Suche (seit 25. 12. 2026)
+#### In SwiftUI (seit 25. 12. 2026)
 
-Elija, 25. 12. 2026: „Ja, vier Schirme in SwiftUI“. In der App (nicht im Browser am Handy) zeichnet SwiftUI diese vier
-Schirme, samt Freigaben. Editor, Datenbanken, Tasks, Kalender, Mail und Einstellungen bleiben Web.
+Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. Das geschieht Schirm für Schirm, die App bleibt
+dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks,
+Library und jede Datenbank, die als Liste oder Board steht (eine Tabelle steht am Telefon als Liste). Noch Web: Boards mit Bahnen, die übrigen Ansichten, Zeilen und
+Seiten mit dem Editor, Kalender, Mail, Chat, Agenten, Einstellungen.
 
 | Was | Element von iOS |
 |---|---|
@@ -388,6 +390,14 @@ Schirme, samt Freigaben. Editor, Datenbanken, Tasks, Kalender, Mail und Einstell
 | Ansichten und Filter der Inbox | `Picker` als Segmente, `Menu` neben dem Titel |
 | „Ask Based…“, Anfrage in der Inbox | Blatt (`UISheetPresentationController`), halb oder ganz; eine Antwort öffnet es ganz |
 | Suche | `UISearchTab` mit `UISearchController`, Ergebnisse als `List` |
+| Tasks, Liste einer Datenbank | `List` in Gruppen; Gruppenkopf klappt auf und zu. Links die Ansicht als Kapsel (`Menu`), rechts Suche und „View options“ (Filter, Sort, Group …) |
+| Abhaken | Kreis, 44 pt; die Zeile bleibt durchgestrichen stehen, „Completed · Undo“ sechs Sekunden über der Leiste |
+| Datum einer Zeile | Blatt mit Today, Tomorrow, Next week, No date und `DatePicker` (graphical); ein Tipp setzt und schließt |
+| Status, Priority, Repeat | Untermenüs im `contextMenu` der Zeile |
+| Board | Spalten nebeneinander auf `phone-panel-well` (Radius 20), rund 82 % breit, die nächste schaut herein; Karten auf `phone-card` (Radius 14), Titel zweizeilig. Karte halten und ziehen: andere Spalte oder andere Stelle; halten ohne Ziehen: ihr Menü. „+“ im Kopf der Spalte legt dort an |
+| Neue Zeile | Feld in der Liste (Knopf im Kopf: ganz oben; „New“ unter der Gruppe: dort). Return legt an und lässt das Feld offen, leer schließt es. Nichts Leeres bleibt zurück |
+| Umsortieren | Zeile halten und ziehen (`onMove`), solange die Ansicht nicht sortiert ist |
+| Von Home in eine Liste | schiebt sich herein; Wischen vom linken Rand führt zurück, Home liegt darunter |
 | Freigabe | Karte mit „Deny“ und „Allow“; beide warten eine halbe Sekunde, nachdem sie erscheinen oder wechseln |
 
 - **Daten und Regeln bleiben im Web.** Ein Bereich beschreibt mit `useNativePart` (`apps/web/src/mobile/nativeScreens.ts`), was
@@ -396,10 +406,15 @@ Schirme, samt Freigaben. Editor, Datenbanken, Tasks, Kalender, Mail und Einstell
 - Eine Freigabe meldet den Schlüssel dessen, was gelesen wurde. Ist im Web inzwischen die nächste dran, geschieht nichts.
 - SwiftUI liegt **hinter** dem Web, das dort durchsichtig ist (`data-native-page`). Blätter, Hinweise mit „Undo“ und
   Übergänge des Webs liegen deshalb weiter darüber, und eine zurückgewischte Seite gibt den Schirm darunter frei.
+- **Eine Beschreibung für jede Datenbank.** `SystemList` (`packages/database-ui`) sagt, was in der Liste steht und was eine
+  Zeile kann; `NativeList` (`apps/web/src/mobile`) gibt es an die Hülle. Ein Bereich mit eigener Datenbank reicht nur seinen
+  Rahmen mit (`native` am Steckplatz `DatabaseView`: Titel, Zahl, Geschwister, Ausschnitt). Zeilenmenü im Browser und in
+  SwiftUI lesen dieselbe Auswahl (`logic/rowCommands.ts`).
+- Jede Liste hat ihren eigenen Schirm (`list:<Seite>`) und behält ihren Rollstand; die letzten vier bleiben.
 - Neue Angaben sind optional, damit eine ältere Hülle sie überliest. Farben: `Palette.swift`, geprüft gegen `tokens.json`.
-- Ohne `window.basedShell.screens` zeichnet das Web dieselben Schirme wie bisher. Beide Fassungen zeigen dasselbe: Wer Home,
-  Inbox, Fragen oder Suche ändert, ändert auch das Modell.
-- Geprüft: `e2e/phone-swiftui.spec.ts` (was das Web beschreibt), `apps/mobile/ios/UITests` (was man sieht und tippt).
+- Ohne `window.basedShell.screens` zeichnet das Web dieselben Schirme wie bisher. Beide Fassungen zeigen dasselbe: Wer einen
+  dieser Schirme ändert, ändert auch das Modell.
+- Geprüft: `e2e/phone-swiftui.spec.ts`, `e2e/phone-lists.spec.ts` (was das Web beschreibt), `apps/mobile/ios/UITests` (was man sieht und tippt).
 
 #### Gefühl und Bewegung in der iPhone-App (seit 25. 12. 2026)
 

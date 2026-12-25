@@ -20,6 +20,7 @@ import { GroupSection, supportsGrouping, ViewSettings } from "./menus/ViewSettin
 import { groupProperty, newRowValues } from "./layouts/shared.js";
 import { Icon, MenuItem, Popover, VIEW_ICONS, type Anchor } from "./ui.js";
 import { scoped } from "./logic/filters.js";
+import { SystemList, type SystemListProps } from "./layouts/SystemList.js";
 import { useQuery, ViewBody } from "./ViewBody.js";
 import { useScrollEdges } from "./scrollEdges.js";
 
@@ -99,6 +100,8 @@ export interface DatabaseViewProps {
   className?: string | undefined;
   /** Formular-Ansicht aus dem Komponenten-Baukasten der Shell (Astryx); ohne das ein Hinweis. */
   renderForm?: ((p: FormRenderProps) => ReactNode) | undefined;
+  /** iPhone-App: Listen dieser Datenbank zeichnet das System (nur ganze Seiten am Telefon). */
+  renderSystemList?: ((p: SystemListProps) => ReactNode) | undefined;
   /** Zeilen als Side/Center Peek öffnen (je Ansicht „Open pages in“); ohne das öffnet alles über `onOpenPage`. */
   peek?: PeekOptions | undefined;
   /** Wie die Einträge heißen, Einzahl und Mehrzahl („task“, „tasks“); Standard „page“, „pages“. */
@@ -116,13 +119,15 @@ const phoneTable = {
   set(viewID: string, on: boolean) { try { if (on) localStorage.setItem(this.key(viewID), "1"); else localStorage.removeItem(this.key(viewID)); } catch { /* nur für diese Sitzung */ } },
 };
 
+/** Unbenannte Tabelle, die als Liste steht: sonst stünde „Table“ über einer Liste. */
+const phoneViewName = (v: View, active: View, shown: string) => (v.id === active.id && shown === "list" && v.type === "table" && v.name === "Table" ? "List" : v.name);
+
 /** Ansicht am Handy: eine Pille mit Name, darunter alle Ansichten, Tabelle oder Liste und „Add view“. */
 function ViewPill({ views, active, shown, onSelect, onTable, onAdd }: { views: View[]; active: View; shown: string; onSelect: (id: string) => void; onTable: (on: boolean) => void; onAdd: ((a: Anchor) => void) | undefined }) {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const wrap = useRef<HTMLSpanElement>(null);
   const run = (f: () => void) => { setMenu(null); f(); };
-  // Unbenannte Tabelle, die als Liste steht: sonst sagte die Pille „Table“ über einer Liste.
-  const name = (v: View) => (v.id === active.id && shown === "list" && v.type === "table" && v.name === "Table" ? "List" : v.name);
+  const name = (v: View) => phoneViewName(v, active, shown);
   return (
     <span ref={wrap} className="dbui-view-pill" data-testid="view-pill">
       <BasedButton label={name(active)} ariaLabel={`View: ${name(active)}`} icon={<Icon name={VIEW_ICONS[shown] ?? "table"} size={16} />} onClick={() => setMenu(wrap.current)} />
@@ -559,13 +564,23 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const inner = useMemo(() => (peekOptions || outerOpen ? { ...ctx, onOpenPage: openRow } : ctx), [ctx, peekOptions, outerOpen, openRow]);
   const onOpenPage = inner.onOpenPage;
   // Handy: Tabelle als Liste, außer man hat sie dort ausdrücklich als Tabelle gewählt.
+  const { renderSystemList } = useContext(ShellSlots);
+  const [entry, setEntry] = useState(0);
+  const head = useRef<HTMLDivElement>(null);
   const [asTable, setAsTable] = useState<{ id: string; on: boolean }>();
   const table = !!active && (asTable?.id === active.id ? asTable.on : phoneTable.get(active.id));
   const shown = useMemo(() => (phone && active?.type === "table" && !table ? { ...active, type: "list" } : active), [phone, active, table]);
   if (!active || !shown) return <div className="dbui-empty">This database has no views.</div>;
   const titled = showTitle && !(inline && active.showTitle === false);
   const peekView = peek ? views.find((v) => v.id === peek.viewID) ?? active : undefined;
+  const showTable = (on: boolean) => { phoneTable.set(active.id, on); setAsTable({ id: active.id, on }); };
+  // Bahnen und ein Board ohne Gruppe zeichnet das Web.
+  const board = shown.type === "board" && !shown.swimlanePropertyID && !!groupProperty(db, shown);
+  const system = !!phone && !inline && (shown.type === "list" || board) && !!renderSystemList;
+  const press = (selector: string) => () => head.current?.querySelector<HTMLElement>(selector)?.click();
   const onNew = (template?: string) => {
+    // Die Hülle hat ihr eigenes Feld für den Namen; eine Vorlage öffnet sich wie überall.
+    if (system && template === undefined) { setEntry((n) => n + 1); return; }
     const values = newRowValues(db, scoped(active, ctx.scope), groupProperty(db, active), null);
     // BSD-8: in Kalender und Timeline bekommt die neue Zeile heute als Datum (sonst landet sie unter „No date“).
     const dateProp = active.type === "calendar" || active.type === "timeline" ? calendarDateProperty(db, active) : undefined;
@@ -581,10 +596,10 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   return (
     <DBContext.Provider value={inner}>
       {/* Inline lässt sich der Titel je Ansicht ausblenden (wie Notions „Show database title“); dann nur noch die Liste. */}
-      <div className={"dbui-head" + (titled ? "" : " untitled")}>
+      <div ref={head} className={"dbui-head" + (titled ? "" : " untitled")}>
         {titled && <Title />}
         <BasedToolbar label="Database tools" className="dbui-toolbar">
-          <Tabs views={views} active={active} onSelect={select} blockID={blockID} inline={inline} onEdit={setEditView} pill={phone ? { shown: shown.type, onTable: (on) => { phoneTable.set(active.id, on); setAsTable({ id: active.id, on }); } } : undefined} />
+          <Tabs views={views} active={active} onSelect={select} blockID={blockID} inline={inline} onEdit={setEditView} pill={phone ? { shown: shown.type, onTable: showTable } : undefined} />
           <Toolbar createRowRef={createRowRef} view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} onSelect={select} canDelete={views.length > 1} noun={noun} />
           {inline && outerOpen ? (
             <button type="button" className="dbui-icon-btn dbui-open-full" aria-label="Open as full page" title="Open as full page" onClick={() => outerOpen(blockID)}>
@@ -595,7 +610,15 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
       </div>
       <div ref={body} className="dbui-body" role="tabpanel" aria-label={active.name} data-view-type={shown.type} data-phone-rows={phone ? "" : undefined}>
         <TableHistoryContext.Provider value={!inline && shown.type === "table" ? history : null}>
-          <RowNoun.Provider value={noun}><PhoneRows.Provider value={!!phone}><ViewBody key={active.id + shown.type} view={shown} search={search} requestEdit={requestEdit} /></PhoneRows.Provider></RowNoun.Provider>
+          <RowNoun.Provider value={noun}><PhoneRows.Provider value={!!phone}>{system ? <SystemList key={active.id} view={shown} search={search} onSearch={setSearch} entry={entry} onView={select}
+            views={views.map((v) => ({ id: v.id, name: phoneViewName(v, active, shown.type), type: v.id === active.id ? shown.type : v.type, on: v.id === active.id }))}
+            tools={[
+              { id: "filter", label: "Filter", icon: "filter", on: countConditions(active.filter) > 0, run: press("[data-db-command=KeyF]") },
+              { id: "sort", label: "Sort", icon: "sort", on: !!active.sorts?.length, run: press("[data-db-command=KeyS]") },
+              { id: "group", label: "Group", icon: "group", on: !!active.groupBy, run: press("[data-db-command=KeyG]") },
+              { id: "settings", label: "View settings", icon: "settings", on: false, run: press("[aria-label='View settings']") },
+              ...(active.type === "table" ? [{ id: "table", label: "Show as table", icon: "table", on: false, run: () => showTable(true) }] : []),
+            ]} /> : <ViewBody key={active.id + shown.type} view={shown} search={search} requestEdit={requestEdit} />}</PhoneRows.Provider></RowNoun.Provider>
         </TableHistoryContext.Provider>
       </div>
       <AutoFill />
@@ -617,7 +640,7 @@ export function DatabaseView(props: DatabaseViewProps) {
   const ctx = useDatabaseContext(store, databaseID, { readOnly: props.readOnly, onOpenPage: props.onOpenPage, isAgentEdit: props.isAgentEdit, weekStart: props.weekStart, rowActions: props.rowActions, scope: props.scope });
   const style = { height: props.height ?? (props.inline ? "auto" : "100%") };
   const inline = useMemo(() => (props.inline ? { pageSize: INLINE_PAGE_SIZE } : null), [props.inline]);
-  const slots = useMemo(() => ({ renderForm: props.renderForm, files: props.files, ai: props.ai, databases: props.databases, people: props.people, assignees: props.assignees, relations: props.relations, mentions: props.mentions }), [props.renderForm, props.files, props.ai, props.databases, props.people, props.assignees, props.relations, props.mentions]);
+  const slots = useMemo(() => ({ renderForm: props.renderForm, renderSystemList: props.renderSystemList, files: props.files, ai: props.ai, databases: props.databases, people: props.people, assignees: props.assignees, relations: props.relations, mentions: props.mentions }), [props.renderForm, props.renderSystemList, props.files, props.ai, props.databases, props.people, props.assignees, props.relations, props.mentions]);
   // BSD-293: ⌘Z/⇧⌘Z (⌘Y) für Änderungen in der Datenbank, solange der Fokus nicht in einem Textfeld oder Editor liegt.
   // Mehrere Ansichten derselben Seite teilen den Store: die erste nimmt die Taste (preventDefault), die anderen nicht.
   useEffect(() => {

@@ -3,6 +3,7 @@
 import type { AutofillWriter } from "./logic/autofill.js";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { QueryEngine, watchDatabase, weekStartForLocale, type Block, type Database, type DatabaseView, type FilterGroup, type WorkspaceStore } from "@based/core";
+import type { SystemListProps } from "./layouts/SystemList.js";
 import { defaultIsAgentEdit } from "./logic/values.js";
 
 export interface DBContextValue {
@@ -62,7 +63,7 @@ export interface FileHost {
 
 /** Agent oder Squad, dem man eine Zeile geben kann: `value` ist der Personen-Wert (`agent:<id>`, `squad:<id>`). */
 export interface Assignable { value: string; name: string; kind: "agent" | "squad" }
-export const ShellSlots = createContext<{ renderForm?: ((p: FormRenderProps) => ReactNode) | undefined; files?: FileHost | undefined; ai?: AutofillWriter | undefined; databases?: DatabaseSource | undefined; people?: (() => Promise<string[]>) | undefined; assignees?: (() => readonly Assignable[]) | undefined; relations?: RelationSource | undefined; mentions?: MentionHost | undefined }>({});
+export const ShellSlots = createContext<{ renderForm?: ((p: FormRenderProps) => ReactNode) | undefined; /** Zeichnet das System die Liste (iPhone-App), beschreibt sie sich hierüber (layouts/SystemList.tsx). */ renderSystemList?: ((p: SystemListProps) => ReactNode) | undefined; files?: FileHost | undefined; ai?: AutofillWriter | undefined; databases?: DatabaseSource | undefined; people?: (() => Promise<string[]>) | undefined; assignees?: (() => readonly Assignable[]) | undefined; relations?: RelationSource | undefined; mentions?: MentionHost | undefined }>({});
 
 /**
  * Abnahme G-3: „@“ in einer Textzelle. Die Auswahl gehört der Shell (dieselbe wie in Kommentaren und im Editor);

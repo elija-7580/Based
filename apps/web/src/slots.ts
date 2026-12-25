@@ -9,6 +9,7 @@
 // `store.transact(...)`, `setText`, `undo()` usw. speichert der Worker (OPFS) und synct sie; Änderungen von
 // anderswo kommen per `applyRemote` an (Herkunft "remote" in `store.observe`).
 import type { ComponentType } from "react";
+import type { NativeListFrame } from "./mobile/NativeList.js";
 import type { FilterGroup, WorkspaceStore } from "@based/core";
 import type { AnchoredThread, TextAnchor } from "@based/editor";
 
@@ -48,6 +49,8 @@ export interface DatabaseViewProps {
   asPage?: boolean;
   /** Zusätzlicher Filter von außen, für alle Ansichten (z. B. ein Projekt aus der Leiste des Bereichs Tasks); wird nicht gespeichert. */
   scope?: FilterGroup | undefined;
+  /** iPhone-App: Rahmen, in dem SwiftUI die Liste zeichnet (mobile/NativeList.tsx). Ohne ihn zeichnet das Web. */
+  native?: NativeListFrame | undefined;
 }
 
 /** Unter dem Text einer Datenbankzeile (Peek und ganze Seite): Kommentare und Verlauf, wenn sie eine Aufgabe ist (tasks/TaskActivity.tsx). */

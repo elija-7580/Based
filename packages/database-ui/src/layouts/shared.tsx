@@ -2,13 +2,14 @@
 // Agent-Strich, Kartenfelder.
 import { memo, useEffect, useState } from "react";
 import {
-  addRow, deleteRows, dependencyProperty, duplicateRow, isTaskTracker, propertyOf, repeatProperty, setTaskRepeat, setValue, pv, taskRepeat, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs,
+  addRow, deleteRows, duplicateRow, propertyOf, setTaskRepeat, setValue, pv, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs,
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type RowGroup, type TaskRepeat,
 } from "@based/core";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { CellView } from "../cells/CellView.js";
 import { useDB } from "../context.js";
 import { conditionOf, scoped } from "../logic/filters.js";
+import { pickOption, rowCommands, stopWaiting } from "../logic/rowCommands.js";
 import { rowTitle } from "../logic/rowTitle.js";
 import { Icon, MenuItem, MenuSeparator, OptionPill, Popover, type Anchor } from "../ui.js";
 
@@ -61,7 +62,7 @@ export function GestureNote({ note, onDone }: { note: NoteAction; onDone: () => 
 /** Neue Zeile anlegen; gibt die ID zurück. */
 export function useAddRow(view: DatabaseView) {
   const { store, db, scope, engine } = useDB();
-  return (groupID: string | null, option?: { before: string } | { after: string } | { title: string }) => {
+  return (groupID: string | null, option?: { before: string } | { after: string } | { title: string; position?: { before: string } | { after: string } | "start" }) => {
     const shown = scoped(view, scope);
     const id = addRow(store, db.id, { values: newRowValues(db, shown, groupProperty(db, view), groupID),
       ...(option && ("title" in option ? option : { position: option })) });
@@ -80,22 +81,11 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
   const { store, db, onOpenPage, locked, rowActions } = useDB();
   const shared = rowActions?.menu?.(row.id) ?? [];
   const [sub, setSub] = useState<string | undefined>(undefined);
-  // Abnahme 22.12.2026: Aufgaben wiederholen sich (Daily … Yearly). Das Feld „Repeat“ entsteht erst beim ersten Setzen,
-  // deshalb steht der Eintrag in Aufgaben-Trackern immer hier – nicht erst, wenn es das Feld gibt.
-  const repeats = !locked && isTaskTracker(store.blocks.get(db.blockID));
-  const repeatID = repeats ? repeatProperty(db)?.id : undefined;
-  const pickable = locked ? [] : db.properties.filter((p) => p.id !== repeatID && (p.type === "status" || p.type === "select") && (p.options?.length ?? 0) > 0).slice(0, 4);
-  const currentOf = (p: PropertySchema) => {
-    const c = valueCase(row.values?.[p.id]);
-    return c && (c[0] === "select" || c[0] === "status") ? c[1] as string : undefined;
-  };
-  // Abnahme 22.12.2026: Eine Abhängigkeit ließ sich im Gantt ziehen, aber dort nicht wieder lösen (nur über das Feld
-  // „Blocked by“ in der geöffneten Aufgabe). Das Menü der wartenden Zeile nennt jede Aufgabe, auf die sie wartet.
-  const dep = locked ? undefined : dependencyProperty(db);
-  const depCase = dep ? valueCase(row.values?.[dep.id]) : undefined;
-  const waitsFor = depCase?.[0] === "relation" && Array.isArray(depCase[1]) ? (depCase[1] as string[]).filter((id) => store.blocks.has(id)) : [];
-  if (repeats && sub === REPEAT_SUB) {
-    const cur = taskRepeat(row, db);
+  // Abnahme 22.12.2026: Aufgaben wiederholen sich (Daily … Yearly), und eine Abhängigkeit ließ sich im Gantt ziehen, aber
+  // dort nicht wieder lösen: Das Menü der wartenden Zeile nennt jede Aufgabe, auf die sie wartet.
+  const { picks, repeat, waits } = rowCommands(store, db, row, locked);
+  if (repeat && sub === REPEAT_SUB) {
+    const cur = repeat.current;
     const pick = (rule: TaskRepeat | undefined) => { setTaskRepeat(store, row.id, rule); onClose(); };
     return (
       <Popover anchor={anchor} onClose={onClose} role="menu" label="Set Repeat">
@@ -106,16 +96,16 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
       </Popover>
     );
   }
-  const open = sub ? pickable.find((p) => p.id === sub) : undefined;
-  if (open) {
-    const cur = currentOf(open);
+  const pick = sub ? picks.find((p) => p.prop.id === sub) : undefined;
+  if (pick) {
+    const open = pick.prop, cur = pick.current;
     return (
       <Popover anchor={anchor} onClose={onClose} role="menu" label={`Set ${open.name}`}>
         <MenuItem icon={<Icon name="chevronLeft" />} label={`Back from ${open.name}`} onClick={() => setSub(undefined)}>{open.name}</MenuItem>
         <MenuSeparator />
         {(open.options ?? []).map((o) => (
           <MenuItem key={o.id} selected={o.id === cur} testID={`row-set-${o.id}`}
-            onClick={() => { setValue(store, row.id, open.id, o.id === cur ? null : pv(open.type, o.id)); onClose(); }}>
+            onClick={() => { pickOption(store, row.id, pick, o.id); onClose(); }}>
             <OptionPill name={o.name} color={o.color} of={open} />
           </MenuItem>
         ))}
@@ -125,14 +115,14 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
   return (
     <Popover anchor={anchor} onClose={onClose} role="menu" label="Row actions">
       {onOpenPage && <MenuItem icon={<Icon name="open" />} onClick={() => { onClose(); onOpenPage(row.id); }}>Open</MenuItem>}
-      {pickable.map((p) => {
-        const cur = p.options?.find((o) => o.id === currentOf(p));
+      {picks.map(({ prop: p, current }) => {
+        const cur = p.options?.find((o) => o.id === current);
         return <MenuItem key={p.id} more hint={cur?.name ?? "Empty"} testID={`row-prop-${p.id}`} onClick={() => setSub(p.id)}>{p.name}</MenuItem>;
       })}
-      {repeats && <MenuItem more hint={taskRepeat(row, db) ?? "Never"} testID="row-repeat" onClick={() => setSub(REPEAT_SUB)}>Repeat</MenuItem>}
-      {dep && waitsFor.slice(0, 4).map((id) => (
+      {repeat && <MenuItem more hint={repeat.current ?? "Never"} testID="row-repeat" onClick={() => setSub(REPEAT_SUB)}>Repeat</MenuItem>}
+      {waits?.ids.slice(0, 4).map((id) => (
         <MenuItem key={"dep-" + id} testID="row-unblock"
-          onClick={() => { const rest = waitsFor.filter((x) => x !== id); setValue(store, row.id, dep.id, rest.length ? pv("relation", rest) : null); onClose(); }}>
+          onClick={() => { stopWaiting(store, row.id, waits, id); onClose(); }}>
           {`Stop waiting for “${rowTitle(store.blocks.get(id)!)}”`}
         </MenuItem>
       ))}

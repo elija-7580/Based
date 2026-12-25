@@ -5,7 +5,7 @@ import UIKit
 
 /// Holds the screens drawn by SwiftUI. It lies behind the web view, which is transparent there: a page, a sheet or a
 /// hint of the workspace covers it, and a page pushed aside uncovers the screen it came from.
-final class ScreenStage: UIViewController {
+final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     private let store: ScreenStore
     private var hosts: [String: UIViewController] = [:]
     private var watch: NSKeyValueObservation?
@@ -17,6 +17,23 @@ final class ScreenStage: UIViewController {
     /// True once the large title has gone under the bar.
     private(set) var scrolled = false
     var changed: (() -> Void)?
+    /// Goes back where the workspace came from. Nil when there is nothing before.
+    var back: (() -> Void)?
+    /// The screen a list was opened from, when SwiftUI drew that one too: it lies below while the finger pulls.
+    private var from: [String: String] = [:]
+    /// The lists seen last, the newest at the end.
+    private var lists: [String] = []
+    private static let kept = 4
+    private var slide: UIViewPropertyAnimator?
+    /// The finger has already moved the screens, the workspace only follows.
+    private var pulled = false
+    private var looks = 0
+    private lazy var edge: UIScreenEdgePanGestureRecognizer = {
+        let made = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(pull))
+        made.edges = .left
+        made.delegate = self
+        return made
+    }()
 
     init(store: ScreenStore) {
         self.store = store
@@ -28,16 +45,115 @@ final class ScreenStage: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Palette.groundColor
+        view.clipsToBounds = true
+        view.addGestureRecognizer(edge)
     }
 
-    func show(_ name: String?) {
+    /// `step` says how the workspace got there: 1 deeper, -1 back, 0 beside (another tab, or from a page of its own).
+    func show(_ name: String?, step: Int = 0) {
         guard let name = name ?? (screen == "search" ? base : nil) else { return }
         if name != "search" { base = name }
         guard name != screen, let host = hosts[name] ?? make(name) else { return }
+        settle()
+        let old = screen.flatMap { hosts[$0] }
+        // From one list back to the one it was opened from.
+        let step = step > 0 && screen.flatMap({ from[$0] }) == name ? -1 : step
+        if step > 0, let screen { from[name] = screen } else if step == 0 { from[name] = nil }
         screen = name
-        for (id, other) in hosts { other.view.isHidden = id != name }
-        view.bringSubviewToFront(host.view)
+        looks = 0
+        host.view.isHidden = false
+        if step != 0, !pulled, let old, !UIAccessibility.isReduceMotionEnabled { move(old.view, host.view, step) } else { rest() }
+        pulled = false
+        remember(name)
         follow()
+    }
+
+    /// Only the open screen, at its place.
+    private func rest() {
+        for (id, host) in hosts { host.view.isHidden = id != screen; host.view.transform = .identity }
+        if let screen, let host = hosts[screen] { view.bringSubviewToFront(host.view) }
+    }
+
+    private func settle() {
+        slide?.stopAnimation(true)
+        slide = nil
+        rest()
+    }
+
+    /// Deeper comes in from the right, back leaves to the right, the one below moves a little (as in every app of iOS).
+    private func move(_ old: UIView, _ next: UIView, _ step: Int) {
+        let width = view.bounds.width
+        view.bringSubviewToFront(step > 0 ? next : old)
+        let away = CGAffineTransform(translationX: width, y: 0), aside = CGAffineTransform(translationX: -width * 0.3, y: 0)
+        next.transform = step > 0 ? away : aside
+        let run = UIViewPropertyAnimator(duration: 0.38, dampingRatio: 1) {
+            next.transform = .identity
+            old.transform = step > 0 ? aside : away
+        }
+        run.addCompletion { [weak self] _ in self?.slide = nil; self?.rest() }
+        slide = run
+        run.startAnimation()
+    }
+
+    /// A few lists stay with their place, older ones are made anew.
+    private func remember(_ name: String) {
+        guard name.hasPrefix("list:") else { return }
+        lists.removeAll { $0 == name }
+        lists.append(name)
+        while lists.count > Self.kept {
+            let old = lists.removeFirst()
+            from[old] = nil
+            store.forget(list: String(old.dropFirst(5)))
+            guard let host = hosts.removeValue(forKey: old) else { continue }
+            host.willMove(toParent: nil)
+            host.view.removeFromSuperview()
+            host.removeFromParent()
+        }
+    }
+
+    // MARK: Back from the edge
+
+    func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool { gesture !== edge || back != nil && slide == nil }
+
+    /// The list and its swipes wait for the edge.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { gesture === edge }
+
+    @objc private func pull(_ gesture: UIScreenEdgePanGestureRecognizer) {
+        guard let screen, let over = hosts[screen]?.view else { return }
+        let width = view.bounds.width, x = max(0, gesture.translation(in: view).x)
+        let below = from[screen].flatMap { hosts[$0]?.view }
+        switch gesture.state {
+        case .began, .changed:
+            guard let below else { return }
+            below.isHidden = false
+            over.transform = CGAffineTransform(translationX: x, y: 0)
+            below.transform = CGAffineTransform(translationX: -width * 0.3 * (1 - x / width), y: 0)
+        case .ended, .cancelled, .failed:
+            let goes = gesture.state == .ended && (x > width * 0.4 || gesture.velocity(in: view).x > 500)
+            guard let below else { if goes { Haptics.shared.play(.soft); back?() }; return }
+            if goes { Haptics.shared.play(.soft) }
+            let left = goes ? width - x : x
+            let run = UIViewPropertyAnimator(duration: max(0.15, 0.38 * left / width), dampingRatio: 1) {
+                over.transform = goes ? CGAffineTransform(translationX: width, y: 0) : .identity
+                below.transform = goes ? .identity : CGAffineTransform(translationX: -width * 0.3, y: 0)
+            }
+            run.addCompletion { [weak self] _ in
+                guard let self else { return }
+                self.slide = nil
+                guard goes, self.screen == screen else { self.rest(); return }
+                self.pulled = true
+                self.back?()
+                // The workspace may have stayed ("Save or discard?"): the screen comes back.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+                    guard let self, self.pulled else { return }
+                    self.pulled = false
+                    self.rest()
+                }
+            }
+            slide = run
+            run.startAnimation()
+        default: break
+        }
     }
 
     private func make(_ name: String) -> UIViewController? {
@@ -46,11 +162,13 @@ final class ScreenStage: UIViewController {
         case "home": made = UIHostingController(rootView: HomeScreen(store: store))
         case "inbox": made = UIHostingController(rootView: InboxScreen(store: store))
         case "search": made = UIHostingController(rootView: SearchScreen(store: store))
+        case let list where list.hasPrefix("list:"): made = UIHostingController(rootView: ListScreen(store: store, page: String(list.dropFirst(5))))
         default: return nil
         }
         hosts[name] = made
         addChild(made)
-        made.view.backgroundColor = .clear
+        // While one slides over the other, each brings its own ground.
+        made.view.backgroundColor = Palette.groundColor
         made.view.frame = view.bounds
         made.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(made.view)
@@ -70,7 +188,9 @@ final class ScreenStage: UIViewController {
         guard found !== list || found == nil else { return }
         list = found
         watch = found?.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scroll, _ in self?.moved(scroll) }
-        if found == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.follow() } }
+        // A board has no list of its own: after a second nobody looks for one any more.
+        looks = found == nil ? looks + 1 : 0
+        if found == nil, looks < 10 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.follow() } }
         changed?()
     }
 

@@ -14,6 +14,8 @@ import { BasedButton } from "@based/ui/astryx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useNow } from "../home/hooks.js";
+import { nativeListPage, type NativeListFrame } from "../mobile/NativeList.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { slots } from "../slots.js";
 import { AgentBadges } from "./AgentBadges.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
@@ -244,7 +246,7 @@ export function projectScope(propertyID: string, optionID: string): FilterGroup 
   return { combinator: "and", items: [{ condition: { _0: { id: "tasks-project", propertyID, op: "equals", value: { options: { _0: [optionID] } } } } }] };
 }
 
-export function TaskTracker({ client, state, onCount, onNav, scope, creating, onCreated }: { creating: boolean; onCreated: () => void; client: StoreClient; state: ShellState; onCount: (text: string | undefined) => void; onNav?: (nav: TrackerNav | undefined) => void; scope?: FilterGroup | undefined }) {
+export function TaskTracker({ client, state, onCount, onNav, scope, creating, onCreated, native }: { native?: NativeListFrame | undefined; creating: boolean; onCreated: () => void; client: StoreClient; state: ShellState; onCount: (text: string | undefined) => void; onNav?: (nav: TrackerNav | undefined) => void; scope?: FilterGroup | undefined }) {
   const [tracker, setTracker] = useState<{ blockID: string; trashed: boolean } | null>();
   const [replica, setReplica] = useState<PageReplica>();
   const [failed, setFailed] = useState<string>();
@@ -383,12 +385,12 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
     );
   }
   const View = slots.DatabaseView;
-  if (!store || !blockID || !databaseID || !View) return <div className="screen-loading" role="status" aria-label="Loading tasks" />;
+  if (!store || !blockID || !databaseID || !View) return <div className="screen-loading" role="status" aria-label="Loading tasks" {...(native && nativeScreens() ? nativeListPage(native.page) : {})} />;
   return (
     <div className="page-body" data-testid="tasks-tracker" ref={body} data-letters="free">
       {createError ? <p role="alert" className="t-desc">Switch to an editable task view to create a task.</p> : null}
       {assignError ? <p role="alert" className="t-desc">{assignError}</p> : null}
-      <View createRowRef={createRow} store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} />
+      <View createRowRef={createRow} store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} native={native} />
       <AgentBadges root={body} snap={state.agents} nowMs={now} onOpenRun={(id) => { location.hash = "agent-" + id; }} />
       {/* Die Tasten des Bereichs (keymap.ts, Stelle „Tasks“), sichtbar unter der Ansicht */}
       <AreaKeys testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: ACTION_KEYS.edit, label: "rename" }, { keys: "S", label: "status" }, ...(assign ? [{ keys: ACTION_KEYS.assign, label: "assign" }] : []), { keys: ACTION_KEYS.done, label: "complete" }, { keys: ACTION_KEYS.select, label: "select" }, { keys: ACTION_KEYS.create, label: "new task" }, { keys: ACTION_KEYS.search, label: "search" }, { keys: "1–9", label: "switch view" }]} />

@@ -36,9 +36,12 @@ export function installSystemUI(port = barsPort()) {
 }
 
 const HEAD_BUTTONS = ":is(.area-actions, .area-more, .page-tools, .phone-home-tools) button";
-const MODAL = "dialog[open], [aria-modal=true]";
+/** Eine Zeile „an der Seite“ ist ein Popover ohne `open`; am Telefon nimmt auch sie den ganzen Schirm. */
+const MODAL = "dialog[open], [aria-modal=true], dialog:has(.row-peek-body)";
 /** Was über einem Schirm aus SwiftUI liegt und einen Tipp braucht: Hinweise mit „Undo“, wartende Aufnahmen. */
-const ISLAND = ".based-toast, .phone-pending, .app-notice";
+const ISLAND = ".based-toast, .phone-pending, .app-notice, .vh-toast";
+/** Auswahl und Blätter einer Liste (Filter, Sort …): über einem Schirm aus SwiftUI bekommt das Web dafür alle Finger. */
+const OVER = ".dbui-popover";
 const ids = new WeakMap<Element, string>();
 let count = 0;
 const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el, id = "b" + ++count); return id; };
@@ -82,7 +85,7 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
   const islands = !screen ? [] : [...doc.querySelectorAll(ISLAND)].filter(drawn).map((el) => el.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }));
   const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;
   return { title, ...(small ? { subtitle: text(small) } : {}), showsTitle: !drawn(big) || big.getBoundingClientRect().bottom <= top + 4,
-    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(islands.length ? { islands } : {}) };
+    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) || !!screen && !!doc.querySelector(OVER), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(islands.length ? { islands } : {}) };
 }
 
 export function readRecording(doc: Document = document): BarRecording | undefined {

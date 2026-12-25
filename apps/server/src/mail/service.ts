@@ -2032,7 +2032,9 @@ export class MailService implements MailApi {
     accepted?.();
     this.log.info("mail: sent", { recipients: recipients.length, reply: !!original });
     // Sofort, nicht erst mit der Kopie in „Gesendet“ (die es nicht bei jedem Anbieter gibt); die ist danach nicht neuer.
-    this.contacts(recipients.map((email) => ({ email, atMs: this.now() })));
+    // Eine Mail, ein Zeitpunkt: alle Empfänger bekommen denselben.
+    const sentAt = this.now();
+    this.contacts(recipients.map((email) => ({ email, atMs: sentAt })));
     // Ab hier ist die Mail verschickt – was jetzt scheitert, darf den Aufruf nicht mehr scheitern lassen.
     const w = this.workers.get(account.id);
     if (original && !original.answered) {
