@@ -371,6 +371,7 @@
 .based-jump-icon svg { width: 1.5rem; height: 1.5rem; fill: var(--surface-card); }
 .based-jump-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; line-height: 1.25rem; font-weight: var(--type-label-weight); }
 .based-jump-end { font-size: .8125rem; line-height: 1.125rem; color: var(--muted); }
+.based-jump[data-tone] > .based-jump-end { font-size: var(--type-label-size); }
 /* Freigabe: dieselbe Fläche wie jede Karte, etwas höher als der Rest. Die nächsten schauen unten hervor. */
 .based-review { --ink: var(--phone-on-panel); --muted: var(--phone-on-panel-quiet); position: relative; display: grid; gap: .625rem; padding: var(--space-4); border-radius: 1.125rem; background: var(--phone-panel); color: var(--phone-on-panel); box-shadow: var(--phone-float, var(--shadow-panel)); }
 .based-review-head { display: flex; align-items: center; gap: var(--space-2); font-size: var(--type-ui-size); line-height: 1.1875rem; color: var(--muted); }
