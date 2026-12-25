@@ -140,3 +140,37 @@ test("Ein Board steht in Spalten; eine Karte wechselt die Spalte", async ({ page
   await expect.poll(async () => (await columns())[1]!.rows.map((r) => r.title)).toEqual(["Write the post"]);
   expect((await columns())[0]!.rows).toHaveLength(0);
 });
+
+test("Library ist dieselbe Liste: Art, Ort, Sortierung, Suche, Aktionen einer Zeile", async ({ page }) => {
+  await page.evaluate(async () => { const c = (window as unknown as Shell).__based.client; await c.command({ op: "createPage", title: "Alpha plan" }); await c.command({ op: "createDatabase", rows: 1, title: "Zebra list" }); });
+  await go(page, "library");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("list:library");
+  await expect.poll(() => names(page)).toEqual(expect.arrayContaining(["Alpha plan", "Zebra list"]));
+  await expect(page.locator(".lib-row")).toHaveCount(0);
+  const tool = async (id: string) => ((await part(page, "list"))!["tools"] as { id: string; choices?: { id: string; on: boolean }[] }[]).find((t) => t.id === id)!;
+  await act(page, "list", "tool", "sort", "title");
+  await expect.poll(async () => (await tool("sort")).choices!.find((c) => c.on)?.id).toBe("title");
+  const sorted = await names(page);
+  expect(sorted.indexOf("Alpha plan")).toBeLessThan(sorted.indexOf("Zebra list"));
+  await act(page, "list", "view", "databases");
+  await expect.poll(() => names(page)).not.toContain("Alpha plan");
+  await act(page, "list", "search", "nothing like this");
+  await expect.poll(async () => (await part(page, "list"))?.["empty"]).toMatchObject({ title: "Nothing matches", button: "Clear search and filters" });
+  await act(page, "list", "clear");
+  await expect.poll(() => names(page)).toContain("Alpha plan");
+
+  const id = (await row(page, "Alpha plan")).id;
+  await act(page, "list", "action", id, "favorite");
+  await expect.poll(async () => (await row(page, "Alpha plan")).actions!.find((a) => a.id === "favorite")?.label).toBe("Remove from Favorites");
+  await act(page, "list", "action", id, "move");
+  await expect(page.getByRole("dialog").first()).toBeVisible();
+  await expect.poll(async () => (await bars(page))?.covered).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await bars(page))?.covered).toBe(false);
+  await act(page, "list", "action", id, "trash");
+  await expect.poll(() => names(page)).not.toContain("Alpha plan");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => names(page)).toContain("Alpha plan");
+  await act(page, "list", "tap", id);
+  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+});

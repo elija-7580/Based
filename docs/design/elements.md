@@ -367,8 +367,8 @@ Platz im Inhalt `apps/web/src/phone/native.css` (`html[data-native-bars]`).
 #### In SwiftUI (seit 25. 12. 2026)
 
 Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. Das geschieht Schirm für Schirm, die App bleibt
-dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks
-und jede Datenbank, die als Liste oder Board steht (eine Tabelle steht am Telefon als Liste). Noch Web: Boards mit Bahnen, die übrigen Ansichten, Zeilen und
+dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks,
+Library und jede Datenbank, die als Liste oder Board steht (eine Tabelle steht am Telefon als Liste). Noch Web: Boards mit Bahnen, die übrigen Ansichten, Zeilen und
 Seiten mit dem Editor, Kalender, Mail, Chat, Agenten, Einstellungen.
 
 | Was | Element von iOS |

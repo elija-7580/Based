@@ -20,8 +20,8 @@ struct SectionModel: Decodable, Equatable, Identifiable {
     let id: String; let title: String?; let cards: Bool?; let state: String?; let count: Int?; let open: Bool?; let rows: [RowModel]
 }
 struct FieldModel: Decodable, Equatable { let label: String; let value: String }
-struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let on: Bool?; let symbol: String? }
-struct EmptyModel: Decodable, Equatable { let title: String; let text: String }
+struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let on: Bool?; let symbol: String?; let choices: [ChoiceModel]? }
+struct EmptyModel: Decodable, Equatable { let title: String; let text: String; let symbol: String?; let button: String? }
 
 struct HomeModel: Decodable, Equatable { let title: String; let date: String; let sections: [SectionModel]; let note: String? }
 struct WaitingModel: Decodable, Equatable { let rows: [RowModel] }
@@ -63,7 +63,7 @@ struct ListModel: Decodable, Equatable {
     let page: String; let board: Bool?; let title: String; let detail: String?; let icon: String?
     let tabs: [ChoiceModel]?; let tab: String?; let scopes: [ChoiceModel]?; let scope: String?
     let views: [ChoiceModel]; let tools: [ChoiceModel]; let sections: [SectionModel]
-    let more: Bool?; let sortable: Bool?; let create: Create?; let note: Note?; let empty: EmptyModel?
+    let searching: Bool?; let more: Bool?; let sortable: Bool?; let create: Create?; let note: Note?; let empty: EmptyModel?
 }
 
 /// The screens SwiftUI draws, always as the workspace last described them.

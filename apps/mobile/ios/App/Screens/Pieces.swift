@@ -214,8 +214,13 @@ struct SectionTitle: View {
 struct EmptyScreen: View {
     let model: EmptyModel
     let symbol: String
+    var press: () -> Void = {}
     var body: some View {
-        ContentUnavailableView(model.title, systemImage: symbol, description: Text(model.text))
+        ContentUnavailableView {
+            Label(model.title, systemImage: model.symbol ?? symbol)
+        } description: { Text(model.text) } actions: {
+            if let button = model.button { Button(button) { Haptics.shared.play(.soft); press() }.buttonStyle(.bordered).tint(.primary) }
+        }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
     }
 }

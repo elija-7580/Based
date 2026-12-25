@@ -30,6 +30,8 @@ struct ListScreen: View {
                 if let old, let new, new > old { write(in: Self.top) }
             }
             .onChange(of: focus) { old, new in if old == .entry, new == nil, !stays { close() } }
+            // Coming back, the workspace shows everything again: the field must not claim otherwise.
+            .onChange(of: list?.searching) { _, new in if new != true, focus != .search { closeSearch() } }
     }
 
     @ViewBuilder private var content: some View {
@@ -46,7 +48,7 @@ struct ListScreen: View {
                     if searches { searchField }
                 }
                 if entry == Self.top, let create = list.create { Section { entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "") } }
-                if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle") } }
+                if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle") { closeSearch(); store.act(.list, "clear") } } }
                 ForEach(list.sections) { section(list, $0) }
                 if list.more == true {
                     ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -112,17 +114,15 @@ struct ListScreen: View {
             .accessibilityLabel("View").accessibilityValue(current?.label ?? "").accessibilityIdentifier("list-view")
             Spacer(minLength: 8)
             Button {
-                searches.toggle()
-                focus = searches ? .search : nil
-                if !searches { words = ""; store.act(.list, "search", "") }
+                if searches { closeSearch(); store.act(.list, "search", "") } else { searches = true; focus = .search }
             } label: { symbol(searches ? "xmark" : "magnifyingglass") }
                 .accessibilityLabel(searches ? "Close search" : "Search this list")
             Menu {
                 ForEach(list.tools) { tool in
-                    Button { Haptics.shared.play(.soft); store.act(.list, "tool", tool.id) } label: {
+                    if let choices = tool.choices { pick(tool, from: choices) } else { Button { Haptics.shared.play(.soft); store.act(.list, "tool", tool.id) } label: {
                         Label(tool.label, systemImage: tool.symbol ?? "circle")
                         if tool.on == true { Text("On") }
-                    }
+                    } }
                 }
             } label: { symbol(active ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") }
                 .accessibilityLabel("View options").accessibilityIdentifier("list-options")
@@ -131,6 +131,20 @@ struct ListScreen: View {
         .listRowBackground(Color.clear).listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0))
     }
+
+    /// A tool with a few answers asks for them right in the menu.
+    private func pick(_ tool: ChoiceModel, from choices: [ChoiceModel]) -> some View {
+        let chosen = choices.first { $0.on == true }
+        return Picker(selection: Binding(get: { chosen?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(.list, "tool", tool.id, $0) })) {
+            ForEach(choices) { Text($0.label).tag($0.id) }
+        } label: {
+            Label(tool.label, systemImage: tool.symbol ?? "circle")
+            Text(chosen?.label ?? "")
+        }
+        .pickerStyle(.menu)
+    }
+
+    private func closeSearch() { words = ""; searches = false; if focus == .search { focus = nil } }
 
     private func symbol(_ name: String) -> some View {
         Image(systemName: name).font(.title3).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())

@@ -24,7 +24,8 @@ export interface NativeAction {
   /** Fragt nach einem Tag („2026-12-25“, leer: keiner gesetzt); zurück kommt der neue, leer löscht ihn. */
   day?: string;
 }
-export interface NativeChoice { id: string; label: string; on?: boolean; symbol?: string }
+export interface NativeChoice { id: string; label: string; on?: boolean; symbol?: string; /** Werkzeug mit wenigen Antworten: Sie stehen gleich im Menü, die Wahl kommt als Wert zurück. */ choices?: NativeChoice[] }
+export interface NativeEmpty { title: string; text: string; symbol?: string; /** Weg heraus, meldet `clear`. */ button?: string }
 export interface NativeRow {
   id: string; title: string; detail?: string; end?: string; tone?: "danger" | "needs"; lead?: NativeLead; unread?: true;
   actions?: NativeAction[];
@@ -59,9 +60,9 @@ export interface NativeParts {
   /** Liste einer Datenbank, auch Tasks (NativeList.tsx). `page` sagt, welche: Jede hat in der Hülle ihren eigenen Schirm. */
   list: {
     page: string; /** Gruppen als Spalten nebeneinander. */ board?: true; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
-    views: NativeChoice[]; tools: NativeChoice[]; sections: NativeSection[]; more?: true; sortable?: true;
+    views: NativeChoice[]; tools: NativeChoice[]; sections: NativeSection[]; /** Die Zeilen folgen dem Suchfeld. */ searching?: true; more?: true; sortable?: true;
     /** Wechselt `rev`, öffnet sich das Feld für eine neue Zeile. */
-    create?: { label: string; rev: number }; note?: { text: string; button: string }; empty?: { title: string; text: string };
+    create?: { label: string; rev: number }; note?: { text: string; button: string }; empty?: NativeEmpty;
   };
 }
 export type NativePart = keyof NativeParts;

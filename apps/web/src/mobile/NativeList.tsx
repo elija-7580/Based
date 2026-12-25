@@ -52,7 +52,7 @@ export function NativeList({ frame, list }: { frame: NativeListFrame; list: Syst
       ...(r.due ? { end: r.due.text, ...(r.done || !r.due.tone ? {} : { tone: r.due.tone === "late" ? "danger" as const : "needs" as const }) } : {}),
       ...(r.done === undefined ? r.icon ? { lead: { emoji: r.icon } } : {} : { lead: { check: true as const, ...(r.done ? { on: true as const } : {}) } }),
     }, () => list.onOpen(r.id), r.commands.map(action))) })),
-    ...(list.more ? { more: true as const } : {}), ...(list.sortable ? { sortable: true as const } : {}),
+    ...(list.searching ? { searching: true as const } : {}), ...(list.more ? { more: true as const } : {}), ...(list.sortable ? { sortable: true as const } : {}),
     ...(list.locked ? {} : { create: { label: `New ${one}`, rev: list.entry } }),
     ...(note ? { note: { text: note.text, button: note.label } } : {}),
     ...(list.count ? {} : { empty: list.searching ? { title: "No results", text: `No ${one} matches your search.` } : { title: `No ${many}`, text: list.locked ? `This view has no ${many}.` : `Tap + to add ${/^[aeiou]/.test(one) ? "an" : "a"} ${one}.` } }),
