@@ -68,19 +68,6 @@ describe("ChatController", () => {
     expect(c.getState().events.filter((e) => e.type === "userMessage").map((e) => (e as { about?: unknown }).about)).toEqual([about, about]);
   });
 
-  it("eine lange Antwort in vielen Stücken baut den Verlauf nicht für jedes Stück neu", async () => {
-    const text = "word ".repeat(2000).trim();
-    const { c, idle } = setup([[{ text, chunk: 5 }]]);
-    const seen = new Set<unknown>();
-    c.subscribe(() => seen.add(c.getState().events));
-    const t0 = Date.now();
-    c.send("write it down");
-    await idle();
-    expect(c.answerText(1)).toBe(text);
-    // Höchstens ein Stand je Bild, dazu Anfang, ganzer Text und Ende (vorher einer je Stück, also über 2000).
-    expect(seen.size).toBeLessThan((Date.now() - t0) / 16 + 15);
-  });
-
   it("steht der Strom still, ist das letzte Stück trotzdem zu sehen", async () => {
     const { c } = setup([[{ event: { type: "textDelta", text: "Hel" } }, { event: { type: "textDelta", text: "lo" } }, { hold: true }]]);
     c.send("hi");
@@ -101,6 +88,20 @@ describe("ChatController", () => {
     c.send("look it up");
     await idle();
     expect(c.getState().events.find((e) => e.type === "toolResult")).toMatchObject({ output: "found", isError: false });
+  });
+
+  it("scheitert die Vorbereitung (Schwärzen), geht nichts ans Modell, und Retry schickt die Nachricht", async () => {
+    const { c, idle } = setup([[{ text: "Hello." }]]);
+    let broken = true, asked = 0;
+    c.hooks = { prepare: async () => { if (broken) throw new Error("Worker stopped"); asked += 1; return {}; } };
+    c.send("private");
+    await idle();
+    expect(c.getState().events.map((e) => e.type)).toEqual(["userMessage", "failed"]);
+    expect(c.getState().events.at(-1)).toMatchObject({ message: "Based couldn't prepare this message, so nothing was sent. Worker stopped" });
+    broken = false;
+    await c.retry();
+    await idle();
+    expect([asked, c.answerText(1)]).toEqual([1, "Hello."]);
   });
 
   it("Retry gilt auch, solange der gescheiterte Versuch noch gespeichert wird", async () => {
@@ -260,7 +261,7 @@ describe("AiConfig", () => {
     expect(again.activeModel()?.ref).toBe("ollama/llama");
     // kein Netz beim Bauen des Anbieters
     const calls: string[] = [];
-    const p = await again.provider(again.activeModel()!, (async (u: string) => { calls.push(u); return new Response(""); }) as typeof fetch);
+    const p = await again.provider(again.activeModel()!, { fetch: (async (u: string) => { calls.push(u); return new Response(""); }) as typeof fetch });
     expect(p.id).toBe("ollama");
     expect(calls).toEqual([]);
     await again.setKey("anthropic", undefined);

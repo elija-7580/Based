@@ -32,7 +32,7 @@ describe("homeList", () => {
     ];
     const l = homeList({ nowMs: NOW, model: { needsYou, running, done }, due: [due("today", at(0))] });
     expect(l.groups.map((g) => g.id)).toEqual(["needs", "running", "today", "finished"]);
-    expect(l.groups[0]!.items[0]).toMatchObject({ kind: "approval", context: "Wants to create page", canDone: false, agent: true });
+    expect(l.groups[0]!.items[0]).toMatchObject({ kind: "approval", context: "Wants to create a page", canDone: false, agent: true });
     expect(l.groups[3]!.items.map((i) => i.title)).toEqual(["C", "B"]);
     expect(l.groups[3]!.items[0]!.context).toBe("Failed");
     expect(l.items.map((i) => i.key)).toEqual(["approval:r1:c1", "running:r2", dueKey(due("today", at(0))), "finished:run:c", "finished:task:b"]);

@@ -59,7 +59,8 @@ for (const theme of ["light", "dark"] as const) {
     // leer: ein Satz und der nächste Schritt; die Leiste führt hierher
     await expect(screen.getByTestId("calls-empty")).toContainText("No calls yet");
     await expect(page.getByTestId("calls-count")).toHaveText("0 calls");
-    await expect(page.getByTestId("rail").getByRole("button", { name: /^(Calls|Meetings)$/ })).toHaveAttribute("aria-current", "page");
+    // Meetings gehören zum Kalender: dort ist die Leiste markiert.
+    await expect(page.getByTestId("rail").getByRole("button", { name: "Calendar", exact: true })).toHaveAttribute("aria-current", "page");
     await shots(page, "empty", theme, browserName);
 
     // „New meeting“: vier Wege
@@ -122,11 +123,11 @@ for (const theme of ["light", "dark"] as const) {
     const call = page.getByTestId("call-screen");
     await expect(call.getByTestId("call-title")).toHaveText("Weekly sync with Northwind");
     await expect(call.locator(".call-line[data-active]")).toContainText("warehouse");
-    // eigene Leiste des Bereichs: auf der Seite einer Aufnahme markiert sie die offene, „Voice notes“ führt zurück in die Liste
+    // eigene Spalte des Bereichs neben der Leiste: auf der Seite einer Aufnahme markiert sie die offene; die Leiste bleibt, wie sie ist
     const area = page.getByTestId("area-sidebar");
     await expect(area).toHaveAttribute("aria-label", "Calls");
     await expect(area.getByRole("button", { name: "Weekly sync with Northwind" }).first()).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("tree", { name: "Pages" })).toHaveCount(0);
+    await expect(page.getByRole("tree", { name: "Pages" })).toBeVisible();
     // Tastatur: Esc führt zurück zur Liste, ⌘F ins Suchfeld, Esc wieder heraus
     await page.keyboard.press("Escape");
     await expect(screen).toBeVisible();
