@@ -1,0 +1,6 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-26 22:38:06.991 F  Based[19448:e3aa] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 0.935403 seconds
+2026-12-26 22:38:07.570 F  Based[19448:e3aa] [com.apple.WebKit:Process] GPU process (0x1161241e0) took 1.944311 seconds to launch
+2026-12-26 22:38:07.576 F  Based[19448:e3aa] [com.apple.WebKit:Process] WebContent process (0x1160e40c0) took 2.028060 seconds to launch
+2026-12-26 22:38:12.827 F  Based[19448:e3aa] [com.apple.WebKit:Process] WebContent process (0x1160e4c40) took 1.058893 seconds to launch
+2026-12-26 22:38:21.163 F  Based[19448:e3aa] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.

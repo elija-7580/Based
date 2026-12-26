@@ -1,0 +1,143 @@
+Failed to get screenshot: Timed out while requesting screenshot.
+Attributes: Application, 0x104a32e40, pid: 19448, label: 'Based'
+Element subtree:
+ →Application, 0x104a32e40, pid: 19448, label: 'Based'
+    Window (Main), 0x104a330c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x104a33200, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x104a33340, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x104a33480, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x104a335c0, {{0.0, 0.0}, {402.0, 874.0}}
+              NavigationBar, 0x104a33c00, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'Based.BarsPage'
+                Other, 0x104a33d40, {{16.0, 62.0}, {314.0, 44.0}}
+                  Other, 0x104a33e80, {{16.0, 65.0}, {300.0, 38.0}}
+                    Button, 0x104a33980, {{16.0, 65.0}, {38.0, 38.0}}, identifier: 'native-places', label: 'My Workspace, all places'
+                      StaticText, 0x104a33700, {{27.7, 74.3}, {14.3, 19.3}}, label: 'M'
+                    Button, 0x104a33840, {{64.0, 65.0}, {102.0, 38.0}}, identifier: 'tab-home', label: 'Home', Selected
+                      StaticText, 0x104a32f80, {{106.0, 74.3}, {45.0, 19.3}}, label: 'Home'
+                    Button, 0x104a33ac0, {{172.0, 65.0}, {44.0, 38.0}}, identifier: 'tab-notifications', label: 'Inbox', value: 5 new
+                    Button, 0x114d24000, {{222.0, 65.0}, {44.0, 38.0}}, identifier: 'tab-tasks', label: 'Tasks'
+                    Button, 0x114d24140, {{272.0, 65.0}, {44.0, 38.0}}, identifier: 'tab-chat', label: 'Chat'
+                Button, 0x114d24280, {{346.0, 66.0}, {36.0, 36.0}}, identifier: 'native-More', label: 'More'
+              Other, 0x114d243c0, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x114d24500, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x114d24640, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x114d24780, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x114d248c0, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x114d24a00, {{0.0, 0.0}, {402.0, 116.0}}
+                        Other, 0x114d24b40, {{0.0, 0.0}, {402.0, 874.0}}
+                          CollectionView, 0x114d24c80, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x114d24dc0, {{-16.0, -1632.0}, {434.0, 1792.0}}
+                            Other, 0x114d24f00, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x114d25040, {{0.0, 0.0}, {402.0, 170.8}}
+                              Other, 0x114d25180, {{0.0, 733.2}, {402.0, 140.8}}
+                            Other, 0x114d252c0, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x114d25400, {{0.0, 733.2}, {402.0, 140.8}}
+                                Image, 0x114d25540, {{-120.0, 738.0}, {642.0, 272.0}}, identifier: 'AdditionalDimmingOverlay'
+                                Other, 0x114d25680, {{0.0, 733.2}, {402.0, 140.8}}
+                                  Other, 0x114d257c0, {{0.0, 733.2}, {402.0, 140.8}}
+                                Other, 0x114d25900, {{0.0, 733.2}, {402.0, 140.8}}
+                                  Other, 0x114d25a40, {{0.0, 733.2}, {402.0, 140.8}}
+                                  Other, 0x114d25b80, {{0.0, 733.2}, {402.0, 140.8}}
+                            Cell, 0x114d25cc0, {{16.0, 116.0}, {370.0, 44.0}}
+                              Other, 0x114d25e00, {{16.0, 116.0}, {370.0, 44.0}}
+                                Other, 0x114d25f40, {{16.0, 116.0}, {370.0, 44.0}}
+                                  Other, 0x114d26080, {{16.0, 116.0}, {370.0, 44.0}}
+                              Other, 0x114d261c0, {{16.0, 116.0}, {370.0, 44.0}}
+                                Other, 0x114d26300, {{16.0, 116.0}, {370.0, 44.0}}
+                                  Other, 0x114d26440, {{16.0, 116.0}, {370.0, 44.0}}
+                                    StaticText, 0x114d26580, {{16.0, 116.0}, {370.0, 44.0}}, identifier: 'home-date', label: 'Saturday 26 Dec'
+                            Other, 0x114d266c0, {{-16.0, 180.0}, {434.0, 815.7}}
+                            Cell, 0x114d26800, {{16.0, 180.0}, {370.0, 815.7}}
+                              Other, 0x114d26940, {{16.0, 180.0}, {370.0, 815.7}}
+                                Other, 0x114d26a80, {{16.0, 180.0}, {370.0, 815.7}}
+                                  Other, 0x114d26bc0, {{16.0, 180.0}, {370.0, 815.7}}
+                              Other, 0x114d26d00, {{16.0, 180.0}, {370.0, 815.7}}
+                                Other, 0x114d26e40, {{16.0, 180.0}, {370.0, 815.7}}
+                                  Other, 0x114d26f80, {{16.0, 180.0}, {370.0, 815.7}}
+                                    Other, 0x114d270c0, {{32.0, 201.0}, {348.0, 773.7}}, identifier: 'native-approval'
+                                      StaticText, 0x114d27200, {{32.0, 229.7}, {51.0, 51.0}}, label: 'R'
+                                      StaticText, 0x114d27340, {{93.0, 201.0}, {202.3, 108.0}}, label: 'Researcher wants to create an event'
+                                      Button, 0x114d27480, {{336.0, 233.0}, {44.0, 44.0}}, label: 'More'
+                                        Button, 0x114d275c0, {{336.0, 233.0}, {44.0, 44.0}}
+                                          Image, 0x114d27700, {{336.0, 233.0}, {44.0, 44.0}}
+                                      StaticText, 0x114d27840, {{32.0, 321.0}, {320.3, 88.3}}, label: 'Book the studio for 14 January'
+                                      StaticText, 0x114d27980, {{32.0, 421.3}, {55.7, 36.0}}, label: 'Title'
+                                      StaticText, 0x114d27ac0, {{123.0, 421.3}, {84.0, 36.0}}, label: 'Studio'
+                                      StaticText, 0x114d27c00, {{32.0, 463.3}, {77.0, 36.0}}, label: 'Starts'
+                                      StaticText, 0x114d27d40, {{123.0, 463.3}, {228.3, 72.0}}, label: 'Thu 14 Jan 2027, 10:00'
+                                      StaticText, 0x114d27e80, {{32.0, 541.3}, {64.7, 36.0}}, label: 'Ends'
+                                      StaticText, 0x114ee8000, {{123.0, 541.3}, {228.3, 72.0}}, label: 'Thu 14 Jan 2027, 12:30'
+                                      Button, 0x114ee8140, {{32.0, 619.3}, {111.7, 44.0}}, label: 'Show all'
+                                      StaticText, 0x114ee8280, {{32.0, 669.3}, {325.3, 108.0}}, label: 'Allowing lets the app make this change in your workspace.'
+                                      StaticText, 0x114ee83c0, {{32.0, 789.3}, {235.7, 65.3}}, label: 'Book the studio for 14 January'
+                                      Button, 0x114ee8500, {{32.0, 864.7}, {338.0, 50.0}}, label: 'Deny'
+                                      Button, 0x114ee8640, {{32.0, 924.7}, {338.0, 50.0}}, label: 'Allow'
+                            Other, 0x114ee8780, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 4 pages', value: 0%
+                              Other, 0x114ee88c0, {{396.0, 152.0}, {3.0, 635.0}}
+                            Other, 0x114ee8a00, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 4 pages', value: 0%
+                              Other, 0x114ee8b40, {{396.0, 152.0}, {3.0, 635.0}}
+                    WebView, 0x114ee8c80, {{0.0, 0.0}, {402.0, 874.0}}
+                      WebView, 0x114ee8dc0, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x114ee8f00, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x114ee9040, {{0.0, 0.0}, {402.0, 170.8}}
+                        WebView, 0x114ee9180, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x114ee92c0, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x114ee9400, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x114ee9540, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x114ee9680, {{0.0, 0.0}, {402.0, 874.0}}, label: 'Based', Focused
+                                  Other, 0x114ee97c0, {{0.0, 0.0}, {402.0, 874.0}}, Focused
+                                    Other, 0x114ee9900, {{0.0, 0.0}, {402.0, 874.0}}, label: 'main', Focused
+                                      Other, 0x114ee9a40, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                    Other, 0x114ee9b80, {{0.0, 0.0}, {402.0, 10.0}}, label: 'application status', Focused
+                                    Other, 0x114ee9cc0, {{0.0, 0.0}, {402.0, 10.0}}, label: 'content information', Focused
+                                  Image, 0x114ee9e00, {{0.0, 437.0}, {1.0, 1.0}}, label: 'Examples ready', Focused
+                        Other, 0x114ee9f40, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x114eea080, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x114eea1c0, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x114eea300, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x114eea440, {{65.0, 784.0}, {272.0, 3.0}}
+                        Other, 0x114eea580, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x114eea6c0, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x114eea800, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x114eea940, {{65.0, 784.0}, {272.0, 3.0}}
+              ScrollView, 0x114eeaa80, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x114eeabc0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x114eead00, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x114eeae40, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x114eeaf80, {{0.0, 0.0}, {402.0, 170.8}}
+                    Image, 0x114eeb0c0, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay'
+                    Other, 0x114eeb200, {{0.0, 0.0}, {402.0, 106.0}}
+                    Other, 0x114eeb340, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x114eeb480, {{0.0, 0.0}, {402.0, 170.8}}
+                    Other, 0x114eeb5c0, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x114eeb700, {{0.0, 0.0}, {402.0, 170.8}}
+                    Other, 0x114eeb840, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x114eeb980, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x114eebac0, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x114eebc00, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x114eebd40, {{336.0, 868.0}, {7.0, 3.0}}
+                Other, 0x114eebe80, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x114efc000, {{336.0, 868.0}, {7.0, 3.0}}
+              Other, 0x114efc140, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x114efc280, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x114efc3c0, {{16.0, 798.0}, {370.0, 52.0}}
+                Other, 0x114efc500, {{16.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x114efc640, {{16.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x114efc780, {{16.0, 798.0}, {52.0, 52.0}}, identifier: 'native-search', label: 'Search'
+                Other, 0x114efc8c0, {{78.0, 798.0}, {246.0, 52.0}}
+                  Other, 0x114efca00, {{78.0, 798.0}, {246.0, 52.0}}
+                    Other, 0x114efcb40, {{78.0, 798.0}, {246.0, 52.0}}
+                      Other, 0x114efcc80, {{78.0, 798.0}, {246.0, 52.0}}
+                        Button, 0x114efcdc0, {{78.0, 798.0}, {190.0, 52.0}}, identifier: 'native-ask', label: 'No model yet'
+                          StaticText, 0x114efcf00, {{96.0, 810.0}, {131.3, 27.7}}, label: 'No model yet'
+                        Button, 0x114efd040, {{268.0, 798.0}, {56.0, 52.0}}, identifier: 'native-speak', label: 'Record an idea'
+                Other, 0x114efd180, {{334.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x114efd2c0, {{334.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x114efd400, {{334.0, 798.0}, {52.0, 52.0}}, identifier: 'native-create', label: 'New'
+Path to element:
+ →Application, 0x104a32e40, pid: 19448, label: 'Based'
+Query chain:
+ →Find: Target Application 'com.friedrich-ulrich.based.next'
+  Output: {
+    Application, 0x114efd540, pid: 19448, label: 'Based'
+  }

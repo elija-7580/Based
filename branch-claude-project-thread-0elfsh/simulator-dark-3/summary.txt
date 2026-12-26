@@ -1,47 +1,36 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-Test Case '-[BasedUITests.BasedUITests testLooks]' passed (142.634 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:50: error: -[BasedUITests.BasedUITests testLooks] : Failed to get screenshot: Timed out while requesting screenshot.
+Test Case '-[BasedUITests.BasedUITests testLooks]' failed (109.255 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 22:39:34.906.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 22:39:34.906.
+Test Suite 'Selected tests' failed at 2026-12-26 22:39:34.907.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testRow]' started.
-Test Case '-[BasedUITests.BasedUITests testRow]' passed (158.624 seconds).
+Test Case '-[BasedUITests.BasedUITests testRow]' passed (220.884 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMail]' started.
-Test Case '-[BasedUITests.BasedUITests testMail]' passed (249.811 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:817: error: -[BasedUITests.BasedUITests testMail] : Failed to synthesize event: Neither element nor any descendant has keyboard focus. Event dispatch snapshot: TextView, {{20.0, 284.0}, {362.0, 132.0}}, identifier: 'compose-text', label: 'Message', value: 
+Test Case '-[BasedUITests.BasedUITests testMail]' failed (322.056 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 22:52:12.171.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 22:52:12.172.
+Test Suite 'Selected tests' failed at 2026-12-26 22:52:12.173.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testRequests]' started.
-Test Case '-[BasedUITests.BasedUITests testRequests]' passed (149.053 seconds).
+Test Case '-[BasedUITests.BasedUITests testRequests]' passed (158.074 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1204: error: -[BasedUITests.BasedUITests testTableWhileWriting] : failed - Missing: a cell
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1205: error: -[BasedUITests.BasedUITests testTableWhileWriting] : XCTAssertTrue failed - A tap does not write in the cell
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1206: error: -[BasedUITests.BasedUITests testTableWhileWriting] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type TextView` -> `Elements matching predicate '"table-field" IN identifiers'`, given input App element pid: 56637
-Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' failed (77.945 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 21:06:04.877.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 21:06:04.878.
-Test Suite 'Selected tests' failed at 2026-12-26 21:06:04.878.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' passed (132.096 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testDrawnViews]' started.
-Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (233.457 seconds).
+Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (262.290 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testStart]' started.
-Test Case '-[BasedUITests.BasedUITests testStart]' passed (82.278 seconds).
+Test Case '-[BasedUITests.BasedUITests testStart]' passed (86.122 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testBoard]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1955: error: -[BasedUITests.BasedUITests testBoard] : XCTAssertTrue failed - “Boxes” is not green
-Test Case '-[BasedUITests.BasedUITests testBoard]' failed (134.898 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 21:16:12.793.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 21:16:12.794.
-Test Suite 'Selected tests' failed at 2026-12-26 21:16:12.794.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testBoard]' passed (216.961 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testSheets]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2017: error: -[BasedUITests.BasedUITests testSheets] : XCTAssertTrue failed - The tasks do not open
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2051: error: -[BasedUITests.BasedUITests testSheets] : failed - Missing: native-back
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2052: error: -[BasedUITests.BasedUITests testSheets] : XCTAssertTrue failed - The agenda does not lead home
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2053: error: -[BasedUITests.BasedUITests testSheets] : failed - Missing: More
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2054: error: -[BasedUITests.BasedUITests testSheets] : failed - Missing: Customize
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2055: error: -[BasedUITests.BasedUITests testSheets] : XCTAssertTrue failed - No sheet “Customize this page”
-Test Case '-[BasedUITests.BasedUITests testSheets]' failed (236.231 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 21:20:47.177.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 21:20:47.177.
-Test Suite 'Selected tests' failed at 2026-12-26 21:20:47.178.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testSheets]' passed (253.066 seconds).
+** TEST EXECUTE SUCCEEDED **
