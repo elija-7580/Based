@@ -3,6 +3,7 @@ import { astryxTheme } from "./scripts/astryx-theme.js";
 import { slimTokens } from "./scripts/slim-tokens.js";
 import { thirdPartyLicenses } from "./scripts/third-party-licenses.js";
 import { webAppShell } from "./scripts/web-app-shell.js";
+import { separateWorkerEntry } from "./scripts/worker-entry.js";
 import react from "@vitejs/plugin-react";
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -38,7 +39,7 @@ export default defineConfig({
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
   // BSD-153: Store-Worker als ES-Modul (SQLite-WASM lädt sein .wasm relativ zum Modul).
-  worker: { format: "es" },
+  worker: { format: "es", plugins: () => [separateWorkerEntry()] },
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   test: { include: ["src/**/*.test.{ts,tsx}"] },
 } as Parameters<typeof defineConfig>[0]);
