@@ -6,13 +6,14 @@
 // strengere von beiden. Ohne gesetzte Regeln ändert sich nichts.
 // Die Wahrheit liegt am Server (Tabelle, apps/server/src/agent-policy.ts). Ein Record mit fester ID trägt sie per Sync
 // in jede App, weil Chat und Läufe dort auch ohne Server arbeiten.
-import type { WorkspaceStore } from "@based/core";
-import { getRecord } from "./records.js";
-import { mainArgument, pagePathCandidates, parseLayer, ruleArguments, ruleMatches, ruleText, touchedPages, type PermissionCall, type PermissionRule } from "./permissions.js";
+import type { Block, WorkspaceStore } from "@based/core";
+import { mainArgument, pagePathCandidates, parseLayer, ruleArguments, ruleMatches, ruleText, targetPage, touchedPages, type PermissionCall, type PermissionEffect, type PermissionRule, type Permissions } from "./permissions.js";
 
 export const COMPANY_POLICY_TYPE = "agentPolicy";
 /** Feste ID je Workspace, wie die des Hauptagenten. */
 export const COMPANY_POLICY_ID = "00000000-0000-4000-8000-0000000c0a17";
+/** Feld im Record (wie `FIELD` in records.ts). */
+const COMPANY_POLICY_FIELD = "policy";
 export const COMPANY_RULES_MAX = 20_000;
 
 export type CompanyEffect = "ask" | "deny";
@@ -90,16 +91,60 @@ export function checkCompanyPolicy(input: unknown): { ok: true; policy: CompanyP
   if (text.length > COMPANY_RULES_MAX) return bad("too many rules");
   const errors = parseCompanyRules(text).errors;
   if (errors.length) return bad(`only ask and deny rules are possible here: ${errors[0]!.slice(0, 200)}`);
+  const key = unknownRuleKey(text);
+  if (key !== undefined) return bad(`unknown field in the rules: ${key.slice(0, 200)}`);
   return { ok: true, policy: { v: 1, ...(askBeforeChanges ? { askBeforeChanges: true } : {}), ...(Object.keys(out).length ? { groups: out } : {}), ...(text ? { rules: text } : {}) } };
+}
+
+/** Schlüssel einer Regel in JSON-Form, die Based nicht kennt: ein Tippfehler darin hieße, dass sie nicht gilt. */
+function unknownRuleKey(text: string): string | undefined {
+  if (!text.startsWith("{")) return undefined;
+  try {
+    const v = JSON.parse(text) as Record<string, unknown>;
+    const nested = v.permissions !== undefined;
+    return (nested ? Object.keys(v).find((k) => k !== "permissions") : undefined)
+      ?? Object.keys((nested ? v.permissions : v) as object).find((k) => !["deny", "ask", "allow", "defaultMode"].includes(k));
+  } catch { return undefined; }
+}
+
+/**
+ * Gespeicherte oder empfangene Fassung lesen. Anders als eine Eingabe wird sie nie verworfen: was lesbar ist, gilt
+ * weiter, und was sich nicht lesen lässt (beschädigt, oder von einer neueren Version), macht sie strenger statt
+ * weiter – es wird dann vor jeder Änderung gefragt.
+ */
+export function readCompanyPolicy(raw: unknown): CompanyPolicy | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "object" || Array.isArray(raw)) return { v: 1, askBeforeChanges: true };
+  const { v, askBeforeChanges, groups, rules, updatedAt: _, ...rest } = raw as Record<string, unknown>;
+  let unread = (v !== undefined && v !== 1) || Object.keys(rest).length > 0 || (askBeforeChanges !== undefined && typeof askBeforeChanges !== "boolean");
+  const known: Partial<Record<CompanyGroup, CompanyEffect>> = {};
+  if (groups !== undefined && (!groups || typeof groups !== "object" || Array.isArray(groups))) unread = true;
+  else for (const [k, e] of Object.entries(groups ?? {})) {
+    if (!Object.hasOwn(COMPANY_GROUPS, k)) unread = true;
+    // Ein bekannter Bereich mit unbekannter Wirkung war als Einschränkung gemeint: gesperrt.
+    else known[k as CompanyGroup] = e === "ask" ? "ask" : "deny";
+  }
+  if (rules !== undefined && typeof rules !== "string") unread = true;
+  const text = typeof rules === "string" ? rules.trim() : "";
+  if (text && parsedRules(text).unread) unread = true;
+  return { v: 1, ...(askBeforeChanges === true || unread ? { askBeforeChanges: true } : {}), ...(Object.keys(known).length ? { groups: known } : {}), ...(text ? { rules: text } : {}) };
 }
 
 /** Schränkt diese Fassung überhaupt etwas ein? */
 export const limitsAnything = (p: CompanyPolicy | undefined): p is CompanyPolicy =>
   !!p && (p.askBeforeChanges === true || Object.keys(p.groups ?? {}).length > 0 || !!p.rules?.trim());
 
-export function companyPolicyRecord(store: WorkspaceStore): CompanyPolicyData | undefined {
-  return getRecord<CompanyPolicyData>(store, COMPANY_POLICY_TYPE, COMPANY_POLICY_ID)?.data;
+/**
+ * Regeln aus dem Record, auch in einer Fassung, die diese Version nicht kennt (`readCompanyPolicy` liest sie). `undefined`
+ * heißt nur: es gibt keinen Record. Fehlt ihm der Inhalt, wird vor Änderungen gefragt.
+ */
+export function companyPolicyOf(b: Block | undefined): CompanyPolicyData | undefined {
+  if (!b || b.type !== COMPANY_POLICY_TYPE || b.trashedAt !== undefined) return undefined;
+  const v = (b.props as Record<string, unknown> | undefined)?.[COMPANY_POLICY_FIELD];
+  return v !== null && typeof v === "object" && !Array.isArray(v) ? v as CompanyPolicyData : { v: 1, askBeforeChanges: true, updatedAt: 0 };
 }
+
+export const companyPolicyRecord = (store: WorkspaceStore): CompanyPolicyData | undefined => companyPolicyOf(store.blocks.get(COMPANY_POLICY_ID));
 
 // MARK: die gerade geltenden Regeln
 
@@ -117,7 +162,7 @@ export function addCompanyPolicySource(source: Source): () => void {
 }
 
 export function companyPolicies(): CompanyPolicy[] {
-  return [...sources].map((s) => s()).filter(limitsAnything);
+  return [...sources].map((s) => readCompanyPolicy(s())).filter(limitsAnything);
 }
 
 /** Fassung der geltenden Regeln, um eine Änderung zu erkennen. */
@@ -125,17 +170,18 @@ export const companyPolicyKey = (): string => JSON.stringify(companyPolicies());
 
 export interface CompanyVerdict { effect: CompanyEffect; reason: string }
 
-const parsedRules = new Map<string, readonly PermissionRule[]>();
-function rulesOf(text: string | undefined): readonly PermissionRule[] {
-  if (!text?.trim()) return [];
-  let r = parsedRules.get(text);
+interface ParsedRules { rules: readonly PermissionRule[]; /** Zeilen, die sich nicht lesen ließen. */ unread: boolean }
+const parsed = new Map<string, ParsedRules>();
+function parsedRules(text: string): ParsedRules {
+  let r = parsed.get(text);
   if (!r) {
-    if (parsedRules.size > 20) parsedRules.clear();
-    r = parseCompanyRules(text).rules;
-    parsedRules.set(text, r);
+    if (parsed.size > 20) parsed.clear();
+    r = { rules: parseCompanyRules(text).rules, unread: parseLayer(text).errors.length > 0 };
+    parsed.set(text, r);
   }
   return r;
 }
+const rulesOf = (text: string | undefined): readonly PermissionRule[] => (text?.trim() ? parsedRules(text).rules : []);
 
 /** Namen eines Aufrufs: wie in den Regeln (`based.x`, `mcp__app__x`) und bloß (für die Bereiche). */
 function namesOf(tool: string): { rule: string[]; bare: string } {
@@ -198,7 +244,11 @@ export function companyVerdictIn(store: WorkspaceStore, tool: string, input: unk
   if (companyPolicies().length === 0) return undefined;
   const pages = [...new Set([...touchedPages(input), ...(ids ?? [])])];
   const whole = namesOf(tool).bare === "empty_trash" && ids === undefined;
-  return companyVerdict(companyCall(tool, input, whole ? undefined : pages.flatMap((id) => pagePathCandidates(store, id))), write);
+  const found = pages.map((id) => pagePathCandidates(store, id));
+  const call = companyCall(tool, input, whole ? undefined : found.flat());
+  // Es gibt den Record, aber nicht die Seite, auf der er liegt. Kennungen von woanders (Mail, Termine) zählen nicht.
+  const lost = pages.some((id, i) => found[i]!.length === 0 && (store.blocks.has(id) || store.databases.has(id) || store.views.has(id)));
+  return companyVerdict(lost ? { ...call, pathsUnknown: true } : call, write);
 }
 
 /** Wie `companyVerdictIn`, wenn die Pfade erst erfragt werden müssen. Scheitert das, gelten sie als unbekannt. */
@@ -209,6 +259,47 @@ export async function companyCheck(tool: string, input: unknown, write: boolean,
   if (ids.length && pathsOf) try { paths = await pathsOf(ids); } catch { /* unbekannt */ }
   const call = companyCall(tool, input, paths);
   return { call, verdict: companyVerdict(call, write) };
+}
+
+/**
+ * Ein Projekt zählt für die Regeln unter Name und Kennung, egal wie der Aufruf es nennt. Eine Routine gehört zu ihrem
+ * gespeicherten Projekt (`scheduleProjectID`).
+ */
+export function projectArguments(input: unknown, projects: readonly { id: string; name: string }[], scheduleProjectID?: string): string[] {
+  const o = (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, unknown>;
+  const refs = [o.project, o.project_id, o.projectID, o.projectName, scheduleProjectID].filter((x): x is string => typeof x === "string" && x !== "");
+  return [...new Set(refs.flatMap((ref) => {
+    const p = projects.find((x) => x.id === ref) ?? projects.find((x) => x.name.toLowerCase() === ref.trim().toLowerCase());
+    return p ? [p.id, p.name] : [];
+  }))];
+}
+
+/** Was `callRules` für einen Werkzeugaufruf eines Modells braucht; der Host liest es, bevor er fragt. */
+export interface CallFacts {
+  /** Je genannter Seite ihre Pfade; `undefined`: sie ließen sich nicht ermitteln. */
+  paths?: ReadonlyMap<string, readonly string[]> | undefined;
+  projects?: readonly { id: string; name: string }[] | undefined;
+  scheduleProjectID?: string | undefined;
+}
+
+/**
+ * Was persönliche Regeln und Regeln für alle zu einem Aufruf in Chat oder Lauf sagen. Eine Erlaubnis zählt für die
+ * Zielseite. Einschränken können auch die anderen Seiten des Aufrufs, und bei einer Verbindung der Name, unter dem sie
+ * überall sonst steht (`mcp__linear__create_issue`).
+ */
+export function callRules(perms: Permissions, name: string, input: unknown, facts: CallFacts = {}): PermissionEffect | undefined {
+  const { paths } = facts, target = targetPage(input as Record<string, unknown>);
+  const args = [...new Set([...ruleArguments(input), ...projectArguments(input, facts.projects ?? [], facts.scheduleProjectID)])];
+  const asked: PermissionCall = { tool: "based." + name, argument: mainArgument(input as Record<string, unknown>), args, paths: target ? paths?.get(target) : undefined, pathsUnknown: paths === undefined && touchedPages(input).length > 0 };
+  // `write: false`: ob der Aufruf etwas ändert, weiß erst `executeTool` und prüft die Regeln für alle dort noch einmal.
+  let verdict = perms.ruleVerdict(asked, false)?.effect;
+  const tighter: PermissionCall[] = paths && paths.size > (target ? 1 : 0) ? [{ ...asked, paths: [...paths.values()].flat() }] : [];
+  if (ruleName(name) !== asked.tool) tighter.push({ ...asked, tool: ruleName(name) });
+  for (const other of tighter) {
+    const effect = perms.ownRules(other)?.effect;
+    if (effect === "deny" || (effect === "ask" && verdict !== "deny") || (effect === "allow" && verdict === undefined && other.tool !== asked.tool)) verdict = effect;
+  }
+  return verdict;
 }
 
 export const companyAsksBeforeChanges = () => companyPolicies().some((p) => p.askBeforeChanges === true);

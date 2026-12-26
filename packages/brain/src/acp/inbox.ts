@@ -86,7 +86,9 @@ export type AutoDecision = { effect: "allow" | "deny"; optionId: string | undefi
 function permissionCall(req: AcpPermissionRequest, opts: { sandboxed?: boolean } = {}): PermissionCall {
   // Werkzeuge einer Verbindung melden sich mit der Art „other“; ihr Name steht im Titel.
   const name = /^mcp__[\w-]+/.exec(req.title)?.[0];
-  return { tool: ruleToolName(req.kind), argument: req.argument, ...(req.args ? { args: req.args } : {}), ...(name ? { names: [name] } : {}), ...(req.kind === "execute" && opts.sandboxed ? { sandboxed: true } : {}) };
+  return { tool: ruleToolName(req.kind), argument: req.argument, ...(req.args ? { args: req.args } : {}),
+    // Nennt der Agent kein Ziel, das Based lesen kann, zählen einschränkende Regeln mit Muster als getroffen.
+    ...(req.argument === undefined && !req.args?.length ? { argsUnknown: true } : {}), ...(name ? { names: [name] } : {}), ...(req.kind === "execute" && opts.sandboxed ? { sandboxed: true } : {}) };
 }
 
 /** Fragt hier eine Regel für alle, gilt die Antwort nur für diesen Aufruf: kein „immer erlauben“. */
@@ -108,7 +110,16 @@ export function autoDecide(given: AcpPermissionRequest, permissions: Permissions
   // BSD-411: Shell-Befehle einer Sitzung in einer Sandbox (Container) zählen als „sandboxed“ – nur dann darf ein Modus
   // sie ohne Rückfrage erlauben (Swift `PermissionCall.acp(…, sandboxed:)`); ohne Sandbox fragt „Work freely“ (BSD-403).
   const call = permissionCall(req, opts);
-  const verdict = permissions.decide(call, !READ_ONLY_KINDS.has(req.kind));
+  let verdict = permissions.decide(call, !READ_ONLY_KINDS.has(req.kind));
+  // Ein Aufruf kann mehrere Ziele nennen: eine einschränkende persönliche Regel gilt für jedes davon. Ändert er mehrere
+  // Dateien, deckt eine Erlaubnis für die erste die anderen nicht mit. Bei Befehlen nennt der Agent berührte Dateien nur
+  // zur Anzeige; dort zählt die Erlaubnis für den Befehl.
+  const files = ["edit", "delete", "move"].includes(req.kind);
+  for (const argument of req.args ?? []) {
+    if (verdict.effect === "deny" || argument === req.argument) continue;
+    const other = files ? permissions.decide({ ...call, argument }, true) : permissions.ownRules({ ...call, argument });
+    if (other?.effect === "deny" || (other?.effect === "ask" && verdict.effect === "allow")) verdict = other;
+  }
   if (verdict.effect === "ask") return { effect: "ask", reason: verdict.reason };
   const prefer = verdict.effect === "allow" ? ["allow_once", "allow_always"] : ["reject_once", "reject_always"];
   const opt = prefer.map((k) => req.options.find((o) => o.kind === k)).find((o) => o !== undefined);
