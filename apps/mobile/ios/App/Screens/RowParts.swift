@@ -357,6 +357,45 @@ struct CheckBox: View {
     }
 }
 
+/// What was written on the sheets of a page and has not arrived, by sheet. It outlasts them, and the page as well (ScreenStore).
+@MainActor final class PageDrafts {
+    private var texts: [String: String] = [:]
+    /// Sub-tasks on their way, and those that were refused.
+    let subtasks = WriteQueue()
+    var isEmpty: Bool { texts.isEmpty && subtasks.isEmpty }
+    subscript(sheet: String) -> String? {
+        get { texts[sheet] }
+        set { texts[sheet] = newValue }
+    }
+    /// Only what was sent goes. Meanwhile something else may have been written there.
+    func arrived(_ sheet: String, _ text: String) { if texts[sheet] == text { texts[sheet] = nil } }
+}
+
+/// Names handed over one after the other. One that was refused waits here for itself, also when the sheet is gone.
+@MainActor @Observable
+final class WriteQueue {
+    struct Missed: Equatable, Identifiable { let id: Int; let text: String; let why: String }
+    private(set) var open = 0
+    private(set) var missed: [Missed] = []
+    @ObservationIgnored private var last = 0
+    var isEmpty: Bool { open == 0 && missed.isEmpty }
+
+    func hand(_ text: String, again id: Int? = nil, send: (String, @escaping (WriteSheet.Outcome) -> Void) -> Void) {
+        last += 1
+        let turn = id ?? last
+        drop(turn)
+        open += 1
+        send(text) { [self] outcome in
+            open -= 1
+            guard case .refused(let why) = outcome else { return }
+            Haptics.shared.play(.error)
+            missed = (missed + [Missed(id: turn, text: text, why: why)]).sorted { $0.id < $1.id }
+        }
+    }
+
+    func drop(_ id: Int) { missed.removeAll { $0.id == id } }
+}
+
 /// Something written into a sheet: a value, a comment, sub-tasks one after the other.
 struct WriteSheet: View {
     enum Outcome { case done, refused(String) }
@@ -370,13 +409,19 @@ struct WriteSheet: View {
     /// Return makes a new line instead of sending.
     var long = false
     /// One after the other: Return frees the field at once, so what is typed while the last one is on its way stays whole.
-    var many = false
+    var queue: WriteQueue?
     @State var text: String
+    /// The text was left here the last time, it does not stand on the page yet.
+    var left = false
     /// Keeps what was written when the sheet is pushed away.
     var kept: (String) -> Void = { _ in }
+    /// "Cancel" throws it away.
+    var cancelled: () -> Void = {}
     let send: (String, @escaping (Outcome) -> Void) -> Void
     @State private var error: String?
+    /// One text: it is on its way. Several: the last ones are, and nothing more is to come.
     @State private var busy = false
+    @State private var key = EntryKey()
     @FocusState private var writing: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -385,19 +430,22 @@ struct WriteSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        if many {
-                            EntryField(hint: hint, text: $text, id: "row-write", label: title, style: .title3, entered: enter)
+                        if queue != nil {
+                            EntryField(hint: hint, text: $text, id: "row-write", label: title, style: .title3, button: key, entered: enter)
                         } else {
+                            // What is on its way is not written on: the answer would be about another text.
                             TextField(hint, text: $text, axis: long ? .vertical : .horizontal).lineLimit(long ? 3...12 : 1...1)
                                 .focused($writing).keyboardType(keys).submitLabel(.done)
                                 .textInputAutocapitalization(keys == .default ? .sentences : .never).autocorrectionDisabled(keys != .default)
-                                .onSubmit { if !long { go() } }
+                                .onSubmit { if !long { go() } }.disabled(busy)
                                 .accessibilityLabel(unit.isEmpty ? title : "\(title) in \(unit)").accessibilityIdentifier("row-write")
                         }
                         if !unit.isEmpty { Text(unit).foregroundStyle(Palette.quiet).accessibilityHidden(true) }
                     }
                     .font(.title3)
                     if let error { Text(error).font(.subheadline).foregroundStyle(Palette.danger) }
+                    else if left { Text("You wrote this earlier. It’s not saved yet.").font(.subheadline).foregroundStyle(Palette.quiet) }
+                    if let queue { ForEach(queue.missed) { again($0, in: queue) } }
                 }
                 .padding(20)
             }
@@ -410,42 +458,74 @@ struct WriteSheet: View {
                             .lineLimit(1).accessibilityElement(children: .combine)
                     }
                 }
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.tint(.primary) }
-                ToolbarItem(placement: .confirmationAction) { Button(button) { go() }.fontWeight(.semibold).tint(Palette.accent).disabled(busy) }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { cancelled(); dismiss() }.tint(.primary) }
+                ToolbarItem(placement: .confirmationAction) { Button(button) { if queue != nil { key.press() } else { go() } }.fontWeight(.semibold).tint(Palette.accent).disabled(busy) }
             }
         }
         .onAppear { writing = true }
-        .onChange(of: text) { _, now in error = nil; kept(now) }
+        .onChange(of: text) { _, now in
+            error = nil
+            kept(now)
+            // Someone goes on writing: then the sheet stays after the last answer too.
+            if queue != nil, !now.isEmpty { busy = false }
+        }
+        .onChange(of: queue?.open) { _, now in if busy, now == 0 { end() } }
     }
 
     private func go() {
-        if many, !text.trimmingCharacters(in: .whitespaces).isEmpty {
-            let sent = text
-            text = ""
-            return enter(sent)
-        }
         guard !busy else { return }
         busy = true
         send(text) { outcome in
             busy = false
             switch outcome {
             case .done: Haptics.shared.play(.success); dismiss()
-            case .refused(let why): Haptics.shared.play(.error); error = why
+            case .refused(let why):
+                Haptics.shared.play(.error)
+                error = why
+                // The field was locked and lost the keyboard. It can take it back once it is free again.
+                DispatchQueue.main.async { writing = true }
             }
         }
     }
 
-    /// One of several, the field is empty again already. Without words Return is the end.
+    /// One of several, the field is empty again already. Without words Return is the end, but not before every answer is there.
     private func enter(_ sent: String) {
-        guard !sent.trimmingCharacters(in: .whitespaces).isEmpty else { return go() }
-        Haptics.shared.play(.soft)
-        send(sent) { outcome in
-            guard case .refused(let why) = outcome else { return }
-            Haptics.shared.play(.error)
-            text = text.isEmpty ? sent : sent + " " + text
-            // After the text: a change of it takes the message away.
-            DispatchQueue.main.async { error = why }
+        guard let queue else { return }
+        let words = sent.trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty else {
+            if queue.open == 0 { Haptics.shared.play(.success); dismiss() } else { busy = true }
+            return
         }
+        busy = false
+        Haptics.shared.play(.soft)
+        queue.hand(words, send: send)
+    }
+
+    /// Every answer is there. What was refused is shown before the sheet goes.
+    private func end() {
+        busy = false
+        guard queue?.missed.isEmpty != false, text.isEmpty else { return }
+        Haptics.shared.play(.success)
+        dismiss()
+    }
+
+    private func again(_ one: WriteQueue.Missed, in queue: WriteQueue) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(one.text)
+                Text(one.why).font(.subheadline).foregroundStyle(Palette.danger)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+            Button { Haptics.shared.play(.soft); queue.hand(one.text, again: one.id, send: send) } label: {
+                Text("Try again").font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .foregroundStyle(Palette.accent).accessibilityLabel("Try again, \(one.text)")
+            Button { Haptics.shared.play(.soft); queue.drop(one.id) } label: {
+                Image(sign: "xmark").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Remove \(one.text)")
+        }
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -457,16 +537,22 @@ struct FindSheet: View {
     let add: (String) -> Void
     @State private var query = ""
     @State private var found: FoundModel?
+    /// What `found` was found for. While something else stands in the field, nothing of it can be chosen.
+    @State private var shown: String?
+    @State private var failed = false
     /// Answers come in the order the workspace finds them, not in the order of the questions.
     @State private var asked = 0
     @Environment(\.dismiss) private var dismiss
+
+    private var words: String { query.trimmingCharacters(in: .whitespaces) }
+    private var fits: Bool { shown == words }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     ForEach(found?.choices ?? []) { choice in
-                        Button { Haptics.shared.play(.selection); pick(choice.id); after() } label: {
+                        Button { if fits { Haptics.shared.play(.selection); pick(choice.id); after() } } label: {
                             HStack {
                                 Text(choice.label.isEmpty ? "Untitled" : choice.label).frame(maxWidth: .infinity, alignment: .leading)
                                 if choice.on == true { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.action) }
@@ -475,10 +561,14 @@ struct FindSheet: View {
                         }
                         .accessibilityAddTraits(choice.on == true ? .isSelected : [])
                     }
-                    if let name = found?.add { Button { Haptics.shared.play(.soft); add(name); query = ""; after() } label: { Label("Add “\(name)”", sign: "plus") } }
+                    if let name = found?.add { Button { if fits { Haptics.shared.play(.soft); add(name); query = ""; after() } } label: { Label("Add “\(name)”", sign: "plus") } }
                     if let found, found.choices.isEmpty, found.add == nil { Text(found.hint ?? "Nothing found").foregroundStyle(Palette.quiet) }
+                    if failed {
+                        Text("Couldn’t search.").foregroundStyle(Palette.quiet)
+                        Button { Haptics.shared.play(.soft); look() } label: { Label("Try again", sign: "arrow.clockwise") }
+                    }
                 }
-                .tint(.primary).listRowBackground(Palette.card)
+                .tint(.primary).listRowBackground(Palette.card).allowsHitTesting(fits || failed)
             }
             .screenList()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
@@ -493,8 +583,14 @@ struct FindSheet: View {
 
     private func look() {
         asked += 1
-        let turn = asked
-        find(query.trimmingCharacters(in: .whitespaces)) { next in if turn == asked, let next { found = next } }
+        let turn = asked, wanted = words
+        failed = false
+        find(wanted) { next in
+            guard turn == asked else { return }
+            found = next
+            shown = wanted
+            failed = next == nil
+        }
     }
 }
 

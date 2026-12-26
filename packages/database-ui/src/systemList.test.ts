@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { onDay } from "./layouts/SystemList.js";
+import { onDay, sourceOf } from "./layouts/SystemList.js";
 import { fromInputValue, toInputValue } from "./logic/values.js";
 
 const at = (s: string) => fromInputValue(s)!;
+
+it("eine Zeile in zwei Gruppen kommt aus der, in der sie gegriffen wurde (Astra Pro P6-014)", () => {
+  const row = { id: "r" }, groups = [{ id: "a", rows: [row] }, { id: "b", rows: [row] }, { id: "c", rows: [] }] as unknown as Parameters<typeof sourceOf>[0];
+  expect(sourceOf(groups, "r", "b")).toBe("b");
+  // Ohne Angabe, oder wenn sie dort nicht mehr steht: die erste.
+  expect(sourceOf(groups, "r", undefined)).toBe("a");
+  expect(sourceOf(groups, "r", "c")).toBe("a");
+  expect(sourceOf(groups, "x", "a")).toBeUndefined();
+});
 
 describe("anderer Tag aus der iPhone-App", () => {
   it("setzt den ersten Tag ohne Uhrzeit", () => {

@@ -2,6 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import SwiftUI
 
+/// Something written for a new row that has not arrived: where it was to go, in which view of the list, and when.
+struct UnsentRow: Equatable { let title: String; let place: String; let seat: String?; let at: Date }
+
 /// The list of a database, tasks among them: tick off, swipe, hold, drag, write the next one.
 /// Each list has its own screen, so it stays where it was when a page above it goes away.
 struct ListScreen: View {
@@ -13,8 +16,11 @@ struct ListScreen: View {
     /// The group the field for a new row stands in. Nil while there is none.
     @State var entry: String?
     @State private var draft = ""
-    /// The draft came back, because the workspace was elsewhere by then. It waits without calling the keyboard.
-    @State private var waits = false
+    /// The view of the list the field was opened in. By the time it closes, another one may stand here.
+    @State private var opened: String?
+    /// What stands in the field came back, because the workspace did not take it. It waits without calling the keyboard,
+    /// and in the store until it is on its way again.
+    @State private var returned: UnsentRow?
     /// Calls the keyboard back to the field that is open already.
     @State private var calls = 0
     @FocusState private var focus: Field?
@@ -45,6 +51,11 @@ struct ListScreen: View {
                 // The first state is no wish: only a number that moves on opens the field.
                 if let old, let new, new > old { write(in: Self.top) }
             }
+            .onChange(of: seat) { moved() }
+            // Its group was folded or is gone, or the list was locked: the field goes, the words don't.
+            .onChange(of: stands) { _, now in if !now { close() } }
+            .onChange(of: list?.create != nil) { offer() }
+            .onAppear { offer() }
             // Coming back, the workspace shows everything again: the field must not claim otherwise.
             .onChange(of: list?.searching) { _, new in if new != true, focus != .search { closeSearch() } }
             // Last, so that the bar below and the sheet have it too.
@@ -93,7 +104,7 @@ struct ListScreen: View {
                             .listRowBackground(Palette.card).listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8))
                     }
                 }
-                if entry == Self.top, let create = list.create { Section { entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "") } }
+                if entry == Self.top, let create = list.create { Section { entryField(create, at: Self.top) } }
                 if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle", figure: figure) { closeSearch(); store.act(.list, seat: list.seat, "clear") } } }
                 if let chart = list.chart { ChartSections(store: store, title: list.title, chart: chart) }
                 if let dashboard = list.dashboard { WidgetSections(store: store, dashboard: dashboard) }
@@ -181,7 +192,7 @@ struct ListScreen: View {
                 }
                     .onMove(perform: list.sortable == true ? { move(rows, from: $0, to: $1, in: section.id) } : nil)
                 if let create = list.create, section.open != false {
-                    if entry == section.id { entryField(create, group: section.id) } else if entry != Self.top { newButton(create, in: section.id).id(list.month != nil && section.id == list.sections.first?.id ? Self.dayEnd : "new-" + section.id) }
+                    if entry == section.id { entryField(create, at: section.id) } else if entry != Self.top { newButton(create, in: section.id).id(list.month != nil && section.id == list.sections.first?.id ? Self.dayEnd : "new-" + section.id) }
                 }
             } header: {
                 if let month = list.month, section.id == list.sections.first?.id { dayHeader(section, month) } else if let title = section.title {
@@ -233,7 +244,7 @@ struct ListScreen: View {
         let before = to < rows.count ? rows[to] : nil
         guard before?.id != rows[at].id, let next = before ?? rows.last, next.id != rows[at].id else { return }
         Haptics.shared.play(.medium)
-        store.act(.list, seat: seat, "move", rows[at].id, next.id, before == nil ? "after" : "before", group)
+        store.act(.list, seat: seat, "move", rows[at].id, next.id, before == nil ? "after" : "before", group, group)
     }
 
     // MARK: Board
@@ -288,7 +299,7 @@ struct ListScreen: View {
             ScrollView {
                 LazyVStack(spacing: 8) {
                     if let create = list.create, entry == section.id || entry == Self.top && first {
-                        entryField(create, group: section.id).padding(12).background(Palette.card, in: Self.card)
+                        entryField(create, at: entry == Self.top ? Self.top : section.id).padding(12).background(Palette.card, in: Self.card)
                     }
                     ForEach(store.rows(section.rows)) { card(list, $0, in: section) }
                     if let count = section.count, count > section.rows.count {
@@ -313,7 +324,7 @@ struct ListScreen: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 top(list)
                 if entry == Self.top, let create = list.create {
-                    entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "").padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
+                    entryField(create, at: Self.top).padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
                 }
                 if let empty = list.empty, entry == nil { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "square.grid.2x2").padding(.top, 48) }
                 ForEach(list.sections) { section in
@@ -323,7 +334,7 @@ struct ListScreen: View {
                             GalleryCard(store: store, row: row, size: list.cards ?? "medium")
                                 .background(Palette.card).clipShape(Self.card)
                                 .contentShape(.dragPreview, Self.card).contentShape(.contextMenuPreview, Self.card)
-                                .modifier(Carried(id: list.create == nil ? nil : row.id))
+                                .modifier(Carried(id: list.create == nil ? nil : row.id + Self.origin + section.id))
                                 .dropDestination(for: String.self) { ids, _ in drop(ids, before: row.id, in: section) }
                         }
                     }
@@ -345,7 +356,7 @@ struct ListScreen: View {
         VStack(spacing: 0) {
             top(list)
             if entry == Self.top, let create = list.create {
-                entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "").padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
+                entryField(create, at: Self.top).padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
             }
             if let empty = list.empty, entry == nil { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "chart.bar.xaxis").frame(maxHeight: .infinity) } else if let axis = list.axis {
                 SpanChart(store: store, list: list, axis: axis).background(Palette.card, in: Self.panel).clipShape(Self.panel).padding(.horizontal, 8).padding(.bottom, 8)
@@ -362,7 +373,7 @@ struct ListScreen: View {
         VStack(spacing: 0) {
             top(list)
             if entry == Self.top, let create = list.create {
-                entryField(create, group: "").padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
+                entryField(create, at: Self.top).padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
             }
             PlaceMap(store: store, model: map).id(list.seat).clipShape(Self.panel).padding(.horizontal, 8).padding(.bottom, 8)
         }
@@ -374,17 +385,22 @@ struct ListScreen: View {
         CardRow(store: store, row: row)
             .background(Palette.card, in: Self.card)
             .contentShape(.dragPreview, Self.card).contentShape(.contextMenuPreview, Self.card)
-            .modifier(Carried(id: list.create == nil ? nil : row.id))
+            .modifier(Carried(id: list.create == nil ? nil : row.id + Self.origin + section.id))
             .dropDestination(for: String.self) { ids, _ in drop(ids, before: row.id, in: section) }
     }
+
+    /// Between a row and the group it comes from. A row with two options stands in two groups, so its id alone would not do.
+    static let origin = "\u{1E}"
 
     func drop(_ ids: [String], before: String?, in section: SectionModel) -> Bool {
         // Text dragged in from another app is no row of this list, several rows would arrive as one, and meanwhile the list
         // may have been locked.
-        guard ids.count == 1, let id = ids.first, id != before, list?.create != nil, list?.sections.contains(where: { $0.rows.contains { $0.id == id } }) == true else { return false }
+        guard ids.count == 1, list?.create != nil, let parts = ids.first?.components(separatedBy: Self.origin), parts.count == 2 else { return false }
+        let id = parts[0], from = parts[1]
+        guard id != before, list?.sections.contains(where: { $0.id == from && $0.rows.contains { $0.id == id } }) == true else { return false }
         Haptics.shared.play(.medium)
         let last = section.rows.last { $0.id != id }?.id
-        store.act(.list, seat: seat, "move", id, before ?? last ?? "", before == nil ? "after" : "before", section.id)
+        store.act(.list, seat: seat, "move", id, before ?? last ?? "", before == nil ? "after" : "before", section.id, from)
         return true
     }
 
@@ -406,58 +422,105 @@ struct ListScreen: View {
         .listRowBackground(Palette.card)
     }
 
-    func entryField(_ create: ListModel.Create, group: String) -> some View {
-        HStack(spacing: 12) {
+    /// `field` is the group the field stands in, or `top` above all of them. Not where its row goes: that depends on the list.
+    func entryField(_ create: ListModel.Create, at field: String) -> some View {
+        // Another group may have the field by the time this one has lost the keyboard.
+        let words = Binding(get: { entry == field ? draft : "" }, set: { if entry == field { draft = $0 } })
+        return HStack(spacing: 12) {
             Image(systemName: "circle.dashed").font(.title3).foregroundStyle(Palette.quiet).frame(width: 28, height: 28).accessibilityHidden(true)
-            // Another group may have the field by the time this one has lost the keyboard.
-            EntryField(hint: create.label, text: $draft, id: "list-entry", opens: !waits, calls: calls, entered: { add($0, to: group) }, left: { if entry == group { close() } })
+            EntryField(hint: create.label, text: words, id: "list-entry", opens: returned == nil, calls: calls, entered: { if entry == field { add($0) } }, left: { if entry == field { close() } })
         }
         .listRowBackground(Palette.card)
     }
 
     func write(in group: String) {
         guard entry != group else { calls += 1; return }
-        if !waits { draft = "" }
-        waits = false
+        // What stands in the other group still belongs there.
+        let note = take()
+        opened = seat
         withAnimation(.snappy) { entry = group }
+        if let note { hand(note) }
     }
 
     /// Return keeps the field open for the next one; empty, it closes it.
-    private func add(_ words: String, to group: String) {
-        let title = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !title.isEmpty else { close(); return }
+    private func add(_ words: String) {
+        guard let note = take(words) else { close(); return }
         Haptics.shared.play(.light)
-        send(title, to: group, top: entry == Self.top)
-        waits = false
+        hand(note)
     }
 
     /// Whoever taps elsewhere has not thrown away what was written.
     private func close() {
-        guard let group = entry else { return }
-        let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Another view may stand here by now, without that group.
-        let top = group == Self.top || !holds(group)
-        draft = ""
-        waits = false
+        guard entry != nil else { return }
+        let note = take()
         withAnimation(.snappy) { entry = nil }
-        if !title.isEmpty { send(title, to: top ? (list?.sections.first { $0.title != nil }?.id ?? "") : group, top: top) }
+        if let note { hand(note) }
+        offer()
     }
+
+    /// Another view of the list stands here now. What was written for the one before must not land in this one by itself.
+    private func moved() {
+        guard let group = entry, opened != seat else { return }
+        let note = take()
+        if note == nil, group == Self.top || shows(group) { opened = seat; return }
+        withAnimation(.snappy) { entry = nil }
+        if let note { park(note) } else { offer() }
+    }
+
+    /// Empties the field. `words` is what Return has taken out of it already.
+    private func take(_ words: String? = nil) -> UnsentRow? {
+        let title = (words ?? draft).trimmingCharacters(in: .whitespacesAndNewlines), held = returned
+        draft = ""
+        returned = nil
+        if let held { unsent.removeAll { $0 == held } }
+        guard let entry, !title.isEmpty else { return nil }
+        // Untouched it still belongs where it was written, even if the field had to stand somewhere else.
+        if words == nil, let held, held.title == title { return held }
+        return UnsentRow(title: title, place: entry, seat: opened, at: held?.at ?? .now)
+    }
+
+    /// On its way to the group it was written in, never to another one. What does not arrive waits for a second try.
+    private func hand(_ note: UnsentRow) {
+        let top = note.place == Self.top
+        guard note.seat == seat, top || holds(note.place) else { park(note); return }
+        let group = top ? (list?.sections.first { $0.title != nil }?.id ?? "") : note.place
+        store.call(ScreenStore.Part.list.rawValue, "add", [note.title, group, top], seat: note.seat) { value in
+            if value as? Bool != true { park(note) }
+        }
+    }
+
+    private var unsent: [UnsentRow] {
+        get { store.unsent[page] ?? [] }
+        nonmutating set { store.unsent[page] = newValue.isEmpty ? nil : newValue }
+    }
+
+    /// Each one waits for itself, in the order they were written: two titles never become one.
+    private func park(_ note: UnsentRow) {
+        unsent = (unsent + [note]).sorted { $0.at < $1.at }
+        offer()
+    }
+
+    /// The first one that waits goes back into the field: in its group, or above the list if that is gone.
+    private func offer() {
+        guard entry == nil, list?.create != nil, let note = unsent.first else { return }
+        draft = note.title
+        returned = note
+        opened = seat
+        withAnimation(.snappy) { entry = note.seat == seat && shows(note.place) ? note.place : Self.top }
+    }
+
+    /// The open field has its place on the screen.
+    private var stands: Bool { entry.map { list?.create != nil && ($0 == Self.top || shows($0)) } ?? true }
 
     private func holds(_ group: String) -> Bool {
         guard let list else { return false }
         return list.sections.contains { $0.id == group } || (list.lanes ?? []).contains { lane in lane.sections.contains { $0.id == group } }
     }
 
-    /// What did not arrive goes back into the field: one may have left the list with the words still in it.
-    private func send(_ title: String, to group: String, top: Bool) {
-        store.call(ScreenStore.Part.list.rawValue, "add", [title, group, top], seat: seat) { value in
-            guard value as? Bool != true else { return }
-            if entry == nil {
-                waits = true
-                entry = top ? Self.top : group
-            }
-            draft = [title, draft].filter { !$0.isEmpty }.joined(separator: " ")
-        }
+    /// Its group is there and unfolded. The columns of a board don't fold.
+    private func shows(_ group: String) -> Bool {
+        guard let list else { return false }
+        return list.sections.contains { $0.id == group && ($0.open != false || list.layout == .board) } || (list.lanes ?? []).contains { lane in lane.open && lane.sections.contains { $0.id == group } }
     }
 
     // MARK: Undo

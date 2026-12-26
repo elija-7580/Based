@@ -25,7 +25,7 @@ extension ListScreen {
         VStack(spacing: 0) {
             top(list)
             if entry == Self.top, let create = list.create {
-                entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "")
+                entryField(create, at: Self.top)
                     .padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
             }
             if let empty = list.empty, entry == nil {
@@ -43,7 +43,7 @@ extension ListScreen {
     @ViewBuilder private func tableEnd(_ list: ListModel, _ section: SectionModel) -> some View {
         if let create = list.create, section.open != false {
             if entry == section.id {
-                entryField(create, group: section.id).padding(.horizontal, 12).frame(minHeight: 48)
+                entryField(create, at: section.id).padding(.horizontal, 12).frame(minHeight: 48)
             } else if entry != Self.top {
                 newButton(create, in: section.id).padding(.horizontal, 12).frame(minHeight: 48)
             }
@@ -126,7 +126,7 @@ struct TableGrid<Tail: View>: View {
                 .frame(width: seen).modifier(Pinned())
         }
         ForEach(store.rows(section.rows)) { row in
-            line(row, seen).dropDestination(for: String.self) { ids, _ in drop(ids, row.id, section) }
+            line(row, in: section, seen).dropDestination(for: String.self) { ids, _ in drop(ids, row.id, section) }
             Divider()
         }
         tail(section).frame(width: seen, alignment: .leading).modifier(Pinned())
@@ -134,9 +134,9 @@ struct TableGrid<Tail: View>: View {
 
     // MARK: Rows
 
-    private func line(_ row: RowModel, _ seen: CGFloat) -> some View {
+    private func line(_ row: RowModel, in section: SectionModel, _ seen: CGFloat) -> some View {
         HStack(spacing: 0) {
-            still(name(row), seen)
+            still(name(row, in: section), seen)
             ForEach(Array(zip(rest, row.cells ?? [])), id: \.0.id) { column, cell in
                 field(row, column, cell).frame(width: width(column))
             }
@@ -144,7 +144,7 @@ struct TableGrid<Tail: View>: View {
         .frame(height: max(48, height))
     }
 
-    private func name(_ row: RowModel) -> some View {
+    private func name(_ row: RowModel, in section: SectionModel) -> some View {
         HStack(spacing: 4) {
             if row.lead?.check == true {
                 CheckButton(title: row.title, on: row.lead?.on == true) { store.act(.list, seat: seat, "check", row.id, $0) }
@@ -165,7 +165,7 @@ struct TableGrid<Tail: View>: View {
         }
         .padding(.leading, 16).padding(.trailing, 8)
         .modifier(HoldMenu(store: store, part: .list, row: row))
-        .modifier(Carried(id: list.create == nil ? nil : row.id))
+        .modifier(Carried(id: list.create == nil ? nil : row.id + ListScreen.origin + section.id))
     }
 
     @ViewBuilder private func field(_ row: RowModel, _ column: ColumnModel, _ cell: CellModel) -> some View {

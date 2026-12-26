@@ -56,12 +56,15 @@ final class PageDoc {
     var tablesChanged: ((_ ids: [String], _ next: PageCell?) -> Void)?
     /// What stands around the text when the page is a row of a database.
     private(set) var row = RowParts()
-    /// A comment that was written and not sent.
-    var draft = ""
+    /// What was written on the sheets of this page and has not arrived.
+    let written: PageDrafts
     var modelChanged: (() -> Void)?
     var textChanged: (() -> Void)?
 
-    init(id: String) { self.id = id }
+    init(id: String, written: PageDrafts) {
+        self.id = id
+        self.written = written
+    }
 
     /// Everything we sent is in what the workspace says now.
     var settled: Bool { ack >= seq || seq == past }

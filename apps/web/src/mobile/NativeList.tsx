@@ -77,7 +77,7 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
     tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id), button: (note: string, pressed: string) => frame.onNote?.(note, pressed),
     check: (id: string, done: boolean) => { const run = list.onCheck; afterTick(() => run(id, done)); }, cell: list.onCell, toggle: list.onToggle, more: (cell?: string) => list.onMore(cell || undefined), note: () => note?.run(),
     // `true`: Die Zeile ist angelegt. Sonst behält die Hülle, was geschrieben wurde.
-    add: (title: string, groupID: string, top?: boolean) => { if (list.locked || !title.trim()) return false; list.onAdd(title.trim(), groupID, top === true); return true; },
+    add: (title: string, groupID: string, top?: boolean) => !list.locked && !!title.trim() && list.onAdd(title.trim(), groupID, top === true),
     // Eine Karte kann noch in der Luft sein, wenn die Datenbank gesperrt wird.
     move: (id: string, at: string, side: "before" | "after", groupID: string, from?: string) => list.locked && !list.sortable ? undefined : list.onMove(id, !at ? undefined : side === "before" ? { before: at } : { after: at }, groupID, from || undefined),
     day: (day: number) => list.month?.onDay(day), month: (day: number) => list.month?.onMonth(day), image: picture,

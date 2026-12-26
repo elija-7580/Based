@@ -7,7 +7,7 @@ import { afterTick, nativeRows } from "./nativeScreens.js";
 import { nativeViews } from "./nativeViews.js";
 
 const none = () => undefined;
-const base: SystemListProps = { noun: ["page", "pages"], layout: "form", views: [], tools: [], groups: [], more: false, count: 1, locked: false, sortable: false, searching: false, note: undefined, entry: 0, onView: none, onSearch: none, onOpen: none, onCheck: none, onToggle: none, onAdd: none, onMove: none, onMore: none, onCell: none };
+const base: SystemListProps = { noun: ["page", "pages"], layout: "form", views: [], tools: [], groups: [], more: false, count: 1, locked: false, sortable: false, searching: false, note: undefined, entry: 0, onView: none, onSearch: none, onOpen: none, onCheck: none, onToggle: none, onAdd: () => false, onMove: none, onMore: none, onCell: none };
 const options = (n: number) => Array.from({ length: n }, (_, i) => ({ id: "o" + i, label: "Option " + i, on: i === 1 }));
 const ask = (q: Partial<SystemQuestion> & { type: string }) => {
   const form = { title: "Survey", questions: [{ id: "q", label: "Question", required: true, ...q }], responses: 1, submitted: 0, onSet: none, onSubmit: () => true, onAgain: none };
