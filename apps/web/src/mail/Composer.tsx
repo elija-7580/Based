@@ -19,7 +19,7 @@ import { deliveryChoice, deliveryPreset, deliveryTime, deliveryZone, type Delive
 import { DeliveryPicker } from "./ScheduledMail.js";
 import { MailFiles } from "./MailFiles.js";
 import { SignatureFrame } from "./Signature.js";
-import { draftHasText, mailStore, NEW_DRAFT, type MailDraft, type MailStore } from "./store.js";
+import { draftHasText, mailStore, NEW_DRAFT, sendingAt, type MailDraft, type MailStore } from "./store.js";
 
 import type { StoreClient } from "../worker/client.js";
 import type { domain } from "@based/brain";
@@ -58,7 +58,9 @@ export function draftInput(d: MailDraft, signature?: MailSignature | undefined):
 
 /** Stand und Handgriffe eines Entwurfs. Der Browser und die iPhone-App (mobile/NativeCompose.tsx) prüfen und senden damit gleich. */
 export function useComposer(draftKey: string, store: MailStore, client: StoreClient | undefined) {
-  const s = useSyncExternalStore(store.subscribe, store.getState);
+  const now = useSyncExternalStore(store.subscribe, store.getState);
+  // Gesperrt ist nur der Entwurf, der gerade hinausgeht; an einem anderen schreibt man weiter.
+  const s = now.sending && !sendingAt(now, draftKey) ? { ...now, sending: false } : now;
   const d = s.drafts[draftKey];
   const [deliveryError, setDeliveryError] = useState("");
   const [preset] = useState<DeliveryChoice>(() => deliveryPreset("tomorrow"));
@@ -238,7 +240,7 @@ export function ComposeDialog({ store = mailStore(), client }: { store?: MailSto
   };
   return (
     <>
-      {open ? <BasedInlineForm onClose={close} title="New message" busy={s.sending} testID="mail-compose-dialog">
+      {open ? <BasedInlineForm onClose={close} title="New message" busy={sendingAt(s, NEW_DRAFT)} testID="mail-compose-dialog">
         <Composer key={s.drafts[NEW_DRAFT]?.uid} client={client} draftKey={NEW_DRAFT} store={store} onClose={() => undefined} />
       </BasedInlineForm> : null}
       <BasedConfirm open={asking} onClose={() => setAsking(false)} title="Discard this message?" description="You can bring it back with Undo right after. To keep it for later, cancel and choose Save draft." actionLabel="Discard"

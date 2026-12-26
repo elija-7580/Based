@@ -215,10 +215,11 @@ function CompactedMarker({ turn }: { turn: ChatTurnBuilder }) {
 
 /** „Undo“ an Agenten-Aktionen: was schon zurückgenommen wurde (oder warum nicht) und der Auslöser. */
 export interface ToolUndo {
+  /** Je Undo-Kennung: Die Kennung eines Aufrufs kommt in anderen Antworten wieder vor. */
   results: Readonly<Record<string, { text: string; ok: boolean; pending?: boolean }>>;
   /** Nur Kennungen dieser Sitzung zeigen den Knopf (ältere Schritte hat der Store nicht mehr). */
   session: string | undefined;
-  run: (callID: string, token: string) => void;
+  run: (token: string) => void;
 }
 
 export const PREVIEW_UNCHECKED = "Could not check what this would change.";
@@ -237,13 +238,14 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
   const part = group.parts[0]!;
   const many = group.parts.length > 1;
   const same = group.parts.every(p => stepTarget(p) === stepTarget(part));
+  const command = isCommand(part);
+  const wanted = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
   // Wartet der Schritt, gilt der festgelegte Aufruf (bei einer Antwort steht erst dort der Betreff).
-  const target = targetName(many && !same ? "" : approval && basedTool(approval.call.name) && !acpKind(approval.call.arguments) ? stepTarget({ ...part, input: approval.call.arguments }) : stepTarget(part), title);
+  const target = targetName(many && !same ? "" : approval && command && wanted ? wanted : approval && basedTool(approval.call.name) && !acpKind(approval.call.arguments) ? stepTarget({ ...part, input: approval.call.arguments }) : stepTarget(part), title);
   const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
-  const result = many ? undefined : undo?.results[part.id];
+  const result = many || !part.undo ? undefined : undo?.results[part.undo];
   const misses = group.parts.filter((p) => p.status === "failed").length;
   const failed = misses === group.parts.length;
-  const command = isCommand(part);
   const output = part.output ? plainOutput(part.output) : "";
   const targets = many && !same ? group.parts.map((p) => targetName(stepTarget(p), title)).filter(Boolean) : [];
   /** Befehle stehen einzeln in der aufgeklappten Zeile, jeder mit seiner Ausgabe. */
@@ -258,7 +260,6 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
   const mail = useMailEnvelope(tool, approval?.call.arguments);
   // Agenten vom Server melden nur eine Zeile, nicht die Mail; ihre Mail fragt der Server im Eingang selbst noch einmal.
   const sends = mail.needed && !acpKind(approval?.call.arguments);
-  const wanted = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
   // Ließ sich die Änderung nicht vorausberechnen, steht der Aufruf selbst da.
   const raw = approval?.unchecked && !wanted ? JSON.stringify(approval.call.arguments, null, 2) : undefined;
   return (
@@ -272,8 +273,8 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
         {misses ? <span className="chat-step-missed t-meta">{many && !failed ? `${misses} didn’t work` : "Didn’t work"}</span> : null}
         <span className="chat-step-end">
           {page && !(result?.ok && !result.pending) ? <BasedButton variant="ghost" label="Open" ariaLabel={`Open ${target || "page"}`} onClick={() => { window.location.hash = routeToHash({ name: "page", id: page }); }} /> : null}
-          {undo && token && (!result || result.pending) ? (
-            <BasedButton variant="ghost" label="Undo" ariaLabel={`Undo ${what}`} busy={result?.pending === true} onClick={() => undo.run(part.id, token)} />
+          {undo && token && !result?.ok ? (
+            <BasedButton variant="ghost" label="Undo" ariaLabel={`Undo ${what}`} busy={result?.pending === true} onClick={() => undo.run(token)} />
           ) : null}
           {result && !result.pending && result.ok ? <span className="t-desc chat-tool-undone" role="status" data-testid="tool-undone">{result.text}</span> : null}
           {more ? <BasedIconButton label={open ? "Hide step details" : "Show step details"} icon={<Icon name={open ? "down" : "forward"} size={16} />} pressed={open} onClick={() => setOpen(!open)} /> : null}
@@ -289,7 +290,7 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
       {approval ? (
         <>{sends ? <ApprovalDetails input={approval.call.arguments} envelope={mail.envelope} mail />
             : approval.checking && !wanted ? <p className="t-desc" role="status">Checking what would change…</p>
-            : <ChangePreview text={approval.preview ?? wanted ?? raw} title={approval.preview ? undefined : approval.call.name.trim() === wanted ? "Command" : "Details"} />}
+            : <ChangePreview text={approval.preview ?? wanted ?? raw} title={approval.preview ? undefined : command || approval.call.name.trim() === wanted ? "Command" : "Details"} />}
           {!sends && approval.unchecked ? <p className="t-desc chat-tool-note" role="status">{PREVIEW_UNCHECKED}</p> : null}
           {sends && mail.failed ? <p className="t-desc chat-tool-note" role="alert">{MAIL_UNCHECKED}</p> : null}
           <BasedApproval key={approval.key} testID="chat-approval" always={false} checked={!approval.checking && (!sends || !!mail.envelope)} text={wanted === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
@@ -421,7 +422,7 @@ const NO_APPROVALS: readonly PendingApproval[] = [];
 function useSteady(p: { onGrow: (() => void) | undefined; actions: MessageActions | undefined; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void }) {
   const now = useRef(p);
   now.current = p;
-  const calls = useMemo(() => ({ onAnswer: (id: string, ok: boolean) => now.current.onAnswer(id, ok), onRetry: () => now.current.onRetry(), onGrow: () => now.current.onGrow?.(), run: (id: string, token: string) => now.current.undo?.run(id, token) }), []);
+  const calls = useMemo(() => ({ onAnswer: (id: string, ok: boolean) => now.current.onAnswer(id, ok), onRetry: () => now.current.onRetry(), onGrow: () => now.current.onGrow?.(), run: (token: string) => now.current.undo?.run(token) }), []);
   const { actions: a, undo } = p;
   const any = !!a, schedule = !!a?.schedule, fork = !!a?.fork, savePage = !!a?.savePage, saveSkill = !!a?.saveSkill;
   const actions = useMemo<TurnActions | undefined>(() => any ? {

@@ -37,7 +37,7 @@ for (const [width, height] of [[900,600],[1280,820],[1728,1000],[390,844]] as co
       const preview = dialog.getByRole("img", { name: "Live browser preview" });
       await expect(preview).toBeVisible();
       if (browserName === "chromium" && process.env.BASED_SCREENSHOTS === "1") {
-        await page.screenshot({ path: "../../docs/design/screens/connected-" + width + "-" + theme + ".png" });
+        await page.screenshot({ path: "test-results/screens/connected-" + width + "-" + theme + ".png" });
       }
       await preview.click();
       await expect.poll(() => ops.includes("manualClick")).toBe(true);

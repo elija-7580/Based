@@ -8,7 +8,7 @@ import { join } from "node:path";
 // agents“ führt nur zu Einstellungen → Agents. Andere Specs sehen den Bildschirm nicht (navigator.webdriver); hier
 // schaltet `__basedWelcome` ihn ein. Eigenes Profil je Test: WebKit hat OPFS nur in einem dauerhaften Kontext.
 
-const SHOTS = "../../docs/design/screens/";
+const SHOTS = "test-results/screens/";
 
 async function fresh(playwright: Record<"chromium" | "webkit" | "firefox", BrowserType>, browserName: "chromium" | "webkit" | "firefox", baseURL: string, force = true, autoLocal = true) {
   const dir = mkdtempSync(join(tmpdir(), "based-welcome-"));

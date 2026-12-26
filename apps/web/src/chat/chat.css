@@ -169,7 +169,8 @@
 .chat-variants .t-data { min-width: var(--space-7); text-align: center; color: var(--ink-2); }
 .chat-compacted { width: 100%; padding: var(--space-2) var(--space-3); background: var(--surface-soft); border-radius: var(--radius-lg); }
 .chat-compacting { padding: 0 var(--space-4) var(--space-2); }
-.chat-history-search { padding: 0 0 var(--space-2); }
+.chat-history-search { display: flex; align-items: center; gap: var(--space-1); padding: 0 0 var(--space-2); }
+.chat-history-search > .astryx-field { flex: 1; min-width: 0; }
 /* Eine Zeile je Chat, so hoch und so eingerückt wie die Orte darüber. „…“ liegt über dem Zeilenende und kommt beim Überfahren,
    mit dem Fokus und mit offenem Menü; erst dann macht der Titel ihm Platz. Ohne Maus steht es immer da. */
 .chat-row-menu { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; align-items: center; }

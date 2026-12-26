@@ -71,12 +71,12 @@ for (const theme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Page menu" }).click();
       await expect(page.getByRole("menuitem", { name: "Rename" })).toBeVisible();
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-astryx-kit-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-astryx-kit-${theme}.png` });
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Open dialog" }).click();
       await expect(dialog).toBeVisible();
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-astryx-kit-dialog-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-astryx-kit-dialog-${theme}.png` });
     }
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
