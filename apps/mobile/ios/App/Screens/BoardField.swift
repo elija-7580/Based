@@ -935,6 +935,8 @@ final class BoardWriter: UITextView, UITextViewDelegate {
     var done: (BoardWriter, Bool) -> Void = { _, _ in }
     var isHanded = false
     private let k: CGFloat
+    /// UIKit puts the room between lines below each one, the picture half of it above.
+    private var lead: CGFloat = 0
 
     init(_ edit: BoardModel.Edit, k: CGFloat, ink: UIColor) {
         self.edit = edit
@@ -943,6 +945,7 @@ final class BoardWriter: UITextView, UITextViewDelegate {
         let weight: UIFont.Weight = edit.weight >= 600 ? .semibold : edit.weight >= 500 ? .medium : .regular
         let letters = UIFont.systemFont(ofSize: CGFloat(edit.size) * k, weight: weight), shape = NSMutableParagraphStyle()
         shape.lineSpacing = max(0, CGFloat(edit.size * edit.leading) * k - letters.lineHeight)
+        lead = shape.lineSpacing / 2
         shape.alignment = edit.center == true ? .center : .natural
         let look: [NSAttributedString.Key: Any] = [.font: letters, .foregroundColor: ink, .paragraphStyle: shape]
         attributedText = NSAttributedString(string: edit.text, attributes: look)
@@ -974,7 +977,7 @@ final class BoardWriter: UITextView, UITextViewDelegate {
     private func fit() {
         let side = CGFloat(edit.pad) * k, wide = max(20, edit.frame.width * k), tall = edit.frame.height * k
         textContainerInset = UIEdgeInsets(top: side, left: side, bottom: side, right: side)
-        let text = words, top = edit.center == true ? max(side, (tall - text) / 2) : side
+        let text = words, top = edit.center == true ? max(side, (tall - text) / 2) : side + lead
         textContainerInset = UIEdgeInsets(top: top, left: side, bottom: side, right: side)
         bounds = CGRect(x: 0, y: 0, width: wide, height: max(tall, text + top + side))
     }
@@ -988,7 +991,9 @@ final class BoardWriter: UITextView, UITextViewDelegate {
     private func bar() -> UIView {
         let made = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 48))
         let space = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
-        let end = UIBarButtonItem(title: "Done", style: .done, target: self, action: #selector(finished))
+        // Not `.done`: iOS 26 fills that one with the tint and writes on it in white, in dark white on white.
+        let end = UIBarButtonItem(title: "Done", style: .plain, target: self, action: #selector(finished))
+        end.setTitleTextAttributes([.font: UIFont.preferredFont(forTextStyle: .headline)], for: .normal)
         let more = UIBarButtonItem(title: "Next note", style: .plain, target: self, action: #selector(another))
         end.accessibilityIdentifier = "board-done"
         more.accessibilityIdentifier = "board-next"

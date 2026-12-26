@@ -208,7 +208,7 @@ struct BoardScreen: View {
 
     private func pens(_ pen: BoardModel.Pen, marker: Bool) -> some View {
         card {
-            ScrollView(.horizontal, showsIndicators: false) {
+            shelf(pen.colors, "board-ink-") {
                 HStack(spacing: 0) {
                     ForEach(pen.colors) { color in
                         swatch(color, "board-ink-") { store.act(.board, "ink", ["color": color.id]) }
@@ -280,6 +280,17 @@ struct BoardScreen: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(choice.label).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier(id + choice.id)
+        .id(id + choice.id)
+    }
+
+    /// A row of colours that rolls to the chosen one, so it never stands cut off at the edge.
+    private func shelf<Content: View>(_ colors: [BoardModel.Ink], _ id: String, @ViewBuilder _ content: @escaping () -> Content) -> some View {
+        let chosen = colors.first { $0.on == true }.map { id + $0.id }
+        return ScrollViewReader { place in
+            ScrollView(.horizontal, showsIndicators: false) { content() }
+                .onAppear { if let chosen { place.scrollTo(chosen) } }
+                .onChange(of: chosen) { if let chosen { withAnimation(.snappy) { place.scrollTo(chosen, anchor: .center) } } }
+        }
     }
 
     // MARK: Selection
@@ -330,7 +341,7 @@ struct BoardScreen: View {
     }
 
     private func colors(_ row: BoardModel.Row) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        shelf(row.colors, "board-\(row.id)-") {
             HStack(spacing: 0) {
                 Text(row.label).font(.footnote).foregroundStyle(Palette.quiet).padding(.trailing, 8)
                 ForEach(row.colors) { color in
@@ -344,7 +355,7 @@ struct BoardScreen: View {
 
     // MARK: Files
 
-    private static let most = 100 << 20, piece = 3 << 20
+    private nonisolated static let most = 100 << 20, piece = 3 << 20
 
     private func add(_ items: [PhotosPickerItem]) {
         for (index, item) in items.enumerated() {
