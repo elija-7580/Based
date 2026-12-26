@@ -23,6 +23,12 @@ export function atQuery(text: string, caret: number): { start: number; query: st
   return m ? { start: caret - m[2]!.length - 1, query: m[2]! } : undefined;
 }
 
+/** Gehört die Trefferliste zu dem, was jetzt vor dem Cursor steht? Sonst `undefined`; `fresh`: auch der Suchtext ist noch derselbe. */
+export function atState(text: string, caret: number, at: { start: number; query: string }): { at: { start: number; query: string }; fresh: boolean } | undefined {
+  const now = atQuery(text, caret);
+  return now && now.start === at.start ? { at: now, fresh: now.query === at.query } : undefined;
+}
+
 /** Gewählte Datei: „@suche“ verschwindet aus dem Text (die Datei wird ein Chip), Cursor an die Stelle. */
 export function removeAt(text: string, at: { start: number; query: string }): { text: string; caret: number } {
   const end = at.start + 1 + at.query.length;

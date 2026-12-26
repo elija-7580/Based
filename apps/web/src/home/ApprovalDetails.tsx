@@ -36,6 +36,8 @@ export function pageTitles(value: unknown, titles: ReadonlyMap<string, string> |
   if (!titles || !ids.length || !ids.every((id): id is string => typeof id === "string") || !ids.some((id) => titles.has(id))) return undefined;
   return ids.map((id) => titles.get(id)?.trim() || (titles.has(id) ? "Untitled" : id));
 }
+/** Angaben, die auf Seiten zeigen (`id`, `parent`, `page_id`, `sourceID` …). Alles andere ist Inhalt und steht da, wie es ist. */
+const PAGE_FIELD = /^(?:ids?|pages?|parent|after|before|source|target|(?:add|remove)_context)$|_ids?$|I[Dd]s?$/;
 /** So viel Titel passt in den Satz, ohne dass sein Ende („… to the Trash“) in einer Zeile abgeschnitten wird. */
 const ASKED_MAX = 28;
 /** Die Seite, um die eine Freigabe bittet, für den Satz darüber: „“Budget”“ oder „3 pages“. Der ganze Titel steht in den Einzelheiten. */
@@ -96,26 +98,32 @@ export function useApprovalDetails(input: unknown, envelope?: MailEnvelope): Det
   const reply = fields.find(([key, value]) => key === "reply_to" && typeof value === "string" && value.trim())?.[1] as string | undefined;
   // The input arrives as a new object with every snapshot; only its content decides whether to ask again.
   const asked = reply && !envelope ? JSON.stringify(input) : "";
-  const [found, setFound] = useState<ReplyTarget & { asked: string }>();
+  const [found, setFound] = useState<{ asked: string; sends: MailEnvelope }>();
   useEffect(() => {
     if (!asked) return;
     let live = true;
-    void replyTarget(JSON.parse(asked)).then((t) => { if (live && t) setFound({ asked, ...t }); });
+    void mailApi().then((mail) => mail && mailEnvelope(mail, JSON.parse(asked))).then((sends) => { if (live && sends) setFound({ asked, sends }); }, () => undefined);
     return () => { live = false; };
   }, [asked]);
-  const target = envelope ? targetOf(envelope) : found && found.asked === asked ? found : undefined;
+  const sends = envelope ?? (found && found.asked === asked ? found.sends : undefined);
+  const target = sends && targetOf(sends);
   // Gesammelte Merksätze eines Laufs: die Sätze selbst, einer je Zeile, statt des JSON.
   const facts = input != null && typeof input === "object" && Array.isArray((input as { facts?: unknown }).facts) ? memoryFacts(input) : [];
   if (facts.length) return { memories: facts, rows: [] };
   const known = editorClient()?.getState().titles;
-  return { ...(target?.newcomers ? { newcomers: target.newcomers } : {}), rows: fields.map(([key, value]): DetailRow => {
-    const pages = pageTitles(value, known);
+  // Eine geprüfte Mail: der Umschlag, wie er hinausgeht, steht immer ganz da – auch das Konto und Empfänger, die der Agent
+  // gar nicht genannt hat. Seine eigenen Angaben dazu zeigten nur, was er wollte.
+  const checked: DetailRow[] = !sends ? [] : ([["from", sends.from], ["to", sends.to || "Nobody yet"], ["cc", sends.cc], ["subject", sends.subject]] as const)
+    .flatMap(([key, value]) => (value ? [{ key, label: key, values: [value] }] : []));
+  const said = new Set(sends ? ["account", "from", "to", "cc", "subject"] : []);
+  return { ...(target?.newcomers ? { newcomers: target.newcomers } : {}), rows: [...checked, ...fields.filter(([key]) => !said.has(key)).map(([key, value]): DetailRow => {
+    const pages = PAGE_FIELD.test(key) ? pageTitles(value, known) : undefined;
     if (pages) return { key, label: fieldName(key, pages), values: pages, pages: askedPages(value, pages) };
     const label = key === "ifVersion" ? "version" : key.replace(/_/g, " ");
     if (key === "reply_to" && reply && target) return { key, label, values: [target.line], raw: reply };
     if (key === "text" && target) return { key, label, values: [target.text] };
     return { key, label, values: [typeof value === "string" && value.trim() ? value : JSON.stringify(value, null, 2)] };
-  }) };
+  })] };
 }
 
 /** Keep every input inspectable. Even a mail body or Markdown snippet is plain text here. `envelope`: the caller already checked this mail. */

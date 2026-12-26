@@ -175,6 +175,10 @@ describe("Layout-Logik", () => {
     expect(taskWidths(grouped, 1300, 240)).toEqual([560, 160, 110, 120, 130]);
     // mit Spalte „Status“
     expect(taskWidths([260, 120, 160, 110, 120, 130], 880, 260)).toEqual([336, 104, 120, 96, 112, 112]);
+    // Spalten ohne einen Wert machen dem Namen Platz; Fällig behält seinen
+    expect(taskWidths(grouped, 672, 200)).toEqual([232, 120, 96, 112, 112]);
+    expect(taskWidths(grouped, 672, 200, [true, true, true, true])).toEqual([312, 88, 80, 112, 80]);
+    expect(taskWidths(grouped, 1300, 240, [true, true, true, true])).toEqual([560, 160, 110, 120, 130]);
     // wer eine Spalte gezogen hat, behält seine Breiten
     expect(taskWidths([300, 160, 110, 120, 130], 880, 240)).toBeUndefined();
   });

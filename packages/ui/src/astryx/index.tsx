@@ -105,32 +105,43 @@ export function BasedDialog({ open, onClose, title, subtitle, children, actions,
     if (!isOpen && !busy && !required) onClose();
   };
   useReturnCaret(open);
-  const submit = useRef(onSubmit);
-  submit.current = onSubmit;
+  const submit = useRef({ onSubmit, busy });
+  submit.current = { onSubmit, busy };
+  const root = useRef<HTMLDialogElement>(null);
+  // Dialoge, die schon offen waren: was danach aufging, liegt darüber.
+  const below = useRef<ReadonlySet<Element>>(new Set());
+  useEffect(() => { if (open) below.current = new Set(document.querySelectorAll("dialog[open]")); }, [open]);
   useEffect(() => {
     if (!open || !onSubmit) return;
+    // Nur der oberste Dialog antwortet: erst der, in dem die Taste fiel, sonst der zuletzt geöffnete (auch eine Rückfrage).
+    const mine = (e: globalThis.KeyboardEvent) => {
+      const at = e.target instanceof Element ? e.target.closest("dialog") : null;
+      return at ? at === root.current : [...document.querySelectorAll("dialog[open]")].every((d) => d === root.current || (below.current.has(d) && !root.current?.contains(d)));
+    };
+    // Läuft schon etwas oder wird die Taste gehalten, ist sie verbraucht, schickt aber nicht noch einmal ab.
+    const send = (e: globalThis.KeyboardEvent) => { if (!e.repeat && !submit.current.busy) submit.current.onSubmit?.(); };
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.defaultPrevented || e.isComposing) return;
+      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.defaultPrevented || e.isComposing || !mine(e)) return;
       e.preventDefault();
-      submit.current?.();
+      send(e);
     };
     // Auf einem Knopf gehört ⌘↩ trotzdem dem Dialog: Knöpfe verbrauchen Enter selbst (preventDefault beim Drücken),
     // dann käme die Taste oben nie an (Teilen: nach der Wahl „Anyone with the link“ kopierte ⌘↩ nichts, 12.12.2026).
     const onButton = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.isComposing) return;
+      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.isComposing || !mine(e)) return;
       // Ankreuzfelder und Umschalter verbrauchen Enter ebenso (Codex-Review F17: ⌘↵ nach dem Ankreuzen speicherte nicht)
       const t = e.target;
       if (!(t instanceof HTMLButtonElement || (t instanceof HTMLInputElement && (t.type === "checkbox" || t.type === "radio")))) return;
       e.preventDefault();
       e.stopPropagation();
-      submit.current?.();
+      send(e);
     };
     window.addEventListener("keydown", onButton, true);
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onButton, true); window.removeEventListener("keydown", onKey); };
   }, [open, !onSubmit]);
   return (
-    <Dialog isOpen={open} onOpenChange={change} width={width} purpose={dialogPurpose({ busy, form, required })} {...(testID ? { "data-testid": testID } : {})}>
+    <Dialog ref={root} isOpen={open} onOpenChange={change} width={width} purpose={dialogPurpose({ busy, form, required })} {...(testID ? { "data-testid": testID } : {})}>
       <DialogHeader title={title} {...(subtitle ? { subtitle } : {})} hasDivider={false} {...(busy || required ? {} : { onOpenChange: change })} />
       {/* Mac-Test 12.12.2026: Der Dialog ist höchstens 75dvh hoch und schneidet ab, was darüber hinausgeht. Zog man ein
           Textfeld groß (New squad, Routine), verschwanden „Cancel“ und „Create“. Deshalb scrollt nur der Inhalt, die
@@ -199,6 +210,8 @@ function DrawnConfirm({ open, onClose, title, description, actionLabel, onConfir
 export interface BasedMenuProps {
   /** Beschriftung des Auslösers (Button). */
   label: string;
+  /** Voller Name für Vorlesehilfen, wenn dieselbe Beschriftung je Zeile wiederkehrt („Manage Gmail“); beginnt mit `label`. */
+  ariaLabel?: string;
   items: readonly BasedMenuItem[];
   /** Optionaler sichtbarer Titel mit Pfeil. Das Label enthält den vollständigen Namen. */
   title?: ReactNode;
@@ -220,16 +233,16 @@ const menuCap = (keys: string) => <span className="based-menu-keys" aria-hidden=
 /** Menü an einem Button: Einträge mit optionaler Beschreibung, Trennlinien (`{}`), zerstörende Einträge in danger. */
 export function BasedMenu(props: BasedMenuProps) {
   if (!systemUI()) return <DrawnMenu {...props} />;
-  const { label, items, title, icon, variant = "secondary", size = "md" } = props;
-  return <SystemMenuButton label={label} entries={() => menuEntries(items)} variant={variant} size={size} wide={!!title} {...(icon ? { icon } : {})}>
-    {title ? <span className="based-menu-title">{title}</span> : null}
+  const { label, ariaLabel, items, title, icon, variant = "secondary", size = "md" } = props;
+  return <SystemMenuButton label={ariaLabel ?? label} entries={() => menuEntries(items)} variant={variant} size={size} wide={!!title} {...(icon ? { icon } : {})}>
+    {title ? <span className="based-menu-title">{title}</span> : ariaLabel ? label : null}
   </SystemMenuButton>;
 }
 
-function DrawnMenu({ label, items, title, icon, variant = "secondary", size = "md", align = "start", keys }: BasedMenuProps) {
+function DrawnMenu({ label, ariaLabel, items, title, icon, variant = "secondary", size = "md", align = "start", keys }: BasedMenuProps) {
   const cap = keys ? <ButtonKeys keys={keys} /> : null;
-  const content = icon ? { icon: cap ? <>{icon}{cap}</> : icon, isIconOnly: true, tooltip: label } : title ? { width: "100%" as const, children: <span className="based-menu-title">{title}{cap}</span> } : cap ? { children: <>{label}{cap}</> } : {};
-  return <DropdownMenu button={{ label, variant: buttonVariant(variant), size, ...content, ...(keys ? { "aria-keyshortcuts": ariaKeys(keys) } : {}) }} items={menuItems(items, menuCap)} alignment={align} menuMaxHeight={MENU_MAX_H} />;
+  const content = icon ? { icon: cap ? <>{icon}{cap}</> : icon, isIconOnly: true, tooltip: label } : title ? { width: "100%" as const, children: <span className="based-menu-title">{title}{cap}</span> } : cap || ariaLabel ? { children: <>{label}{cap}</> } : {};
+  return <DropdownMenu button={{ label: ariaLabel ?? label, variant: buttonVariant(variant), size, ...content, ...(keys ? { "aria-keyshortcuts": ariaKeys(keys) } : {}) }} items={menuItems(items, menuCap)} alignment={align} menuMaxHeight={MENU_MAX_H} />;
 }
 
 export interface BasedPopoverProps {
@@ -288,7 +301,10 @@ export function BasedRowEntry({ onAdd, onFinish, inputRef }: {
 export interface BasedFieldProps {
   label: string;
   value: string;
-  onChange: (value: string) => void;
+  /** Fehlt nur bei `readOnly`. */
+  onChange?: (value: string) => void;
+  /** Nur zum Lesen, Markieren und Kopieren (z. B. Zugangsdaten zum Abtippen). */
+  readOnly?: boolean;
   type?: "text" | "password" | "email" | "url" | "search";
   hint?: string;
   placeholder?: string;
@@ -311,13 +327,14 @@ export interface BasedFieldProps {
  * Einzeiliges Formularfeld mit sichtbarem Label; nimmt die volle Breite seines Containers.
  * `type="search"` ist das Suchfeld aus elements.md: links die Lupe, rechts „leeren“, sobald etwas drinsteht.
  */
-export function BasedField({ label, value, onChange, type = "text", hint, placeholder, error, disabled = false, required = false, autoComplete, onEnter, labelHidden, inputRef, onKeyDown, inputMode, autoFocus }: BasedFieldProps) {
+export function BasedField({ label, value, onChange, readOnly = false, type = "text", hint, placeholder, error, disabled = false, required = false, autoComplete, onEnter, labelHidden, inputRef, onKeyDown, inputMode, autoFocus }: BasedFieldProps) {
   const status = fieldStatus(error);
   return (
     <TextInput
       label={label}
       value={value}
-      onChange={(v) => onChange(v)}
+      onChange={(v) => onChange?.(v)}
+      isReadOnly={readOnly}
       type={type}
       width="100%"
       isDisabled={disabled}

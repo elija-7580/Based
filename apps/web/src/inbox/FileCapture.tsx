@@ -5,7 +5,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { driveIndex, driveTrashed } from "@based/core";
 import type { NotificationData } from "@based/brain";
 import { BasedButton, BasedDialog, BasedField, BasedPicker } from "@based/ui/astryx";
-import { listComputer, saveComputer } from "../drive/computer.js";
+import type { CloudSource } from "../drive/cloudTypes.js";
+import { listComputer, saveComputer, type ComputerServer } from "../drive/computer.js";
+import { serverAccess } from "../mail/store.js";
 import { syncConfig } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
 
@@ -16,18 +18,30 @@ interface Props {
   suggestion: NotificationData["captureSuggestion"];
 }
 
-async function folders(client: StoreClient, source: string, folder: string) {
+/** Wem die gezeigten Ordner gehören. Die Kopie geht genau dorthin, auch wenn inzwischen ein anderes Konto verbunden ist. */
+interface Origin { account?: string; server?: ComputerServer }
+interface Listing { folders: Folder[]; origin: Origin }
+
+const isCloud = (source: string): source is CloudSource => source === "google" || source === "kdrive";
+const sameOrigin = (a: Origin, b: Origin) => a.account === b.account && a.server?.url === b.server?.url && a.server?.token === b.server?.token;
+
+async function listFolders(client: StoreClient, source: string, folder: string): Promise<Listing> {
   if (source === "based") {
     const snap = await client.driveSnapshot();
     const ix = driveIndex(snap);
-    return snap.folders.filter((f) => !driveTrashed(ix, f) && (f.folderID ?? "") === folder);
+    return { folders: snap.folders.filter((f) => !driveTrashed(ix, f) && (f.folderID ?? "") === folder), origin: {} };
   }
-  if (source === "google" || source === "kdrive") {
+  if (isCloud(source)) {
     const cloud = await import("../drive/cloud.js");
-    return cloud.listCloudFolders(client, source, folder || undefined);
+    const before = await cloud.cloudAccount(client, source);
+    const found = await cloud.listCloudFolders(client, source, folder || undefined);
+    const account = await cloud.cloudAccount(client, source);
+    if (!account || (before && before !== account)) throw new Error("The connected account changed.");
+    return { folders: found, origin: { account } };
   }
-  const result = await listComputer(folder);
-  return result.entries.filter((e) => e.folder).map(({ id, name }) => ({ id, name }));
+  const server = await serverAccess();
+  const result = await listComputer(folder, server);
+  return { folders: result.entries.filter((e) => e.folder).map(({ id, name }) => ({ id, name })), origin: server ? { server } : {} };
 }
 
 export function FileCapture(props: Props) {
@@ -46,7 +60,10 @@ function FileDialog({ client, file, suggestion, close }: Props & { close: (path?
   const [source, setSource] = useState("based");
   const [path, setPath] = useState<Folder[]>([]);
   const folder = path.at(-1)?.id ?? "";
-  const [children, setChildren] = useState<Folder[]>();
+  const [listing, setListing] = useState<Listing>();
+  const children = listing?.folders;
+  /** Konto, in dem der Weg begann: ein Unterordner gilt nur dort. Oben („Up one level“) beginnt er neu. */
+  const start = useRef<Origin | undefined>(undefined);
   const [name, setName] = useState(suggestion?.filename || file.name);
   const filename = name.trim();
   const [error, setError] = useState("");
@@ -65,33 +82,36 @@ function FileDialog({ client, file, suggestion, close }: Props & { close: (path?
   const suggested = matches?.length === 1 && (!computer || folder) ? matches[0] : undefined;
   useEffect(() => {
     let live = true;
-    setChildren(undefined);
+    setListing(undefined);
     setError("");
-    folders(client, source, folder).then((result) => {
-      if (live) setChildren(result.sort((a, b) => a.name.localeCompare(b.name)));
+    listFolders(client, source, folder).then((result) => {
+      if (!live) return;
+      if (folder && start.current && !sameOrigin(start.current, result.origin)) throw new Error("The connected account changed. Go up to its first folder.");
+      if (!folder) start.current = result.origin;
+      setListing({ ...result, folders: result.folders.sort((a, b) => a.name.localeCompare(b.name)) });
     }).catch((e) => { if (live) setError(e instanceof Error ? e.message : "Cannot read this folder."); });
     return () => { live = false; };
   }, [client, target, source, folder, attempt]);
   function navigate(next: Folder[]) {
-    setChildren(undefined);
+    setListing(undefined);
     setError("");
     setPath(next);
   }
   async function save() {
-    if (saving.current || !canSave) return;
+    if (saving.current || !canSave || !listing) return;
     saving.current = true;
     setBusy(true);
     setError("");
     try {
       if (source === "based") {
         await client.drive({ op: "addFile", asset: { ...file, name: filename }, ...(folder ? { folderID: folder } : {}) });
-      } else if (source === "google" || source === "kdrive") {
+      } else if (isCloud(source)) {
         const result = await client.assetGet(file.id);
         if (!result.ok) throw new Error(result.message);
         const cloud = await import("../drive/cloud.js");
-        await cloud.uploadCloudFile(client, source, new File([result.bytes], filename, { type: file.mime ?? "application/octet-stream" }), folder || undefined);
+        await cloud.uploadCloudFile(client, source, new File([result.bytes], filename, { type: file.mime ?? "application/octet-stream" }), folder || undefined, { account: listing.origin.account ?? "" });
       } else if (computer && syncConfig.get() === initialTarget) {
-        await saveComputer(folder, filename, file.id);
+        await saveComputer(folder, filename, file.id, listing.origin.server);
       } else throw new Error("Reconnect this device.");
       close(display + " / " + filename);
     } catch (e) {

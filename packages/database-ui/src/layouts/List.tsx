@@ -18,6 +18,7 @@ import { useRowDrag } from "./rowDrag.js";
 import { completedNote, completeRows, DeletedBar, SelectionBar, touchOnly, type RowTool } from "./Table.js";
 import { useItemKeys } from "./itemKeys.js";
 import { useRowPick } from "./rowPick.js";
+import { justDeleted, undoThis, type Deleted } from "../logic/undoNote.js";
 import { RowTools } from "./RowTools.js";
 import { BasedRowEntry } from "@based/ui/astryx";
 import { useRowGestures } from "@based/ui/native";
@@ -44,7 +45,7 @@ function RowIcon({ row }: { row: Block }) {
 /** Aufgabe am Telefon wie bei Things: Kästchen vorn, Fälligkeit rechts, darunter klein, was sonst noch dazugehört. */
 interface TaskRow { completion: Completion; due: PropertySchema | undefined; onToggle: ((row: Block, done: boolean) => void) | undefined }
 
-const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool, stacked, task, picked }: {
+const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool, canDuplicate, stacked, task, picked }: {
   picked: boolean;
   /** Handy: Name, darunter die ersten zwei Felder mit Wert; die ganze Zeile öffnet die Seite. */
   stacked: boolean;
@@ -52,6 +53,8 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
   row: Block; props: PropertySchema[]; agent: boolean; icons: boolean; onMenu: (row: Block, el: HTMLElement) => void;
   groupID: string | null; drag: DragRow; drop: string | undefined; onEdit: EditProp | undefined;
   onTool: ((row: Block, tool: RowTool) => void) | undefined;
+  /** Zeilen der App (Runs) legt nur ein Lauf an: dort fehlt „Duplicate“. */
+  canDuplicate: boolean;
 }) {
   const { store, db, onOpenPage } = useDB();
   const title = propertyOf(db, "title") ?? db.properties.find((p) => p.type === "title")!;
@@ -91,7 +94,7 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
       {onTool && (
         <span className="dbui-list-tools">
           <RowTools tools={[
-            { label: `Duplicate ${plainText(row.text) || "Untitled"}`, tooltip: "Duplicate (⌘D)", icon: "copy", run: () => onTool(row, "duplicate") },
+            ...(canDuplicate ? [{ label: `Duplicate ${plainText(row.text) || "Untitled"}`, tooltip: "Duplicate (⌘D)", icon: "copy", run: () => onTool(row, "duplicate") }] : []),
             { label: `Delete ${plainText(row.text) || "Untitled"}`, tooltip: "Delete (⌘⌫)", icon: "trash", run: () => onTool(row, "delete") },
           ]} />
         </span>
@@ -186,7 +189,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const wrap = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<NoteAction | null>(null);
-  const undo = (text: string): NoteAction => ({ text, label: "Undo", run: () => store.undo() });
+  const undo = (text: string): NoteAction => ({ text, label: "Undo", run: undoThis(store) });
   const drag = useRowDrag({ store, view, group: gp, locked: locked || !!gp && isAppProperty(store, db, gp.id), axis: "y", touch: stacked, onSorted: (rowID, drop) => {
     // Die Sortierung der Ansicht bestimmt den Platz. Statt still zurückzuspringen, sagt die Liste das und bietet den Wechsel an.
     const by = view.sorts!.map((s) => propertyOf(db, s.propertyID)?.name).filter(Boolean).join(" and ");
@@ -203,7 +206,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   const onEdit = useMemo<EditProp | undefined>(() => (locked ? undefined : (row, prop, el) => setEditing({ rowID: row.id, propID: prop.id, anchor: el })), [locked]);
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const editProp = editing ? propertyOf(db, editing.propID) : undefined;
-  const [deleted, setDeleted] = useState(0);
+  const [deleted, setDeleted] = useState<Deleted | null>(null);
   const due = completion ? props.find((p) => p.type === "date") : undefined;
   /** Erledigt per Kästchen: die Zeile bleibt durchgestrichen stehen, auch wenn der Filter der Ansicht Erledigtes ausblendet. */
   const complete = useRef<(row: Block, done: boolean, stay: boolean) => void>(() => undefined);
@@ -261,7 +264,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
     const k = order.indexOf(row.id);
     const next = order[k + 1] ?? order[k - 1];
     deleteRows(store, [row.id]);
-    setDeleted(1);
+    setDeleted(justDeleted(store, 1));
     if (next) requestAnimationFrame(() => wrap.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(next)}"] .dbui-list-title`)?.focus());
   };
   const onTool = useMemo(() => (locked || touchOnly() ? undefined : (row: Block, t: RowTool) => tool.current(row, t)), [locked]);
@@ -276,7 +279,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   return (
     <div className="dbui-list-wrap" ref={wrap} {...pick.props} data-row-entry-start={startEntry ? "" : undefined}>
       {pick.ids.length ? <SelectionBar ids={pick.ids} onClear={pick.clear} onDeleted={setDeleted} onDone={markDone} /> : null}
-      {deleted && !pick.ids.length ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
+      {deleted && !pick.ids.length ? <DeletedBar deleted={deleted} onDone={() => setDeleted(null)} /> : null}
       {note && !pick.ids.length ? <GestureNote note={note} onDone={() => setNote(null)} /> : null}
       <Virtual items={items} label={view.name} testID="list-scroll" keepLast={appending} container={drag.container} estimate={(it) => (it.kind === "group" ? GROUP_ROW : stacked ? PHONE_ROW : LIST_ROW)} render={(it) => {
         if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} drop={drag.marker(undefined, it.group.id)} />;
@@ -286,7 +289,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
           const id = addRow(it.groupID);
           if (stacked && id) onOpenPage?.(id);
         }}><Icon name="plus" size={14} />New</button>;
-        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} stacked={stacked} task={task} picked={pick.has(it.row.id)} />;
+        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} canDuplicate={!hasAppRows(store, db)} stacked={stacked} task={task} picked={pick.has(it.row.id)} />;
         return null;
       }} />
       {result.rows.length === 0 && <NoRows search={search} filtered={!!view.filter?.items.length} />}

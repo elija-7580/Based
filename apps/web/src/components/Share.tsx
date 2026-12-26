@@ -76,7 +76,13 @@ const MEMBERS_SHOWN = 4;
 
 export const SharePanel = guarded("SharePanel", SharePanelContent);
 
-function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onClose: () => void }) {
+/** Je Seite und Server ein eigenes Panel: Zugriffe, Einladungen und Geheimnisse der vorigen kommen nie mit hinüber. */
+function SharePanelContent(props: Props & { onClose: () => void }) {
+  const config = syncConfig.get();
+  return <PageSharePanel key={JSON.stringify([props.pageID, config?.url, config?.token])} {...props} />;
+}
+
+function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: () => void }) {
   const config = syncConfig.get();
   const url = config?.url, token = config?.token;
   const api = useMemo(() => (url && shareHost(url) && token !== undefined ? new ShareAPI({ url, token }) : undefined), [url, token]);
@@ -93,21 +99,25 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
   const [status, setStatus] = useState<string | undefined>();
   const whoRef = useRef<HTMLInputElement>(null);
 
+  const loads = useRef(0);
   const load = useCallback(async () => {
     if (!api) return;
+    const run = ++loads.current;
     setError(undefined);
     try {
       const a = await api.access(pageID);
-      setAccess(a);
       const known: Record<string, string> = {};
       for (const l of a.links) {
         if (l.kind === "publish" || l.inherited) continue;
         const p = await secretVault().getSecret(linkSecretName(l.id)).catch(() => undefined);
         if (p) known[l.id] = p;
       }
+      if (run !== loads.current) return;
+      // Zusammen: Ein Zugriff ohne seine Geheimnisse sähe aus, als hätte dieses Gerät den Link nicht.
+      setAccess(a);
       setPaths(known);
     } catch (e) {
-      setError(shareErrorMessage(e));
+      if (run === loads.current) setError(shareErrorMessage(e));
     }
   }, [api, pageID]);
   useEffect(() => void load(), [load]);
@@ -141,6 +151,16 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
     }
   };
 
+  const ready = access !== undefined && !busy;
+  // ⌘↩ während einer Änderung: danach kopieren. Beides steht vor den Ausstiegen unten, weil die Adresse erst später
+  // ungültig werden kann (`publicURL`) und React dann dieselben Hooks erwartet.
+  const copyLater = useRef(false), copyNow = useRef<() => void>(undefined);
+  useEffect(() => {
+    if (!ready || !copyLater.current) return;
+    copyLater.current = false;
+    copyNow.current?.();
+  });
+
   const done = <BasedButton label="Done" onClick={onClose} />;
   const heading = `Share “${title || "Untitled"}”`;
 
@@ -172,8 +192,6 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
   const published = publishedLink(access);
   const publishedURL = published?.path ? full(published.path) : undefined;
   const invites = pendingInvites(access);
-  const ready = access !== undefined && !busy;
-  const copyLater = useRef(false);
 
   const addMember = (m: ShareMember) => {
     if (!ready) return;
@@ -201,25 +219,33 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
 
   /**
    * Jeder mit dem Link. Nur die Rolle ändern lässt den Link bestehen (wer ihn schon hat, behält ihn, wie bei Notion
-   * oder Google Docs); ältere Server kennen das nicht, dort ersetzt ein neuer Link den alten. Ein-/Ausschalten legt
-   * einen Link an oder widerruft alle.
+   * oder Google Docs); ältere Server kennen das nicht, dort ersetzt ein neuer Link die alten, sobald es ihn gibt.
+   * Ein-/Ausschalten legt einen Link an oder widerruft alle.
    */
   const setGeneral = (role: ShareRole | null) => void act(async () => {
-    const own = ownAccessLinks(access);
-    if (role && own.length === 1 && await changeLinkRole({ url: server, token: token ?? "" }, own[0]!.id, role)) {
-      const path = paths[own[0]!.id];
+    // Frisch gefragt: Ein anderes Gerät kann inzwischen einen eigenen Link angelegt haben, auch der gehört dazu.
+    const own = ownAccessLinks(await api.access(pageID));
+    // Mehrere Links gibt es, wenn verschiedene Geräte kopiert haben: „jeder mit dem Link“ meint sie alle.
+    let changed = false;
+    if (role) for (const l of own) if (await changeLinkRole({ url: server, token: token ?? "" }, l.id, role)) changed = true;
+    if (role && changed) {
+      const path = own.map((l) => paths[l.id]).find(Boolean);
       const copied = path ? await copy(full(path)) : false;
       setStatus(`Anyone with the link ${SHARE_ROLE_LABEL[role].toLowerCase()} now. The link stays the same${copied ? " and is copied" : ""}.`);
       return;
     }
+    const link = role ? await create("access", role) : undefined;
     for (const l of own) await api.revoke(l.id);
-    if (role) {
-      const link = await create("access", role);
+    if (role && link) {
       setStatus((await copy(link)) ? `Link copied. Anyone with it ${SHARE_ROLE_LABEL[role].toLowerCase()}.` : undefined);
     } else setStatus("Only invited people can open this page now. Old links stop working.");
   });
 
-  /** „Copy link“ liefert immer einen Link: veröffentlicht → der; sonst der Link für alle (notfalls neu, nur lesen). */
+  /**
+   * „Copy link“ liefert immer einen Link: veröffentlicht → der; sonst der Link für alle (notfalls neu, nur lesen).
+   * Liegt das Geheimnis des Links auf einem anderen Gerät, bekommt dieses einen eigenen mit derselben Rolle: Kopieren
+   * macht nie einen Link ungültig, den schon jemand hat.
+   */
   const copyLink = () => {
     // Während eine Änderung läuft (z. B. General access), merkt sich ⌘↩ den Wunsch und kopiert danach
     if (!ready) { if (access !== undefined) copyLater.current = true; return; }
@@ -227,8 +253,9 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
       void copy(publishedURL).then((ok) => setStatus(ok ? "Public link copied." : "Couldn't copy. Select the link and copy it."));
       return;
     }
-    if (general.mode === "link" && paths[general.link.id]) {
-      const link = full(paths[general.link.id]!);
+    const mine = general.mode === "link" ? [general.link, ...ownAccessLinks(access)].find((l) => paths[l.id] && l.role === general.role) : undefined;
+    if (mine) {
+      const link = full(paths[mine.id]!);
       void copy(link).then((ok) => setStatus(ok ? "Link copied." : "Couldn't copy. Select the link and copy it."));
       return;
     }
@@ -238,20 +265,13 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
     }
     void act(async () => {
       const role = general.mode === "link" ? general.role : "view";
-      for (const l of ownAccessLinks(access)) await api.revoke(l.id);
-      const link = await create("access", role);
-      const ok = await copy(link);
+      const ok = await copy(await create("access", role));
       setStatus(general.mode === "link"
-        ? (ok ? "New link copied. The old one no longer works." : "Made a new link. The old one no longer works.")
+        ? (ok ? "Link copied. Earlier links still work." : "Made another link. Earlier links still work.")
         : (ok ? "Link copied. Anyone with it can view." : "Made a link anyone can view."));
     });
   };
-
-  useEffect(() => {
-    if (!ready || !copyLater.current) return;
-    copyLater.current = false;
-    copyLink();
-  });
+  copyNow.current = copyLink;
 
   const tailnet = isTailnetURL(server), local = isLocalURL(server);
   const reach = publicURL

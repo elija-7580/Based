@@ -181,7 +181,7 @@ describe("ChatController", () => {
     const [a] = c.getState().approvals;
     expect(a?.call.name).toBe("create_page");
     expect([...store.blocks.values()].some((b) => plainText(b.text) === "Trip")).toBe(false);
-    c.answer(a!.call.id, true);
+    c.answer(a!.key, true);
     await idle();
     expect([...store.blocks.values()].some((b) => plainText(b.text) === "Trip")).toBe(true);
     c.send("again");
@@ -203,7 +203,7 @@ describe("ChatController", () => {
     const before = store.blocks.size;
     c.send("x");
     for (let i = 0; i < 100 && c.getState().approvals.length === 0; i++) await new Promise((r) => setTimeout(r, 2));
-    c.answer(c.getState().approvals[0]!.call.id, false);
+    c.answer(c.getState().approvals[0]!.key, false);
     await idle();
     expect(store.blocks.size - before, "nur Chat + Segment").toBe(2);
     c.setEngineFactory(undefined);
@@ -398,7 +398,7 @@ describe("Mehrere Chats gleichzeitig (24.12.2026)", () => {
     expect(c.getState().active).toEqual({ [first]: "needs" });
     await c.open(first);
     expect(c.getState().approvals).toHaveLength(1);
-    c.answer(c.getState().approvals[0]!.call.id, true);
+    c.answer(c.getState().approvals[0]!.key, true);
     await idle();
     expect(c.answerText(1)).toBe("Done.");
     expect([...store.blocks.values()].some((b) => plainText(b.text) === "From chat one")).toBe(true);
@@ -537,6 +537,216 @@ describe("Modell und Sitzung eines Chats", () => {
     c.send("hello instead");
     await until(() => c.answerText(1) === "Two.");
     expect(reset).toEqual([c.getState().chatID]);
+  });
+});
+
+describe("Freigabe gilt genau einer Anfrage", () => {
+  const approval = (c: ChatController) => c.getState().approvals[0]!;
+  /** Eine Engine, die mit fester Kennung fragt: Manche Anbieter zählen je Antwort von vorn. */
+  const asking = (c: ChatController, answers: boolean[], ended?: AbortSignal) => c.setEngineFactory((ctx) => ({
+    label: "t", async *run() {
+      answers.push(await ctx.policy.approve!({ id: "call_0", name: "create_page", arguments: { title: "x" } }, ended));
+      yield { type: "result", text: "ok", isError: false };
+    },
+  }));
+
+  it("eine Antwort aus einem anderen Chat mit derselben Aufruf-Kennung gibt nichts frei", async () => {
+    const { c, idle } = setup([[]]);
+    const answers: boolean[] = [];
+    asking(c, answers);
+    c.send("one");
+    await until(() => c.getState().approvals.length === 1);
+    const old = approval(c);
+    c.newChat();
+    c.send("two");
+    await until(() => c.getState().approvals.length === 1);
+    expect(approval(c).call.id).toBe(old.call.id);
+    c.answer(old.key, true);
+    expect(c.getState().approvals).toHaveLength(1);
+    c.answer(approval(c).key, false);
+    await idle();
+    expect(answers).toEqual([false]);
+  });
+
+  it("endet eine alte Anfrage, bleibt eine neue mit derselben Kennung offen", async () => {
+    const { c } = setup([[]]);
+    const first = new AbortController(), answers: boolean[] = [];
+    c.setEngineFactory((ctx) => ({ label: "t", async *run() {
+      const call = { id: "call_0", name: "create_page", arguments: {} };
+      const old = ctx.policy.approve!(call, first.signal);
+      const next = ctx.policy.approve!(call);
+      answers.push(await old, await next);
+      yield { type: "result", text: "ok", isError: false };
+    } }));
+    c.send("go");
+    await until(() => c.getState().approvals.length === 2);
+    const second = c.getState().approvals[1]!.key;
+    first.abort();
+    expect(c.getState().approvals.map((a) => a.key)).toEqual([second]);
+    c.answer(second, true);
+    await until(() => answers.length === 2);
+    expect(answers).toEqual([false, true]);
+  });
+
+  it("Allow wartet, bis die Vorschau da ist; eine gescheiterte ist als solche erkennbar", async () => {
+    const { c, backend, idle } = setup([[]]);
+    const answers: boolean[] = [];
+    let show!: (text: string) => void;
+    backend.chatPreview = () => new Promise((r) => { show = r; });
+    asking(c, answers);
+    c.send("one");
+    await until(() => c.getState().approvals.length === 1);
+    expect(approval(c).checking).toBe(true);
+    c.answer(approval(c).key, true);
+    expect(c.getState().approvals).toHaveLength(1);
+    show("+ page");
+    await until(() => approval(c).preview === "+ page");
+    c.answer(approval(c).key, true);
+    await idle();
+    expect(answers).toEqual([true]);
+    backend.chatPreview = async () => { throw new Error("worker gone"); };
+    c.send("two");
+    await until(() => c.getState().approvals[0]?.unchecked === true);
+    expect(approval(c)).toMatchObject({ checking: false, unchecked: true });
+    backend.chatPreview = async () => undefined;
+    c.answer(approval(c).key, false);
+    await idle();
+    c.send("three");
+    await until(() => c.getState().approvals[0]?.checking === false);
+    expect(approval(c).unchecked).toBe(false);
+    c.stop();
+  });
+});
+
+describe("Der Verlauf bleibt, auch wenn das Speichern scheitert", () => {
+  const said = (events: readonly StoredChatEvent[]) => events.filter((e) => e.type === "userMessage" || e.type === "text").map((e) => (e as { text: string }).text);
+  /** `failing(true)`: jedes Speichern scheitert. */
+  const flaky = (backend: ChatBackend) => {
+    const save = backend.chatSave;
+    let off = false;
+    backend.chatSave = async (...a) => { if (off) throw new Error("disk full"); return save(...a); };
+    return (on: boolean) => { off = on; };
+  };
+
+  it("was nicht gespeichert wurde, kommt mit der nächsten Nachricht nach", async () => {
+    const { c, host, backend, idle } = setup([[{ text: "One." }], [{ text: "Two." }], [{ text: "Three." }]]);
+    const failing = flaky(backend);
+    c.send("first");
+    await idle();
+    failing(true);
+    c.send("second");
+    await idle();
+    expect(c.getState().error).toBe("Couldn't save this chat: disk full");
+    failing(false);
+    c.send("third");
+    await idle();
+    const all = ["first", "One.", "second", "Two.", "third", "Three."];
+    expect(said(host.chats.load(c.getState().chatID!))).toEqual(all);
+    expect(said(c.getState().events)).toEqual(all);
+    expect(c.getState().error).toBeUndefined();
+  });
+
+  it("geht das Nachholen nicht, geht nichts ans Modell, und Retry schickt die Nachricht später", async () => {
+    const { c, host, backend, idle } = setup([[{ text: "One." }], [{ text: "Two." }]]);
+    const failing = flaky(backend);
+    failing(true);
+    c.send("first");
+    await idle();
+    c.send("second");
+    await idle();
+    expect(c.getState().events.at(-1)).toMatchObject({ type: "failed", message: "Based couldn't save this chat, so nothing was sent. disk full" });
+    failing(false);
+    await c.retry();
+    await idle();
+    expect(said(host.chats.load(c.getState().chatID!))).toEqual(["first", "One.", "second", "Two."]);
+  });
+
+  it("lässt sich der Chat nicht anlegen, bleibt die Nachricht stehen und geht mit Retry hinaus", async () => {
+    const { c, host, backend, idle } = setup([[{ text: "One." }]]);
+    const create = backend.chatCreate;
+    backend.chatCreate = async () => { throw new Error("busy"); };
+    c.send("first");
+    await idle();
+    expect(c.getState().events.map((e) => e.type)).toEqual(["userMessage", "failed"]);
+    backend.chatCreate = create;
+    await c.retry();
+    await idle();
+    expect(said(host.chats.load(c.getState().chatID!))).toEqual(["first", "One."]);
+  });
+
+  it("nach einem Chatwechsel ist Ungespeichertes noch da und wird nachgeholt, hinter dem, was dazukam", async () => {
+    const { c, host, backend, idle } = setup([[{ text: "One." }], [{ text: "Two." }]]);
+    const failing = flaky(backend);
+    c.send("first");
+    await idle();
+    const id = c.getState().chatID!;
+    failing(true);
+    c.send("second");
+    await idle();
+    c.newChat();
+    host.chats.append(id, [{ type: "userMessage", text: "from the phone", at: 1 }]);
+    failing(false);
+    await c.open(id);
+    const all = ["first", "One.", "from the phone", "second", "Two."];
+    expect(said(host.chats.load(id))).toEqual(all);
+    expect(said(c.getState().events)).toEqual(all);
+  });
+
+  it("Bearbeiten und Regenerate kürzen erst, wenn der Ersatz gespeichert ist", async () => {
+    const { c, host, backend, idle } = setup([[{ text: "One." }], [{ text: "Two." }], [{ text: "New." }]]);
+    const failing = flaky(backend);
+    c.send("first");
+    await idle();
+    c.send("second");
+    await idle();
+    const id = c.getState().chatID!, before = structuredClone(host.chats.load(id));
+    failing(true);
+    await expect(c.rewrite(1, "again")).rejects.toThrow("disk full");
+    c.edit(1);
+    await expect(c.sendEdit("sharper")).rejects.toThrow("disk full");
+    await idle();
+    expect(host.chats.load(id)).toEqual(before);
+    expect(said(c.getState().events)).toContain("Two.");
+    expect(c.getState().editing).toBe(1);
+    failing(false);
+    const writes: number[] = [], save = backend.chatSave;
+    backend.chatSave = async (...a) => { writes.push(a[2].length); return save(...a); };
+    await c.sendEdit("sharper");
+    await idle();
+    expect(writes, "nie ein leerer Verlauf").not.toContain(0);
+    expect(said(host.chats.load(id))).toEqual(["sharper", "New."]);
+    expect(c.getState().editing).toBeUndefined();
+  });
+
+  it("eine Frage aus einem anderen Bereich ersetzt nicht die Nachricht, die gerade bearbeitet wird", async () => {
+    const { c, host, idle } = setup([[{ text: "One." }], [{ text: "Two." }], [{ text: "Three." }]]);
+    c.send("first");
+    await idle();
+    c.send("second");
+    await idle();
+    c.edit(1);
+    c.ask("from Home");
+    await idle();
+    expect(said(host.chats.load(c.getState().chatID!))).toEqual(["first", "One.", "second", "Two.", "from Home", "Three."]);
+    expect(c.getState().editing).toBe(1);
+  });
+
+  it("eine Frage, während der Chat noch lädt, steht hinter dem Verlauf, und das Modell kennt ihn", async () => {
+    const { c, host, backend, idle } = setup([[{ text: "One." }]]);
+    c.send("first");
+    await idle();
+    const id = c.getState().chatID!;
+    c.newChat();
+    const load = backend.chatLoad, seen: unknown[] = [];
+    backend.chatLoad = async (x) => { await new Promise((r) => setTimeout(r, 20)); return load(x); };
+    c.setEngineFactory(() => new ScriptedEngine({ script: (req) => { seen.push(req.history?.map((m) => m.content)); return [{ text: "Two." }]; } }));
+    void c.open(id);
+    c.ask("from Home");
+    await until(() => seen.length === 1);
+    await idle();
+    expect(seen).toEqual([["first", "One."]]);
+    expect(said(c.getState().events)).toEqual(["first", "One.", "from Home", "Two."]);
+    expect(said(host.chats.load(id))).toEqual(["first", "One.", "from Home", "Two."]);
   });
 });
 

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import type { AgentPlanData, Rec, RunData, RunStatus } from "@based/brain";
 import { describe, expect, it } from "vitest";
-import { GRID, graphStart, layoutGraph, moveInGraph, parseEuro, planBudgetView, planColumns, planDeletable, planNameFromGoal, planRows, raisedBudget, retryable } from "./planGraph.js";
+import { fitTileW, wavesInView, GRID, graphStart, layoutGraph, moveInGraph, parseEuro, planBudgetView, planColumns, planDeletable, planNameFromGoal, planRows, raisedBudget, retryable } from "./planGraph.js";
 
 const plan = (status: AgentPlanData["status"], withRuns = false): AgentPlanData => ({
   v: 1, status, createdAt: 1,
@@ -130,6 +130,8 @@ describe("Plans: Budget, Name, Löschen", () => {
     expect(parseEuro("0")).toBeNull();
     expect(parseEuro("-1")).toBeUndefined();
     expect(parseEuro("five")).toBeUndefined();
+    // Nur das Zeichen ist kein „kein Budget“: es entfernte sonst still das Limit.
+    for (const t of ["€", " € ", "€€", "€ €"]) expect(parseEuro(t), t).toBeUndefined();
     expect(raisedBudget(5.2, 5)).toBe(10);
     expect(raisedBudget(0.4, undefined)).toBe(2);
   });
@@ -142,5 +144,20 @@ describe("Plans: Budget, Name, Löschen", () => {
     expect(long).not.toMatch(/\s…$/);
     expect(["draft", "done", "failed", "cancelled"].every((s) => planDeletable(s as never))).toBe(true);
     expect(planDeletable("running") || planDeletable("needsYou")).toBe(false);
+  });
+});
+
+describe("Platz für die Wellen (Astra, 26.12.2026, Befund 62)", () => {
+  it("macht die Kacheln schmaler, bis alle Wellen passen, aber nicht unlesbar schmal", () => {
+    expect(fitTileW(3, undefined)).toBe(GRID.tileW);
+    expect(fitTileW(3, 300)).toBe(GRID.tileW);
+    expect(fitTileW(3, 146)).toBe(42);
+    expect(fitTileW(6, 146)).toBe(GRID.tileW);
+  });
+  it("sagt, welche Wellen ganz zu sehen sind", () => {
+    expect(wavesInView(6, 52, 0, 146)).toEqual({ first: 0, last: 1 });
+    expect(wavesInView(6, 52, 62, 146)).toEqual({ first: 1, last: 2 });
+    expect(wavesInView(6, 52, 216, 146)).toEqual({ first: 4, last: 5 });
+    expect(wavesInView(2, 52, 0, 30)).toEqual({ first: 0, last: 0 });
   });
 });

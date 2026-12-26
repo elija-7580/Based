@@ -56,6 +56,14 @@ export function range(day:number, view:View, first:number, rolling=false, span:S
 export function weekDates(from:number, n=7) {
   return Array.from({length:n}, (_,i) => nextDay(from,i));
 }
+/** Die Tage, die das Raster zeigt: ohne Wochenenden fallen Samstag und Sonntag nur in der Woche weg; bliebe kein Tag übrig, stehen alle da. */
+export function gridDays(from:number, count:number|undefined, view:View, weekends?:boolean) {
+  const all=weekDates(from,view==="list"?7:count);
+  const work=view==="week" && weekends===false ? all.filter(d=>{const n=new Date(d).getDay(); return n!==0 && n!==6;}) : all;
+  return work.length ? work : all;
+}
+/** Termine an mindestens einem dieser Tage. Was nicht zu sehen ist, wird auch nicht mit ausgewählt oder gelöscht. */
+export const onDays=(items:readonly CalendarEvent[], days:readonly number[])=>items.filter(e=>days.some(d=>e.startMs<nextDay(d) && e.endMs>d));
 export function dayEntries(items:readonly CalendarEvent[], day:number) {
   const end = nextDay(day);
   return items.filter((e) => e.startMs < end && e.endMs > day);
@@ -174,6 +182,10 @@ export function clashes(events:readonly CalendarEvent[]) {
   }
   return conflicts;
 }
+
+/** Belegte Termine mit Uhrzeit, die in diese Zeit fallen; Ganztägiges und „Free“ zählen wie bei `clashes` nicht. */
+export const overlapping = (events:readonly CalendarEvent[], startMs:number, endMs:number) =>
+  events.filter(e=>!e.free && !e.allDay && e.endMs>e.startMs && e.startMs<endMs && e.endMs>startMs).sort((a,b)=>a.startMs-b.startMs);
 
 export function swipeDays(x:number,y:number) {
   return Math.abs(x)>=64 && Math.abs(x)>Math.abs(y)*2 ? (x>0?-1:1) : 0;

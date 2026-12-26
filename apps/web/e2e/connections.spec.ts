@@ -433,7 +433,7 @@ test("Einrichtung beim Anbieter: „Copy setup prompt“ steht bei den Feldern f
     const card = page.getByTestId("connection-offer").filter({ has: page.getByTestId("connection-dialog") });
     const prompt = card.getByTestId("setup-prompt");
     await expect(prompt.getByRole("button", { name: "Copy setup prompt" })).toBeVisible();
-    await expect(prompt).toContainText("You sign in and paste the secret yourself.");
+    await expect(prompt).toContainText("You sign in, create the secret and paste it yourself.");
     // steht über den Feldern, die er füllt, und läuft nicht über den Rand
     const [a, b, box] = await Promise.all([prompt.boundingBox(), card.getByLabel("Client ID").boundingBox(), card.boundingBox()]);
     expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y);

@@ -98,6 +98,21 @@ const mods = (e: KeyboardEvent | MouseEvent): Mods => ({
   ...(e.metaKey ? { meta: true } : {}), ...(e.ctrlKey ? { ctrl: true } : {}), ...(e.altKey ? { alt: true } : {}), ...(e.shiftKey ? { shift: true } : {}),
 });
 
+/**
+ * Darf der Inhalt dieser Eingabe in die Aufzeichnung? Nur im Editor (`data-root`): die Wiedergabe braucht nichts anderes.
+ * In jedem anderen Feld (Passwort, Wiederherstellungs-Code, Schlüssel, Suche, der Bericht selbst) kommt er gar nicht erst
+ * in den Speicher – die Schwärzung beim Bündeln ließe Länge und Zeichenklassen stehen, mit „echtem Text“ den Inhalt.
+ */
+function mayRecordContent(target: EventTarget | null): boolean {
+  const el = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+  if (!el) return true;
+  if (el.closest(`[${REPORT_EXCLUDE}]`) || el.closest("input[type=password], [autocomplete=one-time-code]")) return false;
+  const field = el.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])");
+  return !field || rootOf(el) !== undefined;
+}
+/** Tippt die Taste ein Zeichen? ⌘/Strg-Kürzel nicht; mit ⌥ (AltGr) entsteht dagegen eines („@“). */
+const typesText = (e: KeyboardEvent) => [...e.key].length === 1 && (e.altKey || !(e.metaKey || e.ctrlKey));
+
 let installed = false;
 
 /** Einmal beim Start (main.tsx): Sonde für Editoren und Ereignisse auf Dokument-Ebene (Erfassungsphase). */
@@ -123,23 +138,24 @@ export function installBugRecorder(win: Window & typeof globalThis = globalThis 
   doc.addEventListener("keydown", (e) => {
     const root = rootOf(e.target);
     if (root) lastRoot = root;
+    if (typesText(e) && !mayRecordContent(e.target)) return;
     record({ kind: "key", ...(root ? { root } : {}), key: e.key, ...(e.code ? { code: e.code } : {}), mods: mods(e), ...(e.repeat ? { repeat: true } : {}), ...(e.isComposing ? { composing: true } : {}) });
   }, opts);
   doc.addEventListener("beforeinput", (e) => {
     const root = rootOf(e.target);
-    record({ kind: "input", ...(root ? { root } : {}), inputType: e.inputType, ...(e.data !== null && e.data !== undefined ? { data: e.data } : {}) });
+    record({ kind: "input", ...(root ? { root } : {}), inputType: e.inputType, ...(e.data !== null && e.data !== undefined && mayRecordContent(e.target) ? { data: e.data } : {}) });
   }, opts);
   for (const phase of ["start", "update", "end"] as const) {
     doc.addEventListener(`composition${phase}`, (e) => {
       const root = rootOf(e.target);
-      record({ kind: "composition", ...(root ? { root } : {}), phase, ...(e.data ? { data: e.data } : {}) });
+      record({ kind: "composition", ...(root ? { root } : {}), phase, ...(e.data && mayRecordContent(e.target) ? { data: e.data } : {}) });
     }, opts);
   }
   doc.addEventListener("paste", (e) => {
     const root = rootOf(e.target);
-    const d = e.clipboardData;
+    const d = mayRecordContent(e.target) ? e.clipboardData : null;
     const plain = d?.getData("text/plain"), html = d?.getData("text/html");
-    record({ kind: "paste", ...(root ? { root } : {}), ...(plain ? { plain } : {}), ...(html ? { html } : {}), files: d?.files.length ?? 0 });
+    record({ kind: "paste", ...(root ? { root } : {}), ...(plain ? { plain } : {}), ...(html ? { html } : {}), files: e.clipboardData?.files.length ?? 0 });
   }, opts);
   const pointer = (phase: "down" | "up") => (e: PointerEvent) => {
     record({ kind: "pointer", phase, x: Math.round(e.clientX), y: Math.round(e.clientY), button: e.button, detail: e.detail, target: describeElement(e.target as Element) });

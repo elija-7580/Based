@@ -230,6 +230,8 @@ export function installMailFake(opts: MailFakeOptions) {
       return entry;
     },
   };
+  const aliases = new Map<string, string>();
+  const current = (id: string): string => { const next = aliases.get(id); return next ? current(next) : id; };
   let reviewWaiting = opts.replyReview;
   const impl: Record<string, (...args: never[]) => unknown> = {
     ...(opts.correspondents ? { correspondents: (q: string, limit = 8) => {
@@ -315,14 +317,19 @@ export function installMailFake(opts: MailFakeOptions) {
       if (!ms.length) throw error({ message: "This conversation no longer exists.", status: 404 });
       return { ...marked(summaries(ms)[0]!), messages: ms.map((m) => ({ ...m })) };
     },
-    message: (id: string) => messages.find((m) => m.id === id),
+    message: (id: string) => {
+      const found = messages.find((m) => m.id === current(id));
+      if (!found) throw error({ message: "This message does not exist (it may have been moved or deleted).", status: 404 });
+      return { ...found };
+    },
     setFlags: (ids: string[], flags: { unread?: boolean; flagged?: boolean; flagColor?: string }) => {
       for (const m of messages) if (ids.includes(m.id)) { if (flags.unread !== undefined) m.unread = flags.unread; if (flags.flagged !== undefined || flags.flagColor) { m.flagged = flags.flagged ?? true; m.flagColor = m.flagged ? flags.flagColor ?? "red" : undefined; } }
       bump();
     },
-    // Wie beim echten Server: nach dem Verschieben trägt die Nachricht eine neue Kennung.
+    // Wie beim echten Server: nach dem Verschieben trägt die Nachricht eine neue Kennung, die alte führt weiter zu ihr.
     move: (ids: string[], to: string) => {
-      for (const m of messages) if (ids.includes(m.id)) { m.folder = path(to); m.id = `m${++n}`; }
+      const chosen = ids.map(current);
+      for (const m of messages) if (chosen.includes(m.id)) { const old = m.id; m.folder = path(to); m.id = `m${++n}`; aliases.set(old, m.id); }
       bump();
     },
     send: (input: { accountId: string; to: Addr[]; cc?: Addr[]; subject: string; text: string; html?: string; replyTo?: string }) => {

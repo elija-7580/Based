@@ -142,7 +142,7 @@ function WelcomeStart({ client, pending, onOpenPage, onNavigate, onImport, back 
 
         <footer className="tour-actions">
           {back ? <BasedButton label="Back" variant="ghost" disabled={busy} onClick={back} /> : null}
-          <p className="t-desc welcome-foot">Your workspace is saved on this device. You can import more later{matchMedia(PHONE_LAYOUT_QUERY).matches ? "" : ` with ${keyLabel("N")}`}.</p>
+          <p className="t-desc welcome-foot">Your workspace is saved on this device. You can import more later{globalThis.matchMedia?.(PHONE_LAYOUT_QUERY).matches ? "" : ` with ${keyLabel("N")}`}.</p>
         </footer>
       </div>
     </div>

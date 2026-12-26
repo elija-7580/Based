@@ -33,3 +33,5 @@
 @container (max-width:17rem) {
   .event-dates[data-timed] .event-start:has(.event-picker) { grid-template-columns:minmax(0,1fr); }
 }
+/* Überschneidung: ein Satz und die nächste freie Zeit, ohne eigene Fläche. */
+.event-clash { display:flex; flex-wrap:wrap; align-items:center; gap:0 var(--space-2); }

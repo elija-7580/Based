@@ -3,7 +3,8 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
-import { listCloudFiles, listCloudFolders, parseDav, uploadCloudFile } from "./cloud.js";
+import { secretVault } from "../shell/storage.js";
+import { cloudAccount, listCloudFiles, listCloudFolders, parseDav, uploadCloudFile } from "./cloud.js";
 import { davChild, fileURLPath, googleDownload, googleFile, googleID, kDriveOrigin } from "./cloudTypes.js";
 import { driveRouteFromHash, driveRouteToHash } from "./route.js";
 import type { StoreClient } from "../worker/client.js";
@@ -77,6 +78,25 @@ describe("cloud storage", () => {
     mock.request.mockResolvedValueOnce(Response.json({ id: "up", name: "Notes" }));
     expect((await uploadCloudFile(client, "google", new File(["test"], "Notes"), "one")).id).toBe("up");
     expect(mock.request).toHaveBeenLastCalledWith(expect.stringContaining("https://www.googleapis.com/upload/drive/v3/files?"), expect.objectContaining({ method: "POST", body: expect.any(Blob) }));
+  });
+
+  it("uploads only to the account the person confirmed", async () => {
+    const file = new File(["test"], "Notes");
+    mock.request.mockClear();
+    const google = await cloudAccount(client, "google");
+    mock.drive.mockReturnValue({ id: "google-2" });
+    await expect(uploadCloudFile(client, "google", file, "one", { account: google! })).rejects.toThrow("Drive access changed.");
+    mock.drive.mockReturnValue({ id: "google-1" });
+    const save = (email: string) => secretVault().setSecret("drive:kdrive", JSON.stringify({ driveID: "12345", email, password: "synthetic", allowChat: false }));
+    await save("a@example.com");
+    const kdrive = await cloudAccount(client, "kdrive");
+    await save("b@example.com");
+    await expect(uploadCloudFile(client, "kdrive", file, "", { account: kdrive! })).rejects.toThrow("Drive access changed.");
+    expect(mock.request).not.toHaveBeenCalled();
+    mock.request.mockResolvedValueOnce(new Response(null, { status: 201 }));
+    await save("a@example.com");
+    expect((await uploadCloudFile(client, "kdrive", file, "", { account: kdrive! })).id).toBe("Notes");
+    await secretVault().setSecret("drive:kdrive", undefined);
   });
 
   it("revokes tool access on connection changes and excludes personal kDrive reads in delegated runs", async () => {

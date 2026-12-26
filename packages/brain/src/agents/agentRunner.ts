@@ -542,7 +542,7 @@ export class AgentRunner {
       });
       if (expired) return;
       if (!engine) {
-        await update({ status: "failed", result: "No model is set up. Settings → Connections → AI models: sign in to a plan or add a key.", lease: null });
+        await update({ status: "failed", result: "No model is set up. Settings → Models: sign in to a plan or add a key.", lease: null });
         return;
       }
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;

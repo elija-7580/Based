@@ -190,6 +190,7 @@ export { isChatPanelOpen, onOpenChatPanel, openChatPanel, setChatPanelOpen, subs
 export function askBased(text: string): boolean {
   if (!shared) return false;
   openChatPanel();
-  shared.send(text);
+  // Immer eine neue Nachricht: Wird im Chat gerade eine frühere bearbeitet, bleibt sie samt allem danach stehen.
+  shared.ask(text);
   return true;
 }

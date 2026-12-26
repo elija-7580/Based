@@ -6,7 +6,7 @@
 // mit sichtbaren Tastenkappen. Die Tasten gelten für die älteste offene Freigabe, die zu sehen ist; nur sie zeigt
 // die Kappen, damit klar ist, was Y trifft. Nach der Antwort bleibt ein kurzer Beleg stehen („Allowed“), bis der
 // Aufrufer die Freigabe entfernt. Vorbild: die Freigabe-Hinweise von Multica (Verhalten, kein Code).
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ACTION_KEYS } from "../actionKeys.js";
 import { openOverlay } from "../native/openOverlay.js";
 import { StatusCircle, type CircleState } from "../StatusCircle.js";
@@ -113,8 +113,8 @@ export function behindModal(el: Element | null, doc: Pick<Document, "querySelect
   return Array.from(doc.querySelectorAll(modal + ", [role=dialog][aria-modal=true]")).some((d) => !el || !d.contains(el));
 }
 
-/** Ist ein Menü oder eine Auswahl offen? Nicht am Fokus ablesen: WebKit setzt ihn erst nach dem Öffnen hinein, bis dahin liegt er am Knopf. */
-export const behindMenu = (doc: Pick<Document, "querySelector" | "querySelectorAll">): boolean => !!openOverlay(doc, "[role=menu], [popover] [role=listbox]");
+/** Ist ein Menü oder eine Auswahl offen (auch „More“ der Leiste, `data-key-layer`, und die eigenen Ebenen aus native/layer.ts)? Nicht am Fokus ablesen: WebKit setzt ihn erst nach dem Öffnen hinein, bis dahin liegt er am Knopf. */
+export const behindMenu = (doc: Pick<Document, "querySelector" | "querySelectorAll">): boolean => !!openOverlay(doc, "[role=menu], [popover] [role=listbox], [data-key-layer], .nf-layer");
 
 /** Welche Antwort eine Taste meint (ohne Mod/Alt), sonst `undefined`. */
 export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey"> & { repeat?: boolean }, always: boolean): BasedApprovalChoice | undefined {
@@ -149,7 +149,8 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
     Promise.resolve(onAnswer(c)).then(() => setDone(c), () => setBusy(false));
   };
 
-  useEffect(() => {
+  // Vor dem Zeichnen angemeldet: Ist Allow zu sehen, gilt auch Y schon.
+  useLayoutEffect(() => {
     if (done || hasAction) return;
     const onKey = (e: KeyboardEvent) => {
       // mitten in einer Tastenfolge der Hülle (g d = „Go to Calendar“) gehört die Taste ihr; gehaltene Taste antwortet nicht
@@ -157,6 +158,8 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
       const c = approvalKey(e, always);
       if (!c || holder() !== id) return;
       e.preventDefault();
+      // Wartet Allow noch auf die Prüfung, war das keine Antwort: das nächste Y zählt.
+      if (!free && c !== "deny") return;
       // Uhr der Seite statt `timeStamp` des Ereignisses: der läuft nicht in jedem Browser verlässlich mit.
       const now = performance.now();
       if (now - answeredAt < PAUSE) return;

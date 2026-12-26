@@ -5,10 +5,10 @@
 // dafür eine Rückfrage ab (tools/requests.ts). Beantwortet wird sie hier, wo man gerade liest, nicht nur im Eingang.
 // Was gefragt ist, kommt immer aus dem Record, nie aus dem Text des Agenten; antworten kann nur der Mensch, und seine
 // Antwort gilt genau der Fassung, die er gesehen hat (`revision`).
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { approvalSentence } from "@based/brain/home";
 import { StatusCircle, type CircleState } from "@based/ui";
-import { BasedButton, BasedCheck, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedIconButton, BasedInlineStatus, BasedShowMore } from "@based/ui/astryx";
 import { ApprovalRequest } from "../home/ApprovalRequest.js";
 import { ChangePreview } from "../components/ChangePreview.js";
 import { askedPage, askedPages } from "../home/ApprovalDetails.js";
@@ -26,41 +26,49 @@ const OUTCOME: Record<string, { state: CircleState; label: string }> = {
 /** So lange nimmt nichts eine Antwort an, nachdem sich die offenen Rückfragen geändert haben: Der zweite Klick eines Doppelklicks trifft sonst, was eben nachgerückt ist. */
 const SETTLE = 1000;
 function useSettled(what: string): boolean {
-  const [settled, setSettled] = useState("");
-  useEffect(() => { const t = setTimeout(() => setSettled(what), SETTLE); return () => clearTimeout(t); }, [what]);
+  const [settled, setSettled] = useState<string>();
+  // Jeder Wechsel zählt neu, auch der zurück auf einen Stand, der schon einmal ruhig war.
+  useEffect(() => { const t = setTimeout(() => setSettled(what), SETTLE); return () => { clearTimeout(t); setSettled(undefined); }; }, [what]);
   return settled === what;
 }
 
 export function ChatRequests({ client, ids, live, onShown }: { client: StoreClient; /** Die Rückfragen stehen da (sie werden erst geladen). */ onShown?: (() => void) | undefined; ids: readonly string[]; /** Der Agent arbeitet noch: es können weitere dazukommen. */ live: boolean }) {
   const agents = useSyncExternalStore(client.subscribe, () => client.getState().agents);
   const readOnly = useSyncExternalStore(client.subscribe, () => client.getState().status.state === "readonly");
-  const [found, setFound] = useState<readonly RequestState[]>();
+  const [loaded, setLoaded] = useState<{ ids: string; rows: readonly RequestState[] }>();
+  /** Der Stand ließ sich nicht holen: Was dasteht, kann überholt sein und nimmt keine Antwort an. */
+  const [unread, setUnread] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [refused, setRefused] = useState(false);
   const wanted = ids.join(" ");
+  const read = async () => ({ ids: wanted, rows: await client.agents<RequestState[]>({ op: "requests", ids: wanted.split(" ") }) });
+  const found = useMemo(() => loaded?.rows.filter((r) => ids.includes(r.id)), [loaded, wanted]);
   useEffect(() => {
     // Während einer Sammelantwort ändert sich mit jeder einzelnen der Stand; gelesen wird danach einmal.
     if (busy) return;
     let current = true;
-    void client.agents<RequestState[]>({ op: "requests", ids: wanted.split(" ") }).then((rows) => { if (current) setFound(rows); }, () => undefined);
+    void read().then((next) => { if (current) { setLoaded(next); setUnread(false); } }, () => { if (current) setUnread(true); });
     return () => { current = false; };
   }, [client, wanted, agents, busy, refresh]);
   /** Nach einer Sammelantwort bleibt alles gesperrt, bis der neue Stand da ist. */
-  const reload = () => client.agents<RequestState[]>({ op: "requests", ids: wanted.split(" ") }).then(setFound, () => undefined).then(() => setBusy(false));
+  const reload = () => read().then((next) => { setLoaded(next); setUnread(false); }, () => setUnread(true)).then(() => setBusy(false));
   const settled = useSettled((found ?? []).flatMap((r) => (r.review ? r.id + r.review.revision : [])).join("\n"));
   // Nur beim Erscheinen, nicht beim Aufklappen: sonst spränge die Liste unter der Maus weg.
   const shown = !!found?.length;
   useLayoutEffect(() => { if (shown) onShown?.(); }, [shown, live]);
-  if (!found?.length) return null;
+  const problem = unread && !live ? <BasedInlineStatus message="Couldn’t load the requests from this answer." action={<BasedButton variant="ghost" label="Try again" onClick={() => setRefresh((n) => n + 1)} />} /> : null;
+  if (!found?.length) return problem;
 
   const { pages, single, answered } = requestGroups(found);
   if (live) {
     const n = pages.length + single.length;
     return n ? <p className="t-desc chat-requests-wait">{n === 1 ? "1 request needs" : `${n} requests need`} your OK. You can decide as soon as Based has finished.</p> : null;
   }
+  const hold = !settled || unread || loaded?.ids !== wanted;
   const answer = (r: Asked, ok: boolean) => client.agents({ op: "reviewRequest", id: r.id, revision: r.revision, ok });
   return <section className="chat-requests" aria-label="Requests from agents" data-testid="chat-requests">
+    {problem}
     {summaryOf(answered).map((s) => {
       const outcome = OUTCOME[s.status] ?? { state: "stopped" as const, label: "Answered" };
       return <div key={s.status} role="status" data-testid="chat-request-outcome" data-status={s.status}>
@@ -73,9 +81,9 @@ export function ChatRequests({ client, ids, live, onShown }: { client: StoreClie
       </div>;
     })}
     {readOnly && pages.length + single.length ? <p className="t-desc">{pages.length + single.length === 1 ? "1 request is" : `${pages.length + single.length} requests are`} waiting for someone who can edit this workspace.</p> : <>
-      {pages.length ? <TrashRequests client={client} rows={pages} answer={answer} busy={busy} hold={!settled} onStart={() => setBusy(true)} onDone={reload} /> : null}
+      {pages.length ? <TrashRequests client={client} rows={pages} answer={answer} busy={busy} hold={hold} onStart={() => setBusy(true)} onDone={reload} /> : null}
       <BasedShowMore items={single} limit={3} noun="requests">{(shown) => shown.map((r) =>
-        <ApprovalRequest key={r.id} testID="chat-request" tool={r.tool} input={r.input} always={false} hold={!settled}
+        <ApprovalRequest key={r.id} testID="chat-request" tool={r.tool} input={r.input} always={false} hold={hold || busy}
           text={r.tool === "trash_page" && askedPage(r.input) ? approvalSentence(r.app, r.tool, r.input, askedPage(r.input)) : `${r.app} asks: ${r.question}`}
           note={r.tool === "trash_page" ? r.page && (r.page.state !== "open" || r.page.rows !== undefined || askedPages(trashedPage(r.input) ?? "", [])[0]!.path === undefined) ? <p className="t-desc">{placeOf(r.page)}</p> : null
             : <><p className="t-desc">{r.effect}</p>{r.preview ? <ChangePreview text={r.preview} /> : null}</>}

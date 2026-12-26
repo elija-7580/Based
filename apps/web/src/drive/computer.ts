@@ -48,8 +48,9 @@ export async function readComputer(entry: CloudEntry): Promise<File> {
   return new File([await response.blob()], entry.name);
 }
 
-export async function saveComputer(folder: string, filename: string, hash: string) {
+/** `bound`: der Server, dessen Ordner bestätigt wurde. Ist inzwischen ein anderer verbunden, wird nichts gespeichert. */
+export async function saveComputer(folder: string, filename: string, hash: string, bound?: ComputerServer) {
   const [root, ...parts] = pathSegments(folder);
   if (!root) throw new Error("Choose a folder.");
-  await computerRequest("save", { confirmed: true, root, folder: parts.join("/"), filename, hash });
+  await computerRequest("save", { confirmed: true, root, folder: parts.join("/"), filename, hash }, bound);
 }

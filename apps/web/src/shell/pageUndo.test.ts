@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { afterEach, describe, expect, it } from "vitest";
 import type { StoreClient } from "../worker/client.js";
-import { chatDeleted, fromClosingDialog, lastStep, nextRedo, redoStep, tookBack, undoKey, movedText, movedToTrash, offerUndo, runUndoable, runUndoableResult, redoNext, subscribeSteps, takeStep, trashedText, undoNext } from "./pageUndo.js";
+import { chatDeleted, fromClosingDialog, lastStep, nextRedo, redoStep, tookBack, undoKey, movedText, movedToTrash, offerUndo, runUndoable, runUndoableResult, redoNext, subscribeSteps, takeStep, trashedText, trashPages, undoNext } from "./pageUndo.js";
 
 describe("Schritte an Seiten zurücknehmen", () => {
   it("merkt Löschungen, gibt sie einzeln zurück (letzte zuerst) und meldet Änderungen", () => {
@@ -18,6 +18,18 @@ describe("Schritte an Seiten zurücknehmen", () => {
     expect(lastStep()).toBeUndefined();
     expect(calls).toBe(4);
     off();
+  });
+  it("„Moved to Trash“ steht erst da, wenn wirklich etwas im Papierkorb liegt", async () => {
+    const notices: string[] = [];
+    const client = (command: () => Promise<unknown>) => ({ command, showNotice: (m: string) => notices.push(m) }) as unknown as StoreClient;
+    expect(await trashPages(client(async () => { throw new Error("gone"); }), ["a"], "a")).toBe(false);
+    expect(lastStep()).toBeUndefined();
+    expect(notices).toEqual(["Couldn’t move to Trash. Try again."]);
+    // Geschützte Seite: der Worker sagt es selbst, hier gibt es nichts zurückzunehmen.
+    expect(await trashPages(client(async () => []), ["a"], "a")).toBe(false);
+    expect(lastStep()).toBeUndefined();
+    expect(await trashPages(client(async () => ["a"]), ["a"], "a")).toBe(true);
+    expect(takeStep()).toMatchObject({ undo: { op: "restore", ids: ["a"] }, reopen: "a" });
   });
   it("Import: das Ergebnis steht im Hinweis; ohne neue Einträge gibt es nichts zurückzunehmen", async () => {
     const client = (added: number) => ({ command: async () => ({ ok: true, value: { added, skipped: 0 }, ...(added ? { step: "h:9" } : {}) }) }) as unknown as StoreClient;

@@ -9,10 +9,11 @@ import { Icon } from "../icons.js";
 import { copyText } from "../shell/copyText.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { connectKDrive, disconnectKDrive, kDriveStatus, listCloudFiles, readCloudFile, setKDriveChat, uploadCloudFile } from "./cloud.js";
+import { cloudAccount, connectKDrive, disconnectKDrive, kDriveStatus, listCloudFiles, readCloudFile, setKDriveChat, uploadCloudFile } from "./cloud.js";
 import { driveSources, type CloudEntry, type CloudList, type DriveSource } from "./cloudTypes.js";
 import { ComputerAccessPanel } from "./ComputerAccessPanel.js";
-import { listComputer, readComputer, saveComputer } from "./computer.js";
+import { listComputer, readComputer, saveComputer, type ComputerServer } from "./computer.js";
+import { serverAccess } from "../mail/store.js";
 import { DriveSidebar, StoragePicker } from "./DriveSidebar.js";
 import { GoogleAccessPanel } from "./GoogleAccessPanel.js";
 import type { DriveRoute } from "./route.js";
@@ -62,6 +63,8 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
   const [account, setAccount] = useState<Awaited<ReturnType<typeof kDriveStatus>>>();
   const [confirm, setConfirm] = useState<{ name: string; run: () => Promise<void> }>();
   const [copy, setCopy] = useState("");
+  // Wem der gezeigte Ordner gehört. Ein Upload oder eine Kopie geht nur dorthin, auch wenn inzwischen umgemeldet wurde.
+  const [origin, setOrigin] = useState<{ account?: string; server?: ComputerServer }>({});
   const picker = useRef<HTMLInputElement>(null);
   const writable = state.ready && state.status.state !== "readonly";
   const computer = source === "computer";
@@ -80,8 +83,10 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
         if (alive) setAccount(status);
         if (!status) return;
       }
-      const page = source === "computer" ? await listComputer(folder) : await listCloudFiles(client, source, folder);
-      if (alive) setDirectory(page);
+      const server = source === "computer" ? await serverAccess() : undefined;
+      const page = source === "computer" ? await listComputer(folder, server) : await listCloudFiles(client, source, folder);
+      const account = source === "computer" ? undefined : await cloudAccount(client, source);
+      if (alive) { setOrigin({ ...(account ? { account } : {}), ...(server ? { server } : {}) }); setDirectory(page); }
     };
     void load().catch((e: unknown) => { if (alive) setError(problem(e)); }).finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -124,7 +129,7 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
         const file = e.target.files?.[0];
         e.target.value = "";
         if (file && source !== "computer") setConfirm({ name: file.name, run: async () => {
-          await uploadCloudFile(client, source, file, folder);
+          await uploadCloudFile(client, source, file, folder, { account: origin.account ?? "" });
           setNote("Uploaded " + file.name); retry();
         } });
       }} />
@@ -147,7 +152,7 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
       <BasedPicker label="From My Drive" value={copy} options={[{ id: "", label: "Choose file" }, ...files.map((f) => ({ id: f.id, label: f.name }))]} onChange={setCopy} />
       <BasedButton label="Save a copy here" disabled={!picked || busy} onClick={() => {
         if (picked) setConfirm({ name: picked.name, run: async () => {
-          await saveComputer(folder, picked.name, picked.asset.id); setNote("Saved " + picked.name); retry();
+          await saveComputer(folder, picked.name, picked.asset.id, origin.server); setNote("Saved " + picked.name); retry();
         } });
       }} />
     </div>}

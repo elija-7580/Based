@@ -41,6 +41,13 @@ export function syncLine(a: SyncAccount, now = Date.now()): string {
   return parts.join(" · ");
 }
 
+/**
+ * Ein weiteres Adressbuch bekommt auch die Leute aus dem ersten (und umgekehrt), und das lässt sich nicht zurücknehmen:
+ * dann wird wie unter Connections gefragt. Das erste und einzige Adressbuch bleibt ein Klick.
+ */
+export const mixesAccounts = (a: Pick<SyncAccount, "id">, all: readonly Pick<SyncAccount, "id" | "enabled" | "linked">[]): boolean =>
+  all.some((x) => x.id !== a.id && (x.enabled || x.linked > 0));
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T | undefined> {
   const s = await serverAccess();
   if (!s) return undefined;
@@ -51,6 +58,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T | undefi
 export const PhoneDirectoryDialog = guarded("PhoneDirectoryDialog", PhoneDirectoryDialogContent);
 function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () => void; onConnections: () => void }) {
   const [deletions, setDeletions] = useState<SyncAccount>();
+  const [joining, setJoining] = useState<SyncAccount>();
   const [accounts, setAccounts] = useState<SyncAccount[]>();
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState<string>();
@@ -79,6 +87,7 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
     if (next) setAccounts((list) => list?.map((x) => (x.id === a.id ? next : x)));
     else setProblem("The server could not be reached. Try again.");
   };
+  const turnOn = (a: SyncAccount) => act(a, `/contacts/v1/sync/${encodeURIComponent(a.id)}`, { enabled: true });
   const copy = (label: string, text: string) => void copyText(text).then((ok) => setCopied(ok ? label : undefined));
   const connect = (id: string) => { connectIntent.set(id); onConnections(); };
 
@@ -89,8 +98,8 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
       {problem ? <p className="t-desc" role="alert">{problem}</p> : null}
 
       {accounts && !problem ? (
-        <section className="phone-sync" data-testid="phone-sync-empty">
-          <p className="t-desc">Add your iCloud account under Connections, or choose Google or Infomaniak. Each address book starts paused.</p>
+        <section className="phone-sync" data-testid={accounts.length ? "phone-sync-add" : "phone-sync-empty"}>
+          {accounts.length ? null : <p className="t-desc">Add your iCloud account under Connections, or choose Google or Infomaniak. Each address book starts paused.</p>}
           <span className="phone-sync-actions">
             <BasedButton label="Add iCloud…" onClick={() => connect("contacts:icloud")} />
             <BasedButton label="Google…" onClick={() => connect("contacts:google")} />
@@ -114,7 +123,7 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
                 <BasedButton label="Turn off" variant="ghost" disabled={busy === a.id} onClick={() => void act(a, `/contacts/v1/sync/${encodeURIComponent(a.id)}`, { enabled: false })} />
               </span>
             ) : (
-              <BasedButton label={busy === a.id ? "Syncing…" : "Turn on"} variant="primary" disabled={busy === a.id} onClick={() => void act(a, `/contacts/v1/sync/${encodeURIComponent(a.id)}`, { enabled: true })} />
+              <BasedButton label={busy === a.id ? "Syncing…" : "Turn on"} variant="primary" disabled={busy === a.id} onClick={() => (mixesAccounts(a, accounts) ? setJoining(a) : void turnOn(a))} />
             )}
           </span>
           {a.enabled && a.report && !a.error ? <p className="t-desc" data-testid="phone-sync-report">{reportLine(a.report)}</p> : null}
@@ -141,11 +150,14 @@ function PhoneDirectoryDialogContent({ onClose, onConnections }: { onClose: () =
           <p className="t-meta" data-testid="phone-count">{setup.people === 1 ? "1 person with a phone number or email" : `${setup.people} people with a phone number or email`}</p>
           <BasedButton label={copied === "link" ? "Link copied" : "Copy link"} onClick={() => copy("link", setup.profile)} />
           <p className="t-desc">Or add it by hand: Settings → Apps → Contacts → Contacts Accounts → Add Account → Other → Add CardDAV Account.</p>
-          <BasedField label="Server" value={`${setup.server.replace(/^https?:\/\//, "")}${setup.path}`} onChange={() => undefined} />
-          <BasedField label="User name" value={setup.username} onChange={() => undefined} />
-          <BasedField label="Password" value={setup.password} onChange={() => undefined} hint="Opens only this address book, nothing else on your server." />
+          <BasedField label="Server" value={`${setup.server.replace(/^https?:\/\//, "")}${setup.path}`} readOnly />
+          <BasedField label="User name" value={setup.username} readOnly />
+          <BasedField label="Password" value={setup.password} readOnly hint="Opens only this address book, nothing else on your server." />
         </section>
       ) : null}
+      <BasedConfirm open={!!joining} onClose={() => setJoining(undefined)} title={`Sync ${joining?.name ?? "this address book"} too?`} actionLabel="Turn on" danger={false}
+        description="People from your other address book can be uploaded to this one, and the other way round. Turning sync off later does not take them back."
+        onConfirm={async () => { if (joining) await turnOn(joining); setJoining(undefined); }} />
       <BasedConfirm open={!!deletions} onClose={() => setDeletions(undefined)}
         title="Apply contact deletions?" actionLabel="Apply deletions"
         description={`Remove ${deletions?.report?.held?.inBased ?? 0} in Based and ${deletions?.report?.held?.onPhone ?? 0} from ${deletions?.name ?? "this address book"}. Review your contacts before continuing.`}

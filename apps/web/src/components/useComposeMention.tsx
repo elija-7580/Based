@@ -22,7 +22,7 @@ interface Selection {
 }
 
 /** Wo das @ steht, solange die Liste am Feld offen ist. Der Suchtext ist, was danach bis zur Schreibmarke steht. */
-interface Inline { field: HTMLTextAreaElement; at: number; query: string }
+interface Inline { field: HTMLTextAreaElement; at: number; query: string; /** Was der Knopf „@“ selbst geschrieben hat („@“ oder „ @“). */ wrote?: string }
 
 /**
  * Die Liste direkt am Feld (elements.md J7, 24.12.2026): der Fokus bleibt im Textfeld, Tippen filtert, ↑/↓ wählt,
@@ -78,16 +78,18 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
     if (!client || field.disabled || field.readOnly) return;
     if (useList) {
       let at = field.selectionStart - Number(typed);
+      let wrote: string | undefined;
       if (!typed) {
         // Der Knopf „@“ schreibt das Zeichen selbst, mit Abstand zum Wort davor.
         const before = field.value.slice(0, field.selectionStart);
         const lead = before && !/\s$/.test(before) ? " " : "";
         at = before.length + lead.length;
+        wrote = lead + "@";
         flushSync(() => write(before + lead + "@" + field.value.slice(field.selectionEnd)));
         field.focus();
         field.setSelectionRange(at + 1, at + 1);
       }
-      setInline({ field, at, query: "" });
+      setInline({ field, at, query: "", ...(wrote ? { wrote } : {}) });
       return;
     }
     setSelection({ field, text: field.value, start: field.selectionStart, range: [field.selectionStart - Number(typed), field.selectionEnd] });
@@ -104,6 +106,18 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
     }
     if (startsMention(field.value, field.selectionStart, e.nativeEvent as InputEvent)) open(field, true);
   };
+  /** Schließt die Liste ohne Wahl. Das „@“, das der Knopf geschrieben hat, geht mit; ein selbst getipptes bleibt stehen (J7). */
+  const dismiss = (focus = false) => {
+    if (!inline) return;
+    const { field, at, query, wrote } = inline;
+    setInline(undefined);
+    const from = at + 1 - (wrote?.length ?? 0);
+    if (!wrote || query || !field.isConnected || field.value.slice(from, at + 1) !== wrote) return;
+    const text = field.value.slice(0, from) + field.value.slice(at + 1);
+    if (!focus) { write(text); return; }
+    flushSync(() => write(text));
+    field.setSelectionRange(from, from);
+  };
   const pick = (ref: PickedObject) => {
     if (!inline) return;
     const { field, at } = inline;
@@ -119,7 +133,7 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
     if (!inline || e.nativeEvent.isComposing) return false;
     const stop = () => { e.preventDefault(); e.stopPropagation(); return true; };
     const n = hits.current.length;
-    if (e.key === "Escape") { setInline(undefined); return stop(); }
+    if (e.key === "Escape") { dismiss(true); return stop(); }
     if (e.key === "ArrowDown" && n) { setActive((active + 1) % n); return stop(); }
     if (e.key === "ArrowUp" && n) { setActive((active + n - 1) % n); return stop(); }
     if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
@@ -153,5 +167,5 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
       close(next.cursor);
     }} />;
   const list = client && inline ? <MentionList client={client} state={inline} active={active} setActive={setActive} hitsRef={hits} busyRef={busy} onPick={pick} /> : null;
-  return { open, onInput, onKeyDown, dialog, list, dismiss: () => setInline(undefined) };
+  return { open, onInput, onKeyDown, dialog, list, dismiss: () => dismiss() };
 }

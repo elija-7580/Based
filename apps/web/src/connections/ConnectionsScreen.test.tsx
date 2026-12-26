@@ -54,3 +54,34 @@ test("MCP view keeps the catalogue out of the way and opens details without reco
     Object.assign(proto, { showModal, close });
   }
 });
+
+test("two servers with the same name: Edit opens the row that was clicked", () => {
+  const dispose = registerConnectionSource({
+    id: "twins", subscribe: () => () => {}, getVersion: () => 1, offers: () => [],
+    items: () => ["first", "second"].map((id) => ({ id: "tool:" + id, name: "Tracker", group: "tools" as const, icon: "link" as const, state: "connected" as const, Edit: () => <p>{"Token for " + id}</p>, actions: [] })),
+  });
+  const status = { state: "local" };
+  const client = { subscribe: () => () => {}, getState: () => ({ status }) } as unknown as StoreClient;
+  const prev = aiSetting.get();
+  aiSetting.set(true);
+  const host = document.createElement("main");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    flushSync(() => root.render(<ConnectionsScreen client={client} embedded />));
+    const row = host.querySelector<HTMLElement>('[data-row="tool:second"]')!;
+    flushSync(() => row.querySelector<HTMLElement>("strong")!.click());
+    const forms = [...host.querySelectorAll("[data-testid=connection-dialog]")];
+    expect(forms.map((f) => f.textContent)).toEqual([expect.stringContaining("Token for second")]);
+    expect(row.contains(forms[0]!)).toBe(true);
+    // Jeder „Manage“-Knopf nennt für Vorlesehilfen seine Verbindung; zu sehen ist nur „Manage“.
+    const manage = row.querySelector<HTMLElement>("[data-testid=connection-menu] button")!;
+    expect(manage.getAttribute("aria-label") ?? manage.textContent).toBe("Manage Tracker");
+    expect(manage.textContent).toBe("Manage");
+  } finally {
+    root.unmount();
+    host.remove();
+    dispose();
+    aiSetting.set(prev);
+  }
+});

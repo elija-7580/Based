@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoreClient } from "../worker/client.js";
 import { computerBinding, grants, setGrant, CHAT, agentKey } from "./computerAccess.js";
+import { saveComputer } from "./computer.js";
 import { computerTools } from "./computerTools.js";
 
 const mocks = vi.hoisted(() => ({
@@ -37,6 +38,13 @@ describe("approved computer folders", () => {
     key = (await computerBinding())!.key;
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
+  it("saves a confirmed copy only on the server whose folder was shown", async () => {
+    const shown = { url: "https://mac.example", token: "auth" };
+    mocks.server.mockResolvedValue({ url: "https://other.example", token: "auth" });
+    request.mockClear();
+    await expect(saveComputer(root + "/Orbit", "Notes.md", "hash", shown)).rejects.toThrow("Server changed.");
+    expect(request).not.toHaveBeenCalled();
+  });
   it("exposes no tools by default and applies separate chat, agent and project restrictions", async () => {
     expect(await computerTools(client, chat)).toBeUndefined();
     setGrant(key, CHAT, root, "read");

@@ -53,3 +53,14 @@ it("nur Agenten mit Platz werden angelegt", () => {
   expect(teamInput({ ...empty, name: "A", fresh: { x: templates.writer!, y: templates.research! }, seats: { leaderID: "x", memberIDs: ["m"] } }, "q"))
     .toEqual({ squads: [{ id: "q", patch: { name: "A", leaderID: "x", memberIDs: ["m"], instructions: "" } }], newAgents: [{ key: "x", input: templates.writer }] });
 });
+it("Projekte zählen nur als ganzes Wort: „App“ steckt nicht in „appointments“", () => {
+  const projects = [{ id: "1", name: "App", data: { status: "active", goal: "private" } }, { id: "2", name: "Mac app", data: { status: "active", goal: "Ship" } }];
+  const named = (how: string) => JSON.parse(squadPrompt({ snap: snap({ projects }), name: "", how, current: [] })).projects.map((p: { name: string }) => p.name);
+  expect(named("Book appointments")).toEqual([]);
+  expect(named("Release the Mac-App.")).toEqual(["App", "Mac app"]);
+  expect(suggestSquads(snap({ projects, squads: [{ id: "q", name: "Appointments", data: {} }] })).map((s) => s.name)).toContain("App");
+});
+it("Unbrauchbare Einträge des Modells nehmen niemandem den Platz", () => {
+  const s = parseSquad(JSON.stringify({ agents: [...Array.from({ length: 40 }, () => ({ name: "Half" })), { name: "Editor", role: "r", instructions: "i" }] }), snap({}));
+  expect(s.agents.map((a) => a.draft.name)).toEqual(["Editor"]);
+});

@@ -68,6 +68,18 @@ export const ACCESS_RESET_HINT = "macOS still has an older version of Based ther
 
 export const EMPTY_CONTEXT: AnywhereContext = { app: "", title: "", text: "", selection: "", secure: false };
 
+/** So viel vom Feld und vom Fenstertitel geht höchstens an das Modell (die Hülle kürzt das Feld schon ebenso). */
+const MAX_TEXT = 4000, MAX_TITLE = 200;
+
+/**
+ * Was von einem Kontext gelten darf: aus einem Passwortfeld, aus Based selbst und ohne Freigabe kein Inhalt. Die Hülle
+ * liest dort nichts; hier steht es noch einmal, weil von hier aus gesendet wird. Vom Feld zählt das Ende.
+ */
+export function readable(ctx: AnywhereContext): AnywhereContext {
+  if (ctx.secure || ctx.own || ctx.needs_access) return { ...ctx, title: "", text: "", selection: "" };
+  return { ...ctx, title: ctx.title.slice(0, MAX_TITLE), text: ctx.text.slice(-MAX_TEXT), selection: ctx.selection.slice(-MAX_TEXT) };
+}
+
 export interface AnywhereAsk { id: string; instruction: string; context: AnywhereContext }
 export interface AnywhereAnswer { id: string; text?: string; error?: string }
 
@@ -79,14 +91,16 @@ export const ANYWHERE_ACTIONS = [
   { id: "shorter", label: "Shorter", needs: "selection", prompt: "Make the selected text shorter. Keep the key points." },
 ] as const;
 
-export function actionsFor(ctx: AnywhereContext): (typeof ANYWHERE_ACTIONS)[number][] {
+export function actionsFor(read: AnywhereContext): (typeof ANYWHERE_ACTIONS)[number][] {
+  const ctx = readable(read);
   return ANYWHERE_ACTIONS.filter((a) => (a.needs === "selection" ? ctx.selection.trim() !== "" : ctx.text.trim() !== "" && ctx.selection.trim() === ""));
 }
 
 export const ANYWHERE_SYSTEM = "You write for the user inside another app on their Mac; your answer is pasted at their cursor. Reply only with the text to insert, as plain text without Markdown, in the language of the field or selection. No preamble, no closing remarks, no quotation marks around the answer.";
 
 /** Was an das Modell geht: Anweisung, Programm und – als begrenzter Kontext – Markierung oder Feldtext. */
-export function anywherePrompt(instruction: string, ctx: AnywhereContext): string {
+export function anywherePrompt(instruction: string, read: AnywhereContext): string {
+  const ctx = readable(read);
   const parts = [`Instruction: ${instruction.trim()}`];
   const where = [ctx.app.trim(), ctx.title.trim()].filter(Boolean).join(" – ");
   if (where) parts.push(`App: ${where}`);
@@ -96,34 +110,46 @@ export function anywherePrompt(instruction: string, ctx: AnywhereContext): strin
 }
 
 /** Wonach im Gedächtnis gesucht wird. */
-export const anywhereQuery = (instruction: string, ctx: AnywhereContext): string =>
-  [instruction, ctx.app, ctx.title, (ctx.selection || ctx.text).slice(-1200)].join("\n");
+export function anywhereQuery(instruction: string, read: AnywhereContext): string {
+  const ctx = readable(read);
+  return [instruction, ctx.app, ctx.title, (ctx.selection || ctx.text).slice(-1200)].join("\n");
+}
+
+export const ANYWHERE_OFF = "Write anywhere is turned off. Turn it on in Based's settings.";
+const UNANSWERED = "Based couldn't connect its small window. Restart Based";
 
 export interface AnywhereService {
   enabled: () => boolean;
   /** Eingestelltes Kürzel (`id` aus ANYWHERE_SHORTCUTS); fehlt es, gilt der Standard. */
   shortcut?: () => string | undefined;
   subscribe: (fn: () => void) => () => void;
-  /** Ein Aufruf des Chat-Modells ohne Werkzeuge; wirft, wenn keines eingerichtet ist. */
+  /**
+   * Ein Aufruf des Chat-Modells ohne Werkzeuge; wirft, wenn keines eingerichtet ist. Er schwärzt Anweisung und
+   * Gedächtnis wie der Chat (nur für Modelle außer Haus) und wirft, bevor etwas rausgeht, wenn das nicht möglich ist.
+   */
   write: (system: string, prompt: string, signal: AbortSignal) => Promise<string>;
   /** About me, Schreibstil, passende Memories – leer, wenn es nichts gibt. */
   personal: (query: string) => Promise<string>;
-  /** Vor dem Senden schwärzen und in der Antwort zurücktauschen (Privacy-Redact an), sonst unverändert. */
-  redact?: () => Promise<{ out: (s: string) => string; back: (s: string) => string } | undefined>;
 }
 
 /** Eine Anfrage des kleinen Fensters beantworten (rein bis auf `service`; getestet). */
 export async function answerAnywhere(ask: AnywhereAsk, service: AnywhereService, signal: AbortSignal): Promise<AnywhereAnswer> {
   if (!ask.instruction.trim()) return { id: ask.id, error: "Tell Based what to write." };
+  // Zwischen den Schritten kann gestoppt oder abgeschaltet werden; dann geht nichts mehr an das Modell oder zurück.
+  const proceed = () => {
+    signal.throwIfAborted();
+    if (!service.enabled()) throw new Error(ANYWHERE_OFF);
+  };
   try {
+    proceed();
     const personal = await service.personal(anywhereQuery(ask.instruction, ask.context)).catch(() => "");
-    const r = await service.redact?.().catch(() => undefined);
+    proceed();
     const system = personal.trim() ? `${ANYWHERE_SYSTEM}\n\n${personal.trim()}` : ANYWHERE_SYSTEM;
-    const prompt = anywherePrompt(ask.instruction, ask.context);
-    const text = (await service.write(system, r ? r.out(prompt) : prompt, signal)).trim();
-    if (!text) return { id: ask.id, error: "The model returned nothing. Try again." };
-    return { id: ask.id, text: r ? r.back(text) : text };
+    const text = (await service.write(system, anywherePrompt(ask.instruction, ask.context), signal)).trim();
+    proceed();
+    return text ? { id: ask.id, text } : { id: ask.id, error: "The model returned nothing. Try again." };
   } catch (e) {
+    if (!service.enabled()) return { id: ask.id, error: ANYWHERE_OFF };
     if (signal.aborted) return { id: ask.id, error: "Stopped." };
     return { id: ask.id, error: e instanceof Error ? e.message : String(e) };
   }
@@ -156,11 +182,19 @@ export function startAnywhere(service: AnywhereService): () => void {
   let stopped = false;
   const running = new Map<string, AbortController>();
   const unlisten: (() => void)[] = [];
-  const sync = () => applyShortcut(() => (service.enabled() && !stopped ? anywhereShortcut(service.shortcut?.()) : null), enableInShell);
+  // Das Kürzel gilt erst, wenn die Anfragen des kleinen Fensters hier auch ankommen.
+  let connected: boolean | undefined;
+  const on = () => service.enabled() && !stopped;
+  const sync = () => applyShortcut(() => (on() && connected ? anywhereShortcut(service.shortcut?.()) : null), async (shortcut) => {
+    await enableInShell(shortcut);
+    if (on() && connected === false) throw new Error(UNANSWERED);
+  });
   void (async () => {
     try {
       const { listen, emitTo } = await import("@tauri-apps/api/event");
+      unlisten.push(await listen<string>(ANYWHERE_CANCEL, (e) => running.get(e.payload)?.abort()));
       unlisten.push(await listen<AnywhereAsk>(ANYWHERE_ASK, (e) => {
+        if (stopped) return;
         const abort = new AbortController();
         running.set(e.payload.id, abort);
         void answerAnywhere(e.payload, service, abort.signal).then((a) => {
@@ -168,14 +202,18 @@ export function startAnywhere(service: AnywhereService): () => void {
           return emitTo(ANYWHERE_LABEL, ANYWHERE_ANSWER, a);
         }).catch(() => undefined);
       }));
-      unlisten.push(await listen<string>(ANYWHERE_CANCEL, (e) => running.get(e.payload)?.abort()));
-      if (stopped) unlisten.splice(0).forEach((f) => f());
+      connected = true;
     } catch {
-      // ohne Ereignisse: kein Dienst
+      connected = false;
     }
+    if (stopped || !connected) unlisten.splice(0).forEach((f) => f());
+    void sync();
   })();
-  const off = service.subscribe(() => void sync());
-  void sync();
+  const off = service.subscribe(() => {
+    // Abgeschaltet gilt auch für das, was gerade geschrieben wird.
+    if (!service.enabled()) for (const a of running.values()) a.abort();
+    void sync();
+  });
   return () => {
     stopped = true;
     off();

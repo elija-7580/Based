@@ -80,17 +80,20 @@ function SaveSkillDialogContent({ draft, onClose, onSave }: { draft: SkillDraft 
   const [value, setValue] = useState<SkillDraft>({ name: "", description: "", body: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const saving = useRef(false);
   useEffect(() => { if (draft) { setValue(draft); setError(undefined); } }, [draft]);
   const submit = () => {
+    if (saving.current) return;
     if (!value.name.trim() || !value.body.trim()) { setError("A skill needs a name and instructions."); return; }
+    saving.current = true;
     setBusy(true);
     onSave({ name: value.name.trim(), description: value.description.trim(), body: value.body.trim() })
       .then(onClose, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setBusy(false));
+      .finally(() => { saving.current = false; setBusy(false); });
   };
   return (
-    <BasedDialog open={!!draft} onClose={onClose} title="Save as skill" form onSubmit={submit} testID="chat-save-skill"
-      actions={<><BasedButton variant="ghost" label="Cancel" onClick={onClose} /><BasedButton variant="primary" label="Save skill" keys="Mod+Enter" busy={busy} onClick={submit} /></>}>
+    <BasedDialog open={!!draft} onClose={onClose} title="Save as skill" form busy={busy} onSubmit={submit} testID="chat-save-skill"
+      actions={<><BasedButton variant="ghost" label="Cancel" disabled={busy} onClick={onClose} /><BasedButton variant="primary" label="Save skill" keys="Mod+Enter" busy={busy} onClick={submit} /></>}>
       <BasedField label="Name" value={value.name} onChange={(name) => setValue((v) => ({ ...v, name }))} autoFocus />
       <BasedField label="When to use it" value={value.description} onChange={(description) => setValue((v) => ({ ...v, description }))} />
       <BasedTextArea label="Instructions" rows={8} value={value.body} onChange={(body) => setValue((v) => ({ ...v, body }))} hint="Based follows these when the skill is on. Type / and the name to use it in a message." error={error} />
