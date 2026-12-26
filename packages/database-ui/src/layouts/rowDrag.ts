@@ -8,7 +8,7 @@
 // (`data-group-head`): dann ans Ende dieser Gruppe.
 import { moveRow, moveRowToGroup, type DatabaseView, type RowInsertPosition as InsertPosition, type PropertySchema, type WorkspaceStore } from "@based/core";
 import type { RowSort } from "@based/ui/native";
-import { useState, type DragEvent } from "react";
+import { useCallback, useState, type DragEvent } from "react";
 
 export const ROW_DRAG_TYPE = "application/x-based-row";
 
@@ -50,11 +50,13 @@ export function useRowDrag(o: {
   onSorted?: (rowID: string, drop: RowDrop) => void;
 }) {
   const [drop, setDrop] = useState<RowDrop | null>(null);
-  const row = (rowID: string, groupID: string | null) => o.locked || o.touch ? {} : {
+  const fixed = o.locked || o.touch === true;
+  // Bleibt dieselbe Funktion, damit gemerkte Zeilen (`memo`) nicht bei jedem Rendern der Ansicht neu zeichnen.
+  const row = useCallback((rowID: string, groupID: string | null) => fixed ? {} : {
     draggable: true,
     onDragStart: (e: DragEvent<HTMLElement>) => { dragging = { rowID, groupID }; e.dataTransfer.setData(ROW_DRAG_TYPE, rowID); e.dataTransfer.effectAllowed = "move"; },
     onDragEnd: () => { dragging = null; setDrop(null); },
-  };
+  }, [fixed]);
   const container = o.locked || o.touch ? {} : {
     onDragOver: (e: DragEvent<HTMLElement>) => {
       if (!dragging) return;

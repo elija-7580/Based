@@ -147,7 +147,7 @@
 .bx2-eq { font-family: var(--font-mono); font-size: 0.9em; }
 /* BSD-407: KaTeX im Text – das ganze Atom ist Klickfläche (sonst trifft der Klick die Lücken zwischen den Glyphen) */
 .bx2-eq:has(.katex) { display: inline-block; font-family: inherit; font-size: inherit; cursor: pointer; }
-.bx2-eq:has(.katex) * { pointer-events: none; }
+.bx2-eq .katex { pointer-events: none; }
 .bx2-color-gray { color: var(--muted); }
 .bx2-color-grayBackground { background: var(--surface-soft); border-radius: var(--radius-xs); }
 .bx2-color-brown { color: var(--block-brown-text); }

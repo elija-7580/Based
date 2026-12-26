@@ -27,6 +27,7 @@ import { systemUI, type MenuEntry } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { Icon, type IconName } from "../icons.js";
+import { keepItems, lastItems } from "./libraryItems.js";
 import { movedToTrash } from "../shell/pageUndo.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -89,7 +90,9 @@ interface Props {
 export const Library = guarded("Library", LibraryContent);
 function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Props) {
   const sideShown = useAreaSidebarShown();
-  const [items, setItems] = useState<LibraryItem[] | undefined>();
+  const [items, setItems] = useState<LibraryItem[] | undefined>(() => lastItems(client));
+  /** Die Liste kommt aus dem laufenden Besuch, nicht vom letzten (für Tests und Messungen). */
+  const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState<string | undefined>();
   const [text, setText] = useState("");
   const [type, setType] = useState(DEFAULT_TYPE);
@@ -110,8 +113,8 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   useEffect(() => {
     let alive = true;
     const t = setTimeout(() => {
-      client.library(true).then((list) => alive && (setItems(list), setFailed(undefined)), (e: Error) => alive && setFailed(e.message));
-    }, items === undefined ? 0 : 120);
+      client.library(true).then((list) => alive && (setItems(keepItems(client, list)), setLoaded(true), setFailed(undefined)), (e: Error) => alive && setFailed(e.message));
+    }, loaded ? 120 : 0);
     return () => {
       alive = false;
       clearTimeout(t);
@@ -308,7 +311,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     const options = (list: DropdownMenuOption[]) => list.flatMap((o) => ("onClick" in o && typeof o.label === "string" && o.id ? [{ id: o.id, label: o.label, run: o.onClick as () => void }] : []));
     const pick = (value: string, list: DropdownMenuOption[]) => { const all = options(list); return { value, options: all.map(({ id, label }) => ({ id, label })), pick: (id: string) => all.find((o) => o.id === id)?.run() }; };
     return (
-      <div className="lib" data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
+      <div className="lib" data-testid="library" data-count={rows.length} data-loaded={loaded ? "" : undefined}>
         {head}
         <NativeLibrary items={rows} loading={items === undefined && !failed} failed={failed} detail={notice ?? counted} filtered={filtered && total > 0} searching={text !== ""} readOnly={readOnly}
           type={pick(type, typeItems)} place={pick(activeSection ?? "any", locationItems)} sort={pick(sort, sortItems.slice(0, SORTS.length))} order={pick(ascending ? "asc" : "desc", sortItems.slice(SORTS.length))}
@@ -323,7 +326,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     );
   }
   return (
-    <div className="lib" ref={keys.root} data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
+    <div className="lib" ref={keys.root} data-testid="library" data-count={rows.length} data-loaded={loaded ? "" : undefined}>
       {head}
 
       <div className="lib-switch">

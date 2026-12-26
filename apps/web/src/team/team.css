@@ -118,7 +118,7 @@
    dieselbe Rechnung für Kacheln und Pfeile (planGraph.ts). */
 .plans { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .plan-list { list-style: none; margin: 0; padding: var(--space-1); display: flex; flex-direction: column; gap: var(--space-half); background: var(--surface-raised); border-radius: var(--radius-xl); outline: none; max-height: calc(var(--control-md) * 5 + var(--space-4)); overflow-y: auto; }
-.plan-list:focus-visible:not(:has([aria-selected="true"])) { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.plan-list:focus-visible:not([data-has-selected]) { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
 .plan-row { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-md); padding: 0 var(--space-3); border-radius: var(--radius-md); cursor: default; user-select: none; min-width: 0; }
 .plan-row:hover { background: var(--bg); }
 .plan-row[aria-selected="true"] { background: var(--selected); }
@@ -296,7 +296,7 @@ a.plan-tile:hover { background: var(--surface-raised); }
 /* Eng gehört die Zeile dem Titel; was dahinter stünde, steht in der Vorschau. */
 @container agents-tasks (max-width: 36rem) { .shell:not([data-phone]) .agents-groups .based-row-desc { visibility: hidden; } }
 /* Ganz eng (Spalte des Bereichs daneben, 1280 px) fällt auch die Spalte „Agent“ weg: er steht in der Vorschau. */
-@container agents-tasks (max-width: 28rem) { .shell:not([data-phone]) :is(.agents-cols > :nth-child(2):not(:last-child), .agents-groups .based-row-info) { display: none; } }
+@container agents-tasks (max-width: 28rem) { .shell:not([data-phone]) :is(.agents-cols > .agents-cols-agent, .agents-groups .based-row-info) { display: none; } }
 .agents-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); background: var(--bg); border-bottom: 1px solid var(--line); }
 .agents-bar h2, .agents-bar p { margin: 0; }
 .agents-bar-text { flex: 1 1 10rem; min-width: 0; }
@@ -304,7 +304,7 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .agents-bar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); }
 .agents-cols { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-4) var(--space-1); user-select: none; }
 .agents-cols > :first-child { flex: 1; padding-inline-start: var(--space-6); }
-.agents-cols > :nth-last-child(2):not(:first-child), .agents-groups .based-row-info { flex: 0 0 7rem; max-width: none; }
+.agents-cols > .agents-cols-agent, .agents-groups .based-row-info { flex: 0 0 7rem; max-width: none; }
 .agents-cols > :last-child, .agents-groups .based-row-end { flex: 0 0 3.5rem; text-align: right; justify-content: flex-end; }
 .agents-note:has(> *) { padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); }
 .agents-approval .approval-details { padding: 0; }

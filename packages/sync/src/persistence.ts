@@ -10,6 +10,7 @@ import {
   StampClock,
   keyOf,
   parseStamp,
+  safeParseRecord,
   safeParseRecordOfKind,
   WorkspaceStore,
   type Block,

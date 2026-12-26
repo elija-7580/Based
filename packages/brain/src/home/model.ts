@@ -4,6 +4,7 @@
 //   • Zeitbogen: erledigt links, Needs you am Scheitel, geplant rechts, laufende Läufe im inneren Ring
 //   • Kopf (Kosten im Zeitrahmen) und Begrüßungssatz aus echten Ereignissen
 //   • Agent-Detail und Projekt-Detail (Kennzahlen, Timeline je Beteiligtem, Protokoll)
+import { dateText } from "@based/core";
 import { dependencyState } from "../agents/graph.js";
 import { retryText, retryWaits } from "../agents/recovery.js";
 import { BUDGET_BUSY, projectSpentThisMonth } from "../agents/budget.js";
@@ -741,7 +742,7 @@ export function projectDetail(projectID: string, snapshot: AgentSnapshot, nowMs:
       && r.data.status === "done" && toMs(r.data.endedAt ?? r.data.startedAt) >= weekAgo).length;
   const upNext = snapshot.schedules.filter((s) => s.data.projectID === projectID && s.data.enabled && s.data.nextAt !== undefined).sort((a, b) => a.data.nextAt! - b.data.nextAt!);
   const spent = projectSpentThisMonth(snapshot.runs, projectID, nowMs);
-  const month = new Date(nowMs).toLocaleDateString("en-GB", { month: "long" });
+  const month = dateText(nowMs, { month: "long" });
   const metrics: Metric[] = [
     { label: "Running", value: String(running.filter((r) => r.data.status === "running").length) },
     { label: "Done this week", value: String(doneWeek) },

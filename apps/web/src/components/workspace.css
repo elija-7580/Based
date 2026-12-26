@@ -122,7 +122,7 @@ html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + 
 .sidebar-view .tree-type { max-width: 40%; overflow: hidden; flex-shrink: 0; }
 .sidebar-view .tree-type > * { background: none; color: var(--muted); font-weight: var(--type-meta-weight); }
 .sidebar-view .tree-type > *::before { display: none; }
-.tree-row:is(:hover,:focus-within) > .tree-type { display: none; }
+.tree-row:hover > .tree-type, .tree-row:focus-within > .tree-type { display: none; }
 .shell[data-settings] > :is(.sidebar,.sidebar-peek-zone,.sidebar-show,.sidebar-resize),
 .shell[data-settings] > .main > .tabbar,
 .shell[data-settings] .panes.split > :not(.panel[data-active]) { display: none; }

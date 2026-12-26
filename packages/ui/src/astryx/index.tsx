@@ -31,7 +31,7 @@ export { BasedAskField, BasedJumpCard, BasedPhoneRow, BasedRecordingBar, BasedRe
 export { BasedChoiceRow, BasedGroupHead, type BasedChoiceRowProps, type BasedGroupHeadProps } from "./workspace.js";
 export { BasedMediaPlayer, formatMediaTime, mediaKeyAction, MEDIA_SEEK_STEP, type BasedMediaPlayerProps } from "./media.js";
 export { BasedButton, type BasedButtonProps } from "./button.js";
-export { BasedMenuOption, BasedDetailOverlay, BasedDetailPanel, BasedDialogFooter, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar } from "./work.js";
+export { BasedMenuOption, BasedDetailOverlay, BasedDetailPanel, BasedDialogFooter, BasedPageHeader, BasedRestingTool, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar } from "./work.js";
 import { ariaKeys, BasedKeys, ButtonKeys } from "./keys.js";
 export { ariaKeys, BasedKeys, kbdKeys, visibleKeys } from "./keys.js";
 export { BasedTabs, type BasedTab, type BasedTabsProps } from "./tabs.js";

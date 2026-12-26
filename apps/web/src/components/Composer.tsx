@@ -210,23 +210,38 @@ export function Composer({ client, modelPicker, showDetails, onSubmit, busy = fa
 
   // Feld wächst mit dem Text (bis zu einer Höhe, dann scrollt es). Wird es schmaler oder breiter (Chat daneben, Griff,
   // Fenster), bricht der Text anders um: dann gilt die neue Höhe, sonst ist die letzte Zeile abgeschnitten.
+  const fitted = useRef<{ el: HTMLElement; text: string; placeholder: string | undefined; width: number; height: number; single: boolean } | undefined>(undefined);
+  const fit = (el: HTMLTextAreaElement) => {
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+    const css = getComputedStyle(el), lines = (el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom)) / parseFloat(css.lineHeight);
+    fitted.current = { el, text: el.value, placeholder, width: el.clientWidth, height: el.scrollHeight, single: lines < 1.5 };
+  };
   useLayoutEffect(() => {
-    const el = field.current;
+    const el = field.current, was = fitted.current;
     if (!el) return;
-    const fit = () => { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; };
-    fit();
-    if (typeof ResizeObserver === "undefined") return;
+    // Weitergeschriebener Text braucht nie weniger Zeilen, eine einzelne Zeile kann nicht kürzer werden. Passt der Text dann
+    // noch, bleibt die Höhe unberührt: Jedes Zurücksetzen ließe den Browser das ganze Gespräch darüber neu anordnen (26.12.2026).
+    const kept = was?.el === el && was.text && shown && was.placeholder === placeholder && (was.single || shown.startsWith(was.text));
+    if (kept && el.clientWidth === was.width && el.scrollHeight <= was.height) was.text = shown;
+    else fit(el);
+  }, [shown, placeholder]);
+  const refit = useRef(fit);
+  refit.current = fit;
+  useEffect(() => {
+    const el = field.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
     let width = el.clientWidth, frame = 0;
     // Erst im nächsten Bild messen: die Höhe im Beobachter selbst zu ändern, meldet Safari als Fehler („ResizeObserver loop“).
     const observer = new ResizeObserver(() => {
       if (el.clientWidth === width) return;
       width = el.clientWidth;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(fit);
+      frame = requestAnimationFrame(() => refit.current(el));
     });
     observer.observe(el);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
-  }, [shown, placeholder]);
+  }, [live]);
 
   useEffect(() => {
     if (!open) return;

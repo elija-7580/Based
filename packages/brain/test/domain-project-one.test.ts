@@ -4,7 +4,7 @@
 // Sache, ohne dass etwas geschrieben wird (packages/brain/src/domain/projects.ts, `resolveProjectLinks`).
 import { addRow, createTaskTracker, ensureWorkspaceTasks, MemoryPersistence, pv, setValue, valueCase, WorkspaceStore, type CreatedTaskTracker } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { AgentStore, createTask, domain, fromMs, getRecord, PROJECT_TYPE, type ProjectData } from "../src/index.js";
+import { AgentStore, createTask, domain, fromMs, getRecord, mirrorIssueTask, PROJECT_TYPE, type ProjectData } from "../src/index.js";
 
 const { linkProjectOption, listProjects, projectOfOption, projectsWork, projectTasks, resolveProjectLinks } = domain;
 
@@ -159,5 +159,18 @@ describe("ein Projekt: beim Lesen zusammengeführt", () => {
     expect(s.store.databases.get(db.id)!.properties.find((x) => x.id === prop.id)!.options!.filter((o) => o.name === "Launch")).toHaveLength(1);
     expect(getRecord<ProjectData>(s.store, PROJECT_TYPE, p.id)!.data.trackerOptions).toEqual([{ databaseID: db.id, optionID: launch }]);
     expect(projectTasks(s.store, p.id)!.linked).toMatchObject([{ optionID: launch, via: "explicit" }]);
+  });
+});
+
+describe("Aufgabe aus GitHub", () => {
+  it("behält ihr Projekt, wenn die App den Tracker im selben Moment anlegt", () => {
+    const server = open(), app = open();
+    const p = server.agents.createProject("site");
+    mirrorIssueTask(server.store, { projectID: p.id, repo: "studio/site", number: 1, title: "Gallery does not load", state: "open" });
+    ensureWorkspaceTasks(app.store);
+    const [a, b] = [server.store.exportRecords(), app.store.exportRecords()];
+    server.store.applyRemote(b);
+    app.store.applyRemote(a);
+    for (const s of [server.store, app.store]) expect(projectTasks(s, p.id)?.tasks.map((t) => t.title)).toEqual(["#1 Gallery does not load"]);
   });
 });

@@ -37,7 +37,7 @@ export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay,
         </>}
       </nav>
     </header>
-    <ol className="agenda-strip" aria-label="Next seven days">
+    <ol className="agenda-strip" aria-label="Next seven days" data-chosen={Array.from({ length: 7 }, (_, i) => dayStart(now, i)).includes(day ?? NaN) ? "" : undefined}>
       {Array.from({ length: 7 }, (_, i) => {
         const at = dayStart(now, i);
         const date = new Date(at);

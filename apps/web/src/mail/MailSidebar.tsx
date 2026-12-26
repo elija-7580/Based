@@ -5,6 +5,7 @@
 // und je Konto eine Zeile, darunter Inbox, Flagged, Drafts, Sent, Archive, Trash, unter „More“ die übrigen Ordner (mit „+“ für einen neuen) und
 // am Ende das Konto (hinzufügen, Einstellungen, Signatur). Ungelesene als schlichte Zahl. Liest nur den Speicher.
 // Ist die Leiste nicht zu sehen (⌘\, schmales Fenster, nicht aktive Hälfte), zeigt `MailScreen` Reiter und Konto-Menü.
+import { memo } from "react";
 import { savedIDOf, savedView, type MailFolder, type MailSavedSearch } from "@based/brain/mail";
 import { BasedIconButton, BasedNavRow, type BasedNavRowDrop } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
@@ -79,7 +80,7 @@ export function readDrag(raw: string): { accountId: string; ids: string[] } | un
 /** Seit 13.12.2026 in shell/areaSidebar.tsx (gilt für alle Bereiche); hier weiter angeboten für bestehende Importe. */
 export { useAreaSidebarShown } from "../shell/areaSidebar.js";
 
-export function MailSidebar({ s, store }: { s: MailState; store: MailStore }) {
+export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailState; store: MailStore }) {
   const sel = s.selection;
   const several = s.accounts.length > 1;
   const account = folderAccount(s);
@@ -139,4 +140,4 @@ export function MailSidebar({ s, store }: { s: MailState; store: MailStore }) {
       </AreaSection>
     </AreaSidebar>
   );
-}
+});
