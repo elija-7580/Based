@@ -94,7 +94,7 @@ import kotlinx.coroutines.withContext
 
 /** The place above all groups, for a row that is wanted from the bar. */
 private const val TOP = "\u0000"
-private val Tile = RoundedCornerShape(16.dp)
+internal val Tile = RoundedCornerShape(16.dp)
 
 /** What stands large above an area that has nothing yet. */
 private fun figure(page: String): Pair<String, String>? = when (page) {
@@ -127,7 +127,7 @@ fun ListScreen(shell: Shell, page: String) {
             if (!root) ScreenTitle(now.title, now.detail, now.icon)
             val nameless = now.views.isEmpty() && (now.tabs?.size ?: 0) < 2
             if (root || !nameless || !now.scopes.isNullOrEmpty()) ScreenControls(shell, Part.list, now.views, now.tools, note = if (nameless) now.detail?.takeIf { root } ?: "" else null, tabs = now.tabs.orEmpty(), tab = now.tab,
-                find = if (now.views.isEmpty()) null else "Search this list", searches = searches, search = { searches = !searches; if (!searches) store.act(Part.list, "search", "") }) { Scope(shell, now) }
+                find = if (now.views.isEmpty() || now.form != null || now.dashboard != null) null else "Search this list", searches = searches, search = { searches = !searches; if (!searches) store.act(Part.list, "search", "") }) { Scope(shell, now) }
             if (searches) ScreenSearch(shell, Part.list, "Search this list", Modifier.padding(horizontal = Margin).padding(bottom = 12.dp))
         }
     }
@@ -135,11 +135,20 @@ fun ListScreen(shell: Shell, page: String) {
     Box(Modifier.fillMaxSize()) {
         when {
             list == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Ring() }
-            list.layout == ListModel.Layout.Board -> Board(shell, name, list, entry, write, top, field)
-            list.layout == ListModel.Layout.Timeline -> Column(Modifier.padding(top = LocalRoom.current.top + 6.dp)) {
+            list.layout == ListModel.Layout.Board && list.lanes == null -> Board(shell, name, list, entry, write, top, field)
+            list.layout == ListModel.Layout.Form && list.form != null -> QuestionScreen(shell, name, page, list.form) { top(list) }
+            // Views with a frame of their own: the controls stay above it.
+            list.layout == ListModel.Layout.Timeline || list.layout == ListModel.Layout.Board || list.layout == ListModel.Layout.Table && list.columns != null || list.layout == ListModel.Layout.Map && list.map != null -> Column(Modifier.padding(top = LocalRoom.current.top + 6.dp)) {
                 top(list)
                 list.create?.takeIf { entry == TOP }?.let { field(it, TOP, Modifier.padding(horizontal = Margin).padding(bottom = 10.dp).background(palette.card, Tile)) }
-                if (list.empty != null) EmptyScreen(shell, list.empty, if (searches) "magnifyingglass" else "chart.bar.xaxis") { clear() } else list.axis?.let { SpanChart(shell, list, it) }
+                val plain = when (list.layout) { ListModel.Layout.Board -> "rectangle.split.3x1"; ListModel.Layout.Table -> "tablecells"; else -> "chart.bar.xaxis" }
+                when {
+                    list.layout == ListModel.Layout.Map -> list.map?.let { PlaceMap(shell, it, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp))) }
+                    list.empty != null && (entry == null || list.layout == ListModel.Layout.Timeline) -> EmptyScreen(shell, list.empty, if (searches) "magnifyingglass" else plain) { clear() }
+                    list.layout == ListModel.Layout.Board -> LaneBoard(shell, name, list, list.lanes.orEmpty(), entry, write, field)
+                    list.layout == ListModel.Layout.Table -> TableView(shell, name, list, entry, write, TOP, field)
+                    else -> list.axis?.let { SpanChart(shell, list, it) }
+                }
             }
             else -> CompositionLocalProvider(LocalRoom provides if (list.picks == null) LocalRoom.current else LocalRoom.current.let { Room(it.top, it.bottom + 60.dp) }) { ScreenList(shell, name, Part.list) {
                 item("top") { top(list) }
@@ -149,6 +158,8 @@ fun ListScreen(shell: Shell, page: String) {
                 list.month?.let { month -> item("month") { MonthView(shell, month, Modifier.padding(horizontal = Margin).padding(bottom = 16.dp).background(palette.card, CardShape), { store.act(Part.list, "month", it) }) { store.act(Part.list, "day", it) } } }
                 list.create?.takeIf { entry == TOP }?.let { item("entry") { field(it, TOP, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).background(palette.card, CardShape)) } }
                 if (list.empty != null && entry == null) item("empty") { EmptyScreen(shell, list.empty, if (searches) "magnifyingglass" else "checkmark.circle", figure(page)) { clear() } }
+                list.chart?.let { chart(store, list.title, it) }
+                list.dashboard?.let { widgets(store, it) }
                 list.sections.forEachIndexed { index, section ->
                     val picks = list.picks
                     if (picks != null) picking(store, section, picks, page == "mail")
@@ -191,12 +202,7 @@ private fun LazyListScope.group(shell: Shell, list: ListModel, section: Section,
         else item(section.id + "-head") { GroupHead(shell, title, section, Modifier.padding(horizontal = Margin + 4.dp)) }
     }
     val create = list.create.takeIf { section.open != false && entry != TOP }
-    rows(store, Part.list, section.id, rows, letter = letter, last = create == null) { all, at ->
-        if (list.sortable != true) emptyList() else listOfNotNull(
-            all.getOrNull(at - 1)?.let { Entry("Move up", "arrow.up") { move(store, all[at], it.id, "before", section.id) } },
-            all.getOrNull(at + 1)?.let { Entry("Move down", "arrow.down") { move(store, all[at], it.id, "after", section.id) } },
-        )
-    }
+    rows(store, Part.list, section.id, rows, letter = letter, last = create == null) { all, at -> orders(store, list, all, at, section.id) }
     if (create != null) item(section.id + "-new") {
         GroupPiece(rows.isEmpty(), true, if (rows.isEmpty()) 0.dp else 56.dp) {
             if (entry == section.id) field(create, section.id, Modifier) else NewLine(create.label) { write(section.id) }
@@ -205,13 +211,19 @@ private fun LazyListScope.group(shell: Shell, list: ListModel, section: Section,
     gap(section.id, 18.dp)
 }
 
+/** Its place in an order one can change. */
+internal fun orders(store: Store, list: ListModel, all: List<RowModel>, at: Int, group: String): List<Entry> = if (list.sortable != true) emptyList() else listOfNotNull(
+    all.getOrNull(at - 1)?.let { Entry("Move up", "arrow.up") { move(store, all[at], it.id, "before", group) } },
+    all.getOrNull(at + 1)?.let { Entry("Move down", "arrow.down") { move(store, all[at], it.id, "after", group) } },
+)
+
 private fun move(store: Store, row: RowModel, next: String, side: String, group: String) {
     store.haptics.play(Haptics.Kind.Medium)
     store.act(Part.list, "move", row.id, next, side, group)
 }
 
 @Composable
-private fun NewLine(label: String, act: () -> Unit) =
+internal fun NewLine(label: String, act: () -> Unit) =
     Row(Modifier.fillMaxWidth().press(act = act).heightIn(min = 52.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(28.dp), Alignment.Center) { SignView("plus", color = palette.quiet) }; Words(label, color = palette.quiet)
     }
@@ -242,7 +254,7 @@ private fun DayHead(shell: Shell, title: String, section: Section, month: Month)
     }
 
 @Composable
-private fun GroupHead(shell: Shell, title: String, section: Section, modifier: Modifier) {
+internal fun GroupHead(shell: Shell, title: String, section: Section, modifier: Modifier) {
     val turn by animateFloatAsState(if (section.open == false) -90f else 0f, label = "fold")
     Row(modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "toggle", section.id) }.heightIn(min = 44.dp).semantics { stateDescription = if (section.open == false) "Collapsed" else "Expanded" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         section.state?.let { StateDisc(it, 15.dp) }
@@ -292,12 +304,8 @@ private fun Board(shell: Shell, name: String, list: ListModel, entry: String?, w
                             val opens = entry == section.id || entry == TOP && section.id == list.sections.first().id
                             list.create?.takeIf { opens }?.let { item("entry") { field(it, if (entry == TOP) TOP else section.id, Modifier.background(palette.card, Tile)) } }
                             items(store.rows(section.rows).distinctBy { it.id }, { it.id }) { row ->
-                                Row(Modifier.animateItem().clip(Tile).background(palette.card), verticalAlignment = Alignment.CenterVertically) {
-                                    val checks = row.lead?.check == true
-                                    if (checks) Box(Modifier.padding(start = 12.dp)) { CheckButton(store, row.title, row.lead.on == true) { store.act(Part.list, "check", row.id, it) } }
-                                    HoldBox(store, Part.list, row, Modifier.weight(1f), {
-                                        if (list.create == null) emptyList() else list.sections.filter { it.id != section.id }.map { other -> Entry("Move to " + other.title.orEmpty(), "arrow.right") { move(store, row, other.rows.lastOrNull()?.id ?: "", "after", other.id) } }
-                                    }) { RowLine(row, Modifier.fillMaxWidth().padding(start = if (checks) 0.dp else 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), 2, !checks) }
+                                BoardCard(store, row, Modifier.animateItem()) {
+                                    if (list.create == null) emptyList() else list.sections.filter { it.id != section.id }.map { other -> Entry("Move to " + other.title.orEmpty(), "arrow.right") { move(store, row, other.rows.lastOrNull()?.id ?: "", "after", other.id) } }
                                 }
                             }
                             if ((section.count ?: 0) > section.rows.size) item("more/" + section.rows.size) { More(store, Part.list) }

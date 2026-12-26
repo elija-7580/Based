@@ -105,6 +105,8 @@ const ANDROID = {
   "square.stack": "M5 9h14v11H5zM7 5.500h10M9 2.500h6", "star.slash": "=star", "stop.circle": RING + "M9 9h6v6H9z", "tablecells.badge.ellipsis": "=database", "text.alignleft": "M4 6h16M4 11h10M4 16h16M4 21h8", "text.badge.checkmark": "M4 6h16M4 12h8M4 18h6M13 17l3 3 5-6", "text.badge.minus": "M4 6h16M4 12h10M4 18h6M14 18h7",
   "text.badge.plus": "M4 6h16M4 12h8M4 18h6M17 14v7M13.5 17.500h7", "text.cursor": "M9 4h6M12 4v16M9 20h6", "text.quote": "=quote", "textformat.size.larger": "=textSize", "textformat.size.smaller": "=textSize", "video": "M3 7h12v10H3zM15 11l6-3.500v9L15 13z",
   "wand.and.stars": "M5 19L15 9M17 3v4M15 5h4M19 12v3M17.5 13.500h3M8 4v3M6.5 5.500h3", "xmark.circle": RING + "M9 9l6 6M15 9l-6 6", "xmark.circle.fill": RING + "M9 9l6 6M15 9l-6 6",
+  "arrow.right": "M5 12h14M13 6l6 6-6 6", "arrow.up.left.and.arrow.down.right": "M4 10V4h6M4 4l7 7M20 14v6h-6M20 20l-7-7", "hourglass": "M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9",
+  "map": "M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14", "minus": "M5 12h14", "scope": "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 2v6M12 16v6M2 12h6M16 12h6",
   "textformat": "M5 7V4h14v3M12 4v16M9 20h6", "checklist": "M3.5 7l2 2 3.500-4M3.5 17l2 2 3.500-4M12 7h9M12 17h9", "bold": "=bold", "italic": "=italic",
   "underline": "=underline", "strikethrough": "=strike",
   "increase.indent": "=indent", "decrease.indent": "=outdent", "arrow.uturn.forward": "M20 12a8 8 0 1 1-2.3-5.6M20 4.5v4h-4",

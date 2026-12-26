@@ -236,7 +236,7 @@ private val Inside = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spots, enabled: Boolean, leads: Boolean, press: (FormModel.Item) -> Unit) {
+internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spots, enabled: Boolean, leads: Boolean, press: (FormModel.Item) -> Unit) {
     val store = shell.store
     fun set(vararg values: Any?) { store.haptics.play(Haptics.Kind.Selection); store.act(part, "set", item.id, *values) }
     val tall = Modifier.heightIn(min = 52.dp)

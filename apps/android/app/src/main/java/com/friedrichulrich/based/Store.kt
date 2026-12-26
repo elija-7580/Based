@@ -36,6 +36,7 @@ import com.friedrichulrich.based.model.TurnModel
 import com.friedrichulrich.based.model.TurnsPatch
 import com.friedrichulrich.based.model.WaitingModel
 import com.friedrichulrich.based.model.read
+import com.friedrichulrich.based.model.shown
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -127,7 +128,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             Part.home -> home = (read<HomeModel>(value) ?: return empty).also { settle(it.sections) }
             Part.inbox -> inbox = (read<InboxModel>(value) ?: return empty).also { settle(it.sections) }
             Part.search -> search = read(value) ?: return empty
-            Part.list -> (read<ListModel>(value) ?: return empty).let { lists[it.page] = it; settle(it.sections) }
+            Part.list -> (read<ListModel>(value) ?: return empty).let { lists[it.page] = it; settleRows(it.shown) }
             Part.calendar -> calendar = (read<CalendarModel>(value) ?: return empty).also { next -> settleRows(next.days.flatMap { it.whole + it.rows }) }
             Part.thread -> (read<ThreadModel>(value) ?: return empty).let { threads[it.page] = it }
             Part.connected -> (read<ConnectedModel>(value) ?: return empty).let { links[it.page] = it }

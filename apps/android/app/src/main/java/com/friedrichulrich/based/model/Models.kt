@@ -53,6 +53,8 @@ inline fun <reified T> read(value: JsonElement?): T? =
     val spot: List<Int>? = null, val moves: Boolean? = null,
     /** A conversation: how its last message begins, and small signs beside the time. */
     val preview: String? = null, val marks: List<String>? = null,
+    /** In a table: what stands in the columns after the first. */
+    val cells: List<CellModel>? = null,
 )
 
 @Serializable data class Section(
@@ -153,10 +155,16 @@ object TickReader : KSerializer<Tick> {
     val searching: Boolean? = null, val more: Boolean? = null, val sortable: Boolean? = null, val create: Create? = null,
     val note: Undo? = null, val empty: Empty? = null, val month: Month? = null, val axis: Axis? = null, val cards: String? = null,
     val scopeLabel: String? = null, val scopeSymbol: String? = null, val notes: List<Note>? = null, val picks: Picks? = null,
+    /** What a view of its own kind shows (Views.kt). With lanes `sections` are only the heads of the columns. */
+    val lanes: List<LaneModel>? = null, val columns: List<ColumnModel>? = null, val chart: ChartModel? = null, val map: PlacesModel? = null,
+    val form: QuestionsModel? = null, val dashboard: DashboardModel? = null,
 ) {
     /** Several rows are being chosen: a tap chooses, `buttons` say what can be done with them. */
     @Serializable data class Picks(val ids: List<String>, val title: String, val all: String? = null, val done: String, val buttons: List<RowAction>)
-    @Serializable enum class Layout { @SerialName("board") Board, @SerialName("gallery") Gallery, @SerialName("calendar") Calendar, @SerialName("timeline") Timeline }
+    @Serializable enum class Layout {
+        @SerialName("board") Board, @SerialName("gallery") Gallery, @SerialName("calendar") Calendar, @SerialName("timeline") Timeline,
+        @SerialName("table") Table, @SerialName("chart") Chart, @SerialName("map") Map, @SerialName("form") Form, @SerialName("dashboard") Dashboard,
+    }
     @Serializable data class Create(val label: String, val rev: Int)
 }
 

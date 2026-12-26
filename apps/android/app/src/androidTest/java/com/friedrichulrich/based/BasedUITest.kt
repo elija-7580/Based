@@ -284,6 +284,114 @@ class BasedUITest {
         photo("43-row")
     }
 
+    private fun show(name: String) { press("list-view", "the view"); row(name); pause(1.0) }
+    /** Pushes a list sideways until something stands there. */
+    private fun beside(what: BySelector): UiObject2? { repeat(5) { wait(what, 1)?.let { return it }; drag(at(0.85, 0.6), at(0.25, 0.6), 40) }; return wait(what, 1) }
+
+    /** A board with lanes, one whose property is gone, and a table: fold, write, tick a box. */
+    @Test fun lanes() {
+        launch()
+        search("Release b", "Release board")
+        check(wait(id("list-view"), 15) != null, "The database is not drawn by Compose")
+        show("Lanes")
+        check(find("Design", 8) != null, "The board has no lanes")
+        photo("80-lanes")
+        row("Design")
+        check(gone(By.textStartsWith("Draw the new icons"), 5), "The lane did not fold")
+        photo("80b-lane-folded")
+        row("Design")
+        tap(beside(By.desc("New page in Drafting, Design")), "New in a column of a lane")
+        check(wait(id("list-entry"), 5) != null, "No field for a new card")
+        type("Choose the colours\n")
+        photo("80c-lane-entry")
+        type("\n")
+        check(gone(id("list-entry"), 5), "An empty Return did not close the field")
+        check(find("Choose the colours", 5) != null, "The new card is missing")
+        drag(at(0.85, 0.6), at(0.25, 0.6), 40)
+        photo("80d-lanes-beside")
+
+        show("Unsorted")
+        photo("81-board-ungrouped")
+        row("Status")
+        check(wait(By.desc("New page in Drafting"), 8) != null, "The board has no columns")
+        photo("81b-board-grouped")
+
+        show("Sheet")
+        press("list-options", "the options")
+        row("Show as table")
+        check(find("Draw the new icons", 8) != null, "The table has no names")
+        photo("82-table")
+        val paid = By.desc("Paid, Draw the new icons")
+        tap(beside(paid), "the box")
+        check(until(5) { if (seen(paid)?.isChecked == true) true else null } == true, "The box is not ticked")
+        // The name stays there to tap.
+        check(find("Draw the new icons", 3)?.visibleCenter?.x?.let { it < device.displayWidth / 2 } == true, "The names went away with the columns")
+        photo("82b-table-beside")
+        row("#131")
+        check(gone(id("list-table")), "The name in a table does not open its row")
+        press("native-back", "back")
+    }
+
+    /** Chart, dashboard, map and form of a database. */
+    @Test fun drawnViews() {
+        launch()
+        search("Shops")
+        check(wait(id("list-view"), 15) != null, "The database is not drawn by Compose")
+        show("Kinds")
+        val plot = wait(id("chart-plot"))?.visibleBounds
+        check(plot != null, "No chart of Compose")
+        photo("80-chart")
+        if (plot != null) device.click(plot.left + (plot.width() * 0.17).toInt(), plot.top + (plot.height() * 0.7).toInt())
+        check(wait(id("chart-close"), 5) != null, "A bar does not show its rows")
+        check(find("Walther König", 5) != null, "The rows of the bar are missing")
+        photo("80b-chart-rows")
+        press("chart-close", "Close")
+        check(gone(id("chart-close"), 5), "The rows of the bar stay")
+
+        show("Overview")
+        check(wait(id("widget-Copies by kind")) != null, "The dashboard has no cards")
+        photo("81-dashboard")
+        up()
+        photo("81b-dashboard-below")
+        down()
+        press("widget-Copies by kind", "a widget")
+        check(wait(id("chart-plot")) != null && gone(id("widget-Copies by kind")), "The widget has no screen of its own")
+        photo("81c-widget")
+        press("native-back", "back")
+        check(wait(id("widget-Copies by kind")) != null, "Back did not lead to the dashboard")
+
+        show("Places")
+        val pin = wait(By.desc("Louisiana"), 12)
+        pause(1.0)
+        photo("82-map")
+        tap(pin, "a pin")
+        check(wait(id("map-row"), 5) != null, "The pin does not show its row")
+        photo("82b-map-row")
+        tap(wait(By.desc("Close")), "Close")
+        press("map-placeless", "No location")
+        check(find("Kiosk at the station", 5) != null, "The row without a place is not listed")
+        photo("82c-map-placeless")
+        back()
+
+        show("Sign up")
+        press("form-title", "Name")
+        photo("83-form")
+        type("Yvon Lambert")
+        photo("83b-form-typing")
+        back()
+        repeat(4) { if (seen(id("form-submit")) == null) up() }
+        press("form-submit", "Submit")
+        check(find("This question is required", 5) != null, "A missing answer is not named")
+        photo("83c-form-wrong")
+        press("form-ml", "Email")
+        type("post@example.invalid")
+        back()
+        repeat(4) { if (seen(id("form-submit")) == null) up() }
+        press("form-submit", "Submit")
+        check(find("Submit another response", 8) != null, "The response was not sent")
+        photo("83d-form-sent")
+    }
+
     /** What the text of a page says, its lines apart by "|". */
     private fun said() = runCatching { seen(id("page_text"))?.text }.getOrNull().orEmpty().replace("\n", "|")
     private fun says(words: String) { for (i in 0..20) { if (said() == words) return; pause(0.25) }; miss("The page says “${said()}” instead of “$words”") }
