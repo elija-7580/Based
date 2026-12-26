@@ -24,11 +24,14 @@ async function seed(page: Page): Promise<string> {
   return id;
 }
 
+/** Wechselt den Bereich ohne Neuladen: `goto` auf dieselbe Adresse lädt in WebKit neu, und dort hält ein Testprofil nichts. */
+const go = (page: Page, hash: string) => page.evaluate((h) => { location.hash = h; }, hash);
+
 const confirm = (page: Page) => page.getByRole("alertdialog", { name: "Delete the project “Garden”?" });
 
 test("Projektchat: „delete the project“ fragt einmal, auch beim zweiten Mal, löscht und holt zurück", async ({ page }) => {
   const id = await seed(page);
-  await page.goto("/#chat-project/" + id);
+  await go(page, "chat-project/" + id);
   const input = page.getByLabel("Ask the main agent", { exact: true }), thread = page.getByTestId("project-thread");
   await input.fill("delete the project");
   await input.press("Enter");
@@ -78,13 +81,13 @@ test("Von Hand: Home, Projektliste und Projektseite; Undo, Papierkorb, endgülti
   expect((await agents<{ data: { enabled: boolean } }[]>(page, { op: "schedules" }))[0]!.data.enabled).toBe(true);
 
   // Projektliste
-  await page.goto("/#team-projects");
+  await go(page, "team-projects");
   await page.getByTestId("project-row").filter({ hasText: "Garden" }).getByRole("button", { name: "More for Garden" }).click();
   await expect(page.getByRole("menuitem", { name: "Delete project…" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   // Projektseite: danach steht dort, wo es ist
-  await page.goto("/#project-" + id);
+  await go(page, "project-" + id);
   await expect(page.getByTestId("project-detail")).toBeVisible();
   await page.locator("[data-area-more] button, button[data-area-more]").first().click();
   await page.getByRole("menuitem", { name: "Delete project…" }).click();
@@ -119,7 +122,7 @@ for (const theme of ["light", "dark"] as const) {
     };
     for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
       await page.setViewportSize({ width, height });
-      await page.goto("/#home");
+      await go(page, "home");
       const row = page.getByTestId("home-project").filter({ hasText: "Garden" });
       await row.hover();
       await row.getByRole("button", { name: "More for Garden" }).click();
@@ -131,7 +134,7 @@ for (const theme of ["light", "dark"] as const) {
       await shot("confirm", width);
       await confirm(page).getByRole("button", { name: "Cancel" }).click();
 
-      await page.goto("/#chat-project/" + id);
+      await go(page, "chat-project/" + id);
       const input = page.getByLabel("Ask the main agent", { exact: true });
       await input.fill("delete the project");
       await input.press("Enter");
@@ -144,7 +147,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("project-thread")).toContainText("is in the Trash");
     await shot("chat-gone", 1728);
     await page.setViewportSize({ width: 1280, height: 820 });
-    await page.goto("/#trash");
+    await go(page, "trash");
     await expect(page.getByRole("listitem", { name: "Garden", exact: true })).toBeVisible();
     await shot("trash", 1280);
   });
