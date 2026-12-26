@@ -321,7 +321,19 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         let trusted = inbox.enabled && frame.isMainFrame && origin.protocol == "http"
             && origin.host == AppRoutes.host && origin.port == Int(AppRoutes.port)
         // iOS itself asks for the microphone, with the name of the app. WebKit would ask once more, for “127.0.0.1”.
-        decisionHandler(!trusted ? .deny : type == .microphone ? .grant : .prompt)
+        let answer: WKPermissionDecision = !trusted ? .deny : type == .microphone ? .grant : .prompt
+        settled { decisionHandler(answer) }
+    }
+
+    /// Runs once no sheet is on its way out: “Record a voice note” closes its sheet, and a question on top of a closing sheet never appears.
+    private func settled(_ tries: Int = 20, _ run: @escaping () -> Void) {
+        var top: UIViewController? = view.window?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        guard tries > 0, top?.presentedViewController != nil else { run(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self else { run(); return }
+            self.settled(tries - 1, run)
+        }
     }
 }
 

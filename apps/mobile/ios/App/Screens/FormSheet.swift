@@ -263,6 +263,8 @@ struct FormRow: View {
             Text(item.label)
             if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet) }
         }
+        // Inside a button or a menu iOS centres the second line of a long name.
+        .multilineTextAlignment(.leading)
     }
 
     private var menu: some View {

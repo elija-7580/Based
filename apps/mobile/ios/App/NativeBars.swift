@@ -493,7 +493,13 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         // iOS may keep the view it was given and show it again beside a later title.
         if searched { place.isHidden = true }
         let title = !root && (state.screen == nil ? state.showsTitle : stage.scrolled || ScreenStage.isChat(state.screen) || state.screen == "graph" || ScreenStage.isBoard(state.screen)) ? store.heading(state.screen) ?? state.title : ""
-        if name.text != title { name.text = title; name.sizeToFit() }
+        if name.text != title {
+            // iOS measures a title view when it is given: one that was empty then would stay without width.
+            let empty = name.text?.isEmpty != false
+            name.text = title
+            name.sizeToFit()
+            if !root, empty { item.titleView = nil; item.titleView = name }
+        }
         if old == nil || turned || old?.back != state.back || old?.root != state.root { item.leftBarButtonItem = root ? nil : way(state.back) }
         if old == nil || turned || old?.actions != state.actions || old?.screen != state.screen {
             // What makes something new stands below, except beside a conversation, which has no row.

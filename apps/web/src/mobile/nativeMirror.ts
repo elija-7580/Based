@@ -41,7 +41,8 @@ export const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el
 const drawn = (el: Element) => el.getClientRects().length > 0;
 const off = (el: Element) => (el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true";
 const skipped = (el: Element) => el.matches(SKIP) || !drawn(el) && getComputedStyle(el).display !== "contents";
-const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
+/** Ein Punkt am Rand trennte am Desktop vom Nachbarn; allein in einer Zeile trennt er nichts. */
+const tidy = (text: string) => text.replace(/\s+/g, " ").replace(/^ ?· | · ?$/g, "").trim();
 
 /** Text eines Elements ohne das, was nur am Desktop zählt (Tasten) oder nicht vorgelesen wird. */
 function wordsOf(el: Element): string {

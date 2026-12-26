@@ -22,6 +22,10 @@ on:
         description: "Nur im Simulator bedienen: UI-Tests hell und dunkel, Bilder auf den Branch ci-logs"
         type: boolean
         default: false
+      tests:
+        description: "Mit simulator: nur diese UI-Tests, z. B. testChat testMail (leer: alle)"
+        type: string
+        default: ""
       testflight:
         description: "Signieren und als internen iOS- und Watch-Build zu TestFlight hochladen"
         type: boolean
@@ -55,7 +59,11 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.simulator && !inputs.inspect_build && !inputs.testflight }}
     name: Based im Simulator (Leiste, Kopf, Menüs)
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        look: [light, dark]
     permissions:
       contents: write # Bilder und Protokoll nach ci-logs
     steps:
@@ -78,6 +86,8 @@ jobs:
       - name: Bedienen und fotografieren
         env:
           BASED_PHOTOS: /tmp/out
+          BASED_LOOKS: ${{ matrix.look }}
+          BASED_TESTS: ${{ inputs.tests }}
         run: |
           set -o pipefail
           mkdir -p /tmp/out
@@ -88,7 +98,7 @@ jobs:
           mkdir -p /tmp/out
           grep -E "error:|warning: .*NativeBars|Test Case|\\*\\* |Assertion|failed" /tmp/ui-test.log | tail -n 200 > /tmp/out/summary.txt || true
           tail -n 300 /tmp/ui-test.log > /tmp/out/log.txt || true
-          bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME//\//-}/simulator"
+          bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME//\//-}/simulator-${{ matrix.look }}"
 
   ios:
     if: ${{ !inputs.inspect_build && !inputs.simulator }}

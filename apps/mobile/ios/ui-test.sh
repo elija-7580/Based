@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 # UI-Tests im eigenen Simulator „Based UI“ (nie der, der gerade offen ist). Bilder: $BASED_PHOTOS oder .build/photos.
 # Vorher `pnpm --filter @based/web build`. Nur einzelne Tests: BASED_TESTS="testChat testMail".
+# Nur hell oder dunkel: BASED_LOOKS=dark.
 set -eu
 cd "$(dirname "$0")"
 photos=${BASED_PHOTOS:-$PWD/.build/photos}
@@ -45,7 +46,7 @@ until xcrun simctl io "$device" screenshot "${TMPDIR:-/tmp}/based-ui-warm.png" >
   sleep 5
 done
 status=0
-for look in light dark; do
+for look in ${BASED_LOOKS:-light dark}; do
   xcrun simctl ui "$device" appearance "$look"
   # Jeder Test beginnt mit einer frischen App: Was der vorige geöffnet, abgehakt oder gefragt hat, ließ sonst den nächsten scheitern.
   for test in ${BASED_TESTS:-$(sed -n 's/^ *func \(test[A-Za-z]*\)().*/\1/p' UITests/BasedUITests.swift)}; do

@@ -101,7 +101,7 @@ export function NativeCalendar(p: NativeCalendarProps) {
       ...(p.sets.length ? [{ id: "sets", label: "Sets", symbol: "square.stack", choices: p.sets }] : []),
     ],
     day: dayNumber(day), today: dayNumber(today), weekStart: p.first, columns, zoom, ...(work ? { work: [work.from, work.to] as [number, number] } : {}),
-    open: Math.floor(firstVisibleMinute(now, day === today, dayEntries(p.events, day), 480) / 60) * 60,
+    open: openingHour(now, day === today, dayEntries(p.events, day), day),
     days, marks, ...(p.searching ? { searching: true as const } : {}), ...(p.canWrite ? { create: true as const } : {}), ...(p.note ? { note: p.note } : {}),
     ...(listed && !p.searching && p.pages < 13 ? { more: true as const } : {}),
     ...(p.empty ? { empty: p.empty } : listed && !days.length ? { empty: p.searching ? { title: "No matches", text: "Searched the last month and the next six.", symbol: "magnifyingglass" } : { title: "No events", text: `Nothing planned in the next ${LIST_DAYS * p.pages} days.`, symbol: "calendar" } } : {}),
@@ -121,6 +121,13 @@ export function NativeCalendar(p: NativeCalendarProps) {
     },
   });
   return <div hidden data-native-page="calendar" />;
+}
+
+/** Volle Stunde, mit der der Tag beginnt. Ein kurzer Termin, der dort schon läuft, steht ganz da: Sein Name läge sonst über dem Rand. */
+export function openingHour(now: number, isToday: boolean, entries: readonly CalendarEvent[], day: number) {
+  const at = Math.floor(firstVisibleMinute(now, isToday, entries, 480) / 60) * 60;
+  const cut = entries.filter((e) => !e.allDay).map((e) => [Math.floor((e.startMs - day) / 60_000), Math.floor((e.endMs - day) / 60_000)] as const).filter(([from, to]) => from < at && to > at && at - from <= 90);
+  return Math.max(0, Math.floor(Math.min(at, ...cut.map(([from]) => from)) / 60) * 60);
 }
 
 const hour = (h: number) => String(h).padStart(2, "0") + ":00";
