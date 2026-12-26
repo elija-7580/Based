@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Runs before the workspace, only in its own page. It gives the web part the same two ports it has on the iPhone and
-// answers what the app asks. `pages: false`: pages with text stay in the workspace, this shell has no field for them yet.
+// answers what the app asks.
 (() => {
   const port = window.basedShellPort;
   if (!port || window.top !== window) return;
@@ -38,7 +38,7 @@
     basedBars: { postMessage: (body) => ask("bars", body) },
     basedCapture: { postMessage: (body) => ask("capture", body) },
   } } });
-  window.basedShell = { screens: true, pages: false };
+  window.basedShell = { screens: true };
   // A web view has no downloads. What the workspace saves as a file goes to the share sheet.
   const save = (link) => {
     if (!link?.hasAttribute("download") || !link.href.startsWith("blob:")) return false;

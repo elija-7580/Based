@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.sp
  */
 class Palette(val dark: Boolean) {
     val ground = pair(0xF7F7F6, 0x141517) // phone-ground
+    /** Behind a page with text. */
+    val paper = pair(0xFFFFFF, 0x141517) // phone-paper
     val card = pair(0xFFFFFF, 0x1C1D20) // phone-card
     val panel = pair(0xFFFFFF, 0x202125) // phone-panel
     val well = pair(0xF1F1EF, 0x2B2D31) // phone-panel-well

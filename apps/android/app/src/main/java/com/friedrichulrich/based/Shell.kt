@@ -165,7 +165,7 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
 
     companion object {
         private const val KEPT = 6
-        private val DEEP = listOf("list:", "thread:", "chat:", "panel:")
+        private val DEEP = listOf("list:", "page:", "thread:", "chat:", "panel:")
         fun isDeep(screen: String?) = screen != null && (screen == "calendar" || DEEP.any(screen::startsWith))
         fun isThread(screen: String?) = screen?.startsWith("thread:") == true
         fun isChat(screen: String?) = screen?.startsWith("chat:") == true

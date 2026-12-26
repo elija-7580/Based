@@ -3,6 +3,8 @@
 package com.friedrichulrich.based
 
 import com.friedrichulrich.based.model.BarsState
+import com.friedrichulrich.based.model.PageLine
+import com.friedrichulrich.based.model.PagePatch
 import com.friedrichulrich.based.model.Tick
 import com.friedrichulrich.based.model.read
 import java.io.ByteArrayInputStream
@@ -11,9 +13,11 @@ import java.util.UUID
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -71,5 +75,64 @@ class RulesTest {
         assertEquals(Tick(3, "Wed"), read<Tick>(Json.parseToJsonElement("""[3,"Wed"]""")))
         assertNotNull(read<BarsState>(Json.parseToJsonElement("""{"tabs":[{"id":"home","label":"Home","symbol":"house","later":true}],"tab":"home","title":"Home","showsTitle":true,"actions":[],"covered":false,"look":"system","new":{}}""")))
         assertNull(read<Tick>(Json.parseToJsonElement("""{"day":3}""")))
+    }
+
+    // A page with text
+
+    private fun line(id: String, text: String) = PageLine(id, "text", 0, listOf(PageLine.Run(text)))
+    private fun patch(at: Int, gone: Int, vararg lines: PageLine, ack: Int = 0, first: Boolean? = null, feed: String = "a") = PagePatch("p", feed, 1, ack, first, at, gone, lines.toList())
+
+    @Test fun onlyWhatReallyDiffersGoesOut() {
+        // Keyboards replace the whole word: "hel" became "hell".
+        assertEquals(Typed(3, 3, 4), Typed(0, 3, 4).trim("hel\n", "hell\n", 4))
+        // A correction in the middle: "teh cat" to "the cat".
+        assertEquals(Typed(1, 3, 3), Typed(0, 3, 3).trim("teh cat\n", "the cat\n", 3))
+        // The break behind a typed letter was counted as changed too.
+        assertEquals(Typed(1, 1, 2), Typed(1, 2, 3).trim("-\n", "- \n", 2))
+        // Never through the middle of an emoji: 😀 became 😁.
+        assertEquals(Typed(0, 2, 2), Typed(0, 2, 2).trim("\uD83D\uDE00\n", "\uD83D\uDE01\n", 2))
+    }
+
+    @Test fun severalChangesAreOneEdit() {
+        // Typed "ab" at 5, then the "b" was taken away again.
+        assertEquals(Typed(5, 5, 6), Typed(5, 5, 6).and(6, 0, 1).and(6, 1, 0))
+        // Then more than what was typed goes: the letters before and behind belong to the old text.
+        assertEquals(Typed(3, 7, 3), Typed(5, 5, 7).and(3, 6, 0))
+    }
+
+    @Test fun textsAreComparedFromBothEnds() {
+        assertEquals(1 to 2, apart("abcd", "aXcd"))
+        assertEquals(3 to 0, apart("aaa", "aaaa"))
+        assertEquals(0 to 0, apart("\uD83D\uDE00", "\uD83D\uDE01"))
+        val starts = intArrayOf(0, 4, 5, 9)
+        assertEquals(listOf(0, 0, 1, 2, 2, 2), listOf(0, 3, 4, 5, 8, 9).map { lineAt(it, starts) })
+    }
+
+    @Test fun aPageTakesItsChanges() {
+        val doc = PageDoc("p")
+        assertTrue(doc.take(patch(0, 0, line("1", "One"), line("2", "Two"), first = true)))
+        assertEquals(0..1, doc.changed)
+        doc.shown()
+        assertTrue(doc.take(patch(1, 1, line("2", "Two!"), line("3", "Three"))))
+        assertEquals(listOf("One", "Two!", "Three"), doc.lines.map { it.text })
+        assertEquals(1..2, doc.changed)
+        // Two changes before the field has taken over the first.
+        assertTrue(doc.take(patch(0, 1)))
+        assertEquals(0..1, doc.changed)
+        // Not everything we sent is in there yet.
+        assertEquals(1, doc.next())
+        assertFalse(doc.settled)
+        assertTrue(doc.take(patch(0, 0, ack = 1)))
+        assertTrue(doc.settled)
+        // A part of another feed, or of lines that never came: the workspace has to start again.
+        assertFalse(doc.take(patch(0, 0, feed = "b")))
+        assertFalse(doc.take(patch(5, 1)))
+    }
+
+    @Test fun anAddressBecomesWhole() {
+        assertEquals("https://based.example", wholeLink(" based.example "))
+        assertEquals("mailto:mia@based.example", wholeLink("mia@based.example"))
+        assertEquals("based://page/1", wholeLink("based://page/1"))
+        assertEquals("", wholeLink("  "))
     }
 }

@@ -482,9 +482,9 @@ fun Follow(shell: Shell, name: String, state: LazyListState) {
 
 /** The same for a screen that is one long column. */
 @Composable
-fun Follow(shell: Shell, name: String, state: ScrollState) {
+fun Follow(shell: Shell, name: String, state: ScrollState, end: (() -> Int)? = null) {
     val edge = with(LocalDensity.current) { 44.dp.roundToPx() }
-    val gone by remember(state) { derivedStateOf { state.value > edge } }
+    val gone by remember(state) { derivedStateOf { state.value > (end?.invoke() ?: edge) } }
     val open = shell.screen == name
     LaunchedEffect(gone, open) { if (open) shell.scrolled = gone }
     val first = remember { shell.tops }

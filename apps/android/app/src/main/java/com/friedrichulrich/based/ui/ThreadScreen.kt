@@ -244,8 +244,8 @@ private fun MailPicture(store: Store, message: String, file: MailFile) {
 }
 
 /** A picture from Base64, no larger than asked: the longer side is at most twice `most`. */
-fun small(data: String, most: Int): ImageBitmap? = runCatching {
-    val bytes = Base64.decode(data.substringAfter("base64,"), Base64.DEFAULT)
+fun small(data: String, most: Int): ImageBitmap? = runCatching { Base64.decode(data.substringAfter("base64,"), Base64.DEFAULT) }.getOrNull()?.let { small(it, most) }
+fun small(bytes: ByteArray, most: Int): ImageBitmap? = runCatching {
     val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, size)
     var by = 1

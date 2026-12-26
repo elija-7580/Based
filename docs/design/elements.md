@@ -517,6 +517,20 @@ formatierte Entwürfe in Mail, der erste Start mit seiner Tour und Seiten, in de
   dieser Schirme ändert, ändert auch das Modell.
 - Geprüft: `e2e/phone-swiftui.spec.ts`, `e2e/phone-lists.spec.ts`, `e2e/phone-mail.spec.ts` (was das Web beschreibt), `apps/mobile/ios/UITests` (was man sieht und tippt).
 
+#### In Compose (Android, seit 26. 12. 2026)
+
+Die Android-App (`apps/android`) zeichnet dieselben Schirme aus denselben Beschreibungen (`useNativePart`), in Jetpack
+Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abweichungen, weil Android es so macht:
+
+- Zurück geht die Geste oder Taste von Android: erst Menü oder Tastatur, dann Blatt, dann Schirm. Nur auf Home verlässt sie die App.
+- Menüs, Blätter und Rückfragen sind die von Material 3 in den Farben von Based, ohne deren Schatten und Tönungen.
+- Schrift ist die des Systems und folgt der eingestellten Schriftgröße.
+- Vibration nutzt die vordefinierten Muster des Geräts, mit denselben Bedeutungen (`Haptics.kt`).
+- Zeilen und Karten verschiebt das Menü der Zeile.
+- Seiten mit Text sind ein einziges Textfeld von Android (`PageField.kt`). Regeln und Befehle bleiben im Web, das Feld meldet nur, was sich geändert hat. Die Leiste steht über der Tastatur, „Turn into“ und „Color“ an ihrer Stelle.
+- Der Platz unter Leisten kommt aus der Hülle (`--safe-top` und so weiter in `styles.css`), nie direkt aus `env()`.
+- Geprüft: `apps/android/app/src/androidTest`. Farben: `Look.kt`, geprüft gegen `tokens.json`.
+
 #### Gefühl und Bewegung in der iPhone-App (seit 25. 12. 2026)
 
 Elija, 25. 12. 2026, 03:16: „Die ist bis jetzt nicht nativ, die spielt sich nicht nativ an. Kein Feedback, keine

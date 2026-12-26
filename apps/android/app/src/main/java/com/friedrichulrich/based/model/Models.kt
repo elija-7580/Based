@@ -159,6 +159,60 @@ object TickReader : KSerializer<Tick> {
     }
 }
 
+// A page with text
+
+/** Title and what stands around the text (apps/web/src/mobile/NativePage.tsx). */
+@Serializable data class PageModel(
+    val page: String, val title: String, val icon: String? = null, val iconImage: String? = null, val detail: String? = null, val cover: String? = null,
+    val readOnly: Boolean? = null, val links: List<RowModel>, val linksTitle: String? = null, val focus: Focus? = null, val find: Int? = null,
+) {
+    @Serializable data class Focus(val at: String, val rev: Double)
+}
+
+/** One block of a page, as a line of the text (apps/web/src/mobile/pageText.ts). */
+@Serializable data class PageLine(
+    val id: String, val kind: String, val depth: Int, val runs: List<Run>? = null, val mark: String? = null, val on: Boolean? = null, val folds: Boolean? = null,
+    val color: String? = null, val box: String? = null, val boxColor: String? = null, val thing: Thing? = null,
+) {
+    @Serializable data class Run(val t: String, val m: String? = null, val color: String? = null, val link: String? = null, val atom: Boolean? = null)
+    @Serializable data class Thing(val title: String, val detail: String? = null, val lead: Lead? = null, val image: String? = null, val divider: Boolean? = null, val link: String? = null)
+    val text: String get() = if (thing != null) "\uFFFC" else runs.orEmpty().joinToString("") { it.t }
+}
+@Serializable data class PageSuggestion(val id: String, val title: String, val detail: String? = null, val lead: Lead? = null)
+
+/** From line `at` on, `gone` lines go and `lines` come. `ack` is the last edit of ours it contains. */
+@Serializable data class PagePatch(
+    val page: String, val feed: String, val rev: Int, val ack: Int, val first: Boolean? = null, val at: Int, val gone: Int,
+    val lines: List<PageLine>, val caret: Caret? = null, val suggest: List<PageSuggestion>? = null,
+) {
+    @Serializable data class Caret(val from: Int, val to: Int)
+}
+
+/** A property of a row. What a field may become is decided by the workspace (apps/web/src/mobile/NativeFields.tsx). */
+@Serializable data class PropertyModel(
+    val id: String, val label: String, val text: String, val symbol: String, val edit: String? = null, val source: String? = null, val keys: String? = null,
+    val unit: String? = null, val on: Boolean? = null, val choices: List<Choice>? = null, val many: Boolean? = null, val date: Date? = null, val link: String? = null,
+    val pages: List<Linked>? = null, val pills: List<Pill>? = null, val state: String? = null,
+) {
+    @Serializable data class Pill(val label: String, val color: String)
+    @Serializable data class Date(val start: String, val end: String? = null, val time: Boolean? = null)
+    @Serializable data class Linked(val id: String, val label: String)
+    /** A box without its tick is an answer too: taken away it would be gone right after the tap. */
+    val empty: Boolean get() = text.isEmpty() && on == null && pills == null
+}
+@Serializable data class FieldsModel(val page: String, val fields: List<PropertyModel>, val failed: String? = null)
+@Serializable data class RunLinkModel(val page: String, val row: RowModel)
+@Serializable data class SubtasksModel(val page: String, val rows: List<RowModel>, val done: Int, val create: Boolean? = null)
+@Serializable data class TalkModel(
+    val page: String, val items: List<Post>, val quick: List<Choice>, val writable: Boolean? = null, val assign: Boolean? = null, val busy: Boolean? = null, val error: String? = null,
+) {
+    @Serializable data class Post(
+        val id: String, val who: String, val `when`: String, val text: List<Block>? = null, val source: String? = null, val state: String? = null, val line: String? = null,
+    )
+}
+/** What a search inside a field finds. */
+@Serializable data class FoundModel(val choices: List<Choice>, val add: String? = null, val hint: String? = null)
+
 /** An entry of a menu. Without words it divides, with a heading it names what follows. */
 @Serializable data class MenuItem(
     val label: String? = null, val symbol: String? = null, val detail: String? = null, val heading: String? = null,

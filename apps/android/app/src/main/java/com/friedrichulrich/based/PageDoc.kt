@@ -1,0 +1,135 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+package com.friedrichulrich.based
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.friedrichulrich.based.model.FieldsModel
+import com.friedrichulrich.based.model.PageLine
+import com.friedrichulrich.based.model.PageModel
+import com.friedrichulrich.based.model.PagePatch
+import com.friedrichulrich.based.model.PageSuggestion
+import com.friedrichulrich.based.model.RunLinkModel
+import com.friedrichulrich.based.model.SubtasksModel
+import com.friedrichulrich.based.model.TalkModel
+
+/** A page as the workspace last described it. The text itself lives in the field; this holds what it should become. */
+@Stable
+class PageDoc(val id: String) {
+    var model by mutableStateOf<PageModel?>(null)
+    // What stands around the text when the page is a row of a database.
+    var fields by mutableStateOf<FieldsModel?>(null)
+    var run by mutableStateOf<RunLinkModel?>(null)
+    var subtasks by mutableStateOf<SubtasksModel?>(null)
+    var talk by mutableStateOf<TalkModel?>(null)
+    var suggest by mutableStateOf<List<PageSuggestion>>(emptyList()); private set
+    /** A comment that was written and not sent. */
+    var draft = ""
+    var allFields by mutableStateOf(false)
+    /** The last wish for the caret that was granted, and the last search. They outlive the screen. */
+    var focused = 0.0
+    var found: Int? = null
+
+    var lines: List<PageLine> = emptyList(); private set
+    var feed = ""; private set
+    var rev = 0; private set
+    var ack = 0; private set
+    var caret: PagePatch.Caret? = null; private set
+    /** Lines that changed since the field took over the last state: from, and to without it. */
+    var changed: IntRange? = null; private set
+    var textChanged: (() -> Unit)? = null
+    private var seq = 0
+
+    /** Everything we sent is in what the workspace says now. */
+    val settled: Boolean get() = ack >= seq
+
+    fun take(patch: PagePatch): Boolean {
+        if (patch.first == true) {
+            feed = patch.feed
+            seq = 0
+            lines = emptyList()
+            suggest = emptyList()
+            changed = null
+        }
+        if (patch.feed != feed || patch.at < 0 || patch.gone < 0 || patch.at + patch.gone > lines.size) return false
+        lines = lines.subList(0, patch.at) + patch.lines + lines.subList(patch.at + patch.gone, lines.size)
+        rev = patch.rev
+        ack = patch.ack
+        caret = patch.caret
+        patch.suggest?.let { suggest = it }
+        val to = patch.at + patch.lines.size
+        val old = changed
+        changed = when {
+            patch.first == true -> 0 until lines.size
+            old == null -> patch.at until to
+            else -> {
+                // The lines counted before may have moved with this patch.
+                val before = old.last + 1
+                val end = if (before > patch.at + patch.gone) before + patch.lines.size - patch.gone else minOf(before, to)
+                minOf(old.first, patch.at) until maxOf(end, to)
+            }
+        }
+        textChanged?.invoke()
+        return true
+    }
+
+    /** The field shows `lines` now. */
+    fun shown() { changed = null }
+    fun next(): Int = ++seq
+}
+
+/** Typed and not sent yet: `from`–`to` of the old text is now `from`–`end`. */
+data class Typed(val from: Int, val to: Int, val end: Int) {
+    /** One more change, at `at`: `gone` letters became `come`. */
+    fun and(at: Int, gone: Int, come: Int): Typed {
+        val before = at + gone
+        val more = maxOf(0, before - end)
+        return Typed(minOf(from, at), to + more, end + more + come - gone)
+    }
+
+    /**
+     * Keyboards replace the whole word with every letter. Sent like that, a word in bold would lose its look, so only what
+     * really differs goes out. Not past the caret: the answer places it at the end of what went out.
+     */
+    fun trim(old: CharSequence, now: CharSequence, caret: Int): Typed {
+        if (to > old.length || end > now.length) return this
+        var (a, b, c) = this
+        while (b > a && c > maxOf(a, caret) && old[b - 1] == now[c - 1]) { b--; c-- }
+        // Never through the middle of an emoji.
+        if (b < old.length && c < now.length && now[c].isLowSurrogate()) { b++; c++ }
+        while (a < b && a < c && old[a] == now[a]) a++
+        if (a > 0 && now[a - 1].isHighSurrogate()) a--
+        return Typed(a, b, c)
+    }
+}
+
+/** Where two texts differ: the first `head` and the last `tail` letters are the same. */
+fun apart(old: CharSequence, new: CharSequence): Pair<Int, Int> {
+    val most = minOf(old.length, new.length)
+    var head = 0
+    while (head < most && old[head] == new[head]) head++
+    if (head > 0 && old[head - 1].isHighSurrogate()) head--
+    var tail = 0
+    while (tail < most - head && old[old.length - 1 - tail] == new[new.length - 1 - tail]) tail++
+    if (tail > 0 && new[new.length - tail].isLowSurrogate()) tail--
+    return head to tail
+}
+
+/** The line at a place of the text. `starts` holds where each begins, and at its end the length of all. */
+fun lineAt(place: Int, starts: IntArray): Int {
+    var low = 0
+    var high = maxOf(0, starts.size - 2)
+    while (low < high) {
+        val middle = (low + high + 1) / 2
+        if (starts[middle] <= place) low = middle else high = middle - 1
+    }
+    return low
+}
+
+/** What a hand writes as an address, as a whole one. */
+fun wholeLink(typed: String): String {
+    val text = typed.trim()
+    return if (text.isEmpty() || ':' in text) text else if ('@' in text) "mailto:$text" else "https://$text"
+}

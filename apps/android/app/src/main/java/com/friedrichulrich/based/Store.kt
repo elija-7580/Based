@@ -14,15 +14,21 @@ import com.friedrichulrich.based.model.CalendarModel
 import com.friedrichulrich.based.model.ChatModel
 import com.friedrichulrich.based.model.ComposeModel
 import com.friedrichulrich.based.model.ConnectedModel
+import com.friedrichulrich.based.model.FieldsModel
 import com.friedrichulrich.based.model.FormModel
 import com.friedrichulrich.based.model.HomeModel
 import com.friedrichulrich.based.model.InboxModel
 import com.friedrichulrich.based.model.ListModel
+import com.friedrichulrich.based.model.PageModel
+import com.friedrichulrich.based.model.PagePatch
 import com.friedrichulrich.based.model.PanelModel
 import com.friedrichulrich.based.model.RowAction
 import com.friedrichulrich.based.model.RowModel
+import com.friedrichulrich.based.model.RunLinkModel
 import com.friedrichulrich.based.model.SearchModel
 import com.friedrichulrich.based.model.Section
+import com.friedrichulrich.based.model.SubtasksModel
+import com.friedrichulrich.based.model.TalkModel
 import com.friedrichulrich.based.model.ThreadModel
 import com.friedrichulrich.based.model.TurnModel
 import com.friedrichulrich.based.model.TurnsPatch
@@ -39,7 +45,7 @@ import kotlinx.serialization.json.JsonNull
 
 /** A part of the workspace that Compose draws. The names are those of NativeParts (apps/web/src/mobile/nativeScreens.ts). */
 @Suppress("EnumEntryName")
-enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, panel }
+enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, panel, page, text, fields, run, subtasks, talk }
 
 /** One message, observed alone: while an answer grows, only its own view is drawn again. */
 @Stable
@@ -99,6 +105,9 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     val lists = mutableStateMapOf<String, ListModel>()
     /** Areas without a screen of their own, by address. */
     val panels = mutableStateMapOf<String, PanelModel>()
+    /** Pages with text, also before their first words have arrived. */
+    private val docs = HashMap<String, PageDoc>()
+    fun doc(page: String): PageDoc = docs.getOrPut(page) { PageDoc(page) }
     var dating by mutableStateOf<Dating?>(null)
     /** Screens at the start of a place. Its capsule says the name already, so they begin with their content. */
     var roots by mutableStateOf(setOf("home", "inbox")); private set
@@ -121,6 +130,12 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             Part.chat -> chat = read(value) ?: return empty
             Part.turns -> return turns.take(read(value) ?: return empty)
             Part.panel -> (read<PanelModel>(value) ?: return empty).let { panels[it.page] = it }
+            Part.page -> (read<PageModel>(value) ?: return empty).let { doc(it.page).model = it }
+            Part.text -> return (read<PagePatch>(value) ?: return empty).let { doc(it.page).take(it) }
+            Part.fields -> (read<FieldsModel>(value) ?: return empty).let { doc(it.page).fields = it }
+            Part.run -> (read<RunLinkModel>(value) ?: return empty).let { doc(it.page).run = it }
+            Part.subtasks -> (read<SubtasksModel>(value) ?: return empty).let { doc(it.page).subtasks = it }
+            Part.talk -> (read<TalkModel>(value) ?: return empty).let { doc(it.page).talk = it }
             Part.form -> { form = read(value); return empty || form != null }
             Part.compose -> { compose = read(value); return empty || compose != null }
             Part.approval -> { approval = read(value); return empty || approval != null }
@@ -134,7 +149,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     /** A page that loads again starts from nothing: no sheet may stay that nobody answers. */
     fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; dating = null; gone = emptySet() }
 
-    /** `screen` is a list or a conversation: "list:…", "thread:…", "chat:…", "panel:…". */
+    /** `screen` is a list, a page or a conversation: "list:…", "page:…", "thread:…", "chat:…", "panel:…". */
     fun forget(screen: String) {
         val id = screen.substringAfter(':')
         when (screen.substringBefore(':')) {
@@ -142,6 +157,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             "chat" -> { chat = null; turns.clear() }
             "panel" -> panels.remove(id)
             "list" -> lists.remove(id)
+            "page" -> { docs.remove(id); links.remove(id) }
         }
     }
 

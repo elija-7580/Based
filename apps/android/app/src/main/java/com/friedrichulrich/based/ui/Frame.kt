@@ -119,7 +119,7 @@ fun StageView(shell: Shell) = Themed(shell) {
                     translationX = size.width * if (name == slide.to) { if (deeper) 1 - done else -(1 - done) * aside } else { if (deeper) -done * aside else done }
                 }.background(palette.ground)) {
                     holder.SaveableStateProvider(name) { Screen(shell, name) }
-                    TopFade(room.top)
+                    TopFade(room.top, if (name.startsWith("page:")) palette.paper else palette.ground)
                 }
             }
         }
@@ -135,6 +135,7 @@ private fun Screen(shell: Shell, name: String) {
         name == "search" -> SearchScreen(shell)
         name == "calendar" -> CalendarScreen(shell)
         name.startsWith("list:") -> ListScreen(shell, id)
+        name.startsWith("page:") -> PageScreen(shell, id)
         name.startsWith("thread:") -> ThreadScreen(shell, id)
         name.startsWith("chat:") -> ChatScreen(shell, name)
         name.startsWith("panel:") -> PanelScreen(shell, id)
@@ -143,8 +144,7 @@ private fun Screen(shell: Shell, name: String) {
 
 /** What rolls away fades into the ground behind the clock and the bar, as in the workspace (phone/native.css). */
 @Composable
-private fun TopFade(height: Dp) {
-    val ground = palette.ground
+private fun TopFade(height: Dp, ground: Color) {
     Box(Modifier.fillMaxWidth().height(height).drawBehind { drawRect(Brush.verticalGradient(0f to ground, 0.86f to ground.copy(alpha = 0.96f), 1f to ground.copy(alpha = 0f))) })
 }
 

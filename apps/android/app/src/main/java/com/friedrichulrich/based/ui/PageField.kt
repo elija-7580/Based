@@ -1,0 +1,678 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+package com.friedrichulrich.based.ui
+
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.text.Editable
+import android.text.InputType
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.TextWatcher
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.inputmethod.BaseInputConnection
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
+import com.friedrichulrich.based.Haptics
+import com.friedrichulrich.based.PageDoc
+import com.friedrichulrich.based.Part
+import com.friedrichulrich.based.R
+import com.friedrichulrich.based.Store
+import com.friedrichulrich.based.Typed
+import com.friedrichulrich.based.apart
+import com.friedrichulrich.based.lineAt
+import com.friedrichulrich.based.model.PageLine
+import com.friedrichulrich.based.text
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+
+private const val EDITABLE = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+private const val WORDS = EDITABLE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+private const val CODE = EDITABLE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+private const val BLOCKS = "application/x-based-blocks"
+private const val SOFT = '\u2028'
+
+/**
+ * The text of a page, all of it in one field of Android. What is typed stands there at once and goes to the workspace as
+ * "from–to became this". There it runs through the same commands as in the browser, and what they made of it comes back
+ * (apps/web/src/mobile/pageText.ts). The field takes that over once it contains everything it has sent itself. The rules
+ * are those of PageScreen.swift; selection, the magnifier, spelling and dictation are those of Android.
+ */
+@SuppressLint("ViewConstructor")
+class PageField(context: Context, private val store: Store, private val doc: PageDoc, private val scope: CoroutineScope, private val ink: PageInk, margin: Int) : EditText(context) {
+    /** Backspace before the first letter leads up to the title. */
+    var up: () -> Unit = {}
+    var follow: (String) -> Unit = {}
+    /** The caret has a new place, in the coordinates of this view. */
+    var moved: (Rect) -> Unit = {}
+
+    // For the bar above the keyboard.
+    var writing by mutableStateOf(false); private set
+    /** The kind of the block at the caret, and the marks of what is typed next. */
+    var kind by mutableStateOf("text"); private set
+    var marksOn by mutableStateOf(""); private set
+    /** Nothing but one empty line: the page says what it is for. */
+    var blank by mutableStateOf(false); private set
+    /** What "Find in page" has found, and which of them is meant. */
+    var hits by mutableStateOf<List<IntRange>>(emptyList()); private set
+    var hit by mutableStateOf(0); private set
+
+    var readOnly = false
+        set(next) { if (field != next) { field = next; isCursorVisible = !next; showSoftInputOnFocus = !next } }
+
+    /** False while the parent is made: it calls some of the functions below before the fields of this class exist. */
+    private var ready = false
+    /** Our own change of the text, not one of the keyboard. */
+    private var applying = false
+    /** The last state of the workspace this field shows. */
+    private var shown = 0
+    private var pending: Typed? = null
+    /** The text as the workspace knows it from us, without `pending`. */
+    private var known = ""
+    /** Bold and the like, switched on without a selection: they hold for what is typed next. */
+    private var marks: String? = null
+    /** The selection right after the last edit went out. If it has moved since, the answer must not pull it back. */
+    private var sent: Pair<Int, Int>? = null
+    private var room = 0
+    private val pictures = HashMap<String, Bitmap>()
+    private val keyboard get() = context.getSystemService(InputMethodManager::class.java)
+    private val send = Runnable { flush() }
+    private val taken: () -> Unit = { apply() }
+
+    init {
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        id = R.id.page_text
+        background = null
+        setPadding(margin, 0, margin, 0)
+        includeFontPadding = false
+        setTextColor(ink.text)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ink.size("text"))
+        setLineSpacing(ink.dp(3), 1f)
+        highlightColor = ink.palette.accent.copy(alpha = 0.26f).toArgb()
+        setRawInputType(WORDS)
+        imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        isVerticalScrollBarEnabled = false
+        overScrollMode = OVER_SCROLL_NEVER
+        importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO
+        if (Build.VERSION.SDK_INT >= 29) {
+            textCursorDrawable = Caret()
+            listOf(textSelectHandle, textSelectHandleLeft, textSelectHandleRight).forEach { it?.mutate()?.setTint(ink.palette.accent.toArgb()) }
+        }
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                if (applying || before == 0 && count == 0) return
+                pending = pending?.and(start, before, count) ?: Typed(start, start + before, start + count)
+            }
+            override fun afterTextChanged(s: Editable) {
+                // A keyboard changes a word in several steps. Together they are one edit.
+                if (!applying) { removeCallbacks(send); post(send) }
+            }
+        })
+        ready = true
+        doc.textChanged = taken
+        apply(true)
+    }
+
+    /** A new field may stand there already, for example in other colours. */
+    fun close() { flush(); removeCallbacks(send); if (doc.textChanged === taken) doc.textChanged = null }
+
+    // From the keyboard to the workspace
+
+    private fun flush() {
+        val held = pending ?: return
+        if (applying) return
+        pending = null
+        val now = text
+        val out = held.trim(known, now, selectionStart)
+        val words = plain(out.from, max(out.from, out.end))
+        known = now.toString()
+        if (out.from == out.to && words.isEmpty()) return
+        val edit = mutableMapOf<String, Any?>("op" to "text", "from" to out.from, "to" to out.to, "insert" to words)
+        marks?.let { if (words.isNotEmpty()) { edit["marks"] = it; marks = null } }
+        tell(edit)
+    }
+
+    /** A piece of the text with its soft breaks as the workspace writes them. */
+    private fun plain(from: Int, to: Int): String {
+        val piece = StringBuilder(text.subSequence(from, to).toString())
+        for (soft in text.getSpans(from, to, SoftMark::class.java)) text.getSpanStart(soft).takeIf { it in from until to }?.let { piece.setCharAt(it - from, SOFT) }
+        return piece.toString()
+    }
+
+    /** A command. What was typed before it goes first. */
+    fun edit(vararg edit: Pair<String, Any?>) {
+        flush()
+        tell(mapOf(*edit))
+    }
+
+    fun here(op: String, vararg more: Pair<String, Any?>) = edit("op" to op, "from" to selectionStart, "to" to selectionEnd, *more)
+
+    private fun tell(edit: Map<String, Any?>) {
+        if (doc.feed.isEmpty() || readOnly && edit["op"] !in setOf("check", "fold")) return
+        sent = selectionStart to selectionEnd
+        store.act(Part.page, "edit", doc.feed, shown, doc.next(), edit)
+        blank = false
+    }
+
+    // From the workspace into the text
+
+    private fun apply(all: Boolean = false) {
+        if (applying) return
+        val changed = (if (all) 0 until doc.lines.size else doc.changed) ?: return
+        if (!doc.settled || pending != null) return
+        applying = true
+        val lines = doc.lines
+        val starts = IntArray(lines.size + 1)
+        val whole = StringBuilder()
+        lines.forEachIndexed { at, line -> starts[at] = whole.length; whole.append(line.text).append('\n') }
+        starts[lines.size] = whole.length
+        val seen = whole.toString().replace(SOFT, '\n')
+        val (head, tail) = apart(text, seen)
+        val outEnd = text.length - tail
+        val inEnd = seen.length - tail
+        val before = selectionStart to selectionEnd
+        // Lines the difference touches, and one more on each side: a ground ends where its neighbour is another.
+        var first = changed.first
+        var last = changed.last
+        val differs = outEnd > head || inEnd > head
+        if (differs) { first = min(first, lineAt(head, starts)); last = max(last, lineAt(inEnd, starts)) }
+        first = max(0, first - 1)
+        last = min(lines.size - 1, last + 1)
+        beginBatchEdit()
+        if (differs) text.replace(head, outEnd, seen, head, inEnd)
+        for (at in first..last) dress(lines, at, starts[at], starts[at + 1])
+        doc.shown()
+        shown = doc.rev
+        known = seen
+        val caret = doc.caret
+        val next = if (caret != null && (sent == null || sent == before)) caret.from to max(caret.from, caret.to) else {
+            fun move(at: Int) = if (at <= head) at else if (at >= outEnd) at + inEnd - outEnd else min(at, inEnd)
+            move(before.first) to max(move(before.first), move(before.second))
+        }
+        val from = next.first.coerceIn(0, text.length)
+        val to = next.second.coerceIn(from, text.length)
+        if (selectionStart != from || selectionEnd != to) setSelection(from, to)
+        endBatchEdit()
+        if (differs && hasFocus()) {
+            // The keyboard still holds the word it was writing. It has to look at the text again.
+            BaseInputConnection.removeComposingSpans(text)
+            keyboard.restartInput(this)
+        }
+        applying = false
+        sent = null
+        settle()
+        blank = lines.isEmpty() || lines.size == 1 && lines[0].kind == "text" && lines[0].text.isEmpty()
+        if (hits.isNotEmpty() && differs) hits = emptyList()
+        if (hasFocus() && (from to to) != before) reveal()
+        invalidate()
+    }
+
+    /** Everything about how a line looks lies in its spans. They are only touched where they differ: a line laid out again costs time. */
+    private fun dress(lines: List<PageLine>, at: Int, from: Int, to: Int) {
+        val line = lines[at]
+        val look = BlockLook.of(lines, at)
+        class Want(val from: Int, val to: Int, val span: Any, val flags: Int)
+        val want = ArrayList<Want>()
+        want += Want(from, to, BlockSpan(look, ink), Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
+        want += Want(from, to, RunSpan(look, "", "", "", false, ink), Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
+        line.thing?.let { want += Want(from, from + 1, ThingSpan(it, look, ink, { room }, pictures::get), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); it.image?.let(::load) }
+        var place = from
+        for (run in line.runs.orEmpty()) {
+            val end = place + run.t.length
+            run.t.forEachIndexed { index, letter -> if (letter == SOFT) want += Want(place + index, place + index + 1, SoftMark(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+            if (end > place && (run.m != null || run.color != null || run.link != null || run.atom == true)) {
+                // What is typed behind bold words is bold as well, behind a link it is not part of the link.
+                val whole = run.link != null || run.atom == true
+                want += Want(place, end, RunSpan(look, run.m.orEmpty(), run.color.orEmpty(), run.link.orEmpty(), run.atom == true, ink), if (whole) Spanned.SPAN_EXCLUSIVE_EXCLUSIVE else Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
+            }
+            place = end
+        }
+        val text = text
+        val have = text.getSpans(from, to, Any::class.java).filter { it is BlockSpan || it is RunSpan || it is ThingSpan || it is SoftMark }.filter {
+            val (a, b) = text.getSpanStart(it) to text.getSpanEnd(it)
+            a == b || a < to && b > from
+        }
+        val same = have.size == want.size && want.all { wish -> have.any { text.getSpanStart(it) == wish.from && text.getSpanEnd(it) == wish.to && alike(it, wish.span) } }
+        if (same) return
+        have.forEach(text::removeSpan)
+        want.forEach { text.setSpan(it.span, it.from, it.to, it.flags) }
+    }
+
+    private fun alike(a: Any, b: Any) = when {
+        a is BlockSpan && b is BlockSpan -> a.look == b.look
+        a is RunSpan && b is RunSpan -> a.same(b)
+        a is ThingSpan && b is ThingSpan -> a.thing == b.thing && a.look == b.look
+        else -> a is SoftMark && b is SoftMark
+    }
+
+    private fun load(source: String) {
+        if (source in pictures) return
+        scope.launch {
+            val image = picture(store, Part.page, source)?.asAndroidBitmap() ?: return@launch
+            pictures[source] = image
+            // The room was a guess. Now that the picture is there, its line is laid out again.
+            applying = true
+            for (span in text.getSpans(0, text.length, ThingSpan::class.java)) if (span.thing.image == source) {
+                val (from, to) = text.getSpanStart(span) to text.getSpanEnd(span)
+                text.removeSpan(span)
+                text.setSpan(ThingSpan(span.thing, span.look, ink, { room }, pictures::get), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            applying = false
+        }
+    }
+
+    // The caret
+
+    override fun onSelectionChanged(start: Int, end: Int) {
+        super.onSelectionChanged(start, end)
+        if (!ready || applying) return
+        // Behind the last break nothing is written yet. If the last line is empty, it is the one that is meant.
+        if (start == end && start == length() && start > 0 && (start == 1 || text[start - 2] == '\n')) { setSelection(start - 1); return }
+        if (pending != null) return
+        marks = null
+        if (doc.suggest.isNotEmpty() && (start to end) != sent) edit("op" to "close")
+        settle()
+        if (hasFocus()) reveal()
+    }
+
+    /** The block at the caret, and how the text before it looks. */
+    private fun style(): Pair<BlockLook, RunSpan?>? {
+        val at = selectionStart
+        val look = text.getSpans(at, min(at + 1, length()), BlockSpan::class.java).firstOrNull { at >= text.getSpanStart(it) && at < text.getSpanEnd(it) }?.look ?: return null
+        // With a selection its first letter counts, otherwise the letter before the caret, if it is one of this line.
+        val from = if (selectionEnd > at || at == 0 || text[at - 1] == '\n') at else at - 1
+        return look to runs(from).lastOrNull()
+    }
+    /** The one that says the most comes last. */
+    private fun runs(at: Int) = text.getSpans(at, at + 1, RunSpan::class.java).filter { at >= text.getSpanStart(it) && at < text.getSpanEnd(it) }.sortedByDescending { text.getSpanEnd(it) - text.getSpanStart(it) }
+
+    private fun settle() {
+        val now = style()
+        kind = now?.first?.kind ?: "text"
+        marksOn = marks ?: now?.second?.marks.orEmpty()
+        val type = if (kind == "code") CODE else WORDS
+        if (inputType != type) { setRawInputType(type); if (hasFocus()) keyboard.restartInput(this) }
+    }
+
+    fun reveal() {
+        post {
+            val line = layout?.getLineForOffset(selectionEnd) ?: return@post
+            moved(Rect(0, layout.getLineTop(line) + totalPaddingTop, width, layout.getLineBottom(line) + totalPaddingTop))
+        }
+    }
+
+    override fun onFocusChanged(on: Boolean, direction: Int, from: Rect?) {
+        super.onFocusChanged(on, direction, from)
+        if (!ready) return
+        writing = on && !readOnly
+        if (on) settle() else { flush(); if (doc.suggest.isNotEmpty()) edit("op" to "close") }
+    }
+
+    /** Into the text, with the keyboard. */
+    fun enter() {
+        requestFocus()
+        post { keyboard.showSoftInput(this, 0) }
+    }
+    fun leave() { keyboard.hideSoftInputFromWindow(windowToken, 0); clearFocus() }
+
+    // Commands
+
+    fun format(mark: String) {
+        if (selectionEnd > selectionStart) { here("format", "key" to mark); return }
+        flush()
+        val now = marks ?: style()?.second?.marks.orEmpty()
+        marks = if (mark in now) now.replace(mark, "") else now + mark
+        settle()
+    }
+
+    fun color(name: String) {
+        if (selectionEnd > selectionStart) here("format", "key" to "color", "value" to name.ifEmpty { false })
+        else if (name.isEmpty()) here("color") else here("color", "color" to name)
+    }
+
+    /** "/" and "@" as if they were typed: what they offer is filtered by typing on. */
+    fun sign(sign: String) {
+        val at = selectionStart
+        val free = at == 0 || text[at - 1].let { it.isWhitespace() || it == '(' }
+        text.replace(selectionStart, selectionEnd, if (free) "" else " ")
+        flush()
+        text.insert(selectionStart, sign)
+        flush()
+        keyboard.showSoftInput(this, 0)
+    }
+
+    /** The address at the caret, and what a link would stand on. */
+    fun linked(): Triple<Int, Int, String>? = if (selectionEnd > selectionStart) Triple(selectionStart, selectionEnd, style()?.second?.link.orEmpty()) else null
+    fun link(from: Int, to: Int, address: String) {
+        enter()
+        setSelection(from, to)
+        edit("op" to "format", "from" to from, "to" to to, "key" to "link", "value" to address.ifEmpty { false })
+    }
+
+    /** Backspace before the first letter: a heading becomes text first, then the caret goes up to the title. */
+    private fun backspaceAtStart() {
+        val first = doc.lines.firstOrNull()
+        if (first != null && first.kind != "text" && first.kind != "thing") { here("turn", "type" to "text"); return }
+        if (first?.kind == "text" && first.text.isEmpty() && doc.lines.size > 1) here("delete")
+        up()
+    }
+    private val atStart get() = !readOnly && selectionStart == 0 && selectionEnd == 0
+
+    override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
+        if (readOnly) return null
+        val own = super.onCreateInputConnection(info) ?: return null
+        return object : InputConnectionWrapper(own, false) {
+            override fun deleteSurroundingText(before: Int, after: Int): Boolean {
+                if (before > 0 && after == 0 && atStart) { backspaceAtStart(); return true }
+                return super.deleteSurroundingText(before, after)
+            }
+        }
+    }
+    override fun onCheckIsTextEditor() = !readOnly
+
+    override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
+        if (readOnly) return if (code == KeyEvent.KEYCODE_C && event.isCtrlPressed) super.onKeyDown(code, event) else false
+        when {
+            code == KeyEvent.KEYCODE_DEL && atStart -> backspaceAtStart()
+            code == KeyEvent.KEYCODE_TAB -> here(if (event.isShiftPressed) "outdent" else "indent")
+            // A new line inside the same block.
+            code == KeyEvent.KEYCODE_ENTER && event.isShiftPressed -> soften()
+            else -> return super.onKeyDown(code, event)
+        }
+        return true
+    }
+
+    private fun soften() {
+        val at = selectionStart
+        text.replace(at, selectionEnd, "\n")
+        text.setSpan(SoftMark(), at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        flush()
+    }
+
+    override fun onKeyShortcut(code: Int, event: KeyEvent): Boolean {
+        if (!readOnly && event.isCtrlPressed) when (code) {
+            KeyEvent.KEYCODE_Z -> { edit("op" to if (event.isShiftPressed) "redo" else "undo"); return true }
+            KeyEvent.KEYCODE_Y -> { edit("op" to "redo"); return true }
+            KeyEvent.KEYCODE_B -> { format("b"); return true }
+            KeyEvent.KEYCODE_I -> { format("i"); return true }
+            KeyEvent.KEYCODE_U -> { format("u"); return true }
+        }
+        return super.onKeyShortcut(code, event)
+    }
+
+    // The clipboard. Undo and redo belong to the workspace, which remembers every step, also those of other places.
+
+    override fun onTextContextMenuItem(id: Int): Boolean {
+        when (id) {
+            android.R.id.undo -> edit("op" to "undo")
+            android.R.id.redo -> edit("op" to "redo")
+            android.R.id.copy -> copyOut(false)
+            android.R.id.cut -> if (readOnly) copyOut(false) else copyOut(true)
+            android.R.id.paste -> pasteIn(false)
+            android.R.id.pasteAsPlainText -> pasteIn(true)
+            else -> return super.onTextContextMenuItem(id)
+        }
+        return true
+    }
+
+    private fun copyOut(cut: Boolean) {
+        val (from, to) = selectionStart to selectionEnd
+        if (from == to) return
+        flush()
+        val plain = plain(from, to).replace(SOFT, '\n').replace("\uFFFC", "")
+        setSelection(to)
+        scope.launch {
+            val copy = store.ask(Part.page, "copy", from, to) as? JsonObject
+            val clip = ClipData("Based", arrayOf("text/plain", BLOCKS), ClipData.Item(copy?.get("text").text ?: plain))
+            copy?.get("based").text?.let { clip.addItem(ClipData.Item(android.content.Intent().putExtra(BLOCKS, it))) }
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+            if (cut) edit("op" to "text", "from" to from, "to" to to, "insert" to "")
+        }
+    }
+
+    private fun pasteIn(plain: Boolean) {
+        val clip = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return
+        val item = clip.getItemAt(0)
+        val words = (item.text ?: item.coerceToText(context))?.toString().orEmpty()
+        if (words.isEmpty()) return
+        val more = ArrayList<Pair<String, Any?>>()
+        if (plain) more += "plain" to true else {
+            item.htmlText?.let { more += "html" to it }
+            if (clip.itemCount > 1) clip.getItemAt(1).intent?.getStringExtra(BLOCKS)?.let { more += "based" to it }
+        }
+        here("paste", "text" to words, *more.toTypedArray())
+    }
+
+    // Find in page
+
+    fun look(words: String) {
+        val all = ArrayList<IntRange>()
+        if (words.isNotBlank()) {
+            var at = text.indexOf(words, 0, true)
+            while (at >= 0) { all += at until at + words.length; at = text.indexOf(words, at + words.length, true) }
+        }
+        hits = all
+        go(0)
+    }
+    fun go(to: Int) {
+        if (hits.isEmpty()) { invalidate(); return }
+        hit = Math.floorMod(to, hits.size)
+        invalidate()
+        val line = layout?.getLineForOffset(hits[hit].first) ?: return
+        moved(Rect(0, layout.getLineTop(line), width, layout.getLineBottom(line)))
+    }
+
+    // Taps on what is not text
+
+    private sealed interface Target {
+        class Check(val id: String, val on: Boolean) : Target
+        class Fold(val id: String) : Target
+        class Open(val link: String) : Target
+    }
+    private var target: Target? = null
+    private var downAt = 0f to 0f
+
+    private fun target(px: Float, py: Float): Target? {
+        val layout = layout ?: return null
+        val x = px - totalPaddingLeft
+        val y = py - totalPaddingTop
+        if (y < 0 || y > layout.height) return null
+        val line = layout.getLineForVertical(y.toInt())
+        val from = layout.getLineStart(line)
+        val span = text.getSpans(from, min(from + 1, length()), BlockSpan::class.java).firstOrNull { from >= text.getSpanStart(it) && from < text.getSpanEnd(it) } ?: return null
+        val look = span.look
+        val (top, bottom) = words(span) ?: return null
+        if (y < top - ink.dp(8) || y > bottom + ink.dp(8)) return null
+        val indent = ink.dp(look.indent)
+        if (x < indent && x > indent - ink.dp(look.lead + 16)) {
+            if (look.kind == "todo") return Target.Check(look.id, look.on)
+            if (look.kind == "toggle" || look.folds) return Target.Fold(look.id)
+        }
+        look.thing?.let { return it.link?.let(Target::Open) }
+        val near = layout.getOffsetForHorizontal(line, x)
+        for (at in listOf(near, near - 1)) {
+            if (at < 0 || at >= length()) continue
+            val run = runs(at).firstOrNull { it.link.isNotEmpty() } ?: continue
+            // A mention always leads there. A link in the text does while nobody writes, otherwise the tap places the caret.
+            if (!run.atom && writing) continue
+            val (a, b) = layout.getPrimaryHorizontal(at) to layout.getPrimaryHorizontal(at + 1)
+            if (layout.getLineForOffset(at) == line && x >= min(a, b) - ink.dp(4) && (x <= max(a, b) + ink.dp(4) || b < a)) return Target.Open(run.link)
+        }
+        return null
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) { downAt = event.x to event.y; target = target(event.x, event.y) }
+        val meant = target ?: return super.onTouchEvent(event)
+        val slop = ViewConfiguration.get(context).scaledTouchSlop
+        if (event.actionMasked == MotionEvent.ACTION_CANCEL || abs(event.x - downAt.first) > slop || abs(event.y - downAt.second) > slop) target = null
+        else if (event.actionMasked == MotionEvent.ACTION_UP) { target = null; meet(meant) }
+        return true
+    }
+
+    private fun meet(it: Target) {
+        when (it) {
+            is Target.Check -> if (!readOnly) { store.haptics.play(if (it.on) Haptics.Kind.Light else Haptics.Kind.Medium); edit("op" to "check", "id" to it.id) }
+            is Target.Fold -> { store.haptics.play(Haptics.Kind.Soft); edit("op" to "fold", "id" to it.id) }
+            is Target.Open -> { store.haptics.play(Haptics.Kind.Soft); if (writing) leave(); follow(it.link) }
+        }
+    }
+
+    // Drawing
+
+    override fun onMeasure(wide: Int, high: Int) {
+        room = MeasureSpec.getSize(wide) - totalPaddingLeft - totalPaddingRight
+        super.onMeasure(wide, high)
+    }
+
+    /** From the top of the first to the bottom of the last line of a block, without the air around it. */
+    private fun words(span: BlockSpan): Pair<Float, Float>? {
+        val layout = layout ?: return null
+        val (from, to) = text.getSpanStart(span) to text.getSpanEnd(span)
+        if (from < 0 || to <= from) return null
+        val bottom = layout.getLineBottom(layout.getLineForOffset(to - 1)) - span.after - ink.dp(3)
+        return (layout.getLineTop(layout.getLineForOffset(from)) + span.before).toFloat() to bottom
+    }
+
+    private val brush = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: Canvas) {
+        val layout = layout
+        if (!ready || layout == null) { super.onDraw(canvas); return }
+        val blocks = text.getSpans(0, length(), BlockSpan::class.java)
+        canvas.save()
+        canvas.translate(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat())
+        blocks.forEach { ground(canvas, it) }
+        for (run in text.getSpans(0, length(), RunSpan::class.java)) run.ground?.let { behind(canvas, text.getSpanStart(run), text.getSpanEnd(run), it) }
+        hits.forEachIndexed { index, it -> behind(canvas, it.first, min(it.last + 1, length()), ink.palette.accent.copy(alpha = if (index == hit) 0.5f else 0.2f).toArgb()) }
+        canvas.restore()
+        super.onDraw(canvas)
+        canvas.save()
+        canvas.translate(totalPaddingLeft.toFloat(), totalPaddingTop.toFloat())
+        blocks.forEach { mark(canvas, it) }
+        canvas.restore()
+    }
+
+    private fun ground(canvas: Canvas, span: BlockSpan) {
+        val look = span.look
+        val (top, bottom) = words(span) ?: return
+        val over = ink.dp(BlockLook.OVER)
+        if (look.boxed) {
+            val pad = ink.dp(BlockLook.PAD)
+            val round = ink.dp(14)
+            brush.color = ink.ground(look.boxColor) ?: ink.well
+            val area = RectF(ink.dp(look.boxDepth * BlockLook.STEP) - over, if (look.top) top - pad else top - span.before, room + over, if (look.bottom) bottom + pad else bottom + span.after + ink.dp(3))
+            canvas.save()
+            canvas.clipRect(area)
+            // A corner that isn't round lies outside of what is seen.
+            canvas.drawRoundRect(RectF(area.left, if (look.top) area.top else area.top - round, area.right, if (look.bottom) area.bottom else area.bottom + round), round, round, brush)
+            canvas.restore()
+        }
+        ink.ground(look.color)?.let { color ->
+            brush.color = color
+            canvas.drawRoundRect(RectF(ink.dp(look.indent - look.lead) - over, top - ink.dp(3), room + over, bottom + ink.dp(3)), over, over, brush)
+        }
+    }
+
+    private fun behind(canvas: Canvas, from: Int, to: Int, color: Int) {
+        val layout = layout ?: return
+        if (from < 0 || to <= from) return
+        brush.color = color
+        for (line in layout.getLineForOffset(from)..layout.getLineForOffset(to)) {
+            val a = max(from, layout.getLineStart(line))
+            val b = min(to, layout.getLineVisibleEnd(line))
+            if (b <= a) continue
+            val base = layout.getLineBaseline(line)
+            val size = ink.size(text.getSpans(a, a + 1, BlockSpan::class.java).firstOrNull()?.look?.kind ?: "text")
+            val left = layout.getPrimaryHorizontal(a)
+            val right = if (b == layout.getLineVisibleEnd(line)) layout.getLineRight(line) else layout.getPrimaryHorizontal(b)
+            canvas.drawRoundRect(RectF(min(left, right) - ink.dp(1.5f), base - size, max(left, right) + ink.dp(1.5f), base + size * 0.28f), ink.dp(4), ink.dp(4), brush)
+        }
+    }
+
+    private fun mark(canvas: Canvas, span: BlockSpan) {
+        val look = span.look
+        if (look.lead == 0) return
+        val layout = layout ?: return
+        val from = text.getSpanStart(span)
+        if (from < 0 || from >= length()) return
+        val base = layout.getLineBaseline(layout.getLineForOffset(from)).toFloat()
+        val x = ink.dp(look.indent - look.lead)
+        // Capitals are about seven tenths as high as the size of their font.
+        val middle = base - ink.size(look.kind) * 0.355f
+        when (look.kind) {
+            "quote" -> words(span)?.let { (top, bottom) -> brush.color = ink.text; canvas.drawRoundRect(RectF(x, top, x + ink.dp(3), bottom), ink.dp(1.5f), ink.dp(1.5f), brush) }
+            "todo" -> circle(canvas, x + ink.dp(11), middle, look.on)
+            "toggle" -> drawSign(canvas, if (look.on) "chevron.down" else "chevron.right", x + ink.dp(9), middle, ink.sp(17f), ink.quiet)
+            "bullet", "number", "callout" -> look.mark?.let {
+                val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = ink.size("text"); color = ink.ink(look.color) ?: ink.text; if (look.kind == "number") fontFeatureSettings = "tnum" }
+                canvas.drawText(it, x + if (look.kind == "bullet") ink.dp(5) else 0f, base, paint)
+            }
+            else -> drawSign(canvas, if (look.on) "chevron.down" else "chevron.right", x + ink.dp(9), middle, ink.sp(18f), ink.quiet)
+        }
+    }
+
+    /** The same circle as everywhere: empty, or full with its tick (StateDisc in Pieces.kt). */
+    private fun circle(canvas: Canvas, x: Float, y: Float, on: Boolean) {
+        val unit = ink.sp(20f) / 20
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = unit * 1.8f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = ink.quiet }
+        if (!on) { canvas.drawCircle(x, y, unit * 8.6f, line); return }
+        brush.color = ink.quiet
+        canvas.drawCircle(x, y, unit * 9.2f, brush)
+        line.color = ink.palette.card.toArgb()
+        canvas.drawPath(android.graphics.Path().apply { moveTo(x - 3.8f * unit, y + 0.4f * unit); lineTo(x - 1.1f * unit, y + 3f * unit); lineTo(x + 3.8f * unit, y - 2.4f * unit) }, line)
+    }
+
+    /** As high as the words, not as the line with its air. */
+    private inner class Caret : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.palette.accent.toArgb() }
+        override fun draw(canvas: Canvas) {
+            val area = RectF(bounds)
+            val at = selectionStart.coerceAtLeast(0)
+            val span = text.getSpans(at, min(at + 1, length()), BlockSpan::class.java).firstOrNull { at >= text.getSpanStart(it) && at < text.getSpanEnd(it) }
+            val layout = layout
+            if (span != null && layout != null) {
+                val line = layout.getLineForOffset(at)
+                if (line == layout.getLineForOffset(text.getSpanStart(span))) area.top += span.before
+                if (line == layout.getLineForOffset(text.getSpanEnd(span) - 1)) area.bottom -= span.after
+            }
+            canvas.drawRoundRect(area, area.width() / 2, area.width() / 2, paint)
+        }
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(filter: ColorFilter?) { paint.colorFilter = filter }
+        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+        override fun getIntrinsicWidth() = ink.dp(2).roundToInt()
+    }
+}
+
+/** Stands on a break inside a block. The page writes it as U+2028, at which Android would not begin a new line. */
+private class SoftMark

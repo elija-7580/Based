@@ -91,9 +91,13 @@ private fun ColumnScope.SheetBody(height: Float?, content: @Composable ColumnSco
 
 /** A small sheet of our own, for a choice inside a screen. */
 @Composable
-fun Choose(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun Choose(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Bare(close) { SheetHead(title, close = close); content() }
+
+/** The same without a head. */
+@Composable
+fun Bare(close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(true), shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = palette.panel, contentColor = palette.text,
         dragHandle = { Grip() }, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
-        SheetBody(null) { SheetHead(title, close = close); content() }
+        SheetBody(null, content)
     }
 }

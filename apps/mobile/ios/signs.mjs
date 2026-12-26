@@ -95,6 +95,11 @@ const ANDROID = {
   "square.stack": "M5 9h14v11H5zM7 5.500h10M9 2.500h6", "star.slash": "=star", "stop.circle": RING + "M9 9h6v6H9z", "tablecells.badge.ellipsis": "=database", "text.alignleft": "M4 6h16M4 11h10M4 16h16M4 21h8", "text.badge.checkmark": "M4 6h16M4 12h8M4 18h6M13 17l3 3 5-6", "text.badge.minus": "M4 6h16M4 12h10M4 18h6M14 18h7",
   "text.badge.plus": "M4 6h16M4 12h8M4 18h6M17 14v7M13.5 17.500h7", "text.cursor": "M9 4h6M12 4v16M9 20h6", "text.quote": "=quote", "textformat.size.larger": "=textSize", "textformat.size.smaller": "=textSize", "video": "M3 7h12v10H3zM15 11l6-3.500v9L15 13z",
   "wand.and.stars": "M5 19L15 9M17 3v4M15 5h4M19 12v3M17.5 13.500h3M8 4v3M6.5 5.500h3", "xmark.circle": RING + "M9 9l6 6M15 9l-6 6", "xmark.circle.fill": RING + "M9 9l6 6M15 9l-6 6",
+  "textformat": "M5 7V4h14v3M12 4v16M9 20h6", "checklist": "M3.5 7l2 2 3.500-4M3.5 17l2 2 3.500-4M12 7h9M12 17h9", "bold": "=bold", "italic": "=italic",
+  "underline": "=underline", "strikethrough": "=strike",
+  "increase.indent": "=indent", "decrease.indent": "=outdent", "arrow.uturn.forward": "M20 12a8 8 0 1 1-2.3-5.6M20 4.5v4h-4",
+  "keyboard.chevron.compact.down": "M3 4h18v11H3zM7 8h.01M12 8h.01M17 8h.01M8 11.500h8M9.500 18.500l2.500 2.500 2.500-2.500", "sparkles": "M11 4l1.800 5.200L18 11l-5.200 1.800L11 18l-1.800-5.200L4 11l5.200-1.800zM19 16v5M16.500 18.500h5",
+  "number": "M9 4L7 20M17 4l-2 16M4.500 9h16M3.500 15h16", "tag": "M4 4h8l8.500 8.500-8 8L4 12zM8 8h.01", "function": "M15 5.500c-.5-1-1.200-1.500-2.200-1.500C9.500 4 10 9 9.500 13s-1 7-4 7M6.500 10h7M15 13l5 6M20 13l-5 6",
 };
 
 function drawn() {
