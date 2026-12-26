@@ -68,7 +68,8 @@ Container. Rechenzeit des Hauptthreads in ms je Eingabe oder Rollschritt, Chromi
 | Kalender: Monat öffnen | 407 | 194 |
 
 WebKitGTK (Technik der Mac-App; ms bis zum nächsten Bild): Tippen 64 → 43, Enter 447 → 329, ⌘K öffnen 144 → 38, ⌘K
-tippen 131 → 18, Tabelle rollen 275 → 123.
+tippen 131 → 18, Tabelle rollen 275 → 123. Tippen im Chat mit 200 Nachrichten 89 → 35 (26.12.2026): Jede Taste zeichnete alle
+Antworten neu und ließ das Gespräch neu anordnen.
 
 Nicht schneller: eine Seite mit 2 000 Blöcken öffnen (rund 1 250 ms), eine Datenbank öffnen, Dialoge auf langen Seiten
 (der Browser rechnet beim Sperren des Hintergrunds die ganze Seite neu), Enter in WebKit bleibt spürbar. Die erste

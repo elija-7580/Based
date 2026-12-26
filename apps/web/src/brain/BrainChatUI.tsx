@@ -178,16 +178,16 @@ function MemoryCard({ m, brain }: { m: PendingMemory; brain: BrainChat }) {
 /** Text einer Antwort mit nummerierten Quellen (Marker → Links); löst unbekannte Marker im Hintergrund auf. */
 export function useCitedText(text: string, streaming: boolean): string {
   const brain = useContext(BrainChatContext);
-  const st = useSyncExternalStore(brain?.subscribe ?? noopSubscribe, brain?.getState ?? noState);
+  // Nur die Quellen: Der übrige Stand ändert sich mit jeder Taste im Eingabefeld und zeichnete sonst alle Antworten neu.
+  const citations = useSyncExternalStore(brain?.subscribe ?? noopSubscribe, () => brain?.getState().citations);
   return useMemo(() => {
     if (!brain || !text.includes("[[")) return text;
     brain.resolveCitations([text]);
-    return renderCitations(text, (kind, id) => st?.citations.get(`${kind}:${id}`) ?? undefined, { streaming }).markdown;
-  }, [brain, st?.citations, text, streaming]);
+    return renderCitations(text, (kind, id) => citations?.get(`${kind}:${id}`) ?? undefined, { streaming }).markdown;
+  }, [brain, citations, text, streaming]);
 }
 
 const noopSubscribe = () => () => undefined;
-const noState = () => undefined;
 
 /** Link-Baustein für Markdown: Quellen springen zur Seite und zum Block. */
 export function CitationLink({ href, children }: { href: string; children: ReactNode }) {
