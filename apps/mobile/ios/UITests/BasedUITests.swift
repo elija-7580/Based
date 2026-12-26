@@ -821,6 +821,26 @@ final class BasedUITests: XCTestCase {
         photo("73-model")
     }
 
+    /// Up and back to the end, again and again: a conversation longer than the screen froze the app on the second way back.
+    func testChatRolls() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        tab("Chat")
+        row("Moving the studio")
+        XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "The conversation is not drawn by SwiftUI")
+        for _ in 0..<4 where !(any("chat-activity").exists && any("chat-activity").isHittable) { app.swipeDown(velocity: .slow) }
+        press(any("chat-activity"), "the steps")
+        for way in 1...6 {
+            app.swipeDown(velocity: .slow)
+            let latest = any("chat-latest")
+            XCTAssertTrue(latest.waitForExistence(timeout: 5), "No way to the end, round \(way)")
+            let began = Date()
+            latest.tap()
+            XCTAssertTrue(latest.waitForNonExistence(timeout: 8), "The end is not reached, round \(way)")
+            guard Date().timeIntervalSince(began) < 30 else { XCTFail("The conversation froze, round \(way)"); return }
+        }
+    }
+
     /// An agent asks under its answer: several pages for the Trash together, what can't be taken back alone.
     func testRequests() throws {
         try launch(asks: true)
@@ -1008,6 +1028,7 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Green"].firstMatch, "Green")
         pause(0.8)
         XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the colour")
+        photo("85k-table-cell-green")
         press(menu, "Table options")
         press(app.buttons["Color"].firstMatch, "Color")
         press(app.buttons["Whole column"].firstMatch, "Whole column")
@@ -1057,6 +1078,12 @@ final class BasedUITests: XCTestCase {
         press(scroll(to: "Library"), "Library")
         press(scroll(to: "Room plan"), "Room plan")
         func cell(_ row: Int, _ col: Int) -> XCUIElement { app.descendants(matching: .any)["table-cell-\(row)-\(col)"].firstMatch }
+        // Above the keyboard the menu is longer than its place: what deletes lies at its far end, and the finger rolls there.
+        func option(_ name: String) -> XCUIElement {
+            let wanted = app.buttons[name].firstMatch
+            for _ in 0..<3 where !(wanted.exists && wanted.isHittable) { app.buttons["Color"].firstMatch.swipeDown(velocity: .slow); pause(0.6) }
+            return wanted
+        }
         let field = app.textViews["table-field"].firstMatch, menu = app.buttons["table-more"].firstMatch
         press(cell(1, 1), "a cell")
         XCTAssertTrue(field.waitForExistence(timeout: 8), "A tap does not write in the cell")
@@ -1067,14 +1094,14 @@ final class BasedUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "New", "The new column is not being written")
         photo("86-table-column-added")
         press(menu, "Table options")
-        press(app.buttons["Delete column"].firstMatch, "Delete column")
+        press(option("Delete column"), "Delete column")
         XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the column")
         press(app.buttons["table-row"].firstMatch, "Add row")
         field.typeText("Extra")
         XCTAssertEqual(field.value as? String, "Extra", "The new row is not being written")
         photo("86b-table-row-added")
         press(menu, "Table options")
-        press(app.buttons["Delete row"].firstMatch, "Delete row")
+        press(option("Delete row"), "Delete row")
         XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the row")
         press(app.buttons["table-close"].firstMatch, "Hide keyboard")
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "The cell is still being written")
