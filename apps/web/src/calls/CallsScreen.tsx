@@ -8,7 +8,7 @@ import { EmptyDesk } from "../screens/Desk.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedEmpty, BasedField } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedToolbar, BasedField } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { timecode } from "@based/core";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
@@ -161,12 +161,12 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
             : canRecord ? { label: "Record", icon: <Icon name="mic" size={16} />, onClick: toggleVoiceNote }
             : { label: "Import a recording", onClick: () => picker.current?.click() }}
           more={readOnly || meetings ? undefined : canRecord ? [importFileItem, ...newMeeting] : newMeeting} />
-        <div className="calls-bar">
+        <BasedToolbar label="Recordings tools" className="based-tools calls-bar">
           {/* Meetings und Voice notes wählt man in der Spalte oder, ohne sie, im Umschalter des Kopfs (AreaTopbar): nur einmal. */}
-          <span className="calls-search">
+          <span className="based-tools-search calls-search">
             <BasedField label={searchLabel} labelHidden type="search" placeholder={searchLabel} value={query} onChange={setQuery} />
           </span>
-        </div>
+        </BasedToolbar>
         <input ref={picker} type="file" accept="audio/*,video/mp4,video/webm" hidden data-testid="calls-file"
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
         {error ? <p className="t-desc" role="alert">{error}</p> : null}

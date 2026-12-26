@@ -12,7 +12,7 @@ import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatBytes, splitExtension, type DriveItem, type DriveSnapshot } from "@based/core";
-import { BasedButton, BasedConfirm, BasedInlineName, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedToast } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedInlineName, BasedEmpty, BasedToolbar, BasedField, BasedIconButton, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
 import { useListPreference } from "../shell/batchSelection.js";
@@ -385,17 +385,17 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
           {/* Gefiltert sieht man nicht, was alles verschwände: dann gibt es den Knopf nicht (wie im Papierkorb der Seiten). */}
           {inTrash && rows.length > 0 && !listing?.filtered ? <BasedButton label="Empty Trash" variant="danger" onClick={() => setConfirm({ ids: order, all: true })} /> : null}
         </AreaActions>
-        {tab === "drive" && !route.folder && !isGuest() && <DriveSources panel={sources} show={setSources} client={client} navigate={onNavigate} google={google} />}
-        <div className="drive-bar">
+        <BasedToolbar label="Files tools" className="based-tools based-tools-filters drive-bar">
           <StoragePicker route={route} onNavigate={onNavigate} google={google} />
           <BasedPicker label="Type" options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={setKind} testID="drive-kind" />
           <BasedPicker label="Sort" options={[...SORTS]} value={sort.by} defaultValue="name" testID="drive-sort"
             onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} />
-          <span className="drive-search">
+          <span className="based-tools-search drive-search">
             <BasedField label={route.folder && listing?.path.length ? `Search in ${listing.path[listing.path.length - 1]!.name}` : "Search Drive"} labelHidden type="search"
               placeholder={route.folder && listing?.path.length ? `Search in ${listing.path[listing.path.length - 1]!.name}` : "Search Drive"} value={query} onChange={setQuery} />
           </span>
-        </div>
+        </BasedToolbar>
+        {tab === "drive" && !route.folder && !isGuest() && <DriveSources panel={sources} show={setSources} client={client} navigate={onNavigate} google={google} />}
 
         {tab === "drive" && listing && listing.path.length > 0 ? (
           <nav className="drive-path" aria-label="Folder path" data-testid="drive-path">

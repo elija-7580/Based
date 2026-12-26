@@ -2,8 +2,6 @@
    einer geöffneten Datei. Nur Tokens; Spaltenbreiten in rem, damit sie mit der Schrift wachsen. */
 .drive { position: relative; flex: 1 0 auto; }
 .drive-column { max-width: calc(var(--page-measure) * 1.35 + var(--space-7)); gap: var(--space-4); }
-.drive-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.drive-search { flex: 1 1 12rem; min-width: 10rem; max-width: 20rem; margin-left: auto; }
 .drive-hint { margin: 0; }
 
 /* Ordnerpfad: jede Stufe ein Ghost-Button und zugleich Ziel beim Ziehen. */
@@ -125,14 +123,15 @@ html[data-phone] .drive :is(.cloud-entries, .drive-bar, .drive-path) button { mi
 /* Storage connections, independent of the currently selected file. */
 .drive-sources {container: sources / inline-size; display:grid; gap:var(--space-1); min-width:0; --drive-blue:var(--block-blue-text); --drive-green:var(--block-green-text); --drive-yellow:var(--block-yellow-text)}
 .drive-sources-head {display:flex;align-items:center;justify-content:space-between}
-.drive-source-grid {display:grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:var(--space-3)}
-.drive-source-grid .backlink {margin-inline:0;display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-rows:auto auto; column-gap:var(--space-3); row-gap:var(--space-half); min-height:calc(var(--control-md) * 2); height:auto; text-align:left; padding:var(--space-3) var(--space-4); border-radius:var(--radius-lg); border:1px solid var(--line)}
-.drive-source-grid .backlink:hover {background:var(--selected)}
-.drive-source-grid .backlink-icon {grid-row:1/3; width:var(--control-md); height:auto;display:grid;place-items:center}
-.drive-source-grid .backlink-title {font-weight:var(--weight-heading)}
-.drive-source-grid .unlinked-snippet {grid-column:2; line-height:var(--type-body-leading)}
-.drive-source-grid .connected-label {grid-column:3; grid-row:1/3; color:var(--ink-2); font-size:var(--type-label-size)}
+.drive-source-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+.drive-source-grid .backlink { margin-inline: 0; display: grid; grid-template-columns: auto 9rem minmax(0, 1fr) auto; gap: var(--space-2); }
+.drive-source-grid .connected-label { color: var(--ink-2); }
+@container sources (max-width: 32rem) {
+  .drive-source-grid .backlink { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 0; }
+  .drive-source-grid .backlink-icon, .drive-source-grid .connected-label { grid-row: 1 / 3; }
+  .drive-source-grid .connected-label { grid-column: 3; }
+  .drive-source-grid .unlinked-snippet { grid-column: 2; }
+}
 .drive-setup {display:grid; gap:var(--space-3); justify-items:start; overflow-wrap:anywhere}
 .drive-setup p {margin:0;line-height:1.5}
 .drive-setup .backlink {max-width:100%;justify-self:stretch}
-@container sources (max-width: 40rem) { .drive-source-grid {grid-template-columns: minmax(0,1fr);gap:var(--space-2)} }
