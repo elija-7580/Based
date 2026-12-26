@@ -527,7 +527,6 @@
 }
 .bx2-file:hover { background: var(--selected); }
 .bx2-file-name { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
-.bx2-media { display: block; max-width: 100%; border-radius: var(--radius-sm); }
 /* BSD-260 Teil 17: Vorschau von Text- und CSV-Dateien unter dem Datei-Link (Inhalt markierbar, eigene Rollfläche) */
 .bx2-file-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 .bx2-file-preview { box-sizing: border-box; width: 100%; max-height: calc(var(--space-8) * 6); margin: 0; overflow: auto; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--surface-soft); color: var(--ink); -webkit-user-select: text; user-select: text; }
@@ -550,7 +549,6 @@ pre.bx2-file-preview { font-family: var(--font-mono); font-size: var(--type-data
 .bx2-toc-item:hover { background: var(--selected); }
 .bx2-toc-heading2 { padding-left: var(--space-5); }
 .bx2-toc-heading3 { padding-left: var(--space-7); }
-.bx2-button { padding: var(--space-1) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--ink); font: inherit; }
 .bx2-synced { border-left: 2px solid var(--line); padding-left: var(--space-2); }
 
 /* Spaltenbreite ziehen: schmale Fläche im Spaltenabstand, nah an der linken Spalte (der Griff der rechten Spalte

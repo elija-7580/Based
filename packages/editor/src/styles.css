@@ -36,11 +36,6 @@
 .bx-picker-list button:hover { background: var(--surface-raised); }
 
 /* Datenbank, Einbettungen, Button */
-.bx-database-placeholder {
-  display: flex; flex-direction: column; gap: var(--space-1);
-  padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink);
-}
-.bx-database-placeholder { flex-direction: row; align-items: center; gap: var(--space-2); }
 /* BSD-209: Bookmark mit geholter Vorschau – Beschreibung höchstens zwei Zeilen, Adresse gedämpft in einer Zeile. */
 
 /* Ariakit-Akzent (Blau) durch Based-Flächen ersetzen: eine Aktion = Tinte, Auswahl = `selected`. Menüs und
