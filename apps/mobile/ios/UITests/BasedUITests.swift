@@ -1018,6 +1018,81 @@ final class BasedUITests: XCTestCase {
         XCTAssertEqual(cell(0, 0).value as? String, "Question")
     }
 
+    /// Rows and columns come and go while a cell is open: what was typed stays in its own cell.
+    func testTableWhileWriting() throws {
+        try launch()
+        tab("Home")
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "Room plan"), "Room plan")
+        func cell(_ row: Int, _ col: Int) -> XCUIElement { app.descendants(matching: .any)["table-cell-\(row)-\(col)"].firstMatch }
+        let field = app.textViews["table-field"].firstMatch, menu = app.buttons["table-more"].firstMatch
+        press(cell(1, 1), "a cell")
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "A tap does not write in the cell")
+        field.typeText(" one")
+        press(app.buttons["table-column"].firstMatch, "Add column")
+        XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the new column")
+        field.typeText("New")
+        XCTAssertEqual(field.value as? String, "New", "The new column is not being written")
+        photo("86-table-column-added")
+        press(menu, "Table options")
+        press(app.buttons["Delete column"].firstMatch, "Delete column")
+        XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the column")
+        press(app.buttons["table-row"].firstMatch, "Add row")
+        field.typeText("Extra")
+        XCTAssertEqual(field.value as? String, "Extra", "The new row is not being written")
+        photo("86b-table-row-added")
+        press(menu, "Table options")
+        press(app.buttons["Delete row"].firstMatch, "Delete row")
+        XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the row")
+        press(app.buttons["table-close"].firstMatch, "Hide keyboard")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "The cell is still being written")
+        XCTAssertEqual(cell(1, 1).value as? String, "Desk one")
+        XCTAssertEqual(cell(1, 2).value as? String, "Empty", "The new column's words are in another cell")
+        XCTAssertEqual(cell(1, 3).value as? String, "30 January", "Another column was deleted")
+        XCTAssertEqual(cell(2, 1).value as? String, "Kettle and cups", "Another row was deleted or written in")
+        XCTAssertEqual(cell(2, 2).value as? String, "Paul", "The new row's words are in another cell")
+        XCTAssertEqual(cell(3, 1).value as? String, "Paper")
+        XCTAssertFalse(cell(4, 0).exists, "The new row is still there")
+        photo("86c-table-as-before")
+    }
+
+    /// Two quick taps on "Submit" send one answer, and the button works again afterwards. The simulator's second tap does not
+    /// reach the button, so this stays green without the `sending` guard in ViewForm.swift: it does not cover that guard.
+    func testFormTwice() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        tab("Search")
+        app.searchFields.firstMatch.typeText("Shops")
+        pause(1.5)
+        row("Shops")
+        press(any("list-view"), "the view")
+        press(app.buttons["Sign up"].firstMatch, "Sign up")
+        press(any("form-title"), "Name")
+        any("form-title").typeText("Yvon Lambert")
+        // The list draws a question only once it comes into view.
+        let mail = any("form-ml")
+        let show = { for _ in 0..<6 where !(mail.exists && mail.isHittable) { self.list.swipeUp(velocity: .slow); self.pause(0.6) } }
+        show()
+        press(mail, "Email")
+        mail.typeText("post@example.invalid")
+        _ = scroll(to: "Submit")
+        any("form-submit").doubleTap()
+        XCTAssertTrue(app.buttons["Submit another response"].waitForExistence(timeout: 8), "The response was not sent")
+        pause(1.5)
+        photo("84-form-sent-once")
+        XCTAssertTrue(app.staticTexts["Response submitted"].exists, "Two taps sent more than one response")
+        press(app.buttons["Submit another response"].firstMatch, "Submit another response")
+        XCTAssertTrue(any("form-title").waitForExistence(timeout: 5), "No new form")
+        // The first tap empties the form, so a second one that got through leaves its error at the email.
+        show()
+        XCTAssertTrue(mail.exists, "The email is not in the new form")
+        photo("84b-form-new")
+        XCTAssertFalse(app.staticTexts["This question is required"].exists, "The second tap was sent too")
+        _ = scroll(to: "Submit")
+        press(any("form-submit"), "Submit")
+        XCTAssertTrue(app.staticTexts["This question is required"].waitForExistence(timeout: 5), "The button is dead after the first response")
+    }
+
     /// Blocks without words in a page: files, sound, formulas, a diagram, a database, a button.
     func testThings() throws {
         try launch()
