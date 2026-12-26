@@ -28,7 +28,8 @@ export async function openPlace(page: Page, name: string) {
 /** Das kurze Menü am Plus (nur auf Home). */
 export async function createNew(page: Page, name: string) {
   await page.getByTestId("phone-head-create").tap();
-  await page.getByRole("menu", { name: "New", exact: true }).getByRole("menuitem", { name, exact: true }).tap();
+  // Ein Eintrag kann dahinter sagen, wohin es geht („Quick note · Goes to Inbox“).
+  await page.getByRole("menu", { name: "New", exact: true }).getByRole("menuitem", { name: new RegExp("^" + name) }).tap();
 }
 
 /** Der Seitenbaum steht am Telefon im Menü der Seite. */

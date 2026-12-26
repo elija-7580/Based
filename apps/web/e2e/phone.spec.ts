@@ -102,7 +102,7 @@ test("phone tabs, creation, workspace destinations and returning to a wide scree
   await expect(page.getByTestId("phone-tasks")).toHaveAttribute("aria-current", "page");
   // Search with an empty field lists every place that is not in the bar. There is no "More".
   await page.getByTestId("phone-search").tap();
-  for (const name of ["Calendar", "Mail", "Library", "Agents", "Projects", "Settings", "Chat", "Meetings", "Contacts"]) {
+  for (const name of ["Calendar", "Mail", "Library", "Agents", "Projects", "Settings", "Chat", "Meetings", "People"]) {
     await expect(page.getByTestId("qf-command").filter({ hasText: name })).toHaveCount(1);
   }
   await page.getByRole("button", { name: "Close search" }).tap();

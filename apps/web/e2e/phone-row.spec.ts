@@ -55,7 +55,9 @@ test("Person suchen, hinzufügen und wieder abwählen", async ({ page }) => {
 test("Unteraufgabe anlegen und öffnen, Kommentar schreiben, ändern und löschen", async ({ page }) => {
   await openTask(page, "Move the studio");
   await expect.poll(async () => (await part(page, "subtasks"))?.["create"]).toBe(true);
-  await act(page, "subtasks", "add", "Pack the lamps");
+  // Die App leert ihr Feld erst, wenn die Unteraufgabe wirklich angelegt ist.
+  expect(await ask<boolean>(page, "subtasks", "add", "  ")).toBe(false);
+  expect(await ask<boolean>(page, "subtasks", "add", "Pack the lamps")).toBe(true);
   await expect.poll(async () => (await part(page, "subtasks"))?.rows?.map((r) => r.title)).toEqual(["Pack the lamps"]);
   type Post = { id: string; who: string; source?: string; text?: { text: string }[] };
   const posts = async () => ((await part(page, "talk"))?.["items"] as Post[] | undefined) ?? [];

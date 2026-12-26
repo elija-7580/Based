@@ -101,7 +101,7 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: Reado
 
 /** The landing page includes pending app approvals too. Decisions stay in Inbox. */
 export function liveActivity(snap: AgentSnapshot, now: number) {
-  const requests = openToolRequests(snap.runs).map((r) => ({
+  const requests = openToolRequests(snap.runs, (id) => agentName(id, snap.agents ?? [])).map((r) => ({
     runID: r.id, agent: r.app, title: r.question, preview: r.effect, at: r.askedAt,
     kind: "request" as const, state: "Needs you · " + elapsed(now - r.askedAt),
   }));

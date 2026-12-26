@@ -58,7 +58,8 @@ function Mirror({ page, own }: { page: string; own: boolean }) {
       const name = !seen?.title && page.startsWith("project/") ? "" : title;
       // Ein Lauf ist ein Ding für sich: Die Reiter von „Agents“ gehören nicht über ihn.
       if (seen && page.startsWith("agent/")) delete seen.tabs;
-      const next = !seen || own && loading ? undefined : { ...seen, title: name, ...(loading ? { loading: true as const } : {}) };
+      // Mail ohne Konto hat seinen eigenen leeren Schirm. Liegt das Formular darüber, soll nicht dieser hier dazwischenkommen.
+      const next = !seen || own && (loading || seen.empty?.other) ? undefined : { ...seen, title: name, ...(loading ? { loading: true as const } : {}) };
       const text = JSON.stringify(next) ?? "";
       if (text !== last) { last = text; setView(next); }
     });

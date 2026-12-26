@@ -146,7 +146,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     private func show(_ rows: [RowModel], _ title: String?, _ row: RowParts) {
         let above = row.fields.flatMap { $0.fields.isEmpty && $0.failed == nil ? nil : $0 }
-        fields = placed(fields, above.map { FieldsView(model: $0, all: allFields, host: self) })
+        fields = placed(fields, above.map { FieldsView(model: $0, all: allFields, subtasks: row.subtasks?.rows.isEmpty == false, host: self) })
         let below = PageBelow(row: row, links: title == nil ? [] : rows, title: title ?? "", host: self) { [weak self] in self?.store.tap(.page, $0) }
         links = placed(links, below.empty ? nil : below)
     }

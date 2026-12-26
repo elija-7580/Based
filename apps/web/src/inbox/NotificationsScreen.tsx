@@ -188,17 +188,19 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     last.current = back;
     job.then(say, () => { nothing = true; });
   }, [client]);
+  /** Wartet noch auf eine Entscheidung: Beiseitelegen entscheidet nichts, die Freigabe bleibt auf Home stehen. */
+  const waits = useCallback((row: InboxRow) => { const t = row.head.target; return row.head.kind === "needsYou" && t?.type === "run" && !!snap?.runs.some((r) => r.id === t.id && r.data.status === "needsYou"); }, [snap]);
   const done = useCallback((row: InboxRow) => {
     setSelected((s) => (s === row.key ? selectionAfterDone(keys, row.key) : s));
-    settle(() => client.agents<string[]>({ op: "inboxDone", ids: row.ids }), () => "Marked as done");
-  }, [client, keys, settle]);
+    settle(() => client.agents<string[]>({ op: "inboxDone", ids: row.ids }), () => waits(row) ? "Hidden here. Still waiting on Home." : "Marked as done");
+  }, [client, keys, settle, waits]);
 
   // Am Telefon: links wischen erledigt, rechts wischen öffnet, langes Drücken zeigt das Menü der Zeile.
   const rowOf = (el: Element | null) => rows.find((r) => r.key === el?.closest<HTMLElement>(".inbox-row")?.dataset.key);
   useRowGestures(rootRef, phone ? { row: ".inbox-row", at: (el) => {
     const row = rowOf(el);
     return row && {
-      left: { label: "Done", tone: "done", leaves: true, run: () => done(row) },
+      left: { ...(waits(row) ? { label: "Hide" } : { label: "Done", tone: "done" as const }), leaves: true, run: () => done(row) },
       right: { label: "Open", run: () => open(row) },
     };
   } } : undefined);
@@ -298,7 +300,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   useNativePart("inbox", !nativeFrame || view === "suggestions" || !snap ? undefined : {
     title: nativeFrame.title, views, view, ...(view === "all" ? { filters: FILTERS.map((f) => ({ id: f.id, label: f.label })), filter } : {}),
     sections: inboxSections(lines, now, captures).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [
-      { id: "done", label: "Done", symbol: "checkmark", edge: "trailing", leaves: true, run: () => done(of) },
+      { id: "done", ...(waits(of) ? { label: "Hide", symbol: "eye.slash", quiet: true as const } : { label: "Done", symbol: "checkmark" }), edge: "trailing", leaves: true, run: () => done(of) },
       { id: "open", label: "Open", symbol: "arrow.up.forward", edge: "leading", run: () => open(of) },
     ])) })),
     ...(rows.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),

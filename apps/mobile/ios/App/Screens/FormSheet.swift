@@ -73,7 +73,7 @@ struct FormSheet: View {
             ToolbarItem(placement: .confirmationAction) {
                 if form.busy == true { ProgressView() } else {
                     Button(save.label) { Haptics.shared.play(.light); focus = nil; store.act(.form, "save") }
-                        .fontWeight(.semibold).tint(Palette.action).disabled(save.disabled == true).accessibilityIdentifier("form-save")
+                        .fontWeight(.semibold).tint(Palette.accent).disabled(save.disabled == true).accessibilityIdentifier("form-save")
                 }
             }
         }
@@ -321,8 +321,10 @@ private struct FormText: View {
             // What is wrong with the value stands below. The field keeps its place, or the keyboard would leave with it.
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    Text(item.label).lineLimit(1).accessibilityHidden(true)
-                    field.multilineTextAlignment(.trailing).frame(minWidth: 120)
+                    // The name is read whole, the amount needs little room.
+                    Text(item.label).lineLimit(1).layoutPriority(1).accessibilityHidden(true)
+                    field.multilineTextAlignment(.trailing).padding(.horizontal, 10).padding(.vertical, 5).frame(minWidth: 96)
+                        .background(Palette.well, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet) }
             }
