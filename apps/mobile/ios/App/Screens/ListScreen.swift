@@ -15,10 +15,10 @@ struct ListScreen: View {
     @State private var draft = ""
     /// The draft came back, because the workspace was elsewhere by then. It waits without calling the keyboard.
     @State private var waits = false
-    /// Return takes the focus for a moment. That is no farewell.
-    @State private var stays = false
+    /// Calls the keyboard back to the field that is open already.
+    @State private var calls = 0
     @FocusState private var focus: Field?
-    private enum Field { case entry, search }
+    private enum Field { case search }
 
     private var list: ListModel? { store.lists[page] }
     var seat: String? { list?.seat }
@@ -45,7 +45,6 @@ struct ListScreen: View {
                 // The first state is no wish: only a number that moves on opens the field.
                 if let old, let new, new > old { write(in: Self.top) }
             }
-            .onChange(of: focus) { old, new in if old == .entry, new == nil, !stays { close() } }
             // Coming back, the workspace shows everything again: the field must not claim otherwise.
             .onChange(of: list?.searching) { _, new in if new != true, focus != .search { closeSearch() } }
             // Last, so that the bar below and the sheet have it too.
@@ -410,36 +409,26 @@ struct ListScreen: View {
     func entryField(_ create: ListModel.Create, group: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "circle.dashed").font(.title3).foregroundStyle(Palette.quiet).frame(width: 28, height: 28).accessibilityHidden(true)
-            TextField(create.label, text: $draft).focused($focus, equals: .entry).submitLabel(.next)
-                .accessibilityIdentifier("list-entry")
-                .onSubmit { add(to: group) }
+            // Another group may have the field by the time this one has lost the keyboard.
+            EntryField(hint: create.label, text: $draft, id: "list-entry", opens: !waits, calls: calls, entered: { add($0, to: group) }, left: { if entry == group { close() } })
         }
         .listRowBackground(Palette.card)
-        .onAppear { if !waits { focus = .entry } }
     }
 
     func write(in group: String) {
-        guard entry != group else { focus = .entry; return }
+        guard entry != group else { calls += 1; return }
         if !waits { draft = "" }
         waits = false
         withAnimation(.snappy) { entry = group }
     }
 
     /// Return keeps the field open for the next one; empty, it closes it.
-    private func add(to group: String) {
-        let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func add(_ words: String, to group: String) {
+        let title = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { close(); return }
         Haptics.shared.play(.light)
         send(title, to: group, top: entry == Self.top)
-        draft = ""
         waits = false
-        stays = true
-        focus = .entry
-        Task {
-            try? await Task.sleep(for: .milliseconds(120))
-            if entry != nil { focus = .entry }
-            stays = false
-        }
     }
 
     /// Whoever taps elsewhere has not thrown away what was written.

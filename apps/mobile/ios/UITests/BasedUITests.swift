@@ -479,9 +479,11 @@ final class BasedUITests: XCTestCase {
         create()
         let entry = app.textFields["list-entry"].firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new task")
-        entry.typeText("Plan the moving day\n")
+        // One after the other without a pause: the field keeps the keyboard and loses no letter.
+        entry.typeText("Order the van\nPlan the moving day\n")
         pause(0.8)
         entry.typeText("\n")
+        XCTAssertTrue(find("Order the van").waitForExistence(timeout: 8), "The first of two quick tasks is missing")
         row("Plan the moving day")
         let comment = app.descendants(matching: .any)["row-comment"].firstMatch, page = app.textViews["page-text"].firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 15), "The task is not a page of iOS")

@@ -385,11 +385,15 @@ struct WriteSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        TextField(hint, text: $text, axis: long ? .vertical : .horizontal).lineLimit(long ? 3...12 : 1...1)
-                            .focused($writing).keyboardType(keys).submitLabel(.done)
-                            .textInputAutocapitalization(keys == .default ? .sentences : .never).autocorrectionDisabled(keys != .default)
-                            .onSubmit { if !long { go() } }
-                            .accessibilityLabel(unit.isEmpty ? title : "\(title) in \(unit)").accessibilityIdentifier("row-write")
+                        if many {
+                            EntryField(hint: hint, text: $text, id: "row-write", label: title, style: .title3, entered: enter)
+                        } else {
+                            TextField(hint, text: $text, axis: long ? .vertical : .horizontal).lineLimit(long ? 3...12 : 1...1)
+                                .focused($writing).keyboardType(keys).submitLabel(.done)
+                                .textInputAutocapitalization(keys == .default ? .sentences : .never).autocorrectionDisabled(keys != .default)
+                                .onSubmit { if !long { go() } }
+                                .accessibilityLabel(unit.isEmpty ? title : "\(title) in \(unit)").accessibilityIdentifier("row-write")
+                        }
                         if !unit.isEmpty { Text(unit).foregroundStyle(Palette.quiet).accessibilityHidden(true) }
                     }
                     .font(.title3)
@@ -415,7 +419,11 @@ struct WriteSheet: View {
     }
 
     private func go() {
-        if many, !text.trimmingCharacters(in: .whitespaces).isEmpty { return goOn() }
+        if many, !text.trimmingCharacters(in: .whitespaces).isEmpty {
+            let sent = text
+            text = ""
+            return enter(sent)
+        }
         guard !busy else { return }
         busy = true
         send(text) { outcome in
@@ -427,10 +435,9 @@ struct WriteSheet: View {
         }
     }
 
-    private func goOn() {
-        let sent = text
-        text = ""
-        writing = true
+    /// One of several, the field is empty again already. Without words Return is the end.
+    private func enter(_ sent: String) {
+        guard !sent.trimmingCharacters(in: .whitespaces).isEmpty else { return go() }
         Haptics.shared.play(.soft)
         send(sent) { outcome in
             guard case .refused(let why) = outcome else { return }
