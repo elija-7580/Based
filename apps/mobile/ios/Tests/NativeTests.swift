@@ -69,6 +69,25 @@ struct NativeTests {
         try restored.restoreLegacyWatch(from: legacy)
         check(try restored.pending() == [image], "Malformed and linked legacy files never enter the shared queue")
 
+        // A delivery the queue could not store: the file moves aside and comes in with the next look.
+        let late = WatchCaptureMeta(capturedAt: start, duration: 3)
+        let aside = root.appendingPathComponent("aside", isDirectory: true)
+        let delivered = root.appendingPathComponent("delivered.m4a")
+        try Data([7, 7]).write(to: delivered)
+        try CaptureQueue.keep(watch: late.dictionary, file: delivered, in: aside)
+        check(!fs.fileExists(atPath: delivered.path), "A refused Watch delivery is moved, not copied")
+        try restored.restoreLegacyWatch(from: aside)
+        try restored.restoreLegacyWatch(from: aside)
+        let found = try restored.pending().filter { $0.id.uuidString == late.id }
+        check(found.count == 1 && found[0].duration == 3 && found[0].source == .watch, "A kept Watch delivery enters the queue exactly once")
+        check(try restored.read(found[0].id) == Data([7, 7]), "A kept Watch delivery is unchanged")
+        check(!fs.fileExists(atPath: aside.appendingPathComponent(late.id + ".m4a").path), "A kept file goes once the queue has it")
+        try restored.done(found[0].id)
+        try Data([7, 7]).write(to: delivered)
+        try CaptureQueue.keep(watch: late.dictionary, file: delivered, in: aside)
+        try restored.restoreLegacyWatch(from: aside)
+        check(try restored.pending() == [image], "A repeated delivery of a kept note stays acknowledged")
+
         let good = "based://pair?url=https%3A%2F%2Fmy-mac.local&token=bdp_example"
         check(AppRoutes.pairingLink(URL(string: good)!) == good, "One-time pairing link")
         for bad in [good + "&token=bdp_duplicate", good.replacingOccurrences(of: "bdp_", with: "bdo_"),

@@ -7,6 +7,9 @@ import Foundation
 // A running voice note on the Lock Screen and in the Dynamic Island (Elija, 24.12.2026). Compiled into the app,
 // which starts and ends the activity, and into BasedActivity, which draws it.
 struct RecordingAttributes: ActivityAttributes {
+    /// The recording this activity shows, as the web app named it. Missing in activities of earlier builds.
+    var recording: String?
+
     struct ContentState: Codable, Hashable {
         /// Now minus the recorded time, so the system counts on its own while the app sleeps.
         var started: Date
@@ -19,18 +22,31 @@ struct RecordingAttributes: ActivityAttributes {
 struct StopRecordingIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Stop Recording"
     static let description = IntentDescription("Stops the voice note and saves it to your Based Inbox.")
-    /// Set by the app while its page can stop a recording; called on the main thread. False: nothing to stop.
-    static var stop: (() -> Bool)?
+    /// Set by the app while its page can stop a recording. False: that recording no longer runs. True: it was stopped, or
+    /// the page did not answer and it may still run.
+    static var stop: (@MainActor (String?) async -> Bool)?
+
+    /// The recording whose Stop was tapped. A tap that arrives late must not end the next one.
+    @Parameter(title: "Recording") var recording: String?
+
+    init() {}
+    init(recording: String?) { self.recording = recording }
 
     func perform() async throws -> some IntentResult {
-        let handled = await MainActor.run { Self.stop?() ?? false }
-        if !handled {
-            // The system started the app without its window, or the page is gone: no recording runs any more.
+        // Stopped: the page reports the end, and that removes the activity. No answer: it stays, and Stop can be tapped again.
+        let answer = await Self.ask(recording)
+        if answer != true {
+            // The recording is over, or the system started the app without its window and nothing runs at all.
             // Never leave a clock on the Lock Screen whose Stop does nothing.
-            for activity in Activity<RecordingAttributes>.activities {
+            for activity in Activity<RecordingAttributes>.activities where answer == nil || recording == nil || activity.attributes.recording == recording {
                 await activity.end(nil, dismissalPolicy: .immediate)
             }
         }
         return .result()
+    }
+
+    @MainActor private static func ask(_ recording: String?) async -> Bool? {
+        guard let stop else { return nil }
+        return await stop(recording)
     }
 }
