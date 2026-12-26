@@ -1,25 +1,13 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:853: error: -[BasedUITests.BasedUITests testTapToWrite] : XCTAssertTrue failed - No keyboard for a page with text
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:855: error: -[BasedUITests.BasedUITests testTapToWrite] : failed - Missing: Hide keyboard
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:860: error: -[BasedUITests.BasedUITests testTapToWrite] : XCTAssertTrue failed - No keyboard after rolling
-Test Case '-[BasedUITests.BasedUITests testTapToWrite]' failed (155.206 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 20:02:44.862.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:02:44.863.
-Test Suite 'Selected tests' failed at 2026-12-26 20:02:44.863.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (143.981 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPeers]' started.
-Test Case '-[BasedUITests.BasedUITests testPeers]' passed (131.391 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (75.551 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:853: error: -[BasedUITests.BasedUITests testTapToWrite] : XCTAssertTrue failed - No keyboard for a page with text
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:855: error: -[BasedUITests.BasedUITests testTapToWrite] : failed - Missing: Hide keyboard
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:860: error: -[BasedUITests.BasedUITests testTapToWrite] : XCTAssertTrue failed - No keyboard after rolling
-Test Case '-[BasedUITests.BasedUITests testTapToWrite]' failed (131.457 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 20:09:42.515.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:09:42.517.
-Test Suite 'Selected tests' failed at 2026-12-26 20:09:42.517.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (89.633 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPeers]' started.
-Test Case '-[BasedUITests.BasedUITests testPeers]' passed (82.145 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (63.985 seconds).
 ** TEST EXECUTE SUCCEEDED **
