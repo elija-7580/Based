@@ -7,7 +7,7 @@
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { IdeaFiling } from "./IdeaFiling.js";
-import { BasedCheck, BasedButton, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
+import { BasedCheck, BasedButton, BasedConfirm, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { Group, Lines, Note, Row, Snippet } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
@@ -154,6 +154,7 @@ function accessSummary(catalog: Catalog, names: string[]) {
   return [names.length + " commands", chosen.filter(c => c.write).length + " write",
     chosen.filter(c => c.approval !== "none").length + " may need approval"].join(" · ");
 }
+const hostOf = (url: string) => { try { return new URL(url).host; } catch { return "the server"; } };
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 function Access({ target, app, initial, close }: {
@@ -240,6 +241,7 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
   /** Das Gerät, mit dem diese App selbst angemeldet ist: es kann sich hier nicht den eigenen Zugang nehmen. */
   const [current, setCurrent] = useState<string>();
   const [revoking, setRevoking] = useState<string>();
+  const [asked, setAsked] = useState<ServerToken>();
   const [error, setError] = useState<string>();
   const [names, setNames] = useState<string[]>();
   const [catalog, setCatalog] = useState<Catalog>();
@@ -306,11 +308,15 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
           {tokens.map((t) => (
             <Row key={t.id} label={t.name} hint={(t.scope === "mcp" ? "MCP only · " : "Owner access · ") + (t.id === current ? "This device" : t.lastSeenAt ? `Last used ${relative(new Date(t.lastSeenAt))}` : `Added ${relative(new Date(t.createdAt))}`)}>
               {t.scope === "mcp" && <BasedButton label="Edit access" ariaLabel={"Edit access for " + t.name} onClick={() => setEdit(t)} />}
-              {t.id === current || (unsure && t.scope !== "mcp") ? null : <BasedButton label="Revoke" variant="ghost" ariaLabel={`Revoke ${t.name}`} disabled={revoking !== undefined} onClick={() => revoke(t.id)} />}
+              {t.id === current || (unsure && t.scope !== "mcp") ? null : <BasedButton label="Revoke" variant="ghost" ariaLabel={`Revoke ${t.name}`} disabled={revoking !== undefined} onClick={() => setAsked(t)} />}
             </Row>
           ))}
         </Lines>
       ) : null}
+      {/* Ein widerrufenes Token kommt nicht zurück; wer es benutzt, muss neu eingerichtet oder gekoppelt werden. */}
+      <BasedConfirm open={!!asked} title={`Revoke ${asked?.name ?? "access"}?`} actionLabel="Revoke" onClose={() => setAsked(undefined)}
+        description={asked?.scope === "mcp" ? `The app loses access to ${hostOf(url)} and must be set up again.` : `This device has owner access. It loses access to ${hostOf(url)} and must be connected again.`}
+        onConfirm={() => { if (asked) revoke(asked.id); setAsked(undefined); }} />
     </Lines>
   );
 }

@@ -128,18 +128,33 @@ final class PagePictures {
     /// Asked and not there: a page scrolled past again must not ask at once, but later the network may be back.
     private var missing: [String: Date] = [:]
 
+    /// Pictures of other people's servers: they come without cookies, so nobody is known again by them.
+    private let session: URLSession = {
+        let plain = URLSessionConfiguration.default
+        plain.httpCookieAcceptPolicy = .never
+        plain.httpShouldSetCookies = false
+        plain.httpCookieStorage = nil
+        return URLSession(configuration: plain)
+    }()
+
     private init() { cache.totalCostLimit = 96 << 20 }
 
     func held(_ source: String) -> UIImage? { cache.object(forKey: source as NSString) }
 
-    func load(_ source: String, from store: ScreenStore, part: ScreenStore.Part = .page, done: @escaping (UIImage?) -> Void) {
+    /// `again`: somebody waits for it, so a miss a moment ago doesn't count.
+    func load(_ source: String, from store: ScreenStore, part: ScreenStore.Part = .page, again: Bool = false, done: @escaping (UIImage?) -> Void) {
         if let image = held(source) { done(image); return }
-        if let last = missing[source], -last.timeIntervalSinceNow < 30 { return }
+        if !again, let last = missing[source], -last.timeIntervalSinceNow < 30 { return }
         if waiting[source] != nil { waiting[source]?.append(done); return }
         waiting[source] = [done]
         if source.hasPrefix("https:") || source.hasPrefix("http:"), let url = URL(string: source) {
+            Task { [weak self, session] in
+                let data = try? await session.data(from: url).0
+                await self?.finish(source, data)
+            }
+        } else if source.hasPrefix("data:") {
             Task { [weak self] in
-                let data = try? await URLSession.shared.data(from: url).0
+                let data = source.firstIndex(of: ",").flatMap { Data(base64Encoded: String(source[source.index(after: $0)...]), options: .ignoreUnknownCharacters) }
                 await self?.finish(source, data)
             }
         } else {

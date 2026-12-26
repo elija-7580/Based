@@ -17,6 +17,8 @@ export type ShortcutAction =
   | { kind: "forward" }
   /** BSD-168: ⇧⌘U öffnet die Elternseite (Swift „Open Parent Page“). */
   | { kind: "openParent" }
+  /** ⌘L kopiert den internen Link (`based://…`) zu dem, was offen ist (Elijá 26.12.2026). */
+  | { kind: "copyLink" }
   /** BSD-206: Suchen in der Seite (⌘F), nächste/vorige Fundstelle (⌘G / ⇧⌘G). */
   | { kind: "find" }
   | { kind: "findStep"; delta: 1 | -1 }
@@ -35,6 +37,11 @@ export type ShortcutAction =
  */
 export function menuOwnsShortcut(a: ShortcutAction, desktop: boolean): boolean {
   return desktop && a.kind === "closeTab";
+}
+
+/** ⌘L ist im Browser die Adresszeile und bleibt es; ohne Adresszeile (Mac-App, installierte Web-App) kopiert es den Link. */
+export function browserOwnsShortcut(a: ShortcutAction, addressBar: boolean): boolean {
+  return addressBar && a.kind === "copyLink";
 }
 
 /** App → Seite: ⌘F/⌘G. Die Seite ruft `preventDefault()`, wenn sie die Taste nimmt. */
@@ -75,6 +82,7 @@ export function matchShortcut(e: KeyLike): ShortcutAction | undefined {
   if (k === ",") return { kind: "settings" };
   if (k === "t") return { kind: "newTab" };
   if (k === "w") return { kind: "closeTab" };
+  if (k === "l") return { kind: "copyLink" };
   if (k === "f") return { kind: "find" };
   if (k === "g") return { kind: "findStep", delta: 1 };
   if (k === "[") return { kind: "back" };

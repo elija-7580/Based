@@ -4,6 +4,7 @@
 // Angefangene Mails überleben Neuladen, Absturz und Neustart: je Server und Entwurf eine Zeile in der IndexedDB dieses
 // Geräts, Anhänge getrennt, damit beim Tippen nicht jedes Mal die Dateien neu geschrieben werden. Auf andere Geräte
 // kommt ein Entwurf über „Save draft“ (Ordner Drafts im Postfach).
+import { call } from "../shell/account.js";
 import type { MailDraft } from "./store.js";
 
 export interface KeptDraft { draft: MailDraft; /** Das Schreibfeld war offen. */ open: boolean }
@@ -85,3 +86,32 @@ export const deviceDrafts = (): DraftKeeper | undefined => typeof indexedDB === 
   put: (server, key, kept, files) => putAll(server, [{ key, kept, files }]),
   putAll,
 };
+
+/**
+ * Wem die Entwürfe auf diesem Gerät gehören: Server und angemeldetes Konto. Ein Admin hat am selben Server ein eigenes
+ * Konto und darf nicht sehen, was der Besitzer hier angefangen hat (und umgekehrt). Der Besitzer behält die Adresse des
+ * Servers allein, wie bisher; das Token zählt nicht, es wechselt mit jeder Anmeldung. `undefined`: gerade nicht zu klären.
+ */
+export async function draftScope(server: { url: string; token: string }, keeper: DraftKeeper | undefined, request: typeof call = call): Promise<string | undefined> {
+  if (!keeper) return undefined;
+  try {
+    const r = await request(server.url, "/members/v1/me", { token: server.token });
+    if (!r.ok && r.status !== 404 && r.status !== 405) return undefined; // 404: älterer Server, dort gibt es nur den Besitzer
+    const me = r.ok ? await r.json() as { role?: unknown; login?: unknown } : {};
+    const scope = me.role === "admin" && typeof me.login === "string" ? server.url + "\n" + me.login.toLowerCase() : server.url;
+    // Der Besitzer behält seinen Platz: ist nur der Vermerk nicht zu schreiben (Speicher voll oder gesperrt), bleiben seine Entwürfe trotzdem auf dem Gerät.
+    await claim(keeper, server.url, scope).catch((e: unknown) => { if (scope !== server.url) throw e; });
+    return scope;
+  } catch { return undefined; }
+}
+
+const CLAIMED = "based.mail.draftOwner:";
+/** Entwürfe von vor dieser Trennung gehören dem, der nach dem Update zuerst hier angemeldet ist: einmal umziehen, dann nie wieder. */
+async function claim(keeper: DraftKeeper, url: string, scope: string) {
+  if (localStorage.getItem(CLAIMED + url) !== null) return;
+  if (scope !== url) for (const [key, kept] of Object.entries(await keeper.load(url))) {
+    await keeper.put(scope, key, kept, kept.draft.files ?? []);
+    await keeper.put(url, key, undefined);
+  }
+  localStorage.setItem(CLAIMED + url, "1");
+}

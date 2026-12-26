@@ -108,8 +108,10 @@ function assign(store: WorkspaceStore, agents: AgentStore, input: DelegateInput)
   const back: AssignBack = {};
   if (input.deviceID === undefined && addAssignee(store, db, rowID, value)) back.person = value;
   const extra = input.rowID && note ? note : "";
+  // Wer eben erst (wieder) dazukam, fängt neu an; stand er noch da, nur nach einem abgebrochenen Lauf.
+  const again = back.person !== undefined || "cancelled" as const;
   const r = assignTask(store, agents, {
-    type: "assignTask", rowID, assignee: value, source: { kind: "field" },
+    type: "assignTask", rowID, assignee: value, source: { kind: "field", again },
     ...(input.deviceID !== undefined ? { deviceID: input.deviceID } : {}),
     ...(!input.rowID ? { orderSource: { blocks: [rowID, ...store.children("b:" + rowID)] } }
       : extra ? { orderSource: { suffix: extra.length } } : {}),

@@ -33,14 +33,14 @@ export const NAV = {
     ["Work, mail and calendar", [["/compare/linear/", "Linear"], ["/compare/plane/", "Plane"], ["/compare/multica/", "Multica"], ["/compare/superhuman/", "Superhuman Mail"], ["/compare/busycal/", "BusyCal"], ["/compare/things/", "Things"]]],
   ],
   Resources: [
-    ["Start", [["/import/", "Import your data", "Notion, Obsidian and 15 more"], ["/leaving-notion/", "Leaving Notion", "How the move works, step by step"], ["/self-hosting/", "Self-hosting", "Docker on your own server"], ["/docs/", "Docs", "Install, connect, back up"]]],
+    ["Start", [["/import/", "Import your data", "Notion, Obsidian and 13 more"], ["/leaving-notion/", "Leaving Notion", "How the move works, step by step"], ["/self-hosting/", "Self-hosting", "Docker on your own server"], ["/docs/", "Docs", "Install, connect, back up"]]],
     ["Guides", [["/guides/too-many-apps/", "Too many apps", "Count your errands, then merge"], ["/guides/ai-email-approval/", "AI that asks before it sends", "Three ways to set it up"], ["/guides/local-ai/", "Local AI for mail and notes", "With Ollama on your machine"], ["/guides/self-hosted-notion-alternatives/", "Self-hosted Notion alternatives", "Six of them, with licences"], ["/guides/open-source-workspaces/", "Open source workspaces", "Mail, tasks and docs in one"]]],
     ["About", [["/security/", "Security", "What leaves your server"], ["/keyboard/", "Keyboard", "Every shortcut on one page"], ["/roadmap/", "Roadmap", "What works, what comes next"], ["/inspirations/", "Inspirations", "The products I learned from"], ["/manifesto/", "Manifesto", "Why I build this"], ["/faq/", "Questions", "Short answers"]]],
   ],
 };
 const FOOT = [
   ["Product", [["/workspace/", "Overview"], ["/agents/", "Agents"], ["/tasks/", "Tasks and projects"], ["/notes/", "Notes and docs"], ["/databases/", "Databases"], ["/mail/", "Mail"], ["/calendar/", "Calendar"], ["/meetings/", "Meetings"], ["/crm/", "People and CRM"], ["/drive/", "Drive"], ["/mobile/", "iPhone and Watch"]]],
-  ["Under the hood", [["/self-hosting/", "Self-hosting"], ["/security/", "Security"], ["/mcp/", "MCP server"], ["/integrations/", "Integrations"], ["/keyboard/", "Keyboard"], ["/import/", "Import"], ["/docs/", "Docs"], ["/docs/install/", "Install the server"], ["/docs/backups/", "Backups and updates"]]],
+  ["Under the hood", [["/self-hosting/", "Self-hosting"], ["/security/", "Security"], ["/mcp/", "MCP server"], ["/integrations/", "Integrations"], ["/keyboard/", "Keyboard"], ["/import/", "Import"], ["/docs/", "Docs"], ["/docs/install/", "Install the server"], ["/docs/connect/", "Connect your devices"], ["/docs/agents/", "Agents on the server"], ["/docs/backups/", "Backups and updates"]]],
   ["Compare", [["/compare/", "All comparisons"], ["/compare/notion/", "Notion"], ["/compare/macro/", "Macro"], ["/compare/linear/", "Linear"], ["/compare/multica/", "Multica"], ["/compare/plane/", "Plane"], ["/compare/appflowy/", "AppFlowy"], ["/compare/anytype/", "Anytype"]]],
   ["More to compare", [["/compare/obsidian/", "Obsidian"], ["/compare/superhuman/", "Superhuman Mail"], ["/compare/busycal/", "BusyCal"], ["/compare/things/", "Things"], ["/leaving-notion/", "Leaving Notion"], ["/inspirations/", "Inspirations"]]],
   ["Guides", [["/guides/", "All guides"], ["/guides/too-many-apps/", "Too many apps"], ["/guides/ai-email-approval/", "AI that asks before it sends"], ["/guides/local-ai/", "Local AI for mail and notes"], ["/guides/self-hosted-notion-alternatives/", "Self-hosted Notion alternatives"], ["/guides/open-source-workspaces/", "Open source workspaces"]]],
@@ -115,13 +115,18 @@ export const stage = (inner) => `<section class="band flush"><div class="wide">$
 
 const strip = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').trim();
 export const text = strip;
-const ORG = { "@type": "Organization", "@id": `${SITE}/#org`, name: NAME.full, url: `${SITE}/`, logo: `${SITE}/mark.svg`, email: "hello@basednotes.app", sameAs: [GITHUB], founder: { "@type": "Person", name: "Elija Friedrich-Ulrich" }, address: { "@type": "PostalAddress", addressLocality: "Vienna", addressCountry: "AT" } };
+const ORG = { "@type": "Organization", "@id": `${SITE}/#org`, name: NAME.full, url: `${SITE}/`, logo: `${SITE}/mark.svg`, email: "hello@basednotes.app", sameAs: [GITHUB], founder: { "@id": `${SITE}/#elija` }, address: { "@type": "PostalAddress", addressLocality: "Vienna", addressCountry: "AT" } };
 
-function structured(p) {
-  const url = SITE + p.path, g = [];
-  g.push(ORG, { "@type": "WebSite", "@id": `${SITE}/#site`, url: `${SITE}/`, name: NAME.full, alternateName: NAME.short, publisher: { "@id": `${SITE}/#org` }, inLanguage: "en" });
-  if (p.path === "/" || p.app) g.push({ "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: NAME.full, alternateName: NAME.short, url: `${SITE}/`, applicationCategory: "BusinessApplication", operatingSystem: "macOS 13 or later, Web, Docker", offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: PRICE.line }, license: "https://www.gnu.org/licenses/agpl-3.0.html", author: { "@id": `${SITE}/#org` }, description: p.path === "/" ? p.description : undefined });
-  g.push({ "@type": p.path === "/faq/" ? "FAQPage" : p.article ? "TechArticle" : "WebPage", "@id": url, url, name: p.title, headline: p.article ? p.title : undefined, description: p.description, inLanguage: "en", dateModified: p.date, isPartOf: { "@id": `${SITE}/#site` }, ...(p.path === "/faq/" ? { mainEntity: questions(p.faq) } : {}) });
+const AUTHOR = { "@type": "Person", "@id": `${SITE}/#elija`, name: "Elija Friedrich-Ulrich", url: `${SITE}/manifesto/` };
+/** The app in one line, for pages that don't describe it in full. */
+const APP = { "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: NAME.full, url: `${SITE}/` };
+
+function structured(p, image) {
+  const url = SITE + p.path, g = [], whole = p.path === "/" || p.app;
+  g.push(ORG, AUTHOR, { "@type": "WebSite", "@id": `${SITE}/#site`, url: `${SITE}/`, name: NAME.full, alternateName: NAME.short, publisher: { "@id": `${SITE}/#org` }, inLanguage: "en" });
+  if (whole) g.push({ "@type": "SoftwareApplication", "@id": `${SITE}/#app`, name: NAME.full, alternateName: NAME.short, url: `${SITE}/`, applicationCategory: "BusinessApplication", operatingSystem: "macOS 13 or later, Web, Docker", offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: PRICE.line }, license: "https://www.gnu.org/licenses/agpl-3.0.html", author: { "@id": `${SITE}/#org` }, description: p.path === "/" ? p.description : undefined });
+  g.push({ "@type": p.path === "/faq/" ? "FAQPage" : p.article ? "TechArticle" : "WebPage", "@id": url, url, name: p.title, headline: p.article ? p.title : undefined, description: p.description, inLanguage: "en", dateModified: p.date, isPartOf: { "@id": `${SITE}/#site` }, about: p.about === false ? undefined : whole ? { "@id": `${SITE}/#app` } : p.about ? [APP, { "@type": "SoftwareApplication", ...p.about }] : APP,
+    ...(p.article ? { author: { "@id": `${SITE}/#elija` }, publisher: { "@id": `${SITE}/#org` }, image: SITE + image } : {}), ...(p.path === "/faq/" ? { mainEntity: questions(p.faq) } : {}) });
   if (p.crumbs) g.push({ "@type": "BreadcrumbList", itemListElement: [["/", "Based"], ...p.crumbs, [p.path, p.name]].map(([h, n], i) => ({ "@type": "ListItem", position: i + 1, name: n, item: SITE + h })) });
   if (p.faq && p.path !== "/faq/") g.push({ "@type": "FAQPage", mainEntity: questions(p.faq) });
   return `<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": g }).replace(/</g, "\\u003c")}</script>`;
@@ -155,7 +160,7 @@ ${p.index === false ? `<meta name="robots" content="noindex">` : `<link rel="can
 <link rel="preload" href="${FONTS.display}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${css}">
 <script type="module" src="${js}"></script>
-${structured(p)}
+${structured(p, og)}
 </head>
 <body data-tone="${tone(p.path)}">
 <a class="skip btn" href="#main">Skip to content</a>

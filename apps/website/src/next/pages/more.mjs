@@ -8,7 +8,7 @@ import { dirname, join as path } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GITHUB, SPONSORS, esc, faq, join, lines, open, sec, shot, split, status, table } from "../lib/html.mjs";
 import { chip, desk, facing, gaps, keys, lanes, matrix, pen, plate, relay, sheet, shifts, side, tiles, typed } from "../lib/pairs.mjs";
-import { PRICE } from "../lib/facts.mjs";
+import { FACTS, PRICE } from "../lib/facts.mjs";
 import { KEYS, MAP, ROWS } from "../lib/keys.mjs";
 import { invoice } from "../lib/paper.mjs";
 import { fix, ring, strike, under } from "../lib/pen.mjs";
@@ -37,12 +37,12 @@ const pricing = {
   description: "Based Notes is free for everyone, with every feature and no seat limit. Companies will pay for support and for their own licence. Those prices are coming soon.",
   body: open(`The bill comes to ${ring("$0")}.`, "Most work software charges per person and month, and the tools add up. Based Notes is free for everyone, with every feature. Companies will pay for support and for a licence of their own, and those prices are coming soon.", { btns: [["/beta/", "Join the waitlist", true], ["#calculator", "What do you pay today?"]], side: invoice() }) +
     `<section class="band flush"><div class="wrap"><h2 class="sr">Plans</h2><div class="plans">
-<div><h3>Everyone</h3><p class="amt">$0</p><p class="per">Now, and after the beta. At home and at work.</p><ul><li>Every feature, no seat limit</li><li>Your own server, your backups</li><li>Your own model account</li><li>The code, under the AGPL</li></ul></div>
+<div><h3>Everyone</h3><p class="amt">$0</p><p class="per">Now, and after the beta. At home and at work.</p><ul><li>Every feature, no seat limit. Mail and agents exist once per server, for the owner and admins.</li><li>Your own server, your backups</li><li>Your own model account</li><li>The code, under the AGPL</li></ul></div>
 <div><h3>Support for companies</h3><p class="amt soon">Coming soon</p><p class="per">For when an answer has to come in time.</p><ul><li>Response times we agree on</li><li>Help with setup and updates</li><li>The same app as for everyone</li></ul><a class="btn" href="mailto:hello@basednotes.app?subject=Support">Tell me what you need</a></div>
 <div><h3>Company licence</h3><p class="amt soon">Coming soon</p><p class="per">For companies that can't work with the AGPL.</p><ul><li>Terms for closed products</li><li>Agreed in writing with me</li></ul><a class="btn" href="mailto:hello@basednotes.app?subject=Licence">Ask about a licence</a></div>
 </div></div></section>` +
     desk("What will not change", `Prices and limits of the others are from their own pages, checked on ${CHECKED}. The right column is a promise.`, matrix(["", "Elsewhere", "Based Notes"], [
-      ["Page history", "At Notion 7 days on Free, 30 on Plus, 90 on Business.", "No end date. Nobody pays to undo a mistake from last month."],
+      ["Page history", "At Notion 7 days on Free, 30 on Plus, 90 on Business.", "No end date. Old versions thin out to one per day, and after 90 days to one per week."],
       ["AI", "At Notion an allowance per seat, then $10 per 1,000 credits.", "Your own subscription, key or local model. No credits."],
       ["One more person", "$10 a month at Linear, $20 at Notion Business, $40 at Macro Pro.", "Nothing."],
       ["The code", "Notion, Linear and Superhuman keep theirs closed.", "Public, under the AGPL. Companies that pay get the same app as you."]], { foot: "Export is free as well. Everything out, at any time.", sign: true })) +
@@ -59,14 +59,16 @@ const hosting = {
   description: "Run your workspace on your own server with Docker, reached over Tailscale or your own domain. What it needs, what it does and how backups work.",
   body: open(`Your office is on ${fix("someone else's", "your own")} computer.`, "Notes at one company, mail at another, client files at a third, each with its own terms. Based Notes is a self-hosted workspace: one Docker container holds your data, talks to your mail provider and runs your agents. A small VPS or a box at home is enough.", { btns: [["/docs/install/", "Install the server", true], [GITHUB, "Code on GitHub"]] }) +
     sec("Switch it on and off.", "What is connected decides what leaves your server.", flowScene(), { cls: "flush" }) +
-    sec("Three commands", "With Tailscale, no port is open to the internet and there is no certificate to set up.", copy(`git clone https://github.com/elija-7580/Based && cd Based/deploy
-cp .env.example .env    # address and token
-docker compose up -d --build based backup`) + `<p class="cap">The <a href="/docs/install/">install page</a> explains each step, also for your own domain with Caddy.</p>`) +
+    sec("Five commands", "With Tailscale, no port is open to the internet and there is no certificate to set up.", copy(`git clone https://github.com/elija-7580/Based && cd Based/deploy
+cp .env.example .env
+nano .env    # your address, and a token from: openssl rand -hex 32
+docker compose up -d --build based backup
+sudo tailscale serve --bg --https=443 http://127.0.0.1:8787`) + `<p class="cap">The <a href="/docs/install/">install page</a> explains each step, also for your own domain with Caddy.</p>`) +
     desk("What it needs", "A Linux machine with Docker, or Node 22 without Docker. Your data comes on top.", plate([["100", "MB of memory", "For the server in my test. Agents and transcription need more while they run."], ["1.2", "GB image", "Around 7 GB if the command line tools for agents are in it."], ["0", "open ports", "With Tailscale. With your own domain it is two, 80 and 443."], ["2", "steps for an update", "A git pull and a rebuild."]])) +
     sec("Who does what", "The server takes the night shift. Looking after the machine stays with you.", facing(
-      { h: "The server", list: [["Sync", "Every device keeps a full copy and catches up when it is online."], ["Agents and mail", "Runs go on when your laptop is closed. It talks to your accounts directly."], ["Backup", "Once a day, kept for 7 days, encrypted with age if you give it a key. Restore is one script."], ["Links and AI apps", "Public links have a port of their own that lets nothing else through. Claude Code, Codex or Cursor come in with their own token."]] },
+      { h: "The server", list: [["Sync", "Every device keeps a full copy and catches up when it is online."], ["Agents and mail", "Runs go on when your laptop is closed. It talks to your accounts directly."], ["Backup", "Once a day, kept for 7 days, encrypted with age if you give it a key. Without a key it leaves out mail, calendar and contact accounts, because their passwords would lie next to it. Restore is one script."], ["Links and AI apps", "Public links have a port of their own that lets nothing else through. Claude Code, Codex or Cursor come in with their own token."]] },
       { h: "You", you: true, list: [["Keep the machine alive", "Disk space, system updates, a restart now and then."], ["Update Based", "When it suits you. The server never does it on its own."], ["Copy the backups away", "A backup on the same disk doesn't survive the disk."], ["Try a restore", "Once, before you need it."]] })),
-  faq: [["Can I use Based without a server?", "Yes, for pages and databases on one Mac. Sync, mail and agents that run in the background need the server."], ["Is it hard to set up?", "You need to be comfortable with a terminal. If you have run a Docker container before, you know what to do."], ["What happens if my server is down?", "Every device keeps working with its own copy and syncs later."], ["Can several people use one server?", "Yes. The owner invites them with a code, and each person signs in with their own account. Members see only what is shared with them. Admins work in the whole workspace, mail and agents included."]],
+  faq: [["Can I use Based without a server?", "Yes, on one Mac. Pages, databases and mail run on the Mac itself. You need the server for a second device, for the web app and for everything that should go on while the Mac is off."], ["Is it hard to set up?", "You need to be comfortable with a terminal. If you have run a Docker container before, you know what to do."], ["What happens if my server is down?", "Every device keeps working with its own copy and syncs later."], ["Can several people use one server?", "Yes. The owner invites them with a code, and each person signs in with their own account. Members see only what is shared with them. Admins work in the whole workspace, mail and agents included."]],
   next: [["/docs/", "Docs", "Install, connect, back up."], ["/security/", "Security", "What the server can see."], ["/guides/self-hosted-notion-alternatives/", "Self-hosted Notion alternatives", "Six of them, compared fairly."]],
 };
 const security = {
@@ -156,7 +158,7 @@ const keyboard = {
 };
 
 /* ---------- Import ---------- */
-const SOURCES = [
+export const SOURCES = [
   ["Notion", "Export as HTML or Markdown and CSV, or connect the API.", "Pages, databases with types and colours, relations, views and most formulas. A second import updates the first one."],
   ["Obsidian", "Choose the vault as a folder or ZIP.", "Folders and notes become pages, links stay links. Canvas and Excalidraw drawings become boards."],
   ["Evernote", "Export notebooks as .enex.", "One database per notebook with tags, dates and source."],
@@ -190,12 +192,12 @@ const imports = {
   next: [["/leaving-notion/", "Leaving Notion", "The most common move, in detail."], ["/compare/obsidian/", "Based and Obsidian", "Before you move a vault."], ["/databases/", "Databases", "What you can do with the rows."]],
 };
 const leaving = {
-  path: "/leaving-notion/", name: "Leaving Notion", crumbs: R, date: D, article: true,
+  path: "/leaving-notion/", name: "Leaving Notion", crumbs: R, date: "2026-12-26", article: true,
   title: "How to migrate from Notion to your own server",
   description: "Migrate from Notion step by step: export or API, what comes over, what needs a second look, and how to keep both in step while you try it.",
   body: open(`Leaving Notion, ${under("step by step")}.`, "Years of pages keep you where you are, and one wrong click could cost them. So try the move without burning anything: Notion stays as it is, and you can import again as often as you like until you are sure.") +
     sec("The move", "Three steps are yours, two are done for you.", relay([
-      ["You", "Export", "Settings, Export all workspace content, format HTML, with subpages. Notion sends you a ZIP."],
+      ["You", "Export", "Settings, Export all workspace content, format HTML, with subpages. Notion mails you a link to a ZIP, which can take up to 30 hours. Download it within 7 days, then the link is dead."],
       ["You", "Connect the API", "Optional. Create an integration and share your pages with it. It brings views, formulas and pages the ZIP forgot."],
       ["Based", "Unpacks", "The structure is there after a few minutes and you can work. Pages you open come first."],
       ["Based", "Reports", "It names every page and column that needs a look. Copy the list for later."],
@@ -204,9 +206,14 @@ const leaving = {
       ["Pages and subpages", `${pen("yes")}Pages in the same tree`, "The order of the top pages"], ["Databases and views", `${pen("yes")}Databases with their views`, "Filters of linked views"], ["Select, status, dates, numbers", `${pen("yes")}The same, with colours and groups`, "Time zones written into single cells are dropped"],
       ["Relations and rollups", `${pen("yes")}The same, in both directions`, "A relation to a page you didn't share stays open"], ["Files and images", `${pen("yes")}Downloaded to your server`, "Links to outside files stay links"], ["Formulas", `${pen("half")}Most as formulas, the rest as values`, "The report lists the ones that became values"],
       ["People", `${pen("half")}Names`, "Assign them again"], ["Synced blocks", `${pen("half")}The text`, "They are no longer connected"], ["Comments and templates", `${pen("no")}Not as such`, "Save important discussions, create templates again"], ["Buttons and automations", `${pen("no")}Not as such`, "Set up a routine where you need one"]], { plain: true })) +
+    sec("What Notion leaves out of the export", `So you don't look for it in Based. From <a href="https://www.notion.com/help/export-your-content" rel="noopener">Notion's own help page</a>, checked on 26 December 2026.`, lines([
+      ["Other people's private pages", "By default the export of a whole workspace doesn't contain them. Everyone exports their own."],
+      ["More than one view", "A database is exported with its current view or its default view. The others come over through the API."],
+      ["Forms", "Form views can't be exported. The answers are rows, so they are there."],
+      ["A way back in", "Notion can't rebuild a workspace from its own export at the press of a button."]])) +
     split("Afterwards it looks familiar.", ["Same tree, same tables, same slash menu. ⌘K finds pages, and your databases open with the views you built.", "What is new sits next to it: mail, calendar and agents that can work with your old notes."], shot("database", "Imported database as a table in Based", { crop: true }), { link: ["/compare/notion/", "Based and Notion compared"] }) +
     side("Before you cancel Notion", "Give it two weeks and this list. Cancelling can wait, a lost page can't.", sheet({ h: "my list", you: true, list: [["Keep the ZIP", "Store the original export somewhere safe. It is the proof if something is missing."], ["Compare three databases", "Take the ones with the most formulas and look at sums and dates."], ["Work in both for two weeks", "Then update a last time and stop writing in Notion."]], sign: true })),
-  faq: [["How long does it take?", "The export depends on Notion and can take hours for a big workspace. The import takes minutes for the structure. The content follows in the background."], ["Can I go back to Notion?", "Yes. Export from Based as Markdown and CSV and import that in Notion. Relations and views are lost on that way."], ["Does Based delete anything in Notion?", "No. It only reads."], ["Is a second import a mess of duplicates?", "No. Pages keep their Notion ID, so the second import updates the first."]],
+  faq: [["How long does it take?", "Notion says an export can take up to 30 hours. The import takes minutes for the structure. The content follows in the background."], ["Can I go back to Notion?", "Yes. Export from Based as Markdown and CSV and import that in Notion. Relations and views are lost on that way."], ["Does Based delete anything in Notion?", "No. It only reads."], ["Is a second import a mess of duplicates?", "No. Pages keep their Notion ID, so the second import updates the first."]],
   next: [["/compare/notion/", "Based and Notion", "What you gain and what you give up."], ["/import/", "Other sources", "Obsidian, Evernote and more."], ["/beta/", "Private beta", "Not open yet. Get on the list."]],
 };
 
@@ -270,20 +277,20 @@ const ALL = [
   ["How do I join the beta?", `It isn't open yet. Put your address on the <a href="/beta/">waitlist</a>: you get a confirmation right away and another mail when it opens for you.`],
   ["How do I report a problem?", `In the app with Help, Report a Problem, or by mail to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a>. Reports contain no page text unless you tick the box.`],
   ["Where is my data stored?", `On your devices and on your own server. Nothing is stored with me. <a href="/security/">Security</a> lists every connection.`],
-  ["Do I need a server?", "For one Mac with pages and databases, no. For sync, mail, the web app and agents that run in the background, yes."],
+  ["Do I need a server?", "For one Mac, no. Pages, databases and mail run on the Mac itself. For a second device, the web app, and mail and agents that go on while the Mac is off, yes."],
   ["Is it end-to-end encrypted?", `No. Your own server can read the workspace, because mail, search and agents run there. Backups can be encrypted.`],
-  ["Can I use it with a team?", "A small one, with limits. You invite people with a code, and everyone signs in with their own account. Members see only what you share with them, and they have no mail and no agents of their own. Admins work in the whole workspace."],
+  ["Can I use it with a team?", "A small one, with limits. You invite people with a code, and everyone signs in with their own account. Members see only what you share with them, and they have no mail and no agents of their own. Admins work in the whole workspace and can read its mail."],
   ["Do I need AI?", "No. Everything except the agents and the AI buttons works without a model."],
   ["Which AI models work?", "For yourself, Claude and ChatGPT subscriptions. Also API keys from eight providers and local models through Ollama, which is what a team needs."],
-  ["Can agents do something I don't want?", `They ask before they send, delete or change something outside Based. You also choose which tools each agent has. <a href="/agents/">More on agents</a>`],
+  ["Can agents do something I don't want?", `Sending always asks. Deleting for good asks too, unless you write a rule that allows it. An agent you let work freely can move pages to the trash, where you get them back. You also choose which tools each agent has. <a href="/agents/">More on agents</a>`],
 ];
 /** Headline, first and last question of a group in ALL. */
 const GROUPS = [["The app", 0, 4], ["Price and beta", 4, 9], ["Data and server", 9, 13], ["AI and agents", 13, 16]];
 const questions = {
-  path: "/faq/", name: "Questions", crumbs: undefined, date: "2026-12-25", faq: ALL,
+  path: "/faq/", name: "Questions", crumbs: undefined, date: "2026-12-26", faq: ALL,
   title: "Questions about Based: price, data, AI and import",
   description: "Short answers about Based: what it costs, where your data is stored, whether you need a server or AI, how the Notion import works and who builds it.",
-  body: open("Questions.", `Short answers. If yours is missing, write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a>.`, { btns: [] }) + GROUPS.map(([h, from, to], i) => faq(ALL.slice(from, to), { h, first: !i })).join(""),
+  body: open("Questions.", `Short answers. If yours is missing, write to <a href="mailto:hello@basednotes.app">hello@basednotes.app</a>.`, { btns: [] }) + GROUPS.map(([h, from, to], i) => faq(ALL.slice(from, to), { h, first: !i })).join("") + sec("The facts", "One sentence each, to look up or to quote.", lines(FACTS), { id: "facts" }),
   next: [["/workspace/", "Overview", "All parts of the app."], ["/compare/", "Comparisons", "Next to the tools you know."], ["/docs/", "Docs", "Run your own server."]],
 };
 
@@ -297,7 +304,7 @@ const DOCS = [
 ];
 const clean = (h) => h.replaceAll("<pre>", '<pre tabindex="0">').replaceAll(" → ", ", then ").replaceAll(" · ", ", ").replaceAll('href="/faq"', 'href="/faq/"').replaceAll('href="/privacy"', 'href="/privacy/"').replaceAll('href="/imprint"', 'href="/imprint/"').replaceAll("/#waitlist", "/beta/").replace('class="btn" id="dl-button"', 'class="btn big primary" id="dl-button"');
 const docs = DOCS.map(([f, p, name, title, description], i) => ({
-  path: p, name, crumbs: i ? [["/docs/", "Docs"]] : undefined, date: D, article: true, title, description, end: false,
+  path: p, name, crumbs: i ? [["/docs/", "Docs"]] : undefined, date: p === "/docs/" || p === "/docs/agents/" ? "2026-12-26" : D, article: true, title, description, end: false,
   body: `<div class="wrap doc-grid"><nav class="side-n" aria-label="Docs">${DOCS.map(([, h, n]) => `<a href="${h}"${h === p ? ' aria-current="page"' : ""}>${n}</a>`).join("")}</nav><article class="prose">${clean(read(`docs/${f}.html`))}</article></div>`,
 }));
 const legal = [

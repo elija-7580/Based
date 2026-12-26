@@ -125,6 +125,44 @@ describe("assignTask: doppelte Zuweisung", () => {
   });
 });
 
+describe("assignTask: weg und wieder da (Elijá 26.12.2026)", () => {
+  const setWho = (s: ReturnType<typeof setup>, row: string, who: string[]) => setValue(s.store, row, s.tracker.properties.assignee, pv("person", who));
+
+  it("im Feld entfernt und wieder eingetragen fängt neu an; nur gestoppt nicht", async () => {
+    const s = setup();
+    const a = agentPerson(s.agents.createAgent({ name: "Writer" }).id);
+    const row = task(s, "Draft the FAQ");
+    setWho(s, row, [a]);
+    await tick();
+    const [first] = taskRuns(s.agents, row);
+    s.agents.updateRun(first!.id, { status: "cancelled" });
+    s.store.setText(row, "Draft the short FAQ");
+    await tick();
+    expect(taskRuns(s.agents, row)).toHaveLength(1);
+    setWho(s, row, []);
+    await tick();
+    setWho(s, row, [a]);
+    await tick();
+    expect(taskRuns(s.agents, row).map((r) => r.data.status).sort()).toEqual(["cancelled", "queued"]);
+  });
+
+  it("auf zwei Geräten zugleich neu zugewiesen ergibt denselben Lauf", () => {
+    const s = setup();
+    const a = agentPerson(s.agents.createAgent({ name: "Writer" }).id);
+    const row = task(s, "Draft the FAQ");
+    const first = assignTask(s.store, s.agents, cmd(row, a));
+    if (first.status !== "assigned") throw new Error(first.status);
+    s.agents.updateRun(first.run.id, { status: "cancelled" });
+    const other = new WorkspaceStore({ node: "u", persistence: new MemoryPersistence() });
+    other.applyRemote([...s.store.allRecords()]);
+    const again = { kind: "field", again: true } as const;
+    const here = assignTask(s.store, s.agents, cmd(row, a, again)), there = assignTask(other, new AgentStore(other), cmd(row, a, again));
+    expect(here.status).toBe("assigned");
+    if (here.status === "assigned" && there.status === "assigned") expect(there.run.id).toBe(here.run.id);
+    expect(there.status).toBe("assigned");
+  });
+});
+
 describe("assignTask: erneute Verarbeitung nach Neustart", () => {
   it("Feld: nach einem Neustart vergibt erneutes Verarbeiten nichts doppelt, weder offen noch fertig", async () => {
     const s = setup();

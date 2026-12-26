@@ -299,7 +299,7 @@ function extractInto(bytes: ByteSource, files: ImportFiles, prefix: string, dept
     if (state.total > limits.maxTotalBytes) throw new ZipError("limit", `more than ${limits.maxTotalBytes} bytes in total`);
     // BSD-254: ungepackt gespeicherte innere ZIPs (Notion-Teile, oft Hunderte MB) nicht erst ganz lesen: als Bereich
     // der äußeren Quelle auspacken (ihre Einträge haben eigene Prüfsummen).
-    const nested = (opts.expandNested ?? true) && depth < limits.maxDepth && extname(rel).toLowerCase() === "zip";
+    const nested = (opts.expandNested ?? true) && depth < limits.maxDepth && extname(rel).toLowerCase() === "zip" && isExportArchive(rel);
     if (nested && entry.method === 0 && entry.compressedSize >= 4) {
       let start = -1;
       try {
@@ -364,6 +364,12 @@ function extractInto(bytes: ByteSource, files: ImportFiles, prefix: string, dept
  * sonst verlieren Unterseiten und Datenbankzeilen ihren Platz.
  */
 export const isExportPart = (path: string) => /-Part-\d+$/i.test(stripExtension(basename(path)));
+/**
+ * Gehört diese innere .zip zum Export? Seine Archive liegen ganz oben oder heißen so. Ein ZIP in einem Seitenordner hat
+ * jemand angehängt: es bleibt eine Datei, sonst fehlt der Anhang und sein Inhalt erscheint als fremde Seiten.
+ * Notion setzt dem Namen manchmal eine Kennung voran („<hex>_Export-….zip“, „<hex>_ExportBlock-….zip“).
+ */
+export const isExportArchive = (rel: string) => !rel.includes("/") || /^([0-9a-f-]+_)?Export(Block)?-[0-9a-f-]{4,}(-Part-\d+)?\.zip$/i.test(basename(rel));
 function nestedPrefix(dest: string): string {
   return isExportPart(dest) ? dirname(dest) : stripExtension(dest);
 }

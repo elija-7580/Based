@@ -23,7 +23,19 @@ describe("taskAssignees / unassignTask (Home-Vorschau)", () => {
     expect(taskAssignees(store, made.rowID)).toEqual({ assignable: true, assignees: [] });
     expect(unassignTask(store, made.rowID)).toEqual([]);
     expect(agents.runs().filter((r) => r.data.taskRowID === made.rowID)).toHaveLength(1);
-    // dieselbe Zuweisung noch einmal: der Lauf von vorher zählt (ein Lauf je Aufgabe und Zuständigem)
+    // Der Lauf ist noch offen: dieselbe Zuweisung legt keinen zweiten daneben
+    expect(delegateTask(store, agents, { to: { agentID }, text: "", rowID: made.rowID }).status).toBe("duplicate");
+    // Nach Unassign ist er beendet. Neu zuweisen fängt neu an, der alte Lauf bleibt, wie er ist.
+    unassignTask(store, made.rowID);
+    agents.updateRun(made.run.id, { status: "cancelled" });
+    const again = delegateTask(store, agents, { to: { agentID }, text: "", rowID: made.rowID });
+    expect(again).toMatchObject({ status: "assigned", back: { person: "agent:" + agentID } });
+    if (again.status !== "assigned") return;
+    expect(again.run.id).not.toBe(made.run.id);
+    expect(again.run.data.status).toBe("queued");
+    expect(agents.run(made.run.id)!.data.status).toBe("cancelled");
+    // Steht der Agent noch da und ist fertig, bleibt es bei seinem Ergebnis; abgebrochen fängt er neu an
+    agents.updateRun(again.run.id, { status: "done", result: "Done." });
     expect(delegateTask(store, agents, { to: { agentID }, text: "", rowID: made.rowID }).status).toBe("duplicate");
     expect(taskAssignees(store, made.rowID).assignees).toEqual(["agent:" + agentID]);
   });

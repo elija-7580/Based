@@ -134,6 +134,8 @@ export class TaskRowAgents {
   private repeats = new Set<string>();
   /** Zuletzt gesehener Status je Zeile (Workflows greifen beim Wechsel in einen Status). */
   private seen = new Map<string, string | undefined>();
+  /** Wer zuletzt in der Zeile stand (nur im Client): wer weg war und wiederkommt, fängt neu an. */
+  private held = new Map<string, readonly string[]>();
   private runs = new Set<string>();
   private queued = false;
   // Sync can split row, schema, profile and run across pushes. Retry only rows waiting for the arriving record.
@@ -211,6 +213,11 @@ export class TaskRowAgents {
       } else if (isRow(b)) {
         const own = change.origin === "local" || (this.opts.server && change.origin === "remote");
         if (own) this.rows.add(id);
+        // Was ein anderes Gerät oder ⌘Z an den Zuständigen ändert, vergibt hier nichts, gilt aber als gesehen.
+        else if (change.origin !== "import" && this.held.has(id)) {
+          const db = taskRowDatabase(this.store, b);
+          if (db) this.held.set(id, rowAgents(b, db));
+        }
         // Wiederholung (taskRepeat.ts) folgt auch einem Undo/Redo des Erledigens; vergeben wird dabei nichts neu.
         if (own || change.origin === "undo" || change.origin === "redo") this.repeats.add(id);
       }
@@ -290,12 +297,14 @@ export class TaskRowAgents {
     const tracker = isTaskTracker(store.blocks.get(db.blockID));
     const flow = tracker ? this.workflowRun(row, db, lookup) : [];
     const wanted = rowAgents(row, db);
+    const held = this.opts.server ? undefined : this.held.get(rowID);
+    if (!this.opts.server) this.held.set(rowID, wanted);
     if (wanted.length === 0) return flow;
     const out: Rec<RunData>[] = [];
     let brief: string | undefined;
     for (const value of wanted) {
       // Gemeinsamer Befehl (taskAssignment.ts): prüft Aufgabe, Zuständigen und Doppelung; schreibt nicht in die Zeile.
-      const r = this.assign({ type: "assignTask", rowID, assignee: value, source: { kind: "field" }, brief: (t) => (brief ??= taskRowBrief(store, t.row, t.db)) }, lookup);
+      const r = this.assign({ type: "assignTask", rowID, assignee: value, source: { kind: "field", again: !!held && !held.includes(value) }, brief: (t) => (brief ??= taskRowBrief(store, t.row, t.db)) }, lookup);
       if (r) out.push(r);
     }
     out.push(...flow);

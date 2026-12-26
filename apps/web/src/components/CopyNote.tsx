@@ -19,6 +19,9 @@ export async function copyWithNote(text: string, done = "Link copied."): Promise
   return ok;
 }
 
+/** Derselbe Hinweis, wenn es nichts zu kopieren gibt. */
+export const copyNote = (text: string) => set(text);
+
 export function CopyNote() {
   const current = useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => note);
   const close = useCallback(() => set(), []);

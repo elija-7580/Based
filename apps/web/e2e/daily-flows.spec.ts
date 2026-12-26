@@ -62,6 +62,28 @@ test("„Copy link“ im Seitenmenü sagt, dass kopiert wurde, und gibt die base
   expect(await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied)).toEqual([`based://page/${id}`]);
 });
 
+test("⌘L kopiert den internen Link zu dem, was offen ist; im Browser bleibt es die Adresszeile", async ({ page }) => {
+  await start(page);
+  const id = await create(page, "Copy me by key");
+  await page.evaluate(() => {
+    const w = window as unknown as { __copied: string[]; __kept: boolean[] };
+    w.__copied = []; w.__kept = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (t: string) => { w.__copied.push(t); } } });
+    window.addEventListener("keydown", (e) => { if (e.key === "l") w.__kept.push(!e.defaultPrevented); });
+  });
+  const seen = () => page.evaluate(() => { const w = window as unknown as { __copied: string[]; __kept: boolean[] }; return { copied: w.__copied, kept: w.__kept }; });
+  await go(page, "#page-" + id);
+  await expect(page.getByRole("button", { name: "Page menu" })).toBeVisible();
+  const press = () => page.evaluate(() => { const mac = /Mac/.test(navigator.platform); (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "l", code: "KeyL", metaKey: mac, ctrlKey: !mac, bubbles: true, cancelable: true })); });
+  await press();
+  expect(await seen()).toEqual({ copied: [], kept: [true] });
+  // Als eigenes Fenster (Mac-App, installierte Web-App) gibt es keine Adresszeile
+  await page.evaluate(() => { const real = window.matchMedia.bind(window); window.matchMedia = (q) => q === "(display-mode: standalone)" ? { ...real("all"), matches: true } as MediaQueryList : real(q); });
+  await press();
+  await expect(page.getByTestId("copy-toast")).toHaveText("Link copied.");
+  expect(await seen()).toEqual({ copied: [`based://page/${id}`], kept: [true, false] });
+});
+
 test("Ein falsches Token bleibt nicht als Verbindung stehen, und der Zustand zeigt keinen Protokolltext", async ({ page, context }) => {
   await start(page);
   let allow = false;

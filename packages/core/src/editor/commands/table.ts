@@ -153,3 +153,39 @@ export function insertTable(store: WorkspaceStore, after: string, replace: boole
     return { blockId: id, selected: true } as Focus;
   });
 }
+
+/** Farbe einer Zelle: ihre eigene, sonst die ihrer Spalte. „default“ heißt ausdrücklich keine, auch in einer farbigen Spalte. */
+export function tableCellColor(table: BlockProps | undefined, row: BlockProps | undefined, col: number): NonNullable<BlockProps["color"]> | undefined {
+  const color = row?.cellColors?.[col] ?? table?.tableColumnColors?.[col];
+  return color && color !== "default" ? color : undefined;
+}
+
+/**
+ * Eine Zelle, ihre ganze Zeile oder ihre ganze Spalte färben; ohne Farbe wieder wie das Papier. Die Farbe einer Spalte
+ * steht an der Tabelle und gilt auch für Zeilen, die später dazukommen; einzelne Farben darin fallen dabei weg.
+ */
+export function setTableColor(store: WorkspaceStore, tableId: string, row: number, col: number, color: NonNullable<BlockProps["color"]> | undefined, whole?: "row" | "column"): boolean {
+  const m = tableModel(store, tableId);
+  if (!m || col < 0 || col >= m.cols || (whole !== "column" && !m.rows[row])) return false;
+  const own = color === "default" ? undefined : color, before = store.revision;
+  const paint = (tx: Tx, id: string, key: "cellColors" | "tableColumnColors", at: (old: string | null, i: number) => string | null) => {
+    const old = store.blocks.get(id)!.props?.[key], next = Array.from({ length: m.cols }, (_, i) => at(old?.[i] ?? null, i)), some = next.some((c) => c !== null);
+    if (some ? JSON.stringify(next) === JSON.stringify(old) : !old?.some((c) => c !== null)) return;
+    tx.update(id, (x) => { x.props = { ...(x.props ?? {}), [key]: next } as BlockProps; });
+  };
+  store.atomic("Table color", () => {
+    // Eine alte flache Tabelle hat noch keine Zeilen, an denen eine Farbe stehen könnte.
+    if (m.rows.length && !m.rows[0]!.id) change(store, tableId, "Table color", (old) => ({ rows: old.rows.map((r) => r.cells), cols: old.cols }));
+    const ids = rowIDs(store, tableId);
+    store.transact("Table color", (tx) => {
+      if (whole === "column") {
+        paint(tx, tableId, "tableColumnColors", (old, i) => (i === col ? own ?? null : old));
+        for (const id of ids) paint(tx, id, "cellColors", (old, i) => (i === col ? null : old));
+      } else {
+        const columns = store.blocks.get(tableId)!.props?.tableColumnColors;
+        paint(tx, ids[row]!, "cellColors", (old, i) => (whole === "row" || i === col ? own ?? (columns?.[i] && columns[i] !== "default" ? "default" : null) : old));
+      }
+    });
+  });
+  return store.revision !== before;
+}

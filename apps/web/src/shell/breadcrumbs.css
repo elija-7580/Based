@@ -43,7 +43,7 @@
 }
 
 /* Menü der Seite. Steht hier und nicht beim Versionsverlauf, dessen CSS erst nach dem Start nachlädt. */
-.page-menu { min-width: 220px; }
+.page-menu { min-width: 13.75rem; }
 /* BSD-624: reicht der Platz unter dem Knopf nicht (900 × 600), rollt das Menü senkrecht und bleibt
    8 px über dem Fensterrand (max-height setzt PageMenu); die Zeilen behalten ihre Höhe. */
 .page-menu { overflow-y: auto; overscroll-behavior: contain; }

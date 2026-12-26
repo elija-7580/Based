@@ -29,8 +29,12 @@ import { workflowAssignee } from "./taskWorkflow.js";
  * zweite Zuweisung derselben Aufgabe an denselben Zuständigen als doppelt gilt.
  */
 export type TaskAssignmentSource =
-  /** Personen-Feld der Zeile. Einmal je Aufgabe und Zuständigem, solange es Läufe gibt (auch fertige). */
-  | { kind: "field" }
+  /**
+   * Personen-Feld der Zeile. Einmal je Aufgabe und Zuständigem, solange es Läufe gibt (auch fertige). `again`: der
+   * Zuständige war weg und kommt gerade wieder dazu (Elijá 26.12.2026: nach Undo oder Unassign neu zuweisen startet
+   * neu). Dann zählt nur ein offener Lauf als doppelt. `"cancelled"`: nur neu, wenn der letzte Lauf abgebrochen wurde.
+   */
+  | { kind: "field"; again?: boolean | "cancelled" }
   /**
    * Workflow-Schritt beim Wechsel in `statusID`. Doppelt, solange ein Lauf dieses Schritts offen ist. `firstSeen`:
    * der Aufrufer hat den Status der Zeile in diesem Prozess noch nicht gesehen (z. B. nach einem Neustart) – dann ist
@@ -162,8 +166,9 @@ export function resolveAssignee(agents: AgentStore, value: string, lookup = new 
 function duplicateOf(lookup: AssignLookup, rowID: string, source: TaskAssignmentSource, value: string): Rec<RunData> | undefined {
   if (source.kind === "comment") return undefined;
   const runs = lookup.runsOf(rowID).filter((r) => r.data.assignee === value);
-  if (source.kind === "field" || source.firstSeen) return runs[0];
-  return runs.find((r) => !isRunFinished(r.data.status));
+  const open = runs.find((r) => !isRunFinished(r.data.status));
+  if (source.kind === "field") return open ?? (source.again === true || (source.again && runs[0]?.data.status === "cancelled") ? undefined : runs[0]);
+  return source.firstSeen ? runs[0] : open;
 }
 
 /**
@@ -189,8 +194,10 @@ export function assignTask(store: WorkspaceStore, agents: AgentStore, cmd: Assig
   const dup = duplicateOf(lookup, cmd.rowID, cmd.source, value);
   if (cmd.deviceID !== undefined && (dup ? dup.data.deviceID !== cmd.deviceID : rowAgents(row, db).includes(value))) return reject("invalid-device");
   if (dup) return { status: "duplicate", run: dup };
-  // Field assignments have one identity on every replica. Comments and repeated workflow steps remain independent.
-  const id = cmd.source.kind === "field" ? derivedID("task-assignment", cmd.rowID, value) : undefined;
+  // Field assignments have one identity on every replica; a restart derives its own from the run before it, so two
+  // devices restarting the same assignment still make one run. Comments and repeated workflow steps remain independent.
+  const before = cmd.source.kind === "field" ? lookup.runsOf(cmd.rowID).find((r) => r.data.assignee === value) : undefined;
+  const id = cmd.source.kind === "field" ? derivedID("task-assignment", cmd.rowID, value, ...(before ? [before.id] : [])) : undefined;
   const brief = cmd.brief({ row, db }).trim();
   const orderSource = cmd.orderSource && "suffix" in cmd.orderSource ? { start: brief.length - cmd.orderSource.suffix } : cmd.orderSource;
   const run = agents.assign(who.to, brief, {

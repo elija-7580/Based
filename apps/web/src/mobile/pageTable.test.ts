@@ -94,6 +94,21 @@ describe("Tabelle in der Seite der iPhone-App", () => {
     expect(grid(p.store, "T")[0]).toBe("Name|Bold x");
   });
 
+  it("färbt eine Zelle, ihre Zeile oder ihre Spalte, und nur was sich ändert geht hinüber", () => {
+    const p = open(small()), at = { op: "table", id: "T", do: "color", row: 1, rid: "r2", cols: 2 } as const;
+    expect(p.edit({ ...at, col: 0, color: "greenBackground", write: true })).toMatchObject({ cell: { id: "T", row: 1, col: 0 }, tables: [{ at: 1, gone: 1, rows: [{ id: "r2", colors: ["greenBackground", null] }] }] });
+    // Spalte 2 ist rot: „Default“ hebt das für diese eine Zelle auf.
+    p.edit({ ...at, col: 1 });
+    expect(p.table("T").rows[1]!.colors).toEqual(["greenBackground", "default"]);
+    p.edit({ ...at, col: 1, color: "blue", whole: "row" });
+    expect(p.table("T").rows[1]!.colors).toEqual(["blue", "blue"]);
+    p.edit({ ...at, col: 1, whole: "column" });
+    expect([p.table("T").colors, p.table("T").rows.map((r) => r.colors)]).toEqual([undefined, [undefined, ["blue", null]]]);
+    // Inzwischen eine Spalte mehr: Gemeint war womöglich eine andere.
+    p.edit({ ...at, col: 1, cols: 3, color: "red" });
+    expect(p.table("T").rows[1]!.colors).toEqual(["blue", null]);
+  });
+
   it("liest alte Tabellen ohne Zeilen und lässt in leere schreiben", () => {
     const p = open([block("T", "table", "b:P", "a0", { props: { tableColumns: 2, cells: ["a", "b", "c", "d"] } }), block("E", "table", "b:P", "a1", { props: { tableColumns: 2 } })]);
     expect(p.shown("T")).toEqual(["a|b", "c|d"]);

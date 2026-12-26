@@ -89,7 +89,9 @@ export interface NativeMessage {
 }
 /** Ein Stück einer Antwort. `text` ist Markdown innerhalb der Zeile (fett, kursiv, Code, Links). */
 export type NativeBlock = { kind: "text" | "quote" | "code"; text: string } | { kind: "heading"; text: string; level: number }
-  | { kind: "item"; text: string; mark: string; depth: number } | { kind: "row"; cells: string[]; head?: true };
+  | { kind: "item"; text: string; mark: string; depth: number } | { kind: "row"; cells: string[]; head?: true }
+  /** Ein Bild und sein Name. Mit `host` liegt es anderswo und wird erst nach einem Tipp geladen, sonst kommt es über `image`. */
+  | { kind: "image"; src: string; text: string; host?: string };
 
 /** Ein Schritt eines Agenten: was er tat, woran, und was daraus wurde. */
 export interface NativeStep {

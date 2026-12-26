@@ -3,8 +3,8 @@
 // 20.000 Seiten liegt so nie ganz im Speicher. Seiten werden über die Notion-ID im Dateinamen gefunden.
 // Clean-Room: nur das Dateiformat des Exports, wie ihn Notion ausliefert (HTML mit Unterseiten).
 import { basename, bytesSource, dirname, extname, ImportFiles, joinPath, stripExtension, subSource, type ByteSource } from "../files.js";
-import { notionIDInName } from "../importids.js";
-import { DEFAULT_ZIP_LIMITS, ImportCancelled, isDirectoryEntry, isExportPart, isEncryptedEntry, isZip, readZipEntries, sanitizedZipPath, ZipError, zipEntryData, zipEntryStart, type ZipLimits } from "../zip.js";
+import { notionIDInFileName } from "../importids.js";
+import { DEFAULT_ZIP_LIMITS, ImportCancelled, isDirectoryEntry, isExportArchive, isExportPart, isEncryptedEntry, isZip, readZipEntries, sanitizedZipPath, ZipError, zipEntryData, zipEntryStart, type ZipLimits } from "../zip.js";
 
 export type HybridErrorKind = "markdownExport" | "notAnExport" | "noState" | "needsZip";
 
@@ -52,7 +52,7 @@ export class NotionExportIndex {
     if (f === undefined) return undefined;
     const dir = dirname(f);
     if (dir === "") return undefined;
-    return this.byPath.get(dir + ".html") ?? notionIDInName(basename(dir));
+    return this.byPath.get(dir + ".html") ?? notionIDInFileName(basename(dir));
   }
 
   /** Gelesene Dateien wieder freigeben (der Dateibaum behält kleine Dateien sonst im Speicher). */
@@ -77,7 +77,7 @@ export class NotionExportIndex {
     if (!isHTML(path)) return;
     this.htmlCount += 1;
     if (entry.modified !== undefined && (this.exportedAt === undefined || entry.modified > this.exportedAt)) this.exportedAt = entry.modified;
-    const id = notionIDInName(basename(stripExtension(path)));
+    const id = notionIDInFileName(basename(stripExtension(path)));
     if (id === undefined) return;
     if (this.byID.has(id)) { this.duplicates += 1; return; }
     this.byID.set(id, path);
@@ -113,7 +113,7 @@ export function openNotionExport(input: Uint8Array | ByteSource | readonly (Uint
       if (entry.method !== 0 && entry.method !== 8) { index.skipped.push(`${rel} — compression method ${entry.method}`); continue; }
       if (entry.uncompressedSize > limits.maxEntryBytes) { index.skipped.push(`${rel} — larger than ${limits.maxEntryBytes} bytes`); continue; }
       if (entry.uncompressedSize > 1_000_000 && entry.uncompressedSize > entry.compressedSize * limits.maxRatio) { index.skipped.push(`${rel} — expands more than ${limits.maxRatio}×`); continue; }
-      if (extname(rel).toLowerCase() === "zip" && depth < limits.maxDepth) {
+      if (extname(rel).toLowerCase() === "zip" && depth < limits.maxDepth && isExportArchive(rel)) {
         try {
           if (entry.method === 0 && entry.compressedSize >= 4) {
             const start = zipEntryStart(src, entry);

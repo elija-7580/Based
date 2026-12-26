@@ -42,7 +42,7 @@ export function guestAllowsShortcut(kind: ShortcutAction["kind"], guest: boolean
 }
 
 /** Einträge des Tastatur-Registers (shell/keymap.ts), die es für Gäste nicht gibt. */
-const NO_KEYS: ReadonlySet<string> = new Set(["palette", "newPage", "chat", "settings", "reportProblem", "linkObject", "share", "go.create", "approval.allow", "approval.deny", "voiceNote", "captureIdea"]);
+const NO_KEYS: ReadonlySet<string> = new Set(["palette", "newPage", "chat", "settings", "reportProblem", "linkObject", "copyLink", "share", "go.create", "approval.allow", "approval.deny", "voiceNote", "captureIdea"]);
 /** Wo ein Gast überhaupt Tasten hat: überall, im Seitenbaum, im Text und in einer geteilten Datenbank. */
 const NO_SCOPES: ReadonlySet<KeyEntry["scope"]> = new Set<KeyEntry["scope"]>(["area", "list", "graph", "chatSearch", "squadApproval"]);
 

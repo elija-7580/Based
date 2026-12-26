@@ -88,6 +88,26 @@ it("„Copy link“ ohne das Geheimnis des alten Links widerruft ihn nicht, sond
   expect(links).toHaveLength(2);
 });
 
+it("„Copy link“ fragt, bevor es die Seite für alle mit dem Link öffnet; Abbrechen legt nichts an", async () => {
+  view = mountView(panel());
+  await ready();
+  view.press(/^Copy link/);
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Let anyone with the link view this page?"));
+  view.press(/^Cancel/);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(calls).toEqual([]);
+  view.press(/^Copy link/);
+  await vi.waitFor(() => expect(view!.maybeButton(/^Create and copy link/)).toBeTruthy());
+  view.press(/^Create and copy link/);
+  await vi.waitFor(() => expect(state.copied).toEqual(["https://one.test/s/secret-new0"]));
+  expect(links.map((l) => [l.id, l.role])).toEqual([["new0", "view"]]);
+  // Jetzt ist sie offen: ein zweites Mal fragt nichts mehr.
+  await ready();
+  view.press(/^Copy link/);
+  await vi.waitFor(() => expect(state.copied).toHaveLength(2));
+  expect(links).toHaveLength(1);
+});
+
 it("„Copy link“ wartet, bis auch die Geheimnisse dieses Geräts gelesen sind", async () => {
   links = [link("old")];
   state.secrets.set("share.link.old", "/s/known");

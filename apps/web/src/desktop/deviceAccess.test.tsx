@@ -54,10 +54,12 @@ it("each paired phone has its own revoke button, and a refused revoke is reporte
   ui = mount(<TailnetGroup />);
   await vi.waitFor(() => expect(ui!.button("Revoke Tablet")).toBeDefined());
   ui.press("Revoke Phone");
+  ui.press("Revoke");
   await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain("Could not revoke access"));
   expect(ui.button("Revoke Phone")).toBeDefined();
   refuse = false;
   ui.press("Revoke Phone");
+  ui.press("Revoke");
   await vi.waitFor(() => expect(ui!.button("Revoke Phone")).toBeUndefined());
   expect(document.querySelector('[role="alert"]')).toBeNull();
   expect(ui.button("Revoke Tablet")).toBeDefined();

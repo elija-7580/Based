@@ -752,6 +752,23 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "The conversation is not drawn by SwiftUI")
         pause(1.2)
         photo("71-chat")
+        // An embedded picture stands there, one from somewhere else waits for a tap.
+        let picture = any("answer-picture"), foreign = any("answer-picture-load")
+        for _ in 0..<4 where !(foreign.exists && foreign.isHittable) { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(picture.waitForExistence(timeout: 8), "The picture in the answer is not drawn")
+        XCTAssertEqual(foreign.label, "Load image from pictures.example")
+        pause(0.8)
+        photo("71g-chat-picture")
+        press(picture, "the picture")
+        pause(1.5)
+        photo("71h-chat-picture-large")
+        // "Done" until iOS 18, a cross since iOS 26.
+        let close = app.buttons.matching(NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Done", "Close")).firstMatch
+        press(close, "Done")
+        XCTAssertTrue(foreign.waitForExistence(timeout: 8), "The conversation does not come back")
+        press(foreign, "Load")
+        XCTAssertTrue(app.staticTexts["This image could not be loaded."].firstMatch.waitForExistence(timeout: 40) || app.buttons["Open link"].firstMatch.exists, "A picture nobody has does not say so")
+        photo("71i-chat-picture-missing")
         press(any("chat-activity"), "the steps")
         pause(0.8)
         photo("71b-chat-steps")
@@ -802,6 +819,26 @@ final class BasedUITests: XCTestCase {
         press(any("chat-model"), "the model")
         pause(1)
         photo("73-model")
+    }
+
+    /// Up and back to the end, again and again: a conversation longer than the screen froze the app on the second way back.
+    func testChatRolls() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        tab("Chat")
+        row("Moving the studio")
+        XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "The conversation is not drawn by SwiftUI")
+        for _ in 0..<4 where !(any("chat-activity").exists && any("chat-activity").isHittable) { app.swipeDown(velocity: .slow) }
+        press(any("chat-activity"), "the steps")
+        for way in 1...6 {
+            app.swipeDown(velocity: .slow)
+            let latest = any("chat-latest")
+            XCTAssertTrue(latest.waitForExistence(timeout: 5), "No way to the end, round \(way)")
+            let began = Date()
+            latest.tap()
+            XCTAssertTrue(latest.waitForNonExistence(timeout: 8), "The end is not reached, round \(way)")
+            guard Date().timeIntervalSince(began) < 30 else { XCTFail("The conversation froze, round \(way)"); return }
+        }
     }
 
     /// An agent asks under its answer: several pages for the Trash together, what can't be taken back alone.
@@ -956,6 +993,18 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
     }
 
+    /// An item of the open menu. Above the keyboard a menu is longer than its place, and the finger rolls to the rest.
+    private func option(_ name: String) -> XCUIElement {
+        let wanted = app.buttons[name].firstMatch
+        _ = wanted.waitForExistence(timeout: 3)
+        for _ in 0..<4 where !(wanted.exists && wanted.isHittable) {
+            let held = ["Header row", "Color", "Yellow", "Whole column", "Default"].lazy.map { self.app.buttons[$0].firstMatch }.first { $0.exists && $0.isHittable }
+            held?.swipeUp(velocity: .slow)
+            pause(0.6)
+        }
+        return wanted
+    }
+
     /// A page with columns and a table: writing in cells, adding and removing, and a table made with "/".
     func testTable() throws {
         try launch()
@@ -982,9 +1031,25 @@ final class BasedUITests: XCTestCase {
         field.typeText("Lift")
         press(menu, "Table options")
         photo("85c-table-options")
-        press(app.buttons["Header column"].firstMatch, "Header column")
+        press(option("Header column"), "Header column")
+        pause(0.8)
+        press(menu, "Table options")
+        press(option("Color"), "Color")
+        pause(0.6)
+        photo("85h-table-colors")
+        press(option("Green"), "Green")
+        pause(0.8)
+        XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the colour")
+        photo("85k-table-cell-green")
+        press(menu, "Table options")
+        press(option("Color"), "Color")
+        press(option("Whole column"), "Whole column")
+        pause(0.6)
+        photo("85i-table-column-colors")
+        press(option("Yellow"), "Yellow")
         pause(0.8)
         press(app.buttons["table-close"].firstMatch, "Hide keyboard")
+        photo("85j-table-colored")
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "The cell is still being written")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard stays and writes in the page")
         XCTAssertEqual(cell(1, 1).value as? String, "Desk and lamp")
@@ -1016,6 +1081,81 @@ final class BasedUITests: XCTestCase {
         field.typeText("Answer")
         photo("85g-table-new")
         XCTAssertEqual(cell(0, 0).value as? String, "Question")
+    }
+
+    /// Rows and columns come and go while a cell is open: what was typed stays in its own cell.
+    func testTableWhileWriting() throws {
+        try launch()
+        tab("Home")
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "Room plan"), "Room plan")
+        func cell(_ row: Int, _ col: Int) -> XCUIElement { app.descendants(matching: .any)["table-cell-\(row)-\(col)"].firstMatch }
+        let field = app.textViews["table-field"].firstMatch, menu = app.buttons["table-more"].firstMatch
+        press(cell(1, 1), "a cell")
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "A tap does not write in the cell")
+        field.typeText(" one")
+        press(app.buttons["table-column"].firstMatch, "Add column")
+        XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the new column")
+        field.typeText("New")
+        XCTAssertEqual(field.value as? String, "New", "The new column is not being written")
+        photo("86-table-column-added")
+        press(menu, "Table options")
+        press(option("Delete column"), "Delete column")
+        XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the column")
+        press(app.buttons["table-row"].firstMatch, "Add row")
+        field.typeText("Extra")
+        XCTAssertEqual(field.value as? String, "Extra", "The new row is not being written")
+        photo("86b-table-row-added")
+        press(menu, "Table options")
+        press(option("Delete row"), "Delete row")
+        XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the row")
+        press(app.buttons["table-close"].firstMatch, "Hide keyboard")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "The cell is still being written")
+        XCTAssertEqual(cell(1, 1).value as? String, "Desk one")
+        XCTAssertEqual(cell(1, 2).value as? String, "Empty", "The new column's words are in another cell")
+        XCTAssertEqual(cell(1, 3).value as? String, "30 January", "Another column was deleted")
+        XCTAssertEqual(cell(2, 1).value as? String, "Kettle and cups", "Another row was deleted or written in")
+        XCTAssertEqual(cell(2, 2).value as? String, "Paul", "The new row's words are in another cell")
+        XCTAssertEqual(cell(3, 1).value as? String, "Paper")
+        XCTAssertFalse(cell(4, 0).exists, "The new row is still there")
+        photo("86c-table-as-before")
+    }
+
+    /// Two quick taps on "Submit" send one answer, and the button works again afterwards. The simulator's second tap does not
+    /// reach the button, so this stays green without the `sending` guard in ViewForm.swift: it does not cover that guard.
+    func testFormTwice() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        tab("Search")
+        app.searchFields.firstMatch.typeText("Shops")
+        pause(1.5)
+        row("Shops")
+        press(any("list-view"), "the view")
+        press(app.buttons["Sign up"].firstMatch, "Sign up")
+        press(any("form-title"), "Name")
+        any("form-title").typeText("Yvon Lambert")
+        // The list draws a question only once it comes into view.
+        let mail = any("form-ml")
+        let show = { for _ in 0..<6 where !(mail.exists && mail.isHittable) { self.list.swipeUp(velocity: .slow); self.pause(0.6) } }
+        show()
+        press(mail, "Email")
+        mail.typeText("post@example.invalid")
+        _ = scroll(to: "Submit")
+        any("form-submit").doubleTap()
+        XCTAssertTrue(app.buttons["Submit another response"].waitForExistence(timeout: 8), "The response was not sent")
+        pause(1.5)
+        photo("84-form-sent-once")
+        XCTAssertTrue(app.staticTexts["Response submitted"].exists, "Two taps sent more than one response")
+        press(app.buttons["Submit another response"].firstMatch, "Submit another response")
+        XCTAssertTrue(any("form-title").waitForExistence(timeout: 5), "No new form")
+        // The first tap empties the form, so a second one that got through leaves its error at the email.
+        show()
+        XCTAssertTrue(mail.exists, "The email is not in the new form")
+        photo("84b-form-new")
+        XCTAssertFalse(app.staticTexts["This question is required"].exists, "The second tap was sent too")
+        _ = scroll(to: "Submit")
+        press(any("form-submit"), "Submit")
+        XCTAssertTrue(app.staticTexts["This question is required"].waitForExistence(timeout: 5), "The button is dead after the first response")
     }
 
     /// Blocks without words in a page: files, sound, formulas, a diagram, a database, a button.

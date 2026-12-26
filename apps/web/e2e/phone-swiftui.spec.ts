@@ -152,6 +152,53 @@ test("Fragen: Erwähnung aus der Hülle, gesendet mit Link, Antwort in Stücken"
   await expect.poll(async () => part(page, "ask")).toBeNull();
 });
 
+/** Was an diesen Stellen vom Web über dem Schirm liegt. Über einem Schirm aus SwiftUI bekäme es keinen Finger: Niemand könnte es schließen. */
+const over = (page: Page) => page.evaluate(() => [[200, 120], [370, 120], [200, 400], [200, 700], [200, 780]].flatMap(([x, y]) => {
+  const el = document.elementFromPoint(x!, y!);
+  return !el || el.closest(".shell") || el.contains(document.querySelector(".shell")) ? [] : [el.className];
+}));
+
+test("„Open in Chat“ führt in den Bereich Chat, und von dort kommt man wieder heraus", async ({ page }) => {
+  // So stand es auf dem iPhone fest: Das Panel vom Desktop war offen gemerkt und lag über Home (Elijá, 26.12.2026).
+  await page.evaluate(() => { localStorage.setItem("based.chatOpen", "1"); });
+  await page.reload();
+  await expect.poll(async () => (await bars(page))?.screen, { timeout: 30000 }).toBe("home");
+  const task = await agents(page, { op: "createTask", input: "When does the lease end?", source: "composer" });
+  const plan = { actions: [{ type: "answer", id: "a1", text: "x", reason: "", confidence: 1 }] };
+  for (const event of [{ type: "understand" }, { type: "planned", plan, decisions: { a1: "auto" }, next: "executing" }, { type: "executed", applied: ["a1"], undo: [], result: "Answered", answer: "It ends on 31 March." }])
+    await agents(page, { op: "apply", id: task.id, event });
+  await expect.poll(async () => (await rowsOf(page, "home", "answers")).length).toBe(1);
+  await expect(page.getByTestId("chat-dock")).toHaveCount(0);
+  expect(await over(page)).toEqual([]);
+  await act(page, "home", "tap", (await rowsOf(page, "home", "answers"))[0]!.id);
+  await expect.poll(async () => ((await part(page, "ask"))?.["buttons"] as { label: string }[] | undefined)?.map((b) => b.label)).toContain("Open in Chat");
+  await act(page, "ask", "press", ((await part(page, "ask"))!["buttons"] as { id: string; label: string }[]).find((b) => b.label === "Open in Chat")!.id);
+  await expect.poll(async () => { const b = await bars(page); return [b?.screen, b?.tab, b?.covered, b?.ask]; }).toEqual(["chat:main", "chat", false, undefined]);
+  await expect.poll(async () => ((await part(page, "turns")) as unknown as { all: { kind: string }[] } | null)?.all.map((t) => t.kind)).toEqual(["ask", "answer"]);
+  await expect.poll(async () => part(page, "ask")).toBeNull();
+  await expect(page.getByTestId("chat-dock")).toHaveCount(0);
+  expect(await over(page)).toEqual([]);
+  // Einen Schritt davor gibt es nicht: Oben links steht dann das Haus (NativeBars.swift), ein Tipp führt nach Home.
+  expect((await bars(page))!.back).toBeUndefined();
+  await tab(page, "home");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("home");
+  await expect(page.getByTestId("chat-dock")).toHaveCount(0);
+  expect(await over(page)).toEqual([]);
+});
+
+test("„Ask Based“ bei einem Kunden öffnet sein neues Gespräch im Bereich Chat", async ({ page }) => {
+  await page.evaluate(() => { location.hash = "chat"; });
+  await page.waitForFunction(() => "__basedChat" in globalThis);
+  await page.evaluate(() => { (globalThis as unknown as { __basedChat: { useScript(s: unknown): void } }).__basedChat.useScript([{ text: "Three points." }]); });
+  const { id } = await page.evaluate(() => (window as unknown as { __based: { client: { customers(q: unknown): Promise<{ id: string }> } } }).__based.client.customers({ op: "createCompany", name: "Northwind" }));
+  await page.evaluate((to) => { location.hash = "company-" + to; }, id);
+  await expect(page.getByTestId("customer-screen")).toHaveAttribute("data-loaded", "");
+  await page.keyboard.press("i");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
+  await expect.poll(async () => ((await part(page, "turns")) as unknown as { all: { kind: string }[] } | null)?.all.map((t) => t.kind)).toEqual(["ask", "answer"]);
+  expect(await over(page)).toEqual([]);
+});
+
 test("Suche ist ein eigener Tab und führt zurück", async ({ page }) => {
   await command(page, { op: "createPage", title: "Lease of the studio" });
   await tab(page, "search");

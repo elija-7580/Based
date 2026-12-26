@@ -17,10 +17,12 @@ import { MINIS } from "../src/next/demo/minis.mjs";
 import { SCREENS, app, asked } from "../src/next/demo/views.mjs";
 import { world } from "../src/next/demo/world.mjs";
 import { MARK } from "../src/next/lib/brand.mjs";
+import { FACTS } from "../src/next/lib/facts.mjs";
 import { NAMES, art } from "../src/next/lib/ink.mjs";
 import { KEYS, MAP, ROWS } from "../src/next/lib/keys.mjs";
 import { DESK, drawing, tone } from "../src/next/lib/look.mjs";
 import { VIEW_NAMES } from "../src/next/lib/pairs.mjs";
+import { SOURCES } from "../src/next/pages/more.mjs";
 import { SENTENCES } from "../src/next/pages/product.mjs";
 
 /** The sentence the server stores with every address. Reading the file keeps the server out of this test. */
@@ -116,6 +118,31 @@ test("Visits are counted only after a yes, and the privacy policy describes this
 test("The waitlist shows the sentence the server stores", () => {
   assert.equal(SITE_CONSENT, CONSENT);
   each((p) => { const forms = attrs(p.html, /<form[^>]*data-waitlist()/g).length; return p.html.split(CONSENT).length - 1 >= forms ? null : "form without the consent sentence"; });
+});
+
+const html = (path) => pages.find((p) => p.path === path).html;
+test("The facts stand as full sentences on the questions page and in llms.txt", () => {
+  const faq = text(html("/faq/")), llms = readFileSync(join(OUT, "llms.txt"), "utf8");
+  for (const [name, line] of FACTS) {
+    assert.match(line, /Based Notes/, `${name}: names the product, so the sentence can stand alone`);
+    assert.ok(faq.includes(line) && llms.includes(`- ${line}`), `${name}: missing on /faq/ or in llms.txt`);
+  }
+});
+
+test("Structured data names author, publisher and the product a page is about", () => {
+  const graph = (path) => JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html(path))[1])["@graph"];
+  for (const p of PAGES.filter((q) => q.article)) {
+    const g = graph(p.path), a = g.find((n) => n["@type"] === "TechArticle"), ids = g.map((n) => n["@id"]);
+    assert.ok(ids.includes(a.author["@id"]) && ids.includes(a.publisher["@id"]), `${p.path}: author and publisher are in the graph`);
+    assert.ok(a.about && existsSync(join(OUT, new URL(a.image).pathname)), `${p.path}: about and picture`);
+  }
+  assert.equal(graph("/compare/notion/").find((n) => n["@type"] === "TechArticle").about[1].url, "https://www.notion.com/");
+  for (const p of PAGES.filter((q) => q.crumbs?.[0]?.[0] === "/compare/")) for (const x of graph(p.path).find((n) => n["@type"] === "TechArticle").about) assert.ok(x.name && x.url, `${p.path}: product without name or address`);
+});
+
+test("The menu counts the import sources that exist", () => {
+  const rest = Number(/Notion, Obsidian and (\d+) more/.exec(html("/"))[1]);
+  assert.equal(rest + 2, SOURCES.length);
 });
 
 test("The new texts keep to the writing rules", () => {

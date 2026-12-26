@@ -334,18 +334,12 @@ a.plan-tile:hover { background: var(--surface-raised); }
 .agents-steps li { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: var(--space-2); align-items: baseline; }
 .agents-steps li[data-failed] { color: var(--danger); }
 .agents-back { display: none; }
-/* Neben Leiste und Spalte des Bereichs bleiben bei 1280 px rund 51rem: die Vorschau (mit dem Hinweis auf das Modell) bleibt ab 50rem stehen. */
-/* Reicht es neben Leiste und Bereich nicht für drei Spalten (1280 px), stehen die Agenten als Zeile über den Aufgaben: die
-   Einzelheiten einer Freigabe behalten 360 px (25.12.2026). */
+/* Reicht es neben Leiste und Bereich nicht für drei Spalten (1280 px, rund 51rem), liegt die Vorschau unter den Aufgaben. Die
+   Agenten bleiben eine Liste (Elijá 26.12.2026), und die Einzelheiten einer Freigabe behalten mindestens 360 px Breite. */
 @container agents (50rem < width <= 62rem) {
-  .agents-grid { grid-template-columns: minmax(0, 1fr) 22.5rem; grid-template-rows: auto minmax(0, 1fr); }
-  .agents-col.agents-who { grid-column: 1 / -1; flex-direction: row; align-items: center; overflow: auto hidden; padding: var(--space-2) var(--space-4); }
-  .agents-list { flex-direction: row; margin: 0; padding: 0; border-top: 0; }
-  .agents-who .based-choice { flex: none; width: 8.5rem; }
-  /* „New agent“ füllt den Rest der Zeile. Mit eigener voller Breite lief sie immer über, und WebKit schob einen Rollbalken ein. */
-  .agents-who > .tree-row { flex: 1 0 auto; width: auto; }
-  .agents-col.agents-tasks { border-inline-start: 0; }
-  .agents-col:is(.agents-tasks, .agents-preview) { border-top: 1px solid var(--line); }
+  .agents-grid { grid-template-columns: 13rem minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .agents-col.agents-who { grid-row: 1 / -1; }
+  .agents-col.agents-preview { border-top: 1px solid var(--line); }
 }
 @container agents (max-width: 50rem) {
   .agents-grid { grid-template-columns: 13rem minmax(0, 1fr); }
@@ -354,13 +348,17 @@ a.plan-tile:hover { background: var(--surface-raised); }
   .agents-view[data-front] .agents-preview { display: flex; }
   .agents-back { display: block; margin-inline-start: calc(-1 * var(--space-2)); }
 }
+/* Der auslaufende Rand gehört zur Zeile zum Schieben, nicht zur Liste daneben (breites Telefon). */
+@container agents (min-width: 36.01rem) { .shell[data-phone] .agents-view .agents-grid .agents-col.agents-who { mask-image: none; } }
 @container agents (max-width: 36rem) {
   .agents-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .agents-col + .agents-col { border-inline-start: 0; border-top: 1px solid var(--line); }
-  .agents-who { flex-direction: row; overflow: auto hidden; padding: var(--space-2) var(--space-3); }
-  .agents-list { flex-direction: row; margin: 0; padding: 0; border-top: 0; }
-  .agents-who .based-choice { flex: none; width: 10rem; }
-  .agents-who > .tree-row { flex: 1 0 auto; width: auto; }
+  /* Ganz schmal steht die Liste über den Aufgaben und rollt für sich. Nur am Telefon ist sie eine Zeile zum Schieben. */
+  .agents-who { max-height: 13rem; }
+  .shell[data-phone] .agents-who { flex-direction: row; max-height: none; overflow: auto hidden; }
+  .shell[data-phone] .agents-list { flex-direction: row; }
+  .shell[data-phone] .agents-who .based-choice { flex: none; width: 10rem; }
+  .shell[data-phone] .agents-who > .tree-row { flex: 1 0 auto; }
   .agents-view[data-front] .agents-who { display: none; }
   .agents-view[data-front] .agents-grid { grid-template-rows: minmax(0, 1fr); }
 }

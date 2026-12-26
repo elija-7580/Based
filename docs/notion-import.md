@@ -37,13 +37,55 @@ Seiten über die API.
 
 - Was in Based geändert wurde, gewinnt. Eine in beiden geänderte Seite bleibt unangetastet und steht als Konflikt
   im Bericht.
-- Nichts wird gelöscht, weil es in Notion fehlt; ein voller Lauf meldet es. In Based Gelöschtes bleibt gelöscht.
+- Das gilt auch für importierte Datenbanken: eigene und geänderte Spalten, Optionen und Ansichten bleiben, Unverändertes folgt
+  Notion, unveränderte Spalten und Ansichten, die es dort nicht mehr gibt, gehen. In Based Gelöschtes bleibt gelöscht, auch wenn
+  ein Import dazwischen es nicht nannte. Woran der Import das erkennt, steht in
+  [data-format.md](data-format.md) („Erneuter Import · Merkfelder“). Bei Importen von vor dem 26.12.2026 bleibt im Zweifel
+  die Fassung in Based; der Bericht nennt die Anzahl.
+- In Based auf eine andere Seite verschobene Blöcke bleiben dort, die alte Seite steht als `conflict` im Bericht. Verschiebt
+  Notion einen Block, zieht er um, außer er wurde in Based geändert.
+- Seiten werden nicht gelöscht, weil sie in Notion fehlen; ein voller Lauf meldet es. In Based Gelöschtes bleibt gelöscht.
 - Abweichungen zwischen ZIP, API und Based werden nie still verworfen: `missingInZip`, `editedAfterExport`,
   `onlyInZip`, `titleDiffers`, `conflict`, `unmatchedDatabase`, `danglingRelation`, `deletedInNotion`,
-  `unreadable`. Der Dialog zeigt je Art eine Zeile, „Copy report“ alle einzeln (ohne Token, ohne Inhalt).
+  `unreadable`, `linkedViews`. Der Dialog zeigt je Art eine Zeile, „Copy report“ alle einzeln (ohne Token, ohne Inhalt).
 - Nur der HTML-Export. „Markdown & CSV“ wird mit Erklärung abgelehnt (dafür bleibt der gewöhnliche ZIP-Import).
 - Netz- und Serverfehler brechen einen Lauf ab, statt ein lückenhaftes Ergebnis zu schreiben; „Continue“ macht
-  weiter. „Nicht gefunden / nicht geteilt“ ist eine Warnung.
+  weiter. „Nicht gefunden / nicht geteilt“ ist eine Warnung. Ausnahme: antwortet Notion nur auf die Ansichten einer
+  verknüpften Datenbank dauerhaft mit 5xx (und sonst normal), kommt dort eine Tabelle hin; im Bericht steht `linkedViews`.
+- Verknüpfte Datenbanken: gibt Notion die Ansichten bei einem erneuten Lauf nicht mehr her, bleiben Block und Ansichten in
+  Based stehen (`linkedViews`). Ein in Based auf eine andere Seite verschobener Block bleibt dort. Zeigt Notion denselben
+  Container auf zwei Seiten (synchronisierter Block), bekommt jede Seite ihren eigenen Block mit eigenen Ansichten.
+- Ein Filter wird nie enger als in Notion: lässt sich ein Teil nicht übertragen („ich“, unbekannte Person), fällt in einer
+  „und“-Gruppe die Bedingung weg, in einer „oder“-Gruppe die ganze Gruppe. Der Bericht nennt die Ansicht und die Anzahl.
+- Ein Datumsfilter relativ zu heute („vor einer Woche“) bleibt relativ. Kennt Based den Zeitraum nicht genau, nimmt der
+  Import den nächstweiteren und nennt die Ansicht im Bericht. Gibt es keinen, fällt die Bedingung weg wie oben.
+- Unvollständige Antworten gelten nie als vollständig: fehlt einer Antwort die Liste, die ID oder der Zeiger auf die nächste
+  Seite, wird sie wiederholt und bricht dann den Lauf ab. Nennt Notion bei einer Quelle nur die ersten 10.000 Zeilen, liest der
+  Import nach Erstellzeit weiter. Werte, die ein Seitenobjekt gekürzt nennt (ab 25 Personen, Erwähnungen, Relationen),
+  werden einzeln nachgelesen.
+- Lässt sich der Inhalt eines Blocks (z. B. eines Toggles) nicht lesen, bleibt der bisherige Unterbaum in Based stehen. Die
+  Seite steht als `unreadable` im Bericht und trägt kein `notionEdited`, damit der nächste volle Lauf sie noch einmal holt.
+- Reiter und Dashboard-Widgets dürfen Quellen aus anderen Containern zeigen; sie werden mit eingelesen. Ein Widget bestimmt
+  weder den Namen noch die Zeilenfolge der Datenbank. Nicht geteilte Quellen stehen im Bericht.
+- Zeigt ein Container mehrere Quellen, behält jede beim erneuten Einlesen ihren Block und ihre Ansichten, auch wenn Notion sie
+  in anderer Reihenfolge oder nicht mehr alle nennt. Eine Quelle, die ihr Container nicht nennt, bekommt einen eigenen Block daneben.
+- Spalten gelten nach ihrer ID. Führt die ID eines Rollups ins Leere, bleiben die Werte aus Notion, auch wenn eine andere Spalte
+  inzwischen so heißt. Ein Zeilenwert, zu dessen ID es keine Spalte gibt, zählt nur für eine gleichnamige derselben Art; sonst
+  nennt ihn der Bericht.
+- Zeigt eine Relation auf eine nicht geteilte Datenbank, ist sie Text. Filter darauf fallen auch in verknüpften Ansichten weg
+  und stehen im Bericht.
+- Eine Formel rechnet Based nur selbst, wenn es alle Spalten gibt, die sie nennt, und keine davon hier bloß Text ist (Relation auf
+  etwas nicht Geteiltes, Rollup mit Textwerten). Sonst bleiben die Werte aus Notion. Ergeben sie mal eine Zahl, mal Text, ist die
+  Spalte Text. Nennt Notion ein Ergebnis nicht oder nur die ersten 25 Einträge, stehen Spalte und Anzahl im Bericht.
+- Was eine Ansicht in Based anders zeigt, steht mit ihrem Namen im Bericht: Sortierung, Gruppen, Datum, Ort oder Diagrammwert nach
+  einer Spalte, die es nicht gibt; Gruppen nach Statusgruppe, Wertebereich oder absteigendem Datum; Diagramme mit mehreren Reihen,
+  umgekehrter Sortierung oder einer Berechnung, die Based nicht kennt (dann zählt es Zeilen); ein Filter, der in Notion nur für
+  übergeordnete Einträge oder nur für Unteraufgaben gilt. In Based gilt er für alle Zeilen, die Ansicht zeigt dann eher weniger.
+- Eine geteilte Zeile, deren Datenbank nicht geteilt ist, kommt als eigene Seite an. War die Datenbank früher lesbar, bleiben
+  Zeile und Werte in Based stehen.
+- Filtert oder sortiert eine verknüpfte Ansicht nach Erstell- oder Bearbeitungszeit und die Quelle hat dafür keine Spalte,
+  bekommt sie eine („Created time“, „Last edited time“), in allen Tabellen verborgen.
+- Blöcke aus dem ZIP tragen als Bearbeitungszeit die der Seite in Notion (der Export nennt keine je Block).
 - ZIP-Zeiten tragen keine Zeitzone. Als „nach dem Export geändert“ gilt deshalb alles, was später als 14 h vor
   der jüngsten Datei im ZIP bearbeitet wurde – lieber eine Seite zu viel über die API als ein veralteter Stand.
 - Der reine API-Import (ohne ZIP) ist unverändert der Rückfall.
@@ -70,11 +112,14 @@ Die Größe der Testwelt in `packages/core/test/fixtures/notion-exit.ts` beträg
 | Checkbox, URL, E-Mail, Telefon | Eigene Based-Typen | Leere Einträge bleiben ohne Wert. |
 | Formel | Auswertbarer Ausdruck als Formel. Sonst statischer Wert und Ausdruck in der Beschreibung. Den damaligen API-Wert hält der Zeilenblock zusätzlich in `notionFormulaValues`. | „Formula imported as values only“ nennt statische Spalten. Auch bei einer lebenden Formel Ergebnis mit Notion vergleichen. Ein fehlendes API-Ergebnis kann Based nicht wiederherstellen. |
 | Relation, Selbstbezug, Gegenrichtung | Referenzen auf die ursprünglichen Zeilenkennungen und, wenn vorhanden, die Gegenspalte | Fehlende Zielquelle führt zu Text, fehlende Zeile zu offenem Verweis. Quelle teilen und vollständig neu einlesen. |
-| Rollup | Eigene Berechnung bei bekannter Relation, Zielspalte und Funktion. Sonst Wert oder Text. | „Rollup imported as values only“ und fehlende Ziele prüfen. |
+| Rollup | Eigene Berechnung bei bekannter Relation, Zielspalte und Funktion. Sonst Wert oder Text. | „Rollup imported as values only“ und fehlende Ziele prüfen. „Eindeutige Werte zeigen“ nennt in Based Doppelte mehrfach; der Bericht nennt die Spalte. |
 | Erstellt und geändert, jeweils Zeit und Person | Metadaten des Seitenblocks, angezeigt über Systemspalten | Kein Versionsverlauf. Spätere Änderungen in Based aktualisieren die Bearbeitungsdaten. |
+| Verifizierung | Text mit Status, Person und Zeitraum | Läuft in Based nicht ab. |
 | Unique ID, Button | Nummer mit Präfix. Knopfspalte ohne Notion-Aktion. | „Button actions ignored“ nennt die Spalten. Aktionen und Automationen separat einrichten. |
-| Eingebettete und verknüpfte Datenbanken | Eigene Datenbank mit Ansichten. Erkannter zusätzlicher Verweis als Tabelle derselben Datenbank. | Bei einer verknüpften Ansicht können Layout, Filter, Sortierung und Spalten abweichen. Unbekannte Zuordnungen erscheinen im Bericht. |
+| Eingebettete und verknüpfte Datenbanken | Eigene Datenbank mit Ansichten. Verknüpfte Datenbanken zeigen dieselbe Quelle mit ihren eigenen Ansichten aus Notion: Name, Layout, Spalten, Filter samt Schnellfiltern, Sortierung und Gruppen. | Von Hand sortierte und ausgeblendete Gruppen sowie das Symbol einer Ansicht nennt die API nicht. „Diese Woche“ und „dieser Monat“ werden zu mitlaufenden Zeiträumen. Lässt sich eine Ansicht nicht lesen, erscheint eine Tabelle; unbekannte Zuordnungen stehen im Bericht. |
 | Toggle, Callout, Spalten, Embed | Aufklappbarer Inhalt, Hinweis, Spalten, Einbettungsadresse soweit im HTML erkennbar | Breiten und externe Darstellung kontrollieren. Ein eingebetteter Dienst bleibt extern. |
+| Reiter (Tabs) | Je Reiter ein Toggle mit Namen und vollem Inhalt (Weg über die API) | Based hat keinen Reiter-Block. Knöpfe („Button“) gibt die API nicht heraus. |
+| Links auf Notion-Seiten | Führen zur Seite in Based, auch von `app.notion.com`. Der Anker auf einen Block bleibt erhalten, die Ansicht (`?v=`) nicht. Ziele außerhalb des Imports behalten ihre Notion-Adresse samt Anker und `?v=`. Dateiadressen (`file.notion.so`, signierte Bilder) sind keine Seitenlinks. | Seiten, die erst später geteilt werden, brauchen einen neuen vollen Lauf. |
 | Synchronisierter Block | HTML kann nur eine Textkopie enthalten. Die API kennt teilweise die Quelle. | Synchronisierung zwischen Kopien nicht voraussetzen. |
 | Kommentare, Vorlagen | Im HTML sichtbarer Text kann im Seiteninhalt stehen. | Keine Übernahme als Diskussion mit Autor, Antworten und Status. Keine ausführbaren Datenbankvorlagen. Wichtige Diskussionen sichern und Vorlagen neu anlegen. |
 
@@ -82,10 +127,157 @@ Der Abschlussdialog zeigt allgemeine Grenzen auch dann, wenn die API keine Liste
 
 **Rückweg.** Der Workspace-Export als Markdown mit Unterseiten enthält CSV-Dateien der Datenbanken und eigene Markdown-Dateien für Zeilen mit Inhalt. Der Test `packages/core/test/notion-exit.test.ts` liest dieses ZIP in einen leeren Speicher zurück. CSV enthält die dargestellten Werte. Beziehungen, Berechnungsregeln, Ansichten, Freigaben und Verlauf lassen sich daraus nicht vollständig zurückgewinnen. Für eine identische Wiederherstellung zusätzlich die Based-Datei und Anhänge sichern.
 
+## Testlauf auf dem Rechner (`scripts/notion-import`)
+
+Ein Vollimport in einen **getrennten** Test-Workspace, ohne die App: zum Abgleich mit Notion, bevor der echte Workspace
+drankommt. Die Befehle öffnen nur Dateien, die sie im Ausgabeordner selbst angelegt haben.
+
+```sh
+pnpm install --frozen-lockfile
+security add-generic-password -a notion -s based-notion-import -w     # fragt nach dem Token, zeigt es nicht
+node scripts/notion-import/bin/import.mjs --check --out ~/Notion-Test ~/Downloads/Export-….zip
+caffeinate -is node --max-old-space-size=8192 scripts/notion-import/bin/import.mjs --out ~/Notion-Test ~/Downloads/Export-….zip
+caffeinate -is node --max-old-space-size=8192 scripts/notion-import/bin/import.mjs --out ~/Notion-Test --resume   # nach ⌃C oder Fehler
+pnpm --filter @based/web exec playwright install chromium
+node scripts/notion-import/bin/view.mjs --out ~/Notion-Test --pages seiten.txt    # Bilder nach ~/Notion-Test/screens
+node scripts/notion-import/bin/view.mjs --out ~/Notion-Test --open                # im Fenster ansehen
+```
+
+- **Abgelehnt** wird ein nicht leerer Ordner (außer `--resume` auf einen eigenen), alles unter `~/Library`, Ordner mit
+  einer Based-Datenbank oder einem Sync-Ordner darüber, Git-Ordner und ein Start mit weniger als 5 GB Rest auf der
+  Platte. Unter 2 GB hält ein laufender Import an.
+- **Notion wird nur gelesen:** `src/transport.ts` lässt GET, `search`, `data_sources/{id}/query` und die temporären
+  Ansichtsabfragen durch (gelöscht werden nur selbst angelegte). Alles andere wird nicht gesendet und beendet den Lauf
+  mit Fehler.
+- **Ergebnis:** `workspace.sqlite`, `assets/`, `report.txt` (Bericht mit Seitentiteln) und `inventory.json` (Zahlen je
+  Art und je Datenbank). Alles privat, nicht ins Repo legen.
+- **Fortsetzen:** Der Inhalt geht dort weiter, wo er war. Eine abgebrochene Struktur beginnt neu.
+- **Ansehen:** Die Web-App bekommt eine Kopie in einem eigenen Browser-Profil ohne Netz. Icons und Bilder, die nur als
+  Adresse gespeichert sind, bleiben dort leer. Ab 350 MB Records kommt nur der Inhalt der genannten Seiten mit.
+  Dateien: für Bildschirmfotos die der genannten Seiten, mit `--open` alle, bis 600 MB voll sind.
+
+### Ohne Notion-Token: HTML-Export und eine Beschreibung (`--describe`)
+
+Lässt sich kein Token anlegen, ersetzt eine Datei die API. Der Export liefert Seiten, Zeilen, Werte, Dateien und die
+Relationen als Links; die Beschreibung liefert, was ihm fehlt: Schemas, Optionsfarben, Relationsziele und Ansichten. Dieser
+Weg liest kein Token und stellt keine Anfrage. Code: `packages/core/src/interop/notion-offline/`. Er beantwortet die Fragen
+des Hybrid-Imports aus Export und Beschreibung in der Form der API; Mapper, Fortsetzen und Schreiben sind dieselben.
+
+```sh
+node scripts/notion-import/bin/import.mjs --list-databases ~/Downloads/Export-….zip > ids.txt        # was zu beschreiben ist
+node scripts/notion-import/bin/import.mjs --check-describe datenbanken.jsonl ~/Downloads/Export-….zip # taugt die Datei, was fehlt
+caffeinate -is node --max-old-space-size=8192 scripts/notion-import/bin/import.mjs --out ~/Notion-Test --describe datenbanken.jsonl ~/Downloads/Export-….zip
+caffeinate -is node --max-old-space-size=8192 scripts/notion-import/bin/import.mjs --out ~/Notion-Test --resume
+```
+
+Je Datenbank-Container eine Zeile JSON, abgeschrieben aus dem, was Notions MCP-Server nennt:
+
+```json
+{"kind":"database","id":"<Container>","title":"…","inline":true,"dataSources":[{"url":"collection://<Quelle>","databaseUrl":"https://app.notion.com/p/<Datenbank, der sie gehört>","state":{"name":"…","schema":{}}}],"views":[{"url":"view://<Ansicht>","dataSourceUrl":"collection://<Quelle>","name":"…","type":"table"}]}
+```
+
+Nennt `databaseUrl` einen anderen Container als `id`, ist die Zeile eine verknüpfte Datenbank. Die Datei enthält private
+Namen und gehört nicht ins Repo.
+
+Dazu je Spalte eine Zeile aus der Einzelabfrage der Eigenschaft, irgendwo in derselben Datei:
+
+```json
+{"kind":"property","dataSourceUrl":"collection://<Quelle>","url":"collectionProperty://<Quelle>/U3tnYg","schema":{"type":"formula","name":"Balance","formula":"prop(\"Incomes\").map(current.prop(\"Amount\")).sum()","resultType":"number","description":""}}
+```
+
+#### Was je Datenbank zu sammeln ist
+
+Für jede Kennung aus `--list-databases`, eigene und verknüpfte:
+
+1. **Datenbank abrufen** (`fetch` mit der Kennung). `id`: die Kennung aus der Liste. `title` und `inline` wie genannt; wer sie
+   nicht kennt, lässt sie weg, dann gilt der Export.
+2. **Jede Datenquelle darin** als Eintrag in `dataSources`: `url` (`collection://…`), `databaseUrl` (die Datenbank, der die Quelle
+   gehört) und `state` ganz und unverändert, mit `name`, `icon`, `schema`, Vorlagen und den technischen Schlüsseln. `page-layout`
+   gehört nicht dazu.
+3. **Jede Ansicht** als Eintrag in `views`: das ganze Objekt unverändert, dazu `url` (`view://…`) und `dataSourceUrl`. Ein leerer Name
+   (`""`) bleibt leer, `null` in Gruppen bleibt `null`, `advancedFilter` und `simpleFilters` beide mitnehmen.
+4. **Jede Spalte außer dem Titel einzeln abfragen**, einmal je Datenquelle, und als `"kind":"property"` ablegen: `url` ist die eigene
+   Kennung der Spalte, `schema` das Objekt ganz und unverändert.
+   - **Formeln zuerst:** nur hier steht der Ausdruck. Ohne diese Zeile bleibt die Formel ein fester Wert.
+   - **Select, Multi-Select, Status:** die `url` jeder Option ist ihre Kennung.
+   - **Alle übrigen:** nur für die eigene Kennung, damit ein späterer Lauf mit Token dieselbe Spalte trifft. Relationen mit
+     Gegenspalte brauchen das nur, wenn zwischen denselben zwei Quellen mehr als eine liegt.
+   - **Rollups** wurden noch nicht beobachtet: die Antwort trotzdem ganz ablegen. Der Wert bleibt, Unbekanntes wird gemeldet.
+5. **Prüfen** mit `--check-describe` und dem Export. Es nennt fehlende Datenbanken und Quellen, je Quelle die Zahl der Spalten ohne
+   eigene Zeile und jeden unbekannten Schlüssel mit seinem Pfad.
+
+Nichts kürzen, umbenennen oder „aufräumen“. Eine Zeile je Datenbank oder Spalte, ohne Umbruch.
+
+#### Wie die Antworten gelesen werden
+
+- **Kennungen.** In `state.schema` meint die `propertyUrl` einer Relation die **Gegenspalte** in der Zielquelle; die eigene Kennung steht
+  deshalb bei der anderen Seite. Andere Spalten nennen dort keine. Der letzte Abschnitt einer solchen Adresse ist base64url der rohen
+  Notion-Kennung (`U3tnYg` = `S{gb`). Die API nennt Spalten URL-kodiert (`S%7Bgb`) und Optionen roh; der Import bringt beides in diese
+  Form, die Kennungen in Based sind dann dieselben wie mit Token.
+- **Formeln** mit Ausdruck rechnet Based selbst, wenn der Übersetzer aus dem Token-Import sie annimmt und alle genannten Spalten da
+  sind. Der Wert aus Notion bleibt zusätzlich in `notionFormulaValues`. Sonst bleibt der exportierte Wert, der Ausdruck steht in der
+  Beschreibung der Spalte und der Grund im Bericht. Ob eine lebende Formel dasselbe ergibt wie in Notion, prüft der Import nicht.
+- **Formate.** `number_format` und `description` gelten; `date_format` nur in einer Schreibweise, die Based kennt (sonst im Bericht).
+- **Gruppen.** Reihenfolge, verborgene und leere Gruppen kommen mit. Nach Statusgruppen (`"groupBy":"group"`) gruppiert Based nicht: es
+  zeigt die Optionen in der Reihenfolge der Gruppen. Gruppen einer Relation führt Based unter dem Titel der Seite; kommt ein Titel in
+  der Quelle doppelt vor, fällt diese Angabe weg (im Bericht), ebenso die Reihenfolge von Datums- und Personengruppen mit Kennung.
+- **Filter.** `advancedFilter` und `simpleFilters` gelten zusammen. Relative Tage bleiben relativ, der Grenztag zählt mit.
+
+- **Gemeldet statt geraten.** Unbekannte Schlüssel, Bedingungen und Ansichtseinstellungen, fehlende Zeilen der
+  Beschreibung, fehlende Dateien, unlesbare Werte: alles steht einzeln in `report.txt`, auf der Konsole nur Zahlen und
+  Kennungen. Eine kaputte Zeile lehnt den Lauf ab, bevor etwas entsteht. Eine Datenbank ohne Zeile in der Beschreibung
+  kommt trotzdem, mit Typen aus dem Export und einer schlichten Tabelle.
+- **Zeilen.** Eine Zeile ohne eigene Datei bleibt eine Zeile mit den Werten aus der Tabelle. Eine Zeile, die nur in der
+  CSV-Datei steht, wird angelegt, wenn die Zahlen genau aufgehen. Bei gleichen Titeln entscheiden die Werte, welche fehlt;
+  unterscheidet sie nichts, sagt es der Bericht. Vorlagenseiten bleiben weg, eine Datenbank mit Zeilen darin nicht: sie steht
+  oben und unter „Databases without a place of their own“. Teilen sich mehrere Quellen eine Datenbank, sagen die Spalten einer
+  Zeilenseite, zu welcher sie gehört.
+- **Relationen** führen auf die Zeilen. Zwei Spalten gelten als Gegenrichtungen, wenn ihre Kennungen es sagen, die Werte
+  sich genau spiegeln oder nach `propertyUrl` nur ein Paar möglich ist; sonst bleiben sie getrennt und stehen im Bericht.
+- **Fortsetzen** braucht dieselbe Beschreibung. Ein Ordner bleibt bei dem Weg, auf dem er begann.
+
+Unterschiede zum Import mit Token:
+
+- Seiten, Zeilen, Datenbanken, Datenquellen und Ansichten tragen Notions Kennungen, wie mit Token. Spalten und
+  Optionen nur mit einer Zeile aus der Einzelabfrage (Relationen auch über die Gegenspalte); sonst entsteht die Kennung aus dem
+  Namen. Die Kennungen der drei Statusgruppen entstehen immer aus dem Namen. Ein späterer
+  Lauf mit Token oder mit mehr Einzelabfragen verdoppelt nichts: Spalten mit einer Kennung aus dem Namen bekommen Notions
+  eigene, und was in Based geändert wurde (Zeilen, Ansichten, Namen, gelöschte Spalten), zieht mit. Umgekehrt auch, wenn eine
+  Einzelabfrage beim nächsten Mal fehlt. Das geht nur, wenn Name und Typ der Spalte in Notion gleich geblieben sind (eine
+  Formel darf vom festen Wert zur Formel werden).
+- Beschreibe jede Datenbank schon beim ersten Mal. Kommt die Zeile erst später dazu, zieht der Bestand über die Namen um. Nur wenn
+  der Block im Export eine andere Kennung trägt als seine Datenbank, entsteht sie neu, und Eigenes
+  bleibt in der alten.
+- Ohne Notion-Kennung sind nur Zeilen aus der CSV-Datei, Datenbanken, die der Export nur als Ordner ohne ID zeigt, die Quelle
+  einer nicht beschriebenen Datenbank und Platzhalter-Ansichten. Ein Lauf mit Token legte solche Zeilen und Datenbanken
+  noch einmal an; `report.txt` nennt sie. Ihre Kennung entsteht aus Titel und Reihenfolge: wird eine solche Zeile in Notion
+  umbenannt, kommt sie beim nächsten Lauf als neue Zeile, und gleich betitelte können die Plätze tauschen.
+- Rollups und Formeln ohne übersetzbaren Ausdruck sind feste Werte (Zahl, Datum, Haken oder Text).
+- Erstell- und Bearbeitungszeiten gibt es nur, wo die Datenbank eine Spalte dafür hat; sonst steht dort der Import.
+- Zahlen sind so genau, wie Notion sie anzeigt. Uhrzeiten gelten in der Zeitzone des Rechners, der importiert.
+- Diagramme: Art, Achse (auch nach Quartal), Berechnung, Farbthema und Höhe kommen mit. Für mehrere Reihen, Nachkommastellen,
+  Glättung und ein Zahlenformat, das von dem der Spalte abweicht, hat ein Diagramm in Based keinen Platz (im Bericht).
+- Kalender nehmen die Spalte aus `calendarBy`. Noch nicht beobachtet sind die Schlüssel für Beginn und Ende einer Zeitleiste,
+  Untergruppen, Titelbild und Kartengröße, Zeilenumbruch und feste Spalten: sie stehen als unbekannter Schlüssel im Bericht und
+  werden nicht geraten. Das Symbol einer Ansicht hat in Based keinen Platz.
+
 ## Bekannte Grenzen
 
+- Ändert sich eine Seite in Notion, setzt der nächste Lauf ihren Inhalt neu ein. Die Ansichten verknüpfter Datenbanken
+  darauf bleiben dabei so, wie sie in Based stehen; Änderungen an diesen Ansichten in Notion kommen nicht nach.
+- Eine in Based geänderte Ansicht bleibt als Ganzes: spätere Änderungen an ihr in Notion kommen nicht mehr an.
+- Einzelne Blöcke, die in Based gelöscht wurden, kommen mit einer geänderten Seite aus Notion zurück.
+- Zieht jemand eine Seite in Based um und verschiebt sie danach auch in Notion, gilt der Platz aus Notion.
+- Der gewöhnliche Import (ZIP oder API ohne Hybrid) holt auf eine andere Seite verschobene, sonst unveränderte Blöcke zurück.
+- Seiten, die nur im Export stehen (`onlyInZip`), haben keine Notion-Zeiten; sie zeigen den Zeitpunkt des Imports.
+- ZIP-Dateien, die in Notion an einer Seite hängen, bleiben Anhänge und werden nicht ausgepackt.
 - Die Reihenfolge von Unterseiten ist bis zum Laden des Elterninhalts vorläufig (nach Erstellzeit).
 - Die Reihenfolge der obersten Seiten kennt weder die API noch der Dateiname; sie kommen in Suchreihenfolge.
 - In Notion Gelöschtes erkennt nur ein voller Lauf, nicht der Delta-Abgleich.
 - Dateien aus Datei-Eigenschaften, Icons und Covers lädt der Struktur-Lauf über die API (signierte URLs laufen
-  nach einer Stunde ab). Bei sehr vielen solchen Dateien verlängert das den ersten Schritt.
+  nach einer Stunde ab). Bei sehr vielen solchen Dateien verlängert das den ersten Schritt. Eine Datei, die Notion mit
+  4xx ablehnt, hält den Import nicht auf; sie steht als Warnung im Bericht.
+- Zeigt ein verknüpfter Block in Notion später eine andere Ansicht derselben Quelle, erkennt ein erneuter Lauf das nicht.
+- „Markdown & CSV“ (gewöhnlicher ZIP-Import): Der Export nennt keine Block-Kennungen, keine Relationen als solche und keine
+  Zugehörigkeit einer Zeile zu einer benannten Ansicht. Zahlen mit Dezimalkomma werden erkannt; mischt eine Spalte
+  „12,5“ und „1,234“, bleibt sie Text. Gleich aufgebaute Tabellen gelten nur bei gleichen Werten als verknüpfte Ansicht.

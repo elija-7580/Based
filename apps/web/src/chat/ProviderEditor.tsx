@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { BasedButton, BasedChip, BasedField, BasedInlineStatus, BasedShowMore, BasedTextArea } from "@based/ui/astryx";
+import { BasedButton, BasedChip, BasedConfirm, BasedField, BasedInlineStatus, BasedShowMore, BasedTextArea } from "@based/ui/astryx";
 import { parseModelList, providerInfo, type AiConfig, type ProviderKind } from "./aiConfig.js";
 import { KEY_NEEDS_HTTPS, keyNeedsHttps, loadModels, modelServer, needsFreshKey } from "./modelCatalog.js";
 import { CodeSignIn } from "./CodeSignIn.js";
@@ -25,6 +25,8 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
   const [key, setKeyText] = useState("");
   /** Für welchen Server der Schlüssel im Feld gilt; `undefined`, solange noch keine gültige Adresse dasteht. */
   const keyFor = useRef<string | undefined>(undefined);
+  /** Rückfrage vor „Remove key“: der Schlüssel lässt sich nicht zurückholen. */
+  const [removing, setRemoving] = useState(false);
   const [dropped, setDropped] = useState(false);
   // Was vom Server oder aus der Ablage erst nachkommt, steht dann auch hier, solange niemand etwas geändert hat.
   const savedURL = (remote && shared.baseURL) || provider.baseURL, savedModels = (remote ? shared.models : provider.models).join(", ");
@@ -124,7 +126,7 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
   };
 
   const filtered = catalog.filter((m) => m.toLowerCase().includes(query.trim().toLowerCase()));
-  return <form className={onDone ? "conn-form" : "fields"} onSubmit={(e) => { e.preventDefault(); if (list.length) void save(); else void read(); }}>
+  return <><form className={onDone ? "conn-form" : "fields"} onSubmit={(e) => { e.preventDefault(); if (list.length) void save(); else void read(); }}>
     <p className="t-desc">{info.hint}</p>
     {state.keysUnreadable && !hasKey && (info.needsKey || info.optionalKey) && <BasedInlineStatus message="Couldn’t read the keys saved on this device."
       action={<BasedButton variant="ghost" label="Try again" onClick={() => void config.load()} />} />}
@@ -165,8 +167,11 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
     <div className={onDone ? "conn-form-actions" : "ai-actions"}>
       {onCancel && <BasedButton variant="ghost" label="Cancel" disabled={busy === "saving"} onClick={onCancel} />}
       {list.length > 0 && <BasedButton type="submit" label="Save" variant="primary" busy={busy === "saving"} disabled={blocked} />}
-      {!onDone && hasKey && <BasedButton variant="ghost" label="Remove key" busy={busy === "removing"} disabled={!!busy} onClick={() => void removeKey()} />}
+      {!onDone && hasKey && <BasedButton variant="ghost" label="Remove key" busy={busy === "removing"} disabled={!!busy} onClick={() => setRemoving(true)} />}
       {status && <span className="t-meta" role="status">{status}</span>}
     </div>
-  </form>;
+  </form>
+  <BasedConfirm open={removing} title={`Remove the ${info.name} key?`} actionLabel="Remove key" onClose={() => setRemoving(false)}
+    description={shared ? "It is deleted from this device. Your Based server still has it." : `It is deleted from this device. To use ${info.name} here again, you need to enter it again.`}
+    onConfirm={() => { setRemoving(false); void removeKey(); }} /></>;
 }

@@ -33,6 +33,7 @@ it("reports a refused revoke and keeps the app listed", async () => {
   open((_, method) => method === "DELETE" ? Response.json({}, { status: 500 }) : undefined);
   await vi.waitFor(() => expect(ui!.button("Revoke Cursor")).toBeDefined());
   ui!.press("Revoke Cursor");
+  ui!.press("Revoke");
   await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toContain("500"));
   expect(ui!.button("Revoke Cursor")).toBeDefined();
 });

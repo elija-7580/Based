@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import QuickLook
 import SwiftUI
 
 struct MailFileModel: Decodable, Equatable, Identifiable { let id: String; let name: String; let size: String; let symbol: String; let image: Bool? }
@@ -23,8 +22,6 @@ struct ThreadModel: Decodable, Equatable {
 struct ThreadScreen: View {
     let store: ScreenStore
     let page: String
-    /// The file iOS shows right now.
-    @State private var shown: URL?
     @State private var reached = false
 
     private var model: ThreadModel? { store.threads[page] }
@@ -41,8 +38,6 @@ struct ThreadScreen: View {
         }
         .background(Palette.ground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { if let model, !model.buttons.isEmpty { answers(model.buttons) } }
-        .quickLookPreview($shown)
-        .onChange(of: shown) { old, new in if new == nil, let old { MailFiles.remove(old) } }
         .environment(\.openURL, OpenURLAction { follow($0); return .handled })
     }
 
@@ -56,7 +51,7 @@ struct ThreadScreen: View {
             EmptyScreen(model: EmptyModel(title: "This mail could not be loaded", text: error, symbol: "exclamationmark.triangle", button: "Try again"), symbol: "envelope") { store.act(.thread, "retry") }.padding(.top, 48)
         } else if model.loading == true { ProgressView().frame(maxWidth: .infinity).padding(.top, 48) }
         ForEach(model.messages) { message in
-            MessageCard(store: store, message: message, follow: follow) { shown = $0 }.background(Palette.card, in: Self.card).clipShape(Self.card).id(message.id)
+            MessageCard(store: store, message: message, follow: follow) { LargeFile.show($0) }.background(Palette.card, in: Self.card).clipShape(Self.card).id(message.id)
         }
         if let id = model.links, let links = store.links[id] { ThreadLinks(store: store, model: links) }
     }

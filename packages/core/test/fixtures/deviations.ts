@@ -47,6 +47,25 @@ const statusByName = (swift: unknown): unknown => {
 const STATUS_REASON = "Abnahme F3 (22.12.2026): Status aus CSV nach Namen gruppiert („Done“ ist erledigt) statt alles unter „To-do“";
 
 /** Datei (relativ zu fixtures/) → Fallname → Abweichung. */
+const STAMP_REASON = "Zweiter Import (26.12.2026): die Zeitspalte, die nur ein Filter braucht, ist in Tabellen verborgen statt von selbst zu erscheinen";
+const STAMP_COLUMN = "1cedeb66-1b9a-5cdc-9758-a07cbb65639d";
+
+function hiddenStampColumn(swift: unknown): unknown {
+  const x = structuredClone(swift);
+  const all: Record<string, unknown>[] = [];
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (typeof v === "object" && v !== null) { all.push(v as Record<string, unknown>); Object.values(v).forEach(walk); }
+  };
+  walk(x);
+  const listed = (o: Record<string, unknown>) => (Array.isArray(o.properties) ? (o.properties as { id?: string }[]) : []);
+  const db = all.find((o) => o.databaseID === undefined && listed(o).some((p) => p.id === STAMP_COLUMN));
+  for (const o of all) {
+    if (o.type === "table" && db !== undefined && o.databaseID === db.id && !listed(o).some((p) => p.id === STAMP_COLUMN)) o.properties = [...listed(o), { id: STAMP_COLUMN, visible: false }];
+  }
+  return x;
+}
+
 export const DEVIATIONS: Record<string, Record<string, Deviation>> = {
   "export/export.utc.json": {
     // Swift schreibt „<tag>“ aus dem Text unverändert ins Markdown – ein Leser (und der Import) nimmt es als HTML.
@@ -113,5 +132,15 @@ export const DEVIATIONS: Record<string, Record<string, Deviation>> = {
         return x;
       },
     },
+  },
+  "import/notion-api.utc.json": {
+    "Voller Import (Seiten, Blöcke, Datenbanken, Views, Dateien, 429)": { reason: STAMP_REASON, output: hiddenStampColumn },
+    "Dashboard mit Widgets": {
+      reason: "Durchsicht Notion-Import (26.12.2026): ein Widget eines Dashboards bestimmt die Zeilenfolge der Datenbank nicht mehr, seine Abfrage entfällt; " + STAMP_REASON,
+      output: (swift) => hiddenStampColumn(JSON.parse(JSON.stringify(swift).replace("34 Notion API requests.", "33 Notion API requests."))),
+    },
+    "Kartenansicht und Orte": { reason: STAMP_REASON, output: hiddenStampColumn },
+    "Alles Freigegebene (Suche)": { reason: STAMP_REASON, output: hiddenStampColumn },
+    "Reimport aktualisiert an Ort und Stelle (BSD-32)": { reason: STAMP_REASON, output: hiddenStampColumn },
   },
 };

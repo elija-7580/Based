@@ -5,7 +5,8 @@
 // 11.12.2026 (Elija: „so einfach wie in Notion“): ein Panel mit zwei Reitern. „Share“: oben Name oder E-Mail eintippen,
 // Rolle wählen, Enter → Einladungslink (wird kopiert, bei E-Mail öffnet „Email invite“ das Mailprogramm). Darunter
 // alle mit Zugriff samt offenen Einladungen, dann „General access“ (nur Eingeladene / jeder mit dem Link + Rolle).
-// Unten „Copy link“ (⌘↩), das immer einen Link liefert. „Publish“: Seite lesbar ins Web stellen. Link-Geheimnisse
+// Unten „Copy link“ (⌘↩); macht es die Seite erst öffentlich, fragt es vorher (Elijá 26.12.2026). Den internen Link ohne
+// Freigabe kopiert ⌘L (App.tsx). „Publish“: Seite lesbar ins Web stellen. Link-Geheimnisse
 // kennt der Server nur als Hash; dieses Gerät behält sie verschlüsselt (shell/secrets.ts), damit „Copy link“ später
 // noch geht. Logik in shareModel.ts.
 import { copyText } from "../shell/copyText.js";
@@ -15,7 +16,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { LINK_ROLES, SHARE_ROLE_LABEL, ShareAPI, ShareAPIError, publishedLink, shareErrorMessage, shareURL, type PageAccess, type ShareLinkInfo, type ShareRole } from "@based/sync";
-import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedHints, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Route } from "../shell/router.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
@@ -97,6 +98,8 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
   /** Geheimnisse dieses Geräts je Link-ID (verschlüsselt gespeichert). */
   const [paths, setPaths] = useState<Record<string, string>>({});
   const [status, setStatus] = useState<string | undefined>();
+  /** Rückfrage, bevor „Copy link“ die Seite für alle mit dem Link öffnet. */
+  const [opening, setOpening] = useState(false);
   const whoRef = useRef<HTMLInputElement>(null);
 
   const loads = useRef(0);
@@ -262,7 +265,8 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
   });
 
   /**
-   * „Copy link“ liefert immer einen Link: veröffentlicht → der; sonst der Link für alle (notfalls neu, nur lesen).
+   * „Copy link“: veröffentlicht → der öffentliche Link; sonst der Link für alle. Ist die Seite noch nicht offen, fragt es
+   * zuerst und legt dann einen an, der nur lesen lässt.
    * Liegt das Geheimnis des Links auf einem anderen Gerät, bekommt dieses einen eigenen mit derselben Rolle: Kopieren
    * macht nie einen Link ungültig, den schon jemand hat.
    */
@@ -283,14 +287,14 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
       setStatus("This page is shared through a page above. Copy the link there.");
       return;
     }
+    if (general.mode !== "link") { setOpening(true); return; }
     void act(async () => {
-      const role = general.mode === "link" ? general.role : "view";
-      const ok = await copy(await create("access", role));
-      setStatus(general.mode === "link"
-        ? (ok ? "Link copied. Earlier links still work." : "Made another link. Earlier links still work.")
-        : (ok ? "Link copied. Anyone with it can view." : "Made a link anyone can view."));
+      setStatus((await copy(await create("access", general.role))) ? "Link copied. Earlier links still work." : "Made another link. Earlier links still work.");
     });
   };
+  const openAndCopy = () => void act(async () => {
+    setStatus((await copy(await create("access", "view"))) ? "Link copied. Anyone with it can view." : "Made a link anyone can view.");
+  });
   copyNow.current = copyLink;
 
   const tailnet = isTailnetURL(server), local = isLocalURL(server);
@@ -429,6 +433,9 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
         {guestHint ? <Text type="supporting" color="secondary" display="block" data-testid="share-guest-app">{guestHint}</Text> : null}
         {tab === "share" ? shareTab : publishTab}
       </VStack>
+      <BasedConfirm open={opening} onClose={() => setOpening(false)} title="Let anyone with the link view this page?" actionLabel="Create and copy link" danger={false}
+        description="Whoever has the link can read this page and its sub-pages without an account. You can turn it off under General access."
+        onConfirm={openAndCopy} />
     </BasedDialog>
   );
 }

@@ -16,6 +16,7 @@ import { MentionText } from "../components/MentionText.js";
 import { BasedFaces, BasedButton, BasedConfirm, BasedDialog, BasedMenu, BasedTextArea, BasedToolbar } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { mentionMarkdown } from "../mobile/NativeFields.js";
+import { picture } from "../mobile/nativePicture.js";
 import { useNativePart } from "../mobile/nativeScreens.js";
 import { answerBlocks } from "../phone/answerBlocks.js";
 import type { RowActivityProps } from "../slots.js";
@@ -111,7 +112,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
       : { when: ago(now, it.endMs ?? it.atMs), state: circleOf(it.status ?? ""), line: runLine(it) }) })),
     ...(readOnly ? {} : { writable: true as const, ...(mayAssign ? { assign: true as const } : {}) }), ...(busy ? { busy: true as const } : {}), ...(error ? { error } : {}), ...(found ? { focus: focusPost! } : {}),
   } : undefined, {
-    post: (text: string) => post(commentBody(text), false),
+    image: picture, post: (text: string) => post(commentBody(text), false),
     quick: (label: string) => { const q = QUICK.find((x) => x.label === label); return q ? post(`@Main agent ${q.prompt}`, false) : false; },
     edit: (id: string, text: string) => { if (!readOnly && text.trim()) change(id, commentBody(text)); },
     remove: (id: string) => { if (!readOnly) change(id); },

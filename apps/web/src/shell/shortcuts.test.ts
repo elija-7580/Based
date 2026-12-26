@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchShortcut, menuOwnsShortcut, parentPage } from "./shortcuts.js";
+import { browserOwnsShortcut, matchShortcut, menuOwnsShortcut, parentPage } from "./shortcuts.js";
 
 const key = (key: string, mods: Partial<{ meta: boolean; ctrl: boolean; shift: boolean; alt: boolean; code: string }> = {}) => ({
   key, code: mods.code ?? "", metaKey: mods.meta ?? true, ctrlKey: mods.ctrl ?? false, shiftKey: mods.shift ?? false, altKey: mods.alt ?? false,
@@ -25,6 +25,10 @@ describe("Tastaturkürzel (BSD-204)", () => {
     expect(matchShortcut(key("1", { code: "Digit1" }))).toEqual({ kind: "tab", index: 0 });
     expect(matchShortcut(key("4"))).toEqual({ kind: "tab", index: 3 });
     expect(matchShortcut(key("9", { code: "Digit9" }))).toEqual({ kind: "tab", index: -1 });
+    expect(matchShortcut(key("l"))).toEqual({ kind: "copyLink" });
+    expect(browserOwnsShortcut({ kind: "copyLink" }, true)).toBe(true);
+    expect(browserOwnsShortcut({ kind: "copyLink" }, false)).toBe(false);
+    expect(browserOwnsShortcut({ kind: "find" }, true)).toBe(false);
     expect(matchShortcut(key("f"))).toEqual({ kind: "find" });
     expect(matchShortcut(key("g"))).toEqual({ kind: "findStep", delta: 1 });
     expect(matchShortcut(key("G", { shift: true, code: "KeyG" }))).toEqual({ kind: "findStep", delta: -1 });

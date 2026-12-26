@@ -22,7 +22,7 @@ import { compare } from "../src/next/pages/compare.mjs";
 import { guides } from "../src/next/pages/guides.mjs";
 import { more } from "../src/next/pages/more.mjs";
 import { ICONS, MARKS } from "../src/next/lib/brand.mjs";
-import { NAME } from "../src/next/lib/facts.mjs";
+import { FACTS, NAME } from "../src/next/lib/facts.mjs";
 import { tone } from "../src/next/lib/look.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -56,7 +56,7 @@ export function bundle() {
 
 const xml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const sitemap = () => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${PAGES.filter((p) => p.index !== false).map((p) => `<url><loc>${xml(SITE + p.path)}</loc><lastmod>${p.date}</lastmod></url>`).join("\n")}\n</urlset>\n`;
-const llms = () => `# ${NAME.full}\n\n> ${home.description}\n\nPrivate beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://github.com/elija-7580/Based\n\n${[["Product", [home, ...product]], ["Comparisons", compare], ["Guides", guides], ["More", more.filter((p) => p.index !== false)]].map(([h, l]) => `## ${h}\n\n${l.map((p) => `- [${p.title}](${SITE}${p.path}): ${p.description}`).join("\n")}`).join("\n\n")}\n`;
+const llms = () => `# ${NAME.full}\n\n> ${home.description}\n\nPrivate beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://github.com/elija-7580/Based\n\n## Facts\n\n${FACTS.map(([, t]) => `- ${t}`).join("\n")}\n\n${[["Product", [home, ...product]], ["Comparisons", compare], ["Guides", guides], ["More", more.filter((p) => p.index !== false)]].map(([h, l]) => `## ${h}\n\n${l.map((p) => `- [${p.title}](${SITE}${p.path}): ${p.description}`).join("\n")}`).join("\n\n")}\n`;
 
 function put(dir, file, data) { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), data); }
 

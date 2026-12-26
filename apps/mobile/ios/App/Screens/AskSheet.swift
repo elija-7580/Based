@@ -41,7 +41,7 @@ struct AskSheet: View {
                     }
                     ForEach(Array(model.lines.enumerated()), id: \.offset) { _, line in Text(inlineMarkdown(line)).textSelection(.enabled) }
                     if !model.steps.isEmpty { group(model.steps) }
-                    if !model.answer.isEmpty { AnswerView(blocks: model.answer) }
+                    if !model.answer.isEmpty { AnswerView(blocks: model.answer, store: store, part: .ask) }
                     if !model.buttons.isEmpty { Flow { ForEach(model.buttons) { button($0) } } }
                     if !model.sources.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
@@ -163,6 +163,9 @@ struct AskSheet: View {
 /// An answer in its pieces.
 struct AnswerView: View {
     let blocks: [AskModel.Block]
+    /// Who fetches the pictures. Without one they are only named.
+    var store: ScreenStore?
+    var part: ScreenStore.Part = .chat
 
     /// Rows of a table belong together, everything else stands alone.
     private var groups: [[AskModel.Block]] {
@@ -177,7 +180,8 @@ struct AnswerView: View {
         }
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityIdentifier("native-answer")
+        // A group of its own: without it every piece takes this name, and a picture loses its own.
+        .accessibilityElement(children: .contain).accessibilityIdentifier("native-answer")
     }
 
     @ViewBuilder private func piece(_ group: [AskModel.Block]) -> some View {
@@ -196,6 +200,8 @@ struct AnswerView: View {
                 Text(inlineMarkdown(text))
             }
             .padding(.leading, CGFloat(block.depth ?? 0) * 18)
+        case "image":
+            if let store, let source = block.src { AnswerPicture(source: source, name: text, host: block.host, store: store, part: part).id(source) } else { Text(text.isEmpty ? "Image" : text) }
         case "row":
             ScrollView(.horizontal, showsIndicators: false) {
                 Grid(alignment: .topLeading, horizontalSpacing: 18, verticalSpacing: 8) {

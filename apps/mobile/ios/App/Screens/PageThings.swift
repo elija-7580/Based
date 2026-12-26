@@ -486,7 +486,7 @@ private enum ThingSound {
 // MARK: Files
 
 /// Files on their way between a page and iOS. Each lies in a folder of its own and goes when it is closed.
-private enum ThingFiles {
+enum ThingFiles {
     /// So much of a file goes through the bridge at once.
     static let piece = 3 << 20
 

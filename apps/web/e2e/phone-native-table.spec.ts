@@ -108,6 +108,14 @@ kept("„/“ setzt eine Tabelle ein, geschrieben wird gleich in der ersten Zell
   await edit(page, { op: "undo" });
   await expect.poll(() => grid(page)).toEqual(["What||Price", "Boxes||", "Van||"]);
 
+  // Grün hinter einer Zelle, gelb hinter ihrer Spalte; die Hand bleibt in der Zelle.
+  const paint = (r: number, c: number, more: object) => edit(page, { op: "table", id: table, do: "color", row: r, col: c, cols: 3, write: true, ...more });
+  await paint(1, 0, { color: "greenBackground" });
+  await expect.poll(async () => (await tables(page)).cell).toEqual({ id: table, row: 1, col: 0 });
+  await expect.poll(async () => (await tables(page)).all[table]!.rows[1]!.colors).toEqual(["greenBackground", null, null]);
+  await paint(0, 2, { color: "yellowBackground", whole: "column" });
+  await expect.poll(async () => (await tables(page)).all[table]!.colors).toEqual([null, null, "yellowBackground"]);
+
   // Unter der Tabelle geht der Text weiter.
   await edit(page, { op: "table", id: table, do: "leave", row: 2, col: 0 });
   await write(page, "Paid in May");
@@ -120,6 +128,10 @@ kept("„/“ setzt eine Tabelle ein, geschrieben wird gleich in der ersten Zell
   await other.goto("/#page-" + id);
   await expect(other.getByTestId("block-editor").getByText("Boxes")).toBeVisible({ timeout: 30000 });
   await expect(other.getByTestId("block-editor").getByText("Paid in May")).toBeVisible();
+  const ground = (r: number, c: number) => other.locator(`[data-cell="${r}:${c}"]`).locator("xpath=..").evaluate((el) => getComputedStyle(el).backgroundColor);
+  const [green, yellow, head, plain] = await Promise.all([ground(1, 0), ground(1, 2), ground(0, 2), ground(1, 1)]);
+  expect(head).toBe(yellow);
+  expect(new Set([green, yellow, plain]).size).toBe(3);
   await other.close();
 
   await edit(page, { op: "table", id: table, do: "delete", row: 0, col: 0 });
