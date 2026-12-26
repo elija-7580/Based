@@ -158,6 +158,12 @@ describe("Seite als Text der iPhone-App", () => {
     expect(field.lines[1]!.depth).toBe(0);
   });
 
+  it("kopiert die richtige Stelle, auch bevor etwas geschrieben wurde", () => {
+    const { field } = open(["Eins", "Zwei", "Drei"]);
+    expect(field.page.copy(5, 9)).toEqual({ text: "Zwei" });
+    expect(open(["Eins", "Zwei", "Drei"]).field.page.copy(5, 9, 1)).toEqual({ text: "Zwei" });
+  });
+
   it("fügt über eine Auswahl ein und kopiert ganze Blöcke als Blöcke", () => {
     const { store, pageID, field } = open(["Eins", "Zwei", "Drei"]);
     field.edit({ op: "turn", from: 0, to: 9, type: "bulletedList" });
@@ -168,6 +174,35 @@ describe("Seite als Text der iPhone-App", () => {
     field.edit({ op: "paste", from: 10, to: 14, ...copy });
     field.settle();
     expect(kinds(store, pageID)).toEqual(["bulletedList:Eins", "bulletedList:Zwei", "bulletedList:Eins", "bulletedList:Zwei"]);
+  });
+
+  it("schneidet ein Diagramm oder einen Trenner allein aus und fügt es wieder ein", async () => {
+    for (const [type, props] of [["code", { language: "mermaid" }], ["divider", {}]] as const) {
+      const { store, pageID, field } = open(["Eins", "graph TD", "Drei"]);
+      store.transact("Art", (tx) => tx.update("b1", (b) => { b.type = type; b.props = { ...props }; if (type === "divider") delete b.text; }));
+      // Die Hülle bekommt den neuen Stand, bevor jemand darin etwas wählt.
+      await Promise.resolve();
+      field.settle();
+      const before = kinds(store, pageID);
+      const at = cmd.flatText(cmd.flatPage(store, pageID)).indexOf(cmd.FLAT_OBJECT);
+      const copy = field.page.copy(at, at + 1);
+      expect(copy.text).not.toContain(cmd.FLAT_OBJECT);
+      expect(JSON.parse(copy.based!)).toMatchObject({ roots: ["b1"] });
+      field.edit({ op: "text", from: at, to: at + 1, insert: "" });
+      field.settle();
+      expect(kinds(store, pageID)).toEqual(["text:Eins", "text:Drei"]);
+      field.edit({ op: "paste", from: 4, to: 4, ...copy, text: "" });
+      field.settle();
+      expect(kinds(store, pageID)).toEqual(before);
+    }
+  });
+
+  it("fügt neben einem Diagramm ein, nicht in seinen Code", () => {
+    const { store, pageID, field } = open(["graph TD", "Zwei"]);
+    store.transact("Art", (tx) => tx.update("b0", (b) => { b.type = "code"; b.props = { language: "mermaid" }; }));
+    field.edit({ op: "paste", from: 1, to: 1, text: "Neu" });
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["code:graph TD", "text:Neu", "text:Zwei"]);
   });
 
   it("bleibt gleich, egal wie sich Tippen und Antworten verschränken", () => {

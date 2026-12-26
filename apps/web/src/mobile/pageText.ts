@@ -397,7 +397,7 @@ export class PageText {
       let at = range.from === range.to ? undefined : cmd.editFlat(store, pageID, { ...range, insert: "" }, this.host.things?.meetings);
       if (!at) {
         const line = this.flat().find((l) => range.from >= l.start && range.from <= l.start + l.length);
-        at = line && cmd.isTextBlock(line.block) ? { blockId: line.id, offset: range.from - line.start } : cmd.insertBlock(store, line ? cmd.flatBeside(store, line, range.from > line.start || (line.block.type !== "meeting" && !cmd.isMeetingPart(line.block)), this.host.things?.meetings) : { inside: pageID }, "text");
+        at = line && cmd.isFlatText(line.block) ? { blockId: line.id, offset: range.from - line.start } : cmd.insertBlock(store, line ? cmd.flatBeside(store, line, range.from > line.start || (line.block.type !== "meeting" && !cmd.isMeetingPart(line.block)), this.host.things?.meetings) : { inside: pageID }, "text");
       }
       if (at && "selected" in at) {
         const { blockId } = at, line = this.flat().find((l) => l.id === blockId);
@@ -410,12 +410,14 @@ export class PageText {
   }
 
   /** Auswahl für die Zwischenablage: ganze Blöcke als Blöcke, am Rand nur das gewählte Stück; ein Stück einer einzigen Zeile ist nur Text. `rev`: der Stand, den das Feld zeigt. */
-  copy(from: number, to: number, rev: number): { text: string; based?: string } {
+  copy(from: number, to: number, rev?: number): { text: string; based?: string } {
     const { store } = this.host;
-    this.adopt(rev);
+    // Vor der ersten Eingabe hat das Feld noch nichts gemeldet. Ohne `rev` gilt dann die Seite, wie sie ist.
+    if (rev !== undefined) this.adopt(rev); else if (!this.shown) this.shadow.show(this.live().lines.map((l) => ({ id: l.id, text: l.text })));
     const page = this.live(), { lines } = page, hit = this.shadow.spans(from, to, page).filter((h) => h.to > h.from || !h.line.length);
     const only = hit.length === 1 ? hit[0]! : undefined;
-    if (!hit.length || (only && cmd.isTextBlock(only.line.block))) {
+    // Ein Diagramm oder HTML ist Code, steht hier aber als ein Zeichen: Auch das geht nur ganz.
+    if (!hit.length || (only && cmd.isFlatText(only.line.block))) {
       const words = this.shadow.words(from, to), text = only ? only.line.text.slice(only.from, only.to) : "";
       return { text: ((only && /^\n/.test(words) && only.line.length ? "\n" : "") + (only ? text + (words.endsWith("\n") ? "\n" : "") : words)).replaceAll(cmd.FLAT_BREAK, "\n") };
     }

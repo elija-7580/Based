@@ -624,6 +624,26 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
   dieser Schirme ändert, ändert auch das Modell.
 - Geprüft: `e2e/phone-swiftui.spec.ts`, `e2e/phone-lists.spec.ts`, `e2e/phone-mail.spec.ts` (was das Web beschreibt), `apps/mobile/ios/UITests` (was man sieht und tippt).
 
+#### In Compose (Android, seit 26. 12. 2026)
+
+Die Android-App (`apps/android`) zeichnet dieselben Schirme aus denselben Beschreibungen (`useNativePart`), in Jetpack
+Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abweichungen, weil Android es so macht:
+
+- Zurück geht die Geste oder Taste von Android: erst Menü oder Tastatur, dann Blatt, dann Schirm. Nur auf Home verlässt sie die App.
+- Menüs, Blätter und Rückfragen sind die von Material 3 in den Farben von Based, ohne deren Schatten und Tönungen.
+- Schrift ist die des Systems und folgt der eingestellten Schriftgröße.
+- Vibration nutzt die vordefinierten Muster des Geräts, mit denselben Bedeutungen (`Haptics.kt`).
+- Zeilen und Karten verschiebt das Menü der Zeile.
+- Seiten mit Text sind ein einziges Textfeld von Android (`PageField.kt`). Regeln und Befehle bleiben im Web, das Feld meldet nur, was sich geändert hat. Die Leiste steht über der Tastatur, „Turn into“ und „Color“ an ihrer Stelle.
+- Der Platz unter Leisten kommt aus der Hülle (`--safe-top` und so weiter in `styles.css`), nie direkt aus `env()`.
+- Karten auf Seiten: Dateien und PDFs öffnet die App, die Android dafür hat, Bilder ein eigener Betrachter. Was man mit Tabellen tun kann, steht an der Stelle der Tastatur statt in einem Menü.
+  Mit „Color“ öffnet sich dort die nächste Stufe, der Pfeil oben führt zurück. Bilder in Antworten zeigt derselbe Betrachter groß.
+- Die Karte einer Datenbank zeichnet Based selbst aus den Umrissen der Länder (`land.txt`, ohne Straßen). Kein Kartendienst sieht den Ausschnitt.
+- Whiteboards und Graph haben am Rand keinen Gummizug. Im Graph hält man eine Seite und zieht sie weiter, um sie beiseite zu legen; das gilt, solange der Graph offen ist.
+- Den QR-Code zum Verbinden liest das Web, der erste Start tritt so lange beiseite.
+- Anmeldungen bei Google und anderen öffnen den Browser. Sobald man zurück ist, fragt Based nach, ob es geklappt hat.
+- Geprüft: `apps/android/app/src/androidTest`; was das Web beschreibt, prüfen dieselben Specs wie fürs iPhone. Farben: `Look.kt`, geprüft gegen `tokens.json`.
+
 #### Gefühl und Bewegung in der iPhone-App (seit 25. 12. 2026)
 
 Elija, 25. 12. 2026, 03:16: „Die ist bis jetzt nicht nativ, die spielt sich nicht nativ an. Kein Feedback, keine

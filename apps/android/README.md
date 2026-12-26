@@ -1,0 +1,49 @@
+# Based auf Android
+
+Stand 26. Dezember 2026, erste Testversion. Die Schirme sind in Jetpack Compose geschrieben, nach dem Vorbild der
+iPhone-App (`apps/mobile/ios/App/Screens`). Daten und Regeln bleiben im Web: Die App enthält den Arbeitsbereich aus
+`apps/web/dist` und läuft ohne Server. Android 9 oder neuer, mit einem aktuellen „Android System WebView“.
+
+## Aufbau
+
+| Teil | Aufgabe |
+|---|---|
+| `assets/bridge.js`, `Bridge.kt` | Der einzige Weg zwischen Web und App, nur für die mitgelieferte Seite. Das Web sieht dieselben Anschlüsse wie am iPhone |
+| `Host.kt` | Liefert die Dateien aus der App unter `http://127.0.0.1:54781` aus. Dort hört niemand zu, die App antwortet selbst |
+| `Store.kt`, `model/` | Was das Web mit `useNativePart` beschreibt. Unbekannte Angaben werden überlesen |
+| `ui/` | Die Schirme. Farben in `Look.kt`, geprüft gegen `tokens.json`. Zeichen, Figuren und den ersten Start (`StartPaths.kt`) erzeugt `node apps/mobile/ios/signs.mjs` |
+| `PageDoc.kt`, `ui/Page….kt` | Seiten mit Text: ein Textfeld, das nur Änderungen meldet und annimmt, dazu Leiste, Suche und Eigenschaften |
+| `CaptureQueue.kt`, `ShareActivity.kt` | „Teilen“ aus anderen Apps |
+| `RecordingService.kt` | Hinweis mit „Stop“ während einer Aufnahme |
+
+Was gezeichnet wird und wie es sich verhält, steht in `docs/design/elements.md` („In SwiftUI“ und „In Compose“).
+
+## Was anders ist als am iPhone
+
+- Zeilen und Karten verschiebt man über das Menü der Zeile, nicht durch Ziehen.
+- Die Zurück-Geste von Android ersetzt das Wischen vom linken Rand.
+- Kein Widget und keine Uhr-App.
+- Die Karte einer Datenbank kommt aus `assets/land.txt`. Ändert sich `land.ts` im Web, erzeugt `node apps/android/land.mjs` sie neu.
+- Den QR-Code zum Verbinden liest das Web (`bridge.js` drückt dessen Knopf „Scan QR code“).
+- Ein Tipp auf einen Schirm in Compose gilt der WebView nicht als Geste. Links, Dateiauswahl und Kopieren übernimmt
+  deshalb die App (`bridge.js`). Anmeldungen, die an `127.0.0.1` zurückkommen müssten, gehen nur am Computer.
+
+## Bauen und prüfen
+
+Java 17, Gradle 8.14.3 und das Android-SDK 36. Einen Gradle-Wrapper gibt es nicht, damit keine Binärdatei im Repo liegt.
+
+```sh
+BASED_AI_DEFAULT=on pnpm --filter @based/web build
+cd apps/android
+gradle :app:testDebugUnitTest :app:assembleRelease
+./ui-test.sh                              # braucht einen laufenden Emulator
+BASED_TESTS="chat mail" BASED_LOOKS=dark ./ui-test.sh
+```
+
+Der Workflow `android` baut bei jedem Push, der `apps/android` berührt, und bedient die App im Emulator hell und dunkel.
+Bilder und Protokolle liegen danach auf `ci-logs` unter `branch-<name>/android`, die APK hängt am Lauf.
+
+Die Testversion heißt `com.friedrichulrich.based.next.test`. Ohne eigenen Schlüssel (`BASED_ANDROID_KEYSTORE`,
+`BASED_ANDROID_PASSWORD`, `BASED_ANDROID_ALIAS`) signiert der Debug-Schlüssel des jeweiligen Rechners. Eine neue Version
+lässt sich dann erst nach dem Entfernen der alten installieren, und dabei gehen lokale Inhalte verloren, die nicht
+synchronisiert sind.

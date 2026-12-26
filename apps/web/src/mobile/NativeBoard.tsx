@@ -183,7 +183,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
 
   useNativePart("board", {
     page: pageID, title, count: session.objects.length, tool: ctl.tool, ...(locked ? { readOnly: true as const } : {}),
-    ...(session.objects.length === 0 && !ctl.editing ? { empty: { title: "Nothing on this board yet", text: locked ? "This board is read only." : "Draw with a finger or a Pencil, or add a sticky note." } } : {}),
+    ...(session.objects.length === 0 && !ctl.editing ? { empty: { title: "Nothing on this board yet", text: locked ? "This board is read only." : "Draw with a finger or a pen, or add a sticky note." } } : {}),
     ...(locked ? {} : {
       tools: BOARD_TOOLS.map((t) => ({ id: t.id, label: t.label, symbol: SYMBOLS[t.id], kind: KINDS[t.id], ...(t.group ? { group: true as const } : {}) })),
       adds: [{ id: "page" as const, label: "Page", symbol: "doc.badge.plus" }, ...(files ? [{ id: "file" as const, label: "Image or file", symbol: "photo" }] : [])],
@@ -252,8 +252,10 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       return page && ref ? await pdf.current?.picture(ref, Number(page)) ?? null : null;
     },
     // Eine gewählte Datei, Stück für Stück wie in pageThings.ts; die erste Frage kommt ohne Inhalt.
-    take: async (name: string, type: string, total: number, from: number, data: string) => {
+    // `page`: für dieses Board. Liegt inzwischen ein anderes offen, landet darauf nichts Fremdes.
+    take: async (name: string, type: string, total: number, from: number, data: string, page?: string) => {
       const again = { say: `“${name}” couldn’t be added. Try again.` };
+      if (page !== undefined && page !== pageID) return again;
       if (locked || !files) return { say: "This board is read only." };
       if (!data && from === 0) {
         taking.current = undefined;

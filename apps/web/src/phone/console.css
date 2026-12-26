@@ -37,7 +37,7 @@ html[data-phone] { --phone-round: 1.125rem; }
 
 /* Die Leiste: unten in der Reihe, damit Editor, Listen und Chat ihre Höhe kennen. Der Verlauf darüber lässt den Inhalt
    auslaufen, statt ihn an einer Kante abzuschneiden. */
-.shell[data-phone] .phone-dock { position: relative; z-index: 5; flex: none; box-sizing: border-box; width: 100%; padding: 0 var(--space-2) max(calc(env(safe-area-inset-bottom) - var(--space-2)), var(--space-3)); }
+.shell[data-phone] .phone-dock { position: relative; z-index: 5; flex: none; box-sizing: border-box; width: 100%; padding: 0 var(--space-2) max(calc(var(--safe-bottom) - var(--space-2)), var(--space-3)); }
 .shell[data-phone] .phone-dock::before { content: ""; position: absolute; z-index: -1; inset: calc(-1 * var(--space-5)) 0 0; background: linear-gradient(transparent, var(--phone-fade) var(--space-5)); pointer-events: none; }
 .phone-bar { position: relative; display: grid; gap: .625rem; padding: 0 var(--space-2); color: var(--phone-on-panel); --ink: var(--phone-on-panel); }
 .phone-row { display: flex; justify-content: center; align-items: center; gap: .625rem; }
