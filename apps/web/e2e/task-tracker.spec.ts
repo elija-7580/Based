@@ -5,7 +5,7 @@ import { pickView, viewNames } from "./pick-view.js";
 
 // Aufgaben-Tracker (Elija 11.12.2026: Tasks mit Prioritäten, nach Projekten unterteilt): ⌘N → „New project tracker“
 // legt die Datenbank „Tasks“ mit Status (fünf Stufen), Priority, Due, Project, Assignee und fünf Ansichten an.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-task-tracker-<ansicht>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-task-tracker-<ansicht>-<theme>-<breite>.png.
 
 for (const theme of ["light", "dark"] as const) {
   test(`Aufgaben-Tracker anlegen: Ansichten und Spalten (${theme})`, async ({ page, browserName }) => {
@@ -32,7 +32,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.setViewportSize(size);
         await page.waitForTimeout(300);
         await page.mouse.move(0, 0);
-        await page.screenshot({ path: `../../docs/design/screens/web-task-tracker-table-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-task-tracker-table-${theme}-${size.width}.png` });
       }
     }
     for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {

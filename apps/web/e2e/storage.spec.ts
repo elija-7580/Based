@@ -108,7 +108,7 @@ test("Screenshots web-storage-warning-*", async ({ browserName }) => {
       await expect(page.getByTestId("app-notice")).toBeVisible();
       await page.mouse.move(0, 0);
       await page.waitForTimeout(200);
-      await page.screenshot({ path: `../../docs/design/screens/web-storage-warning-${w}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-storage-warning-${w}-${theme}.png` });
     }
   }
 });

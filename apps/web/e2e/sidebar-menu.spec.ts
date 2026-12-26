@@ -85,7 +85,7 @@ test("Seitenmenü bleibt im kleinsten Fenster ganz sichtbar", async ({ page, bro
       for (const theme of ["light", "dark"] as const) {
         await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
         await page.waitForTimeout(300);
-        await page.screenshot({ path: `../../docs/design/screens/web-sidebar-menu-${theme}${suffix}.png` });
+        await page.screenshot({ path: `test-results/screens/web-sidebar-menu-${theme}${suffix}.png` });
       }
       await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
     }

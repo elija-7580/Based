@@ -9,7 +9,7 @@ async function capture(page: Page, screen: string, theme: string) {
     await page.setViewportSize({ width, height });
     await page.mouse.move(0, 0);
     await page.waitForTimeout(350);
-    await page.screenshot({ path: `../../docs/design/screens/web-crm-native-${screen}-${theme}-${width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-crm-native-${screen}-${theme}-${width}.png` });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 }

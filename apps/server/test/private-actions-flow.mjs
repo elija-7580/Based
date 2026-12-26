@@ -111,7 +111,7 @@ try {
             for (const colorScheme of ["light","dark"]) {
               await page.setViewportSize({ width, height });
               await page.emulateMedia({ colorScheme });
-              await page.screenshot({ fullPage: true, path: "../../docs/design/screens/approval-" + width + "-" + colorScheme + ".png" });
+              await page.screenshot({ fullPage: true, path: "test-results/screens/approval-" + width + "-" + colorScheme + ".png" });
             }
           }
         }

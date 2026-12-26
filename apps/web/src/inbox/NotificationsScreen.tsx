@@ -351,7 +351,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         ]}>
         {showSuggestions && !sideShown ? <BasedButton label="For you" variant="ghost" onClick={() => onNavigate({ name: "foryou" })} /> : null}
       </AreaActions>
-      {capture ? <CaptureDialog client={client} initial={capture} onClose={(page) => {
+      {capture ? <CaptureDialog client={client} initial={capture} inline={!phone} onClose={(page) => {
         setCapture(undefined);
         if (page) { setFilter(ALL); setView("all"); setSelected("page:" + page); }
       }} /> : null}

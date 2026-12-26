@@ -113,7 +113,7 @@ test("Klick unter den Inhalt setzt die Schreibmarke ans Ende", async ({ page }) 
   await expect.poll(() => blocks(page)).toEqual(["paragraph:only line", "paragraph:Z"]);
 });
 
-// Fotos mit BASED_SCREENSHOTS=1 (Chromium): docs/design/screens/web-crumb-tile-<theme>-<breite>.png.
+// Fotos mit BASED_SCREENSHOTS=1 (Chromium): test-results/screens/web-crumb-tile-<theme>-<breite>.png.
 test("Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf", async ({ page, browserName }) => {
   const top = await open(page, "Top page");
   const kids: string[] = [];
@@ -146,7 +146,7 @@ test("Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf", async ({ pa
         expect(b.y).toBeGreaterThanOrEqual(bar.y - 1);
         expect(b.y + b.height).toBeLessThanOrEqual(bar.y + bar.height + 1);
       }
-      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-crumb-tile-${theme}-${size.width}.png` });
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-crumb-tile-${theme}-${size.width}.png` });
     }
   }
   await page.setViewportSize({ width: 1280, height: 820 });
@@ -419,7 +419,7 @@ async function shots(page: Page, name: string, prepare: () => Promise<void>) {
       await expect(editor(page)).toBeVisible();
       await prepare();
       await page.waitForTimeout(250);
-      await page.screenshot({ path: `../../docs/design/screens/web-block-editor-${name}-${theme}-${w}x${h}.png` });
+      await page.screenshot({ path: `test-results/screens/web-block-editor-${name}-${theme}-${w}x${h}.png` });
     }
   }
   await page.evaluate(() => localStorage.removeItem("based.appearance"));
