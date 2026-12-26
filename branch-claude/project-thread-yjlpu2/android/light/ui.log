@@ -81,7 +81,7 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798294236510.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798297720214.json
 
 BUILD SUCCESSFUL in 18s
 68 actionable tasks: 1 executed, 67 up-to-date
@@ -92,28 +92,6 @@ Success
 Night mode: no
 == firstStart (light)
 == start (light)
-FAILED: start (light)
-
-com.friedrichulrich.based.BasedUITest:
-Error in start(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-What was typed is gone, or covered while it is written
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-
-Time: 64.717
-There was 1 failure:
-1) start(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-What was typed is gone, or covered while it is written
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == walk (light)
 == views (light)
 == lanes (light)
@@ -122,6 +100,40 @@ Tests run: 1,  Failures: 1
 == things (light)
 == row (light)
 == calendar (light)
+FAILED: calendar (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in calendar(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Missing: Layout review
+The event does not show its notes
+Missing: Edit
+No form
+Missing: form-title
+Missing: Save
+The new title did not arrive
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+
+Time: 125.144
+There was 1 failure:
+1) calendar(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Missing: Layout review
+The event does not show its notes
+Missing: Edit
+No form
+Missing: form-title
+Missing: Save
+The new title did not arrive
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
 == mail (light)
 == mailWriting (light)
 == requests (light)
