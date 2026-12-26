@@ -62,7 +62,7 @@
     const run = (data) => c.agents({ op: 'createRun', data: { kind: 'request', agentID: a.id, ...data } });
     await run({ status: 'done', title: 'Collect reader questions', projectID: n.id }); await run({ status: 'done', title: 'Outline the January issue', projectID: n.id }); await run({ status: 'queued', title: 'Write the January issue', projectID: n.id });
     await run({ status: 'needsYou', title: 'Send the issue to 240 readers', approval: { name: 'mail_send', callID: 'request', arguments: { to: 'readers@example.invalid', subject: 'January: what changes for you', body: 'Hi everyone,\nthe new calendar is live. Three things are different from Monday on, and one of them saves you the weekly export.\n\nThe calendar now keeps drafts, so you can plan without sending invites.' } } });
-    await run({ status: 'needsYou', title: 'Book the studio for 14 January', approval: { name: 'calendar_create_event', callID: 'r2', arguments: { title: 'Studio', start: '2027-01-14T10:00' } } });
+    await run({ status: 'needsYou', title: 'Book the studio for 14 January', approval: { name: 'calendar_create_event', callID: 'r2', arguments: { title: 'Studio', start: '2027-01-14T10:00', end: '2027-01-14T12:30' } } });
     await run({ status: 'running', title: 'Compare pricing pages', projectID: w.id });
     const q = await c.agents({ op: 'createTask', input: 'When does the lease for the studio end?', source: 'composer' });
     const plan = { actions: [{ type: 'answer', id: 'a1', text: 'x', reason: '', confidence: 1 }] };

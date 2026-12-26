@@ -194,7 +194,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             <BasedPropertyRow label="Budget">
               {edit === "budget"
                 ? <BasedInlineName label="Monthly budget in euro" value={String(p.data.budgetEUR ?? "")} placeholder="No limit" inputMode="decimal" testID="project-budget" onClose={() => setEdit(undefined)}
-                    onSave={(text) => { const v = parseBudget(text); if (v === undefined) throw new Error("Enter an amount like 20 or 12.50."); return update({ budgetEUR: v }); }} />
+                    onSave={(text) => { const v = parseBudget(text); if (v === undefined) throw new Error(`Enter an amount like 20 or 12.50.${p.data.budgetEUR === undefined ? "" : ` The limit is still ${eur(p.data.budgetEUR)}.`}`); return update({ budgetEUR: v }); }} />
                 : <>
                     <BasedEditableText label="Budget" value={budget} empty="No limit" onEdit={writable ? () => setEdit("budget") : undefined} testID="project-budget-text" />
                     {writable && p.data.budgetEUR !== undefined ? <BasedButton variant="ghost" label="Remove limit" onClick={() => void update({ budgetEUR: null }).catch(say)} /> : null}
@@ -214,7 +214,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
           {hasNow ? <section className="project-page-section" aria-label="Now" data-testid="project-now">
             <h2 className="t-section">Now</h2>
             {running.map((r) => (
-              <BasedLinkRow key={r.id} label={plain(r.data.title || r.name, p.name)} meta={RUN_WORD[r.data.status] ?? "Running"} icon={<StatusCircle state={circleOf(r.data.status)} />}
+              <BasedLinkRow key={r.id} label={plain(r.data.title || r.name, p.name)} meta={"Agent · " + (RUN_WORD[r.data.status] ?? "Running")} icon={<StatusCircle state={circleOf(r.data.status)} />}
                 onClick={() => onNavigate({ name: "agent", id: r.id })} />
             ))}
             {asked.map(({ t, card }) => (

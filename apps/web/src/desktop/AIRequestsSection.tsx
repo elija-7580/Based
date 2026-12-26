@@ -6,7 +6,7 @@
 // Inbox. Beantwortet wird ohne Agenten-Werkzeuge (Worker-Op `answerRequest`, BSD-595): Erlauben vermerkt die
 // Zustimmung, der Server, der die Anfrage angelegt hat, führt sie aus. Liste und Sätze: openToolRequests (@based/brain).
 import { BasedButton } from "@based/ui/astryx";
-import { openToolRequests } from "@based/brain";
+import { agentName, openToolRequests } from "@based/brain";
 import { useEffect, useMemo, useState } from "react";
 import { Group, Lines, Note, Row } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
@@ -18,7 +18,7 @@ function AIRequestsSection({ client, state }: SettingsSectionProps) {
   useEffect(() => {
     if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined);
   }, [state.ready, snap, client]);
-  const requests = useMemo(() => openToolRequests(snap?.runs ?? []), [snap]);
+  const requests = useMemo(() => openToolRequests(snap?.runs ?? [], (id) => agentName(id, snap?.agents ?? [])), [snap]);
   const [busy, setBusy] = useState<string>();
   const [status, setStatus] = useState<string>();
 

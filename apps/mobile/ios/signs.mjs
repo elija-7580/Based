@@ -68,6 +68,8 @@ const MORE = { "tray": "inbox", "pencil": "edit", "doc.on.doc": "duplicate", "ch
   "arrow.clockwise": "sync", "list.bullet": "bullets", "clock": "history", "list.bullet.clipboard": "paste", "stop.fill": "stop", "square.and.arrow.down": "download" };
 /** Das eine Zeichen, das am Desktop ein Wort ist: „View options“. */
 const OPTIONS = "M4 7h16M7 12h10M10 17h4";
+/** Suche in dieser einen Liste. Die Lupe allein steht unten und sucht überall (Astra, 25.12.2026). */
+const FIND_HERE = "M4 6h16M4 12h5M4 18h5M15.5 10a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5zM21 20l-2.5-2.5";
 /** Gefüllt, wo man gerade ist: dieselbe Auswahl und derselbe Ausschnitt wie in der Leiste (phone/PhoneBar.tsx). */
 const CUTS = { "house": "homeDoor", "checkmark.circle": "tasksCheck", "calendar": "calendarRule", "envelope": "mailFlap" };
 
@@ -75,7 +77,7 @@ export function signs() {
   const icons = Object.fromEntries([...read("apps/web/src/icons.tsx").matchAll(/^ {2}(\w+): "(M[^"]+)",/gm)].map(([, name, d]) => [name, d]));
   const names = Object.fromEntries([...read("apps/web/src/mobile/systemSymbols.ts").split("const VERB")[0].matchAll(/(\w+): "([a-z0-9.]+)"/g)].reverse().map(([, name, symbol]) => [symbol, name]));
   const all = { ...names, ...MORE };
-  const lines = [...Object.entries(all).filter(([, name]) => icons[name]).map(([symbol, name]) => [symbol, icons[name]]), ["line.3.horizontal.decrease", OPTIONS]].sort(([a], [b]) => a < b ? -1 : 1);
+  const lines = [...Object.entries(all).filter(([, name]) => icons[name]).map(([symbol, name]) => [symbol, icons[name]]), ["line.3.horizontal.decrease", OPTIONS], ["text.magnifyingglass", FIND_HERE]].sort(([a], [b]) => a < b ? -1 : 1);
   return HEAD + `
 /// The signs of Based by the name iOS has for them: 24 by 24, drawn with a round line of 2 (apps/web/src/icons.tsx).
 enum SignPaths {
