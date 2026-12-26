@@ -119,3 +119,34 @@ test("Verbindungen: Vor der Anmeldung steht da, was gelesen und geschrieben wird
   await ask(page, "panel", "action", at.id, at.row!.actions![0]!.id);
   await expect.poll(async () => JSON.stringify(await part(page, "form")) + JSON.stringify(await part(page, "panel"))).toMatch(/Read and write.*Sign in with Google/);
 });
+
+const flat = async (page: Page, name: string) => ((await part(page, name)) as unknown as Form | null)?.sections.flatMap((s) => s.items) ?? [];
+const found = async (page: Page, name: string, label: string) => { await expect.poll(async () => (await flat(page, name)).some((x) => x.label === label), { message: label }).toBe(true); return (await flat(page, name)).find((x) => x.label === label)!; };
+
+test("Ändert sich nur, was ein Feld verlangt, weiß es das Blatt", async ({ page }) => {
+  await open(page, "New key", ["Cancel", "*Save"]);
+  await titled(page, "New key");
+  await page.evaluate(() => { document.querySelector("dialog[open] input")!.setAttribute("placeholder", "Paste the key"); });
+  await expect.poll(async () => JSON.stringify(await sheet(page))).toContain("Paste the key");
+});
+
+test("Leerer Dialog mit zwei Wegen und Filter: alle drei stehen im Blatt; nur Reiter reichen auch", async ({ page }) => {
+  await page.evaluate(() => {
+    const w = window as unknown as { did: string[] }, box = document.createElement("dialog");
+    w.did = [];
+    box.setAttribute("aria-label", "Files");
+    box.innerHTML = '<div class="panel-tools"><button type="button" role="switch" aria-checked="false">Only mine</button></div><div class="based-empty"><strong class="astryx-empty-state-title">No files</strong><button type="button">Upload</button><button type="button">Browse</button></div>';
+    for (const b of box.querySelectorAll("button")) b.onclick = () => { w.did.push(b.textContent!); };
+    document.body.append(box);
+    box.showModal();
+  });
+  await titled(page, "Files");
+  for (const label of ["Upload", "Browse"]) await act(page, "form", "press", (await found(page, "form", label)).id);
+  await act(page, "form", "set", (await found(page, "form", "Only mine")).id, true);
+  expect(await did(page)).toEqual(["Upload", "Browse", "Only mine"]);
+  // Bis der andere Reiter geladen ist, gibt es nichts als die Reiter und einen Satz. Das Blatt bleibt.
+  await page.evaluate(() => { document.querySelector("dialog[open]")!.innerHTML = '<div role="tablist"><button role="tab" aria-selected="true">All</button><button role="tab" aria-selected="false">Mine</button></div>'; });
+  await expect.poll(async () => ((await sheet(page)) as unknown as { tabs?: { choices: unknown[] } } | null)?.tabs?.choices.length).toBe(2);
+  await page.evaluate(() => { document.querySelector("dialog[open]")!.innerHTML = '<p class="t-desc">Loading…</p>'; });
+  await expect.poll(async () => JSON.stringify(await sheet(page))).toContain("Loading…");
+});

@@ -25,8 +25,8 @@ struct PanelScreen: View {
             if let panel = store.panels[page] {
                 Section {
                     ScreenTitle(title: panel.title, detail: panel.detail) { controls(panel) }
-                    if let tabs = panel.tabs { TabLine(tabs: tabs.choices) { store.act(.panel, "set", tabs.id, $0) }.plainRow(top: 10) }
-                    if searches, let search = panel.search { ScreenSearch(store: store, part: .panel, prompt: search.placeholder, field: search.id).plainRow(top: 4) }
+                    if let tabs = panel.tabs { TabLine(tabs: tabs.choices, free: tabs.free == true) { store.act(.panel, "set", tabs.id, $0) }.plainRow(top: 10) }
+                    if searches, let search = panel.search { ScreenSearch(store: store, part: .panel, prompt: search.placeholder, field: search.id, value: search.value, starts: search.value.isEmpty).plainRow(top: 4) }
                 }
                 if panel.loading == true { ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden) }
                 ForEach(panel.sections) { part in
@@ -52,6 +52,9 @@ struct PanelScreen: View {
         .scrollDismissesKeyboard(.interactively)
         // A name or an amount turns into a field where it stands: the hand writes on.
         .onChange(of: writes) { _, field in if let field { focus = field } }
+        .modifier(KeepsFocus(focus: focus))
+        // A list that comes up filtered says by what.
+        .onChange(of: store.panels[page] != nil, initial: true) { if store.panels[page]?.search?.value.isEmpty == false { searches = true } }
         .accessibilityIdentifier("panel-\(page)")
     }
 
@@ -85,7 +88,7 @@ struct PanelScreen: View {
                     .accessibilityLabel(searches ? "Close search" : search.placeholder).accessibilityIdentifier("panel-search")
             }
             if let tools = panel.tools, !tools.isEmpty {
-                Menu { ForEach(tools) { tool($0) } } label: { ControlSymbol(name: "line.3.horizontal.decrease") }
+                Menu { ForEach(tools) { tool($0).disabled($0.disabled == true) } } label: { ControlSymbol(name: "line.3.horizontal.decrease") }
                     .accessibilityLabel("View options").accessibilityIdentifier("panel-options")
             }
         }
@@ -122,6 +125,7 @@ struct FormSection: View {
     /// Rows that lead somewhere say so with an arrow, as in Settings.
     var leads = false
     let press: (FormModel.Item) -> Void
+    @Environment(\.seat) private var seat
 
     var body: some View {
         Section {
@@ -131,14 +135,14 @@ struct FormSection: View {
                     .listRowBackground(Palette.card)
             }
         } header: {
-            if let fold = model.fold { header(fold) } else { SectionTitle(title: model.title) }
+            if let fold = model.fold { header(fold).disabled(busy) } else { SectionTitle(title: model.title) }
         } footer: {
             if let note = model.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet).padding(.leading, -12) }
         }
     }
 
     private func header(_ fold: String) -> some View {
-        Button { Haptics.shared.play(.selection); store.act(part, "press", fold) } label: {
+        Button { Haptics.shared.play(.selection); store.act(part, seat: seat, "press", fold) } label: {
             HStack(spacing: 6) {
                 Text(model.title ?? "").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.quiet)
                 if let count = model.count { Text(count).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet) }
@@ -166,24 +170,26 @@ struct FormLine: View {
     let item: FormModel.Item
     let row: RowModel
     @Environment(\.rowLeads) private var leads
+    /// The answer that counts among several rows.
+    private var chosen: Bool { item.on == true && item.kind == "row" }
 
     var body: some View {
         if item.tap == true, leads {
             Button { store.tap(part, row) } label: {
                 HStack(spacing: 8) {
-                    RowLine(row: row, lines: 3)
+                    RowLine(row: row, lines: 3, chosen: chosen)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet).accessibilityHidden(true)
                 }
             }
-            .tint(.primary).modifier(HoldMenu(store: store, part: part, row: row))
+            .tint(.primary).accessibilityAddTraits(chosen ? .isSelected : []).modifier(HoldMenu(store: store, part: part, row: row))
         } else if item.tap == true {
-            ListRow(store: store, part: part, row: row, lines: 3)
+            ListRow(store: store, part: part, row: row, lines: 3, chosen: chosen)
         } else if item.bold == true {
-            RowLine(row: row, lines: 3).fontWeight(.semibold)
+            RowLine(row: row, lines: 3, chosen: chosen).fontWeight(.semibold)
         } else {
             HStack(spacing: 8) {
                 // What a connection may read and write stands at the end of its description: never cut short.
-                RowLine(row: row, lines: 12)
+                RowLine(row: row, lines: 12, chosen: chosen)
                 if let actions = row.actions, let first = actions.first {
                     if actions.count == 1 { single(first) } else { more(actions) }
                 }
@@ -239,7 +245,7 @@ struct MenuItems: View {
     @ViewBuilder private func row(_ entry: Entry) -> some View {
         let choose = { Haptics.shared.play(.selection); pick(entry.id, entry.label) }
         if entry.item.checked == true {
-            Toggle(isOn: Binding(get: { true }, set: { _ in choose() })) { words(entry) }
+            Toggle(isOn: Binding(get: { true }, set: { _ in choose() })) { words(entry) }.disabled(entry.item.disabled == true)
         } else {
             Button(role: entry.item.danger == true ? .destructive : nil, action: choose) { words(entry) }.disabled(entry.item.disabled == true)
         }
@@ -255,12 +261,16 @@ struct MenuItems: View {
 struct TabLine: View {
     let tabs: [ChoiceModel]
     var chosen: String?
+    /// None of them may be open, and a second tap on the open one closes it.
+    var free = false
     let choose: (String) -> Void
-    private var on: String { chosen ?? tabs.first { $0.on == true }?.id ?? tabs.first?.id ?? "" }
-    private var short: Bool { tabs.count <= 4 && tabs.reduce(0) { $0 + $1.label.count } <= 36 }
+    private var on: String { chosen ?? tabs.first { $0.on == true }?.id ?? (free ? "" : tabs.first?.id ?? "") }
+    private static let shut = "-"
+    private var short: Bool { !free && tabs.count <= 4 && tabs.reduce(0) { $0 + $1.label.count } <= 36 }
 
     var body: some View {
-        Answer(value: on, tell: choose) { said in
+        // The workspace opens and closes with the same tap, so what is told is always the tab the hand meant.
+        Answer(value: on) { choose(free && $0.hasPrefix(Self.shut) ? String($0.dropFirst(Self.shut.count)) : $0) } content: { said in
             if short {
                 Picker("Show", selection: said) { ForEach(tabs) { Text($0.label).tag($0.id) } }.pickerStyle(.segmented)
             } else {
@@ -268,7 +278,7 @@ struct TabLine: View {
                     ScrollView(.horizontal) {
                         HStack(spacing: 8) {
                             ForEach(tabs) { tab in
-                                Button { said.wrappedValue = tab.id } label: {
+                                Button { said.wrappedValue = free && said.wrappedValue == tab.id ? Self.shut + tab.id : tab.id } label: {
                                     Text(tab.label).font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 34)
                                         .foregroundStyle(said.wrappedValue == tab.id ? Palette.ground : Color.primary)
                                         .background(said.wrappedValue == tab.id ? Color.primary : Palette.raised, in: Capsule())
@@ -295,15 +305,19 @@ struct FormChart: View {
     let label: String
     let points: [FormModel.Point]
     /// The first, the middle and the last name. All of them would stand on each other.
-    private var names: [String] { points.count <= 5 ? points.map(\.label) : [points[0].label, points[points.count / 2].label, points[points.count - 1].label] }
+    private var names: [String] { (points.count <= 5 ? Array(points.indices) : [0, points.count / 2, points.count - 1]).map { String($0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(label).font(.subheadline).foregroundStyle(Palette.quiet)
-            Chart(points) { point in
-                BarMark(x: .value("Day", point.label), y: .value(label, point.value)).foregroundStyle(Palette.action).cornerRadius(3)
+            // Each bar has its own place: two of the same name would stand on each other.
+            Chart(Array(points.enumerated()), id: \.offset) { at, point in
+                BarMark(x: .value("Day", String(at)), y: .value(label, point.value)).foregroundStyle(Palette.action).cornerRadius(3)
+                    .accessibilityLabel(point.label).accessibilityValue(point.value.formatted())
             }
-            .chartXAxis { AxisMarks(values: names) { AxisValueLabel().foregroundStyle(Palette.quiet) } }
+            .chartXAxis { AxisMarks(values: names) { mark in
+                AxisValueLabel { if let at = mark.as(String.self).flatMap({ Int($0) }), points.indices.contains(at) { Text(points[at].label).foregroundStyle(Palette.quiet) } }
+            } }
             .chartYAxis { AxisMarks(values: .automatic(desiredCount: 3)) { AxisGridLine().foregroundStyle(Palette.raised); AxisValueLabel().foregroundStyle(Palette.quiet) } }
             .frame(height: 160)
         }

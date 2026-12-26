@@ -148,3 +148,72 @@ it("kürzt nur, was die Zeile schon sagt", () => {
   expect(without("Move to Trash", "Trash")).toBe("Move to Trash");
   expect(without("Open", "Trash")).toBe("Open");
 });
+
+it("was gesperrt ist, steht nicht zur Wahl und lässt sich nicht setzen", () => {
+  const view = read(`<label for="s">Plan</label><select id="s"><option value="a">A</option><option value="b" disabled>B</option><optgroup label="Old" disabled><option value="c">C</option></optgroup><option value="d">D</option></select>
+    <div role="radiogroup" aria-label="Size of the cards in this list"><button role="radio" aria-checked="true">Small</button><button role="radio" aria-checked="false" disabled>Large</button></div>`);
+  const plan = named(view, "Plan"), labels = (x: PanelItem) => ("choices" in x ? x.choices.map((c) => c.label) : []);
+  expect(labels(plan)).toEqual(["A", "D"]);
+  for (const id of ["b", "c"]) { on.set(plan.id, id); expect($<HTMLSelectElement>("#s").value).toBe("a"); }
+  on.set(plan.id, "d");
+  expect($<HTMLSelectElement>("#s").value).toBe("d");
+  expect(labels(named(view, "Size of the cards in this list"))).toEqual(["Small"]);
+});
+
+it("zweimal dieselbe Marke bleibt an", () => {
+  const view = read(`<div class="dbui-option-choices" role="group" aria-label="Options"><button aria-pressed="false" id="n">News</button><button aria-pressed="false">Tips</button></div>`), chips = itemsOf(view)[0]!;
+  const news = $("#n"), did = clicks();
+  news.addEventListener("click", () => news.setAttribute("aria-pressed", String(news.getAttribute("aria-pressed") !== "true")));
+  const id = chips.kind === "chips" ? chips.choices[0]!.id : "";
+  on.set(chips.id, id, true);
+  on.set(chips.id, id, true);
+  expect(did).toEqual(["News"]);
+  on.set(chips.id, id, false);
+  expect(news.getAttribute("aria-pressed")).toBe("false");
+});
+
+it("ein Feld in seiner Beschriftung fehlt nicht", () => {
+  const view = read(`<label class="field"><span>Integration token</span><span><input type="password" id="t"><button>Check</button></span></label>
+    <label class="field"><span>Pages (optional)</span><textarea id="p"></textarea></label><label><input type="checkbox" id="c"> Copy files</label>
+    <label>Cover <select id="v"><option>None</option><option>Photo</option></select></label>`);
+  expect(itemsOf(view).map((x) => [x.kind, x.label])).toEqual([["text", "Integration token"], ["button", "Check"], ["text", "Pages (optional)"], ["toggle", "Copy files"], ["pick", "Cover"]]);
+  on.set(named(view, "Integration token").id, "ntn_1");
+  expect($<HTMLInputElement>("#t").value).toBe("ntn_1");
+});
+
+it("Tag und Uhrzeit sind die Räder von iOS, auch in den Feldern von Based", () => {
+  const view = read(`<label for="a">Day</label><input id="a" data-field="date" inputmode="numeric" placeholder="YYYY-MM-DD" value="2026-12-26"><label for="b">Time</label><input id="b" data-field="time" value="09:00">
+    <label for="c">Reminder</label><input id="c" type="time"><label for="d">Due</label><input id="d" type="date" required min="2026-12-27">`);
+  expect(named(view, "Day")).toMatchObject({ kind: "date", value: "2026-12-26" });
+  expect(named(view, "Time")).toMatchObject({ kind: "time", value: "09:00" });
+  expect(named(view, "Reminder")).toMatchObject({ kind: "time", value: "" });
+  // Ein Tag, der sein muss, lässt sich nicht entfernen, und vor dem ersten erlaubten gibt es keinen.
+  expect(named(view, "Due")).toMatchObject({ kind: "date", value: "", min: "2026-12-27" });
+  expect(named(view, "Due")).not.toHaveProperty("none");
+  on.set(named(view, "Time").id, "14:35");
+  expect($<HTMLInputElement>("#b").value).toBe("14:35");
+});
+
+it("Code behält seine Einrückung", () => {
+  const view = read(`<div class="bx2-editor"><div class="bx2-t-code" data-editable-id="1">    if (a) {\n    }\n</div><div class="bx2-t-text" data-editable-id="2"> Then </div><div class="bx2-t-code" data-editable-id="3">  </div></div>`);
+  expect(itemsOf(view)[0]).toMatchObject({ kind: "blocks", blocks: [{ kind: "code", text: "    if (a) {\n    }\n" }, { kind: "text", text: "Then" }] });
+});
+
+it("eine Taste ist kein Name", () => {
+  const view = read(`<button title="Search"><svg></svg><kbd>⌘K</kbd></button><button aria-label="Close"><kbd>Esc</kbd></button><button><span class="sr-only">Add page</span></button>`);
+  expect(itemsOf(view).map((x) => x.label)).toEqual(["Search", "Close", "Add page"]);
+});
+
+it("ein gesperrter Befehl eines Projekts steht nicht zur Wahl", () => {
+  const html = `<div class="portfolio-row"><span class="portfolio-name"><button>Website</button></span><button aria-haspopup="menu" id="more" aria-label="More">…</button></div>`;
+  read(html);
+  registerSystemMenu($("#more"), () => [{ label: "Open", run: () => {} }, { label: "Rename", run: () => {} }, { label: "Archive", disabled: true, run: () => {} }]);
+  expect(actions(named(again(), "Website")).map((a) => a.label)).toEqual(["Rename"]);
+});
+
+it("die Tage der Agenda gehen mit einem zweiten Tipp wieder zu", () => {
+  const view = read(`<ol class="agenda-strip"><li><span class="t-meta">Today</span><button>26</button></li><li data-active><span class="t-meta">Sun</span><button>27</button></li></ol>`), did = clicks();
+  expect(view.tabs).toMatchObject({ free: true, choices: [{ label: "Today" }, { label: "Sun 27", on: true }] });
+  on.set(view.tabs!.id, view.tabs!.choices[1]!.id);
+  expect(did).toEqual(["27"]);
+});
