@@ -16,6 +16,7 @@ vi.mock("../chat/aiConfig.js", () => ({ aiConfig: () => config }));
 vi.mock("../ai/model.js", () => ({ useModel: () => ({ checking: false, ready: true }) }));
 vi.mock("../brain/client.js", () => ({ BrainClient: class { skills = async () => []; } }));
 vi.mock("../components/ObjectPicker.js", async (original) => ({ ...await original<object>(), useObjectHits: () => ({ hits: [] }) }));
+const chatTool = vi.hoisted(() => vi.fn());
 const { NativeAsk } = await import("./PhoneAsk.js");
 
 type Ask = NativeParts["ask"];
@@ -23,9 +24,11 @@ const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; bas
 const say = (name: string, ...values: unknown[]) => shell.basedScreens.act("ask", name, ...values);
 const task = (id: string, text: string) => ({ id, data: { input: "Plan " + id, state: "proposal", source: "composer", plan: { actions: [{ type: "create_task", id: "a1", title: text, reason: "", confidence: 1 }] }, decisions: { a1: "propose" } } });
 let root: Root, sent: Ask | undefined, state: object, tell: () => void;
-const client = { subscribe: (l: () => void) => { tell = l; return () => {}; }, getState: () => state } as unknown as StoreClient;
+const client = { subscribe: (l: () => void) => { tell = l; return () => {}; }, getState: () => state, chatTool } as unknown as StoreClient;
 const put = (...tasks: object[]) => { state = { ready: true, status: { state: "ready" }, agents: { tasks, runs: [], projects: [] } }; };
-const show = (taskID?: string) => { flushSync(() => root.render(<NativeAsk client={client} taskID={taskID} onClose={() => {}} onNavigate={() => {}} />)); };
+const onClose = vi.fn(), onNavigate = vi.fn();
+const show = (taskID?: string) => { flushSync(() => root.render(<NativeAsk client={client} taskID={taskID} onClose={onClose} onNavigate={onNavigate} />)); };
+const answered = (id: string, answer: string) => ({ id, data: { input: "Ask " + id, state: "done", source: "composer", answer } });
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
@@ -79,4 +82,45 @@ it("doppelt getippt geht eine Frage einmal hinaus", async () => {
   void say("send", "Call Anna", 0);
   await settle();
   expect(submit).toHaveBeenCalledTimes(1);
+});
+
+it("wird eine Seite erst fertig, wenn das Blatt zu ist, führt sie nicht mehr weg", async () => {
+  put(answered("t1", "Yes."));
+  show("t1");
+  await vi.waitFor(() => expect(sent?.buttons.map((b) => b.id)).toContain("save"));
+  let done = (_: object) => {};
+  chatTool.mockReturnValueOnce(new Promise((r) => { done = r; }));
+  void say("press", "save", sent!.key);
+  await vi.waitFor(() => expect(chatTool).toHaveBeenCalled());
+  flushSync(() => root.render(null));
+  done({ text: "Created (id: p1)" });
+  await settle();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(onNavigate).not.toHaveBeenCalled();
+});
+
+it("nach einer gescheiterten Frage steht der Fehler da, der zuletzt geschah", async () => {
+  put(answered("t1", "Yes."));
+  show("t1");
+  await vi.waitFor(() => expect(sent?.buttons.map((b) => b.id)).toContain("save"));
+  submit.mockRejectedValueOnce(new Error("A"));
+  void say("send", "More", sent!.draft.rev);
+  await vi.waitFor(() => expect(sent?.error).toBe("Not sent. A"));
+  chatTool.mockRejectedValueOnce(new Error("B"));
+  void say("press", "save", sent!.key);
+  await vi.waitFor(() => expect(sent?.error).toBe("B"));
+});
+
+it("eine Antwort, von der nichts zu zeichnen bleibt, behält Frage und Knöpfe", async () => {
+  put(answered("t1", "---"));
+  show("t1");
+  await vi.waitFor(() => expect(sent?.answer).toEqual([{ kind: "text", text: "This answer is empty." }]));
+  expect(sent!.key).not.toBe("");
+  expect(sent!.buttons.map((b) => b.id)).toEqual(["save", "chat", "dismiss"]);
+});
+
+it("Schritte eines Plans sind Text, keine Tasten", async () => {
+  put(task("t1", "Call Anna"));
+  show("t1");
+  await vi.waitFor(() => expect(sent?.steps).toMatchObject([{ id: "plan:a1", plain: true }]));
 });

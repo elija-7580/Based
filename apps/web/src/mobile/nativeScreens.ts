@@ -34,7 +34,7 @@ export interface NativeAction {
   /** Fragt nach einem Tag („2026-12-25“, leer: keiner gesetzt); zurück kommt der neue, leer löscht ihn. */
   day?: string;
 }
-export interface NativeChoice { id: string; label: string; on?: boolean; symbol?: string; /** Werkzeug mit wenigen Antworten: Sie stehen gleich im Menü, die Wahl kommt als Wert zurück. */ choices?: NativeChoice[]; /** Mehrere davon können an sein, das Menü bleibt dabei offen. */ many?: true }
+export interface NativeChoice { id: string; label: string; on?: boolean; symbol?: string; /** Gerade nicht zu haben. */ disabled?: true; /** Werkzeug mit wenigen Antworten: Sie stehen gleich im Menü, die Wahl kommt als Wert zurück. */ choices?: NativeChoice[]; /** Mehrere davon können an sein, das Menü bleibt dabei offen. */ many?: true }
 export interface NativeEmpty { title: string; text: string; symbol?: string; /** Weg heraus, meldet `clear`. */ button?: string }
 export interface NativeRow {
   id: string; title: string; detail?: string; end?: string; tone?: "danger" | "needs"; lead?: NativeLead; unread?: true; /** Name einer Karte, die für sich steht. */ strong?: true;
@@ -47,6 +47,7 @@ export interface NativeRow {
   until?: string; tint?: NativeTint; clash?: true; free?: true;
   /** Tabelle: was in den Spalten nach dem Namen steht. */
   cells?: SystemCell[];
+  /** Nur zu lesen (Schritt eines Plans in „Ask Based“): Text statt Taste. */ plain?: true;
   /** Adresse draußen: iOS öffnet sie selbst, das Web hätte dafür keinen Klick. */
   link?: string;
   /** Dritte Zeile (Anfang einer Mail) und kleine Zeichen von iOS hinter dem Titel. */
@@ -91,13 +92,13 @@ export interface NativeMessage {
 }
 /** Ein Stück einer Antwort. `text` ist Markdown innerhalb der Zeile (fett, kursiv, Code, Links). */
 export type NativeBlock = { kind: "text" | "quote" | "code"; text: string } | { kind: "heading"; text: string; level: number }
-  | { kind: "item"; text: string; mark: string; depth: number } | { kind: "row"; cells: string[]; head?: true }
+  | { kind: "item"; text: string; mark: string; depth: number; /** Geht nach einem Bild weiter: ohne Zeichen davor. */ rest?: true } | { kind: "row"; cells: string[]; head?: true }
   /** Ein Bild und sein Name. Mit `host` liegt es anderswo und wird erst nach einem Tipp geladen, sonst kommt es über `image`. */
   | { kind: "image"; src: string; text: string; host?: string };
 
 /** Ein Schritt eines Agenten: was er tat, woran, und was daraus wurde. */
 export interface NativeStep {
-  id: string; label: string; state: CircleState; target?: string; count?: number; failed?: string; items?: string[]; output?: string; /** Der Schritt legte eine Seite an. */ open?: true;
+  id: string; label: string; state: CircleState; target?: string; count?: number; failed?: string; items?: string[]; output?: string; /** Von der Ausgabe fehlt das Ende; `whole` holt sie ganz. */ cut?: true; /** Der Schritt legte eine Seite an. */ open?: true;
   undo?: "ready" | "busy"; note?: string;
 }
 /** Ein Stück einer Antwort, in ihrer Reihenfolge. */

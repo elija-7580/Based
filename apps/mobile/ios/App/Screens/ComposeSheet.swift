@@ -448,7 +448,7 @@ struct ComposeSheet: View {
 
     private func mentions(_ suggest: ComposeModel.Suggest) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            SuggestionList(rows: suggest.rows, pick: mention).frame(height: CGFloat(min(suggest.rows.count, 3)) * 48)
+            SuggestionList(rows: suggest.rows, pick: mention).frame(height: min(CGFloat(suggest.rows.count) * SuggestionList.row, 144))
             if let note = suggest.note {
                 Text(note).font(.footnote).foregroundStyle(Palette.quiet).padding(.horizontal, 12).padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading).background(Palette.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

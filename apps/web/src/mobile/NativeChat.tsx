@@ -90,9 +90,9 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
       ...(pinned.length ? [{ id: "pinned", title: "Pinned", rows: pinned.map(row) }] : []),
       ...(recent.length ? [{ id: "recent", ...(pinned.length || agent.length || coding.length ? { title: "Recent" } : {}), rows: recent.slice(0, limit).map(row) }] : []),
       ...(agent.length ? [{ id: "agent", title: "Agent transcripts", count: agent.length, open: !folded, rows: folded ? [] : agent.map(row) }] : []),
-      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, STEP).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
+      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, limit).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
     ],
-    ...(q ? { searching: true as const } : {}), ...(!q && recent.length > limit ? { more: true as const } : {}),
+    ...(q ? { searching: true as const } : {}), ...(!q && (recent.length > limit || coding.length > limit) ? { more: true as const } : {}),
     ...(q ? hits.length ? {} : { empty: search.loading ? { title: "Searching…", text: "", symbol: "magnifyingglass" } : search.error ? { title: "Could not search", text: "Check your connection and try again.", symbol: "exclamationmark.triangle" } : { title: "No matches", text: `No chat matches “${q}”.`, symbol: "magnifyingglass" } }
       : chats.length || coding.length ? {} : { empty: { title: "No chats yet", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left", button: "New chat" } }),
   }, {
@@ -164,15 +164,18 @@ export const ARTIFACT_SYMBOL = { html: "macwindow", svg: "photo", markdown: "doc
 interface TurnsInput {
   s: Pick<ChatViewState, "running" | "reconnecting" | "approvals" | "undone" | "undoSession" | "compacting">; items: readonly TranscriptItem[]; chat: string;
   /** Eine letzte Antwort ohne Ende gilt als unterbrochen und lässt sich wiederholen. */ resumable: boolean; /** Titel einer Seite, die ein Schritt nur mit ihrer Kennung nennt. */ title?: (id: string) => string | undefined;
+  /** Aus einem Gespräch, in dem sich nichts öffnen lässt: Der Code steht dann da, statt einer Karte ohne Wirkung. */ plain?: true;
   actions?: MessageActions | undefined; brain?: BrainChat | undefined; brainEvents?: ReadonlyMap<number, StoredChatEvent[]> | undefined;
   onRetry: () => void; onUndo: (id: string, token: string) => void; onOpenArtifact: (a: Artifact) => void; onGithub: (text: string) => void;
 }
+/** So viel einer Ausgabe geht gleich mit, den Rest gibt es auf Wunsch. */
+const OUTPUT = 4000;
 /** Eine Nachricht heißt in jedem Gespräch gleich („a1“). In der Hülle trägt sie ihr Gespräch mit, sonst gälte ein Menü, das beim Wechsel noch offen steht, der gleichen Stelle im nächsten. */
 const turnKey = (chat: string, id: string) => chat + "/" + id;
 /** Der Verlauf als Stücke. Ändert sich nur die laufende Antwort, geht auch nur sie an die Hülle. */
 function useNativeTurns(input: TurnsInput) {
   const defaults = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
-  const [opened, setOpened] = useState<Record<string, boolean>>({}), [versions, setVersions] = useState<Record<string, number>>({});
+  const [opened, setOpened] = useState<Record<string, boolean>>({}), [versions, setVersions] = useState<Record<string, number>>({}), [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const parsed = useRef(new Map<string, NativeBlock[]>()), sent = useRef(new Map<string, string>()), order = useRef("");
   const { items, s, actions, brain, brainEvents, chat } = input;
 
@@ -189,23 +192,26 @@ function useNativeTurns(input: TurnsInput) {
       return made;
     };
     const waits = (id: string) => s.approvals.some((a) => a.call.id === id);
-    const step = (g: StepGroup): NativeStep => {
+    const step = (turn: string, g: StepGroup): NativeStep => {
       const part = g.parts[0]!, many = g.parts.length > 1, same = g.parts.every((p) => stepTarget(p) === stepTarget(part)), ask = s.approvals.find((a) => a.call.id === part.id);
       const named = (at: string) => targetName(at, input.title ?? (() => undefined));
       const target = named(many && !same ? "" : ask && basedTool(ask.call.name) && !acpKind(ask.call.arguments) ? stepTarget({ ...part, input: ask.call.arguments }) : stepTarget(part));
       const token = !many && part.status === "done" && s.undoSession && part.undo?.startsWith(s.undoSession + ":") ? part.undo : undefined;
       const result = many || !part.undo ? undefined : s.undone[part.undo], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
+      const output = (!many || same) && part.output && !failed ? plainOutput(part.output) : "", cut = output.length > OUTPUT && !whole.has(turn + "\n" + g.id);
       return { id: g.id, label: g.label, state: failed ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
-        ...(targets.length ? { items: targets } : {}), ...((!many || same) && part.output && !failed ? { output: plainOutput(part.output).slice(0, 4000) } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
+        ...(targets.length ? { items: targets } : {}), ...(output ? { output: cut ? output.slice(0, OUTPUT) : output } : {}), ...(cut ? { cut: true as const } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
         ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
     };
     const lastAnswer = items.findLastIndex((i) => i.kind === "assistant"), since = items.findLast((i) => i.kind === "user")?.at;
+    let asked: Extract<TranscriptItem, { kind: "user" }> | undefined;
     const out = items.map((item, i): NativeTurn => {
       const end = i === items.length - 1, busy = !!actions?.busy, off = busy ? { disabled: true as const } : {};
       if (item.kind === "user") {
-        const question = researchQuestion(item.text), before = items.slice(0, i).findLast((x) => x.kind === "user"), link = githubLink(item.text);
+        const question = researchQuestion(item.text), before = asked, link = githubLink(item.text);
+        asked = item;
         return { id: item.id, kind: "ask", runs: runsOf(question ?? item.text), ...(question !== undefined ? { tag: "Deep research" } : {}),
-          ...(item.about && item.about.key !== (before?.kind === "user" ? before.about?.key : undefined) && routeOfView(item.about.key) ? { about: item.about.label } : {}),
+          ...(item.about && item.about.key !== before?.about?.key && routeOfView(item.about.key) ? { about: item.about.label } : {}),
           ...(s.running && end ? { activity: { label: "Starting…", live: true as const } } : {}),
           tools: [{ id: "copy", label: "Copy", symbol: "doc.on.doc" }, ...(actions ? [{ id: "edit", label: "Edit message", symbol: "pencil", ...off }, ...(actions.schedule ? [{ id: "schedule", label: "Schedule this message", symbol: "calendar" }] : [])] : []),
             ...(link ? [{ id: "github", label: `${link.repo} #${link.number}`, symbol: "arrow.triangle.branch" }] : [])] };
@@ -213,12 +219,12 @@ function useNativeTurns(input: TurnsInput) {
       const turn = item.turn;
       if (turn.compacted) return { id: item.id, kind: "mark", label: `Earlier messages summarized · ${turn.compacted.turns} ${turn.compacted.turns === 1 ? "turn" : "turns"}`, pieces: [{ id: "summary", blocks: blocks(turn.compacted.summary) }] };
       const count = turn.variants.length + 1, at = Math.min(versions[turnKey(chat, item.id)] ?? count - 1, count - 1), viewing = at < count - 1 ? turn.variants[at] : undefined;
-      const active = s.running && !turn.done && end, last = end && i === lastAnswer, all = opened[turnKey(chat, item.id)] ?? defaults.agentDetails, whole = turn.done && !turn.error && !turn.stopped && !turn.isError;
+      const active = s.running && !turn.done && end, last = end && i === lastAnswer, all = opened[turnKey(chat, item.id)] ?? defaults.agentDetails, ended = turn.done && !turn.error && !turn.stopped && !turn.isError;
       const usage = usageLine({ ...turn.usage, costUSD: turn.usage.costUSD || turn.costUSD || 0 }), meta = viewing ? viewing.model ?? "" : [turn.model, usage].filter(Boolean).join(" · ");
       const plain = turn.done && !viewing && turn.parts.every((p) => p.kind === "text"), label = versionLabel(turn, viewing);
       const pieces: NativePiece[] = [];
       const text = (id: string, value: string, streaming: boolean) => {
-        for (const [n, part] of (whole || viewing ? splitArtifacts(value) : [value]).entries()) {
+        for (const [n, part] of ((ended || viewing) && !input.plain ? splitArtifacts(value) : [value]).entries()) {
           if (typeof part !== "string") pieces.push({ id: id + ":" + n, artifact: { title: part.title, detail: formatLabel[part.format], symbol: ARTIFACT_SYMBOL[part.format] } });
           else if (part.trim()) pieces.push({ id: id + ":" + n, blocks: blocks(part, streaming) });
         }
@@ -226,7 +232,7 @@ function useNativeTurns(input: TurnsInput) {
       if (viewing) text("version", viewing.text, false);
       else for (const block of blocksOf(turn.parts)) {
         // Worüber die Freigabe darunter fragt, steht nicht noch einmal als Schritt darüber.
-        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map(step); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
+        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map((g) => step(turnKey(chat, item.id), g)); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
         else if (block.kind === "thinking") { if ((!actions || all) && block.text) pieces.push({ id: block.id, thought: blocks(block.text, block.status === "running") }); }
         else if (block.text) text(block.id, block.text, block.status === "running");
       }
@@ -261,7 +267,8 @@ function useNativeTurns(input: TurnsInput) {
     const turns = build().map((t) => ({ ...t, id: turnKey(chat, t.id) })), next = JSON.stringify([chat, turns.map((t) => t.id)]), set = turns.filter((t) => { const text = JSON.stringify(t), same = sent.current.get(t.id) === text; sent.current.set(t.id, text); return !same; });
     if (next === order.current && !set.length) return;
     order.current = next;
-    for (const id of sent.current.keys()) if (!turns.some((t) => t.id === id)) sent.current.delete(id);
+    const here = new Set(turns.map((t) => t.id));
+    for (const id of sent.current.keys()) if (!here.has(id)) sent.current.delete(id);
     sendPart("turns", { page: PAGE, chat, order: turns.map((t) => t.id), set } satisfies TurnsPatch);
   });
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined), late = useRef(0);
@@ -279,6 +286,8 @@ function useNativeTurns(input: TurnsInput) {
   const partOf = (id: string, step: string) => { const at = find(id)?.item; return at?.kind === "assistant" ? at.turn.parts.find((p) => p.id === step) : undefined; };
   return {
     details,
+    /** Die ganze Ausgabe eines Schritts, nicht nur ihr Anfang. */
+    whole: (id: string, step: string) => setWhole((now) => new Set(now).add(id + "\n" + step)),
     version: (id: string, at: number) => setVersions((now) => ({ ...now, [id]: at })),
     /** Ein Werkzeug an einer Nachricht. Kopieren und Vorlesen übernimmt die Hülle. `drawn`: die Fassung, die dort zu sehen war, denn eine andere kommt bis zu 80 ms später an. */
     tool: (id: string, tool: string, drawn?: number): { copy: string } | { speak: string } | null => {
@@ -437,7 +446,7 @@ export function NativeConversation(p: NativeConversationProps) {
   // Geräte und private Aktionen zeigen sich erst, wenn der Server sie kennt; ihre Knöpfe stehen im Menü am Feld.
   const [found, setFound] = useState<string[]>([]);
   useEffect(() => {
-    const look = () => setFound((old) => { const next = [...extras.current?.querySelectorAll(":scope > * button") ?? []].map((b) => b.textContent?.trim() ?? ""); return next.join() === old.join() ? old : next; });
+    const look = () => setFound((old) => { const next = [...extras.current?.querySelectorAll(":scope > * button") ?? []].map((b) => b.textContent?.trim() ?? "").filter((l, i, all) => l && all.indexOf(l) === i); return next.join() === old.join() ? old : next; });
     const seen = new MutationObserver(look);
     seen.observe(extras.current!, { childList: true, subtree: true });
     look();
@@ -450,7 +459,8 @@ export function NativeConversation(p: NativeConversationProps) {
     ...(p.writable ? [{ id: "schedule", label: "Schedule…", symbol: "calendar", run: () => p.onSchedule(field.latest.current) }] : []),
     // Ist schon etwas geschrieben, kommen die Befehle in einem eigenen Blatt: Ein „/“ an seiner Stelle nähme den Entwurf mit.
     { id: "commands", label: "Commands", symbol: "command", run: () => { if (!field.latest.current.trim()) field.put("/"); else { setCommanding(true); void brain?.client.skills().then((k) => setSkills(skillCommands(k)), () => undefined); } } },
-    ...found.map((label, i) => ({ id: "extra:" + i, label, symbol: label === "Devices" ? "desktopcomputer" : "key", run: () => extras.current?.querySelectorAll<HTMLButtonElement>(":scope > * button")[i]?.click() })),
+    // Nach dem Namen, nicht nach dem Platz: Kommt ein Knopf dazu, während das Menü offen steht, träfe ein Tipp sonst den Nachbarn.
+    ...found.map((label) => ({ id: "extra:" + label, label, symbol: label === "Devices" ? "desktopcomputer" : "key", run: () => [...extras.current?.querySelectorAll<HTMLButtonElement>(":scope > * button") ?? []].find((b) => b.textContent?.trim() === label)?.click() })),
   ];
   const suggest = field.mentions(rows) ?? p.commands.slice(0, 8).map((c) => rows.row({ id: "/" + c.name, title: "/" + c.name, detail: c.description, lead: { symbol: c.skill ? "wand.and.stars" : "command" } }, () => p.onCommand(c)));
   useNativePart("chat", {
@@ -488,7 +498,7 @@ const nothing = () => undefined;
 /** Ein Gespräch aus Claude Code oder Codex: nur lesen, und wie es weitergeht. */
 export function NativeCliChat({ session, connection, onBack }: { session: CliSession; connection: CodingConnection; onBack: () => void }) {
   const cli = useCliTranscript(session, connection), [github, setGithub] = useState<{ text: string; n: number }>({ text: "", n: 0 });
-  const turns = useNativeTurns({ s: IDLE, items: cli.items ?? [], chat: cliKey(session), resumable: false, onRetry: cli.retry, onUndo: () => undefined, onOpenArtifact: () => undefined, onGithub: (text) => setGithub((g) => ({ text, n: g.n + 1 })) });
+  const turns = useNativeTurns({ s: IDLE, items: cli.items ?? [], chat: cliKey(session), plain: true, resumable: false, onRetry: cli.retry, onUndo: () => undefined, onOpenArtifact: () => undefined, onGithub: (text) => setGithub((g) => ({ text, n: g.n + 1 })) });
   const press: Record<string, () => void> = { copy: () => void cli.copy(), resume: () => void cli.resume(), retry: cli.retry };
   useNativePart("chat", {
     page: PAGE, title: session.title || "Untitled", detail: cli.origin + (cli.live ? " · Live" : ""), queue: [], ...(!cli.items && !cli.error ? { loading: true as const } : {}), ...(cli.error ? { error: cli.error } : {}),

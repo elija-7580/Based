@@ -31,6 +31,8 @@ struct RowModel: Decodable, Equatable, Identifiable {
     let cells: [CellModel]?
     /// An address outside. iOS opens it itself.
     let link: String?
+    /// Only to read, so no button (a step of a plan in Ask Based).
+    let plain: Bool?
 }
 
 struct SectionModel: Decodable, Equatable, Identifiable {
@@ -39,9 +41,9 @@ struct SectionModel: Decodable, Equatable, Identifiable {
     let tiles: Bool?; let faces: Bool?
 }
 struct FieldModel: Decodable, Equatable { let label: String; let value: String }
-struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let detail: String?; let on: Bool?; let symbol: String?; let choices: [ChoiceModel]?; let many: Bool? }
+struct ChoiceModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let detail: String?; let on: Bool?; let symbol: String?; let choices: [ChoiceModel]?; let many: Bool?; let disabled: Bool? }
 extension ChoiceModel {
-    init(id: String, label: String, on: Bool) { self.init(id: id, label: label, detail: nil, on: on, symbol: nil, choices: nil, many: nil) }
+    init(id: String, label: String, on: Bool) { self.init(id: id, label: label, detail: nil, on: on, symbol: nil, choices: nil, many: nil, disabled: nil) }
 }
 struct ButtonModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool?; let symbol: String?; let disabled: Bool? }
 /// A hint with its own buttons, above a list or at a message.
@@ -73,6 +75,8 @@ struct AskModel: Decodable, Equatable {
     struct Notice: Decodable, Equatable { let text: String; let button: String? }
     struct Block: Decodable, Equatable {
         let kind: String; let text: String?; let level: Int?; let mark: String?; let depth: Int?; let cells: [String]?; let head: Bool?
+        /// An item that goes on after a picture: no mark of its own.
+        let rest: Bool?
         /// A picture: what it is loaded by, and where it lies if that is somewhere else.
         let src: String?; let host: String?
     }
