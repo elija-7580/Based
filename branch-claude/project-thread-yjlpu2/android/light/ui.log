@@ -80,9 +80,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798264281002.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798267052994.json
 
-BUILD SUCCESSFUL in 16s
+BUILD SUCCESSFUL in 22s
 67 actionable tasks: 67 up-to-date
 Performing Streamed Install
 Success
@@ -91,54 +91,8 @@ Success
 Night mode: no
 == firstStart (light)
 == walk (light)
-FAILED: walk (light)
-
-com.friedrichulrich.based.BasedUITest:
-Error in walk(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-Missing: back
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-
-Time: 157.087
-There was 1 failure:
-1) walk(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-Missing: back
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == views (light)
 == page (light)
-FAILED: page (light)
-
-com.friedrichulrich.based.BasedUITest:
-Error in page(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-The page says “Ask about the studio|Light|Heating|## Costs|Rent and van|” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|”
-The page says “Ask about the studio|Light|Heating|## Costs|Rent and van|Call the owner today|See Launch plan |” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |”
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-
-Time: 103.693
-There was 1 failure:
-1) page(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-The page says “Ask about the studio|Light|Heating|## Costs|Rent and van|” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|”
-The page says “Ask about the studio|Light|Heating|## Costs|Rent and van|Call the owner today|See Launch plan |” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |”
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == row (light)
 == calendar (light)
 == mail (light)
