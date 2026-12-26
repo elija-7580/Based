@@ -6,7 +6,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 type Hooks = { __based: { client: { agents(a: unknown): Promise<unknown>; command(c: unknown): Promise<unknown> } }; __basedTasks: { useRules(ms?: number): void } };
 const agents = <T,>(page: Page, action: unknown) => page.evaluate((a) => (globalThis as unknown as Hooks).__based.client.agents(a), action) as Promise<T>;
 const names = async (page: Page) => (await agents<{ name: string }[]>(page, { op: "projects" })).map((p) => p.name).sort();
