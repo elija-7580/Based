@@ -5,7 +5,7 @@
 // beschreibt, was ein Tipp dort bewirkt, was wirklich an den Mailserver geht und was dem Web bleibt.
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake, SIGNATURE_HTML, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
-import { act, bars, openShell, part, type Shell } from "./native-shell.js";
+import { act, bars, kept, openShell, part, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
 
@@ -222,7 +222,7 @@ test("Eine Signatur mit Logo bleibt HTML, die Vorschau kommt ohne Skript", async
 
 // MARK: Schreiben
 
-test("Endet die App mitten im Schreiben, öffnet sich die Mail beim nächsten Mal, wie sie war", async ({ page, context }) => {
+kept("Endet die App mitten im Schreiben, öffnet sich die Mail beim nächsten Mal, wie sie war", async ({ page, context }) => {
   await openMail(page);
   await write(page);
   await act(page, "compose", "body", [line("text", { t: "Hallo " }, { t: "Eva", m: "b" }), line("bullet", { t: "eins" })]);

@@ -158,6 +158,8 @@ test("Agenda von Home: Tage als Reiter, Gruppen, und zurück", async ({ page }) 
   await act(page, "home", "tap", "agenda");
   await expect.poll(async () => (await sheet(page, "panel"))?.title).toBe("Agenda");
   expect((await bars(page))!).toMatchObject({ screen: "panel:home", covered: false });
+  // Oben steht der Weg zurück, nicht die Kapseln: Sonst käme man nur über „Home“ hinaus, das schon gewählt aussieht.
+  expect((await bars(page))!.root).toBeUndefined();
   const now = (await sheet(page, "panel"))!;
   expect(now.tabs!.choices).toHaveLength(7);
   expect(now.tabs!.choices[0]!.label).toBe("Today");
@@ -166,6 +168,7 @@ test("Agenda von Home: Tage als Reiter, Gruppen, und zurück", async ({ page }) 
   await expect.poll(async () => (await sheet(page, "panel"))!.tabs!.choices[1]!.on).toBe(true);
   await call(page, "press", (await bars(page))!.back);
   await expect.poll(async () => (await bars(page))?.screen).toBe("home");
+  expect((await bars(page))!.root).toBe(true);
 });
 
 test("Home anpassen und Kalenderdateien sind Blätter, der Schirm darunter bleibt", async ({ page }) => {

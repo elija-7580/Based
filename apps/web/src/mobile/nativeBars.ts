@@ -16,7 +16,7 @@ type Theme = Appearance["theme"];
 export interface BarTab { id: string; label: string; symbol: string; badge?: number }
 export interface BarAction { id: string; label: string; symbol?: string; menu?: boolean; on?: boolean; disabled?: boolean; /** Legt etwas an: steht in der Hülle unten rechts statt oben. */ create?: true }
 export interface BarRect { x: number; y: number; width: number; height: number }
-export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean; /** Schirm, den SwiftUI zeichnet (nativeScreens.ts); was dort noch vom Web kommt, liegt in `islands`. */ screen?: string; islands?: BarRect[]; /** Der erste Start und die Tour: keine Leisten. */ plain?: true; /** Mehrere Zeilen werden gewählt: Ihre Leiste steht statt der unteren Zeile. */ picks?: true }
+export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; /** „Zurück“ führt einen Schritt innerhalb des Bereichs zurück (die Agenda auf Home). */ step?: true; actions: BarAction[]; covered: boolean; /** Schirm, den SwiftUI zeichnet (nativeScreens.ts); was dort noch vom Web kommt, liegt in `islands`. */ screen?: string; islands?: BarRect[]; /** Der erste Start und die Tour: keine Leisten. */ plain?: true; /** Mehrere Zeilen werden gewählt: Ihre Leiste steht statt der unteren Zeile. */ picks?: true }
 export interface BarRecording { label: string; time?: string; action?: string; live: boolean }
 export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; /** Gehalten bietet das Mikrofon auch die getippte Notiz an. */ types?: true; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme; /** Haptik abgeschaltet. */ still?: true; /** „Swipe gestures“ ist aus: Dann wischen auch Kapseln und Ränder nicht. */ swipes?: false; /** Name des Workspace: sein Zeichen steht oben links und öffnet die übrigen Orte (`places`). */ workspace?: string; /** Der offene Schirm ist der Anfang seines Reiters: oben stehen die Kapseln statt „Zurück“. */ root?: true; /** Es lässt sich etwas anlegen (Menü `create`). */ creates?: true }
 export interface BarHandlers { tab(id: string): void; ask(): void; speak(kind: "voice" | "text"): void; create(): readonly MenuEntry[]; places(): readonly MenuEntry[] }
@@ -80,8 +80,8 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
       ...((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" ? { disabled: true } : {}) };
   });
   // Erst der Schritt innerhalb des Bereichs (offene Nachricht, Abschnitt der Einstellungen), dann der Verlauf.
-  const back = [":is(.inbox-back, .settings-back, .settings-leave, [data-native-back]) button", ".history-buttons button[aria-label=Back]"].flatMap((way) => [...panel?.querySelectorAll<HTMLButtonElement>(way) ?? []])
-    .find((el) => (drawn(el)) && !el.disabled && el.getAttribute("aria-disabled") !== "true");
+  const way = (buttons: string) => [...panel?.querySelectorAll<HTMLButtonElement>(buttons) ?? []].find((el) => drawn(el) && !el.disabled && el.getAttribute("aria-disabled") !== "true");
+  const step = way(":is(.inbox-back, .settings-back, .settings-leave, [data-native-back]) button"), back = step ?? way(".history-buttons button[aria-label=Back]");
   // Der große Titel steht im Inhalt. Erst wenn er unter den Kopf gerollt ist, steht der Name oben.
   const titles = TITLES.flatMap((name) => [...panel?.querySelectorAll(name) ?? []]);
   const big = home?.querySelector("h1") ?? titles.find((el) => drawn(el) && getComputedStyle(el).visibility !== "hidden") ?? titles.find(drawn) ?? titles[0];
@@ -92,7 +92,7 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
   const screen = doc.querySelector<HTMLElement>("[data-native-page=search]") ?? panel?.querySelector<HTMLElement>("[data-native-page]");
   const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;
   return { title, ...(small ? { subtitle: text(small) } : {}), showsTitle: named !== undefined || !drawn(big) || big.getBoundingClientRect().bottom <= top + 4,
-    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) || !!screen && !!doc.querySelector(OVER), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(screen?.dataset.nativePicks !== undefined ? { picks: true as const } : {}), ...(panel?.querySelector(".welcome") ? { plain: true as const } : {}) };
+    ...(back ? { back: add(back) } : {}), ...(step ? { step: true as const } : {}), actions, covered: !!doc.querySelector(MODAL) || !!screen && !!doc.querySelector(OVER), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(screen?.dataset.nativePicks !== undefined ? { picks: true as const } : {}), ...(panel?.querySelector(".welcome") ? { plain: true as const } : {}) };
 }
 
 /** Wo über dem Schirm von SwiftUI ein Hinweis liegt. Sein Platz hängt am Schirm (phone/native.css, `data-native-screen`): erst den setzen, dann messen. */
@@ -130,6 +130,9 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     if (head.screen?.startsWith("chat:")) { delete now.ask; delete now.speak; }
     // Sie liegt über dem Schirm, von dem man kam. Dessen „Zurück“ gehört nicht ihr: Sie schließt sich selbst.
     if (head.screen === "search") { now.tab = "search"; delete now.ask; delete now.speak; delete head.back; }
+    // Einen Schritt tiefer steht oben „Zurück“ statt der Kapseln, sonst führte aus der Agenda nichts Sichtbares hinaus.
+    else if (head.step) delete now.root;
+    delete head.step;
     if (head.screen && !freed) root.dataset.nativeScreen = head.screen; else delete root.dataset.nativeScreen;
     // Fast jeder Dialog wird gleich ein Blatt von iOS (NativePanel.tsx). Bis das feststeht, bleibt der Schirm: Sonst zuckte er für ein Bild weg.
     if (head.covered && head.screen && !root.hasAttribute("data-bars-covered")) {

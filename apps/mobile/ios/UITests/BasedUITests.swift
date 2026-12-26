@@ -1236,6 +1236,8 @@ final class BasedUITests: XCTestCase {
         press(scroll(to: "Room plan"), "Room plan")
         func cell(_ row: Int, _ col: Int) -> XCUIElement { app.descendants(matching: .any)["table-cell-\(row)-\(col)"].firstMatch }
         let field = app.textViews["table-field"].firstMatch, menu = app.buttons["table-more"].firstMatch
+        XCTAssertTrue(cell(1, 1).waitForExistence(timeout: 20), "The page with the table does not open")
+        pause(1.5)
         press(cell(1, 1), "a cell")
         XCTAssertTrue(field.waitForExistence(timeout: 8), "A tap does not write in the cell")
         field.typeText(" one")
@@ -1990,7 +1992,9 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["board-tool-select"].firstMatch, "Select")
         for (words, color) in [("Mia today", "blue"), ("Boxes", "green")] {
             press(objects.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch, words)
-            XCTAssertTrue(app.buttons["board-fill-\(color)"].firstMatch.isSelected, "“\(words)” is not \(color)")
+            let fill = app.buttons["board-fill-\(color)"].firstMatch
+            for _ in 0..<10 where !fill.isSelected { pause(0.5) }
+            XCTAssertTrue(fill.isSelected, "“\(words)” is not \(color)")
         }
     }
 
