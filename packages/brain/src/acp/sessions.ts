@@ -188,8 +188,9 @@ export class CodingSessions {
   /** Erlaubte Ordner (der erste dient Chat-Sitzungen als Arbeitsordner, BSD-257). */
   get roots(): readonly string[] { return this.o.roots; }
 
+  additional?:()=>AgentDefinition[];
   agents(): AgentDefinition[] {
-    return this.o.agents().filter((a) => a.enabled);
+    return [...this.o.agents(),...this.additional?.()??[]].filter((a) => a.enabled);
   }
 
   list(): CodingSessionView[] {

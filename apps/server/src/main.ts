@@ -241,12 +241,26 @@ export function mergeAgents(defaults: readonly AgentDefinition[], extra: unknown
   return out;
 }
 
+/** Resolve the built-in adapters after the Mac sidecar has merged the login shell's PATH.
+ * Discovery only looks up files. Explicit server commands and arguments take precedence. */
+export async function serverAgentDefinitions(env: CodingHost["env"], overrides: unknown = []): Promise<AgentDefinition[]> {
+  const extra = new Set(CLI_AGENTS.map(a => a.id));
+  const base = [...DEFAULT_AGENTS.filter(a => !extra.has(a.id)), ...CLI_AGENTS.map(({ signIn: _s, ...a }) => a)];
+  const agents = mergeAgents(base, overrides);
+  return Promise.all(agents.map(async agent => {
+    if (agent.id !== "claude" && agent.id !== "codex") return agent;
+    if (Array.isArray(overrides) && overrides.some(o => o.id === agent.id && (o.command !== undefined || o.args !== undefined))) return agent;
+    if (await which(agent.command, env)) return agent;
+    const pkg = agent.id === "claude" ? "@zed-industries/claude-code-acp" : "@zed-industries/codex-acp";
+    return { ...agent, command: "npx", args: ["-y", pkg] };
+  }));
+}
+
 /** Coding-Agenten (Standard plus `--coding-agents`); Prozesse über `@based/brain/acp-node`. */
-function codingSessions(opts: Options, log: Logger, host: CodingHost, self: (connections?: ChatConnections, sessionID?: string) => AcpMcpServer[] = () => []): CodingSessions {
+async function codingSessions(opts: Options, log: Logger, host: CodingHost, self: (connections?: ChatConnections, sessionID?: string) => AcpMcpServer[] = () => []): Promise<CodingSessions> {
   // Weitere CLIs (Copilot, Cursor, Goose …) stehen nur in der Liste, solange ihr Befehl im PATH liegt.
   const extra = new Set(CLI_AGENTS.map((a) => a.id));
-  const base = [...DEFAULT_AGENTS.filter((a) => !extra.has(a.id)), ...CLI_AGENTS.map(({ signIn: _s, ...a }) => a)];
-  const agents = opts.codingAgents ? mergeAgents(base, JSON.parse(readFileSync(opts.codingAgents, "utf8")) as unknown) : base;
+  const agents = await serverAgentDefinitions(host.env, opts.codingAgents ? JSON.parse(readFileSync(opts.codingAgents, "utf8")) : []);
   const present = new Set<string>();
   const probe = async () => {
     for (const a of agents) if (extra.has(a.id)) { if (await which(a.command, process.env)) present.add(a.id); else present.delete(a.id); }
@@ -423,7 +437,7 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     return [selfMcpServer(`http://${selfHost(opts.host)}:${bound.port}`, selfAccess, c, session)];
   };
   const codingHost: CodingHost = { home: homedir(), env: process.env, approvedEnv: opts.codingEnv };
-  const coding: CodingSessions | undefined = opts.codingRoots.length > 0 ? codingSessions(opts, log, codingHost, selfMcp) : undefined;
+  const coding: CodingSessions | undefined = opts.codingRoots.length > 0 ? await codingSessions(opts, log, codingHost, selfMcp) : undefined;
   // Outside the desktop sidecar, only an explicit private host file can grant background access.
   const cloudRoots = opts.local || process.env.BASED_CLOUD_ROOTS_FILE ? cloudSource(process.env) : undefined;
   const agentEnv = {

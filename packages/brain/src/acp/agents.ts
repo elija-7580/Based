@@ -24,8 +24,8 @@ const def = (id: string, name: string, command: string, args: string[], icon: st
 
 /** Startbefehle wie die ACP-Adapter von Zed/Happier; in den Einstellungen änderbar. */
 export const DEFAULT_AGENTS: readonly AgentDefinition[] = [
-  def("claude", "Claude Code", "npx", ["-y", "@zed-industries/claude-code-acp"], "✴️", "Uses your Claude subscription via the Claude Code CLI login."),
-  def("codex", "Codex", "npx", ["-y", "@zed-industries/codex-acp"], "🅾️", "Uses your ChatGPT / OpenAI login through the Codex CLI."),
+  def("claude", "Claude Code", "claude-agent-acp", [], "✴️", "Uses your Claude subscription via the Claude Code CLI login."),
+  def("codex", "Codex", "codex-acp", [], "🅾️", "Uses your ChatGPT / OpenAI login through the Codex CLI."),
   def("gemini", "Gemini CLI", "gemini", ["--acp"], "♊️", "Google account login via gemini CLI."),
   def("opencode", "OpenCode", "opencode", ["acp"], "🟩", "opencode.ai; any model you set up with `opencode auth login`."),
   def("pi", "Pi", "pi", ["--acp"], "π", "Verify the ACP flag for your Pi build.", false),

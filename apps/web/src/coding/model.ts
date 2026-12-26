@@ -80,6 +80,11 @@ export class CodingModel {
     }
   }
 
+  async refreshAgents(){
+    const agents=await this.guard(()=>this.client.agents());
+    if(agents)this.set({agents});
+  }
+
   async refreshSessions(): Promise<void> {
     const sessions = await this.guard(() => this.client.sessions());
     if (sessions) this.set({ sessions });
