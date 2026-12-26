@@ -26,6 +26,8 @@ export function shiftMonth(day:number, n:number) {
 
 /** Eigene Längen wie in BusyCal: `days` Tage in der Wochenansicht, `weeks` Wochen in der Monatsansicht. 0 = Woche bzw. Monat. */
 export interface Span { days?: number; weeks?: number }
+/** Passen `columns` Tage lesbar nebeneinander? Jede Spalte braucht 6 rem, dazu die Uhrzeiten (planner.css `--labels`). */
+export const tooTight = (width:number, columns:number, rem=16) => width < (columns*6+3.75)*rem;
 export function shift(day:number, view:View, delta:number, span:Span={}) {
   if (view === "year") return shiftMonth(day, 12 * delta);
   if (view === "month") return span.weeks ? nextDay(day, 7 * span.weeks * delta) : shiftMonth(day, delta);

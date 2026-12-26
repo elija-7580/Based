@@ -3,7 +3,7 @@
 // Entf), Agent-Strich für von Agenten geänderte Zeilen.
 import { memo, useImperativeHandle, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { completionOf, dbops, deleteRows, isCompleted, isTaskTracker, personLabel, plainText,
+import { dbops, deleteRows, isCompleted, isTaskTracker, personLabel, plainText,
   CALCULATION_LABELS, calculationOptions, calculationText, propertyOf, pv, setCalculation, setColumnWidth, setColumnWidths, setValue, valueCase,
   setValues, visiblePropertyIDs, type Block, type Database, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore,
 } from "@based/core";
@@ -11,7 +11,8 @@ import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeR
 import { rowTitle } from "../logic/rowTitle.js";
 import { useScrollEdges } from "../scrollEdges.js";
 import { TableHistoryContext } from "../tableVisit.js";
-import { CellEditor, isEditable } from "../cells/CellEditor.js";
+import { CellEditor } from "../cells/CellEditor.js";
+import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import { CellView } from "../cells/CellView.js";
 import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
 import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
@@ -125,7 +126,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
  * auf einmal setzen (ein Undo-Schritt); nach dem Löschen bleibt „Undo“ stehen, bis die nächste Auswahl beginnt. */
 /** Alle Zeilen auf einmal erledigen (ein Undo-Schritt). Schon Erledigtes bleibt, wie es ist („Cancelled“). Antwort: wie viele. */
 export function completeRows(store: WorkspaceStore, db: Database, ids: readonly string[]): number {
-  const c = completionOf(db);
+  const c = checkable(store, db);
   const open = c ? ids.filter((id) => { const row = store.blocks.get(id); return row && !isCompleted(row, c); }) : [];
   if (c && open.length) setValues(store, open.map((rowID) => ({ rowID, propertyID: c.property.id, value: pv("status", c.done) })), "Mark done");
   return open.length;
@@ -145,7 +146,7 @@ export function SelectionBar({ ids, onClear, onDeleted, onDone }: { ids: string[
   const n = ids.length;
   const setAll = (propertyID: string, value: ReturnType<typeof pv> | null, name: string) =>
     setValues(store, ids.map((rowID) => ({ rowID, propertyID, value })), name);
-  const bulk = locked ? [] : db.properties.filter((p) => p.type === "status" || p.type === "select" || p.type === "person" || p.type === "checkbox");
+  const bulk = locked ? [] : db.properties.filter((p) => p.type === "status" || p.type === "select" || p.type === "person" || p.type === "checkbox").filter((p) => canEdit(store, db, p));
   const itemsFor = (p: PropertySchema): BasedMenuItem[] => {
     if (p.type === "person") {
       const opts = [...(assignees?.() ?? []).map((a) => ({ value: a.value, name: a.name })), ...known.filter((k) => k).map((k) => ({ value: k, name: personLabel(k) }))];
@@ -158,11 +159,11 @@ export function SelectionBar({ ids, onClear, onDeleted, onDone }: { ids: string[
   return (
     <div className="dbui-selection-bar" role="toolbar" aria-label="Selected pages" data-testid="selection-bar">
       <span className="dbui-data">{n} selected</span>
-      {!locked && onDone && completionOf(db) ? <span data-mark-done=""><BasedButton label="Mark done" size="sm" keys="E" onClick={() => onDone(ids)} /></span> : null}
+      {!locked && onDone && checkable(store, db) ? <span data-mark-done=""><BasedButton label="Mark done" size="sm" keys="E" onClick={() => onDone(ids)} /></span> : null}
       {bulk.map((p) => <BasedMenu key={p.id} label={p.name} size="sm" variant="ghost" items={itemsFor(p)} />)}
       {rowActions?.openInTabs && <button type="button" className="dbui-chip" onClick={() => rowActions.openInTabs!(ids)}>Open in new tabs</button>}
       {rowActions?.copyLinks && <button type="button" className="dbui-chip" onClick={() => rowActions.copyLinks!(ids)}>Copy links</button>}
-      {!locked && <button type="button" className="dbui-chip" onClick={() => { dbops.duplicateRows(store, ids); onClear(); }}>Duplicate</button>}
+      {!locked && !hasAppRows(store, db) && <button type="button" className="dbui-chip" onClick={() => { dbops.duplicateRows(store, ids); onClear(); }}>Duplicate</button>}
       {!locked && <button type="button" className="dbui-chip danger" onClick={() => { deleteRows(store, ids); onClear(); onDeleted(n); }}>Delete</button>}
       <BasedKeys keys="Esc" />
       <BasedIconButton label="Clear selection" size="sm" icon={<Icon name="close" size={14} />} onClick={onClear} />
@@ -313,6 +314,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   };
   const selectAnchor = useRef<string | null>(null);
   const addRow = useAddRow(view);
+  const appRows = hasAppRows(store, db);
   const wrap = view.wrapCells === true;
 
   const propIDs = visiblePropertyIDs(view, db).join("\u0001");
@@ -382,11 +384,11 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const [limit, setLimit] = useState(inline?.pageSize ?? Infinity);
   // Aufgaben nach Status: „New“ steht einmal, bei dem Stand, mit dem eine Aufgabe beginnt. Die anderen Köpfe haben ihr „+“.
   const start = status && (status.statusGroups?.[0]?.optionIDs[0] ?? status.options?.[0]?.id);
-  const all = useMemo(() => flatten(result, { collapsed, newRow: locked ? false : start ? { in: start } : true }), [result, collapsed, locked, start]);
+  const all = useMemo(() => flatten(result, { collapsed, newRow: locked || appRows ? false : start ? { in: start } : true }), [result, collapsed, locked, appRows, start]);
   const { items, hidden } = useMemo(() => (inline ? limitRows(all, limit) : { items: all, hidden: 0 }), [all, inline, limit]);
 
   // Nur fortsetzen, wenn die nächste Zeile tatsächlich am sichtbaren Ende landet.
-  const canAppend = !locked && typeToEdit && !isTaskTracker(store.blocks.get(db.blockID)) && !scope
+  const canAppend = !locked && !appRows && typeToEdit && !isTaskTracker(store.blocks.get(db.blockID)) && !scope
     && !search && !view.sorts?.length && !view.filter?.items.length && !result.groups
     && props[0]?.type === "title" && !inline;
   const [entering, setEntering] = useState(false);
@@ -469,14 +471,14 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const p = props[col];
     typeAhead.current = null;
     opening.current = null;
-    if (!row || !p || locked) return;
+    if (!row || !p || locked || isAppProperty(store, db, p.id)) return;
     if (initialText !== undefined && p.type !== "place") typeAhead.current = initialText;
     if (p.type === "checkbox") {
       const c = valueCase(row.values?.[p.id]);
       setValue(store, row.id, p.id, pv("checkbox", !(c?.[0] === "checkbox" && c[1] === true)));
       return;
     }
-    if (!isEditable(p.type)) return;
+    if (!canEdit(store, db, p)) return;
     let el = cellEl(rowID, col);
     if (!el) {
       // Spalte (noch) nicht gerendert: hinscrollen, dann im nächsten Frame öffnen.
@@ -488,7 +490,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       return;
     }
     if (el) setEditing({ rowID, col, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
-  }, [store, props, locked, revealCol]);
+  }, [store, db, props, locked, revealCol]);
 
   // BSD-372: Ein Klick auf eine Zelle fokussiert die Tabelle selbst. Der Fokus-Handler darf dann nicht „erste Zelle“
   // setzen – sein `active` ist noch der alte Stand (nach Escape leer), und die Auswahl sprang an den Anfang statt auf
@@ -507,8 +509,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     gridRef.current?.focus({ preventScroll: true });
     focusByPointer.current = false;
     const p = props[col];
-    if (p && p.type !== "checkbox" && isEditable(p.type) && !locked) setEditing({ rowID: row.id, col, anchor: el });
-  }, [props, locked]);
+    if (p && p.type !== "checkbox" && canEdit(store, db, p) && !locked) setEditing({ rowID: row.id, col, anchor: el });
+  }, [store, db, props, locked]);
   const onMenu = useCallback((row: Block, el: HTMLElement) => setMenu({ row, anchor: el }), []);
   const onStatus = useCallback((row: Block, el: HTMLElement) => { setActive({ rowID: row.id, col: 0 }); setStage({ row, anchor: el }); }, []);
   /** Zeile duplizieren oder löschen – aus den Werkzeugen der Zeile und per ⌘D / ⌘⌫. Gewählte Zeilen zählen mit. */
@@ -516,7 +518,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   rowAction.current = (rowID, tool) => {
     if (locked) return;
     const ids = selected.has(rowID) ? [...selected] : [rowID];
-    if (tool === "duplicate") { dbops.duplicateRows(store, ids); return; }
+    if (tool === "duplicate") { if (appRows) return; dbops.duplicateRows(store, ids); return; }
     // Nach dem Löschen steht die aktive Zelle auf der nächsten Zeile (sonst auf der vorigen).
     if (active && ids.includes(active.rowID)) {
       const order = visibleOrder.filter((id) => !ids.includes(id) || id === active.rowID);
@@ -617,7 +619,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const edits = [];
     for (let i = rect.r0; i <= rect.r1; i++) for (let j = rect.c0; j <= rect.c1; j++) {
       const p = ps[j];
-      if (p && pasteable(p)) edits.push({ rowID: order[i]!, propertyID: p.id, value: p.type === "checkbox" ? pv("checkbox", false) : null });
+      if (p && pasteable(p) && !isAppProperty(store, db, p.id)) edits.push({ rowID: order[i]!, propertyID: p.id, value: p.type === "checkbox" ? pv("checkbox", false) : null });
     }
     setValues(store, edits, "Clear cells");
   };
@@ -671,7 +673,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       setSelected(new Set(rowOrder));
       return;
     }
-    if (selected.size && e.key.toLowerCase() === "e" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !locked && completionOf(db)) {
+    if (selected.size && e.key.toLowerCase() === "e" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !locked && checkable(store, db)) {
       e.preventDefault();
       if (!e.repeat) markDone([...selected]);
       return;
@@ -743,7 +745,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
         if (mod && !locked) { rowAction.current(active.rowID, "delete"); break; }
         if (isMulti(range)) { clearRange(range); break; }
         const p = props[active.col];
-        if (p && !locked && isEditable(p.type)) setValue(store, active.rowID, p.id, null);
+        if (p && !locked && canEdit(store, db, p)) setValue(store, active.rowID, p.id, null);
         break;
       }
       default: {
@@ -757,7 +759,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
             const edits = [];
             for (let c = rect.c0; c <= rect.c1; c++) {
               const p = props[c];
-              if (!p || !pasteable(p)) continue;
+              if (!p || !pasteable(p) || isAppProperty(store, db, p.id)) continue;
               const value = p.type === "title" ? pv("text", source.text ?? "") : source.values?.[p.id] ?? null;
               for (let i = rect.r0 + 1; i <= rect.r1; i++) {
                 edits.push({ rowID: visibleOrder[i]!, propertyID: p.id, value });
@@ -828,7 +830,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       if (!text || !rect) return;
       e.preventDefault();
       const grid_ = decodeTSV(text);
-      setValues(store, planPaste(grid_, rect, clip.current.visibleOrder, clip.current.props), "Paste");
+      setValues(store, planPaste(grid_, rect, clip.current.visibleOrder, clip.current.props).filter((e) => !isAppProperty(store, db, e.propertyID)), "Paste");
       // Eingefügten Bereich markieren (wie Tabellenprogramme)
       const single = grid_.length === 1 && grid_[0]!.length === 1;
       if (!single) {
@@ -989,7 +991,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
           if (it.kind === "group") {
             return (
               <div key={vi.key} className="dbui-vrow group" style={style} data-index={vi.index} ref={wrap ? virtualizer.measureElement : undefined}>
-                <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => setCollapsed((s) => { const n = new Set(s); if (n.has(it.group.id)) n.delete(it.group.id); else n.add(it.group.id); return n; })} onAdd={status && !locked ? () => newRow(it.group.id) : undefined} />
+                <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => setCollapsed((s) => { const n = new Set(s); if (n.has(it.group.id)) n.delete(it.group.id); else n.add(it.group.id); return n; })} onAdd={status && !locked && !appRows ? () => newRow(it.group.id) : undefined} />
               </div>
             );
           }

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 # UI-Tests im eigenen Simulator „Based UI“ (nie der, der gerade offen ist). Bilder: $BASED_PHOTOS oder .build/photos.
-# Vorher `pnpm --filter @based/web build`.
+# Vorher `pnpm --filter @based/web build`. Nur einzelne Tests: BASED_TESTS="testChat testMail".
 set -eu
 cd "$(dirname "$0")"
 photos=${BASED_PHOTOS:-$PWD/.build/photos}
@@ -29,7 +29,7 @@ xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --
 # Der Hinweis „Speed up your typing“ verdeckt auf einem frischen Gerät sonst die Tastatur.
 xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
 run() {
-  xcodebuild "$1" -project Based.xcodeproj -scheme BasedUITests -destination "id=$device" \
+  xcodebuild "$@" -project Based.xcodeproj -scheme BasedUITests -destination "id=$device" \
     -derivedDataPath "$PWD/.build/ui" -parallel-testing-enabled NO \
     CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
 }
@@ -45,8 +45,10 @@ done
 status=0
 for look in light dark; do
   xcrun simctl ui "$device" appearance "$look"
-  # Jeder Durchgang beginnt auf einem frischen Gerät, sonst öffnet die App dort, wo der letzte aufgehört hat.
-  xcrun simctl uninstall "$device" "$bundle" 2>/dev/null || true
-  TEST_RUNNER_BASED_LOOK=$look TEST_RUNNER_BASED_PHOTOS=$photos run test-without-building || status=1
+  # Jeder Test beginnt mit einer frischen App: Was der vorige geöffnet, abgehakt oder gefragt hat, ließ sonst den nächsten scheitern.
+  for test in ${BASED_TESTS:-$(sed -n 's/^ *func \(test[A-Za-z]*\)().*/\1/p' UITests/BasedUITests.swift)}; do
+    xcrun simctl uninstall "$device" "$bundle" 2>/dev/null || true
+    TEST_RUNNER_BASED_LOOK=$look TEST_RUNNER_BASED_PHOTOS=$photos run test-without-building "-only-testing:BasedUITests/BasedUITests/$test" || { echo "FAILED: $test ($look)" >&2; status=1; }
+  done
 done
 exit "$status"

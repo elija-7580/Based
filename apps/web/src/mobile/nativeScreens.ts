@@ -23,6 +23,7 @@ export type NativeLead = { symbol: string } | { emoji: string } | { letter: stri
 /** Aktion einer Zeile. Mit `edge` liegt sie auch auf der Wischgeste, `leaves`: die Zeile verschwindet danach. */
 export interface NativeAction {
   id: string; label: string; symbol?: string; danger?: true; edge?: "leading" | "trailing"; leaves?: true;
+  /** Legt nur beiseite und entscheidet nichts: auf der Wischgeste grau statt blau. */ quiet?: true;
   /** Untermenü; die Wahl kommt als Wert zurück. */
   choices?: NativeChoice[];
   /** Fragt nach einem Tag („2026-12-25“, leer: keiner gesetzt); zurück kommt der neue, leer löscht ihn. */
@@ -59,7 +60,7 @@ export interface NativeApproval {
 }
 export interface NativeButton { id: string; label: string; primary?: true; quiet?: true; symbol?: string; disabled?: true }
 /** Hinweis mit eigenen Knöpfen: über einer Liste, an einer Unterhaltung oder an einer Nachricht. */
-export interface NativeNote { id: string; title?: string; lines: string[]; symbol?: string; danger?: true; buttons: NativeButton[] }
+export interface NativeNote { id: string; title?: string; lines: string[]; symbol?: string; danger?: true; /** Was vor der Antwort auffallen muss. */ warn?: string; buttons: NativeButton[] }
 export interface NativeMailFile { id: string; name: string; size: string; symbol: string; /** Bild, das gleich im Text steht. */ image?: true }
 /** Eine Nachricht. Zugeklappt nur ihr Kopf. `html` wechselt mit dem Dokument, das `document` dazu liefert. */
 export interface NativeMessage {
@@ -151,7 +152,7 @@ export interface NativeParts {
     page: string; title: string; loading?: true; empty?: NativeEmpty; error?: string; /** Über dem Verlauf, was sonst nirgends steht (Herkunft eines Gesprächs aus Claude Code). */ detail?: string;
     notes: NativeNote[]; queue: { id: string; text: string }[]; approval?: NativeApproval; /** Führt zu einer Nachricht, wenn `rev` wechselt. */ focus?: { at: string; rev: number };
     /** Fehlt es, lässt sich hier nur lesen. */
-    field?: { placeholder: string; /** Gehört zu diesem Chat: Wechselt er oder `rev`, übernimmt das Feld den Text. */ draft: { id: string; text: string; rev: number }; suggest: NativeRow[]; chips: NativeChoice[]; menu: NativeChoice[]; model?: string; running?: true; send: boolean; write: boolean };
+    field?: { placeholder: string; /** Gehört zu diesem Chat: Wechselt er oder `rev`, übernimmt das Feld den Text. */ draft: { id: string; text: string; rev: number }; suggest: NativeRow[]; chips: NativeChoice[]; menu: NativeChoice[]; model?: string; /** Logo des Anbieters vor dem Modell. */ logo?: string; running?: true; send: boolean; write: boolean };
   };
   /** Blatt mit Feldern (nativeForm.ts): Termin, Einstellungen eines Bereichs, Freigeben. */
   form: NativeForm;

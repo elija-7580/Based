@@ -34,13 +34,34 @@ else
   echo "backup: not encrypted (set BASED_BACKUP_AGE_RECIPIENT to encrypt)" >&2
 fi
 
+# Workspace kopieren und die Kopie prüfen. Eine beschädigte Kopie zählt nicht als Sicherung: sonst verdrängte sie nach
+# sieben Tagen den letzten guten Stand, ohne dass es jemand merkt.
+workspace_copy() {
+  sqlite3 -readonly /data/based.sqlite ".backup $1" || return 1
+  [ "$(sqlite3 "$1" 'PRAGMA quick_check' 2>/dev/null)" = ok ] && return 0
+  echo "backup: the workspace copy is damaged, keeping the earlier backups" >&2
+  rm -f "$1"
+  return 1
+}
+
+# Neue Dateien unverschlüsselt dazulegen. Erst unter anderem Namen: eine abgebrochene Kopie gälte sonst für immer als fertig.
+plain_assets() {
+  [ -d /data/based.assets ] || return 0
+  find /data/based.assets -type f ! -path '*/partial/*' | while read -r src; do
+    dst="/backup/based.assets/${src#/data/based.assets/}"
+    [ -f "$dst" ] && [ "$(stat -c %s "$dst")" = "$(stat -c %s "$src")" ] && continue
+    mkdir -p "$(dirname "$dst")" || exit 1
+    cp "$src" "$dst.tmp" && mv "$dst.tmp" "$dst" || { rm -f "$dst.tmp"; exit 1; }
+  done
+}
+
 # Verschlüsselte Tagessicherung: alles in /work (tmpfs) sammeln, als ein tar verschlüsseln, Klartext sofort löschen.
 encrypted_day() {
   day=$1
   work=/work/based-$day
   rm -rf "$work" && mkdir -p "$work" || return 1
   ok=0
-  sqlite3 -readonly /data/based.sqlite ".backup $work/based.sqlite" || ok=1
+  workspace_copy "$work/based.sqlite" || ok=1
   if [ $ok -eq 0 ]; then
     [ -f /data/based.collab.sqlite ] && { sqlite3 -readonly /data/based.collab.sqlite ".backup $work/based.collab.sqlite" || ok=1; }
     [ -f /data/based.mail.sqlite ] && { sqlite3 -readonly /data/based.mail.sqlite ".backup $work/based.mail.sqlite" || ok=1; }
@@ -83,21 +104,14 @@ while true; do
       echo "backup failed $day, trying again in 10 min" >&2
       wait=600
     fi
-  elif sqlite3 -readonly /data/based.sqlite ".backup /backup/based-$day.sqlite"; then
+  elif workspace_copy "/backup/based-$day.sqlite.tmp" && mv "/backup/based-$day.sqlite.tmp" "/backup/based-$day.sqlite"; then
     echo "backup ok $day"
     # Echtzeit-Text (Y-Zustände) und Dateien gehören dazu. Dateien heißen nach ihrem SHA-256 und ändern sich nie:
     # neue kommen dazu, vorhandene bleiben (ohne angefangene Uploads).
     if [ -f /data/based.collab.sqlite ]; then
-      sqlite3 -readonly /data/based.collab.sqlite ".backup /backup/collab-$day.sqlite" || echo "backup of real-time text failed $day" >&2
+      sqlite3 -readonly /data/based.collab.sqlite ".backup /backup/collab-$day.sqlite" || { echo "backup of real-time text failed $day, trying again in 10 min" >&2; wait=600; }
     fi
-    if [ -d /data/based.assets ]; then
-      mkdir -p /backup/based.assets
-      for d in /data/based.assets/*; do
-        [ -e "$d" ] || continue
-        [ "$(basename "$d")" = "partial" ] && continue
-        cp -Rn "$d" /backup/based.assets/ 2>/dev/null || echo "backup of files failed $day" >&2
-      done
-    fi
+    plain_assets || { echo "backup of files failed $day, trying again in 10 min" >&2; wait=600; }
   else
     # z. B. weil der Server die Datenbank noch nicht angelegt hat: bald wieder versuchen, nicht erst morgen
     echo "backup failed $day, trying again in 10 min" >&2

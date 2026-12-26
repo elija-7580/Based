@@ -53,8 +53,21 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     field?.focus({ preventScroll: true });
     root.current?.scrollIntoView({ block: "nearest" });
   };
+  // Angefangenes gehört dem, für den es geschrieben war: Wer abbricht und einem anderen etwas gibt, beginnt leer; beim
+  // selben Empfänger steht der Text wieder da (Astra, 26.12.2026, Befund 11).
+  const kept = useRef({ key: "auto", texts: new Map<string, { draft: string; note: string }>() });
+  const written = useRef({ draft, note });
+  written.current = { draft, note };
   useEffect(() => {
     if (!requested) return;
+    const key = requested.to === "auto" ? "auto" : recipientKey(requested.to), k = kept.current;
+    if (key !== k.key) {
+      k.texts.set(k.key, written.current);
+      const mine = k.texts.get(key);
+      k.key = key;
+      setDraft(mine?.draft ?? "");
+      setNote(mine?.note ?? "");
+    }
     setRecipient(requested.to === "auto" ? "auto" : recipientKey(requested.to));
     setError(undefined);
     // Das Bild kann spät kommen (Safari unter Last): Wer inzwischen selbst weitergegangen ist, behält seinen Fokus.

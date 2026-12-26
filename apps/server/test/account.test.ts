@@ -168,6 +168,60 @@ it("slows guessing from many addresses down and recovers after the window", asyn
   expect((await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD }, "192.0.2.50")).status).toBe(201);
 }, 30_000); // 33 echte Passwort-Prüfungen, absichtlich langsam
 
+it("keeps the owner able to sign in while others guess", async () => {
+  const { call } = server();
+  const codes = (await call("POST", "/account/v1/setup", TOKEN, { login: LOGIN, password: PASSWORD }, "192.0.2.1")).json.recoveryCodes as string[];
+  const login = (password: string, from: string, email = LOGIN) => call("POST", "/account/v1/login", "", { login: email, password }, from);
+  const session = (await login(PASSWORD, "192.0.2.1")).json.token as string;
+  // Fremde Namen zählen nicht für das Konto.
+  for (let i = 0; i < 31; i++) await login(`wrong password ${i}`, `203.0.113.${i + 1}`, "nobody@example.org");
+  expect((await login(PASSWORD, "192.0.2.50")).status).toBe(201);
+  for (let i = 0; i < 30; i++) expect((await login(`wrong password ${i}`, `198.51.100.${i + 1}`)).status).toBe(401);
+  expect((await login(PASSWORD, "192.0.2.99")).status).toBe(429); // unbekannte Adresse
+  expect((await login(PASSWORD, "192.0.2.1")).status).toBe(201); // von hier kam schon eine Anmeldung
+  expect((await call("POST", "/account/v1/recovery-codes", session, { current: "wrong password" }, "192.0.2.99")).status).toBe(401);
+  expect((await call("POST", "/account/v1/recover", "", { login: LOGIN, code: codes[0], password: "recovered password 1" }, "192.0.2.99")).status).toBe(201);
+}, 30_000);
+
+it("limits the password checks of a signed-in device by itself", async () => {
+  const { call } = server();
+  await call("POST", "/account/v1/setup", TOKEN, { login: LOGIN, password: PASSWORD });
+  const login = async () => (await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD })).json.token as string;
+  const a = await login(), b = await login();
+  const codes = (token: string, current: string, from: string) => call("POST", "/account/v1/recovery-codes", token, { current }, from);
+  for (let i = 0; i < 10; i++) expect((await codes(a, `wrong password ${i}`, `198.51.100.${i + 1}`)).status).toBe(401);
+  expect((await codes(a, PASSWORD, "192.0.2.1")).status).toBe(429);
+  expect((await codes(b, PASSWORD, "192.0.2.1")).status).toBe(201);
+}, 30_000);
+
+it("ends every other access of the owner, but not those of an admin", async () => {
+  const { call } = server();
+  const codes = (await call("POST", "/account/v1/setup", TOKEN, { login: LOGIN, password: PASSWORD })).json.recoveryCodes as string[];
+  const invite = (await call("POST", "/members/v1/invites", TOKEN, { login: "admin@example.org", role: "admin" })).json.code as string;
+  const admin = (await call("POST", "/members/v1/join", "", { code: invite, password: "the admin password", name: "Admin" })).json.token as string;
+  const works = async (token: string) => (await call("GET", "/sync/v2/info", token)).status;
+  const others = async () => [
+    (await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD })).json.token as string,
+    (await call("POST", "/devices", TOKEN, { name: "Phone" })).json.token as string,
+  ];
+  const me = (await call("POST", "/account/v1/login", "", { login: LOGIN, password: PASSWORD })).json.token as string;
+  const appEntries = async () => ((await call("GET", "/devices", TOKEN)).json.devices as { scope?: string }[]).filter((d) => d.scope === "mcp").length;
+
+  const first = await others();
+  expect((await call("POST", "/devices/mcp", TOKEN, { name: "App" })).status).toBe(201);
+  expect((await call("POST", "/account/v1/password", me, { current: PASSWORD, password: PASSWORD, signOutOthers: true })).json).toEqual({ ok: true, signedOut: 3 });
+  for (const token of first) expect(await works(token)).toBe(401);
+  expect(await appEntries()).toBe(0);
+  expect([await works(me), await works(admin), await works(TOKEN)]).toEqual([200, 200, 200]);
+
+  const second = [me, ...(await others())];
+  await call("POST", "/devices/mcp", TOKEN, { name: "App" });
+  const back = await call("POST", "/account/v1/recover", "", { login: LOGIN, code: codes[0], password: "recovered password 1" });
+  for (const token of second) expect(await works(token)).toBe(401);
+  expect(await appEntries()).toBe(0);
+  expect([await works(back.json.token as string), await works(admin)]).toEqual([200, 200]);
+}, 30_000);
+
 it("recognises requests from the machine itself", () => {
   const req = (remoteAddress: string, headers: Record<string, string> = {}) => ({ socket: { remoteAddress }, headers }) as unknown as IncomingMessage;
   expect(isLoopbackRequest(req("127.0.0.1"))).toBe(true);

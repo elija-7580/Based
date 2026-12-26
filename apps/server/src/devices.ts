@@ -65,13 +65,18 @@ export class OwnerDevices {
     return before > 0;
   }
 
+  /** Nur eine Anzeige: lässt sie sich gerade nicht speichern (Platte voll), bleibt das Gerät trotzdem angemeldet. */
+  private saveSeen(id: string, now: number) {
+    try { this.db.run("UPDATE owner_devices SET last_seen = ? WHERE id = ?", [now, id]); } catch { /* beim nächsten Mal */ }
+  }
+
   /** Gibt es den Eintrag noch? Merkt sich „zuletzt gesehen“ wie `check` (Anmeldung über OAuth, mcp-oauth.ts). */
   touch(id: string): boolean {
     const r = this.db.all("SELECT last_seen FROM owner_devices WHERE id = ?", [id])[0];
     if (!r) return false;
     const now = this.now(), last = this.seen.get(id) ?? (r.last_seen == null ? 0 : Number(r.last_seen));
     this.seen.set(id, now);
-    if (now - last > 60_000) this.db.run("UPDATE owner_devices SET last_seen = ? WHERE id = ?", [now, id]);
+    if (now - last > 60_000) this.saveSeen(id, now);
     return true;
   }
 
@@ -84,7 +89,7 @@ export class OwnerDevices {
     if (id.startsWith("mcp-") !== (scope === "mcp")) return undefined;
     const last = this.seen.get(id) ?? (r.last_seen == null ? 0 : Number(r.last_seen));
     this.seen.set(id, now);
-    if (now - last > 60_000) this.db.run("UPDATE owner_devices SET last_seen = ? WHERE id = ?", [now, id]);
+    if (now - last > 60_000) this.saveSeen(id, now);
     return { ...(scope === "mcp" ? { scope } : {}), id, name: String(r.name), createdAt: Number(r.created), lastSeenAt: now };
   }
 }

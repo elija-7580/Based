@@ -25,9 +25,11 @@ for (const ext of ["js", "css"]) {
   if (!ok) failed = true;
 }
 {
-  const file = readdirSync(dir).find((f) => /^store\.worker-.*\.js$/.test(f));
-  if (!file) throw new Error("no store.worker-*.js in dist/assets");
-  const kb = gzipSync(readFileSync(join(dir, file))).length / 1024;
+  // Startdatei und der Teil, den sie sofort importiert (scripts/worker-entry.ts), heißen beide store.worker-*.
+  const files = readdirSync(dir).filter((f) => /^store\.worker-.*\.js$/.test(f));
+  if (!files.length) throw new Error("no store.worker-*.js in dist/assets");
+  const file = files.join(" + ");
+  const kb = files.reduce((sum, f) => sum + gzipSync(readFileSync(join(dir, f))).length, 0) / 1024;
   const ok = kb <= BUDGET_KB.worker;
   console.log(`${ok ? "ok  " : "OVER"} ${file}: ${kb.toFixed(0)} kB gzip (budget ${BUDGET_KB.worker} kB)`);
   if (!ok) failed = true;

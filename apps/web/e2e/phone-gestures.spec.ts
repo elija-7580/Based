@@ -94,7 +94,7 @@ test("holding the plus, sliding to an entry and letting go creates it", async ({
     send("touchstart");
     await new Promise(done => setTimeout(done, 400));
     const items = [...document.querySelectorAll(".nf-menu [role=menuitem]")];
-    const target = items.find(item => item.textContent === to)?.getBoundingClientRect();
+    const target = items.find(item => to && item.textContent?.startsWith(to))?.getBoundingClientRect();
     p = { ...p, clientX: target ? target.x + 40 : 8, clientY: target ? target.y + target.height / 2 : 8 };
     send("touchmove");
     send("touchend", true);

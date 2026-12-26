@@ -5,6 +5,7 @@ import {
   addRow, deleteRows, duplicateRow, propertyOf, setTaskRepeat, setValue, pv, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs,
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type RowGroup, type TaskRepeat,
 } from "@based/core";
+import { hasAppRows } from "../logic/appRows.js";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { CellView } from "../cells/CellView.js";
 import { ClearSearch, RowNoun, useDB } from "../context.js";
@@ -63,6 +64,7 @@ export function GestureNote({ note, onDone }: { note: NoteAction; onDone: () => 
 export function useAddRow(view: DatabaseView) {
   const { store, db, scope, engine } = useDB();
   return (groupID: string | null, option?: { before: string } | { after: string } | { title: string; position?: { before: string } | { after: string } | "start" }) => {
+    if (hasAppRows(store, db)) return undefined;
     const shown = scoped(view, scope);
     const id = addRow(store, db.id, { values: newRowValues(db, shown, groupProperty(db, view), groupID),
       ...(option && ("title" in option ? option : { position: option })) });
@@ -130,8 +132,10 @@ export function RowMenu({ row, anchor, onClose }: { row: Block; anchor: Anchor; 
       {shared.map((a) => <MenuItem key={a.label} onClick={() => { onClose(); a.run(); }}>{a.label}</MenuItem>)}
       {!locked && (
         <>
-          <MenuItem icon={<Icon name="copy" />} onClick={() => { duplicateRow(store, row.id); onClose(); }}>Duplicate</MenuItem>
-          <MenuSeparator />
+          {!hasAppRows(store, db) && <>
+            <MenuItem icon={<Icon name="copy" />} onClick={() => { duplicateRow(store, row.id); onClose(); }}>Duplicate</MenuItem>
+            <MenuSeparator />
+          </>}
           <MenuItem icon={<Icon name="trash" />} danger onClick={() => { deleteRows(store, [row.id]); onClose(); }} testID="row-delete">Delete</MenuItem>
         </>
       )}

@@ -58,7 +58,7 @@ const THEY: Record<MailInviteAnswer, string> = { accepted: "accepted", tentative
 interface InviteButton { id: string; label: string; variant?: "primary" | "ghost"; run: () => void; busy?: boolean }
 export interface InviteView {
   method: MailInvite["method"]; answer?: MailInviteAnswer | undefined; /** Einladung mit Kopf und Knöpfen, sonst nur ein Satz (Antwort eines Gasts). */ title?: string;
-  /** Wann, dann was dazu gehört. */ when?: string; facts?: string; state?: string; buttons: InviteButton[]; busy: boolean; /** Wartet auf eine Antwort. */ ask: boolean; quiet: boolean;
+  /** Wann, dann was dazu gehört. */ when?: string; facts?: string; state?: string; /** Was zur selben Zeit schon im Kalender steht. */ clash?: string | undefined; buttons: InviteButton[]; busy: boolean; /** Wartet auf eine Antwort. */ ask: boolean; quiet: boolean;
 }
 
 /** Was an der Einladung steht und was man damit tun kann. Der Browser und die iPhone-App (mobile/NativeMail.tsx) zeichnen dasselbe. */
@@ -132,8 +132,9 @@ export function useInvite(m: MailMessage, store: MailStore, client: StoreClient 
     : [invite.answer && !again ? SAID[invite.answer] : undefined,
       linked ? "It is in your Based calendar." : twin ? `It is already in ${twin.calendarID === LOCAL_CALENDAR.id ? "your Based calendar" : twin.calendar ? `“${twin.calendar}”` : "your calendar"}.` : undefined,
       linked && invite.repeats && !invite.recurrence ? "Only the first date was added." : undefined,
-      invite.answer !== "declined" && !past && events ? clash ? `Overlaps with “${clash.title}”.` : linked || twin ? undefined : "Nothing else is planned then." : undefined,
+      invite.answer !== "declined" && !past && events && !clash ? linked || twin ? undefined : "Nothing else is planned then." : undefined,
       past ? "This event is over." : undefined].filter(Boolean).join(" ");
+  const overlap = clash && invite.method !== "cancel" && !invite.later && invite.answer !== "declined" && !past ? `Overlaps with “${clash.title}”.` : undefined;
   const ask = invite.canAnswer && !past && (!invite.answer || again);
   const button = (id: string, label: string, run: () => void, variant?: InviteButton["variant"], waits = false): InviteButton => ({ id, label, run, ...(variant ? { variant } : {}), ...(waits ? { busy: true } : {}) });
   const buttons = [
@@ -145,7 +146,7 @@ export function useInvite(m: MailMessage, store: MailStore, client: StoreClient 
       : open && !past && !twin && (!invite.canAnswer || invite.occurrence || (invite.answer && invite.answer !== "declined" && !again))
         ? [button("add", "Add to calendar", () => void run("calendar", save, "The event could not be added."), "ghost", busy === "calendar")] : []),
   ];
-  return { method: invite.method, answer: invite.answer, title: invite.title, when: inviteWhen(invite), facts, state, buttons, busy: !!busy, ask: !!ask, quiet: !ask && !!invite.canAnswer };
+  return { method: invite.method, answer: invite.answer, title: invite.title, when: inviteWhen(invite), facts, state, clash: overlap, buttons, busy: !!busy, ask: !!ask, quiet: !ask && !!invite.canAnswer };
 }
 
 export function InviteNote({ m, store, client }: { m: MailMessage; store: MailStore; client?: StoreClient | undefined }) {
@@ -157,7 +158,7 @@ export function InviteNote({ m, store, client }: { m: MailMessage; store: MailSt
       <p className="t-label mail-invite-title">{v.title}</p>
       <p className="mail-invite-when">{v.when}</p>
       {v.facts ? <p className="t-desc mail-invite-line">{v.facts}</p> : null}
-      {v.state ? <p className="t-desc mail-invite-line" role="status" data-testid="mail-invite-state">{v.state}</p> : null}
+      {v.state || v.clash ? <p className="t-desc mail-invite-line" role="status" data-testid="mail-invite-state">{[v.state, v.clash].filter(Boolean).join(" ")}</p> : null}
       <div className="mail-invite-actions" data-quiet={v.quiet ? "" : undefined}>
         {v.buttons.map((b) => <BasedButton key={b.id} label={b.label} {...(b.variant ? { variant: b.variant } : {})} busy={!!b.busy} disabled={v.busy} onClick={b.run} />)}
       </div>

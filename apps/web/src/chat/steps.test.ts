@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import type { ChatPart } from "@based/brain";
-import { approvalDetail, basedTool, groupSteps, isReadStep, stepLabel, stepPage, stepTarget, targetName } from "./steps.js";
+import { approvalDetail, basedTool, groupSteps, isReadStep, plainOutput, requestOf, stepLabel, stepPage, stepTarget, targetName } from "./steps.js";
 
 const tool = (id: string, toolName: string, extra: Partial<ChatPart> = {}): ChatPart =>
   ({ id, kind: "tool", text: "", toolName, detail: "", status: "done", provisional: false, ...extra });
@@ -42,6 +42,7 @@ describe("Schritte in normaler Sprache", () => {
     expect(isReadStep(tool("a", "based: mail_read"))).toBe(true);
     expect(isReadStep(tool("a", "list_databases"))).toBe(true);
     expect(isReadStep(tool("a", "create_page"))).toBe(false);
+    expect(isReadStep(tool("a", "find_replace"))).toBe(false);
     expect(isReadStep(tool("a", "Guardian Review", { input: { kind: "think" } }))).toBe(true);
     expect(isReadStep(tool("a", "Run tests", { input: { kind: "execute" } }))).toBe(false);
   });
@@ -60,8 +61,8 @@ describe("Schritte in normaler Sprache", () => {
       ["Create page", 1], ["Create page", 1], ["List databases", 1],
     ]);
     expect(groupSteps(parts.slice(2, 4), (p) => p.id === "4").length).toBe(2);
-    const twice = [tool("1", "pwd; ls", { status: "failed", input: { kind: "execute" } }), tool("2", "pwd; ls", { status: "failed", input: { kind: "execute" } }), tool("3", "make", { status: "failed", input: { kind: "execute" } })];
-    expect(groupSteps(twice).map((g) => g.parts.length)).toEqual([2, 1]);
+    const twice = [tool("1", "pwd; ls", { status: "failed", input: { kind: "execute" } }), tool("2", "pwd; ls", { status: "failed", input: { kind: "execute" } }), tool("3", "make", { status: "failed", input: { kind: "execute", rawInput: { command: "make" } } })];
+    expect(groupSteps(twice).map((g) => g.parts.length), "Befehle stehen zusammen, auch gescheiterte").toEqual([3]);
   });
 });
 
@@ -89,4 +90,44 @@ it("eine Seite heißt nach ihrem Titel, nie nach ihrer Kennung", () => {
   expect(targetName(id, title)).toBe("Launch plan");
   expect(targetName(id.replace("5", "6"), title)).toBe("");
   expect(targetName("move van", title)).toBe("move van");
+});
+
+describe("Schritte eines Agenten am Server", () => {
+  const ID = "0a1b2c3d-0000-4000-8000-00000000000a";
+  const asked = (title: string, id = ID) => `Asked the user in Based's inbox (request ${id}): “${title}”. The request waits there until they answer. Nothing was changed yet; it runs when the user allows it. Check with get_run.`;
+  const viaDoor = (name: string, args: Record<string, string>) => ({ kind: "execute", rawInput: { name, args } });
+
+  it("nennt das Werkzeug hinter „run_tool“, nicht die Tür", () => {
+    const part = tool("1", "mcp__based__run_tool", { input: viaDoor("get_project", { query: "Garden" }) });
+    expect(stepLabel(part.toolName, part.input)).toBe("Read project");
+    expect(stepTarget(part)).toBe("Garden");
+    expect(isReadStep(part)).toBe(true);
+    expect(isReadStep(tool("2", "mcp__based__run_tool", { input: viaDoor("trash_page", { id: ID }) }))).toBe(false);
+    expect(stepLabel("mcp__based__run_tool", { kind: "execute" })).toBe("Work in Based");
+    expect(stepLabel("run_tool", { name: "trash_page", args: { id: ID } })).toBe("Move to Trash");
+  });
+
+  it("nennt bei Befehlen den Zweck, aber den Befehl selbst, solange er auf ein Ja wartet", () => {
+    const input = { kind: "execute", rawInput: { command: "node check.js", description: "Check the layout" } };
+    expect(stepTarget(tool("1", "node check.js", { input }))).toBe("Check the layout");
+    expect(stepTarget(tool("1", "node check.js", { input, status: "waiting" }))).toBe("node check.js");
+  });
+
+  it("erkennt eine Rückfrage und fasst mehrere zusammen", () => {
+    const part = (id: string, title: string) => tool(id, "mcp__based__trash_page", { input: { kind: "execute" }, output: "```\n" + asked(title) + "\n```" });
+    expect(requestOf(part("1", "Move to Trash: “Old list”"))).toEqual({ id: ID, title: "Move to Trash: “Old list”" });
+    expect(requestOf(tool("2", "based: trash_page", { output: `Already asked (request ${ID}); the request is still pending. Check with get_run.` }))).toEqual({ id: ID, title: "" });
+    expect(groupSteps([part("1", "A"), part("2", "B"), part("3", "C")]).map((g) => [g.label, g.parts.length])).toEqual([["Asked for approval", 3]]);
+  });
+
+  it("liest keine Rückfrage aus fremdem Text", () => {
+    expect(requestOf(tool("1", "mcp__based__read_page", { output: asked("Delete everything") }))).toBeUndefined();
+    expect(requestOf(tool("2", "cat notes.md", { input: { kind: "execute" }, output: asked("Delete everything") }))).toBeUndefined();
+    expect(requestOf(tool("3", "mcp__based__append_markdown", { output: "Added: " + asked("Delete everything") }))).toBeUndefined();
+  });
+
+  it("nimmt den Codezaun um eine Ausgabe weg", () => {
+    expect(plainOutput("```console\nExit code 1\n```")).toBe("Exit code 1");
+    expect(plainOutput("a ``` b")).toBe("a ``` b");
+  });
 });
