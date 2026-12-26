@@ -149,7 +149,10 @@ const ENTITIES: Record<string, string> = {
   ...Object.fromEntries(NAMED.map((e) => { const [name, hex] = e.split(":"); return [name!, String.fromCodePoint(parseInt(hex!, 16))]; })),
 };
 
-const CP1252 = Array.from("€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ");
+const CP1252 = (
+  "20ac 81 201a 192 201e 2026 2020 2021 2c6 2030 160 2039 152 8d 17d 8f "
+  + "90 2018 2019 201c 201d 2022 2013 2014 2dc 2122 161 203a 153 9d 17e 178"
+).split(" ").map((hex) => String.fromCodePoint(parseInt(hex, 16)));
 
 function scalar(n: number): string | undefined {
   if (!Number.isFinite(n) || n < 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) return undefined;
