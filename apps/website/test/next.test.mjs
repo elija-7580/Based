@@ -102,14 +102,16 @@ test("The folder the server hands out is what the sources build", () => {
 
 test("Visits are counted only after a yes, and the privacy policy describes this site", () => {
   const code = readFileSync(new URL("../src/next/client/visits.mjs", import.meta.url), "utf8");
-  const visit = (stored) => {
+  const visit = (stored, screen = {}) => {
     const store = new Map(stored ? [["based-analytics-consent", stored]] : []), clicks = {}, scripts = [], node = (k) => ({ hidden: true, addEventListener: (_, f) => { clicks[k] = f; }, focus() {}, closest: () => ({}), querySelector: (q) => node(q) }), slip = node("slip");
-    const M = { window: {}, location: { origin: "https://basednotes.app", pathname: "/download/", search: "?i=secret" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, document: { head: { append: (s) => scripts.push(s.src) }, createElement: () => ({}), querySelector: (q) => (q === "[data-visits]" ? slip : node(q)) } };
+    const M = { matchMedia: () => ({ matches: Boolean(screen.phone) }), scrollY: 0, innerHeight: 660, addEventListener: (_, f) => { clicks.scroll = f; }, removeEventListener: () => {}, window: {}, location: { origin: "https://basednotes.app", pathname: "/download/", search: "?i=secret" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, document: { head: { append: (s) => scripts.push(s.src) }, createElement: () => ({}), querySelector: (q) => (q === "[data-visits]" ? slip : node(q)) } };
     new vm.Script(`${code.replace(/^export /gm, "")}\nstart();`).runInNewContext(M);
     return { M, slip, clicks, scripts, store };
   };
   const first = visit(); assert.equal(first.slip.hidden, false); assert.deepEqual(first.scripts, []);
   first.clicks["[data-yes]"](); assert.deepEqual(first.scripts, ["/matomo.js"]); assert.equal(first.slip.hidden, true); assert.ok(!JSON.stringify(first.M.window).includes("secret"), "an invitation link must not reach the statistics");
+  const phone = visit(undefined, { phone: true }); assert.equal(phone.slip.hidden, true, "on a phone the question must not cover the app on the first screen");
+  phone.M.scrollY = 700; phone.clicks.scroll(); assert.equal(phone.slip.hidden, false);
   const no = visit(); no.clicks["[data-no]"](); assert.deepEqual(no.scripts, []); assert.equal(no.store.get("based-analytics-consent"), "declined");
   assert.deepEqual([visit("declined").scripts, visit("declined").slip.hidden, visit("accepted").scripts], [[], true, ["/matomo.js"]]);
   each((p) => /<aside class="vis[^>]* hidden>/.test(p.html) && p.html.includes("data-visits-again") ? null : "no way to change the answer");
@@ -178,6 +180,21 @@ test("The areas on the home page are the ones in the sidebar of the app, and eac
     }
     assert.ok(css.includes(`.folder:has([value=${id}]:checked) [data-area=${id}]`), `the tab ${id} opens nothing`);
   }
+});
+
+test("On a phone the app is shown at phone width, and nothing is hidden for good", () => {
+  const size = (f) => { const b = readFileSync(join(OUT, f)); return `${b.readUInt16LE(26) & 0x3fff} ${b.readUInt16LE(28) & 0x3fff}`; }; let seen = 0;
+  each((p) => attrs(p.html, /<figure class="shot"([\s\S]*?)<img/g).map((f) => {
+    if (f.startsWith(" data-wide")) return null;
+    // Whole screens, 860 wide. A piece of a wide window is cut off on the right.
+    const narrow = [...f.matchAll(/<source media="\(max-width: 640px\)[^"]*" srcset="([^"]+)" width="(\d+)" height="(\d+)">/g)]; seen += narrow.length;
+    return narrow.length === 2 && narrow.every(([, file, w, h]) => w === "860" && size(file) === `${w} ${h}`) ? null : `no picture for phones: ${f.slice(0, 120)}`;
+  }));
+  assert.ok(seen > 20);
+  // Footer and contract are folded by the script on a phone. The pages carry them open, for search engines and without a script.
+  each((p) => attrs(p.html, /<details([^>]*data-fold[^>]*)>/g).every((d) => d.includes(" open")) && (p.html.match(/data-fold/g) ?? []).length >= 6 ? null : "a list starts folded");
+  // iOS zooms into a page when a field has smaller letters.
+  assert.match(readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8"), /\.win input, \.win textarea, \.quick > input \{ font-size: 16px; \}/);
 });
 
 test("The home page says what the app is and shows it before anything else", () => {

@@ -58,7 +58,8 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
 | `lib/paper.mjs`, `client/paper.mjs` | Laufzettel mit Brief, Arbeitsvertrag, Rechnung, Liste zum Durchstreichen. Eine Unterschrift bleibt im Speicher der Seite und wird nirgends gesichert |
 | `demo/` | die bedienbare kleine App: `world` (Beispieldaten), `views` (Zustand zu HTML), `act` (Zustand ändern), `scenes` und `minis` (kleine Beispiele neben einem Absatz) |
 | `client/` | im Browser: `morph` (Dinge wandern von ihrem alten an ihren neuen Platz), `demo`, `site` |
-| `shots/` | Bilder aus der echten App, nur Beispieldaten: `<name>-light.webp`, `-dark.webp`, `-1360.webp`; tauschen = Datei ersetzen |
+| `shots/` | Bilder aus der echten App, nur Beispieldaten: `<name>-light.webp`, `-dark.webp`, `-1360.webp`; tauschen = Datei ersetzen. Bis 640 px `<name>-phone-light.webp`, `-dark.webp`: ganze Bildschirme, 860 breit, Höhe in `PHONE` (`lib/html.mjs`). Ohne Handybild fehlt das Bild dort |
+| Handy (bis 640 px) | Block „Handy“ am Ende von `site.css`: dichte Listen, kleine Zeichnungen, Tippflächen um 40 px, Felder mit 16 px. Fußzeile und Vertrag ab § 3 klappt `client/site.mjs` zu (`data-fold`), im HTML sind sie offen. Nichts läuft rechts aus dem Bild: Bilder, Board, Tastatur, Plan und Befehle passen in die Breite |
 | `og/` | ein Bild je Seite für geteilte Links |
 | `icons/` | Symbole für Startbildschirm, Lesezeichen und ältere Browser |
 

@@ -24,5 +24,10 @@ export function start() {
   again.closest("li").hidden = false;
   again.addEventListener("click", () => { slip.hidden = false; slip.querySelector("[data-yes]").focus(); });
   const v = read();
-  if (v === "accepted") count(); else slip.hidden = Boolean(v);
+  if (v === "accepted") count();
+  else if (!v) {
+    // On a phone the slip would cover the app on the first screen, so it waits until somebody has scrolled past it.
+    const show = () => { if (matchMedia("(max-width: 640px)").matches && scrollY < innerHeight * 0.9) return; removeEventListener("scroll", show); if (!read()) slip.hidden = false; };
+    addEventListener("scroll", show, { passive: true }); show();
+  }
 }

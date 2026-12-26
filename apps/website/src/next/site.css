@@ -109,7 +109,7 @@ main:focus-visible, [data-demo]:focus-visible { outline: none; }
 .mn-p a:hover, .mn-p a:focus-visible { background: var(--wash); }
 .mn-p h5 { padding: 8px 10px 4px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .top-r { display: flex; align-items: center; gap: 8px; }
-.burger { display: none; }
+.burger { display: none; } .bg-p summary { display: flex; align-items: center; justify-content: space-between; list-style: none; } .bg-p summary::-webkit-details-marker { display: none; } .bg-p summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 6px 0 0; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .2s var(--ease); } .bg-p [open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
 @keyframes drop { from { opacity: 0; transform: translateY(-4px); } }
 
 /* Knöpfe: weiß mit weicher Kante; Blau nur für die eine Entscheidung */
@@ -217,7 +217,7 @@ h1 .pen, h2 .pen { stroke-width: 1.1; } p .pen-strike, td .pen-strike { top: .24
 .window img { display: block; width: 100%; height: auto; }
 .crop { aspect-ratio: 4 / 3; }
 .crop img { width: var(--w, 178%); max-width: none; transform: translate(var(--x, 0), var(--y, 0)); }
-.phone { border-radius: 30px; }
+.phone { border-radius: 30px; } .phones-t { display: none; } .phones-t .btn[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 .phones { display: grid; grid-template-columns: repeat(3, minmax(0, 270px)); gap: 40px; justify-content: center; }
 .cap { margin-top: 16px; font-size: 14.5px; color: var(--muted); }
 
@@ -430,6 +430,9 @@ pre code { padding: 0 !important; background: none !important; font: inherit !im
 .vis { position: fixed; z-index: 40; bottom: 14px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px 20px; width: max-content; max-width: calc(100vw - 32px); padding: 9px 10px 9px 18px; box-shadow: var(--float); font-size: 14px; line-height: 1.45; }
 .vis[hidden] { display: none; } .vis p { margin: 0; } .vis div { display: flex; flex: none; gap: 6px; } .vis .btn { height: 32px; padding: 0 12px; font-size: 14px; }
 @media (max-width: 820px) { .vis { flex-direction: column; align-items: stretch; width: min(420px, calc(100vw - 32px)); padding: 14px 16px 16px; } .vis .btn { flex: 1; height: 38px; } }
+/* Die Listen sind offen und nicht anklickbar, solange Platz ist. */
+.foot-c summary { list-style: none; } .foot-c summary::-webkit-details-marker { display: none; }
+@media (min-width: 641px) { .foot-c summary { pointer-events: none; } .con-d > summary { display: none; } }
 .foot h2 { font: 650 14.5px/1.4 var(--font); letter-spacing: 0; }
 .foot li { margin-top: 8px; }
 .foot li a, .foot-b a { color: var(--muted); text-decoration: none; }
@@ -654,7 +657,7 @@ pre code { padding: 0 !important; background: none !important; font: inherit !im
   .ts, .ts:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ln, .rl { grid-auto-flow: row; } .ln section > p { min-height: 0; } .rl > li + li::before { left: 28px; top: -13px; width: 2px; height: 14px; } .cc3 { grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 460px; } .vw { grid-template-columns: repeat(3, minmax(0, 1fr)); } .sw > li > div { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-  .fc.one .scr { position: static; margin-top: 10px; } .fc.one li:last-child { padding-right: 0; } .tbl.vs.cmp tr > td:last-child { margin: 12px -12px 0; padding: 10px 12px 12px; border-radius: var(--r-lg); }
+  .fc.one .scr { position: static; margin-top: 10px; } .fc.one li:last-child { padding-right: 0; } .tbl.vs.cmp tr > td:last-child { margin: 12px 0 0; padding: 10px 14px 12px; border-radius: var(--r-lg); }
   .band.on > .wrap { padding: 56px 0 72px; } .th > div, .th-h, .fc, .sh, .gp > div, .sw > li, .ts:has(> :nth-child(n):nth-child(n)) { grid-template-columns: minmax(0, 1fr); } .ch { max-width: 100%; white-space: normal; overflow-wrap: anywhere; } .th-h, .gp-h { display: none !important; } .th > :first-child { border-top-color: var(--line); }
   .th .hand { font-size: 23px; } .ty { grid-template-columns: minmax(0, 1fr); gap: 8px; } .ty > li:nth-child(2) .ty-l { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; } .ty > li:nth-child(2) > .ty-in { align-self: center; } .ty-in { padding: 14px 8px 14px 16px; } .ty-in code { font-size: 15px; } .ty-l { margin-bottom: 4px; } .fc { gap: 18px; } .fc > * { padding: 22px 20px 22px; } .fc > :last-child { margin-top: 0; } .f-d > div { grid-template-columns: 96px minmax(0, 1fr); }
   .gp { display: grid; gap: 28px; } .gp > div > *, .gp > :nth-child(2) > * { border: 0; padding: 0 0 12px; } .gp > div > :last-child, .gp > :last-child > :last-child { padding: 14px 16px 16px; border-radius: var(--r-lg); }
@@ -668,6 +671,55 @@ pre code { padding: 0 !important; background: none !important; font: inherit !im
   .join .btn { flex: 1 1 100%; } .join input[type=email] { flex-basis: 100%; } .phones { grid-template-columns: repeat(3, 230px); overflow-x: auto; justify-content: start; gap: 18px; margin-inline: -16px; padding: 4px 16px 20px; scroll-snap-type: x mandatory; } .phones > * { scroll-snap-align: center; } .crop { aspect-ratio: 1; } .crop img { width: 260%; } .band .window:not(.crop):not(.phone) { overflow: hidden; } 
   .scene { padding: 18px; } .foot-c { grid-template-columns: repeat(2, minmax(0, 1fr)); } .con { margin-inline: -4px; padding: 30px 22px 26px; } .con-s { grid-template-columns: minmax(0, 1fr); gap: 24px; } .inv-w { margin-inline: -16px; padding: 28px 16px; border-radius: 0; } .inv { padding: 22px 20px 18px; } .slip { padding: 20px 18px; } .slip td:first-child, .slip thead th:first-child { display: none; } .slip th, .slip td { padding-right: 10px; } .slip tbody th { width: 72px; } .slip td:last-child { width: 96px; } .letter { padding: 18px 18px 16px; } .fl-t { grid-template-columns: minmax(0, 1fr); align-content: center; padding: 10px 16px; } .fl-t a { grid-column: 1; grid-row: auto; justify-self: start; } .shaft { padding-bottom: calc(62.5% + 128px); } .cab-s { padding: 14px 16px; gap: 8px; } .cab-s pre { font-size: 12px; line-height: 1.6; } .cab-s p { font-size: 14px; } .crumb { flex-wrap: wrap; gap: 2px 16px; } .xos { gap: 2px 20px; } .tbl.comp tbody th { width: auto; padding: 4px 0 0; font-size: 20px; } .tbl.comp td { padding: 0 0 4px; font-size: 16px; } .tbl.comp td::before { display: none !important; }
   .paths:has(> :nth-child(5):last-child) > :nth-child(n) { grid-column: 1 / -1; } .stk-l > * { grid-template-columns: minmax(0, 1fr) auto; } .stk-l p { grid-column: 1 / -1; grid-row: 2; } .mt-l li { grid-template-columns: minmax(0, 1fr) auto; } .mt-t { grid-column: 1 / -1; justify-self: start; } .mt-l .ab, .mt-k { grid-column: 1 / -1; justify-self: start; } .tbl.cmp thead { display: none; } .tbl.cmp, .tbl.cmp tbody, .tbl.cmp tr, .tbl.cmp th, .tbl.cmp td { display: block; width: auto; padding: 0; border: 0; } .tbl.cmp tr { padding: 16px 0; border-top: 1px solid var(--line); } .tbl.cmp td { margin-top: 8px; } .tbl.cmp td::before { content: attr(data-h); display: block; font-size: 13.5px; font-weight: 600; color: var(--muted); } .top-r .btn { height: 34px; padding: 0 12px; }
+}
+/* Handy: dieselbe Seite, nur kürzer. Die App steht auf dem ersten Bildschirm, Listen sind dicht, Zeichnungen klein,
+   und was sich antippen lässt, ist etwa 40 px hoch. Fußzeile und Vertrag klappt client/site.mjs zu ([data-fold]). */
+@media (max-width: 640px) {
+  /* Kopf */
+  .top-in { height: 60px; gap: 12px; } .bg-p { top: 60px; height: calc(100dvh - 60px); padding: 4px 16px 40px; } .bg-p details a { padding: 11px 0; } .top-r .btn { height: 38px; } .burger > summary { width: 44px; height: 44px; margin-inline-end: -10px; }
+  .top-r > .btn { transition: opacity .16s linear, visibility .16s; } [data-form] .top-r > .btn { opacity: 0; visibility: hidden; }
+  /* Einstieg */
+  .intro { padding-top: 14px; } .intro h1 { font-size: clamp(29px, 8.7vw, 44px); line-height: 1.05; } .intro .lead { margin-top: 12px; font-size: 16.5px; line-height: 1.45; } .intro .join { margin: 16px 0 14px; } .intro-f .hand { margin: 0 0 10px 6px; font-size: 20px; } .intro-w::before { height: 90px; }
+  .page-h { padding: 18px 0 28px; gap: 18px; } .page-h h1 { font-size: clamp(29px, 8.4vw, 44px); } .page-h .lead { font-size: 17px; line-height: 1.5; } .fig { margin-bottom: -28px; } .fig .ink { --u: .8px; }
+  .band > .wrap { padding: 12px 0 52px; } .band.on > .wrap { padding: 40px 0 52px; } .desk + .band > .wrap, .desk-h + .band.flush > .wrap { padding-top: 40px; } .band.flush > .wide { padding-bottom: 44px; } .band > .wrap + .wide { margin-top: -28px; } .head { gap: 10px; margin-bottom: 22px; } .head h2 { font-size: clamp(25px, 7.2vw, 38px); line-height: 1.1; } .head p { font-size: 16.5px; }
+  .more { margin-top: 10px; padding: 9px 0; }
+  /* App zum Ausprobieren: 16 px im Feld, sonst zoomt iOS die Seite */
+  .win { height: 602px; } .win[data-bare][data-screen=mail] { height: 706px; } .win[data-bare][data-screen=mail] .a-mail { grid-template-rows: 228px minmax(0, 1fr); } .win[data-bare][data-screen=tasks] { height: 624px; } .win[data-bare][data-screen=calendar] { height: 646px; } .win input, .win textarea, .quick > input { font-size: 16px; } .ar .ava { display: none; } .a-col { padding-top: 16px; } .say { z-index: 1; } .say::before { content: ""; position: absolute; z-index: -1; inset: -26px -14px -13px; background: linear-gradient(transparent, var(--bg) 24px); pointer-events: none; }
+  .win[data-bare]::after { content: ""; position: absolute; z-index: 2; inset: auto 0 0; height: 34px; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
+  .tabs2 { justify-content: space-between; gap: 0; padding-inline: 12px; } .tabs2 button { padding: 0 9px; } .tabs2 .i { display: none; }
+  .win[data-bare][data-screen=database] { height: 490px; } .dbr { height: auto; min-height: 39px; padding-block: 7px; } .dbr strong { white-space: normal; line-height: 1.3; }
+  .ar { height: auto; min-height: 42px; padding-block: 7px; } .ar .ar-t, .tr .tr-t { white-space: normal; line-height: 1.3; } .tr { padding-block: 6px; }
+  .quick > input { text-overflow: ellipsis; } .quick > input::placeholder { font-size: 14px; } .ev { padding: 3px 5px; font-size: 12px; } .ev strong { white-space: nowrap; }
+  .a-board, .a-board.three { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; align-content: start; overflow: visible; } .a-board .bc { grid-template-columns: minmax(0, 1fr); padding-inline: 10px; } .bc > span { flex-wrap: wrap; } .bc em { white-space: nowrap; }
+  /* Der Plan läuft von oben nach unten: zwei Schritte nebeneinander, dann einer nach dem anderen */
+  .pl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 10px; height: auto; min-width: 0; } .pl-e { display: none; } .pl-n { position: relative; left: auto; top: auto; width: auto; min-height: 0; } .pl-n:nth-of-type(n + 3) { grid-column: 1 / -1; } .pl-n:nth-of-type(-n + 2) p { flex-wrap: wrap; gap: 0 8px; } .pl-n:nth-of-type(-n + 2) p span { flex-basis: 100%; margin: 0; }
+  .pl-n:nth-of-type(n + 3)::before, .pl-n:nth-of-type(3)::after { content: ""; position: absolute; bottom: 100%; left: 25%; width: 1.5px; height: 16px; background: var(--edge); } .pl-n:nth-of-type(3)::after { left: 75%; } .pl-n:nth-of-type(n + 4)::before { left: 50%; }
+  .plans .per { min-height: 0; }
+  /* Tastatur in voller Breite, Befehle umbrochen, alle Reiter der Docs auf einen Blick */
+  .scene:has(> .kb) { padding: 14px 10px; } .kb { width: 100%; } .kb, .kb-r { gap: 3px; } .key { flex: 1 1 0; width: auto; min-width: 0; height: 40px; padding: 4px 5px; border-radius: 6px; font-size: 12.5px; } .key small { display: none; } .kb-r:nth-child(2) { padding-inline-start: 6px; } .kb-r:nth-child(3) { padding-inline: 12px 6px; } .kb-r:nth-child(4) { padding-inline: 24px 30px; }
+  pre { padding: 14px 16px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .side-n { flex-wrap: wrap; gap: 4px 0; margin-inline: -8px; font-size: 14.5px; } .side-n a { padding: 8px; }
+  /* Drei Bildschirme der iPhone-App: immer einer ganz, wischen oder oben wählen (client/site.mjs) */
+  .phones { grid-template-columns: repeat(3, 100%); gap: 0; margin-inline: -16px; padding: 4px 0 20px; scrollbar-width: none; } .phones > * { justify-self: center; width: min(280px, 100% - 48px); scroll-snap-stop: always; } .phones-t { display: flex; justify-content: center; gap: 6px; padding-bottom: 14px; }
+  /* Bilder aus der App in Handybreite, immer ganz zu sehen */
+  .shot { width: min(100%, 360px); margin-inline: auto; } .shot[data-wide] { display: none; } .shot .window { aspect-ratio: auto; border-radius: 22px; } .shot .window img { width: 100%; max-width: 100%; transform: none; }
+  /* Was es ersetzt: eine Karte, der alte Name durchgestrichen in der Ecke */
+  .sw { gap: 8px; } .sw > li { gap: 0; } .sw > li > * { grid-area: 1 / 1; } .sw-o { z-index: 1; align-self: start; justify-self: end; padding: 16px 16px 0 0; font: 500 14.5px/1.4 var(--font); letter-spacing: 0; color: #4A4A4F; pointer-events: none; } .sw > li > div { gap: 3px; padding: 13px 16px 14px; } .sw h3 { padding-inline-end: 96px; } .sw p { font-size: 15.5px; line-height: 1.42; }
+  /* Agent und Zettel */
+  .hero { padding-top: 36px; gap: 22px; } .hero h2 { font-size: clamp(25px, 7.2vw, 38px); line-height: 1.08; } .hero .nums { margin-top: 18px; } .nums li { grid-template-columns: 32px minmax(0, 1fr); padding: 10px 0; } .hero .nums h3 { font-size: 17.5px; } .hero .more { margin-bottom: 0; } .crew { display: none; } .hero .errand { margin-bottom: 44px; } .slip { padding: 16px 16px 18px; } .slip td, .slip tbody th { padding-block: 7px; }
+  /* Karten mit Zeichnung: klein neben der Überschrift */
+  .gripes { gap: 10px; } .gripes > :nth-child(n) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; align-items: center; padding: 14px 18px 18px; } .gripes > :nth-child(n) > div { display: contents; } .gripes h3 { font-size: 21px; } .gripes p { grid-column: 1 / -1; margin-top: 8px; font-size: 16px; line-height: 1.48; } .gripes > :nth-child(n) .ink { --u: .58px; grid-area: 1 / 2; align-self: end; max-width: 116px; }
+  .paths { gap: 10px; } .paths > :nth-child(n) { flex-direction: row; align-items: stretch; gap: 14px; min-height: 0; padding: 0 16px 0 18px; } .paths > * > div { flex: 1; min-width: 0; padding: 16px 0 17px; } .paths h3 { font-size: 19px; } .paths p { margin-top: 5px; font-size: 15.5px; line-height: 1.42; } .paths .ink { --u: .52px; flex: none; max-width: 104px; }
+  /* Vertrag */
+  .con-w { padding: 40px 0 52px; gap: 20px; } .con-i > p { margin-top: 10px; font-size: 16.5px; } .con { padding: 22px 20px 20px; } .con-h { padding-bottom: 14px; } .con li { padding-top: 14px; } .con li p { font-size: 16px; line-height: 1.48; } .con-s { gap: 16px; margin-top: 18px; padding-top: 16px; }
+  .con-d > summary { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; min-height: 46px; border-block: 1px solid var(--line); font-weight: 600; cursor: pointer; list-style: none; } .con-d > summary::-webkit-details-marker { display: none; } .con-d + .con-s { border-top: 0; margin-top: 0; }
+  /* Zwei Blätter, Rechnung */
+  .fc { gap: 14px; } .fc > * { padding: 18px 18px 16px; } .fc h3 { padding-bottom: 10px; font-size: 21px; } .fc li { padding: 9px 0; font-size: 16px; line-height: 1.45; } .fc .f-l li { font-size: 14.5px; } .inv-w { gap: 20px; padding: 22px 16px 0; } .inv { padding: 14px 18px 12px; font-size: 16px; } .inv th, .inv td { padding: 9px 0; } .inv tfoot th, .inv tfoot td { padding: 14px 0 8px; } .inv-w .inv { margin-bottom: 0; } .inv-w .ink { --u: .62px; margin-top: 0; }
+  /* Unterschreiben */
+  .end .wrap { padding-top: 40px; gap: 14px; } .end .ink { --u: .72px; margin-top: 4px; } .end .join { margin-top: 16px; }
+  /* Fußzeile: Überschriften zum Aufklappen */
+  .foot { padding: 20px 0 28px; } .foot-c { grid-template-columns: minmax(0, 1fr); gap: 0; } .foot-c > * { border-bottom: 1px solid var(--line); } .foot-c summary { display: flex; align-items: center; justify-content: space-between; min-height: 50px; cursor: pointer; } .foot h2 { font-size: 16.5px; } .foot-c ul { columns: 2; column-gap: 16px; padding-bottom: 14px; } .foot li { margin: 0; break-inside: avoid; } .foot li a, .foot-c button { display: block; width: 100%; padding: 9px 0; font-size: 15px; line-height: 1.4; } .foot-l { margin-top: 28px; } .foot-b { margin-top: 22px; }
+  .foot-c summary::after, .con-d > summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 5px 0 0; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .2s var(--ease); } .foot-c [open] > summary::after, .con-d[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
 }
 /* Kleinste Handys: Name, Warteliste und Menü passen nebeneinander, der Zettel bleibt auf seinem Papier. */
 @media (max-width: 356px) {

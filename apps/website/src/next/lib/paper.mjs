@@ -30,8 +30,10 @@ const CLAUSES = [
   ["Pay", "Based sells no AI credits. One person can bring their own Claude or ChatGPT subscription. A team needs an API key, its own contract with a provider or a model on its own machine."],
   ["Termination", "At any time and without notice. Everything can be exported as Markdown, CSV or a lossless archive, and the code stays public under the AGPL-3.0.", "take the files with you"],
 ];
+const clause = ([h, p, note], i) => `<li><h3>§ ${i + 1} ${h}</h3><p>${p}</p>${note ? `<p class="hand note-m">${note}</p>` : ""}</li>`;
+/** On a phone the clauses after the second are folded ([data-fold], client/site.mjs). */
 export const contract = () => `<section class="desk" data-tone="lilac"><div class="wrap con-w"><div class="con-i"><h2>The agents have a contract.</h2><p>What you can expect from them, in writing. Every clause describes what the app does today.</p><a class="more" href="/agents/">How agents work</a>${art("pen")}</div>
-<div class="sheet con" data-contract><p class="con-h"><strong>Contract of employment</strong><span>between you (the Employer) and your agents (the Agents)</span></p><ol>${CLAUSES.map(([h, p, note], i) => `<li><h3>§ ${i + 1} ${h}</h3><p>${p}</p>${note ? `<p class="hand note-m">${note}</p>` : ""}</li>`).join("")}</ol>
+<div class="sheet con" data-contract><p class="con-h"><strong>Contract of employment</strong><span>between you (the Employer) and your agents (the Agents)</span></p><ol>${CLAUSES.slice(0, 2).map(clause).join("")}</ol><details class="con-d" open data-fold><summary>Read § 3 to § ${CLAUSES.length}</summary><ol start="3">${CLAUSES.slice(2).map((c, i) => clause(c, i + 2)).join("")}</ol></details>
 <div class="con-s"><div><p class="con-n">The Employer</p>${pad("contract", "")}</div><div><p class="con-n">The Agents</p><p class="con-a">Writer<br>Researcher<br>Main agent</p></div></div><p class="con-f" data-contract-says aria-live="polite">Not a legal document. The clauses are true all the same.</p></div></div></section>`;
 
 /* ---------- The invoice ---------- */
