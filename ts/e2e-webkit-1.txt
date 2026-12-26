@@ -1,61 +1,61 @@
-success 66948983a04dc61bcd9e484478f04e699fbfcfd1
-  ✓  360 [webkit] › e2e/shared-accounts.spec.ts:64:3 › Werkzeug: am ersten Gerät verbunden, am zweiten sofort da, Token nur am Server (dark) (18.0s)
-  ✓  363 [webkit] › e2e/shell-layout.spec.ts:119:1 › Rad über einer Inline-Datenbank scrollt die Seite weiter (Elija 11.11.) (6.0s)
-(node:33346) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  365 [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus (4.5s)
-  ✓  364 [webkit] › e2e/shared-accounts.spec.ts:109:1 › ohne Häkchen bleibt es am Gerät und lässt sich später freigeben (7.6s)
-(node:33598) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  366 [webkit] › e2e/sidebar-steady.spec.ts:44:1 › Leiste ohne Private: Favorites und Recent, alle Seiten über die Library (7.5s)
-  ✓  368 [webkit] › e2e/sidebar-steady.spec.ts:79:1 › Recent hält seine Plätze: Öffnen ordnet die Liste nicht um (4.8s)
-  ✓  367 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (light) (14.8s)
-(node:33991) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  369 [webkit] › e2e/sidebar-steady.spec.ts:98:1 › Jeder Eintrag bleibt in jedem Bereich an seinem Platz (7.5s)
-  ✓  371 [webkit] › e2e/sidebar-steady.spec.ts:138:1 › Recent zeigt eine neu geöffnete Seite sofort, auch mit langem Verlauf (5.0s)
-  ✓  372 [webkit] › e2e/sidebar-steady.spec.ts:150:1 › Ein Bereich im Fuß hat dieselbe Spalte: → hinein, ← zurück, Esc in die Seite (4.0s)
-  ✓  370 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (14.4s)
-  ✓  373 [webkit] › e2e/sidebar-steady.spec.ts:169:1 › Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Library bleibt stehen (4.1s)
-(node:34477) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  375 [webkit] › e2e/sidebar-steady.spec.ts:191:1 › „Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist (5.2s)
-  ✓  376 [webkit] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1280×820) (6.0s)
-  ✓  374 [webkit] › e2e/shared-accounts.spec.ts:164:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (12.6s)
-(node:34883) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  377 [webkit] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1728×1000) (5.4s)
-  ✓  379 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (3.6s)
-  ✓  380 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (4.0s)
-  ✓  378 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (14.4s)
-  ✓  381 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.2s)
-(node:35292) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  383 [webkit] › e2e/switch-parity.spec.ts:42:1 › AI-Knopf in der Kopfzeile öffnet und schließt das Chat-Panel (wie ⌘J) (5.3s)
-  ✓  384 [webkit] › e2e/switch-parity.spec.ts:55:1 › ⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts (5.9s)
-  ✓  382 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (14.9s)
-  ✓  385 [webkit] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (4.6s)
-(node:35850) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  387 [webkit] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (7.2s)
-  ✓  386 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (14.9s)
-(node:36227) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  388 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (8.0s)
-  -  390 [webkit] › e2e/switch-parity.spec.ts:149:1 › Bildschirmfotos: Kopfzeile mit AI-Knopf, Writing-Einstellungen, Bildansicht
-  ✓  391 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.8s)
-  -  392 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
-  -  393 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  394 [webkit] › e2e/phone-native-talk.spec.ts:63:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  395 [webkit] › e2e/phone-native-talk.spec.ts:92:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  396 [webkit] › e2e/phone-native-talk.spec.ts:108:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  397 [webkit] › e2e/phone-native-talk.spec.ts:123:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  398 [webkit] › e2e/phone-native-talk.spec.ts:129:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  399 [webkit] › e2e/phone-native-talk.spec.ts:158:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  389 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (13.2s)
-(node:36647) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  400 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (4.4s)
-
-  14 skipped
-  386 passed (19.7m)
+cancelled d2a5a5dae7e17f9f236eb4db2695d997ecb68cbf
+  ✓  253 [webkit] › e2e/navigation-work.spec.ts:117:1 › Sofortiges Enter wartet auf diese Eingabe, kein Klick auf veraltete Treffer (3.0s)
+  ✓  254 [webkit] › e2e/mail.spec.ts:1406:1 › Mail: ⌘ halten zeigt die Tasten auch nach einem Klick in den Text einer HTML-Mail (4.0s)
+  ✓  255 [webkit] › e2e/navigation-work.spec.ts:133:1 › Dateiname und Betreff öffnen Datei und Unterhaltung direkt (4.4s)
+  ✓  256 [webkit] › e2e/mail.spec.ts:1423:1 › Mail-Liste: die Auswahl steht über der Liste, als Kästchen und ruhige Fläche ohne Rahmen je Zeile (2.6s)
+  ✓  257 [webkit] › e2e/navigation-work.spec.ts:151:1 › Auch der Wert einer Textspalte führt zur Zeilenseite (3.2s)
+  ✓  258 [webkit] › e2e/mail.spec.ts:1446:49 › Mail neben der Lesefläche: die Auswahl steht rechts an der Stelle der Mail, die Liste verschiebt sich nicht (light) (5.2s)
+  ✓  259 [webkit] › e2e/navigation-work.spec.ts:171:1 › Ideenablage lädt das Sprachmodell nur nach Bestätigung (3.5s)
+  ✓  261 [webkit] › e2e/navigation-work.spec.ts:214:1 › Beim Verkleinern bleibt das Menü zum Anpinnen im Fenster, Escape gibt den Fokus zurück (2.5s)
+  ✓  260 [webkit] › e2e/mail.spec.ts:1446:49 › Mail neben der Lesefläche: die Auswahl steht rechts an der Stelle der Mail, die Liste verschiebt sich nicht (dark) (4.9s)
+  ✓  262 [webkit] › e2e/navigation-work.spec.ts:234:1 › Lange Seitennamen behalten ihre Endung (2.5s)
+  ✓  263 [webkit] › e2e/mail.spec.ts:1487:1 › Mail-Liste: Mehrfachauswahl – x, ⌘-Klick, ⇧-Klick; Sammelaktionen mit einem Undo, Esc leert (4.3s)
+  ✓  264 [webkit] › e2e/phone-fold.spec.ts:16:1 › Aufklappen lässt „Ask Based“ offen, mit Text und Schreibmarke (3.7s)
+  ✓  266 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (320, Day) (1.7s)
+  ✓  267 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (320, Month) (2.7s)
+  ✓  265 [webkit] › e2e/mail.spec.ts:1532:1 › Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; „Back“ stellt Rollposition und Zeile wieder her (5.4s)
+  ✓  268 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (344, Day) (1.6s)
+  ✓  269 [webkit] › e2e/mail.spec.ts:1619:1 › Mail: Adresse mit Unterhaltung öffnet sie direkt; Esc führt in die Liste (2.6s)
+  ✓  270 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (344, Month) (3.0s)
+  ✓  272 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (360, Day) (1.6s)
+  ✓  271 [webkit] › e2e/mail.spec.ts:1632:1 › Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platzhalter in Zeilenform (4.5s)
+  ✓  273 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (360, Month) (2.7s)
+  ✓  275 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (390, Day) (1.5s)
+  ✓  276 [webkit] › e2e/phone-fold.spec.ts:38:5 › Kalender: Schritte und Werkzeuge stehen nebeneinander, nichts überdeckt sich (390, Month) (3.0s)
+  ✓  277 [webkit] › e2e/phone-native-mail.spec.ts:65:1 › Konto verbinden: Adresse, Passwort, Fehler am Feld, und das Passwort kommt nie zurück (2.2s)
+  ✓  278 [webkit] › e2e/phone-native-mail.spec.ts:101:1 › Konto ändern und entfernen (2.0s)
+  ✓  274 [webkit] › e2e/mail.spec.ts:1678:3 › axe: Mail ohne Verstöße (light) (15.0s)
+  ✓  279 [webkit] › e2e/phone-native-mail.spec.ts:117:1 › Mit Google: Die Hülle öffnet das Anmeldeblatt, schließen beendet den Versuch (7.0s)
+  ✓  281 [webkit] › e2e/phone-native-mail.spec.ts:148:1 › Verbindungen: Auch der allgemeine Nachbau schickt ein Geheimnis nur in eine Richtung (3.1s)
+  ✓  282 [webkit] › e2e/phone-native-mail.spec.ts:168:1 › Signatur: formatiert schreiben, je Anlass eine (2.0s)
+  ✓  283 [webkit] › e2e/phone-native-mail.spec.ts:186:1 › Eine Signatur mit Logo bleibt HTML, die Vorschau kommt ohne Skript (2.8s)
+  ✓  284 [webkit] › e2e/phone-native-mail.spec.ts:203:1 › Formatiert schreiben: Es geht genau das HTML hinaus, das man sieht (2.0s)
+  ✓  285 [webkit] › e2e/phone-native-mail.spec.ts:216:1 › Ohne Formatierung bleibt eine Mail reiner Text, Zeichen für Zeichen (1.4s)
+  ✓  280 [webkit] › e2e/mail.spec.ts:1678:3 › axe: Mail ohne Verstöße (dark) (14.0s)
+  -  287 [webkit] › e2e/mail.spec.ts:1799:1 › Fotos: Mail in allen Zuständen, hell und dunkel, drei Größen
+  ✓  286 [webkit] › e2e/phone-native-mail.spec.ts:227:1 › Antwort mit Formatierung: Das Zitat geht unverändert mit (2.4s)
+  ✓  288 [webkit] › e2e/mail.spec.ts:1807:1 › Reply review keeps the edited text and waits for individual confirmation (3.5s)
+  ✓  289 [webkit] › e2e/phone-native-mail.spec.ts:244:1 › Ein gesicherter Entwurf mit Formatierung öffnet sich wieder in SwiftUI (2.3s)
+  ✓  290 [webkit] › e2e/mail.spec.ts:1821:1 › Home opens pending mail review in place and removes its cue after dismissal (3.1s)
+  ✓  291 [webkit] › e2e/phone-native-mail.spec.ts:261:1 › Ein Entwurf mit Bild bleibt dem Web, auch wenn das Bild beim Schreiben verschwindet (3.1s)
+  ✓  292 [webkit] › e2e/mail.spec.ts:1836:1 › adding a local attachment waits for Save draft, then .eml exports an original message (2.9s)
+  ✓  293 [webkit] › e2e/phone-native-mail.spec.ts:284:1 › „@“ schlägt vor und fügt denselben Link ein wie im Browser (3.0s)
+  ✓  294 [webkit] › e2e/mail.spec.ts:1853:1 › j während ein Ordner lädt: nach dem Laden steht der Zeiger auf der ersten Zeile, der Fokus verlässt die Leiste (2.6s)
+  ✓  295 [webkit] › e2e/phone-native-mail.spec.ts:308:1 › Mehrere auswählen: gelesen, verschieben, archivieren (3.0s)
+  ✓  297 [webkit] › e2e/phone-native-mail.spec.ts:344:1 › Verschieben gibt es nur in einem Konto (2.4s)
+  ✓  298 [webkit] › e2e/phone-native-mail.spec.ts:355:1 › Drucken gibt iOS dasselbe Blatt wie der Browser (1.8s)
+  ✓  296 [webkit] › e2e/mail.spec.ts:1867:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (light) (5.3s)
+  ✓  299 [webkit] › e2e/phone-row.spec.ts:31:1 › Eigenschaften einer Aufgabe: lesen, wählen, Datum mit Uhrzeit, nichts doppelt (2.6s)
+  ✓  301 [webkit] › e2e/phone-row.spec.ts:45:1 › Person suchen, hinzufügen und wieder abwählen (2.5s)
+  ✓  300 [webkit] › e2e/mail.spec.ts:1867:49 › Formatierter Text: Leiste, fett, Liste, Link; gesendet wird HTML mit lesbarer Textfassung, das Zitat bleibt (dark) (5.9s)
+  ✓  302 [webkit] › e2e/phone-row.spec.ts:55:1 › Unteraufgabe anlegen und öffnen, Kommentar schreiben, ändern und löschen (2.8s)
+  ✓  303 [webkit] › e2e/mail.spec.ts:1939:1 › Formatierter Text: Einfügen wird bereinigt, „Format“ aus lässt den Text stehen und sendet ohne HTML (2.4s)
+  ✓  304 [webkit] › e2e/phone-row.spec.ts:77:1 › Verbinden öffnet die Auswahl über der Seite (3.9s)
+  ✓  305 [webkit] › e2e/mail.spec.ts:1964:49 › Formatierter Text: Größe, Farbe und Bild im Text; der gespeicherte Entwurf öffnet wieder formatiert (light) (5.4s)
+  ✓  306 [webkit] › e2e/phone-shortcut.spec.ts:8:1 › Phone shortcut survives reload, opens Settings and leaves every button reachable (5.4s)
+  ✓  308 [webkit] › e2e/phone-shortcut.spec.ts:39:1 › The bar keeps its place on every screen and the microphone stands beside it, inside the screen (1.6s)
+  ✓  307 [webkit] › e2e/mail.spec.ts:1964:49 › Formatierter Text: Größe, Farbe und Bild im Text; der gespeicherte Entwurf öffnet wieder formatiert (dark) (5.6s)
+  ✓  310 [webkit] › e2e/mail.spec.ts:2029:1 › Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der Seite, Esc führt zur Liste zurück (2.9s)
+  ✓  309 [webkit] › e2e/phone-shortcut.spec.ts:67:1 › Agenda keeps all seven dates tappable and respects customization (4.1s)
+  ✓  311 [webkit] › e2e/phone.spec.ts:25:1 › Handy: Seitenleiste schwebt nur auf Wunsch und schließt nach der Wahl (2.7s)
+  ✓  312 [webkit] › e2e/phone-shortcut.spec.ts:96:3 › A question is typed right above the keyboard and answered in the same sheet - 320 (3.0s)
