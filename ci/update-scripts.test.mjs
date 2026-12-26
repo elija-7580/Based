@@ -4,7 +4,7 @@
 // Update-Skripte: Web-App tauschen, ohne den Ordner zu ersetzen (Bind-Mount im Webserver), und die nächste
 // Versionsnummer der Mac-App. Läuft in ci/typecheck/run-ts.sh (node --test).
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -118,4 +118,40 @@ test("Sicherung: jede Konten- und Schlüsseldatei des Servers steht in der versc
     assert.ok(before.includes(file), `${file} fehlt in deploy/update-server.sh`);
   }
   for (const script of ["deploy/backup.sh", "deploy/restore.sh"]) execFileSync("sh", ["-n", join(root, script)]);
+});
+
+// Führt Funktionen aus backup.sh in einem Ordner statt in /data und /backup aus; `sqlite3` ist nachgestellt.
+function backupRun(call, setup) {
+  const dir = mkdtempSync(join(tmpdir(), "based-backup-"));
+  try {
+    for (const d of ["bin", "data/based.assets/ab", "data/based.assets/partial", "backup"]) mkdirSync(join(dir, d), { recursive: true });
+    writeFileSync(join(dir, "bin/sqlite3"), '#!/bin/sh\ncase "$*" in *.backup*) for a; do :; done; cp "$2" "${a#.backup }" ;; *) grep -q damaged "$1" && echo "row 1 missing" || echo ok ;; esac\n', { mode: 0o755 });
+    setup(dir);
+    const src = ["workspace_copy", "plain_assets"].map((n) => fn("deploy/backup.sh", n)).join("\n").replaceAll("/data/", `${dir}/data/`).replaceAll("/backup/", `${dir}/backup/`);
+    const r = spawnSync("sh", ["-c", `set -u\n${src}\n${call.replaceAll("/backup/", `${dir}/backup/`)}`], { encoding: "utf8", env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
+    const read = (f) => existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : undefined;
+    return { status: r.status, stderr: r.stderr, day: read("backup/day.sqlite"), asset: read("backup/based.assets/ab/file"), partial: existsSync(join(dir, "backup/based.assets/partial")), tmp: existsSync(join(dir, "backup/based.assets/ab/file.tmp")) };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+test("Sicherung: eine beschädigte Kopie des Workspace zählt nicht", () => {
+  const copy = (text) => backupRun("workspace_copy /backup/day.sqlite", (d) => writeFileSync(join(d, "data/based.sqlite"), text));
+  const good = copy("fine");
+  assert.equal(good.status, 0, good.stderr);
+  assert.equal(good.day, "fine");
+  const bad = copy("damaged");
+  assert.equal(bad.status, 1);
+  assert.equal(bad.day, undefined);
+  assert.match(bad.stderr, /keeping the earlier backups/);
+});
+
+test("Sicherung: eine abgebrochene Kopie einer Datei wird beim nächsten Mal vollständig", () => {
+  const r = backupRun("plain_assets", (d) => {
+    writeFileSync(join(d, "data/based.assets/ab/file"), "whole file");
+    writeFileSync(join(d, "data/based.assets/partial/x.part"), "unfinished");
+    mkdirSync(join(d, "backup/based.assets/ab"), { recursive: true });
+    writeFileSync(join(d, "backup/based.assets/ab/file"), "whol");
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual([r.asset, r.partial, r.tmp], ["whole file", false, false]);
 });

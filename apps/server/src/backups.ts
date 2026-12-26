@@ -46,14 +46,14 @@ export function nodeBackupTarget(root: string, opts: { create?: boolean } = {}):
     exists: async (p) => stat(abs(p)).then(() => true, () => false),
     write: async (p, data) => {
       const { file, tmp } = await prepare(p);
-      await writeFile(tmp, data);
+      await writeFile(tmp, data, { flush: true }); // erst auf der Platte, dann der Name
       await rename(tmp, file);
     },
     writeChunks: async (p, chunks) => {
       const { file, tmp } = await prepare(p);
       try {
         const out = await open(tmp, "w");
-        try { for await (const c of chunks) await out.writeFile(c); } finally { await out.close(); }
+        try { for await (const c of chunks) await out.writeFile(c); await out.sync(); } finally { await out.close(); }
         await rename(tmp, file);
       } catch (e) {
         await rm(tmp, { force: true }).catch(() => undefined);
