@@ -15,7 +15,12 @@ import { GRAPH_EDGE_KINDS, graphAdjacency, type GraphEdgeKind, type GraphFilter,
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.js";
 import { AreaActions } from "../shell/AreaActions.js";
+import { NativeGraph } from "../mobile/NativeGraph.js";
+import { netOf, type SentNet } from "../mobile/graphNet.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { fromSwift, relative } from "../shell/format.js";
+import { isGuest } from "../shell/guest.js";
+import { movedToTrash } from "../shell/pageUndo.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { forgetPositions, rememberPositions, startLayout, type GraphLayout } from "../worker/layoutClient.js";
 import type { GraphResult } from "../worker/protocol.js";
@@ -33,7 +38,10 @@ const ALL = "all";
 const EDGE_LABEL: Record<GraphEdgeKind, string> = { child: "Sub-pages", mention: "Mentions and links", relation: "Relations" };
 const KIND_LABEL: Record<GraphNode["kind"], string> = { page: "Page", database: "Database", row: "Row" };
 const FRAME_BUDGET_MS = 7;
+/** Zählt über alle Graphen hinweg: Die iPhone-App erkennt Neues daran, dass die Zahl steigt, auch nach dem Zurückkommen. */
+let beats = 0;
 const MAX_LABELS = 64;
+const NONE: readonly string[] = [];
 interface Projection { graph: PageGraph; counts: Map<string, number>; isolated: number }
 
 /** Farben und Schrift aus den Tokens (zur Laufzeit gelesen; ändern sich mit Theme, Stil, Marker). */
@@ -108,6 +116,16 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     ? projectOverview(graph, plan, reveal)
     : { graph, counts: new Map<string, number>(), isolated: 0 }, [graph, plan, reveal, full]);
   const [settled, setSettled] = useState(false);
+  // iPhone-App: SwiftUI zeichnet (mobile/NativeGraph.tsx). Diese Datei bleibt dieselbe Quelle für Auswahl, Filter und Plätze.
+  const native = nativeScreens();
+  const [sent, setSent] = useState<SentNet | undefined>();
+  const lastNet = useRef("");
+  const [arranging, setArranging] = useState<number | undefined>();
+  const [turn, setTurn] = useState(0);
+  const [fits, setFits] = useState(0);
+  const [visit] = useState(() => ++beats);
+  const [goal, setGoal] = useState<{ id: string; rev: number } | undefined>();
+  const [tries, setTries] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -152,7 +170,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
       alive = false;
       clearTimeout(t);
     };
-  }, [client, filter, state.outline, state.titles]);
+  }, [client, filter, state.outline, state.titles, tries]);
 
   // Neuer Graph: Layout mit den bisherigen Plätzen fortsetzen.
   // Mac-Test 12.12.2026 („extrem langsam, Ziehen buggy“): Jede Titeländerung im Workspace (Tippen, Agenten, Sync)
@@ -180,6 +198,33 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     if (drag.current?.kind === "node") { pending.current = result; return; }
     apply(result);
   }, [result, apply]);
+  // In der App geht das Netz erst hinüber, wenn alles liegt: einmal, nicht Bild für Bild. Wer länger wartet, liest warum.
+  useEffect(() => {
+    if (!native || !result) return;
+    let t: ReturnType<typeof setTimeout> | undefined, waited = false;
+    const began = performance.now();
+    const look = () => {
+      const s = scene.current;
+      if (!s) return;
+      s.layout.tick(FRAME_BUDGET_MS * 3);
+      if (!s.layout.settled) {
+        waited = true;
+        if (performance.now() - began > 400) setArranging(s.graph.nodes.length);
+        t = setTimeout(look, 30);
+        return;
+      }
+      if (waited) rememberPositions(s.layout.positions());
+      setArranging(undefined);
+      // Der Workspace ändert sich oft, ohne dass es den Graph betrifft: dann bleibt das Netz, das schon drüben ist.
+      const next = netOf(s, ++beats), text = JSON.stringify({ ...next.net, rev: 0 });
+      if (text === lastNet.current) return;
+      lastNet.current = text;
+      setSent(next);
+    };
+    look();
+    return () => clearTimeout(t);
+  }, [native, result, turn]);
+  useEffect(() => (native ? () => scene.current?.layout.dispose() : undefined), [native]);
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -450,7 +495,35 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     autoFit.current = true;
     setHover(-1);
     fit();
+    if (native) setFits(++beats);
   };
+  /** Gemerktes Layout verwerfen und neu anordnen (BSD-262). */
+  const arrange = () => {
+    if (!result) return;
+    forgetPositions();
+    const prev = scene.current?.layout;
+    scene.current = buildScene(result, undefined);
+    setHover(-1);
+    prev?.dispose();
+    settledRef.current = scene.current.layout.settled;
+    setSettled(settledRef.current);
+    autoFit.current = true;
+    dirty.current = true;
+  };
+
+  if (native) {
+    const around = (id: string | undefined) => { setFocus(id); setDepth(1); if (id) setSelected(id); resetView(); };
+    return <NativeGraph graph={graph} nodes={nodeByID} total={source?.totalNodes ?? 0} failed={failed} sent={sent} arranging={arranging} parent={full ? undefined : plan?.parent} counts={result?.counts}
+      detail={plan ? { full, grouped, hidden: result?.isolated ?? 0 } : undefined} sections={sections} section={activeSection} sectionName={sectionName} all={ALL}
+      kinds={kinds} connectedOnly={connectedOnly} focus={focus} depth={depth} query={query} matches={matches} selected={selected} visit={visit} fit={fits} goal={goal}
+      favorites={state.outline?.favorites ?? NONE} readOnly={state.status.state === "readonly" || isGuest()} onArea={onSwitch}
+      onSelect={setSelected} onShow={(id) => { setSelected(id); setGoal({ id, rev: ++beats }); }} onOpen={onOpenPage} onAround={around}
+      onQuery={setQuery} onFull={(v) => { setFull(v); resetView(); }} onSection={(id) => { setSection(id); setFocus(undefined); setSelected(undefined); resetView(); }}
+      onConnected={(v) => { setConnectedOnly(v); resetView(); }} onKinds={(v) => { setKinds(v); resetView(); }} onDepth={(n) => { setDepth(n); resetView(); }}
+      onArrange={() => { arrange(); setTurn(turn + 1); setFits(++beats); }} onClear={() => { setSection(ALL); setConnectedOnly(false); setKinds(GRAPH_EDGE_KINDS); setFocus(undefined); resetView(); }}
+      onRetry={() => { setFailed(undefined); setTries(tries + 1); }} onFavorite={(id, on) => void client.command({ op: "favorite", ids: [id], on })} onDuplicate={(id) => void client.command({ op: "duplicate", ids: [id] })}
+      onTrash={(id) => { if (selected === id) setSelected(undefined); if (focus === id) setFocus(undefined); void client.command({ op: "trash", ids: [id] }).then(() => movedToTrash([id], undefined, client)); }} />;
+  }
 
   return (
     <div className="gx" data-testid="graph">
@@ -466,18 +539,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
           <BasedIconButton label="Zoom out" icon={<span className="gx-minus" aria-hidden="true" />} onClick={() => zoomBy(1 / 1.4)} />
           <BasedButton label="Fit" onClick={resetView} />
           {/* BSD-262: gemerktes Layout verwerfen und neu anordnen */}
-          <BasedButton label="Re-layout" onClick={() => {
-            if (!result) return;
-            forgetPositions();
-            const prev = scene.current?.layout;
-            scene.current = buildScene(result, undefined);
-            setHover(-1);
-            prev?.dispose();
-            settledRef.current = scene.current.layout.settled;
-            setSettled(settledRef.current);
-            autoFit.current = true;
-            dirty.current = true;
-          }} />
+          <BasedButton label="Re-layout" onClick={arrange} />
         </div>
         <div ref={wrapRef} className="gx-canvas">
           <canvas

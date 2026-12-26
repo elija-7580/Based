@@ -31,7 +31,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// Lists, pages and conversations lie deeper than Home, the inbox and the search.
     static func isDeep(_ screen: String?) -> Bool {
         guard let screen else { return false }
-        return screen == "calendar" || ["list:", "page:", "thread:", "chat:", "panel:"].contains { screen.hasPrefix($0) }
+        return screen == "calendar" || screen == "graph" || ["list:", "page:", "thread:", "chat:", "panel:"].contains { screen.hasPrefix($0) }
     }
     static func isThread(_ screen: String?) -> Bool { screen?.hasPrefix("thread:") == true }
     static func isChat(_ screen: String?) -> Bool { screen?.hasPrefix("chat:") == true }
@@ -200,6 +200,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         case "home": made = UIHostingController(rootView: HomeScreen(store: store))
         case "inbox": made = UIHostingController(rootView: InboxScreen(store: store))
         case "calendar": made = UIHostingController(rootView: CalendarScreen(store: store))
+        case "graph": made = UIHostingController(rootView: GraphScreen(store: store))
         case "search": made = UIHostingController(rootView: SearchScreen(store: store))
         case let list where list.hasPrefix("list:"): made = UIHostingController(rootView: ListScreen(store: store, page: String(list.dropFirst(5))))
         case let page where page.hasPrefix("page:"): made = PageScreen(store: store, page: String(page.dropFirst(5)))

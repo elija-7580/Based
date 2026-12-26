@@ -124,7 +124,7 @@ enum DayNumber {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk, calendar, form, thread, compose, chat, turns, panel }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk, calendar, form, thread, compose, chat, turns, panel, graph, net }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -148,6 +148,9 @@ final class ScreenStore {
     /// The conversation with Based, and what was said in it.
     private(set) var chat: ChatModel?
     let turns = ChatTurns()
+    /// The graph, and apart from it its pages with their places: those only come when they change.
+    private(set) var graph: GraphModel?
+    private(set) var net: GraphNet?
     /// By page. The screens of the lists seen last stay as they were (ScreenStage).
     private(set) var lists: [String: ListModel] = [:]
     /// Areas without a screen of their own, by address.
@@ -194,6 +197,8 @@ final class ScreenStore {
         case .chat: if let next = read(ChatModel.self) { chat = next } else { return empty }
         case .turns: if let next = read(TurnsPatch.self) { return turns.take(next) } else { return empty }
         case .panel: if let next = read(PanelModel.self) { panels[next.page] = next } else { return empty }
+        case .graph: if let next = read(GraphModel.self) { graph = next } else { return empty }
+        case .net: if let next = GraphNet(value) { net = next } else { return empty }
         case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
         case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
         case .request: request = read(ApprovalModel.self); return empty || request != nil
