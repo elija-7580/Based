@@ -626,8 +626,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     window.addEventListener("keydown",on);
     return ()=>window.removeEventListener("keydown",on);
   });
-  // ⌘A hört am document, weil shell/selectAll.ts es am Fenster anhält, wo keine Seite offen ist.
-  useEffect(()=>{
+  // ⌘A hört am document, weil shell/selectAll.ts es am Fenster anhält, wo keine Seite offen ist. useLayoutEffect (auch bei
+  // ⌫): Mit useEffect hörten die Tasten kurz nach dem Zeichnen noch auf die Liste davor, ⌘A gleich nach „Undo“ ging verloren.
+  useLayoutEffect(()=>{
     if(!paneActive) return;
     const on=(e:KeyboardEvent)=>{
       if(e.key.toLowerCase()!=="a" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return;
@@ -650,7 +651,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     return ()=>document.removeEventListener("keydown",on);
   },[paneActive,dialog,panel,view,visible,taskRows,sel,group,readOnly]);
   // App.tsx hält ⌫ am Fenster an (kein Zurück im Verlauf): die Löschtaste hört deshalb am document.
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(!paneActive) return;
     const on=(e:KeyboardEvent)=>{
       if((e.key!=="Backspace" && e.key!=="Delete") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.isComposing || e.defaultPrevented) return;

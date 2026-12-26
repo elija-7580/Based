@@ -9,6 +9,12 @@ describe("Embed-Ziele (BSD-209)", () => {
     expect(embedTarget("https://youtu.be/dQw4w9WgXcQ?t=42")?.src).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=42");
     expect(embedTarget("https://www.youtube.com/watch?v=<script>")).toBeUndefined();
   });
+  it("YouTube aus alten Webseiten (http, ohne Schema, /v/), Link führt zur Seite des Videos", () => {
+    for (const u of ["http://www.youtube.com/embed/dQw4w9WgXcQ?rel=0", "//www.youtube.com/embed/dQw4w9WgXcQ", "http://www.youtube.com/v/dQw4w9WgXcQ"]) {
+      expect(embedTarget(u)).toMatchObject({ src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ", video: "dQw4w9WgXcQ", page: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" });
+    }
+    expect(embedTarget("https://youtu.be/dQw4w9WgXcQ?t=42s")?.page).toBe("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s");
+  });
   it("Vimeo, Loom, Figma, CodePen, Spotify, Google Maps", () => {
     expect(embedTarget("https://vimeo.com/76979871")?.src).toBe("https://player.vimeo.com/video/76979871");
     expect(embedTarget("https://www.loom.com/share/abc123")?.src).toBe("https://www.loom.com/embed/abc123");
