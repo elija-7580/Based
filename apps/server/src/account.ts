@@ -27,11 +27,14 @@ export const RECOVERY_CODES = 8;
 const SCRYPT = { N: 1 << 15, r: 8, p: 1 } as const;
 const KEY_BYTES = 32;
 /**
- * Grenze je Konto, zusätzlich zur Sperre je Adresse (auth-guard.ts): Wer von vielen Adressen aus rät, wird hier
- * gebremst. Trifft nur neue Anmeldungen; angemeldete Geräte arbeiten mit ihrem Geräte-Token weiter.
+ * Grenze je Anmeldename, zusätzlich zur Sperre je Adresse (auth-guard.ts): Wer von vielen Adressen aus rät, wird hier
+ * gebremst. Trifft nur neue Anmeldungen von Adressen, die der Server noch nicht kennt. Angemeldete Geräte zählen für
+ * sich, und ein Wiederherstellungs-Code (60 Bit) geht immer: So sperrt niemand von außen den Besitzer aus.
  */
 export const ACCOUNT_FAILURE_LIMIT = 30;
 export const ACCOUNT_FAILURE_WINDOW_MS = 10 * 60_000;
+/** Grenze über alle Namen: jede Prüfung kostet Rechenzeit, auch für Namen, die es nicht gibt. */
+export const TOTAL_FAILURE_LIMIT = 300;
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const derive = (password: string, salt: Buffer, p: { N: number; r: number; p: number }) => scryptSync(password.normalize("NFKC"), salt, KEY_BYTES, { ...p, maxmem: 256 * p.N * p.r });
@@ -188,22 +191,44 @@ export const canManage = (account: OwnerAccount, adminDevice?: (device: string) 
   caller?.kind === "owner" && (caller.device === undefined || account.isSession(caller.device) || adminDevice?.(caller.device) === true);
 
 /** Weitere Konten (members.ts): gehört die Adresse einem Mitglied, meldet `login` es an. */
-export interface OtherAccounts { has(login: string | undefined): boolean; login(req: IncomingMessage, login: string, password: string, name: unknown, secondFactor?: unknown): RouteResult }
+export interface OtherAccounts { owns(device: string): boolean; has(login: string | undefined): boolean; login(req: IncomingMessage, login: string, password: string, name: unknown, secondFactor?: unknown): RouteResult }
 
-export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now, apps?: { removeAll(): number }, others?: OtherAccounts, audit?: AuditLog,
+export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now, apps?: { removeAll(): number; forget(device: string): void }, others?: OtherAccounts, audit?: AuditLog,
   /** Zweiter Faktor nach dem Passwort (two-factor.ts); ohne: wie vor dem 24.12.2026. */
   second: SecondFactorCheck = () => undefined) {
   // Das Konto des Besitzers selbst (Passwort, Codes, Haupt-Token) verwaltet nur er, kein Admin.
   const manage = canManage(account);
+  type Attempt = { ok: true } | { ok: false; retryAfter?: number };
+  const check = (client: string, secret: string, path: string, verify: () => boolean): Attempt => router.guard.check(client, secret, path, () => verify() || undefined, () => ({ kind: "account" }), true);
   // Fehlversuche über alle Adressen hinweg (nur im Speicher; nach einem Neustart beginnt die Zählung neu).
-  let failed: number[] = [];
-  const attempt = (req: IncomingMessage, secret: string, path: string, verify: () => boolean): { ok: true } | { ok: false; retryAfter?: number } => {
-    const t = now();
-    failed = failed.filter((at) => t - at < ACCOUNT_FAILURE_WINDOW_MS);
-    if (failed.length >= ACCOUNT_FAILURE_LIMIT) return { ok: false, retryAfter: Math.max(1, Math.ceil((failed[0]! + ACCOUNT_FAILURE_WINDOW_MS - t) / 1000)) };
-    const found = router.guard.check(clientAddress(req), secret, path, () => verify() || undefined, () => ({ kind: "account" }));
-    if (!found.ok && found.retryAfter === undefined) failed.push(t);
+  let failed: { at: number; login: string | undefined }[] = [];
+  /** Passwort zu einem Anmeldenamen prüfen, von jemandem, der noch nicht angemeldet ist. */
+  const attempt = (req: IncomingMessage, login: string | undefined, password: string, path: string): Attempt => {
+    const t = now(), client = clientAddress(req);
+    failed = failed.filter((f) => t - f.at < ACCOUNT_FAILURE_WINDOW_MS);
+    if (!router.guard.trusts(client)) {
+      const same = failed.filter((f) => f.login === login);
+      const first = same.length >= ACCOUNT_FAILURE_LIMIT ? same[0] : failed.length >= TOTAL_FAILURE_LIMIT ? failed[0] : undefined;
+      if (first) return { ok: false, retryAfter: Math.max(1, Math.ceil((first.at + ACCOUNT_FAILURE_WINDOW_MS - t) / 1000)) };
+    }
+    const found = check(client, `login\n${login ?? ""}\n${password}`, path, () => account.verify(login, password));
+    if (!found.ok && found.retryAfter === undefined) failed.push({ at: t, login });
     return found;
+  };
+  /**
+   * Alle anderen Zugänge des Besitzers beenden: angemeldete und gekoppelte Geräte, verbundene Apps. Was einem Admin
+   * gehört, bleibt; das Haupt-Token auch.
+   */
+  const signOutAll = (except?: string): number => {
+    let n = apps?.removeAll() ?? 0;
+    for (const { id } of devices.list()) {
+      if (id === except || others?.owns(id)) continue;
+      devices.remove(id);
+      account.forgetSession(id);
+      apps?.forget(id);
+      n++;
+    }
+    return n;
   };
   const me = (): AuditActor => ({ kind: "owner", id: "owner", label: account.state().login ?? "Owner" });
   const denied = (found: { retryAfter?: number }, message: string) => (found.retryAfter === undefined ? error(message, 401) : tooMany(found.retryAfter));
@@ -243,7 +268,7 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const password = v.password;
     // Genau eine Passwortprüfung je Versuch, egal wem die Adresse gehört.
     if (login && login !== account.state().login && others?.has(login)) return others.login(req, login, password, v.name, v.secondFactor);
-    const found = attempt(req, `login\n${login ?? ""}\n${password}`, "/account/v1/login", () => account.verify(login, password));
+    const found = attempt(req, login, password, "/account/v1/login");
     if (!found.ok) {
       audit?.failedSignIn(login === account.state().login ? login : undefined);
       return denied(found, "Wrong email or password");
@@ -260,7 +285,7 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const problem = passwordProblem(v.password, login);
     if (problem) return error(problem, 400);
     const code = v.code;
-    const found = attempt(req, `recover\n${login ?? ""}\n${cleanCode(code)}`, "/account/v1/recover", () => account.hasRecoveryCode(login, code));
+    const found = check(clientAddress(req), `recover\n${login ?? ""}\n${cleanCode(code)}`, "/account/v1/recover", () => account.hasRecoveryCode(login, code));
     if (!found.ok) {
       audit?.failedSignIn(login === account.state().login ? login : undefined);
       return denied(found, "Wrong email or recovery code");
@@ -271,9 +296,9 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     if (more) return more;
     account.useRecoveryCode(login, code);
     account.setPassword(v.password as string);
-    // Wer per Code zurückkommt, weiß nicht, wer das alte Passwort hatte: damit verbundene Apps enden (mcp-oauth.ts).
-    apps?.removeAll();
-    router.config.log.info("account recovered");
+    // Wer per Code zurückkommt, weiß nicht, wer das alte Passwort hatte: alles, was damit entstehen konnte, endet.
+    const signedOut = signOutAll();
+    router.config.log.info("account recovered", { signedOut });
     audit?.add("account_recovered", { actor: me(), target: { kind: "account", id: "owner", label: login } });
     return signIn(v.name);
   }, open);
@@ -293,7 +318,9 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     if (!s.configured) return error("This server has no account yet", 409);
     if (typeof v.current !== "string" || !v.current) return error("Current password required", 400);
     const current = v.current;
-    const found = attempt(req, `login\n${s.login}\n${current}`, path, () => account.verify(s.login, current));
+    // Zählt je Gerät statt je Adresse: Wer von außen rät, sperrt kein angemeldetes Gerät aus.
+    const client = `device ${(caller?.kind === "owner" && caller.device) || "main"}`;
+    const found = check(client, `login\n${s.login}\n${current}`, path, () => account.verify(s.login, current));
     return found.ok ? second(req, "owner", v.secondFactor, path) : denied(found, "Wrong password");
   };
 
@@ -304,17 +331,7 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const problem = passwordProblem(v.password, account.state().login);
     if (problem) return error(problem, 400);
     account.setPassword(v.password as string);
-    let signedOut = 0;
-    if (v.signOutOthers === true) {
-      for (const id of account.sessions()) {
-        if (caller?.kind === "owner" && id === caller.device) continue;
-        devices.remove(id);
-        account.forgetSession(id);
-        signedOut++;
-      }
-      // Auch Apps, die sich mit diesem Passwort verbunden haben (mcp-oauth.ts).
-      signedOut += apps?.removeAll() ?? 0;
-    }
+    const signedOut = v.signOutOthers === true ? signOutAll(caller?.kind === "owner" ? caller.device : undefined) : 0;
     router.config.log.info("account password changed", { signedOut });
     audit?.add("password_changed", { target: { kind: "account", id: "owner", label: account.state().login }, detail: { signedOut } });
     return noStore({ ok: true, signedOut });

@@ -8,7 +8,9 @@
 //   sperrt niemanden aus.
 // - Während der Sperre wird kein unbekanntes Token mehr geprüft (429), auch kein richtiges: sonst verriete die Antwort
 //   einen Treffer. Tokens, die seit dem Start schon einmal galten, gehen weiter; so trifft die Sperre nicht die
-//   eigenen Geräte hinter derselben Adresse.
+//   eigenen Geräte hinter derselben Adresse. Für Passwörter und Codes gilt diese Ausnahme nicht (`typed`).
+// - Adressen, von denen zuletzt eine gültige Anmeldung kam, sind vertraut (`trusts`): Die Grenzen über alle Adressen
+//   hinweg (account.ts, members.ts) bremsen dort nicht, sonst könnte jeder Fremde den Besitzer aussperren.
 // - Ins Log kommen Adresse, Ort und Art des Zugangs. Nie ein Token, auch nicht gekürzt oder als Hash.
 import { createHmac, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
@@ -22,6 +24,7 @@ const ACCESS_LOG_EVERY_MS = 60 * 60_000;
 /** Obergrenzen, damit viele Adressen oder Tokens den Speicher nicht füllen. */
 const MAX_CLIENTS = 10_000;
 const MAX_KNOWN = 1_000;
+const TRUST_MS = 30 * 24 * 60 * 60_000;
 
 const plain = (address: string) => address.replace(/^::ffff:(?=\d+\.)/i, "").replace(/%.*$/, "");
 
@@ -65,15 +68,17 @@ export class AuthGuard {
   private readonly key = randomBytes(32);
   private readonly failures = new Map<string, Failures>();
   private readonly known = new Set<string>();
+  private readonly trusted = new Map<string, number>();
   private readonly logged = new Map<string, number>();
 
   constructor(private readonly log: Logger, private readonly now: () => number = Date.now) {}
 
   /**
    * Ein Token prüfen. `verify` gibt den Aufrufer zurück oder `undefined`. `retryAfter` (Sekunden) heißt: gesperrt,
-   * `verify` lief nicht.
+   * `verify` lief nicht. `typed`: ein von Menschen gewähltes oder kurzes Geheimnis; während der Sperre wird es nie
+   * geprüft, auch wenn es schon einmal galt.
    */
-  check<T>(client: string, token: string, where: string, verify: () => T | undefined, info: (value: T) => AccessInfo): AuthResult<T> {
+  check<T>(client: string, token: string, where: string, verify: () => T | undefined, info: (value: T) => AccessInfo, typed = false): AuthResult<T> {
     const mark = this.mark(token);
     const locked = this.known.has(mark) ? 0 : this.lockedFor(client);
     if (locked > 0) return { ok: false, retryAfter: locked };
@@ -84,11 +89,22 @@ export class AuthGuard {
       return { ok: false };
     }
     this.known.delete(mark); // ans Ende: zuletzt benutzte Tokens bleiben
-    this.known.add(mark);
+    if (!typed) this.known.add(mark);
     trim(this.known, MAX_KNOWN);
     const { kind, device } = info(value);
+    if (kind === "owner" || kind === "account") {
+      this.trusted.delete(client);
+      this.trusted.set(client, this.now());
+      trim(this.trusted, MAX_KNOWN);
+    }
     if (this.first(`${client} ${kind} ${device ?? ""}`)) this.log.info("access", { client, kind, device, path: where });
     return { ok: true, value };
+  }
+
+  /** Kam von hier in den letzten 30 Tagen (seit dem Start) eine gültige Anmeldung? */
+  trusts(client: string): boolean {
+    const at = this.trusted.get(client);
+    return at !== undefined && this.now() - at < TRUST_MS;
   }
 
   /** Anfrage ganz ohne Token an einer geschützten Stelle: kein Rateversuch, aber einmal je Stunde im Log. */

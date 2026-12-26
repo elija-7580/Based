@@ -218,11 +218,11 @@ export function registerMembers(router: Router, deps: MembersDeps) {
   // Fehlversuche zählen je Konto, nicht über alle: sonst sperrt, wer an einem Konto rät, alle anderen mit aus.
   // Einmal-Codes haben 192 Bit und brauchen das nicht; dort gilt die Sperre je Adresse des Anfragenden.
   const failed = new Map<string, number[]>();
-  const attempt = <T>(req: IncomingMessage, secret: string, path: string, verify: () => T | undefined, bucket?: string): { ok: true; value: T } | { ok: false; retryAfter?: number } => {
+  const attempt = <T>(req: IncomingMessage, secret: string, path: string, verify: () => T | undefined, bucket?: string, client = clientAddress(req)): { ok: true; value: T } | { ok: false; retryAfter?: number } => {
     const t = now();
     let recent = bucket === undefined ? [] : (failed.get(bucket) ?? []).filter((at) => t - at < MEMBER_FAILURE_WINDOW_MS);
-    if (recent.length >= MEMBER_FAILURE_LIMIT) return { ok: false, retryAfter: Math.max(1, Math.ceil((recent[0]! + MEMBER_FAILURE_WINDOW_MS - t) / 1000)) };
-    const found = router.guard.check(clientAddress(req), secret, path, verify, () => ({ kind: "account" }));
+    if (recent.length >= MEMBER_FAILURE_LIMIT && !router.guard.trusts(client)) return { ok: false, retryAfter: Math.max(1, Math.ceil((recent[0]! + MEMBER_FAILURE_WINDOW_MS - t) / 1000)) };
+    const found = router.guard.check(client, secret, path, verify, () => ({ kind: "account" }), true);
     if (bucket !== undefined) {
       if (!found.ok && found.retryAfter === undefined) recent = [...recent, t];
       if (recent.length) failed.set(bucket, recent); else failed.delete(bucket);
@@ -410,7 +410,8 @@ export function registerMembers(router: Router, deps: MembersDeps) {
   const withPassword = (req: IncomingMessage, m: Member, v: Record<string, unknown>, path: string): RouteResult => {
     if (typeof v.current !== "string" || !v.current) return error("Current password required", 400);
     const current = v.current;
-    const found = attempt(req, `member-login\n${m.login}\n${current}`, path, () => (members.verify(m.login, current) ? true : undefined), m.login);
+    // Schon angemeldet: zählt je Konto, unabhängig von Fremden, die von außen raten.
+    const found = attempt(req, `member-login\n${m.login}\n${current}`, path, () => (members.verify(m.login, current) ? true : undefined), undefined, `account ${m.id}`);
     return found.ok ? second(req, m.id, v.secondFactor, path) : denied(found, "Wrong password");
   };
 
@@ -442,6 +443,7 @@ export function registerMembers(router: Router, deps: MembersDeps) {
   /** Für `/account/v1/login`: ein Mitglied anmelden, wenn die Adresse zu einem gehört. */
   return {
     withPassword, signIn, signOutAll,
+    owns: (device: string) => members.byDevice(device) !== undefined,
     has: (login: string | undefined) => members.byLogin(login) !== undefined,
     login: (req: IncomingMessage, login: string, password: string, name: unknown, code?: unknown): RouteResult => {
       const found = attempt(req, `member-login\n${login}\n${password}`, "/account/v1/login", () => members.verify(login, password), login);
