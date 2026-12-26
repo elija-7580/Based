@@ -6,7 +6,7 @@
 // Aufgabenlisten (mit Checkbox oder Status samt Erledigt-Gruppe) zählen nicht: ihre Zeilen stehen schon als fällige
 // Aufgaben am Tag (`dueItems`). Rein lesend, ohne DOM.
 import { isTrashed, plainText, resolveDate, rowsOf, titleOf, type DateValue, type WorkspaceStore } from "@based/core";
-import { SWIFT_EPOCH_MS } from "../agents/records.js";
+import { SWIFT_EPOCH_MS } from "../agents/basics.js";
 import { CRM_BLOCK_ID } from "../crm/customers.js";
 import { doneValue } from "./due.js";
 

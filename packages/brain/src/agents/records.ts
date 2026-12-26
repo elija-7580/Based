@@ -4,6 +4,7 @@
 // Zeiten in Swift-Sekunden (seit 2001), wie alle Zeiten im Store.
 import { keyOf, makeBlock, plainText, sortKeys, type Block, type JSONValue, type Tx, type WorkspaceStore } from "@based/core";
 import type { PermissionMode } from "../engine.js";
+import type { RunKind, RunStatus } from "./basics.js";
 
 export const DEVICE_TYPE = "agentDevice";
 
@@ -29,19 +30,8 @@ export const SCHEDULE_TYPE = "agentSchedule";
 /** Squad (Elija 11.12.2026): eine Gruppe aus Agenten mit einer Leitung, der man Aufgaben gibt. Neue Record-Art. */
 export const SQUAD_TYPE = "agentSquad";
 
-/** Feste IDs je Workspace (nicht gerätelokal): zwei Geräte legen denselben Record an, Sync führt zusammen. */
-export const MAIN_AGENT_ID = "00000000-0000-4000-8000-0000000a6e17";
-export const INBOX_PAGE_ID = "00000000-0000-4000-8000-00000001b0c5";
-
-/** Swift-Sekunden ↔ ms seit 1970. */
-export const SWIFT_EPOCH_MS = 978_307_200_000;
-export const toMs = (swift: number) => swift * 1000 + SWIFT_EPOCH_MS;
-export const fromMs = (ms: number) => (ms - SWIFT_EPOCH_MS) / 1000;
-
-/** „request“: Rückfrage eines Werkzeugs an den Menschen (kein Lauf mit Transkript), siehe tools/requests.ts. */
-export type RunKind = "chat" | "main" | "subagent" | "schedule" | "request";
-export type RunStatus = "queued" | "running" | "needsYou" | "done" | "failed" | "cancelled";
-export const isRunFinished = (s: RunStatus) => s === "done" || s === "failed" || s === "cancelled";
+export { fromMs, INBOX_PAGE_ID, isRunFinished, MAIN_AGENT_ID, SWIFT_EPOCH_MS, toMs } from "./basics.js";
+export type { RunKind, RunStatus } from "./basics.js";
 
 export interface Usage3 {
   inputTokens: number;

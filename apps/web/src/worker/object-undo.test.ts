@@ -10,6 +10,7 @@ import { lastStep, redoStep, runUndoable, takeStep, tookBack } from "../shell/pa
 import { StoreClient } from "./client.js";
 import type { CustomersOverview } from "./customers.js";
 import { StoreHost } from "./host.js";
+import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
 import type { Endpoint, Event, RequestMessage } from "./protocol.js";
 
 type Fn<T> = (e: { data: T }) => void;

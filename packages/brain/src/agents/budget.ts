@@ -3,7 +3,7 @@
 // Run und werden nicht in € umgerechnet oder geschätzt. Ab 80 % Warnung, ab 100 % erschöpft: neue Unteragenten und
 // geplante Läufe brauchen dann eine Bestätigung (Vorschlag-Karte) bzw. pausieren.
 import type { AgentData, Rec, RunData } from "./records.js";
-import { toMs } from "./records.js";
+import { toMs } from "./basics.js";
 
 export type BudgetLevel = "ok" | "warning" | "exhausted";
 export const BUDGET_BUSY = "Waiting for budget reserved by another run.";

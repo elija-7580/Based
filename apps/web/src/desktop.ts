@@ -208,25 +208,24 @@ export async function startDesktop(tabs?: { close: () => void; count: () => numb
   const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
   const win = getCurrentWebviewWindow();
   const main = win.label === "main";
-  if (main) await win.listen("desktop://check-updates", () => void checkForUpdates({ interactive: true }));
-  // Etappe 1 (12.12.2026): based://-Links von außen (lib.rs merkt sie, bis wir fragen) – beim Start und danach.
-  if (main) {
-    const { invoke } = await import("@tauri-apps/api/core");
-    const { pushOpenLinks } = await import("./shell/openLinks.js");
-    const take = async () => pushOpenLinks(await invoke<string[]>("take_open_links").catch(() => []));
-    await win.listen("desktop://open-link", () => void take());
-    void take();
-  }
-  // BSD-138: lokaler Server (falls eingeschaltet) und „Install Command Line Tool…“ – nur im Hauptfenster.
-  if (main) {
-    const { localServer } = await import("./desktop/localServer.js");
-    void localServer().autostart();
-    await win.listen("desktop://install-cli", () => void showCliInstall());
-  }
+  // Alle Ereignisse zugleich anmelden: jede Anmeldung ist ein Aufruf in die Hülle, der beim Start auf den vollen
+  // Hauptthread wartet – nacheinander hörte das Menü (letzte Zeile) erst lange nach dem ersten Bild zu.
+  const listening: Promise<unknown>[] = [];
+  const on = <T>(event: string, fn: (e: { payload: T }) => void) => {
+    const p = win.listen<T>(event, fn);
+    p.catch(() => undefined); // gemeldet wird unten, beim gemeinsamen Warten
+    listening.push(p);
+    return p;
+  };
+  if (main) void on("desktop://check-updates", () => void checkForUpdates({ interactive: true }));
+  // Mac-Menü: Befehle aus dem Tastatur-Register (File, Edit, View, Go, Help) – im Fenster vorn.
+  void on<string>("desktop://command", (e) => void window.dispatchEvent(new CustomEvent("based:command", { detail: e.payload })));
+  // BSD-319: Hilfe → „Report a Problem…“ (⇧⌘B) – im Fenster vorn.
+  void on("desktop://report-problem", () => void window.dispatchEvent(new CustomEvent(REPORT_PROBLEM_EVENT)));
   // ⌘W liegt im Menü (lib.rs, an das Fenster vorn). BSD-310: beim letzten Tab Seitenfenster schließen bzw.
   // Hauptfenster ausblenden, solange andere Fenster offen sind; nur im letzten Fenster zur Startseite.
   if (tabs) {
-    await win.listen("desktop://close-tab", async () => {
+    void on("desktop://close-tab", async () => {
       let visible = 0;
       if (tabs.count() <= 1) {
         const { getAllWebviewWindows } = await import("@tauri-apps/api/webviewWindow");
@@ -243,14 +242,24 @@ export async function startDesktop(tabs?: { close: () => void; count: () => numb
       else tabs.close();
     });
   }
-  // Diagnose: Beim Schließen des Fensters bzw. Beenden der App meldet WKWebView kein pagehide – ohne das hier sah
-  // jedes normale Beenden wie ein Absturz aus („didn't close normally“).
-  const { markSessionEnd } = await import("./shell/diagnostics.js");
-  if (main) for (const ev of ["tauri://close-requested", "tauri://destroyed"]) await win.listen(ev, () => markSessionEnd());
-  // BSD-319: Hilfe → „Report a Problem…“ (⇧⌘B) – im Fenster vorn.
-  await win.listen("desktop://report-problem", () => void window.dispatchEvent(new CustomEvent(REPORT_PROBLEM_EVENT)));
-  // Mac-Menü: Befehle aus dem Tastatur-Register (File, Edit, View, Go, Help) – im Fenster vorn.
-  await win.listen<string>("desktop://command", (e) => void window.dispatchEvent(new CustomEvent("based:command", { detail: e.payload })));
+  if (main) {
+    // BSD-138: „Install Command Line Tool…“ – nur im Hauptfenster.
+    void on("desktop://install-cli", () => void showCliInstall());
+    // Diagnose: Beim Schließen des Fensters bzw. Beenden der App meldet WKWebView kein pagehide – ohne das hier sah
+    // jedes normale Beenden wie ein Absturz aus („didn't close normally“).
+    const { markSessionEnd } = await import("./shell/diagnostics.js");
+    for (const ev of ["tauri://close-requested", "tauri://destroyed"]) void on(ev, () => markSessionEnd());
+    // Etappe 1 (12.12.2026): based://-Links von außen (lib.rs merkt sie, bis wir fragen) – beim Start und danach.
+    // Erst zuhören, dann abholen: ein Link dazwischen ginge sonst verloren.
+    const { invoke } = await import("@tauri-apps/api/core");
+    const { pushOpenLinks } = await import("./shell/openLinks.js");
+    const take = async () => pushOpenLinks(await invoke<string[]>("take_open_links").catch(() => []));
+    void on("desktop://open-link", () => void take()).then(take, () => undefined);
+    // BSD-138: lokaler Server, falls eingeschaltet.
+    const { localServer } = await import("./desktop/localServer.js");
+    void localServer().autostart();
+  }
+  await Promise.all(listening);
   // Start nicht bremsen: erst prüfen, wenn das Fenster steht (nur im Hauptfenster).
   if (DESKTOP_PREVIEW) return;
   if (main && autoUpdatePref.get()) setTimeout(() => void checkForUpdates({ interactive: false }), 5000);

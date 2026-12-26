@@ -5,11 +5,9 @@
 // Ordner, Suche, Art, Sortierung) werden die Zeilen. Aufbau nach dem Vorbild Macro (My Drive, Recent, Starred, Trash;
 // Ordner zuerst; Suche gilt im offenen Ordner und darunter); eigener Code.
 import { driveDescendants, driveIndex, driveParent, drivePath, driveTrashed, formatBytes, previewKind, splitExtension, type DriveFile, type DriveFolder, type DriveIndex, type DriveItem, type DriveSnapshot } from "@based/core";
+import type { DriveTab } from "./tabs.js";
 
-export type DriveTab = "drive" | "recent" | "starred" | "trash";
-export const DRIVE_TABS: readonly { id: DriveTab; label: string }[] = [
-  { id: "drive", label: "My Drive" }, { id: "recent", label: "Recent" }, { id: "starred", label: "Starred" }, { id: "trash", label: "Trash" },
-];
+export { DRIVE_TABS, type DriveTab } from "./tabs.js";
 
 /** Arten für Filter und Spalte „Kind“. */
 export type DriveKind = "folder" | "pdf" | "document" | "sheet" | "slides" | "image" | "audio" | "video" | "text" | "archive" | "other";

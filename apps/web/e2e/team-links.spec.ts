@@ -31,5 +31,5 @@ test("Links auf Agent, Squad und Routine wählen genau dieses Ding", async ({ pa
   await expect(keys).toContainText("run now");
   await expect(keys).toContainText("pause or resume");
   await expect(keys).not.toContainText("assign task");
-  await expect(keys).toContainText("1–8");
+  await expect(keys).toContainText("1–9");
 });

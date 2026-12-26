@@ -9,19 +9,10 @@ import { workspaceAPI } from "../home/BackgroundWork.js";
 import { syncConfig } from "../shell/storage.js";
 import { VoiceModel } from "../desktop/IdeaFiling.js";
 import type { StoreClient } from "../worker/client.js";
+import { ideaFiling } from "./filingOpen.js";
 import { Filing, ideaRoute, type IdeaRule } from "./filing.js";
 
-let shown = false;
-const listeners = new Set<() => void>();
-const set = (next: boolean) => { if (shown !== next) { shown = next; for (const l of listeners) l(); } };
-
-/** Den Dialog „Idea filing“ von überall öffnen; `IdeaFilingHost` in der Hülle zeigt ihn. */
-export const ideaFiling = {
-  open: () => set(true),
-  close: () => set(false),
-  get: () => shown,
-  subscribe: (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
-};
+export { ideaFiling };
 
 export function IdeaFilingHost({ client }: { client: StoreClient }) {
   const open = useSyncExternalStore(ideaFiling.subscribe, ideaFiling.get);

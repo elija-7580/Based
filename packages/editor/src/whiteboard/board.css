@@ -50,7 +50,7 @@
   padding-inline: var(--space-2) var(--space-1); color: var(--muted);
   font-size: var(--type-meta-size); line-height: var(--type-meta-leading); font-weight: var(--type-meta-weight);
 }
-.wb-options .bx-icon-slot, .wb-options [class*="icon"] { overflow: visible; }
+.wb-options [class*="icon"] { overflow: visible; }
 [aria-pressed="true"] > .wb-swatch, [aria-pressed="true"] .wb-swatch { box-shadow: 0 0 0 var(--space-half) var(--bg), 0 0 0 var(--space-1) var(--ink); }
 .wb-dot { display: block; border-radius: var(--radius-pill); background: var(--ink); width: var(--space-2); height: var(--space-2); }
 .wb-dot[data-size="0"] { width: var(--space-1); height: var(--space-1); }
@@ -60,15 +60,6 @@
 .wb-preset[data-size="0"] { transform: scale(0.6); }
 .wb-preset[data-size="2"] { transform: scale(1.15); }
 .wb-preset[data-tool="highlighter"] { border-radius: var(--radius-sm); }
-
-/* Seitenkarte wählen: Suchfeld und Treffer über der Werkzeugleiste. */
-.wb-pagepick {
-  position: absolute; z-index: 3; left: 50%; bottom: calc(var(--space-4) + var(--wb-pill) + var(--space-4)); transform: translateX(-50%);
-  width: min(calc(var(--space-8) * 5), calc(100% - var(--space-4) * 2)); display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1);
-  padding: var(--space-2); border-radius: var(--radius-lg); background: var(--bg); box-shadow: var(--shadow-float);
-}
-[data-material="glass"] .wb-pagepick { background: var(--chrome-bg); backdrop-filter: var(--chrome-filter); -webkit-backdrop-filter: var(--chrome-filter); box-shadow: var(--shadow-float), var(--chrome-edge); }
-.wb-pagepick .wb-embed-note { padding: var(--space-2); }
 
 /* Eingabefeld für Text auf der Fläche: liegt genau über dem Objekt, in dessen Schrift (Maße setzt die Ansicht). */
 .wb-edit {
