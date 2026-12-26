@@ -26,6 +26,3 @@ agents-skills: 67/67 grün
   sortkeys   343/343 grün
   undo-remote 7/7 grün
   values     46/46 grün
-The above error occurred in the <Panel> component.
-React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
-[2m      Tests [22m [1m[32m7245 passed[39m[22m[2m | [22m[33m20 skipped[39m[90m (7265)[39m
