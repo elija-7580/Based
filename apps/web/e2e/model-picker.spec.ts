@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type PlaywrightTestArgs, type PlaywrightTestOptions, type PlaywrightWorkerArgs, type PlaywrightWorkerOptions } from "@playwright/test";
 
 const PLAN_MODELS = {
   codex: { agent: "codex", current: "gpt-a", at: 1, models: [
@@ -46,16 +46,19 @@ async function subscriptions(page: Page, planModels = false) {
   };
 }
 
-test("Quick picker keeps the draft, confirmation mode and favorites across model changes", async ({ playwright, browserName, baseURL }, testInfo) => {
-  test.setTimeout(60_000);
-  // WebKit needs a persistent profile to retain the local vault across reloads.
-  const context = await playwright[browserName].launchPersistentContext(testInfo.outputPath("profile"), { baseURL: baseURL!, serviceWorkers: "block" });
+// WebKit needs a persistent profile to retain the local vault across reloads.
+async function withProfile({ playwright, browserName, baseURL }: Pick<PlaywrightTestArgs & PlaywrightTestOptions & PlaywrightWorkerArgs & PlaywrightWorkerOptions, "playwright" | "browserName" | "baseURL">, dir: string, run: (page: Page) => Promise<void>) {
+  const context = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, serviceWorkers: "block" });
   try {
-    const page = context.pages()[0] ?? await context.newPage();
-    await exercisePicker(page);
+    await run(context.pages()[0] ?? await context.newPage());
   } finally {
     await context.close();
   }
+}
+
+test("Quick picker keeps the draft, confirmation mode and favorites across model changes", async ({ playwright, browserName, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
+  await withProfile({ playwright, browserName, baseURL }, testInfo.outputPath("profile"), exercisePicker);
 });
 
 async function exercisePicker(page: Page) {
@@ -231,7 +234,12 @@ test("Models are grouped by provider; a connected provider lists all its models,
   await expect(page.locator(".chat-title")).toHaveText("Chat settings");
 });
 
-test("Named subscription keeps the model readable across reload and explicit return to the original account", async ({ page }) => {
+test("Named subscription keeps the model readable across reload and explicit return to the original account", async ({ playwright, browserName, baseURL }, testInfo) => {
+  test.setTimeout(60_000);
+  await withProfile({ playwright, browserName, baseURL }, testInfo.outputPath("profile"), exerciseAccounts);
+});
+
+async function exerciseAccounts(page: Page) {
   const account = "11111111-2222-4333-8444-555555555555";
   await page.route("https://home.example/coding/accounts", route => route.fulfill({ json: { accounts: [
     { id: "codex", name: "Personal", provider: "codex", original: true },
@@ -247,13 +255,14 @@ test("Named subscription keeps the model readable across reload and explicit ret
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("based.ai.models")!));
   expect(await saved()).toMatchObject({ model: "chatgpt/auto", account });
   await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 20_000 });
   await expect(work).toBeVisible();
   await work.click();
   await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
   await expect(control).toBeVisible();
   expect((await saved()).account).toBeUndefined();
   expect((await saved()).model).toBe("chatgpt/auto");
-});
+}
 
 for (const theme of ["light", "dark"]) test("One task can use a different account without changing chat · " + theme, async ({ page, browserName }) => {
   const account = "11111111-2222-4333-8444-555555555555";
