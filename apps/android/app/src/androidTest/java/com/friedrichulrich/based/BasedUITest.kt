@@ -1009,6 +1009,8 @@ class BasedUITest {
         down()
         row("Appearance")
         photo("81-appearance")
+        up()
+        photo("81c-appearance-below")
         press("native-back", "back")
         check(find("Appearance") != null, "Back does not lead to the settings")
         open("Trash")

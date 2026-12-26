@@ -305,7 +305,9 @@ internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
                 SignView(if (part == Part.panel) "chevron.right" else "arrow.up.forward", size = 16.dp, color = palette.quiet)
             }
             item.label.isEmpty() -> SelectionContainer(Inside.padding(vertical = 12.dp)) { Words(item.value ?: "") }
-            else -> Row(Inside.then(tall).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Name(item) }; SelectionContainer(Modifier.weight(1.4f, false)) { Words(item.value ?: "", color = palette.quiet, align = TextAlign.End) } }
+            // A sentence reads from the left, below its name. A short value stands at the end of the row.
+            (item.value ?: "").length > 36 -> Column(Inside.padding(vertical = 10.dp), Arrangement.spacedBy(2.dp)) { Name(item); SelectionContainer { Words(item.value ?: "", style = Type.sub, color = palette.quiet) } }
+            else -> Row(Inside.then(tall).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Name(item) }; SelectionContainer(Modifier.widthIn(max = 220.dp)) { Words(item.value ?: "", color = palette.quiet, align = TextAlign.End) } }
         }
         "row" -> item.row?.let { FormLine(shell, part, item, it, enabled, leads) }
         "words" -> Marked(item.label, Inside.padding(vertical = 12.dp), if (item.tone == null) Type.body else Type.sub, if (item.tone == "danger") palette.danger else if (item.tone == null) palette.text else palette.quiet)
