@@ -475,3 +475,11 @@ test("Start der Mac-App: Befehle, die Prozesse starten oder im Takt andere Diens
     assert.match(lib, new RegExp(`#\\[tauri::command\\(async\\)\\]\\nfn ${cmd}\\(`), cmd);
   }
 });
+
+test("YouTube in Seiten: Zwischenseite nur auf diesem Gerät, eingebunden und erreichbar für die Oberfläche", () => {
+  const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  assert.match(lib, /generate_handler!\[[^\]]*\bvideo_player_address\b/);
+  const player = readFileSync(new URL("../src-tauri/src/player.rs", import.meta.url), "utf8");
+  assert.match(player, /TcpListener::bind\(\(Ipv4Addr::LOCALHOST, 0\)\)/);
+  assert.match(player, /frame-src https:\/\/www\.youtube-nocookie\.com\\r/);
+});

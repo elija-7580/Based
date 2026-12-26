@@ -16,7 +16,7 @@ import { type AssetRef, type ImportBuilder, looksLikeLocalFile, makeBlock } from
 import { notionColor } from "./clipboard.js";
 import { ENUMS } from "../model/enums.js";
 import { basename, comparePaths, dirname, extname, type ImportFiles, joinPath, normalizePath, stripExtension } from "./files.js";
-import { collapse, HTMLNode, parseHTML, trimSpaces, trimWS } from "./html.js";
+import { collapse, decodeEntities, HTMLNode, parseHTML, trimSpaces, trimWS } from "./html.js";
 import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";
 import { decodeCSV } from "./markdown.js";
 import { plainText } from "../richtext.js";
@@ -441,7 +441,7 @@ export class NotionHTMLImporter {
     let title: Run[] = titleNode ? this.richText(titleNode.children, ctx) : [];
     if (isEmptyRuns(title)) {
       const t = doc.first((n) => n.tag === "title");
-      const s = t ? trimWS(t.rawText) : "";
+      const s = t ? trimWS(collapse(decodeEntities(t.rawText))) : ""; // <title> ist Rohtext, seine Zeichen löst erst dieser Schritt auf
       if (s) title = textRuns(s);
     }
     if (isEmptyRuns(title)) title = textRuns(this.titles.get(id) ?? cleanTitle(basename(stripExtension(k))));
