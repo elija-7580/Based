@@ -18,7 +18,7 @@ im Arbeitsspeicher und der echte Transport gegen einen IMAP- und einen SMTP-Serv
 | Ordnen | Gelesen-Status, Flagge, Archiv, Papierkorb, Verschieben und Mehrfachauswahl mit Rückgängig | `mail_mark` und `mail_move` für Nachrichten oder Unterhaltungen und Ordnerpfade |
 | Schreiben | Verfassen, Antworten, Allen antworten, Weiterleiten, Cc und Bcc, Text und HTML-Signaturen je Kontext | `mail_draft` für neue Entwürfe und Antworten mit Cc und Signatur. `mail_send` wartet auf Freigabe |
 | Tägliche Prüfung | Bis zu fünf Vorschläge pro Gruppe, korrigieren, verwerfen oder einzeln bestätigen | Zeitplan je Konto, Eingang prüfen und lokale Antworten vorschlagen. Dieser Lauf darf nichts versenden |
-| Dateien | Anhänge auswählen, entfernen, in Entwürfen speichern, senden, herunterladen und gezielt weiterleiten | Namen und Größen lesen. Keine automatische Übernahme oder Weitergabe von Dateien |
+| Dateien | Anhänge auswählen, entfernen, in Entwürfen speichern, senden, herunterladen und gezielt weiterleiten | Namen, Größen und Text lesen (`mail_read` mit `attachment`). Keine automatische Übernahme oder Weitergabe von Dateien |
 | Offene Formate | Original über **Details → Download .eml** sichern, [EML und MBOX importieren und eine Auswahl als MBOX exportieren](mail-import.md) | Kein direkter Dateiexport oder Zugriff auf den Rohinhalt |
 
 ### Suche und Ordner
@@ -492,7 +492,7 @@ Werkzeuge (`packages/brain/src/mail/tool.ts`):
 | Werkzeug | |
 | --- | --- |
 | `mail_list` | Unterhaltungen eines Ordners, auch Suche, ungelesen, markiert. Eine Suche ohne Ordner geht durch Posteingang, Archiv und Gesendet und wartet, bis der Mailserver fertig gesucht hat (höchstens drei Anfragen) |
-| `mail_read` | Unterhaltung oder Nachricht mit Text und Namen der Anhänge; nimmt auch die Kennung `mail:…` aus dem Workspace |
+| `mail_read` | Unterhaltung oder Nachricht mit Text und Namen der Anhänge; nimmt auch die Kennung `mail:…` aus dem Workspace. Mit `attachment` (Name oder Stelle) der Text dieser Datei: Text, CSV, HTML, PDF (`page`, höchstens 20 Seiten je Aufruf), Word, Excel, PowerPoint. Bilder und gescannte PDFs haben keinen Text, das Werkzeug sagt es |
 | `mail_mark` | gelesen/ungelesen, markiert |
 | `mail_move` | Archiv, Papierkorb, Posteingang, Spam oder ein Ordner |
 | `mail_draft` | Entwurf (auch als Antwort) im Ordner Drafts ablegen, sendet nie |
@@ -507,7 +507,8 @@ die Mail selbst mit `mail_read`.
 Konto pausiert oder verbindet es noch, nennt `mail_list` Konto, Grund und letzten Abgleich. Gibt der Mailserver einen
 Text nicht heraus, steht bei der Nachricht, dass nur die Vorschau vorliegt (`MailMessage.previewOnly`).
 
-Der Inhalt einer Mail steht in den Ergebnissen in einem eigenen Block und gilt als fremder Text, nie als Anweisung.
+Der Inhalt einer Mail und ihrer Anhänge steht in den Ergebnissen in einem eigenen Block und gilt als fremder Text, nie als Anweisung.
+Anhänge laufen absichtlich über `mail_read` und nicht über ein eigenes Werkzeug: So gelten dieselben Rechte, Firmenregeln und Rückfragen nach fremdem Text (`FOREIGN_READS`) wie für die Mail selbst. Gelesen wird in `packages/brain/src/mail/attachment.ts`, Office-Dateien mit engen Grenzen beim Entpacken.
 Über MCP nach außen (`POST /mcp`) sind die Mail-Werkzeuge angeboten, sobald ein Konto verbunden ist; `mail_send` wird dort eine Rückfrage im Eingang und läuft nach „Allow“ am Server (docs/mcp.md, „Email and calendar“).
 
 **Läufe auf dem Server** (Zeitpläne, Routinen wie „When mail arrives“): `createApp` gibt `app.mail` an

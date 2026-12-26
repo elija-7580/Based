@@ -38,6 +38,20 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     }
     return data;
   };
+  /** Der Name kommt aus den Angaben der Nachricht: die Antwort nennt ihn nur in einer Kopfzeile, die der Browser nicht zeigt. */
+  const attachment = async (messageId: string, attachmentId: string) => {
+    const { message } = await call<{ message: MailMessage }>("GET", `/mail/v1/messages/${encodeURIComponent(messageId)}`);
+    const meta = message.attachments.find((x) => x.id === attachmentId);
+    if (!meta) throw new MailError("This attachment does not exist.", 404);
+    let res: Response;
+    try {
+      res = await (opts.fetch ?? fetch)(base + mailAttachmentPath(messageId, attachmentId), { redirect: "error", headers: { Authorization: `Bearer ${opts.token}` } });
+    } catch {
+      throw new MailError("The Based server could not be reached.", 0);
+    }
+    if (!res.ok) throw new MailError(`The attachment could not be loaded (HTTP ${res.status}).`, res.status);
+    return { filename: meta.filename, contentType: meta.contentType, bytes: new Uint8Array(await res.arrayBuffer()) };
+  };
   const query = (q: Record<string, string | number | boolean | undefined>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "" && v !== false) p.set(k, v === true ? "1" : String(v));
@@ -72,6 +86,7 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
     thread,
     messageIds: (ids) => call<{ ids: string[]; threads: number }>("POST", "/mail/v1/threads/messages", { ids }),
     message: async (m: string) => (await call<{ message: MailMessage }>("GET", `/mail/v1/messages/${id(m)}`)).message,
+    attachment,
     setFlags: async (ids, flags) => { await call("POST", "/mail/v1/messages/flags", { ids, ...flags }); },
     move: async (ids, to) => { await call("POST", "/mail/v1/messages/move", { ids, to }); },
     mark: async (ids, change) => { await call("POST", "/mail/v1/threads/marks", { ids, ...change }); },

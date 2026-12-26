@@ -10,6 +10,7 @@ export * from "./accounts.js";
 export * from "./reply.js";
 export * from "./signature.js";
 export * from "./tool.js";
+export * from "./attachment.js";
 export * from "./review.js";
 export * from "./archive.js";
 export * from "./delivery.js";
