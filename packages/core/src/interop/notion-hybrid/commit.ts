@@ -8,15 +8,19 @@
 //      ändert nichts (gleiche IDs); eine Seite ohne Markierung wird übersprungen.
 // Regeln (Entscheidungen BSD-317): was in Based geändert wurde, gewinnt; nichts wird gelöscht, weil es in Notion fehlt.
 import { ZERO_STAMP } from "../../hlc.js";
-import type { Block, DatabaseView, RichText } from "../../model/records.js";
+import { dateToSwift } from "../../json.js";
+import type { Block, Database, DatabaseView, RichText } from "../../model/records.js";
 import { FIRST_KEY, keyBetween } from "../../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../../store/store.js";
 import { cleanBlock, commitImport, emptyReport, ImportBuilder, type ImportBuilderWire, type ImportReport } from "../builder.js";
 import { changedSinceImport, contentFingerprint, derivedID, IMPORT_FINGERPRINT_KEY, importFingerprint } from "../importids.js";
-import { SHALLOW_SOURCE_KEY, SHALLOW_TITLE_KEY } from "../notion-html.js";
+import { notionPageLink } from "../notion-api/client.js";
+import { notionPageURL, stampPropertyID } from "../notion-api/mapper.js";
+import { SHALLOW_HREF_KEY, SHALLOW_SOURCE_KEY, SHALLOW_TITLE_KEY } from "../notion-html.js";
+import { uniquePropertyName } from "../../store/database-ops.js";
 import { normalize, runsOf, toRichText } from "../runs.js";
 import type { HybridPageContent } from "./content.js";
-import { HYBRID_EDITED_KEY, HYBRID_PARENT_KEY, HYBRID_PENDING_KEY, type HybridDeviation, type HybridPageMeta, type HybridSource, type HybridStructure, type HybridStructureStats } from "./structure.js";
+import { HYBRID_EDITED_KEY, HYBRID_PAGE_KEY, HYBRID_PARENT_KEY, HYBRID_PENDING_KEY, type HybridDeviation, type HybridPageMeta, type HybridSource, type HybridStructure, type HybridStructureStats } from "./structure.js";
 
 type Extra = Record<string, unknown>;
 const extra = (b: Block, key: string): unknown => (b as Extra)[key];
@@ -132,6 +136,7 @@ export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructu
     }
   }
 
+  keepStampProperties(store, builder);
   const report = builder.isEmpty ? emptyReport() : commitImport(store, builder, parent, "Import from Notion");
   if (builder.isEmpty) report.warnings.push(...builder.report().warnings);
 
@@ -180,6 +185,46 @@ export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructu
   return { report, pending, deviations };
 }
 
+// MARK: Zeitspalten für verknüpfte Ansichten
+
+const stampIDs = (databaseID: string) => [stampPropertyID(databaseID, "created_time"), stampPropertyID(databaseID, "last_edited_time")];
+
+/** Ergänzte Zeitspalten bleiben in Tabellen verborgen; ohne Eintrag erschienen sie dort von selbst. */
+function hideStampProperties(v: DatabaseView, db: Database | undefined) {
+  if (db === undefined || v.type !== "table") return;
+  for (const id of stampIDs(db.id)) {
+    if (db.properties.some((p) => p.id === id) && !v.properties?.some((p) => p.id === id)) v.properties = [...(v.properties ?? []), { id, visible: false }];
+  }
+}
+
+/** Die Struktur aus Notion kennt die ergänzten Zeitspalten nicht: beim erneuten Einlesen nicht wieder entfernen. */
+function keepStampProperties(store: WorkspaceStore, builder: ImportBuilder) {
+  for (const d of builder.databases) {
+    const ids = stampIDs(d.id);
+    const kept = (store.databases.get(d.id)?.properties ?? []).filter((p) => ids.includes(p.id) && !d.properties.some((x) => x.id === p.id));
+    if (kept.length === 0) continue;
+    d.properties.push(...structuredClone(kept));
+    for (const v of builder.views) if (v.databaseID === d.id) hideStampProperties(v, d);
+  }
+}
+
+/** Fehlende Zeitspalten anlegen. Vorhandene Spalten bleiben, wie sie sind. */
+function addStampProperties(store: WorkspaceStore, tx: Tx, wanted: NonNullable<HybridPageContent["linkedProperties"]>) {
+  for (const { databaseID, property } of wanted) {
+    const db = store.databases.get(databaseID);
+    if (db === undefined || db.properties.some((p) => p.id === property.id)) continue;
+    const next = structuredClone(db);
+    next.properties.push({ ...property, name: uniquePropertyName(property.name, db) });
+    tx.put({ kind: "database", data: next });
+    for (const v of [...store.views.values()]) {
+      if (v.databaseID !== databaseID) continue;
+      const copy = structuredClone(v);
+      hideStampProperties(copy, next);
+      if (copy.properties?.length !== v.properties?.length) tx.put({ kind: "view", data: copy });
+    }
+  }
+}
+
 // MARK: Warteschlange
 
 export interface HybridPendingPage { id: string; source: HybridSource; updatedAt: number; title: string }
@@ -211,29 +256,58 @@ export interface HybridContentResult {
 }
 
 const PAGE_LINK = "based://page/";
-const notionURL = (id: string) => "https://www.notion.so/" + id.replaceAll("-", "");
 
-/** Verweise auf Seiten, die Based nicht hat, zeigen auf Notion statt ins Leere. */
+/** Links auf Notion-Seiten führen zur Seite in Based, wenn es sie gibt. Sonst bleibt die Adresse, wie sie in Notion steht. */
 function keepLinksAlive(store: WorkspaceStore, b: Block, own: ReadonlySet<string>) {
   const missing = (id: string) => !own.has(id) && !store.blocks.has(id);
   const fix = (t: RichText): RichText => {
     if (typeof t === "string") return t;
     let changed = false;
     const runs = runsOf(t).map((r) => {
-      const link = r.m.link;
-      if (link?.startsWith(PAGE_LINK) === true && missing(link.slice(PAGE_LINK.length))) {
-        changed = true;
-        return { ...r, m: { ...r.m, link: notionURL(link.slice(PAGE_LINK.length)) } };
-      }
+      const { link, ...marks } = r.m;
       const page = (r.mention as { page?: { _0?: string } } | undefined)?.page?._0;
-      if (page !== undefined && missing(page)) { changed = true; return { t: r.t, m: { ...r.m, link: notionURL(page) } }; }
-      return r;
+      if (page !== undefined) {
+        if (missing(page)) { changed = true; return { t: r.t, m: { ...marks, link: link ?? notionPageURL(page) } }; }
+        if (link !== undefined) { changed = true; return { ...r, m: marks }; }
+        return r;
+      }
+      if (link === undefined) return r;
+      const inBased = link.startsWith(PAGE_LINK) ? link.slice(PAGE_LINK.length) : undefined;
+      const target = inBased ?? notionPageLink(link);
+      if (target === undefined || missing(target) === (inBased === undefined)) return r;
+      changed = true;
+      return { ...r, m: { ...marks, link: inBased === undefined ? PAGE_LINK + target : notionPageURL(target) } };
     });
     return changed ? toRichText(normalize(runs)) : t;
   };
   if (b.text !== undefined) b.text = fix(b.text);
   if (b.props?.caption !== undefined) b.props.caption = fix(b.props.caption);
   if (b.props?.cells !== undefined) b.props.cells = b.props.cells.map(fix);
+  const x = b as Extra, target = b.props?.linkTarget;
+  if (b.type === "linkToPage" && target !== undefined && missing(target)) {
+    const title = x[SHALLOW_TITLE_KEY], href = x[SHALLOW_HREF_KEY];
+    b.type = "text";
+    b.text = [{ t: typeof title === "string" ? title : "Notion page", m: { link: typeof href === "string" ? href : notionPageURL(target) } }];
+    delete b.props!.linkTarget;
+  }
+  delete x[SHALLOW_TITLE_KEY];
+  delete x[SHALLOW_HREF_KEY];
+}
+
+/** Die Tabelle, die wir setzen, wenn Notion keine Ansichten nennt – unverändert. Verborgene Zeitspalten zählen nicht. */
+const isStandIn = (o: DatabaseView) => o.id === derivedID(o.blockID, "view") && o.name === "Table" && o.type === "table"
+  && o.filter === undefined && o.sorts === undefined && o.groupBy === undefined
+  && (o.properties ?? []).every((p) => !p.visible && stampIDs(o.databaseID).includes(p.id));
+
+/** Dieselben Ansichten mit eigenen IDs für einen anderen Block; Widgets und Dashboards zeigen weiter aufeinander. */
+function ownViews(blockID: string, views: readonly DatabaseView[]): DatabaseView[] {
+  const id = (v: string) => derivedID(blockID, "view", v);
+  return views.map((v) => {
+    const o: DatabaseView = { ...structuredClone(v), id: id(v.id), blockID };
+    if (o.widgetOf !== undefined) o.widgetOf = id(o.widgetOf);
+    for (const r of o.dashboard?.rows ?? []) for (const w of r.widgets) w.viewID = id(w.viewID);
+    return o;
+  });
 }
 
 const isStubType = (b: Block) => b.type === "page" || isDBBlock(b);
@@ -276,7 +350,9 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
     if (!b) continue;
     if (b.type === "page" || b.type === "databasePage" || (b.type === "databaseInline" && extra(b, HYBRID_PARENT_KEY) !== undefined)) { structural.add(id); continue; }
     region.push(id);
-    if (importFingerprint(b) === undefined || changedSinceImport(b)) conflict = true;
+    // Eine von einer anderen Seite hierher verschobene verknüpfte Datenbank ist eine Änderung an dieser Seite.
+    const from = extra(b, HYBRID_PAGE_KEY);
+    if (importFingerprint(b) === undefined || changedSinceImport(b) || (from !== undefined && from !== P)) conflict = true;
     stack.push(...store.children("b:" + id));
   }
   if (conflict) {
@@ -295,101 +371,180 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
   if (region.some((id) => store.blocks.get(id)?.type === "databaseInline")) {
     for (const v of store.views.values()) if (inRegion.has(v.blockID)) before.set(v.blockID, [...(before.get(v.blockID) ?? []), v]);
   }
-  const keep = new Set(incoming.filter((b) => !isStubType(b)).map((b) => b.id));
-  for (const id of region) {
-    if (keep.has(id)) continue;
-    const b = store.blocks.get(id);
-    if (b?.type === "databaseInline") for (const v of store.views.values()) if (v.blockID === id) tx.remove(keyOf("view", v.id));
-    tx.remove(keyOf("block", id));
+
+  // Welcher Platzhalter welche Unterseite oder Datenbank dieser Seite meint. Sicheres zuerst: gleiche ID, dann der
+  // Ordner der Zeilen, zuletzt der Titel. Eine verknüpfte Datenbank mit eigenen Ansichten beansprucht nie das Original.
+  const target = new Map<string, string>();
+  const referenced = new Set<string>();
+  const claim = (src: Block, id: string) => { target.set(src.id, id); referenced.add(id); };
+  const sourceOf = (b: Block) => { const s = extra(b, SHALLOW_SOURCE_KEY); return typeof s === "string" ? s : undefined; };
+  const unreadable = new Set(c.linkedUnreadable ?? []);
+  const isLinked = (b: Block) => c.linked?.[b.id] !== undefined || unreadable.has(b.id);
+  const dbTitle = (b: Block) => plain(b.text) || plain(store.databases.get(b.props?.databaseID ?? "")?.title);
+  const stubs = incoming.filter(isStubType);
+  for (const b of stubs) if (structural.has(b.id)) claim(b, b.id);
+  const open = stubs.filter((b) => b.type === "databaseInline" && !target.has(b.id) && !isLinked(b));
+  for (const b of open) { const s = sourceOf(b); if (s !== undefined && structural.has(s) && !referenced.has(s)) claim(b, s); }
+  for (const b of open) {
+    const t = extra(b, SHALLOW_TITLE_KEY), s = sourceOf(b);
+    // Kennt Based die Quelle der Zeilen, ist eine gleichnamige andere Datenbank nicht gemeint.
+    if (target.has(b.id) || typeof t !== "string" || t === "" || (s !== undefined && store.blocks.has(s))) continue;
+    for (const id of structural) {
+      const x = store.blocks.get(id);
+      if (x && isDBBlock(x) && !referenced.has(id) && dbTitle(x) === t) { claim(b, id); break; }
+    }
   }
 
+  // Verknüpfte Datenbanken, deren Ansichten Notion diesmal nicht (vollständig) hergibt: Block und Ansichten bleiben.
+  const usable = (id: string) => (c.linked?.[id] ?? []).filter((v) => store.databases.has(v.databaseID));
+  const ownLinkID = (id: string) => derivedID(P, "linked", id);
+  /** Platzhalter → Block, der stehen bleibt. */
+  const keptLinks = new Map<string, string>();
+  for (const src of stubs) {
+    const at = [ownLinkID(src.id), src.id].find((id) => inRegion.has(id));
+    const old = at === undefined ? undefined : store.blocks.get(at);
+    const databaseID = old?.type === "databaseInline" ? old.props?.databaseID : undefined;
+    if (target.has(src.id) || databaseID === undefined || !store.databases.has(databaseID)) continue;
+    if (usable(src.id).length > 0 && !unreadable.has(src.id)) continue;
+    // Zeigt der Container inzwischen eine andere Quelle, gehören die alten Ansichten nicht mehr dazu.
+    const s = sourceOf(src);
+    const now = s === undefined ? undefined : store.blocks.get(s)?.props?.databaseID;
+    if (now !== undefined && now !== databaseID) continue;
+    if ((before.get(old!.id) ?? []).some((v) => !isStandIn(v))) keptLinks.set(src.id, old!.id);
+  }
+  const keptIDs = new Set(keptLinks.values());
+  const extraSource = (b: Block) => [...keptIDs].find((id) => b.type === "databaseInline" && b.props?.databaseID !== undefined && b.id === derivedID(id, "source", b.props.databaseID));
+
+  const keep = new Set(incoming.filter((b) => !isStubType(b)).map((b) => b.id));
+  const keptExtras = new Map<string, string[]>();
+  for (const id of region) {
+    const b = store.blocks.get(id);
+    if (keep.has(id) || keptIDs.has(id) || b === undefined) continue;
+    const main = extraSource(b);
+    if (main !== undefined) { keptExtras.set(main, [...(keptExtras.get(main) ?? []), id]); continue; }
+    for (const v of before.get(id) ?? []) tx.remove(keyOf("view", v.id));
+    tx.remove(keyOf("block", id));
+  }
+  if (c.linkedProperties) addStampProperties(store, tx, c.linkedProperties);
+
   const now = store.now();
-  const referenced = new Set<string>();
-  const dbTitle = (b: Block) => plain(b.text) || plain(store.databases.get(b.props?.databaseID ?? "")?.title);
-  const matchStub = (b: Block): string | undefined => {
-    if (structural.has(b.id) && !referenced.has(b.id)) return b.id;
-    if (b.type !== "databaseInline") return undefined;
-    const src = extra(b, SHALLOW_SOURCE_KEY);
-    if (typeof src === "string" && structural.has(src) && !referenced.has(src)) return src;
-    const t = extra(b, SHALLOW_TITLE_KEY);
-    if (typeof t !== "string" || t === "") return undefined;
-    for (const id of structural) {
-      const s = store.blocks.get(id);
-      if (s && isDBBlock(s) && !referenced.has(id) && dbTitle(s) === t) return id;
+  // Der Export nennt keine Zeiten je Block: es gilt die der Seite in Notion, nicht die des Imports.
+  const pageEdited = Date.parse(String(extra(page, HYBRID_EDITED_KEY) ?? ""));
+  const edited = Number.isFinite(pageEdited) ? dateToSwift(new Date(pageEdited)) : now;
+  const times = { createdAt: Math.min(page.createdAt, edited), updatedAt: edited };
+  let lastTop: string | undefined;
+  let links = 0;
+  const place = (b: Block) => {
+    if (b.parent === "b:" + P && (lastTop === undefined || b.sk > lastTop)) lastTop = b.sk;
+    if (b.createdBy === undefined && store.userID !== null) b.createdBy = store.userID;
+    if (b.updatedBy === undefined && b.createdBy !== undefined) b.updatedBy = b.createdBy;
+    cleanBlock(b);
+    (b as Extra)[IMPORT_FINGERPRINT_KEY] = contentFingerprint(b);
+    tx.put({ kind: "block", data: b });
+    res.blocks += 1;
+  };
+  const linkedBlock = (id: string, src: Block, sk: string, databaseID: string, viewIDs: string[]) =>
+    place({ id, type: "databaseInline", parent: src.parent, sk, props: { databaseID, viewIDs }, ...times, [HYBRID_PAGE_KEY]: P } as Block);
+  /**
+   * Unter welcher ID eine verknüpfte Datenbank hier steht. Liegt der Block schon auf einer anderen Seite, hat ihn
+   * entweder jemand dorthin verschoben (dann bleibt er dort: `undefined`), oder Notion zeigt denselben Container auf
+   * zwei Seiten (dann bekommt diese Seite ihren eigenen Block).
+   */
+  const linkedID = (id: string): string | undefined => {
+    const mine = ownLinkID(id);
+    if (inRegion.has(mine)) return mine;
+    for (const x of [id, mine]) {
+      const there = store.blocks.get(x);
+      if (there === undefined) return x;
+      if (extra(there, HYBRID_PAGE_KEY) === P) return undefined;
     }
     return undefined;
   };
-  let lastTop: string | undefined;
-  let links = 0;
+  const oldViews = new Map([...before.values()].flat().map((v) => [v.id, v]));
   for (const src of incoming) {
     if (src.parent === "b:" + P && (lastTop === undefined || src.sk > lastTop)) lastTop = src.sk;
     if (!isStubType(src)) {
       const b = structuredClone(src);
       keepLinksAlive(store, b, own);
-      if (b.createdBy === undefined && store.userID !== null) b.createdBy = store.userID;
-      if (b.updatedBy === undefined && b.createdBy !== undefined) b.updatedBy = b.createdBy;
-      cleanBlock(b);
-      (b as Extra)[IMPORT_FINGERPRINT_KEY] = contentFingerprint(b);
-      tx.put({ kind: "block", data: b });
-      res.blocks += 1;
+      if (c.source === "zip") Object.assign(b, times);
+      place(b);
       continue;
     }
-    const target = matchStub(src);
-    if (target !== undefined) {
-      referenced.add(target);
-      tx.update(target, (b) => { b.parent = src.parent; b.sk = src.sk; });
+    const at = target.get(src.id);
+    if (at !== undefined) {
+      tx.update(at, (b) => { b.parent = src.parent; b.sk = src.sk; });
+      continue;
+    }
+    const next = incoming.find((b) => b.parent === src.parent && b.sk > src.sk)?.sk;
+    if (unreadable.has(src.id) || keptLinks.has(src.id)) {
+      const s = store.blocks.get(sourceOf(src) ?? "");
+      const name = extra(src, SHALLOW_TITLE_KEY) ?? (s !== undefined ? dbTitle(s) : plain(store.databases.get(store.blocks.get(keptLinks.get(src.id) ?? "")?.props?.databaseID ?? "")?.title));
+      res.deviations.push({ kind: "linkedViews", id: P, title, detail: typeof name === "string" && name !== "" ? name : "database" });
+    }
+    const kept = keptLinks.get(src.id);
+    if (kept !== undefined) {
+      let sk = src.sk;
+      for (const id of [kept, ...(keptExtras.get(kept) ?? [])]) {
+        if (id !== kept) sk = keyBetween(sk, next);
+        const k = sk;
+        tx.update(id, (b) => { b.parent = src.parent; b.sk = k; });
+        if (src.parent === "b:" + P && (lastTop === undefined || k > lastTop)) lastTop = k;
+      }
       continue;
     }
     // Verknüpfte Datenbank mit den Ansichten aus Notion.
-    const linked = (c.linked?.[src.id] ?? []).filter((v) => store.databases.has(v.databaseID));
+    const linked = usable(src.id);
     if (linked.length > 0) {
-      const next = incoming.find((b) => b.parent === src.parent && b.sk > src.sk)?.sk;
+      const base = linkedID(src.id);
+      if (base === undefined) continue;
       let sk = src.sk;
       [...new Set(linked.filter((v) => v.widgetOf === undefined).map((v) => v.databaseID))].forEach((databaseID, i) => {
         // Zeigt ein Container mehrere Quellen, bekommt jede ihren Block (wie bei eigenen Datenbanken).
-        const id = i === 0 ? src.id : derivedID(src.id, "source", databaseID);
-        if (i > 0) sk = keyBetween(sk, next);
+        const id = i === 0 ? base : derivedID(base, "source", databaseID);
+        if (i > 0) {
+          if (store.blocks.has(id)) return;
+          sk = keyBetween(sk, next);
+        }
         const mine = linked.filter((v) => v.databaseID === databaseID && v.widgetOf === undefined);
         const ids = new Set(mine.map((v) => v.id));
-        const views = [...mine, ...linked.filter((v) => v.widgetOf !== undefined && ids.has(v.widgetOf))];
-        const old = before.get(id) ?? [];
-        // Vorhandene Ansichten bleiben, wie sie sind: ob jemand sie in Based umgestellt hat, sieht man ihnen nicht an.
+        let views = [...mine, ...linked.filter((v) => v.widgetOf !== undefined && ids.has(v.widgetOf))];
+        // Eigener Block neben dem Original auf einer anderen Seite, oder eine Ansicht steht inzwischen an einem anderen
+        // Block: dann auch eigene Ansichten.
+        if (base !== src.id || views.some((v) => { const x = store.views.get(v.id); return x !== undefined && x.blockID !== id && store.blocks.has(x.blockID); })) views = ownViews(id, views);
+        const tabs = new Set((before.get(id) ?? []).filter((o) => o.widgetOf === undefined && o.databaseID === databaseID).map((o) => o.id));
+        const old = (before.get(id) ?? []).filter((o) => tabs.has(o.widgetOf ?? o.id));
+        // Vorhandene Ansichten bleiben, wie sie sind: ob jemand sie in Based umgestellt hat, sieht man ihnen nicht an –
+        // außer sie zeigen eine andere Quelle als der Container heute.
         // In Based angelegte kommen hinter die aus Notion; nur die frühere Ersatz-Tabelle fällt weg, solange sie leer ist.
-        const stand = (o: DatabaseView) => o.id === derivedID(id, "view") && o.name === "Table" && o.type === "table"
-          && o.filter === undefined && o.sorts === undefined && o.groupBy === undefined && o.properties === undefined;
-        const added = old.filter((o) => !stand(o) && !views.some((v) => v.id === o.id));
-        for (const v of views) tx.put({ kind: "view", data: structuredClone(old.find((x) => x.id === v.id) ?? { ...v, blockID: id }) });
-        for (const o of added) tx.put({ kind: "view", data: structuredClone(o) });
-        const b: Block = { id, type: "databaseInline", parent: src.parent, sk, props: { databaseID, viewIDs: [...mine, ...added.filter((o) => o.widgetOf === undefined)].map((v) => v.id) }, createdAt: now, updatedAt: now };
-        if (store.userID !== null) { b.createdBy = store.userID; b.updatedBy = store.userID; }
-        (b as Extra)[IMPORT_FINGERPRINT_KEY] = contentFingerprint(b);
-        tx.put({ kind: "block", data: b });
-        res.blocks += 1;
+        const added = old.filter((o) => !isStandIn(o) && !views.some((v) => v.id === o.id));
+        for (const v of [...views, ...added]) {
+          const was = oldViews.get(v.id) ?? store.views.get(v.id);
+          const data = structuredClone(was !== undefined && was.databaseID === v.databaseID ? was : v);
+          data.blockID = id;
+          hideStampProperties(data, store.databases.get(data.databaseID));
+          tx.put({ kind: "view", data });
+        }
+        linkedBlock(id, src, sk, databaseID, [...views, ...added].filter((v) => v.widgetOf === undefined).map((v) => v.id));
       });
       continue;
     }
     // Kein eigenes Kind dieser Seite: ein Verweis auf etwas, das woanders liegt.
-    const elsewhere = [src.id, extra(src, SHALLOW_SOURCE_KEY)].find((id): id is string => typeof id === "string" && live(store.blocks.get(id)));
+    if (extra(store.blocks.get(src.id) ?? src, HYBRID_PAGE_KEY) === P) continue; // hierher importiert und in Based verschoben
+    const elsewhere = [src.id, sourceOf(src)].find((id): id is string => id !== undefined && live(store.blocks.get(id)));
     const other = elsewhere !== undefined ? store.blocks.get(elsewhere) : undefined;
     const dbID = other && isDBBlock(other) ? other.props?.databaseID : undefined;
     links += 1;
     if (src.type === "databaseInline" && other && dbID !== undefined && store.databases.has(dbID)) {
       // Verknüpfte Ansicht einer Datenbank, die woanders liegt.
-      const id = structural.has(src.id) || store.blocks.has(src.id) ? derivedID(P, "linked", src.id, String(links)) : src.id;
+      const id = linkedID(src.id);
+      if (id === undefined) continue;
       const vid = derivedID(id, "view");
       const view: DatabaseView = { id: vid, databaseID: dbID, blockID: id, name: "Table", type: "table", sortKey: FIRST_KEY, createdAt: now, updatedAt: now, stamp: { ...ZERO_STAMP } };
+      hideStampProperties(view, store.databases.get(dbID));
       tx.put({ kind: "view", data: view });
-      const b: Block = { id, type: "databaseInline", parent: src.parent, sk: src.sk, props: { databaseID: dbID, viewIDs: [vid] }, createdAt: now, updatedAt: now };
-      if (store.userID !== null) { b.createdBy = store.userID; b.updatedBy = store.userID; }
-      (b as Extra)[IMPORT_FINGERPRINT_KEY] = contentFingerprint(b);
-      tx.put({ kind: "block", data: b });
-      res.blocks += 1;
+      linkedBlock(id, src, src.sk, dbID, [vid]);
     } else if (other) {
-      const b: Block = { id: derivedID(P, "link", other.id, String(links)), type: "linkToPage", parent: src.parent, sk: src.sk, props: { linkTarget: other.id }, createdAt: now, updatedAt: now };
-      if (store.userID !== null) { b.createdBy = store.userID; b.updatedBy = store.userID; }
-      (b as Extra)[IMPORT_FINGERPRINT_KEY] = contentFingerprint(b);
-      tx.put({ kind: "block", data: b });
-      res.blocks += 1;
+      place({ id: derivedID(P, "link", other.id, String(links)), type: "linkToPage", parent: src.parent, sk: src.sk, props: { linkTarget: other.id }, ...times });
     } else {
       const t = extra(src, SHALLOW_TITLE_KEY);
       res.deviations.push({ kind: "unmatchedDatabase", id: P, title, detail: typeof t === "string" ? t : src.type === "page" ? "sub-page" : "database" });

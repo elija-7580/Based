@@ -1,7 +1,7 @@
 // BSD-317: Inhalt EINER Seite – aus dem ZIP-Export (schnell, ohne Ratenlimit) oder, wo das ZIP nichts Aktuelles hat,
 // gezielt über die API. Beide Wege liefern dieselbe Form: die Blöcke unter der Seite, mit Platzhaltern (`page`,
 // `databaseInline`) an den Stellen, an denen Unterseiten und Datenbanken stehen. `commitHybridContent` setzt sie ein.
-import type { BlockProps, DatabaseView } from "../../model/records.js";
+import type { BlockProps, DatabaseView, PropertySchema } from "../../model/records.js";
 import { ImportBuilder, type AssetSink, type ImportBuilderWire } from "../builder.js";
 import { NotionHTMLImporter, SHALLOW_SOURCE_KEY } from "../notion-html.js";
 import type { NotionClient } from "../notion-api/client.js";
@@ -26,6 +26,10 @@ export interface HybridPageContent {
   gone?: boolean;
   /** Verknüpfte Datenbanken auf der Seite: Platzhalter-ID → Ansichten, wie sie in Notion eingestellt sind. */
   linked?: Record<string, DatabaseView[]>;
+  /** Zeitspalten, auf die sich diese Ansichten beziehen; fehlen sie der Quelle in Based, kommen sie verborgen dazu. */
+  linkedProperties?: { databaseID: string; property: PropertySchema }[];
+  /** Platzhalter-IDs, deren Ansichten Notion (ganz oder teilweise) mit Serverfehlern verweigert hat. */
+  linkedUnreadable?: string[];
   warnings: string[];
 }
 
@@ -41,8 +45,9 @@ export function readZipPageContent(index: NotionExportIndex, pageID: string, opt
     const imp = new NotionHTMLImporter(builder, index.files, { shallow: true });
     const got = imp.importPageShallow(file);
     if (got === undefined) {
-      // Ganzseitige Datenbank oder unlesbar: kein Seiteninhalt aus dem ZIP.
-      if (builder.warnings.length > 0) out.failed = builder.warnings.join("; ");
+      // Unlesbar, oder die Datei sieht nach ganzseitiger Datenbank aus, obwohl die API hier eine Seite kennt. Nie als
+      // „leere Seite“ einsetzen (das räumte vorhandenen Inhalt weg): die API holt sie.
+      out.failed = builder.warnings.length > 0 ? builder.warnings.join("; ") : "the export shows it as a database";
       return out;
     }
     const page = builder.block(pageID);
@@ -63,17 +68,31 @@ export function readZipPageContent(index: NotionExportIndex, pageID: string, opt
 }
 
 /** Holt die Ansichten der verknüpften Datenbanken, die der Inhalt aus dem Export nennt. */
-export async function addLinkedViews(content: HybridPageContent, linked: LinkedDatabases): Promise<HybridPageContent> {
-  const found: Record<string, DatabaseView[]> = {};
-  for (const b of content.builder.blocks) {
-    if (b.type !== "databaseInline") continue;
+export function addLinkedViews(content: HybridPageContent, linked: LinkedDatabases): Promise<HybridPageContent> {
+  return withLinked(content, linked, content.builder.blocks.flatMap((b) => {
+    if (b.type !== "databaseInline") return [];
     const source = (b as Record<string, unknown>)[SHALLOW_SOURCE_KEY];
     // Zeilen aus dem eigenen Ordner: die Datenbank selbst, keine Verknüpfung.
-    if (source === b.id) continue;
-    const views = await linked.views(b.id, typeof source === "string" ? source : undefined);
-    if (views !== undefined) found[b.id] = views;
+    return source === b.id ? [] : [{ id: b.id, source: typeof source === "string" ? source : undefined }];
+  }));
+}
+
+async function withLinked(content: HybridPageContent, linked: LinkedDatabases, containers: readonly { id: string; source?: string | undefined }[]): Promise<HybridPageContent> {
+  const views: Record<string, DatabaseView[]> = {};
+  const properties: NonNullable<HybridPageContent["linkedProperties"]> = [];
+  const unreadable: string[] = [];
+  for (const { id, source } of containers) {
+    const got = await linked.container(id, source);
+    if (got === undefined) continue;
+    if (got.views.length > 0) views[id] = got.views;
+    properties.push(...got.properties);
+    if (got.unreadable) unreadable.push(id);
   }
-  return Object.keys(found).length > 0 ? { ...content, linked: found } : content;
+  const out = { ...content };
+  if (Object.keys(views).length > 0) out.linked = views;
+  if (properties.length > 0) out.linkedProperties = properties;
+  if (unreadable.length > 0) out.linkedUnreadable = unreadable;
+  return out;
 }
 
 /** Holt den Inhalt einer Seite über die API (`blocks/{id}/children`, mit verschachtelten Blöcken; ohne Unterseiten). */
@@ -95,17 +114,9 @@ export async function fetchApiPageContent(client: NotionClient, pageID: string, 
     out.failed = failed ?? `Content of ${pageID} couldn't be read`;
     out.gone = true;
   }
-  if (opts.linked) {
-    const found: Record<string, DatabaseView[]> = {};
-    for (const kids of snap.children.values()) {
-      for (const k of kids) {
-        const id = nid(at(k, "id"));
-        if (id === undefined || jstr(at(k, "type")) !== "child_database") continue;
-        const views = await opts.linked.views(id);
-        if (views !== undefined) found[id] = views;
-      }
-    }
-    if (Object.keys(found).length > 0) out.linked = found;
-  }
-  return out;
+  if (!opts.linked) return out;
+  return withLinked(out, opts.linked, [...snap.children.values()].flat().flatMap((k) => {
+    const id = nid(at(k, "id"));
+    return id === undefined || jstr(at(k, "type")) !== "child_database" ? [] : [{ id }];
+  }));
 }

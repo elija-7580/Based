@@ -269,7 +269,8 @@ export class HybridNotionImport {
       while (zip.length > 0) {
         this.checkCancel();
         const read = take(zip, size).map((p) => readZipPageContent(index, p.id, { assets: this.assets }) ?? ({ pageID: p.id, source: "zip", builder: emptyWire(), failed: "not in the export", warnings: [] } satisfies HybridPageContent));
-        const batch = await Promise.all(read.map((c) => addLinkedViews(c, linked)));
+        // Je Schreibschritt sind das bis zu 40 Seiten: nur wenige zugleich fragen, damit die Drossel sie nicht staut.
+        const batch = await eachLimited(read, LINKED_PAGES_AT_ONCE, (c) => { this.checkCancel(); return addLinkedViews(c, linked); });
         await apply(batch);
         report(queue.find((q) => q.id === batch[batch.length - 1]!.pageID)?.title ?? "");
         await (this.options.yield?.() ?? Promise.resolve());
@@ -292,6 +293,21 @@ export class HybridNotionImport {
     for (const n of linked.notes) if (!s.warnings.includes(n)) s.warnings.push(n);
     report("");
   }
+}
+
+const LINKED_PAGES_AT_ONCE = 3;
+
+/** Wie `Promise.all(list.map(f))`, aber höchstens `n` zugleich; nach einem Fehler beginnt nichts Neues. */
+async function eachLimited<T, R>(list: readonly T[], n: number, f: (x: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(list.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => {
+    while (next < list.length) {
+      const i = next++;
+      try { out[i] = await f(list[i]!); } catch (e) { next = list.length; throw e; }
+    }
+  }));
+  return out;
 }
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -319,6 +335,7 @@ const LABEL: Record<HybridDeviationKind, (n: number) => string> = {
   danglingRelation: (n) => `${n} row${n === 1 ? " has" : "s have"} relations to pages that weren't imported (not shared with the integration)`,
   deletedInNotion: (n) => `${n} page${n === 1 ? "" : "s"} no longer exist${n === 1 ? "s" : ""} in Notion — kept in Based`,
   unreadable: (n) => `${n} page${n === 1 ? "" : "s"} couldn't be read`,
+  linkedViews: (n) => `${n} linked database${n === 1 ? "" : "s"} whose views Notion didn't (fully) return — kept the views already in Based, or added a plain table`,
 };
 
 /** Abweichungen als Warnzeilen: je Art eine Zeile mit Anzahl und den ersten Titeln. */

@@ -7,77 +7,170 @@
 // Lauf keinen gemerkten Zwischenstand.
 import type { JSONValue } from "../../json.js";
 import type { DatabaseView } from "../../model/records.js";
-import type { NotionClient } from "../notion-api/client.js";
-import { at, isMissing, jarr, jstr, nid, readContainerViews, readSourceViews } from "../notion-api/crawler.js";
-import { mapLinkedDatabase } from "../notion-api/mapper.js";
+import { NotionAPIError, type NotionClient } from "../notion-api/client.js";
+import { at, isMissing, jarr, jobj, jstr, nid, readContainerViews, readSourceViews } from "../notion-api/crawler.js";
+import { mapLinkedDatabase, type MappedLinkedDatabase } from "../notion-api/mapper.js";
+import { notionUUID } from "../importids.js";
+
+/** Was sich über den Container einer verknüpften Datenbank herausfinden ließ. */
+export interface LinkedContainer {
+  views: DatabaseView[];
+  /** Zeitspalten, die die Quelle für diese Ansichten braucht. */
+  properties: MappedLinkedDatabase["properties"];
+  /** Notion hat (auch) mit Serverfehlern geantwortet: die Ansichten fehlen oder sind unvollständig. */
+  unreadable: boolean;
+}
+
+/** Ansichten einer Quelle nach Container; `failed`: warum welche fehlen. */
+interface SourceViews { byContainer: Map<string, JSONValue[]>; failed: unknown }
+
+const PERSON_KEYS = ["people", "created_by", "last_edited_by"];
 
 export class LinkedDatabases {
   private readonly sources = new Map<string, Promise<JSONValue | undefined>>();
-  private readonly bySource = new Map<string, Promise<Map<string, JSONValue[]>>>();
+  private readonly bySource = new Map<string, Promise<SourceViews>>();
+  private readonly names = new Map<string, Promise<string | undefined>>();
   private users: Promise<Map<string, string>> | undefined;
+  private alive: { until: number; check: Promise<boolean> } | undefined;
   readonly notes = new Set<string>();
 
   constructor(private readonly client: NotionClient) {}
 
   /**
-   * Ansichten des Containers, oder `undefined`, wenn er keine verknüpfte Datenbank ist (oder nicht lesbar).
+   * Ansichten des Containers, oder `undefined`, wenn er keine verknüpfte Datenbank ist (oder die API ihn nicht kennt).
    * `sourceDatabase`: Datenbank, aus der die Zeilen im Export stammen, falls bekannt.
    */
-  async views(container: string, sourceDatabase?: string): Promise<DatabaseView[] | undefined> {
-    let raw = await this.orMissing(readContainerViews(this.client, container, this.skipMissing), []);
-    if (raw.length === 0 && sourceDatabase !== undefined) raw = await this.fromSource(container, sourceDatabase);
+  async container(container: string, sourceDatabase?: string): Promise<LinkedContainer | undefined> {
+    let failed: unknown;
+    const skip = (e: unknown) => { failed = e; };
+    let raw = await this.tolerate(readContainerViews(this.client, container, this.each(skip)), [], skip);
+    if (raw.length === 0 && sourceDatabase !== undefined) raw = await this.fromSource(container, sourceDatabase, skip);
     const wanted = [...new Set(raw.flatMap((v) => { const id = nid(at(v, "data_source_id")); return id ? [id] : []; }))];
     const sources = new Map<string, JSONValue>();
     for (const id of wanted) {
-      const src = await this.source(id);
+      const src = await this.source(id, skip);
       if (src === undefined) continue;
       // Die Datenbank selbst: ihre Ansichten hat die Struktur schon geschrieben.
       if (nid(at(src, "parent", "database_id")) === container) return undefined;
       sources.set(id, src);
     }
-    if (sources.size === 0) return undefined;
+    // Erst jetzt prüfen, ob Notion sonst antwortet: ist der Dienst ganz weg, hält der Lauf an und geht später weiter.
+    if (failed !== undefined) {
+      if (!(await this.responds())) throw failed;
+      this.notes.add(`Notion couldn't return all views of the linked database ${container} (${failed instanceof Error ? failed.message : String(failed)}).`);
+    }
+    if (sources.size === 0) return failed === undefined ? undefined : { views: [], properties: [], unreadable: true };
     const mapped = mapLinkedDatabase({ container, views: raw, sources, users: await this.people(raw) });
     for (const n of mapped.notes) this.notes.add(n);
-    return mapped.views.length > 0 ? mapped.views : undefined;
+    return { views: mapped.views, properties: mapped.properties, unreadable: failed !== undefined };
   }
 
   /** Umweg über die Quelle: alle ihre Ansichten, nach Container sortiert (einmal je Quelle). */
-  private async fromSource(container: string, database: string): Promise<JSONValue[]> {
-    const db = await this.orMissing(this.client.get(`databases/${database}`), null);
+  private async fromSource(container: string, database: string, onError: (e: unknown) => void): Promise<JSONValue[]> {
+    const db = await this.tolerate(this.client.get(`databases/${database}`), null, onError);
     const out: JSONValue[] = [];
     for (const x of jarr(at(db, "data_sources"))) {
       const ds = nid(at(x, "id"));
       if (!ds) continue;
       let all = this.bySource.get(ds);
       if (all === undefined) {
-        all = this.orMissing(readSourceViews(this.client, ds, this.skipMissing), []).then((views) => {
-          const m = new Map<string, JSONValue[]>();
-          for (const v of views) { const c = nid(at(v, "parent", "database_id")); if (c) m.set(c, [...(m.get(c) ?? []), v]); }
-          return m;
+        const got: SourceViews = { byContainer: new Map(), failed: undefined };
+        const note = (e: unknown) => { got.failed = e; };
+        all = this.tolerate(readSourceViews(this.client, ds, this.each(note)), [], note).then((views) => {
+          for (const v of views) { const c = nid(at(v, "parent", "database_id")); if (c) got.byContainer.set(c, [...(got.byContainer.get(c) ?? []), v]); }
+          return got;
         });
         this.bySource.set(ds, all);
       }
-      out.push(...((await all).get(container) ?? []));
+      const { byContainer, failed } = await all;
+      const mine = byContainer.get(container) ?? [];
+      out.push(...mine);
+      // Zu welchem Container eine unlesbare Ansicht gehört, sagt Notion nicht: gemeldet wird, wer keine bekam.
+      if (failed !== undefined && mine.length === 0) onError(failed);
     }
     return out;
   }
 
-  private source(id: string): Promise<JSONValue | undefined> {
+  private source(id: string, onError: (e: unknown) => void): Promise<JSONValue | undefined> {
     let p = this.sources.get(id);
-    if (p === undefined) { p = this.orMissing<JSONValue | undefined>(this.client.get(`data_sources/${id}`), undefined); this.sources.set(id, p); }
-    return p;
+    if (p === undefined) { p = this.client.get(`data_sources/${id}`); this.sources.set(id, p); }
+    return this.tolerate<JSONValue | undefined>(p, undefined, onError);
   }
 
   /** Personenfilter nennen Nutzer-IDs, Based kennt Namen. Nur holen, wenn eine Ansicht nach Personen filtert. */
   private async people(views: readonly JSONValue[]): Promise<Map<string, string>> {
-    if (!/"(people|created_by|last_edited_by)"/.test(JSON.stringify(views.map((v) => [at(v, "filter") ?? null, at(v, "quick_filters") ?? null])))) return new Map();
-    this.users ??= this.orMissing(this.client.paginateGet("users"), []).then((list) => new Map(list.flatMap((u): [string, string][] => {
+    const wanted = views.flatMap((v) => {
+      const source = nid(at(v, "data_source_id"));
+      const quick = Object.entries(jobj(at(v, "quick_filters")) ?? {}).map(([property, c]): JSONValue => ({ property, ...jobj(c) }));
+      return source === undefined ? [] : [at(v, "filter") ?? null, ...quick].flatMap((f) => personFilters(f)).map((x) => ({ ...x, source }));
+    });
+    if (wanted.length === 0) return new Map();
+    this.users ??= this.tolerate(this.client.paginateGet("users"), []).then((list) => new Map(list.flatMap((u): [string, string][] => {
       const id = nid(at(u, "id")), n = jstr(at(u, "name")) ?? jstr(at(u, "person", "email"));
       return id && n !== undefined ? [[id, n]] : [];
     })));
-    return this.users;
+    const out = new Map(await this.users);
+    for (const w of wanted) {
+      if (out.has(w.user)) continue;
+      const name = await this.nameFromRows(w);
+      if (name !== undefined) out.set(w.user, name);
+    }
+    return out;
   }
 
-  private readonly skipMissing = (e: unknown) => { if (!isMissing(e)) throw e; };
-  private orMissing<T>(p: Promise<T>, fallback: T): Promise<T> { return p.catch((e: unknown) => { if (!isMissing(e)) throw e; return fallback; }); }
+  /** Gäste und frühere Mitglieder fehlen in `GET /users`: ihr Name steht in einer Zeile, die sie nennt. */
+  private nameFromRows(w: PersonFilter & { source: string }): Promise<string | undefined> {
+    const key = `${w.source}|${w.property}|${w.user}`;
+    let p = this.names.get(key);
+    if (p === undefined) {
+      const query = { page_size: 1, filter: { property: w.property, [w.key]: { contains: w.user } } };
+      p = this.tolerate(this.client.post(`data_sources/${w.source}/query`, query), null).then((r) => {
+        for (const row of jarr(at(r, "results"))) {
+          for (const v of Object.values(jobj(at(row, "properties")) ?? {})) {
+            const body = at(v, w.key);
+            for (const u of Array.isArray(body) ? body : [body]) if (nid(at(u, "id")) === w.user) { const n = jstr(at(u, "name")); if (n) return n; }
+          }
+        }
+        return undefined;
+      });
+      this.names.set(key, p);
+    }
+    return p;
+  }
+
+  /** Antwortet Notion auf eine einfache Anfrage? Trennt eine kaputte Ansicht von einem Ausfall. */
+  private responds(): Promise<boolean> {
+    const now = Date.now();
+    if (this.alive === undefined || now > this.alive.until) {
+      this.alive = { until: now + 60_000, check: this.client.get("users/me").then(() => true, (e: unknown) => { if (isServerError(e)) return false; if (!isMissing(e)) throw e; return true; }) };
+    }
+    return this.alive.check;
+  }
+
+  private readonly each = (onServerError: (e: unknown) => void) => (e: unknown) => {
+    if (isMissing(e)) return;
+    if (!isServerError(e)) throw e;
+    onServerError(e);
+  };
+
+  /** „Nicht gefunden“ und (nach den Wiederholungen des Clients) Serverfehler halten den Lauf nicht auf; alles andere schon. */
+  private tolerate<T>(p: Promise<T>, fallback: T, onServerError?: (e: unknown) => void): Promise<T> {
+    return p.catch((e: unknown) => { this.each(onServerError ?? (() => undefined))(e); return fallback; });
+  }
+}
+
+const isServerError = (e: unknown) => e instanceof NotionAPIError && e.kind === "http" && e.status >= 500;
+
+interface PersonFilter { property: string; key: string; user: string }
+
+/** Alle Nutzer-IDs, nach denen ein Filter fragt, mit Eigenschaft und Art. */
+function personFilters(f: JSONValue | undefined): PersonFilter[] {
+  const items = at(f, "and") ?? at(f, "or");
+  if (Array.isArray(items)) return items.flatMap(personFilters);
+  const property = jstr(at(f, "property"));
+  if (property === undefined) return [];
+  return PERSON_KEYS.flatMap((key) => Object.values(jobj(at(f, key)) ?? {}).flatMap((v) => (Array.isArray(v) ? v : [v])).flatMap((v) => {
+    const user = typeof v === "string" ? notionUUID(v) : undefined;
+    return user === undefined ? [] : [{ property, key, user }];
+  }));
 }

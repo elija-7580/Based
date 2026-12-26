@@ -18,12 +18,14 @@ import type { NotionExportIndex } from "./export-index.js";
 export const HYBRID_PENDING_KEY = "importPending";
 export const HYBRID_EDITED_KEY = "notionEdited";
 export const HYBRID_PARENT_KEY = "notionParent";
+/** An verknüpften Datenbanken: die Notion-Seite, auf der dieser Block eingesetzt wurde (auch wenn ihn jemand verschiebt). */
+export const HYBRID_PAGE_KEY = "notionPage";
 
 export type HybridSource = "zip" | "api";
 
 export type HybridDeviationKind =
   | "missingInZip" | "editedAfterExport" | "onlyInZip" | "titleDiffers" | "conflict" | "unmatchedDatabase" | "danglingRelation"
-  | "deletedInNotion" | "unreadable";
+  | "deletedInNotion" | "unreadable" | "linkedViews";
 
 /** Eine Abweichung zwischen ZIP, API und Based – steht immer im Bericht, nie still verworfen. */
 export interface HybridDeviation { kind: HybridDeviationKind; id: string; title: string; detail?: string }

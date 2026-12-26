@@ -75,6 +75,13 @@ export class World {
   total = 0;
   /** `false`: die API nennt die Ansichten verknüpfter Container nur über ihre Datenquelle. */
   viewsByLinkedContainer = true;
+  /** Anfragen, deren Pfad so beginnt, scheitern dauerhaft mit 502 („*“: alle). */
+  readonly broken = new Set<string>();
+  /** Verknüpfte Container, von denen die API nichts weiß (404). */
+  readonly hidden = new Set<string>();
+  /** So viele Anfragen `views?database_id=` liefen höchstens gleichzeitig. */
+  peakViews = 0;
+  private openViews = 0;
 
   /** Alle verknüpften Datenbanken im Inhalt. */
   private linked(): (Body & { t: "linked" })[] {
@@ -218,6 +225,7 @@ export class World {
           const own = [...this.databases.values()].find((x) => x.ds === source);
           return own ? refs([...own.views, ...this.linked().filter((l) => l.db === own.id).flatMap((l) => l.views)]) : undefined;
         }
+        if (this.hidden.has(query.get("database_id") ?? "")) return undefined;
         const l = this.linked().find((x) => x.id === query.get("database_id"));
         if (l) return this.viewsByLinkedContainer ? refs(l.views) : undefined;
         const d = this.databases.get(query.get("database_id") ?? "");
@@ -256,6 +264,13 @@ export class World {
         if (this.failAfter !== undefined && this.total > this.failAfter) throw new TypeError("network down");
         const u = new URL(url);
         const path = u.pathname.startsWith("/v1/") ? u.pathname.slice(4) : u.pathname;
+        if (this.broken.has("*") || [...this.broken].some((x) => path.startsWith(x))) return { status: 502, headers: {}, body: enc.encode(JSON.stringify({ message: "bad gateway" })) };
+        if (path === "views") {
+          this.openViews += 1;
+          this.peakViews = Math.max(this.peakViews, this.openViews);
+          await new Promise((done) => setTimeout(done, 0));
+          this.openViews -= 1;
+        }
         const r = this.answer(method, path, u.searchParams, body === undefined ? undefined : (JSON.parse(body) as JSONValue));
         if (r === undefined) return { status: 404, headers: {}, body: enc.encode(JSON.stringify({ object: "error", code: "object_not_found", message: `Could not find ${method} ${path}` })) };
         return { status: 200, headers: {}, body: enc.encode(JSON.stringify(r)) };

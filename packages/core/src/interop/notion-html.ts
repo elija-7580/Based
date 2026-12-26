@@ -20,6 +20,7 @@ import { collapse, HTMLNode, parseHTML, trimSpaces, trimWS } from "./html.js";
 import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";
 import { decodeCSV } from "./markdown.js";
 import { plainText } from "../richtext.js";
+import { notionPageLink } from "./notion-api/client.js";
 import { normalize, PLAIN, plain, slice, toRichText, isAtomic, type Marks, type Run } from "./runs.js";
 import { ImportCancelled } from "./zip.js";
 
@@ -247,6 +248,8 @@ export interface NotionHTMLOptions {
 /** BSD-317: Zusatzfelder an Datenbank-Platzhaltern des flachen Lesens (Ordner-ID der Quelle, Titel). */
 export const SHALLOW_SOURCE_KEY = "hybridSourceDB";
 export const SHALLOW_TITLE_KEY = "hybridTitle";
+/** Ursprüngliche Adresse eines Seitenverweises im flachen Modus. */
+export const SHALLOW_HREF_KEY = "hybridHref";
 
 export class NotionHTMLImporter {
   private readonly warnMissingFiles: boolean;
@@ -451,15 +454,20 @@ export class NotionHTMLImporter {
     const looseTable = article.elements.find((e) => e.tag === "table" && e.has("collection-content"))
       ?? article.elements.find((e) => e.tag === "div" && e.has("collection-content"))?.first((n) => n.tag === "table" && n.has("collection-content"));
     let bodyOnly: HTMLNode | undefined;
+    let bodyID: string | undefined;
     if (bodyNode) {
       const els = bodyNode.elements.filter((e) => !SKIP_TAGS.has(e.tag));
       const only = els[0];
       if (els.length === 1 && only && only.has("collection-content")) {
         bodyOnly = only.tag === "table" ? only : only.first((n) => n.tag === "table" && n.has("collection-content"));
+        bodyID = notionUUID(only.attr("id") ?? "");
       }
     }
     const table = looseTable ?? bodyOnly;
-    if (table && (looseTable === undefined ? true : (bodyNode?.elements.length ?? 0) === 0)) {
+    // BSD-317: trägt die Tabelle eine andere ID als die Seite, ist sie deren einziger Block (eine eingebettete oder
+    // verknüpfte Datenbank), nicht die Seite selbst.
+    const embedded = this.shallow && looseTable === undefined && bodyID !== undefined && bodyID !== id;
+    if (table && !embedded && (looseTable === undefined ? true : (bodyNode?.elements.length ?? 0) === 0)) {
       if (this.shallow) return undefined;
       const descNode = header?.first((n) => n.has("page-description"));
       const desc = descNode ? this.richText(descNode.children, ctx) : undefined;
@@ -1009,9 +1017,7 @@ export class NotionHTMLImporter {
   private resolve(href: string, ctx: Ctx): { id: string; file: string | undefined } | undefined {
     if (href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) return undefined;
     if (href.includes("://")) {
-      const host = urlHost(href);
-      if (host === undefined || !(host.endsWith("notion.so") || host.endsWith("notion.site") || host.endsWith("notion.com"))) return undefined;
-      const id = notionIDInName(urlPath(href) ?? href);
+      const id = notionPageLink(href);
       return id === undefined ? undefined : { id, file: undefined };
     }
     const path = href.split("#").find((s) => s.length > 0) ?? href;
@@ -1042,7 +1048,17 @@ export class NotionHTMLImporter {
         if (pid !== undefined) return pid;
       }
     }
-    return this.append("linkToPage", parent, id, [], { linkTarget: target.id });
+    const link = this.append("linkToPage", parent, id, [], { linkTarget: target.id });
+    if (this.shallow) {
+      // Fehlt das Ziel in Based, macht `commitHybridContent` daraus einen Link zu Notion.
+      const text = trimWS(collapse(anchor.rawText));
+      this.builder.update(link, (b) => {
+        const x = b as Record<string, unknown>;
+        if (text !== "") x[SHALLOW_TITLE_KEY] = text;
+        if (href.includes("://")) x[SHALLOW_HREF_KEY] = href;
+      });
+    }
+    return link;
   }
 
   // MARK: Spalten und einfache Tabellen
@@ -1163,11 +1179,14 @@ export class NotionHTMLImporter {
             const label = n.children.filter((c) => !(c.tag === "span" && c.has("icon")) && c.tag !== "img");
             const text = trimWS(collapse(label.map((c) => c.rawText).join("")));
             const title = this.titles.get(target.id);
+            // Flach gelesen ist offen, ob es das Ziel in Based gibt: die Adresse bleibt bis zum Einsetzen dabei.
+            const address = this.shallow && href.includes("://") ? href : undefined;
+            if (address !== undefined) m.link = address;
             if (title === undefined || text === "" || text === title || text.startsWith(title)) {
               runs.push({ t: text === "" ? (title ?? "Untitled") : text, m, mention: { page: { _0: target.id } } });
               return;
             }
-            m.link = "based://page/" + target.id;
+            m.link = address ?? "based://page/" + target.id;
           } else if (href.startsWith("#")) {
             break;
           } else {
