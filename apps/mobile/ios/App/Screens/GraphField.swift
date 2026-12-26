@@ -12,7 +12,8 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     var menu: (_ id: String, _ done: @escaping ([RowModel.Action]) -> Void) -> Void = { _, done in done([]) }
 
     private struct Name { let label: UILabel; let tag: GraphTag }
-    private struct Flight { let from: GraphView; let to: GraphView; let begin: CFTimeInterval }
+    /// `aim` is the page it goes to.
+    private struct Flight { let from: GraphView; let to: GraphView; let begin: CFTimeInterval; let aim: String? }
 
     private let scroll = UIScrollView()
     /// As large as the net at zoom 1. It is never drawn, the scroll view only needs something to zoom.
@@ -27,6 +28,8 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private var drains = false
     private var world = CGRect(x: 0, y: 0, width: 1, height: 1)
     private var pickedID: String?
+    /// Only what lies around this page is shown.
+    private var round: String?
     private var marks: GraphModel.Marks?
     private var ink: GraphInk?
     /// Changes with everything that needs another picture at the same place.
@@ -96,6 +99,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         var changed = false
         let chosen = model.selected?.id
         if chosen != pickedID { pickedID = chosen; changed = true }
+        if model.around?.id != round { round = model.around?.id; spots = nil }
         if model.search?.marks != marks { marks = model.search?.marks; changed = true }
         if changed {
             look += 1
@@ -103,6 +107,8 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         }
         let uncovers = covered != self.covered
         self.covered = covered
+        // Less room for all of it: then it has to become smaller than before.
+        if uncovers, net != nil, bounds.width > 0 { scroll.minimumZoomScale = min(scroll.minimumZoomScale, whole().k * 0.7) }
         if next === net { waiting = nil } else if scroll.isTracking || scroll.isZooming { waiting = next; drain() } else { take(next) }
         if model.fit > fitted { fitted = model.fit; begin(fit: true) }
         if asked != self.asked { self.asked = asked; begin(fit: true) }
@@ -115,7 +121,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     private func take(_ next: GraphNet) {
         waiting = nil
-        let before: GraphView? = net == nil ? nil : view
+        let before: GraphView? = net == nil ? nil : view, way = flight
         net = next
         look += 1
         spots = nil
@@ -123,7 +129,11 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         world = next.bounds.insetBy(dx: -160, dy: -160)
         guard bounds.width > 0 else { return }
         measure()
-        if fits { move(to: whole()) } else if let before { jump(to: before) }
+        if fits { move(to: whole()) } else if let before {
+            jump(to: before)
+            // On its way to a page that lies somewhere else now.
+            if let way, let aim = way.aim, let node = next.places[aim] { move(to: .at(way.to.k, next.points[node], on: middle), aim: aim) }
+        }
     }
 
     private func begin(fit: Bool) {
@@ -137,7 +147,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         guard let goal, let net, let node = net.places[goal], bounds.width > 0 else { return false }
         self.goal = nil
         fits = false
-        move(to: .at(max(view.k, 1.1), net.points[node], on: middle))
+        move(to: .at(max(view.k, 1.1), net.points[node], on: middle), aim: goal)
         return true
     }
 
@@ -179,8 +189,10 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func jump(to next: GraphView) {
         quiet = true
         let k = min(max(next.k, scroll.minimumZoomScale), scroll.maximumZoomScale)
+        // Not as close or as far as asked for: at least the middle is the same.
+        let centre = CGPoint(x: bounds.midX, y: bounds.midY), place: GraphView = k == next.k ? next : .at(k, next.source(centre), on: centre)
         scroll.zoomScale = k
-        scroll.contentOffset = CGPoint(x: -world.minX * k - next.x, y: -world.minY * k - next.y)
+        scroll.contentOffset = CGPoint(x: -world.minX * k - place.x, y: -world.minY * k - place.y)
         quiet = false
         sync()
     }
@@ -232,13 +244,13 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     // MARK: On its way
 
-    private func move(to next: GraphView) {
+    private func move(to next: GraphView, aim: String? = nil) {
         halt()
         guard shown != nil, window != nil, !UIAccessibility.isReduceMotionEnabled else { jump(to: next); return }
         // Otherwise it would roll on below.
         scroll.setContentOffset(scroll.contentOffset, animated: false)
         moves = true
-        flight = Flight(from: view, to: next, begin: CACurrentMediaTime())
+        flight = Flight(from: view, to: next, begin: CACurrentMediaTime(), aim: aim)
         let made = CADisplayLink(target: self, selector: #selector(step))
         made.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         made.add(to: .main, forMode: .common)
@@ -558,7 +570,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             var nodes: [Int] = Array(net.ids.indices.prefix(Self.spoken))
             if let picked = pickedID.flatMap({ net.places[$0] }) { nodes = [picked] + net.near[picked].sorted().prefix(Self.spoken - 1) }
             else if let marks, marks.rev == net.rev { nodes = Array(marks.at.sorted().prefix(Self.spoken)).filter { net.ids.indices.contains($0) } }
-            let made = nodes.map { GraphSpot(self, net, $0, chosen: net.ids[$0] == pickedID) }
+            let made = nodes.map { GraphSpot(self, net, $0, chosen: net.ids[$0] == pickedID, centre: net.ids[$0] == round) }
             spots = made
             return made
         }
@@ -589,20 +601,21 @@ private final class GraphSpot: UIAccessibilityElement {
     private let net: GraphNet
     private let node: Int
 
-    init(_ field: GraphField, _ net: GraphNet, _ node: Int, chosen: Bool) {
+    init(_ field: GraphField, _ net: GraphNet, _ node: Int, chosen: Bool, centre: Bool) {
         self.field = field
         self.net = net
         self.node = node
         super.init(accessibilityContainer: field)
-        let kind = net.kinds[node] == 0 ? "Row" : net.kinds[node] == 2 ? "Top-level page" : "Page", links = net.near[node].count
+        let kind = net.databases.contains(node) ? "Database" : net.kinds[node] == 0 ? "Row" : net.kinds[node] == 2 ? "Top-level page" : "Page", links = net.near[node].count
         accessibilityLabel = net.titles[node]
-        accessibilityValue = "\(kind), \(links == 1 ? "1 link" : "\(links) links")"
+        let more = net.more[node], grouped = more == 0 ? "" : more == 1 ? ", 1 sub-page grouped" : ", \(more) sub-pages grouped"
+        accessibilityValue = "\(kind), \(links == 1 ? "1 link" : "\(links) links")\(grouped)"
         accessibilityHint = chosen ? "Opens the page" : "Shows its links"
         accessibilityTraits = chosen ? [.button, .selected] : .button
         accessibilityIdentifier = "graph-page"
         accessibilityCustomActions = [
             UIAccessibilityCustomAction(name: "Open") { [weak self] _ in self?.act("open") ?? false },
-            UIAccessibilityCustomAction(name: "Show neighbourhood") { [weak self] _ in self?.act("around") ?? false }
+            UIAccessibilityCustomAction(name: centre ? "Show whole graph" : "Show neighbourhood") { [weak self] _ in self?.act("around") ?? false }
         ]
     }
 

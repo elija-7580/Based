@@ -117,6 +117,7 @@ export interface NativeTurn {
 export interface GraphNet {
   rev: number; ids: string[]; titles: string[]; /** 0 Zeile, 1 Seite, 2 oberste Ebene. */ kinds: number[]; /** Radius bei Zoom 1. */ sizes: number[]; /** So viele Unterseiten sind darin zusammengefasst. */ more: number[];
   /** x und y abwechselnd. */ at: number[]; /** Je zwei Plätze in der Reihe der Knoten. */ links: number[];
+  /** Plätze der Datenbanken. Gezeichnet werden sie wie Seiten, vorgelesen als das, was sie sind. */ databases?: number[];
 }
 /** Was sich im Verlauf geändert hat. Eine laufende Antwort schickt so nur sich selbst, nie das ganze Gespräch. */
 export interface TurnsPatch { page: string; chat: string; order: string[]; set: NativeTurn[] }
@@ -206,7 +207,7 @@ export interface NativeParts {
   graph: {
     /** Je Besuch eine andere Zahl: Die Hülle fängt mit ihrem Suchfeld von vorn an. */ visit: number;
     title: string; /** Wie viel zu sehen ist; `brief`, wo der ganze Satz nicht hinpasst. */ detail?: string; brief?: string; tabs?: NativeChoice[]; tab?: string; views: NativeChoice[]; tools: NativeChoice[];
-    /** Das neue Bild wird noch geordnet; das alte bleibt so lange stehen. */ waits?: string; /** Was die Übersicht weglässt. */ hint?: string; /** Nur die Umgebung einer Seite. */ around?: { text: string; button: string };
+    /** Das neue Bild wird noch geordnet; das alte bleibt so lange stehen. */ waits?: string; /** Was die Übersicht weglässt. */ hint?: string; /** Nur die Umgebung einer Seite. */ around?: { /** Die Seite in der Mitte. */ id: string; text: string; button: string };
     selected?: { id: string; title: string; lead: NativeLead; detail: string; facts: string; links: NativeRow[]; /** Weitere, die nicht in der Reihe stehen. */ more?: string; buttons: NativeButton[] };
     /** `marks`: Plätze der Treffer in dem Netz mit dieser `rev`. */
     search?: { words: string; text: string; rows: NativeRow[]; marks: { rev: number; at: number[] } };
