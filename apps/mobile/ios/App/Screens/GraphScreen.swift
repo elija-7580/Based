@@ -257,6 +257,7 @@ struct GraphScreen: View {
                     .buttonStyle(PressStyle()).accessibilityIdentifier("graph-found")
             }
         }
+        .padding(.bottom, search.rows.isEmpty ? 0 : 8)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

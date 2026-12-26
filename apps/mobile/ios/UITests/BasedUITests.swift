@@ -1027,6 +1027,7 @@ final class BasedUITests: XCTestCase {
         reach(named("Label for the boxes"), "the HTML page")
         press(named("Label for the boxes"), "the HTML page")
         XCTAssertTrue(app.staticTexts["Fragile"].waitForExistence(timeout: 10), "The HTML page is empty")
+        XCTAssertGreaterThan(app.staticTexts["Fragile"].frame.height, 14, "The HTML page is laid out for a desk, not for the phone")
         photo("111d-things-html")
         press(done, "Done")
 
