@@ -1,0 +1,198 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:mergeDebugResources UP-TO-DATE
+> Task :app:packageDebugResources UP-TO-DATE
+> Task :app:parseDebugLocalResources UP-TO-DATE
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources UP-TO-DATE
+> Task :app:compileDebugKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:webIsBuilt
+> Task :app:bundleWeb UP-TO-DATE
+> Task :app:mergeDebugShaders UP-TO-DATE
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:compressDebugAssets UP-TO-DATE
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
+> Task :app:dexBuilderDebug UP-TO-DATE
+> Task :app:mergeDebugGlobalSynthetics UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:mergeDebugJavaResource UP-TO-DATE
+> Task :app:checkDebugDuplicateClasses UP-TO-DATE
+> Task :app:mergeExtDexDebug UP-TO-DATE
+> Task :app:mergeLibDexDebug UP-TO-DATE
+> Task :app:mergeProjectDexDebug UP-TO-DATE
+> Task :app:mergeDebugJniLibFolders UP-TO-DATE
+> Task :app:mergeDebugNativeLibs UP-TO-DATE
+> Task :app:stripDebugDebugSymbols UP-TO-DATE
+> Task :app:validateSigningDebug UP-TO-DATE
+> Task :app:writeDebugAppMetadata UP-TO-DATE
+> Task :app:writeDebugSigningConfigVersions UP-TO-DATE
+> Task :app:packageDebug UP-TO-DATE
+> Task :app:createDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleDebug UP-TO-DATE
+> Task :app:bundleDebugClassesToCompileJar UP-TO-DATE
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:processDebugAndroidTestManifest UP-TO-DATE
+> Task :app:generateDebugAndroidTestBuildConfig UP-TO-DATE
+> Task :app:checkDebugAndroidTestAarMetadata UP-TO-DATE
+> Task :app:generateDebugAndroidTestResValues UP-TO-DATE
+> Task :app:mapDebugAndroidTestSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugAndroidTestResources UP-TO-DATE
+> Task :app:mergeDebugAndroidTestResources UP-TO-DATE
+> Task :app:processDebugAndroidTestResources UP-TO-DATE
+> Task :app:compileDebugAndroidTestKotlin UP-TO-DATE
+> Task :app:javaPreCompileDebugAndroidTest UP-TO-DATE
+> Task :app:compileDebugAndroidTestJavaWithJavac UP-TO-DATE
+> Task :app:mergeDebugAndroidTestShaders UP-TO-DATE
+> Task :app:compileDebugAndroidTestShaders NO-SOURCE
+> Task :app:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :app:mergeDebugAndroidTestAssets UP-TO-DATE
+> Task :app:compressDebugAndroidTestAssets UP-TO-DATE
+> Task :app:desugarDebugAndroidTestFileDependencies UP-TO-DATE
+> Task :app:dexBuilderDebugAndroidTest UP-TO-DATE
+> Task :app:mergeDebugAndroidTestGlobalSynthetics UP-TO-DATE
+> Task :app:processDebugAndroidTestJavaRes UP-TO-DATE
+> Task :app:mergeDebugAndroidTestJavaResource UP-TO-DATE
+> Task :app:checkDebugAndroidTestDuplicateClasses UP-TO-DATE
+> Task :app:mergeExtDexDebugAndroidTest UP-TO-DATE
+> Task :app:mergeLibDexDebugAndroidTest UP-TO-DATE
+> Task :app:mergeProjectDexDebugAndroidTest UP-TO-DATE
+> Task :app:mergeDebugAndroidTestJniLibFolders UP-TO-DATE
+> Task :app:mergeDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebugAndroidTest UP-TO-DATE
+> Task :app:writeDebugAndroidTestSigningConfigVersions UP-TO-DATE
+> Task :app:packageDebugAndroidTest UP-TO-DATE
+> Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleDebugAndroidTest UP-TO-DATE
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798323274623.json
+
+BUILD SUCCESSFUL in 22s
+68 actionable tasks: 1 executed, 67 up-to-date
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+Night mode: no
+== firstStart (light)
+== start (light)
+== walk (light)
+FAILED: walk (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in walk(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+A tick is lost when one leaves at once
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+
+Time: 176.585
+There was 1 failure:
+1) walk(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+A tick is lost when one leaves at once
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== views (light)
+== lanes (light)
+== drawnViews (light)
+FAILED: drawnViews (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in drawnViews(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Missing: a pin
+The pin does not show its row
+Missing: Close
+Missing: No location
+The row without a place is not listed
+Missing: the view
+Missing: Sign up
+Missing: Name
+Missing: Submit
+A missing answer is not named
+Missing: Email
+Missing: Submit
+The response was not sent
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+
+Time: 211.11
+There was 1 failure:
+1) drawnViews(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Missing: a pin
+The pin does not show its row
+Missing: Close
+Missing: No location
+The row without a place is not listed
+Missing: the view
+Missing: Sign up
+Missing: Name
+Missing: Submit
+A missing answer is not named
+Missing: Email
+Missing: Submit
+The response was not sent
+	at org.junit.Assert.fail(Assert.java:89)
+== page (light)
+== things (light)
+== row (light)
+== calendar (light)
+FAILED: calendar (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in calendar(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The next day did not come
+Missing: Today
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+
+Time: 125.389
+There was 1 failure:
+1) calendar(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+The next day did not come
+Missing: Today
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== mail (light)
+== mailWriting (light)
+== requests (light)
+== chat (light)
+== panel (light)
+== note (light)
+== graph (light)
+== board (light)
+== looks (light)
