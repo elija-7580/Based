@@ -42,6 +42,8 @@ export function isMobileShell(g: object = globalThis): boolean {
 interface AppShellPort { postMessage(message: unknown): Promise<unknown> }
 export const appShellPort = (): AppShellPort | undefined =>
   (globalThis as { webkit?: { messageHandlers?: { basedBars?: AppShellPort } } }).webkit?.messageHandlers?.basedBars;
+/** Eine der Apps fürs Telefon, egal in welcher Hülle: dort gelten die Regeln der App Stores. */
+export const isPhoneApp = (): boolean => isMobileShell() || appShellPort() !== undefined;
 
 /** Setzt die Wurzel-Attribute für die Hülle und legt die Zugflächen der Titelleiste an. */
 export function applyDesktopShell(root: HTMLElement = document.documentElement) {
@@ -99,7 +101,7 @@ export const UPDATE_NOTE_LINES = 8;
  * BSD-168: Text des Update-Dialogs mit den Notizen aus latest.json. Elija 17.11.: kurz halten – höchstens 8 Zeilen,
  * jede höchstens 110 Zeichen (die Notizen kommen vom Server; der Dialog muss auch mit langen bedienbar bleiben).
  */
-export function updatePrompt(version: string, current: string, notes?: string, name = "Based Next"): string {
+export function updatePrompt(version: string, current: string, notes?: string, name = productName()): string {
   const lines = (notes ?? "").split("\n").map((l) => l.trim()).filter(Boolean)
     .map((l) => (l.length > UPDATE_NOTE_CHARS ? `${l.slice(0, UPDATE_NOTE_CHARS - 1).trimEnd()}…` : l));
   const shown = lines.slice(0, UPDATE_NOTE_LINES);

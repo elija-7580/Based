@@ -79,6 +79,9 @@ export async function memberSelf(server: SyncConfig): Promise<{ login: string; r
     return (me.role === "admin" || me.role === "member") && typeof me.login === "string" ? { login: me.login, role: me.role } : undefined;
   } catch { return undefined; }
 }
+/** Eigenes Konto löschen. `confirm`: die eigene Adresse, wenn es nur den Firmen-Login und kein Passwort gibt. */
+export const deleteOwnAccount = (server: SyncConfig, proof: { current: string } | { confirm: string }, secondFactor?: string) =>
+  send<{ signedOut: number }>(server, "/members/v1/me/delete", { body: { ...proof, secondFactor } }, "Could not delete the account.");
 export const signOutMember = (server: SyncConfig) => send<{ ok: true }>(server, "/members/v1/me/logout", { body: {} }, "Could not sign out.");
 
 /** Einladung oder Zurücksetzen einlösen: die Person setzt ihr Passwort, dieses Gerät ist danach angemeldet. */

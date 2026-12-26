@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-// Elija 18.11.: Billing zeigt die Spenden von basednotes.app (GitHub Sponsors) und wann bezahlte Pläne kommen.
+// Billing zeigt die Spenden von basednotes.app (GitHub Sponsors). Elija 24.12.: kostenlos für alle, nur Firmen zahlen.
 
-test("Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis während der Beta", async ({ page, context }) => {
+test("Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis, Firmen finden den Kontakt", async ({ page, context }) => {
   await page.goto("/#prefs-billing");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", "about");
-  await expect(page.getByText("Free · beta")).toBeVisible();
-  await expect(page.getByText(/1,000 users/)).toBeVisible();
+  await expect(page.getByText("Free", { exact: true })).toBeVisible();
+  await expect(page.getByText("hello@basednotes.app")).toBeVisible();
 
   // Abfangen statt echtes GitHub laden
   await context.route("https://github.com/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<title>sponsors</title>" }));
@@ -16,6 +16,14 @@ test("Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis währen
   const [once] = await Promise.all([context.waitForEvent("page"), page.getByRole("button", { name: "Give once" }).click()]);
   expect(once.url()).toBe("https://github.com/sponsors/elija-7580?frequency=one-time");
   await expect(page.getByTestId("sponsor-failed")).toHaveCount(0);
+});
+
+test("App auf dem Telefon: keine Spenden und keine Hinweise auf Käufe außerhalb (App-Store-Regel)", async ({ page }) => {
+  await page.addInitScript(() => { (window as unknown as { webkit: unknown }).webkit = { messageHandlers: { basedBars: { postMessage: () => Promise.resolve(null) } } }; });
+  await page.goto("/#prefs-billing");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByText("Free", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Sponsor|Donation|Paid support/)).toHaveCount(0);
 });
 
 test("Billing: Suche in den Einstellungen findet „Donate“", async ({ page }) => {

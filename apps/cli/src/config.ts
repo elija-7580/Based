@@ -56,12 +56,12 @@ export const localDiscoveryPath = (home: string, channel: DesktopChannel = "next
 /**
  * Lokalen Server der Desktop-App finden; `undefined`, wenn keiner läuft. Wirft bei unsicheren Dateien.
  * BSD-455: Der Starter der Based Beta setzt BASED_CHANNEL=beta und findet nur deren Server; ohne Kanal zuerst Based
- * Next, dann Based Beta (nur eine läuft).
+ * Next, dann Based Notes, dann Based Beta (nur eine läuft).
  */
 export function localConfig(io: ConfigIO): CLIConfig | undefined {
   const set = io.env.BASED_CHANNEL?.trim();
   // A disposable build must never become the implicit destination of the installed CLI.
-  const channels: DesktopChannel[] = set ? [desktopChannel(set)] : DESKTOP_CHANNELS.filter((c) => c === "next" || c === "beta");
+  const channels: DesktopChannel[] = set ? [desktopChannel(set)] : DESKTOP_CHANNELS.filter((c) => c === "next" || c === "stable" || c === "beta");
   for (const channel of channels) {
     const found = localConfigFor(io, channel);
     if (found) return found;
@@ -99,7 +99,7 @@ function localConfigFor(io: ConfigIO, channel: DesktopChannel): CLIConfig | unde
 export function resolveConfig(options: CLIOptions, io: ConfigIO): CLIConfig {
   if (options.local) {
     const local = localConfig(io);
-    if (!local) throw new CLIError("The Based desktop app isn't running (or its local server is off). Open Based Next and try again.");
+    if (!local) throw new CLIError("The Based desktop app isn't running (or its local server is off). Open the app and try again.");
     return local;
   }
   const cfgPath = configPath(io.home, io.env.BASED_CHANNEL);

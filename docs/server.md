@@ -421,6 +421,7 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
 | POST | `/account/v1/logout` | angemeldetes Gerät | widerruft dieses Gerät |
 | POST | `/account/v1/password` | verwaltend | `{current, password, signOutOthers?}` → `{signedOut}` |
 | POST | `/account/v1/recovery-codes` | verwaltend | `{current, keepUntilReceived?}` → 201 `{recoveryCodes, batch?}`; alte Codes verfallen, mit `keepUntilReceived: true` erst nach der Bestätigung |
+| POST | `/account/v1/delete` | verwaltend | `{current, secondFactor?}` → `{signedOut}`; löscht Konto, Codes, zweiten Faktor, Firmen-Verbindung, Anmeldungen und verbundene Apps. Seiten, Mitglieder und gekoppelte Geräte bleiben, das Haupt-Token gilt wieder überall |
 | POST | `/account/v1/token-access` | verwaltend | `{current, remote}`; Abschalten nur von einem angemeldeten Gerät |
 
 MCP-Clients wie claude.ai melden sich seit dem 24.12.2026 mit diesem Konto an (OAuth 2.1, `mcp-oauth.ts`,
@@ -498,6 +499,7 @@ Server lässt die Tabellen liegen.
 | POST | `/members/v1/join` | öffentlich | `{code, password, name?, device?}` → 201 `{token, role, login, name}`; der Code gilt einmal |
 | GET | `/members/v1/me` | jede Anmeldung | `{role, login?, name?, manage}`; Gäste über einen Link: `role: "guest"` |
 | POST | `/members/v1/me/password` | Mitglied, Admin | `{current, password, signOutOthers?}` → `{signedOut}` |
+| POST | `/members/v1/me/delete` | Mitglied, Admin | `{current, secondFactor?}` → `{signedOut}`; nur mit Firmen-Login: `{confirm: <eigene Adresse>}`. Löscht das eigene Konto; Seiten bleiben im Arbeitsbereich, das Protokoll nennt die Adresse bis zum Ende seiner Aufbewahrung |
 | POST | `/members/v1/me/logout` | Mitglied, Admin | meldet dieses Gerät ab |
 
 Noch nicht gebaut: eigene Mail-, Kalender- und Agenten-Bereiche je Mitglied (ein Mitglied arbeitet heute nur an
