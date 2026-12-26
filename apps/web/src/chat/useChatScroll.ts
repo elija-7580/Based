@@ -63,5 +63,7 @@ export function useChatScroll(chat: string | undefined, visible: boolean, search
     for (const child of el.children) observer.observe(child);
     return () => observer.disconnect();
   }, [items, visible, asking]);
-  return { messages, away, latest };
+  /** Unter der letzten Antwort kam etwas dazu, das erst geladen wurde: im Bild halten, wenn man ohnehin am Ende las. */
+  const settle = () => { if (follow.current) latest(); };
+  return { messages, away, latest, settle };
 }

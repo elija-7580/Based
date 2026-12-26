@@ -1,6 +1,6 @@
 // BSD-231 Teil 3c: POST /local/transcribe – whisper.cpp auf dem eigenen Server (Meeting Notes). Hier mit einem
 // Doppel für whisper-cli (Node-Skript): prüft Argumente ohne Shell, WAV-Kopf, Sprache, Fehler, Aufräumen, Reihenfolge.
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -192,6 +192,21 @@ describe("POST /local/transcribe (BSD-231 Teil 3c)", () => {
     expect((await b.model("remove", "best")).status).toBe(200);
     expect((await b.state()).ready).toBe(false);
     expect(existsSync(join(modelsDir, "best", "v1", "ggml-best.bin"))).toBe(false);
+  });
+
+  it("Modelldatei: lässt sich nichts schreiben, scheitert nur dieser Download", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-whisper-test-"));
+    const bytes = new Uint8Array(200_000), uncaught: unknown[] = [];
+    const file = { path: "m.bin", url: "https://example.invalid/m.bin", size: bytes.length, sha256: await localModels.sha256Hex(bytes) };
+    const seen = (e: unknown) => { uncaught.push(e); };
+    process.on("uncaughtException", seen);
+    try {
+      // Der Ordner verschwindet, bevor die Datei darin angelegt wird: derselbe Weg wie eine volle Platte.
+      const gone = (async () => { rmSync(join(dir, "sub"), { recursive: true }); return new Response(bytes); }) as typeof fetch;
+      await expect(downloadModelFile(file, join(dir, "sub", "m.bin"), { fetch: gone })).rejects.toThrow("ENOENT");
+      await new Promise((r) => setTimeout(r, 20));
+      expect(uncaught).toEqual([]);
+    } finally { process.off("uncaughtException", seen); rmSync(dir, { recursive: true, force: true }); }
   });
 
   it("Elija 17.11.: Modelldatei direkt auf die Platte – Fortsetzen per Range, falsche Prüfsumme wird verworfen", async () => {

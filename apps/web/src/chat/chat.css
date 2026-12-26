@@ -42,7 +42,10 @@
 }
 .chat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .chat-scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--space-2) var(--space-5) var(--space-4); }
-.chat-page .chat-scroll, .chat-page .chat-composer, .chat-page .chat-queue { width: 100%; max-width: calc(var(--page-measure) + var(--space-7) * 2); margin-inline: auto; }
+.chat-page { --chat-measure: calc(var(--page-measure) + var(--space-7) * 2); }
+.chat-page .chat-composer, .chat-page .chat-queue { width: 100%; max-width: var(--chat-measure); margin-inline: auto; }
+/* Der Verlauf rollt über die ganze Breite: die Bildlaufleiste liegt am Rand der Fläche, nicht mitten im Fenster. */
+.chat-page .chat-scroll { padding-inline: max(var(--space-5), calc((100% - var(--chat-measure)) / 2 + var(--space-5))); }
 .chat-error { color: var(--danger); padding-block: var(--space-2); }
 
 .chat-answer { display: flex; gap: var(--space-3); align-items: stretch; width: 100%; }
@@ -63,14 +66,31 @@
 .chat-step-label { flex: none; color: var(--ink-2); font-size: var(--type-ui-size); }
 .chat-step-target { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--type-ui-size); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-step-count { flex: none; color: var(--muted); }
-.chat-step-failed { flex: none; color: var(--danger); font-size: var(--type-ui-size); }
+.chat-step-missed { flex: none; color: var(--muted); }
 .chat-step-end { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: var(--space-1); }
 .chat-step-end button { color: var(--muted); }
-.chat-step-error { margin: 0 0 var(--space-2) calc(var(--space-4) + var(--space-2)); color: var(--danger); overflow-wrap: anywhere; white-space: pre-wrap; }
-.chat-step-error[data-short] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+/* Warum ein Zwischenschritt nicht ging: eine ruhige Zeile, das Ganze klappt am Pfeil auf. */
+.chat-step-error { margin: 0 0 var(--space-2) calc(var(--space-4) + var(--space-2)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-step-nested { margin-left: calc(var(--space-4) + var(--space-2)); min-width: 0; }
 .chat-step-list { margin: 0 0 var(--space-2); padding: 0 0 0 calc(var(--space-4) + var(--space-2)); list-style: none; color: var(--muted); overflow-wrap: anywhere; }
 .chat-step pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-step-output { margin: 0 0 var(--space-2) calc(var(--space-4) + var(--space-2)); min-width: 0; max-height: calc(var(--space-8) * 4); overflow: auto; }
+/* Rückfragen unter der Antwort (26. 12. 2026): flach im Verlauf, ohne Karte (elements.md „Rückfragen im Chat“). */
+.chat-requests { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding-block: var(--space-2); }
+.chat-requests .based-approval { padding: 0; background: transparent; }
+.chat-requests-wait { margin: 0; }
+.chat-requests-pages { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.chat-requests-pages > :is(ul, .chat-requests-actions) { align-self: stretch; }
+.chat-requests-head { display: flex; gap: var(--space-2); }
+.chat-requests-head > .status-circle { flex: none; margin-top: var(--space-1); }
+.chat-requests-head :is(h3, p) { margin: 0; }
+.chat-requests-list { list-style: none; margin: 0; padding: 0 0 0 calc(var(--space-4) + var(--space-2)); min-width: 0; }
+.chat-requests-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding-block: var(--space-1); min-width: 0; }
+.chat-requests-list li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.chat-requests-list li > :last-child { flex: none; color: var(--muted); }
+.chat-requests-pages > button { margin-left: calc(var(--space-4) + var(--space-2) - var(--space-3)); }
+.chat-requests-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
+.chat-requests-actions > [role="status"] { margin-right: auto; padding-left: calc(var(--space-4) + var(--space-2)); }
 .chat-tool-undone { flex: none; display: flex; align-items: center; min-height: var(--control-md); padding: 0 var(--space-3); user-select: none; }
 .chat-tool-note { margin: 0; }
 
@@ -266,6 +286,13 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
   .chat-main .composer-bar:has(> .based-picker)::before { content: ""; order: -1; flex: 0 0 100%; }
   .chat-main .composer-bar:has(> .based-picker) > .based-quick { order: -3; flex: 0 1 auto; }
   .chat-main .composer-bar > .based-picker { order: -2; }
+}
+/* Neben einer offenen Vorschau ebenso: Mit Denkstufe und Rechten in einer Zeile bliebe vom Modell nur „Claud…“. */
+@container chat-body (max-width: 34rem) {
+  .chat-main:has(+ .artifact-panel) .composer-bar:has(> .based-picker) { flex-wrap: wrap; }
+  .chat-main:has(+ .artifact-panel) .composer-bar:has(> .based-picker)::before { content: ""; order: -1; flex: 0 0 100%; }
+  .chat-main:has(+ .artifact-panel) .composer-bar:has(> .based-picker) > .based-quick { order: -3; flex: 0 1 auto; }
+  .chat-main:has(+ .artifact-panel) .composer-bar > .based-picker { order: -2; }
 }
 /* Steht die Liste der Chats daneben (900 px mit Seitenleiste), ist die Leiste genauso schmal: dieselbe Aufteilung, sonst bliebe vom Modell „C…“. */
 @container chat-body (max-width: 42rem) {

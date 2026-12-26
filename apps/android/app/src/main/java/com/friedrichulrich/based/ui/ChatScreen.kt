@@ -388,7 +388,7 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
                 SignButton("at", "Mention", size = 21.dp) { store.haptics.play(Haptics.Kind.Soft); draft.insert("@", typed); focus.requestFocus() }
                 field.model?.let { model ->
                     Row(Modifier.weight(1f, false).press(label = "Model") { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.chat, "model") }.heightIn(min = 44.dp).padding(horizontal = 4.dp).semantics { testTag = "chat-model" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-                        Words(model, Modifier.weight(1f, false), Type.sub, palette.quiet, 1); SignView("chevron.down", size = 13.dp, color = palette.quiet)
+                        field.logo?.let { SignView(it, size = 18.dp) }; Words(model, Modifier.weight(1f, false), Type.sub, palette.quiet, 1); SignView("chevron.down", size = 13.dp, color = palette.quiet)
                     }
                 }
                 Fill()

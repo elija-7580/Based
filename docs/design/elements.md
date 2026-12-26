@@ -131,6 +131,12 @@ nicht durch Farbe oder Versalien. Lose Sätze ohne Aufgabe („1 agent is workin
 (`.welcome-choice`). So groß nur dort; klein auch in leeren Bereichen. Regeln in `README.md`, „Einstieg“ und „Figuren in
 leeren Bereichen“.
 
+**16 · Von rechts nach links (26. 12. 2026).** Beginnt eine Zeile im Editor mit einem arabischen oder hebräischen
+Buchstaben, trägt sie `dir="rtl"` (`packages/editor/src/blocks/direction.ts`): Text, Punkt, Nummer, Haken, Pfeil und
+Zitatstrich stehen rechts, Eingerücktes rückt von rechts ein. Griff und Plus bleiben links. Titel und Tabellenzellen
+nehmen `dir="auto"`. Neue Zeilen-Teile deshalb mit `inline-start`/`inline-end` bauen, nicht mit links und rechts. Test:
+`e2e/text-direction.spec.ts`.
+
 ### Fenster nur im Notfall (seit 22. 12. 2026)
 
 Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor ein `BasedDialog` entsteht, gilt diese Reihenfolge:
@@ -710,6 +716,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Workflow-Dialog** | `WorkflowDialog` (`apps/web/src/tasks/WorkflowDialog.tsx`, Tasks → „Workflow“, Taste W) | `BasedDialog` mit einem Abschnitt je Status (Legende in `meta`, Trennlinie `line`): `BasedPicker` „Handled by“; ist jemand gewählt, darunter `BasedField` „Instructions“ und `BasedPicker` „Then move to“. Knopf im Kopf rechts neben dem Umschalter, ghost mit Kappe W |
 | **Lauf-Zeitachse** | `RunLanesView` (`apps/web/src/home/RunLanes.tsx`, Lauf-Seite) | Fläche `surface-soft`, zwei Bahnen „Model“ und „Tools“ (Spur `surface-raised`, Höhe `space-4`) auf echter Uhr, Beschriftung in `meta`; Modell `muted`, Werkzeug `ink`, gescheitert `danger`, laufend Marker. Darunter die Schritte: Uhrzeit, Punkt, Name fett mit Kurzinhalt, Dauer rechts; ab fünf Schritten ein Filterfeld. Ein Werkzeug-Balken springt zu seinem Schritt |
 | **Listenzeile** | `BasedListRow` (`packages/ui/src/astryx/listrow.tsx`, seit 14. 12. 2026) | **Eine** Zeilenform (`lines={2}`: zweite Angabe unter dem Titel, Zeichen 24; nur im Eingang) für die Listen der App: Home, Inbox (Notifications), Agents (Agenten, Squads, Recent tasks). Zeile `md` (32), Radius `radius-md`, keine Fläche in Ruhe; überfahren `surface-raised`, gewählt `accent-soft`. Links Punkt 8 (`accent` = ungelesen; Titel dann 600) und Icon 16 in `muted` (`ink`: wartet auf den Nutzer, `danger`: gescheitert), Titel `ui` gekürzt mit Tooltip, dahinter auf derselben Zeile die zweite Angabe in `description` (hat sie keine 5rem Platz, fällt sie ganz weg statt „W…“, Klasse `.based-fit`, seit 24. 12. 2026), rechts Zusatz (Verlauf, Präsenz, „+2“) und die Zeit in `meta` mit festen Ziffern (überfällig `danger`). Aktionen: Icon-Knöpfe oder `ghost` rechts; sie blenden beim Überfahren, mit Fokus und in der gewählten Zeile an der Stelle der Zeit ein (120 ms, nehmen keinen Platz), auf Touch immer; Listen mit wenigen, wichtigen Aktionen (Agenten, Squads) zeigen sie immer. Keine Karten, keine Kachel 40, keine zweite Textzeile in Listen; der ganze Text steht in der Vorschau |
+| **Video, das hier nicht spielt** | `EmbedFrame` (`packages/editor/src/ui/EmbedFrame.tsx`, seit 26. 12. 2026) | Eine YouTube-Einbettung, die einen Fehler meldet oder in der iPhone-App steht, zeigt nie die Fehlertafel des Anbieters: Vorschaubild in Größe und Kante des Players, in der Mitte „Watch on YouTube“ (`ui`, Höhe `md`, Fläche `bg`, überfahren `surface-raised`) mit gefülltem Abspielzeichen; ohne Netz dieselbe Fläche in `surface-soft`. Das Ganze ist der Link zum Video. Die Zeile darunter bleibt. Andere Anbieter werden in der iPhone-App zur Link-Karte |
 | **Text eines Agenten** | `AgentText`, `AgentQuestion` (`apps/web/src/components/AgentText.tsx`, seit 25. 12. 2026) | Alles, was ein Agent geschrieben hat, steht formatiert da, nie als rohes Markdown: Ergebnis, Grund eines Scheiterns, Antwort, Kommentar. Größe und Farbe der Stelle, Aufbau wie eine Antwort im Chat, keine eigene Fläche. In einer Zeile (Liste, Karte, Verlauf) steht stattdessen ein lesbarer Satz (`resultLine`), das Ergebnis eines gelungenen Laufs ist seine Seite (`RunResultPage`). Dasselbe Ergebnis steht auf einem Bildschirm nur einmal; der Verlauf nennt Zeit und Dauer |
 | **Listenzeile Home** | `.home-row` in `.home-list` (Startseite, seit 11. 12. 2026; seit 14. 12. eine **Listenzeile**) | Zeile `md`, Radius `radius-md`, keine Fläche in Ruhe; überfahren `surface-raised`, gewählt `selected`. Links Icon 16 in `muted` (wartet etwas auf den Nutzer: `ink`), Titel `ui` in `ink` (gekürzt, Tooltip), Herkunft `description`, rechts die Zeit in `meta` mit festen Ziffern (überfällig: `danger`). Fertiges trägt statt der Herkunft sein Ergebnis als einen lesbaren Satz ohne Markdown-Zeichen (`resultLine`, seit 25. 12. 2026); in der schmalen Agenda steht er unter dem Titel. Gruppenüberschrift `meta` mit Anzahl, bleibt beim Rollen oben stehen. Die Liste ist **ein** Tab-Stopp (`listbox`); den Fokusrahmen trägt die gewählte Zeile innen, die Liste nur ohne Auswahl. Klick wählt, Doppelklick oder Enter öffnet, „e“ erledigt. Seit 24. 12. 2026 stehen offene Kästchen aus Seiten bei den Aufgaben ohne Datum („No date“), keine eigene Gruppe mehr: höchstens acht aus den letzten 14 Tagen offen, der Rest ist die letzte Zeile der Gruppe („27 more to-dos in pages“, Pfeil nach unten; aufgeklappt „Show fewer to-dos“, Pfeil nach oben). Diese Zeile ist eine Zeile der Liste (J/K erreicht sie), Klick oder Enter klappt um, sie hat keine Vorschau und zählt nicht in der Anzahl |
 | **Vorschau-Spalte** | `.home-side` (Startseite) | Fläche `surface-soft`, Radius `radius-xl`, Innenabstand `space-4`, rollt selbst. Kopf: Art in `meta`, rechts die Aktionen als Buttons `md` (Erledigen mit Tastenkappe „E“, „Open“, Schließen als Icon-Button mit Tooltip „Close preview (Esc)“); Titel `section`; darunter Aktionen des Eintrags und der Seiteninhalt auf `bg`, Radius `radius-lg`. Die Seite lässt sich dort bearbeiten und ihre Kästchen abhaken, wenn der Workspace schreibbar ist (seit 24. 12. 2026); ihre Gliederung hängt an der Seite, nie am Fenster. Mehrere Zeilen gewählt (X, ⇧Klick): statt der Vorschau steht an derselben Stelle „Selection“ in `meta`, „n selected“ in `section`, „Mark done“ (E) und „Clear“ (Esc); gewählte Zeilen tragen die Fläche `accent-soft`, keinen Rahmen. Ohne Auswahl: Composer unten, darüber Satz, Woche, Notizen |
@@ -1019,6 +1026,9 @@ Die Pille zeigt die aktive Wahl und ihre Kostenquelle. Im Menü bleibt der Fokus
 Escape schließt und gibt den Fokus zurück. Das Häkchen und die ausgewählte Fläche bleiben bis zur Übernahme stehen.
 Der Stern oder Alt+Eingabe sortiert die Wahl unter Favorites ein, ohne sie zu aktivieren. Ein Abschnitt enthält jeden Eintrag höchstens einmal.
 Die Gruppe über der Liste benennt den Geltungsbereich. In der Chat-Eingabe öffnet Mod+Shift+M das Menü.
+Vor jedem Modell, Abo und jeder KI-App steht das Logo des Anbieters (`ModelLogo`, `ModelName` aus `connections/ConnectionIcon.tsx`, 16 px,
+in Kacheln 20 px), auch am Knopf der Auswahl (`icon`). Es ersetzt nie den Namen; ohne bekanntes Logo bleibt das allgemeine Symbol.
+
 In der Modellwahl ist jeder Abschnitt ein Anbieter, in fester Reihenfolge (Abos, dann Anbieter mit Schlüssel, dann lokale
 und eigene Server); Favoriten stehen darüber. Anbieter ohne Zugang stehen am Ende unter „Not connected“ mit dem Schritt,
 der fehlt („Add an API key…“), und führen zu den Einstellungen. Eine Liste, die erst auf Wunsch geholt wird (Modelle
@@ -1034,17 +1044,36 @@ Im schmalen Panel stehen Modell und Denkstufe in einer eigenen Zeile über den �
 Was ein Agent in einer Antwort tut, steht als Liste aus Zeilen, nicht als Karten (`StepRow` in `chat/ChatMessages.tsx`, Namen und
 Zusammenfassen in `chat/steps.ts`). Eine Zeile ist `md` hoch und einzeilig: `StatusCircle` für den Stand, der Name in Klartext
 („Read mail“, „Run command“, nie der Werkzeugname oder „execute“), dahinter gedämpft das Ziel, das am Ende kürzt und ganz im
-Hinweis steht. Gleiche lesende Schritte hintereinander sind eine Zeile mit „3 times“; derselbe Schritt, der am selben Ziel
-mehrmals scheitert, ebenso. Schreibende Schritte bleiben einzeln, weil jeder sein „Undo“ hat. Gescheitert zeigt der rote Kreis
-und das Wort „Failed“. Einzelheiten (Eingabe, Ausgabe, Fehlertext) klappen am Pfeil rechts auf; lange Befehle rollen dort in
-ihrem Block, die Zeile selbst wird nie breiter als der Chat. Eine Freigabe liegt flach an ihrer Zeile (`BasedApproval`).
+Hinweis steht. Ruft ein Agent ein Werkzeug über `run_tool` auf, heißt der Schritt wie das Werkzeug dahinter. Gleiche lesende
+Schritte hintereinander sind eine Zeile mit „3 times“; Befehle ebenso, auch mit gescheiterten darunter („1 didn’t work“), und
+derselbe Schritt, der am selben Ziel mehrmals scheitert. Bei einem Befehl ist das Ziel sein Zweck, wenn der Agent ihn nennt;
+wartet er auf ein Ja, steht immer der Befehl selbst da. Schreibende Schritte bleiben einzeln, weil jeder sein „Undo“ hat. Ein
+gescheiterter Zwischenschritt bleibt ruhig (Kreis `stopped`, „Didn’t work“ in `muted`), weil der Agent es meist anders versucht;
+rot ist nur eine Antwort, die ganz scheitert. Einzelheiten (Befehl, Ausgabe, Fehlertext) klappen am Pfeil rechts auf, ohne
+Codezaun; lange Befehle rollen dort in ihrem Block, die Zeile selbst wird nie breiter als der Chat. Eine Freigabe liegt flach an ihrer Zeile (`BasedApproval`).
 Ist die Antwort fertig, fasst „N steps“ die erledigten lesenden Schritte zusammen.
 Hat ein Schritt eine Seite, Zeile oder Datenbank angelegt, steht an seiner Zeile „Open“ vor „Undo“. Der Fehlertext eines
-Schritts zeigt höchstens drei Zeilen, der Rest klappt auf. Hat eine Freigabe keine Vorschau, steht dort der Befehl oder die
+Based-Werkzeugs zeigt eine gedämpfte Zeile, der Rest klappt auf; die Ausgabe eines Befehls steht nur aufgeklappt da. Hat eine Freigabe keine Vorschau, steht dort der Befehl oder die
 Angabe des Agenten im Wortlaut. Eine Mail zeigt vor Allow Konto, Empfänger, Betreff und Text (`ApprovalDetails`), darüber
 „New here“, wenn jemand die zitierte Mail nicht hatte; Allow ist erst frei, wenn die Empfänger geprüft sind (`checked`),
-und eine halbe Sekunde danach. HTML und SVG in einer Antwort erscheinen als Standbild (ohne Skripte, `ArtifactThumb`), ein
-Klick öffnet die Vorschau.
+und eine halbe Sekunde danach. HTML in einer Antwort erscheint als verkleinertes Standbild ohne eigene
+Bildlaufleiste (`ArtifactThumb`), ein Klick öffnet die Vorschau. Zeichnet ein Skript mit, steht zuerst nur die Zeile mit „Show“ da,
+weil Skripte erst in der geöffneten Vorschau laufen; danach zeigt der Chat das Bild, das dort zu sehen war (`chat/stills.ts`).
+
+### Rückfragen im Chat (26.12.2026)
+
+Fragt ein Agent am Server um Erlaubnis (`tools/requests.ts`), steht der Schritt als „Asked for approval“ da, mehrere als eine
+Zeile. Beantwortet wird unter der Antwort (`ChatRequests` in `chat/ChatRequests.tsx`), sobald sie fertig ist; vorher steht dort nur,
+wie viele es sind. Jede Rückfrage ist eine `BasedApproval` mit ihren Einzelheiten. Nur mehrere Seiten für den Papierkorb, der sich
+zurücknehmen lässt, stehen zusammen: Frage, eine Zeile je Seite mit `BasedCheck`, Titel, Ort und „Open“, darunter „Deny all 9“ und
+„Allow all 9“. Ohne Haken bleibt eine Rückfrage offen, die Knöpfe nennen dann die Zahl („Allow 8“). Sie haben keine Tasten, damit ein
+Y nicht viele Seiten trifft. **Ein Klick gilt nur dem, was gerade zu sehen und angehakt ist:** Ab sieben Seiten steht statt der
+Antworten zuerst „Show all 9 to decide“; ändern sich die offenen Rückfragen, nimmt eine Sekunde lang nichts eine Antwort an (Doppelklick);
+ein Haken verfällt, wenn sich seine Rückfrage ändert; Y und D gelten nur einer Freigabe, von der man den Wunsch oder die Knöpfe sieht. Wer fragt, steht
+immer da, bei Einzelnem auch, was das Erlauben auslöst. Endgültig löschen, senden und teilen gibt es nur einzeln. Titel und Ziel kommen aus dem Record, nie aus
+dem Text des Agenten, und die Antwort gilt nur der Fassung, die zu sehen war (`revision`). Danach steht je Ergebnis eine Zeile
+(„Allowed“, „Denied“, „Didn’t work“). Dieselbe Rückfrage steht nur unter der letzten Antwort, die sie nennt.
+Der Verlauf rollt über die ganze Breite der Fläche; die Bildlaufleiste liegt an ihrem Rand, nicht mitten im Fenster.
 
 ### Unterbrochen und gescheitert (24.12.2026)
 

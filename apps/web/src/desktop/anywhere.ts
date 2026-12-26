@@ -8,8 +8,37 @@
 import { isTauri } from "../desktop.js";
 
 export const ANYWHERE_LABEL = "anywhere";
-/** Fest, bis es eine Auswahl gibt: kollidiert weder mit Spotlight (⌘Space) noch mit ⌥Space anderer Assistenten. */
-export const ANYWHERE_SHORTCUT = "Control+Alt+Space";
+/**
+ * Zur Wahl (Einstellungen → Models → Write anywhere): `id` für die Hülle, `keys` für die Anzeige. Keines trifft
+ * Spotlight (⌘Space) oder ⌥Space anderer Assistenten. Das erste ist der Standard; macOS belegt es selbst, wenn mehrere
+ * Tastaturbelegungen eingerichtet sind („nächste Eingabequelle“), und dann kommt es bei Based nicht an.
+ */
+export const ANYWHERE_SHORTCUTS = [
+  { id: "Control+Alt+Space", keys: "Ctrl+Alt+Space" },
+  { id: "Alt+Shift+Space", keys: "Alt+Shift+Space" },
+  { id: "Control+Shift+Space", keys: "Ctrl+Shift+Space" },
+  { id: "Control+Alt+B", keys: "Ctrl+Alt+B" },
+] as const;
+
+/** Das eingestellte Kürzel; Unbekanntes (ältere oder neuere Fassung) fällt auf den Standard. */
+export const anywhereShortcut = (id: string | undefined): string => (ANYWHERE_SHORTCUTS.find((s) => s.id === id) ?? ANYWHERE_SHORTCUTS[0]).id;
+
+/** Warum das Kürzel gerade nicht gilt (die Hülle konnte es nicht anmelden), für die Einstellungen. */
+let shortcutError: string | undefined;
+const shortcutListeners = new Set<() => void>();
+export const anywhereShortcutError = {
+  get: (): string | undefined => shortcutError,
+  subscribe: (fn: () => void): (() => void) => {
+    shortcutListeners.add(fn);
+    return () => shortcutListeners.delete(fn);
+  },
+};
+function setShortcutError(e: string | undefined) {
+  if (shortcutError === e) return;
+  shortcutError = e;
+  for (const fn of shortcutListeners) fn();
+}
+
 export const ANYWHERE_ASK = "anywhere://ask";
 export const ANYWHERE_ANSWER = "anywhere://answer";
 export const ANYWHERE_CANCEL = "anywhere://cancel";
@@ -27,7 +56,15 @@ export interface AnywhereContext {
   text: string;
   selection: string;
   secure: boolean;
+  /** Based selbst war vorn: nichts gelesen. */
+  own?: boolean;
+  /** Die Freigabe „Bedienungshilfen“ fehlt: nichts gelesen, Einfügen geht nicht. */
+  needs_access?: boolean;
 }
+
+/** Dieselben Worte im kleinen Fenster und in den Einstellungen. */
+export const ACCESS_HINT = "macOS needs your OK before Based can read and fill text fields. Turn on Based in System Settings → Privacy & Security → Accessibility.";
+export const ACCESS_RESET_HINT = "macOS still has an older version of Based there. Reset removes it, then turn Based on again.";
 
 export const EMPTY_CONTEXT: AnywhereContext = { app: "", title: "", text: "", selection: "", secure: false };
 
@@ -64,6 +101,8 @@ export const anywhereQuery = (instruction: string, ctx: AnywhereContext): string
 
 export interface AnywhereService {
   enabled: () => boolean;
+  /** Eingestelltes Kürzel (`id` aus ANYWHERE_SHORTCUTS); fehlt es, gilt der Standard. */
+  shortcut?: () => string | undefined;
   subscribe: (fn: () => void) => () => void;
   /** Ein Aufruf des Chat-Modells ohne Werkzeuge; wirft, wenn keines eingerichtet ist. */
   write: (system: string, prompt: string, signal: AbortSignal) => Promise<string>;
@@ -90,20 +129,34 @@ export async function answerAnywhere(ask: AnywhereAsk, service: AnywhereService,
   }
 }
 
+/** Nacheinander an die Hülle: ab- und wieder anmelden (Workspace gewechselt) darf sich nicht überholen, sonst bliebe
+ * das Kürzel abgemeldet. */
+let shortcutQueue: Promise<void> = Promise.resolve();
+export type EnableShortcut = (shortcut: string | null) => Promise<unknown>;
+export function applyShortcut(wanted: () => string | null, enable: EnableShortcut): Promise<void> {
+  shortcutQueue = shortcutQueue.then(async () => {
+    try {
+      await enable(wanted());
+      setShortcutError(undefined);
+    } catch (e) {
+      setShortcutError(e instanceof Error ? e.message : String(e));
+    }
+  });
+  return shortcutQueue;
+}
+
+const enableInShell: EnableShortcut = async (shortcut) => {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke("anywhere_enable", { shortcut });
+};
+
 /** Nur im Hauptfenster der Mac-App: Tastenkürzel nach der Einstellung an-/abmelden, Anfragen beantworten. */
 export function startAnywhere(service: AnywhereService): () => void {
   if (!isTauri()) return () => undefined;
   let stopped = false;
   const running = new Map<string, AbortController>();
   const unlisten: (() => void)[] = [];
-  const sync = async () => {
-    try {
-      const { invoke } = await import("@tauri-apps/api/core");
-      await invoke("anywhere_enable", { shortcut: service.enabled() && !stopped ? ANYWHERE_SHORTCUT : null });
-    } catch {
-      // ältere Hülle ohne den Befehl: dann gibt es das Kürzel nicht
-    }
-  };
+  const sync = () => applyShortcut(() => (service.enabled() && !stopped ? anywhereShortcut(service.shortcut?.()) : null), enableInShell);
   void (async () => {
     try {
       const { listen, emitTo } = await import("@tauri-apps/api/event");

@@ -9,7 +9,8 @@
 //!   Hintergrund, keine Bildschirmfotos, keine Passwortfelder (`AXSecureTextField`).
 //! - Eingefügt wird über die Zwischenablage und ⌘V im Programm von vorher; der alte Text der Zwischenablage kommt
 //!   danach zurück.
-//! - Ohne die Freigabe „Bedienungshilfen“ passiert nichts außer der Nachfrage von macOS.
+//! - Ohne die Freigabe „Bedienungshilfen“ wird nichts gelesen; das kleine Fenster sagt, was fehlt, und führt an die
+//!   richtige Stelle der Systemeinstellungen. Der Tastendruck selbst braucht die Freigabe nicht.
 //! Ablauf und Oberfläche: apps/web/src/desktop/anywhere.ts und AnywherePanel.tsx.
 use serde::Serialize;
 use std::sync::Mutex;
@@ -31,6 +32,10 @@ pub struct AnywhereContext {
     pub selection: String,
     /// Passwortfeld: nichts gelesen.
     pub secure: bool,
+    /// Based selbst war vorn: nichts gelesen, geschrieben wird nur nach der Anweisung.
+    pub own: bool,
+    /// Die Freigabe „Bedienungshilfen“ fehlt: nichts gelesen, Einfügen geht nicht.
+    pub needs_access: bool,
 }
 
 #[derive(Default)]
@@ -135,8 +140,10 @@ mod mac {
         s[start..].to_string()
     }
 
-    /// Programm vorn (Name, Prozess) und das Feld mit dem Cursor. `None`: Based selbst ist vorn.
+    /// Programm vorn (Name, Prozess) und das Feld mit dem Cursor. Ohne Freigabe oder mit Based selbst vorn nur der
+    /// Prozess und der Grund. `None`: kein Programm vorn.
     pub fn capture() -> Option<(AnywhereContext, i32)> {
+        let needs_access = !trusted(false);
         autoreleasepool(|_| unsafe {
             let workspace: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
             let front: *mut AnyObject = msg_send![workspace, frontmostApplication];
@@ -145,10 +152,13 @@ mod mac {
             }
             let pid: i32 = msg_send![front, processIdentifier];
             if pid == std::process::id() as i32 {
-                return None;
+                return Some((AnywhereContext { own: true, needs_access, ..Default::default() }, pid));
             }
             let name: *mut AnyObject = msg_send![front, localizedName];
-            let mut ctx = AnywhereContext { app: text_of(name), ..Default::default() };
+            let mut ctx = AnywhereContext { app: text_of(name), needs_access, ..Default::default() };
+            if needs_access {
+                return Some((ctx, pid));
+            }
 
             let system = AXUIElementCreateSystemWide();
             if system.is_null() {
@@ -198,14 +208,9 @@ mod mac {
         let _: bool = msg_send![board, setString: ns(text), forType: ns("public.utf8-plain-text")];
     }
 
-    /// `text` in das Programm `pid` einfügen: nach vorn holen, ⌘V, danach die Zwischenablage zurücksetzen.
-    pub fn insert(pid: i32, text: &str) -> bool {
-        let before = autoreleasepool(|_| unsafe {
-            let before = pasteboard_text();
-            set_pasteboard_text(text);
-            before
-        });
-        let activated = autoreleasepool(|_| unsafe {
+    /// Programm `pid` nach vorn holen; `false`, wenn es nicht mehr läuft.
+    pub fn activate(pid: i32) -> bool {
+        autoreleasepool(|_| unsafe {
             let app: *mut AnyObject = msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: pid];
             if app.is_null() {
                 return false;
@@ -214,10 +219,19 @@ mod mac {
             let options: usize = 1 << 1;
             let _: bool = msg_send![app, activateWithOptions: options];
             true
-        });
-        if !activated {
+        })
+    }
+
+    /// `text` in das Programm `pid` einfügen: nach vorn holen, ⌘V, danach die Zwischenablage zurücksetzen.
+    pub fn insert(pid: i32, text: &str) -> bool {
+        if !activate(pid) {
             return false;
         }
+        let before = autoreleasepool(|_| unsafe {
+            let before = pasteboard_text();
+            set_pasteboard_text(text);
+            before
+        });
         std::thread::sleep(std::time::Duration::from_millis(220));
         unsafe {
             // kCGEventSourceStateCombinedSessionState = 0, Taste V = 9, kCGEventFlagMaskCommand = 1 << 20, kCGHIDEventTap = 0
@@ -257,40 +271,108 @@ pub fn anywhere_trusted(prompt: bool) -> bool {
     }
 }
 
+/// An die Freigabe „Bedienungshilfen“ führen: Based in die Liste eintragen lassen und genau diese Seite der
+/// Systemeinstellungen öffnen. Den Schalter setzt nur der Nutzer.
+/// `reset`: vorher den eigenen Eintrag entfernen. macOS bindet ihn an die Signatur der App; nach dem Wechsel von der
+/// Ad-hoc-Signatur zu Developer ID steht der alte Schalter auf „an“, gilt aber nicht mehr.
+#[tauri::command(async)]
+pub fn anywhere_request_access(app: tauri::AppHandle, reset: bool) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::Command;
+        if reset {
+            // Nur der Eintrag dieser App (eigene Bundle-ID), nie die der anderen Programme.
+            let out = Command::new("/usr/bin/tccutil")
+                .args(["reset", "Accessibility", app.config().identifier.as_str()])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !out.status.success() {
+                return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+            }
+        }
+        mac::trusted(true);
+        let status = Command::new("/usr/bin/open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+            .status()
+            .map_err(|e| e.to_string())?;
+        if status.success() { Ok(()) } else { Err("System Settings didn't open.".into()) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (app, reset);
+        Err("Only on a Mac.".into())
+    }
+}
+
 /// Was beim letzten Tastendruck gelesen wurde (das kleine Fenster holt es beim Öffnen).
 #[tauri::command]
 pub fn anywhere_context(state: tauri::State<'_, AnywhereState>) -> AnywhereContext {
     state.context.lock().map(|c| c.clone()).unwrap_or_default()
 }
 
-/// Ergebnis dort einfügen, wo der Cursor beim Tastendruck stand. Das kleine Fenster blendet sich vorher aus.
+/// Das kleine Fenster schließen und das Programm von vorher wieder nach vorn holen. Nur ausblenden reicht nicht:
+/// Based bliebe das vorderste Programm, und der nächste Tastendruck träfe Based statt des Textfelds.
 #[tauri::command(async)]
-pub fn anywhere_insert(app: tauri::AppHandle, state: tauri::State<'_, AnywhereState>, text: String) -> bool {
+pub fn anywhere_dismiss(app: tauri::AppHandle, state: tauri::State<'_, AnywhereState>) {
+    dismiss(&app, &state);
+}
+
+fn dismiss(app: &tauri::AppHandle, state: &AnywhereState) {
     if let Some(window) = app.get_webview_window(WINDOW) {
         let _ = window.hide();
     }
+    #[cfg(target_os = "macos")]
+    {
+        let pid = state.pid.lock().map(|p| *p).unwrap_or(0);
+        if pid > 0 && pid != std::process::id() as i32 {
+            mac::activate(pid);
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = state;
+}
+
+/// Ergebnis dort einfügen, wo der Cursor beim Tastendruck stand. Das kleine Fenster blendet sich vorher aus; geht es
+/// nicht, kommt es mit dem Text zurück. Ohne Freigabe verwirft macOS den Tastendruck still, deshalb vorher prüfen.
+#[tauri::command(async)]
+pub fn anywhere_insert(app: tauri::AppHandle, state: tauri::State<'_, AnywhereState>, text: String) -> bool {
     let pid = state.pid.lock().map(|p| *p).unwrap_or(0);
     #[cfg(target_os = "macos")]
     {
-        pid > 0 && mac::insert(pid, &text)
+        if pid <= 0 || !mac::trusted(false) {
+            return false;
+        }
+        let window = app.get_webview_window(WINDOW);
+        if let Some(window) = &window {
+            let _ = window.hide();
+        }
+        let done = mac::insert(pid, &text);
+        if let (false, Some(window)) = (done, &window) {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        done
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (pid, text);
+        let _ = (app, pid, text);
         false
     }
 }
 
-/// Tastendruck: lesen, merken, das kleine Fenster zeigen.
+/// Tastendruck: lesen, merken, das kleine Fenster zeigen. Steht es schon vorn, schließt derselbe Druck es wieder.
+/// Es geht immer auf – auch ohne Freigabe und in Based selbst; dann sagt es, was fehlt.
 fn open(app: &tauri::AppHandle) {
     #[cfg(target_os = "macos")]
     {
-        if !mac::trusted(true) {
-            return;
-        }
-        // Based selbst vorn: dort gibt es „Ask AI“ – nichts tun.
-        let Some((context, pid)) = mac::capture() else { return };
         let state = app.state::<AnywhereState>();
+        if let Some(window) = app.get_webview_window(WINDOW) {
+            if window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false) {
+                dismiss(app, &state);
+                return;
+            }
+        }
+        let Some((context, pid)) = mac::capture() else { return };
         if let Ok(mut c) = state.context.lock() {
             *c = context;
         }

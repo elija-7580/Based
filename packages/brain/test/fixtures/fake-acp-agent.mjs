@@ -139,6 +139,14 @@ async function prompt(p) {
     text(sid, "Task created.");
     return { stopReason: "end_turn" };
   }
+  if (t === "late input") {
+    // Wie Claude Code: der Aufruf beginnt leer, Titel und Eingabe kommen nach.
+    update(sid, { sessionUpdate: "tool_call", toolCallId: "l1", title: "mcp__based__run_tool", kind: "other", status: "pending", rawInput: {} });
+    update(sid, { sessionUpdate: "tool_call_update", toolCallId: "l1", rawInput: { name: "trash_page", args: { id: "p1", note: "x".repeat(1000) } } });
+    update(sid, { sessionUpdate: "tool_call_update", toolCallId: "l1", status: "completed", content: [{ type: "content", content: { type: "text", text: "ok" } }] });
+    text(sid, "Done.");
+    return { stopReason: "end_turn" };
+  }
   if (t === "plan") {
     update(sid, { sessionUpdate: "plan", entries: [{ content: "Look", status: "completed", priority: "high" }, { content: "Fix", status: "pending", priority: "high" }] });
     return { stopReason: "end_turn" };

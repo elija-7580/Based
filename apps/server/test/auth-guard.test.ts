@@ -51,6 +51,16 @@ describe("AuthGuard", () => {
     expect(attempt("good")).toMatchObject({ ok: true });
     expect(attempt("good-new")).toMatchObject({ ok: false, retryAfter: expect.any(Number) });
   });
+  it("trusts an address after a valid sign-in, but never one that may stand for a proxy", () => {
+    const clock = { now: 1_000_000 };
+    const guard = new AuthGuard(silentLogger, () => clock.now);
+    const signIn = (client: string, kind = "owner") => guard.check(client, "good", "/x", () => true, () => ({ kind }));
+    for (const client of ["203.0.113.7", "100.101.102.103", "172.18.0.1", "127.0.0.1"]) signIn(client);
+    signIn("198.51.100.1", "guest");
+    expect(["203.0.113.7", "100.101.102.103", "172.18.0.1", "127.0.0.1", "198.51.100.1"].map((c) => guard.trusts(c))).toEqual([true, true, false, false, false]);
+    clock.now += 31 * 24 * 60 * 60_000;
+    expect(guard.trusts("203.0.113.7")).toBe(false);
+  });
   it("forgets slow failures", () => {
     const { clock, attempt } = setup();
     for (let i = 0; i < 3 * FAILURE_LIMIT; i++) { attempt(`bad${i}`); clock.now += FAILURE_WINDOW_MS / 5; }

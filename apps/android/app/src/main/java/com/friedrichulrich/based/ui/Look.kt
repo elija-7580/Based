@@ -17,6 +17,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -171,10 +173,18 @@ internal object Sign {
     }
 }
 
-/** A sign. It grows with the text beside it. One that nobody has drawn is a small circle, never an empty spot. */
+/** A sign. It grows with the text beside it. One that nobody has drawn is a small circle, never an empty spot. "logo.openai" is the logo of a provider, in its own colour whatever the place. */
 @Composable
 fun SignView(name: String, modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = LocalContentColor.current) {
     val grown = size * LocalDensity.current.fontScale.coerceAtMost(1.6f)
+    val logo = if (name.startsWith("logo.")) LogoPaths.all[name.removePrefix("logo.")] else null
+    if (logo != null) {
+        val path = remember(logo) { Strokes.path(logo.path).apply { fillType = if (logo.evenOdd) PathFillType.EvenOdd else PathFillType.NonZero } }
+        val own = logo.color?.let { Color(0xFF000000 or it) } ?: palette.text
+        // A little air, so a full surface is no heavier than the lines beside it.
+        Canvas(modifier.size(grown).padding(grown / 12)) { scale(this.size.width / 24, this.size.height / 24, Offset.Zero) { drawPath(path, own) } }
+        return
+    }
     val sign = Sign.of(name)
     Canvas(modifier.size(grown).graphicsLayer { compositingStrategy = if (sign?.cut != null) CompositingStrategy.Offscreen else CompositingStrategy.Auto }) {
         if (sign == null) { drawCircle(color, this.size.minDimension * 0.3f, style = Stroke(this.size.minDimension / 12)); return@Canvas }

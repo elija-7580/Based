@@ -307,6 +307,8 @@ class MainActivity : ComponentActivity() {
                 settle()
                 reply(true, null)
             }
+            // An address of another place, for example "Join" in the calendar.
+            "open" -> { body["url"].text?.let { visit(this, it.toUri()) }; reply(true, null) }
             "part" -> if (shell.store.take(body["part"].text ?: "", body["model"])) reply(true, null) else reply(null, "Unreadable part.")
             "menu" -> {
                 val items = read<List<MenuItem>>(body["items"])

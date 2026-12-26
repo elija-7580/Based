@@ -273,7 +273,10 @@ private fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spots
         "menu" -> MenuBox({ item.items.orEmpty().entries { store.haptics.play(Haptics.Kind.Selection); store.act(part, "pick", item.id, it, item.items?.get(it)?.label) } }) { ValueLine(item, item.value ?: "", "chevron.up.chevron.down", enabled, it) }
         "chart" -> FormChart(item)
         else -> if (item.role == "primary") MainButton(item.label, Modifier.fillMaxWidth(), enabled) { press(item) }
-            else Row(Inside.press(enabled) { press(item) }.then(tall).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) { Name(item, item.role == "danger") }
+            else Row(Inside.press(enabled) { press(item) }.then(tall).padding(vertical = 8.dp).semantics { if (item.on == true) selected = true }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Name(item, item.role == "danger") }
+                if (item.on == true) SignView("checkmark", color = palette.accent)
+            }
     }
 }
 

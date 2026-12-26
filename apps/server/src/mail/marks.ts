@@ -87,9 +87,24 @@ export class MailMarks {
     this.timer.unref?.();
   }
 
-  /** Alles Fällige nach oben holen. */
+  /** Alles Fällige nach oben holen. Lässt es sich gerade nicht speichern (Platte voll), bleibt alles fällig und kommt in einer Minute wieder dran. */
   fire() {
     if (!this.running) return;
+    let due: DueReminder[];
+    try {
+      this.db.exec("BEGIN IMMEDIATE");
+      try { due = this.collectDue(); this.db.exec("COMMIT"); }
+      catch (e) { try { this.db.exec("ROLLBACK"); } catch { /* schon zurückgenommen */ } throw e; }
+    } catch {
+      this.timer = setTimeout(() => this.fire(), MAX_WAIT);
+      this.timer.unref?.();
+      return;
+    }
+    if (due.length) this.onDue(due);
+    this.arm();
+  }
+
+  private collectDue(): DueReminder[] {
     const now = this.now();
     this.db.run("DELETE FROM mail_reminders WHERE due = 1 AND at < ?", [now - DUE_KEEP]);
     const due = this.db.all("UPDATE mail_reminders SET due = 1 WHERE due = 0 AND at <= ? RETURNING account_id, thread_id, kind, at", [now])
@@ -101,8 +116,7 @@ export class MailMarks {
       this.db.run("INSERT INTO mail_reminders(account_id, thread_id, kind, at, due, anywhere, created) VALUES(?, ?, ?, ?, 1, ?, ?)", [f.accountId, f.threadId, f.kind, f.at, open.anywhere ? 1 : 0, now]);
       due.push(f);
     }
-    if (due.length) this.onDue(due);
-    this.arm();
+    return due;
   }
 
   // MARK: Erinnerungen

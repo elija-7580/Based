@@ -300,7 +300,7 @@ object TickReader : KSerializer<Tick> {
     @Serializable data class Draft(val id: String, val text: String, val rev: Int)
     @Serializable data class Field(
         val placeholder: String, val draft: Draft, val suggest: List<RowModel>, val chips: List<Choice>, val menu: List<Choice>,
-        val model: String? = null, val running: Boolean? = null, val send: Boolean, val write: Boolean,
+        val model: String? = null, val logo: String? = null, val running: Boolean? = null, val send: Boolean, val write: Boolean,
     )
 }
 

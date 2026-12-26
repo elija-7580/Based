@@ -18,7 +18,7 @@ it("keeps the four quick jobs one tap away and offers writing only in writable w
   const onNavigate = vi.fn(), create = vi.fn(), search = vi.fn(), note = vi.fn();
   window.addEventListener(QUICK_NOTE, note);
   const render = (writable: boolean, route: Route = { name: "home" }, ai = true) => flushSync(() => root.render(
-    <PhoneBar history={history} route={route} titles={new Map()} notifications={undefined} writable={writable}
+    <PhoneBar history={history} route={route} notifications={undefined} writable={writable}
       ai={ai} advanced={false} onNavigate={onNavigate} onSearch={search} onHome={vi.fn()} create={writable ? [{ id: "page", title: "New page", icon: "page", run: create }] : undefined} />,
   ));
   const button = (id: string) => document.querySelector<HTMLElement>('[data-testid="phone-' + id + '"]');
