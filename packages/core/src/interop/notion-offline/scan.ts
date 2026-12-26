@@ -70,7 +70,8 @@ export async function scanExport(index: NotionExportIndex, o: ScanOptions = {}):
   };
   const local = (href: string, file: string) => { const p = joinPath(dirname(file), removingPercentEncoding(href.split(/[?#]/)[0]!) ?? href); return files.match(p) ?? p; };
   const media = (src: string | undefined, file: string): JSONValue => {
-    if (src === undefined || src === "" || src.startsWith("data:")) return null;
+    if (src === undefined || src === "") return null;
+    if (src.startsWith("data:")) { out.skipped.push(`An icon or cover embedded in ${file}`); return null; }
     if (src.includes("://")) return { type: "external", external: { url: src } };
     const p = local(src, file);
     if (!files.isFile(p)) { missing.add(p); return null; }

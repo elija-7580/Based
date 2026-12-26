@@ -22,7 +22,7 @@ import { Formula, referencedProperties, type FormulaExpr } from "../../query/for
 import { cleanTitle, guessType, NotionHTMLImporter, numberFormat, optionValues, parseNotionNumber, people } from "../notion-html.js";
 import type { NotionExportIndex } from "../notion-hybrid/export-index.js";
 import { plain, type Run } from "../runs.js";
-import { describedIcon, describedID, describedProperties, finishIDs, OfflineFindings, propertyJSON, propertyNamed, sourceName, squash, viewJSON,
+import { columnFromName, describedIcon, describedID, describedProperties, finishIDs, OfflineFindings, propertyJSON, propertyNamed, sourceName, squash, viewJSON,
   type NotionDescription, type OfflineProperty } from "./description.js";
 import { apiFromBased, EXPORT_FILE, exportFileURL, scanExport, type Cell, type ExportScan, type ScannedPage, type ScannedRow, type ScannedTable, type ScanOptions } from "./scan.js";
 
@@ -83,6 +83,7 @@ const KIND = {
   file: "Files the export mentions but doesn't contain",
   skipped: "Files in the export that aren't usable pages",
   ambiguous: "Tables whose data source is ambiguous (the first one was taken)",
+  ambiguousRow: "Rows of a database with several data sources whose columns fit more than one",
 } as const;
 
 const text = (s: string): JSONValue => (s === "" ? [] : [{ type: "text", plain_text: s, text: { content: s } }]);
@@ -135,6 +136,25 @@ function relationIDs(c: Cell): { ids: string[]; unlinked: number } {
   }
   const ids = links.map((a) => { const h = a.attr("href")!; return notionIDInName(h.includes("://") ? h : basename(h.split(/[?#]/)[0]!)); });
   return { ids: [...new Set(ids.filter((x): x is string => x !== undefined))], unlinked: ids.filter((x) => x === undefined).length };
+}
+
+/**
+ * Zeilen der CSV-Datei mit demselben Titel ohne die, die schon da sind. Bei gleichen Titeln entscheiden die Werte: was in
+ * den meisten Spalten übereinstimmt, ist dieselbe Zeile. `sure`: keine Zuordnung blieb unter verschiedenen Zeilen offen.
+ */
+function withoutRows(rows: string[][], had: readonly Row[], header: readonly string[]): { rest: string[][]; sure: boolean } {
+  if (had.length === 0 || rows.length <= had.length) return { rest: rows.slice(had.length), sure: true };
+  if (had.length * rows.length > 1e6) return { rest: rows.slice(had.length), sure: false };
+  const bare = (t: string) => squash(t).replace(/^@/, "");
+  const listed = rows.map((x) => header.slice(1).map((_, i) => bare(x[i + 1] ?? "")));
+  const scores = had.flatMap((r) => {
+    const own = header.slice(1).map((h) => { const c = r.cells.get(h); return c === undefined ? "" : hasCheckbox(c) ? (checked(c) ? "Yes" : "No") : bare(cellText(c)); });
+    return listed.map((x, at) => ({ r, at, n: own.filter((v, i) => v === x[i]).length }));
+  }).sort((a, b) => b.n - a.n);
+  const found = new Map<Row, { at: number; n: number }>(), taken = new Set<number>();
+  for (const { r, at, n } of scores) if (!found.has(r) && !taken.has(at)) { found.set(r, { at, n }); taken.add(at); }
+  const sure = !scores.some(({ r, at, n }) => { const f = found.get(r)!; return !taken.has(at) && n === f.n && listed[at]!.some((v, i) => v !== listed[f.at]![i]); });
+  return { rest: rows.filter((_, i) => !taken.has(i)), sure };
 }
 
 /** Spalten anderer Seiten, die ein Ausdruck nennt: `current.prop("…")`. */
@@ -200,10 +220,16 @@ class Assembly {
     if (candidates.length === 1) return candidates[0]!;
     const byFolder = t.folder === undefined ? undefined : this.folders.get(t.folder) ?? notionIDInName(basename(t.folder));
     if (byFolder !== undefined && candidates.includes(byFolder)) return byFolder;
-    const score = candidates.map((id) => { const props = describedProperties(this.d.sources.get(id)!, new OfflineFindings()); return t.columns.filter((c) => propertyNamed(props, c.name) !== undefined).length; });
+    const score = candidates.map((id) => this.columnsKnown(id, t.columns.map((c) => c.name)));
     const best = Math.max(...score);
     if (score.filter((x) => x === best).length > 1) this.findings.add(KIND.ambiguous, this.tableName(t));
     return candidates[score.indexOf(best)]!;
+  }
+
+  /** Wie viele dieser Spalten die beschriebene Quelle kennt. */
+  private columnsKnown(id: string, names: readonly string[]) {
+    const props = describedProperties(this.d.sources.get(id)!, new OfflineFindings());
+    return names.filter((n) => propertyNamed(props, n) !== undefined).length;
   }
 
   private tableName(t: ScannedTable) { return `“${t.title || "Untitled"}”${t.inline ? ` on “${this.titleOf(t.page)}”` : ""} (${t.container})`; }
@@ -309,6 +335,18 @@ class Assembly {
     for (const [n, c] of from?.cells ?? []) if (!row.cells.has(n)) row.cells.set(n, c);
   }
 
+  private sourceOfPage(ds: string, p: ScannedPage): string {
+    const all = this.ownedBy(this.sources.get(ds)!.database);
+    const named = notionIDInName(basename(dirname(p.file)));
+    if (all.length < 2 || !p.cells || (named !== undefined && this.d.sources.has(named))) return ds;
+    const names = [...p.cells.keys()], score = all.map((id) => this.columnsKnown(id, names)), best = Math.max(...score);
+    const hit = all.filter((_, i) => score[i] === best);
+    if (hit.length > 1) this.findings.add(KIND.ambiguousRow, `${this.sources.get(ds)!.title || "Untitled"} / ${plain(p.title) || "Untitled"}`);
+    const id = hit.length === 1 ? hit[0]! : ds;
+    this.source(id, this.d.sources.get(id)?.database ?? "", "");
+    return id;
+  }
+
   private assignRows() {
     const pageOf = (r: ScannedRow) => { const id = r.id; const p = id === undefined ? undefined : this.scan.pages.get(id); return p !== undefined && !p.database ? p : undefined; };
     const take = (own: boolean) => {
@@ -342,7 +380,9 @@ class Assembly {
         if (ds !== undefined) this.source(ds, this.d.sources.get(ds)!.database, "");
       }
       if (ds !== undefined && !this.sources.has(ds)) ds = undefined;
-      if (ds !== undefined && (p.cells !== undefined || up === undefined)) { this.folders.set(dir, ds); this.addRow(this.sources.get(ds)!, p.id, p, undefined); continue; }
+      // Mehrere Quellen teilen sich einen Ordner: die Spalten der Seite sagen, zu welcher sie gehört.
+      if (ds !== undefined && p.cells?.size) ds = this.sourceOfPage(ds, p);
+      if (ds !== undefined && (p.cells !== undefined || up === undefined)) { if (!this.folders.has(dir)) this.folders.set(dir, ds); this.addRow(this.sources.get(ds)!, p.id, p, undefined); continue; }
       if (up === undefined && p.cells !== undefined && dir !== "") this.addRow(this.folderDatabase(dir), p.id, p, undefined);
     }
     take(false);
@@ -408,19 +448,25 @@ class Assembly {
       const csv = s === undefined ? undefined : blocks.map((x) => this.csv(x)).find((x) => x !== undefined);
       if (!s || !csv || csv.rows.length <= s.rows.size) continue;
       const name = (t: string) => squash(t) || "Untitled";
-      const have = new Map<string, number>();
-      for (const r of s.rows.values()) { const t = name(plain(r.title)); have.set(t, (have.get(t) ?? 0) + 1); }
-      const only = csv.rows.filter((r) => { const t = name(r[0] ?? ""), n = have.get(t) ?? 0; have.set(t, n - 1); return n <= 0; });
+      const have = new Map<string, Row[]>(), listed = new Map<string, string[][]>();
+      for (const r of s.rows.values()) { const t = name(plain(r.title)), l = have.get(t); if (l) l.push(r); else have.set(t, [r]); }
+      for (const r of csv.rows) { const t = name(r[0] ?? ""), l = listed.get(t); if (l) l.push(r); else listed.set(t, [r]); }
+      const unsure = new Set<string[]>();
+      const missing = new Set([...listed].flatMap(([t, rows]) => { const x = withoutRows(rows, have.get(t) ?? [], csv.header); if (!x.sure) for (const r of x.rest) unsure.add(r); return x.rest; }));
+      const only = csv.rows.filter((r) => missing.has(r));
       if (only.length !== csv.rows.length - s.rows.size) { this.findings.add(KIND.rowCount, `${s.title || "Untitled"}: ${csv.rows.length} rows in the CSV file, ${s.rows.size} found`); continue; }
       const seen = new Map<string, number>();
       for (const r of only) {
-        const t = name(r[0] ?? ""), n = (seen.get(t) ?? 0) + 1;
+        const t = name(r[0] ?? "");
+        // Zeilen der Tabelle ohne Kennung zählen im selben Raum: eine vergebene Nummer wird übersprungen.
+        let n = (seen.get(t) ?? 0) + 1;
+        while (this.rowSource.has(derivedID(s.id, "row", t, String(n)))) n += 1;
         seen.set(t, n);
         const cells = new Map<string, Cell>();
         csv.header.forEach((h, i) => { if (i > 0 && h !== "") cells.set(h, { node: new HTMLNode("td", new Map(), [new HTMLNode("", new Map(), [], r[i] ?? "")]), file: csv.file, type: undefined }); });
         const id = derivedID(s.id, "row", t, String(n));
         this.addRow(s, id, undefined, { id, file: undefined, title: [{ t, m: {} }], icon: null, cells });
-        this.findings.add(KIND.rowCSV, `${s.title || "Untitled"} / ${t}`);
+        this.findings.add(KIND.rowCSV, `${s.title || "Untitled"} / ${t}${unsure.has(r) ? " (several rows have this title and nothing tells them apart: compare them)" : ""}`);
         this.noFile(s, s.rows.get(id)!);
         this.findings.add(KIND.rowNoID, `${s.title || "Untitled"} / ${t}`);
       }
@@ -443,7 +489,9 @@ class Assembly {
       const line = this.d.databases.get(s.database);
       if (s.rows.size === 0) { this.sources.delete(s.id); this.findings.add(KIND.notExported, `“${s.title || "Untitled"}” (${s.database})`); continue; }
       const folder = [...this.folders].find(([, ds]) => ds === s.id)?.[0];
-      const parent = folder === undefined ? undefined : this.owners.get(dirname(folder))?.[0];
+      const up = folder === undefined ? undefined : this.owners.get(dirname(folder))?.[0];
+      // Lag sie in einer Vorlage, die wegbleibt, gehen ihre Zeilen nicht mit: sie steht oben und im Bericht.
+      const parent = up !== undefined && this.dropped.has(up) ? undefined : up;
       this.containers.set(s.database, { id: s.database, kind: "own", sources: [s.id], table: undefined, described: line !== undefined, title: line?.title ?? s.title, parent });
       if (parent === undefined) this.findings.add(KIND.noPlace, `“${s.title || "Untitled"}” (${s.database})`);
       if (!line) { this.undescribed.push(s.database); this.findings.add(KIND.noLine, `“${s.title || "Untitled"}” (${s.database}) – schema known from another line`); }
@@ -472,7 +520,7 @@ class Assembly {
         let p = propertyNamed(s.properties, n);
         if (!p) {
           const cells = [...s.rows.values()].flatMap((r) => { const c = r.cells.get(n); return c ? [c.node] : []; });
-          p = { id: "name:" + n, name: n, type: seen ?? apiFromBased(guessType(cells)) ?? "rich_text" };
+          p = { id: columnFromName(n), name: n, type: seen ?? apiFromBased(guessType(cells)) ?? "rich_text" };
           s.properties.push(p);
           if (s.described) this.findings.add(KIND.extra, label(n));
         } else if (seen !== undefined && seen !== p.type) this.findings.add(KIND.typeDiffers, `${label(n)}: ${seen} in the export, ${p.type} in the description`);
@@ -611,7 +659,9 @@ class Assembly {
     if (isBlank(c)) return undefined;
     const date = () => { const d = cellDate(raw); if (!d.complete) unread(); return d.date; };
     switch (p.type) {
-      case "title": case "button": case "verification": return undefined;
+      case "title": case "button": return undefined;
+      // Der Export nennt nur den angezeigten Text; der Mapper macht aus der Spalte ohnehin Text.
+      case "verification": return /^unverified$/i.test(raw) ? undefined : v("rich_text", rich());
       case "number": { const n = parseNotionNumber(raw); return n === undefined ? unread() : v("number", n); }
       case "select": case "status": { const o = this.options(c, p)[0], hit = o && this.option(p, o[0]); return hit ? v(p.type, { id: hit.id, name: hit.name, color: hit.color }) : unread(); }
       case "multi_select": return v("multi_select", this.options(c, p).flatMap(([n]) => { const hit = this.option(p, n); return hit ? [{ id: hit.id, name: hit.name, color: hit.color }] : []; }));
@@ -645,7 +695,7 @@ class Assembly {
     const links = c.node.all((n) => n.tag === "a" && n.attr("href") !== undefined);
     if (links.length === 0) return cellText(c).split(",").map((s) => s.trim()).filter((s) => s !== "").map((name) => ({ name }));
     return links.map((a): JSONValue => {
-      const href = a.attr("href")!, plainPath = removingPercentEncoding(href) ?? href;
+      const href = a.attr("href")!, bare = href.split(/[?#]/)[0]!, plainPath = removingPercentEncoding(bare) ?? bare;
       const name = a.textContent || basename(plainPath);
       if (href.includes("://")) return { name, type: "external", external: { url: href } };
       const path = joinPath(dirname(c.file), plainPath), file = this.index.files.match(path) ?? path;
@@ -687,13 +737,16 @@ class Assembly {
       const rows: string[] = [];
       for (const r of s.rows.values()) {
         const page = this.pageJSON(r.id, rich(r.title), r.icon, r.page?.cover ?? null, { type: "data_source_id", data_source_id: s.id }, titleProperty.name);
+        const values: [string, JSONValue][] = [];
         for (const [n, c] of r.cells) {
           const p = this.byName.get(s.id)!.get(n)!;
           const v = this.valueJSON(p, c, r.id, `${s.title || "Untitled"} / ${plain(r.title) || "Untitled"} / ${p.name}`);
           if (v === undefined) continue;
-          (page.properties as Obj)[p.name] = v;
+          values.push([p.name, v]);
           if (["created_time", "last_edited_time", "created_by", "last_edited_by"].includes(p.type)) page[p.type] = at(v, p.type)!;
         }
+        // Nicht einzeln zuweisen: ein Spaltenname wie „__proto__“ ginge dabei verloren.
+        page.properties = Object.fromEntries([...Object.entries(page.properties as Obj), ...values]);
         api.pages.set(r.id, page);
         rows.push(r.id);
       }
