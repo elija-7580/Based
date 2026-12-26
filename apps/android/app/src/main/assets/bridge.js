@@ -57,7 +57,10 @@
     basedBars: { postMessage: (body) => ask("bars", body) },
     basedCapture: { postMessage: (body) => ask("capture", body) },
   } } });
-  window.basedShell = { screens: true };
+  // The app draws the screens only where the workspace has its phone layout (PHONE_LAYOUT_QUERY in
+  // apps/web/src/phone/usePhoneLayout.ts). On a wide window the workspace shows them itself.
+  const small = matchMedia("(max-width: 40rem), (pointer: coarse) and (max-width: 60rem) and (max-height: 32rem)");
+  window.basedShell = { get screens() { return small.matches; } };
   // A web view has no downloads. What the workspace saves as a file goes to the share sheet.
   const save = (link) => {
     if (!link?.hasAttribute("download") || !link.href.startsWith("blob:")) return false;
