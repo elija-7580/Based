@@ -21,7 +21,10 @@ export function nodeFolderTarget(root: string): FolderTarget {
   };
   return {
     // Dateien und Ordner (devices/<gerät>/ sind Ordner); halbe eigene Schreibvorgänge (*.tmp) nicht
-    list: async (dir) => (await readdir(abs(dir), { withFileTypes: true })).filter((e) => !e.name.endsWith(".tmp")).map((e) => e.name),
+    list: async (dir) => (await readdir(abs(dir), { withFileTypes: true }).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return [];
+      throw e;
+    })).filter((e) => !e.name.endsWith(".tmp")).map((e) => e.name),
     write: async (p, data) => {
       const file = abs(p);
       await mkdir(dirname(file), { recursive: true });

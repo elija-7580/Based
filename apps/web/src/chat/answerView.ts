@@ -3,7 +3,7 @@
 //
 // Was von einer Antwort zu sehen ist, ohne zu zeichnen: für den Verlauf im Web (ChatMessages.tsx) und für die
 // iPhone-App (mobile/NativeChat.tsx).
-import type { ChatPart, ChatTurnBuilder } from "@based/brain";
+import type { ChatPart, ChatTurnBuilder, TranscriptItem } from "@based/brain";
 import type { CircleState } from "@based/ui";
 import { groupSteps, isReadStep, requestOf, stepLabel, type StepGroup } from "./steps.js";
 
@@ -36,6 +36,13 @@ export const shownSteps = (block: readonly ChatPart[], all: boolean, waits: (p: 
 /** Die Rückfragen, die eine Antwort gestellt hat, jede einmal und in ihrer Reihenfolge. */
 export const requestIDs = (turn: ChatTurnBuilder): string[] =>
   [...new Set(turn.parts.flatMap((p) => (p.kind === "tool" ? requestOf(p)?.id ?? [] : [])))];
+
+/** Rückfragen je Nachricht. Fragt eine spätere Antwort dasselbe noch einmal („Already asked“), steht die Freigabe nur dort. */
+export function requestsByTurn(items: readonly TranscriptItem[]): string[][] {
+  const claimed = new Set<string>(), all = items.map((item) => (item.kind === "assistant" ? requestIDs(item.turn) : []));
+  for (let i = all.length - 1; i >= 0; i--) all[i] = all[i]!.filter((id) => !claimed.has(id) && !!claimed.add(id));
+  return all;
+}
 
 /** Die eine Zeile über einer Antwort: was gerade geschieht, danach wie viele Schritte es waren. */
 export function activityOf(turn: ChatTurnBuilder, active: boolean, reconnecting: boolean, meta: string) {

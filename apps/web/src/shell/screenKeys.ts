@@ -50,7 +50,7 @@ export function useScreenKeys(root: RefObject<HTMLElement | null>, extra?: Reado
         return;
       }
       const key = plainKey(e);
-      if (!key || overlayOpen() || ownsPlainKeys(e.target)) return;
+      if (!key || ownsPlainKeys(e.target) || overlayOpen()) return;
       // Enter und Leertaste gehören dem Knopf oder Link, auf dem der Fokus steht.
       if ((key === "Enter" || key === "Space") && e.target instanceof Element && e.target.closest("button, a[href], input, [role=button]")) return;
       // Pfeile und Leertaste auf einem Regler oder Haken stellen diesen.

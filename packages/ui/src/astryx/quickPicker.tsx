@@ -160,7 +160,7 @@ export function BasedQuickPicker({ label, title, icon, scope, value, options, on
           <div className="based-quick-line" data-default={!item.group || undefined} data-target={index === i || undefined}>
             <div role="option" id={id + "-" + i} aria-selected={value === item.id} aria-label={[item.label, item.detail, item.group].filter(Boolean).join(", ")} title={item.keywords ?? item.label}
               onMouseDown={e => e.preventDefault()} onClick={() => choose(item)}>
-              {item.icon}<span>{item.label}</span><span>{item.detail}</span>
+              {item.icon}<span className="based-quick-name">{item.label}</span><span className="based-quick-detail">{item.detail}</span>
               {value === item.id && <Glyph d={CHECK} size={16} />}
             </div>
             {item.favorite !== undefined && <button type="button" aria-label={(item.favorite ? "Unpin " : "Pin ") + item.label}

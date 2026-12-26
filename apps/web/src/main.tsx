@@ -27,11 +27,13 @@ import { WebAppSection } from "./screens/settings/WebAppSection.js";
 import { capturePairingFragment, pairingInbox } from "./shell/pairing.js";
 import { nativePort } from "./mobile/nativeInbox.js";
 import { installSystemUI } from "./mobile/nativeBars.js";
+import { holdNativeStart } from "./mobile/nativeStart.js";
 import { subscribeNativePairing } from "./mobile/nativePairing.js";
 import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
+import { installStylesLoading } from "./shell/stylesLoading.js";
 import { StoreClient } from "./worker/client.js";
 
 /** BSD-416: Journal unbestätigter Editor-Änderungen (localStorage; gesperrt → ohne). */
@@ -90,6 +92,7 @@ const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindo
 installSystemUI();
 // BSD-374: Scroll-Gesten bleiben am Bereich, in dem sie begonnen haben (innere Felder fangen sie nicht ab).
 installWheelLatch();
+installStylesLoading();
 // Das Meeting-Fenster (Feedback 18. 11.) bekommt keine eigene Diagnose: es würde die Sitzungs-Marke des Hauptfensters
 // überschreiben, und sein Schließen sähe wie ein Absturz aus.
 if (!isPromptWindow()) {
@@ -203,6 +206,7 @@ async function startOwner() {
   const root = createRoot(element);
   const appearance = appearanceStore.get();
   const begin = () => {
+    holdNativeStart();
     root.unmount();
     start(undefined);
   };
@@ -359,8 +363,8 @@ function start(guest: GuestBoot | undefined) {
     const id = guest ? guest.start : aiSetting.get() ? startPage.withAgents() : startPage.get();
     return id ? { name: "page", id } : { name: "home" };
   });
-  // Audit A-R1: Navigation fragt den ungespeicherten Entwurf der aktiven Ansicht (Save/Discard/Keep editing).
-  history.setLeaveGuard({ needs: () => !!dirtyDraft(), ask: () => confirmLeave() });
+  // Audit A-R1: Was eine Ansicht verschwinden lässt, fragt deren ungespeicherten Entwurf (Save/Discard/Keep editing).
+  history.setLeaveGuard({ needs: (tabs) => !!dirtyDraft(tabs), ask: (tabs) => confirmLeave(undefined, undefined, tabs) });
   if (!guest && !isPageWindow()) {
     const showInvitation = () => {
       if (pairingInbox.get()) history.navigate({ name: "settings", page: "sync" });

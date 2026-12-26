@@ -97,6 +97,24 @@ describe("Modelle der Abos in der Auswahl", () => {
     expect(calls).toEqual([SERVER + "/coding/models?agent=codex", SERVER + "/coding/models?agent=codex&refresh=1"]);
   });
 
+  it("andere Anmeldung am selben Server: die Liste, die noch unterwegs ist, zählt nicht, und die neue wird geholt", async () => {
+    let token = "first";
+    const waiting = new Map<string, (r: Response) => void>();
+    const config = new AiConfig({ storage: undefined, secrets: () => new SecretStore(memoryKV()), server: () => ({ url: SERVER, token }) });
+    config.setProvider("chatgpt", { models: ["auto"] });
+    const fetch = ((_u: string, init?: RequestInit) => new Promise<Response>((done) => waiting.set(new Headers(init?.headers).get("authorization")!, done))) as typeof globalThis.fetch;
+    const reply = (id: string) => new Response(JSON.stringify({ ...LIST, models: [{ id, name: id }] }), { headers: { "content-type": "application/json" } });
+    const old = config.loadPlanModels(false, fetch);
+    token = "second";
+    const next = config.loadPlanModels(false, fetch);
+    expect([...waiting.keys()]).toEqual(["Bearer first", "Bearer second"]);
+    waiting.get("Bearer second")!(reply("mine"));
+    await next;
+    waiting.get("Bearer first")!(reply("theirs"));
+    await old;
+    expect(config.planModels("chatgpt")?.models.map((m) => m.id)).toEqual(["mine"]);
+  });
+
   it("gewähltes Abo-Modell bleibt über einen Neustart gewählt", () => {
     const { config, local } = setup();
     config.setModel("chatgpt/gpt-a@xhigh");

@@ -40,3 +40,13 @@ it("scheitert die Spracherkennung, ist die Aufnahme trotzdem gespeichert", async
   host.finishVoiceNote.mockRejectedValue(new Error("server unreachable"));
   await expect(saveCapture(client(), { id: "phone", source: "inbox", at: 1, duration: 3, file: file("Voice note.webm", "audio/webm") })).resolves.toBe("page-1");
 });
+
+it("eine geteilte Textdatei verdrängt die Notiz dazu nicht und geht auch groß nicht verloren", async () => {
+  const c = client();
+  const text = (size: number) => new File(["x".repeat(size)], "Log.txt", { type: "text/plain" });
+  await saveCapture(c, { id: "a", source: "share", at: 1, text: "Bitte prüfen", file: text(20) });
+  await saveCapture(c, { id: "b", source: "share", at: 2, text: "Bitte prüfen", file: text(200 * 1024) });
+  await saveCapture(c, { id: "c", source: "share", at: 3, file: text(20) });
+  const items = vi.mocked(c.agents).mock.calls.map(([q]) => (q as { item: { text?: string; asset?: { name: string; size?: number } } }).item);
+  expect(items.map((i) => [i.text, i.asset?.size])).toEqual([["Bitte prüfen", 20], ["Bitte prüfen", 200 * 1024], ["x".repeat(20), undefined]]);
+});

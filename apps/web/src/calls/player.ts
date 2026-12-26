@@ -49,8 +49,9 @@ export class CallPlayer {
   }
 
   pause() {
+    this.token++; // Lädt die Aufnahme noch, fängt sie danach nicht doch an zu spielen.
     for (const a of this.audios) a.el.pause();
-    this.set({ playing: false });
+    this.set({ playing: false, loading: false });
   }
 
   skip(delta: number) {

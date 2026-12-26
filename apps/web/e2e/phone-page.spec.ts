@@ -69,17 +69,18 @@ test("„@“ verlinkt eine Seite, ein Tipp öffnet sie, dort steht der Backlink
   await expect.poll(async () => (await part(page, "page"))?.["page"]).toBe(id);
 });
 
-test("„/“ bietet die Blöcke an; was iOS noch nicht zeichnet, zeigt wieder das Web", async ({ page }) => {
+test("„/“ bietet die Blöcke an; eine Besprechung beginnt gleich in ihrer ersten Notiz", async ({ page }) => {
   const id = await open(page, "Numbers");
   await edit(page, { op: "end" });
-  await write(page, "/table");
-  const hit = async () => (await text(page))!.suggest.find((s) => s.title === "Simple table")!;
+  await write(page, "/meeting");
+  const hit = async () => (await text(page))!.suggest.find((s) => s.title === "Meeting notes")!;
   expect(await hit()).toBeTruthy();
   await edit(page, { op: "pick", id: (await hit()).id });
-  await expect(page.getByTestId("block-editor")).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
-  expect(await part(page, "page")).toBeNull();
-  expect(await page.evaluate(() => location.hash)).toContain(id);
+  await write(page, "First point");
+  const lines = (await text(page))!.lines;
+  expect(lines.map((l) => l.thing?.card?.look ?? l.runs?.map((r) => r.t).join(""))).toEqual(expect.arrayContaining(["meeting", "First point", "meetingFoot"]));
+  await expect(page.getByTestId("block-editor")).toHaveCount(0);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
 });
 
 test("Kommentare öffnen sich weiter aus dem Web, über der Seite", async ({ page }) => {

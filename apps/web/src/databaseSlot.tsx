@@ -2,7 +2,7 @@
 // der Shell (showTitle aus), Inline-Datenbanken im Editor mit Titel und begrenzter Höhe.
 // Zeilen öffnen je Ansicht als Side Peek, Center Peek oder ganze Seite (database/RowPeek.tsx); die Formular-Ansicht
 // kommt aus Astryx-Formkomponenten (database/FormView.tsx).
-import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { attachWheelPassThrough } from "./database/wheelPassThrough.js";
 import { weekStartPref } from "./shell/storage.js";
 import { aiSetting } from "./shell/ai.js";
@@ -41,6 +41,15 @@ function peekStorage(blockID: string): NonNullable<PeekOptions["storage"]> {
     set(v) { try { if (v === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, v); } catch { /* nur für diese Sitzung */ } },
   };
 }
+
+/**
+ * Zuletzt gewählte Ansicht der Aufgaben und Läufe, je Gerät: Board und Gantt standen nach dem Neuladen wieder auf „All
+ * tasks“ (Astra, 26.12.2026, Befund 21). Eine gelöschte Ansicht fällt auf die erste zurück.
+ */
+const lastView = {
+  get(blockID: string) { try { return localStorage.getItem("based.lastView." + blockID) ?? undefined; } catch { return undefined; } },
+  set(blockID: string, viewID: string) { try { localStorage.setItem("based.lastView." + blockID, viewID); } catch { /* nur für diese Sitzung */ } },
+};
 
 /** Abnahme G-3: „@“ in einer Textzelle öffnet dieselbe Auswahl wie in Kommentaren; ein erwähntes Ding öffnet seine Heimat. */
 const mentions: MentionHost = {
@@ -117,7 +126,12 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   const listed = !!native && pushed && !nested && fullPage;
   const wrap = useRef<HTMLDivElement>(null);
   // Audit A20: die Tastenleiste folgt der gezeigten Ansicht (Board öffnet mit Enter, Tabelle bearbeitet)
-  const [viewID, setViewID] = useState<string>();
+  const keepView = fullPage && !nested && !phone && (tracker || runs);
+  const [viewID, setViewID] = useState(() => (keepView ? lastView.get(blockID) : undefined));
+  const onViewChange = useCallback((id: string) => {
+    setViewID(id);
+    if (keepView) lastView.set(blockID, id);
+  }, [keepView, blockID]);
   const shownView = (viewID ? store.views.get(viewID) : undefined)
     ?? viewsForBlock(store, blockID)[0] ?? [...store.views.values()].find((v) => v.databaseID === databaseID && v.widgetOf === undefined);
   const keyHints = fullPage && !tracker && !nested ? viewKeyHints(shownView?.type) : [];
@@ -131,7 +145,7 @@ export function ShellDatabaseView({ store, blockID, rowID, databaseID, readOnly,
   return (
     <>
     <div ref={wrap} data-view-keys={keyHints.length ? "" : undefined} className={fullPage ? "shell-database full" : "shell-database inline"}>
-      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker || runs ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : runs ? { noun: ["run", "runs"] as const } : {})} phone={phone && !nested} narrowList={narrowList} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} renderSystemList={listed ? (p: SystemListProps) => <NativeList frame={native!} list={p} /> : undefined} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} scope={scope} onViewChange={setViewID} />
+      <DatabaseView historyEntry={historyEntry} createRowRef={createRowRef} key={tracker || runs ? version : ""} {...(tracker ? { noun: ["task", "tasks"] as const, typeToEdit: !fullPage } : runs ? { noun: ["run", "runs"] as const } : {})} phone={phone && !nested} narrowList={narrowList} store={store} databaseID={databaseID} blockID={blockID} readOnly={readOnly} onOpenPage={onOpenPage} showTitle={!fullPage} inline={!fullPage && !nested} {...(fullPage || !nested ? {} : { height: "calc(var(--space-8) * 7)" })} peek={peek} renderForm={renderForm} renderSystemList={listed ? (p: SystemListProps) => <NativeList frame={native!} list={p} /> : undefined} systemListsOnly={!nativeScreens("views")} files={files} weekStart={weekStart} rowActions={rowActions} ai={ai} databases={databases} people={people} assignees={assignees} relations={relations} mentions={mentions} scope={scope} startView={keepView ? viewID : undefined} onViewChange={onViewChange} />
     </div>
     {/* Die Tasten der Datenbank, sichtbar unter einer ganzen Seite (Tasks hat eine eigene Leiste) */}
       {keyHints.length ? <AreaKeys testID="database-keys" hints={keyHints} /> : null}

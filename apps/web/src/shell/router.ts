@@ -270,6 +270,12 @@ export interface PaneHistory {
   forward(): void;
 }
 
+/** Fragt vor dem Verschwinden der Ansichten in `tabs` nach ungespeicherten Entwürfen (shell/draftGuard.ts). */
+export interface LeaveGuard {
+  needs(tabs: readonly string[]): boolean;
+  ask(tabs: readonly string[]): Promise<boolean>;
+}
+
 export interface TabsStorage {
   load(): SavedTabs | undefined;
   save(s: SavedTabs): void;
@@ -370,7 +376,25 @@ export class History {
       if (layer) {
         // Der Browser ist schon einen Eintrag zurück; geschlossen wird nur die Ebene, die Ansicht bleibt.
         this.win.history.pushState({ b: this.pos }, "", "#" + routeToHash(this.route));
-        return this.guarded(() => layer.close());
+        return this.guarded([this.activeID], () => layer.close());
+      }
+      const manual = typeof s?.b !== "number" ? routeFromHash(win.location.hash) : undefined;
+      const d = typeof s?.b !== "number" || s.b === this.pos ? 0 : s.b < this.pos ? -1 : 1;
+      const to = manual ?? tab.entries[tab.index + d] ?? this.route, lost = this.leaving(to);
+      if (!sameRoute(to, this.route) && this.leaveGuard?.needs(lost)) {
+        // Der Browser ist schon gegangen: erst die Adresse der offenen Ansicht zurückholen, dann fragen. Ohne
+        // `history.go`, damit kein zweites popstate kommt; „Keep editing“ lässt alles, wie es war.
+        if (d < 0) this.win.history.pushState({ b: this.pos }, "", "#" + routeToHash(this.route));
+        else {
+          this.pos = s?.b ?? this.pos + 1;
+          this.syncURL();
+        }
+        return this.guarded(lost, () => {
+          if (!manual) return this.step(d < 0 ? -1 : 1);
+          this.push(this.active, manual);
+          this.syncURL();
+          this.changed();
+        });
       }
       if (typeof s?.b !== "number") {
         // Hash von Hand geändert: der Browser hat einen neuen Eintrag angelegt
@@ -421,23 +445,44 @@ export class History {
   }
 
   /**
-   * Audit A-R1: Vor dem Verlassen der aktiven Ansicht fragt `needs()`, ob dort ein ungespeicherter Entwurf liegt;
-   * dann entscheidet `ask()` (Save/Discard/Keep editing). Ohne Entwurf geht alles wie bisher sofort.
+   * Audit A-R1: Bevor eine sichtbare Ansicht verschwindet, fragt `needs()`, ob dort ein ungespeicherter Entwurf liegt;
+   * dann entscheidet `ask()` (Save/Discard/Keep editing). Ohne Entwurf geht alles wie bisher sofort. `tabs`: die Tabs,
+   * deren Ansicht verschwindet (nur der aktive Tab und die beiden Hälften sind aufgebaut, andere haben keinen Entwurf).
    */
-  setLeaveGuard(guard: { needs: () => boolean; ask: () => Promise<boolean> } | undefined) {
+  setLeaveGuard(guard: LeaveGuard | undefined) {
     this.leaveGuard = guard;
   }
-  private leaveGuard: { needs: () => boolean; ask: () => Promise<boolean> } | undefined;
-  private guarded(go: () => void): void {
+  private leaveGuard: LeaveGuard | undefined;
+  private guarded(tabs: readonly string[], go: () => void): void {
     const g = this.leaveGuard;
-    if (!g?.needs()) return go();
-    void g.ask().then((ok) => { if (ok) go(); });
+    if (!tabs.length || !g?.needs(tabs)) return go();
+    // Speichern kann dauern: Steht man danach woanders oder zeigt eine der gefragten Ansichten längst etwas anderes, gilt
+    // der alte Klick nicht mehr.
+    const id = this.activeID;
+    const shows = () => [id, ...tabs].map((t) => { const r = this.pane(t).route; return r && routeToHash(r); }).join("\n");
+    const before = shows();
+    void g.ask(tabs).then((ok) => { if (ok && this.activeID === id && shows() === before) go(); });
+  }
+  /** Die Tabs, deren Ansicht gerade zu sehen ist. */
+  private get shown(): string[] {
+    const s = this.split;
+    return s ? [s.left.id, s.right.id] : [this.activeID];
+  }
+  /** Die andere sichtbare Hälfte. */
+  private get opposite(): TabInfo | undefined {
+    const s = this.split;
+    return s && (s.active === "left" ? s.right : s.left);
+  }
+  /** Was verschwindet, wenn der aktive Tab `to` zeigt: seine Ansicht, und die andere Hälfte, wenn sie dasselbe zeigt. */
+  private leaving(to: Route): string[] {
+    const other = this.opposite;
+    return [this.activeID, ...(other && sameRoute(other.route, to) ? [other.id] : [])];
   }
 
   navigate(r: Route, opts: { replace?: boolean; up?: boolean } = {}) {
     if (sameRoute(r, this.route) && !opts.replace) return;
     // Ersetzen (dieselbe Ansicht schreibt nur ihre Adresse fort) lässt den Entwurf stehen.
-    if (!opts.replace) return this.guarded(() => this.go(r, opts));
+    if (!opts.replace) return this.guarded(this.leaving(r), () => this.go(r, opts));
     this.go(r, opts);
   }
 
@@ -462,13 +507,13 @@ export class History {
   /** `leave`: den Bereich verlassen, auch wenn in ihm noch eine Ebene offen ist. */
   back(opts: { leave?: boolean } = {}) {
     const layer = opts.leave ? undefined : backSteps.top();
-    if (layer) return this.guarded(() => layer.close());
-    if (!this.canBack) return;
-    this.guarded(() => this.step(-1));
+    if (layer) return this.guarded([this.activeID], () => layer.close());
+    const { entries, index } = this.active;
+    if (index > 0) this.guarded(this.leaving(entries[index - 1]!), () => this.step(-1));
   }
   forward() {
     if (!this.canForward) return;
-    this.guarded(() => this.step(1));
+    this.guarded(this.leaving(this.active.entries[this.active.index + 1]!), () => this.step(1));
   }
   private step(d: -1 | 1) {
     if (d < 0 ? this.active.index === 0 : !this.canForward) return;
@@ -483,13 +528,19 @@ export class History {
   }
   /** Ebenso aus dem Chat als Seite („Open as side panel“), auch wenn man darin mehrere Chats geöffnet hat. */
   leaveArea(name: "settings" | "chat") {
-    if (this.route.name === name) this.guarded(() => this.leaveNow(name));
+    if (this.route.name === name) this.guarded(this.leaving(this.active.entries[this.before(name)] ?? this.home()), () => this.leaveNow(name));
+  }
+  /** Platz des letzten Eintrags vor dem Bereich `name`; -1, wenn es keinen gibt. */
+  private before(name: Route["name"]): number {
+    const { entries, index } = this.active;
+    let i = index - 1;
+    while (i >= 0 && entries[i]!.name === name) i -= 1;
+    return i;
   }
   private leaveNow(name: Route["name"]) {
     const tab = this.active;
     if (this.route.name !== name) return;
-    let i = tab.index - 1;
-    while (i >= 0 && tab.entries[i]!.name === name) i -= 1;
+    const i = this.before(name);
     if (i < 0) return this.go(this.home());
     tab.index = i;
     this.syncURL();
@@ -507,15 +558,17 @@ export class History {
     return this.active.id;
   }
 
-  /** Neuer Tab rechts vom aktiven; `background`: der aktive bleibt (⌘-Klick). */
+  /** Neuer Tab rechts vom aktiven; `background`: der aktive bleibt (⌘-Klick). Mit einem Entwurf erst nach der Antwort. */
   openTab(r: Route = this.home(), opts: { background?: boolean } = {}): string {
     const tab: TabState = { id: newTabID(), entries: [r], index: 0 };
-    this.list.splice(this.activeIndex + 1, 0, tab);
-    if (!opts.background) {
-      this.activeIndex += 1;
-      this.syncURL();
-    }
-    this.changed();
+    this.guarded(opts.background ? [] : this.shown, () => {
+      this.list.splice(this.activeIndex + 1, 0, tab);
+      if (!opts.background) {
+        this.activeIndex += 1;
+        this.syncURL();
+      }
+      this.changed();
+    });
     return tab.id;
   }
 
@@ -523,8 +576,7 @@ export class History {
     const i = this.list.findIndex((t) => t.id === id);
     if (i < 0 || i === this.activeIndex) return;
     // In der geteilten Ansicht bleibt die andere Hälfte offen (nichts geht verloren); sonst verschwindet die Ansicht.
-    if (this.pair?.includes(id) && this.pair.includes(this.activeID)) return this.activateNow(id);
-    this.guarded(() => this.activateNow(id));
+    this.guarded(this.opposite?.id === id ? [] : this.shown, () => this.activateNow(id));
   }
   private activateNow(id: string) {
     const i = this.list.findIndex((t) => t.id === id);
@@ -536,8 +588,11 @@ export class History {
 
   /** Tab schließen; nach dem letzten öffnet ein neuer Tab mit der Startseite – die App bleibt offen. */
   close(id: string = this.activeID) {
-    if (id === this.activeID) return this.guarded(() => this.closeNow(id));
-    this.closeNow(id);
+    const i = this.list.findIndex((t) => t.id === id);
+    const shown = this.shown;
+    // Rückt nach der aktiven Hälfte ein dritter Tab nach, verschwindet auch die andere.
+    const next = (this.list[i + 1] ?? this.list[i - 1])?.id;
+    this.guarded(!shown.includes(id) ? [] : id === this.activeID && next !== this.opposite?.id ? shown : [id], () => this.closeNow(id));
   }
   private closeNow(id: string) {
     const i = this.list.findIndex((t) => t.id === id);
@@ -568,7 +623,12 @@ export class History {
     const here = this.activeID;
     if (this.pair?.includes(here)) {
       const other = this.list.find((t) => t.id === (this.pair![0] === here ? this.pair![1] : this.pair![0]))!;
-      if (!sameRoute(r, other.entries[other.index]!)) this.push(other, r);
+      if (sameRoute(r, other.entries[other.index]!)) return;
+      return this.guarded(this.opposite ? [other.id] : [], () => {
+        if (!this.pair?.includes(other.id)) return;
+        this.push(other, r);
+        this.changed();
+      });
     } else {
       const tab: TabState = { id: newTabID(), entries: [r], index: 0 };
       this.list.splice(this.activeIndex + 1, 0, tab);
@@ -598,24 +658,28 @@ export class History {
     const anchor = opposite ?? adjacent ?? this.tabs[this.activeIndex]!;
     const destination = "route" in target ? target.route : match!.route;
     if (sameRoute(anchor.route, destination)) return;
-    // Replacing the focused pane must respect the same draft guard as changing tabs.
+    // Replacing either pane must respect the same draft guard as changing tabs.
     const place = () => {
-      if (this.activeID !== current || this.split !== split) return;
+      // By ID: answering can rebuild the snapshot (an open layer closes) without changing the panes.
+      if (this.activeID !== current || this.split?.left.id !== split?.left.id || this.split?.right.id !== split?.right.id) return;
+      if (match && !this.list.some((t) => t.id === match.id)) return;
       const id = match?.id ?? newTabID();
       if (!match) this.list.splice(this.activeIndex + 1, 0, { id, entries: [destination], index: 0 });
       this.pair = side === "left" ? [id, anchor.id] : [anchor.id, id];
       if (split?.active === side) return this.activateNow(id);
       this.changed();
     };
-    if (split?.active === side) return this.guarded(place);
-    place();
+    this.guarded(split ? [split[side].id] : [], place);
   }
 
   /** Geteilte Ansicht auflösen; beide Tabs bleiben offen, der aktive bleibt aktiv. */
   closeSplit() {
     if (!this.pair) return;
-    this.pair = undefined;
-    this.changed();
+    const other = this.opposite;
+    this.guarded(other ? [other.id] : [], () => {
+      this.pair = undefined;
+      this.changed();
+    });
   }
 
   /** Verlauf eines bestimmten Tabs (für die Kopfzeile seiner Hälfte). */

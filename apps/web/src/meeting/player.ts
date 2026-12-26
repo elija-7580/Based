@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // BSD-226: Wiedergabe einer Meeting-Aufnahme ab einer Stelle. Spielt alle Spuren der Aufnahme, in die die Stelle
 // fällt, gleichzeitig (Mikrofon + geteilter Ton); die Bytes kommen aus dem Asset-Speicher (lokal oder Sync-Server).
 import type { MeetingTrack } from "@based/core";

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Ausfüllen eines Formulars: Antworten, Prüfung, Absenden. Der Browser (apps/web/src/database/FormView.tsx) und die
+// iPhone-App (layouts/SystemViews.tsx) füllen es mit demselben Zustand aus.
+import { useMemo, useRef, useState } from "react";
+import type { Database, DatabaseView, WorkspaceStore } from "@based/core";
+import { formQuestions, submitForm, validateAnswer, type FormAnswer, type FormAnswers, type FormQuestion } from "./logic/form.js";
+
+export interface FormFill {
+  questions: FormQuestion[]; answers: FormAnswers; errors: Record<string, string>;
+  /** Wie viele Antworten hier schon abgeschickt wurden. */
+  submitted: number;
+  /** Eine Funktion bekommt die Antwort, wie sie gerade steht. */
+  set: (q: FormQuestion, value: FormAnswer | ((now: FormAnswer | undefined) => FormAnswer)) => void;
+  /** `false`: Es fehlt noch etwas, `errors` sagt was. */
+  submit: () => boolean;
+  dismiss: () => void;
+}
+
+export function useFormFill(store: WorkspaceStore, db: Database, view: DatabaseView): FormFill {
+  const questions = useMemo(() => formQuestions(view, db), [view, db]);
+  const [answers, setAnswers] = useState<FormAnswers>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitted, setSubmitted] = useState(0);
+  // „Submit“ kann gleich auf den letzten Buchstaben folgen, bevor neu gezeichnet wurde.
+  const now = useRef(answers);
+  const keep = (next: FormAnswers) => { now.current = next; setAnswers(next); };
+  return {
+    questions, answers, errors, submitted,
+    set: (q, next) => {
+      const value = typeof next === "function" ? next(now.current[q.prop.id]) : next;
+      keep({ ...now.current, [q.prop.id]: value });
+      // Fehler verschwindet, sobald die Antwort passt (geprüft wird erst beim Absenden).
+      if (errors[q.prop.id] && !validateAnswer(q, value)) setErrors((e) => { const n = { ...e }; delete n[q.prop.id]; return n; });
+    },
+    submit: () => {
+      const r = submitForm(store, view, now.current);
+      if (!r.ok) { setErrors(r.errors); return false; }
+      setErrors({});
+      keep({});
+      setSubmitted((n) => n + 1);
+      return true;
+    },
+    dismiss: () => setSubmitted(0),
+  };
+}

@@ -8,14 +8,16 @@
 // Zwei Stände laufen nebeneinander: Das Textfeld ist mit dem Tippen schon weiter, während hier aus „- “ ein Punkt wird oder
 // ein anderes Gerät schreibt. Deshalb steht hier auch, was das Feld gerade zeigt (`shadow`): Jede Stelle wird von dort in
 // die Seite übersetzt. Das Feld übernimmt einen Stand erst, wenn er alles enthält, was es selbst geschickt hat (`ack`).
-import { blockCommands as cmd, blocksToMarkdown, importedCalloutIcon, isBoardPage, plainText, type Block, type EditorFocus, type WorkspaceStore } from "@based/core";
-import { filterSlash, isEmojiIcon, placeMention, type MentionItem, type SlashItem } from "@based/editor";
+import { blockCommands as cmd, blocksToMarkdown, importedCalloutIcon, plainText, type Block, type EditorFocus, type RichText, type WorkspaceStore } from "@based/core";
+import { ASSET_URL_PREFIX, filterSlash, isEmojiIcon, placeMention, type MentionItem, type SlashItem } from "@based/editor";
 import type { NativeLead } from "./nativeScreens.js";
+import { editTable, PageTables, type NativeCellPlace, type TableEdit, type TablePatch } from "./pageTable.js";
+import { boardLead, thingFits, type NativeCard, type PageThings } from "./pageThings.js";
 
 /** Zeichenformat eines Stücks: Buchstaben aus „biusc“. */
 export interface NativeRun { t: string; m?: string; color?: string; link?: string; /** Erwähnung oder Formel: steht als Ganzes da. */ atom?: true }
 /** Ein Block ohne eigenen Text. */
-export interface NativeThing { title: string; detail?: string; lead?: NativeLead; /** Bild: diese Quelle holt die Hülle über `image`. */ image?: string; divider?: true; /** Was ein Tipp öffnet. */ link?: string }
+export interface NativeThing { title: string; detail?: string; lead?: NativeLead; /** Bild: diese Quelle holt die Hülle über `image`. */ image?: string; divider?: true; /** Tabelle: Ihr Inhalt kommt in `PagePatch.tables`. */ table?: true; /** Was ein Tipp öffnet. */ link?: string; /** Was mehr ist als eine Zeile (pageThings.ts). */ card?: NativeCard }
 export interface NativeLine {
   id: string; kind: "text" | "h1" | "h2" | "h3" | "h4" | "bullet" | "number" | "todo" | "toggle" | "quote" | "callout" | "code" | "thing"; depth: number;
   runs?: NativeRun[]; /** „•“, „2.“ oder das Zeichen eines Callouts. */ mark?: string; /** Abgehakt oder aufgeklappt. */ on?: true; /** Überschrift zum Aufklappen. */ folds?: true;
@@ -27,6 +29,8 @@ export interface PagePatch {
   page: string; feed: string; rev: number; ack: number; first?: true; at: number; gone: number; lines: NativeLine[];
   /** Schreibmarke nach dem letzten Befehl. */
   caret?: { from: number; to: number }; /** Vorschläge zu „/“ und „@“; fehlt es, bleiben die alten. */ suggest?: PageSuggestion[];
+  /** Tabellen, an denen sich etwas geändert hat. */ tables?: TablePatch[]; /** In dieser Zelle geht es weiter. */ cell?: NativeCellPlace;
+  /** Frisch eingefügt: Diese Karte wird angetippt, sobald sie da ist. */ begin?: string;
 }
 /** Was das Textfeld meldet. Stellen zählen in UTF-16 über die ganze Seite. */
 export type PageEdit =
@@ -36,8 +40,10 @@ export type PageEdit =
   | { op: "color"; from: number; to: number; color?: string }
   | { op: "indent" | "outdent" | "delete" | "duplicate" | "up" | "down"; from: number; to: number }
   | { op: "check" | "fold"; id: string }
+  | /** In den Notizen dieser Besprechung schreiben. */ { op: "write"; id: string }
   | { op: "paste"; from: number; to: number; text?: string; html?: string; based?: string; plain?: boolean }
-  | { op: "start"; text: string } | { op: "end" } | { op: "undo" | "redo" | "close" } | { op: "pick"; id: string };
+  | { op: "start"; text: string } | { op: "end" } | { op: "undo" | "redo" | "close" } | { op: "pick"; id: string }
+  | TableEdit;
 
 const TEXT: Record<string, NativeLine["kind"]> = {
   text: "text", heading1: "h1", heading2: "h2", heading3: "h3", heading4: "h4", bulletedList: "bullet", numberedList: "number", todo: "todo", toggle: "toggle",
@@ -47,17 +53,21 @@ const BULLETS = ["•", "◦", "▪"], ROMAN = ["i", "ii", "iii", "iv", "v", "vi
 /** Wie im Browser: 1, a, i im Wechsel der Tiefe. */
 const numberMark = (n: number, depth: number) => (depth % 3 === 1 ? String.fromCharCode(97 + ((n - 1) % 26)) : depth % 3 === 2 ? ROMAN[(n - 1) % 10]! : String(n)) + ".";
 
-const imageOf = (b: Block) => (b.type === "image" && typeof b.props?.url === "string" && b.props.url ? b.props.url : undefined);
-const drawnThing = (b: Block) => b.type === "divider" || b.type === "databasePage" || (b.type === "page" && !isBoardPage(b)) || b.type === "linkToPage"
-  || (b.type === "bookmark" && !!b.props?.url) || !!imageOf(b);
+/** Beschreibt `thing()` diesen Block selbst, ohne Karte? */
+const plainThing = (b: Block) => b.type === "divider" || b.type === "page" || b.type === "databasePage" || b.type === "linkToPage" || (b.type === "bookmark" && !!b.props?.url) || !!imageOf(b);
+const imageOf = (b: Block) => (b.type !== "image" ? undefined : b.props?.asset ? ASSET_URL_PREFIX + b.props.asset.id : typeof b.props?.url === "string" && b.props.url ? b.props.url : undefined);
 
-/** Kann iOS diese Seite ganz zeichnen? Sonst bleibt sie im Web, samt allem, was man dort damit tun kann. */
-export function nativePageFits(store: WorkspaceStore, pageID: string): boolean {
-  return cmd.flatPage(store, pageID).every(({ block: b }) => (TEXT[b.type] ? !(b.type === "code" && /^(mermaid|html)$/.test(String(b.props?.language ?? ""))) : drawnThing(b)));
+/**
+ * Kann iOS diese Seite ganz zeichnen? Sonst bleibt sie im Web, samt allem, was man dort damit tun kann. Wer nur liest
+ * (`still`), klappt auf, ohne dass die Seite davon erfährt: Dann zählt auch, was gerade zugeklappt ist. Ohne `cards`
+ * kennt die Hülle nur Text, Trenner, Seiten, Lesezeichen und Bilder (Android).
+ */
+export function nativePageFits(store: WorkspaceStore, pageID: string, still = false, cards = true): boolean {
+  return cmd.flatPage(store, pageID, undefined, still ? () => true : undefined).every(({ block: b }) => (cards ? !!TEXT[b.type] || thingFits(b) : cmd.isFlatText(b) ? !!TEXT[b.type] : plainThing(b)));
 }
 
-function runsOf(b: Block): NativeRun[] {
-  return cmd.runsOf(b.text).map((r) => {
+export function nativeRuns(text: RichText | undefined): NativeRun[] {
+  return cmd.runsOf(text).map((r) => {
     const m = (["b", "i", "u", "s", "c"] as const).filter((k) => r.m[k]).join("");
     const mention = r.mention as { page?: { _0?: string }; link?: { _0?: string } } | undefined;
     const link = mention?.page?._0 ? "based://page/" + mention.page._0 : mention?.link?._0 ?? r.m.link;
@@ -79,6 +89,10 @@ export interface PageTextHost {
   mentions(query: string): Promise<MentionItem[]>;
   mentionLead(item: MentionItem): NativeLead;
   open(pageID: string): void;
+  /** Blöcke ohne eigenen Text (NativeThings.tsx). */
+  things?: PageThings;
+  /** Eine vorhandene Datenbank hinter (oder an Stelle von) diesem Block zeigen. */
+  linkDatabase?(after: string, replace: boolean): void;
 }
 
 interface Asking { trigger: "/" | "@"; id: string; at: number; query: string; items: (SlashItem | MentionItem)[] }
@@ -98,12 +112,21 @@ export class PageText {
   /** Schreibmarke im Feld und dieselbe Stelle in der Seite, nach der letzten Eingabe. */
   private pin: { field: number; page: number } | undefined;
   private asking: Asking | undefined;
+  /** Eben über „/“ eingefügt und noch leer. */
+  private fresh: string | undefined;
   private rows: PageSuggestion[] = [];
   private queued = false;
   private stopped = false;
   private off: (() => void) | undefined;
 
-  constructor(private readonly host: PageTextHost) {}
+  private readonly tables: PageTables;
+  /** Auf- und zugeklappt, während man hier nur lesen darf. Steht nirgends in der Seite. */
+  private folds = new Map<string, boolean>();
+
+  /** Zelle, in der es nach diesem Befehl weitergeht. */
+  private cell: NativeCellPlace | undefined;
+
+  constructor(private readonly host: PageTextHost) { this.tables = new PageTables(host.store); }
 
   start(): void {
     this.off = this.host.store.observe(() => this.later());
@@ -122,36 +145,42 @@ export class PageText {
     queueMicrotask(() => { this.queued = false; if (!this.stopped) this.publish(); });
   }
 
+  /** Die Seite, wie das Feld sie zeigt: von einer Besprechung der Teil, der offen ist. */
+  private flat(): cmd.FlatLine[] { return cmd.flatPage(this.host.store, this.host.pageID, this.host.things?.meetings, this.folds.size ? (b) => this.folds.get(b.id) : undefined); }
+
   private describe(): NativeLine[] {
-    const { store, pageID } = this.host;
     const next = new Map<string, Held>();
-    const counts: number[] = [];
+    const counts: number[] = [], owners: string[] = [];
     // Kinder eines Callouts und eines farbigen Abschnitts liegen auf dessen Grund.
     const boxes: { depth: number; id: string; color: string }[] = [];
-    const out = cmd.flatPage(store, pageID).map(({ id, block: b, depth }) => {
-      counts.length = depth + 1;
+    const flat = this.flat();
+    const out = flat.map(({ id, block: b, depth }) => {
+      counts.length = owners.length = depth + 1;
+      // Die nächste Spalte steht darunter, ihre Liste beginnt aber wieder bei 1.
+      if (owners[depth] !== b.parent) { owners[depth] = b.parent; counts[depth] = 0; }
       counts[depth] = b.type === "numberedList" ? (counts[depth] ?? 0) + 1 : 0;
       while (boxes.length && boxes.at(-1)!.depth >= depth) boxes.pop();
       const color = typeof b.props?.color === "string" && b.props.color !== "default" ? b.props.color : "";
       const folds = /^heading/.test(b.type) && b.props?.toggleable === true;
-      if (b.type === "callout" || b.type === "code" || (folds && color.endsWith("Background"))) boxes.push({ depth, id, color });
+      if (b.type === "callout" || (b.type === "code" && cmd.isFlatText(b)) || (folds && color.endsWith("Background"))) boxes.push({ depth, id, color });
       const box = boxes[0];
       const icon = b.type === "callout" ? importedCalloutIcon(b) ?? b.props?.icon : undefined;
       const mark = b.type === "bulletedList" ? BULLETS[depth % 3]! : b.type === "numberedList" ? numberMark(counts[depth]!, depth)
         : b.type === "callout" ? (typeof icon === "string" && isEmojiIcon(icon) ? icon : "💡") : "";
       const target = b.type === "linkToPage" ? b.props?.linkTarget : b.type === "page" || b.type === "databasePage" ? id : undefined;
       const page = target ? this.host.page(target) : undefined;
-      const title = page ? JSON.stringify(page) : "";
+      const kind = cmd.isFlatText(b) ? TEXT[b.type] : undefined;
+      const card = kind ? undefined : this.host.things?.describe(b, flat);
+      const title = card ? JSON.stringify(card) : page ? JSON.stringify(page) : "";
       const old = this.held.get(id);
       if (old && old.block === b && old.depth === depth && old.mark === mark && old.box === (box?.id ?? "") && old.boxColor === (box?.color ?? "") && old.title === title) {
         next.set(id, old);
         return old.line;
       }
-      const kind = TEXT[b.type];
       const line: NativeLine = {
         id, depth, kind: kind ?? "thing", ...(mark ? { mark } : {}), ...(color && box?.id !== id ? { color } : {}), ...(box ? { box: box.id, ...(box.color ? { boxColor: box.color } : {}) } : {}),
-        ...(folds ? { folds: true as const } : {}), ...((b.type === "todo" && b.props?.checked === true) || (cmd.isToggle(b) && !cmd.isCollapsed(b)) ? { on: true as const } : {}),
-        ...(kind ? { runs: runsOf(b) } : { thing: this.thing(b, page, target) }),
+        ...(folds ? { folds: true as const } : {}), ...((b.type === "todo" && b.props?.checked === true) || (cmd.isToggle(b) && (this.folds.get(id) ?? !cmd.isCollapsed(b))) ? { on: true as const } : {}),
+        ...(kind ? { runs: nativeRuns(b.text) } : { thing: card ?? this.thing(b, page, target) }),
       };
       const same = old && JSON.stringify(old.line) === JSON.stringify(line) ? old.line : line;
       next.set(id, { block: b, depth, mark, box: box?.id ?? "", boxColor: box?.color ?? "", title, line: same });
@@ -163,7 +192,8 @@ export class PageText {
 
   private thing(b: Block, page: { title: string; lead: NativeLead } | undefined, target: string | undefined): NativeThing {
     if (b.type === "divider") return { title: "Divider", divider: true };
-    if (page) return { title: page.title || "Untitled", lead: page.lead, link: "based://page/" + target };
+    if (b.type === "table") return { title: "Table", table: true };
+    if (page) return { title: page.title || "Untitled", lead: boardLead(b, page.lead), link: "based://page/" + target };
     const caption = typeof b.props?.caption === "string" && b.props.caption ? b.props.caption : undefined;
     const image = imageOf(b);
     if (image) return { title: caption ?? "Image", ...(caption ? { detail: caption } : {}), image };
@@ -180,18 +210,22 @@ export class PageText {
     while (tail < next.length - at && tail < old.length - at && next[next.length - 1 - tail] === old[old.length - 1 - tail]) tail++;
     const lines = next.slice(at, next.length - tail), gone = old.length - at - tail;
     const suggest = this.suggestions();
-    if (!with_.first && !with_.answered && !lines.length && !gone && !suggest) return;
+    const tables = this.tables.patches(next.filter((l) => l.thing?.table).map((l) => l.id), with_.first), cell = this.cell;
+    this.cell = undefined;
+    if (!with_.first && !with_.answered && !lines.length && !gone && !suggest && !tables.length) return;
+    const begin = this.fresh;
+    this.fresh = undefined;
     this.lines = next;
     this.sent.set(++this.rev, this.text());
     // Wer lange nur zusieht, sammelt keine alten Stände an.
     if (this.sent.size > 40) this.sent.delete(this.sent.keys().next().value!);
     this.host.send({
       page: this.host.pageID, feed: this.feed, rev: this.rev, ack: this.ack, ...(with_.first ? { first: true as const } : {}), at, gone, lines,
-      ...(with_.caret ? { caret: with_.caret } : {}), ...(suggest ? { suggest } : {}),
+      ...(with_.caret ? { caret: with_.caret } : {}), ...(suggest ? { suggest } : {}), ...(tables.length ? { tables } : {}), ...(cell ? { cell } : {}), ...(begin ? { begin } : {}),
     });
   }
 
-  private text(): string { return cmd.flatText(cmd.flatPage(this.host.store, this.host.pageID)); }
+  private text(): string { return cmd.flatText(this.flat()); }
 
   /** Stelle im Textfeld → Stelle in der Seite. */
   private map(page: string): (pos: number) => number {
@@ -204,8 +238,8 @@ export class PageText {
     return (pos) => (this.pin?.field === pos ? this.pin.page : pos <= from ? pos : pos >= field.length - end ? pos + page.length - field.length : Math.min(pos, page.length - end));
   }
 
-  /** Das Feld zeigt den Stand `rev`: Von dort zählen seine Stellen. */
-  private sync(rev: number, page: string): void {
+  /** Das Feld zeigt jetzt diesen Stand. */
+  private adopt(rev: number, page: string): void {
     if (rev === this.shown) return;
     this.shadow = this.sent.get(rev) ?? page;
     this.shown = rev;
@@ -218,31 +252,66 @@ export class PageText {
     if (feed !== this.feed || seq <= this.ack || this.stopped) return;
     const { store, pageID } = this.host;
     const page = this.text();
-    this.sync(rev, page);
+    this.adopt(rev, page);
     this.ack = seq;
     const map = this.map(page);
     let focus: EditorFocus | undefined;
     if (e.op === "text") {
-      focus = cmd.editFlat(store, pageID, { from: map(e.from), to: map(e.to), insert: e.insert, ...(e.forward ? { forward: true } : {}), ...(e.marks === undefined ? {} : { marks: Object.fromEntries([...e.marks].map((k) => [k, true])) }) });
+      focus = cmd.editFlat(store, pageID, { from: map(e.from), to: map(e.to), insert: e.insert, ...(e.forward ? { forward: true } : {}), ...(e.marks === undefined ? {} : { marks: Object.fromEntries([...e.marks].map((k) => [k, true])) }) }, this.host.things?.meetings);
       this.shadow = this.shadow.slice(0, e.from) + e.insert + this.shadow.slice(e.to);
       this.ask(e.insert, focus);
     } else {
       focus = this.command(e, map);
       if (e.op !== "pick") this.asking = undefined;
     }
-    const caret = cmd.flatRange(cmd.flatPage(store, pageID), focus);
+    this.host.things?.meetings.hold(focus?.blockId);
+    const caret = cmd.flatRange(this.flat(), focus);
     this.pin = e.op === "text" && caret && caret.from === caret.to ? { field: e.from + e.insert.length, page: caret.from } : undefined;
     this.publish({ answered: true, ...(caret ? { caret } : {}) });
   }
 
+  /**
+   * Hier darf man inzwischen nur lesen (gesperrt, im Papierkorb), das Feld wusste es beim Tippen noch nicht. Es wartet auf
+   * seine Antwort: Es bekommt die ganze Seite neu, wie sie ist, auch die Zellen seiner Tabellen.
+   */
+  refuse(feed: string, seq: number): void {
+    if (feed === this.feed && seq > this.ack) this.again();
+  }
+
+  /** Die ganze Seite noch einmal von vorn. */
+  again(): void {
+    if (this.stopped) return;
+    this.ack = 0;
+    this.asking = undefined;
+    this.publish({ first: true });
+  }
+
+  /** Auf- oder zuklappen, ohne die Seite zu ändern. */
+  peek(id: string): void {
+    const b = this.host.store.blocks.get(id);
+    if (!b || !cmd.isToggle(b)) return;
+    this.folds.set(id, !(this.folds.get(id) ?? !cmd.isCollapsed(b)));
+    this.held.delete(id);
+    this.later();
+  }
+
+  /** Man darf wieder schreiben: Es gilt, was in der Seite steht. */
+  unpeek(): void {
+    if (!this.folds.size) return;
+    for (const id of this.folds.keys()) this.held.delete(id);
+    this.folds.clear();
+    this.later();
+  }
+
   private command(e: Exclude<PageEdit, { op: "text" }>, map: (pos: number) => number): EditorFocus | undefined {
     const { store, pageID } = this.host;
-    const lines = cmd.flatPage(store, pageID);
+    const lines = this.flat(), meetings = this.host.things?.meetings;
     const range = "from" in e ? { from: map(e.from), to: map(e.to) } : { from: 0, to: 0 };
     const hit = "from" in e ? lines.filter((l) => l.start <= range.to && l.start + l.length >= range.from) : [];
     // Reicht die Auswahl nur bis an den Anfang der nächsten Zeile, ist die nicht gemeint.
     if (hit.length > 1 && range.to > range.from && hit.at(-1)!.start === range.to) hit.pop();
-    const ids = hit.map((l) => l.id), offset = hit[0] ? Math.max(0, range.from - hit[0].start) : 0;
+    // Fuß und Transkript einer Besprechung sind keine Blöcke, die man färbt, verschiebt oder löscht.
+    const ids = hit.filter((l) => !cmd.isMeetingPart(l.block)).map((l) => l.id), offset = hit[0] ? Math.max(0, range.from - hit[0].start) : 0;
     /** Dieselbe Auswahl, wo die Blöcke danach stehen. */
     const keep = (): EditorFocus | undefined => {
       const first = hit[0];
@@ -255,26 +324,28 @@ export class PageText {
       case "color": cmd.setBlockProps(store, ids, { color: e.color || undefined }, "Color"); return keep();
       case "indent": cmd.indentBlocks(store, ids, offset); return keep();
       case "outdent": cmd.outdentBlocks(store, ids, offset); return keep();
-      case "delete": return cmd.deleteBlocks(store, ids);
-      case "duplicate": cmd.duplicateBlocks(store, ids); return keep();
-      case "up": case "down": cmd.moveBlocksBy(store, cmd.topLevel(store, ids), e.op); return keep();
+      case "delete": return cmd.deleteBlocks(store, [...cmd.flatDoomed(store, lines, new Set(hit.map((l) => l.id)), meetings)]);
+      case "duplicate": cmd.duplicateBlocks(store, cmd.flatRoots(store, lines, ids)); return keep();
+      case "up": case "down": cmd.moveBlocksBy(store, cmd.flatRoots(store, lines, ids), e.op); return keep();
       case "check": { const b = store.blocks.get(e.id); if (b?.type === "todo") cmd.setChecked(store, e.id, b.props?.checked !== true); return undefined; }
       case "fold": { const b = store.blocks.get(e.id); if (b && cmd.isToggle(b)) cmd.setBlockProps(store, [e.id], { isOpen: b.props?.isOpen ? undefined : true }, "Toggle"); return undefined; }
       case "paste": return this.paste(range, e);
       case "start": return cmd.insertBlock(store, { inside: pageID, at: "start" }, "text", e.text ? { text: e.text } : {}) && this.top();
       case "end": {
         const last = lines.at(-1);
-        return last && last.depth === 0 && last.length === 0 && last.block.type === "text" ? { blockId: last.id, offset: 0 } : cmd.insertBlock(store, { inside: pageID }, "text");
+        return last && last.block.parent === "b:" + pageID && last.length === 0 && last.block.type === "text" ? { blockId: last.id, offset: 0 } : cmd.insertBlock(store, { inside: pageID }, "text");
       }
       case "undo": store.undo(); return undefined;
       case "redo": store.redo(); return undefined;
       case "close": return undefined;
+      case "write": return meetings?.write(e.id);
+      case "cell": case "table": { const done = editTable(store, e); this.cell = done.cell; return done.focus; }
       case "pick": return this.pick(e.id);
     }
   }
 
   private top(): EditorFocus | undefined {
-    const first = cmd.flatPage(this.host.store, this.host.pageID)[0];
+    const first = this.flat()[0];
     return first ? { blockId: first.id, offset: 0 } : undefined;
   }
 
@@ -283,29 +354,32 @@ export class PageText {
     let based: unknown;
     try { based = e.based ? JSON.parse(e.based) : undefined; } catch { /* fremder Inhalt unter unserem Namen: dann gilt der Text */ }
     return store.atomic("Paste", () => {
-      let at = range.from === range.to ? undefined : cmd.editFlat(store, pageID, { ...range, insert: "" });
+      let at = range.from === range.to ? undefined : cmd.editFlat(store, pageID, { ...range, insert: "" }, this.host.things?.meetings);
       if (!at) {
-        const line = cmd.flatPage(store, pageID).find((l) => range.from >= l.start && range.from <= l.start + l.length);
-        at = line && cmd.isTextBlock(line.block) ? { blockId: line.id, offset: range.from - line.start } : cmd.insertBlock(store, line ? { after: line.id } : { inside: pageID }, "text");
+        const line = this.flat().find((l) => range.from >= l.start && range.from <= l.start + l.length);
+        at = line && cmd.isTextBlock(line.block) ? { blockId: line.id, offset: range.from - line.start } : cmd.insertBlock(store, line ? cmd.flatBeside(store, line, range.from > line.start || (line.block.type !== "meeting" && !cmd.isMeetingPart(line.block)), this.host.things?.meetings) : { inside: pageID }, "text");
       }
-      if (at && "selected" in at) at = cmd.insertBlock(store, { after: at.blockId }, "text");
+      if (at && "selected" in at) {
+        const { blockId } = at, line = this.flat().find((l) => l.id === blockId);
+        at = cmd.insertBlock(store, line ? cmd.flatBeside(store, line, true, this.host.things?.meetings) : { after: blockId }, "text");
+      }
       if (!at || "selected" in at) return undefined;
       const pos = "offset" in at ? at.offset : at.range.from;
       return cmd.insertContent(store, { blockId: at.blockId, from: pos, to: pos }, { text: e.text, html: e.html, ...(cmd.isBasedClipboard(based) ? { based } : {}), ...(e.plain ? { plainOnly: true } : {}) });
     });
   }
 
-  /** Auswahl für die Zwischenablage. Ganze Blöcke behalten, was sie sind; ein Stück einer Zeile ist nur Text. */
+  /** Auswahl für die Zwischenablage. Ganze Blöcke behalten, was sie sind; ein Stück einer Zeile ist nur Text. `rev`: der Stand, den das Feld zeigt. */
   copy(from: number, to: number, rev?: number): { text: string; based?: string } {
-    const { store, pageID } = this.host;
+    const { store } = this.host;
     const page = this.text();
     // Vor der ersten Eingabe hat das Feld noch nichts gemeldet. Ohne `rev` gilt dann die Seite, wie sie ist.
-    if (rev !== undefined) this.sync(rev, page); else if (!this.shown) this.shadow = page;
+    if (rev !== undefined) this.adopt(rev, page); else if (!this.shown) this.shadow = page;
     const map = this.map(page), a = map(from), b = map(to);
-    const lines = cmd.flatPage(store, pageID).filter((l) => l.start < b && l.start + l.length > a || l.start >= a && l.start + l.length <= b);
+    const all = this.flat(), lines = all.filter((l) => l.start < b && l.start + l.length > a || l.start >= a && l.start + l.length <= b);
     const whole = lines.length > 1 || (lines.length === 1 && !cmd.isTextBlock(lines[0]!.block));
     if (!whole) return { text: page.slice(a, b).replaceAll(cmd.FLAT_BREAK, "\n") };
-    const ids = cmd.topLevel(store, lines.map((l) => l.id));
+    const ids = cmd.flatRoots(store, all, [...cmd.flatDoomed(store, all, new Set(lines.map((l) => l.id)), this.host.things?.meetings)]);
     return { text: blocksToMarkdown(store, ids), based: JSON.stringify(cmd.copyBlocks(store, ids)) };
   }
 
@@ -357,7 +431,15 @@ export class PageText {
       return undefined;
     }
     if (item.columns) return cmd.insertColumns(store, now.id, item.columns, empty);
-    if (item.create) { item.create(store, now.id, empty); return undefined; }
-    return empty ? cmd.convertEmptyBlock(store, now.id, item.type, item.props ?? {}) : cmd.insertBlock(store, { after: now.id }, item.type, item.props ? { props: item.props } : {});
+    if (item.create) {
+      const made = item.create(store, now.id, empty);
+      if (made && store.blocks.get(made)?.type === "table") this.cell = { id: made, row: 0, col: 0 };
+      // Eine Besprechung beginnt in ihrer ersten Notiz.
+      return made && item.caret && cmd.isTextBlock(store.blocks.get(made)) ? { blockId: made, offset: 0 } : undefined;
+    }
+    if (item.linkDatabase) { this.host.linkDatabase?.(now.id, empty); return undefined; }
+    const made = empty ? cmd.convertEmptyBlock(store, now.id, item.type, item.props ?? {}) : cmd.insertBlock(store, { after: now.id }, item.type, item.props ? { props: item.props } : {});
+    if (made && this.host.things?.asks(store.blocks.get(made.blockId))) this.fresh = made.blockId;
+    return made;
   }
 }

@@ -21,7 +21,9 @@ export function RowProperties({ rowID }: { rowID: string }) {
   const prefix = useId();
   const { store, db, locked } = useDB();
   const row = store.blocks.get(rowID);
-  const [editing, setEditing] = useState<{ propID: string; anchor: HTMLElement } | null>(null);
+  const [editing, setEditing] = useState<{ rowID: string; propID: string; anchor: HTMLElement } | null>(null);
+  // Vor/Zurück im Peek zeigt eine andere Zeile in denselben Feldern: ein offenes Feld gehört zur vorigen.
+  if (editing && editing.rowID !== rowID) setEditing(null);
   if (!row) return null;
   const props = db.properties.filter((p) => p.type !== "title" && p.type !== "button" && p.type !== "verification");
   const editingProp = editing ? props.find((p) => p.id === editing.propID) : undefined;
@@ -34,7 +36,7 @@ export function RowProperties({ rowID }: { rowID: string }) {
       {props.map((p, index) => {
         const id = prefix + "-" + index;
         const canEdit = !locked && p.type !== "checkbox" && editable(store, db, p);
-        const open = (el: HTMLElement) => setEditing({ propID: p.id, anchor: el });
+        const open = (el: HTMLElement) => setEditing({ rowID, propID: p.id, anchor: el });
         return (
           <div key={p.id} className="dbui-rowprop" role="listitem">
             <span className="dbui-rowprop-name" title={p.description ?? p.name}><Icon name={PROPERTY_ICONS[p.type] ?? "text"} size={14} /><span id={id + "-name"} className="dbui-clip">{p.name}</span></span>
@@ -51,7 +53,7 @@ export function RowProperties({ rowID }: { rowID: string }) {
           </div>
         );
       })}
-      {editing && editingProp && <CellEditor row={row} prop={editingProp} anchor={editing.anchor} onClose={() => setEditing(null)} />}
+      {editing?.rowID === rowID && editingProp && <CellEditor row={row} prop={editingProp} anchor={editing.anchor} onClose={() => setEditing(null)} />}
     </div>
   );
 }

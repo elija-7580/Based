@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Feedback 14. 11.: Läuft das Gerät auf Akku? Für „Meeting-Transkript erst am Strom“. Mac-App: Rust-Befehl
 // `power_on_battery` (pmset); Browser: Battery Status API (Chromium); sonst unbekannt (`undefined`).
 import { isTauri } from "../desktop.js";

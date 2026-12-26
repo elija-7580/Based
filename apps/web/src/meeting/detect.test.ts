@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Feedback 18. 11.: Meeting-Erkennung – welche App zählt, wann das Fenster kommt und geht.
 import { describe, expect, it } from "vitest";
 import { ANY_APP, DETECT_IDLE, ENDED_AFTER, callEndedStep, detectDismiss, detectStep, meetingApp, meetingApps, promptText, type DetectState } from "./detect.js";

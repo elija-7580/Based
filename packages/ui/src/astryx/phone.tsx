@@ -36,7 +36,7 @@ export function BasedPhoneRow({ lead, title, detail, end, endTone = "muted", onC
     {end ? <span className="based-phone-row-end" data-tone={endTone}>{end}</span> : null}
   </button>;
   return onCheck ? <div className="based-phone-check-row">
-    <button type="button" role="checkbox" aria-checked="false" className="based-phone-check" aria-label={`Complete ${title}`} onClick={onCheck}><span /></button>
+    <button type="button" className="based-phone-check" aria-label={`Complete ${title}`} onClick={onCheck}><span /></button>
     {row}
   </div> : row;
 }

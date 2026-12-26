@@ -1,11 +1,12 @@
 // BSD-155: Datenbank-Operationen des TS-Kerns, portiert aus BasedCore Store/DatabaseOps.swift,
 // Store/RelationIntegrity.swift (BSD-31) und Model/Chart.swift (DashboardConfig). Jede Operation ist genau
 // eine Store-Transaktion (ein Undo-Schritt); Reparaturen (Spiegel, Rollups, Ansichten) laufen in derselben.
-import { ZERO_STAMP } from "../hlc.js";
+import { ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { Block, Database, DatabaseView, FilterGroup, FilterItem, PropertySchema, PropertyValue, RichText } from "../model/records.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { databaseOfRow, richPlain, TITLE_PROPERTY_ID, titleProperty } from "../query/engine.js";
 import { newID, plainString, propertyConversion } from "./conversion.js";
+import { mirrorOf } from "./relations.js";
 import { afterRemoteMerge, keyOf, type Tx, type WorkspaceStore } from "./store.js";
 import type { WireRecord } from "../model/records.js";
 
@@ -270,9 +271,10 @@ export const isTaskTracker = (b: Block | undefined): boolean => b?.props?.tracke
  * Datenbank „Tasks“ mit Status (fünf Stufen), Priorität, Beginn, Fälligkeit, Projekt und Zuständigen (Personen: „me“,
  * `agent:<id>`, `squad:<id>`), dazu Liste, Board nach Status, Gantt (Beginn bis Fälligkeit), Board nach Projekt und
  * Kalender. Nur vorhandene Record-Formen, eine Transaktion. `workspace`: der eine Tracker des Bereichs „Tasks“ mit
- * festen Kennungen.
+ * festen Kennungen. `stamp`: alle Records tragen diesen Stempel statt des nächsten der Uhr.
  */
-export function createTaskTracker(store: WorkspaceStore, opts: { parent: string; title?: RichText; position?: InsertPosition; undoable?: boolean; workspace?: boolean }): CreatedTaskTracker {
+export function createTaskTracker(store: WorkspaceStore, opts: { parent: string; title?: RichText; position?: InsertPosition; undoable?: boolean; workspace?: boolean; stamp?: Stamp }): CreatedTaskTracker {
+  const stamped = opts.stamp ? { stamp: opts.stamp } : {};
   return store.transact("New task tracker", (tx) => {
     const t = store.now();
     let n = 2;
@@ -291,7 +293,7 @@ export function createTaskTracker(store: WorkspaceStore, opts: { parent: string;
     const blockedBy: PropertySchema = { id: opts.workspace ? WORKSPACE_TASKS_BLOCKED_BY_ID : newID(), name: TASK_BLOCKED_BY, type: "relation", relation: { databaseID } };
     const [parent, subtasks] = subtaskProperties(databaseID, opts.workspace ? { parent: WORKSPACE_TASKS_PARENT_ID, subtasks: WORKSPACE_TASKS_SUBTASKS_ID } : { parent: newID(), subtasks: newID() });
     const db: Database = {
-      id: databaseID, blockID, title: opts.title ?? "Tasks", createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP },
+      id: databaseID, blockID, title: opts.title ?? "Tasks", createdAt: t, updatedAt: t, stamp: { ...ZERO_STAMP }, ...stamped,
       properties: [{ id: TITLE_PROPERTY_ID, name: "Name", type: "title" }, status, priority, due, project, assignee, start, blockedBy, parent, subtasks],
     };
     tx.put({ kind: "database", data: db });
@@ -328,13 +330,13 @@ export function createTaskTracker(store: WorkspaceStore, opts: { parent: string;
     const calendar = view("Calendar", "calendar", 4);
     calendar.datePropertyID = due.id;
     const views = [all, board, gantt, projects, calendar];
-    for (const v of views) tx.put({ kind: "view", data: v });
+    for (const v of views) tx.put({ kind: "view", data: { ...v, ...stamped } });
     const block = newBlock(store, { type: "databasePage", parent: opts.parent, sk: sortKeyIn(store, opts.parent, opts.position) });
     block.id = blockID;
     block.props = { databaseID: db.id, viewIDs: views.map((v) => v.id), tracker: TASK_TRACKER_KIND };
-    tx.put({ kind: "block", data: block });
+    tx.put({ kind: "block", data: { ...block, ...stamped } });
     return { blockID, databaseID: db.id, viewID: all.id, viewIDs: views.map((v) => v.id), properties: { status: status.id, priority: priority.id, start: start.id, due: due.id, project: project.id, assignee: assignee.id, blockedBy: blockedBy.id, parent: parent.id, subtasks: subtasks.id } };
-  }, { undoable: opts.undoable ?? true });
+  }, opts.stamp ? { keepStamps: true } : { undoable: opts.undoable ?? true });
 }
 
 /**
@@ -358,7 +360,13 @@ export function ensureWorkspaceTasks(store: WorkspaceStore): { blockID: string; 
     return { blockID: b.id, databaseID: WORKSPACE_TASKS_DATABASE_ID, created: false };
   }
   if (store.databases.has(WORKSPACE_TASKS_DATABASE_ID)) return undefined;
-  const c = createTaskTracker(store, { parent: "w", workspace: true, undoable: false });
+  // Legen zwei Geräte (oder Gerät und Server) den Tracker gleichzeitig an, gewinnt je Record der spätere Stempel. Ein leerer
+  // Tracker darf dabei nichts überschreiben, was woanders schon dazukam: das Projekt der ersten Aufgabe aus GitHub war sonst
+  // weg (26.12.2026). Darum trägt er den ältesten Stempel, jede echte Änderung ist neuer. Nach einem Löschen für immer oder in
+  // einer laufenden `atomic`-Transaktion gilt der gewöhnliche Stempel, sonst käme er nicht wieder oder ließe sich nicht zurückdrehen.
+  const deleted = store.persistence?.tombstone(keyOf("block", WORKSPACE_TASKS_BLOCK_ID)) ?? store.persistence?.tombstone(keyOf("database", WORKSPACE_TASKS_DATABASE_ID));
+  const stamp = deleted || store.inAtomic ? undefined : { millis: 1, counter: 0, node: store.clock.node };
+  const c = createTaskTracker(store, { parent: "w", workspace: true, undoable: false, ...(stamp ? { stamp } : {}) });
   return { blockID: c.blockID, databaseID: c.databaseID, created: true };
 }
 
@@ -643,10 +651,10 @@ export function linkMirrors(store: WorkspaceStore, rowID: string, tx: Tx) {
   const db = row && databaseOfRow(store, rowID);
   if (!row || !db) return;
   for (const p of db.properties) {
-    const mirror = p.relation?.syncedPropertyID;
-    if (p.type !== "relation" || !mirror) continue;
+    const mirror = p.type === "relation" ? mirrorOf(store, db.id, p.id)?.id : undefined;
+    if (!mirror) continue;
     for (const t of relationIDs(row.values?.[p.id])) {
-      if (!tx.block(t)) continue;
+      if (tx.block(t)?.parent !== "d:" + p.relation!.databaseID) continue;
       tx.update(t, (b) => {
         const ids = relationIDs(b.values?.[mirror]);
         if (!ids.includes(rowID)) setRowValue(b, mirror, pv("relation", [...ids, rowID]));
@@ -880,12 +888,14 @@ export function setDefaultTemplate(store: WorkspaceStore, databaseID: string, te
 /** BSD-212: Vorlage löschen (in den Papierkorb wie eine Zeile); sie fällt aus der Liste und als Standard weg. */
 export function deleteTemplate(store: WorkspaceStore, databaseID: string, templateID: string) {
   if (!store.databases.has(databaseID)) return;
+  // Ein alter Eintrag in der Liste kann auf eine Seite zeigen, die keine Vorlage (mehr) ist: nur austragen.
+  const own = (b: Block | undefined) => b?.parent === "d:" + databaseID && b.props?.isTemplate === true;
   store.transact("Delete template", (tx) => {
     updDB(tx, store, databaseID, (d) => {
       if (d.templateIDs) d.templateIDs = d.templateIDs.filter((x) => x !== templateID);
       if (d.defaultTemplateID === templateID) delete d.defaultTemplateID;
     });
-    if (store.blocks.has(templateID)) tx.update(templateID, (b) => { b.trashedAt = store.now(); });
+    if (own(store.blocks.get(templateID))) tx.update(templateID, (b) => { b.trashedAt = store.now(); });
   });
 }
 
@@ -1284,13 +1294,10 @@ function disableRollups(store: WorkspaceStore, tx: Tx, databaseID: string, relat
 
 function dropRelationLinks(store: WorkspaceStore, tx: Tx, databaseID: string, propertyID: string) {
   const rel = store.databases.get(databaseID)?.properties.find((p) => p.id === propertyID)?.relation;
-  const mirror = rel?.syncedPropertyID;
-  if (rel && mirror) {
-    detachMirror(store, tx, databaseID, propertyID);
-    if (store.databases.get(rel.databaseID)?.properties.some((p) => p.id === mirror) && !(rel.databaseID === databaseID && mirror === propertyID)) {
-      purgeProperty(store, tx, rel.databaseID, mirror);
-    }
-  }
+  // Vor dem Lösen bestimmen: Nur eine Gegenseite, die wirklich hierher zeigt, fällt mit ihren Werten weg.
+  const mirror = mirrorOf(store, databaseID, propertyID)?.id;
+  detachMirror(store, tx, databaseID, propertyID);
+  if (rel && mirror && !(rel.databaseID === databaseID && mirror === propertyID)) purgeProperty(store, tx, rel.databaseID, mirror);
   disableRollups(store, tx, databaseID, propertyID);
 }
 
@@ -1640,7 +1647,7 @@ export function deleteView(store: WorkspaceStore, viewID: string) {
   const widgets = dashboardWidgetIDs(v.dashboard);
   store.transact("Delete view", (tx) => {
     tx.remove(keyOf("view", viewID));
-    for (const w of widgets) if (store.views.has(w)) tx.remove(keyOf("view", w));
+    for (const w of widgets) if (store.views.get(w)?.widgetOf === viewID) tx.remove(keyOf("view", w));
     tx.update(v.blockID, (b) => { if (b.props?.viewIDs) b.props.viewIDs = b.props.viewIDs.filter((x) => x !== viewID); });
   });
 }
@@ -1958,7 +1965,8 @@ export function removeDashboardWidget(store: WorkspaceStore, dashboardID: string
   if (!store.views.has(dashboardID)) return;
   store.transact("Remove widget", (tx) => {
     updView(tx, store, dashboardID, (v) => { if (v.dashboard) v.dashboard = dashboardRemove(v.dashboard, viewID); });
-    if (store.views.has(viewID)) tx.remove(keyOf("view", viewID));
+    // Nur ein eigenes Widget verschwindet ganz; eine Ansicht, die woanders steht, verliert bloß ihren Platz hier.
+    if (store.views.get(viewID)?.widgetOf === dashboardID) tx.remove(keyOf("view", viewID));
   });
 }
 

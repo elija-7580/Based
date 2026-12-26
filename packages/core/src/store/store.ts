@@ -1345,7 +1345,9 @@ export class WorkspaceStore {
     const outcome: UndoOutcome = { name: null, applied: 0, skipped: 0, droppedSteps: 0 };
     const stack = undo ? this.undoStack : this.redoStack;
     for (let entry = stack.pop(); entry; entry = stack.pop()) {
-      if (this.applyEntry(entry, undo, outcome)) return outcome;
+      const done = this.applyEntry(entry, undo, outcome);
+      if (done === "unsaved") stack.push(entry);
+      if (done) return outcome;
     }
     return outcome;
   }
@@ -1376,12 +1378,15 @@ export class WorkspaceStore {
     const [entry] = this.undoStack.splice(i, 1);
     // Liegt er nicht oben, gehört er nicht in die Redo-Reihe des Nutzers (⌘⇧Z würde sonst etwas Fremdes zurückholen).
     const top = i === this.undoStack.length;
-    this.applyEntry(entry!, true, outcome, top);
+    if (this.applyEntry(entry!, true, outcome, top) === "unsaved") this.undoStack.splice(i, 0, entry!);
     return outcome;
   }
 
-  /** Einen Schritt anwenden; `false`: nichts mehr davon ist so, wie der Schritt es hinterlassen hat. */
-  private applyEntry(entry: UndoEntry, undo: boolean, outcome: UndoOutcome, keep = true): boolean {
+  /**
+   * Einen Schritt anwenden; `false`: nichts mehr davon ist so, wie der Schritt es hinterlassen hat. `"unsaved"`: das
+   * Speichern ist gescheitert, nichts hat sich geändert – der Schritt gehört zurück auf seinen Stapel.
+   */
+  private applyEntry(entry: UndoEntry, undo: boolean, outcome: UndoOutcome, keep = true): boolean | "unsaved" {
     {
       const restore = undo ? entry.before : entry.after;
       const expect = undo ? entry.after : entry.before;
@@ -1394,6 +1399,12 @@ export class WorkspaceStore {
       for (const key of sorted) {
         if (WorkspaceStore.sameContent(this.record(key), expect.get(key))) keys.push(key);
         else skipped += 1;
+      }
+      // Mit einer Datenbank gingen alle ihre Spalten, auch solche, die ein anderes Gerät seither angelegt oder geändert
+      // hat. Dann bleibt der ganze Schritt stehen: eine Datenbank ohne ihren Block wäre nirgends mehr zu sehen.
+      if (keys.some((k) => k.startsWith("database:") && !restore.get(k) && this.changedElsewhere(parseKey(k).id, expect))) {
+        skipped += keys.length;
+        keys.length = 0;
       }
       outcome.name = entry.name;
       outcome.skipped += skipped;
@@ -1408,7 +1419,17 @@ export class WorkspaceStore {
         if (value) tx.put(value);
         else tx.remove(key);
       }
-      this.commit(tx, entry.name, undefined, undo ? "undo" : "redo", false);
+      let failed: { error: unknown } | undefined;
+      try {
+        if (!this.commit(tx, entry.name, undefined, undo ? "undo" : "redo", false)) {
+          outcome.name = null;
+          return "unsaved";
+        }
+      } catch (error) {
+        // Gespeichert, nur ein Beobachter hat geworfen: der Schritt gilt.
+        if (!tx.committed) throw error;
+        failed = { error };
+      }
       outcome.applied = keys.length;
       const applied = new Set(keys);
       const moved: UndoEntry = {
@@ -1421,8 +1442,17 @@ export class WorkspaceStore {
         after: new Map([...entry.after].filter(([k]) => applied.has(k))),
       };
       if (keep) (undo ? this.redoStack : this.undoStack).push(moved);
+      if (failed) throw failed.error;
       return true;
     }
+  }
+
+  /** Hat ein anderes Gerät eine Spalte dieser Datenbank angelegt oder geändert, seit der Schritt sie hinterließ? */
+  private changedElsewhere(databaseID: string, expect: ReadonlyMap<RecordKeyString, Snapshot>): boolean {
+    return this.propertyRecordsOf(databaseID).some((p) => {
+      const key = keyOf("property", p.id);
+      return p.stamp !== undefined && p.stamp.node !== this.clock.node && !WorkspaceStore.sameContent(this.record(key), expect.get(key));
+    });
   }
 
   /** Gleicher Inhalt, ohne Stempel, Änderungszeit, Bearbeiter und Auf/Zu-Zustand von Toggles. */
@@ -1485,48 +1515,54 @@ export class WorkspaceStore {
       for (const k of deletions) if (k.startsWith("block:")) ids.push(k.slice(6));
       this.prefetchBlocks(ids);
     }
-    for (const r of records) {
-      if (r.kind === "workspace" && r.data.id !== this.workspace.id) continue; // ein Workspace pro Store (BSD-23)
-      const key = recordKey(r);
-      this.clock.observe(stampOf(r));
-      const local = this.record(key);
-      if (local) {
-        if (same(local, r)) continue;
-        if (!force?.has(key) && compareStamps(stampOf(local), stampOf(r)) > 0) {
-          stale.push(key);
-          continue;
+    try {
+      for (const r of records) {
+        if (r.kind === "workspace" && r.data.id !== this.workspace.id) continue; // ein Workspace pro Store (BSD-23)
+        const key = recordKey(r);
+        this.clock.observe(stampOf(r));
+        const local = this.record(key);
+        if (local) {
+          if (same(local, r)) continue;
+          if (!force?.has(key) && compareStamps(stampOf(local), stampOf(r)) > 0) {
+            stale.push(key);
+            continue;
+          }
+        } else {
+          const ts = this.persistence?.tombstone(key);
+          if (ts && !force?.has(key) && compareStamps(ts, stampOf(r)) >= 0) {
+            tombstoned.set(key, ts); // hier gelöscht, nachdem diese Version entstand: bleibt gelöscht
+            continue;
+          }
         }
-      } else {
-        const ts = this.persistence?.tombstone(key);
-        if (ts && !force?.has(key) && compareStamps(ts, stampOf(r)) >= 0) {
-          tombstoned.set(key, ts); // hier gelöscht, nachdem diese Version entstand: bleibt gelöscht
-          continue;
-        }
+        tx.putKnown(key, r, local);
       }
-      tx.putKnown(key, r, local);
-    }
-    for (const key of deletions) {
-      const local = this.record(key);
-      const ts = deletionStamps.get(key);
-      if (!local) {
+      for (const key of deletions) {
+        const local = this.record(key);
+        const ts = deletionStamps.get(key);
+        if (!local) {
+          if (ts) {
+            this.clock.observe(ts);
+            later.set(key, ts);
+          }
+          continue;
+        }
         if (ts) {
           this.clock.observe(ts);
-          later.set(key, ts);
+          if (compareStamps(stampOf(local), ts) > 0) {
+            stale.push(key);
+            continue;
+          }
+          tx.tombstoneStamps.set(key, ts);
         }
-        continue;
+        tx.remove(key);
       }
-      if (ts) {
-        this.clock.observe(ts);
-        if (compareStamps(stampOf(local), ts) > 0) {
-          stale.push(key);
-          continue;
-        }
-        tx.tombstoneStamps.set(key, ts);
-      }
-      tx.remove(key);
+      // Ohne Speichern darf der Sync seinen Cursor nicht weiterschieben: werfen statt still verwerfen.
+      if (!this.commit(tx, "Sync", undefined, "remote", false)) throw new StoreReadOnlyError(this.writeFailure?.message ?? "write failed");
+    } catch (e) {
+      // Mitten im Einmischen gescheitert: Halbes nur im Speicher ginge beim nächsten Start verloren.
+      if (!tx.committed) this.rollback(tx);
+      throw e;
     }
-    // Ohne Speichern darf der Sync seinen Cursor nicht weiterschieben: werfen statt still verwerfen.
-    if (!this.commit(tx, "Sync", undefined, "remote", false)) throw new StoreReadOnlyError(this.writeFailure?.message ?? "write failed");
     if (later.size > 0) this.persistence?.raiseTombstones?.(later, opts.keepUnknownDeletions === true);
     for (const hook of afterRemoteMerge) hook(this, records);
     return { stale, tombstoned };

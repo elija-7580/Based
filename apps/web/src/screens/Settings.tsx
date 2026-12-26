@@ -93,6 +93,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const open = (hit: SettingsHit) => {
     const pairing = hit.page === "sync" && (hit.label === "Add a device" || hit.label === "Pair a device");
     target.current = pairing ? "pair" : hit.section;
+    searched.current = true;
     if (hit.section === "diagnostics-dev") setDeveloper(true);
     setQuery("");
     setActive(0);
@@ -138,6 +139,8 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const header = useRef<HTMLDivElement>(null);
   const previous = useRef(pageID);
   const pairShortcut = useRef(pageID === "pair");
+  /** Zum Abschnitt führte ein Treffer der Suche, nicht die Adresse. */
+  const searched = useRef(false);
   useEffect(() => {
     if (searching) resultList.current?.querySelectorAll("li")[cur]?.scrollIntoView({ block: "nearest" });
   }, [searching, cur, query]);
@@ -173,7 +176,10 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
     if (!el) return;
     target.current = undefined;
     el.scrollIntoView({ block: "start" });
-    el.focus({ preventScroll: true });
+    // Wer „Import“ sucht, will importieren: der Knopf hat den Fokus, Enter öffnet den Dialog. Eine Adresse zeigt wie
+    // überall auf den Abschnitt, Tab geht von dort zum selben Knopf.
+    ((id === "import-export" && searched.current ? el.querySelector<HTMLElement>("button") : null) ?? el).focus({ preventScroll: true });
+    searched.current = false;
   });
   const results = hits.length ? (
     <List density="compact" data-testid="settings-results" header={<Text type="supporting" weight="semibold" color="secondary" className="settings-nav-head">Results</Text>}>

@@ -11,6 +11,7 @@ import { CalendarStore } from "../calendar/store.js";
 import { AiConfig } from "../chat/aiConfig.js";
 import { McpRuntime, type ConnectionsBackend } from "../chat/mcp.js";
 import { ServerRuntime } from "../chat/serverRuntime.js";
+import { prompts } from "../shell/prompts.js";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
 import { AgentHost, type AgentAction } from "../worker/agents.js";
 import { bindWorkspace } from "./googleServer.js";
@@ -273,6 +274,15 @@ describe("API-Schlüssel am Based-Server", () => {
     for (const [kind, url] of [["compatible", "http://localhost:1234/v1"], ["compatible", "http://127.0.0.1:1234"], ["ollama", "https://ollama.example"], ["compatible", ""]] as const) expect(shareableModel(kind, url)).toBe(false);
     expect(shareableModel("compatible", "https://models.example/v1")).toBe(true);
   });
+
+  it("a key for a public http address is not handed to the server either", async () => {
+    const server = based(), mac = ai(server);
+    await mac.load();
+    await expect(mac.config.shareKey("compatible", { baseURL: "http://models.example/v1", models: ["m"] }, "sk-secret")).rejects.toThrow("Use an https:// address");
+    expect(server.models.size).toBe(0);
+    await mac.config.shareKey("compatible", { baseURL: "http://192.168.1.4:1234/v1", models: ["m"] }, "sk-secret");
+    expect(server.models.size).toBe(1);
+  });
 });
 
 describe("Kalender-Links am Based-Server", () => {
@@ -315,5 +325,100 @@ describe("Kalender-Links am Based-Server", () => {
     await phone.store.share(b.id);
     expect(phone.store.getState().calendars.map((c) => c.id)).toEqual([a.id]);
     expect(phone.kept.size).toBe(0);
+  });
+});
+
+describe("Google Drive am Based-Server, während eine Änderung bestätigt wird", () => {
+  it("checks the access again after the answer", async () => {
+    const server = based({ drive: true }), mac = device(server, workspace());
+    const c = await mac.rt.add(connectionFromCatalog(MCP_CATALOG.find((e) => e.id === "google-drive")!));
+    await mac.secrets.setSecret(oauthRefFor(c.id), JSON.stringify({ tokens: { access_token: "good", token_type: "Bearer" }, client: { client_id: "web" }, redirect: SERVER }));
+    vi.stubGlobal("localStorage", { getItem: () => null });
+    await mac.rt.share(c.id);
+    await mac.rt.setServerDrive(c.id, "edit");
+    await mac.rt.verify(c.id);
+    const host = mac.rt.tools()!;
+    const calls = () => server.log.filter((l) => l.endsWith("/relay")).length;
+    const change = async (access: "read" | "edit") => {
+      const before = calls();
+      const result = host.call("mcp__google_drive__trash_file", { id: "f1" });
+      await vi.waitFor(() => expect(prompts.current()?.title).toBe("Allow this Google Drive change?"));
+      await mac.rt.setServerDrive(c.id, access);
+      prompts.settle(prompts.current()!.id, true);
+      return { result: await result, sent: calls() - before };
+    };
+    expect(await change("read")).toEqual({ result: { text: "Drive access changed.", isError: true }, sent: 0 });
+    await mac.rt.setServerDrive(c.id, "edit");
+    expect(await change("edit")).toMatchObject({ result: { isError: false }, sent: 1 });
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("Bindung an Server und Verbindung", () => {
+  const conn = (url = tracker.url) => ({ id: "c1", data: { transport: "http", url } }) as unknown as Parameters<SharedAccountsClient["fetchFor"]>[0];
+  /** Zwei Server mit derselben Verbindungskennung; `log` zeigt, wer welche Nachricht bekam. */
+  function two() {
+    const log: string[] = [];
+    const urls: Record<string, string> = { "https://a.example": tracker.url, "https://b.example": tracker.url };
+    let at = { url: "https://a.example", token: "t1" };
+    const client = new SharedAccountsClient({ server: () => at, fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { origin, pathname } = new URL(String(input));
+      if (!pathname.endsWith("/relay")) return Response.json({ manage: true, connections: [{ id: "c1", url: urls[origin], auth: "token", at: 1, signIn: false }] });
+      log.push(`${origin} ${new Headers(init?.headers).get("authorization")}`);
+      return new Response(JSON.stringify({ status: 200, type: "application/json" }) + "\n{}");
+    }) as typeof fetch });
+    return { client, log, urls, move: (url: string, token: string) => { at = { url, token }; } };
+  }
+  const post = (f: typeof fetch, url = tracker.url) => f(url, { method: "POST", body: "{}" });
+
+  it("nach einem Serverwechsel geht keine Anfrage der alten Verbindung an den neuen Server", async () => {
+    const { client, log, move } = two();
+    await client.refresh();
+    const old = client.fetchFor(conn());
+    await post(old);
+    move("https://b.example", "t2");
+    await expect(post(old)).rejects.toThrow("This connection has changed. Try again.");
+    await client.refresh(true);
+    await expect(post(old)).rejects.toThrow("This connection has changed. Try again.");
+    expect(log).toEqual(["https://a.example Bearer t1"]);
+    await post(client.fetchFor(conn()));
+    expect(log.at(-1)).toBe("https://b.example Bearer t2");
+  });
+
+  it("dasselbe Based mit erneuertem Token gilt weiter", async () => {
+    const { client, log, move } = two();
+    await client.refresh();
+    const f = client.fetchFor(conn());
+    move("https://a.example/", "t9");
+    await post(f);
+    expect(log).toEqual(["https://a.example Bearer t9"]);
+  });
+
+  it("eine andere Adresse als die der Verbindung wird nicht weitergereicht", async () => {
+    const { client, log, urls } = two();
+    await client.refresh();
+    const f = client.fetchFor(conn());
+    await expect(post(f, "https://elsewhere.example/mcp")).rejects.toThrow("has changed");
+    urls["https://a.example"] = "https://elsewhere.example/mcp";
+    await client.refresh(true);
+    await expect(post(f)).rejects.toThrow("has changed");
+    expect(log).toEqual([]);
+  });
+});
+
+describe("Entfernen am Based-Server", () => {
+  const listed = { connections: [{ id: "c1", url: tracker.url, auth: "token", at: 1, signIn: false }], models: [{ kind: "openai", models: [] }], calendars: [{ id: "k1", name: "Work", host: "x" }] };
+  const server = (o: { list: object; get?: number }) => new SharedAccountsClient({ server: () => ({ url: SERVER, token: "device" }), fetch: (async (_url: RequestInfo | URL, init?: RequestInit) =>
+    init?.method === "DELETE" ? Response.json({ error: "not found" }, { status: 404 }) : Response.json({ manage: true, ...o.list }, { status: o.get ?? 200 })) as typeof fetch });
+  const removals = (c: SharedAccountsClient) => [c.removeConnection("c1"), c.removeModel("openai"), c.removeCalendar("k1")];
+
+  it("ein 404 vom falschen Weg ist kein Erfolg, solange der Eintrag noch in der Liste steht", async () => {
+    for (const r of await Promise.allSettled(removals(server({ list: listed })))) expect(r).toMatchObject({ status: "rejected", reason: { status: 404, message: expect.stringContaining("could not remove") } });
+  });
+  it("wirklich weg (ein anderes Gerät war schneller) ist erledigt", async () => {
+    for (const r of await Promise.allSettled(removals(server({ list: {} })))) expect(r.status).toBe("fulfilled");
+  });
+  it("lässt sich die Liste nicht lesen, gilt nichts als entfernt", async () => {
+    for (const get of [404, 503]) for (const r of await Promise.allSettled(removals(server({ list: {}, get })))) expect(r.status).toBe("rejected");
   });
 });

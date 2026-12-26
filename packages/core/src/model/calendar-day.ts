@@ -105,13 +105,14 @@ export function withCalendarDays(block: Block, prev: Block | undefined): Block {
 /**
  * Datum zum Lesen: Bei einem Datum ohne Uhrzeit mit gespeichertem Tag ist `start`/`end` Mitternacht dieses Tags in der
  * Zeitzone des lesenden Geräts – so steht überall derselbe Tag. Ohne `day` (ältere Daten) bleibt der Wert, wie er ist.
+ * `startOf`: wer viele Daten auf einmal liest, merkt sich damit den Beginn je Tag.
  */
-export function resolveDate(v: DateValue): DateValue {
+export function resolveDate(v: DateValue, startOf: (day: string | undefined) => number | undefined = calendarDayStart): DateValue {
   const cur = v as Dated;
   if (cur.includeTime || cur.day === undefined) return v;
-  const start = calendarDayStart(cur.day);
+  const start = startOf(cur.day);
   if (start === undefined) return v;
-  const end = cur.end === undefined ? undefined : calendarDayStart(cur.endDay) ?? cur.end;
+  const end = cur.end === undefined ? undefined : startOf(cur.endDay) ?? cur.end;
   if (start === cur.start && end === cur.end) return v;
   const out: Dated = { ...cur, start };
   if (end !== undefined) out.end = end;

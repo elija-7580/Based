@@ -26,5 +26,3 @@
 .paper-brief ul { padding: 0; margin: 0; list-style: none; }
 .paper-brief li { margin-top: var(--space-3); }
 .paper-brief li strong, .paper-brief li span { display: block; }
-[role="dialog"]:has(.paper-brief),
-[role="dialog"]:has(.paper-brief) * { animation: none; transition: none; scroll-behavior: auto; }

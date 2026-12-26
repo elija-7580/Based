@@ -1,6 +1,6 @@
 // Relationen schreiben (portiert aus BasedCore Store/DatabaseOps.swift `setRelation`) mit „Limit to 1 page“
 // im Kern erzwungen (BSD-125): gilt damit für UI, Agenten, Import und MCP gleichermaßen.
-import type { Block, PropertyValue } from "../model/records.js";
+import type { Block, PropertySchema, PropertyValue } from "../model/records.js";
 import { databaseOfRow, propertyById } from "../query/engine.js";
 import type { Tx, WorkspaceStore } from "./store.js";
 
@@ -20,6 +20,18 @@ function setIDs(tx: Tx, rowID: string, propertyID: string, ids: string[]) {
   });
 }
 
+/**
+ * Gegenseite einer two-way-Relation, nur wenn sie wirklich zurückzeigt. Ein übrig gebliebener Verweis (Spalte gelöscht,
+ * umgewandelt oder anderswohin gerichtet) darf keine fremde Spalte beschreiben oder mitnehmen.
+ */
+export function mirrorOf(store: WorkspaceStore, databaseID: string, propertyID: string): PropertySchema | undefined {
+  const rel = store.databases.get(databaseID)?.properties.find((p) => p.id === propertyID)?.relation;
+  const mirror = rel?.syncedPropertyID;
+  if (!rel || !mirror) return undefined;
+  const p = store.databases.get(rel.databaseID)?.properties.find((x) => x.id === mirror);
+  return p?.type === "relation" && p.relation?.databaseID === databaseID && p.relation.syncedPropertyID === propertyID ? p : undefined;
+}
+
 /** Ziele einer Relation setzen; bei two-way wird die Gegenseite mitgeführt. Ein Undo-Schritt. */
 export function setRelation(store: WorkspaceStore, rowID: string, propertyID: string, targets: string[]): void {
   const db = databaseOfRow(store, rowID);
@@ -33,16 +45,17 @@ export function setRelation(store: WorkspaceStore, rowID: string, propertyID: st
   const old = relationIDs(row?.values?.[propertyID]);
   const added = wanted.filter((t) => !old.includes(t));
   const removed = old.filter((t) => !wanted.includes(t));
-  const mirror = rel.syncedPropertyID;
-  const targetDB = store.databases.get(rel.databaseID);
-  const mirrorLimitOne = mirror && targetDB ? propertyById(targetDB, mirror)?.relation?.limitOne === true : false;
+  const back = mirrorOf(store, db!.id, propertyID);
+  const mirror = back?.id;
+  const mirrorLimitOne = back?.relation?.limitOne === true;
+  const inTarget = (b: Block | undefined) => b?.parent === "d:" + rel.databaseID;
 
   store.transact("Edit relation", (tx) => {
     setIDs(tx, rowID, propertyID, wanted);
     if (!mirror) return;
     for (const t of added) {
       const target = tx.block(t);
-      if (!target) continue;
+      if (!target || !inTarget(target)) continue;
       const current = relationIDs(target.values?.[mirror]);
       if (mirrorLimitOne) {
         // Die Gegenseite darf nur auf eine Zeile zeigen: frühere Zeilen verlieren dieses Ziel (beide Seiten konsistent).
@@ -55,7 +68,7 @@ export function setRelation(store: WorkspaceStore, rowID: string, propertyID: st
     }
     for (const t of removed) {
       const target = tx.block(t);
-      if (!target) continue;
+      if (!target || !inTarget(target)) continue;
       setIDs(tx, t, mirror, relationIDs(target.values?.[mirror]).filter((x) => x !== rowID));
     }
   });

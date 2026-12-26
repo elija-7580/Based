@@ -60,9 +60,9 @@ export function filterChatCommands(query: string, commands: readonly ChatCommand
 
 /** Ein bekannter Befehl mit Argument, oder `undefined` (dann geht der Text als Nachricht raus). */
 export function parseChatCommand(text: string): { name: string; arg: string } | undefined {
-  const m = /^\/([a-z]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
+  const m = /^\/([a-z]+)(?:\s+([\s\S]*))?$/i.exec(text.trim());
   if (!m) return undefined;
-  const name = m[1]!;
+  const name = m[1]!.toLowerCase();
   if (!CHAT_COMMANDS.some((c) => c.name === name)) return undefined;
   return { name, arg: (m[2] ?? "").trim() };
 }
@@ -130,7 +130,8 @@ export interface SkillDraft { name: string; description: string; body: string }
 
 /** Entwurf aus der Modellantwort; ohne JSON: der ganze Text als Anleitung. */
 export function parseSkillDraft(text: string, fallbackName: string): SkillDraft {
-  const t = text.replace(/```(?:json)?/gi, "");
+  // Ein Zaun um das Ganze liegt außerhalb der Klammern; Zäune in der Anleitung gehören zu ihr.
+  const t = text;
   const a = t.indexOf("{"), b = t.lastIndexOf("}");
   let j: { name?: unknown; description?: unknown; instructions?: unknown } | undefined;
   if (a >= 0 && b > a) {

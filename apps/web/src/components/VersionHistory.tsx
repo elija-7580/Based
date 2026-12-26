@@ -3,8 +3,10 @@
 // verschiebt die aktuelle Fassung in eine Version (nichts geht verloren) und ist ein Undo-Schritt.
 import { canonicalStringify, MemoryPersistence, plainText, WorkspaceStore, type Block, type HistoryVersion } from "@based/core";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
-import { useEffect, useMemo, useState } from "react";
+import { useReturnFocus } from "@based/ui/native";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.js";
+import { useModalFocus } from "../shell/modalFocus.js";
 import type { StoreClient } from "../worker/client.js";
 import type { HistoryList, HistoryRestoreResult } from "../worker/protocol.js";
 import { BlockView } from "./BlockView.js";
@@ -40,9 +42,18 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
   const [list, setList] = useState<HistoryList | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
   const [selected, setSelected] = useState<number | undefined>();
-  const [blocks, setBlocks] = useState<{ id: number; blocks: Block[]; missing: string[] } | undefined>();
-  const [confirm, setConfirm] = useState(false);
+  const [loaded, setBlocks] = useState<{ id: number; blocks: Block[]; missing: string[] } | undefined>();
+  /** Die Version, nach der gefragt wird: eine andere Auswahl gilt nie als Antwort darauf. */
+  const [asked, setAsked] = useState<number | undefined>();
   const [busy, setBusy] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useReturnFocus();
+  useModalFocus(root);
+  // Nur der Inhalt der gewählten Version zählt; bis er da ist, steht nichts von der vorigen da und nichts lässt sich wiederherstellen.
+  const blocks = loaded?.id === selected ? loaded : undefined;
+  const ready = blocks !== undefined && blocks.missing.length === 0;
+  const confirm = asked !== undefined && asked === selected;
+  const select = (id: number) => { if (busy || id === selected) return; setAsked(undefined); setFailed(undefined); setSelected(id); };
 
   useEffect(() => {
     let alive = true;
@@ -70,19 +81,20 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        if (confirm) setConfirm(false);
+        if (busy) return;
+        if (confirm) setAsked(undefined);
         else onClose();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [confirm, onClose]);
+  }, [busy, confirm, onClose]);
 
   // Lese-Ansicht: ein kleiner Store nur mit den Blöcken der Version.
   const preview = useMemo(() => {
-    if (!blocks || blocks.id !== selected) return undefined;
+    if (!blocks) return undefined;
     return new WorkspaceStore({ node: "preview", persistence: new MemoryPersistence(blocks.blocks.map((data) => ({ kind: "block", data }))) });
-  }, [blocks, selected]);
+  }, [blocks]);
 
   const versions = list?.versions ?? [];
   const version = versions.find((v) => v.id === selected);
@@ -118,14 +130,14 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
   }
 
   const restore = async () => {
-    if (selected === undefined) return;
+    if (busy || asked === undefined || asked !== selected || !ready) return;
     setBusy(true);
     try {
-      onRestored(await client.historyRestore(pageID, selected));
+      onRestored(await client.historyRestore(pageID, asked));
     } catch (e) {
       setFailed(e instanceof Error ? e.message : String(e));
       setBusy(false);
-      setConfirm(false);
+      setAsked(undefined);
     }
   };
 
@@ -134,7 +146,7 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
 
   return (
     <div className="qf-backdrop vh-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label="Version history" className="vh" data-testid="version-history">
+      <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Version history" className="vh" data-testid="version-history">
         <section className="vh-main">
           <header className="vh-head">
             <BasedIconButton label="Close" tooltip="Close (Esc)" icon={<Icon name="close" size={18} />} onClick={onClose} />
@@ -171,7 +183,7 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
                   const older = versions[i + 1];
                   const delta = older ? v.wordCount - older.wordCount : 0;
                   return (
-                    <button key={v.id} type="button" role="option" aria-selected={v.id === selected} className="vh-row" onClick={() => setSelected(v.id)}>
+                    <button key={v.id} type="button" role="option" aria-selected={v.id === selected} className="vh-row" disabled={busy} onClick={() => select(v.id)}>
                       <span className="vh-row-time">{time(when(v))}</span>
                       <span className="t-desc">
                         {v.wordCount} {v.wordCount === 1 ? "word" : "words"}
@@ -191,8 +203,8 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
                 <strong>Restore this version?</strong>
                 <p className="t-desc">The page goes back to how it was. The current state is kept as a version, and Undo reverts the restore.</p>
                 <div className="vh-actions">
-                  <BasedButton label="Cancel" variant="ghost" onClick={() => setConfirm(false)} />
-                  <BasedButton label="Restore" variant="primary" busy={busy} onClick={() => void restore()} />
+                  <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setAsked(undefined)} />
+                  <BasedButton label="Restore" variant="primary" busy={busy} disabled={!ready} onClick={() => void restore()} />
                 </div>
               </div>
             ) : (
@@ -200,7 +212,7 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
                 {/* Zählt die Liste darüber, nicht alle Versionen des Workspaces */}
                 {list && versions.length ? <span className="t-desc" title="Unchanged blocks are stored once and shared between versions.">{versions.length} {versions.length === 1 ? "version" : "versions"}</span> : null}
                 <span className="spacer" />
-                <BasedButton label="Restore" variant="primary" disabled={!version || (isLatest && changed === 0) || Boolean(blocks?.missing.length)} onClick={() => setConfirm(true)} />
+                <BasedButton label="Restore" variant="primary" disabled={!version || !ready || (isLatest && changed === 0)} onClick={() => setAsked(selected)} />
               </div>
             )}
           </footer>

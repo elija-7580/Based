@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 /* Bereich „Calls“ (Elija 11.12.2026): Liste der Aufnahmen und die Seite einer Aufnahme. Nur Tokens. */
 .calls-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .calls-search { margin-left: auto; flex: 0 1 16rem; min-width: 10rem; }
@@ -52,9 +54,10 @@
 .call-details dt { color: var(--muted); user-select: none; }
 .call-details dd { margin: 0; overflow-wrap: anywhere; }
 .call-line > button:last-of-type { grid-column: 3; }
-.call-line > strong + button:not(:last-of-type) { color: var(--muted); transition: opacity var(--duration-fast) var(--ease-out); }
+.call-line > button:not(:last-of-type) { color: var(--muted); transition: opacity var(--duration-fast) var(--ease-out); }
 @media (hover: hover) {
-  .call-line:not(:first-child, :hover, :focus-within, [data-active]) > strong + button:not(:last-of-type) { opacity: 0; }
+  .call-line:not(:first-child, [data-active]) > button:not(:last-of-type) { opacity: 0; }
+  .call-line:hover > button:not(:last-of-type), .call-line:focus-within > button:not(:last-of-type) { opacity: 1; }
 }
 .call-quote { display: grid; gap: var(--space-1); margin: 0; padding: var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
 .call-quote p, .call-result { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }

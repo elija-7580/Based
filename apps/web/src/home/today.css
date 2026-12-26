@@ -10,8 +10,8 @@ html:not([data-phone]) .home {
   .home-title h1 { margin-right: auto; font-size: var(--type-heading-size); line-height: var(--type-heading-leading); }
   .home-list { gap: var(--space-1); border-radius: 0; padding-bottom: var(--space-1); }
   .home-row { scroll-margin-block: calc(var(--type-meta-size) * var(--type-meta-leading) + var(--space-1)) var(--space-half); }
-  .home-list:focus-visible:not(:has([aria-selected="true"])) { outline: none; }
-  .home-list:focus-visible:not(:has([aria-selected="true"])) .home-row[data-cursor] { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+  .home-list:focus-visible:not([data-has-selected]) { outline: none; }
+  .home-list:focus-visible:not([data-has-selected]) .home-row[data-cursor] { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
   .home-group-label { padding-block: var(--space-half); }
   .home-row[data-agent] .based-row-title { max-width: 56%; }
   .home-agenda { padding: 0 var(--space-2); background: transparent; gap: var(--space-1); }

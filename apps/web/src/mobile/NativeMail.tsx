@@ -21,7 +21,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { useNativeForm, useNativePicks } from "./nativeForm.js";
-import { nativeRows, useNativePart, type NativeButton, type NativeChoice, type NativeMailFile, type NativeMessage, type NativeNote } from "./nativeScreens.js";
+import { nativeRows, nativeScreens, useNativePart, type NativeButton, type NativeChoice, type NativeMailFile, type NativeMessage, type NativeNote } from "./nativeScreens.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -47,7 +47,8 @@ export async function base64(blob: Blob): Promise<string> {
 
 // MARK: Liste
 
-export interface NativeMailActs { archive(id: string): void; trash(id: string): void; unread(id: string): void; junk(id: string): void; remind(id: string, choice: ReminderChoice | null): void; compose(mode: ComposeMode): void }
+/** Ohne Kennung wirken sie auf die Auswahl, wie im Browser. */
+export interface NativeMailActs { archive(id?: string): void; trash(id?: string): void; unread(id?: string): void; flag(id?: string): void; junk(id?: string): void; remind(id: string, choice: ReminderChoice | null): void; compose(mode: ComposeMode): void }
 
 /** Zeiten für „Remind me“, in der Reihenfolge des Menüs am Mac. */
 const reminders = (t: Pick<MailThreadSummary, "reminder"> | undefined) => {
@@ -72,6 +73,9 @@ export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote
   onNote: (id: string, button: string) => void; onScheduled: () => void; onReviews: () => void; origin: string;
 }) {
   const [reminding, setReminding] = useState<string>();
+  // Ausgewählt wird in dem Postfach, in dem es begann.
+  const [picking, setPicking] = useState<string>(), here = [s.selection.accountId, s.selection.view].join("\n"), chosen = picking === here ? s.threads.filter((t) => s.picked?.includes(t.id)) : undefined;
+  const picksDone = () => { setPicking(undefined); store.clearPicks(); };
   const reviews = s.accounts.filter((a) => !s.selection.accountId || a.id === s.selection.accountId).reduce((n, a) => n + (a.replyReviewCount ?? 0), 0);
   const rows = nativeRows(), now = new Date(), sel = s.selection, view = sel.view;
   const self = new Set(s.accounts.map((a) => a.email.toLowerCase()));
@@ -109,7 +113,19 @@ export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote
     ...others.map((f) => ({ id: f.role === "junk" ? "junk" : f.path, label: f.name + count(f.unread), symbol: f.role === "junk" ? "xmark.bin" : "folder" })),
   ].map((v) => ({ ...v, on: v.id === view }));
   const label = viewLabel(s), q = sel.q.trim(), unread = viewCount(s.folders, view, sel.accountId);
+  const first = chosen?.[0], places = first && chosen.every((t) => t.accountId === first.accountId) ? moveTargets(s, first.accountId, first.origin ?? origin) : [];
+  const picks = chosen && {
+    ids: chosen.map((t) => t.id), title: chosen.length ? chosen.length + " selected" : "Select conversations", done: "Done", ...(chosen.length < s.threads.length ? { all: "Select loaded" } : {}),
+    buttons: [
+      ...(trash || away ? [] : [{ id: "archive", label: "Archive", symbol: "archivebox" }]),
+      { id: "read", ...(!chosen.length || chosen.some((t) => t.unread) ? { label: "Mark read", symbol: "envelope.open" } : { label: "Mark unread", symbol: "envelope.badge" }) },
+      { id: "flag", ...(!chosen.length || chosen.some((t) => !t.flagged) ? { label: "Flag", symbol: "flag" } : { label: "Remove flag", symbol: "flag.slash" }) },
+      ...(places.length ? [{ id: "move", label: "Move to", symbol: "folder", choices: places }] : []),
+      ...(trash ? [] : [{ id: "trash", label: "Move to Trash", symbol: "trash", danger: true as const }]),
+    ],
+  };
   const tools: NativeChoice[] = [
+    ...(s.threads.length && !s.listLoading && nativeScreens("picks") ? [{ id: "select", label: "Select", symbol: "checkmark.circle" }] : []),
     { id: "unread", label: "Unread only", symbol: "envelope.badge", on: sel.unreadOnly },
     ...(scheduled !== undefined ? [{ id: "scheduled", label: "Scheduled…", symbol: "clock" }] : []), { id: "reviews", label: "Review replies…", symbol: "text.badge.checkmark" }, ...menuTools(items),
   ];
@@ -127,18 +143,26 @@ export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote
       ...(reviews ? [{ id: "reviews", symbol: "text.badge.checkmark", lines: [reviews === 1 ? "An agent prepared a reply for you." : `Agents prepared ${reviews} replies for you.`], buttons: [{ id: "show", label: "Review", primary: true as const }] }] : []),
     ],
     sections: s.listLoading || s.error ? [] : [...groups].map(([title, list]) => ({ id: title || "all", ...(title ? { title } : {}), rows: list })),
-    ...(q ? { searching: true as const } : {}), ...(s.more && !s.listLoading ? { more: true as const } : {}),
+    ...(picks ? { picks } : {}), ...(q ? { searching: true as const } : {}), ...(s.more && !s.listLoading ? { more: true as const } : {}),
     ...(s.error ? { empty: { title: "Mail could not be loaded", text: s.error, symbol: "exclamationmark.triangle", button: "Try again" } } : s.listLoading ? { empty: { title: "Loading mail…", text: "" , symbol: "envelope" } } : s.threads.length ? {} : { empty }),
   }, {
     ...rows.on, search: (words: string) => store.search(words), more: () => void store.loadMore(), refresh: () => store.refresh(),
     view: (id: string) => { const f = others.find((x) => x.role !== "junk" && x.path === id); store.select({ view: id, ...(f ? { accountId: f.accountId } : {}) }); },
     scope: (id: string) => store.select({ accountId: id === "all" ? undefined : id, view: "inbox" }),
     clear: () => { if (s.error) void store.refresh(); else store.select({ unreadOnly: false }); },
-    tool: (id: string) => { if (id === "unread") store.select({ unreadOnly: !sel.unreadOnly }); else if (id === "scheduled") onScheduled(); else if (id === "reviews") onReviews(); else items.find((i) => i.label === id)?.onSelect?.(); },
+    tool: (id: string) => { if (id === "select") { store.clearPicks(); setPicking(here); } else if (id === "unread") store.select({ unreadOnly: !sel.unreadOnly }); else if (id === "scheduled") onScheduled(); else if (id === "reviews") onReviews(); else items.find((i) => i.label === id)?.onSelect?.(); },
+    pick: (id: string) => { if (chosen) store.togglePick(id); }, pickAll: () => store.pickLoaded(), pickDone: picksDone,
+    // Danach ist die Auswahl erledigt, wie in Apple Mail.
+    picked: (id: string, choice?: string) => {
+      if (!chosen?.length) return;
+      if (id === "archive") acts.archive(); else if (id === "read") acts.unread(); else if (id === "flag") acts.flag(); else if (id === "trash") acts.trash();
+      else { const to = places.find((x) => x.id === choice); if (!to) return; void store.moveMany(chosen.map((t) => t.id), to.id, (n) => "Moved " + n + " to " + to.label); }
+      picksDone();
+    },
     button: (id: string, button: string) => { if (id === "scheduled") onScheduled(); else if (id === "reviews") onReviews(); else onNote(id, button); },
   });
   return <>
-    <div hidden data-native-page="list:mail" /><AreaActions main={{ label: "Compose", icon: <Icon name="edit" size={16} />, onClick: () => acts.compose("new") }} />
+    <div hidden data-native-page="list:mail" data-native-picks={picks ? "" : undefined} /><AreaActions {...(picks ? {} : { main: { label: "Compose", icon: <Icon name="edit" size={16} />, onClick: () => acts.compose("new") } })} />
     {reminding ? <NativeRemind thread={s.threads.find((t) => t.id === reminding)} onClose={() => setReminding(undefined)} onPick={(choice) => acts.remind(reminding, choice)} /> : null}
   </>;
 }

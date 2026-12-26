@@ -2,7 +2,7 @@
 // Store-Transaktion (setValue/setRelation/addOption); Text wird beim Schließen übernommen (wie Notion).
 import { BasedField } from "@based/ui/astryx";
 import { DateCalendar, DateField, TimeField, type CalendarKeys } from "@based/ui/native";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
   addOption, insertMention, isTaskTracker, pv, startsMention, rowsOf, setRelation, setValue, titleOf, valueCase,
@@ -12,6 +12,8 @@ import { ShellSlots, useDB } from "../context.js";
 import {
   editText, fromInputValue, parseTextInput, personSuggestions, storedDate, storedFiles, type StoredFile, storedIDs, toInputValue, withDate,
 } from "../logic/values.js";
+import { canEdit } from "../logic/appRows.js";
+import { dropDraft } from "../logic/draftRow.js";
 import { holdPopovers, Icon, OptionPill, Popover, type Anchor } from "../ui.js";
 import { PlaceEditor } from "./PlaceEditor.js";
 
@@ -31,22 +33,50 @@ export interface CellEditorProps {
   typeAhead?: { current: string | null } | undefined;
 }
 
+export interface CellFieldProps extends CellEditorProps {
+  /** Direkt vor dem Schreiben gefragt: Datenbank noch offen, Feld noch da und vom selben Typ? */
+  mayWrite: () => boolean;
+}
+
+const storeKeys = new WeakMap<object, number>();
+let lastStoreKey = 0;
+/** Kennung des Stores für `key`: ein zweiter Store (anderer Workspace, neu geladen) kann dieselben Zeilen führen. */
+const storeKey = (store: object) => storeKeys.get(store) ?? (storeKeys.set(store, ++lastStoreKey), lastStoreKey);
+
 export function CellEditor(props: CellEditorProps) {
-  switch (props.prop.type) {
-    case "title": case "text": case "number": case "url": case "email": case "phone": return <TextEditor {...props} />;
-    case "place": return <PlaceEditor {...props} />;
-    case "select": case "status": case "multiSelect": return <OptionsEditor {...props} />;
-    case "date": return <DateEditor {...props} />;
-    case "person": return <ListEditor {...props} kind="person" />;
-    case "files": return <FilesEditor {...props} />;
-    case "relation": return <RelationEditor {...props} />;
+  const { store, db, locked } = useDB();
+  const { row, prop, onClose } = props;
+  const inSchema = (of: typeof db) => prop.type === "title" || of.properties.some((p) => p.id === prop.id && p.type === prop.type);
+  const open = !locked && inSchema(db) && canEdit(store, db, prop);
+  // Wird die Datenbank gesperrt oder das Feld entfernt, während es offen ist, geht es zu, ohne zu schreiben.
+  const allowed = useRef(open);
+  allowed.current = open;
+  const mayWrite = useCallback(() => {
+    const live = store.databases.get(db.id);
+    return allowed.current && !!live && !live.locked && inSchema(live);
+  }, [store, db.id, prop.id, prop.type]);
+  useEffect(() => { if (!open) onClose(); }, [open]);
+  if (!open) return null;
+  // Ein Entwurf gehört zu einer Zelle: andere Zeile oder anderes Feld an derselben Stelle heißt neu anfangen.
+  const key = `${storeKey(store)}:${db.id}:${row.id}:${prop.id}`;
+  const p = { ...props, mayWrite };
+  switch (prop.type) {
+    case "title": case "text": case "number": case "url": case "email": case "phone": return <TextEditor key={key} {...p} />;
+    case "place": return <PlaceEditor key={key} {...p} />;
+    case "select": case "status": case "multiSelect": return <OptionsEditor key={key} {...p} />;
+    case "date": return <DateEditor key={key} {...p} />;
+    case "person": return <ListEditor key={key} {...p} kind="person" />;
+    case "files": return <FilesEditor key={key} {...p} />;
+    case "relation": return <RelationEditor key={key} {...p} />;
     default: return null;
   }
 }
 
-function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialText, typeAhead }: CellEditorProps) {
+function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialText, typeAhead, mayWrite }: CellFieldProps) {
   const { store, db } = useDB();
-  const [text, setText] = useState(initialText ?? editText(row, prop));
+  // Was beim Öffnen dastand: ein unberührtes Feld schreibt nichts, auch wenn der Wert inzwischen von woanders neu ist.
+  const [opened] = useState(() => editText(row, prop));
+  const [text, setText] = useState(initialText ?? opened);
   const [invalid, setInvalid] = useState(false);
   const done = useRef(false);
   const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
@@ -99,7 +129,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     if (done.current) return true;
     // Buffered input and Enter can arrive together, before React has rendered the new title.
     const value = taskTitle ? field.current?.value ?? text : text;
-    if (value === editText(row, prop)) { done.current = true; return true; }
+    if (!mayWrite() || (value === opened && initialText === undefined) || value === editText(store.blocks.get(row.id) ?? row, prop)) { done.current = true; return true; }
     const v = parseTextInput(prop.type, value, prop.numberFormat);
     if (v === undefined) { setInvalid(true); return false; }
     done.current = true;
@@ -107,18 +137,30 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     else setValue(store, row.id, prop.id, v);
     return true;
   };
+  // Verschwindet das Feld, ohne geschlossen zu werden (Vor/Zurück im Peek, Ansichtswechsel), kommt der Text noch in seine Zelle.
+  // Als Layout-Effekt: Tabelle und Peek räumen eine leere neue Aufgabe in einem gewöhnlichen Effekt weg (logic/draftRow.ts),
+  // und beim Abbau räumt React die Eltern vor den Kindern auf. Der Text muss vorher in der Zeile stehen.
+  const typed = useRef(false);
+  const commitNow = useRef(commit);
+  commitNow.current = commit;
+  useLayoutEffect(() => {
+    done.current = false;
+    return () => { if (typed.current && !store.isReadOnly) commitNow.current(); };
+  }, [store]);
+  /** Eine neue Aufgabe ohne Namen und ohne Angaben bleibt nicht stehen (logic/draftRow.ts). */
+  const leave = () => { if (prop.type === "title") dropDraft(store, row.id); };
   const multiline = prop.type === "text";
   const common = {
     className: "dbui-input" + (invalid ? " invalid" : ""),
     value: text,
     "aria-label": prop.name,
     "aria-invalid": invalid || undefined,
-    onChange: (e: { target: { value: string } }) => { setText(e.target.value); setInvalid(false); },
+    onChange: (e: { target: { value: string } }) => { typed.current = true; setText(e.target.value); setInvalid(false); },
     onKeyDown: (e: React.KeyboardEvent) => {
       if (taskTitle && (e.nativeEvent.isComposing || e.keyCode === 229)) return;
       if (e.key === "Enter" && !(multiline && e.shiftKey)) {
         e.preventDefault();
-        if (commit()) { onClose(); onCommitNext?.(); }
+        if (commit()) { leave(); onClose(); onCommitNext?.(); }
         return;
       }
       if (e.key === "Tab" && onTab && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -129,7 +171,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     ref: (el: HTMLInputElement | HTMLTextAreaElement | null) => { field.current = el; },
   };
   return (
-    <Popover anchor={anchor} onClose={() => { commit(); onClose(); }} cover matchWidth className={"dbui-cell-editor" + (isPicking ? " picking" : "")} label={`Edit ${prop.name}`}>
+    <Popover anchor={anchor} onClose={(by) => { commit(); /* Tabelle: ein Klick kann noch derselben Zeile gelten */ if (by || !onTab) leave(); onClose(); }} cover matchWidth className={"dbui-cell-editor" + (isPicking ? " picking" : "")} label={`Edit ${prop.name}`}>
       {multiline
         ? <><textarea rows={3} {...common} onInput={onInput} />{invalid && <p className="dbui-hint danger">Enter a number</p>}
             {/* Am <body>, nicht im Feld: sonst nähmen die Regeln der Zelle dem Suchfeld Rahmen und Fokusring. */}
@@ -144,7 +186,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
             }), document.body)}</>
         // BSD-375: einzeilige Zellen bearbeiten in einem BasedField (gleiches Feld wie überall in Based), Label nur für Screenreader.
         : <BasedField label={prop.name} labelHidden value={text} type={prop.type === "email" ? "email" : "text"} {...(prop.type === "number" ? { inputMode: "decimal" as const } : {})}
-            {...(invalid ? { error: "Enter a number" } : {})} onChange={(v) => { setText(v); setInvalid(false); }}
+            {...(invalid ? { error: "Enter a number" } : {})} onChange={(v) => { typed.current = true; setText(v); setInvalid(false); }}
             inputRef={(el) => {
               field.current = el;
               if (el && taskTitle) el.dataset.taskTitleRow = row.id;
@@ -309,7 +351,7 @@ function ListEditor({ row, prop, anchor, onClose, kind }: CellEditorProps & { ki
   );
 }
 
-function FilesEditor({ row, prop, anchor, onClose }: CellEditorProps) {
+function FilesEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldProps) {
   const { store } = useDB();
   const host = useContext(ShellSlots).files;
   const files = storedFiles(row, prop);
@@ -330,7 +372,8 @@ function FilesEditor({ row, prop, anchor, onClose }: CellEditorProps) {
         const id = await host.upload(f);
         added.push({ name: f.name, asset: { id, name: f.name, size: f.size, ...(f.type ? { mime: f.type } : {}) } });
       }
-      save([...storedFiles(store.blocks.get(row.id) ?? row, prop), ...added]);
+      // Der Upload kann dauern: inzwischen gesperrt oder das Feld ist weg.
+      if (mayWrite()) save([...storedFiles(store.blocks.get(row.id) ?? row, prop), ...added]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

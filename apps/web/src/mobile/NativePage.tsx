@@ -3,9 +3,9 @@
 //
 // Eine Seite mit Text in der iPhone-App: Titel, Zeichen und Backlinks als Teil `page`, der Text darunter über PageText.
 // Gezeichnet in apps/mobile/ios/App/Screens (PageScreen.swift, PageTextView.swift).
-import { pageCover, setPageIcon, type Block, type WorkspaceStore } from "@based/core";
-import { ASSET_URL_PREFIX, isEmojiIcon, findMentions, slashItemsFor, useLiveText, type SlashItem } from "@based/editor";
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { isBoardPage, pageCover, setPageIcon, type Block, type WorkspaceStore } from "@based/core";
+import { ASSET_URL_PREFIX, isEmojiIcon, findMentions, slashItemsFor, useLiveText, watchAppearance, type SlashItem } from "@based/editor";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBacklinks } from "../components/Backlinks.js";
 import { objectSearch, pageDirectory, usePageCollab } from "../editorSlot.js";
 import type { IconName } from "../icons.js";
@@ -13,8 +13,10 @@ import { hiddenBlockTypes } from "../shell/beta.js";
 import { stopTypedAhead, takeFreshPage } from "../shell/freshPage.js";
 import { pushOpenLinks } from "../shell/openLinks.js";
 import type { StoreClient } from "../worker/client.js";
+import { coverSource, iconSource, look } from "./nativePaint.js";
 import { picture } from "./nativePicture.js";
-import { nativeRows, pageLead, sendPart, symbolLead, useNativePart, type NativeLead } from "./nativeScreens.js";
+import { nativeRows, nativeScreens, pageLead, sendPart, symbolLead, useNativePart, type NativeLead, type NativeNote } from "./nativeScreens.js";
+import { useNativeThings } from "./NativeThings.js";
 import { nativePageFits, PageText, type PageEdit } from "./pageText.js";
 
 /** Zeichen von iOS zu den Einträgen hinter „/“; die Namen sind die aus slash.ts. */
@@ -29,15 +31,13 @@ const SLASH: Partial<Record<SlashItem["icon"], string>> = {
 /** Bild als Zeichen oder Cover, wie es im Record steht. */
 const sourceOf = (value: { asset?: { id: string }; url?: string } | undefined) => (value?.asset ? ASSET_URL_PREFIX + value.asset.id : value?.url);
 
-/** Steht diese Seite ganz in iOS? Was dort noch fehlt (Tabellen, Datenbanken in der Seite, Verläufe als Cover), zeichnet das Web. */
-export function pageDrawnNatively(store: WorkspaceStore, page: Block): boolean {
-  const cover = pageCover(store, page.id), icon = page.props?.icon as unknown;
-  return page.type === "page" && (!cover || "asset" in cover || "url" in cover)
-    && (typeof icon !== "string" || !icon || isEmojiIcon(icon)) && nativePageFits(store, page.id);
+/** Steht diese Seite ganz in iOS? Was dort noch fehlt (pageThings.ts, `NEEDS_WEB`), zeichnet das Web. */
+export function pageDrawnNatively(store: WorkspaceStore, page: Block, readOnly = false): boolean {
+  return page.type === "page" && !isBoardPage(page) && nativePageFits(store, page.id, readOnly, nativeScreens("pages"));
 }
 
-export function NativePage({ client, store, page, title, detail, readOnly, find, onOpenPage }: {
-  client: StoreClient; store: WorkspaceStore; page: Block; title: string; detail?: string | undefined; readOnly: boolean; /** ⌘F und „Find in page“ zählen hoch. */ find?: number | undefined; onOpenPage: (id: string) => void;
+export function NativePage({ client, store, page, title, detail, readOnly, notes, onNote, find, onOpenPage, onWeb }: {
+  client: StoreClient; store: WorkspaceStore; page: Block; title: string; detail?: string | undefined; readOnly: boolean; /** Papierkorb, Sperre, Import … (pageNotes.ts). */ notes: NativeNote[]; onNote: (note: string, button: string) => void; /** ⌘F und „Find in page“ zählen hoch. */ find?: number | undefined; onOpenPage: (id: string) => void; /** Diese Seite im Editor des Webs öffnen. */ onWeb: () => void;
 }) {
   const pageID = page.id;
   useLiveText(store, pageID, usePageCollab(pageID));
@@ -48,14 +48,17 @@ export function NativePage({ client, store, page, title, detail, readOnly, find,
   });
   const openMade = useEffectEvent((id: string) => onOpenPage(id));
   const text = useRef<PageText | undefined>(undefined);
+  const cards = nativeScreens("pages"), made = useNativeThings({ client, store, pageID, readOnly, later: () => text.current?.later(), open: onOpenPage, web: onWeb });
+  const things = cards ? made.things : undefined, linkDatabase = cards ? made.linkDatabase : undefined;
   useEffect(() => {
     const pages = pageDirectory(), objects = objectSearch(), hidden = hiddenBlockTypes();
     const lead = (id: string): NativeLead => { const ref = pages?.get(id); return pageLead(ref?.icon, ref?.kind === "database" || store.blocks.get(id)?.type === "databasePage"); };
     const made = new PageText({
-      store, pageID, send: (patch) => sendPart("text", patch),
+      // Passte ein Stück nicht zu dem, was die Hülle hat, ist nichts davon angekommen: noch einmal von vorn.
+      store, pageID, send: (patch) => sendPart("text", patch, () => { if (!patch.first && text.current === made) made.again(); }),
       page: (id) => ({ title: pages?.get(id)?.title ?? "", lead: lead(id) }),
-      // Eine Ansicht verknüpfen, Formeln im Text und „Ask AI“ brauchen eigene Fenster; die gibt es in iOS noch nicht.
-      slash: slashItemsFor(false, hidden).filter((i) => !i.linkDatabase && !i.inline),
+      // Formeln im Text und „Ask AI“ brauchen eigene Fenster; die gibt es in iOS noch nicht.
+      slash: slashItemsFor(false, hidden).filter((i) => !i.inline && (cards || !i.linkDatabase)), ...(things ? { things } : {}), ...(linkDatabase ? { linkDatabase } : {}),
       slashLead: (item) => ({ symbol: SLASH[item.icon] ?? "plus" }),
       mentions: (query) => findMentions(store, pageID, query, { pages, objects, mayCreate: true }),
       mentionLead: (item) => (item.kind === "page" ? pageLead(item.ref.icon, item.ref.kind === "database") : item.kind === "date" ? symbolLead("calendar") : item.kind === "new" ? symbolLead("plus") : symbolLead((item.ref.icon ?? "link") as IconName)),
@@ -65,7 +68,8 @@ export function NativePage({ client, store, page, title, detail, readOnly, find,
     made.start();
     const off = pages?.subscribe(() => made.later());
     return () => { off?.(); made.stop(); if (text.current === made) text.current = undefined; };
-  }, [store, pageID]);
+  }, [store, pageID, things, linkDatabase]);
+  useEffect(() => { if (!readOnly) text.current?.unpeek(); }, [readOnly]);
 
   // Neu angelegt: Die Schreibmarke steht im Titel, wie am Rechner.
   const [focus, setFocus] = useState<{ at: "title" | "end"; rev: number }>();
@@ -80,6 +84,7 @@ export function NativePage({ client, store, page, title, detail, readOnly, find,
   const written = useRef(saved);
   useEffect(() => { written.current = saved; }, [saved]);
   const rename = (next: string) => {
+    if (readOnly) return;
     const expected = written.current;
     written.current = next;
     // Wurde der Titel inzwischen woanders geändert, gilt, was hier geschrieben wird: Wer tippt, sieht seinen Text.
@@ -90,19 +95,19 @@ export function NativePage({ client, store, page, title, detail, readOnly, find,
   const showLinks = page.props?.format?.hideBacklinks !== true;
   const rows = nativeRows();
   const icon = page.props?.icon as { asset?: { id: string }; url?: string } | string | undefined;
-  const cover = useMemo(() => {
-    const c = pageCover(store, pageID);
-    return c && ("asset" in c ? sourceOf({ asset: c.asset._0 }) : "url" in c ? c.url._0 : undefined);
-  }, [store, pageID, page]);
-  const picturedIcon = typeof icon === "object" ? sourceOf(icon) : undefined;
+  // Verläufe, Farben und Zeichen aus dem Icon-Satz malt das Web in den Farben von gerade (nativePaint.ts).
+  useSyncExternalStore(watchAppearance, look);
+  const c = pageCover(store, pageID), cover = c && ("asset" in c ? sourceOf({ asset: c.asset._0 }) : "url" in c ? c.url._0 : coverSource(c));
+  const picturedIcon = typeof icon === "object" ? sourceOf(icon) : typeof icon === "string" ? iconSource(icon) : undefined;
   useNativePart("page", {
-    page: pageID, title: saved, ...(typeof icon === "string" && icon ? { icon } : {}), ...(picturedIcon ? { iconImage: picturedIcon } : {}), ...(detail ? { detail } : {}), ...(cover ? { cover } : {}), ...(readOnly ? { readOnly: true as const } : {}),
+    page: pageID, title: saved, ...(typeof icon === "string" && isEmojiIcon(icon) ? { icon } : {}), ...(picturedIcon ? { iconImage: picturedIcon } : {}), ...(detail ? { detail } : {}), ...(cover ? { cover } : {}), ...(readOnly ? { readOnly: true as const } : {}),
     links: showLinks ? links.map((p) => rows.row({ id: p.id, title: p.title || "Untitled", lead: pageLead(p.icon, p.kind === "database") }, () => onOpenPage(p.id))) : [],
     ...(showLinks && links.length ? { linksTitle: `${links.length} ${links.length === 1 ? "backlink" : "backlinks"}` } : {}),
-    ...(focus ? { focus } : {}), ...(find ? { find } : {}),
+    ...(focus && !readOnly ? { focus } : {}), ...(find ? { find } : {}), ...(notes.length ? { notes } : {}),
   }, {
-    ...rows.on,
-    edit: (feed: string, rev: number, seq: number, edit: PageEdit) => { if (!readOnly) text.current?.edit(feed, rev, seq, edit); },
+    ...rows.on, ...made.on,
+    edit: (feed: string, rev: number, seq: number, edit: PageEdit) => { if (readOnly) text.current?.refuse(feed, seq); else text.current?.edit(feed, rev, seq, edit); },
+    fold: (id: string) => { if (readOnly) text.current?.peek(id); }, note: onNote,
     copy: (from: number, to: number, rev?: number) => text.current?.copy(from, to, rev),
     title: rename, open, image: picture,
     icon: (emoji: string) => { if (!readOnly) setPageIcon(store, pageID, emoji || undefined); },

@@ -24,6 +24,7 @@ Was gezeichnet wird und wie es sich verhält, steht in `docs/design/elements.md`
 - Die Zurück-Geste von Android ersetzt das Wischen vom linken Rand.
 - Kein Widget und keine Uhr-App.
 
+- Was Compose noch nicht zeichnet, steht als `lacks` in `bridge.js` und bleibt im Web (`nativeScreens("…")` in `nativeScreens.ts`). Ein neuer Schirm der iPhone-App braucht dort einen Namen, bis es ihn hier gibt.
 - Ein Tipp auf einen Schirm in Compose gilt der WebView nicht als Geste. Links, Dateiauswahl und Kopieren übernimmt
   deshalb die App (`bridge.js`). Anmeldungen, die an `127.0.0.1` zurückkommen müssten, gehen nur am Computer.
 

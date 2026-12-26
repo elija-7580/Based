@@ -81,13 +81,14 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
       // Ganz öffnen und zurück (24.12.2026): dieselbe Taste mit Shift, derselbe Weg wie der Knopf im Chat-Kopf.
       if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
-        if (onPage) { setOpenSaved(true); history.leaveArea("chat"); }
+        // Das Panel kennt nur den allgemeinen Chat: aus dem Chat eines Projekts ginge sonst ein fremdes Gespräch auf.
+        if (onPage) { if (!(route.name === "chat" && route.projectID)) setOpenSaved(true); history.leaveArea("chat"); }
         else { setOpenSaved(false); history.navigate({ name: "chat" }); }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onPage, history, setOpenSaved]);
+  }, [open, onPage, route, history, setOpenSaved]);
 
   // BSD-607: Schwebendes Panel schließt wie die schwebende Seitenleiste (Sidebar.tsx) mit Escape und bei Klick
   // daneben; der AI-Knopf der Kopfzeile schaltet selbst.

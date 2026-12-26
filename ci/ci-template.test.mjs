@@ -182,3 +182,24 @@ test("jeder Spec, der offline geht, läuft mit dem ausgelieferten Offline-Worker
   assert.ok(offline.length >= 9);
   assert.deepEqual(offline.filter(([, s]) => !/await fullShell\(/.test(s)).map(([f]) => f), [], "fullShell aus e2e/full-shell.ts aufrufen");
 });
+
+// 26.12.2026: activity-log und add-device starteten ihren Server auf demselben Port; liefen beide zugleich, sprach der eine
+// Test mit dem Server des anderen und scheiterte an dessen Token.
+test("jeder E2E-Server hat seinen eigenen Port, in beiden Browsern", () => {
+  const dir = join(here, "../apps/web/e2e");
+  const used = new Map();
+  for (const file of readdirSync(dir).filter((f) => f.endsWith(".ts"))) {
+    for (const line of readFileSync(join(dir, file), "utf8").split("\n")) {
+      const sum = /= 20_000 \+ (.*)$/.exec(line)?.[1];
+      if (!sum) continue;
+      const numbers = (text) => [...text.matchAll(/(?<![\w"])\d[\d_]*/g)].map((m) => Number(m[0].replaceAll("_", "")));
+      const webkit = numbers(/browserName === "webkit" \? ([\d_]+)/.exec(sum)?.[1] ?? "0")[0];
+      const offsets = numbers(sum.replace(/\(browserName [^)]*\)/, "").replace(/\/\/.*$/, ""));
+      for (const port of new Set((offsets.length ? offsets : [0]).flatMap((n) => [n, n + webkit]))) {
+        assert.ok(!used.has(port), `${file} und ${used.get(port)} benutzen beide 20000 + Webport + ${port}`);
+        used.set(port, file);
+      }
+    }
+  }
+  assert.ok(used.size > 30, "die Zeilen mit den Ports wurden nicht gefunden");
+});

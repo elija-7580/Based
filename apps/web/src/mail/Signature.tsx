@@ -27,30 +27,26 @@ export function useFrameStyle() {
   return style;
 }
 
+/** Das Dokument einer HTML-Signatur. Skripte laufen im Rahmen ohnehin nicht (sandbox, CSP); ohne sie meldet der Browser auch keinen Versuch. */
+export const signatureDocument = (html: string, frame: ReturnType<typeof useFrameStyle>, phone = false) =>
+  mailDocument(html.replace(/<script\b[\s\S]*?(?:<\/script\s*>|$)/gi, ""), { images: true, ...frame, ...(phone ? { phone } : {}) });
+
 /** HTML-Signatur im abgeschotteten Rahmen (feste Höhe, rollt bei Bedarf). */
 export function SignatureFrame({ html, title, testID }: { html: string; title: string; testID?: string }) {
   const frame = useFrameStyle();
-  // Skripte laufen im Rahmen ohnehin nicht (sandbox, CSP); ohne sie meldet der Browser auch keinen Versuch.
-  const doc = useMemo(() => mailDocument(html.replace(/<script\b[\s\S]*?(?:<\/script\s*>|$)/gi, ""), { images: true, ...frame }), [html, frame]);
+  const doc = useMemo(() => signatureDocument(html, frame), [html, frame]);
   return <iframe className="mail-signature-frame" data-testid={testID} title={title} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" srcDoc={doc} />;
 }
+
+export const slotHint = (slot: SignatureSlot) => (slot === "signature" ? "New messages and fallback" : "Overrides the default");
 
 type Kind = "plain" | "html";
 const KINDS = [{ id: "plain", label: "Plain text" }, { id: "html", label: "HTML" }] as const;
 
-function SignatureForm({ account, store, onClose }: { account: MailAccount; store: MailStore; onClose: () => void }) {
+/** Stand, Prüfung und Speichern der Signaturen eines Kontos. Der Dialog und die iPhone-App (mobile/NativeMailSignature.tsx) teilen sich das. */
+export function useSignatureForm(account: MailAccount, store: MailStore, onClose: () => void) {
   const [slot, setSlot] = useState<SignatureSlot>("signature");
   const [edits, setEdits] = useState<Partial<Record<SignatureSlot, { kind: Kind; text: string; html: string }>>>({});
-  const form = useRef<HTMLDivElement>(null);
-  // The context chooser now precedes the editor. Return to the text field when the dialog
-  // opens and when a slot changes, even in browsers that focus the first dialog button.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const editor = form.current?.querySelector("textarea");
-      if (editor && document.activeElement !== editor) editor.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [slot]);
   const current = account[slot];
   const { kind, text, html } = edits[slot] ?? { kind: current?.html ? "html" : "plain", text: current?.text ?? "", html: current?.html ?? "" };
   const edit = (change: Partial<{ kind: Kind; text: string; html: string }>) => {
@@ -93,6 +89,22 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
       setBusy(false);
     }
   };
+  const note = !empty ? undefined : slot !== "signature" ? "Leave blank to use the default." : current ? "Save to remove the signature. Reply and forward signatures stay unchanged." : kind === "html" ? "No signature yet. Paste HTML to preview it." : "No signature yet.";
+  return { slot, setSlot, kind, text, html, edit, busy, error, empty, note, save, changed: Object.keys(edits).length > 0 };
+}
+
+function SignatureForm({ account, store, onClose }: { account: MailAccount; store: MailStore; onClose: () => void }) {
+  const { slot, setSlot, kind, text, html, edit, busy, error, empty, note, save } = useSignatureForm(account, store, onClose);
+  const form = useRef<HTMLDivElement>(null);
+  // The context chooser now precedes the editor. Return to the text field when the dialog
+  // opens and when a slot changes, even in browsers that focus the first dialog button.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const editor = form.current?.querySelector("textarea");
+      if (editor && document.activeElement !== editor) editor.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [slot]);
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); void save(); }
   };
@@ -101,7 +113,7 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
     <div ref={form} className="mail-form" data-testid="mail-signature-form" onKeyDown={onKey}>
       <div className="mail-form-fields">
         <BasedPicker label="Use for" value={slot} options={SIGNATURE_CONTEXTS.map(context => ({ ...context,
-          description: context.id === "signature" ? "New messages and fallback" : "Overrides the default",
+          description: slotHint(context.id),
         }))} onChange={id => setSlot(id as SignatureSlot)} />
         <div className="mail-signature-kind"><BasedSwitcher label="Signature format" items={KINDS} value={kind} onChange={(k) => { edit({ kind: k as Kind }); }} disabled={busy} testID="mail-signature-kind" /></div>
         {kind === "plain" ? (
@@ -120,7 +132,7 @@ function SignatureForm({ account, store, onClose }: { account: MailAccount; stor
             )}
           </>
         )}
-        {empty ? <p className="t-desc mail-form-note" data-testid="mail-signature-empty">{slot !== "signature" ? "Leave blank to use the default." : current ? "Save to remove the signature. Reply and forward signatures stay unchanged." : kind === "html" ? "No signature yet. Paste HTML to preview it." : "No signature yet."}</p> : null}
+        {note ? <p className="t-desc mail-form-note" data-testid="mail-signature-empty">{note}</p> : null}
         {error ? <p className="mail-form-alert" role="alert" data-testid="mail-signature-error">{error}</p> : null}
       </div>
       <div className="mail-form-actions">

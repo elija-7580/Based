@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, it } from "vitest";
-import { deliveryDraft, deliveryPreset, deliveryTime } from "./delivery.js";
+import { deliveryChoice, deliveryDraft, deliveryPreset, deliveryTime } from "./delivery.js";
 
 it("uses local dates across year boundaries and rejects normalized invalid dates", () => {
   const tomorrow = deliveryPreset("tomorrow", new Date(2026, 11, 31, 23, 44));
@@ -21,4 +21,11 @@ it("restores the signed text and binary files without attaching a second signatu
   });
   expect(draft).toMatchObject({ mode: "new", restoredHTML: "<b>Signed</b>", signature: false, replyTo: "original", bcc: "me@example.org", showCc: true });
   expect(Array.from(new Uint8Array(await draft.files![0]!.arrayBuffer()))).toEqual([0, 255, 128]);
+});
+
+it("follows the sender account until a delivery was chosen, and never turns a chosen time into now", () => {
+  const preset = deliveryPreset("tomorrow");
+  expect(deliveryChoice(undefined, preset, true).mode).toBe("10");
+  expect(deliveryChoice(undefined, preset, false).mode).toBe("now");
+  expect(deliveryChoice(preset, preset, false).mode).toBe("later");
 });

@@ -21,7 +21,7 @@ let serverURL: string;
 let gateURL: string;
 
 test.beforeAll(async ({ browserName }) => {
-  const port = 20_000 + webPort + 700 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 4300 + (browserName === "webkit" ? 100 : 0);
   serverURL = `http://127.0.0.1:${port}`;
   gateURL = `http://127.0.0.1:${port + 50}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-share-gate-"));

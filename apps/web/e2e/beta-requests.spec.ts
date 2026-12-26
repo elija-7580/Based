@@ -27,7 +27,7 @@ let serverURL: string;
 
 test.beforeAll(async ({ browserName }) => {
   if (!BETA) return;
-  const port = 20_000 + webPort + 1300 + (browserName === "webkit" ? 50 : 0);
+  const port = 20_000 + webPort + 4500 + (browserName === "webkit" ? 50 : 0);
   serverURL = `http://127.0.0.1:${port}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-beta-requests-"));
   server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", `http://localhost:${webPort}`], {

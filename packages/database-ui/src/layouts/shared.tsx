@@ -15,7 +15,7 @@ import { rowTitle } from "../logic/rowTitle.js";
 import { Icon, MenuItem, MenuSeparator, OptionPill, Popover, type Anchor } from "../ui.js";
 
 /** Werte einer neuen Zeile: Gruppe, in der sie entsteht, und eindeutige „ist“-Filter (damit sie sichtbar bleibt). */
-export function newRowValues(db: Database, view: DatabaseView, groupProp: PropertySchema | undefined, groupID: string | null): Record<string, PropertyValue> {
+export function newRowValues(db: Database, view: DatabaseView, groupProp: PropertySchema | undefined, groupID: string | null, lane?: { propertyID: string; id: string }): Record<string, PropertyValue> {
   const out: Record<string, PropertyValue> = {};
   const f = view.filter;
   if (f && f.combinator === "and") {
@@ -30,10 +30,12 @@ export function newRowValues(db: Database, view: DatabaseView, groupProp: Proper
       else if (["text", "url", "email", "phone"].includes(p.type) && v[0] === "text" && c.op === "equals") out[p.id] = pv(p.type, v[1]);
     }
   }
-  if (groupProp && groupID !== null && groupProp.type !== "title") {
-    const v = valueForGroup({ id: "", type: "page", parent: "", sk: "", createdAt: 0, updatedAt: 0 }, groupProp, undefined, groupID);
-    if (v) out[groupProp.id] = v;
-    else if (v === null) delete out[groupProp.id];
+  // In einer Bahn des Boards gilt deren Wert zusätzlich zu dem der Spalte (jede Art, nach der Bahnen gehen).
+  for (const [p, id] of [[groupProp, groupID], [lane && propertyOf(db, lane.propertyID), lane?.id ?? null]] as const) {
+    if (!p || id === null || p.type === "title") continue;
+    const v = valueForGroup({ id: "", type: "page", parent: "", sk: "", createdAt: 0, updatedAt: 0 }, p, undefined, id);
+    if (v) out[p.id] = v;
+    else if (v === null) delete out[p.id];
   }
   return out;
 }
@@ -44,6 +46,9 @@ export function groupProperty(db: Database, view: DatabaseView): PropertySchema 
   if (view.type === "board") return db.properties.find((p) => p.type === "status" || p.type === "select");
   return undefined;
 }
+
+/** Wonach sich gruppieren lässt: im Browser unter „Group by“, in der iPhone-App an einem Board ohne Gruppe. */
+export const groupable = (db: Database) => db.properties.filter((p) => !["button", "files", "relation", "rollup", "formula"].includes(p.type));
 
 export interface NoteAction { text: string; label: string; run: () => void }
 /** Hinweis nach einer Geste am Telefon („Completed · Undo“): schwebt über der Leiste und geht nach einigen Sekunden von selbst. */
@@ -61,12 +66,12 @@ export function GestureNote({ note, onDone }: { note: NoteAction; onDone: () => 
 }
 
 /** Neue Zeile anlegen; gibt die ID zurück. */
-export function useAddRow(view: DatabaseView) {
+export function useAddRow(view: DatabaseView, lane?: { propertyID: string; id: string }) {
   const { store, db, scope, engine } = useDB();
   return (groupID: string | null, option?: { before: string } | { after: string } | { title: string; position?: { before: string } | { after: string } | "start" }) => {
     if (hasAppRows(store, db)) return undefined;
     const shown = scoped(view, scope);
-    const id = addRow(store, db.id, { values: newRowValues(db, shown, groupProperty(db, view), groupID),
+    const id = addRow(store, db.id, { values: newRowValues(db, shown, groupProperty(db, view), groupID, lane),
       ...(option && ("title" in option ? option : { position: option })) });
     if (id) engine.keep(shown, id);
     return id;
@@ -212,8 +217,8 @@ export const CardBody = memo(function CardBody({ row, props, onEditTitle }: { ro
         </button>
       </div>
       {props.filter((p) => hasValue(row, p)).map((p) => (
-        <div key={p.id} className="dbui-card-field" title={p.name}>
-          <CellView row={row} prop={p} compact onToggleCheckbox={() => {
+        <div key={p.id} className="dbui-card-field" data-text={p.type === "text" ? "" : undefined} title={p.name}>
+          <CellView row={row} prop={p} compact {...(p.type === "text" ? { wrap: true } : {})} onToggleCheckbox={() => {
             const c = valueCase(row.values?.[p.id]);
             setValue(store, row.id, p.id, pv("checkbox", !(c?.[0] === "checkbox" && c[1] === true)));
           }} />

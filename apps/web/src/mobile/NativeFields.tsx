@@ -9,8 +9,8 @@ import { readMentions } from "../shell/composeMention.js";
 import { useNativePart, type NativeProperty } from "./nativeScreens.js";
 
 /** Zeichen von iOS je Art eines Feldes. */
-const FIELD: Record<string, string> = {
-  text: "text.alignleft", number: "number", select: "chevron.down.circle", multiSelect: "tag", status: "circle.lefthalf.filled", date: "calendar", person: "person", files: "paperclip", checkbox: "checkmark.square",
+export const FIELD: Record<string, string> = {
+  title: "textformat", text: "text.alignleft", number: "number", select: "chevron.down.circle", multiSelect: "tag", status: "circle.lefthalf.filled", date: "calendar", person: "person", files: "paperclip", checkbox: "checkmark.square",
   url: "link", email: "envelope", phone: "phone", place: "mappin.and.ellipse", relation: "arrow.up.right.square", rollup: "magnifyingglass", formula: "function", uniqueID: "number.square",
   createdTime: "clock", lastEditedTime: "clock", createdBy: "person.crop.circle", lastEditedBy: "person.crop.circle",
 };

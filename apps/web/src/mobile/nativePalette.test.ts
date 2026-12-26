@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 const at = (path: string) => readFileSync(new URL("../../../../" + path, import.meta.url), "utf8");
 
 it.each([
-  ["SwiftUI", "apps/mobile/ios/App/Screens/Palette.swift", 31],
+  ["SwiftUI", "apps/mobile/ios/App/Screens/Palette.swift", 32],
   ["Compose", "apps/android/app/src/main/java/com/friedrichulrich/based/ui/Look.kt", 31],
 ])("%s hat dieselben Farben wie tokens.json", (_, file, count) => {
   const values = new Map<string, string>();

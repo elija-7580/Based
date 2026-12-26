@@ -38,5 +38,6 @@
 
 .page-icon-row:has(.page-assign) { flex-wrap: wrap; }
 @media (hover: hover) and (pointer: fine) {
-  .page-head:not(:hover) .page-assign:not(:focus-within) { opacity: 0; }
+  .page-head .page-assign { opacity: 0; }
+  .page-head:hover .page-assign, .page-head .page-assign:focus-within { opacity: 1; }
 }

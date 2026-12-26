@@ -19,7 +19,7 @@ export async function openMoreArea(page: Page, area: MoreArea) {
   const rail = page.getByTestId("rail");
   if (area === "meetings") {
     await rail.getByRole("button", { name: "Calendar", exact: true }).click();
-    await page.getByTestId("calendar-nav-meetings").click();
+    await page.getByTestId("calls-view-meetings").click();
     return;
   }
   await rail.getByRole("button", { name: "Library", exact: true }).click();

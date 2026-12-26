@@ -33,7 +33,7 @@ async function stop() {
 }
 
 test.beforeAll(async ({ browserName }) => {
-  const port = 20_000 + webPort + 1_300 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 4700 + (browserName === "webkit" ? 100 : 0);
   serverURL = `http://127.0.0.1:${port}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-restart-"));
   const root = realpathSync(mkdtempSync(join(dataDir, "root-")));

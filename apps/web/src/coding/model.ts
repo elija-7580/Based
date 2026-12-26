@@ -1,7 +1,7 @@
 // BSD-223 Teil 4: Zustand der Coding-Ansicht (#coding). Spricht über `CodingClient` mit dem based-server:
 // Sitzungsliste, gewählte Sitzung (Ereignisse per Long-Poll), Freigabe-Inbox (Long-Poll auf die Version).
 // Läuft im Hauptthread; ein Modell je Server-Konfiguration.
-import { CodingClient, codingErrorMessage, foldTranscript, type CodingAgentInfo, type CodingSessionView, type FileMatch, type InboxItem, type StoredChatEvent, type TranscriptItem } from "@based/brain";
+import { CodingAPIError, CodingClient, codingErrorMessage, foldTranscript, type CodingAgentInfo, type CodingSessionView, type FileMatch, type InboxItem, type StoredChatEvent, type TranscriptItem } from "@based/brain";
 
 export interface CodingUIState {
   agents: CodingAgentInfo[];
@@ -26,11 +26,12 @@ export class CodingModel {
   private inboxLoop: AbortController | undefined;
   private started = false;
   /**
-   * BSD-408: Jede ⇧Tab-Änderung zählt hoch. Eine Antwort (Long-Poll der Ereignisse oder ein älteres set_mode), die
-   * vor der letzten lokalen Änderung angefragt wurde, kennt den neuen Modus noch nicht und darf ihn nicht überschreiben.
+   * BSD-408: Jede Änderung von hier zählt hoch, getrennt für die Rechte (`mode`) und den Modus des Agenten (⇧Tab).
+   * Eine Antwort, die vor der letzten lokalen Änderung angefragt wurde, kennt den neuen Wert noch nicht und darf ihn
+   * nicht überschreiben. `chain`: je Feld geht eine Anfrage nach der anderen hinaus. Sonst könnten zwei Änderungen den
+   * Server vertauscht erreichen, und die ältere, vielleicht weitere Erlaubnis bliebe stehen.
    */
-  private modeEpoch = 0;
-  private modePending = 0;
+  private readonly changes = new Map<string, { epoch: number; pending: number; chain: Promise<unknown>; confirmed: string | undefined }>();
 
   constructor(opts: { url: string; token: string; fetch?: typeof fetch }, private readonly retryMs = 3000) {
     this.client = new CodingClient(opts);
@@ -116,22 +117,40 @@ export class CodingModel {
 
   async setMode(mode: string): Promise<void> {
     const id = this.state.selected;
-    if (!id) return;
-    const s = await this.guard(() => this.client.setMode(id, mode));
-    if (s) this.patchSession(id, s);
+    // Die Rechte zeigen erst den neuen Wert, wenn der Server ihn bestätigt hat.
+    if (id) await this.change(id, "mode", () => this.client.setMode(id, mode));
   }
 
   /** BSD-313: Modus des Agenten (⇧Tab). */
   async setAgentMode(mode: string): Promise<void> {
     const id = this.state.selected;
     if (!id) return;
-    const prev = this.state.sessions.find((s) => s.id === id)?.agentMode;
-    const epoch = ++this.modeEpoch;
-    this.modePending++;
+    const done = this.change(id, "agentMode", () => this.client.setAgentMode(id, mode));
     this.patchSession(id, { agentMode: mode });
-    const s = await this.guard(() => this.client.setAgentMode(id, mode)).finally(() => { this.modePending--; });
-    if (epoch !== this.modeEpoch) return; // inzwischen erneut umgeschaltet: die neuere Anfrage entscheidet
-    this.patchSession(id, s ?? { agentMode: prev });
+    await done;
+  }
+
+  private changesOf(id: string, field: "mode" | "agentMode") {
+    const key = `${id}:${field}`;
+    let c = this.changes.get(key);
+    if (!c) this.changes.set(key, c = { epoch: 0, pending: 0, chain: Promise.resolve(), confirmed: undefined });
+    return c;
+  }
+
+  /** Ein Feld am Server ändern. Nur dieses Feld kommt aus der Antwort; das andere kann inzwischen neuer sein. */
+  private async change(id: string, field: "mode" | "agentMode", request: () => Promise<CodingSessionView>): Promise<void> {
+    const c = this.changesOf(id, field);
+    const epoch = ++c.epoch;
+    if (c.pending++ === 0) c.confirmed = this.state.sessions.find((s) => s.id === id)?.[field];
+    const run = c.chain.then(async () => {
+      // Schon wieder umgeschaltet, bevor diese Anfrage dran war: nur die neueste zählt.
+      if (epoch !== c.epoch) return;
+      const s = await this.guard(request);
+      if (s) c.confirmed = s[field];
+    }).finally(() => { c.pending--; });
+    c.chain = run;
+    await run;
+    if (epoch === c.epoch) this.patchSession(id, { [field]: c.confirmed } as Partial<CodingSessionView>);
   }
 
   /** BSD-313: Dateien für „@“ (Fehler = keine Treffer, kein Banner). */
@@ -147,8 +166,12 @@ export class CodingModel {
   }
 
   async answer(itemId: string, optionId: string | undefined): Promise<void> {
-    await this.guard(() => this.client.answer(itemId, optionId));
-    this.set({ inbox: this.state.inbox.filter((i) => i.id !== itemId) });
+    const gone = await this.guard(async () => {
+      // 404: die Frage ist schon beantwortet oder abgebrochen. Bei jedem anderen Fehler wartet der Agent noch, sie bleibt stehen.
+      try { await this.client.answer(itemId, optionId); } catch (e) { if (!(e instanceof CodingAPIError && e.status === 404)) throw e; }
+      return true;
+    });
+    if (gone) this.set({ inbox: this.state.inbox.filter((i) => i.id !== itemId) });
   }
 
   private patchSession(id: string, patch: Partial<CodingSessionView>) {
@@ -161,15 +184,19 @@ export class CodingModel {
     let since = 0;
     while (!ctl.signal.aborted) {
       try {
-        const epoch = this.modeEpoch;
+        const mode = this.changesOf(id, "mode"), agent = this.changesOf(id, "agentMode");
+        const modeEpoch = mode.epoch, agentEpoch = agent.epoch;
         const r = await this.client.events(id, since, since === 0 ? 0 : LONG_POLL_MS, ctl.signal);
         if (ctl.signal.aborted) return;
         since = r.next;
         // BSD-313: Befehle und Modus des Agenten kommen mit jeder Antwort (auch ohne neue Ereignisse).
         if (r.session) {
           const cur = this.state.sessions.find((s) => s.id === id);
-          // Während ⇧Tab unterwegs ist oder seit der Anfrage umgeschaltet wurde, gilt der lokale Modus.
-          const agentMode = epoch === this.modeEpoch && this.modePending === 0 ? r.session.agentMode : cur?.agentMode;
+          // Während eine Änderung unterwegs ist oder seit der Anfrage eine kam, gilt der lokale Wert; sonst der des
+          // Servers, auch für die Rechte (ein anderes Gerät kann sie geändert haben).
+          const agentMode = agentEpoch === agent.epoch && agent.pending === 0 ? r.session.agentMode : cur?.agentMode;
+          const permission = modeEpoch === mode.epoch && mode.pending === 0 ? r.session.mode : cur?.mode;
+          if (cur && permission !== undefined && cur.mode !== permission) this.patchSession(id, { mode: permission });
           if (cur && (cur.agentMode !== agentMode || JSON.stringify(cur.commands) !== JSON.stringify(r.session.commands) || JSON.stringify(cur.modes) !== JSON.stringify(r.session.modes))) {
             this.patchSession(id, { agentMode, commands: r.session.commands, modes: r.session.modes });
           }

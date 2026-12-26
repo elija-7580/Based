@@ -34,6 +34,8 @@ export interface ConnectionAction {
   danger?: boolean;
   /** Text der Rückfrage (nur mit `danger`). */
   confirm?: string;
+  /** Anfang der Frage, wenn vor dem Namen mehr stehen muss als im Menü: „Enable sync for“ → „Enable sync for iCloud?“. */
+  confirmTitle?: string;
 }
 
 export interface ConnectionItem {

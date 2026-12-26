@@ -18,7 +18,7 @@ import type { StoreClient } from "../worker/client.js";
 
 export const OBJECT_ICON: Record<string, IconName> = {
   page: "page", task: "tasks", project: "board", person: "person", company: "buildings", call: "phone", file: "page", folder: "folder",
-  agent: "agent", squad: "agent", run: "agent", routine: "sync", plan: "graph", mail: "mail",
+  agent: "agent", squad: "agent", run: "agent", routine: "sync", plan: "graph", mail: "mail", event: "calendar",
 };
 
 export interface PickedObject { id: string; type: string; title: string }

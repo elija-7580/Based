@@ -329,11 +329,11 @@ html[data-phone] body dialog:is([open], [popover]):has(.row-peek-body) {
 @media (prefers-reduced-motion: no-preference) {
   html[data-phone]:not([data-native-bars]) dialog.astryx-dialog[open]:has(.row-peek-body) { animation-name: fade-in; }
 }
-html[data-phone] .astryx-dialog:has(.row-peek-body) :is(.astryx-layout, .astryx-layout > :has(> .astryx-layout-header)) {
+html[data-phone] .astryx-dialog[data-row-peek] :is(.astryx-layout, .astryx-layout > :has(> .astryx-layout-header)) {
   max-block-size: none;
 }
 html[data-phone] .row-peek-resize { display: none; }
-html[data-phone] dialog:has(.row-peek-body) .astryx-layout-header h2 {
+html[data-phone] dialog[data-row-peek] .astryx-layout-header h2 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -422,13 +422,13 @@ html[data-phone-typing] dialog[data-testid="phone-note"] {
   margin-block-start: calc(var(--phone-pan, 0rem) + var(--touch-top));
   margin-block-end: auto;
 }
-html[data-phone-typing] dialog[data-testid="phone-note"]:has(textarea) > :first-child { padding-block: 0; }
+html[data-phone-typing] dialog[data-testid="phone-note"] > :first-child:has(textarea) { padding-block: 0; }
 html[data-phone-typing] dialog[data-testid="phone-note"] :is(.astryx-text-area, textarea) {
   block-size: clamp(var(--phone-hit), var(--phone-viewport) - var(--touch-top) - 10.5rem, 7rem);
   resize: none;
 }
 @media (orientation: landscape) {
-  html[data-phone-typing] dialog[data-testid="phone-note"]:has(textarea) > :first-child {
+  html[data-phone-typing] dialog[data-testid="phone-note"] > :first-child:has(textarea) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr);

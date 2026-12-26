@@ -32,7 +32,7 @@ html[data-phone] { --phone-round: 1.125rem; }
 .phone-group .based-phone-row { padding-inline: var(--space-3); }
 .phone-group .based-phone-check-row .based-phone-row { padding-inline-start: 0; }
 .phone-group > * { position: relative; }
-.phone-group > * + *::before { content: ""; position: absolute; inset: 0 0 auto 3rem; height: 1px; background: var(--phone-line); }
+.phone-group > :where(:not(:first-child))::before { content: ""; position: absolute; inset: 0 0 auto 3rem; height: 1px; background: var(--phone-line); }
 .phone-jump { display: flex; gap: .625rem; padding: 1px var(--space-3) var(--space-1); overflow-x: auto; scrollbar-width: none; scroll-padding-inline: var(--space-3); }
 
 /* Die Leiste: unten in der Reihe, damit Editor, Listen und Chat ihre Höhe kennen. Der Verlauf darüber lässt den Inhalt
@@ -207,7 +207,7 @@ html[data-phone] .qf .qf-item .tile { background: none; color: var(--muted); }
 
 /* Kalender: ein Blatt auf dem Grund, Kopf und Umschalter mit Luft dazwischen. */
 .shell[data-phone] .area-topbar .time-navigation { padding-block-start: var(--space-3); }
-.shell[data-phone] .cal-due-task .astryx-checkbox-input input + span > * { border-radius: var(--radius-pill); }
+.shell[data-phone] .cal-due-task .astryx-checkbox-input input:where([type]) + span > * { border-radius: var(--radius-pill); }
 .shell[data-phone] .cal-body { border: 0; }
 .shell[data-phone] :is(.cal-scroll, .cal-list, .cal-month) { --bg: var(--phone-card); border-radius: var(--phone-round) var(--phone-round) 0 0; background: var(--phone-card); box-shadow: var(--phone-shadow); }
 
@@ -252,7 +252,7 @@ html[data-phone] dialog[data-testid="phone-ask-sheet"] .task-actions { padding: 
 html[data-phone] dialog[data-testid="phone-ask-sheet"] .task-cardx .astryx-button { min-height: 2.75rem; border-radius: var(--radius-pill); }
 .shell[data-phone] .agents-view, .shell[data-phone] .agents-col + .agents-col, .shell[data-phone] .agents-note { border: 0; }
 /* Quer ist Platz neben den Knöpfen, die Kapsel bleibt trotzdem dieselbe. */
-.shell[data-phone] .area-actions:has(> .area-action-main) > :not(.area-action-main) { display: none; }
+.shell[data-phone] .area-actions[data-main] > :not(.area-action-main) { display: none; }
 
 /* Datenbank: Titel, Werkzeuge und erste Zeile dicht beieinander, damit oben schon Einträge stehen. */
 .shell[data-phone] .page.page-database { padding-block-start: var(--space-3); }

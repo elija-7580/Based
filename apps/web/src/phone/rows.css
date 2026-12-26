@@ -77,7 +77,10 @@ html[data-phone] :is(.astryx-button, .based-jump, .based-ask, .based-phone-check
 .shell[data-phone] .bx2-block[data-type="todo"] > .bx2-row { min-height: var(--phone-hit); align-items: center; box-sizing: border-box; }
 .shell[data-phone] .bx2-block[data-type="todo"] > .bx2-row > .bx2-marker { align-self: flex-start; height: calc(var(--phone-hit) - var(--pad) - var(--space-1)); min-width: calc(var(--space-6) - var(--space-1)); margin-inline-end: var(--space-2); }
 .shell[data-phone] .bx2-marker { touch-action: pan-y; -webkit-touch-callout: none; }
-.shell[data-phone] .bx2-block:is([data-type="heading1"], [data-type="heading2"], [data-type="heading3"]):has(+ .bx2-block[data-type="todo"]) > .bx2-row { padding-block-end: 0; border-block-end: 1px solid var(--line); }
+/* Über Eigenschaften statt `:has(…) > .bx2-row`: das Ziel träfe jede Zeile jeder Seite (ci/css-speed.test.mjs). */
+.shell[data-phone] .bx2-block:is([data-type="heading1"], [data-type="heading2"], [data-type="heading3"]) { --rule-pad: initial; --rule-line: initial; }
+.shell[data-phone] .bx2-block:is([data-type="heading1"], [data-type="heading2"], [data-type="heading3"]):has(+ .bx2-block[data-type="todo"]) { --rule-pad: 0; --rule-line: 1px solid var(--line); }
+.shell[data-phone] .bx2-block:is([data-type="heading1"], [data-type="heading2"], [data-type="heading3"]) > .bx2-row { padding-block-end: var(--rule-pad, calc(var(--space-1) - 1px)); border-block-end: var(--rule-line, 0 none); }
 .shell[data-phone] .page-title-line { display: flex; align-items: center; gap: var(--space-3); }
 .shell[data-phone] .page-title-line > :first-child { flex: 1; min-width: 0; }
 .shell[data-phone] .page-todo-ring { flex: none; }

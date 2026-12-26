@@ -7,7 +7,7 @@
 import { IssueReview } from "./IssueReview.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import type { AgentSnapshot } from "@based/brain";
-import { markdownPlain } from "@based/core";
+import { dateText, markdownPlain } from "@based/core";
 import type { HomeItem, NeedsYou } from "@based/brain/home";
 import { approvalSentence } from "@based/brain/home";
 import { BasedButton, BasedEmbed, BasedIconButton, BasedMenu } from "@based/ui/astryx";
@@ -24,7 +24,7 @@ import { KIND_LABEL } from "./HomeList.js";
 import { RunResultPage } from "./RunResultPage.js";
 import { TaskAnswer, TaskCard, type TaskCardHandlers } from "./TaskCard.js";
 
-const dayLabel = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+const dayLabel = (ms: number) => dateText(ms, { weekday: "long", day: "numeric", month: "long" });
 
 /** „Friday 11 December · 14:00–15:00“ bzw. „… · all day“. */
 function eventTime(it: HomeItem): string {
@@ -90,6 +90,8 @@ export interface PreviewHandlers {
   onClose: () => void;
   onOpen: (item: HomeItem) => void;
   onDone: (item: HomeItem) => void;
+  /** Den Termin im Kalender zeigen; Enter und Doppelklick öffnen dagegen seine Notizen. */
+  onOpenEvent: (id: string) => void;
   onRetry?: (() => void) | undefined;
   retrying?: boolean;
   blocked?: string | undefined;
@@ -149,7 +151,7 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
           {h.onRetry && <BasedButton label={h.retrying ? "Retrying…" : "Retry"} keys="R" disabled={!!h.retrying} onClick={h.onRetry} />}
           {item.canDone ? (
             <span className="home-preview-done">
-              <BasedButton label={item.kind === "due" ? "Mark done" : "Done"} icon={<Icon name="check" size={16} />} keys={ACTION_KEYS.done} onClick={() => h.onDone(item)} />
+              <BasedButton label={item.kind === "due" ? "Mark done" : item.kind === "event" ? "Hide" : "Done"} {...(item.kind === "event" ? { ariaLabel: "Hide from Home" } : {})} icon={<Icon name="check" size={16} />} keys={ACTION_KEYS.done} onClick={() => h.onDone(item)} />
             </span>
           ) : null}
           {item.canDone && h.onSnooze ? <BasedButton label="Snooze 1h" variant="ghost" keys="H" onClick={() => h.onSnooze?.(item)} /> : null}
@@ -167,9 +169,13 @@ export function HomePreview({ item, client, ...h }: { item: HomeItem; client: St
       ) : null}
 
       {item.kind === "notification" && !openable ? <p className="t-desc">No linked item is available for this update.</p> : null}
-      {item.event && h.writable ? <section className="home-preview-actions">
-        <BasedButton label="Meeting notes" icon={<Icon name="page" size={16} />} onClick={() => h.onOpen(item)} />
-        <p className="t-desc">Open this event’s notes or start a new page. Recording stays off.</p>
+      {/* „Hide“ nimmt den Termin nur aus dieser Liste; ansehen und ändern geht im Kalender (Astra, 26. 12. 2026, Befund 33). */}
+      {item.event ? <section className="home-preview-actions">
+        <BasedButton label="Open event" icon={<Icon name="calendar" size={16} />} onClick={() => h.onOpenEvent(item.event!.id)} />
+        {h.writable ? <>
+          <BasedButton label="Meeting notes" icon={<Icon name="page" size={16} />} onClick={() => h.onOpen(item)} />
+          <p className="t-desc">Notes open this event’s page or start a new one. Recording stays off.</p>
+        </> : null}
       </section> : null}
       {item.projectID && h.projectName(item.projectID) ? <p className="t-desc">{h.projectName(item.projectID)}</p> : null}
       {n?.kind === "approval" ? (

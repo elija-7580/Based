@@ -3,7 +3,8 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi, afterEach, beforeEach } from "vitest";
-import { listCloudFiles, listCloudFolders, parseDav, uploadCloudFile } from "./cloud.js";
+import { secretVault, syncConfig } from "../shell/storage.js";
+import { cloudAccount, disconnectKDrive, listCloudFiles, listCloudFolders, parseDav, readCloudFile, uploadCloudFile } from "./cloud.js";
 import { davChild, fileURLPath, googleDownload, googleFile, googleID, kDriveOrigin } from "./cloudTypes.js";
 import { driveRouteFromHash, driveRouteToHash } from "./route.js";
 import type { StoreClient } from "../worker/client.js";
@@ -77,6 +78,70 @@ describe("cloud storage", () => {
     mock.request.mockResolvedValueOnce(Response.json({ id: "up", name: "Notes" }));
     expect((await uploadCloudFile(client, "google", new File(["test"], "Notes"), "one")).id).toBe("up");
     expect(mock.request).toHaveBeenLastCalledWith(expect.stringContaining("https://www.googleapis.com/upload/drive/v3/files?"), expect.objectContaining({ method: "POST", body: expect.any(Blob) }));
+  });
+
+  it("uploads only to the account the person confirmed", async () => {
+    const file = new File(["test"], "Notes");
+    mock.request.mockClear();
+    const google = await cloudAccount(client, "google");
+    mock.drive.mockReturnValue({ id: "google-2" });
+    await expect(uploadCloudFile(client, "google", file, "one", { account: google! })).rejects.toThrow("Drive access changed.");
+    mock.drive.mockReturnValue({ id: "google-1" });
+    const save = (email: string) => secretVault().setSecret("drive:kdrive", JSON.stringify({ driveID: "12345", email, password: "synthetic", allowChat: false }));
+    await save("a@example.com");
+    const kdrive = await cloudAccount(client, "kdrive");
+    await save("b@example.com");
+    await expect(uploadCloudFile(client, "kdrive", file, "", { account: kdrive! })).rejects.toThrow("Drive access changed.");
+    expect(mock.request).not.toHaveBeenCalled();
+    mock.request.mockResolvedValueOnce(new Response(null, { status: 201 }));
+    await save("a@example.com");
+    expect((await uploadCloudFile(client, "kdrive", file, "", { account: kdrive! })).id).toBe("Notes");
+    await secretVault().setSecret("drive:kdrive", undefined);
+  });
+
+  it("kDrive on the Based server: another device changed the account, so nothing is read from or written to the new one", async () => {
+    const at = (email: string) => ({ driveID: "12345", email, chat: false, agents: false, signIn: false });
+    let kdrive = at("a@example.com"), down = false;
+    const files: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      if (down) throw new Error("offline");
+      if (url.endsWith("/connections/v1")) return Response.json({ manage: true, kdrive });
+      files.push((init.method ?? "GET") + " " + kdrive.email);
+      return new Response("{}");
+    });
+    try {
+      await syncConfig.save({ url: "https://based.test", token: "t" });
+      const shown = { account: (await cloudAccount(client, "kdrive"))! };
+      expect(shown.account).toContain("a@example.com");
+      const file = new File(["test"], "Notes"), entry = { id: "Notes", name: "Notes", folder: false };
+      await uploadCloudFile(client, "kdrive", file, "", shown);
+      expect(files).toEqual(["POST a@example.com"]);
+      kdrive = at("b@example.com");
+      await expect(uploadCloudFile(client, "kdrive", file, "", shown)).rejects.toThrow("Drive access changed.");
+      await expect(readCloudFile(client, "kdrive", entry, shown)).rejects.toThrow("Drive access changed.");
+      await expect(listCloudFiles(client, "kdrive", "", undefined, shown)).rejects.toThrow("Drive access changed.");
+      // Ohne Antwort weiß niemand, welches Konto dort liegt.
+      kdrive = at("a@example.com");
+      await uploadCloudFile(client, "kdrive", file, "", shown);
+      down = true;
+      await expect(uploadCloudFile(client, "kdrive", file, "", shown)).rejects.toThrow("could not be reached");
+      expect(files).toEqual(["POST a@example.com", "POST a@example.com"]);
+    } finally { syncConfig.set(undefined); vi.unstubAllGlobals(); }
+  });
+
+  it("disconnects kDrive on every device only when that was asked", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      calls.push((init.method ?? "GET") + " " + new URL(url).pathname);
+      return Response.json({ manage: true, kdrive: { driveID: "12345", email: "a@example.com", chat: false, agents: false } });
+    });
+    try {
+      await syncConfig.save({ url: "https://based.test", token: "t" });
+      await disconnectKDrive(false);
+      expect(calls.filter((c) => c.startsWith("DELETE"))).toEqual([]);
+      await disconnectKDrive(true);
+      expect(calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(1);
+    } finally { syncConfig.set(undefined); vi.unstubAllGlobals(); }
   });
 
   it("revokes tool access on connection changes and excludes personal kDrive reads in delegated runs", async () => {

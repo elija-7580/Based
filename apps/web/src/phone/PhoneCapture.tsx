@@ -9,10 +9,15 @@ import { editorClient } from "../editorSlot.js";
 import { Icon } from "../icons.js";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
 import { saveCapture } from "../inbox/capture.js";
+import { FilePieces } from "../mobile/filePieces.js";
+import { useNativeForm } from "../mobile/nativeForm.js";
 import { mirrorRecording } from "../mobile/nativeRecording.js";
-import { composerDraft } from "../shell/composerDraft.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { forgetVoice, recoverVoice, stageVoice } from "./recovery.js";
 import { filing, waiting } from "./filing.js";
+import { dropFile, keepFile, keptFile, noteDraft } from "./noteDraft.js";
+import { copied, noteForm, SAVED } from "./noteForm.js";
+import { useNotePlayer } from "./notePlayer.js";
 import { QUICK_NOTE } from "./phoneEvents.js";
 import { recordNote } from "./voiceNote.js";
 import type { StoreClient } from "../worker/client.js";
@@ -107,13 +112,33 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   shown.current = panel;
   // A recording that could not be saved while another sheet was open waits here until it is looked at.
   const kept = useRef<{ item: Note; reason: string } | undefined>(undefined);
-  const [unsent] = useState(() => composerDraft("phone-inbox"));
+  // In der iPhone-App zeichnet SwiftUI das Blatt (noteForm.ts), und zur Notiz kann ein Foto oder eine Datei gehören.
+  const native = nativeScreens("capture");
+  const [unsent] = useState(() => noteDraft(native));
   const [note, setNote] = useState(() => restoredDraft(unsent.read()));
   const { text } = note;
   const edit = (value: string) => {
     const next = textDraft(value);
     setNote(next);
     unsent.write(value ? JSON.stringify(next) : "");
+  };
+  const [picked, setPicked] = useState<File>();
+  const player = useNotePlayer(client ?? undefined);
+  const [pieces] = useState(() => new FilePieces(64 * 1024 * 1024, () => "Choose a file up to 64 MB."));
+  // A photo or file chosen before the app was closed is still part of the note.
+  useEffect(() => {
+    if (!native || !writable) return;
+    let live = true;
+    void keptFile().then((file) => { if (live && file) setPicked((now) => now ?? file); }, () => undefined);
+    return () => { live = false; };
+  }, [native, writable]);
+  const attach = async (file: File | undefined) => {
+    setPicked(file);
+    // Another file is another note: a retry must not land in the page of the first.
+    const next = textDraft(text);
+    setNote(next);
+    unsent.write(text ? JSON.stringify(next) : "");
+    if (file) await keepFile(file); else await dropFile();
   };
   const [error, setError] = useState("");
   const recording = useRef<Recording | undefined>(undefined);
@@ -149,7 +174,9 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     draft.current = item;
     saving.current = true;
     show("saving");
-    const staged = item.file && await stageVoice(item);
+    // Only recordings go into the slot of recovery.ts. A chosen file lies on the device already (noteDraft.ts).
+    const chosen = item.file && item.file === picked;
+    const staged = item.file && (chosen ? await keepFile(item.file) : await stageVoice(item));
     try {
       const { persistent, storageWarnings } = client.getState().status;
       if (!persistent || (item.file && storageWarnings?.some(w => w.includes("assets:")))) {
@@ -160,8 +187,10 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       if (page !== derivedID("capture-page-v1", item.source, item.id)) {
         throw new Error("Inbox hasn’t confirmed the note yet.");
       }
-      if (item.text) { unsent.acknowledge(JSON.stringify(item)); setNote(textDraft("")); }
-      if (item.file) await forgetVoice(item).catch(() => {});
+      const { file: _, ...typed } = item;
+      if (item.text || chosen) { unsent.acknowledge(JSON.stringify(typed)); setNote(textDraft("")); }
+      if (chosen) { setPicked(undefined); await dropFile(); }
+      else if (item.file) await forgetVoice(item).catch(() => {});
       show("saved");
       feel("success");
     } catch (e) {
@@ -170,7 +199,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       show("retry");
       feel("error");
     } finally { saving.current = false; }
-  }, [client, unsent]);
+  }, [client, unsent, picked]);
 
   const review = () => {
     const waiting = kept.current;
@@ -264,7 +293,6 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     window.addEventListener(QUICK_NOTE, listener);
     return () => window.removeEventListener(QUICK_NOTE, listener);
   }, []);
-  if (!client) return null;
   const exportDraft = () => {
     const item = draft.current!;
     const file = item.file ?? new File([item.text ?? ""], "Note.txt", { type: "text/plain" });
@@ -275,7 +303,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   };
   const submit = () => {
-    if (panel === "text" && text.trim()) void save(note);
+    if (panel === "text" && (text.trim() || picked)) void save(picked ? { ...note, file: picked } : note);
   };
   const close = () => {
     draft.current = undefined;
@@ -283,6 +311,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   };
   const discard = async () => {
     if (draft.current?.text) edit("");
+    if (draft.current?.file && draft.current.file === picked) { await attach(undefined); if (text) edit(""); close(); return; }
     try { if (draft.current?.file) await forgetVoice(draft.current); }
     catch { setError("Couldn’t remove the recovered file."); show("retry"); return; }
     close();
@@ -290,8 +319,46 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const busy = panel === "saving" || panel === "retry" || panel === "discard";
   const saved = panel === "saved" && draft.current
     ? notes.find(n => n.id === derivedID("capture-inbox-v1", "inbox", draft.current!.id))?.data : undefined;
-  const status = client.getState().status;
-  const temporary = !status.persistent || status.storageWarnings?.some(w => w.includes("assets:"));
+  const status = client?.getState().status;
+  const temporary = !status?.persistent || !!status.storageWarnings?.some(w => w.includes("assets:"));
+  /** The sheet of iOS was pulled down or closed. What is not saved stays, and stays in reach. */
+  const leave = () => {
+    if (panel === "saving") return;
+    if (panel === "discard") { show("retry"); return; }
+    player.stop();
+    const item = draft.current;
+    if (panel === "retry" && item?.file && item.file !== picked) { kept.current = { item, reason: error }; setVoice("failed"); }
+    close();
+  };
+  const press = async (id: string) => {
+    const of = id.slice(id.indexOf(":") + 1);
+    switch (id.split(":")[0]) {
+      case "remove": await attach(undefined); return;
+      // What is typed stays as a draft and is there again after the recording.
+      case "record": close(); void start(); return;
+      case "retry": if (draft.current) void save(draft.current); return;
+      case "copy": if (draft.current) exportDraft(); return;
+      case "keep": show("retry"); return;
+      case "discard": if (panel === "discard") await discard(); else show("discard"); return;
+      case "page": player.stop(); open(of); return;
+      case "open": { const target = notes.find(n => n.id === of)?.data.target; if (target?.type === "page") { player.stop(); open(target.id); } return; }
+      case "play": { const sound = of === SAVED ? draft.current?.file ?? saved?.captureFile : notes.find(n => n.id === of)?.data.captureFile; if (sound) void player.toggle(of, sound); return; }
+    }
+  };
+  const spoken = !!draft.current?.file && draft.current.file !== picked;
+  useNativeForm(native && client && panel ? noteForm({
+    panel, text, file: picked, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
+    queue: panel === "queue" ? [...pending, ...notes.filter(n => !waiting(n.data))] : [], playing: player.now,
+  }) : undefined, {
+    set: (id, value) => { if (id === "text") edit(String(value)); }, save: submit, close: leave, press,
+    take: async (_, name, type, size, at, data) => {
+      const file = pieces.take("note", name, type, size, at, data);
+      if (!(file instanceof File)) return file;
+      await attach(file);
+      return { done: true };
+    },
+  });
+  if (!client) return null;
   const play = (data?: NotificationData) => data?.captureFile?.mime?.startsWith("audio/")
     ? <Playback key={data.captureFile.id} client={client} file={data.captureFile} /> : null;
   return <>
@@ -302,7 +369,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       <BasedIconButton label="Record a voice note" testID="voice-note" icon={<Icon name="mic" size={22} />} onClick={toggleVoiceNote} />
     </section> : null}
     {voice === "recording" && recording.current ? <RecordingBar session={recording.current} onStop={stop} />
-      : voice === "starting" ? <BasedRecordingBar testID="phone-recording" tone="quiet" label="Starting microphone…"
+      : voice === "starting" ? <BasedRecordingBar testID="phone-recording" tone="quiet" label="Starting…"
           action={<BasedButton variant="secondary" label="Cancel" onClick={cancel} />} />
       : voice === "saving" ? <BasedRecordingBar testID="phone-recording" tone="quiet" label="Saving voice note…" />
       : voice === "failed" ? <BasedRecordingBar testID="phone-recording" tone="failed" label="Voice note not saved"
@@ -310,7 +377,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       : null}
     <BasedToast open={filed && !voice} onClose={() => setFiled(false)} testID="phone-voice-saved"
       action={<BasedButton variant="ghost" label="Open" onClick={() => { setFiled(false); openInbox(); }} />}>Voice note saved to Inbox</BasedToast>
-    {panel ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? (status.persistent ? "Quick note" : "Temporary note") : panel === "queue" ? queueTitle : "Inbox"}
+    {panel && !native ? <BasedDialog open testID="phone-note" busy={busy} form title={panel === "text" ? (status?.persistent ? "Quick note" : "Temporary note") : panel === "queue" ? queueTitle : "Inbox"}
       onClose={close} {...(panel === "text" ? { onSubmit: submit } : {})}
       actions={panel === "text" ? <BasedButton variant="primary" label="Save" disabled={!text.trim()} onClick={submit} />
         : panel === "discard" ? <>
@@ -341,8 +408,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
           <BasedNavRow label={data.title} onClick={() => { if (data.target?.type === "page") { close(); openPage(data.target.id); } }} />
           {play(data)}
           {receipt(data)}
-          {data.captureFiling && (data.captureIdea || data.captureFile?.mime?.startsWith("audio/")) ? <small>{data.captureFiling.status === "failed" ? "Copy failed · " + (data.captureFiling.reason ?? data.captureFiling.filename)
-            : data.captureFiling.status === "copied" ? "File copied to " + data.captureFiling.folder + "/" + data.captureFiling.filename : "Waiting for file sync"}</small> : null}
+          {data.captureFiling && (data.captureIdea || data.captureFile?.mime?.startsWith("audio/")) ? <small>{copied(data.captureFiling)}</small> : null}
         </section>
       )) : null}
     </BasedDialog> : null}

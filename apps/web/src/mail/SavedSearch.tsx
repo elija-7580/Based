@@ -22,7 +22,8 @@ export function savedActionText(apply: MailSavedAction | undefined, folder: (pat
   return did.length ? `New mail is ${did.length > 1 ? `${did.slice(0, -1).join(", ")} and ${did.at(-1)}` : did[0]}.` : "";
 }
 
-function Form({ input, s, store }: { input: MailSavedInput; s: MailState; store: MailStore }) {
+/** Felder und Prüfung der gespeicherten Suche: im Browser über der Liste, in der iPhone-App als Blatt (mobile/NativeSavedSearch.tsx). */
+export function useSavedForm(input: MailSavedInput, s: MailState, store: MailStore) {
   const [name, setName] = useState(input.name);
   const [q, setQ] = useState(input.q);
   const [apply, setApply] = useState<MailSavedAction>(input.apply ?? {});
@@ -30,11 +31,6 @@ function Form({ input, s, store }: { input: MailSavedInput; s: MailState; store:
   const [busy, setBusy] = useState(false);
   const account = accountOf(s, input);
   const folders = s.folders.filter((f) => f.accountId === account && f.role === "other");
-  const close = () => {
-    store.showSavedForm(undefined);
-    // Zurück zu dem Knopf, der die Felder geöffnet hat.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(".mail-saved button")?.focus());
-  };
   const save = async () => {
     if (busy) return;
     if (!q.trim()) { setError("Enter something to search for."); return; }
@@ -44,14 +40,24 @@ function Form({ input, s, store }: { input: MailSavedInput; s: MailState; store:
     try { await store.saveSearch({ ...(input.id ? { id: input.id } : {}), name: name.trim() || q.trim(), q: q.trim(), ...(accountId ? { accountId } : {}), apply }); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); setBusy(false); }
   };
+  const places = [{ id: "", label: "Stays in Inbox" }, { id: "archive", label: "Archive" }, ...folders.map((f) => ({ id: f.path, label: f.name })), { id: "junk", label: "Junk" }, { id: "trash", label: "Trash" }];
+  return { name, setName, q, setQ: (v: string) => { setQ(v); setError(undefined); }, apply, setApply, error, busy, places, save };
+}
+
+function Form({ input, s, store }: { input: MailSavedInput; s: MailState; store: MailStore }) {
+  const { name, setName, q, setQ, apply, setApply, error, busy, places, save } = useSavedForm(input, s, store);
+  const close = () => {
+    store.showSavedForm(undefined);
+    // Zurück zu dem Knopf, der die Felder geöffnet hat.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(".mail-saved button")?.focus());
+  };
   return (
     <div className="mail-saved-form" role="group" aria-label={input.id ? "Edit saved search" : "Save search"} data-testid="mail-saved-form"
       onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close(); } }}>
       <BasedField label="Name" value={name} onChange={setName} placeholder={q || "Invoices"} onEnter={() => void save()} disabled={busy} autoFocus />
-      <BasedField label="Search for" value={q} onChange={(v) => { setQ(v); setError(undefined); }} placeholder="from:bank OR invoice" onEnter={() => void save()} disabled={busy} error={error} />
+      <BasedField label="Search for" value={q} onChange={setQ} placeholder="from:bank OR invoice" onEnter={() => void save()} disabled={busy} error={error} />
       <div className="mail-saved-rule" role="group" aria-label="When new mail matches">
-        <BasedPicker label="New mail" value={apply.to ?? ""} defaultValue="" testID="mail-saved-to" onChange={(to) => setApply({ ...apply, to: to || undefined })}
-          options={[{ id: "", label: "Stays in Inbox" }, { id: "archive", label: "Archive" }, ...folders.map((f) => ({ id: f.path, label: f.name })), { id: "junk", label: "Junk" }, { id: "trash", label: "Trash" }]} />
+        <BasedPicker label="New mail" value={apply.to ?? ""} defaultValue="" testID="mail-saved-to" onChange={(to) => setApply({ ...apply, to: to || undefined })} options={places} />
         <BasedCheck label="Mark as read" checked={!!apply.read} onChange={(read) => setApply({ ...apply, read })} disabled={busy} />
         <BasedCheck label="Flag" checked={!!apply.flag} onChange={(flag) => setApply({ ...apply, flag })} disabled={busy} />
       </div>

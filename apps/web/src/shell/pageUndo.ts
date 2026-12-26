@@ -63,6 +63,24 @@ export function movedToTrash(ids: readonly string[], reopen?: string, client?: S
     ...(client ? { redo: async () => { await client.command({ op: "trash", ids: [...ids] }); } } : {}) });
 }
 
+/**
+ * Seiten in den Papierkorb legen und erst dann den Hinweis zeigen: „Moved to Trash“ stand sonst auch da, wenn der Befehl
+ * scheiterte oder nichts wegnehmen durfte (geschützte Seite; das sagt der Worker selbst). `false`: es blieb alles, wie es war.
+ */
+export async function trashPages(client: StoreClient, ids: readonly string[], reopen?: string): Promise<boolean> {
+  return (await trashedOf(client, ids, reopen)).length > 0;
+}
+
+/** Wie `trashPages`; Antwort: was wirklich in den Papierkorb ging (für eine Meldung mit Anzahl). */
+export async function trashedOf(client: StoreClient, ids: readonly string[], reopen?: string): Promise<readonly string[]> {
+  let moved: unknown;
+  try { moved = await client.command({ op: "trash", ids: [...ids] }); }
+  catch { client.showNotice("Couldn’t move to Trash. Try again."); return []; }
+  const done = Array.isArray(moved) ? moved as string[] : ids;
+  movedToTrash(done, reopen, client);
+  return done;
+}
+
 /** Ein Chat wurde gelöscht (Chats kommen nicht in den Papierkorb): `step` holt ihn zurück. */
 export function chatDeleted(step: string, after?: () => void, again?: () => Promise<string | undefined>): void {
   add({ text: "Chat deleted", undo: { op: "undoStep", step }, after, ...(again ? { redo: async () => wayBack(await again()) } : {}) });

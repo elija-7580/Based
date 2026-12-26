@@ -16,7 +16,7 @@ type Theme = Appearance["theme"];
 export interface BarTab { id: string; label: string; symbol: string; badge?: number }
 export interface BarAction { id: string; label: string; symbol?: string; menu?: boolean; on?: boolean; disabled?: boolean; /** Legt etwas an: steht in der Hülle unten rechts statt oben. */ create?: true }
 export interface BarRect { x: number; y: number; width: number; height: number }
-export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean; /** Schirm, den SwiftUI zeichnet (nativeScreens.ts); was dort noch vom Web kommt, liegt in `islands`. */ screen?: string; islands?: BarRect[]; /** Der erste Start und die Tour: keine Leisten. */ plain?: true }
+export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean; /** Schirm, den SwiftUI zeichnet (nativeScreens.ts); was dort noch vom Web kommt, liegt in `islands`. */ screen?: string; islands?: BarRect[]; /** Der erste Start und die Tour: keine Leisten. */ plain?: true; /** Mehrere Zeilen werden gewählt: Ihre Leiste steht statt der unteren Zeile. */ picks?: true }
 export interface BarRecording { label: string; time?: string; action?: string; live: boolean }
 export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme; /** Haptik abgeschaltet. */ still?: true; /** Name des Workspace: sein Zeichen steht oben links und öffnet die übrigen Orte (`places`). */ workspace?: string; /** Der offene Schirm ist der Anfang seines Reiters: oben stehen die Kapseln statt „Zurück“. */ root?: true; /** Es lässt sich etwas anlegen (Menü `create`). */ creates?: true }
 export interface BarHandlers { tab(id: string): void; ask(): void; speak(kind: "voice" | "text"): void; create(): readonly MenuEntry[]; places(): readonly MenuEntry[] }
@@ -36,8 +36,8 @@ export function installSystemUI(port = barsPort()) {
 }
 
 const HEAD_BUTTONS = ":is(.area-actions, .area-more, .page-tools, .phone-home-tools) button";
-/** Eine Zeile „an der Seite“ ist ein Popover ohne `open`; am Telefon nimmt auch sie den ganzen Schirm. */
-const MODAL = ":is(dialog[open], [aria-modal=true]:not(dialog), dialog:has(.row-peek-body)):not([data-native-sheet])";
+/** Eine Zeile „an der Seite“ ist ein Popover ohne `open`; am Telefon nimmt auch sie den ganzen Schirm. Ein geschlossenes Popover von Astryx steht mit `aria-modal` weiter im Baum. */
+const MODAL = ":is(dialog[open], [aria-modal=true]:not(dialog, [popover]:not(:popover-open) *), dialog:has(.row-peek-body)):not([data-native-sheet])";
 /** Was über einem Schirm aus SwiftUI liegt und einen Tipp braucht: Hinweise mit „Undo“, wartende Aufnahmen. */
 const ISLAND = ".based-toast, .phone-pending, .app-notice, .vh-toast";
 /** Auswahl und Blätter einer Liste (Filter, Sort …): über einem Schirm aus SwiftUI bekommt das Web dafür alle Finger. */
@@ -48,8 +48,8 @@ const ids = new WeakMap<Element, string>();
 let count = 0;
 const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el, id = "b" + ++count); return id; };
 const drawn = (el: Element | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
-/** Was in einem Feld steht, sagt `value`; `textContent` wäre dort der Stand vom ersten Zeichnen. */
-const text = (el: Element | null | undefined) => ((el as HTMLTextAreaElement | null | undefined)?.value ?? el?.textContent)?.trim() ?? "";
+/** Was in einem Feld steht, sagt `value`; `textContent` wäre dort der Stand vom ersten Zeichnen. Auch Knöpfe haben `value`, aber leer. */
+const text = (el: Element | null | undefined) => (el?.matches("input, textarea") ? (el as HTMLInputElement).value : el?.textContent)?.trim() ?? "";
 /** Der Name eines Knopfs ohne die Taste, die am Desktop daneben steht („Assign task N“). */
 const nameOf = (el: Element) => {
   const own = el.cloneNode(true) as Element;
@@ -78,7 +78,7 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
       ...((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" ? { disabled: true } : {}) };
   });
   // Erst der Schritt innerhalb des Bereichs (offene Nachricht, Abschnitt der Einstellungen), dann der Verlauf.
-  const back = [...panel?.querySelectorAll<HTMLButtonElement>(":is(.inbox-back, .settings-back, .settings-leave, [data-native-back]) button, .history-buttons button[aria-label=Back]") ?? []]
+  const back = [":is(.inbox-back, .settings-back, .settings-leave, [data-native-back]) button", ".history-buttons button[aria-label=Back]"].flatMap((way) => [...panel?.querySelectorAll<HTMLButtonElement>(way) ?? []])
     .find((el) => (drawn(el)) && !el.disabled && el.getAttribute("aria-disabled") !== "true");
   // Der große Titel steht im Inhalt. Erst wenn er unter den Kopf gerollt ist, steht der Name oben.
   const big = home?.querySelector("h1") ?? panel?.querySelector(".topbar .area-title, .project-page-title h1") ?? panel?.querySelector(".title-input") ?? [...panel?.querySelectorAll(".settings-leave strong, .settings-title h1") ?? []].find(drawn);
@@ -90,7 +90,7 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
   const islands = !screen ? [] : [...doc.querySelectorAll(ISLAND)].filter(drawn).map((el) => el.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }));
   const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;
   return { title, ...(small ? { subtitle: text(small) } : {}), showsTitle: !drawn(big) || big.getBoundingClientRect().bottom <= top + 4,
-    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) || !!screen && !!doc.querySelector(OVER), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(islands.length ? { islands } : {}), ...(panel?.querySelector(".welcome") ? { plain: true as const } : {}) };
+    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) || !!screen && !!doc.querySelector(OVER), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(screen?.dataset.nativePicks !== undefined ? { picks: true as const } : {}), ...(islands.length ? { islands } : {}), ...(panel?.querySelector(".welcome") ? { plain: true as const } : {}) };
 }
 
 export function readRecording(doc: Document = document): BarRecording | undefined {
@@ -161,7 +161,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   root.setAttribute("data-native-bars", "");
   (window as Window & { basedBars?: typeof api }).basedBars = api;
   const seen = new MutationObserver(soon);
-  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal", "data-native-page", "data-native-sheet"] });
+  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal", "data-native-page", "data-native-picks", "data-native-sheet"] });
   const theme = new MutationObserver(soon);
   theme.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   document.addEventListener("scroll", soon, { capture: true, passive: true });

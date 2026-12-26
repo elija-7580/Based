@@ -34,8 +34,8 @@
   padding-inline: 0;
 }
 /* Heute ist der volle Kreis (wie im Kalender); ist ein anderer Tag gewählt, trägt der ihn und heute nur die Farbe. */
-.agenda-strip:not(:has([data-active])) li[data-today] button { background: var(--button); color: var(--button-ink); }
-.agenda-strip:has([data-active]) li[data-today]:not([data-active]) button { color: var(--accent); }
+.agenda-strip:not([data-chosen]) li[data-today] button { background: var(--button); color: var(--button-ink); }
+.agenda-strip[data-chosen] li[data-today]:not([data-active]) button { color: var(--accent); }
 .agenda-strip li:is([data-today],[data-active]) .t-meta { color: var(--ink); font-weight: 600; }
 .home-main > .home-notes { padding-inline: var(--space-2); }
 .home .home-side { border: thin solid color-mix(in srgb, var(--ink) 6%, transparent); }
@@ -51,7 +51,7 @@
 /* Spalten: Projekt, Nächstes, Personen, Fortschritt, Menü. Schmal stehen sie untereinander. Die erste Zeile jeder
    Spalte ist so hoch wie eine BasedLinkRow, die zweite beginnt unter dem Text der ersten (Icon 16 px und Abstand). */
 .portfolio { --row: var(--control-lg); --under: calc(var(--space-4) + var(--space-2)); }
-.portfolio-row, .portfolio-cols { display: grid; grid-template-columns: minmax(0, 9fr) minmax(0, 10fr) minmax(6.5rem, 5fr) minmax(7rem, 5fr) var(--control-md); column-gap: var(--space-4); align-items: start; }
+.portfolio-row, .portfolio-cols { display: grid; grid-template-columns: minmax(0, 12fr) minmax(0, 11fr) minmax(5rem, 4fr) minmax(7rem, 4fr) var(--control-md); column-gap: var(--space-4); align-items: start; }
 .portfolio-cols { padding-block: var(--space-2); }
 .portfolio-row { min-width: 0; padding-block: var(--space-2); border-top: thin solid color-mix(in srgb, var(--ink) 10%, transparent); }
 .portfolio-row > * { min-width: 0; }
@@ -64,21 +64,30 @@
 .portfolio-row .backlink-title { margin-block: calc((var(--row) - 1lh) / 2); }
 .portfolio-row .backlink-icon { height: var(--row); display: inline-flex; align-items: center; }
 .portfolio-goal { margin-block: calc(-1 * var(--space-1)) var(--space-1); color: var(--ink-2); }
+/* Am Mac hat jede Zeile zwei feste Textzeilen: oben Name, nächster Schritt und Stand, darunter Ziel und Angaben auf
+   einer Linie (Astra, 26.12.2026, Befund 59). Der ganze Text steht im Tooltip und auf der Projektseite. */
+html:not([data-phone]) .portfolio-row { --second: var(--space-5); }
+html:not([data-phone]) .portfolio-row .backlink { height: var(--row); align-items: center; }
+html:not([data-phone]) .portfolio-row .backlink-title { display: block; margin-block: 0; text-overflow: ellipsis; white-space: nowrap; }
+html:not([data-phone]) :is(.portfolio-goal, .portfolio-sub, .portfolio-progress > .t-meta) { display: block; margin-block: calc(-1 * var(--space-1)) 0; line-height: var(--second); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .portfolio-none { line-height: var(--row); }
 .portfolio-people { display: flex; flex-wrap: wrap; column-gap: var(--space-1); padding-block: calc((var(--row) - 1lh) / 2); }
 .portfolio-people > .t-meta { line-height: inherit; }
 .portfolio-progress { display: grid; font-variant-numeric: tabular-nums; }
 .portfolio-progress > :first-child { line-height: var(--row); }
 .portfolio-start { max-width: 25rem; margin: var(--space-8) auto; text-align: center; display: grid; justify-items: center; gap: var(--space-3); }
+@container portfolio (min-width: 46.01rem) {
+  html:not([data-phone]) .portfolio-row { min-height: calc(var(--row) + var(--second) + var(--space-3)); }
+}
 @container portfolio (max-width: 46rem) {
   .portfolio-cols { display: none; }
   .portfolio-row { grid-template: "name name menu" "next next next" "progress people people" / auto minmax(0, 1fr) var(--control-md); }
-  .portfolio-row > :nth-child(1) { grid-area: name; }
-  .portfolio-row > :nth-child(2) { grid-area: next; }
-  .portfolio-row > :nth-child(3) { grid-area: people; justify-content: flex-end; }
-  .portfolio-row > :nth-child(4) { grid-area: progress; display: flex; align-items: baseline; gap: var(--space-2); padding-inline-start: var(--under); }
+  .portfolio-row > .portfolio-name { grid-area: name; }
+  .portfolio-row > .portfolio-next { grid-area: next; }
+  .portfolio-row > .portfolio-people { grid-area: people; justify-content: flex-end; }
+  .portfolio-row > .portfolio-progress { grid-area: progress; display: flex; align-items: baseline; gap: var(--space-2); padding-inline-start: var(--under); }
   .portfolio-next:has(> .portfolio-none:only-child) { display: none; }
-  .portfolio-row > :nth-child(5) { grid-area: menu; }
+  .portfolio-row > :not(.portfolio-name, .portfolio-next, .portfolio-people, .portfolio-progress) { grid-area: menu; }
 }
 @container portfolio (max-width: 38rem) {
   .portfolio-inner { padding: var(--space-4); }
@@ -89,7 +98,7 @@
   .home-main .home-agenda { padding-block: var(--space-1) var(--space-2); }
 }
 @media (max-height: 44rem) {
-  html:not([data-phone]) .home .agenda-strip:not(:has([data-active])) { display: none; }
+  html:not([data-phone]) .home .agenda-strip:not([data-chosen]) { display: none; }
 }
 html[data-phone] .home { overflow: auto; padding: var(--space-3); }
 html[data-phone] .home:not([data-selected]) .home-inner { display: flex; flex-direction: column; height: auto; }

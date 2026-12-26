@@ -48,7 +48,7 @@ export const COMPANY_GROUPS = {
   mail: { label: "Send messages", hint: "Emails, replies and calendar invitations", match: (n: string) => n === "mail_send" || n === "calendar_invite" || (external(n) && /(?:^|_)(?:send|reply|forward|invite)/.test(n.replace(/^mcp__.+?__/, ""))) },
   calendar: { label: "Change calendars", hint: "Create, move and delete events", match: (n: string) => (/^(?:workspace_)?calendar_/.test(n) && !CALENDAR_READS.test(n)) || n === BOOKING_CREATE_TOOL },
   github: { label: "Change GitHub", hint: "Comments, labels and closing issues", match: (n: string) => n.startsWith("github_") && !GITHUB_READS.test(n) },
-  connections: { label: "Use connected apps", hint: "Every tool of a connection, reading included", match: external },
+  connections: { label: "Use connected apps", hint: "Every tool of a connection, reading included", match: (n: string) => external(n) || n.startsWith("cloud_drive_") },
   web: { label: "Use the web", hint: "Search, open pages and work in a browser", match: (n: string) => ["web", "webfetch", "websearch", "fetch"].includes(n) || n.startsWith("web_") || n.startsWith("browser_") },
   code: { label: "Run commands and code", hint: "Terminal, Python and control of apps on a computer", match: (n: string) => ["bash", "shell", "execute", "python", "device_run", "desktop_control", "local_app_control"].includes(n) },
   files: { label: "Change files on computers", hint: "Files in the folders of Claude Code, Codex and connected computers", match: (n: string) => ["edit", "write", "multiedit", "notebookedit", "delete", "move", "device_files"].includes(n) || (n.startsWith("cloud_drive_") && !/_(?:list|read_text)$/.test(n)) },
