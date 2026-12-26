@@ -1,0 +1,61 @@
+success 92dbc4285cd7cecf3c1ce560bb91e70c8b91d1ec
+  -  336 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  337 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  338 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  339 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  340 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  341 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  342 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  343 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  344 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  345 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  346 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  347 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  348 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  349 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  350 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  351 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  352 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  353 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  354 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  355 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  356 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  357 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  358 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  359 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  360 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  361 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  362 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  321 [webkit] › e2e/welcome.spec.ts:612:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (5.8s)
+  ✓  363 [webkit] › e2e/welcome.spec.ts:675:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.1s)
+
+
+  1) [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 1728 light ─────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first()
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first() with timeout 5000ms
+      - waiting for getByRole('dialog', { name: /Connected devices/ }).getByText('MacBook').first()
+
+
+      32 |       await page.getByRole("button", {name:"Devices", exact:true}).click();
+      33 |       const dialog = page.getByRole("dialog", { name: /Connected devices/ });
+    > 34 |       await expect(dialog.getByText("MacBook", { exact: false }).first()).toBeVisible();
+         |                                                                           ^
+      35 |       await dialog.getByRole("button", { name: "Take over" }).click();
+      36 |       await expect(dialog.getByText(/You have control/)).toBeVisible();
+      37 |       const preview = dialog.getByRole("img", { name: "Live browser preview" });
+        at /home/runner/work/Based/Based/apps/web/e2e/connected-devices.spec.ts:34:75
+
+    Error Context: test-results/connected-devices-control-a-connected-browser-1728-light-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/connected-devices.spec.ts:7:5 › control a connected browser 1728 light ──────────
+  59 skipped
+  302 passed (16.4m)

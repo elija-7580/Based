@@ -1,0 +1,61 @@
+success 92dbc4285cd7cecf3c1ce560bb91e70c8b91d1ec
+(node:33110) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  349 [webkit] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1280×820) (4.5s)
+  ✓  351 [webkit] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1728×1000) (6.1s)
+  ✓  350 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (12.1s)
+  ✓  352 [webkit] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (4.1s)
+(node:33436) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  354 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (2.4s)
+  ✓  355 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (3.6s)
+  ✓  356 [webkit] › e2e/sweep-findings.spec.ts:39:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.6s)
+  ✓  353 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (12.5s)
+(node:33825) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  357 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (4.3s)
+  ✓  359 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (4.5s)
+  ✓  360 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (4.9s)
+  ✓  358 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (12.7s)
+  ✓  361 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (3.1s)
+(node:34158) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  363 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (3.2s)
+  ✓  362 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (6.1s)
+  -  365 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  ✓  364 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (5.2s)
+  ✓  367 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (4.6s)
+  ✓  366 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (8.1s)
+
+
+  1) [webkit] › e2e/chain-agents.spec.ts:78:1 › A3: Mailkonto verbinden, Routine „When mail arrives“, Mail trifft ein, Senden erst nach Allow 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('agents-preview').getByTestId('run-approval')
+    Expected substring: "wants to draft an email"
+    Timeout: 30000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByTestId('agents-preview').getByTestId('run-approval') with timeout 30000ms
+      - waiting for getByTestId('agents-preview').getByTestId('run-approval')
+
+
+      121 |   };
+      122 |   await open();
+    > 123 |   await expect(approval).toContainText("wants to draft an email", { timeout: 30_000 });
+          |                          ^
+      124 |   await approval.getByRole("button", { name: /^Allow/ }).click();
+      125 |   await expect(approval).toContainText("wants to send an email", { timeout: 30_000 });
+      126 |   // Wer freigibt, sieht, an wen die Antwort geht und was darin steht (vorher stand dort nur die Kennung der Mail).
+        at /home/runner/work/Based/Based/apps/web/e2e/chain-agents.spec.ts:123:26
+
+    Error Context: test-results/chain-agents-A3-Mailkonto--bddf4--ein-Senden-erst-nach-Allow-webkit/error-context.md
+
+    Error Context: test-results/chain-agents-A3-Mailkonto--bddf4--ein-Senden-erst-nach-Allow-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/chain-agents.spec.ts:78:1 › A3: Mailkonto verbinden, Routine „When mail arrives“, Mail trifft ein, Senden erst nach Allow 
+  7 skipped
+  357 passed (16.9m)

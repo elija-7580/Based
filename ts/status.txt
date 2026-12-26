@@ -1,1 +1,1 @@
-abgebrochen f4728fe8aaefbb36cd0c5476d52948c8fb816970 main · ts-fast=cancelled e2e=cancelled perf=cancelled (nicht blockierend) · run 51910341095
+grün 92dbc4285cd7cecf3c1ce560bb91e70c8b91d1ec main · ts-fast=success e2e=success perf=success (nicht blockierend) · run 51915739605

@@ -1,0 +1,61 @@
+success 92dbc4285cd7cecf3c1ce560bb91e70c8b91d1ec
+  ✓  407 [webkit] › e2e/team.spec.ts:311:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (2.6s)
+  ✓  408 [webkit] › e2e/team.spec.ts:325:1 › Team: Agent mit festen Skills und Verbindungen (2.1s)
+  ✓  409 [webkit] › e2e/team.spec.ts:338:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.5s)
+  ✓  410 [webkit] › e2e/team.spec.ts:350:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.2s)
+  ✓  411 [webkit] › e2e/team.spec.ts:369:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.2s)
+  ✓  412 [webkit] › e2e/team.spec.ts:369:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.1s)
+
+
+  1) [webkit] › e2e/marktplatz-abnahme.spec.ts:321:3 › gegen den echten Server mit nachgestelltem IMAP, SMTP und CalDAV › Kalenderkonto, Mailkonto und ein eigener MCP-Server: Fehler als Sätze, danach klar, wo es wirkt 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByTestId('connections-message')
+    Expected substring: "The server did not accept the token."
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByTestId('connections-message') with timeout 5000ms
+      - waiting for getByTestId('connections-message')
+
+
+      383 |     await d.getByRole("button", { name: "Connect", exact: true }).click();
+      384 |     await expect(d).toHaveCount(0, { timeout: 30_000 });
+    > 385 |     await expect(toast(page)).toContainText("The server did not accept the token.");
+          |                               ^
+      386 |     await expect(toast(page)).not.toContainText("It now works in");
+      387 |     const tool = page.getByTestId("connection").and(page.getByRole("listitem", { name: "Based itself", exact: true }));
+      388 |     await expect(tool).toHaveAttribute("data-state", "reconnect");
+        at /home/runner/work/Based/Based/apps/web/e2e/marktplatz-abnahme.spec.ts:385:31
+
+    Error Context: test-results/marktplatz-abnahme-gegen-d-ff976-tze-danach-klar-wo-es-wirkt-webkit/error-context.md
+
+    Error Context: test-results/marktplatz-abnahme-gegen-d-ff976-tze-danach-klar-wo-es-wirkt-webkit/error-context.md
+
+  2) [webkit] › e2e/polish.spec.ts:1491:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts 
+
+    Error: notifications
+
+    expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 1
+    Received:    1424
+
+      1511 |     if (await more.count()) {
+      1512 |       const right = await more.evaluate((el) => el.getBoundingClientRect().right);
+    > 1513 |       expect(await bar.locator("button").evaluateAll((all) => Math.max(...all.map((b) => b.getBoundingClientRect().right))), hash).toBeLessThanOrEqual(right + 1);
+           |                                                                                                                                    ^
+      1514 |     }
+      1515 |   }
+      1516 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1513:132
+
+    Error Context: test-results/polish-Ordnung-der-Knöpfe--29f74-pf-mit-N-„More“-ganz-rechts-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/marktplatz-abnahme.spec.ts:321:3 › gegen den echten Server mit nachgestelltem IMAP, SMTP und CalDAV › Kalenderkonto, Mailkonto und ein eigener MCP-Server: Fehler als Sätze, danach klar, wo es wirkt 
+    [webkit] › e2e/polish.spec.ts:1491:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts 
+  36 skipped
+  372 passed (19.1m)

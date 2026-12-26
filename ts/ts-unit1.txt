@@ -1,0 +1,31 @@
+--- unit neues Datenformat
+[22m[39magents-linediff: 12/13 grün (1 bewusst abweichend)
+agents-citations: 38/40 grün (2 bewusst abweichend)
+agents-context: 27/28 grün (1 bewusst abweichend)
+agents-queue: 9/9 grün
+agents-skills: 67/67 grün
+[22m[39magents-permissions: 200/200 grün (8 bewusst abweichend)
+[22m[39magents-permissions (parse): 5/5 grün (1 bewusst abweichend)
+[22m[39magents-budget: 34/34 grün (9 bewusst abweichend)
+[22m[39mbrain-routing: 25/25 grün
+  archive    10/10 grün
+  clipboard  13/13 grün (davon 1 bewusst abweichend, test/fixtures/deviations.ts)
+  conversion 117/117 grün
+  dbops      24/24 grün
+  export     14/14 grün (davon 1 bewusst abweichend, test/fixtures/deviations.ts)
+  formulas   143/143 grün
+  history    14/14 grün
+  hlc        74/74 grün
+  import     22/22 grün (davon 8 bewusst abweichend, test/fixtures/deviations.ts)
+  merge      13/13 grün
+  notion-api 6/6 grün
+  queries    88/88 grün
+  records    66/66 grün
+  reimport   8/8 grün
+  search     239/239 grün
+  sortkeys   343/343 grün
+  undo-remote 7/7 grün
+  values     46/46 grün
+The above error occurred in the <Panel> component.
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewBoundary.
+[2m      Tests [22m [1m[32m7558 passed[39m[22m[2m | [22m[33m21 skipped[39m[90m (7579)[39m
