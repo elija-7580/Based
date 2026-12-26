@@ -4,8 +4,13 @@
 Self-hosting, Security, MCP, Keyboard, Import, Leaving Notion, Beta, Inspirations, Roadmap, Manifesto, FAQ, Docs und die
 Pflichtseiten.
 
-**Erzählung:** Jede Seite beginnt mit dem Problem („Your software has you running errands.“), der erste Absatz nennt es
-in einem Satz und antwortet dann genau auf die Suchfrage der Seite.
+**Startseite:** Sie sagt zuerst, was es ist (Elijá, 26. 12. 2026: „deutlich klarer“). Überschrift, ein Absatz und die
+bedienbare App stehen auf dem ersten Bildschirm, auch am Handy. Danach kommt der Reihe nach: was es ersetzt, was ein Agent
+tut, wie es innen aussieht, was anders ist, für wen es passt und für wen noch nicht, was es kostet. Überschriften sagen es
+ohne Bild; der Witz steht daneben (Zettel, Vertrag, Rechnung). Ein Test hält die Reihenfolge fest.
+
+**Übrige Seiten:** Jede beginnt mit dem Problem, der erste Absatz nennt es in einem Satz und antwortet dann genau auf die
+Suchfrage der Seite.
 
 **Gestaltung:** Die Website ist ein Büro aus Papier: weiße Blätter auf farbigen Tischen, und jemand hat mit blauem
 Kugelschreiber hineingeschrieben. Blau heißt: Hier entscheidet ein Mensch. Deshalb höchstens ein Stiftstrich je Seite

@@ -180,9 +180,16 @@ test("The areas on the home page are the ones in the sidebar of the app, and eac
   }
 });
 
+test("The home page says what the app is and shows it before anything else", () => {
+  const main = html("/").slice(html("/").indexOf("<main")), at = (x) => { const i = main.indexOf(x); assert.ok(i > 0, x); return i; };
+  assert.match(text(/<p class="lead">([\s\S]*?)<\/p>/.exec(main)[1]), /^Based Notes replaces the apps/);
+  const order = ["<h1", "data-waitlist", "data-demo=", "It replaces seven apps", "Give work to an agent", 'class="folder"', "What is different here", "data-contract", "Who it is for", "Free for you."].map(at);
+  assert.deepEqual(order, order.toSorted((x, y) => x - y));
+});
+
 test("The pen never replaces the printed words", () => {
   const h1 = (path) => text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(pages.find((p) => p.path === path).html)[1]).replace(/ (?=[.,])/g, "");
-  assert.equal(h1("/"), "Your software has you running errands.");
+  assert.equal(h1("/"), "Mail, calendar, tasks and notes in one app.");
   assert.equal(h1("/self-hosting/"), "Your office is on someone else's computer.");
   each((p) => attrs(p.html, /<i class="hand" data-pen="[^"]+"([^>]*)>/g).map((x) => x.includes('aria-hidden="true"') ? null : "a correction is read out twice"));
 });

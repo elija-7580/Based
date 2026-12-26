@@ -28,7 +28,8 @@ export const AREAS = [
   ["library", "Library", "peach", "Pages, databases, files, people", "A database is a page with rows. Look at them as a table, a board or a timeline.", "/databases/", "More about databases", "Content plan as a table with status, channel and date", "databases", note("ten views, same rows", 870, 122, -3, arrow([860, 113], [750, 152], 0.16))],
 ];
 
-const tab = ([id, name, t], i) => `<label class="tab" data-tone="${t}"><input type="radio" name="area" value="${id}"${i ? "" : " checked"}><span>${name}</span></label>`;
+/** The page opens with Home as a copy to use, so the folder starts with another sheet. */
+const tab = ([id, name, t]) => `<label class="tab" data-tone="${t}"><input type="radio" name="area" value="${id}"${id === "mail" ? " checked" : ""}><span>${name}</span></label>`;
 const shot = (id, alt) => `<picture><source media="(max-width: 960px)" srcset="/shots/area-${id}-phone.webp" width="780" height="1360"><img src="/shots/area-${id}-1160.webp" srcset="/shots/area-${id}-1160.webp 1160w, /shots/area-${id}.webp 2320w" sizes="(max-width: 1260px) 92vw, 1160px" width="1160" height="682" alt="${alt}" loading="lazy" decoding="async"></picture>`;
 const leaf = ([id, , t, h, p, href, go, alt, pic, marks]) => `<article class="leaf" data-tone="${t}" data-area="${id}"><div class="leaf-t"><h3>${h}</h3><div><p>${p}</p><a href="${href}">${go}</a></div>${art(pic)}</div>
 <div class="leaf-p">${shot(id, alt)}<svg class="marks" viewBox="0 0 1360 800" aria-hidden="true">${marks}</svg></div></article>`;

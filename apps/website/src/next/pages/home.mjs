@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// The home page tells one thing: your software sends you on errands. Each section is a paper from that office.
+// The home page answers, in this order: what is it, what does it replace, what do the agents do, what does it look like
+// inside, what is different, who is it for, what does it cost. Headlines say it plainly; the jokes stand next to them.
 import { demo, join, sec } from "../lib/html.mjs";
 import { art } from "../lib/ink.mjs";
 import { NAME, PRICE } from "../lib/facts.mjs";
 import { areas } from "../lib/areas.mjs";
-import { contract, crossout, fineprint, invoice, slip } from "../lib/paper.mjs";
-import { fix, ring } from "../lib/pen.mjs";
+import { facing, swap } from "../lib/pairs.mjs";
+import { contract, invoice, slip } from "../lib/paper.mjs";
+import { under } from "../lib/pen.mjs";
 import { story, flow, FLOW_SAYS } from "../demo/scenes.mjs";
 
 const STEPS = [
@@ -30,32 +32,51 @@ export const STATUS = [
   ["Windows, Linux and Android apps", "The web app runs there today.", "open", "Planned"],
 ];
 
-/** Complaint, what Based does about it, colour and drawing. */
-const COMPLAINTS = [
-  ["You carry things from one app to the next.", `Mail, tasks, calendar, notes, files and contacts share one database. A mail becomes a task with one key, and the link back stays. <a href="/workspace/">How the parts connect</a>`, "rose", "stack"],
-  ["The AI only knows what you paste into it.", `Agents read the mail, pages, files and calendars you let them read, on their own. You choose the areas for each one. <a href="/agents/">What agents can do</a>`, "lilac", "ask"],
-  ["It did something, and you found out later.", `Sending a mail always waits for you. Each run keeps the list of its steps, and you can take back what an agent changed. <a href="/guides/ai-email-approval/">How approval works</a>`, "sky", "mail"],
-  ["Your clients' papers sit on somebody else's server.", `Based runs on a machine of yours, a small VPS or a box under the desk. What leaves it stands on one page. <a href="/security/">What leaves your server</a>`, "mint", "server"],
-  ["You pay for AI twice.", `Connect the Claude or ChatGPT subscription you have, an API key or a model on your own machine. Based sells no credits. <a href="/pricing/">What it costs</a>`, "peach", "pockets"],
-  ["One day they shut it down.", `The code is public under the AGPL, and the export contains everything. Your copy runs without me. <a href="/self-hosting/">How to host it</a>`, "sun", "move"],
+/** What somebody has open today, and the part of Based that does the same work. */
+const REPLACES = [
+  ["Mail app", "/mail/", "Mail", "Gmail, iCloud, Fastmail and other IMAP accounts in one inbox, run from the keyboard like Superhuman.", "sky"],
+  ["Calendar app", "/calendar/", "Calendar", "Google, iCloud and CalDAV in one week, next to the tasks that are due.", "rose"],
+  ["To-do list", "/tasks/", "Tasks", "List, board and Gantt, like in Linear. GitHub issues stay in step.", "mint"],
+  ["Notes app", "/notes/", "Notes and databases", "Pages with blocks and tables with views, like in Notion. You can import your Notion workspace.", "peach"],
+  ["File storage", "/drive/", "Drive", "Folders, previews and search inside PDFs.", "sun"],
+  ["Address book", "/crm/", "People", "Contacts and companies, with follow-ups.", "sun"],
+  ["AI chat", "/agents/", "Agents", "They can read all of the above, do work in it and ask before they send.", "lilac"],
 ];
 
-const complaints = () => `<ul class="gripes">${COMPLAINTS.map(([h, p, color, pic]) => `<li data-tone="${color}"><div><h3>${h}</h3><p>${p}</p></div>${art(pic)}</li>`).join("")}</ul>`;
+const STEPS_AGENT = [
+  ["You hand it over.", "Open a mail and press Assign to agent, or put an agent on a task."],
+  ["The agent works.", "It reads the conversation, finds the file, checks your calendar and writes a draft. It sees only the areas you opened for it."],
+  ["You decide.", "You read the exact text. Press Allow and it goes out. Press Deny and nothing leaves."],
+];
 
-const FINE = [
-  ["One person builds this.", "I'm Elija, in Vienna. There is no support desk. You write to me, and I answer."],
-  ["It is a private beta.", "Things break. Keep a second copy of whatever you can't lose."],
-  ["Your mail, your agents.", "Other people sign in with their own account and work on what you share with them. Members have no mail and no agents. Admins you appoint work with yours."],
-  ["Company login is new.", "It passes its tests, but nobody has signed in with a real company account yet. SAML doesn't exist."],
-  ["Microsoft 365 is missing.", "Outlook mail works only where IMAP with a password is still allowed."],
-  ["Mac and browser first.", "iPhone and Apple Watch are in internal testing. On Windows, Linux and Android you use the web app."],
+/** Headline, text, colour and drawing. */
+const DIFFERENT = [
+  ["It runs on your own machines.", `One Mac is enough to start. Add a small server when you want a second device, or agents that work while the Mac is off. <a href="/security/">What leaves your server</a>`, "mint", "server"],
+  ["The AI asks before it sends.", `No setting turns that off for mail. Each run keeps the list of its steps. <a href="/guides/ai-email-approval/">How approval works</a>`, "sky", "ask"],
+  ["You bring your own AI.", `A Claude or ChatGPT subscription, an API key or a model on your machine. Based sells no credits. <a href="/integrations/">What you can connect</a>`, "lilac", "plug"],
+  ["The code is public.", `It is open source under the AGPL, and the export contains everything. If I stop one day, your copy keeps running. <a href="/self-hosting/">How to host it</a>`, "sun", "move"],
+];
+const different = () => `<ul class="gripes">${DIFFERENT.map(([h, p, color, pic]) => `<li data-tone="${color}"><div><h3>${h}</h3><p>${p}</p></div>${art(pic)}</li>`).join("")}</ul>`;
+
+const FIT = [
+  ["You live in mail, calendar and notes", "They are open all day, and you work alone or in a small team."],
+  ["You want AI that does the work", "And you want to see it before it goes out."],
+  ["You want your data at home", "For one Mac you need no server. For more devices you run one with Docker."],
+  ["You are leaving Notion", `Pages, databases, relations and views come over. <a href="/leaving-notion/">How the move works</a>`],
+];
+const WAIT = [
+  ["You need it today", "The private beta hasn't opened yet. People on the waitlist get a mail when it does."],
+  ["Your mail is on Microsoft 365", "Outlook works only where IMAP with a password is still allowed."],
+  ["Everyone needs mail and agents", "They exist once per server. Other people sign in with their own account and work on what you share with them."],
+  ["You want a Windows or Android app", "The web app runs there. iPhone and Apple Watch are in internal testing."],
+  ["You want a company behind it", "One person builds this. I'm Elija, in Vienna. You write to me, and I answer."],
 ];
 
 const FAQ = [
   ["What is Based Notes?", "Based Notes, Based for short, is an open source workspace that keeps mail, calendar, tasks, notes, databases, files and contacts in one app, with AI agents that work in it. It runs on your own server and your own devices."],
   ["Do I need AI to use it?", "No. Notes, databases, tasks, mail and calendar work without a model. You connect one when you want agents."],
   ["Which models can the agents use?", "For yourself, your Claude or ChatGPT subscription through the provider's own command line tool. API keys from Anthropic, OpenAI, Gemini, Mistral, xAI, DeepSeek, Groq and OpenRouter work too, and so does a model on your own machine with Ollama."],
-  ["Can a team use it?", "A small one, with limits. You invite people with a code, and everyone signs in with their own account. Members see only what you share with them, admins see the whole workspace. Mail and agents exist once per server."],
+  ["Can a team use it?", "A small one, with limits. You invite people with a code, and everyone signs in with their own account. Members see only what you share with them, admins see the whole workspace. Mail and agents exist once per server. Company login is new: it passes its tests, but nobody has signed in with a real company account yet, and SAML doesn't exist."],
   ["Can I bring my Notion workspace?", `Yes. Pages, databases, relations, views and formulas come over from the export ZIP or through the Notion API. The details are on <a href="/leaving-notion/">Leaving Notion</a>.`],
   ["Is there a hosted version?", PRICE.hosted],
   ["What does it cost?", `${PRICE.line} The <a href="/pricing/">pricing page</a> says what I know today.`],
@@ -63,16 +84,16 @@ const FAQ = [
 
 export const home = {
   path: "/", name: "Based", date: "2026-12-26",
-  title: "Based Notes: open source workspace, agents ask first",
-  description: "Mail, calendar, tasks, notes and databases in one open source app on your own server. AI agents run the errands between them and ask before they send.",
+  title: "Based Notes: mail, calendar, tasks and notes in one app",
+  description: "One open source app for mail, calendar, tasks, notes and files. AI agents work in it and ask before they send. Free, on your own Mac or server.",
   faq: FAQ,
-  body: `<section class="desk hero-d"><div class="wrap hero"><div class="hero-t"><h1><span>Your software</span> <span>has ${fix("you", "agents")}</span> <span>running errands.</span></h1><p class="lead">${NAME.full} is an open source workspace that runs on your own server. Mail, calendar, tasks, notes, files and databases live in one app, and AI agents do the running between them. No mail goes out until you sign it off.</p>${join({ id: "waitlist", blue: false })}<div class="crew">${["wait", "a", "b"].map((k) => art(`crew-${k}`)).join("")}</div></div>${slip()}</div></section>
-<section class="band"><div class="wrap num"><p class="num-n" aria-hidden="true">${ring("1,200")}</p><div><h2><span class="sr">1,200 </span>times a day, an office worker switches windows.</h2><p>Nearly 1,200, to be fair. A study counted it for 137 people at three Fortune 500 companies, and finding their way back in cost them just under four hours a week. The apps are good. Nobody is hired to walk between them, so you do it.</p><p class="cap"><a href="https://www.physicianleaders.org/articles/how-much-time-and-energy-do-we-waste-toggling-between-applications" rel="noopener">Murty, Dadlani and Das, Harvard Business Review, 2022</a></p></div></div></section>
-${sec("Complaints, and what becomes of them", "", complaints())}
-<section class="band"><div class="wrap"><div class="head"><h2>One office. Go in and touch things.</h2><p>A small copy of the app with made-up data. Allow a request, open Mail, type "Buy milk tomorrow" in the field at the bottom, or drag a card in Tasks.</p></div></div><div class="wide">${demo("home")}</div></section>
+  body: `<section class="desk"><div class="wrap intro"><h1>Mail, calendar, tasks <span>and notes in ${under("one app")}.</span></h1><div><p class="lead">${NAME.full} replaces the apps you switch between all day. AI agents work inside it: they look things up and write drafts, and no mail goes out until you press Allow. Free, open source, on your own Mac or server.</p>${join({ id: "waitlist", blue: true })}</div><div class="intro-f"><p class="hand" aria-hidden="true">try it, this one works<svg viewBox="0 0 40 46"><path d="M31 3C33 18 27 31 11 41M12 27 10 41.500 24 41"/></svg></p>${art("look")}</div></div></section>
+<section class="band flush intro-w"><h2 class="sr">Try it here</h2><div class="wide">${demo("home")}<p class="cap">A small copy of the app with made-up data. Allow a request, open Mail, type "Buy milk tomorrow" at the bottom, or drag a card in Tasks.</p></div></section>
+${sec("It replaces seven apps", "Each part does the work of an app you know. They share one database, so a mail can become a task and still know where it came from.", swap(REPLACES) + `<a class="more" href="/compare/">Compare Based with the app you use</a>`)}
+<section class="desk hero-d" data-tone="lilac"><div class="wrap hero"><div class="hero-t"><h2>Give work to an agent. You press Allow.</h2><ol class="nums">${STEPS_AGENT.map(([h, p]) => `<li><div><h3>${h}</h3><p>${p}</p></div></li>`).join("")}</ol><a class="more" href="/agents/">What agents can do</a><div class="crew">${["wait", "a", "b"].map((k) => art(`crew-${k}`)).join("")}</div></div>${slip()}</div></section>
 ${areas()}
+${sec("What is different here", "", different())}
 ${contract()}
-${sec("What do you use today? Cross it out.", `Then read where its work goes. Each comparison also says when the other app is the better choice.`, crossout())}
-${sec("Free for you. Companies pay for help.", PRICE.company, `<div class="inv-w" data-tone="mint">${invoice()}<div><p>${PRICE.app} What you do pay for is your own server, if you want one, and your own model account, if you want agents.</p><a class="more" href="/pricing/">Pricing, and what your apps cost today</a>${art("pockets")}</div></div>`)}
-${sec("The fine print, in large print", "", fineprint(FINE) + `<p class="cap">What comes next is on the <a href="/roadmap/">roadmap</a>.</p>`)}`,
+${sec("Who it is for", "", facing({ h: "A good fit", list: FIT, you: false }, { h: "Better wait", list: WAIT, foot: `What comes next is on the <a href="/roadmap/">roadmap</a>.` }))}
+${sec("Free for you. Companies pay for help.", PRICE.company, `<div class="inv-w" data-tone="mint">${invoice()}<div><p>${PRICE.app} What you do pay for is your own server, if you want one, and your own model account, if you want agents.</p><a class="more" href="/pricing/">Pricing, and what your apps cost today</a>${art("pockets")}</div></div>`)}`,
 };

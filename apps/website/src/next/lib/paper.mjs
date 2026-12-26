@@ -14,8 +14,8 @@ const ERRANDS = [
   ["09:22", "Mail", "Read what she wants", "agent"], ["09:24", "Drive", "Find the offer", "agent"], ["09:27", "Notes", "Look up the deal", "agent"],
   ["09:31", "Calendar", "Find a free hour", "agent"], ["09:36", "Tasks", "Write it all down", "agent"], ["09:41", "AI chat", "Explain it again", "nobody"], ["09:55", "Mail", "Send the answer", ""],
 ];
-export const slip = () => `<div class="errand" data-errand data-s="0"><div class="sheet slip" role="group" aria-label="Errand slip for one email, a made-up example">
-<p class="slip-h"><strong>Errand slip</strong><span>Monday, one email from Priya</span></p>
+export const slip = () => `<div class="errand" data-errand data-s="0"><div class="sheet slip" role="group" aria-label="What one email costs you in errands, a made-up example">
+<p class="slip-h"><strong>One email, seven errands</strong><span>Monday morning, a mail from Priya</span></p>
 <table><thead><tr><th scope="col">Time</th><th scope="col">Where</th><th scope="col">What</th><th scope="col">Who</th></tr></thead><tbody>${ERRANDS.map(([t, w, what, who]) => `<tr><td>${t}</td><th scope="row">${w}</th><td>${what}</td><td>${who ? fix("You", who) : ring("You")}</td></tr>`).join("")}</tbody></table>
 <p class="slip-t"><span>In total</span><span>${fix("7 errands, 33 minutes", "1 signature")}</span></p>
 <div class="slip-b"><button type="button" class="btn big primary" data-errand-do="hand">Hand it over</button><p data-errand-says aria-live="polite">See what is left for you.</p></div></div>
@@ -54,6 +54,3 @@ export const STACK = [
   ["obsidian", "Obsidian", "Your vault comes over with links and folders, and a graph shows what belongs together.", "/compare/obsidian/"],
 ];
 export const crossout = () => `<div class="stk" data-stack><fieldset class="xos"><legend class="sr">Apps you use today</legend>${STACK.map(([id, n, , , on]) => `<label class="xo"><input type="checkbox" value="${id}"${on ? " checked" : ""}><span>${line(n)}</span></label>`).join("")}</fieldset><div class="stk-l">${STACK.map(([id, n, t, h]) => `<div data-lands="${id}"><strong>${n}</strong><p>${t}</p><a href="${h}">Compare</a></div>`).join("")}<p class="stk-n" data-stack-none hidden>Nothing crossed out. Click a name and read where its work goes.</p></div></div>`;
-
-/** Limits, set as large as the promises. */
-export const fineprint = (rows) => `<ul class="fine">${rows.map(([h, p]) => `<li><h3>${h}</h3><p>${p}</p></li>`).join("")}</ul>`;
