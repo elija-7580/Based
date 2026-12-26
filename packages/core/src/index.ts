@@ -192,11 +192,12 @@ export type {
 } from "./model/meeting.js";
 export {
   addMeetingContext, addMeetingTrack, appendTranscript, applyMeetingSummary, applySpeakerTurns, createMeeting, editTranscript, findMeetingSection, insertMeetingAfter,
-  meetingContaining, meetingContextText, meetingInfo, pageHasMeeting, meetingNotesText, meetingSection, meetingSummaryTexts, meetingTitleFor, meetingTranscript, pageHoldsOnly, voiceNoteTitleFor, captureVoiceTitleFor, isGeneratedVoiceTitle, VOICE_NOTES_PAGE_ID, VOICE_NOTES_TITLE, voiceNotesHome, voiceNotePlace, renameVoiceNote, captureTextParts, CAPTURE_TITLE_CHARS,
+  meetingContaining, meetingContextText, meetingInfo, pageHasMeeting, meetingNotesText, meetingSection, meetingSummaryTexts, meetingTitleFor, meetingTranscript, voiceNoteTitleFor, captureVoiceTitleFor, isGeneratedVoiceTitle, VOICE_NOTES_PAGE_ID, VOICE_NOTES_TITLE, voiceNotesHome, voiceNotePlace, renameVoiceNote, captureTextParts, CAPTURE_TITLE_CHARS,
   meetingVocabulary, mergeSpeakers, mergedSpeakers, removeMeetingContext, renameSpeaker, replaceTranscript, setMeetingStatus, setMeetingTitle, nameImportedMeeting, titleFromFileName,
   setSegmentSpeaker, stampNote, stampedNotes, transcriptChunks, unstampedNotes, updateMeeting,
 } from "./store/meeting-ops.js";
 export type { CreateMeetingOptions } from "./store/meeting-ops.js";
+export { pageHoldsOnly } from "./store/meeting-title.js";
 // BSD-217: Import über die Notion-API.
 export { NotionWorkspaceImport, NotionClient, NotionAPIError, fetchTransport, notionTarget, parseNotionTargets, NotionCrawler, mapNotionSnapshot,
   convertNotionFormula, readableNotionFormula, emptySnapshot, notionFileKey, defaultNotionImportOptions } from "./interop/notion-api/index.js";
