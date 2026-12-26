@@ -80,9 +80,9 @@ fun ShowMenu(shell: Shell, part: Part, tabs: List<Choice> = emptyList(), tab: St
 
 /** The field that opens under the controls. */
 @Composable
-fun ScreenSearch(shell: Shell, part: Part, prompt: String, modifier: Modifier = Modifier, starts: Boolean = true) {
+fun ScreenSearch(shell: Shell, part: Part, prompt: String, modifier: Modifier = Modifier, starts: Boolean = true, go: () -> Unit = {}) {
     var words by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (starts) focus.requestFocus() }
-    SearchLine(words, prompt, modifier.semantics { testTag = part.name + "-words" }, focus) { words = it; shell.store.act(part, "search", it) }
+    SearchLine(words, prompt, modifier.semantics { testTag = part.name + "-words" }, focus, go) { words = it; shell.store.act(part, "search", it) }
 }

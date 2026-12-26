@@ -882,6 +882,66 @@ class BasedUITest {
         photo("90e-note-saved")
     }
 
+    /** The graph: it moves, says what is linked, finds and filters pages, and leads to them. */
+    @Test fun graph() {
+        launch()
+        fun page(name: String) = wait(id("graph-page").desc(name), 10)
+        press("native-places", "the sign of the workspace")
+        row("Library")
+        press("list-view", "what the library shows")
+        tap(find("Graph"), "Graph")
+        check(wait(id("graph-field"), 20) != null, "The graph is not drawn by Compose")
+        check(page("Launch plan") != null, "The graph has no pages")
+        pause(1.5)
+        photo("95-graph")
+
+        // Pushed, brought closer and shown as a whole again.
+        drag(at(0.7, 0.3), at(0.4, 0.35), 40)
+        seen(id("graph-field"))?.pinchOpen(0.5f)
+        pause(1.0)
+        photo("95b-graph-closer")
+        press("graph-fit", "Fit")
+        photo("95c-graph-whole")
+
+        // One tap says what a page is linked to, the button leads to its neighbours only.
+        tap(page("Launch plan"), "a page of the graph")
+        check(wait(id("graph-open")) != null, "No card for the page")
+        check(wait(id("graph-title"))?.text == "Launch plan", "The card does not say which page it is")
+        photo("96-graph-card")
+        press("graph-close", "Close")
+        check(gone(id("graph-open")), "The card stays")
+
+        hold(page("Launch plan"), "a page of the graph")
+        check(find("Show neighbourhood") != null, "No menu at a page")
+        photo("96b-graph-menu")
+        row("Show neighbourhood")
+        check(wait(id("graph-around")) != null, "The neighbourhood is not shown")
+        pause(1.0)
+        photo("96c-graph-around")
+        press("graph-around", "the whole graph")
+
+        press("graph-options", "the filters")
+        check(find("Only connected pages") != null, "No filters")
+        photo("97-graph-filters")
+        back()
+
+        press("graph-search", "Find a page")
+        check(wait(id("graph-words")) != null, "No field to search in")
+        type("interview")
+        check(wait(id("graph-found")) != null, "The search finds nothing")
+        pause(0.8)
+        photo("97b-graph-search")
+        press("graph-found", "the page that was found")
+        check(wait(id("graph-open")) != null, "The found page is not chosen")
+        pause(1.0)
+        photo("97c-graph-found")
+        press("graph-open", "Open")
+        check(gone(id("graph-field"), 10), "The page does not open")
+        photo("98-graph-opened")
+        press("native-back", "back")
+        check(wait(id("graph-field"), 10) != null, "Back does not lead to the graph")
+    }
+
     /** Large text, and lying on its side: the places stay in reach. */
     @Test fun looks() {
         launch()

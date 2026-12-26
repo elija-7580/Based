@@ -19,6 +19,8 @@ import com.friedrichulrich.based.model.ConnectedModel
 import com.friedrichulrich.based.model.FieldsModel
 import com.friedrichulrich.based.model.FormModel
 import com.friedrichulrich.based.model.GithubModel
+import com.friedrichulrich.based.model.GraphModel
+import com.friedrichulrich.based.model.GraphNet
 import com.friedrichulrich.based.model.HomeModel
 import com.friedrichulrich.based.model.InboxModel
 import com.friedrichulrich.based.model.ListModel
@@ -50,6 +52,7 @@ import kotlinx.serialization.json.JsonNull
 /** A part of the workspace that Compose draws. The names are those of NativeParts (apps/web/src/mobile/nativeScreens.ts). */
 @Suppress("EnumEntryName")
 enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, github, talk }
+enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, talk, graph, net }
 
 /** One message, observed alone: while an answer grows, only its own view is drawn again. */
 @Stable
@@ -101,6 +104,9 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     var form by mutableStateOf<FormModel?>(null); private set
     var compose by mutableStateOf<ComposeModel?>(null); private set
     var chat by mutableStateOf<ChatModel?>(null); private set
+    /** The graph, and apart from it its pages with their places: those only come when they change. */
+    var graph by mutableStateOf<GraphModel?>(null); private set
+    var net by mutableStateOf<GraphNet?>(null); private set
     val turns = Turns()
     /** What agents asked for in their answers, by answer. */
     var asked by mutableStateOf<Map<String, AskedModel>>(emptyMap()); private set
@@ -144,6 +150,8 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             Part.subtasks -> (read<SubtasksModel>(value) ?: return empty).let { doc(it.page).subtasks = it }
             Part.github -> (read<GithubModel>(value) ?: return empty).let { doc(it.page).github = it }
             Part.talk -> (read<TalkModel>(value) ?: return empty).let { doc(it.page).talk = it }
+            Part.graph -> graph = read(value) ?: return empty
+            Part.net -> net = GraphNet.read(value) ?: return empty
             Part.form -> { form = read(value); return empty || form != null }
             Part.compose -> { compose = read(value); return empty || compose != null }
             Part.approval -> { approval = read(value); return empty || approval != null }
