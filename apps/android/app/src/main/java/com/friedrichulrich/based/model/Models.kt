@@ -107,6 +107,9 @@ inline fun <reified T> read(value: JsonElement?): T? =
     )
 }
 
+/** The place of an artifact, in CSS pixels of the workspace (apps/web/src/mobile/ArtifactFrame.tsx). Another `id` is another page. */
+@Serializable data class FrameModel(val id: String, val shown: Boolean, val x: Double, val y: Double, val width: Double, val height: Double)
+
 @Serializable data class InboxModel(
     val title: String, val views: List<Choice>, val view: String, val filters: List<Choice>? = null, val filter: String? = null,
     val sections: List<Section>, val empty: Empty? = null,

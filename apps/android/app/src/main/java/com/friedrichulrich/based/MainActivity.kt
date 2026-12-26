@@ -52,6 +52,7 @@ import com.friedrichulrich.based.model.Confirm
 import com.friedrichulrich.based.model.MenuItem
 import com.friedrichulrich.based.model.Reader
 import com.friedrichulrich.based.model.read
+import com.friedrichulrich.based.ui.ArtifactFrame
 import com.friedrichulrich.based.ui.BarsView
 import com.friedrichulrich.based.ui.StageView
 import com.friedrichulrich.based.ui.roomAbove
@@ -94,6 +95,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var stage: ComposeView
     private val bridge = Bridge(::receive)
     private var browser: BasedWebView? = null
+    private val artifact by lazy { ArtifactFrame(shell.store, scope) }
     private var link: String? = null
     private val paper = PrintSheet(this)
     /** Told once the person is back from signing in at a service. No password and no code passes through here: the service hands
@@ -203,6 +205,7 @@ class MainActivity : ComponentActivity() {
         RecordingService.report(applicationContext, "ended", 0)
         scope.cancel()
         paper.close()
+        artifact.remove()
         browser?.destroy()
         super.onDestroy()
     }
@@ -294,6 +297,8 @@ class MainActivity : ComponentActivity() {
         val lifted = if (typing && !view.gives) (keyboard * density).toInt() else 0
         val room = view.layoutParams as FrameLayout.LayoutParams
         if (room.bottomMargin != lifted) { room.bottomMargin = lifted; view.layoutParams = room }
+        // The search lies below the workspace, which is clear there. An artifact would lie above its results.
+        artifact.update(view, bars == null || bars.covered || bars.screen == "search" || shell.starts)
         val next = listOf(roomAbove(bars, safe[0].dp).value, safe[1], if (lifted > 0) 0f else roomBelow(bars, safe[2].dp).value, safe[3]).map { Math.round(it) }
         if (next != told && bridge.open) { told = next; bridge.call("safe", "", next) }
     }
@@ -325,7 +330,7 @@ class MainActivity : ComponentActivity() {
                 val look = listOf(shell.look, shell.bars?.plain, shell.starts)
                 shell.show(next)
                 if (look != listOf(shell.look, shell.bars?.plain, shell.starts)) paint()
-                if (next?.gives != true) root.findFocus()?.takeIf { it !== browser && next?.screen == null && !shell.starts }?.clearFocus()
+                if (next?.gives != true) root.findFocus()?.takeIf { it !== browser && !artifact.owns(it) && next?.screen == null && !shell.starts }?.clearFocus()
                 settle()
                 reply(true, null)
             }
@@ -334,7 +339,7 @@ class MainActivity : ComponentActivity() {
             "part" -> {
                 val part = body["part"].text ?: ""
                 if (shell.store.take(part, body["model"])) reply(true, null) else reply(null, "Unreadable part.")
-                if (part == "start") shell.changed()
+                if (part == "start") shell.changed() else if (part == "frame") settle()
             }
             "menu" -> {
                 val items = read<List<MenuItem>>(body["items"])
