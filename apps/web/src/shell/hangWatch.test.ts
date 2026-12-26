@@ -80,4 +80,23 @@ describe("Watchdog-Worker im Leerlauf (BSD-655)", () => {
     win.document.dispatchEvent(new Event("visibilitychange"));
     expect(types()).toEqual(["pause", "resume"]);
   });
+
+  it("langsame Store-Anfrage: zählt nur, wenn die Seite währenddessen durchgehend sichtbar war", async () => {
+    const { hangMonitor, noteStoreRequest } = await import("./hangs.js");
+    const slow = () => hangMonitor.all.filter((h) => h.source === "worker").length;
+    const show = (state: string) => { win.document.visibilityState = state; win.document.dispatchEvent(new Event("visibilitychange")); };
+    const now = () => performance.now();
+    const t0 = now();
+    show("hidden");
+    vi.advanceTimersByTime(1500);
+    noteStoreRequest("brain personNames", t0, now()); // noch verborgen
+    show("visible");
+    vi.advanceTimersByTime(100);
+    noteStoreRequest("brain personNames", t0, now()); // zwischendurch verborgen
+    expect(slow()).toBe(0);
+    const t1 = now();
+    vi.advanceTimersByTime(1500);
+    noteStoreRequest("brain personNames", t1, now());
+    expect(slow()).toBe(1);
+  });
 });

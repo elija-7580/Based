@@ -123,6 +123,8 @@ test("Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen",
 // BSD-624: Im kleinsten Fenster (900 × 600) bleibt das •••-Menü 8 px über dem Fensterrand und rollt; die letzte Zeile
 // („Edited …“) und „Move to Trash“ sind erreichbar, die Zeilen behalten ihre Höhe.
 test("•••-Menü bei 900 × 600: bleibt im Fenster und rollt", async ({ page }) => {
+  // Teile, die erst nach dem Start nachladen, dürfen dem Menü nicht fehlen (26.12.2026: sein Rollen stand im CSS des Verlaufs).
+  await page.route(/\/(VersionHistory|history)[^/]*\.(js|css|tsx)/, () => undefined);
   await ready(page);
   await page.setViewportSize({ width: 900, height: 600 });
   await page.keyboard.press("ControlOrMeta+Alt+n");

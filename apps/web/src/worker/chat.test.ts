@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { StoreClient } from "./client.js";
 import { StoreHost } from "./host.js";
+import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
 import type { Endpoint, Event, RequestMessage } from "./protocol.js";
 
 let hosts: StoreHost[] = [];

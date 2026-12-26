@@ -5,7 +5,7 @@
 // Aus den fälligen Datenbank-Zeilen (due.ts) werden drei Listen (überfällig, heute, die nächsten sieben Tage) und
 // eine Reihe „fällig je Tag“ für die kleine Wochen-Grafik. Tage sind Kalendertage der Ortszeit des Geräts; nichts
 // davon wird gespeichert.
-import { dateText } from "@based/core";
+import { dayText } from "./dayText.js";
 import type { DueItem } from "./due.js";
 
 /** So viele Tage zeigt die Wochen-Grafik, heute eingeschlossen. */
@@ -53,11 +53,11 @@ export function morningBrief(items: readonly DueItem[], nowMs: number): MorningB
   const today = dayStart(nowMs);
   const days: BriefDay[] = Array.from({ length: BRIEF_DAYS }, (_, i) => {
     const startMs = dayStart(nowMs, i);
-    return { startMs, label: dateText(startMs, { weekday: "short" }), count: 0, today: i === 0 };
+    return { startMs, label: dayText(startMs, "weekday"), count: 0, today: i === 0 };
   });
   const end = dayStart(nowMs, BRIEF_DAYS);
   const brief: MorningBrief = {
-    date: dateText(nowMs, { weekday: "long", day: "numeric", month: "long" }),
+    date: dayText(nowMs, "long"),
     overdue: [], today: [], upcoming: [], days, peak: 1, empty: true,
   };
   for (const it of [...items].sort((a, b) => a.dueMs - b.dueMs || (a.rowID < b.rowID ? -1 : 1))) {

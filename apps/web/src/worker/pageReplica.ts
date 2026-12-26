@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
+// Start nicht braucht; der Client lädt sie mit der ersten Seite.
+import { recordKey, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
+import type { StoreClient } from "./client.js";
+import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
+import { withEdit } from "./apart.js";
+
+/** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
+class ReplicaPersistence implements Persistence {
+  constructor(private records: WireRecord[]) {}
+  loadAll(): WireRecord[] {
+    const r = this.records;
+    this.records = [];
+    return r;
+  }
+  write(): void {}
+  tombstone(): undefined {
+    return undefined;
+  }
+}
+
+/**
+ * Replik einer Seite im Hauptthread: ein WorkspaceStore mit der Seite und allem darin (Zeilen, Datenbanken,
+ * Ansichten). Editor und Datenbank-Ansicht arbeiten darauf wie auf dem echten Store; der Worker ist die Quelle.
+ */
+export class PageReplica {
+  readonly pageID: string;
+  readonly store: WorkspaceStore;
+  refs = 1;
+  /** Gesendet, aber noch nicht bestätigt: Echos davon überschreiben neuere Eingaben nicht. */
+  // Records are immutable. Retain references, send only prior versions of edited records.
+  private baseline = new Map<RecordKeyString, WireRecord>();
+  private inflight = new Map<RecordKeyString, number>();
+  private unobserve: () => void;
+  /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
+  lastError: string | undefined;
+
+  constructor(private readonly client: StoreClient, data: PageRecords) {
+    this.pageID = data.pageID;
+    for (const r of data.records) this.baseline.set(recordKey(r), r);
+    // BSD-30: gleiche Form wie der Worker – so schickt eine Schema-Änderung nur die geänderte Property zurück
+    this.store = new WorkspaceStore({ node: data.node, persistence: new ReplicaPersistence(data.records), propertyRecords: data.propertyRecords === true, resumeClock: false });
+    this.unobserve = this.store.observe((c) => {
+      if (c.origin !== "local" && c.origin !== "undo" && c.origin !== "redo" && c.origin !== "derived") return;
+      const upserts: WireRecord[] = [];
+      const deletions: RecordKeyString[] = [];
+      // BSD-30: nur was wirklich geschrieben wurde (nicht die bloß benachrichtigte Datenbank einer Property)
+      const sent = c.notified?.length ? c.keys.filter((k) => !c.notified!.includes(k)) : c.keys;
+      for (const key of sent) {
+        const r = this.store.record(key);
+        // BSD-604: ohne structuredClone – Records im Store werden nie an Ort und Stelle geändert, und postMessage
+        // kopiert ohnehin (bei 100 000 Zeilen kostete die doppelte Kopie ~150 ms am Stück)
+        if (r) upserts.push(r);
+        else deletions.push(key);
+        this.inflight.set(key, (this.inflight.get(key) ?? 0) + 1);
+      }
+      const done = () => {
+        for (const key of sent) {
+          const n = (this.inflight.get(key) ?? 1) - 1;
+          if (n <= 0) this.inflight.delete(key);
+          else this.inflight.set(key, n);
+        }
+      };
+      const expected = sent.flatMap(key => this.baseline.get(key) ?? []);
+      for (const r of upserts) this.baseline.set(recordKey(r), r);
+      for (const key of deletions) this.baseline.delete(key);
+      const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
+      if (this.applying) req.apart = this.applying;
+      if (expected.length && c.origin !== "derived") req.expected = expected;
+      if (c.origin === "derived") req.derived = true;
+      if (c.origin !== "derived" && this.store.liveText.size > 0) {
+        const live = upserts.flatMap((r) => (r.kind === "block" && [...this.store.liveText].some((writes) => writes(r.data.id)) ? [r.data.id] : []));
+        if (live.length > 0) req.live = live;
+      }
+      this.client.request(req).then(
+        () => {
+          this.lastError = undefined;
+          done();
+        },
+        (e: Error) => {
+          this.lastError = e.message;
+          // Nicht angenommen: die nächste Änderung geht wieder vom letzten gemeinsamen Stand aus. Sonst beriefe sie sich
+          // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert.
+          for (const before of expected) {
+            const key = recordKey(before);
+            if (upserts.includes(this.baseline.get(key)!)) this.baseline.set(key, before);
+          }
+          done();
+        },
+      );
+    });
+  }
+
+  private closed = false;
+  /** Gerade läuft die Übernahme dieser Änderungen aus dem Worker. */
+  private applying: number[] | undefined;
+
+  /** Was ein Agent im Worker an einem Text geändert hat, den dieses Fenster über Echtzeit-Text schreibt. */
+  async takeApart(offered: readonly { key: number; id: string }[]) {
+    const mine = offered.filter((e) => [...this.store.liveText].some((writes) => writes(e.id))).map((e) => e.key);
+    if (mine.length === 0) return;
+    const asked = Date.now();
+    const edits = await this.client.request<ApartEdit[]>({ type: "apartTake", keys: mine }).catch(() => []);
+    // Inzwischen geschlossen: Der Worker bietet sie einem anderen Fenster an oder schreibt sie selbst.
+    // Ebenso, wenn dieses Fenster so lange eingefroren war, dass sie schon weitergegeben sind.
+    if (edits.length === 0 || this.closed || Date.now() - asked > APART_TAKE_MS - 1000) return;
+    const texts = new Map<string, RichText | undefined>();
+    for (const e of edits) {
+      const text = texts.has(e.id) ? texts.get(e.id) : this.store.blocks.get(e.id)?.text;
+      texts.set(e.id, withEdit(e, text));
+    }
+    const before = this.store.revision;
+    this.applying = edits.map((e) => e.key);
+    try {
+      this.store.transact("Edit", (tx) => {
+        for (const [id, text] of texts) tx.update(id, (b) => { if (text === undefined) delete b.text; else b.text = text; });
+      }, { undoable: false });
+    } finally {
+      this.applying = undefined;
+    }
+    if (this.store.revision === before) await this.client.request({ type: "apartDone", keys: edits.map((e) => e.key) }).catch(() => undefined);
+  }
+
+  /** Änderungen aus dem Worker übernehmen (Sync, Seitenleiste, Bestätigung eigener Änderungen). */
+  receive(upserts: WireRecord[], deletions: RecordKeyString[]) {
+    const take = upserts.filter((r) => {
+      const key = recordKey(r);
+      if (!this.inflight.has(key)) return true;
+      // eigenes Echo: nur den Stempel übernehmen, wenn der Inhalt schon stimmt; sonst kommt unsere neuere Fassung noch
+      return WorkspaceStore.sameContent(this.store.record(key), r);
+    });
+    const del = deletions.filter((k) => !this.inflight.has(k));
+    for (const r of take) this.baseline.set(recordKey(r), r);
+    for (const key of del) this.baseline.delete(key);
+    if (take.length || del.length) this.store.applyRemote(take, del);
+  }
+
+  /** Vollständiger Stand der Seite (nach einem Wechsel des Store-Tabs): übernehmen, Fehlendes entfernen. */
+  reset(records: WireRecord[]) {
+    const have = new Set(records.map(recordKey));
+    const gone: RecordKeyString[] = [];
+    const s = this.store;
+    for (const b of s.blocks.values()) gone.push(recordKey({ kind: "block", data: b }));
+    for (const d of s.databases.values()) gone.push(recordKey({ kind: "database", data: d }));
+    for (const v of s.views.values()) gone.push(recordKey({ kind: "view", data: v }));
+    for (const p of s.properties.values()) gone.push(recordKey({ kind: "property", data: p }));
+    this.receive(records, gone.filter((k) => !have.has(k)));
+  }
+
+  close() {
+    this.refs -= 1;
+    if (this.refs > 0) return;
+    // Erst nach dem aktuellen Abbau freigeben: React räumt die Seite vor dem Editor auf, und der Editor schreibt beim
+    // Schließen seine gesammelten Änderungen (DocSession.close → flush). Ohne Aufschub gingen die verloren.
+    setTimeout(() => {
+      if (this.refs > 0) return;
+      this.closed = true;
+      this.unobserve();
+      this.client._release(this);
+    }, 0);
+  }
+}

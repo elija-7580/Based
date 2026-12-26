@@ -3,7 +3,8 @@
 import { isTrashed, type WorkspaceStore } from "@based/core";
 import { taskOutputID } from "./taskRows.js";
 import { causeOf, DEFAULT_LEAD_MINUTES, triggerOf } from "./routines.js";
-import { isRunFinished, toMs, type Rec, type RunData, type ScheduleData } from "./records.js";
+import { isRunFinished, toMs } from "./basics.js";
+import type { Rec, RunData, ScheduleData } from "./records.js";
 import type { TaskData } from "./task.js";
 import type { CalendarEvent } from "../calendar/ics.js";
 

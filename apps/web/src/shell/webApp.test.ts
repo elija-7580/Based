@@ -22,7 +22,7 @@ function setup(manifest = [["index.html", hash], [script, hash]]) {
   };
   const fetch = vi.fn(async (_request: Request) => new Response("online"));
   runInNewContext(renderWorker(manifest), {
-    Request, URL, caches, fetch, registration: { scope },
+    Request, URL, caches, fetch, registration: { scope }, setTimeout, clearTimeout,
     addEventListener: (name: string, handler: (event: object) => void) => handlers.set(name, handler),
   });
   function event(name: string, request?: object) {
@@ -37,6 +37,18 @@ function setup(manifest = [["index.html", hash], [script, hash]]) {
 }
 
 describe("Based web app", () => {
+  it("goes to the network when the cache never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const { load, caches, fetch } = setup();
+      caches.match.mockReturnValueOnce(new Promise(() => undefined));
+      const answer = load(scope + script, "same-origin");
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(await (await answer)!.text()).toBe("online");
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
   it("keeps workspace files, source maps and large optional modules out of the shell", () => {
     const sqlite = "assets/sqlite3-abcdefgh.wasm";
     expect(shellFiles([script, sqlite, "user.json", script + ".map", "assets/ort-abcdefgh.wasm"]))

@@ -5,12 +5,11 @@
 // Ein Baustein für alle Rollen: Besitzer und Admin im Menü „Based account“ (AccountGroup.tsx), Mitglieder im Menü
 // „Your account“ (MemberAccount.tsx).
 import { BasedButton, BasedDialog, BasedField, type BasedMenuItem } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useCompanySignIn } from "../../components/CompanySignIn.js";
 import { useSecondFactor } from "../../components/SecondFactor.js";
 import { companySelf, disconnectCompany, startCompanyConnect, type CompanySelf } from "../../shell/companySignIn.js";
 import { copyText } from "../../shell/copyText.js";
-import { qrDataURL } from "../../shell/qr.js";
 import { confirmTwoFactor, newTwoFactorCodes, readableSecret, startTwoFactor, stopTwoFactor, twoFactorState, type TwoFactorState } from "../../shell/twoFactor.js";
 import type { SyncConfig } from "../../worker/protocol.js";
 import "../pairing.css";
@@ -53,7 +52,7 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
   const [step, setStep] = useState<Step>();
   const [current, setCurrent] = useState("");
   const [code, setCode] = useState("");
-  const [setup, setSetup] = useState<{ secret: string; uri: string }>();
+  const [setup, setSetup] = useState<{ secret: string; uri: string; qr: string | undefined }>();
   const [codes, setCodes] = useState<string[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -110,7 +109,13 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
   const submit = () => {
     if (step === "scan") return void run(async () => { const r = await confirmTwoFactor(server, code); setCodes(r.recoveryCodes); return async () => { setStep(undefined); setSetup(undefined); await changed(); }; }, "Could not turn on two-step sign-in.");
     if (!current || second.missing) return;
-    if (step === "on") return void run(async () => { const next = await startTwoFactor(server, current, second.value); return () => { setSetup(next); setStep("scan"); setCurrent(""); }; }, "Could not start the setup.");
+    if (step === "on") return void run(async () => {
+      // Der QR-Rechner (~20 kB) kommt erst hier, zugleich mit der Antwort des Servers: das Bild steht mit dem Dialog da.
+      const [next, qr] = await Promise.all([startTwoFactor(server, current, second.value), import("../../shell/qr.js").catch(() => undefined)]);
+      let image: string | undefined;
+      try { image = qr?.qrDataURL(next.uri); } catch { image = undefined; }
+      return () => { setSetup({ ...next, qr: image }); setStep("scan"); setCurrent(""); };
+    }, "Could not start the setup.");
     if (step === "off") return void run(async () => { await stopTwoFactor(server, current, second.value); return async () => { setStep(undefined); await changed(); }; }, "Could not turn off two-step sign-in.");
     if (step === "codes") return void run(async () => { const r = await newTwoFactorCodes(server, current, second.value); setCodes(r.recoveryCodes); return async () => { setStep(undefined); await changed(); }; }, "Could not create recovery codes.");
     if (step === "disconnect") return void run(async () => { await disconnectCompany(server, current, second.value); return async () => { setStep(undefined); await changed(); }; }, "Could not disconnect the company sign-in.");
@@ -119,7 +124,7 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
       browser.start(server.url, () => startCompanyConnect(server, current, second.value), (e) => setError(second.explain(e, "Could not start the company sign-in.")));
     }
   };
-  const qr = useMemo(() => { try { return setup ? qrDataURL(setup.uri) : undefined; } catch { return undefined; } }, [setup]);
+  const qr = setup?.qr;
 
   // Wer nur den Firmen-Login hat, kennt kein Passwort hier: der zweite Schritt ist dort Sache der Firma.
   const items: BasedMenuItem[] = company?.only ? [] : [

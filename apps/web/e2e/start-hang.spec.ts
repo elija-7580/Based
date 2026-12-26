@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Der Start wartet an mehreren Stellen auf den Browser (IndexedDB, OPFS, Worker). In WebKit bleibt eine Antwort vereinzelt
+// aus; hier ist das gezielt nachgestellt. Es muss weitergehen, mit den vorhandenen Daten, und das Log nennt den Schritt.
+
+test.describe.configure({ timeout: 90_000 });
+
+let ctx: BrowserContext;
+let dir: string;
+test.beforeEach(async ({ playwright, browserName, baseURL }) => {
+  dir = mkdtempSync(join(tmpdir(), "based-starthang-"));
+  // Ohne den Service Worker der App: Hat er den Store-Worker beim ersten Laden schon aufgehoben, kommt die zweite Anfrage
+  // aus seinem Speicher und nie bei `route` an (mal so, mal so).
+  ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, serviceWorkers: "block" });
+});
+test.afterEach(async () => {
+  await ctx.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+const tab = async () => ctx.pages()[0] ?? (await ctx.newPage());
+const ready = (page: Page, timeout = 10_000) => expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout });
+
+type Lab = { __based: { client: { command(c: unknown): Promise<string>; settled(): Promise<void>; getState(): { titles: Map<string, string>; status: { persistent: boolean } } } } };
+/** Workspace mit einer eigenen Seite; danach ist die Datei geschrieben. */
+async function seed(page: Page) {
+  // Nicht auf „load“ warten: Solange nachgeladener Code im Netz hängt, meldet WebKit es nicht.
+  await page.goto("/", { waitUntil: "commit" });
+  await ready(page);
+  await page.evaluate(async () => {
+    const { client } = (globalThis as unknown as Lab).__based;
+    await client.command({ op: "createPage", title: "Meine Daten" });
+    await client.settled();
+  });
+}
+/** Das Diagnose-Log liegt mit der Sitzungs-Marke im localStorage. */
+const logOf = (page: Page) => page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
+/** Die eigene Seite ist wieder da: der Store hat die Datei geöffnet, nicht einen leeren Workspace im Speicher. */
+const expectMine = (page: Page) => expect.poll(() => page.evaluate(() => {
+  const { titles, status } = (globalThis as unknown as Lab).__based.client.getState();
+  return [[...titles.values()].includes("Meine Daten"), status.persistent];
+})).toEqual([true, true]);
+
+test("IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und nennt es nicht „kein Server“", async () => {
+  const page = await tab();
+  await seed(page);
+  await page.evaluate(() => localStorage.setItem("based.syncSaved", "true"));
+  // Jedes `open` und `databases` ohne Ereignis, wie in WebKit gesehen.
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = () => ({} as IDBOpenDBRequest);
+    IDBFactory.prototype.databases = () => new Promise(() => undefined);
+  });
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toBeVisible({ timeout: 5000 });
+  await ready(page, 40_000);
+  await expectMine(page);
+  await expect(page.getByTestId("app-notice")).toContainText("couldn't read your server settings");
+});
+
+test("Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trotzdem und ist bedienbar", async () => {
+  const page = await tab();
+  await page.setViewportSize({ width: 402, height: 874 });
+  // Schon beim ersten Laden anhalten: Nach einem Neuladen nimmt WebKit den Code aus seinem Speicher, ohne zu fragen.
+  let held = 0;
+  await ctx.route(/PhoneBar-[^/]*\.js/, () => { held++; });
+  await seed(page);
+  await expectMine(page);
+  expect(held).toBeGreaterThan(0);
+  await expect(page.locator(".panel")).toBeVisible();
+});
+
+test("Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles", async () => {
+  const page = await tab();
+  await ctx.route(/\/features-[^/]*\.js/, (route) => route.abort("internetdisconnected"));
+  await page.goto("/");
+  await ready(page);
+  await expect.poll(() => page.evaluate(() => [...(globalThis as unknown as Lab).__based.client.getState().titles.values()])).toEqual(["Welcome to Based"]);
+  // Ist das Netz wieder da, bringt Neuladen den Rest (WebKit merkt sich einen gescheiterten Import bis dahin).
+  await ctx.unroute(/\/features-[^/]*\.js/);
+  await page.reload();
+  await ready(page);
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as Lab).__based.client.command({ op: "createPage", title: "Meine Daten" }).then(() => "ok", (e: Error) => e.message))).toBe("ok");
+});
+
+test("Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da", async ({ browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright fängt Worker-Skripte nur in Chromium ab");
+  const page = await tab();
+  await seed(page);
+  let refused = false, asked = 0;
+  // Gezählt wird über „request“: die zweite Anfrage meldet Playwright mitunter beim Worker, dann läuft sie an `route` vorbei.
+  ctx.on("request", (r) => { if (/store\.worker-[^/]*\.js/.test(r.url())) asked++; });
+  await ctx.route(/store\.worker-[^/]*\.js/, (route) => { if (refused) return route.continue(); refused = true; return route.abort(); });
+  await page.reload();
+  await ready(page);
+  await expectMine(page);
+  expect(refused).toBe(true);
+  expect(asked).toBeGreaterThan(1);
+});
+
+test("Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen", async () => {
+  const page = await tab();
+  await seed(page);
+  // Ein anderer Kontext hält die Pool-Dateien 8 s lang (länger als die frühere Frist von 5 s), ohne das Web Lock.
+  await page.goto("/third-party-licenses.txt");
+  const holder = await ctx.newPage();
+  await holder.goto("/third-party-licenses.txt");
+  await holder.evaluate(() => new Promise<void>((resolve, reject) => {
+    const code = `(async () => {
+      const held = [];
+      const walk = async (dir) => { for await (const h of dir.values()) h.kind === "file" ? held.push(await h.createSyncAccessHandle()) : await walk(h); };
+      const root = await navigator.storage.getDirectory();
+      for (let i = 0; ; i++) {
+        try { await walk(await root.getDirectoryHandle(".based-sahpool")); break; }
+        catch (e) { held.splice(0).forEach((h) => h.close()); if (i > 40) { postMessage(String(e)); return; } await new Promise((r) => setTimeout(r, 100)); }
+      }
+      postMessage("held");
+      setTimeout(() => held.forEach((h) => h.close()), 8000);
+    })()`;
+    const w = new Worker(URL.createObjectURL(new Blob([code], { type: "text/javascript" })));
+    (globalThis as unknown as { keep: Worker }).keep = w;
+    w.onmessage = (e) => (e.data === "held" ? resolve() : reject(new Error(String(e.data))));
+  }));
+  await page.goto("/");
+  await ready(page, 30_000);
+  await expectMine(page);
+  await expect.poll(() => logOf(page), { timeout: 15_000 }).toContain("still waiting for workspace files");
+});
