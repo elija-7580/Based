@@ -310,7 +310,7 @@ export class StoreClient {
       }
       case "drive": this.set({ drive: ev.snapshot }); return;
       case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message } }); return;
-      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions); return;
+      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions, ev.corrected); return;
       case "localModelProgress": for (const f of this.modelProgress) f(ev); return;
     }
   };
