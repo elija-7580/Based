@@ -20,7 +20,8 @@ final class ThingPage: UIViewController, WKNavigationDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Palette.paperColor
-        navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
+        // The same way out as from a picture or a file (PageThings).
+        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         let setup = WKWebViewConfiguration()
         setup.websiteDataStore = .nonPersistent()
         let page = WKWebView(frame: view.bounds, configuration: setup)
