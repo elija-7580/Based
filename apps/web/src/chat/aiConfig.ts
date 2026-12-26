@@ -19,7 +19,7 @@ import { localServer } from "../desktop/localServer.js";
 import { shareableModel, sharedAccounts, type SharedAccountsClient, type SharedModel } from "../connections/shared.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
 
-export type ProviderKind = "anthropic" | "openai" | "ollama" | "compatible" | "chatgpt" | "claude" | "openrouter";
+export type ProviderKind = "anthropic" | "openai" | "google" | "mistral" | "deepseek" | "ollama" | "compatible" | "chatgpt" | "claude" | "openrouter";
 
 export interface ProviderInfo {
   kind: ProviderKind;
@@ -38,6 +38,10 @@ export interface ProviderInfo {
 export const PROVIDERS: readonly ProviderInfo[] = [
   { kind: "anthropic", name: "Anthropic", hint: "Claude models with your own API key", defaultBaseURL: "https://api.anthropic.com", needsKey: true, modelsPlaceholder: "Model ids from your Anthropic console, comma-separated" },
   { kind: "openai", name: "OpenAI", hint: "GPT models with your own API key", defaultBaseURL: "https://api.openai.com/v1", needsKey: true, modelsPlaceholder: "Model ids from your OpenAI account, comma-separated" },
+  // Dieselben Kennungen und Adressen wie am Server (apps/server/src/agent-engine.ts, KEY_PROVIDERS): ein Agent mit „mistral/…“ läuft an beiden Orten.
+  { kind: "google", name: "Google Gemini", hint: "Gemini models with your own API key", defaultBaseURL: "https://generativelanguage.googleapis.com/v1beta/openai", needsKey: true, modelsPlaceholder: "Model ids from Google AI Studio, comma-separated" },
+  { kind: "mistral", name: "Mistral", hint: "Mistral models with your own API key", defaultBaseURL: "https://api.mistral.ai/v1", needsKey: true, modelsPlaceholder: "Model ids from your Mistral account, comma-separated" },
+  { kind: "deepseek", name: "DeepSeek", hint: "DeepSeek models with your own API key. DeepSeek stores data in China, so keep private pages away from it.", defaultBaseURL: "https://api.deepseek.com/v1", needsKey: true, modelsPlaceholder: "Model ids from your DeepSeek account, comma-separated" },
   { kind: "ollama", name: "Ollama", hint: "Use models on an Ollama server. For browser access, allow this app’s address in OLLAMA_ORIGINS.", defaultBaseURL: OLLAMA_BASE_URL, needsKey: false, modelsPlaceholder: "Names from “ollama list”, comma-separated" },
   { kind: "chatgpt", name: "ChatGPT", hint: "Use your ChatGPT subscription through Codex on your Mac or connected Based server.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
   { kind: "claude", name: "Claude plan", hint: "Use your Claude subscription through Claude Code on your Mac or connected Based server.", defaultBaseURL: "", needsKey: false, viaServer: true, modelsPlaceholder: "" },
@@ -130,7 +134,7 @@ function readCatalogs(raw: unknown): Partial<Record<ProviderKind, ModelCatalog>>
   return out;
 }
 
-const KINDS: ProviderKind[] = ["anthropic", "openai", "ollama", "chatgpt", "claude", "openrouter", "compatible"];
+const KINDS: ProviderKind[] = ["anthropic", "openai", "google", "mistral", "deepseek", "ollama", "chatgpt", "claude", "openrouter", "compatible"];
 const secretName = (kind: ProviderKind) => "ai:" + kind;
 
 export const emptySettings = (): AiSettings => ({
@@ -267,7 +271,7 @@ export class AiConfig {
     } catch {
       this.catalogs = {};
     }
-    this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, ollama: false, chatgpt: false, claude: false, openrouter: false, compatible: false }, loaded: false };
+    this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, google: false, mistral: false, deepseek: false, ollama: false, chatgpt: false, claude: false, openrouter: false, compatible: false }, loaded: false };
   }
 
   /** Expose automatic routing until a model is pinned. Do not persist a server decision as a device setting. */
@@ -929,6 +933,8 @@ export class AiConfig {
       case "anthropic": return new AnthropicProvider({ apiKey: key, baseURL, models: p.models, browser: true, ...f });
       case "openai": return new OpenAIProvider({ apiKey: key, baseURL, models: p.models, ...f });
       case "ollama": return OpenAIProvider.ollama({ baseURL, models: p.models, ...f });
+      case "google": case "mistral": case "deepseek":
+        return new OpenAIProvider({ id: choice.kind, displayName: providerInfo(choice.kind).name, apiKey: key, baseURL, models: p.models, ...f });
       case "openrouter": return new OpenAIProvider({ id: "openrouter", displayName: "OpenRouter", apiKey: key, baseURL, models: p.models, ...f });
       case "compatible": return new OpenAIProvider({ id: "compatible", displayName: "OpenAI-compatible server", apiKey: key || "none", baseURL, models: p.models, ...f });
     }

@@ -7,10 +7,10 @@
 // BSD-551: davor der Einstieg in Schritten (WelcomeTour.tsx); die Wahl hier ist dessen letzter Schritt „start“. Die
 // Zeile „Meeting notes“ steht jetzt im Schritt „Meeting notes“.
 import { commandVisible } from "../shell/beta.js";
-import { AI_OPTION } from "../shell/ai.js";
+import { AI_OPTION, aiSetting } from "../shell/ai.js";
 import { BasedButton } from "@based/ui/astryx";
 import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
-import { useEffect, useRef, useState, type Ref } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
@@ -21,10 +21,13 @@ import { WELCOME_GUIDES } from "../worker/welcomeGuides.js";
 import { nativeTour, nativeTourHandlers, TourProgress, TourStep, useStepSwipe, lastInputWasPointer, tourEnv } from "./WelcomeTour.js";
 import { useNativeStart, type NativeStartStep } from "../mobile/nativeStart.js";
 import { Desk, Figure, type FigureName, type Tone } from "./Desk.js";
-import { stepAfter, tourSteps } from "./welcomeTourSteps.js";
+import { isSetupStep, stepAfter, tourSteps } from "./welcomeTourSteps.js";
 import "./welcome.css";
 
 export { meetingNotesOptionText } from "./WelcomeTour.js";
+
+/** Erst laden, wenn jemand dort ankommt: Anbieter, Agenten und MCP braucht der übrige Einstieg nicht. */
+const AiSetup = lazy(() => import("./AiSetup.js").then((m) => ({ default: m.AiSetup })));
 
 interface Props {
   client: StoreClient;
@@ -85,6 +88,8 @@ function nativeChoice(place: [number, number] | undefined, back: string | undefi
 export function Welcome(props: Props) {
   const { client, pending, onOpenPage, onNavigate, onImport } = props;
   const [busy, setBusy] = useState(false);
+  // Das erste verbundene Modell schaltet AI ein; dann kommt der Schritt „team“ dazu.
+  useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const env = tourEnv();
   const steps = tourSteps(env);
   // Merker aus 0.2.x (ohne Schritt) und ein Schritt, den es hier nicht gibt, landen bei der Wahl bzw. am Anfang.
@@ -121,7 +126,9 @@ export function Welcome(props: Props) {
     return (
       <div className="content welcome" data-testid="welcome">
         <div className="column">
-          <TourStep key={at} step={at} env={env} onGo={(s) => firstRun.setStep(s)} onNavigate={onNavigate} />
+          {isSetupStep(at) ? (
+            <Suspense fallback={null}><AiSetup key={at} step={at} steps={steps} client={client} onGo={(s) => firstRun.setStep(s)} onNavigate={onNavigate} onImport={onImport} /></Suspense>
+          ) : <TourStep key={at} step={at} env={env} onGo={(s) => firstRun.setStep(s)} onNavigate={onNavigate} />}
         </div>
       </div>
     );

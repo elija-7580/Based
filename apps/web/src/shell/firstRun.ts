@@ -15,8 +15,11 @@
 const KEY = "based.welcome";
 
 /** Die Schritte des Einstiegs; „start“ ist die Wahl (Import, leer, Vorlage). */
-export type TourStepID = "welcome" | "data" | "meetings" | "beta" | "start";
-const STEP_IDS: readonly TourStepID[] = ["welcome", "data", "meetings", "beta", "start"];
+export type TourStepID = "welcome" | "data" | "meetings" | SetupStepID | "beta" | "start";
+/** Einrichten mit KI (screens/AiSetup.tsx): Modelle, Team, Wissen aus anderen Assistenten, andere KI-Apps. */
+export type SetupStepID = "models" | "team" | "context" | "apps";
+export const SETUP_STEPS: readonly SetupStepID[] = ["models", "team", "context", "apps"];
+const STEP_IDS: readonly TourStepID[] = ["welcome", "data", "meetings", ...SETUP_STEPS, "beta", "start"];
 
 export interface WelcomePending {
   /** die Willkommensseite, unter die „leer starten“ die kurzen Anleitungsseiten legt */

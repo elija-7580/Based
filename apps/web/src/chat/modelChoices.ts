@@ -58,7 +58,7 @@ export interface ModelRow {
 export function providerGroup(kind: ProviderKind): string {
   return kind === "chatgpt" ? "ChatGPT subscription" : kind === "claude" ? "Claude subscription" : providerInfo(kind).name;
 }
-const KIND_ORDER: ProviderKind[] = ["chatgpt", "claude", "anthropic", "openai", "openrouter", "ollama", "compatible"];
+const KIND_ORDER: ProviderKind[] = ["chatgpt", "claude", "anthropic", "openai", "google", "mistral", "deepseek", "openrouter", "ollama", "compatible"];
 
 export function modelChoices(config: AiConfig, fixed?: { id: string; label: string; detail: string }, connect = false) {
   const { settings } = config.getState();
