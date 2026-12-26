@@ -152,8 +152,9 @@ for (const theme of ["light", "dark"] as const) {
 
     // Clear all räumt die Liste, Undo bringt sie zurück
     await areaMore(page, /^Clear all/);
-    await expect(screen.getByTestId("notifications-empty")).toBeVisible();
-    await expect(railBtn).toHaveAttribute("aria-label", "Inbox");
+    // … bis auf die offene Freigabe
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText("Clean up the wiki");
     await page.getByTestId("notifications-toast").getByRole("button", { name: "Undo" }).click();
     await expect(rows.first()).toBeVisible();
   });
@@ -430,8 +431,10 @@ for (const theme of ["light", "dark"] as const) test(`Notifications: X wählt me
   await page.setViewportSize({ width: 1280, height: 820 });
   await list.focus();
   await page.keyboard.press("e");
-  await expect(rows).toHaveCount(n - 3);
-  await expect(page.getByTestId("notifications-toast")).toContainText("Marked 3 as done");
+  // Die offene Freigabe unter den dreien bleibt stehen, bis man sie beantwortet (Astra, 26.12.2026)
+  await expect(rows).toHaveCount(n - 2);
+  await expect(rows.filter({ hasText: "Clean up the wiki" })).toHaveCount(1);
+  await expect(page.getByTestId("notifications-toast")).toContainText("Marked 2 as done. 1 still waits for your answer.");
   await page.keyboard.press("z");
   await expect(rows).toHaveCount(n);
   // ⌘A wählt alle, Esc hebt auf
@@ -463,7 +466,7 @@ test("Notifications: aus der leeren Ansicht „Ideas“ führt 1 zurück zu alle
   await expect(rows).toHaveCount(n);
   // Schmal steht die Vorschau an Stelle der Liste; die Tasten bleiben
   await page.setViewportSize({ width: 900, height: 600 });
-  await rows.nth(1).click();
+  await rows.filter({ hasNotText: "Clean up the wiki" }).nth(1).click();
   await expect(page.getByTestId("notifications-detail")).toBeVisible();
   // auch verdeckte Zeilen zählen
   const all = page.getByTestId("notifications-list").locator("[role=option]");

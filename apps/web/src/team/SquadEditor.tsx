@@ -80,7 +80,7 @@ export function SquadEditor({ client, snap, id, preset, onClose, onCreated }: {
   const move = (pid: string, to: SeatTarget) => {
     const s = suggested.find((x) => x.key === pid && !x.id);
     setDraft((d) => {
-      const next = moveSeat(d.seats, pid, to);
+      const next = moveSeat(d.seats, pid, to, !cur);
       if (next === d.seats) return d;
       return { ...d, seats: next, fresh: s && !d.fresh[pid] ? { ...d.fresh, [pid]: s.draft } : d.fresh };
     });

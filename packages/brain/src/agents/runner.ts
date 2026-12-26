@@ -148,6 +148,20 @@ export class TaskRunner {
     return p;
   }
 
+  /**
+   * Nach einem Knopf der Karte weiterarbeiten. Gibt der Runner den Auftrag gerade erst ab (Vorschlag steht, Lease wird
+   * noch gelöst), liefert `kick` nur diese auslaufende Promise: Der Auftrag bliebe bis zum nächsten Takt liegen.
+   */
+  private async carryOn(id: string): Promise<void> {
+    const active = this.inFlight.get(id);
+    if (!active) return this.kick(id);
+    const signal = this.abort.signal;
+    await active;
+    if (signal.aborted) return;
+    const { data } = await this.o.backend.task(id);
+    if (needsWork(data.state) && !data.waiting && !signal.aborted) await this.kick(id);
+  }
+
   /** Warten, bis alle laufenden Aufträge stehen (Tests). */
   async idle(): Promise<void> {
     while (this.inFlight.size > 0) await Promise.all([...this.inFlight.values()]);
@@ -181,12 +195,12 @@ export class TaskRunner {
       // Korrektur merken: „diese Eingabe gehört zu <Antwort>“ (ADR 0013 §5)
       if (askAction?.type === "ask") await this.o.backend.addExample({ input: t.data.input.slice(0, 200), correction: `${q.text} → ${option}` }).catch(() => undefined);
     }
-    await this.kick(id);
+    await this.carryOn(id);
   }
 
   async confirm(id: string): Promise<void> {
     await this.o.backend.apply(id, { type: "confirm" });
-    await this.kick(id);
+    await this.carryOn(id);
   }
 
   /** Vorschlag/Rückfrage verwerfen: die Eingabe landet als Notiz in der Inbox (nichts geht verloren). */
@@ -201,7 +215,7 @@ export class TaskRunner {
   async retry(id: string): Promise<void> {
     this.pauses.delete(id);
     await this.o.backend.apply(id, { type: "retry" });
-    await this.kick(id);
+    await this.carryOn(id);
   }
 
   // MARK: Ablauf

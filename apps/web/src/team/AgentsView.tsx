@@ -52,6 +52,8 @@ interface Props {
   onAssignDone: () => void;
   /** Die Tasten dieser Ansicht; gedrückt werden sie über useTeamKeys. */
   keys: RefObject<((e: KeyboardEvent) => boolean) | undefined>;
+  /** Welcher Agent links gewählt ist, für „Assign task“ im Kopf der Fläche. */
+  chosen: RefObject<string | undefined>;
   onNavigate: (r: Route) => void;
   onEdit: (id: string) => void;
   onMemory: (id: string) => void;
@@ -107,8 +109,9 @@ export function AgentsView(p: Props) {
   const approving = !composing && !!item?.runID && ui.approvals.some((a) => a.runID === item.runID) && item.kind === "run";
 
   // Verlässt man den Reiter, gehören die Tasten wieder den Zeilen und dem Runs-Board.
-  const ownKeys = p.keys;
-  useEffect(() => () => { ownKeys.current = undefined; }, [ownKeys]);
+  const ownKeys = p.keys, chosen = p.chosen;
+  chosen.current = agent?.id;
+  useEffect(() => () => { ownKeys.current = undefined; chosen.current = undefined; }, [ownKeys, chosen]);
   p.keys.current = (e) => {
     const inside = (el: Element | null) => !!el && document.activeElement instanceof Element && el.contains(document.activeElement);
     const onButton = document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLAnchorElement;

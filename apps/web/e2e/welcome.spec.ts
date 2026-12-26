@@ -119,10 +119,10 @@ test("Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect
     await expect(page.getByRole("dialog", { name: "Import from Notion" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    // Wahl getroffen: Home statt Willkommen, Anleitungsseiten liegen trotzdem bereit
-    await expect(page.getByTestId("home")).toBeVisible();
+    // Abgebrochen ist nichts gewählt: der Einstieg steht noch da, auch die leere Seite und die Vorlagen
+    await expect(welcome(page)).toBeVisible();
+    await welcome(page).getByRole("button", { name: /Start empty/ }).click();
     await expect(welcome(page)).toHaveCount(0);
-    await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
     await expect(page.getByTestId("page-content").getByText("Your data", { exact: true })).toBeVisible();
   } finally {
     await close();

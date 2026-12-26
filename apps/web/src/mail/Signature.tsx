@@ -152,7 +152,7 @@ export function SignatureDialog({ store = mailStore() }: { store?: MailStore }) 
   if (!account) return null;
   const close = () => store.showSignatureDialog(undefined);
   return (
-    <BasedInlineForm onClose={close} title="Signature" subtitle={account.email} testID="mail-signature-dialog">
+    <BasedInlineForm guard onClose={close} title="Signature" subtitle={account.email} testID="mail-signature-dialog">
       <SignatureForm key={account.id} account={account} store={store} onClose={close} />
     </BasedInlineForm>
   );

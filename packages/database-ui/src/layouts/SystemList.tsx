@@ -6,10 +6,11 @@
 // schickt sie an die Hülle (`renderSystemList`, apps/web/src/mobile/NativeList.tsx).
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  addMonths, addRow as addRowTo, addRowOnDay, cellText, completionOf, deleteRows, duplicateRow, formatDateShort, formatDay, formatValue, isCompleted, moveRow, moveRowToCell, moveRowToGroup, pv, setCompleted, setGroupBy, setTaskRepeat, setValue,
+  addMonths, addRow as addRowTo, addRowOnDay, cellText, deleteRows, duplicateRow, formatDateShort, formatDay, formatValue, isCompleted, moveRow, moveRowToCell, moveRowToGroup, pv, setCompleted, setGroupBy, setTaskRepeat, setValue,
   spanLabel, startOfMonth, TASK_REPEATS, TIMELINE_SCALES, timelineRange, timelineTicks, updateView, valueCase, values, ymdOf,
   type Block, type Database, type DatabaseView, type DateValue, type PropertySchema, type QueryEngine, type QueryResult, type RowSpan, type TaskRepeat, type TimelineScale,
 } from "@based/core";
+import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import type { CircleState } from "@based/ui";
 import { RowNoun, ShellSlots, useDB } from "../context.js";
 import { circleOfOption } from "../ui.js";
@@ -148,6 +149,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
   const noun = useContext(RowNoun) ?? ["page", "pages"];
   const result = useQuery(view, search);
   const addRow = useAddRow(view);
+  const appRows = hasAppRows(store, db);
   // Wer sucht, will alle Treffer sehen und nicht die eines Tages.
   const layout: SystemListProps["layout"] = view.type === "board" || view.type === "gallery" || view.type === "timeline" || view.type === "table" ? view.type as "board" | "gallery" | "timeline" | "table" : view.type === "calendar" && !search ? "calendar" : "list";
   const dated = layout === "calendar" || layout === "timeline";
@@ -172,7 +174,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
   const undoable = (text: string) => setNote({ text, label: "Undo", run: () => { store.undo(); setNote(undefined); } });
 
   const props = useMemo(() => cardProperties(view, db), [view, db]);
-  const completion = useMemo(() => completionOf(db), [db]);
+  const completion = useMemo(() => checkable(store, db), [store, db]);
   const group = groupProperty(db, view);
   const lane = layout === "board" && group ? laneProperty(db, view) : undefined;
   const laned = useMemo(() => (lane && result.groups ? boardLanes(engine, view, scope, lane, result.groups) : undefined), [engine, version, view, scope, lane, result]);
@@ -198,7 +200,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     const span = dated ? spans.byID.get(row.id) : undefined, cover = layout === "gallery" ? cardCover(store, db, view, row) : undefined;
     const icon = row.props?.icon, emoji = typeof icon === "string" ? icon : icon?.emoji;
     const can = rowCommands(store, db, row, locked);
-    const dates = locked ? [] : db.properties.filter((p) => p.type === "date").sort((a, b) => Number(b.id === date?.id) - Number(a.id === date?.id)).slice(0, 2);
+    const dates = locked ? [] : db.properties.filter((p) => p.type === "date" && canEdit(store, db, p)).sort((a, b) => Number(b.id === date?.id) - Number(a.id === date?.id)).slice(0, 2);
     const commands: SystemCommand[] = locked ? [] : [
       ...(completion ? [{ id: "check", label: done ? "Reopen" : "Complete", edge: "trailing" as const, ...(filtered ? { leaves: true as const } : {}), run: () => check(row.id, !done, false) }] : []),
       ...dates.map((p, i): SystemCommand => {
@@ -216,11 +218,11 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     // Was jedes Objekt kann (verknüpfen, Link kopieren …), steht gesammelt: Das Menü bleibt kurz, „Delete“ in Sicht.
     if (shared.length > 2) commands.push({ id: "more", label: "More", choices: shared.map((a, i) => ({ id: String(i), label: a.label, on: false })), run: (i) => shared[Number(i)]?.run() });
     else commands.push(...shared.map((a, i): SystemCommand => ({ id: "shared:" + i, label: a.label, run: a.run })));
-    if (!locked) commands.push({ id: "duplicate", label: "Duplicate", run: () => { duplicateRow(store, row.id); } },
+    if (!locked) commands.push(...(appRows ? [] : [{ id: "duplicate", label: "Duplicate", run: () => { duplicateRow(store, row.id); } }]),
       { id: "delete", label: "Delete", danger: true, leaves: true, ...(completion ? {} : { edge: "trailing" as const }), run: () => { deleteRows(store, [row.id]); undoable("Deleted"); } });
     return { id: row.id, title: rowTitle(row), ...(emoji ? { icon: emoji } : {}), ...(detail ? { detail } : {}), ...(when && completion ? { due: dueLabel(when, date) } : {}), ...(span ? spanned(span) : {}),
       ...(cover && Object.values(cover)[0] ? { cover: cover as NonNullable<SystemRow["cover"]> } : {}), ...(done === undefined ? {} : { done }),
-      ...(layout === "table" ? { cells: fields.map((p) => tableCell(engine, db, row, p, locked)) } : {}), commands };
+      ...(layout === "table" ? { cells: fields.map((p) => tableCell(engine, db, row, p, locked || isAppProperty(store, db, p.id))) } : {}), commands };
   };
 
   // Der Kalender sagt den Tag schon; dort steht nur, was darüber hinausgeht: die Uhrzeit oder dass es länger dauert.
@@ -287,11 +289,11 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     ...(lanes ? { lanes } : {}), ...(columns ? { columns } : {}),
     ...(layout === "board" && !group ? { choose: { options: locked ? [] : groupable(db).map((p) => ({ id: p.id, label: p.name, type: p.type })), run: (id: string) => setGroupBy(store, view.id, { propertyID: id }) } } : {}),
     onCell: (id, propertyID, on) => {
-      if (locked || db.properties.find((p) => p.id === propertyID)?.type !== "checkbox") return;
+      if (locked || db.properties.find((p) => p.id === propertyID)?.type !== "checkbox" || isAppProperty(store, db, propertyID)) return;
       engine.keep(scoped(view, scope), id);
       setValue(store, id, propertyID, pv("checkbox", on));
     },
-    more, locked, note, entry, count: result.rows.length, searching: search !== "",
+    more, locked: locked || appRows, note, entry, count: result.rows.length, searching: search !== "",
     sortable: !locked && !dated && !view.sorts?.length && !search,
     onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => check(id, done, true),
     onToggle: (id) => laned ? setShut(toggleLane(view, id)) : setClosed((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; }),
@@ -321,11 +323,14 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
       if (lane && laned && group && target) {
         const home = laned.find((l) => l.columns.some((c) => c.rows.some((r) => r.id === rowID)));
         const source = (from === undefined ? undefined : cellOf(from)) ?? (home && { lane: home.group.id, group: home.columns.find((c) => c.rows.some((r) => r.id === rowID))!.id });
+        if (isAppProperty(store, db, group.id) || isAppProperty(store, db, lane.id)) return;
         if (source) moveRowToCell(store, rowID, { propertyID: group.id, from: source.group, to: target.group }, { propertyID: lane.id, from: source.lane, to: target.lane }, view.sorts?.length ? undefined : to);
         return;
       }
       const old = result.groups?.find((g) => g.rows.some((r) => r.id === rowID))?.id;
-      if (group && groupID !== null && old !== undefined && old !== groupID) moveRowToGroup(store, rowID, group.id, old, groupID, view.sorts?.length ? undefined : to);
+      const across = group && groupID !== null && old !== undefined && old !== groupID;
+      if (across && isAppProperty(store, db, group.id)) return;
+      if (across) moveRowToGroup(store, rowID, group.id, old, groupID, view.sorts?.length ? undefined : to);
       else if (to && !view.sorts?.length) moveRow(store, rowID, to);
     },
     onMore: (cell) => cell === undefined ? setLimit((n) => n + PAGE) : setCells((now) => new Map(now).set(cell, (now.get(cell) ?? CELL) + CELL_MORE)),
