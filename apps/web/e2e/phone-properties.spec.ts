@@ -61,6 +61,27 @@ async function keyboard(page: Page, open: boolean) {
   await expect.poll(() => page.evaluate(() => document.documentElement.hasAttribute("data-phone-typing"))).toBe(open);
 }
 
+// Der Tooltip des ersten Kopfzeilen-Knopfs ging mitten im Öffnen auf; WebKit blieb dabei manchmal für immer hängen.
+test("Zeilenseite: beim Öffnen bekommt kein Knopf kurz den Fokus, kein Tooltip geht auf", async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { __opening: string[] }).__opening = seen;
+    const show = HTMLDialogElement.prototype.showModal;
+    HTMLDialogElement.prototype.showModal = function () {
+      const note = (e: Event) => { const t = e.target as Element; if (t.matches("button, [role=tooltip]")) seen.push(`${e.type} ${t.getAttribute("aria-label") ?? t.textContent}`); };
+      for (const type of ["focusin", "beforetoggle"]) this.addEventListener(type, note, true);
+      try { show.call(this); } finally { for (const type of ["focusin", "beforetoggle"]) this.removeEventListener(type, note, true); }
+      seen.push("offen");
+    };
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await books(page, "dark", true);
+  await page.locator(".dbui-list-title", { hasText: "Die Verwandlung" }).tap();
+  await expect(page.locator("dialog").getByLabel("Row title")).toHaveValue("Die Verwandlung");
+  expect(await page.evaluate(() => (window as unknown as { __opening: string[] }).__opening)).toEqual(["offen"]);
+  await expect(page.getByTestId("row-peek")).toBeFocused();
+});
+
 for (const [width, height] of [[320, 640], [390, 844], [430, 932], [844, 390], [932, 430]] as const) {
   for (const theme of ["light", "dark"] as const) {
     test(`Zeilenseite, Auswahl und Relation per Touch · ${width} · ${theme}`, async ({ page }, info) => {
