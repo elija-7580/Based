@@ -7,7 +7,7 @@ import { pageIDFromLink } from "../interop/html.js";
 import { objectLink, parseObjectLink } from "../model/objectLink.js";
 import { readMentions } from "../model/mentionText.js";
 import { isPageLike } from "./pages.js";
-import { liveState } from "./live.js";
+import { liveScan } from "./live.js";
 import { parseKey, type RecordKeyString, type StoreChange, type WorkspaceStore } from "./store.js";
 
 /** Ziel einer Adresse `based:…` in die Menge legen. */
@@ -112,6 +112,11 @@ export class LinkIndex {
     }
   }
 
+  /** Alle Blöcke, die auf irgendetwas verweisen. */
+  linkingBlocks(): string[] {
+    return [...this.targets.keys()];
+  }
+
   /** Blöcke, die auf `pageID` verweisen. */
   sourcesOf(pageID: string): ReadonlySet<string> {
     return this.sources.get(pageID) ?? new Set();
@@ -136,10 +141,10 @@ export class LinkIndex {
   }
 }
 
-const heldLinks = liveState((store) => {
-  const index = LinkIndex.fromStore(store);
+export const heldLinks = liveScan(LINK_HINTS, () => {
+  const index = new LinkIndex();
   return { index, apply: (s: WorkspaceStore, change: StoreChange) => index.apply(s, change.keys) };
-});
+}, (s, b) => s.index.reindex(b.id, b));
 
 /** Wie `backlinksTo`, mit einem Index, der dem Store folgt: für alles, was wiederholt fragt (Werkzeuge der Agenten). */
 export function heldBacklinks(store: WorkspaceStore, pageID: string): string[] {

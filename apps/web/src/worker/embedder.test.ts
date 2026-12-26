@@ -1,7 +1,8 @@
 // BSD-231 Teil 3b: Embedder im Worker – nur mit installiertem (geprüftem) Modell, einmal geladen, Laufzeit als Doppel.
 import { describe, expect, it } from "vitest";
 import { localModels } from "@based/brain";
-import { localEmbedderLoader, type OrtLike } from "./embedder.js";
+import { openEmbedModel } from "./embedModel.js";
+import { localEmbedderLoader, type EmbedReply, type EmbedRequest, type EmbedWorker, type OrtLike } from "./embedder.js";
 
 const enc = new TextEncoder();
 const TOKENIZER = JSON.stringify({
@@ -12,7 +13,7 @@ const TOKENIZER = JSON.stringify({
   model: { type: "Unigram", unk_id: 3, vocab: [["<s>", 0], ["<pad>", 0], ["</s>", 0], ["<unk>", 0], ["▁", -2], ["a", -3], ["▁a", -1], [":", -2], ["▁query", -1], ["▁passage", -1]] },
 });
 
-async function setup() {
+async function setup(startWorker?: (runtime: () => Promise<OrtLike>) => EmbedWorker | undefined) {
   const files = { "tokenizer.json": enc.encode(TOKENIZER), "onnx/model_quantized.onnx": enc.encode("fake onnx model") };
   const spec: localModels.LocalModelSpec = {
     id: "e5-test", purpose: "embeddings", name: "test", version: "v1", license: "MIT",
@@ -40,7 +41,7 @@ async function setup() {
     },
     Tensor: class { constructor(readonly type: string, readonly data: BigInt64Array, readonly dims: number[]) {} } as unknown as OrtLike["Tensor"],
   });
-  const load = localEmbedderLoader({ manager: async () => manager, catalog: () => [spec], installed: async () => installed, runtime });
+  const load = localEmbedderLoader({ manager: async () => manager, catalog: () => [spec], installed: async () => installed, ...(startWorker ? { startWorker: () => startWorker(runtime) } : { runtime }) });
   return { spec, store, files, load, setInstalled: (v: boolean) => { installed = v; }, creates: () => creates };
 }
 
@@ -72,5 +73,74 @@ describe("Lokaler Embedder im Worker (BSD-231 Teil 3b)", () => {
     s.setInstalled(true);
     expect(await s.load()).toBeUndefined();
     expect(s.creates()).toBe(0);
+  });
+});
+
+/** Der Worker im selben Thread: antwortet wie embed.worker.ts. */
+function fakeWorker(runtime: () => Promise<OrtLike>) {
+  const log: string[] = [];
+  let model: ReturnType<typeof openEmbedModel> | undefined;
+  const w: EmbedWorker & { log: string[] } = {
+    log, onmessage: null, onerror: null,
+    terminate: () => void log.push("terminate"),
+    postMessage(m: EmbedRequest) {
+      log.push(m.type === "embed" ? `${m.kind} ${m.text}` : m.type);
+      const answer = (data: EmbedReply) => w.onmessage?.call(w as unknown as Worker, { data } as MessageEvent);
+      void (async () => {
+        if (m.type === "open") { await (model = openEmbedModel(m.files, runtime)); return answer({ id: m.id, ok: true }); }
+        if (m.text === "boom") return answer({ id: m.id, ok: false, error: "boom" });
+        answer({ id: m.id, ok: true, vector: (await (await model!).embed([m.text], undefined, m.kind))[0]! });
+      })();
+    },
+  };
+  return w;
+}
+async function install(s: Awaited<ReturnType<typeof setup>>) {
+  for (const f of s.spec.files) await s.store.put(`${s.spec.id}/${s.spec.version}/${f.path}`, s.files[f.path as keyof typeof s.files]);
+  s.setInstalled(true);
+}
+
+describe("Modell im eigenen Worker", () => {
+  it("dieselben Vektoren in derselben Reihenfolge wie hier gerechnet; zwei Aufrufer wechseln sich ab", async () => {
+    const here = await setup();
+    let worker!: ReturnType<typeof fakeWorker>;
+    const there = await setup((runtime) => (worker = fakeWorker(runtime)));
+    await install(here);
+    await install(there);
+    const a = (await here.load())!, b = (await there.load())!;
+    const texts = ["aaaa", "a", "aa"];
+    const [many, query] = await Promise.all([b.embed(texts), b.embed(["a"], undefined, "query")]);
+    expect(many).toEqual(await a.embed(texts));
+    expect(query).toEqual(await a.embed(["a"], undefined, "query"));
+    expect(worker.log).toEqual(["open", "passage aaaa", "query a", "passage a", "passage aa"]);
+    await expect(b.embed(["boom"])).rejects.toThrow("boom");
+    there.setInstalled(false);
+    expect(await there.load()).toBeUndefined();
+    await new Promise((f) => setTimeout(f, 0));
+    expect(worker.log.at(-1)).toBe("terminate");
+    await expect(b.embed(["a"])).rejects.toThrow("closed");
+  });
+
+  it("Abbruch greift zwischen zwei Texten", async () => {
+    let worker!: ReturnType<typeof fakeWorker>;
+    const s = await setup((runtime) => (worker = fakeWorker(runtime)));
+    await install(s);
+    const e = (await s.load())!, stop = new AbortController();
+    const result = e.embed(["a", "aa", "aaa"], stop.signal);
+    stop.abort(new Error("cancelled"));
+    await expect(result).rejects.toThrow("cancelled");
+    expect(worker.log).toEqual(["open", "passage a"]);
+  });
+
+  it("fällt der Worker aus, scheitert die offene Anfrage, und beim nächsten Mal startet ein neuer", async () => {
+    const workers: ReturnType<typeof fakeWorker>[] = [];
+    const s = await setup((runtime) => { const w = fakeWorker(runtime); workers.push(w); return w; });
+    await install(s);
+    const e = (await s.load())!;
+    const open = e.embed(["a"]);
+    workers[0]!.onerror?.call(workers[0] as unknown as Worker, { message: "out of memory" } as ErrorEvent);
+    await expect(open).rejects.toThrow("out of memory");
+    expect(await (await s.load())!.embed(["a"])).toHaveLength(1);
+    expect(workers).toHaveLength(2);
   });
 });
