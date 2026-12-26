@@ -1192,7 +1192,9 @@ class BasedUITest {
             photo("92-home-wide")
             check(seen(id("tab-chat")) == null, "The bars of the phone stay on a wide window")
             check(seen(id("home-date")) == null, "The screen of the phone lies behind the wide one")
-            press("home-ask", "the field to ask")
+            // The names of the workspace don't arrive here as ids. Home has one field.
+            tap(wait(By.clazz("android.widget.EditText")), "the field to ask")
+            check(keyboard(), "No keyboard for the field on a wide window")
             photo("92a-ask-wide")
             if (keyboard()) back()
             row("Library")
