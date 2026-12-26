@@ -188,11 +188,6 @@ test("Echtzeit: andere stehen mit Namen da, das eigene zweite Gerät mit seinem 
     await grace.keyboard.press("Home");
     await grace.keyboard.press("Shift+End");
     await expect(here.getByRole("button", { name: "Grace Hopper: show where they are" })).toBeVisible();
-    for (let i = 0; i < 5; i++) {
-      const look = async (p: Page) => p.evaluate(() => ({ head: document.querySelector("[data-testid=page-presence]")?.innerHTML.replace(/class="[^"]*"/g, ""), peers: [...document.querySelectorAll(".bx2-peer")].map((x) => (x as HTMLElement).dataset.peer), active: document.activeElement?.outerHTML.slice(0, 160), focus: document.hasFocus(), vis: document.visibilityState, sel: [getSelection()?.anchorNode?.textContent, getSelection()?.anchorOffset, getSelection()?.focusOffset], ua: navigator.userAgent }));
-      for (const [n, p] of [["a", a], ["grace", grace], ["mine", mine]] as const) console.log("DIAG", i, n, JSON.stringify(await look(p)));
-      await a.waitForTimeout(700);
-    }
     await expect(here.getByRole("button", { name: device })).toBeVisible();
     await expect(here.getByRole("button")).toHaveCount(2);
     // Grace sieht Ada einmal je Gerät, mit Namen
