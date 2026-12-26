@@ -3,6 +3,7 @@
 package com.friedrichulrich.based.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -59,9 +60,11 @@ import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.MainActivity
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.model.Apart
 import com.friedrichulrich.based.model.Choice
 import com.friedrichulrich.based.model.ComposeModel
 import com.friedrichulrich.based.int
+import com.friedrichulrich.based.model.leftOf
 import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.readAtMost
 import com.friedrichulrich.based.text
@@ -106,36 +109,59 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
     fun rest() { pen.blur(); manager.clearFocus() }
     LaunchedEffect(model.id) { delay(450); go(if (model.focus == "to" && model.to.isEmpty()) "to" else "text") }
     fun set(name: String, vararg values: Any?) = store.act(Part.compose, "set", name, *values)
-    suspend fun person(line: String, address: String, on: Boolean) = store.ask(Part.compose, "person", line, address, on).text != "false"
-    /** Whoever types an address and presses "Send" means it. */
-    fun send() { scope.launch {
-        for ((line, words) in typed.toMap().filter { it.value.isNotBlank() }) if (person(line, words, true)) typed[line] = "" else { store.haptics.play(Haptics.Kind.Error); go(line); return@launch }
-        store.haptics.play(Haptics.Kind.Light)
-        rest()
-        store.act(Part.compose, "send")
-    } }
+    suspend fun person(line: String, address: String, on: Boolean) = store.ask(Part.compose, "person", line, address, on).text == "true"
+    /** The addresses are being looked at, before the mail goes out or is saved. */
+    var checks by remember(model.id) { mutableStateOf(false) }
+    /** Whoever types an address and presses "Send" means it. If one is none, or the hand has gone on writing in the meantime,
+     *  nothing happens: what leaves is what one could read when one pressed. */
+    fun checked(then: () -> Unit) {
+        if (checks) return
+        checks = true
+        scope.launch {
+            try {
+                for ((line, words) in typed.mapValues { it.value.trim(*Apart) }.filter { it.value.isNotEmpty() }) {
+                    val fits = person(line, words, true)
+                    if (store.compose?.id != model.id) return@launch
+                    if (!fits) { store.haptics.play(Haptics.Kind.Error); go(line); return@launch }
+                    typed[line] = leftOf(typed[line] ?: "", words)
+                }
+                typed.entries.firstOrNull { it.value.isNotBlank() }?.let { go(it.key); return@launch }
+                then()
+            } finally { checks = false }
+        }
+    }
+    fun send() = checked { store.haptics.play(Haptics.Kind.Light); rest(); store.act(Part.compose, "send") }
     fun attach(urls: List<Uri>) {
         fault = null
-        for (url in urls) {
-            reading++
-            scope.launch {
-                val made = withContext(Dispatchers.IO) { load(shell.context, url) }
-                if (made.data == null) { fault = "“${made.name}” could not be attached. One mail takes up to 15 MiB."; store.haptics.play(Haptics.Kind.Error) }
-                else store.ask(Part.compose, "attach", made.name, made.type, made.data)
-                reading--
-            }
+        if (urls.isEmpty()) return
+        reading++
+        // One after the other: each lies in memory as a whole, and they arrive in the order they were chosen in.
+        scope.launch {
+            try {
+                for (url in urls) {
+                    val made = withContext(Dispatchers.IO) { load(shell.context, url) }
+                    // Another mail may lie here by now.
+                    if (store.compose?.id != model.id) break
+                    if (made.data == null) { fault = "“${made.name}” could not be attached. One mail takes up to 15 MiB."; store.haptics.play(Haptics.Kind.Error) }
+                    // Full: the workspace says so, and a smaller one after it would take the words away again.
+                    else if (store.ask(Part.compose, "attach", made.name, made.type, made.data).text == "false") break
+                }
+            } finally { reading-- }
         }
     }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10), ::attach)
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), ::attach)
     // The camera may cost the app its place in memory. Where the picture goes is still known then.
-    var shot by rememberSaveable { mutableStateOf<String?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> val url = shot; shot = null; if (taken && url != null) attach(listOf(url.toUri())) }
+    var shot by rememberSaveable(model.id) { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> val url = shot?.toUri(); shot = null; if (url != null) { if (taken) attach(listOf(url)) else drop(shell.context, url) } }
     fun take() {
-        val url = FileProvider.getUriForFile(shell.context, shell.context.packageName + ".files", MainActivity.keep(shell.context, "Photo.jpg", ByteArray(0)))
-        shot = url.toString()
-        runCatching { camera.launch(url) }.onFailure { shot = null; fault = "No app can take a photo." }
+        runCatching {
+            val url = FileProvider.getUriForFile(shell.context, shell.context.packageName + ".files", MainActivity.keep(shell.context, "Photo.jpg", ByteArray(0)))
+            shot = url.toString()
+            camera.launch(url)
+        }.onFailure { shot = null; fault = if (it is ActivityNotFoundException) "No app can take a photo." else "The photo could not be taken." }
     }
+    fun choose(open: () -> Unit) { runCatching(open).onFailure { fault = "No app can show files to choose from." } }
     // Based may use the camera for the code that pairs a device. Android then asks for it here as well.
     val allowed = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) take() else fault = "Based may not use the camera. Allow it in the settings of Android." }
     val busy = model.busy == true
@@ -144,31 +170,32 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
 
     SheetHead(model.title, {
         if (busy) Box(Modifier.padding(horizontal = 16.dp)) { Ring() } else TextButton(model.send, Modifier.semantics { testTag = "compose-send" }, if (ready) palette.accent else palette.quiet, Type.body.semi(), reading == 0) { send() }
-    }) { if (!busy) { store.haptics.play(Haptics.Kind.Soft); rest(); if (model.dirty == true) setLeaves(true) else store.act(Part.compose, "close", true) } }
+    }) { if (!busy) { store.haptics.play(Haptics.Kind.Soft); rest(); if (model.dirty == true || typed.values.any { it.isNotBlank() }) setLeaves(true) else store.act(Part.compose, "close", true) } }
     Column(Modifier.weight(1f).fillMaxWidth().onFocusChanged { writes = it.hasFocus }.alpha(if (busy) 0.6f else 1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         (model.error ?: fault)?.let { Trouble(it, Modifier.padding(vertical = 12.dp).semantics { testTag = "compose-error" }) }
         model.from?.let { from ->
             MenuBox({ from.entries { set("from", it); store.haptics.play(Haptics.Kind.Selection) } }) { open ->
-                Row(Modifier.press(label = "From", act = open).fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Words("From", color = palette.quiet); Words(from.label, Modifier.weight(1f, false), lines = 1); SignView("chevron.down", size = 13.dp, color = palette.quiet) }
+                Row(Modifier.press(!busy, "From", act = open).fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Words("From", color = palette.quiet); Words(from.label, Modifier.weight(1f, false), lines = 1); SignView("chevron.down", size = 13.dp, color = palette.quiet) }
             }
             Line()
         }
         val people = @Composable { id: String, label: String, list: List<Choice>, modifier: Modifier ->
-            PeopleField(shell, id, label, list, typed[id] ?: "", { typed[id] = it }, spots.getValue(id), { read<List<Choice>>(store.ask(Part.compose, "find", it)).orEmpty() }, { address, on -> person(id, address, on) }, modifier, model.problems[id], { set("typed", id) })
+            PeopleField(shell, id, label, list, { typed[id] ?: "" }, { typed[id] = it }, spots.getValue(id), { read<List<Choice>>(store.ask(Part.compose, "find", it)).orEmpty() }, { address, on -> person(id, address, on) }, modifier, model.problems[id], !busy, { set("typed", id) })
         }
         Row {
             people("to", "To", model.to, Modifier.weight(1f))
-            if (!model.copies) TextButton("Cc", color = palette.quiet) { store.haptics.play(Haptics.Kind.Selection); set("copies", ""); scope.launch { delay(80); go("cc") } }
+            if (!model.copies) TextButton("Cc", color = palette.quiet, enabled = !busy) { store.haptics.play(Haptics.Kind.Selection); set("copies", ""); scope.launch { delay(80); go("cc") } }
         }
         Line()
         if (model.copies) { people("cc", "Cc", model.cc, Modifier); Line(); people("bcc", "Bcc", model.bcc, Modifier); Line() }
         Field(subject, "Subject", Modifier.padding(vertical = 13.dp).semantics { testTag = "compose-subject" }, !busy, 3, focus = spots["subject"], style = Type.body.semi()) { new, _ ->
             // A subject has one line; Return goes on to the text.
-            if ('\n' in new) { subject.put(new.replace("\n", "")); go("text") } else set("subject", new)
+            if ('\n' in new) { subject.put(new.replace("\n", "")); go("text") }
+            set("subject", subject.text)
         }
         Line()
         model.delivery?.takeIf { it.value == "later" }?.let { delivery ->
-            DayField(shell, "Send", delivery.day, delivery.time) { set("at", it) }
+            DayField(shell, "Send", delivery.day, delivery.time, enabled = !busy) { set("at", it) }
             delivery.note?.let { Words(it, Modifier.padding(bottom = 10.dp), Type.foot, palette.quiet) }
             Line()
         }
@@ -180,7 +207,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
             Line()
         }
         MailField(shell, pen, "Message", "compose-text", Modifier.padding(vertical = 14.dp), !busy, hint = "Write something…")
-        Attached(shell, model, reading > 0)
+        Attached(shell, model, reading > 0, !busy)
         model.signature?.takeIf { it.on }?.let { Words(it.text, Modifier.padding(vertical = 8.dp), Type.sub, palette.quiet) }
         model.quoted?.let { quoted -> QuoteButton(quote) { store.haptics.play(Haptics.Kind.Selection); quote = !quote }; if (quote) Quoted { SelectionContainer { Words(quoted) } } }
         // A tap below the text writes on.
@@ -199,7 +226,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
         MenuBox({ listOfNotNull(if (shell.context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) Entry("Take photo", "camera") {
             rest()
             if (ContextCompat.checkSelfPermission(shell.context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) take() else allowed.launch(Manifest.permission.CAMERA)
-        } else null, Entry("Photos", "photo.on.rectangle") { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, Entry("Files", "folder") { files.launch(arrayOf("*/*")) }) }) { SignButton("paperclip", "Attach", Modifier.semantics { testTag = "compose-attach" }, enabled = !busy, act = it) }
+        } else null, Entry("Photos", "photo.on.rectangle") { choose { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, Entry("Files", "folder") { choose { files.launch(arrayOf("*/*")) } }) }) { SignButton("paperclip", "Attach", Modifier.semantics { testTag = "compose-attach" }, enabled = !busy, act = it) }
         model.delivery?.let { delivery ->
             // When it goes out, and how long "Undo" stays, are two questions.
             val (undo, whens) = delivery.choices.partition { it.id.toIntOrNull() != null }
@@ -217,7 +244,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
     }
     if (leaves) AlertDialog({ setLeaves(false) }, {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            MainButton("Save draft", Modifier.fillMaxWidth()) { setLeaves(false); rest(); store.act(Part.compose, "save") }
+            MainButton("Save draft", Modifier.fillMaxWidth()) { setLeaves(false); checked { rest(); store.act(Part.compose, "save") } }
             SoftButton("Discard", Modifier.fillMaxWidth(), danger = true) { setLeaves(false); store.haptics.play(Haptics.Kind.Medium); store.act(Part.compose, "close", true) }
             TextButton("Keep writing", Modifier.fillMaxWidth()) { setLeaves(false) }
         }
@@ -246,7 +273,7 @@ private fun entries(choices: List<Choice>, value: String, pick: (String) -> Unit
 private fun ComposeModel.Pick.entries(pick: (String) -> Unit) = entries(choices, value, pick)
 
 @Composable
-private fun Attached(shell: Shell, model: ComposeModel, reading: Boolean) {
+private fun Attached(shell: Shell, model: ComposeModel, reading: Boolean, enabled: Boolean) {
     val store = shell.store
     if (model.files.isEmpty() && model.originals == null && !reading) return
     Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
@@ -254,7 +281,7 @@ private fun Attached(shell: Shell, model: ComposeModel, reading: Boolean) {
             Words(originals.title, style = Type.sub.semi(), color = palette.quiet)
             originals.choices.forEach { file ->
                 Answer(file.on == true, { store.haptics.play(Haptics.Kind.Selection); store.act(Part.compose, "set", "original", file.id, it) }) { on, say ->
-                    SwitchLine(on, say) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(file.label, Modifier.weight(1f, false), style = Type.sub, maxLines = 1, overflow = TextOverflow.MiddleEllipsis); Words(file.detail ?: "", style = Type.sub, color = palette.quiet, lines = 1) } }
+                    SwitchLine(on, say, enabled = enabled) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(file.label, Modifier.weight(1f, false), style = Type.sub, maxLines = 1, overflow = TextOverflow.MiddleEllipsis); Words(file.detail ?: "", style = Type.sub, color = palette.quiet, lines = 1) } }
                 }
             }
         }
@@ -263,12 +290,15 @@ private fun Attached(shell: Shell, model: ComposeModel, reading: Boolean) {
                 SignView(file.symbol, color = palette.quiet)
                 Text(file.name, Modifier.weight(1f), style = Type.sub, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                 Words(file.size, style = Type.sub.digits(), color = palette.quiet)
-                SignButton("xmark", "Remove ${file.name}", size = 16.dp, color = palette.quiet) { store.haptics.play(Haptics.Kind.Light); store.act(Part.compose, "detach", file.id) }
+                SignButton("xmark", "Remove ${file.name}", size = 16.dp, color = palette.quiet, enabled = enabled) { store.haptics.play(Haptics.Kind.Light); store.act(Part.compose, "detach", file.id) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { if (reading) Ring(); model.weight?.let { Words(it, style = Type.foot.digits(), color = palette.quiet) } }
     }
 }
+
+/** A photo of ours has done its part once it is read. What belongs to another app stays. */
+private fun drop(context: Context, url: Uri) { if (url.authority == context.packageName + ".files") runCatching { context.contentResolver.delete(url, null, null) } }
 
 private class Loaded(val name: String, val type: String, val data: String?)
 
@@ -276,5 +306,7 @@ private fun load(context: Context, url: Uri): Loaded {
     val look = context.contentResolver
     val name = runCatching { look.query(url, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: url.lastPathSegment?.substringAfterLast('/') ?: "File"
     val data = runCatching { look.openInputStream(url)?.use { readAtMost(it, MOST) } }.getOrNull()
-    return Loaded(name, look.getType(url) ?: "application/octet-stream", data?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
+    val type = runCatching { look.getType(url) }.getOrNull() ?: "application/octet-stream"
+    drop(context, url)
+    return Loaded(name, type, data?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
 }

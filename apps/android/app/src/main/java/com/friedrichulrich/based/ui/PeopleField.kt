@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,8 +43,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.model.Apart
 import com.friedrichulrich.based.model.Choice
+import com.friedrichulrich.based.model.leftOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Android doesn't tell about the delete key in an empty field. So there is always a sign without width in it, and when that
  *  goes, the last address goes. */
@@ -51,52 +56,68 @@ private const val MARK = "\u200B"
 
 /** Addresses, each a mark that can be taken out, and the field for the next one. The workspace says who fits and whether
  *  something is an address at all (apps/web/src/mail/RecipientField.tsx). `typed` is kept outside: "Send" also takes what was
- *  typed and not finished. `set` answers false when this is no address; the text stays then. */
+ *  typed and not finished. It is asked for anew after every wait, the hand may have gone on. `set` answers false when this is no
+ *  address; the text stays then. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PeopleField(
-    shell: Shell, id: String, label: String, people: List<Choice>, typed: String, change: (String) -> Unit, focus: FocusRequester, find: suspend (String) -> List<Choice>,
-    set: suspend (String, Boolean) -> Boolean, modifier: Modifier = Modifier, problem: String? = null, calm: () -> Unit = {}, focused: (Boolean) -> Unit = {},
+    shell: Shell, id: String, label: String, people: List<Choice>, typed: () -> String, change: (String) -> Unit, focus: FocusRequester, find: suspend (String) -> List<Choice>,
+    set: suspend (String, Boolean) -> Boolean, modifier: Modifier = Modifier, problem: String? = null, enabled: Boolean = true, calm: () -> Unit = {}, focused: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(false) }
-    var found by remember { mutableStateOf(emptyList<Choice>()) }
-    var hand by remember { mutableStateOf(TextRange(1)) }
+    /** Who fits, and to which words. */
+    var found by remember { mutableStateOf("" to emptyList<Choice>()) }
+    val words = typed()
+    /** As the keyboard left it, with the word it is still composing. */
+    var field by remember { mutableStateOf(TextFieldValue(MARK + words, TextRange(words.length + 1))) }
+    val gate = remember { Mutex() }
     val manager = LocalFocusManager.current
-    LaunchedEffect(typed) { found = if (typed.isEmpty()) emptyList() else find(typed) }
-    fun add(text: String) { scope.launch { if (set(text, true)) { change(""); hand = TextRange(1); found = emptyList(); shell.haptics.play(Haptics.Kind.Selection) } else shell.haptics.play(Haptics.Kind.Error) } }
-    fun finish() { val text = typed.trim(' ', ',', ';', '\n', '\t'); if (text.isEmpty()) { change(""); hand = TextRange(1) } else add(text) }
+    LaunchedEffect(words) { found = words to if (words.isEmpty()) emptyList() else find(words) }
+    fun put(text: String) { field = TextFieldValue(MARK + text, TextRange((field.selection.end - (typed().length - text.length)).coerceIn(1, text.length + 1))); change(text) }
+    /** Only what was asked about leaves the field, and only once the answer is there: what is typed meanwhile stays. */
+    suspend fun ask(text: String, was: String) {
+        if (set(text, true)) { put(leftOf(typed(), was)); shell.haptics.play(Haptics.Kind.Selection) }
+        else { if (typed() != was && typed().trim(*Apart) == was) put(was); shell.haptics.play(Haptics.Kind.Error) }
+    }
+    fun add(person: String) { val was = typed(); scope.launch { gate.withLock { ask(person, was) } } }
+    /** One after the other: a comma and the leaving of the field right after it mean the same address. */
+    fun finish() { scope.launch { gate.withLock { val text = typed().trim(*Apart); if (text.isEmpty()) put("") else ask(text, text) } } }
     Column(modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.heightIn(min = 48.dp), Alignment.Center) { Words(label, color = palette.quiet) }
             FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Arrangement.Center) {
-                people.forEach { person ->
+                people.forEach { person -> key(person.id) {
                     MenuBox({ listOf(Entry(heading = person.id), Entry("Copy address", "doc.on.doc") { copy(shell.context, shell.haptics, person.id) }, Entry("Remove", "xmark", danger = true) { shell.haptics.play(Haptics.Kind.Light); scope.launch { set(person.id, false) } }) }) { open ->
-                        Box(Modifier.press(act = open).heightIn(min = 48.dp), Alignment.Center) { Words(person.label, Modifier.background(palette.raised, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), Type.sub.medium(), lines = 1) }
+                        Box(Modifier.press(enabled, act = open).heightIn(min = 48.dp), Alignment.Center) { Words(person.label, Modifier.background(palette.raised, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), Type.sub.medium(), lines = 1) }
                     }
-                }
-                BasicTextField(TextFieldValue(MARK + typed, hand), { next ->
+                } }
+                BasicTextField(if (field.text == MARK + words) field else TextFieldValue(MARK + words, field.selection), { next ->
                     val text = next.text.replace(MARK, "")
-                    if (!next.text.startsWith(MARK) && typed.isEmpty() && text.isEmpty()) {
-                        hand = TextRange(1)
+                    val before = typed()
+                    if (!next.text.startsWith(MARK) && before.isEmpty() && text.isEmpty()) {
+                        field = TextFieldValue(MARK, TextRange(1))
                         people.lastOrNull()?.let { last -> shell.haptics.play(Haptics.Kind.Light); scope.launch { set(last.id, false) } }
                         return@BasicTextField
                     }
                     val shift = if (next.text.startsWith(MARK)) 0 else 1
-                    hand = TextRange((next.selection.start + shift).coerceIn(1, text.length + 1), (next.selection.end + shift).coerceIn(1, text.length + 1))
-                    if (text == typed) return@BasicTextField
+                    val hand = TextRange((next.selection.start + shift).coerceIn(1, text.length + 1), (next.selection.end + shift).coerceIn(1, text.length + 1))
+                    field = if (next.text == MARK + text) next.copy(selection = hand) else TextFieldValue(MARK + text, hand)
+                    if (text == before) return@BasicTextField
                     if (problem != null) calm()
                     // A comma ends an address, a space only a complete one: names have spaces too.
                     val end = text.lastOrNull()
-                    if (text.length > typed.length && (end == ',' || end == ';' || end == ' ' && '@' in text && '<' !in text)) { change(text.dropLast(1)); add(text.dropLast(1).trim()) } else change(text)
+                    change(text)
+                    if (text.length > before.length && (end == ',' || end == ';' || end == ' ' && '@' in text && '<' !in text)) finish()
                 }, Modifier.widthIn(min = 100.dp).heightIn(min = 48.dp).focusRequester(focus).onFocusChanged { if (on && !it.isFocused) finish(); on = it.isFocused; focused(on) }.semantics { contentDescription = label; testTag = "people-$id" },
-                    singleLine = true, textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Email, ImeAction.Next),
-                    keyboardActions = KeyboardActions { if (typed.isBlank()) manager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) else finish() }, decorationBox = { Box(Modifier.heightIn(min = 48.dp), Alignment.CenterStart) { it() } })
+                    enabled, singleLine = true, textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Email, ImeAction.Next),
+                    keyboardActions = KeyboardActions { if (typed().isBlank()) manager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) else finish() }, decorationBox = { Box(Modifier.heightIn(min = 48.dp), Alignment.CenterStart) { it() } })
             }
         }
         problem?.let { Words(it, Modifier.padding(bottom = 8.dp), Type.foot, palette.danger) }
-        if (on && typed.isNotEmpty()) found.take(5).forEach { person ->
-            Row(Modifier.fillMaxWidth().press { add(person.id) }.heightIn(min = 48.dp).semantics { testTag = "people-suggestion" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        // Until the answer for the new words is there, those who fit the ones before stay only if they fit these as well.
+        if (on && words.isNotEmpty()) found.second.filter { found.first == words || it.id.contains(words, true) || it.label.contains(words, true) }.take(5).forEach { person ->
+            Row(Modifier.fillMaxWidth().press(enabled) { add(person.id) }.heightIn(min = 48.dp).semantics { testTag = "people-suggestion" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 LetterMark(person.label.take(1).uppercase())
                 Column(Modifier.weight(1f)) { Words(person.label, lines = 1); person.detail?.let { Words(it, style = Type.foot, color = palette.quiet, lines = 1) } }
             }
