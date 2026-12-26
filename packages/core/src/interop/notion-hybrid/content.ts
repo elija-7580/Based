@@ -5,7 +5,7 @@ import type { BlockProps, DatabaseView, PropertySchema } from "../../model/recor
 import { ImportBuilder, type AssetSink, type ImportBuilderWire } from "../builder.js";
 import { NotionHTMLImporter, SHALLOW_SOURCE_KEY } from "../notion-html.js";
 import type { NotionClient } from "../notion-api/client.js";
-import { at, jstr, nid, NotionCrawler } from "../notion-api/crawler.js";
+import { at, jstr, nid, NotionCrawler, type NotionSnapshot } from "../notion-api/crawler.js";
 import { mapNotionSnapshot } from "../notion-api/mapper.js";
 import type { NotionExportIndex } from "./export-index.js";
 import type { LinkedDatabases } from "./linked.js";
@@ -30,6 +30,8 @@ export interface HybridPageContent {
   linkedProperties?: { databaseID: string; property: PropertySchema }[];
   /** Platzhalter-IDs, deren Ansichten Notion (ganz oder teilweise) mit Serverfehlern verweigert hat. */
   linkedUnreadable?: string[];
+  /** Blöcke, deren Kinder Notion nicht hergab: was Based darunter schon hat, bleibt stehen. */
+  incomplete?: string[];
   warnings: string[];
 }
 
@@ -95,6 +97,15 @@ async function withLinked(content: HybridPageContent, linked: LinkedDatabases, c
   return out;
 }
 
+/** Blöcke, die laut Notion Kinder haben, deren Kinder aber nicht lesbar waren (nicht geteilt, abgelehnt). */
+function unreadChildren(snap: NotionSnapshot): string[] {
+  return [...snap.children.values()].flat().flatMap((k) => {
+    const id = nid(at(k, "id")), type = jstr(at(k, "type"));
+    if (id === undefined || at(k, "has_children") !== true || snap.children.has(id) || type === "child_page" || type === "child_database") return [];
+    return at(k, "in_trash") === true || at(k, "archived") === true ? [] : [id];
+  });
+}
+
 /** Holt den Inhalt einer Seite über die API (`blocks/{id}/children`, mit verschachtelten Blöcken; ohne Unterseiten). */
 export async function fetchApiPageContent(client: NotionClient, pageID: string, opts: { assets?: AssetSink | undefined; downloadFiles?: boolean | undefined; now?: (() => number) | undefined; linked?: LinkedDatabases | undefined } = {}): Promise<HybridPageContent> {
   const crawler = new NotionCrawler(client, { rowContent: false, followRelations: false, downloadFiles: opts.downloadFiles ?? true, subpages: false, maxConcurrent: 3, followDatabases: false, strict: true });
@@ -109,6 +120,8 @@ export async function fetchApiPageContent(client: NotionClient, pageID: string, 
   // Datenbanken im Inhalt sind hier nur Platzhalter; dass sie „nicht gelesen“ wurden, ist kein Befund.
   const warnings = builder.warnings.filter((w) => !w.startsWith("Database “") && w !== failed);
   const out: HybridPageContent = { pageID, source: "api", builder: builder.toWire(), warnings };
+  const incomplete = unreadChildren(snap);
+  if (incomplete.length > 0) out.incomplete = incomplete;
   if (failed !== undefined || !snap.children.has(pageID)) {
     // Mit `strict` bleibt hier nur „nicht gefunden / nicht mehr geteilt“ – erneutes Holen hilft nicht.
     out.failed = failed ?? `Content of ${pageID} couldn't be read`;

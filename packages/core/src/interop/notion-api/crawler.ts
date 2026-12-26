@@ -4,7 +4,7 @@
 import type { JSONValue } from "../../json.js";
 import type { LazyAsset } from "../builder.js";
 import { notionUUID } from "../importids.js";
-import { NotionAPIError, type NotionClient } from "./client.js";
+import { NotionAPIError, nextCursor, unreadableAnswer, type NotionClient } from "./client.js";
 
 export interface NotionImportOptions {
   /** Inhalt der Datenbankzeilen holen (eine Anfrage je Zeile). */
@@ -81,6 +81,63 @@ export const at = (v: JSONValue | undefined, ...path: string[]): JSONValue | und
 /** Normalisierte ID (Striche, klein). */
 export const nid = (v: JSONValue | undefined): string | undefined => { const s = jstr(v); return s === undefined ? undefined : notionUUID(s) ?? s; };
 
+/** Ansichten, die nur als Widget in einem Dashboard stehen (keine Reiter). */
+export function widgetIDs(views: readonly JSONValue[]): Set<string> {
+  const out = new Set<string>();
+  for (const v of views) {
+    const id = nid(at(v, "id"));
+    if (id && nid(at(v, "dashboard_view_id")) !== undefined) out.add(id);
+    for (const w of widgetsOf(v)) out.add(w);
+  }
+  return out;
+}
+const widgetsOf = (v: JSONValue): string[] =>
+  jarr(at(v, "configuration", "rows")).flatMap((row) => jarr(at(row, "widgets"))).flatMap((w) => { const x = nid(at(w, "view_id")); return x ? [x] : []; });
+
+/** Quelle, zu der ein Reiter gehört. Ein Dashboard ohne eigene Quelle gehört zu der seines ersten Widgets. */
+export function viewSource(v: JSONValue, find: (id: string) => JSONValue | undefined): string | undefined {
+  const own = nid(at(v, "data_source_id"));
+  if (own !== undefined || at(v, "type") !== "dashboard") return own;
+  for (const w of widgetsOf(v)) { const ds = nid(at(find(w), "data_source_id")); if (ds !== undefined) return ds; }
+  return undefined;
+}
+
+/** Quellen der Reiter in ihrer Reihenfolge, ohne Quellen, die nur Widgets zeigen. */
+export function tabSources(views: readonly JSONValue[]): string[] {
+  const widgets = widgetIDs(views);
+  const byID = new Map(views.map((v) => [nid(at(v, "id")), v]));
+  return [...new Set(views.flatMap((v) => {
+    const id = nid(at(v, "id"));
+    const ds = id === undefined || widgets.has(id) ? undefined : viewSource(v, (x) => byID.get(x));
+    return ds === undefined ? [] : [ds];
+  }))];
+}
+
+/** Zu jedem Dashboard der Liste die Widgets dazunehmen, die unter einem anderen Container stehen. */
+export function addWidgets(views: readonly JSONValue[], all: ReadonlyMap<string, JSONValue>): JSONValue[] {
+  const out = [...views];
+  const have = new Set(views.map((v) => nid(at(v, "id"))));
+  for (const v of views) for (const w of widgetsOf(v)) { const x = all.get(w); if (x !== undefined && !have.has(w)) { have.add(w); out.push(x); } }
+  return out;
+}
+
+/** So viele Personen oder Erwähnungen nennt ein Seitenobjekt höchstens; ab da kann etwas fehlen, ohne dass Notion es sagt. */
+const INLINE_LIMIT = 25;
+function mayBeCut(v: JSONValue): boolean {
+  if (at(v, "has_more") === true) return true;
+  const type = jstr(at(v, "type"));
+  if (type === "people" || type === "relation") return jarr(at(v, type)).length >= INLINE_LIMIT;
+  if (type === "title" || type === "rich_text") return jarr(at(v, type)).filter((r) => at(r, "type") === "mention").length >= INLINE_LIMIT;
+  return false;
+}
+
+/** Antwort auf ein einzelnes Objekt; ohne ID ist sie nicht zu gebrauchen und fiele sonst still weg. */
+async function object(client: NotionClient, path: string): Promise<JSONValue> {
+  const v = await client.get(path);
+  if (nid(at(v, "id")) === undefined) throw unreadableAnswer(`GET /v1/${path}: no id`);
+  return v;
+}
+
 type Job =
   | { k: "resolve"; id: string } | { k: "search" } | { k: "page"; id: string } | { k: "children"; id: string }
   | { k: "database"; id: string } | { k: "dataSource"; id: string } | { k: "rows"; id: string } | { k: "views"; id: string }
@@ -117,6 +174,7 @@ export class NotionCrawler {
     if (targets.length === 0) this.enqueue({ k: "search" });
     else for (const id of targets) this.enqueue({ k: "resolve", id });
     await this.drain();
+    for (const what of this.client.capped) this.snap.warnings.push(`Notion stopped listing “${what}” at its limit; there is more that wasn't read.`);
     this.finishRows();
     return this.snap;
   }
@@ -173,17 +231,19 @@ export class NotionCrawler {
   private async searchSince(since: string): Promise<JSONValue[]> {
     const out: JSONValue[] = [];
     const limit = Date.parse(since);
+    const seen = new Set<string>();
     let cursor: string | undefined;
     do {
       const body: { [k: string]: JSONValue } = { page_size: 100, sort: { direction: "descending", timestamp: "last_edited_time" }, ...(cursor ? { start_cursor: cursor } : {}) };
       const r = jobj(await this.client.post("search", body));
+      if (r === undefined || !Array.isArray(r.results)) throw unreadableAnswer("search: no results");
       let older = false;
-      for (const x of jarr(r?.results)) {
+      for (const x of r.results) {
         const t = Date.parse(jstr(at(x, "last_edited_time")) ?? "");
         if (Number.isFinite(t) && Number.isFinite(limit) && t < limit) { older = true; continue; }
         out.push(x);
       }
-      cursor = !older && r?.has_more === true ? jstr(r.next_cursor) : undefined;
+      cursor = older ? undefined : nextCursor(r, seen, "search");
     } while (cursor !== undefined);
     return out;
   }
@@ -248,9 +308,10 @@ export class NotionCrawler {
           break;
         case "resolve": await this.resolve(job.id, o); break;
         case "page": {
-          const p = await c.get(`pages/${job.id}`);
+          const p = await object(c, `pages/${job.id}`);
           o.pages.push(p);
           this.filesOfPage(p, o);
+          this.cutValues(p, o);
           if (this.content) o.next.push({ k: "children", id: job.id });
           break;
         }
@@ -262,7 +323,7 @@ export class NotionCrawler {
         }
         case "database": {
           let d: JSONValue;
-          try { d = await c.get(`databases/${job.id}`); }
+          try { d = await object(c, `databases/${job.id}`); }
           catch (e) {
             // Verknüpfte Datenbanken gibt die API nicht heraus, wohl aber ihre Ansichten samt Quelle.
             const linked = isMissing(e) ? await this.linkedContainer(job.id) : undefined;
@@ -276,7 +337,7 @@ export class NotionCrawler {
           break;
         }
         case "dataSource": {
-          const ds = await c.get(`data_sources/${job.id}`);
+          const ds = await object(c, `data_sources/${job.id}`);
           o.dataSources.push(ds);
           o.next.push({ k: "rows", id: job.id });
           const owner = nid(at(ds, "parent", "database_id"));
@@ -294,7 +355,7 @@ export class NotionCrawler {
         }
         case "rows": {
           const since = this.options.editedSince;
-          const pages = await c.paginatePost(`data_sources/${job.id}/query`, since === undefined ? {} : { filter: { timestamp: "last_edited_time", last_edited_time: { on_or_after: since } } });
+          const pages = await c.queryRows(job.id, since === undefined ? undefined : { timestamp: "last_edited_time", last_edited_time: { on_or_after: since } });
           o.rows.push([job.id, pages.flatMap((p) => { const id = nid(at(p, "id")); return id ? [id] : []; })]);
           for (const p of pages) {
             o.pages.push(p);
@@ -302,10 +363,7 @@ export class NotionCrawler {
             const pid = nid(at(p, "id"));
             if (!pid) continue;
             if (this.options.rowContent && this.content) o.next.push({ k: "children", id: pid });
-            for (const v of Object.values(jobj(at(p, "properties")) ?? {})) {
-              const prop = jstr(at(v, "id"));
-              if (at(v, "has_more") === true && prop) o.next.push({ k: "propertyItem", page: pid, prop });
-            }
+            this.cutValues(p, o);
           }
           break;
         }
@@ -335,13 +393,13 @@ export class NotionCrawler {
     let last: unknown;
     const rethrow = (e: unknown) => { if (this.fatal(e)) throw e; last = e; };
     try {
-      const p = await this.client.get(`pages/${id}`);
-      o.pages.push(p); this.filesOfPage(p, o);
+      const p = await object(this.client, `pages/${id}`);
+      o.pages.push(p); this.filesOfPage(p, o); this.cutValues(p, o);
       o.roots.push({ page: id }); if (this.content) o.next.push({ k: "children", id });
       return;
     } catch (e) { rethrow(e); }
     try {
-      const d = await this.client.get(`databases/${id}`);
+      const d = await object(this.client, `databases/${id}`);
       o.databases.push(d); this.filesOfPage(d, o);
       o.roots.push({ database: id });
       for (const ds of jarr(at(d, "data_sources"))) { const x = nid(at(ds, "id")); if (x) o.next.push({ k: "dataSource", id: x }); }
@@ -349,20 +407,28 @@ export class NotionCrawler {
       return;
     } catch (e) { rethrow(e); }
     try {
-      const ds = await this.client.get(`data_sources/${id}`);
+      const ds = await object(this.client, `data_sources/${id}`);
       o.dataSources.push(ds);
       const db = nid(at(ds, "parent", "database_id"));
       if (db) { o.roots.push({ database: db }); o.next.push({ k: "database", id: db }); }
       o.next.push({ k: "rows", id });
       return;
     } catch (e) { rethrow(e); }
+    const linked = await this.linkedContainer(id);
+    if (linked !== undefined) {
+      o.databases.push(linked);
+      o.roots.push({ database: id });
+      for (const ds of jarr(at(linked, "data_sources"))) { const x = nid(at(ds, "id")); if (x) o.next.push({ k: "dataSource", id: x }); }
+      o.next.push({ k: "views", id });
+      return;
+    }
     o.warnings.push(`Couldn't open ${id} — is it shared with the integration (••• → Connections)? ${last instanceof Error ? last.message : ""}`);
   }
 
   /** Ersatz-Objekt für eine verknüpfte Datenbank: Inline-Container mit den Quellen, die seine Ansichten zeigen. */
   private async linkedContainer(id: string): Promise<JSONValue | undefined> {
     const views = await readContainerViews(this.client, id, (e) => { if (this.fatal(e, { k: "views", id })) throw e; }).catch((e: unknown) => { if (!isMissing(e)) throw e; return [] as JSONValue[]; });
-    const sources = [...new Set(views.flatMap((v) => { const ds = nid(at(v, "data_source_id")); return ds ? [ds] : []; }))];
+    const sources = tabSources(views);
     if (sources.length === 0) return undefined;
     return { object: "database", id, is_inline: true, title: [], data_sources: sources.map((x) => ({ id: x })) };
   }
@@ -386,9 +452,13 @@ export class NotionCrawler {
       if (other && other !== nid(dbID)) o.next.push({ k: "database", id: other });
     }
     o.views.push([dbID, full]);
+    // Reiter und Widgets können Quellen zeigen, die der Container nicht als seine nennt.
+    for (const v of full) { const ds = nid(at(v, "data_source_id")); if (ds) o.next.push({ k: "dataSource", id: ds }); }
     // Handsortierte Reihenfolge aus einer ungefilterten, unsortierten Ansicht (am liebsten einer Tabelle).
     const bySource = new Map<string, JSONValue[]>();
-    for (const v of full) { const ds = nid(at(v, "data_source_id")); if (ds) bySource.set(ds, [...(bySource.get(ds) ?? []), v]); }
+    const widgets = widgetIDs(full);
+    const quick = (v: JSONValue) => Object.values(jobj(at(v, "quick_filters")) ?? {}).some((x) => Object.keys(jobj(x) ?? {}).length > 0);
+    for (const v of full) { const ds = nid(at(v, "data_source_id")); if (ds && !widgets.has(nid(at(v, "id")) ?? "") && !quick(v)) bySource.set(ds, [...(bySource.get(ds) ?? []), v]); }
     const plainView = (v: JSONValue) => {
       const f = at(v, "filter");
       const s = jarr(at(v, "sorts"));
@@ -401,7 +471,11 @@ export class NotionCrawler {
       try {
         const order = await this.client.viewOrder(vid);
         o.viewOrders.push([ds, order.map((x) => notionUUID(x) ?? x)]);
-      } catch (e) { if (this.fatal(e, { k: "views", id: dbID })) throw e; /* ohne Reihenfolge */ }
+      } catch (e) {
+        // Es fehlt nur die Reihenfolge, keine Zeile: melden, nicht anhalten.
+        if (e instanceof NotionAPIError && e.status === 200) o.warnings.push(`The manual row order of database ${dbID} couldn't be read (${e.message}).`);
+        else if (this.fatal(e, { k: "views", id: dbID })) throw e;
+      }
     }
   }
 
@@ -429,6 +503,16 @@ export class NotionCrawler {
         const u = jstr(at(f, "file", "url"));
         if (at(f, "type") === "file" && u) this.download(u, jstr(at(f, "name")), o);
       }
+    }
+  }
+
+  /** Werte nachlesen, die das Seitenobjekt gekürzt nennt. */
+  private cutValues(p: JSONValue, o: Outcome) {
+    const page = nid(at(p, "id"));
+    if (!page) return;
+    for (const v of Object.values(jobj(at(p, "properties")) ?? {})) {
+      const prop = jstr(at(v, "id"));
+      if (prop && mayBeCut(v)) o.next.push({ k: "propertyItem", page, prop });
     }
   }
 
@@ -471,6 +555,7 @@ export class NotionCrawler {
         if (this.options.editedSince !== undefined && (ptype === "data_source_id" || ptype === "database_id") && pid) this.enqueue(ptype === "data_source_id" ? { k: "dataSource", id: pid } : { k: "database", id: pid });
         const o = outcome();
         this.filesOfPage(r, o);
+        this.cutValues(r, o);
         for (const j of o.next) this.enqueue(j);
       } else if (kind === "data_source" || kind === "database") {
         const db = dbOfSource.get(id) ?? id;
@@ -496,7 +581,7 @@ async function readViews(client: NotionClient, refs: readonly JSONValue[], onErr
   for (const r of refs) {
     const vid = jstr(at(r, "id"));
     if (!vid) continue;
-    try { full.push(await client.get(`views/${vid}`)); } catch (e) { onError(e, `View ${jstr(at(r, "name")) ?? vid}`); }
+    try { full.push(await object(client, `views/${vid}`)); } catch (e) { onError(e, `View ${jstr(at(r, "name")) ?? vid}`); }
   }
   const have = new Set(full.flatMap((v) => { const id = nid(at(v, "id")); return id ? [id] : []; }));
   for (const v of [...full]) {
@@ -506,7 +591,7 @@ async function readViews(client: NotionClient, refs: readonly JSONValue[], onErr
         const wid = nid(at(w, "view_id"));
         if (!wid || have.has(wid)) continue;
         have.add(wid);
-        try { full.push(await client.get(`views/${wid}`)); } catch (e) { onError(e, `Dashboard widget ${wid}`); }
+        try { full.push(await object(client, `views/${wid}`)); } catch (e) { onError(e, `Dashboard widget ${wid}`); }
       }
     }
   }

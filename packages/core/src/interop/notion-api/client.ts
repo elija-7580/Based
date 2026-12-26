@@ -52,6 +52,21 @@ type Obj = { [k: string]: JSONValue };
 const obj = (v: JSONValue | undefined): Obj | undefined => (v && typeof v === "object" && !Array.isArray(v) ? v : undefined);
 const str = (v: JSONValue | undefined): string | undefined => (typeof v === "string" ? v : undefined);
 
+/** Notion hat „200“ gemeldet, die Antwort ist aber nicht zu gebrauchen. Nie als „leer“ behandeln: dann fehlte etwas still. */
+export const unreadableAnswer = (what: string) => new NotionAPIError("http", `unreadable answer (${what})`, 200);
+
+/**
+ * Cursor der nächsten Seite oder `undefined` am Ende. Sagt Notion „es gibt mehr“, ohne zu sagen wo (oder nennt es einen
+ * Cursor zum zweiten Mal), ist die Liste unvollständig: Fehler statt eines stillen Endes oder einer Endlosschleife.
+ */
+export function nextCursor(r: Obj, seen: Set<string>, what: string): string | undefined {
+  const cursor = str(r.next_cursor);
+  if (r.has_more !== true && !(r.has_more === undefined && cursor)) return undefined;
+  if (!cursor || seen.has(cursor)) throw unreadableAnswer(`${what}: more results without a usable cursor`);
+  seen.add(cursor);
+  return cursor;
+}
+
 export interface NotionClientOptions {
   baseURL?: string;
   /** 0 = ohne Drossel (Tests). */
@@ -75,6 +90,8 @@ export class NotionClient {
   /** Bis dahin hat Notion um Ruhe gebeten (429). Rückt nur nach hinten und gilt für alle Anfragen dieses Clients. */
   private pausedUntil = 0;
   requestCount = 0;
+  /** Listen, die Notion an seiner Obergrenze abgebrochen hat, ohne dass sich der Rest holen lässt. */
+  readonly capped = new Set<string>();
   /** Letzte fehlgeschlagene Anfrage („HTTP 404 [GET /v1/pages/…]: …“) für den Bericht. */
   lastFailure: string | undefined;
   private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -124,7 +141,16 @@ export class NotionClient {
         await this.sleep(2 ** attempt * 500, this.signal);
         continue;
       }
-      if (r.status >= 200 && r.status < 300) return r.body.length === 0 ? null : (parse(r.body) ?? null);
+      if (r.status >= 200 && r.status < 300) {
+        const v = parse(r.body);
+        if (obj(v) !== undefined) return v!;
+        if (method === "DELETE") return null;
+        // Abgeschnitten oder leer: noch einmal fragen, dann aufgeben – nie als leeres Ergebnis durchgehen lassen.
+        attempt++;
+        if (attempt > 3) throw unreadableAnswer(`${method} /v1/${path}`);
+        await this.sleep(2 ** attempt * 500, this.signal);
+        continue;
+      }
       const err = obj(parse(r.body));
       const message = str(err?.message) ?? utf8.decode(r.body.slice(0, 300));
       const code = str(err?.code) ?? "";
@@ -154,45 +180,76 @@ export class NotionClient {
   get(path: string, query: Record<string, string> = {}) { return this.request("GET", path, query); }
   post(path: string, body: JSONValue) { return this.request("POST", path, {}, body); }
 
+  /** Alle Seiten einer Liste. `capped`: Notion hat an seiner Obergrenze (10.000 je Abfrage) aufgehört, obwohl mehr da ist. */
+  private async collect(what: string, read: (cursor: string | undefined) => Promise<JSONValue>, limit = Infinity): Promise<{ results: JSONValue[]; capped: boolean }> {
+    const results: JSONValue[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    let capped = false;
+    do {
+      const r = obj(await read(cursor));
+      if (r === undefined || !Array.isArray(r.results)) throw unreadableAnswer(`${what}: no results`);
+      for (const x of r.results) results.push(x);
+      if (str(obj(r.request_status)?.type) === "incomplete") capped = true;
+      cursor = nextCursor(r, seen, what);
+    } while (cursor !== undefined && results.length < limit);
+    return { results, capped };
+  }
+
   /** Alle `results` eines seitenweisen GET-Endpunkts. */
   async paginateGet(path: string, query: Record<string, string> = {}, limit = Infinity): Promise<JSONValue[]> {
-    const out: JSONValue[] = [];
-    let cursor: string | undefined;
-    do {
-      const q = { ...query, page_size: "100", ...(cursor ? { start_cursor: cursor } : {}) };
-      const r = obj(await this.get(path, q));
-      out.push(...(Array.isArray(r?.results) ? r.results : []));
-      cursor = r?.has_more === true ? str(r.next_cursor) : undefined;
-    } while (cursor !== undefined && out.length < limit);
-    return out;
+    const r = await this.collect(path, (c) => this.get(path, { ...query, page_size: "100", ...(c ? { start_cursor: c } : {}) }), limit);
+    if (r.capped) this.capped.add(path);
+    return r.results;
   }
 
   /** Alle `results` eines seitenweisen POST-Endpunkts (Query, Suche). */
   async paginatePost(path: string, body: Obj = {}, limit = Infinity): Promise<JSONValue[]> {
-    const out: JSONValue[] = [];
-    let cursor: string | undefined;
-    do {
-      const b: Obj = { ...body, page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) };
-      const r = obj(await this.post(path, b));
-      out.push(...(Array.isArray(r?.results) ? r.results : []));
-      cursor = r?.has_more === true ? str(r.next_cursor) : undefined;
-    } while (cursor !== undefined && out.length < limit);
-    return out;
+    const r = await this.collect(path, (c) => this.post(path, { ...body, page_size: 100, ...(c ? { start_cursor: c } : {}) }), limit);
+    if (r.capped) this.capped.add(path);
+    return r.results;
+  }
+
+  /**
+   * Alle Zeilen einer Datenquelle. Notion liefert je Abfrage höchstens 10.000 und meldet danach `has_more: false`; der Rest
+   * kommt in Fenstern nach Erstellzeit (Notions eigener Rat). Die Reihenfolge der ersten Abfrage bleibt vorn.
+   */
+  async queryRows(dataSource: string, filter?: JSONValue): Promise<JSONValue[]> {
+    const path = `data_sources/${dataSource}/query`;
+    const ask = (body: Obj) => this.collect(path, (c) => this.post(path, { ...body, page_size: 100, ...(c ? { start_cursor: c } : {}) }));
+    const first = await ask(filter === undefined ? {} : { filter });
+    if (!first.capped) return first.results;
+    const rows = new Map<string, JSONValue>();
+    const add = (list: JSONValue[]) => { for (const x of list) { const id = str(obj(x)?.id); if (id !== undefined && !rows.has(id)) rows.set(id, x); } };
+    add(first.results);
+    let from: string | undefined;
+    for (;;) {
+      const window: JSONValue | undefined = from === undefined ? undefined : { timestamp: "created_time", created_time: { on_or_after: from } };
+      const both = [filter, window].filter((x): x is JSONValue => x !== undefined);
+      const part = await ask({ ...(both.length === 0 ? {} : { filter: both.length === 1 ? both[0]! : { and: both } }), sorts: [{ timestamp: "created_time", direction: "ascending" }] });
+      add(part.results);
+      if (!part.capped) return [...rows.values()];
+      const last = str(obj(part.results[part.results.length - 1])?.created_time);
+      if (last === undefined || last === from) throw unreadableAnswer(`${path}: more rows than Notion returns for one point in time`);
+      from = last;
+    }
   }
 
   /** Seiten-IDs einer Ansicht in ihrer Reihenfolge (Views-API: Abfrage anlegen, durchblättern, löschen). */
   async viewOrder(viewID: string): Promise<string[]> {
-    const first = obj(await this.post(`views/${viewID}/queries`, { page_size: 100 }));
-    const ids = (Array.isArray(first?.results) ? first.results : []).flatMap((x) => { const id = str(obj(x)?.id); return id ? [id] : []; });
-    const qid = str(first?.id);
-    let cursor = first?.has_more === true ? str(first.next_cursor) : undefined;
-    while (cursor !== undefined && qid !== undefined) {
-      const r = obj(await this.get(`views/${viewID}/queries/${qid}`, { start_cursor: cursor, page_size: "100" }));
-      ids.push(...(Array.isArray(r?.results) ? r.results : []).flatMap((x) => { const id = str(obj(x)?.id); return id ? [id] : []; }));
-      cursor = r?.has_more === true ? str(r.next_cursor) : undefined;
+    let qid: string | undefined;
+    const path = `views/${viewID}/queries`;
+    try {
+      const { results } = await this.collect(path, async (cursor) => {
+        if (cursor !== undefined && qid !== undefined) return this.get(`${path}/${qid}`, { start_cursor: cursor, page_size: "100" });
+        const r = await this.post(path, { page_size: 100 });
+        qid = str(obj(r)?.id);
+        return r;
+      });
+      return results.flatMap((x) => { const id = str(obj(x)?.id); return id ? [id] : []; });
+    } finally {
+      if (qid !== undefined) await this.request("DELETE", `${path}/${qid}`).catch(() => undefined);
     }
-    if (qid !== undefined) await this.request("DELETE", `views/${viewID}/queries/${qid}`).catch(() => undefined);
-    return ids;
   }
 
   /** Eine von Notion gehostete Datei (signierte URL, ohne Auth-Header). */
@@ -238,6 +295,13 @@ export function notionPageLink(href: string): string | undefined {
   if (id !== undefined) return id;
   const last = parts[parts.length - 1] ?? "";
   return /(^|[^0-9a-f])([0-9a-f]{32}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(last) ? notionIDInName(last) : undefined;
+}
+
+/** Block, auf den ein Notion-Link springt („#<Block-ID>“), als Anker eines Based-Links; Blöcke behalten beim Import ihre ID. */
+export function notionAnchor(href: string): string {
+  const i = href.indexOf("#");
+  const id = i < 0 ? undefined : notionUUID(href.slice(i + 1));
+  return id === undefined ? "" : "#" + id;
 }
 
 /** Was importiert wird: Link oder ID einer Seite/Datenbank (notion.so, notion.site, app.notion.com). */

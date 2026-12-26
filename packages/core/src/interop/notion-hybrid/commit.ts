@@ -14,7 +14,7 @@ import { FIRST_KEY, keyBetween } from "../../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../../store/store.js";
 import { cleanBlock, commitImport, emptyReport, ImportBuilder, type ImportBuilderWire, type ImportReport } from "../builder.js";
 import { changedSinceImport, contentFingerprint, derivedID, IMPORT_FINGERPRINT_KEY, importFingerprint } from "../importids.js";
-import { notionPageLink } from "../notion-api/client.js";
+import { notionAnchor, notionPageLink } from "../notion-api/client.js";
 import { notionPageURL, stampPropertyID } from "../notion-api/mapper.js";
 import { SHALLOW_HREF_KEY, SHALLOW_SOURCE_KEY, SHALLOW_TITLE_KEY } from "../notion-html.js";
 import { uniquePropertyName } from "../../store/database-ops.js";
@@ -106,6 +106,8 @@ export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructu
       // Format kennt nur der Export (Schrift, volle Breite …) – die API-Fassung darf es nicht löschen.
       const fmt = existing.props?.format;
       if (fmt !== undefined) b.props = { ...(b.props ?? {}), format: { ...fmt, ...(b.props?.format ?? {}) } };
+      // Die Datenbank dieser Zeile war diesmal nicht lesbar: ihre Werte kennt der Lauf nicht, also bleiben sie.
+      if (b.parent.startsWith("d:") && b.values === undefined && existing.values !== undefined && builder.database(b.parent.slice(2)) === undefined) b.values = structuredClone(existing.values);
       if (changedSinceImport(existing)) {
         localOnly.push(b.id);
         const previous = extra(existing, HYBRID_EDITED_KEY);
@@ -268,15 +270,18 @@ function keepLinksAlive(store: WorkspaceStore, b: Block, own: ReadonlySet<string
       const page = (r.mention as { page?: { _0?: string } } | undefined)?.page?._0;
       if (page !== undefined) {
         if (missing(page)) { changed = true; return { t: r.t, m: { ...marks, link: link ?? notionPageURL(page) } }; }
+        // Eine Erwähnung kennt keinen Block: springt der Link zu einem, bleibt er ein Link.
+        const anchor = link === undefined ? "" : notionAnchor(link);
+        if (anchor !== "") { changed = true; return { t: r.t, m: { ...marks, link: PAGE_LINK + page + anchor } }; }
         if (link !== undefined) { changed = true; return { ...r, m: marks }; }
         return r;
       }
       if (link === undefined) return r;
-      const inBased = link.startsWith(PAGE_LINK) ? link.slice(PAGE_LINK.length) : undefined;
+      const inBased = link.startsWith(PAGE_LINK) ? link.slice(PAGE_LINK.length).replace(/#.*$/, "") : undefined;
       const target = inBased ?? notionPageLink(link);
       if (target === undefined || missing(target) === (inBased === undefined)) return r;
       changed = true;
-      return { ...r, m: { ...marks, link: inBased === undefined ? PAGE_LINK + target : notionPageURL(target) } };
+      return { ...r, m: { ...marks, link: inBased === undefined ? PAGE_LINK + target + notionAnchor(link) : notionPageURL(target) + notionAnchor(link).replaceAll("-", "") } };
     });
     return changed ? toRichText(normalize(runs)) : t;
   };
@@ -416,6 +421,11 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
   const extraSource = (b: Block) => [...keptIDs].find((id) => b.type === "databaseInline" && b.props?.databaseID !== undefined && b.id === derivedID(id, "source", b.props.databaseID));
 
   const keep = new Set(incoming.filter((b) => !isStubType(b)).map((b) => b.id));
+  // Kinder, die Notion diesmal nicht hergab: was hier schon steht, bleibt, samt Unterseiten an ihrem Platz.
+  const unread = new Set(c.incomplete ?? []);
+  for (const id of unread) {
+    for (const child of inRegion.has(id) ? store.descendants(id) : []) { if (structural.has(child)) referenced.add(child); else keep.add(child); }
+  }
   const keptExtras = new Map<string, string[]>();
   for (const id of region) {
     const b = store.blocks.get(id);
@@ -476,7 +486,7 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
       continue;
     }
     const next = incoming.find((b) => b.parent === src.parent && b.sk > src.sk)?.sk;
-    if (unreadable.has(src.id) || keptLinks.has(src.id)) {
+    if (unreadable.has(src.id) || keptLinks.has(src.id) || usable(src.id).length < (c.linked?.[src.id]?.length ?? 0)) {
       const s = store.blocks.get(sourceOf(src) ?? "");
       const name = extra(src, SHALLOW_TITLE_KEY) ?? (s !== undefined ? dbTitle(s) : plain(store.databases.get(store.blocks.get(keptLinks.get(src.id) ?? "")?.props?.databaseID ?? "")?.title));
       res.deviations.push({ kind: "linkedViews", id: P, title, detail: typeof name === "string" && name !== "" ? name : "database" });
@@ -516,10 +526,13 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
         // Vorhandene Ansichten bleiben, wie sie sind: ob jemand sie in Based umgestellt hat, sieht man ihnen nicht an –
         // außer sie zeigen eine andere Quelle als der Container heute.
         // In Based angelegte kommen hinter die aus Notion; nur die frühere Ersatz-Tabelle fällt weg, solange sie leer ist.
-        const added = old.filter((o) => !isStandIn(o) && !views.some((v) => v.id === o.id));
+        const added = old.filter((o) => !isStandIn(o) && store.databases.has(o.databaseID) && !views.some((v) => v.id === o.id));
+        const final = new Set([...views, ...added].map((v) => v.id));
         for (const v of [...views, ...added]) {
           const was = oldViews.get(v.id) ?? store.views.get(v.id);
           const data = structuredClone(was !== undefined && was.databaseID === v.databaseID ? was : v);
+          // Widgets, deren Datenbank es in Based nicht gibt, zeigten ins Leere.
+          if (data.dashboard) data.dashboard.rows = data.dashboard.rows.map((r) => ({ ...r, widgets: r.widgets.filter((w) => final.has(w.viewID)) })).filter((r) => r.widgets.length > 0);
           data.blockID = id;
           hideStampProperties(data, store.databases.get(data.databaseID));
           tx.put({ kind: "view", data });
@@ -568,12 +581,15 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
   tx.update(P, (b) => {
     const x = b as Extra;
     delete x[HYBRID_PENDING_KEY];
+    // Ohne Zeitmarke gilt die Seite nicht als geladen: der nächste volle Lauf holt das Fehlende nach.
+    if (unread.size > 0) delete x[HYBRID_EDITED_KEY];
     const local = importFingerprint(b) !== undefined && changedSinceImport(b);
     if (c.format !== undefined && !local) {
       b.props = { ...(b.props ?? {}), format: { ...c.format, ...(b.props?.format ?? {}) } };
       if (importFingerprint(b) !== undefined) x[IMPORT_FINGERPRINT_KEY] = contentFingerprint(b);
     }
   });
+  if (unread.size > 0) res.deviations.push({ kind: "unreadable", id: P, title, detail: `${unread.size} nested block${unread.size === 1 ? "" : "s"} couldn't be read` });
   res.warnings.push(...c.warnings);
   res.pages += 1;
 }

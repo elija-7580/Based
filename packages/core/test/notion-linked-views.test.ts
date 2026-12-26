@@ -424,7 +424,7 @@ describe("Notion-Import: Links und Zeiten", () => {
       `https://team.notion.site/Plan-${gone}?v=${gone}#${gone}`, `https://file.notion.so/f/f/${gone}/${spec}/report.pdf?id=${spec}`, `https://www.notion.so/image/x%3A${spec}?id=${spec}`,
       `https://www.notion.so/signed/${spec}`, `https://www.notion.so/team/Spec-${spec}?pvs=4#${gone}`,
     ];
-    const expected = [...urls.slice(0, 4), "based://page/" + IDS.SPEC];
+    const expected = [...urls.slice(0, 4), `based://page/${IDS.SPEC}#${uid(1, 77)}`];
     const w = smallWorld();
     w.pages.get(IDS.NOTES)!.inZip = false;
     w.pages.get(IDS.NOTES)!.body = [
