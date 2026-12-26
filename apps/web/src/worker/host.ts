@@ -259,7 +259,10 @@ export class StoreHost {
   /** Änderungen vor dem Laden: Agenten und Brain erfahren sie danach, in derselben Reihenfolge. */
   private missed: (() => void)[] = [];
 
-  /** Bereiche, die das erste Bild nicht braucht, einmal laden. Nach einem Fehlschlag versucht es der nächste Aufruf neu. */
+  /**
+   * Bereiche, die das erste Bild nicht braucht, einmal laden. Nach einem Fehlschlag versucht es der nächste Aufruf neu.
+   * WebKit merkt sich einen gescheiterten Import allerdings bis zum Neuladen, darum rät die Meldung unten dazu.
+   */
   loadFeatures(): Promise<Features> {
     return (this.featuresLoad ??= import("./features.js").then((f) => {
       this.features = f;
@@ -275,7 +278,7 @@ export class StoreHost {
   }
 
   private get f(): Features {
-    if (!this.features) throw new Error("Part of Based couldn't load. Check your connection and try again.");
+    if (!this.features) throw new Error("Part of Based couldn't load. Check your connection, then reload this window.");
     return this.features;
   }
 

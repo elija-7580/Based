@@ -73,14 +73,16 @@ test("Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trot
   await expect(page.locator(".panel")).toBeVisible();
 });
 
-test("Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, Schreiben geht", async () => {
+test("Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, nach dem Neuladen geht alles", async () => {
   const page = await tab();
   await ctx.route(/\/features-[^/]*\.js/, (route) => route.abort("internetdisconnected"));
   await page.goto("/");
   await ready(page);
   await expect.poll(() => page.evaluate(() => [...(globalThis as unknown as Lab).__based.client.getState().titles.values()])).toEqual(["Welcome to Based"]);
-  // Ist das Netz wieder da, lädt der Rest von selbst beim nächsten Befehl.
+  // Ist das Netz wieder da, bringt Neuladen den Rest (WebKit merkt sich einen gescheiterten Import bis dahin).
   await ctx.unroute(/\/features-[^/]*\.js/);
+  await page.reload();
+  await ready(page);
   await expect.poll(() => page.evaluate(() => (globalThis as unknown as Lab).__based.client.command({ op: "createPage", title: "Meine Daten" }).then(() => "ok", (e: Error) => e.message))).toBe("ok");
 });
 
