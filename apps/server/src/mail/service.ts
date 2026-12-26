@@ -66,6 +66,8 @@ export interface MailServiceOptions {
   bodyCache?: number | undefined;
   /** Inhalte neu eingetroffener Mails, die im Voraus kommen, je Abgleich (Standard 10; 0: erst beim Öffnen). */
   prefetch?: number | undefined;
+  /** Höchstens so viele gleichzeitig wartende `wait`-Anfragen (Standard 1000). */
+  waitLimit?: number | undefined;
   /** Für Tests: der Aufruf an die Liste beim Abbestellen. Gibt den HTTP-Status zurück. */
   unsubscribePost?: ((url: string) => Promise<number>) | undefined;
 }
@@ -86,6 +88,8 @@ const REMOTE_WAIT_MS = 8_000;
 const REMOTE_SEARCH_FRESH_MS = 60_000;
 /** So lange bleibt eine Server-Suche in der Schlange, nachdem ihre ersten Treffer schon hinausgingen: gleich fragt die App nach dem Rest. */
 const REMOTE_SEARCH_GRACE_MS = 5_000;
+/** So lange wird versucht, die Kopie einer gesendeten Mail in „Sent“ abzulegen. */
+const COPY_KEEP_MS = 7 * 24 * 3600_000;
 /** Adressvorschläge: so lange gilt die Auswertung der Köpfe, so viele neueste Köpfe zählen. */
 const CORRESPONDENTS_FRESH_MS = 30_000;
 const CORRESPONDENTS_ROWS = 20_000;
@@ -125,7 +129,13 @@ const PREFETCH = 10, PREFETCH_BYTES = 256 << 10;
 
 /** Reihenfolge der Aufträge eines Kontos: was jemand gerade öffnet, dann Aktionen und neue Mail, dann Abgleich und Suche, zuletzt Vorausholen. */
 const READ = 0, ACTION = 1, SYNC = 2, IDLE = 3;
-interface Job { rank: number; go: (session: MailSession) => Promise<unknown>; fail: (e: unknown) => void }
+/** Wer so lange wartet, kommt vor allem Späteren dran (nur das Vorausholen nicht): sonst hielte ständiges Lesen den Abgleich auf. */
+const JOB_AGE_MS = 15_000;
+/** So viele Aufträge eines Kontos dürfen warten; ein Auftrag umfasst beliebig viele Mails eines Ordners. */
+const MAX_JOBS = 5_000;
+/** So viele Geräte und Fenster dürfen zugleich auf Neues warten. */
+const MAX_WAITERS = 1_000;
+interface Job { rank: number; at: number; go: (session: MailSession) => Promise<unknown>; fail: (e: unknown) => void }
 
 const APP_PASSWORD_HOSTS: readonly { test: RegExp; hint: string }[] = [
   { test: /(^|[.@])(gmail|googlemail)\.com$/i, hint: "Choose Sign in with Google or use a Gmail app password (Google Account → Security → 2-Step Verification → App passwords)." },
@@ -203,15 +213,17 @@ type Host = {
   emit(event: MailEvent): void;
   marks: MailMarks;
   /** Neue Mail von einem blockierten Absender aus dem Posteingang räumen. */
-  block(ids: string[]): void;
+  block(ids: string[], done: () => void): void;
   /** Eine eigene Mail ist neu in „Sent“ (Nachfassen). */
   sent(row: MessageRow, env: RemoteEnvelope): void;
-  /** Was gespeicherte Suchen mit neuer Mail im Posteingang vorhaben; `false`: nichts, sie bleibt, wie sie ist. */
-  sort(row: MessageRow): boolean;
+  /** Was gespeicherte Suchen mit neuer Mail im Posteingang vorhaben; `false`: nichts, sie bleibt, wie sie ist. `done`: erledigt. */
+  sort(row: MessageRow, done: () => void): boolean;
   /** Diese Mails sind neu im Posteingang: ihre Inhalte im Voraus holen. */
   prefetch(ids: readonly string[]): void;
   /** Mit wem gemailt wurde (`bindContacts`). */
   contacts(seen: MailContact[]): void;
+  /** Kopien gesendeter Mails, die noch nicht in „Sent“ liegen, dort ablegen. */
+  copies(accountId: string): void;
   /** UIDs, die gerade verschoben werden (im Zwischenspeicher schon weg, auf dem Server noch da) – der Abgleich lässt sie aus. */
   leaving(accountId: string, folder: string): ReadonlySet<number> | undefined;
 };
@@ -225,6 +237,9 @@ class AccountWorker {
   private readonly jobs: Job[] = [];
   private busy = false;
   private syncing: Promise<unknown> = Promise.resolve();
+  private queuedSync: Promise<void> | undefined;
+  /** Neue Mails, die gerade eingeordnet werden (`mail_arrivals` ohne sie: liegen geblieben). */
+  private readonly handling = new Set<string>();
   private helper: { session: MailSession; timer?: ReturnType<typeof setTimeout> | undefined; users: number } | undefined;
   private openingHelper: Promise<void> | undefined;
   private noHelperUntil = 0;
@@ -264,7 +279,12 @@ class AccountWorker {
     return this.host.store.getAccount(this.id);
   }
 
-  private setState(state: AccountRow["state"], stateText?: string, more: Partial<AccountRow> = {}) {
+  /** Stand des Kontos vermerken. Lässt er sich nicht speichern, geht es trotzdem weiter: Verbinden und Aufträge hängen nicht daran. */
+  private setState(state: AccountRow["state"], stateText?: string) {
+    try { this.saveState(state, stateText); } catch (e) { this.host.log.warning("mail: could not store the account state", { error: e instanceof Error ? e.name : "unknown" }); }
+  }
+
+  private saveState(state: AccountRow["state"], stateText?: string, more: Partial<AccountRow> = {}) {
     const a = this.account();
     if (!a) return;
     if (a.state === state && a.stateText === stateText && Object.keys(more).length === 0) return;
@@ -279,7 +299,10 @@ class AccountWorker {
     if (this.retryTimer) { clearTimeout(this.retryTimer); this.retryTimer = undefined; }
     const login = this.login();
     this.opening = login.then(() => undefined, () => undefined).finally(() => { this.opening = undefined; });
-    this.connecting = login.then((session) => (session ? this.firstSync(session) : undefined)).finally(() => { this.connecting = undefined; });
+    this.connecting = login.then((session) => (session ? this.firstSync(session) : undefined)).catch((e: unknown) => {
+      this.host.log.warning("mail: could not connect", { error: e instanceof Error ? e.name : "unknown" });
+      if (!this.session) this.retry("The connection to the mail server could not be set up.");
+    }).finally(() => { this.connecting = undefined; });
     return this.connecting;
   }
 
@@ -310,8 +333,8 @@ class AccountWorker {
     try {
       await this.fullSync();
       if (this.session !== session) return;
+      this.saveState("connected", undefined, { syncedAt: this.host.now(), firstSyncDone: true });
       this.failures = 0;
-      this.setState("connected", undefined, { syncedAt: this.host.now(), firstSyncDone: true });
       const inbox = this.host.store.folderByRole(this.id, "inbox");
       this.host.routines?.flush(this.id);
       if (inbox) {
@@ -344,7 +367,8 @@ class AccountWorker {
     const delay = Math.min(this.host.opts.retryMs * 2 ** Math.min(this.failures - 1, 16), MAX_RETRY_MS);
     this.setState(this.failures >= FAILURES_UNTIL_RECONNECT ? "reconnect" : "connecting", this.failures >= FAILURES_UNTIL_RECONNECT ? `${text} Based keeps trying.` : text);
     if (this.retryTimer) clearTimeout(this.retryTimer);
-    const timer = setTimeout(() => { this.retryTimer = undefined; void this.connect(); }, delay);
+    // Der abgebrochene Versuch kann noch auslaufen (etwa die wartende Verbindung): erst danach zählt ein neuer.
+    const timer = setTimeout(() => { this.retryTimer = undefined; void (this.connecting ?? Promise.resolve()).then(() => this.connect()); }, delay);
     timer.unref?.();
     this.retryTimer = timer;
   }
@@ -401,8 +425,9 @@ class AccountWorker {
   /** Wie `run`; `waits`: läuft noch nicht. `take` nimmt ihn dann wieder aus der Reihe. */
   private enqueue<T>(job: (session: MailSession) => Promise<T>, rank: number): { done: Promise<T>; waits: () => boolean; take: () => boolean } {
     let entry!: Job;
-    const done = new Promise<T>((resolve, reject) => { entry = { rank, go: async (session) => { resolve(await job(session)); }, fail: reject }; });
-    this.jobs.push(entry);
+    const done = new Promise<T>((resolve, reject) => { entry = { rank, at: this.host.now(), go: async (session) => { resolve(await job(session)); }, fail: reject }; });
+    if (this.jobs.length >= MAX_JOBS) entry.fail(new MailError("This account has too much to do right now. Try again in a moment.", 503));
+    else this.jobs.push(entry);
     void this.pump();
     return { done, waits: () => this.jobs.includes(entry), take: () => { const i = this.jobs.indexOf(entry); if (i >= 0) this.jobs.splice(i, 1); return i >= 0; } };
   }
@@ -416,14 +441,20 @@ class AccountWorker {
       while (this.jobs.length > 0) {
         if (!this.session && this.opening) { await this.opening; continue; }
         let next = 0;
-        for (let i = 1; i < this.jobs.length; i++) if (this.jobs[i]!.rank < this.jobs[next]!.rank) next = i;
+        const now = this.host.now(), rank = (j: Job) => (j.rank !== IDLE && now - j.at >= JOB_AGE_MS ? READ : j.rank);
+        for (let i = 1; i < this.jobs.length; i++) if (rank(this.jobs[i]!) < rank(this.jobs[next]!)) next = i;
         const job = this.jobs.splice(next, 1)[0]!;
         const session = this.session;
         try {
           if (!session) throw this.notConnected();
           await job.go(session);
         } catch (e) {
-          if (session && e instanceof MailTransportError && (e.kind === "network" || e.kind === "timeout" || e.kind === "auth")) this.lost(session, e);
+          // Wer auf den Auftrag wartet, bekommt seine Antwort auch dann, wenn das Aufräumen scheitert.
+          try {
+            if (session && e instanceof MailTransportError && (e.kind === "network" || e.kind === "timeout" || e.kind === "auth")) this.lost(session, e);
+          } catch (other) {
+            this.host.log.warning("mail: could not close the connection cleanly", { error: other instanceof Error ? other.name : "unknown" });
+          }
           job.fail(e);
         }
       }
@@ -504,7 +535,9 @@ class AccountWorker {
 
   /** Ordnerliste und alle gewünschten Ordner (Posteingang zuerst), jeder als eigener Auftrag: dazwischen kommt anderes dran. */
   fullSync(): Promise<void> {
-    const next = this.syncing.then(() => this.syncAll());
+    // Einer, der noch nicht begonnen hat, gilt für alle, die inzwischen fragen.
+    if (this.queuedSync) return this.queuedSync;
+    const next = this.queuedSync = this.syncing.then(() => { this.queuedSync = undefined; return this.syncAll(); });
     this.syncing = next.catch(() => undefined);
     return next;
   }
@@ -542,6 +575,7 @@ class AccountWorker {
     }
     for (const f of wanted) if (store.dropExtras(this.id, f.path, this.host.now() - EXTRA_KEEP_MS)) { store.setMeta(`older-floor/${this.id}/${f.uidValidity}/${f.path}`, ""); changed = true; }
     if (this.host.marks.prune(this.id)) changed = true;
+    this.host.copies(this.id);
     if (changed) this.host.bump();
     this.lastFull = this.host.now();
     // Auch, wer erst nach seiner Mail angelegt wurde (oder die Mail lag schon vor diesem Stand der App hier), rückt vor.
@@ -576,32 +610,36 @@ class AccountWorker {
     const nextUid = folder.role === "inbox" && baseline ? Number(store.meta(cursor)) || undefined : undefined;
     const state = status.modseq === undefined ? undefined : [status.uidValidity, status.uidNext, status.total, status.unread, status.modseq].join("/");
     const before = this.seen.get(path), same = state !== undefined && before?.state === state && this.host.now() - before.at < FLAGS_FRESH_MS;
+    if (await this.settleMoves(session, account, path, status.uidValidity)) changed = true;
     // Ohne `syncedAt` ist der erste Abgleich des Ordners nicht zu Ende gekommen: dann noch einmal alles holen.
     const partial = folder.syncedAt === undefined && store.countFolder(this.id, path) > 0;
     const index: ReturnType<MailStore["folderIndex"]> = partial ? new Map() : store.folderIndex(this.id, path);
     let min = Infinity, max = 0;
     for (const uid of index.keys()) { if (uid < min) min = uid; if (uid > max) max = uid; }
+    // Bis `nextUid` ist im Posteingang alles geholt. Die höchste bekannte UID sagt das nicht: eine hierher verschobene Mail
+    // kann eine höhere haben als eine, die kurz vorher ankam.
+    const fromUid = nextUid ?? max + 1;
     let envelopes: RemoteEnvelope[] = [];
     if (index.size === 0) {
       if (status.total > 0) {
         // Beim ersten Mal steht die erste Seite schon da, während der Rest noch kommt.
         const staged = !nextUid && (folder.role === "inbox" || folder.role === "other") && Math.min(limit, status.total) > FIRST_PAGE;
-        envelopes = await session.fetchEnvelopes(path, nextUid ? { fromUid: nextUid } : { newest: staged ? FIRST_PAGE : limit });
+        envelopes = await session.fetchEnvelopes(path, { newest: staged ? FIRST_PAGE : limit });
+        if (nextUid && envelopes.length > 0 && envelopes[0]!.uid > nextUid) envelopes = await session.fetchEnvelopes(path, { fromUid: nextUid });
         if (staged && envelopes.length > 0) {
           this.preview(account, path, status.uidValidity, envelopes);
           envelopes = [...await session.fetchEnvelopes(path, { beforeUid: envelopes[0]!.uid, count: limit - envelopes.length }), ...envelopes];
         }
       }
     } else if (!same) {
-      // Bis `nextUid` ist alles geholt – auch wenn die neueste Mail inzwischen abgelegt ist und hier fehlt.
-      const fromUid = Math.max(max + 1, nextUid ?? 0);
       // „n:*“ liefert bei IMAP immer die letzte Nachricht, auch wenn ihre UID kleiner ist.
-      if (status.uidNext > fromUid) envelopes = (await session.fetchEnvelopes(path, { fromUid })).filter((e) => e.uid > max);
+      if (status.uidNext > fromUid) envelopes = (await session.fetchEnvelopes(path, { fromUid })).filter((e) => e.uid >= fromUid && !index.has(e.uid));
     }
     // Geht die Rechnung auf (bisher + neu = jetzt), ist nichts verschwunden: dann steht neue Mail gleich da und die Flags
     // folgen. Sonst zuerst das Gelöschte – eine neu zugestellte Fassung derselben Mail tritt erst dann an ihre Stelle.
     const flags = index.size > 0 && !same, later = flags && envelopes.length > 0 && folder.total + envelopes.length === status.total;
-    if (flags && !later) await this.syncFlags(session, path, index, min);
+    const syncFlags = () => this.syncFlags(session, account, path, status.uidValidity, index, min, fromUid, limit);
+    if (flags && !later) await syncFlags();
     const added: MessageRow[] = [];
     const contacts: MailContact[] = [];
     const blocked: string[] = [];
@@ -613,20 +651,22 @@ class AccountWorker {
         // Älteste zuerst, damit eine Antwort die Unterhaltung ihrer Vorgängerin findet.
         const leaving = this.host.leaving(this.id, path);
         for (const env of [...envelopes].sort((a, b) => a.date - b.date || a.uid - b.uid)) {
-          if ((nextUid && env.uid < nextUid) || index.has(env.uid) || leaving?.has(env.uid)) continue;
+          if (index.has(env.uid) || leaving?.has(env.uid)) continue;
           const row = this.rowFor(account, path, status.uidValidity, env);
           store.upsertMessage(row);
+          // Schon früher geholt und hier nur verloren gegangen: wieder da, aber nicht neu.
+          if (nextUid && env.uid < nextUid) continue;
           const own = sameAddress(row.from.address, account.email);
           if (row.from.address && !own && (folder.role === "inbox" || folder.role === "other" || folder.role === "archive"))
             this.host.marks.arrived(this.id, row.threadId, env.receivedAt ?? env.date);
           if (folder.role === "sent" && baseline) this.host.sent(row, env);
-          if ((baseline || known) && !own && senderOf(row)?.blocked) { blocked.push(row.id); continue; }
+          if ((baseline || known) && !own && senderOf(row)?.blocked) { if (folder.role === "inbox") store.addArrival(row); blocked.push(row.id); continue; }
           if (folder.role === "inbox" && account.firstSyncDone && row.from.address && !sameAddress(row.from.address, account.email)) {
             // After a UIDVALIDITY change only recent, previously unseen RFC IDs are safe to start.
             const isNew = baseline || (!!known && !!row.messageId && !known.has(row.messageId)
               && folder.syncedAt !== undefined && (env.receivedAt ?? env.date) > folder.syncedAt);
             this.host.routines?.add(account, row, isNew);
-            if (isNew) fresh.add(row.id);
+            if (isNew) { store.addArrival(row); fresh.add(row.id); }
           }
           added.push(row);
           const at = contactTime(env, this.host.now());
@@ -645,7 +685,15 @@ class AccountWorker {
     }
     if (folder.role === "inbox" && status.uidNext !== nextUid) store.setMeta(cursor, String(status.uidNext));
     if (folder.role === "inbox" && added.length && account.state === "connected") this.host.routines?.flush(this.id);
-    const sorted = new Set(added.filter((row) => fresh.has(row.id) && this.host.sort(row)).map((row) => row.id));
+    if (folder.role === "inbox") {
+      // Schon gespeichert, aber vor einem Neustart nicht mehr eingeordnet: jetzt nachholen.
+      const left = store.arrivals(this.id).filter((id) => !this.handling.has(id) && !fresh.has(id) && !blocked.includes(id));
+      const rows = left.length ? store.getMessages(left) : [];
+      for (const id of left) if (!rows.some((m) => m.id === id)) store.dropArrival(id);
+      for (const row of rows) if (senderOf(row)?.blocked) blocked.push(row.id); else { fresh.add(row.id); added.unshift(row); }
+    }
+    const arrival = (id: string) => { this.handling.add(id); return () => { this.handling.delete(id); if (!this.stopped) try { store.dropArrival(id); } catch { /* beim nächsten Abgleich */ } }; };
+    const sorted = new Set(added.filter((row) => fresh.has(row.id) && this.host.sort(row, arrival(row.id))).map((row) => row.id));
     if (folder.role === "inbox" && account.firstSyncDone && baseline) {
       for (const row of added.slice(-MAIL_EVENTS_PER_SYNC)) {
         if (!row.from.address || sameAddress(row.from.address, account.email)) continue;
@@ -658,9 +706,9 @@ class AccountWorker {
         });
       }
     }
-    if (blocked.length) this.host.block(blocked);
+    if (blocked.length) { const done = blocked.map(arrival); this.host.block(blocked, () => { for (const d of done) d(); }); }
     if (changed) this.host.bump();
-    if (later) await this.syncFlags(session, path, index, min);
+    if (later) await syncFlags();
     // Der Stand gilt ab der Anfrage oben: was seither geschah, trägt schon eine höhere Nummer.
     if (state === undefined || partial) this.seen.delete(path);
     else if (!same) this.seen.set(path, { state, at: this.host.now() });
@@ -668,8 +716,26 @@ class AccountWorker {
     return added.length;
   }
 
-  /** Flags und Gelöschtes der bekannten Nachrichten (`index`, ab UID `min`) nachziehen. */
-  private async syncFlags(session: MailSession, path: string, index: ReturnType<MailStore["folderIndex"]>, min: number) {
+  /** Verschieben, das ein Neustart unterbrochen hat: was noch im Ordner liegt, wieder zeigen. Gibt zurück, ob etwas dazukam. */
+  private async settleMoves(session: MailSession, account: AccountRow, path: string, uidValidity: string): Promise<boolean> {
+    const { store } = this.host, leaving = this.host.leaving(this.id, path);
+    const open = store.moves(this.id, path).filter((m) => !(m.uidValidity === uidValidity && leaving?.has(m.uid)));
+    if (!open.length) return false;
+    const uids = open.filter((m) => m.uidValidity === uidValidity).map((m) => m.uid);
+    const envelopes = uids.length ? await session.fetchEnvelopes(path, { uids }) : [];
+    const lowest = store.minSyncedUid(this.id, path);
+    store.transaction(() => {
+      for (const env of envelopes) store.upsertMessage(this.rowFor(account, path, uidValidity, env), lowest !== undefined && env.uid < lowest ? this.host.now() : undefined);
+      store.dropMoves(this.id, path, open);
+    });
+    return envelopes.length > 0;
+  }
+
+  /**
+   * Flags und Gelöschtes der bekannten Nachrichten (`index`, ab UID `min`) nachziehen. Fehlt hier eine Mail zwischen den
+   * neuesten `limit`, die auf dem Server steht (UID unter `fromUid`, also nicht neu), kommt sie wieder dazu.
+   */
+  private async syncFlags(session: MailSession, account: AccountRow, path: string, uidValidity: string, index: ReturnType<MailStore["folderIndex"]>, min: number, fromUid: number, limit: number) {
     const { store } = this.host;
     let changed = false;
     const remote = await session.fetchFlags(path, min);
@@ -686,6 +752,12 @@ class AccountWorker {
       for (const [uid, known] of index) if (!seen.has(uid)) gone.push(known.id);
       if (gone.length > 0) { store.deleteMessages(gone); changed = true; }
     });
+    const missing = remote.map((r) => r.uid).sort((a, b) => b - a).slice(0, limit).filter((uid) => uid < fromUid && !index.has(uid) && !this.host.leaving(this.id, path)?.has(uid));
+    if (missing.length > 0) {
+      const envelopes = await session.fetchEnvelopes(path, { uids: missing });
+      store.transaction(() => { for (const env of [...envelopes].sort((a, b) => a.date - b.date || a.uid - b.uid)) store.upsertMessage(this.rowFor(account, path, uidValidity, env)); });
+      if (envelopes.length > 0) changed = true;
+    }
     if (changed) this.host.bump();
   }
 
@@ -821,6 +893,8 @@ export class MailService implements MailApi {
   private readonly aliases = new Map<string, string>();
   /** Siehe `Host.leaving`: Schlüssel „Konto\nOrdner“. */
   private readonly moving = new Map<string, Set<number>>();
+  /** Laufende Änderungen von Flags: „Kennung\nFeld“ → die letzte; ergibt den Fehler, wenn sie scheitert. */
+  private readonly flagging = new Map<string, Promise<unknown>>();
   private readonly loading = new Map<string, Promise<{ body: MessageBody; attachments: ParsedAttachment[] }>>();
   /** Zuletzt gelesene Nachrichten mit den Bytes ihrer Anhänge (klein gehalten) – der Download folgt meist sofort. */
   private readonly parsed = new Map<string, ParsedAttachment[]>();
@@ -878,11 +952,12 @@ export class MailService implements MailApi {
       bump: () => this.bump(),
       emit: (e) => this.emit(e),
       marks: this.marks,
-      block: (ids) => { void this.moveToJunk(ids).catch(() => this.log.warning("mail: could not file mail of a blocked sender")); },
-      sort: (row) => this.sort(row),
+      block: (ids, done) => { void this.moveToJunk(ids).catch(() => this.log.warning("mail: could not file mail of a blocked sender")).finally(done); },
+      sort: (row, done) => this.sort(row, done),
       sent: (row, env) => this.sent(row, env),
       contacts: (seen) => this.contacts(seen),
       prefetch: (ids) => this.prefetch(ids),
+      copies: (accountId) => { void this.storeCopies(accountId); },
       leaving: (accountId, folder) => this.moving.get(accountId + "\n" + folder),
     };
   }
@@ -1581,14 +1656,14 @@ export class MailService implements MailApi {
    * von allen. Geprüft wird, was beim Eingang da ist: Absender, Empfänger, Betreff und der Anfang des Textes.
    * `true`: sie verlässt den Posteingang oder gilt schon als gelesen.
    */
-  private sort(row: MessageRow): boolean {
+  private sort(row: MessageRow, done: () => void): boolean {
     const hits = this.saved.list().filter((s) => s.apply && (!s.accountId || s.accountId === row.accountId) && this.store.matching([row.id], parseSearch(s.q)).length > 0).map((s) => s.apply!);
-    if (!hits.length) return false;
+    if (!hits.length) { done(); return false; }
     const to = hits.find((a) => a.to)?.to, read = hits.some((a) => a.read), flag = hits.some((a) => a.flag);
     void (async () => {
       if ((read && row.unread) || (flag && !row.flagged)) await this.setFlags([row.id], { ...(read ? { unread: false } : {}), ...(flag ? { flagged: true } : {}) });
       if (to) await this.move([row.id], to);
-    })().catch(() => this.log.warning("mail: could not sort new mail by a saved search"));
+    })().catch(() => this.log.warning("mail: could not sort new mail by a saved search")).finally(done);
     return !!to || read;
   }
 
@@ -1729,9 +1804,15 @@ export class MailService implements MailApi {
     const text = { accepted: `${who} accepted this invitation.`, tentative: `${who} might come.`, declined: `${who} declined this invitation.` }[answer];
     const { compose, recipients } = await this.outgoing({ accountId: account.id, to: [{ address: invite.organizer!.address }], subject: `${word}: ${invite.title}`, text, replyTo: m.id }, account, true);
     await this.submit(account, { ...compose, calendarReply: invitationReply(invite, { address: account.email, name: account.senderName }, answer, this.now()) }, recipients, undefined);
-    this.marks.answerInvite(m.accountId, key, invite.sequence, answer);
-    this.bump();
-    return this.inviteInfo(m.accountId, invite)!;
+    // Die Antwort ist hinaus: lässt sie sich hier nicht vermerken, darf niemand sie deshalb noch einmal schicken.
+    try {
+      this.marks.answerInvite(m.accountId, key, invite.sequence, answer);
+      this.bump();
+      return this.inviteInfo(m.accountId, invite)!;
+    } catch (e) {
+      this.log.warning("mail: could not store the answer to an invitation", { error: e instanceof Error ? e.name : "unknown" });
+      return { ...info, answer };
+    }
   }
 
   async linkInvite(messageId: string, eventId: string | null): Promise<MailInvite> {
@@ -1873,7 +1954,8 @@ export class MailService implements MailApi {
           const x = waiting.get(uid);
           if (!x) return;
           waiting.delete(uid);
-          if (ahead && this.store.getMessage(x.m.id)?.body) return;
+          // Holt sie inzwischen jemand selbst, wartet dessen Auftrag auf das Ende von diesem hier: nicht auf ihn warten.
+          if (ahead && (this.loading.has(x.m.id) || this.store.getMessage(x.m.id)?.body)) return;
           x.settle(source instanceof Error ? Promise.reject(source) : source);
           if (ahead && source instanceof Error) x.source.catch(() => undefined);
           // Eine nach der anderen lesen, damit nicht alle zugleich im Speicher liegen.
@@ -2131,8 +2213,13 @@ export class MailService implements MailApi {
     if (groups.length === 0) throw new MailError("These messages do not exist (they may have been moved or deleted).", 404);
     // Zuerst alles hier ändern, damit auch der letzte Ordner nicht auf die Antworten zu den anderen wartet; dann die Server.
     const failures: unknown[] = [];
+    const fields = (["unread", "flagged", "flagColor"] as const).filter((k) => flags[k] !== undefined);
+    const value = (m: MessageRow, k: (typeof fields)[number]) => (k === "flagColor" ? m.flagColor ?? 0 : m[k]);
+    const differ = (m: MessageRow) => fields.filter((k) => value(m, k) !== flags[k]);
+    // Steht hier schon, was verlangt ist, weil dieselbe Änderung gerade läuft: ihr Ergebnis gilt auch für diese.
+    const joined = groups.map((g) => new Set(g.rows.flatMap((m) => fields.flatMap((k) => (value(m, k) === flags[k] ? this.flagging.get(m.id + "\n" + k) ?? [] : [])))));
     const work = groups.flatMap((g, i) => {
-      const changed = g.rows.filter((m) => (flags.unread !== undefined && m.unread !== flags.unread) || (flags.flagged !== undefined && m.flagged !== flags.flagged) || (flags.flagColor !== undefined && (m.flagColor ?? 0) !== flags.flagColor));
+      const changed = g.rows.filter((m) => differ(m).length > 0);
       if (changed.length === 0) return [];
       let w: AccountWorker;
       try { w = this.requireWorker(g.accountId); } catch (e) { failures[i] = e; return []; }
@@ -2141,7 +2228,13 @@ export class MailService implements MailApi {
         for (const m of changed) this.store.setFlags(m.id, flags);
         this.store.adjustUnread(g.accountId, g.folder, unreadDelta);
       });
-      return [{ g, i, w, changed, unreadDelta, validity: this.validity(g) }];
+      let settle!: (error?: unknown) => void;
+      const done = new Promise<unknown>((resolve) => { settle = resolve; });
+      const keys = changed.flatMap((m) => differ(m).map((k) => m.id + "\n" + k));
+      for (const k of keys) this.flagging.set(k, done);
+      /** Hat inzwischen niemand sonst dieses Feld geändert? */
+      const ours = (m: MessageRow, k: string) => (this.flagging.get(m.id + "\n" + k) ?? done) === done;
+      return [{ g, i, w, changed, ours, validity: this.validity(g), settle: (e?: unknown) => { for (const k of keys) if (this.flagging.get(k) === done) this.flagging.delete(k); settle(e); } }];
     });
     if (work.length) this.bump();
     const add: string[] = [], remove: string[] = [];
@@ -2149,30 +2242,31 @@ export class MailService implements MailApi {
     if (flags.flagged !== undefined) (flags.flagged ? add : remove).push("\\Flagged");
     if (flags.flagColor !== undefined) { const bits = flagColorChange(flags.flagColor); add.push(...bits.add); remove.push(...bits.remove); }
     // Je Konto der Reihe nach (dafür sorgt der Arbeiter), mehrere Konten zugleich.
-    await Promise.all(work.map(async ({ g, i, w, changed, unreadDelta, validity }) => {
+    await Promise.all(work.map(async ({ g, i, w, changed, ours, validity, settle }) => {
+      /** Hier noch einmal setzen (`want`), was davon abweicht – nur Felder, die seither niemand anders geändert hat. */
+      const put = (want: (m: MessageRow, k: (typeof fields)[number]) => unknown) => {
+        const now = new Map(this.store.getMessages(changed.map((m) => m.id)).map((m) => [m.id, m]));
+        const off = changed.flatMap((m) => { const n = now.get(m.id), ks = n ? fields.filter((k) => ours(m, k) && value(n, k) !== want(m, k)) : []; return ks.length ? [{ m, ks }] : []; });
+        if (off.length === 0) return;
+        this.store.transaction(() => {
+          for (const { m, ks } of off) this.store.setFlags(m.id, Object.fromEntries(ks.map((k) => [k, want(m, k)])));
+          this.store.adjustUnread(g.accountId, g.folder, off.reduce((n, { m, ks }) => n + (ks.includes("unread") ? (want(m, "unread") ? 1 : -1) : 0), 0));
+        });
+        this.bump();
+      };
       try {
         await w.run((s) => s.setFlags(g.folder, changed.map((m) => m.uid), { add, remove }, validity));
         w.touched(g.folder);
         // Ein Abgleich, der vor dem Befehl an der Reihe war, hat den alten Stand vom Server zurückgeschrieben – noch einmal setzen.
-        const now = new Map(this.store.getMessages(changed.map((m) => m.id)).map((m) => [m.id, m]));
-        const stale = changed.filter((m) => { const n = now.get(m.id); return n && ((flags.unread !== undefined && n.unread !== flags.unread) || (flags.flagged !== undefined && n.flagged !== flags.flagged) || (flags.flagColor !== undefined && (n.flagColor ?? 0) !== flags.flagColor)); });
-        if (stale.length > 0) {
-          this.store.transaction(() => {
-            for (const m of stale) this.store.setFlags(m.id, flags);
-            if (flags.unread !== undefined) this.store.adjustUnread(g.accountId, g.folder, stale.filter((m) => now.get(m.id)!.unread !== flags.unread).length * (flags.unread ? 1 : -1));
-          });
-          this.bump();
-        }
+        put((_m, k) => flags[k]);
+        settle();
       } catch (e) {
-        this.store.transaction(() => {
-          for (const m of changed) this.store.setFlags(m.id, { unread: m.unread, flagged: m.flagged, flagColor: m.flagColor ?? 0 });
-          this.store.adjustUnread(g.accountId, g.folder, -unreadDelta);
-        });
         w.touched(g.folder);
-        this.bump();
         failures[i] = e;
+        try { put(value); } finally { settle(e); }
       }
     }));
+    for (const [i, others] of joined.entries()) for (const other of others) failures[i] = await other ?? failures[i];
     const failure = failures.find((e) => e !== undefined);
     if (failure) throw this.actionError(failure, groups[0]!.accountId, "The change could not be saved on the mail server.");
   }
@@ -2235,12 +2329,18 @@ export class MailService implements MailApi {
       const leaving = this.moving.get(key) ?? new Set<number>();
       this.moving.set(key, leaving);
       for (const m of full) leaving.add(m.uid);
-      const settled = () => { t.w.touched(g.folder); for (const m of full) leaving.delete(m.uid); if (leaving.size === 0) this.moving.delete(key); };
-      return [{ g, i, ...t, full, unread, settled, validity: this.validity(g) }];
+      const validity = this.validity(g), moves = validity ? full.map((m) => ({ uidValidity: validity, uid: m.uid })) : [];
+      const settled = () => {
+        t.w.touched(g.folder);
+        for (const m of full) leaving.delete(m.uid);
+        if (leaving.size === 0) this.moving.delete(key);
+      };
+      return [{ g, i, ...t, full, unread, settled, validity, moves }];
     });
     if (work.length) {
       this.store.transaction(() => {
-        for (const { g, full, unread } of work) {
+        for (const { g, full, unread, moves } of work) {
+          this.store.addMoves(g.accountId, g.folder, moves);
           this.store.deleteMessages(full.map((m) => m.id));
           this.store.adjustUnread(g.accountId, g.folder, -unread);
           this.store.db.run("UPDATE mail_folders SET total = max(0, total - ?) WHERE account_id = ? AND path = ?", [full.length, g.accountId, g.folder]);
@@ -2248,7 +2348,7 @@ export class MailService implements MailApi {
       });
       this.bump();
     }
-    await Promise.all(work.map(async ({ g, i, w, dest, full, unread, settled, validity }) => {
+    await Promise.all(work.map(async ({ g, i, w, dest, full, unread, settled, validity, moves }) => {
       try {
         const uids = full.map((m) => m.uid);
         let map: Map<number, number> | undefined;
@@ -2264,12 +2364,14 @@ export class MailService implements MailApi {
           settled();
           this.store.transaction(() => {
             for (const m of full) this.store.upsertMessage(m);
+            this.store.dropMoves(g.accountId, g.folder, moves);
             this.store.adjustUnread(g.accountId, g.folder, unread);
             this.store.db.run("UPDATE mail_folders SET total = total + ? WHERE account_id = ? AND path = ?", [full.length, g.accountId, g.folder]);
           });
           this.bump();
           throw e;
         }
+        try { this.store.dropMoves(g.accountId, g.folder, moves); } catch { /* der nächste Abgleich sieht nach */ }
         if (this.store.getFolder(g.accountId, g.folder)?.role === "inbox") this.marks.filed(g.accountId, new Set(full.map((m) => m.threadId)));
         const now = this.store.getFolder(g.accountId, dest.path) ?? dest;
         if (map && now.uidValidity) {
@@ -2347,7 +2449,7 @@ export class MailService implements MailApi {
     this.log.info("mail: redirected", { recipients: recipients.length });
   }
 
-  private async submit(account: AccountRow, compose: ComposeInput, recipients: string[], original: MessageRow | undefined, begin?: () => void, accepted?: () => void) {
+  private async submit(account: AccountRow, compose: ComposeInput, recipients: string[], original: MessageRow | undefined, begin?: () => void, accepted?: (rejected: string[]) => void) {
     const raw = await composeMail(compose);
     const current = this.requireAccount(account.id);
     if (this.closed || current.paused || deliveryRoute(current) !== deliveryRoute(account)) throw new MailError("The sending account is unavailable or changed.", 409);
@@ -2355,8 +2457,10 @@ export class MailService implements MailApi {
     if (!creds && this.store.sealedPassword(current.id)?.[0] === 2) throw new MailError("Sign in with Google again.", 409);
     if (!creds) throw new MailError("The saved password can no longer be read. Enter it again in the account settings.", 409, "password");
     begin?.();
+    let rejected: string[] = [];
     try {
-      await this.transport.sendMail(creds, { from: account.email, to: recipients, raw });
+      const result = await this.transport.sendMail(creds, { from: account.email, to: recipients, raw });
+      if (result) rejected = result.rejected;
     } catch (e) {
       this.log.warning("mail: send failed", { kind: e instanceof MailTransportError ? e.kind : "other" });
       if (creds.accessToken && e instanceof MailTransportError && e.kind === "auth") throw new MailError("Sign in with Google again.", 409);
@@ -2364,26 +2468,61 @@ export class MailService implements MailApi {
       // gesendet“ mit Grund – nicht „Zustellung ungewiss“.
       throw Object.assign(describeFailure(e, account, 502), definitelyNotSent(e) ? { notSent: true } : {});
     }
-    accepted?.();
-    this.log.info("mail: sent", { recipients: recipients.length, reply: !!original });
+    this.log.info("mail: sent", { recipients: recipients.length, reply: !!original, ...(rejected.length ? { rejected: rejected.length } : {}) });
+    // Ab hier ist die Mail verschickt – was jetzt scheitert (volle Platte), darf den Aufruf nicht mehr scheitern lassen: wer
+    // „nicht gesendet“ liest, schickt sie noch einmal.
+    const after = async (step: () => unknown) => { try { await step(); } catch (e) { this.log.warning("mail: could not finish after sending", { error: e instanceof Error ? e.name : "unknown" }); } };
+    await after(() => accepted?.(rejected));
     // Sofort, nicht erst mit der Kopie in „Gesendet“ (die es nicht bei jedem Anbieter gibt); die ist danach nicht neuer.
     // Eine Mail, ein Zeitpunkt: alle Empfänger bekommen denselben.
     const sentAt = this.now();
-    this.contacts(recipients.map((email) => ({ email, atMs: sentAt })));
-    // Ab hier ist die Mail verschickt – was jetzt scheitert, darf den Aufruf nicht mehr scheitern lassen.
+    await after(() => this.contacts(recipients.filter((email) => !rejected.includes(email)).map((email) => ({ email, atMs: sentAt }))));
     const w = this.workers.get(account.id);
     if (original && !original.answered) {
-      this.store.setFlags(original.id, { answered: true });
-      this.bump();
+      await after(() => { this.store.setFlags(original.id, { answered: true }); this.bump(); });
       if (w) void w.run((s) => s.setFlags(original.folder, [original.uid], { add: ["\\Answered"] }, this.validity(original))).catch((e: unknown) => this.log.warning("mail: could not mark as answered", { error: e instanceof MailTransportError ? e.kind : "other" }));
     }
-    const sent = this.store.folderByRole(account.id, "sent");
-    if (w && sent && !providerStoresSent(account.imap.host, account.smtp.host, this.store.folders(account.id).map((f) => f.path))) {
-      const copy = compose.bcc?.length ? await composeMail(compose, { keepBcc: true }) : raw;
-      void w.run(async (s) => { await s.append(sent.path, copy, ["\\Seen"]); await w.syncFolder(s, sent.path); })
-        .catch((e: unknown) => this.log.warning("mail: could not store the sent copy", { error: e instanceof MailTransportError ? e.kind : "other" }));
-    } else if (w && sent) {
-      void w.run((s) => w.syncFolder(s, sent.path)).catch(() => undefined);
+    await after(async () => {
+      const sent = this.store.folderByRole(account.id, "sent");
+      if (w && sent && !providerStoresSent(account.imap.host, account.smtp.host, this.store.folders(account.id).map((f) => f.path))) {
+        const copy = compose.bcc?.length ? await composeMail(compose, { keepBcc: true }) : raw;
+        // Zuerst festhalten: ohne Verbindung oder nach einem Neustart fehlte die eigene Mail sonst für immer in „Sent“.
+        try {
+          this.store.addSentCopy(account.id, compose.messageId, this.vault.seal(compose.messageId, copy.toString("base64")), this.now());
+        } catch {
+          // Lässt sich hier nichts speichern, bleibt der direkte Weg.
+          void w.run(async (s) => { await s.append(sent.path, copy, ["\\Seen"]); await w.syncFolder(s, sent.path); })
+            .catch((e: unknown) => this.log.warning("mail: could not store the sent copy", { error: e instanceof MailTransportError ? e.kind : "other" }));
+        }
+        void this.storeCopies(account.id);
+      } else if (w && sent) {
+        void w.run((s) => w.syncFolder(s, sent.path)).catch(() => undefined);
+      }
+    });
+  }
+
+  /** Festgehaltene Kopien in „Sent“ ablegen; was scheitert, kommt beim nächsten ganzen Abgleich wieder dran (eine Woche lang). */
+  private async storeCopies(accountId: string): Promise<void> {
+    const w = this.workers.get(accountId);
+    try {
+      this.store.dropSentCopies(accountId, this.now() - COPY_KEEP_MS);
+      if (!w || !this.store.sentCopies(accountId).length) return;
+      await w.run(async (s) => {
+        const sent = this.store.folderByRole(accountId, "sent");
+        // Erst hier lesen: ein früherer Auftrag kann sie schon abgelegt haben.
+        for (const c of sent ? this.store.sentCopies(accountId) : []) {
+          const raw = this.vault.open(c.messageId, this.store.sentCopy(c.messageId) ?? new Uint8Array());
+          // Brach der letzte Versuch mittendrin ab, liegt sie vielleicht schon dort.
+          if (raw !== undefined && !(c.tried && await s.hasMessageId(sent!.path, c.messageId))) {
+            this.store.triedSentCopy(c.messageId);
+            await s.append(sent!.path, Buffer.from(raw, "base64"), ["\\Seen"]);
+          }
+          this.store.dropSentCopy(c.messageId);
+        }
+        if (sent) await w.syncFolder(s, sent.path);
+      });
+    } catch (e) {
+      this.log.warning("mail: could not store the sent copy", { error: e instanceof MailTransportError ? e.kind : "other" });
     }
   }
 
@@ -2437,6 +2576,7 @@ export class MailService implements MailApi {
     };
     // `after` größer als der Zähler: der Zwischenspeicher wurde gelöscht – sofort antworten, der Client fängt neu an.
     if (this.seq !== after || opts.signal?.aborted || this.closed) return reply();
+    if (this.waiters.size >= (this.options.waitLimit ?? MAX_WAITERS)) throw new MailError("Too many devices are waiting for new mail. Try again in a moment.", 429);
     const seconds = opts.timeoutSeconds;
     const timeout = Math.min(Math.max(seconds !== undefined && Number.isFinite(seconds) ? seconds : 25, 1), MAX_WAIT_SECONDS) * 1000;
     return new Promise((resolve) => {

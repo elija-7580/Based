@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { nodeFetch } from "../src/contacts-sync.js";
 import type { CalDavFetch } from "@based/brain/calendar";
 import { allPeople, cardFields, createContact } from "@based/brain/crm";
 import { auth, get, post, startApp } from "./helpers.js";
@@ -116,4 +117,14 @@ describe("Contacts-only CardDAV sources", () => {
     expect((await get(path + "/sync")).body).toEqual({ accounts: [] });
     expect(allPeople(app.sync.store)[0]?.name).toBe("Emma");
   });
+});
+
+it("reads only so much of an address book's answer", async () => {
+  let sent = 0;
+  vi.stubGlobal("fetch", async () => new Response(new ReadableStream({ pull(c) { if (++sent > 200) c.close(); else c.enqueue(new Uint8Array(1 << 20)); } })));
+  try {
+    const res = await nodeFetch("https://dav.example/", { method: "REPORT", headers: {} });
+    await expect(res.text()).rejects.toThrow("too large");
+    expect(sent).toBeLessThan(80);
+  } finally { vi.unstubAllGlobals(); }
 });

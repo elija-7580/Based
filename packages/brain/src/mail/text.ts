@@ -51,7 +51,56 @@ function decodeEntities(s: string): string {
   });
 }
 
-const stripTags = (s: string) => s.replace(/<\/?[a-zA-Z!?][^>]*>/g, "");
+/**
+ * Tags ersetzen. Hinter dem letzten „>“ endet keiner mehr; dort liefe sonst jeder Versuch wieder bis zum Schluss, und
+ * kaputtes HTML bräuchte quadratisch lange.
+ */
+function replaceTags(s: string, tag: RegExp, by: string): string {
+  const end = s.lastIndexOf(">") + 1;
+  return end ? s.slice(0, end).replace(tag, by) + s.slice(end) : s;
+}
+const stripTags = (s: string) => replaceTags(s, /<\/?[a-zA-Z!?][^>]*>/g, "");
+
+/** Elemente samt Inhalt entfernen. Ohne Ende-Tag: mit `toEnd` alles bis zum Schluss, sonst bleibt es stehen. */
+function dropBlocks(s: string, names: string, toEnd: boolean): string {
+  const open = new RegExp(`<(${names})\\b[^>]*>`, "gi"), last = s.lastIndexOf(">") + 1, head = s.slice(0, last);
+  const unclosed = new Set<string>();
+  let out = "", at = 0;
+  for (let m = open.exec(head); m; m = open.exec(head)) {
+    const name = m[1]!.toLowerCase();
+    if (unclosed.has(name)) continue;
+    const close = new RegExp(`</${name}\\s*>`, "gi");
+    close.lastIndex = open.lastIndex;
+    if (close.exec(head)) { out += s.slice(at, m.index); at = open.lastIndex = close.lastIndex; continue; }
+    if (toEnd) return out + s.slice(at, m.index);
+    unclosed.add(name);
+  }
+  return out + s.slice(at);
+}
+
+/** Jeden Link durch `f(Adresse, Inhalt)` ersetzen; ein Durchlauf, auch wenn Ende-Tags fehlen. */
+function replaceLinks(s: string, f: (url: string, inner: string) => string): string {
+  const tag = /<(\/?)a\b[^>]*>/gi, head = s.slice(0, s.lastIndexOf(">") + 1);
+  let out = "", at = 0, open: { start: number; end: number; url: string } | undefined;
+  for (let m = tag.exec(head); m; m = tag.exec(head)) {
+    if (m[1]) {
+      if (/^<\/a\s*>$/i.test(m[0]) && open) { out += s.slice(at, open.start) + f(open.url, s.slice(open.end, m.index)); at = tag.lastIndex; open = undefined; }
+      continue;
+    }
+    if (open) continue;
+    let text = m[0], end = tag.lastIndex;
+    // Ein „>“ in der Adresse selbst beendet den Tag noch nicht.
+    const quote = /\bhref\s*=\s*(?:"[^"]*|'[^']*)$/i.test(text) ? /\bhref\s*=\s*(["'])/i.exec(text)?.[1] : undefined;
+    if (quote) {
+      const more = head.slice(end, end + 8192), q = more.indexOf(quote), close = q < 0 ? -1 : more.indexOf(">", q);
+      if (close >= 0) { end += close + 1; text = head.slice(m.index, end); tag.lastIndex = end; }
+    }
+    const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(text);
+    if (href) open = { start: m.index, end, url: href[1] ?? href[2] ?? href[3] ?? "" };
+  }
+  return out + s.slice(at);
+}
+
 /** Für den Vergleich „Linktext = Adresse“: ohne Schema, `www.`, Schrägstrich am Ende, Groß/Klein. */
 const bareUrl = (s: string) => s.trim().toLowerCase().replace(/^(?:https?:\/\/|mailto:)/, "").replace(/^www\./, "").replace(/\/+$/, "");
 
@@ -61,15 +110,12 @@ const bareUrl = (s: string) => s.trim().toLowerCase().replace(/^(?:https?:\/\/|m
  * etwas anderes sagt. Kein Sicherheitsfilter – das Ergebnis ist Text und wird nie als HTML gezeigt.
  */
 export function htmlToText(html: string): string {
-  let s = html
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
-    .replace(/<(script|style)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "")
-    .replace(/<(head|title|template|noscript|svg|select|textarea)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
+  let s = html.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  s = dropBlocks(dropBlocks(s, "script|style", true), "head|title|template|noscript|svg|select|textarea", false)
     // Im HTML ist jeder Leerraum ein Leerzeichen; Umbrüche kommen nur aus den Elementen.
     .replace(/\s+/g, " ");
-  s = s.replace(/<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([\s\S]*?)<\/a\s*>/gi, (_all, q1?: string, q2?: string, q3?: string, inner = "") => {
-    const url = decodeEntities(q1 ?? q2 ?? q3 ?? "").trim();
-    const text = String(inner);
+  s = replaceLinks(s, (href, text) => {
+    const url = decodeEntities(href).trim();
     const plain = decodeEntities(stripTags(text)).replace(/\s+/g, " ").trim();
     if (!/^(?:https?:\/\/|mailto:)/i.test(url)) return text;
     const shown = url.replace(/^mailto:/i, "").replace(/\?.*$/, (q) => (/^mailto:/i.test(url) ? "" : q));
@@ -79,17 +125,14 @@ export function htmlToText(html: string): string {
   // Zwei Sorten Umbruch: „weich“ (div, tr, li – mehrere hintereinander sind einer) und „Absatz“ (p, h1 … – eine
   // Leerzeile). So macht verschachteltes Layout-HTML keine Leerzeilen-Wüste.
   const SOFT = "\ue000", PARA = "\ue001";
-  s = s
-    .replace(/[\ue000\ue001]/g, "")
-    .replace(/<br\b[^>]*>/gi, "\n")
-    .replace(/<hr\b[^>]*>/gi, `${SOFT}---${SOFT}`)
-    .replace(/<li\b[^>]*>/gi, `${SOFT}- `)
-    .replace(/<\/(?:td|th)\s*>/gi, " ")
-    .replace(/<\/?(?:p|h[1-6]|blockquote|ul|ol|table|pre)\b[^>]*>/gi, PARA)
-    .replace(/<\/?(?:div|tr|li|section|article|header|footer|address|dl|dt|dd|center)\b[^>]*>/gi, SOFT);
-  s = s
-    .replace(/[ \ue000]*\ue001[ \ue000\ue001]*/g, "\n\n")
-    .replace(/(?: *\ue000 *)+/g, "\n");
+  s = s.replace(/[\ue000\ue001]/g, "");
+  s = replaceTags(s, /<br\b[^>]*>/gi, "\n");
+  s = replaceTags(s, /<hr\b[^>]*>/gi, `${SOFT}---${SOFT}`);
+  s = replaceTags(s, /<li\b[^>]*>/gi, `${SOFT}- `);
+  s = replaceTags(s, /<\/(?:td|th)\s*>/gi, " ");
+  s = replaceTags(s, /<\/?(?:p|h[1-6]|blockquote|ul|ol|table|pre)\b[^>]*>/gi, PARA);
+  s = replaceTags(s, /<\/?(?:div|tr|li|section|article|header|footer|address|dl|dt|dd|center)\b[^>]*>/gi, SOFT);
+  s = s.replace(/[ \ue000\ue001]+/g, (run) => (run.includes(PARA) ? "\n\n" : run.includes(SOFT) ? "\n" : run));
   s = decodeEntities(stripTags(s));
   const lines = s.split("\n").map((l) => l.replace(/[ \t\u00a0]+/g, " ").trim());
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();

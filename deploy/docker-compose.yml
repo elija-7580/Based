@@ -27,7 +27,11 @@ services:
       # Adresse der Based-Web-App (apps/web/INSTALL.md). Erst damit öffnen Gäste und Eingeladene eine geteilte Seite in
       # Based und können kommentieren und bearbeiten; ohne sie zeigen Teilen-Links nur die Leseansicht.
       BASED_WEB_URL: ${BASED_WEB_URL:-}
+      # Wie viel ein Gast mit Bearbeiten-Recht insgesamt hochladen darf, in MB (leer oder 0 = unbegrenzt)
+      BASED_GUEST_STORAGE_MB: ${BASED_GUEST_STORAGE_MB:-}
       BASED_LOG_LEVEL: info
+      # Stand des Backup-Dienstes für Settings → Sync & server (nur Zeit und ein festes Wort, nur lesbar)
+      BASED_BACKUP_STATUS_DIR: /backup-status
       BASED_BUILD: ${BASED_BUILD:-unknown}
       BASED_AGENT_MEMORY_VECTORS: ${BASED_AGENT_MEMORY_VECTORS:-0}
       BASED_GMAIL_CLIENT_ID: ${BASED_GMAIL_CLIENT_ID:-}
@@ -61,6 +65,7 @@ services:
       TZ: ${TZ:-Europe/Vienna}
     volumes:
       - based-data:/data
+      - based-backup-status:/backup-status:ro
     ports:
       - "127.0.0.1:8787:8787"
       - "127.0.0.1:8788:8788"
@@ -70,6 +75,12 @@ services:
     security_opt: ["no-new-privileges:true"]
     # Klartext entsteht beim verschlüsselten Backup nur hier im Arbeitsspeicher, nie auf der Platte.
     tmpfs: ["/work"]
+    # „unhealthy“, wenn seit gut einem Tag keine vollständige Sicherung mehr gelang (docker compose ps).
+    healthcheck:
+      test: ["CMD-SHELL", "find /backup/.last-ok -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      start_period: 15m
     environment:
       # Öffentlicher age-Schlüssel (age1…): Backups sind dann nur mit deinem privaten Schlüssel lesbar (backup.sh).
       BASED_REQUIRE_ENCRYPTED_BACKUP: ${BASED_REQUIRE_ENCRYPTED_BACKUP:-0}
@@ -78,6 +89,7 @@ services:
     volumes:
       - based-data:/data:ro
       - based-backup:/backup
+      - based-backup-status:/status
       - ./backup.sh:/backup.sh:ro
     entrypoint: ["/bin/sh", "/backup.sh"]
   caddy:
@@ -92,4 +104,5 @@ services:
 volumes:
   based-data:
   based-backup:
+  based-backup-status:
   caddy-data:

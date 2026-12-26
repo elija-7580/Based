@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { meetingInfo, meetingTranscript, plainText, replaceTranscript, VOICE_NOTES_PAGE_ID } from "@based/core";
 import { saveQuickCapture } from "@based/brain";
-import { audioContainer, findFfmpeg } from "../src/transcribe.js";
+import { silentLogger } from "../src/log.js";
+import { audioContainer, findFfmpeg, registerTranscribeRoutes } from "../src/transcribe.js";
 import { auth, get, post, startApp } from "./helpers.js";
 
 const ffmpeg = findFfmpeg(process.env.PATH);
@@ -82,6 +83,19 @@ describe.skipIf(!ffmpeg)("voice notes get their text on the server", () => {
       expect(calls[0]).toBeLessThan(72000);
       expect(calls[1]).toBeGreaterThan(92000);
     } finally { await app.close(); }
+  }, 30000);
+
+  it("says so in the transcript when a recording is longer than the server decodes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-voice-long-"));
+    const { bin, model } = fakeWhisper(dir);
+    tone(dir, "short.webm", 2, ["-c:a", "libopus"]);
+    const router = { add() {} } as unknown as Parameters<typeof registerTranscribeRoutes>[0];
+    const texts = async (maxSeconds?: number) => {
+      const ready = registerTranscribeRoutes(router, { bin, model, ffmpeg: ffmpeg!, ...(maxSeconds === undefined ? {} : { maxSeconds }) }, silentLogger);
+      return (await (await ready())!({ path: join(dir, "short.webm") })).map((l) => l.text);
+    };
+    expect(await texts()).toEqual(["Hofladen am Samstag öffnen."]);
+    expect(await texts(0)).toEqual([expect.stringContaining("The rest was not transcribed")]);
   }, 30000);
 
   it("gives a guest no transcript of a file they only know the hash of", async () => {

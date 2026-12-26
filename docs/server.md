@@ -134,7 +134,8 @@ Client-Code wiederverwendet. Eingehende Pushes werden als *remote* geloggt; `pul
 `src/assets.ts`, Protokoll in `docs/sync-protocol.md` („Assets“). Blobs liegen als Dateien neben der Datenbank:
 `<db>.assets/<ersten 2 Hex>/<sha256>`, angefangene Uploads in `partial/`, Vormerkungen der GC in
 `unreferenced.json` (`--assets <dir>` / `BASED_ASSETS_DIR`, Grenze `--max-asset-mb` / `BASED_MAX_ASSET_MB`,
-Standard 100). Die SQLite-Datei bleibt unverändert (gleiches Format wie Swift). Der Router kennt dafür Pfadmuster
+Standard 100). Was ein Gast mit Bearbeiten-Rechten insgesamt hochlädt, begrenzt `--guest-storage-mb` /
+`BASED_GUEST_STORAGE_MB` (je Gast oder Link, Standard 0 = unbegrenzt; `docs/sharing.md`). Die SQLite-Datei bleibt unverändert (gleiches Format wie Swift). Der Router kennt dafür Pfadmuster
 (`/sync/v2/asset/:hash`), `PUT` und `HEAD`; Auth und Body-Grenze (8 MiB je Stück) wie bei jeder Route, ins Log kommt
 das Muster statt des Pfads. Aufräumen (`App.collectAssets`) läuft mit der Tombstone-GC. Backups müssen den
 Assets-Ordner mitnehmen. `test/assets.test.ts`.
@@ -419,7 +420,7 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
 | POST | `/account/v1/recover` | öffentlich | `{login, code, password, name?}` → 201 `{device, token}`; der Code gilt einmal |
 | POST | `/account/v1/logout` | angemeldetes Gerät | widerruft dieses Gerät |
 | POST | `/account/v1/password` | verwaltend | `{current, password, signOutOthers?}` → `{signedOut}` |
-| POST | `/account/v1/recovery-codes` | verwaltend | `{current}` → 201 `{recoveryCodes}`; alte Codes verfallen |
+| POST | `/account/v1/recovery-codes` | verwaltend | `{current, keepUntilReceived?}` → 201 `{recoveryCodes, batch?}`; alte Codes verfallen, mit `keepUntilReceived: true` erst nach der Bestätigung |
 | POST | `/account/v1/token-access` | verwaltend | `{current, remote}`; Abschalten nur von einem angemeldeten Gerät |
 
 MCP-Clients wie claude.ai melden sich seit dem 24.12.2026 mit diesem Konto an (OAuth 2.1, `mcp-oauth.ts`,
@@ -515,6 +516,8 @@ sign-in…“, Mitglieder im Menü mit ihrer Adresse unten links. Ohne diesen Sc
 - **Telefon weg:** Beim Einschalten entstehen neue Wiederherstellungs-Codes, frühere verfallen. Einer davon ersetzt den Code aus der
   App. Sind auch die weg: Der Besitzer schaltet den zweiten Faktor eines Mitglieds in der Mitgliederliste aus (Admins
   dürfen das nicht); für den Besitzer selbst hilft `--account-reset` an der Konsole.
+- **Antwort verloren:** Neue Codes ersetzen die alten erst, wenn die App den Empfang bestätigt (sie tut das von selbst) oder
+  jemand einen neuen Code benutzt. Bis dahin gelten beide Listen; die Zahl in den Einstellungen zählt nur die bestätigten.
 - **Was er nicht schützt:** Das Haupt-Token des Servers und gekoppelte Geräte brauchen keinen Code. Wer den zweiten
   Faktor ernst meint, schaltet „Server token from other devices“ ab, sobald alle Geräte angemeldet sind.
 - **Schlüsseldatei:** Die Geheimnisse liegen mit AES-256-GCM verschlüsselt in der Datenbank, der Schlüssel daneben in
@@ -526,7 +529,8 @@ sign-in…“, Mitglieder im Menü mit ihrer Adresse unten links. Ohne diesen Sc
 | GET | `/two-factor/v1` | Konto | `{available, enabled, recoveryCodes?}` |
 | POST | `/two-factor/v1/start` | Konto | `{current, secondFactor?}` → `{secret, uri}`; noch nicht aktiv |
 | POST | `/two-factor/v1/confirm` | Konto | `{code}` → `{recoveryCodes}`; ab hier aktiv |
-| POST | `/two-factor/v1/codes`, `/two-factor/v1/off` | Konto | `{current, secondFactor}` |
+| POST | `/two-factor/v1/codes`, `/two-factor/v1/off` | Konto | `{current, secondFactor}`; bei `codes` (und `confirm`) dazu `keepUntilReceived?` → `batch` |
+| POST | `/two-factor/v1/codes/received` | Konto | `{batch}`: die neuen Codes sind angekommen, die alten verfallen; 409, wenn es inzwischen neuere gibt |
 | POST | `/members/v1/accounts/:id/two-factor/remove` | nur Besitzer | schaltet ihn für ein Mitglied aus |
 
 Noch nicht gebaut: den zweiten Faktor für alle verlangen, Passkeys.
@@ -584,8 +588,8 @@ Regeln für alle Agenten ändert. Code:
   des Arbeitsbereichs und geht über keinen Sync. Sicherungen der Server-Datenbank enthalten sie.
 - **Lesen und Exportieren** dürfen Besitzer (Haupt-Token oder angemeldetes Gerät) und Admins, sonst niemand: 403 für
   Mitglieder, Gäste, nur gekoppelte Geräte und MCP-Apps. Jeder Export steht selbst im Protokoll.
-- **Nur anhängen:** keine Route ändert oder löscht Einträge, und Trigger in der Datenbank lehnen beides ab. Wer Zugriff
-  auf den Server selbst hat, kann die Datei trotzdem verändern.
+- **Nur anhängen:** keine Route ändert oder löscht einzelne Einträge, und Trigger in der Datenbank lehnen beides ab. Wer
+  Zugriff auf den Server selbst hat, kann die Datei trotzdem verändern. Einzige Ausnahme ist die Aufbewahrung (unten).
 - **Was nicht drinsteht:** Passwörter, Tokens, Codes, Links, Inhalte und Titel von Seiten, Inhalte von Mails, IP-Adressen.
   Seiten und Läufe stehen mit ihrer Kennung da, Agenten-Freigaben nur mit dem Namen des Werkzeugs
   (freier Text an dieser Stelle wird zu „other“, Läufe außerhalb des Arbeitsbereichs zählen nicht). Bei veröffentlichten
@@ -594,16 +598,63 @@ Regeln für alle Agenten ändert. Code:
 - **Falsche Anmeldungen** stehen je Adresse höchstens einmal pro Minute da. Eine unbekannte Adresse wird nicht genannt,
   weil in dem Feld auch ein vertipptes Passwort stehen kann.
 - **Was fehlt:** die Links, die ein Rollenwechsel oder Entfernen beendet, stehen als Anzahl am Eintrag, nicht einzeln.
-  Scheitert das Schreiben eines Eintrags, geht die Aktion weiter und der Fehler steht im Log des Servers.
+  Läuft eine Anmeldung über den Firmen-Login ab, steht das nur im Log des Servers. Seiten, die ein Gerät selbst als Datei
+  ausgibt, sieht der Server nicht.
+- **Änderung und Eintrag gehören zusammen (26.12.2026, `AuditLog.atomic`):** Konten, Passwörter, Codes, zweiter Faktor,
+  Firmen-Login, Mitglieder, Geräte, Apps, Freigaben und Buchungslinks liegen in derselben Datenbank wie das Protokoll und
+  werden in einer Transaktion mit dem Eintrag gespeichert. Lässt sich der Eintrag nicht schreiben, gilt auch die Änderung
+  nicht (500), im Speicher wie in der Datei. Zwei bewusste Ausnahmen:
+  - An- und Abmelden hält das Protokoll nicht auf.
+  - Verbindungen, Mail-Ausgabe, Datei-Ausgabe, Wiederherstellungen und die Regeln für Agenten werden getrennt gespeichert;
+    ihr Eintrag folgt nach dem Erfolg.
+  Fehlt dort ein Eintrag, meldet es das Log des Servers sofort (`audit log entry not written`), und der nächste Eintrag, der
+  gelingt, nennt Zahl und Beginn der Lücke (`log_entries_missed`). Beendet jemand den Server genau dazwischen, bleibt nur
+  das Log des Servers.
+- **Agenten:** Buchungslinks und Datei-Ausgaben über Werkzeuge (`export_page`, `export_workspace`: `content_exported`)
+  tragen `agent: true`, mit der App oder Person, in deren Namen sie liefen. Lokal über stdio gibt es kein Protokoll.
+- **Export abgebrochen:** `log_exported` heißt, dass jemand den Export gestartet hat. Kam die Datei nicht ganz an, folgt
+  `log_export_stopped` mit dem Grund (`cancelled`, `access_ended`, `error`) und der Nummer des ersten Eintrags.
+- **Verbindungen, Mail-Ausgabe und Wiederherstellungen** (seit 26.12.2026) stehen nach Erfolg da
+  (`AUDITED_ROUTES`), nur mit ihrer Art und Kennung, nie mit Adresse, Schlüssel oder Inhalt.
+- **Export in Stücken:** auch ein langes Protokoll liegt nie ganz im Speicher. Endet der Zugang mittendrin, bricht der
+  Download ab, statt eine halbe Datei als ganze auszugeben.
 - **Personenbezogene Daten:** Einträge enthalten E-Mail-Adressen und Namen, auch nachdem ein Konto entfernt wurde, und
-  bleiben ohne Frist. Eine Aufbewahrungsfrist gibt es noch nicht.
+  bleiben ohne Frist, solange der Besitzer keine setzt.
+- **Aufbewahrung (26.12.2026, `audit-retention.ts`):** Standard ist „für immer“. Der Besitzer kann mit seinem Passwort 1, 2
+  oder 5 Jahre wählen (Admins sehen die Wahl nur). Abgelaufenes geht sofort und danach einmal je Woche. Die Zahl der
+  gelöschten Einträge und der Stichtag stehen als `log_entries_removed` im Protokoll, die Wahl als `log_retention_changed`;
+  lässt sich der Eintrag nicht schreiben, wird nichts gelöscht. Lag der letzte Durchgang über 60 Tage zurück (Server lange
+  aus oder Uhr gesprungen), wartet der Server eine weitere Woche. In Sicherungen von vorher bleiben die Einträge, bis diese
+  selbst ablaufen; Exporte löscht der Server nicht. Tests: `apps/server/test/audit-retention.test.ts`.
 
 | Methode | Pfad | Zugriff | Zweck |
 | --- | --- | --- | --- |
 | GET | `/audit/v1?category=&before=&limit=` | verwaltend | `{entries[], more}`, neueste zuerst, höchstens 200 je Anfrage; Bereiche `sign_in, members, devices, sharing, agents, log` |
 | GET | `/audit/v1/export?format=csv\|json&category=` | verwaltend | Datei mit allen Einträgen, älteste zuerst; in der CSV beginnt keine Zelle mit einer Formel, auch nicht nach `;`, `,`, `\|` oder Tab im Text |
+| GET | `/audit/v1/retention?count=1` | verwaltend | `{years, canChange, hasAccount, expired?}`; `years` 0 = für immer; `expired`: wie viele Einträge jede Frist jetzt löschen würde |
+| POST | `/audit/v1/retention` | nur Besitzer | `{years: 0\|1\|2\|5, current, secondFactor?}` → dazu `removed` |
 
-`GET /server/info` meldet `capabilities.audit: 1`.
+`GET /server/info` meldet `capabilities.audit: 1` und `auditRetention: 1`.
+
+## Sicherungen: Stand in der App (26.12.2026)
+
+Settings → Sync & server zeigt Besitzer und Admins in einer Zeile die letzte gute Sicherung und warnt, wenn der letzte
+Lauf gescheitert ist oder die letzte gute Sicherung über zwei Tage alt ist. Code: `apps/server/src/backup-status.ts`,
+Tests: `apps/server/test/backup-status.test.ts`, `ci/update-scripts.test.mjs`.
+
+`GET /backup-status/v1` (verwaltend, sonst 403) → `{ backups: [{ source, state, lastSuccessAt?, ageMs?, checked?, lastFailureAt?, reason? }] }`,
+leer, wenn der Server von keiner Sicherung weiß. `GET /server/info` meldet `capabilities.backupStatus: 1`.
+
+- `source: "folder"`: die Sicherung in `BASED_BACKUP_DIR`. Ihr Stand steht in der Tabelle `backup_status` und übersteht
+  einen Neustart. Ein Lauf ohne Änderungen zählt als gesichert. `checked` ist `false`: gelesen wird ein Stand erst beim
+  Wiederherstellen.
+- `source: "service"`: der Backup-Dienst aus `docker-compose.yml`. `deploy/backup.sh` schreibt nach jedem Lauf `ok`
+  oder `failed` in das Volume `based-backup-status`; der Server liest es nur (`BASED_BACKUP_STATUS_DIR`). `checked` ist
+  `true`, weil nur eine geprüfte Kopie des Workspace als Erfolg zählt. **Bestehende Server** müssen dafür das Volume
+  (zweimal) und die Variable aus `deploy/docker-compose.yml` übernehmen; ohne sie bleibt alles wie vorher.
+- `state`: `ok`, `waiting` (noch keine, seit höchstens zwei Tagen), `failed` (der letzte Lauf), `overdue` (über zwei Tage).
+- `reason` ist ein festes Wort (`disk_full`, `folder_missing`, `not_allowed`, `workspace`, `text`, `files`, `setup`,
+  `other`); Pfade und Fehlertexte bleiben im Log.
 
 ## Regeln für alle Agenten (24.12.2026)
 
@@ -668,6 +719,7 @@ Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich 
 - Protokoll über Updates hinweg (22.12.2026): dieselben Zeilen stehen zusätzlich in `<Ordner der Datenbank>/logs/based.log`
   (im Container `/data/logs`), höchstens 4 Dateien zu 5 MB. `docker compose logs` beginnt nach jedem Update von vorn,
   weil der Container neu entsteht. Anderer Ordner: `BASED_LOG_DIR`, aus: `BASED_LOG_DIR=off`. Die Mac-App schreibt keins.
+  Lässt sich die Datei nicht schreiben, steht das einmal auf stderr, und die nächste Zeile darin nennt die Zahl der fehlenden.
 - Volle Platte oder gesperrte Datei: Der Server liest weiter, lehnt Pushes mit `507` ab (Geräte behalten ihre Änderungen
   und schicken sie wieder), meldet `readOnly: true` unter `/health` und nimmt von selbst wieder an, sobald Schreiben geht.
   Kein Neustart nötig. Eine beschädigte Datei bleibt schreibgeschützt.
@@ -682,10 +734,14 @@ Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich 
   Ausnahme beendet ihn geordnet mit Code 1, und Docker startet ihn neu. Im Log stehen Fehlerart und Codestelle, nie die Meldung.
 - Docker: `deploy/Dockerfile` + `deploy/docker-compose.yml` – läuft als Nutzer `node`, Dateisystem
   schreibgeschützt bis auf `/data` und `/tmp`, `cap_drop: ALL`, `no-new-privileges`, `HEALTHCHECK` auf `/health`,
-  Backup-Dienst (`deploy/backup.sh`: täglich `sqlite3 .backup` von Workspace und Echtzeit-Text, 7 Tage; Dateien aus
+  Backup-Dienst (`deploy/backup.sh`: täglich `sqlite3 .backup` von Workspace und Echtzeit-Text, 7 Tage und immer die neuesten 7; Dateien aus
   `based.assets` werden dazukopiert und bleiben; mit age-Schlüssel verschlüsselt und dann auch Mail, Kalender,
-  Kontakte). Zurückspielen mit `deploy/restore.sh <tag> [schlüssel]`: prüft die Sicherung, legt den jetzigen Stand
-  nach `before-restore-…` und startet den Server. Jedes Gerät fragt danach einmal und schickt Neueres zurück. Eine
+  Kontakte, Verbindungen, eigene Python-Programme; „unhealthy“ nach 26 h ohne vollständige Sicherung). Zurückspielen mit `deploy/restore.sh <tag> [schlüssel]`: prüft die Sicherung, legt den jetzigen Stand
+  nach `before-restore-…`, startet den Server und wartet, bis er antwortet; scheitert der Tausch, liegt alles wieder wie
+  vorher, nach einem Stromausfall mit `restore.sh undo` (`/data/.restoring` nennt den unfertigen Tausch; so lange startet
+  der Server nicht und der Backup-Dienst sichert nicht). Statt eines Tags geht auch der Ordner einer Sicherung von vor einem Update.
+  `restore.sh` und `update-server.sh` sperren denselben Ordner. Die Datei `based.backup-complete` in einer Sicherung heißt: alle
+  Konten sind drin, was fehlt, gab es nicht. Jedes Gerät fragt danach einmal und schickt Neueres zurück. Eine
   geplante Mail, deren Zeit mehr als 15 min vorbei ist, geht nicht noch einmal hinaus. Alt sind danach auch Konto und
   Geräte: seither abgemeldete Geräte gelten wieder, seither angemeldete müssen sich neu anmelden. Anleitung für Nutzer: basednotes.app/docs (`apps/website/src/docs`);
   dort steht auch, was am 11.12.2026 wirklich ausprobiert wurde und was nicht.
@@ -794,7 +850,7 @@ Routen dazu, alle nur für den Besitzer: `GET /github/v1/connection` (`source`, 
 
 Alles von GitHub ist fremder Text: Er wird angezeigt, aber nie als Anweisung an einen Agenten gegeben. Gespiegelte Kommentare lösen auch mit „@Agent“ keinen Lauf aus; das Werkzeug `github_issue` stellt seiner Antwort den Hinweis voran, dass der Inhalt nicht vertrauenswürdig ist.
 
-**Von Based nach GitHub nur mit Bestätigung.** Läufe auf dem Server haben für zugeordnete Repositories die Werkzeuge `github_issue` (lesen), `github_comment`, `github_set_labels` und `github_close_issue`. Die drei schreibenden fragen in jedem Modus, auch in „Free“ und trotz „Always allow“ (`mustAsk` wie beim Mailversand); ohne „Allow changes“ lehnt der Server ab. Der Mensch hat dieselben Aktionen in der Aufgabe unter „GitHub actions“ (Comment…, Set labels…, Close issue…), jeweils mit Dialog: `POST /github/v1/comment` mit `{taskID, body, requestID?}` (dieselbe `requestID` schreibt nur einmal), `POST /github/v1/labels` mit `{taskID, labels}` (ersetzt die Labels) und wie bisher `POST /github/v1/complete`. Diese Werkzeuge gibt es nur für Läufe mit API-Anbieter auf dem Server, nicht für Abo-CLIs und nicht für Läufe in der App.
+**Von Based nach GitHub nur mit Bestätigung.** Läufe auf dem Server haben für zugeordnete Repositories die Werkzeuge `github_issue` (lesen), `github_comment`, `github_set_labels` und `github_close_issue`. Die drei schreibenden fragen in jedem Modus, auch in „Free“ und trotz „Always allow“ (`mustAsk` wie beim Mailversand); ohne „Allow changes“ lehnt der Server ab. Gefragt wird mit der vollen Adresse des Issues samt Server. Der Mensch hat dieselben Aktionen in der Aufgabe unter „GitHub actions“ (Comment…, Set labels…, Close issue…), jeweils mit Dialog: `POST /github/v1/comment` mit `{taskID, body, requestID}` (8 bis 64 Zeichen, Pflicht; dieselbe `requestID` schreibt nur einmal), `POST /github/v1/labels` mit `{taskID, labels}` (ersetzt die Labels) und wie bisher `POST /github/v1/complete`. Diese Werkzeuge gibt es nur für Läufe mit API-Anbieter auf dem Server, nicht für Abo-CLIs und nicht für Läufe in der App.
 
 **Issues als Aufgaben im Bereich Tasks (BSD-678, 22. 12. 2026).** Jedes offene Issue steht zusätzlich als Zeile im Aufgaben-Tracker: Titel `#<Nummer> <Titel>`, Projekt-Option des zugeordneten Projekts (mit dem Projekt verbunden, damit die Projektseite und ihre „Roadmap“ es zeigen), der Link zum Issue als erste Zeile in der Aufgabe. Von GitHub nach Based folgen Titel (solange er in Based nicht von Hand geändert wurde), Schließen (Status „Completed“) und Wiederöffnen (zurück auf „Not started“, „Canceled“ bleibt). Eine in Based gelöschte Aufgabe kommt nicht wieder; geschlossene Issues werden nicht nachträglich angelegt. Von Based nach GitHub schreibt nur das bestätigte Schließen (unten); ein Status in Based schließt kein Issue. Abschalten je Repository: `{"org/repo":{"projectID":"Projekt-ID","tasks":false}}`; im Status steht `tasks`. Labels, Kommentare, Pull Requests und CI-Status stehen seit Abnahme Runde 2 an der Zeile (unten). Nicht enthalten: Zuständige und Meilensteine.
 

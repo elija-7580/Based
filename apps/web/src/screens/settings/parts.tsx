@@ -3,6 +3,7 @@
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
+import { StatusCircle } from "@based/ui";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "../../icons.js";
 import "./settings.css";
@@ -58,6 +59,11 @@ export function Value({ children, mono = false, testID }: { children: ReactNode;
 /** Untereinander (Listen in einer Gruppe), optional mit Test-ID. */
 export function Lines({ children, gap = 2, testID }: { children: ReactNode; gap?: 0 | 1 | 2 | 3 | 4; testID?: string }) {
   return <VStack gap={gap} {...(testID ? { "data-testid": testID } : {})}>{children}</VStack>;
+}
+
+/** Rechts in einer Zeile, wenn etwas nicht stimmt: der rote Kreis und ein kurzes Wort. */
+export function Problem({ children }: { children: ReactNode }) {
+  return <span role="alert"><HStack gap={2} vAlign="center"><StatusCircle state="failed" /><Text type="body">{children}</Text></HStack></span>;
 }
 
 /** Kleine Zusatzzeile unter einer Zeile (z. B. aufgeklappte Schritte); `mono` für Zeiten und Namen. */

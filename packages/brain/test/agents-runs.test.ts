@@ -152,7 +152,7 @@ describe("Budget-Regel (BSD-392, wie Swift AgentBudget.forceLow/decide)", () => 
     const { executePlan, assignTargets, parsePlan } = await import("../src/index.js");
     const plan = parsePlan('{"actions":[{"type":"schedule","title":"Brief","when":"every 2h","prompt":"Brief"}]}');
     if (!plan.ok) throw new Error(plan.error);
-    executePlan(store, { taskID: "t", input: "x", plan: plan.plan, decisions: {}, targets: assignTargets(plan.plan), confirmed: false, nowMs: now });
+    executePlan(store, { taskID: "t", input: "x", plan: plan.plan, decisions: { a1: "auto" }, targets: assignTargets(plan.plan), confirmed: false, nowMs: now });
     agents.saveMain((d) => { d.dailyTokenBudget = 10; });
     agents.createRun({ kind: "chat", status: "done", agentID: MAIN_AGENT_ID, title: "tokens", usage: { inputTokens: 8, outputTokens: 2, costUSD: 0 } });
     const later = now + 3 * 3_600_000;
@@ -207,7 +207,7 @@ describe("Zeitpläne", () => {
     const { executePlan, assignTargets, parsePlan } = await import("../src/index.js");
     const plan = parsePlan('{"actions":[{"type":"schedule","title":"Daily brief","when":"daily 06:30","prompt":"Write the brief"}]}');
     if (!plan.ok) throw new Error(plan.error);
-    executePlan(store, { taskID: "t", input: "x", plan: plan.plan, decisions: {}, targets: assignTargets(plan.plan), confirmed: false, nowMs: new Date(2026, 10, 10, 6, 0).getTime() });
+    executePlan(store, { taskID: "t", input: "x", plan: plan.plan, decisions: { a1: "auto" }, targets: assignTargets(plan.plan), confirmed: false, nowMs: new Date(2026, 10, 10, 6, 0).getTime() });
     setNow(new Date(2026, 10, 10, 6, 31).getTime());
     const engine = () => new ScriptedEngine({ script: [{ text: "Brief written." }] });
     const a = new AgentRunner({ backend: backend(p, store), engine, now: () => new Date(2026, 10, 10, 6, 31).getTime(), owner: "a" });

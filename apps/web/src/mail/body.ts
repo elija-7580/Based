@@ -47,7 +47,7 @@ export type TextPart = { text: string; href?: string };
 /** Adressen im Text als Links: nur http(s) und mailto, Satzzeichen am Ende gehören nicht dazu. */
 export function linkParts(text: string): TextPart[] {
   const out: TextPart[] = [];
-  const re = /\bhttps?:\/\/[^\s<>"']+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g;
+  const re = /\bhttps?:\/\/[^\s<>"']+|\b[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+\b/g;
   let at = 0;
   for (const m of text.matchAll(re)) {
     let hit = m[0];

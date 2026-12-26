@@ -11,12 +11,13 @@
 // - Haupt-Token: bleibt für den Server selbst (Agenten, MCP auf Loopback). Von außen lässt es sich abschalten, sobald
 //   ein Konto besteht (`tokenRemote`).
 // - Falsche Passwörter und Codes zählen in der gemeinsamen Sperre (auth-guard.ts).
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { SqlDatabase } from "@based/sync";
-import type { AuditActor, AuditLog } from "./audit.js";
+import { atomically, type AuditActor, type AuditLog } from "./audit.js";
 import { clientAddress } from "./auth-guard.js";
 import type { OwnerDevices } from "./devices.js";
+import { derive, type PasswordInput, type PasswordWork } from "./password-work.js";
 import { error, tooMany, type Caller, type RouteResult, type Router } from "./router.js";
 import type { SecondFactorCheck } from "./two-factor.js";
 import { shortName } from "./names.js";
@@ -26,7 +27,6 @@ export const PASSWORD_MAX = 256;
 export const RECOVERY_CODES = 8;
 /** scrypt: N = 2^15, r = 8, p = 1 (rund 32 MiB und einige zehn Millisekunden je Prüfung). */
 const SCRYPT = { N: 1 << 15, r: 8, p: 1 } as const;
-const KEY_BYTES = 32;
 /**
  * Grenze je Anmeldename, zusätzlich zur Sperre je Adresse (auth-guard.ts): Wer von vielen Adressen aus rät, wird hier
  * gebremst. Trifft nur neue Anmeldungen von Adressen, die der Server noch nicht kennt. Angemeldete Geräte zählen für
@@ -38,7 +38,6 @@ export const ACCOUNT_FAILURE_WINDOW_MS = 10 * 60_000;
 export const TOTAL_FAILURE_LIMIT = 100;
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-const derive = (password: string, salt: Buffer, p: { N: number; r: number; p: number }) => scryptSync(password.normalize("NFKC"), salt, KEY_BYTES, { ...p, maxmem: 256 * p.N * p.r });
 
 /** E-Mail als Anmeldename: ohne Rand, klein geschrieben. */
 export function normalizeLogin(value: unknown): string | undefined {
@@ -70,6 +69,17 @@ export function newRecoveryCode(): string {
 }
 export const cleanCode = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
+/**
+ * Neue Codes, die noch niemand bestätigt hat, tragen eine Kennung (`batch`): geht die Antwort verloren, gelten die
+ * alten weiter. Das Gerät bestätigt sie von selbst (`/two-factor/v1/codes/received`). Ohne die Bitte darum (ältere
+ * Apps) verfallen die alten sofort, wie bisher.
+ */
+export const newBatch = (asked: unknown): string | undefined => (asked === true ? randomBytes(12).toString("base64url") : undefined);
+/** Später dazugekommen (26.12.2026); ein älterer Server beachtet die Spalte nicht, dort gelten beide Listen. */
+export function addBatch(db: SqlDatabase, table: "owner_recovery" | "two_factor_codes") {
+  if (!db.all(`PRAGMA table_info(${table})`).some((c) => c.name === "batch")) db.exec(`ALTER TABLE ${table} ADD COLUMN batch TEXT`);
+}
+
 export interface AccountState { configured: boolean; login?: string; tokenRemote: boolean; recoveryCodes: number }
 
 export class OwnerAccount {
@@ -79,6 +89,7 @@ export class OwnerAccount {
   constructor(private readonly db: SqlDatabase, private readonly now: () => number = Date.now) {
     db.exec("CREATE TABLE IF NOT EXISTS owner_account (id INTEGER PRIMARY KEY CHECK (id = 1), login TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, params TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, token_remote INTEGER NOT NULL DEFAULT 1)");
     db.exec("CREATE TABLE IF NOT EXISTS owner_recovery (hash TEXT PRIMARY KEY, created REAL NOT NULL)");
+    addBatch(db, "owner_recovery");
     db.exec("CREATE TABLE IF NOT EXISTS owner_sessions (device TEXT PRIMARY KEY, created REAL NOT NULL)");
   }
 
@@ -89,7 +100,7 @@ export class OwnerAccount {
   state(): AccountState {
     const r = this.row();
     if (!r) return { configured: false, tokenRemote: true, recoveryCodes: 0 };
-    return { configured: true, login: String(r.login), tokenRemote: Number(r.token_remote) !== 0, recoveryCodes: this.db.all("SELECT hash FROM owner_recovery").length };
+    return { configured: true, login: String(r.login), tokenRemote: Number(r.token_remote) !== 0, recoveryCodes: this.db.all("SELECT hash FROM owner_recovery WHERE batch IS NULL").length };
   }
 
   /** Gilt das Haupt-Token auch für Anfragen von außen? Ohne Konto immer. */
@@ -98,8 +109,11 @@ export class OwnerAccount {
     return !r || Number(r.token_remote) !== 0;
   }
 
+  /** Das Haupt-Token gilt ab jetzt anderswo als vorher: offene Verbindungen damit prüfen. */
+  onTokenRemote: (() => void) | undefined;
   setTokenRemote(on: boolean) {
     this.db.run("UPDATE owner_account SET token_remote = ?, updated = ? WHERE id = 1", [on ? 1 : 0, this.now()]);
+    this.onTokenRemote?.();
   }
 
   /** Konto anlegen; die Codes gibt es nur hier, einmal. */
@@ -111,17 +125,20 @@ export class OwnerAccount {
     return this.newRecoveryCodes();
   }
 
-  verify(login: string | undefined, password: string): boolean {
+  /** Was `verify` rechnet: auch für fremde Namen genau eine scrypt-Rechnung. `expected` fehlt, wenn es nicht stimmen kann. */
+  input(login: string | undefined, password: string): (PasswordInput & { expected?: Buffer }) | undefined {
     const r = this.row();
-    if (!r || login !== String(r.login) || password.length > PASSWORD_MAX) {
-      derive(password.slice(0, PASSWORD_MAX), this.decoySalt, SCRYPT);
-      return false;
-    }
-    let params: { N: number; r: number; p: number };
-    try { params = JSON.parse(String(r.params)) as typeof params; } catch { return false; }
-    const expected = Buffer.from(String(r.hash), "base64");
-    const given = derive(password, Buffer.from(String(r.salt), "base64"), params);
-    return given.length === expected.length && timingSafeEqual(given, expected);
+    if (!r || login !== String(r.login) || password.length > PASSWORD_MAX) return { password: password.slice(0, PASSWORD_MAX), salt: this.decoySalt, cost: SCRYPT };
+    try {
+      return { password, salt: Buffer.from(String(r.salt), "base64"), cost: JSON.parse(String(r.params)) as PasswordInput["cost"], expected: Buffer.from(String(r.hash), "base64") };
+    } catch { return undefined; }
+  }
+
+  verify(login: string | undefined, password: string): boolean {
+    const i = this.input(login, password);
+    if (!i) return false;
+    const given = derive(i.password, i.salt, i.cost);
+    return i.expected !== undefined && given.length === i.expected.length && timingSafeEqual(given, i.expected);
   }
 
   setPassword(password: string) {
@@ -129,12 +146,19 @@ export class OwnerAccount {
     this.db.run("UPDATE owner_account SET salt = ?, hash = ?, params = ?, updated = ? WHERE id = 1", [salt.toString("base64"), derive(password, salt, SCRYPT).toString("base64"), JSON.stringify(SCRYPT), this.now()]);
   }
 
-  /** Neue Codes; alle alten verfallen. */
-  newRecoveryCodes(): string[] {
+  /** Neue Codes; alle alten verfallen, mit `batch` erst, wenn die neuen angekommen sind (`codesReceived`). */
+  newRecoveryCodes(batch?: string): string[] {
     const codes = Array.from({ length: RECOVERY_CODES }, newRecoveryCode);
-    this.db.run("DELETE FROM owner_recovery");
-    for (const c of codes) this.db.run("INSERT INTO owner_recovery(hash, created) VALUES(?, ?)", [sha(cleanCode(c)), this.now()]);
+    this.db.run(batch === undefined ? "DELETE FROM owner_recovery" : "DELETE FROM owner_recovery WHERE batch IS NOT NULL");
+    for (const c of codes) this.db.run("INSERT INTO owner_recovery(hash, created, batch) VALUES(?, ?, ?)", [sha(cleanCode(c)), this.now(), batch ?? null]);
     return codes;
+  }
+  /** Das Gerät hat diese Codes bekommen: ab jetzt gelten nur noch sie. */
+  codesReceived(batch: string): boolean {
+    if (!this.db.all("SELECT 1 FROM owner_recovery WHERE batch = ? LIMIT 1", [batch]).length) return false;
+    this.db.run("DELETE FROM owner_recovery WHERE batch IS NOT ?", [batch]);
+    this.db.run("UPDATE owner_recovery SET batch = NULL");
+    return true;
   }
 
   /** Gilt dieser Code noch? Verbraucht ihn nicht. */
@@ -146,7 +170,10 @@ export class OwnerAccount {
   /** Einen Code einlösen (gilt genau einmal). */
   useRecoveryCode(login: string | undefined, code: string): boolean {
     if (!this.hasRecoveryCode(login, code)) return false;
-    this.db.run("DELETE FROM owner_recovery WHERE hash = ?", [sha(cleanCode(code))]);
+    const hash = sha(cleanCode(code)), batch = this.db.all("SELECT batch FROM owner_recovery WHERE hash = ?", [hash])[0]?.batch;
+    // Wer einen neuen Code eingibt, hat die neuen bekommen.
+    if (batch != null) this.codesReceived(String(batch));
+    this.db.run("DELETE FROM owner_recovery WHERE hash = ?", [hash]);
     return true;
   }
 
@@ -196,9 +223,9 @@ export const canManage = (account: OwnerAccount, adminDevice?: (device: string) 
   caller?.kind === "owner" && (caller.device === undefined || account.isSession(caller.device) || adminDevice?.(caller.device) === true);
 
 /** Weitere Konten (members.ts): gehört die Adresse einem Mitglied, meldet `login` es an. */
-export interface OtherAccounts { owns(device: string): boolean; has(login: string | undefined): boolean; login(req: IncomingMessage, login: string, password: string, name: unknown, secondFactor?: unknown): RouteResult }
+export interface OtherAccounts { owns(device: string): boolean; has(login: string | undefined): boolean; login(req: IncomingMessage, login: string, password: string, name: unknown, secondFactor?: unknown): Promise<RouteResult> }
 
-export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, now: () => number = Date.now, apps?: { removeAll(): number; forget(device: string): void }, others?: OtherAccounts, audit?: AuditLog,
+export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, work: PasswordWork, now: () => number = Date.now, apps?: { removeAll(): number; forget(device: string): void }, others?: OtherAccounts, audit?: AuditLog,
   /** Zweiter Faktor nach dem Passwort (two-factor.ts); ohne: wie vor dem 24.12.2026. */
   second: SecondFactorCheck = () => undefined) {
   // Das Konto des Besitzers selbst (Passwort, Codes, Haupt-Token) verwaltet nur er, kein Admin.
@@ -208,14 +235,23 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
   // Fehlversuche über alle Adressen hinweg (nur im Speicher; nach einem Neustart beginnt die Zählung neu).
   let failed: { at: number; login: string | undefined }[] = [];
   /** Passwort zu einem Anmeldenamen prüfen, von jemandem, der noch nicht angemeldet ist. */
-  const attempt = (req: IncomingMessage, login: string | undefined, password: string, path: string): Attempt => {
-    const t = now(), client = clientAddress(req);
-    failed = failed.filter((f) => t - f.at < ACCOUNT_FAILURE_WINDOW_MS);
-    if (!router.guard.trusts(client)) {
+  const attempt = async (req: IncomingMessage, login: string | undefined, password: string, path: string): Promise<Attempt | { busy: RouteResult }> => {
+    const client = clientAddress(req), known = router.guard.trusts(client);
+    const blocked = (t: number): number | undefined => {
+      failed = failed.filter((f) => t - f.at < ACCOUNT_FAILURE_WINDOW_MS);
+      if (known) return undefined;
       const same = failed.filter((f) => f.login === login);
       const first = same.length >= ACCOUNT_FAILURE_LIMIT ? same[0] : failed.length >= TOTAL_FAILURE_LIMIT ? failed[0] : undefined;
-      if (first) return { ok: false, retryAfter: Math.max(1, Math.ceil((first.at + ACCOUNT_FAILURE_WINDOW_MS - t) / 1000)) };
+      return first && Math.max(1, Math.ceil((first.at + ACCOUNT_FAILURE_WINDOW_MS - t) / 1000));
+    };
+    const open = () => blocked(now()) === undefined && router.guard.lockedFor(client) === 0;
+    if (open()) {
+      const busy = await work.prepare(account.input(login, password), known, open);
+      if (busy) return { busy };
     }
+    // Ab hier ohne Unterbrechung: Andere Versuche können inzwischen gezählt worden sein.
+    const t = now(), retryAfter = blocked(t);
+    if (retryAfter !== undefined) return { ok: false, retryAfter };
     const found = check(client, `login\n${login ?? ""}\n${password}`, path, () => account.verify(login, password));
     if (!found.ok && found.retryAfter === undefined) failed.push({ at: t, login });
     return found;
@@ -238,8 +274,7 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
   const me = (): AuditActor => ({ kind: "owner", id: "owner", label: account.state().login ?? "Owner" });
   const denied = (found: { retryAfter?: number }, message: string) => (found.retryAfter === undefined ? error(message, 401) : tooMany(found.retryAfter));
   const signIn = (name: unknown, method?: "company") => {
-    const r = devices.add(deviceName(name));
-    account.markSession(r.device.id);
+    const r = atomically(audit, () => { const made = devices.add(deviceName(name)); account.markSession(made.device.id); return made; });
     router.config.log.info("account sign-in", { device: r.device.id });
     audit?.add("sign_in", { actor: me(), target: { kind: "device", id: r.device.id, label: r.device.name }, detail: { role: "owner", method } });
     return noStore({ device: r.device, token: r.token, role: "owner" }, 201);
@@ -260,20 +295,24 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     if (others?.has(login)) return error("Someone with this email address already has an account here", 409);
     const problem = passwordProblem(v.password, login);
     if (problem) return error(problem, 400);
-    const recoveryCodes = account.create(login, v.password as string);
+    const recoveryCodes = atomically(audit, () => {
+      const codes = account.create(login, v.password as string);
+      audit?.add("account_created", { target: { kind: "account", id: "owner", label: login } });
+      return codes;
+    });
     router.config.log.info("account created");
-    audit?.add("account_created", { target: { kind: "account", id: "owner", label: login } });
     return noStore({ login, recoveryCodes }, 201);
   }, small);
 
-  router.add("POST", "/account/v1/login", ({ req, body }) => {
+  router.add("POST", "/account/v1/login", async ({ req, body }) => {
     const v = parse(body);
     const login = normalizeLogin(v.login);
     if (typeof v.password !== "string" || !v.password) return error("Email and password required", 400);
     const password = v.password;
     // Genau eine Passwortprüfung je Versuch, egal wem die Adresse gehört.
     if (login && login !== account.state().login && others?.has(login)) return others.login(req, login, password, v.name, v.secondFactor);
-    const found = attempt(req, login, password, "/account/v1/login");
+    const found = await attempt(req, login, password, "/account/v1/login");
+    if ("busy" in found) return found.busy;
     if (!found.ok) {
       audit?.failedSignIn(login === account.state().login ? login : undefined);
       return denied(found, "Wrong email or password");
@@ -297,27 +336,31 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     }
     // Mit zweitem Faktor braucht es zwei Dinge: diesen Code und einen aus der App (oder einen anderen Code der Liste).
     const same = typeof v.secondFactor === "string" && cleanCode(v.secondFactor) === cleanCode(code);
-    const more = second(req, "owner", same ? undefined : v.secondFactor, "/account/v1/recover");
-    if (more) return more;
-    account.useRecoveryCode(login, code);
-    account.setPassword(v.password as string);
-    // Wer per Code zurückkommt, weiß nicht, wer das alte Passwort hatte: alles, was damit entstehen konnte, endet.
-    const signedOut = signOutAll();
-    router.config.log.info("account recovered", { signedOut });
-    audit?.add("account_recovered", { actor: me(), target: { kind: "account", id: "owner", label: login } });
-    return signIn(v.name);
+    // Ganz oder gar nicht: bricht etwas ab, sind beide Codes unverbraucht und das alte Passwort gilt noch.
+    return atomically(audit, () => {
+      const more = second(req, "owner", same ? undefined : v.secondFactor, "/account/v1/recover");
+      if (more) return more;
+      account.useRecoveryCode(login, code);
+      account.setPassword(v.password as string);
+      // Wer per Code zurückkommt, weiß nicht, wer das alte Passwort hatte: alles, was damit entstehen konnte, endet.
+      const signedOut = signOutAll();
+      router.config.log.info("account recovered", { signedOut });
+      audit?.add("account_recovered", { actor: me(), target: { kind: "account", id: "owner", label: login } });
+      return signIn(v.name);
+    });
   }, open);
 
   router.add("POST", "/account/v1/logout", ({ caller }) => {
     if (caller?.kind !== "owner" || !caller.device) return error("Only a signed-in device can sign out", 400);
-    audit?.add("sign_out", { target: { kind: "device", id: caller.device, label: devices.name(caller.device) } });
+    const who = audit?.actor(), label = devices.name(caller.device);
     devices.remove(caller.device);
     account.forgetSession(caller.device);
+    audit?.add("sign_out", { actor: who, target: { kind: "device", id: caller.device, label } });
     return noStore({ ok: true });
   }, small);
 
   /** Heikle Änderungen am Konto: immer mit dem aktuellen Passwort, auch wenn das Gerät schon angemeldet ist. */
-  const withPassword = (req: IncomingMessage, caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string): RouteResult | undefined => {
+  const withPassword = async (req: IncomingMessage, caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string): Promise<RouteResult> => {
     if (!manage(caller)) return error("Sign in with your account on this device first", 403);
     const s = account.state();
     if (!s.configured) return error("This server has no account yet", 409);
@@ -325,44 +368,64 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
     const current = v.current;
     // Zählt je Gerät statt je Adresse: Wer von außen rät, sperrt kein angemeldetes Gerät aus.
     const client = `device ${(caller?.kind === "owner" && caller.device) || "main"}`;
+    const open = () => router.guard.lockedFor(client) === 0;
+    if (open()) await work.prepare(account.input(s.login, current), true, open);
+    // Während der Rechnung kann das Gerät abgemeldet worden sein.
+    if (!manage(caller)) return error("Sign in with your account on this device first", 403);
     const found = check(client, `login\n${s.login}\n${current}`, path, () => account.verify(s.login, current));
     return found.ok ? second(req, "owner", v.secondFactor, path) : denied(found, "Wrong password");
   };
 
-  router.add("POST", "/account/v1/password", ({ req, caller, body }) => {
+  router.add("POST", "/account/v1/password", async ({ req, caller, body }) => {
     const v = parse(body);
-    const refused = withPassword(req, caller, v, "/account/v1/password");
-    if (refused) return refused;
-    const problem = passwordProblem(v.password, account.state().login);
+    // Vor dem Passwort prüfen: `withPassword` verbraucht einen Wiederherstellungs-Code, auch wenn das neue Passwort nicht geht.
+    const problem = manage(caller) ? passwordProblem(v.password, account.state().login) : undefined;
     if (problem) return error(problem, 400);
-    account.setPassword(v.password as string);
-    const signedOut = v.signOutOthers === true ? signOutAll(caller?.kind === "owner" ? caller.device : undefined) : 0;
+    const refused = await withPassword(req, caller, v, "/account/v1/password");
+    if (refused) return refused;
+    const signedOut = atomically(audit, () => {
+      account.setPassword(v.password as string);
+      const ended = v.signOutOthers === true ? signOutAll(caller?.kind === "owner" ? caller.device : undefined) : 0;
+      audit?.add("password_changed", { target: { kind: "account", id: "owner", label: account.state().login }, detail: { signedOut: ended } });
+      return ended;
+    });
     router.config.log.info("account password changed", { signedOut });
-    audit?.add("password_changed", { target: { kind: "account", id: "owner", label: account.state().login }, detail: { signedOut } });
     return noStore({ ok: true, signedOut });
   }, small);
 
-  router.add("POST", "/account/v1/recovery-codes", ({ req, caller, body }) => {
-    const refused = withPassword(req, caller, parse(body), "/account/v1/recovery-codes");
+  router.add("POST", "/account/v1/recovery-codes", async ({ req, caller, body }) => {
+    const v = parse(body);
+    const refused = await withPassword(req, caller, v, "/account/v1/recovery-codes");
     if (refused) return refused;
-    const recoveryCodes = account.newRecoveryCodes();
-    audit?.add("recovery_codes_created", { target: { kind: "account", id: "owner", label: account.state().login } });
-    return noStore({ recoveryCodes }, 201);
+    const batch = newBatch(v.keepUntilReceived);
+    const recoveryCodes = atomically(audit, () => {
+      const codes = account.newRecoveryCodes(batch);
+      audit?.add("recovery_codes_created", { target: { kind: "account", id: "owner", label: account.state().login } });
+      return codes;
+    });
+    return noStore({ recoveryCodes, ...(batch ? { batch } : {}) }, 201);
   }, small);
 
   // Haupt-Token von außen ab- oder anschalten. Abschalten nur von einem angemeldeten Gerät aus: wer noch mit dem
   // Haupt-Token verbunden ist, sperrte sich sonst im selben Schritt aus.
-  router.add("POST", "/account/v1/token-access", ({ req, caller, body }) => {
+  router.add("POST", "/account/v1/token-access", async ({ req, caller, body }) => {
     const v = parse(body);
     if (typeof v.remote !== "boolean") return error("expected remote: true or false", 400);
-    const refused = withPassword(req, caller, v, "/account/v1/token-access");
+    const remote = v.remote;
+    const problem = () => (remote ? undefined
+      : !(caller?.kind === "owner" && account.isSession(caller.device)) ? error("Sign in with your account on this device before turning the main token off", 409)
+      : account.state().recoveryCodes === 0 ? error("Create recovery codes before turning the main token off", 409) : undefined);
+    // Vorher, damit eine Absage keinen Code verbraucht, und danach noch einmal: der letzte Code kann eben verbraucht worden sein.
+    const early = manage(caller) && account.state().configured ? problem() : undefined;
+    if (early) return early;
+    const refused = await withPassword(req, caller, v, "/account/v1/token-access") ?? problem();
     if (refused) return refused;
-    if (!v.remote && !(caller?.kind === "owner" && account.isSession(caller.device))) return error("Sign in with your account on this device before turning the main token off", 409);
-    if (!v.remote && account.state().recoveryCodes === 0) return error("Create recovery codes before turning the main token off", 409);
-    account.setTokenRemote(v.remote);
-    router.config.log.info("main token remote access", { remote: v.remote });
-    audit?.add("server_token_access_changed", { detail: { fromOtherDevices: v.remote } });
-    return noStore({ ok: true, tokenRemote: v.remote });
+    atomically(audit, () => {
+      account.setTokenRemote(remote);
+      audit?.add("server_token_access_changed", { detail: { fromOtherDevices: remote } });
+    });
+    router.config.log.info("main token remote access", { remote });
+    return noStore({ ok: true, tokenRemote: remote });
   }, small);
   return { attempt, withPassword, signIn };
 }

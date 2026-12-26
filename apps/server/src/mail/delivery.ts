@@ -16,7 +16,7 @@ interface Snapshot {
 
 interface Hooks {
   prepare(input: MailSendInput): Promise<Snapshot>;
-  submit(accountID: string, prepared: Snapshot, begin: () => void, accepted: () => void): Promise<void>;
+  submit(accountID: string, prepared: Snapshot, begin: () => void, accepted: (rejected: string[]) => void): Promise<void>;
   /** Bind the authorization to the specific sender and SMTP endpoint, including after an account edit. */
   checkRoute(accountID: string, expected: string): void;
   changed(): void;
@@ -36,6 +36,8 @@ export class DeliveryQueue implements MailDeliveryApi {
   private timer?: ReturnType<typeof setTimeout> | undefined;
   private draining?: Promise<void> | undefined;
   private running = false;
+  /** Results the database could not record yet. Written before the next message is claimed. */
+  private readonly unsettled = new Map<string, () => void>();
 
   constructor(private db: SqlDatabase, private vault: MailVault | undefined, private now: () => number, private hooks: Hooks) {
     db.exec(`
@@ -62,7 +64,14 @@ export class DeliveryQueue implements MailDeliveryApi {
   async stop() {
     this.running = false;
     clearTimeout(this.timer);
-    await this.draining;
+    await this.draining?.catch(() => undefined);
+    try { this.settle(); } catch { /* reported as uncertain after the restart */ }
+  }
+
+  private settle() {
+    if (!this.unsettled.size) return;
+    for (const [id, write] of this.unsettled) { write(); this.unsettled.delete(id); }
+    this.hooks.changed();
   }
 
   private prune() {
@@ -204,6 +213,8 @@ export class DeliveryQueue implements MailDeliveryApi {
   }
 
   private retryMaintenance() {
+    clearTimeout(this.timer);
+    if (!this.running) return;
     this.hooks.unavailable();
     this.timer = setTimeout(() => this.arm(), 60_000);
     this.timer.unref?.();
@@ -223,25 +234,31 @@ export class DeliveryQueue implements MailDeliveryApi {
         try { this.prune(); }
         catch { this.retryMaintenance(); return; }
       }
-      void this.flush().catch(() => this.hooks.unavailable());
+      void this.flush().catch(() => undefined);
     }, Math.max(0, wait));
     this.timer.unref?.();
   }
 
   flush(): Promise<void> {
     if (!this.running) return Promise.resolve();
-    return this.draining ??= this.run().finally(() => { this.draining = undefined; this.arm(); });
+    // A database that refuses writes would otherwise be asked again at once, without end.
+    return this.draining ??= this.run().then(
+      () => { this.draining = undefined; this.arm(); },
+      (e: unknown) => { this.draining = undefined; this.retryMaintenance(); throw e; },
+    );
   }
 
   private async run() {
     while (this.running) {
+      this.settle();
       const now = this.now();
       const row = this.db.all("UPDATE mail_delivery SET state='sending', updated=? WHERE id=(SELECT id FROM mail_delivery WHERE state='queued' AND due<=? ORDER BY due, id LIMIT 1) AND state='queued' RETURNING *", [now, now])[0];
       if (!row) return;
       const finish = (state: DeliveryEntry["state"], reason: string | null) => {
-        this.db.run("UPDATE mail_delivery SET state=?, updated=?, reason=?, payload=CASE WHEN ?='sent' THEN NULL ELSE payload END WHERE id=? AND state='sending'",
-          [state, this.now(), reason, state, String(row.id)]);
-        this.hooks.changed();
+        const at = this.now(), id = String(row.id);
+        this.unsettled.set(id, () => this.db.run("UPDATE mail_delivery SET state=?, updated=?, reason=?, payload=CASE WHEN ?='sent' THEN NULL ELSE payload END WHERE id=? AND state='sending'",
+          [state, at, reason, state, id]));
+        this.settle();
       };
       let started = false;
       let accepted = false;
@@ -252,9 +269,11 @@ export class DeliveryQueue implements MailDeliveryApi {
         }
         const prepared = this.read(row);
         this.hooks.checkRoute(String(row.account_id), prepared.route);
-        await this.hooks.submit(String(row.account_id), prepared, () => { started = true; }, () => {
+        await this.hooks.submit(String(row.account_id), prepared, () => { started = true; }, (rejected) => {
           accepted = true;
-          finish("sent", null);
+          // Sending again would reach the others twice: say who is missing instead.
+          const names = rejected.slice(0, 3).join(", ") + (rejected.length > 3 ? ` and ${rejected.length - 3} more` : "");
+          finish("sent", rejected.length ? `Sent, but the mail server refused ${names}. Check the address and send the message to them again.` : null);
         });
       } catch (e) {
         if (accepted) { this.hooks.unavailable(); continue; }

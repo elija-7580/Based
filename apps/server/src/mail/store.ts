@@ -239,6 +239,11 @@ export class MailStore {
         answered INTEGER NOT NULL, has_attachments INTEGER NOT NULL, search TEXT NOT NULL DEFAULT '',
         body_at REAL, body_text TEXT, body_html TEXT, body_meta TEXT,
         UNIQUE (account_id, folder, uid));
+      CREATE TABLE IF NOT EXISTS mail_moving (
+        account_id TEXT NOT NULL, folder TEXT NOT NULL, uid_validity TEXT NOT NULL, uid INTEGER NOT NULL, PRIMARY KEY (account_id, folder, uid_validity, uid));
+      CREATE TABLE IF NOT EXISTS mail_sent_copies (
+        message_id TEXT PRIMARY KEY, account_id TEXT NOT NULL, raw BLOB NOT NULL, created REAL NOT NULL, tried INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS mail_arrivals (id TEXT PRIMARY KEY, account_id TEXT NOT NULL);
       CREATE TRIGGER IF NOT EXISTS mail_triage_forget AFTER DELETE ON mail_messages BEGIN
         DELETE FROM mail_triage WHERE source = OLD.id AND active=0;
       END;
@@ -269,6 +274,9 @@ export class MailStore {
     // `extra_at`: Nachricht außerhalb des laufenden Abgleichs (Treffer der Server-Suche, älteres Nachladen). Sie zählt
     // nicht zum Fenster der neuesten n, wird beim Kürzen nicht angefasst und verfällt nach einigen Tagen ohne Zugriff.
     const messages = new Set(this.db.all("PRAGMA table_info(mail_messages)").map((r) => str(r.name)));
+    // `answer_for`: zu welcher Nachricht (Kennung und Prüfsumme des Inhalts) die gemerkte Antwort gehört.
+    const triage = new Set(this.db.all("PRAGMA table_info(mail_triage)").map((r) => str(r.name)));
+    if (!triage.has("answer_for")) this.db.exec("ALTER TABLE mail_triage ADD COLUMN answer_for TEXT");
     if (!messages.has("extra_at")) this.db.exec("ALTER TABLE mail_messages ADD COLUMN extra_at REAL");
     if (!messages.has("flag_color")) this.db.exec("ALTER TABLE mail_messages ADD COLUMN flag_color INTEGER NOT NULL DEFAULT 0");
   }
@@ -340,6 +348,9 @@ export class MailStore {
   removeAccount(id: string) {
     this.transaction(() => {
       this.db.run("DELETE FROM mail_messages WHERE account_id = ?", [id]);
+      this.db.run("DELETE FROM mail_moving WHERE account_id = ?", [id]);
+      this.db.run("DELETE FROM mail_arrivals WHERE account_id = ?", [id]);
+      this.db.run("DELETE FROM mail_sent_copies WHERE account_id = ?", [id]);
       this.db.run("DELETE FROM mail_triage WHERE account_id = ?", [id]);
       this.db.run("DELETE FROM mail_routine_pending WHERE account_id = ?", [id]);
       this.db.run("DELETE FROM mail_meta WHERE key = ?", ["next-inbox-uid/" + id]);
@@ -375,6 +386,7 @@ export class MailStore {
   }
   removeFolder(accountId: string, path: string) {
     this.db.run("DELETE FROM mail_messages WHERE account_id = ? AND folder = ?", [accountId, path]);
+    this.db.run("DELETE FROM mail_moving WHERE account_id = ? AND folder = ?", [accountId, path]);
     this.db.run("DELETE FROM mail_folders WHERE account_id = ? AND path = ?", [accountId, path]);
   }
   adjustUnread(accountId: string, path: string, delta: number) {
@@ -393,6 +405,36 @@ export class MailStore {
   snoozedUnread(accountId: string, path: string): number {
     return num(this.db.all("SELECT COUNT(*) AS n FROM mail_messages WHERE account_id = ? AND folder = ? AND unread = 1 AND thread_id IN (SELECT thread_id FROM mail_reminders WHERE account_id = ? AND due = 0 AND kind = 'later')", [accountId, path, accountId])[0]?.n);
   }
+
+  // MARK: Angefangenes (übersteht einen Neustart)
+
+  /** Mails, die hier schon ausgeblendet sind, während der Server sie noch verschiebt. */
+  addMoves(accountId: string, folder: string, moves: readonly { uidValidity: string; uid: number }[]) {
+    for (const m of moves) this.db.run("INSERT OR IGNORE INTO mail_moving(account_id, folder, uid_validity, uid) VALUES(?, ?, ?, ?)", [accountId, folder, m.uidValidity, m.uid]);
+  }
+  dropMoves(accountId: string, folder: string, moves: readonly { uidValidity: string; uid: number }[]) {
+    if (moves.length) this.db.run("DELETE FROM mail_moving WHERE account_id = ? AND folder = ? AND (uid_validity, uid) IN (SELECT json_extract(value, '$.uidValidity'), json_extract(value, '$.uid') FROM json_each(?))", [accountId, folder, JSON.stringify(moves)]);
+  }
+  moves(accountId: string, folder: string): { uidValidity: string; uid: number }[] {
+    return this.db.all("SELECT uid_validity, uid FROM mail_moving WHERE account_id = ? AND folder = ?", [accountId, folder]).map((r) => ({ uidValidity: str(r.uid_validity), uid: num(r.uid) }));
+  }
+  /** Neue Mails im Posteingang, die noch eingeordnet (gespeicherte Suchen, blockierte Absender) und gemeldet werden. */
+  addArrival(m: Pick<MessageRow, "id" | "accountId">) { this.db.run("INSERT OR IGNORE INTO mail_arrivals(id, account_id) VALUES(?, ?)", [m.id, m.accountId]); }
+  dropArrival(id: string) { this.db.run("DELETE FROM mail_arrivals WHERE id = ?", [id]); }
+  arrivals(accountId: string): string[] { return this.db.all("SELECT id FROM mail_arrivals WHERE account_id = ? ORDER BY rowid", [accountId]).map((r) => str(r.id)); }
+
+  /** Gesendete Mails (verschlüsselt), deren Kopie noch nicht in „Sent“ auf dem Mailserver liegt. */
+  addSentCopy(accountId: string, messageId: string, raw: Uint8Array, at: number) { this.db.run("INSERT OR IGNORE INTO mail_sent_copies(message_id, account_id, raw, created) VALUES(?, ?, ?, ?)", [messageId, accountId, raw, at]); }
+  sentCopies(accountId: string): { messageId: string; tried: boolean }[] {
+    return this.db.all("SELECT message_id, tried FROM mail_sent_copies WHERE account_id = ? ORDER BY created", [accountId]).map((r) => ({ messageId: str(r.message_id), tried: num(r.tried) === 1 }));
+  }
+  sentCopy(messageId: string): Uint8Array | undefined {
+    const raw = this.db.all("SELECT raw FROM mail_sent_copies WHERE message_id = ?", [messageId])[0]?.raw;
+    return raw instanceof Uint8Array ? raw : undefined;
+  }
+  triedSentCopy(messageId: string) { this.db.run("UPDATE mail_sent_copies SET tried = 1 WHERE message_id = ?", [messageId]); }
+  dropSentCopy(messageId: string) { this.db.run("DELETE FROM mail_sent_copies WHERE message_id = ?", [messageId]); }
+  dropSentCopies(accountId: string, before: number) { this.db.run("DELETE FROM mail_sent_copies WHERE account_id = ? AND created < ?", [accountId, before]); }
 
   // MARK: Nachrichten
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Bilddateien entpacken (ADR 0018, Nachtrag „Bilder im Abruf“): JPEG und PNG werden gelesen, alles andere übersprungen.
+import { crc32, deflateSync } from "node:zlib";
 import jpeg from "jpeg-js";
 import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
@@ -30,6 +31,16 @@ describe("Bilddateien entpacken", () => {
     expect([out.width, out.height]).toEqual([16, 8]);
     expect(Math.abs(out.data[0]! - 200)).toBeLessThan(12);
     expect(out.data[3]).toBe(255);
+  });
+
+  it("PNG: zweiter Kopf oder mehr Bilddaten als angesagt gilt als nicht lesbar", () => {
+    const chunk = (type: string, data: Buffer) => { const b = Buffer.concat([Buffer.from(type), data]), n = Buffer.alloc(4), c = Buffer.alloc(4); n.writeUInt32BE(data.length); c.writeUInt32BE(crc32(b)); return Buffer.concat([n, b, c]); };
+    const head = (w: number, h: number, interlace: number) => { const d = Buffer.alloc(13); d.writeUInt32BE(w); d.writeUInt32BE(h, 4); d.set([8, 6, 0, 0, interlace], 8); return chunk("IHDR", d); };
+    const png = (...chunks: Buffer[]) => new Uint8Array(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), ...chunks, chunk("IEND", Buffer.alloc(0))]));
+    const data = (n: number) => chunk("IDAT", deflateSync(Buffer.alloc(n)));
+    expect(decodeImage(png(head(1, 1, 1), data(5)))).toMatchObject({ width: 1, height: 1 });
+    expect(decodeImage(png(head(1, 1, 1), data(1 << 20)))).toBeUndefined();
+    expect(decodeImage(png(head(1, 1, 0), head(2, 2, 0), data(18)))).toBeUndefined();
   });
 
   it("anderes, Beschädigtes und Übergroßes gilt als nicht lesbar", () => {

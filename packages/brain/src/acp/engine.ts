@@ -111,6 +111,8 @@ export class AcpEngine implements ChatEngine {
   private async turn(request: ChatRequest, signal: AbortSignal, emit: (e: ChatEvent) => void): Promise<void> {
     if (signal.aborted) throw new AbortError();
     const c = await this.ensureSession();
+    // Während Start und Anmeldung gestoppt: der Auftrag geht nicht mehr hinaus.
+    if (signal.aborted) throw new AbortError();
     const sessionId = c.sessionId!;
     emit({ type: "started", model: this.o.agent.name, sessionID: sessionId });
 
@@ -210,6 +212,7 @@ export class AcpEngine implements ChatEngine {
   }
 
   private async permission(req: AcpPermissionRequest, signal: AbortSignal, emit: (e: ChatEvent) => void): Promise<string | undefined> {
+    if (signal.aborted) return undefined;
     const p = typeof this.o.permissions === "function" ? this.o.permissions() : this.o.permissions;
     const d = autoDecide(req, p ?? new Permissions(), { sandboxed: this.o.sandboxed === true });
     if (d.effect !== "ask") {
@@ -218,6 +221,7 @@ export class AcpEngine implements ChatEngine {
     }
     emit({ type: "permissionRequest", id: req.toolCallId, name: req.title });
     const chosen = await this.o.inbox.ask(this.o.agent.name, askedOnce(req), signal);
+    if (signal.aborted) return undefined;
     // Während der Frage gesperrt: ablehnen, auch wenn jemand zugestimmt hat.
     const now = typeof this.o.permissions === "function" ? this.o.permissions() : this.o.permissions;
     const late = autoDecide(req, now ?? new Permissions(), { sandboxed: this.o.sandboxed === true });

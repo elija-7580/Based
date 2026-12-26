@@ -3,13 +3,14 @@
 //
 // „KI überall, auch schreiben“ (Elijá, 11.12.2026): `drive_read` und `drive_write_text` am Server – für Agenten im
 // Hintergrund und MCP-Clients. Die Bytes liegen im Dateispeicher des Servers (assets.ts), PDF-Text liest pdf.js
-// (Node-Build). Form und Ausgabe kommen aus @based/brain/drive, wie in der App.
+// (Node-Build, pdf.ts). Form und Ausgabe kommen aus @based/brain/drive, wie in der App.
 import { readFileSync } from "node:fs";
 import { decodeTextBytes, DriveStore, previewKind, splitExtension, type DriveFile, type JSONValue } from "@based/core";
 import { DRIVE_TOOL_SPECS, driveToolHost, type DriveSource, type DriveText } from "@based/brain/drive";
 import { ToolError, type ToolCtx, type ToolDef } from "@based/brain/tools";
 import type { AssetStore } from "./assets.js";
 import { storeBytes } from "./board-files.js";
+import { pdf, PdfTimeout } from "./pdf.js";
 
 const TEXT_MAX_BYTES = 8 * 1024 * 1024;
 const NO_TEXT: Record<string, string> = {
@@ -19,20 +20,10 @@ const NO_TEXT: Record<string, string> = {
 
 /** Text der Seiten `fromPage` … eines PDFs (höchstens `maxPages`). */
 export async function pdfTextNode(bytes: Uint8Array, fromPage: number, maxPages: number): Promise<{ pages: string[]; pageCount: number }> {
-  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const doc = await getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 }).promise;
-  try {
-    const pages: string[] = [];
-    for (let n = fromPage; n <= doc.numPages && pages.length < maxPages; n++) {
-      const content = await (await doc.getPage(n)).getTextContent();
-      let text = "";
-      for (const item of content.items) if ("str" in item) text += item.str + (item.hasEOL ? "\n" : "");
-      pages.push(text.replace(/[ \t]+\n/g, "\n").trim());
-    }
-    return { pages, pageCount: doc.numPages };
-  } finally {
-    void doc.destroy();
-  }
+  const r = await pdf(bytes, { read: "text", from: fromPage, pages: maxPages });
+  // Die Zeit reichte für keine Seite: sagen, statt eine leere Antwort zu geben. Sonst geht es mit der nächsten Seite weiter.
+  if (r.late && !r.text.length) throw new PdfTimeout();
+  return { pages: r.text.map((p) => p.map((i) => i.str + (i.eol ? "\n" : "")).join("").replace(/[ \t]+\n/g, "\n").trim()), pageCount: r.pageCount };
 }
 
 export function serverDriveSource(assets: AssetStore, ctx: ToolCtx, actor: () => Parameters<ToolCtx["callSync"]>[2]): DriveSource {

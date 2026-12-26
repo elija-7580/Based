@@ -30,6 +30,18 @@ describe("WorkspaceStore", () => {
     expect(s.canUndo).toBe(false);
   });
 
+  it("wirft ein Beobachter, bleibt das Gespeicherte im Speicher und die übrigen erfahren es", () => {
+    const p = new MemoryPersistence([block("a", "w", "a0", "alt")]);
+    const s = new WorkspaceStore({ persistence: p, node: "n" });
+    const heard: string[] = [];
+    s.observe(() => { throw new Error("kaputt"); });
+    s.observe((c) => heard.push(...c.keys));
+    expect(() => s.transact("x", (tx) => tx.update("a", (b) => { b.text = "neu"; }))).toThrow("kaputt");
+    expect(p.loadAll()[0]?.data).toMatchObject({ text: "neu" });
+    expect(s.blocks.get("a")?.text).toBe("neu");
+    expect(heard).toEqual(["block:a"]);
+  });
+
   it("atomic: mehrere Transaktionen werden ein Undo-Schritt und ein Commit", () => {
     const { s } = store([block("a", "w", "a0", "alt"), block("b", "w", "a1", "alt")]);
     const changes: number[] = [];

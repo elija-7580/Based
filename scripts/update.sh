@@ -69,11 +69,12 @@ prepare_source() {
   mkdir -p "$CACHE"
   if [ ! -d "$SRC/.git" ]; then
     say "lege Build-Kopie an ($SRC)"
-    git clone --quiet "$(git -C "$HERE" remote get-url origin)" "$SRC"
+    git clone --quiet "$(git -C "$HERE" remote get-url origin)" "$SRC" || die "Quelle nicht geladen"
   fi
-  git -C "$SRC" fetch --quiet origin
-  git -C "$SRC" checkout --quiet --force --detach "$REF"
-  git -C "$SRC" clean -fdxq -e node_modules -e target
+  # Jeden Schritt einzeln prüfen: in $(…) bricht bash bei Fehlern nicht von selbst ab und baute sonst den alten Stand.
+  git -C "$SRC" fetch --quiet origin || die "neuer Stand nicht geladen (git fetch)"
+  git -C "$SRC" checkout --quiet --force --detach "$REF" || die "Stand $REF nicht gefunden"
+  git -C "$SRC" clean -fdxq -e node_modules -e target || die "Build-Kopie nicht aufgeräumt ($SRC)"
   git -C "$SRC" rev-parse HEAD
 }
 
