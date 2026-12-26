@@ -33,6 +33,8 @@ struct BarsState: Decodable, Equatable {
     let islands: [BarsRect]?
     /// The first start and its tour fill the screen: no bars.
     let plain: Bool?
+    /// Several rows are being chosen: their own bar stands where the row at the bottom would be.
+    let picks: Bool?
     /// Its sign at the top left opens the other places.
     let workspace: String?
     /// The start of a tab. There the capsules stand at the top, one level deeper it is the way back.

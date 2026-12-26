@@ -16,7 +16,7 @@ type Theme = Appearance["theme"];
 export interface BarTab { id: string; label: string; symbol: string; badge?: number }
 export interface BarAction { id: string; label: string; symbol?: string; menu?: boolean; on?: boolean; disabled?: boolean; /** Legt etwas an: steht in der Hülle unten rechts statt oben. */ create?: true }
 export interface BarRect { x: number; y: number; width: number; height: number }
-export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean; /** Schirm, den SwiftUI zeichnet (nativeScreens.ts); was dort noch vom Web kommt, liegt in `islands`. */ screen?: string; islands?: BarRect[]; /** Der erste Start und die Tour: keine Leisten. */ plain?: true }
+export interface BarHead { title: string; subtitle?: string; showsTitle: boolean; back?: string; actions: BarAction[]; covered: boolean; /** Schirm, den SwiftUI zeichnet (nativeScreens.ts); was dort noch vom Web kommt, liegt in `islands`. */ screen?: string; islands?: BarRect[]; /** Der erste Start und die Tour: keine Leisten. */ plain?: true; /** Mehrere Zeilen werden gewählt: Ihre Leiste steht statt der unteren Zeile. */ picks?: true }
 export interface BarRecording { label: string; time?: string; action?: string; live: boolean }
 export interface BarState extends BarHead { tabs: BarTab[]; tab: string; ask?: string; speak?: string; recording?: BarRecording; /** Gewählte Farbe; „system“ überlässt sie iOS. Aufgelöst geschickt, hinge die App nach dem ersten Mal fest. */ look: Theme; /** Haptik abgeschaltet. */ still?: true; /** Name des Workspace: sein Zeichen steht oben links und öffnet die übrigen Orte (`places`). */ workspace?: string; /** Der offene Schirm ist der Anfang seines Reiters: oben stehen die Kapseln statt „Zurück“. */ root?: true; /** Es lässt sich etwas anlegen (Menü `create`). */ creates?: true }
 export interface BarHandlers { tab(id: string): void; ask(): void; speak(kind: "voice" | "text"): void; create(): readonly MenuEntry[]; places(): readonly MenuEntry[] }
@@ -90,7 +90,7 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
   const islands = !screen ? [] : [...doc.querySelectorAll(ISLAND)].filter(drawn).map((el) => el.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }));
   const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;
   return { title, ...(small ? { subtitle: text(small) } : {}), showsTitle: !drawn(big) || big.getBoundingClientRect().bottom <= top + 4,
-    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) || !!screen && !!doc.querySelector(OVER), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(islands.length ? { islands } : {}), ...(panel?.querySelector(".welcome") ? { plain: true as const } : {}) };
+    ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) || !!screen && !!doc.querySelector(OVER), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(screen?.dataset.nativePicks !== undefined ? { picks: true as const } : {}), ...(islands.length ? { islands } : {}), ...(panel?.querySelector(".welcome") ? { plain: true as const } : {}) };
 }
 
 export function readRecording(doc: Document = document): BarRecording | undefined {
@@ -161,7 +161,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   root.setAttribute("data-native-bars", "");
   (window as Window & { basedBars?: typeof api }).basedBars = api;
   const seen = new MutationObserver(soon);
-  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal", "data-native-page", "data-native-sheet"] });
+  seen.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["open", "aria-label", "aria-pressed", "aria-disabled", "disabled", "data-open", "data-filled", "data-icon", "data-route", "data-tone", "aria-modal", "data-native-page", "data-native-picks", "data-native-sheet"] });
   const theme = new MutationObserver(soon);
   theme.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
   document.addEventListener("scroll", soon, { capture: true, passive: true });

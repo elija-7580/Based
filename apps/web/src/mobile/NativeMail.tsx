@@ -162,7 +162,7 @@ export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote
     button: (id: string, button: string) => { if (id === "scheduled") onScheduled(); else if (id === "reviews") onReviews(); else onNote(id, button); },
   });
   return <>
-    <div hidden data-native-page="list:mail" /><AreaActions {...(picks ? {} : { main: { label: "Compose", icon: <Icon name="edit" size={16} />, onClick: () => acts.compose("new") } })} />
+    <div hidden data-native-page="list:mail" data-native-picks={picks ? "" : undefined} /><AreaActions {...(picks ? {} : { main: { label: "Compose", icon: <Icon name="edit" size={16} />, onClick: () => acts.compose("new") } })} />
     {reminding ? <NativeRemind thread={s.threads.find((t) => t.id === reminding)} onClose={() => setReminding(undefined)} onPick={(choice) => acts.remind(reminding, choice)} /> : null}
   </>;
 }

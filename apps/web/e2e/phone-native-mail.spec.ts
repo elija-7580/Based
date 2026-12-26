@@ -311,6 +311,8 @@ test("Mehrere auswählen: gelesen, verschieben, archivieren", async ({ page }) =
   await expect.poll(async () => (await list(page))?.picks).toMatchObject({ ids: [], title: "Select conversations" });
   // Solange man auswählt, steht kein „Compose“ im Weg.
   await expect.poll(async () => (await bars(page))?.actions.some((a) => a.label === "Compose")).toBe(false);
+  // Und die Zeile „Ask Based…“ macht der Leiste mit den Knöpfen Platz.
+  await expect.poll(async () => (await bars(page))?.picks).toBe(true);
   await act(page, "list", "pick", "t-numbers");
   await act(page, "list", "pick", "t-contract");
   await expect.poll(async () => (await list(page))?.picks?.title).toBe("2 selected");
@@ -333,6 +335,7 @@ test("Mehrere auswählen: gelesen, verschieben, archivieren", async ({ page }) =
   await act(page, "list", "pickAll");
   await expect.poll(async () => (await list(page))?.picks?.all).toBeUndefined();
   await act(page, "list", "pickDone");
+  await expect.poll(async () => (await bars(page))?.picks).toBeUndefined();
   await expect.poll(async () => (await list(page))?.picks).toBeUndefined();
   expect((await rowIDs(page)).length).toBeGreaterThan(5);
 });

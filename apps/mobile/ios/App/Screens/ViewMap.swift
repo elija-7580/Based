@@ -99,28 +99,36 @@ struct PlaceMap: View {
 
     private func card(_ picked: PlacesModel.Picked) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 0) {
-                if picked.count > 1 {
+            // Only several pages at one place need a line of their own above the page.
+            if picked.count > 1 {
+                HStack(spacing: 0) {
                     tool("chevron.backward", "Previous page here") { store.act(.list, "turn", -1) }.disabled(picked.index == 0)
                     Text("\(picked.index + 1) / \(picked.count)").font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
                         .accessibilityLabel("\(picked.index + 1) of \(picked.count)")
                     tool("chevron.forward", "Next page here") { store.act(.list, "turn", 1) }.disabled(picked.index + 1 >= picked.count)
+                    Spacer(minLength: 8)
+                    ends
                 }
-                Spacer(minLength: 8)
-                tool("scope", "Center on map") { store.act(.list, "center") }
-                tool("xmark", "Close") { store.act(.list, "close") }
             }
-            Button { store.tap(.list, picked.row) } label: {
-                HStack(spacing: 8) {
-                    RowLine(row: picked.row, lines: 2, showsLead: picked.row.lead?.check != true)
-                    Image(sign: "chevron.right", 16).foregroundStyle(Palette.quiet).accessibilityHidden(true)
+            HStack(spacing: 0) {
+                Button { store.tap(.list, picked.row) } label: {
+                    HStack(spacing: 8) {
+                        RowLine(row: picked.row, lines: 2, showsLead: picked.row.lead?.check != true)
+                        Image(sign: "chevron.right", 16).foregroundStyle(Palette.quiet).accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+                .buttonStyle(PressStyle()).accessibilityIdentifier("map-row")
+                if picked.count <= 1 { ends }
             }
-            .buttonStyle(PressStyle()).accessibilityIdentifier("map-row")
         }
-        .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 12)
+        .padding(8)
         .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    @ViewBuilder private var ends: some View {
+        tool("scope", "Center on map") { store.act(.list, "center") }
+        tool("xmark", "Close") { store.act(.list, "close") }
     }
 
     private func tool(_ sign: String, _ label: String, _ run: @escaping () -> Void) -> some View {
