@@ -3,24 +3,19 @@
 // Titel (nur geänderte), Status und die Records offener Seiten. Ohne Worker-Globals, damit er in Node testbar ist
 // (die Worker-Datei `store.worker.ts` verbindet ihn nur mit `self`).
 import {
-  addStarterTemplate,
   buildOutline,
-  buildPageGraph,
-  createBoardPage,
   createPage,
   createTeamspace,
   deleteForever,
   deleteTeamspace,
   duplicatePages,
-  filterGraph,
   fold,
   libraryItems, libraryTypeFor, setLibraryType,
-  buildRowMatcher, rowMatch, setRowMatch, clearRowMatch, previewRowMatch,
+  buildRowMatcher, rowMatch, setRowMatch, clearRowMatch,
   renameTeamspace,
   setTeamspaceIcon,
   dropPages,
   insertPage,
-  insertBoardPageCards,
   isBoardPage,
   isDescendant,
   hasPageTitle,
@@ -39,7 +34,6 @@ import {
   renamePage,
   renameWorkspace,
   setWorkspaceIcon,
-  linkUnlinkedMention,
   unlinkedMentions,
   restorePages,
   SearchIndex,
@@ -49,13 +43,7 @@ import {
   titleOf,
   trashPages,
   trashedPages,
-  createDatabase, createTaskTracker, ensureWorkspaceTasks,
-  createMeeting,
-  meetingTitleFor,
-  voiceNoteTitleFor,
-  voiceNotePlace,
-  blockCommands,
-  captureTextParts,
+  createDatabase,
   dbops,
   setRelation,
   plainText,
@@ -71,9 +59,6 @@ import {
   mergeBlockEdit,
   WorkspaceStore,
   assetIDsInStore,
-  commitHybridContent,
-  commitHybridStructure,
-  hybridPending,
   type HybridContentResult,
   type HybridPageContent,
   type HybridStructureResult,
@@ -94,23 +79,19 @@ import {
 } from "@based/core";
 import { AssetError, AssetSync, MemoryAssetBlobStore, MemoryYDocStorage, pendingServerChange, PULLED_KEY, PUSH_ALL_KEY, PUSHED_KEY, SERVER_CONSENT_KEY, SERVER_RUNS_KEY, SERVER_CHANGE_PAUSED, recoverWrites, SyncClient, type WriteRecovery, type AssetBlobStore, type DeviceNodeStore, type SqlitePersistence, type YDocStorage } from "@based/sync";
 import type { AssetStore, StoredAsset } from "./assets.js";
-import { commitImportPayload, exportPage, exportWorkspace, printPage, type ImportSummary } from "./interop.js";
-import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
+import type { ImportSummary } from "./interop.js";
+import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import { PageHistory } from "./history.js";
-import { addWelcomeGuides } from "./welcomeGuides.js";
 import { isClearedPage, isUntouchedPage } from "./untouchedPage.js";
-import { createWelcomePage, dropWelcomeWhenJoining } from "./welcomePage.js";
-import { ChatHost } from "./chat.js";
-import { AgentHost } from "./agents.js";
 import { PullLane } from "./pullLane.js";
-import { DriveHost } from "./drive.js";
-import { BrainHost } from "./brain.js";
-import { datedPages, datedSources, doneValue, dueItems, openTasks, OpenTodoIndex } from "@based/brain/home";
-import { checkTodo, createTask, domain, localModels, todoToTask } from "@based/brain";
-import { changeWorkspaceEvent, changeWorkspaceEvents } from "@based/brain/calendar";
-import { localEmbedderLoader } from "./embedder.js";
-import { callsRequest } from "./calls.js";
-import { LINKS_DB_ID, customersRequest } from "./customers.js";
+import { createWelcomePage } from "./welcomeStart.js";
+// Nur Typen: Der Code dieser Bereiche kommt mit `loadFeatures` (features.ts) bzw. `transfer` nach.
+import type { ChatHost } from "./chat.js";
+import type { AgentHost } from "./agents.js";
+import type { DriveHost } from "./drive.js";
+import type { BrainHost } from "./brain.js";
+import type { OpenTodoIndex } from "@based/brain/home";
+import type { domain, localModels } from "@based/brain";
 import { BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
@@ -146,6 +127,8 @@ export interface HostOptions {
   /** Dateien aus Importen (IndexedDB, Schlüssel = Asset-ID der Records). Anzeige und Exporte lesen hier zuerst, dann im
    *  Blob-Speicher des Syncs (BSD-78). Ohne: nur der Blob-Speicher. */
   importedAssets?: AssetStore;
+  /** Wie lange nach dem Start der Suchindex im Hintergrund entsteht (ms); `false`: erst bei der ersten Suche. */
+  prepareDelayMs?: number | false;
   /** BSD-230: Verzögerung der Migration alter Import-Dateien nach dem Start (Tests: 0). */
   migrateDelayMs?: number;
   /** Aufschub für Quick Find, damit neuere Eingaben ältere abbrechen (Tests: synchron über 0). */
@@ -156,8 +139,17 @@ export interface HostOptions {
   modelCatalog?: readonly localModels.LocalModelSpec[];
 }
 
-/** Beziehungen zwischen Personen sind Zeilen ohne Titel; in Suche und @-Menü stünden sie als „Untitled“. */
-const isRelationRow = (store: WorkspaceStore, id: string) => store.blocks.get(id)?.parent === "d:" + LINKS_DB_ID;
+type Features = typeof import("./features.js");
+/** Importe und Exporte: eigener Chunk, geladen beim ersten Gebrauch. */
+const transfer = () => import("./transfer.js");
+/**
+ * Anfragen, die der Host ohne features.ts beantwortet: öffnen, Seiten zeigen, lesen. Keine davon ändert Records. Alles
+ * andere wartet, bis die Bereiche geladen sind – und alles dahinter mit, die Reihenfolge bleibt die der Schlange.
+ */
+const EARLY: ReadonlySet<RequestMessage["type"]> = new Set<RequestMessage["type"]>([
+  "init", "openPage", "closePage", "pageInfo", "includeSynced", "includeDatabase", "listDatabases", "relationCandidates",
+  "ydocLoad", "ydocSave", "pendingLocal", "liveTextWaiting", "assetGet", "warmSearch",
+]);
 
 /**
  * Wo eine Seite liegt (Titel der Seiten über ihr). Zeilen einer Pipeline haben keine Seite über sich: Dort steht der
@@ -172,6 +164,9 @@ function placeOf(store: WorkspaceStore, id: string): string[] {
 }
 
 const ASSET_URL_MIGRATED = "migration.assetURLBlocks";
+
+/** Vorbereitung im Hintergrund (`prepareStep`): Dauer eines Stücks, Ruhe nach einer Anfrage, Zeilen je Nachlade-Schritt, Blöcke je Index-Portion. */
+const SLICE_MS = 10, QUIET_MS = 60, LOAD_ROWS = 1024, INDEX_BLOCKS = 250;
 
 /** Was die Replik einer offenen Seite außer ihrem Teilbaum führt (siehe `syncedDeps`). */
 interface PageDeps {
@@ -223,6 +218,8 @@ export class StoreHost {
   private pageDelta = new Map<string, { upserts: Map<RecordKeyString, WireRecord>; deletions: Set<RecordKeyString> }>();
   /** Volltextindex für Quick Find: einmal gebaut, danach inkrementell (geänderte Records vor der nächsten Suche). */
   private index: SearchIndex | undefined;
+  /** Solange der Index noch entsteht: der Rest des Aufbaus. */
+  private indexSteps: Generator<void, void> | undefined;
   private indexDirty = new Set<RecordKeyString>();
   private pendingSearch: { id: number; query: string; limit: number; filters?: SearchFilters | undefined; sort?: SearchSort | undefined } | undefined;
   /** Backlink-Index: beim ersten Gebrauch gebaut, danach inkrementell (wie der Volltextindex). */
@@ -256,17 +253,51 @@ export class StoreHost {
 
   constructor(private readonly opts: HostOptions) {}
 
+  /** features.ts, sobald geladen. */
+  private features: Features | undefined;
+  private featuresLoad: Promise<Features> | undefined;
+  /** Änderungen vor dem Laden: Agenten und Brain erfahren sie danach, in derselben Reihenfolge. */
+  private missed: (() => void)[] = [];
+
+  /**
+   * Bereiche, die das erste Bild nicht braucht, einmal laden. Nach einem Fehlschlag versucht es der nächste Aufruf neu.
+   * WebKit merkt sich einen gescheiterten Import allerdings bis zum Neuladen, darum rät die Meldung unten dazu.
+   */
+  loadFeatures(): Promise<Features> {
+    return (this.featuresLoad ??= import("./features.js").then((f) => {
+      this.features = f;
+      const missed = this.missed.splice(0);
+      for (const note of missed) note();
+      // Was sie gemeldet haben, soll nicht bis zur nächsten Änderung liegen bleiben.
+      if (missed.length && !this.stopped) this.scheduleFlush();
+      return f;
+    }, (e: unknown) => {
+      this.featuresLoad = undefined;
+      throw e;
+    }));
+  }
+
+  private get f(): Features {
+    if (!this.features) throw new Error("Part of Based couldn't load. Check your connection, then reload this window.");
+    return this.features;
+  }
+
+  /** Beziehungen zwischen Personen sind Zeilen ohne Titel; in Suche und @-Menü stünden sie als „Untitled“. */
+  private isRelationRow(id: string): boolean {
+    return this.features !== undefined && this.store.blocks.get(id)?.parent === "d:" + this.features.LINKS_DB_ID;
+  }
+
   private get store(): WorkspaceStore {
     if (!this.ws) throw new Error("not initialised");
     return this.ws.store;
   }
 
   private get chat(): ChatHost {
-    return (this.chatHost ??= new ChatHost(this.store, () => this.searchIndex(), () => this.history, this.stepScope));
+    return (this.chatHost ??= new this.f.ChatHost(this.store, () => this.searchIndex(), () => this.history, this.stepScope));
   }
 
   private get agents(): AgentHost {
-    return (this.agentHost ??= new AgentHost(this.store, () => this.chat.tools(), { autoSync: true, runRows: () => this.serverKnowsRuns() }));
+    return (this.agentHost ??= new this.f.AgentHost(this.store, () => this.chat.tools(), { autoSync: true, runRows: () => this.serverKnowsRuns() }));
   }
 
   /** Ohne Server ja; sonst erst, wenn dieser Server „Runs“ kennt (`info.sync.runs`): ein älterer löste mit jeder Zeile Routinen aus. */
@@ -276,7 +307,7 @@ export class StoreHost {
   }
 
   private get drive(): DriveHost {
-    return (this.driveHost ??= new DriveHost(this.store));
+    return (this.driveHost ??= new this.f.DriveHost(this.store));
   }
 
   private memoryYDocs: YDocStorage | undefined;
@@ -287,22 +318,23 @@ export class StoreHost {
   }
 
   private get brain(): BrainHost {
-    return (this.brainHost ??= new BrainHost(this.store, this.embedder, () => this.memoryEmbeddingsAllowed && !this.stopped, this.ws?.persistent ? this.opts.openModels : undefined));
+    return (this.brainHost ??= new this.f.BrainHost(this.store, this.embedder, () => this.memoryEmbeddingsAllowed && !this.stopped, this.ws?.persistent ? this.opts.openModels : undefined));
   }
 
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
   async handle(msg: RequestMessage): Promise<void> {
     const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
+    if (!this.features && !EARLY.has(msg.type)) await this.loadFeatures().catch(() => undefined);
     this.currentRequest = msg.type === "command" ? `command ${msg.command.op}` : msg.type;
     const op = this.currentRequest, began = Date.now();
+    this.lastRequest = performance.now();
     try {
       switch (msg.type) {
-        case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID)); break;
+        case "init": reply(await this.init(msg.device, msg.sync, msg.opfs, msg.propertyRecords, msg.lazy, msg.userID, msg.syncUnread)); void this.loadFeatures().catch(() => undefined); break;
         case "command": reply(this.command(msg.command)); break;
         case "search": this.queueSearch(msg.id, msg.query, msg.limit ?? 30, msg.filters, msg.sort); break;
-        // ADR 0017 Stufe B: Der Suchindex braucht heute den ganzen Inhalt im Speicher. Mit Laden nach Bedarf wird er
-        // deshalb nicht vorab gebaut, sondern erst bei der ersten Suche (bis die Suche über SQLite läuft).
-        case "warmSearch": if (!this.store.isPartial) this.searchIndex(); reply(true); break;
+        // Quick Find geht auf: der Index hat jetzt Vorrang, aber weiter in Stücken (die Liste fragt daneben schon nach).
+        case "warmSearch": this.whenPrepared(() => reply(true)); break;
         case "openPage": reply(this.openPage(msg.pageID)); break;
         case "closePage": this.openPages.delete(msg.pageID); this.pageDelta.delete(msg.pageID); this.syncedDeps.delete(msg.pageID); this.syncedDirty.delete(msg.pageID); this.history?.pageClosed(msg.pageID); reply(true); break;
         case "pageInfo": reply(this.pageInfos(msg.ids)); break;
@@ -310,32 +342,32 @@ export class StoreHost {
         case "backlinks": reply(this.backlinks(msg.pageID)); break;
         case "connected": reply(this.connected(msg.objectID)); break;
         case "linkObjects": {
-          const r = domain.linkObjects(this.store, msg.fromID, msg.toID);
+          const r = this.f.domain.linkObjects(this.store, msg.fromID, msg.toID);
           reply("error" in r ? { ok: false, error: r.error } : { ok: true, existed: r.existed });
           break;
         }
         case "unlinkObjects": reply(msg.withUndo
-          ? domain.unlinkWithUndo(this.store, msg.fromID, msg.toID)
-          : domain.unlinkObjects(this.store, msg.fromID, msg.toID)); break;
-        case "undoUnlink": reply(domain.undoUnlink(this.store, msg.token)); break;
+          ? this.f.domain.unlinkWithUndo(this.store, msg.fromID, msg.toID)
+          : this.f.domain.unlinkObjects(this.store, msg.fromID, msg.toID)); break;
+        case "undoUnlink": reply(this.f.domain.undoUnlink(this.store, msg.token)); break;
         case "includeSynced": reply(this.includeSynced(msg.pageID, msg.source)); break;
         case "includeDatabase": reply(this.includeDatabase(msg.pageID, msg.databaseID)); break;
         case "listDatabases": reply(this.listDatabases(msg.query, msg.limit)); break;
         case "relationCandidates": reply(this.relationCandidates(msg.pageID, msg.databaseID, msg.query, msg.limit, msg.exclude)); break;
-        case "dueItems": reply(dueItems(this.store, msg.fromMs, msg.toMs, msg.limit)); break;
-        case "datedSources": reply(datedSources(this.store)); break;
-        case "datedPages": reply(datedPages(this.store, msg.fromMs, msg.toMs, msg.databaseIDs)); break;
-        case "openTasks": reply(openTasks(this.store)); break;
+        case "dueItems": reply(this.f.dueItems(this.store, msg.fromMs, msg.toMs, msg.limit)); break;
+        case "datedSources": reply(this.f.datedSources(this.store)); break;
+        case "datedPages": reply(this.f.datedPages(this.store, msg.fromMs, msg.toMs, msg.databaseIDs)); break;
+        case "openTasks": reply(this.f.openTasks(this.store)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
         case "openTodos": reply(this.todoIndex().list(this.store, msg.limit)); break;
-        case "completeTodo": reply(checkTodo(this.store, msg.blockID)); break;
+        case "completeTodo": reply(this.f.checkTodo(this.store, msg.blockID)); break;
         case "todoToTask": {
           reply(this.command({ op: "todoToTask", blockID: msg.blockID }));
           break;
         }
         case "meetings": reply(this.meetings()); break;
-        case "calls": reply(await callsRequest(this.store, msg.q)); break;
-        case "customers": reply(await customersRequest(this.store, msg.q)); break;
+        case "calls": reply(await this.f.callsRequest(this.store, msg.q)); break;
+        case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
         case "unlinkedMentions": reply(this.store.isPartial ? [] : unlinkedMentions(this.store, msg.pageID).map((m) => ({ ...m, pageTitle: titleOf(this.store, m.pageID) || "Untitled" }))); break;
@@ -357,13 +389,13 @@ export class StoreHost {
         case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent)); break;
         case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime)); break;
-        case "hybridStructure": reply(this.hybridStructure(msg.wire, msg.parent)); break;
-        case "hybridPending": reply(hybridPending(this.store)); break;
-        case "hybridContent": reply(this.hybridContent(msg.batch)); break;
+        case "hybridStructure": reply(this.hybridStructure(await transfer(), msg.wire, msg.parent)); break;
+        case "hybridPending": reply(this.f.hybridPending(this.store)); break;
+        case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch)); break;
         case "discardImport": reply(await this.discardImport()); break;
-        case "exportPage": reply(await exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
-        case "exportWorkspace": reply(await exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html)); break;
-        case "printPage": reply(await printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
+        case "exportPage": reply(await (await transfer()).exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
+        case "exportWorkspace": reply(await (await transfer()).exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html)); break;
+        case "printPage": reply(await (await transfer()).printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
         case "library": reply(libraryItems(this.store, msg.includeCRM)); break;
         case "graph": reply(this.graph(msg.filter)); break;
         case "history": reply(this.historyAction(msg.action)); break;
@@ -505,7 +537,7 @@ export class StoreHost {
 
   // MARK: Start
 
-  async init(device: string | undefined, sync: SyncConfig | undefined, opfs: string | undefined, propertyRecords?: boolean, lazy?: boolean, userID?: string): Promise<InitResult> {
+  async init(device: string | undefined, sync: SyncConfig | undefined, opfs: string | undefined, propertyRecords?: boolean, lazy?: boolean, userID?: string, syncUnread?: boolean): Promise<InitResult> {
     if (this.ws) return { node: this.store.clock.node, persistent: this.ws.persistent, created: false };
     this.device = device;
     const deviceStore: DeviceNodeStore = {
@@ -527,6 +559,11 @@ export class StoreHost {
     let homePageID: string | undefined;
     // Erststart ohne Daten und ohne Server: leerer Workspace mit einer Willkommensseite.
     const created = store.blocks.size === 0 && !sync?.url && !store.isReadOnly;
+    // Es gibt einen Server, er ist nur gerade nicht lesbar: kein neuer Workspace daneben (InitParams.syncUnread).
+    if (created && syncUnread) {
+      this.ws = undefined;
+      throw new Error("Based couldn't read the settings of your sync server, and this device has no copy of the workspace yet. Reload this window to try again.");
+    }
     if (created) homePageID = createWelcomePage(store);
     // BSD-430: Uploads des Block-Editors vor 56bc6e4f standen nur als `url: based-asset:<id>` im Block – einmalig auf
     // `asset` umstellen (Exporte, Archive und die Swift-App sehen die Datei sonst nicht).
@@ -564,6 +601,7 @@ export class StoreHost {
     const warnings = this.ws.persistent ? this.ws.storageWarnings ?? [] : [];
     if (warnings.length) this.opts.post({ type: "notice", message: `${warnings.join(" ")} It is lost when you reload — see Settings → Diagnostics.` });
     this.startSync(sync);
+    if (this.opts.prepareDelayMs !== false) this.prepareSoon(this.opts.prepareDelayMs ?? 1000);
     // BSD-230: alte Import-Dateien in den synchronisierten Speicher (im Leerlauf, Fehler nur im Log).
     setTimeout(() => { void this.migrateImportedAssets().catch(() => undefined); }, this.opts.migrateDelayMs ?? 2000);
     const out: InitResult = { node: store.clock.node, persistent: this.ws.persistent, created };
@@ -595,36 +633,36 @@ export class StoreHost {
         // Karte auf dem Board.
         const parent = c.parent;
         const id = parent && isBoardPage(store.blocks.get(parent))
-          ? store.transact("New page", (tx) => { const made = insertPage(store, tx, opts); insertBoardPageCards(store, tx, parent, [made]); return made; })
+          ? store.transact("New page", (tx) => { const made = insertPage(store, tx, opts); this.f.insertBoardPageCards(store, tx, parent, [made]); return made; })
           : createPage(store, opts);
         return store.blocks.has(id) ? id : undefined;
       }
       case "pageAncestors": return pageAncestors(store, c.id);
-      case "addWelcomeGuides": return addWelcomeGuides(store, c.parent);
-      case "addStarterTemplate": return addStarterTemplate(store, c.template);
+      case "addWelcomeGuides": return this.f.addWelcomeGuides(store, c.parent);
+      case "addStarterTemplate": return this.f.addStarterTemplate(store, c.template);
       case "createMeetingPage": {
-        const id = createPage(store, { title: meetingTitleFor(new Date()) });
-        createMeeting(store, { parent: "b:" + id });
+        const id = createPage(store, { title: this.f.meetingTitleFor(new Date()) });
+        this.f.createMeeting(store, { parent: "b:" + id });
         return store.blocks.has(id) ? id : undefined;
       }
       case "createCapture": {
         if (c.text !== undefined) {
-          const { title, body } = captureTextParts(c.text);
+          const { title, body } = this.f.captureTextParts(c.text);
           const id = createPage(store, { title });
-          if (body) for (const line of body.split("\n")) if (line.trim()) blockCommands.insertBlock(store, { inside: id }, "text", { text: line.trim() });
+          if (body) for (const line of body.split("\n")) if (line.trim()) this.f.blockCommands.insertBlock(store, { inside: id }, "text", { text: line.trim() });
           return store.blocks.has(id) ? id : undefined;
         }
-        const title = voiceNoteTitleFor(new Date(c.at));
+        const title = this.f.voiceNoteTitleFor(new Date(c.at));
         // Wie jede Sprachnotiz: in „Voice notes“, ein Schritt.
         const id = store.atomic("Voice note", () => {
-          const made = createPage(store, { title, ...voiceNotePlace(store) });
-          createMeeting(store, { parent: "b:" + made, title, info: { status: "ready", voiceNote: true } });
+          const made = createPage(store, { title, ...this.f.voiceNotePlace(store) });
+          this.f.createMeeting(store, { parent: "b:" + made, title, info: { status: "ready", voiceNote: true } });
           return made;
         });
         return id && store.blocks.has(id) ? id : undefined;
       }
       case "createBoard": {
-        const id = createBoardPage(store, { ...(c.parent ? { parent: c.parent } : {}), title: c.title ?? "Untitled board" });
+        const id = this.f.createBoardPage(store, { ...(c.parent ? { parent: c.parent } : {}), title: c.title ?? "Untitled board" });
         return store.blocks.has(id) ? id : undefined;
       }
       case "createDatabase": {
@@ -638,7 +676,7 @@ export class StoreHost {
             return db.blockID;
           });
         }
-        const created = c.template === "tasks" ? createTaskTracker(store, { parent, ...(c.title ? { title: c.title } : {}) }) : createDatabase(store, { parent, ...(c.title ? { title: c.title } : {}), ...(typeof c.rows === "number" ? { sampleRows: c.rows } : {}) });
+        const created = c.template === "tasks" ? this.f.createTaskTracker(store, { parent, ...(c.title ? { title: c.title } : {}) }) : createDatabase(store, { parent, ...(c.title ? { title: c.title } : {}), ...(typeof c.rows === "number" ? { sampleRows: c.rows } : {}) });
         return store.blocks.has(created.blockID) ? created.blockID : undefined;
       }
       case "linkedTask": {
@@ -646,21 +684,21 @@ export class StoreHost {
         if (!title || store.isReadOnly) throw new Error("Enter a title in a writable workspace.");
         const id = store.atomic("New linked task", () => {
           // Derselbe Weg wie überall (brain agents/taskCreate.ts): eine Zeile im Tracker des Bereichs „Tasks“.
-          const made = createTask(store, { title });
+          const made = this.f.createTask(store, { title });
           if (!made.ok) throw new Error(made.message);
-          if ("error" in domain.linkObjects(store, c.from, made.rowID)) throw new Error("The source can’t be linked.");
+          if ("error" in this.f.domain.linkObjects(store, c.from, made.rowID)) throw new Error("The source can’t be linked.");
           return made.rowID;
         });
         if (!id || store.isReadOnly) throw new Error("Couldn’t save the task.");
         return id;
       }
-      case "previewRowMatch": return previewRowMatch(store, c.draft);
+      case "previewRowMatch": return this.f.previewRowMatch(store, c.draft);
       case "setRowMatch": return setRowMatch(store, c.draft);
       case "clearRowMatch": return clearRowMatch(store, c.databaseID, c.relationID);
       case "setLibraryType": return setLibraryType(store, c.databaseID, c.value);
       case "ensureTasks": {
         // Bereich „Tasks“: der eine Aufgaben-Tracker des Workspaces (feste Kennung); liegt er im Papierkorb, bleibt er dort.
-        const t = ensureWorkspaceTasks(store);
+        const t = this.f.ensureWorkspaceTasks(store);
         return t ? { blockID: t.blockID, trashed: store.blocks.get(t.blockID)?.trashedAt !== undefined } : undefined;
       }
       case "rename": {
@@ -697,15 +735,15 @@ export class StoreHost {
       case "renameTeamspace": return renameTeamspace(store, c.id, c.name);
       case "renameWorkspace": return renameWorkspace(store, c.name);
       case "setWorkspaceIcon": return setWorkspaceIcon(store, c.icon);
-      case "linkMention": return linkUnlinkedMention(store, c.blockID, c.start, c.length, c.pageID);
+      case "linkMention": return this.f.linkUnlinkedMention(store, c.blockID, c.start, c.length, c.pageID);
       case "setTeamspaceIcon": return setTeamspaceIcon(store, c.id, c.icon);
       case "deleteTeamspace": return deleteTeamspace(store, c.id);
-      case "crm": return customersRequest(store, c.q);
-      case "call": return callsRequest(store, c.q) !== undefined;
-      case "calendar": return changeWorkspaceEvent(store, c.change);
-      case "calendarBatch": return changeWorkspaceEvents(store, c.changes);
+      case "crm": return this.f.customersRequest(store, c.q);
+      case "call": return this.f.callsRequest(store, c.q) !== undefined;
+      case "calendar": return this.f.changeWorkspaceEvent(store, c.change);
+      case "calendarBatch": return this.f.changeWorkspaceEvents(store, c.changes);
       case "newTask": {
-        const made = createTask(store, { title: c.title, ...(c.due ? { due: c.due } : {}), ...(c.dueTime ? { dueTime: c.dueTime } : {}) });
+        const made = this.f.createTask(store, { title: c.title, ...(c.due ? { due: c.due } : {}), ...(c.dueTime ? { dueTime: c.dueTime } : {}) });
         if (!made.ok) throw new Error(made.message);
         return made.rowID;
       }
@@ -715,9 +753,9 @@ export class StoreHost {
       }
       case "completeDue": return this.completeDue(c.rowID);
       case "completeDueMany": return this.completeDueMany(c.rowIDs);
-      case "completeTodo": return checkTodo(store, c.blockID);
+      case "completeTodo": return this.f.checkTodo(store, c.blockID);
       case "todoToTask": {
-        const made = todoToTask(store, c.blockID);
+        const made = this.f.todoToTask(store, c.blockID);
         if (!made.ok) throw new Error(made.message);
         return made.rowID;
       }
@@ -751,9 +789,9 @@ export class StoreHost {
   graph(filter: GraphFilter = {}): GraphResult {
     const t0 = performance.now();
     const store = this.store;
-    if (this.graphCache?.revision !== store.revision) this.graphCache = { revision: store.revision, graph: buildPageGraph(store) };
+    if (this.graphCache?.revision !== store.revision) this.graphCache = { revision: store.revision, graph: this.f.buildPageGraph(store) };
     const all = this.graphCache.graph;
-    return { graph: filterGraph(all, filter), totalNodes: all.nodes.length, totalEdges: all.edges.length, took: performance.now() - t0 };
+    return { graph: this.f.filterGraph(all, filter), totalNodes: all.nodes.length, totalEdges: all.edges.length, took: performance.now() - t0 };
   }
 
   // MARK: Versionsverlauf (BSD-73)
@@ -863,7 +901,7 @@ export class StoreHost {
   /** Startseite, „e“: die Zeile gilt danach als erledigt (ein gewöhnlicher, rückgängig machbarer Zell-Edit). */
   private completeDue(rowID: string): boolean {
     const db = databaseOfRow(this.store, rowID);
-    const done = db && doneValue(db);
+    const done = db && this.f.doneValue(db);
     if (!done) return false;
     setValue(this.store, rowID, done.propertyID, pv(done.kind, done.value));
     return true;
@@ -872,7 +910,7 @@ export class StoreHost {
   private completeDueMany(rowIDs: readonly string[]): { marked: number } {
     const edits = rowIDs.flatMap((rowID) => {
       const db = databaseOfRow(this.store, rowID);
-      const done = db && doneValue(db);
+      const done = db && this.f.doneValue(db);
       return done ? [{ rowID, propertyID: done.propertyID, value: pv(done.kind, done.value) }] : [];
     });
     setValues(this.store, edits, "Mark done");
@@ -1003,13 +1041,16 @@ export class StoreHost {
         else if (kind === "block") this.pullRelationTargets(pageID, id);
       }
     }
+    if (this.indexDirty.size > 500) this.prepareSoon(1000);
     if (this.structureDirty && !pull) this.outlineLane.urgent = true;
     this.structureDirty ||= pending;
     this.chatHost?.noteChange(change);
     // Immer (nicht nur, wenn die Agenten-Ansicht offen war): eine Aufgabe mit einem Agenten als Zuständigem wird ein Lauf.
-    if (this.agents.noteChange(change) && !pull) this.agentsLane.urgent = true;
     this.driveHost?.noteChange(change);
-    this.brain.noteChange(change);
+    this.whenFeatures(() => {
+      if (this.agents.noteChange(change) && !pull) this.agentsLane.urgent = true;
+      this.brain.noteChange(change);
+    });
     this.scheduleFlush();
   }
 
@@ -1532,7 +1573,7 @@ export class StoreHost {
     const out: PageInfo[] = [];
     for (const h of found) {
       const info = this.pageInfo(h.pageID);
-      if (!info || info.trashed || isRelationRow(store, h.pageID)) continue;
+      if (!info || info.trashed || this.isRelationRow(h.pageID)) continue;
       const path = placeOf(store, h.pageID).join(" / ");
       if (path) info.path = path;
       out.push(info);
@@ -1547,7 +1588,7 @@ export class StoreHost {
   private todoIndex(): OpenTodoIndex {
     const store = this.store;
     if (!this.todos) {
-      this.todos = OpenTodoIndex.fromStore(store);
+      this.todos = this.f.OpenTodoIndex.fromStore(store);
       this.todosDirty.clear();
     } else if (this.todosDirty.size) {
       this.todos.apply(store, this.todosDirty);
@@ -1578,6 +1619,7 @@ export class StoreHost {
    */
   connected(id: string): ConnectedItem[] {
     const store = this.store;
+    const { domain } = this.f;
     const ref = domain.objectRefOf(store, id);
     const kind = (t: domain.ObjectType) => (t === "row" ? "page" : t === "request" || t === "comment" ? "" : t);
     if (!ref) {
@@ -1700,7 +1742,14 @@ export class StoreHost {
       for (const k of deletions) tx.remove(k);
     }, derived ? { undoable: false, keepStamps: true, derived: true } : { undoable: false, keepStamps: true });
     // Aufgaben-Tracker: hat der Mensch einer Aufgabe einen Agenten gegeben, wird daraus ein Lauf (agents/taskRows.ts).
-    if (!derived) this.agents.noteEdited(upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : [])));
+    if (!derived) this.whenFeatures(() => this.agents.noteEdited(upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : []))));
+  }
+
+  /** Sofort, wenn die Bereiche da sind (der Normalfall); sonst nach dem Laden, in dieser Reihenfolge. */
+  private whenFeatures(fn: () => void) {
+    if (this.features) return fn();
+    this.missed.push(fn);
+    void this.loadFeatures().catch(() => undefined);
   }
 
   // MARK: Lokale Modelle (BSD-231 Teil 2c)
@@ -1742,7 +1791,8 @@ export class StoreHost {
   private modelDownloads = new Map<string, AbortController>();
 
   /** BSD-231 Teil 3b: Embedding-Modell für die Suche nach Bedeutung, sobald es installiert ist. */
-  private readonly embedder = localEmbedderLoader({
+  private embedderLoad: ReturnType<Features["localEmbedderLoader"]> | undefined;
+  private readonly embedder = () => (this.embedderLoad ??= this.f.localEmbedderLoader({
     manager: () => this.models(),
     catalog: () => this.modelCatalog(),
     installed: async (id) => {
@@ -1755,10 +1805,11 @@ export class StoreHost {
       }
       return ok;
     },
-  });
+  }))();
 
   private async models(): Promise<localModels.LocalModelManager> {
     if (!this.modelManager) {
+      const { localModels } = this.f;
       const store = this.opts.openModels ? await this.opts.openModels().catch(() => new localModels.MemoryLocalModelStore()) : new localModels.MemoryLocalModelStore();
       this.modelManager = new localModels.LocalModelManager({
         store,
@@ -1771,7 +1822,7 @@ export class StoreHost {
   }
 
   private modelCatalog(): readonly localModels.LocalModelSpec[] {
-    return this.opts.modelCatalog ?? localModels.LOCAL_MODEL_CATALOG;
+    return this.opts.modelCatalog ?? this.f.localModels.LOCAL_MODEL_CATALOG;
   }
 
   private async modelInfo(): Promise<LocalModelInfo[]> {
@@ -1838,22 +1889,104 @@ export class StoreHost {
 
   /** Index auf dem Stand des Stores: beim ersten Mal gebaut, danach nur geänderte Blöcke/Datenbanken eingearbeitet. */
   searchIndex(): SearchIndex {
-    const store = this.store;
+    const index = this.startIndex();
+    while (!this.indexStep()) { /* läuft der Aufbau im Hintergrund noch: jetzt den Rest */ }
+    this.applyIndexChanges(this.indexDirty.size);
+    return index;
+  }
+
+  /** Den Index beginnen, falls es noch keinen gibt. Ab hier sammelt `onChange`, was sich seitdem ändert. */
+  private startIndex(): SearchIndex {
     if (!this.index) {
-      this.index = SearchIndex.fromSource(store);
+      this.index = new SearchIndex();
+      this.indexSteps = this.index.loadSteps(this.store, INDEX_BLOCKS);
       this.indexDirty.clear();
-    } else if (this.indexDirty.size) {
-      const upserts: WireRecord[] = [];
-      const deletions: RecordKeyString[] = [];
-      for (const key of this.indexDirty) {
-        const r = store.logicalRecord(key);
-        if (r) upserts.push(r);
-        else deletions.push(key);
-      }
-      this.indexDirty.clear();
-      this.index.apply({ upserts, deletions });
     }
     return this.index;
+  }
+
+  /** Eine Portion des Aufbaus; `true`, wenn der Index steht. */
+  private indexStep(): boolean {
+    try {
+      if (this.indexSteps?.next().done) this.indexSteps = undefined;
+    } catch (e) {
+      // Ein abgebrochener Aufbau ist nur ein halber Index: beim nächsten Mal von vorn.
+      this.index = undefined;
+      this.indexSteps = undefined;
+      throw e;
+    }
+    return this.indexSteps === undefined;
+  }
+
+  /** Bis zu `limit` gesammelte Änderungen einarbeiten. */
+  private applyIndexChanges(limit: number): void {
+    if (!this.index || this.indexDirty.size === 0) return;
+    const upserts: WireRecord[] = [];
+    const deletions: RecordKeyString[] = [];
+    for (const key of this.indexDirty) {
+      if (limit-- <= 0) break;
+      this.indexDirty.delete(key);
+      const r = this.store.logicalRecord(key);
+      if (r) upserts.push(r);
+      else deletions.push(key);
+    }
+    this.index.apply({ upserts, deletions });
+  }
+
+  // MARK: Vorbereitung im Hintergrund
+  //
+  // Die erste Suche baute den Index über den ganzen Workspace (1,3 s bei 151 000 Einträgen). Er entsteht jetzt kurz nach
+  // dem Start in Stücken von etwa `SLICE_MS`; dazwischen kommen Anfragen der Oberfläche dran. Eine Suche vor dem Ende
+  // macht den Rest sofort fertig. Mit „Fast start“ (ADR 0017 Stufe B) bleibt es beim Gerüst im Speicher, bis jemand
+  // Quick Find öffnet; dann kommt der übrige Inhalt auf demselben Weg nach, und danach der Index.
+
+  private lastRequest = 0;
+  private prepareTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Wartet jemand auf den Index (Quick Find ist offen)? Dann ohne Rücksicht auf den Leerlauf weiter. */
+  private preparedWaiters: (() => void)[] = [];
+
+  private whenPrepared(done: () => void): void {
+    this.preparedWaiters.push(done);
+    clearTimeout(this.prepareTimer);
+    this.prepareTimer = undefined;
+    this.prepareStep();
+  }
+
+  private prepareSoon(ms: number): void {
+    if (this.stopped || this.prepareTimer !== undefined) return;
+    this.prepareTimer = setTimeout(() => {
+      this.prepareTimer = undefined;
+      this.prepareStep();
+    }, ms);
+  }
+
+  private prepareStep(): void {
+    if (this.stopped || !this.ws) return;
+    const urgent = this.preparedWaiters.length > 0;
+    if (!urgent && this.store.isPartial) return;
+    // Gerade kam eine Anfrage (Seite öffnen, Tippen): erst Ruhe abwarten. Der Abgleich hat ebenso Vorrang.
+    if (!urgent && performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
+    if (!urgent && this.syncState === "syncing") return this.prepareSoon(1000);
+    const end = performance.now() + SLICE_MS;
+    let done = true;
+    try {
+      while (this.store.isPartial && done) {
+        this.store.loadMore(LOAD_ROWS);
+        done = performance.now() < end;
+      }
+      // Sehr viel Neues seit dem Aufbau (erster Abgleich, Import): neu aufbauen ist billiger als nachtragen.
+      if (done && this.index && this.indexDirty.size > Math.max(5000, this.index.blocks.size / 4)) this.index = undefined;
+      if (done) this.startIndex();
+      while (done && !this.indexStep()) done = performance.now() < end;
+      while (done && this.indexDirty.size > 0) {
+        this.applyIndexChanges(200);
+        done = performance.now() < end;
+      }
+    } catch {
+      done = true; // Datei gerade nicht lesbar: die erste Suche versucht es wieder und meldet den Fehler
+    }
+    if (!done) return this.prepareSoon(0);
+    for (const ready of this.preparedWaiters.splice(0)) ready();
   }
 
   /** Neuere Suchen brechen ältere ab, die noch nicht liefen (Tippen). */
@@ -1889,7 +2022,7 @@ export class StoreHost {
       if (!found) return undefined;
     }
     const terms = fold(query.trim()).split(" ").filter(Boolean);
-    const hits = found.filter((h) => !isRelationRow(store, h.pageID)).map((h) => {
+    const hits = found.filter((h) => !this.isRelationRow(h.pageID)).map((h) => {
       const b = store.blocks.get(h.pageID);
       const path = placeOf(store, h.pageID);
       if (b?.parent === "w" && b.props?.teamspace) {
@@ -1968,7 +2101,7 @@ export class StoreHost {
           this.assetsOnHold = undefined;
         }
         if (!everything && ws.persistence.metaInt(PUSHED_KEY) === 0 && ws.persistence.metaInt(PULLED_KEY) === 0) {
-          await dropWelcomeWhenJoining(ws.store, cfg, this.opts.fetch).catch(() => undefined);
+          await this.loadFeatures().then((f) => f.dropWelcomeWhenJoining(ws.store, cfg, this.opts.fetch)).catch(() => undefined);
           if (this.sync !== sync) return;
         }
         await this.settleLiveText(everything);
@@ -1978,7 +2111,10 @@ export class StoreHost {
       },
     });
     this.sync = sync;
-    sync.start(this.opts.syncTiming);
+    // Was der Server schickt, sollen Agenten und Brain schon beim Eintreffen sehen: der Abgleich beginnt mit ihnen.
+    const begin = () => { if (this.sync === sync && !this.stopped) sync.start(this.opts.syncTiming); };
+    if (this.features) begin();
+    else void this.loadFeatures().then(begin, begin);
     this.postStatus();
   }
 
@@ -2044,13 +2180,13 @@ export class StoreHost {
    * BSD-317: Hybrid-Notion-Import. Anders als `commitImport` läuft er in vielen Schritten: die Zuordnung vorläufiger
    * Datei-IDs bleibt deshalb stehen (jeder Schritt schreibt nur die Verweise um, die er enthält).
    */
-  private hybridStructure(wire: HybridStructureWire, parent?: string): HybridStructureResult {
+  private hybridStructure({ commitHybridStructure }: Awaited<ReturnType<typeof transfer>>, wire: HybridStructureWire, parent?: string): HybridStructureResult {
     const r = commitHybridStructure(this.store, remapAssetRefs(wire, this.importedAssetIDs), parent);
     if (this.store.isReadOnly) throw new Error(this.store.writeFailure?.message || "The workspace is read-only.");
     return r;
   }
 
-  private hybridContent(batch: HybridPageContent[]): HybridContentResult {
+  private hybridContent({ commitHybridContent }: Awaited<ReturnType<typeof transfer>>, batch: HybridPageContent[]): HybridContentResult {
     const r = commitHybridContent(this.store, remapAssetRefs(batch, this.importedAssetIDs));
     if (this.store.isReadOnly) throw new Error(this.store.writeFailure?.message || "The workspace is read-only.");
     this.importCreatedHashes.clear();
@@ -2059,6 +2195,7 @@ export class StoreHost {
 
   private async commitImport(packed: ImportPayload | PackedImportPayload, parent?: string): Promise<ImportSummary> {
     // BSD-665: hier (Store-Worker) auspacken, nicht im Hauptthread.
+    const { commitImportPayload, unpackImportPayload } = await transfer();
     const payload = unpackImportPayload(packed);
     const map = new Map<string, string>(this.importedAssetIDs);
     this.importedAssetIDs.clear();
@@ -2144,6 +2281,8 @@ export class StoreHost {
 
   stop() {
     this.stopped = true;
+    clearTimeout(this.prepareTimer);
+    for (const ready of this.preparedWaiters.splice(0)) ready();
     this.outlineLane.stop();
     this.agentsLane.stop();
     this.writes?.stop();

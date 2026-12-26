@@ -3,7 +3,8 @@
 import { createPage, MemoryPersistence, setFavorite, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { addWelcomeGuides } from "./welcomeGuides.js";
-import { createWelcomePage, dropWelcomeWhenJoining, untouchedWelcome } from "./welcomePage.js";
+import { dropWelcomeWhenJoining, untouchedWelcome } from "./welcomePage.js";
+import { createWelcomePage } from "./welcomeStart.js";
 
 const fresh = () => {
   const store = new WorkspaceStore({ node: "a", persistence: new MemoryPersistence() });

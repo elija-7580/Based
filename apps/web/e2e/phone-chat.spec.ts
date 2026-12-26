@@ -143,8 +143,8 @@ test("Befehle, Bearbeiten und das Menü am Feld", async ({ page }) => {
   await expect.poll(async () => (await turns(page))[0]).toMatchObject({ tag: "Deep research", runs: [{ t: "best CRM" }] });
   // Ohne Websuche scheitert sie, und das steht da.
   await expect.poll(async () => (await answer(page))?.tools?.length || (await answer(page))?.notes?.length || 0).toBeGreaterThan(0);
-  // „Edit message“ ist gesperrt, solange die Antwort noch läuft.
-  await expect.poll(async () => (await turns(page))[0]!.tools?.find((t) => t.id === "edit")?.disabled ?? false).toBe(false);
+  // Die Meldung kann da sein, bevor der Lauf endet; so lange ist „Edit message“ gesperrt.
+  await expect.poll(async () => (await turns(page))[0]!.tools?.find((t) => t.id === "edit")).toEqual({ id: "edit", label: "Edit message", symbol: "pencil" });
   await act(page, "chat", "tool", (await turns(page))[0]!.id, "edit");
   await expect.poll(async () => (await chat(page))!.notes.map((n) => n.id)).toContain("editing");
   expect((await chat(page))!.field.draft.text).toContain("best CRM");

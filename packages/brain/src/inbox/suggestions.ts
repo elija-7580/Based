@@ -10,13 +10,14 @@ import { derivedID } from "@based/core";
 import type { CalendarEvent } from "../calendar/ics.js";
 import { dayStart } from "../home/brief.js";
 import type { DueItem } from "../home/due.js";
-import { toMs, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
+import { toMs } from "../agents/basics.js";
+import type { Rec, RunData, ScheduleData } from "../agents/records.js";
 import { resultLine } from "../agents/resultLine.js";
 import { parseSchedule } from "../agents/schedule.js";
 import { Permissions } from "../agents/permissions.js";
 import { approvalText } from "../agents/approvalText.js";
 import { runActorName } from "../agents/squads.js";
-import { needsUser } from "../agents/task.js";
+import { needsUser } from "../agents/taskState.js";
 import type { TaskSource } from "./notifications.js";
 
 export const SUGGESTION_TYPE = "suggestion";

@@ -7,7 +7,7 @@
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton } from "@based/ui/astryx";
 import { useState } from "react";
-import { PagePickerDialog } from "../components/MoveDialog.js";
+import { PagePickerDialog } from "../components/viewParts.js";
 import { Icon } from "../icons.js";
 import { startPage } from "../shell/storage.js";
 import type { ShellState } from "../worker/client.js";

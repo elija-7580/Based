@@ -48,9 +48,15 @@ globalThis.addEventListener("activate", (event) => {
     .filter((key) => key.startsWith(prefix) && key !== current).map((key) => caches.delete(key)))));
 });
 
+// A cache that never answers must not hold up the start: after this long the network serves the file.
+const CACHE_WAIT_MS = 3000;
+
 async function read(url) {
-  try { return await caches.match(url, { cacheName: current }); }
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, CACHE_WAIT_MS); });
+  try { return await Promise.race([caches.match(url, { cacheName: current }), late]); }
   catch { return undefined; }
+  finally { clearTimeout(timer); }
 }
 
 // Once opened, deferred views work offline too. Never persist an unverified fallback response.

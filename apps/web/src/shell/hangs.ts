@@ -188,8 +188,12 @@ export function waitedFor(t0: number, t1: number, list: readonly { op: string; m
   return best && best.ms * 3 >= t1 - t0 ? best.op : undefined;
 }
 
+/** War die Seite seit `t0` verborgen? Dann hat auf die Antwort niemand gewartet, und ein Hänger bleibt ungemessen. */
+let hiddenSince: (t0: number) => boolean = () => false;
+
 /** Store-Anfrage beantwortet (aus StoreClient): über 1 s → Hänger „worker“ mit Operationsnamen. */
 export function noteStoreRequest(op: string, t0: number, t1: number) {
+  if (hiddenSince(t0)) return;
   const ms = t1 - t0 - hangMonitor.blockedBetween(t0, t1);
   if (ms < hangMonitor.thresholds.worker) return;
   const behind = waitedFor(t0, t1);
@@ -283,6 +287,9 @@ export function installHangMonitor(win: Window & typeof globalThis = globalThis 
     overhead.busyMs += perfNow() - t;
   };
   const visible = () => win.document.visibilityState === "visible";
+  let shownAt = visible() ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY;
+  hiddenSince = (t0) => !visible() || t0 < shownAt;
+  win.document.addEventListener("visibilitychange", () => { if (visible()) shownAt = perfNow(); });
   const focused = () => { try { return win.document.hasFocus(); } catch { return true; } };
   const watch = () => {
     stopChain();

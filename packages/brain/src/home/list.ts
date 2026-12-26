@@ -5,9 +5,9 @@
 // braucht, steht in einer Liste – was auf den Nutzer wartet, was Agenten gerade tun, fällige Zeilen aus den
 // Datenbanken, Termine, zuletzt Fertiges – nach Zeit gruppiert. Rein, ohne DOM und ohne Uhr; nichts davon wird
 // gespeichert. Andere Quellen (z. B. Benachrichtigungen) reichen fertige Einträge über `extra` herein.
-import { dateText } from "@based/core";
 import type { CalendarEvent } from "../calendar/ics.js";
 import { dayStart } from "./brief.js";
+import { dayText } from "./dayText.js";
 import type { DueItem } from "./due.js";
 import type { InboxRow } from "../inbox/notifications.js";
 import type { AgentStore } from "../agents/store.js";
@@ -338,8 +338,8 @@ export function homeItemTime(it: Pick<HomeItem, "group" | "atMs" | "allDay" | "k
     return mins < 1 ? "just now" : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h`;
   }
   const sameDay = dayStart(it.atMs) === dayStart(nowMs);
-  if (it.group === "earlier") return dateText(d, { weekday: "short", day: "numeric", month: "short" });
+  if (it.group === "earlier") return dayText(it.atMs, "weekdayDay");
   if (it.group === "today" || it.group === "tomorrow" || (it.group === "finished" && sameDay)) return it.allDay ? "" : clock;
-  const day = dateText(d, short && it.group === "week" ? { weekday: "short" } : short && it.group === "overdue" ? { day: "numeric", month: "short" } : { weekday: "short", day: "numeric", month: "short" });
+  const day = dayText(it.atMs, short && it.group === "week" ? "weekday" : short && it.group === "overdue" ? "day" : "weekdayDay");
   return it.allDay || it.group === "overdue" ? day : `${day} ${clock}`;
 }

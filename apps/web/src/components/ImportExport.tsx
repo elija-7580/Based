@@ -7,6 +7,7 @@ import { BasedButton, BasedSwitcher } from "@based/ui/astryx";
 import { useReturnFocus } from "@based/ui/native";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { download } from "../shell/download.js";
 import { exportStylesheet } from "../shell/exportCss.js";
 import { useModalFocus } from "../shell/modalFocus.js";
 import { printHTML } from "../shell/print.js";
@@ -14,19 +15,6 @@ import type { StoreClient } from "../worker/client.js";
 import { CopyReport, NotionImport } from "./NotionImport.js";
 import { ImportCancelledError, prepareInWorker, readFiles, type PreparingImport } from "../worker/importClient.js";
 import type { ExportFile, ImportSummary, PageExportFormat, WorkspaceExportFormat } from "../worker/interop.js";
-
-/** Datei im Browser herunterladen. */
-export function download(file: Omit<ExportFile, "summary"> & Partial<Pick<ExportFile, "summary">>) {
-  const url = URL.createObjectURL(new Blob([file.data as BlobPart], { type: file.mime }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = file.name;
-  a.style.display = "none";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 function Dialog({ title, onClose, busy, children }: { title: string; onClose: () => void; busy?: boolean; children: ReactNode }) {
   const id = useId();
