@@ -306,13 +306,11 @@ struct ComposeSheet: View {
         store.act(.compose, seat: seat, "set", "subject", new)
     }
 
-    /// Return only puts a break in, perhaps in place of words chosen before, and at the end iOS may correct the last word
-    /// with it. Whatever brings words of its own was put in.
+    /// Return only puts a break in, perhaps in place of words chosen before. At the end it is always meant: iOS may correct the
+    /// last word with it, and on a busy phone the letters before it arrive in the same step.
     private static func returned(_ old: String, _ parts: [Substring]) -> Bool {
         guard parts.count == 2 else { return false }
-        if old.hasPrefix(parts[0]), old.hasSuffix(parts[1]), parts[0].count + parts[1].count <= old.count { return true }
-        guard parts[1].isEmpty, let last = old.split(whereSeparator: \.isWhitespace).last else { return false }
-        return parts[0].hasPrefix(old[..<last.startIndex]) && !parts[0].dropFirst(old.distance(from: old.startIndex, to: last.startIndex)).contains(where: \.isWhitespace)
+        return parts[1].isEmpty || old.hasPrefix(parts[0]) && old.hasSuffix(parts[1]) && parts[0].count + parts[1].count <= old.count
     }
 
     private func quotes(_ quoted: String) -> some View {
