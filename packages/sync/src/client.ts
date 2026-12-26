@@ -3,6 +3,7 @@
 // mit Server-Sequenz als Cursor, Long-Poll auf /sync/v2/wait, Push 1,5 s nach der letzten lokalen Änderung.
 // Nur Protokoll v2 (der TS-Client kommt nach v2; ein Server ohne v2 ist ein Fehler, kein Rückfall auf v1).
 import {
+  arrivedText,
   compareStamps,
   keyOf,
   mergeConcurrentBlock,
@@ -277,7 +278,10 @@ function nearest(theirs: WireRecord, known: BlockBase, later: readonly BlockBase
     const d = textDistance(text(b.record), text(theirs));
     if (d < least || (d === least && includesEdit(first.record, b.record, theirs))) [best, least] = [b, d];
   }
-  return best;
+  if (best === known || best.record.kind !== "block") return best;
+  // Vielleicht kam nur ein Teil davon an: Der Rest ist weiter eine eigene Änderung, sonst gälte er als dort gelöscht
+  const whole = text(best.record), arrived = arrivedText(text(known.record), whole, text(theirs));
+  return textDistance(whole, arrived) === 0 ? best : { ...best, record: { ...best.record, data: { ...best.record.data, text: arrived } } };
 }
 
 /** Stempel zu diesem Block aus `had` oder `blind` einer Antwort. */
