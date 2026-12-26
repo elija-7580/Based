@@ -24,7 +24,7 @@ let serverURL: string;
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browserName }) => {
-  const port = 20_000 + webPort + 1700 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 5800 + (browserName === "webkit" ? 100 : 0);
   serverURL = `http://127.0.0.1:${port}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-company-"));
   clock = new ServerClock(["--db", join(dataDir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", `http://localhost:${webPort}`], { ...process.env, BASED_TOKEN: TOKEN, BASED_LOG_LEVEL: "warning" });
