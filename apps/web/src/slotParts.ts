@@ -4,7 +4,7 @@
 // Steckplätze für Editor, Datenbank und Zeilenverlauf, deren Code erst nach dem Start kommt (pageParts.tsx).
 import { meetingHost } from "./editorSlot.js";
 import { part, type Part } from "./shell/part.js";
-import type { DatabaseViewProps, PageEditorProps, RowActivityProps } from "./slots.js";
+import type { DatabaseViewProps, PageEditorProps, RowActivityProps, RunBodyProps } from "./slots.js";
 import type { StoreClient } from "./worker/client.js";
 import { loadReplicas } from "./worker/client.js";
 
@@ -29,6 +29,7 @@ function loadPageParts(): Promise<PageParts> {
 export const PageEditorPart: Part<PageEditorProps> = part(() => loadPageParts().then((m) => m.ShellPageEditor));
 export const DatabaseViewPart: Part<DatabaseViewProps> = part(() => loadPageParts().then((m) => m.ShellDatabaseView));
 export const RowActivityPart: Part<RowActivityProps> = part(() => loadPageParts().then((m) => m.TaskRowExtras));
+export const RunBodyPart: Part<RunBodyProps> = part(() => loadPageParts().then((m) => m.RunBody));
 
 /** Alle drei bereit machen: danach zeichnet jeder sofort. */
 export const slotParts = { preload: () => Promise.all([PageEditorPart, DatabaseViewPart, RowActivityPart].map((p) => p.preload())).then(() => undefined) };
