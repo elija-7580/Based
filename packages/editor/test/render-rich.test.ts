@@ -2,7 +2,7 @@
 // BSD-400: renderRich ändert beim Tippen nur den Text der vorhandenen Knoten (gleicher Aufbau), sonst baut es neu.
 import { describe, expect, it } from "vitest";
 import type { RichText } from "@based/core";
-import { renderRich } from "../src/blocks/dom.js";
+import { offsetOf, pointAt, renderRich, selectionIn, setSelectionIn } from "../src/blocks/dom.js";
 
 const fresh = (text: RichText) => {
   const el = document.createElement("div");
@@ -43,5 +43,25 @@ describe("renderRich", () => {
     const blue: RichText = [{ t: "x", m: { color: "blue" } }];
     renderRich(el, blue);
     expect(el.innerHTML).toBe(fresh(blue));
+  });
+});
+
+describe("Stellen neben einer Erwähnung", () => {
+  const mention = { t: "Plan", m: {}, mention: { page: { _0: "p1" } } };
+  it("am Feld selbst gemessen: vorn bleibt vorn, dahinter ist dahinter", () => {
+    const el = document.body.appendChild(document.createElement("div"));
+    renderRich(el, [mention, { t: " done" }] as RichText, { pageTitle: () => "A much longer title" });
+    for (const at of [0, 4, 5, 9]) {
+      const p = pointAt(el, at);
+      expect(offsetOf(el, p.node, p.offset)).toBe(at);
+    }
+    setSelectionIn(el, 0, 4);
+    expect(selectionIn(el)).toEqual({ from: 0, to: 4, backward: false });
+    // in der Erwähnung zählt ihre Länge im Text, nicht der angezeigte Titel
+    const atom = el.querySelector("[data-atom]")!;
+    expect([offsetOf(el, atom, 0), offsetOf(el, atom, 2)]).toEqual([0, 4]);
+    renderRich(el, [{ t: "see " }, mention] as RichText);
+    expect(offsetOf(el, el, 1)).toBe(4);
+    expect(offsetOf(el, el, 2)).toBe(8);
   });
 });

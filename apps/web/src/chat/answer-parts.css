@@ -39,14 +39,16 @@
 .answer-row .backlink-icon :is(svg, .bx-phosphor) { width: var(--icon-sm); height: var(--icon-sm); }
 .answer-row .connected-label { margin-inline-start: auto; flex: none; }
 .chat-text .answer-row[data-gone] .backlink-title { color: var(--muted); }
-.chat-text [role="paragraph"]:has(> .answer-row) { margin-block: 0; margin-inline: calc(-1 * var(--space-2)); }
-.chat-text [role="paragraph"]:has(> .answer-row) + :not(:has(> .answer-row)) { margin-block-start: var(--space-2); }
-.chat-text :not(:has(> .answer-row)) + [role="paragraph"]:has(> .answer-row) { margin-block-start: var(--space-2); }
+/* `data-object-row` setzt ObjectRow an seinen Absatz und seine Listenpunkte (AnswerParts.tsx): über `:has()` kostete die
+   Regel bei jedem getippten Zeichen der App (ci/css-speed.test.mjs). */
+.chat-text [role="paragraph"][data-object-row] { margin-block: 0; margin-inline: calc(-1 * var(--space-2)); }
+.chat-text [role="paragraph"][data-object-row] + :not([data-object-row]) { margin-block-start: var(--space-2); }
+.chat-text :not([data-object-row]) + [role="paragraph"][data-object-row] { margin-block-start: var(--space-2); }
 /* Im Listenpunkt ersetzt die Zeile den Punkt; Nummern bleiben stehen. */
-.chat-text ul > li:has(.answer-row) > span:first-child { display: none; }
-.chat-text li:has(.answer-row) > span:last-child, .chat-text li:has(.answer-row) > span:last-child > span { flex: 1; min-width: 0; display: block; }
+.chat-text ul > li[data-object-row] > span:first-child { display: none; }
+.chat-text li[data-object-row] > span:last-child, .chat-text li[data-object-row] > span:last-child > span { flex: 1; min-width: 0; display: block; }
 .chat-text ul:has(> li .answer-row) { padding-inline-start: 0; margin-inline: calc(-1 * var(--space-2)); }
-.chat-text ul > li:has(.answer-row) { padding: 0; }
+.chat-text ul > li[data-object-row] { padding: 0; }
 
 /* Code: rollt waagerecht, bricht nicht mitten im Wort. Tabellen rollen in sich. */
 .answer-code { margin-block: var(--space-2); min-width: 0; max-width: 100%; }

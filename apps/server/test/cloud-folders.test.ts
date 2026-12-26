@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { cloudSource, type CloudFolder } from "../src/cloud-folders.js";
+import { cloudSource, createCloudCopy, type CloudFolder } from "../src/cloud-folders.js";
 import { auth, get, post, startApp } from "./helpers.js";
 
 const cleanup: (() => Promise<void>)[] = [];
@@ -94,5 +94,14 @@ describe("Approved cloud folders", () => {
     expect(results.find((r) => r.status === 201)?.body).toEqual({ path: "Photos/export.txt", size: 6 });
     expect(readFileSync(join(folder, "Photos", "export.txt"))).toEqual(content);
     expect(readFileSync(app.assets.locate(hash)!.path)).toEqual(content);
+  });
+
+  it("leaves no unfinished copy behind and keeps an existing file", async () => {
+    const { folder } = await setup();
+    const photos = join(folder, "Photos");
+    await expect(createCloudCopy(folder, "Photos", "scan.pdf", { not: "bytes" } as unknown as Buffer)).rejects.toThrow();
+    expect(readdirSync(photos)).toEqual(["sample.txt"]);
+    await expect(createCloudCopy(folder, "Photos", "sample.txt", Buffer.from("other"))).rejects.toThrow();
+    expect(readFileSync(join(photos, "sample.txt"), "utf8")).toBe("photo");
   });
 });

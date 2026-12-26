@@ -77,7 +77,7 @@ struct HourGrid: View {
             ForEach(visible, id: \.self) { day in
                 let today = day == model.today
                 HStack(spacing: 6) {
-                    Text(DayName.name(day)).foregroundStyle(today ? Palette.action : Palette.quiet)
+                    Text(DayName.name(day)).foregroundStyle(today ? Palette.accent : Palette.quiet)
                     Text(DayName.number(day)).fontWeight(.semibold).monospacedDigit().foregroundStyle(today ? Color.white : Color.primary)
                         .padding(.horizontal, today ? 7 : 0).frame(minHeight: 26).background(today ? Palette.action : .clear, in: Capsule())
                 }

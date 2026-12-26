@@ -1,9 +1,9 @@
 // Schwebende Seitengliederung am rechten Rand: ein Balken je Überschrift, bei Hover (oder Tastaturfokus) klappt die
 // Liste mit den Titeln auf; Klick scrollt zur Überschrift, die aktuelle Position ist markiert. Pro Seite abschaltbar
 // (`props.format.hideOutline`, wie Swift).
-import { activeHeadingIndex, headingOutline, type OutlineHeading, type WorkspaceStore } from "@based/core";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useStoreRevision } from "./env.js";
+import { activeHeadingIndex, type WorkspaceStore } from "@based/core";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { OutlineHeadings } from "./outlineHeadings.js";
 
 /** Abstand vom oberen Rand, ab dem eine Überschrift als „erreicht“ gilt (Anteil der Höhe des Sichtbereichs). */
 const ACTIVE_FRACTION = 0.25;
@@ -50,11 +50,12 @@ export function scrollToHeading(root: HTMLElement | null, id: string): void {
   el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
 }
 
-export function PageOutline(props: { store: WorkspaceStore; pageID: string; container: HTMLElement | null }) {
+/** `memo`: Der Editor zeichnet bei jeder Taste; die Gliederung nur, wenn sich eine Überschrift ändert. */
+export const PageOutline = memo(function PageOutline(props: { store: WorkspaceStore; pageID: string; container: HTMLElement | null }) {
   const { store, pageID, container } = props;
-  const revision = useStoreRevision(store);
-  const headings = useMemo((): OutlineHeading[] => headingOutline(store, pageID), [store, pageID, revision]);
-  const hidden = isOutlineHidden(store, pageID);
+  const source = useMemo(() => new OutlineHeadings(store, pageID), [store, pageID]);
+  const headings = useSyncExternalStore(source.subscribe, source.get);
+  const hidden = useSyncExternalStore(source.subscribe, () => isOutlineHidden(store, pageID));
   const [active, setActive] = useState(0);
   const ids = headings.map((h) => h.id).join("\u0001");
   const idsRef = useRef<string[]>([]);
@@ -64,17 +65,21 @@ export function PageOutline(props: { store: WorkspaceStore; pageID: string; cont
     if (hidden || !container || idsRef.current.length === 0) return;
     const scroller = scrollParent(container);
     let frame = 0;
+    let found = new Map<string, HTMLElement>();
     const measure = () => {
       frame = 0;
       const top = scroller instanceof Window ? 0 : scroller.getBoundingClientRect().top;
       const height = scroller instanceof Window ? window.innerHeight : scroller.clientHeight;
       // Ein Durchgang über die Blöcke statt einer Suche je Überschrift: Die Suche lief je Überschrift über die ganze
       // Seite – bei jedem Scroll-Frame (18.11., 2 000 Blöcke mit 220 Überschriften: 70 ms je Messung).
-      const wanted = new Set(idsRef.current);
-      const found = new Map<string, HTMLElement>();
-      for (const el of container.querySelectorAll<HTMLElement>(".bx2-block[data-block-id]")) {
-        const id = el.getAttribute("data-block-id")!;
-        if (wanted.has(id) && !found.has(id)) found.set(id, el);
+      // Und nur, wenn eine der gemerkten Zeilen fehlt oder ausgetauscht wurde.
+      if (!idsRef.current.every((id) => { const el = found.get(id); return el?.isConnected && el.getAttribute("data-block-id") === id; })) {
+        const wanted = new Set(idsRef.current);
+        found = new Map();
+        for (const el of container.querySelectorAll<HTMLElement>(".bx2-block[data-block-id]")) {
+          const id = el.getAttribute("data-block-id")!;
+          if (wanted.has(id) && !found.has(id)) found.set(id, el);
+        }
       }
       const tops = idsRef.current.map((id) => {
         const el = found.get(id);
@@ -122,7 +127,8 @@ export function PageOutline(props: { store: WorkspaceStore; pageID: string; cont
         n.style.setProperty("--bx-outline-mid", `${box.top + box.height / 2}px`);
         n.style.setProperty("--bx-outline-room", `${box.height}px`);
       }
-      const text = container.querySelector("[data-testid=block-editor]") ?? container;
+      // Meist ist der Rahmen selbst der Editor: dann nicht durch alle Blöcke suchen.
+      const text = container.matches("[data-testid=block-editor]") ? container : container.querySelector("[data-testid=block-editor]") ?? container;
       // Block-Editor: der Rahmen hat innen Platz für Griff und Ränder – maßgeblich ist die Textspalte (ohne Innenabstand)
       const textRight = text.getBoundingClientRect().right - (parseFloat(getComputedStyle(text).paddingRight) || 0);
       setCramped(n.getBoundingClientRect().left < textRight);
@@ -158,4 +164,4 @@ export function PageOutline(props: { store: WorkspaceStore; pageID: string; cont
       </ul>
     </nav>
   );
-}
+});

@@ -129,3 +129,24 @@ it("bestehende Anhänge bleiben lesbar, auch nach Kopieren, Löschen und Undo du
   expect(await again.file(other, g)).toBe(200);
   expect(again.app.share.assets.unproven(keyOf("block", "bad"), other)).toBe(false);
 });
+
+it("ein Gast kann nur bis zu seiner Grenze hochladen; der Besitzer und andere Gäste nicht davon betroffen", async () => {
+  const { app, upload, guest } = await setup({ guestStorageBytes: 1000 });
+  const shared = app.pages.create({ title: "Shared", markdown: "Hi" });
+  const a = await guest(shared, "edit"), b = await guest(shared, "edit");
+  const bytes = (c: string, n: number) => Buffer.from(c.repeat(n));
+  expect(await upload(bytes("a", 600), a)).toBe(200);
+  // Dieselbe Datei noch einmal zählt nicht doppelt, ein gescheiterter Versuch gar nicht.
+  expect(await upload(bytes("a", 600), a)).toBe(200);
+  expect(await upload(bytes("x", 300), a, sha(Buffer.from("other")))).toBe(422);
+  expect(await upload(bytes("b", 401), a)).toBe(413);
+  expect(await upload(bytes("b", 400), a)).toBe(200);
+  expect(await upload(bytes("c", 1), a)).toBe(413);
+  expect(await upload(bytes("c", 900), b)).toBe(200);
+  expect(await upload(bytes("d", 5000), auth)).toBe(200);
+  // Aufgeräumte Dateien geben ihren Platz frei; Angefangenes zählt mit der angekündigten Größe.
+  app.assets.collect(new Set(), 0);
+  const part = async (c: string) => (await fetch(`${app.url}/sync/v2/asset/${sha(bytes(c, 700))}?offset=0&total=700`, { method: "PUT", headers: a, body: bytes(c, 10) })).status;
+  expect(await part("e")).toBe(202);
+  expect(await part("f")).toBe(413);
+});

@@ -56,6 +56,34 @@ test("↑ im leeren Feld bearbeitet die letzte Nachricht; Senden ersetzt sie und
   await input(page).press("Escape");
   await expect(panel(page).getByTestId("chat-editing")).toHaveCount(0);
   await expect(input(page)).toHaveValue("");
+  // Was schon im Feld stand, kommt nach dem Bearbeiten zurück
+  await input(page).fill("Half a thought");
+  await panel(page).getByTestId("chat-edit").first().click();
+  await expect(input(page)).toHaveValue("First question");
+  await input(page).press("Escape");
+  await expect(input(page)).toHaveValue("Half a thought");
+});
+
+test("Bearbeiten nimmt einen angefangenen Entwurf nicht mit; Tab führt nach einem ganzen Befehl weiter", async ({ page }) => {
+  await useScript(page, [[{ text: "First answer." }], [{ text: "Better answer." }]]);
+  await page.keyboard.press(`${mod}+j`);
+  await ask(page, "First question", 1);
+  await input(page).fill("half a thought");
+  await panel(page).getByTestId("chat-edit").first().click();
+  await expect(input(page)).toHaveValue("First question");
+  await input(page).press("Escape");
+  await expect(input(page)).toHaveValue("half a thought");
+  await panel(page).getByTestId("chat-edit").first().click();
+  await input(page).fill("First question, sharper");
+  await input(page).press("Enter");
+  await expect(answers(page)).toContainText("Better answer.");
+  await expect(input(page)).toHaveValue("half a thought");
+  await input(page).fill("/ne");
+  await input(page).press("Tab");
+  await expect(input(page)).toHaveValue("/new");
+  await input(page).press("Tab");
+  await expect(input(page)).not.toBeFocused();
+  await expect(panel(page).getByTestId("chat-commands")).toHaveCount(0);
 });
 
 test("Regenerate behält die alte Fassung zum Blättern", async ({ page }) => {

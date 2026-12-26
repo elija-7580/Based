@@ -11,6 +11,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { LibraryTypeBadge } from "../components/LibraryTypeBadge.js";
 import { LibraryTypes } from "./LibraryTypes.js";
 import { AreaActions } from "../shell/AreaActions.js";
+import { useListPreference } from "../shell/batchSelection.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { IconView } from "@based/editor";
@@ -22,19 +23,20 @@ import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { LIBRARY_PRESETS, duplicateTitleKeys, filterLibrary, type LibraryItem, type LibraryType, type LibraryKind, type LibraryQuery, type LibrarySort } from "@based/core";
 import { VirtualList } from "@based/ui";
-import { BasedEmpty, BasedField, SystemMenuButton } from "@based/ui/astryx";
+import { BasedConfirm, BasedEmpty, BasedField, SystemMenuButton } from "@based/ui/astryx";
 import { systemUI, type MenuEntry } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
 import { Icon, type IconName } from "../icons.js";
-import { movedToTrash } from "../shell/pageUndo.js";
+import { keepItems, lastItems } from "./libraryItems.js";
+import { lastStep, subscribeSteps, trashedOf } from "../shell/pageUndo.js";
 import { fromSwift, relative } from "../shell/format.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { NativeLibrary } from "../mobile/NativeLibrary.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import "./library.css";
 import { objectAttr } from "../shell/objects.js";
-import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
+import { PHONE_LAYOUT_QUERY, useIsPhone } from "../phone/usePhoneLayout.js";
 
 const KIND_LABEL: Record<LibraryKind, string> = { page: "Page", database: "Database", row: "Row" };
 const KIND_ICON: Record<LibraryKind, IconName> = { page: "page", database: "database", row: "page" };
@@ -76,6 +78,12 @@ function FilterMenu({ label, value, items }: { label: string; value: string; ite
   return <SystemMenuButton label={name} variant="secondary" entries={entries}>{value}</SystemMenuButton>;
 }
 
+/** Ein gemerkter Schalter (shell/batchSelection.tsx merkt sich Text). */
+function useFlag(key: string): [boolean, (on: boolean) => void] {
+  const [value, set] = useListPreference(key);
+  return [value === "on", (on) => set(on ? "on" : "")];
+}
+
 interface Props {
   client: StoreClient;
   state: ShellState;
@@ -89,17 +97,23 @@ interface Props {
 export const Library = guarded("Library", LibraryContent);
 function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Props) {
   const sideShown = useAreaSidebarShown();
-  const [items, setItems] = useState<LibraryItem[] | undefined>();
+  const isPhone = useIsPhone();
+  const [items, setItems] = useState<LibraryItem[] | undefined>(() => lastItems(client));
+  /** Die Liste kommt aus dem laufenden Besuch, nicht vom letzten (für Tests und Messungen). */
+  const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState<string | undefined>();
-  const [text, setText] = useState("");
-  const [type, setType] = useState(DEFAULT_TYPE);
+  // Suche, Filter und Sortierung bleiben stehen, wenn man etwas öffnet und zurückkommt (dieser Tab, diese Sitzung).
+  const [text, setText] = useListPreference("library.search");
+  const [type, setType] = useListPreference("library.type", DEFAULT_TYPE);
   const [managing, setManaging] = useState(false);
   const [revision, setRevision] = useState(0);
-  const [section, setSection] = useState<string | undefined>();
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [sameTitle, setSameTitle] = useState(false);
-  const [sort, setSort] = useState<LibrarySort>("edited");
-  const [ascending, setAscending] = useState(false);
+  const [section, setPlace] = useListPreference("library.place");
+  const setSection = (id: string | undefined) => setPlace(id ?? "");
+  const [favoritesOnly, setFavoritesOnly] = useFlag("library.favorites");
+  const [sameTitle, setSameTitle] = useFlag("library.sameTitle");
+  const [keptSort, setSort] = useListPreference("library.sort", "edited");
+  const sort: LibrarySort = SORTS.find((s) => s.id === keptSort)?.id ?? "edited";
+  const [ascending, setAscending] = useFlag("library.ascending");
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [moving, setMoving] = useState(false);
   const [notice, setNotice] = useState<string | undefined>();
@@ -110,8 +124,8 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   useEffect(() => {
     let alive = true;
     const t = setTimeout(() => {
-      client.library(true).then((list) => alive && (setItems(list), setFailed(undefined)), (e: Error) => alive && setFailed(e.message));
-    }, items === undefined ? 0 : 120);
+      client.library(true).then((list) => alive && (setItems(keepItems(client, list)), setLoaded(true), setFailed(undefined)), (e: Error) => alive && setFailed(e.message));
+    }, loaded ? 120 : 0);
     return () => {
       alive = false;
       clearTimeout(t);
@@ -120,12 +134,12 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
 
   const sections = state.outline?.sections ?? [];
   // Der gewählte Teamspace kann inzwischen gelöscht sein
-  const activeSection = section !== undefined && sections.some((s) => s.id === section) ? section : undefined;
+  const activeSection = section !== "" && sections.some((s) => s.id === section) ? section : undefined;
   const query: LibraryQuery = useMemo(() => {
-    const q: LibraryQuery = { text, kinds: TYPE_FILTERS.find((t) => t.id === type)?.kinds ?? [], favoritesOnly, onlyDuplicateTitles: sameTitle, sort, ascending };
+    const q: LibraryQuery = { text, kinds: TYPE_FILTERS.find((t) => t.id === type)?.kinds ?? [], favoritesOnly, sort, ascending };
     if (activeSection !== undefined) q.section = activeSection;
     return q;
-  }, [text, type, activeSection, favoritesOnly, sameTitle, sort, ascending]);
+  }, [text, type, activeSection, favoritesOnly, sort, ascending]);
   const sources = useMemo(() => (items ?? []).filter(i => i.source).sort((a, b) =>
     Number(!!b.libraryType) - Number(!!a.libraryType) || a.title.localeCompare(b.title)), [items]);
   const types = useMemo(() => {
@@ -135,10 +149,14 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     return [...byName.values()].sort((a, b) => (order.get(a.name) ?? order.size) - (order.get(b.name) ?? order.size) || a.name.localeCompare(b.name));
   }, [items]);
   const custom = types.find(t => type === "type:" + t.name);
-  const rows = useMemo(() => {
+  const scope = useMemo(() => {
     const visible = custom ? items?.filter(item => item.libraryType?.name === custom.name) : items;
     return filterLibrary(visible ?? [], query);
   }, [items, query, custom]);
+  // Gleiche Titel gelten für das, was Art, Ort, Favoriten und Suche übrig lassen: sonst versprach „More“ 68, die Liste
+  // zeigte 12, und zu mancher Seite fehlte das Gegenstück, weil es eine ausgeblendete Zeile war.
+  const duplicates = useMemo(() => duplicateTitleKeys(scope).size, [scope]);
+  const rows = useMemo(() => (sameTitle ? filterLibrary(scope, { onlyDuplicateTitles: true, sort, ascending }) : scope), [scope, sameTitle, sort, ascending]);
   const filterType = (target: LibraryType) => {
     setType("type:" + target.name);
     setManaging(false);
@@ -149,7 +167,6 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     setSelected(new Set());
   };
   useEffect(() => { if (items && type.startsWith("type:") && !custom) setType(DEFAULT_TYPE); }, [custom, type, items]);
-  const duplicates = useMemo(() => (items ? duplicateTitleKeys(items).size : 0), [items]);
 
   // Auswahl: nur, was es noch gibt
   useEffect(() => {
@@ -210,7 +227,19 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   const allFavorite = n > 0 && items !== undefined && ids.every((id) => items.find((i) => i.id === id)?.favorite);
   // Kein Nachfragen (docs/quality/checklist.md: nur endgültiges Löschen fragt): der Hinweis „Moved to Trash · Undo“
   // und ⌘Z holen die Seiten zurück (components/PageUndo.tsx).
-  const trash = () => run(`Moved ${things(n)} to Trash.`, async () => { await client.command({ op: "trash", ids }); movedToTrash(ids, undefined, client); }, false, `Moving ${things(n)} to Trash…`);
+  // Ausgewähltes, das Suche oder Filter gerade verbergen, geht nie ungesehen mit (Astra, 26.12.2026).
+  const [confirmHidden, setConfirmHidden] = useState(false);
+  const trash = () => (hidden > 0 ? setConfirmHidden(true) : void trashNow());
+  // Die Meldung zählt, was wirklich ging: Geschütztes oder ein Fehler bleibt ausgewählt, den Grund sagt der Hinweis dazu.
+  const moveToTrash = async (list: readonly string[]) => {
+    if (working) return;
+    setWorking(`Moving ${things(list.length)} to Trash…`);
+    const done = await trashedOf(client, list);
+    setNotice(done.length ? `Moved ${things(done.length)} to Trash.` : undefined);
+    if (done.length) setSelected((prev) => new Set(done.length < list.length ? [...prev].filter((id) => !done.includes(id)) : []));
+    setWorking(undefined);
+  };
+  const trashNow = () => moveToTrash(ids);
 
   const typeItems: DropdownMenuOption[] = TYPE_FILTERS.map((t) => ({ id: t.id, label: t.label, icon: type === t.id ? check : none, onClick: () => setType(t.id) }));
   if (types.length) typeItems.push({ type: "divider" }, ...types.map(t => ({
@@ -252,8 +281,10 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
           <CheckboxInput label={`Select ${item.title}`} isLabelHidden value={isSelected} onChange={() => toggle(item.id, false)} />
         </span>
         <span className="lib-icon" aria-hidden="true"><IconView icon={item.icon} fallback={<Icon name={KIND_ICON[item.kind]} size={16} />} /></span>
-        <button {...keys.titleProps(i)} type="button" className="lib-title link-button" title={item.title} onClick={() => onOpenPage(item.id)}>
+        <button {...keys.titleProps(i)} type="button" className="lib-title link-button" title={item.parentID ? `${item.title} (in ${item.location})` : item.title} onClick={() => onOpenPage(item.id)}>
           <span className="lib-title-text">{item.title}</span>
+          {/* Fehlt die Spalte „Location“, sagt die Zeile selbst, woher sie kommt: „Bake bread“ steht sonst zwölfmal gleich da. */}
+          {item.parentID ? <span className="lib-from t-desc" aria-hidden="true">{item.location}</span> : null}
           {item.favorite ? <span className="lib-fav" role="img" aria-label="Favorite"><Icon name="star" size={14} filled /></span> : null}
         </button>
         <span className="lib-kind t-desc" data-typed={item.libraryType ? "" : undefined}>
@@ -269,6 +300,12 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   const total = filtered ? items?.length ?? 0 : rows.length;
   const readOnly = state.status.state === "readonly";
   const system = nativeScreens();
+  // Das Suchfeld von iOS fängt leer an: eine gemerkte Suche bliebe dort unsichtbar.
+  useEffect(() => { if (system) setText(""); }, [system]);
+  // ⌘Z nimmt den Schritt zurück, von dem die Meldung im Kopf spricht: dann stimmt sie nicht mehr.
+  const noticeStep = useRef(0);
+  useEffect(() => { if (notice) noticeStep.current = lastStep()?.seq ?? 0; }, [notice]);
+  useEffect(() => subscribeSteps(() => { if ((lastStep()?.seq ?? 0) < noticeStep.current) setNotice(undefined); }), []);
   // In der App steht die Meldung unter dem Titel und macht der Anzahl wieder Platz.
   useEffect(() => {
     if (!system || !notice) return;
@@ -283,7 +320,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
       </p>}
       main={onNewPage && !readOnly ? { label: "New page", onClick: onNewPage } : undefined}
       more={[
-        { label: sameTitle ? "Show all titles" : "Find same titles", description: duplicates > 0 ? `${duplicates} ${duplicates === 1 ? "title is" : "titles are"} used more than once` : "No title is used more than once", onSelect: () => setSameTitle(!sameTitle) },
+        { label: sameTitle ? "Show all titles" : "Find same titles", description: duplicates > 0 ? `${duplicates} ${duplicates === 1 ? "title is" : "titles are"} used more than once in this list` : "No title is used more than once in this list", onSelect: () => setSameTitle(!sameTitle) },
         { label: "Manage types…", description: "Types like Task or Person, and their databases", onSelect: () => setManaging(true) },
       ]} />
   );
@@ -291,6 +328,9 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     {managing ? <LibraryTypes client={client} sources={sources} readOnly={readOnly}
       onClose={() => setManaging(false)} onOpen={onOpenPage} onFilter={filterType}
       onChange={() => setRevision(r => r + 1)} /> : null}
+    <BasedConfirm open={confirmHidden && n > 0} title={`Move ${things(n)} to Trash?`}
+      description={`${hidden === n ? "All of them are" : `${hidden} of them ${hidden === 1 ? "is" : "are"}`} hidden by your search or filter right now. You can restore them from the Trash.`}
+      actionLabel="Move to Trash" onClose={() => setConfirmHidden(false)} onConfirm={() => { setConfirmHidden(false); void trashNow(); }} />
     {moving && state.outline ? (
       <MoveDialog client={client} state={state} ids={ids} onClose={() => { setMoving(false); if (system) setSelected(new Set()); }} onMoved={(t) => {
         setNotice(`Moved ${things(n)} to ${t.label}.`);
@@ -302,7 +342,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     const options = (list: DropdownMenuOption[]) => list.flatMap((o) => ("onClick" in o && typeof o.label === "string" && o.id ? [{ id: o.id, label: o.label, run: o.onClick as () => void }] : []));
     const pick = (value: string, list: DropdownMenuOption[]) => { const all = options(list); return { value, options: all.map(({ id, label }) => ({ id, label })), pick: (id: string) => all.find((o) => o.id === id)?.run() }; };
     return (
-      <div className="lib" data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
+      <div className="lib" data-testid="library" data-count={rows.length} data-loaded={loaded ? "" : undefined}>
         {head}
         <NativeLibrary items={rows} loading={items === undefined && !failed} failed={failed} detail={notice ?? counted} filtered={filtered && total > 0} searching={text !== ""} readOnly={readOnly}
           type={pick(type, typeItems)} place={pick(activeSection ?? "any", locationItems)} sort={pick(sort, sortItems.slice(0, SORTS.length))} order={pick(ascending ? "asc" : "desc", sortItems.slice(SORTS.length))}
@@ -311,22 +351,28 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
           onFavorite={(i) => void run(i.favorite ? "Removed from Favorites." : "Added to Favorites.", () => client.command({ op: "favorite", ids: [i.id], on: !i.favorite }))}
           onDuplicate={(id) => void run("Duplicated 1 item.", () => client.command({ op: "duplicate", ids: [id] }))}
           onMove={(id) => { setSelected(new Set([id])); setMoving(true); }}
-          onTrash={(id) => void run("Moved 1 item to Trash.", async () => { await client.command({ op: "trash", ids: [id] }); movedToTrash([id], undefined, client); })} />
+          onTrash={(id) => void moveToTrash([id])} />
         {dialogs}
       </div>
     );
   }
+  const tabs = onSwitch && !sideShown ? <LibraryTabs value="library" onNavigate={onSwitch} /> : null;
+  // Neben der Werkzeugleiste, nicht darin: dort wäre das Feld mit Tab nicht erreichbar (nur mit Pfeiltasten).
+  const search = <span className="lib-search"><BasedField type="search" label="Search the library" labelHidden placeholder="Search the library" value={text} onChange={setText} /></span>;
+  // Mit Umschalter zwei Zeilen: Umschalter und Suche, darunter alle Filter. Am Telefon bleibt er in der Reihe der Filter.
+  const twoLines = !!tabs && !isPhone;
   return (
-    <div className="lib" ref={keys.root} data-testid="library" data-count={rows.length} data-loaded={items ? "" : undefined}>
+    <div className="lib" ref={keys.root} data-testid="library" data-count={rows.length} data-loaded={loaded ? "" : undefined}>
       {head}
 
-      <div className="lib-switch">
+      <div className="lib-switch" data-lines={twoLines ? "2" : undefined}>
+      {twoLines ? <>{tabs}{search}</> : null}
       <Toolbar
         label="Library filters"
         className="lib-toolbar"
         startContent={
           <>
-            {onSwitch && !sideShown ? <LibraryTabs value="library" onNavigate={onSwitch} /> : null}
+            {twoLines ? null : tabs}
             <FilterMenu label="Type" value={typeLabel} items={typeItems} />
             <FilterMenu label="In" value={locationLabel} items={locationItems} />
             <ToggleButton label="Favorites" icon={<Icon name="star" size={16} />} isPressed={favoritesOnly} onPressedChange={setFavoritesOnly} />
@@ -335,8 +381,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
           </>
         }
       />
-      {/* Neben der Werkzeugleiste, nicht darin: dort wäre das Feld mit Tab nicht erreichbar (nur mit Pfeiltasten). */}
-      <span className="lib-search"><BasedField type="search" label="Search the library" labelHidden placeholder="Search the library" value={text} onChange={setText} /></span>
+      {twoLines ? null : search}
       </div>
 
       {n > 0 ? (
@@ -356,7 +401,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
               <Button label="Move to…" variant="ghost" icon={<Icon name="move" size={16} />} onClick={() => setMoving(true)} />
               <Button label="Duplicate" variant="ghost" icon={<Icon name="duplicate" size={16} />} onClick={() => void run(`Duplicated ${things(n)}.`, () => client.command({ op: "duplicate", ids }), true)} />
               <Button label={allFavorite ? "Remove from Favorites" : "Add to Favorites"} variant="ghost" icon={<Icon name="star" size={16} />} onClick={() => void run(allFavorite ? `Removed ${things(n)} from Favorites.` : `Added ${things(n)} to Favorites.`, () => client.command({ op: "favorite", ids, on: !allFavorite }), true)} />
-              <Button label="Move to Trash" variant="ghost" icon={<Icon name="trash" size={16} />} isDisabled={working !== undefined} onClick={() => void trash()} />
+              <Button label="Move to Trash" variant="ghost" icon={<Icon name="trash" size={16} />} isDisabled={working !== undefined} onClick={() => trash()} />
             </>
           }
         />

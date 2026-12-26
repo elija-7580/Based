@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
+import { eventRecurrence } from "../src/calendar/ics.js";
 import { CALENDAR_UNTRUSTED_NOTICE } from "../src/calendar/untrusted.js";
 import { agenda, agendaSummary, calendarName, calendarToolHost, eventsInWindow, fromWall, looksLikeICS, normalizeCalendarURL } from "../src/calendar/index.js";
 
@@ -12,6 +13,15 @@ const week = { fromMs: utc("2026-12-10T23:00:00Z"), toMs: utc("2026-12-17T23:00:
 const iso = (ms: number) => new Date(ms).toISOString();
 
 describe("iCalendar lesen", () => {
+  it("Reihen über das letzte darstellbare Datum hinaus, doppelte Angaben und sehr viele alte Reihen", () => {
+    const far = ["BEGIN:VEVENT", "UID:far", "DTSTART:99990101T100000Z", "RRULE:FREQ=WEEKLY;INTERVAL=999;COUNT=19000", "END:VEVENT"];
+    expect(() => eventRecurrence(far)).not.toThrow();
+    const twice = cal(ev("UID:t", "DTSTART:20261211T080000Z", "RRULE:FREQ=WEEKLY;COUNT=2;BYDAY=FR,FR,FR"));
+    expect(eventsInWindow(twice, { ...week, toMs: week.toMs + 14 * 86_400_000 }).map((e) => iso(e.startMs))).toEqual(["2026-12-11T08:00:00.000Z", "2026-12-18T08:00:00.000Z"]);
+    const old = Array.from({ length: 250 }, (_, i) => ev(`UID:o${i}`, "DTSTART:19000101T100000Z", "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR,SA,SU"));
+    expect(eventsInWindow(cal(...old, ev("UID:one", "SUMMARY:One", "DTSTART:20261211T080000Z")), week).some((e) => e.title === "One")).toBe(true);
+  }, 30_000);
+
   it("einfacher Termin in UTC, mit Zone und ganztägig", () => {
     const text = cal(
       ev("UID:a", "SUMMARY:Standup", "DTSTART:20261211T080000Z", "DTEND:20261211T083000Z", "LOCATION:Room 1\\, HQ"),

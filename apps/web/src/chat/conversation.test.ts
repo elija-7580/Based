@@ -130,6 +130,10 @@ describe("Gesprächsführung (Odysseus)", () => {
     turn = foldTranscript(c.getState().events).items.find((i) => i.kind === "assistant");
     expect(turn?.kind === "assistant" && turn.turn.variants.map((v) => v.label ?? "first")).toEqual(["first", "again"]);
     expect(turn?.kind === "assistant" && turn.turn.variantLabel).toBe("shorter");
+    // Ist eine frühere Fassung zu sehen, wird die gekürzt, nicht die neueste.
+    await c.rewrite(1, "simpler", "A1: explain sync");
+    await idle();
+    expect(log.at(-1)!.history?.at(-1)).toEqual({ role: "assistant", content: "A1: explain sync" });
     // Die Nutzer-Nachricht im Verlauf bleibt die echte Frage, nicht die Anweisung.
     expect(historyFromEvents(c.getState().events)[0]).toEqual({ role: "user", content: "explain sync" });
   });
@@ -245,6 +249,8 @@ describe("Deep Research, Vorlagen, Memory (Odysseus, Etappe 2)", () => {
     expect(r.title).toBe("Write a packing list");
     expect(r.id).toBeTruthy();
     expect(JSON.stringify(await host.handle({ op: "tool", name: "read_page", input: { id: r.id! } }))).toContain("A1: Write a packing list");
+    const earlier = await c.saveAnswerAsPage(1, "The earlier version");
+    expect(JSON.stringify(await host.handle({ op: "tool", name: "read_page", input: { id: earlier.id! } }))).toContain("The earlier version");
   });
 
   it("Skills als Vorlagen im Slash-Menü, Skill-Entwurf und /remember", () => {
@@ -255,7 +261,18 @@ describe("Deep Research, Vorlagen, Memory (Odysseus, Etappe 2)", () => {
     expect(parseChatCommand("/remember I prefer short answers")).toEqual({ name: "remember", arg: "I prefer short answers" });
     expect(parseSkillDraft('Here: {"name":"Packing list","description":"For trips","instructions":"1. Ask where"}', "x")).toEqual({ name: "Packing list", description: "For trips", body: "1. Ask where" });
     expect(parseSkillDraft("Just do it well.", "Write a packing list for Rome")).toEqual({ name: "Write a packing list", description: "", body: "Just do it well." });
+    // Beispiele in der Anleitung behalten ihren Zaun; der um das Ganze zählt nicht.
+    const steps = "Answer like this:\n```json\n{\"a\": 1}\n```";
+    expect(parseSkillDraft("```json\n" + JSON.stringify({ name: "Rates", description: "", instructions: steps }) + "\n```", "x").body).toBe(steps);
+    // Die Tastatur am Telefon schreibt den ersten Buchstaben groß.
+    expect(parseChatCommand("/Rename Trip")).toEqual({ name: "rename", arg: "Trip" });
     expect(memoryTitle("I prefer short answers in German, always.")).toBe("I prefer short answers in German…");
     expect(memoryTitle("Call me Eli.")).toBe("Call me Eli");
   });
+});
+
+it("runs a command however it is capitalized", () => {
+  expect(parseChatCommand("/Rename Trip Plan")).toEqual({ name: "rename", arg: "Trip Plan" });
+  expect(parseChatCommand("/NEW")).toEqual({ name: "new", arg: "" });
+  expect(parseChatCommand("/Etc/hosts is broken")).toBeUndefined();
 });

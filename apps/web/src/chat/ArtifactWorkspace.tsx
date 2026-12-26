@@ -18,14 +18,17 @@ type Shelf = {
   parts: Map<string, ReturnType<typeof splitArtifacts>>;
   items: Artifact[];
   open: (item: Artifact, mode: Mode, trigger?: HTMLElement) => void;
-  panel: ReactNode;
 };
 const ShelfContext = createContext<Shelf | undefined>(undefined);
+/** Eigener Kontext: das Fenster daneben ist bei jedem Zeichnen neu, die Antworten hängen nur am Regal. */
+const PanelContext = createContext<ReactNode>(null);
 /** Die Artefakte dieses Gesprächs, für die iPhone-App (mobile/NativeChat.tsx). */
 export const useShelf = () => useContext(ShelfContext);
+/** Ein Artefakt steht offen (das Fenster daneben ist da). */
+export const useShelfOpen = () => !!useContext(PanelContext);
 
 export function ArtifactDock() {
-  return useContext(ShelfContext)?.panel ?? null;
+  return useContext(PanelContext) ?? null;
 }
 
 export function ArtifactMenu() {
@@ -74,10 +77,10 @@ export function ArtifactWorkspace({ scope, sources, client, children, inputID, h
   useLayoutEffect(() => { previous.current = parts; }, [parts]);
   const index = selected?.scope === scope ? items.findIndex(a => a.format === selected.item.format && a.source === selected.item.source) : -1;
   useEffect(() => { if (index < 0 && selected) select(undefined); }, [index, selected]);
-  const open = (item: Artifact, mode: Mode, at?: HTMLElement) => {
+  const shelf = useMemo<Shelf>(() => ({ parts, items, open: (item, mode, at) => {
     trigger.current = at ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     select({ item, mode, scope });
-  };
+  } }), [parts, items, scope]);
   const close = () => {
     select(undefined);
     const el = trigger.current;
@@ -85,16 +88,18 @@ export function ArtifactWorkspace({ scope, sources, client, children, inputID, h
   };
   const revise = inputID ? (item: Artifact, selection: string, instruction: string) => {
     const el = document.getElementById(inputID);
-    if (!(el instanceof HTMLTextAreaElement)) return;
+    if (!(el instanceof HTMLTextAreaElement)) return true;
     // A draft (including whitespace or a slash command) always belongs to the user.
-    if (!el.value) fillComposer(inputID, revisionPrompt(item, selection, !!project) + instruction);
+    const free = !el.value;
+    if (free) fillComposer(inputID, revisionPrompt(item, selection, !!project) + instruction);
     if (!el.getClientRects().length) select(undefined);
     requestAnimationFrame(() => el.focus());
+    return free;
   } : undefined;
 
   const panel = selected && index >= 0 && <ArtifactPanel key={JSON.stringify([scope, index])} scope={scope} project={!!project}
       history={history} markdown={markdown} items={items} index={index} client={client}
       mode={selected.mode} setMode={mode => select({ ...selected, mode })}
       choose={(item, mode) => select({ item, mode: mode ?? (selected.mode === "preview" ? "preview" : "source"), scope })} close={close} revise={revise} />;
-  return <ShelfContext.Provider value={{ parts, items, open, panel }}>{children}</ShelfContext.Provider>;
+  return <ShelfContext.Provider value={shelf}><PanelContext.Provider value={panel}>{children}</PanelContext.Provider></ShelfContext.Provider>;
 }

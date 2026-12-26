@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedConfirm, BasedPicker, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
+import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
-import type { AiConfig } from "./aiConfig.js";
+import type { AiConfig, ProviderKind } from "./aiConfig.js";
 import { applyRow, currentChoice, modelChoices, modelText, shortTitle, type ModelRow } from "./modelChoices.js";
 
 const efforts: Record<string, { description: string; search: string }> = {
@@ -29,7 +30,8 @@ interface Props {
   short?: "name" | "thinking" | undefined;
   fallback?: string;
   disabled?: boolean;
-  setup?: { label: string; open: () => void };
+  /** `kind`: der Anbieter, dessen Zeile gewählt wurde. */
+  setup?: { label: string; open: (kind?: ProviderKind) => void };
 }
 
 export function ModelPicker({ config, fixed, short, testID, label = "Model", fallback, setup, disabled }: Props) {
@@ -61,12 +63,12 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
   const pick = (id: string) => {
     const row = rows.find(r => r.id === id);
     if (!row) return;
-    if (row.connect) return setup?.open();
+    if (row.connect) return setup?.open(row.connect);
     if ((row.api || (fixed && row.id === fixed.id && fixed.api)) && (id !== value || (!fixed && config.needsApproval()))) setPending(row);
     else apply(row);
   };
   return <>
-    <BasedQuickPicker {...{ label, scope, title, testID }} value={value ?? ""} disabled={!!disabled}
+    <BasedQuickPicker {...{ label, scope, title, testID }} value={value ?? ""} icon={(active || fixed?.value) && <ModelLogo model={active?.ref ?? fixed?.value} />} disabled={!!disabled}
       placeholder="Search models or thinking levels…" {...(setup && !fixed ? { shortcut: visibleKeys("Mod+Shift+M") } : {})}
       options={rows.map(row => {
         const effort = row.choice?.kind === "chatgpt" ? efforts[row.choice.model] : undefined;
@@ -81,11 +83,11 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
           group: row.subscription && row.group !== "Favorites" && config.serverReachable()
             ? row.group + " · " + (config.executionLocation() === "This Mac" ? "Ready on this Mac" : "Ready on your server")
             : row.choice && !row.subscription && row.group !== "Favorites" && config.isLocal(row.choice) ? row.group + " · Local" : row.group,
-          icon: <Icon size={16} name={row.id === "server" ? "sync" : row.level ? row.level === "low" ? "fast" : row.level === "high" ? "deep" : "auto"
-            : row.connect ? "plus" : row.choice?.kind === "chatgpt" ? "chat" : row.choice?.kind === "claude" ? "terminal" : !row.choice ? "agent" : row.api ? "link" : "model"} />,
+          icon: <ModelLogo model={row.connect ?? row.choice?.ref} fallback={<Icon size={16} name={row.id === "server" ? "sync" : row.level ? row.level === "low" ? "fast" : row.level === "high" ? "deep" : "auto"
+            : row.connect ? "plus" : !row.choice ? "agent" : row.api ? "link" : "model"} />} />,
         };
       })} onFavorite={ref => config.toggleFavorite(ref)} onChange={pick} onOpen={() => { void config.loadPlanModels(); void config.loadCatalogs(); }}
-      footer={setup && <BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={setup.open} />} />
+      footer={setup && <BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={() => setup.open()} />} />
     {thinking && short !== "name" && <BasedPicker label="Thinking" testID={testID + "-thinking"} value={thinking.value} defaultValue=""
       emptyLabel={"Thinking: " + (thinking.standard?.name ?? "Default")} onChange={think}
       options={[{ id: "", label: "Default", description: thinking.standard ? "This model's own level, now " + thinking.standard.name : "This model's own level" },

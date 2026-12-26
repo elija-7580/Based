@@ -785,7 +785,8 @@ function parseQuickEntry(input        , nowMs        , fallbackDay         )    
   if (!recurrence) {
     const named = take(EVERY_DAYS);
     if (named) {
-      const names = (named[2] + (named[3] ?? "")).split(/\s*(?:,|and|und|&)\s*/i).map((word) => index(DAYS, word.trim())).filter((i) => i >= 0);
+      // „und“ trennt nur als eigenes Wort: es steckt auch in „Sunday“.
+      const names = (named[2] + (named[3] ?? "")).split(/\s*[,&]\s*|\s+(?:and|und)\s+/i).map((word) => index(DAYS, word.trim())).filter((i) => i >= 0);
       const weekdays = [...new Set(names)].sort((a, b) => a - b);
       recurrence = { frequency: "weekly", ...(named[1] ? { interval: 2 } : {}), ...(weekdays.length > 1 ? { weekdays } : {}) };
       const now = parts(today).w;

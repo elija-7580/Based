@@ -195,11 +195,14 @@ ersten Start und in der Tour gilt eine Ausnahme von „Eine Farbe“ und „kein
 
 - **Tisch** (`Desk` in `apps/web/src/screens/Desk.tsx`): eine farbige Fläche von Rand zu Rand mit Punkten, Titel und einem
   Satz, je Schritt eine Farbe (`desk-*`). Die erste Frage steht ganz auf dem gelben Tisch. In Dunkel bleibt er hell.
-- **Figuren:** Büropapiere mit Beinen aus der Website, eine je Schritt, immer auf der Kante des Tischs. Nur Schmuck
+- **Figuren:** Büropapiere mit Beinen aus der Website, eine je Schritt (dazu eine je Vorlage), immer auf der Kante des Tischs. Nur Schmuck
   (`alt=""`). Keine eigenen erfinden: `node docs/design/figures/build.mjs` holt sie aus `apps/website/src/next/lib/ink.mjs`.
 - **Blauer Kugelschreiber:** höchstens einer im Titel (gedrucktes Wort durchgestrichen, das richtige daneben) und eine
   Anmerkung. Er ist immer ein Mensch. Vorgelesen wird nur, was stimmt. Die Wörter sind Umrisse (`pen.py`), keine Schrift.
 - **Darunter** ist es wieder die App: weiße Fläche, Zeilen mit Linien. „Your data“ liest sich als Vertrag mit Paragrafen.
+- **Vorlagen** (letzter Schritt; Elijá, 26. 12. 2026, zu den Karten mit grauen Symbolen: „diese kacheln schauen da nicht so
+  cool aus“): jede hat einen eigenen kleinen Tisch in ihrer Farbe, der Name steht oben, die Figur unten auf der Kante. Vier
+  in einer Reihe, am Telefon zwei. Kein Symbol, kein Schatten. „Import from Notion“ und „Start empty“ sind Zeilen mit Pfeil.
 - **Am Telefon** reicht der Tisch hinter die Uhr, der Knopf weiter liegt auf jedem Schritt an derselben Stelle unten (50 px,
   volle Breite), „Back“ und „Skip“ leise darunter. Man wischt durch die Schritte. Es gibt noch keine Leiste.
 - **iPhone-App, eine Ausnahme mehr** (Elijá, 25. 12. 2026, 18:03: „Funktionen sollen ruhig sein, aber halt das Onboarding und

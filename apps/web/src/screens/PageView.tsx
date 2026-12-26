@@ -15,7 +15,7 @@ import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSo
 import { BoardView, EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { githubTaskOfRow } from "@based/brain";
 import { dueRule } from "@based/brain/home";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isChatPanelOpen, subscribeChatPanel, toggleChatPanel } from "../chat/panel.js";
 import { BlockView } from "../components/BlockView.js";
@@ -52,8 +52,9 @@ import { copyWithNote } from "../components/CopyNote.js";
 import { routeToHash, type PaneHistory, type Route } from "../shell/router.js";
 import { FIND_EVENT, type ShortcutAction } from "../shell/shortcuts.js";
 import { slots } from "../slots.js";
-import { stopTypedAhead, takeFreshPage, takeTypedAhead } from "../shell/freshPage.js";
-import { movedToTrash } from "../shell/pageUndo.js";
+import { stopTypedAhead, takeFreshPage, takeTypedAhead, editable } from "../shell/freshPage.js";
+import { typeInto } from "./typedRest.js";
+import { trashPages } from "../shell/pageUndo.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { HistoryRestoreResult } from "../worker/protocol.js";
 
@@ -160,6 +161,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // Kommentare: das Fenster öffnet der Kopf, der Text (Stelle markieren, Knopf am Block) oder ⌘⇧M.
   const [talkRequest, setTalkRequest] = useState<TalkRequest>();
   const [talk, setTalk] = useState<PageTalk>();
+  // Die Kommentare werden nach jedem neuen Stand des Workers gelesen. Sind es dieselben, bleibt es dasselbe Objekt:
+  // sonst zeichnete der Editor jedes Mal alle Blöcke der Seite neu.
+  const onTalk = useCallback((next: PageTalk) => setTalk((old) => (old && JSON.stringify(old) === JSON.stringify(next) ? old : next)), []);
   const [talkPlace, setTalkPlace] = useState<HTMLElement | null>(null);
   const onComment = useCallback((anchor: { blockID: string; quote: string; start: number }) => setTalkRequest({ anchor }), []);
   const onOpenComments = useCallback((threads: string[]) => setTalkRequest({ threads }), []);
@@ -172,6 +176,16 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       setTimeout(() => block.classList.remove("bx2-flash"), 1600);
     } : undefined;
   };
+  /** Welche Gespräche gerade im Text stehen. Der Editor zeichnet sie; ändert sich etwas daran, erfahren es die Kommentare. */
+  const placed = useMemo(() => ({
+    get: () => [...article.current?.querySelectorAll<HTMLElement>("[data-comments]") ?? []].map((el) => el.dataset.comments).join("|"),
+    subscribe: (changed: () => void) => {
+      if (!article.current) return () => undefined;
+      const seen = new MutationObserver(changed);
+      seen.observe(article.current, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-comments"] });
+      return () => seen.disconnect();
+    },
+  }), []);
   const jumpTo = (selector: string) => {
     const target = article.current?.querySelector<HTMLElement>(selector);
     if (!target || !target.getClientRects().length) return false;
@@ -313,6 +327,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const dbID = page?.type === "databasePage" || page?.type === "databaseInline" ? page.props?.databaseID : undefined;
   const editedAt = useLastEdited(store, pageID, revision);
   const edited = store && page ? editedLabel(editedAt) : undefined;
+  // Datumstexte sind teuer (~0,4 ms), und die Seite zeichnet bei jeder Taste.
+  const created = useMemo(() => (page ? longDate(fromSwift(page.createdAt)) : ""), [page?.createdAt]);
 
   const board = isBoardPage(page);
   const canAssign = !!page && !parentID && !readOnly && !guest && ai && state.ready;
@@ -393,7 +409,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       find: () => setFind((f) => ({ focus: (f?.focus ?? 0) + 1, step: f?.step ?? { n: 0, delta: 1 } })),
       stats: store && !dbID && !board ? pageTextStats(store, pageID) : undefined,
       board,
-      trash: guestReadOnly ? undefined : () => { void client.command({ op: "trash", ids: [pageID] }); movedToTrash([pageID], pageID, client); onNavigate({ name: "home" }); },
+      trash: guestReadOnly ? undefined : () => { void trashPages(client, [pageID], pageID).then((gone) => { if (!gone) onOpenPage(pageID); }); onNavigate({ name: "home" }); },
       edited,
     } : undefined,
   });
@@ -440,7 +456,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {board ? assign : null}
         {page && !trashed ? (
           <>
-            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk: setTalk, reveal: revealThread }} />}
+            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk, reveal: revealThread, placed }} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>
@@ -575,7 +591,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             )} />
             {page ? (
               <div className="meta-line t-desc">
-                <span>Created {longDate(fromSwift(page.createdAt))}</span>
+                <span>Created {created}</span>
                 {!dbID && <span className="page-links-jump"><BasedButton variant="ghost" label="Backlinks" keys="Mod+Alt+B" onClick={() => jumpTo(".backlinks button")} /></span>}
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
@@ -601,7 +617,7 @@ function TrashedBanner({ client, pageID, trash, onDeleted }: { client: StoreClie
       <span>This page is in the Trash.</span>
       {asking ? (
         <span ref={actions} className="actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAsking(false); } }}>
-          <BasedButton label="Delete forever" variant="danger" ariaLabel="Delete this page forever" onClick={() => { void client.command({ op: "deleteForever", ids: [pageID] }); onDeleted(); }} />
+          <BasedButton label="Delete forever" variant="danger" ariaLabel="Delete this page forever" onClick={() => { void client.command({ op: "deleteForever", ids: [pageID], trashedOnly: true }); onDeleted(); }} />
           <BasedButton label="Cancel" variant="ghost" onClick={() => setAsking(false)} />
         </span>
       ) : (
@@ -806,7 +822,7 @@ function pageCommands(actions: PageActions | undefined) {
 }
 
 /** Dasselbe Menü für die iPhone-App: dort öffnet es iOS (mobile/nativeBars.ts). */
-function pageMenuEntries({ onHistory, outline, options, actions, board }: PageMenuContent): MenuEntry[] {
+export function pageMenuEntries({ onHistory, outline, options, actions, board }: PageMenuContent): MenuEntry[] {
   const { format, set } = options ?? {};
   const foot = [actions?.stats ? count(actions.stats.words, "word") : "", actions?.edited ?? ""].filter(Boolean).join(" · ");
   return [
@@ -818,6 +834,8 @@ function pageMenuEntries({ onHistory, outline, options, actions, board }: PageMe
     ...(options && !options.isDatabase ? [{ heading: "Font" }, ...FONTS.map((f) => ({ label: f.label, checked: format!.font === f.id, run: () => set!({ font: f.id }) }))] : []),
     { separator: true },
     ...(options && !options.isDatabase ? [{ label: "Small text", icon: "textSize", checked: format!.smallText, run: () => set!({ smallText: !format!.smallText }) }] : []),
+    ...(options && !options.isBoard ? [{ label: "Full width", icon: "width", checked: format!.fullWidth, run: () => set!({ fullWidth: !format!.fullWidth }) }] : []),
+    ...(options?.onHome !== undefined ? [{ label: "Show on Home", icon: "home", checked: options.onHome, run: () => set!({ hideOnHome: options.onHome }) }] : []),
     ...(options ? [{ label: "Lock page", icon: "lock", checked: format!.locked, run: () => set!({ locked: !format!.locked }) }] : []),
     ...(foot ? [{ heading: foot }] : [{ separator: true as const }]),
     ...(actions?.trash ? [{ label: "Move to Trash", icon: "trash", danger: true, run: actions.trash }] : []),
@@ -888,16 +906,6 @@ function intoBody(from: Element, detail: { at: "start" | "end"; insert?: boolean
   return host ? !host.dispatchEvent(new CustomEvent("bx:focus", { cancelable: true, detail })) : false;
 }
 
-/**
- * BSD-645: Aufgefangene Zeichen in den Text der Seite tippen – als ein „beforeinput“, so wie der Editor echtes Tippen
- * bekommt (das Modell fügt ein und setzt die Schreibmarke dahinter).
- */
-function typeIntoBody(text: string): void {
-  const node = window.getSelection()?.anchorNode;
-  const at = node instanceof Element ? node : node?.parentElement ?? document.activeElement;
-  at?.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: text, bubbles: true, cancelable: true }));
-}
-
 /** Steht die Schreibmarke in der letzten Zeile des (evtl. umbrochenen) Titels? Einzeilig: immer. */
 function onLastLine(el: HTMLTextAreaElement): boolean {
   const line = parseFloat(getComputedStyle(el).lineHeight);
@@ -951,11 +959,14 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
       if (ahead.body !== undefined) {
         // Danach setzt der Editor die Schreibmarke im nächsten Bild: erst dann den Rest des Getippten dort einfügen.
         let tries = 0;
-        const inBody = () => Boolean(document.activeElement?.closest(".page-body"));
+        // Der Text dieser Seite, nicht der, in dem die Schreibmarke gerade steht (zweites Fenster daneben).
+        const body = el.closest(".page")?.querySelector(".page-body");
         const typeRest = () => {
-          if (!inBody() && ++tries < 60) return void requestAnimationFrame(typeRest);
+          const now = document.activeElement;
+          const waiting = !body?.contains(now) && (now === el || !editable(now));
+          if (el.isConnected && waiting && ++tries < 60) return void requestAnimationFrame(typeRest);
           stopTypedAhead(id);
-          if (inBody() && ahead.body) typeIntoBody(ahead.body);
+          if (ahead.body) typeInto(body, ahead.body);
         };
         const into = () => {
           if (document.activeElement !== el) return stopTypedAhead(id); // inzwischen woanders hin geklickt
@@ -993,6 +1004,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
     <h1 className="t-title page-title">
       <textarea
         ref={field}
+        dir="auto"
         aria-label="Page title"
         disabled={loading}
         aria-busy={loading || undefined}

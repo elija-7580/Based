@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // BSD-231 Teil 3c: Transkription über den eigenen Server – nur wenn er sie anbietet; Anfrage mit Token, Sprache und
 // Fachwörtern; Fehler des Servers kommen als verständliche Meldung an.
 import { describe, expect, it } from "vitest";

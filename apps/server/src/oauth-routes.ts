@@ -21,9 +21,12 @@ const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)}
 
 export function registerOAuthRoutes(router: Router, now: () => number = Date.now) {
   const pending = new Map<string, Pending>();
+  // Wonach der Besitzer schon gefragt hat: diese Antworten weichen nicht, wenn Fremde die Seite oft aufrufen.
+  const asked = new Map<string, number>();
   const sweep = () => {
     for (const [k, v] of pending) if (now() - v.at > OAUTH_RESULT_TTL_MS) pending.delete(k);
-    while (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value!);
+    for (const [k, at] of asked) if (now() - at > OAUTH_RESULT_TTL_MS || asked.size > MAX_PENDING) asked.delete(k);
+    for (const k of pending.keys()) if (pending.size > MAX_PENDING && !asked.has(k)) pending.delete(k);
   };
 
   router.add("GET", "/oauth/callback", async ({ url }) => {
@@ -42,8 +45,12 @@ export function registerOAuthRoutes(router: Router, now: () => number = Date.now
     sweep();
     const state = url.searchParams.get("state") ?? "";
     const got = pending.get(state);
-    if (!got) return json({ pending: true });
+    if (!got) {
+      if (state && state.length <= 200) { asked.delete(state); asked.set(state, now()); }
+      return json({ pending: true });
+    }
     pending.delete(state);
+    asked.delete(state);
     return got.code ? json({ code: got.code }) : json({ error: got.error ?? "cancelled" });
   });
   return { size: () => pending.size };

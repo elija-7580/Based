@@ -14,7 +14,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { SqlDatabase } from "@based/sync";
 import type { OwnerAccount } from "./account.js";
-import type { AuditLog } from "./audit.js";
+import { atomically, type AuditLog } from "./audit.js";
+import { clientAddress, crowded } from "./auth-guard.js";
 import { normalizeLogin } from "./account.js";
 import type { OwnerDevices } from "./devices.js";
 import { OWNER_ACCOUNT, type SecondFactorCheck } from "./two-factor.js";
@@ -25,7 +26,9 @@ export const REFRESH_TTL_MS = 90 * 24 * 60 * 60_000;
 export const CODE_TTL_MS = 5 * 60_000;
 /** Ein schon getauschtes Erneuerungstoken gilt so lange noch einmal (verlorene Antwort); danach gilt es als gestohlen und der Zugang endet. */
 export const REFRESH_REUSE_GRACE_MS = 60_000;
+/** Registrierte Apps, denen noch niemand zugestimmt hat: höchstens so viele, und höchstens so lange. */
 export const MAX_OAUTH_CLIENTS = 200;
+export const PENDING_CLIENT_MS = 7 * 24 * 60 * 60_000;
 const MAX_CODES = 100;
 export const MCP_SCOPE = "mcp";
 
@@ -57,17 +60,43 @@ export interface TokenPair { access_token: string; token_type: "Bearer"; expires
 /** Registrierte Apps und ihre Tokens in der Server-Datenbank; Anmeldecodes nur im Speicher. */
 export class McpGrants {
   private readonly codes = new Map<string, Code>();
+  /** Von welcher Adresse eine wartende Registrierung kam (nur im Speicher). */
+  private readonly from = new Map<string, string>();
+
+  /**
+   * Das Paar zu einem eben verbrauchten Erneuerungstoken, nur im Speicher und nur für die Kulanzzeit: fragt die App
+   * zweimal zugleich, bekommt sie zweimal dasselbe, egal welche Antwort zuerst ankommt.
+   */
+  private readonly renewed = new Map<string, { at: number; tokens: TokenPair }>();
+
+  /** Ein Zugang endete, weil ein verbrauchtes Erneuerungstoken wiederkam. */
+  onReuse: ((device: string) => void) | undefined;
 
   constructor(private readonly db: SqlDatabase, private readonly devices: OwnerDevices, private readonly now: () => number = Date.now) {
     db.exec("CREATE TABLE IF NOT EXISTS mcp_oauth_clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, redirects TEXT NOT NULL, created REAL NOT NULL)");
     db.exec("CREATE TABLE IF NOT EXISTS mcp_oauth_tokens (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, device TEXT NOT NULL, client TEXT NOT NULL, expires REAL NOT NULL, spent REAL)");
+    // Später dazugekommen (26.12.2026): wann der Besitzer der App zugestimmt hat. Wer schon Tokens hat, dem wurde zugestimmt.
+    if (!db.all("PRAGMA table_info(mcp_oauth_clients)").some((c) => c.name === "approved")) db.exec("ALTER TABLE mcp_oauth_clients ADD COLUMN approved REAL");
+    db.run("UPDATE mcp_oauth_clients SET approved = created WHERE approved IS NULL AND id IN (SELECT client FROM mcp_oauth_tokens)");
   }
 
-  /** Neue App (RFC 7591). Registrieren gibt keinen Zugriff; Einträge ohne Zugang weichen den neuesten. */
-  register(name: unknown, redirects: unknown): Client | undefined {
+  /**
+   * Neue App (RFC 7591). Registrieren gibt keinen Zugriff. Nur Einträge ohne Zustimmung weichen: nach einer Woche oder,
+   * wenn es zu viele sind, zuerst die der Adresse `from` mit den meisten.
+   */
+  register(name: unknown, redirects: unknown, from = ""): Client | undefined {
     if (!Array.isArray(redirects) || redirects.length === 0 || redirects.length > 8 || !redirects.every((r) => redirectKey(r) !== undefined)) return undefined;
     const client: Client = { id: "mcpc-" + randomUUID(), name: (typeof name === "string" ? [...name].map((c) => (c < " " || c === "\u007f" ? " " : c)).join("").trim().slice(0, 60) : "") || "AI app", redirects: redirects as string[] };
-    this.db.run("DELETE FROM mcp_oauth_clients WHERE id NOT IN (SELECT client FROM mcp_oauth_tokens) AND id NOT IN (SELECT id FROM mcp_oauth_clients ORDER BY created DESC LIMIT ?)", [MAX_OAUTH_CLIENTS - 1]);
+    this.db.run("DELETE FROM mcp_oauth_clients WHERE approved IS NULL AND created <= ?", [this.now() - PENDING_CLIENT_MS]);
+    const pending = this.db.all("SELECT id FROM mcp_oauth_clients WHERE approved IS NULL ORDER BY created, rowid").map((r) => String(r.id));
+    for (const id of this.from.keys()) if (!pending.includes(id)) this.from.delete(id);
+    while (pending.length >= MAX_OAUTH_CLIENTS) {
+      const id = crowded(pending, (p) => this.from.get(p) ?? "")!;
+      pending.splice(pending.indexOf(id), 1);
+      this.from.delete(id);
+      this.db.run("DELETE FROM mcp_oauth_clients WHERE id = ?", [id]);
+    }
+    this.from.set(client.id, from);
     this.db.run("INSERT INTO mcp_oauth_clients(id, name, redirects, created) VALUES(?, ?, ?, ?)", [client.id, client.name, JSON.stringify(client.redirects), this.now()]);
     return client;
   }
@@ -90,6 +119,7 @@ export class McpGrants {
     const now = this.now();
     for (const [k, v] of this.codes) if (v.expires <= now) this.codes.delete(k);
     while (this.codes.size >= MAX_CODES) this.codes.delete(this.codes.keys().next().value!);
+    this.db.run("UPDATE mcp_oauth_clients SET approved = ? WHERE id = ?", [now, client.id]);
     const code = secret("");
     this.codes.set(sha(code), { client: client.id, redirect, challenge, expires: now + CODE_TTL_MS });
     return code;
@@ -132,8 +162,12 @@ export class McpGrants {
     if (r.spent != null) {
       // Kurz nach dem Tausch noch einmal dasselbe Token: die Antwort ging verloren oder zwei Anfragen liefen zugleich.
       // Die App bekommt ein weiteres Paar, statt die Verbindung zu verlieren. Später gilt das Token als gestohlen.
-      if (now - Number(r.spent) <= REFRESH_REUSE_GRACE_MS && this.devices.touch(device)) return this.issue(device, String(r.client));
+      if (now - Number(r.spent) <= REFRESH_REUSE_GRACE_MS && this.devices.touch(device)) {
+        const same = this.renewed.get(sha(token));
+        return same ? { ...same.tokens, expires_in: Math.max(1, Math.ceil((same.at + ACCESS_TTL_MS - now) / 1000)) } : this.issue(device, String(r.client));
+      }
       this.db.run("DELETE FROM mcp_oauth_tokens WHERE device = ?", [device]);
+      if (this.devices.name(device) !== undefined) this.onReuse?.(device);
       return undefined;
     }
     if (Number(r.expires) <= now || !this.devices.touch(device)) return undefined;
@@ -142,7 +176,10 @@ export class McpGrants {
     this.db.run("DELETE FROM mcp_oauth_tokens WHERE device = ? AND kind = 'access'", [device]);
     this.db.run("UPDATE mcp_oauth_tokens SET spent = ? WHERE device = ? AND kind = 'refresh' AND spent IS NULL", [now - REFRESH_REUSE_GRACE_MS - 1, device]);
     this.db.run("UPDATE mcp_oauth_tokens SET spent = ? WHERE hash = ?", [now, sha(token)]);
-    return this.issue(device, String(r.client));
+    const tokens = this.issue(device, String(r.client));
+    for (const [k, v] of this.renewed) if (now - v.at > REFRESH_REUSE_GRACE_MS) this.renewed.delete(k);
+    this.renewed.set(sha(token), { at: now, tokens });
+    return tokens;
   }
 
   /** Zugangstoken → Kennung des Eintrags (für den Router), solange der Eintrag besteht. */
@@ -172,6 +209,8 @@ export class McpGrants {
     this.codes.clear(); // auch Zustimmungen, die noch nicht eingelöst sind
     return ids.length;
   }
+
+  appName(device: string): string | undefined { return this.devices.name(device); }
 
   /** Eintrag wurde in Based entfernt. */
   forget(device: string) {
@@ -242,7 +281,7 @@ export interface McpOAuthDeps {
   account: OwnerAccount;
   grants: McpGrants;
   /** Passwortprüfung über die gemeinsame Sperre (account.ts). */
-  attempt: (req: IncomingMessage, secret: string, path: string, verify: () => boolean) => { ok: true } | { ok: false; retryAfter?: number };
+  attempt: (req: IncomingMessage, login: string | undefined, password: string, path: string) => Promise<{ ok: true } | { ok: false; retryAfter?: number } | { busy: RouteResult }>;
   publicURL?: string | undefined;
   audit?: AuditLog | undefined;
   /** Zweiter Faktor des Besitzers (two-factor.ts); ohne: nur das Passwort. */
@@ -257,6 +296,10 @@ export function registerMcpOAuth(router: Router, { account, grants, attempt, pub
   // Passwort war richtig, der Code fehlt noch. Gilt nur für genau diese Anfrage einer App.
   const waiting = new Map<string, { client: string; redirect: string; challenge: string; login: string; expires: number }>();
   const open = { access: "public" as const, bodyLimit: 16 * 1024 };
+  grants.onReuse = (device) => {
+    router.config.log.warning("app access ended: used refresh token came back", { device });
+    audit?.add("app_revoked", { actor: { kind: "server", label: "Server" }, target: { kind: "app", id: device, label: grants.appName(device) }, detail: { reason: "refresh_token_reused" } });
+  };
   const meta = (value: unknown): RouteResult => ({ status: 200, json: value, headers: { "Cache-Control": "max-age=300", "Access-Control-Allow-Origin": "*" } });
   const fail = (code: string, description: string, status = 400): RouteResult => ({ status, json: { error: code, error_description: description }, headers: { "Cache-Control": "no-store" } });
 
@@ -283,10 +326,10 @@ export function registerMcpOAuth(router: Router, { account, grants, attempt, pub
     });
   }, { access: "public" });
 
-  router.add("POST", "/oauth/register", ({ body }) => {
+  router.add("POST", "/oauth/register", ({ req, body }) => {
     let v: Record<string, unknown>;
     try { v = (JSON.parse(body.toString("utf8")) as Record<string, unknown> | null) ?? {}; } catch { return fail("invalid_client_metadata", "The body is not JSON."); }
-    const client = grants.register(v.client_name, v.redirect_uris);
+    const client = grants.register(v.client_name, v.redirect_uris, clientAddress(req));
     if (!client) return fail("invalid_redirect_uri", "This server accepts the Claude callback addresses and loopback addresses only.");
     router.config.log.info("MCP app registered", { client: client.id });
     return { status: 201, headers: { "Cache-Control": "no-store" }, json: {
@@ -358,7 +401,7 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
     return consent(get, c.client, c.redirect);
   }, { access: "public" });
 
-  router.add("POST", "/oauth/authorize", ({ req, body }) => {
+  router.add("POST", "/oauth/authorize", async ({ req, body }) => {
     const form = new URLSearchParams(body.toString("utf8"));
     const get = (name: string) => form.get(name) ?? undefined;
     const c = check(get);
@@ -384,7 +427,8 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
     const login = normalizeLogin(get("login"));
     const password = get("password") ?? "";
     if (!password) return consent(get, c.client, c.redirect, "Enter your email and password.", 400);
-    const found = attempt(req, `login\n${login ?? ""}\n${password}`, "/oauth/authorize", () => account.verify(login, password));
+    const tried = await attempt(req, login, password, "/oauth/authorize");
+    const found = "busy" in tried ? { ok: false as const, retryAfter: 5 } : tried;
     if (!found.ok) {
       audit?.failedSignIn(login === account.state().login ? login : undefined);
       if (found.retryAfter !== undefined) return { ...consent(get, c.client, c.redirect, "Too many failed attempts. Try again later.", 429)!, headers: { ...PAGE_HEADERS, ...tooMany(found.retryAfter)!.headers } };
@@ -407,22 +451,24 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
     if (grant !== "authorization_code" && grant !== "refresh_token") return fail("unsupported_grant_type", "Use authorization_code or refresh_token.");
     const client = get("client_id");
     if (!grants.client(client)) return fail("invalid_client", "Unknown client.", 401);
-    const tokens = grant === "authorization_code"
-      ? grants.exchange({ code: get("code"), verifier: get("code_verifier"), client, redirect: get("redirect_uri") })
-      : grants.refresh(get("refresh_token"), client);
-    if (tokens && grant === "authorization_code") {
-      audit?.add("app_added", { actor: { kind: "owner", id: "owner", label: account.state().login ?? "Owner" }, target: { kind: "app", id: grants.device(tokens.access_token), label: grants.client(client)?.name } });
-    }
+    // Ganz oder gar nicht: ein halb erneuerter Zugang wäre für die App verloren.
+    const tokens = atomically(audit, () => {
+      if (grant === "refresh_token") return grants.refresh(get("refresh_token"), client);
+      const made = grants.exchange({ code: get("code"), verifier: get("code_verifier"), client, redirect: get("redirect_uri") });
+      if (made) audit?.add("app_added", { actor: { kind: "owner", id: "owner", label: account.state().login ?? "Owner" }, target: { kind: "app", id: grants.device(made.access_token), label: grants.client(client)?.name } });
+      return made;
+    });
     if (!tokens) return fail("invalid_grant", grant === "authorization_code" ? "The code is wrong, used or expired." : "The refresh token is no longer valid. Connect again.");
     return { status: 200, json: tokens, headers: { "Cache-Control": "no-store", Pragma: "no-cache" } };
   }, open);
 
   router.add("POST", "/oauth/revoke", ({ body }) => {
-    const device = grants.revoke(new URLSearchParams(body.toString("utf8")).get("token") ?? undefined);
-    if (device) {
-      router.config.log.info("access revoked", { device });
-      audit?.add("app_revoked", { actor: { kind: "app", id: device, label: "The app itself" }, target: { kind: "app", id: device } });
-    }
+    const device = atomically(audit, () => {
+      const ended = grants.revoke(new URLSearchParams(body.toString("utf8")).get("token") ?? undefined);
+      if (ended) audit?.add("app_revoked", { actor: { kind: "app", id: ended, label: "The app itself" }, target: { kind: "app", id: ended } });
+      return ended;
+    });
+    if (device) router.config.log.info("access revoked", { device });
     return { status: 200, json: {}, headers: { "Cache-Control": "no-store" } };
   }, open);
 }

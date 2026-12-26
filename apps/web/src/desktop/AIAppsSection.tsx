@@ -4,6 +4,7 @@
 // „This Mac“ (lokaler Server, der Client startet `based mcp`, kein Token in fremden Dateien) und „Server“ (Based Cloud
 // oder eigener based-server, je Client ein eigenes widerrufbares Token). Der MCP ist auf beiden derselbe.
 // Schnipsel und Regeln stehen in aiApps.ts (getestet).
+import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { IdeaFiling } from "./IdeaFiling.js";
 import { BasedCheck, BasedButton, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
@@ -87,7 +88,7 @@ function ClientRows({ make, disabled }: { make: (c: AIAppClient) => Promise<stri
     <Lines gap={3} testID="ai-apps-clients">
       {AI_APP_CLIENTS.map((c) => (
         <Lines key={c.id} gap={2}>
-          <Row label={c.name} hint={whereToPaste(c.id)}>
+          <Row label={c.name} icon={<ModelLogo model={c.id} />} hint={whereToPaste(c.id)}>
             <BasedButton label="Copy setup" ariaLabel={`Copy setup for ${c.name}`} disabled={disabled || busy !== undefined} busy={busy === c.id} onClick={() => void run(c.id)} />
           </Row>
           {shown?.client === c.id ? (
@@ -236,6 +237,9 @@ function ServerTarget({ onOpenSync }: { onOpenSync: () => void }) {
 
 function ServerApps({ target, command }: { target: Target; command: string }) {
   const [tokens, setTokens] = useState<ServerToken[]>([]);
+  /** Das Gerät, mit dem diese App selbst angemeldet ist: es kann sich hier nicht den eigenen Zugang nehmen. */
+  const [current, setCurrent] = useState<string>();
+  const [revoking, setRevoking] = useState<string>();
   const [error, setError] = useState<string>();
   const [names, setNames] = useState<string[]>();
   const [catalog, setCatalog] = useState<Catalog>();
@@ -243,10 +247,18 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
   const [attempt, setAttempt] = useState(0);
   const [saved, setSaved] = useState("");
   const { url, token } = target;
+  // Mit einem Geräte-Token angemeldet, aber der Server (älter) sagt nicht, welches Gerät das ist: es könnte jedes in der
+  // Liste sein. Widerrufen lassen sich dann nur Apps. Mit dem Haupt-Token gibt es kein eigenes Gerät.
+  const unsure = !current && token.startsWith("bdo_");
   const load = useCallback(() => {
-    serverCall<{ devices: ServerToken[] }>({ url, token }, "GET", "/devices").then(v => setTokens(v.devices), e => setError(message(e)));
+    return serverCall<{ devices: ServerToken[]; current?: string }>({ url, token }, "GET", "/devices").then(v => { setTokens(v.devices); setCurrent(v.current); }, e => setError(message(e)));
   }, [url, token]);
-  useEffect(load, [load]);
+  useEffect(() => { void load(); }, [load]);
+  const revoke = (id: string) => {
+    setError(undefined);
+    setRevoking(id);
+    void serverCall(target, "DELETE", `/devices/${encodeURIComponent(id)}`).then(load, (e: unknown) => setError(message(e))).finally(() => setRevoking(undefined));
+  };
   useEffect(() => {
     let live = true;
     void serverCall<Catalog>({ url, token }, "GET", "/devices/mcp/commands").then(data => {
@@ -256,10 +268,15 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
   }, [url, token, attempt]);
   const make = async (c: AIAppClient) => {
     if (!names) throw new Error("Load command access before creating a token.");
-    const r = await serverCall<{ token: string }>(target, "POST", "/devices/mcp", { commands: names, name: tokenName(c, tokens.map((t) => t.name)) });
-    load();
+    const r = await serverCall<{ token: string; device?: { id: string } }>(target, "POST", "/devices/mcp", { commands: names, name: tokenName(c, tokens.map((t) => t.name)) });
+    if (!r.token?.startsWith("bdm_")) {
+      // Der eben angelegte Zugang ist weiter gefasst als gewollt: nicht stehen lassen.
+      if (r.device?.id) await serverCall(target, "DELETE", `/devices/${encodeURIComponent(r.device.id)}`).catch(() => undefined);
+      void load();
+      throw new Error("The server did not issue an MCP-only token.");
+    }
+    void load();
     if (catalog) setNames(prev => prev === names ? readable(catalog.commands) : prev);
-    if (!r.token?.startsWith("bdm_")) throw new Error("The server did not issue an MCP-only token.");
     return serverSetup(c, target.url, r.token, command);
   };
   return (
@@ -274,7 +291,7 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
       {error && <BasedButton label="Retry" onClick={() => {
         setError(undefined);
         if (!names) setAttempt(n => n + 1);
-        load();
+        void load();
       }} />}
       {saved && <span role="status">{saved}</span>}
       <Row label="Access for the next app" hint={names && catalog ? accessSummary(catalog, names) : error ? "Permissions unavailable" : "Loading permissions…"}>
@@ -285,13 +302,11 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
       {tokens.length > 0 ? (
         <Lines gap={2} testID="ai-apps-tokens">
           <Note>Apps and devices with their own token</Note>
+          {unsure && tokens.some((t) => t.scope !== "mcp") ? <Note testID="ai-apps-unsure">This server does not say which device is this one. Update it to revoke devices here.</Note> : null}
           {tokens.map((t) => (
-            <Row key={t.id} label={t.name} hint={(t.scope === "mcp" ? "MCP only · " : "Owner access · ") + (t.lastSeenAt ? `Last used ${relative(new Date(t.lastSeenAt))}` : `Added ${relative(new Date(t.createdAt))}`)}>
+            <Row key={t.id} label={t.name} hint={(t.scope === "mcp" ? "MCP only · " : "Owner access · ") + (t.id === current ? "This device" : t.lastSeenAt ? `Last used ${relative(new Date(t.lastSeenAt))}` : `Added ${relative(new Date(t.createdAt))}`)}>
               {t.scope === "mcp" && <BasedButton label="Edit access" ariaLabel={"Edit access for " + t.name} onClick={() => setEdit(t)} />}
-              <BasedButton label="Revoke" variant="ghost" ariaLabel={`Revoke ${t.name}`} onClick={() => {
-                setError(undefined);
-                serverCall(target, "DELETE", `/devices/${encodeURIComponent(t.id)}`).then(load, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-              }} />
+              {t.id === current || (unsure && t.scope !== "mcp") ? null : <BasedButton label="Revoke" variant="ghost" ariaLabel={`Revoke ${t.name}`} disabled={revoking !== undefined} onClick={() => revoke(t.id)} />}
             </Row>
           ))}
         </Lines>
@@ -346,4 +361,4 @@ function IdeasAndSearchSection({ navigate, client }: SettingsSectionProps) {
 
 // In der Beta gibt es Models nicht; dort bleiben beide Zeilen auf der MCP-Seite erreichbar.
 registerSettingsSection({ id: "ideas-search", page: settingsPageVisible("agents") ? "agents" : "ai-apps", title: "Ideas and search", order: 60, component: IdeasAndSearchSection, keywords: ["Ideas", "Idea filing", "File ideas", "Inbox", "Ablage", "whisper", "Voice model", "Search by meaning", "Semantic search"] });
-registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["MCP", "MCP server", "Claude Code", "Claude Desktop", "Cursor", "Codex", "Connect AI apps", "based mcp", "Berechtigungen"] });
+registerSettingsSection({ id: "ai-apps", page: "ai-apps", title: "AI apps", order: 10, component: AIAppsSection, keywords: ["Apps with access", "Connected apps", "MCP", "MCP server", "Claude Code", "Claude Desktop", "Cursor", "Codex", "Connect AI apps", "based mcp", "Berechtigungen"] });

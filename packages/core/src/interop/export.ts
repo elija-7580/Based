@@ -7,6 +7,7 @@ import type { Database, PropertySchema } from "../model/records.js";
 import type { WorkspaceStore } from "../store/store.js";
 import { sanitizeURL } from "./html.js";
 import { plain, runsOf } from "./runs.js";
+import { embedTarget } from "../editor/embed.js";
 import { iconAsText } from "../editor/icon-ref.js";
 
 type AssetRef = NonNullable<BlockProps["asset"]>;
@@ -201,8 +202,11 @@ export class HTMLExporter {
         if (this.embeds === "link") {
           return `<a class="bookmark embed-link" href="${escapeAttribute(url)}" rel="noopener noreferrer"><span class="bookmark-title">${escapeText(p.caption !== undefined ? plain(runsOf(p.caption)) || url : url)}</span><span class="bookmark-url">${escapeText(url)}</span></a>\n`;
         }
-        const sandbox = this.embeds === "frame" ? ` sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" referrerpolicy="no-referrer"` : "";
-        return `<figure><iframe class="embed" src="${escapeAttribute(url)}" loading="lazy"${sandbox}></iframe>${this.caption(p, true)}</figure>\n`;
+        // Veröffentlicht: bekannte Anbieter mit ihrer https-Einbettadresse. Sie bekommen die Herkunft der Seite (nur den Host),
+        // sonst zeigt YouTube „Error 153“; alle anderen Rahmen bekommen weiter nichts.
+        const known = this.embeds === "frame" ? embedTarget(url) : undefined;
+        const sandbox = this.embeds === "frame" ? ` sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" referrerpolicy="${known ? "strict-origin-when-cross-origin" : "no-referrer"}"` : "";
+        return `<figure><iframe class="embed" src="${escapeAttribute(known?.src ?? url)}" loading="lazy"${sandbox}></iframe>${this.caption(p, true)}</figure>\n`;
       }
       case "file": case "pdf": case "bookmark": {
         const url = p.url ?? (p.asset ? this.assetLink(p.asset) : "");
@@ -271,7 +275,7 @@ export class HTMLExporter {
     const props = [...db.properties];
     const ti = props.findIndex((p) => p.type === "title");
     if (ti >= 0) props.unshift(...props.splice(ti, 1));
-    const rows = rowsOf(this.store, db.id).filter((r) => r.props?.isTemplate !== true);
+    const rows = rowsOf(this.store, db.id).filter((r) => r.props?.isTemplate !== true && this.readable(r.id));
     const dbTitle = plain(runsOf(db.title));
     let out = `<h4 class="db-title">${escapeText(dbTitle === "" ? "Untitled" : dbTitle)}</h4>\n<table class="database">\n<tr>`;
     out += props.map((p) => `<th>${escapeText(p.name)}</th>`).join("") + "</tr>\n";

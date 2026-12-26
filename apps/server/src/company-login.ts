@@ -22,12 +22,13 @@ import type { JSONWebKeySet, JWTPayload } from "jose";
 import type { SqlDatabase } from "@based/sync";
 import { cleanCode, newRecoveryCode, normalizeLogin, type OwnerAccount } from "./account.js";
 import type { AuditLog } from "./audit.js";
-import { clientAddress } from "./auth-guard.js";
+import { clientAddress, crowded } from "./auth-guard.js";
 import type { Member, MemberAccounts } from "./members.js";
 import { escape, requestOrigin, signInPage } from "./mcp-oauth.js";
 import { error, tooMany, type Caller, type RouteResult, type Router } from "./router.js";
 import type { ShareService } from "./share.js";
 import { OWNER_ACCOUNT, type SignInVault } from "./two-factor.js";
+import { shortName } from "./names.js";
 
 export const COMPANY_FLOW_MS = 10 * 60_000;
 export const COMPANY_CODE_TRIES = 5;
@@ -50,6 +51,8 @@ interface Person { issuer: string; subject: string; email: string | undefined; c
 interface Flow {
   ticket: string; verifier: string; nonce: string; redirect: string; metadata: Metadata; config: string; client: string; expires: number;
   back: string | undefined; invite: string | undefined; link: string | undefined;
+  /** Beim Verbinden eines Kontos: ist der Zugang, der begonnen hat, noch angemeldet? */
+  still?: (() => boolean) | undefined;
   /** Vom Anbieter zurück: wer es ist, und der Code für das Gerät. */
   person?: Person; code?: string; tries: number;
 }
@@ -104,10 +107,25 @@ export class CompanyLogin {
     return { issuer: String(r.issuer), clientID: String(r.client_id), label: String(r.label), domains, autoJoin: Number(r.auto_join) === 1, sessionDays: Number(r.session_days), hasSecret: r.secret != null };
   }
 
-  /** `clientSecret` weglassen behält das gespeicherte, solange Anbieter und Client gleich bleiben. */
-  async save(c: CompanyConfig, clientSecret: string | undefined) {
+  /** Zählt jede Änderung der Einstellung: was dazwischen auf den Anbieter gewartet hat, überschreibt keine neuere. */
+  private revision = 0;
+
+  /**
+   * Fragt den Anbieter; die Rückgabe speichert, ohne noch einmal zu warten. Hat sich die Einstellung inzwischen
+   * geändert (auch: wurde sie entfernt), speichert sie nichts.
+   */
+  async prepare(c: CompanyConfig, clientSecret: string | undefined): Promise<() => void> {
+    const revision = this.revision;
     this.discovered = undefined;
     await this.metadata(c.issuer);
+    return () => {
+      if (this.revision !== revision) throw new CompanyLoginError("The company login was changed in the meantime. Check the settings and save again.", 409);
+      this.store(c, clientSecret);
+    };
+  }
+  /** `clientSecret` weglassen behält das gespeicherte, solange Anbieter und Client gleich bleiben. */
+  private store(c: CompanyConfig, clientSecret: string | undefined) {
+    this.revision++;
     const before = this.config();
     const same = before?.issuer === c.issuer && before.clientID === c.clientID;
     const sealed = clientSecret ? this.vault.seal(this.purpose(c), clientSecret) : same ? this.db.all("SELECT secret FROM company_login WHERE id = 1")[0]?.secret ?? null : null;
@@ -116,6 +134,7 @@ export class CompanyLogin {
   }
   removeConfig(): boolean {
     const had = this.config() !== undefined;
+    this.revision++;
     this.db.run("DELETE FROM company_login");
     return had;
   }
@@ -174,10 +193,10 @@ export class CompanyLogin {
       const r = await this.request(url, { ...init, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS), headers: { Accept: "application/json", ...(init.headers as Record<string, string> | undefined) } });
       ok = r.ok;
       if (Number(r.headers.get("content-length") ?? 0) > MAX_ANSWER) throw new Error("too large");
-      text = await r.text();
+      text = await limitedText(r, MAX_ANSWER);
     } catch { throw new CompanyLoginError("Could not reach the company login. Check the address and try again.", 502); }
     try {
-      const body: unknown = text.length <= MAX_ANSWER ? JSON.parse(text) : undefined;
+      const body: unknown = JSON.parse(text);
       if (typeof body === "object" && body !== null && !Array.isArray(body)) return { ok, body: body as Record<string, unknown> };
     } catch { /* unten */ }
     throw new CompanyLoginError("The company login did not answer as expected. Check the address.", 502);
@@ -229,8 +248,21 @@ export class CompanyLogin {
       throw new CompanyLoginError("The answer of the company login could not be verified. Nobody was signed in.", 401);
     }
     const email = normalizeLogin(claims.email) ?? normalizeLogin(claims.preferred_username);
-    return { issuer: m.issuer, subject: claims.sub, email, confirmed: confirmedAddress(m.issuer, claims), name: typeof claims.name === "string" && claims.name.trim() ? claims.name.trim().slice(0, 80) : undefined };
+    return { issuer: m.issuer, subject: claims.sub, email, confirmed: confirmedAddress(m.issuer, claims), name: typeof claims.name === "string" && claims.name.trim() ? shortName(claims.name) : undefined };
   }
+}
+
+/** Höchstens `max` Bytes lesen, gleich was die Antwort über ihre Länge sagt; danach wird sie abgebrochen. */
+async function limitedText(r: Response, max: number): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  // `return` in einer Schleife über den Strom (auch durch einen Fehler) schließt ihn.
+  for await (const chunk of (r.body ?? []) as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > max) throw new Error("too large");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8").replace(/^\uFEFF/, "");
 }
 
 const formEncode = (value: string) => new URLSearchParams([["", value]]).toString().slice(1);
@@ -268,8 +300,8 @@ export interface CompanyLoginDeps {
   /** Nur der Besitzer selbst, kein Admin. */
   isOwner: (caller: Caller<unknown> | undefined) => boolean;
   memberOf: (caller: Caller<unknown> | undefined) => Member | undefined;
-  ownerPassword: (req: IncomingMessage, caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string) => RouteResult;
-  memberPassword: (req: IncomingMessage, m: Member, v: Record<string, unknown>, path: string) => RouteResult;
+  ownerPassword: (req: IncomingMessage, caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string) => Promise<RouteResult>;
+  memberPassword: (req: IncomingMessage, m: Member, v: Record<string, unknown>, path: string) => Promise<RouteResult>;
   signInOwner: (name: unknown, method: "company") => RouteResult;
   signInMember: (m: Member, name: unknown, method: "company") => RouteResult;
   signOutMember: (m: Member) => number;
@@ -304,18 +336,19 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     return home && d.origins.includes(u.origin) ? u.origin + u.pathname : undefined;
   };
 
-  const start = async (req: IncomingMessage, v: Record<string, unknown>, extra: { invite?: string; link?: string }): Promise<RouteResult> => {
+  const start = async (req: IncomingMessage, v: Record<string, unknown>, extra: { invite?: string; link?: string; still?: () => boolean }): Promise<RouteResult> => {
     const c = company.config();
     if (!c) return error("This server has no company login", 404);
     const t = now(), client = clientAddress(req);
     for (const f of [...tickets.values()]) if (f.expires <= t) forget(f);
-    if ([...tickets.values()].filter((f) => f.client === client).length >= MAX_FLOWS_PER_CLIENT || tickets.size >= MAX_FLOWS) return tooMany(60);
+    if ([...tickets.values()].filter((f) => f.client === client).length >= MAX_FLOWS_PER_CLIENT) return tooMany(60);
     let metadata: Metadata;
     try { metadata = await company.metadata(c.issuer); } catch (e) { return fail(e); }
     const state = secret(), flow: Flow = {
       ticket: secret(), verifier: secret(), nonce: secret(), redirect: redirectURI(req), metadata, config: c.clientID, client, expires: t + COMPANY_FLOW_MS,
-      back: backTo(v.return), invite: extra.invite, link: extra.link, tries: 0,
+      back: backTo(v.return), invite: extra.invite, link: extra.link, still: extra.still, tries: 0,
     };
+    while (tickets.size >= MAX_FLOWS) forget(crowded([...tickets.values()], (f) => f.client)!);
     flows.set(state, flow);
     tickets.set(flow.ticket, flow);
     const url = new URL(metadata.authorization_endpoint);
@@ -350,24 +383,32 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     if (autoJoin && !domains.length) return error("Enter the email domain of your company, so that nobody else can join", 400);
     const sessionDays = v.sessionDays === undefined ? SESSION_DAYS.standard : Number(v.sessionDays);
     if (!Number.isInteger(sessionDays) || sessionDays < SESSION_DAYS.min || sessionDays > SESSION_DAYS.max) return error(`Choose between ${SESSION_DAYS.min} and ${SESSION_DAYS.max} days`, 400);
-    const refused = d.ownerPassword(req, caller, v, "/company/v1/config");
+    const refused = await d.ownerPassword(req, caller, v, "/company/v1/config");
     if (refused) return refused;
-    try { await company.save({ issuer: issuer.issuer, clientID, label, domains, autoJoin, sessionDays }, clientSecret || undefined); } catch (e) { return fail(e); }
+    try {
+      const save = await company.prepare({ issuer: issuer.issuer, clientID, label, domains, autoJoin, sessionDays }, clientSecret || undefined);
+      // Der Anbieter kann sich Zeit lassen: inzwischen abgemeldet heißt auch hier nichts mehr ändern.
+      if (!d.isOwner(caller)) return error("Only the owner can set up the company login", 403);
+      audit.atomic(() => {
+        save();
+        audit.add("company_sign_in_changed", { detail: { issuer: new URL(issuer.issuer).host, autoJoin, sessionDays } });
+      });
+    } catch (e) { return fail(e); }
     router.config.log.info("company login changed", { autoJoin });
-    audit.add("company_sign_in_changed", { detail: { issuer: new URL(issuer.issuer).host, autoJoin, sessionDays } });
     sweep();
     return noStore(settings(req));
   }, small);
 
-  router.add("POST", "/company/v1/config/remove", ({ req, caller, body }) => {
+  router.add("POST", "/company/v1/config/remove", async ({ req, caller, body }) => {
     if (!d.isOwner(caller)) return error("Only the owner can set up the company login", 403);
-    const refused = d.ownerPassword(req, caller, parse(body), "/company/v1/config/remove");
+    if (!company.config()) return error("Not found", 404);
+    const refused = await d.ownerPassword(req, caller, parse(body), "/company/v1/config/remove");
     if (refused) return refused;
-    if (!company.removeConfig()) return error("Not found", 404);
+    const removed = audit.atomic(() => { const had = company.removeConfig(); if (had) audit.add("company_sign_in_removed"); return had; });
+    if (!removed) return error("Not found", 404);
     flows.clear();
     tickets.clear();
     router.config.log.info("company login removed");
-    audit.add("company_sign_in_removed");
     return noStore({ ok: true, signedOut: sweep() });
   }, small);
 
@@ -396,19 +437,23 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     const me = self(caller);
     if (!me) return error("Sign in with your account on this device first", 403);
     const v = parse(body);
-    return password(req, caller, me, v, "/company/v1/connect") ?? await start(req, v, { link: me.id });
+    // Bis der Browser zurück ist, vergehen Minuten: abgemeldet oder entfernt heißt dann auch nicht mehr verbinden.
+    const still = () => (caller?.kind === "owner" ? self(caller) : self(router.callerOf(req)))?.id === me.id;
+    return (await password(req, caller, me, v, "/company/v1/connect")) ?? await start(req, v, { link: me.id, still });
   }, shared);
 
-  router.add("POST", "/company/v1/disconnect", ({ req, caller, body }) => {
+  router.add("POST", "/company/v1/disconnect", async ({ req, caller, body }) => {
     const me = self(caller);
     if (!me) return error("Sign in with your account on this device first", 403);
     const i = company.of(me.id);
     if (!i) return error("Not found", 404);
     if (i.only) return error("This account has no password. Ask the person who manages this workspace for a reset code first.", 409);
-    const refused = password(req, caller, me, parse(body), "/company/v1/disconnect");
+    const refused = await password(req, caller, me, parse(body), "/company/v1/disconnect");
     if (refused) return refused;
-    company.disconnect(me.id);
-    audit.add("company_sign_in_disconnected", { target: { kind: "account", id: me.id, label: me.label } });
+    audit.atomic(() => {
+      company.disconnect(me.id);
+      audit.add("company_sign_in_disconnected", { target: { kind: "account", id: me.id, label: me.label } });
+    });
     return noStore({ ok: true });
   }, shared);
 
@@ -469,6 +514,7 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     forget(flow);
     const c = company.config();
     if (!c || c.issuer !== flow.person.issuer || c.clientID !== flow.config) return error("The company login was changed in the meantime. Start again.", 409);
+    if (flow.still && !flow.still()) return error("This device was signed out in the meantime. Sign in and start again.", 409);
     return flow.link ? link(flow.person, flow.link) : signIn(flow.person, c, flow.invite, v.name);
   }, open);
 
@@ -478,9 +524,11 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     const other = company.find(p);
     if (other && other.account !== id) return error("This company login already belongs to another account here", 409);
     const before = company.of(id);
-    company.connect(p, id, before?.only === true);
     const label = m?.login ?? account.state().login;
-    audit.add("company_sign_in_connected", { actor: { kind: m?.role ?? "owner", id, label: label ?? "Owner", ...(m ? { account: id } : {}) }, target: { kind: "account", id, label } });
+    audit.atomic(() => {
+      company.connect(p, id, before?.only === true);
+      audit.add("company_sign_in_connected", { actor: { kind: m?.role ?? "owner", id, label: label ?? "Owner", ...(m ? { account: id } : {}) }, target: { kind: "account", id, label } });
+    });
     return noStore({ connected: true, ...(p.email ? { email: p.email } : {}) });
   };
 
@@ -496,14 +544,14 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     }
     const taken = (login: string) => account.state().login === login || members.byLogin(login) !== undefined;
     const exists = () => error("There is already an account with your email address. Sign in with its password once, then connect the company login in Settings → Sync & server.", 409);
-    let login: string, role: Member["role"] = "member", called = p.name, codeFrom: string | undefined;
+    let login: string, role: Member["role"] = "member", called = p.name, codeFrom: string | undefined, codeID: string | undefined;
     if (invite) {
       const code = members.findCode(invite);
       if (code?.kind !== "invite") return error("This code is wrong or has expired", 401);
       if (taken(code.login)) return exists();
       login = code.login; role = code.role; called ??= code.name;
       codeFrom = code.issuer ? members.get(code.issuer)?.login : undefined;
-      members.dropCode(code.id);
+      codeID = code.id;
     } else {
       if (p.confirmed && taken(p.confirmed)) return exists();
       const refused = (why: string) => { audit.failedSignIn(undefined, "company"); return error(why, 403); };
@@ -516,12 +564,15 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     }
     const shown = called ?? login.split("@")[0]!;
     // Ein zufälliges Passwort, das niemand kennt: anmelden geht nur über die Firma, bis ein Einmal-Code eines setzt.
-    const m = members.create(login, shown, role, secret(), role === "member" ? share.createUser(shown).id : undefined);
-    members.setCodeBy(m.id, codeFrom);
-    company.connect(p, m.id, true);
-    router.config.log.info("member joined", { role, method: "company" });
-    audit.add("member_joined", { actor: { kind: role, id: m.id, label: login, account: m.id }, target: { kind: "account", id: m.id, label: login }, detail: { role, method: "company", codeFrom } });
-    return d.signInMember(m, name, "company");
+    return audit.atomic(() => {
+      if (codeID !== undefined) members.dropCode(codeID);
+      const m = members.create(login, shown, role, secret(), role === "member" ? share.createUser(shown).id : undefined);
+      members.setCodeBy(m.id, codeFrom);
+      company.connect(p, m.id, true);
+      router.config.log.info("member joined", { role, method: "company" });
+      audit.add("member_joined", { actor: { kind: role, id: m.id, label: login, account: m.id }, target: { kind: "account", id: m.id, label: login }, detail: { role, method: "company", codeFrom } });
+      return d.signInMember(m, name, "company");
+    });
   };
 
   /** Abgelaufene Firmen-Anmeldungen beenden; läuft jede Minute und nach jeder Änderung der Einstellung. */
@@ -529,7 +580,9 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     let n = 0;
     for (const id of company.stale()) {
       const m = members.get(id);
-      if (m) n += d.signOutMember(m);
+      // Läuft auch beim Start und minütlich: lässt sich gerade nicht speichern, meldet die nächste Runde ab.
+      try { if (m) n += d.signOutMember(m); }
+      catch (e) { router.config.log.warning("company sign-out will retry", { error: e instanceof Error ? e.name : "unknown" }); }
     }
     if (n) router.config.log.info("company sign-ins expired", { signedOut: n });
     return n;

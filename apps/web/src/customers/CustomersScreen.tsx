@@ -31,6 +31,7 @@ import { saveFile } from "./download.js";
 import { contactsFromVCard } from "./vcard.js";
 import { DEFAULT_SORT, amount, countLabel, dueLabel, filterCompanies, filterPeople, fullDate, parseView, percent, relativeTime, sortCompanies, sortPeople, toggleSort, viewFor, type ListName, type Sort } from "./model.js";
 import { CustomersSidebar } from "./CustomersSidebar.js";
+import { useListPreference } from "../shell/batchSelection.js";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AddEntryDialog, NewCompanyDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useEncounters, useOverview } from "./parts.js";
 import { useListKeys } from "../shell/areaKeys.js";
@@ -235,8 +236,18 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   // Telefonregister fürs iPhone (CardDAV vom Server)
   const [phone, setPhone] = useState(false);
   const at = parseView(view);
-  const [query, setQuery] = useState("");
-  const [archived, setArchived] = useState(false);
+  // Suche und Archiv bleiben stehen, wenn man eine Person öffnet und zurückkommt (dieser Tab, diese Sitzung).
+  const [query, setQuery] = useListPreference("people.search");
+  const [shelf, setShelf] = useListPreference("people.shelf");
+  const archived = shelf === "archived";
+  const setArchived = (on: boolean) => setShelf(on ? "archived" : "");
+  // Ist beim Zurückkommen nichts mehr archiviert (die letzte Person gelöscht oder zurückgeholt), wieder alle zeigen.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!data || opened.current) return;
+    opened.current = true;
+    if (archived && !(at.list === "companies" ? data.companies : data.people).some((r) => r.archived)) setArchived(false);
+  }, [data]);
   const [sort, setSortState] = useState<Sort>(keptSort);
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState<Editing>();
@@ -262,8 +273,9 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
   const people = useMemo(() => (data ? sortPeople(filterPeople(data.people, { query, archived }), sort) : []), [data, query, archived, sort]);
   const pipelines = data?.pipelines ?? [];
   const pipeline = pipelines.find((p) => p.id === at.pipelineID) ?? pipelines[0];
-  const total = !data ? "" : at.list === "companies" ? countLabel(data.companies.filter((c) => !c.archived).length, "company", "companies")
-    : at.list === "people" ? countLabel(data.people.filter((p) => !p.archived).length, "person", "people")
+  // Die Zahl gehört zu dem, was die Liste zeigt: im Archiv die archivierten.
+  const total = !data ? "" : at.list === "companies" ? countLabel(data.companies.filter((c) => c.archived === archived).length, archived ? "archived company" : "company", archived ? "archived companies" : "companies")
+    : at.list === "people" ? countLabel(data.people.filter((p) => p.archived === archived).length, archived ? "archived person" : "person", archived ? "archived people" : "people")
     : at.list === "sales" ? (followUps === undefined ? "" : followUps === 0 ? "Nothing to follow up" : `${followUps.toLocaleString("en-US")} to follow up`) : countLabel(pipelines.length, "pipeline", "pipelines");
 
   const pickFile = (kind: "companies" | "contacts") => {
@@ -383,10 +395,10 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
       <RowLink to={{ name: "customer", id: p.id }} onNavigate={onNavigate} label={personLabel(p)} id={p.id}>
         <Tile name={p.name} fallback={p.email ?? ""} />
         <span className="grow cust-text">
-          <span className="cust-name"><strong>{personLabel(p)}</strong>{p.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
-          {p.email && p.name ? <span className="t-desc">{p.email}</span> : null}
+          <span className="cust-name"><strong title={personLabel(p)}>{personLabel(p)}</strong>{p.archived ? <span className="t-meta cust-flag">Archived</span> : null}</span>
+          {p.email && p.name ? <span className="t-desc" title={p.email}>{p.email}</span> : null}
         </span>
-        <span className="t-desc cust-col-side">{p.companyName ?? ""}</span>
+        <span className="t-desc cust-col-side" title={p.companyName}>{p.companyName ?? ""}</span>
         {time(p.lastMs)}
       </RowLink>
     </li>
@@ -460,7 +472,7 @@ function CustomersScreenContent({ client, state, view, onNavigate, onOpenPage }:
         <div className="cust-bar">
           {/* Am Rechner führt der Pfad im Kopf zur Library. Am Telefon fehlt er neben „Back“, dort bleibt der Weg nach oben hier. */}
           {isPhone && !sideShown ? <LibraryTabs value="customers" onNavigate={to => { if (to !== "customers") onNavigate({ name: to }); }} /> : null}
-          {sideShown ? null : <BasedSwitcher label="Show" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />}
+          {sideShown ? null : <BasedSwitcher label="List" value={at.list} onChange={(v) => go(LISTS.find((l) => l.id === v)?.id ?? "companies")} items={[...LISTS]} testID="customers-lists" />}
           {at.list === "pipelines" ? (
             pipeline ? (
               <>

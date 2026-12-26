@@ -3,12 +3,15 @@
 
 import { useEffect, useState, type RefObject } from "react";
 
-/** Ob es seitlich weitergeht – für `data-more-left/right` (die Kante blendet dann aus). `slack`: so viele px Rest zählen nicht. */
-export function useScrollEdges(ref: RefObject<HTMLElement | null>, slack = 1): { left: boolean; right: boolean } {
+/**
+ * Ob es seitlich weitergeht – für `data-more-left/right` (die Kante blendet dann aus). `slack`: so viele px Rest zählen
+ * nicht. `enabled` aus: nicht messen (jede Messung beim Rollen kann ein Layout kosten).
+ */
+export function useScrollEdges(ref: RefObject<HTMLElement | null>, slack = 1, enabled = true): { left: boolean; right: boolean } {
   const [more, setMore] = useState({ left: false, right: false });
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !enabled) return;
     const read = () => {
       const left = el.scrollLeft > slack, right = el.scrollLeft + el.clientWidth < el.scrollWidth - slack;
       setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
@@ -20,6 +23,6 @@ export function useScrollEdges(ref: RefObject<HTMLElement | null>, slack = 1): {
     // Auch der Inhalt: eine neue Spalte macht ihn breiter, ohne dass sich der Rahmen ändert.
     if (el.firstElementChild) ro.observe(el.firstElementChild);
     return () => { el.removeEventListener("scroll", read); ro.disconnect(); };
-  }, [ref, slack]);
+  }, [ref, slack, enabled]);
   return more;
 }

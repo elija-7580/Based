@@ -43,6 +43,27 @@ describe("encrypted Based owner peers", () => {
     }
   });
 
+  it("can start on a server that has already cleaned up old deletions, and then keeps what the log still needs", async () => {
+    const { local, mac, start } = await pair();
+    const old = Date.now() - 100 * 86_400_000;
+    const block = (id: string, millis: number) => ({ kind: "block" as const, data: { id, type: "page", parent: "w", sk: "a1", text: id, createdAt: 0, updatedAt: 0, stamp: { millis, counter: 0, node: "mac" } } });
+    const erase = (id: string) => {
+      local.sync.push({ records: [block(id, old - 1)], deletions: [] });
+      local.sync.push({ records: [], deletions: [{ kind: "block", id, stamp: { millis: old, counter: 0, node: "mac" } }] });
+    };
+    erase("before");
+    local.sync.compactGradually();
+    expect(local.sync.compactGradually()).toBe(1);
+    const s = await start(local, { ...mac, mode: "folder" });
+    erase("later");
+    local.sync.compactGradually();
+    expect(local.sync.compactGradually()).toBe(0);
+    expect(await s.round()).toMatchObject({ waiting: 0 });
+    local.sync.compactGradually();
+    expect(local.sync.compactGradually()).toBe(1);
+    await expect(s.round()).resolves.toMatchObject({ waiting: 0 });
+  });
+
   it("refuses unknown client and server certificates, unrelated paths and peer writes to our device log", async () => {
     const { base, a, b, local, mac, credentials, start } = await pair();
     const other = join(base, "untrusted");

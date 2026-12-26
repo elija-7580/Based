@@ -15,14 +15,17 @@ import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
+import type { Transform } from "node:stream";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { z } from "zod";
 import { htmlToText, parseDuckDuckGoHTML, parseSearchJSON, WEB_SEARCH_MAX, type WebApi, type WebHit, type WebPage } from "@based/brain/research";
+import { pdf } from "./pdf.js";
 import { error, json, type Router } from "./router.js";
 
 const UA = "Mozilla/5.0 (compatible; BasedResearch/1.0; +https://basednotes.app)";
 const MAX_BYTES = 3 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
+const TOTAL_MS = 60_000;
 const MAX_REDIRECTS = 5;
 /** So viel Text hält der Server je Seite (der Rest wird abgeschnitten). */
 const MAX_TEXT = 200_000;
@@ -55,7 +58,9 @@ export function isPrivateAddress(addr: string): boolean {
     return isPrivateAddress(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
   }
   const first = parseInt(a.split(":")[0] || "0", 16);
-  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 || (first & 0xff00) === 0xff00 || a.startsWith("64:ff9b:") || a.startsWith("2001:db8:");
+  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 || (first & 0xff00) === 0xff00 || a.startsWith("2001:db8:") ||
+    // Öffentlich vergeben ist nur 2000::/3; 2002::/16 (6to4) verpackt eine IPv4-Adresse.
+    (first & 0xe000) !== 0x2000 || first === 0x2002;
 }
 
 /** DNS-Auflösung, die Adressen im eigenen Netz ablehnt; die Verbindung nimmt die geprüfte Adresse. */
@@ -78,7 +83,7 @@ export interface WebResearchOptions {
   fetch?: typeof fetch;
 }
 
-interface Raw { url: string; status: number; contentType: string; body: Buffer }
+interface Raw { url: string; status: number; contentType: string; body: Buffer; /** Zu groß oder unterwegs abgebrochen: `body` ist nur der Anfang. */ truncated?: boolean }
 
 function decoded(res: IncomingMessage): NodeJS.ReadableStream {
   const enc = String(res.headers["content-encoding"] ?? "").toLowerCase();
@@ -88,9 +93,21 @@ function decoded(res: IncomingMessage): NodeJS.ReadableStream {
   return res;
 }
 
+const tooLate = () => new WebError("The page took too long to answer.", 504);
+
 /** Eine Adresse holen: geschützt, mit Weiterleitungen, gedeckelt. */
 /** `httpsOnly`: jede Adresse der Kette muss https sein, auch jede Umleitung (geprüft vor dem Sprung). */
-export async function guardedGet(url: string, o: { allowPrivate?: boolean; signal?: AbortSignal; httpsOnly?: boolean } = {}): Promise<Raw> {
+export async function guardedGet(url: string, o: { allowPrivate?: boolean; signal?: AbortSignal; httpsOnly?: boolean; totalMs?: number } = {}): Promise<Raw> {
+  // Für die ganze Kette samt Kopfzeilen und Inhalt; `timeout` je Anfrage zählt nur Stille.
+  const stop = new AbortController(), state = { late: false };
+  const timer = setTimeout(() => { state.late = true; stop.abort(); }, o.totalMs ?? TOTAL_MS);
+  const cancel = () => stop.abort();
+  if (o.signal?.aborted) cancel();
+  o.signal?.addEventListener("abort", cancel, { once: true });
+  try { return await follow(url, o, stop.signal, () => state.late); } finally { clearTimeout(timer); o.signal?.removeEventListener("abort", cancel); }
+}
+
+async function follow(url: string, o: { allowPrivate?: boolean; httpsOnly?: boolean }, signal: AbortSignal, late: () => boolean): Promise<Raw> {
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     let u: URL;
@@ -106,54 +123,48 @@ export async function guardedGet(url: string, o: { allowPrivate?: boolean; signa
         headers: { "User-Agent": UA, Accept: "text/html,application/xhtml+xml,application/pdf,text/plain;q=0.9,*/*;q=0.5", "Accept-Encoding": "gzip, deflate, br", "Accept-Language": "en,de;q=0.8" },
         timeout: TIMEOUT_MS,
         ...(o.allowPrivate ? {} : { lookup: publicLookup }),
-        ...(o.signal ? { signal: o.signal } : {}),
+        signal,
       }, resolve);
       req.on("timeout", () => req.destroy(new WebError("The page took too long to answer.", 504)));
-      req.on("error", reject);
+      req.on("error", (e) => reject(late() ? tooLate() : e));
       req.end();
     });
+    res.on("error", () => undefined);
     const status = res.statusCode ?? 0;
     if (status >= 300 && status < 400 && res.headers.location) {
-      res.resume();
+      res.destroy();
       current = new URL(res.headers.location, u).href;
       continue;
     }
     const chunks: Buffer[] = [];
-    let size = 0;
-    await new Promise<void>((resolve, reject) => {
-      const stream = decoded(res);
-      stream.on("data", (c: Buffer) => {
-        size += c.length;
-        if (size > MAX_BYTES) { res.destroy(); resolve(); return; }
-        chunks.push(c);
+    let size = 0, truncated = false;
+    const stream = decoded(res);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const cut = () => { if (signal.aborted) { reject(late() ? tooLate() : new Error("aborted")); return; } truncated = true; resolve(); };
+        stream.on("data", (c: Buffer) => {
+          size += c.length;
+          chunks.push(c);
+          if (size > MAX_BYTES) cut();
+        });
+        stream.on("end", () => resolve());
+        // Mitten in einer gepackten Antwort abgebrochen: der Entpacker meldet dasselbe wie die Verbindung.
+        stream.on("error", (e) => (res.complete ? reject(e) : cut()));
+        res.on("aborted", cut);
       });
-      stream.on("end", () => resolve());
-      stream.on("error", reject);
-      res.on("aborted", () => resolve());
-    });
-    return { url: u.href, status, contentType: String(res.headers["content-type"] ?? ""), body: Buffer.concat(chunks).subarray(0, MAX_BYTES) };
+    } finally {
+      // Auch der Entpacker hört auf: er arbeitete sonst weiter ab, was schon angekommen ist.
+      res.destroy();
+      if (stream !== res) (stream as Transform).destroy();
+    }
+    return { url: u.href, status, contentType: String(res.headers["content-type"] ?? ""), body: Buffer.concat(chunks).subarray(0, MAX_BYTES), ...(truncated ? { truncated } : {}) };
   }
   throw new WebError("Too many redirects.", 422);
 }
 
 async function pdfText(bytes: Buffer): Promise<{ title: string; text: string }> {
-  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const doc = await getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 }).promise;
-  try {
-    const pages: string[] = [];
-    let total = 0;
-    for (let i = 1; i <= Math.min(doc.numPages, 60) && total < MAX_TEXT; i++) {
-      const content = await (await doc.getPage(i)).getTextContent();
-      const t = content.items.map((it) => ("str" in it ? it.str + (it.hasEOL ? "\n" : " ") : "")).join("").replace(/[ \t]+/g, " ").trim();
-      pages.push(t);
-      total += t.length;
-    }
-    const meta = await doc.getMetadata().catch(() => undefined);
-    const title = (meta?.info as { Title?: string } | undefined)?.Title ?? "";
-    return { title, text: pages.join("\n\n") };
-  } finally {
-    void doc.destroy();
-  }
+  const r = await pdf(bytes, { read: "text", from: 1, pages: 60, characters: MAX_TEXT });
+  return { title: r.title, text: r.text.map((p) => p.map((i) => i.str + (i.eol ? "\n" : " ")).join("").replace(/[ \t]+/g, " ").trim()).join("\n\n") };
 }
 
 /** Seite oder PDF als Text. */
@@ -167,7 +178,7 @@ export async function readPage(url: string, o: { allowPrivate?: boolean; signal?
   else if (type.includes("html") || type === "" || type.includes("xml")) ({ title, text } = htmlToText(raw.body.toString(charset(type, raw.body))));
   else if (type.startsWith("text/") || type.includes("json")) text = raw.body.toString("utf8");
   else throw new WebError(`This file type (${type.split(";")[0]}) has no readable text.`, 415);
-  return { url: raw.url, title, text: text.slice(0, MAX_TEXT), ...(text.length > MAX_TEXT ? { truncated: true } : {}), contentType: isPDF ? "application/pdf" : type.split(";")[0] || "text/html" };
+  return { url: raw.url, title, text: text.slice(0, MAX_TEXT), ...(raw.truncated || text.length > MAX_TEXT ? { truncated: true } : {}), contentType: isPDF ? "application/pdf" : type.split(";")[0] || "text/html" };
 }
 
 function charset(type: string, body: Buffer): BufferEncoding {

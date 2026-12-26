@@ -14,8 +14,8 @@ import type { BrainChat } from "../brain/runtime.js";
 import { activityOf, blocksOf, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
 import type { AiConfig } from "../chat/aiConfig.js";
 import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
-import { ArtifactDock, useShelf } from "../chat/ArtifactWorkspace.js";
-import { usageLine, type MessageActions } from "../chat/ChatMessages.js";
+import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
+import { PREVIEW_UNCHECKED, usageLine, type MessageActions } from "../chat/ChatMessages.js";
 import type { ChatRowActions } from "../chat/ChatView.js";
 import { speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
 import { researchQuestion, type ChatController, type ChatViewState, type PendingApproval } from "../chat/controller.js";
@@ -24,15 +24,17 @@ import { GithubReview } from "../chat/GithubReview.js";
 import { githubLink } from "../chat/githubLink.js";
 import { applyRow, currentChoice, modelChoices, shortTitle, type ModelRow } from "../chat/modelChoices.js";
 import { groupChats } from "../chat/projectThread.js";
-import { acpKind, approvalDetail, basedTool, stepLabel, stepPage, stepTarget, targetName, type StepGroup } from "../chat/steps.js";
+import { acpKind, approvalDetail, basedTool, plainOutput, stepLabel, stepPage, stepTarget, targetName, type StepGroup } from "../chat/steps.js";
 import { useChatSearch } from "../chat/useChatSearch.js";
 import { routeOfView } from "../chat/viewContext.js";
 import { cliDetail, cliKey, useCliChats, useCliTranscript } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
+import { logoSymbol } from "../connections/logoMarks.js";
 import { useApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { answerBlocks } from "../phone/answerBlocks.js";
-import { approvalSummary } from "../phone/approvalSummary.js";
+import { approvalSummary, newPageSummary, readablePreview } from "../phone/approvalSummary.js";
+import { editorClient } from "../editorSlot.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { readMentions } from "../shell/composeMention.js";
 import { relative } from "../shell/format.js";
@@ -82,11 +84,11 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
     page: "chats", title: "Chats", ...(chats.length && !q ? { detail: chats.length === 1 ? "1 chat" : `${chats.length} chats` } : {}), views: [], tools: onImport ? [{ id: "import", label: "Import old chats", symbol: "square.and.arrow.down" }] : [],
     // Die Agenten als Gesichter über den Gesprächen (Vorbild Notion, 25.12.2026). Wer gerade arbeitet, trägt den Kreis.
     sections: q ? hits.length ? [{ id: "hits", rows: hits }] : [] : [
-      ...(faces.length ? [{ id: "faces", faces: true as const, rows: [...faces, rows.row({ id: "face:more", title: "All agents", lead: symbolLead("more") }, () => go({ name: "team" }))] }] : []),
+      ...(faces.length ? [{ id: "faces", title: "Agents", faces: true as const, rows: [...faces, rows.row({ id: "face:more", title: "All agents", lead: symbolLead("more") }, () => go({ name: "team" }))] }] : []),
       ...(pinned.length ? [{ id: "pinned", title: "Pinned", rows: pinned.map(row) }] : []),
       ...(recent.length ? [{ id: "recent", ...(pinned.length || agent.length || coding.length ? { title: "Recent" } : {}), rows: recent.slice(0, limit).map(row) }] : []),
       ...(agent.length ? [{ id: "agent", title: "Agent transcripts", count: agent.length, open: !folded, rows: folded ? [] : agent.map(row) }] : []),
-      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, STEP).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: symbolLead("terminal") }, () => onCli(x, connection!))) }] : []),
+      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, STEP).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
     ],
     ...(q ? { searching: true as const } : {}), ...(!q && recent.length > limit ? { more: true as const } : {}),
     ...(q ? hits.length ? {} : { empty: search.loading ? { title: "Searching…", text: "", symbol: "magnifyingglass" } : search.error ? { title: "Could not search", text: "Check your connection and try again.", symbol: "exclamationmark.triangle" } : { title: "No matches", text: `No chat matches “${q}”.`, symbol: "magnifyingglass" } }
@@ -188,9 +190,9 @@ function useNativeTurns(input: TurnsInput) {
       const named = (at: string) => targetName(at, input.title ?? (() => undefined));
       const target = named(many && !same ? "" : ask && basedTool(ask.call.name) && !acpKind(ask.call.arguments) ? stepTarget({ ...part, input: ask.call.arguments }) : stepTarget(part));
       const token = !many && part.status === "done" && s.undoSession && part.undo?.startsWith(s.undoSession + ":") ? part.undo : undefined;
-      const result = many ? undefined : s.undone[part.id], failed = part.status === "failed", targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
-      return { id: g.id, label: g.label, state: STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output || "This step failed." } : {}),
-        ...(targets.length ? { items: targets } : {}), ...((!many || same) && part.output && !failed ? { output: part.output.slice(0, 4000) } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
+      const result = many ? undefined : s.undone[part.id], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
+      return { id: g.id, label: g.label, state: failed ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
+        ...(targets.length ? { items: targets } : {}), ...((!many || same) && part.output && !failed ? { output: plainOutput(part.output).slice(0, 4000) } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
         ...(token && (!result || result.pending) ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
     };
     const lastAnswer = items.findLastIndex((i) => i.kind === "assistant"), since = items.findLast((i) => i.kind === "user")?.at;
@@ -219,7 +221,8 @@ function useNativeTurns(input: TurnsInput) {
       };
       if (viewing) text("version", viewing.text, false);
       else for (const block of blocksOf(turn.parts)) {
-        if (Array.isArray(block)) { const steps = shownSteps(block, !actions || all, (p) => waits(p.id)).map(step); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
+        // Worüber die Freigabe darunter fragt, steht nicht noch einmal als Schritt darüber.
+        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map(step); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
         else if (block.kind === "thinking") { if ((!actions || all) && block.text) pieces.push({ id: block.id, thought: blocks(block.text, block.status === "running") }); }
         else if (block.text) text(block.id, block.text, block.status === "running");
       }
@@ -283,12 +286,12 @@ function useNativeTurns(input: TurnsInput) {
         if (tool === "edit" && !actions?.busy) actions?.edit(at.n); else if (tool === "schedule") actions?.schedule?.(at.item.text); else if (tool === "github") input.onGithub(at.item.text);
         return null;
       }
-      const { turn } = at.item, shown = versions[id], text = (shown !== undefined ? turn.variants[shown]?.text : undefined) ?? turn.text;
+      const { turn } = at.item, shown = versions[id], earlier = shown !== undefined ? turn.variants[shown]?.text : undefined, text = earlier ?? turn.text;
       if (tool === "copy") return { copy: text };
       if (tool === "speak") return { speak: speakableText(text) };
-      if (tool === "details") details(id); else if (tool === "page") actions?.savePage?.(at.n);
+      if (tool === "details") details(id); else if (tool === "page") actions?.savePage?.(at.n, earlier);
       else if (!actions || actions.busy) return null;
-      else if (tool === "skill") actions.saveSkill?.(at.n); else if (tool === "fork") actions.fork?.(at.n); else if (tool === "again" || tool === "shorter" || tool === "simpler") actions.rewrite(at.n, tool);
+      else if (tool === "skill") actions.saveSkill?.(at.n, earlier); else if (tool === "fork") actions.fork?.(at.n); else if (tool === "again" || tool === "shorter" || tool === "simpler") actions.rewrite(at.n, tool, earlier);
       return null;
     },
     note: (id: string, note: string, button: string) => {
@@ -326,11 +329,11 @@ function useToolApproval(chat: string, ask: PendingApproval | undefined): Native
   const details = useApprovalDetails(!ask ? undefined : sends && envelope ? { from: envelope.from, to: envelope.to, ...(envelope.cc ? { cc: envelope.cc } : {}), subject: envelope.subject, text: envelope.text } : args);
   if (!ask) return undefined;
   const target = stepTarget({ toolName: ask.call.name, detail: toolSummary(args!), input: args! }), label = stepLabel(ask.call.name, args);
-  const { fields, body } = sends || !ask.preview && !command ? approvalSummary(args, sends ? envelope : undefined) : { fields: [], body: ask.preview ?? command };
+  const { fields, body } = sends || !ask.preview && !command ? approvalSummary(args, sends ? envelope : undefined) : tool === "create_page" && newPageSummary(args, (id) => editorClient()?.getState().titles.get(id)) || { fields: [], body: ask.preview ? readablePreview(ask.preview) : command };
   return {
-    key: chat + "|" + ask.call.id, who: "Based", action: "wants to " + label.toLowerCase(), title: target || label, fields, ...(body && body !== target ? { body } : {}),
+    key: chat + "|" + ask.key, who: "Based", action: "wants to " + label.toLowerCase(), title: target || label, fields, ...(body && body !== target ? { body } : {}),
     details: [...(details.memories ? [{ label: details.memories.length === 1 ? "Memory" : "Memories", value: details.memories.join("\n") }] : []), ...details.rows.map((r) => ({ label: upper(r.label), value: r.values.join("\n") }))],
-    busy: false, checked: !sends || !!envelope, decide: true, ...(sends && failed ? { error: MAIL_UNCHECKED } : {}),
+    busy: false, checked: !ask.checking && (!sends || !!envelope), decide: true, ...(sends && failed ? { error: MAIL_UNCHECKED } : !sends && ask.unchecked ? { error: PREVIEW_UNCHECKED } : {}),
   };
 }
 
@@ -347,7 +350,7 @@ export interface NativeConversationProps {
 }
 
 export function NativeConversation(p: NativeConversationProps) {
-  const { s, controller, config, brain, client } = p, shelf = useShelf();
+  const { s, controller, config, brain, client } = p, shelf = useShelf(), artifact = useShelfOpen();
   const field = useNativeDraft(client, p.draftKey), rows = nativeRows();
   const [picking, setPicking] = useState(false), [pending, setPending] = useState<ModelRow>(), [focus, setFocus] = useState<{ at: string; rev: number }>();
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set()), extras = useRef<HTMLSpanElement>(null);
@@ -363,18 +366,18 @@ export function NativeConversation(p: NativeConversationProps) {
   useEffect(() => { void config.loadPlanModels(); }, [config]);
 
   // Beantwortet ist beantwortet: Die nächste Freigabe rückt nach, noch bevor der Agent weitermacht.
-  const ask = s.approvals.find((a) => !answered.has(chat + "|" + a.call.id)), approval = useToolApproval(chat, ask);
+  const ask = s.approvals.find((a) => !answered.has(chat + "|" + a.key)), approval = useToolApproval(chat, ask);
   const turns = useNativeTurns({ s, items: s.loading ? [] : p.items, chat, resumable: p.resumable, title: (id) => client.getState().titles.get(id), actions: p.actions, brain, brainEvents: p.brainEvents, onRetry: p.onRetry,
     onUndo: (id, token) => void controller.undoTool(id, token), onOpenArtifact: showArtifact, onGithub: p.onGithub });
 
   const choices = modelChoices(config, undefined, true), value = currentChoice(config, choices), selected = choices.find((r) => r.id === value);
   const active = value === "server" || selected?.level ? undefined : config.activeModel(), thinking = config.thinking(active);
   const pick = (row: ModelRow) => { if (row.connect) p.onSettings(); else if (row.api && (row.id !== value || config.needsApproval())) setPending(row); else applyRow(config, row, active?.ref); };
-  const groups = [...new Set(choices.map((r) => r.group))];
+  const groups = [...new Set(choices.map((r) => r.group))], modelLogo = logoSymbol((active ?? selected?.choice)?.ref);
   const showModels = () => { setPicking(true); void config.loadPlanModels(); void config.loadCatalogs(); };
   useNativePicks(picking ? { id: "model", title: "Model", sections: [
     ...(thinking ? [{ title: "Thinking", choices: [{ id: "", name: "Default", description: thinking.standard ? "Now " + thinking.standard.name : "" }, ...thinking.efforts].map((e) => ({ label: e.name, ...(e.description ? { detail: e.description } : {}), symbol: thinking.value === e.id ? "checkmark" : "brain", run: () => { if (active) config.setModel(config.withThinking(active.ref, e.id)); } })) }] : []),
-    ...groups.map((title) => ({ ...(title ? { title } : {}), choices: choices.filter((r) => r.group === title).map((r) => ({ label: r.label, ...(r.detail ? { detail: r.detail } : {}), symbol: r.id === value ? "checkmark" : r.connect ? "plus" : "cpu", run: () => pick(r) })) })),
+    ...groups.map((title) => ({ ...(title ? { title } : {}), choices: choices.filter((r) => r.group === title).map((r) => ({ label: r.label, ...(r.detail ? { detail: r.detail } : {}), symbol: logoSymbol(r.connect ?? r.choice?.ref) ?? (r.connect ? "plus" : "cpu"), ...(r.id === value ? { on: true as const } : {}), run: () => pick(r) })) })),
     { choices: [{ label: "Models and providers…", symbol: "gearshape", run: p.onSettings }] },
   ] } : undefined, () => setPicking(false));
 
@@ -420,10 +423,10 @@ export function NativeConversation(p: NativeConversationProps) {
   const suggest = field.mentions(rows) ?? p.commands.slice(0, 8).map((c) => rows.row({ id: "/" + c.name, title: "/" + c.name, detail: c.description, lead: { symbol: c.skill ? "wand.and.stars" : "command" } }, () => p.onCommand(c)));
   useNativePart("chat", {
     page: PAGE, title: p.title, ...(s.loading ? { loading: true as const } : {}), ...(s.error && !(missing && s.error === p.model.fix) ? { error: s.error } : {}),
-    ...(p.items.length || s.loading ? {} : { empty: { title: "Ask Based", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left" } }),
+    ...(p.items.length || s.loading ? {} : { empty: { title: "New chat", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left" } }),
     notes: notes.map(({ press: _, ...n }) => n), queue: s.waiting.map((w) => ({ id: w.id, text: w.text })), ...(approval ? { approval } : {}), ...(focus ? { focus } : {}),
     field: { placeholder: !s.ready ? "Draft a message…" : s.running ? "Queue a message" : s.editing !== undefined ? "Edit your message" : "Ask Based", draft: { id: p.draftKey, ...field.given }, suggest,
-      chips: chips.map((c) => ({ id: c.id, label: c.name, on: true })), menu: menu.map(({ run: _, ...m }) => m), model: selected ? shortTitle(config, selected, true) : s.ready ? "Scripted" : p.model.checking ? "Checking…" : offline ? "Server offline" : "No model",
+      chips: chips.map((c) => ({ id: c.id, label: c.name, on: true })), menu: menu.map(({ run: _, ...m }) => m), model: selected ? shortTitle(config, selected, true) : s.ready ? "Scripted" : p.model.checking ? "Checking…" : offline ? "Server offline" : "No model", ...(modelLogo ? { logo: modelLogo } : {}),
       ...(s.running ? { running: true as const } : {}), send: (s.ready && !config.needsApproval()) || /^\/schedule\b/.test(field.text), write: !s.loading },
   }, {
     ...rows.on, ...turns, type: field.type, send: (value: string) => { const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
@@ -431,14 +434,14 @@ export function NativeConversation(p: NativeConversationProps) {
     menu: (id: string, choice?: string) => menu.find((m) => m.id === id)?.run?.(choice ?? ""),
     chip: (id: string) => brain?.removeChip(id), now: (id: string) => controller.sendNow(id), drop: (id: string) => controller.removeQueued(id),
     // Ob erlaubt werden darf, entscheidet diese Seite; `read` sagt, worüber man in der Hülle gelesen hat.
-    answer: (read: string, allow: boolean) => { if (!ask || !approval || read !== approval.key || allow && !approval.checked) return; setAnswered((d) => new Set(d).add(read)); controller.answer(ask.call.id, allow); },
+    answer: (read: string, allow: boolean) => { if (!ask || !approval || read !== approval.key || allow && !approval.checked) return; setAnswered((d) => new Set(d).add(read)); controller.answer(ask.key, allow); },
   });
   return <>
     {/* Ein offenes Artefakt zeigt weiter das Web: Es läuft in seinem eigenen, abgeschirmten Rahmen. */}
-    {shelf?.panel ? <ArtifactDock /> : <div hidden data-native-page={"chat:" + PAGE} data-native-title={p.title} />}
-    {p.fromList && !shelf?.panel ? <span data-native-back=""><BasedButton label="Back to chats" onClick={p.onChats} /></span> : null}
-    {shelf?.panel || !p.onNew ? null : <AreaActions main={{ label: "New chat", onClick: p.onNew }} />}
-    {shelf?.panel ? null : <AreaActions more={[...(p.fromList ? [] : [{ label: "All chats", onSelect: p.onChats }, {}]), ...(shelf?.items.length ? [{ label: "Artifacts…", onSelect: () => setShelfOpen(true) }, {}] : []), ...p.more]} />}
+    {artifact ? <ArtifactDock /> : <div hidden data-native-page={"chat:" + PAGE} data-native-title={p.title} />}
+    {p.fromList && !artifact ? <span data-native-back=""><BasedButton label="Back to chats" onClick={p.onChats} /></span> : null}
+    {artifact || !p.onNew ? null : <AreaActions main={{ label: "New chat", onClick: p.onNew }} />}
+    {artifact ? null : <AreaActions more={[...(p.fromList ? [] : [{ label: "All chats", onSelect: p.onChats }, {}]), ...(shelf?.items.length ? [{ label: "Artifacts…", onSelect: () => setShelfOpen(true) }, {}] : []), ...p.more]} />}
     {/* Was Text ins Feld legt (Bearbeiten, Artefakt überarbeiten, Befehle), schreibt wie überall in das Feld mit dieser Kennung. */}
     <textarea id={p.inputID} hidden aria-hidden="true" tabIndex={-1} value={field.text} onChange={(e) => field.put(e.currentTarget.value)} />
     <span ref={extras}>{p.extras}</span>

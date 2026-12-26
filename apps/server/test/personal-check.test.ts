@@ -46,7 +46,7 @@ it("keeps partial and failed results through the Mac status command without echo
       stub("docker", `case "$*" in
         "info "*) echo "$HOME";;
         "inspect "*) if [ "$MODE" = unhealthy ]; then echo unhealthy; else echo healthy; fi;;
-        *" ps -q based") if [ "$MODE" != stopped ]; then echo fixture; fi;;
+        *" ps -aq based") if [ "$MODE" != stopped ]; then echo fixture; fi;;
         *" port based 8787") echo 127.0.0.1:8787;;
         *" test -f /app/apps/server/scripts/check-personal.mjs") [ "$MODE" != legacy ];;
         *" node /app/apps/server/scripts/check-personal.mjs")

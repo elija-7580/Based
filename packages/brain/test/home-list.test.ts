@@ -104,6 +104,20 @@ describe("Auswahl", () => {
   });
 });
 
+describe("Idee auf Home", () => {
+  it("heißt wie ihre Seite, auch nach dem Umbenennen; andere Meldungen behalten ihren Satz", () => {
+    const row = (kind: string) => {
+      const head = { id: kind, v: 1, kind, state: "seen", at: 0, key: kind, title: "Lamp made of driftwood", target: { type: "page", id: "p1" } } as never;
+      return { key: kind, head, items: [head], ids: [kind], unseen: false, atMs: at(0, 9), category: "updates" as never };
+    };
+    const titles = (pageTitle?: (id: string) => string | undefined) => homeList({ nowMs: NOW, inbox: [row("capture"), row("comment")], ...(pageTitle ? { pageTitle } : {}) }).items.map((i) => i.title);
+    expect(titles((id) => (id === "p1" ? "Driftwood lamp" : undefined))).toEqual(["Driftwood lamp", "Lamp made of driftwood"]);
+    // Seite noch ohne Titel oder unbekannt: der Text der Aufnahme
+    expect(titles(() => " ")[0]).toBe("Lamp made of driftwood");
+    expect(titles()[0]).toBe("Lamp made of driftwood");
+  });
+});
+
 describe("homeItemTime", () => {
   it("Uhrzeit heute, Datum bei Überfälligem, Dauer bei Laufendem", () => {
     expect(homeItemTime({ group: "today", atMs: at(0, 15, 5), kind: "due" }, NOW)).toBe("15:05");

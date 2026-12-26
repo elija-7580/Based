@@ -228,7 +228,7 @@ type InviteView = { note: NativeNote; run: (button: string) => void };
 function InviteSource({ m, store, client, tell }: { m: MailMessage; store: MailStore; client: StoreClient | undefined; tell: (id: string, view: InviteView | undefined) => void }) {
   const invite = useInvite(m, store, client);
   const note = invite && JSON.stringify({ id: "invite", symbol: "calendar", ...(invite.title ? { title: invite.title } : {}), lines: [invite.when, invite.facts, invite.state].filter((x): x is string => !!x),
-    buttons: invite.buttons.map((b) => ({ id: b.id, label: b.label, ...(b.variant === "primary" ? { primary: true as const } : b.variant === "ghost" ? { quiet: true as const } : {}), ...(invite.busy ? { disabled: true as const } : {}) })) } satisfies NativeNote);
+    ...(invite.clash ? { warn: invite.clash } : {}), buttons: invite.buttons.map((b) => ({ id: b.id, label: b.label, ...(b.variant === "primary" ? { primary: true as const } : b.variant === "ghost" ? { quiet: true as const } : {}), ...(invite.busy ? { disabled: true as const } : {}) })) } satisfies NativeNote);
   const live = useRef(invite);
   live.current = invite;
   useEffect(() => { tell(m.id, note ? { note: JSON.parse(note) as NativeNote, run: (id) => live.current?.buttons.find((b) => b.id === id)?.run() } : undefined); }, [m.id, note, tell]);

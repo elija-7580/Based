@@ -98,9 +98,12 @@ test("Projektseite: Auftrag aus dem Eingabefeld steht ohne „For …:“ unter 
   await openProject(page, "Launch");
   const d = page.getByTestId("project-detail");
   await expect(d.getByTestId("project-now")).toHaveCount(0);
-  // Die Taste des Kopfs führt ins Eingabefeld unten
+  // Die Taste des Kopfs öffnet das Formular zum Vergeben (Befund 13), Escape führt zurück zum Eingabefeld
   await page.keyboard.press("n");
+  await expect(d.getByTestId("team-assignment")).toBeVisible();
+  await page.keyboard.press("Escape");
   const ask = d.getByRole("textbox", { name: "Tell Based about Launch" });
+  await ask.click();
   await expect(ask).toBeFocused();
   await page.keyboard.type("Draft the press release");
   await page.keyboard.press("Enter");

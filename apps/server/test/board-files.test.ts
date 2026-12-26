@@ -1,8 +1,9 @@
 // Dateien für Agenten: Links laden (http/https, Weiterleitungen geprüft, nie ins eigene Netz) und PDFs genau vermessen.
 import { createServer, type Server } from "node:http";
-import type { LookupFunction } from "node:net";
+import { createServer as createTcp, type LookupFunction } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { fetchRemote, isPrivateAddress, pdfPageSizes } from "../src/board-files.js";
+import { guardedGet } from "../src/web-research.js";
 
 let servers: Server[] = [];
 afterEach(async () => { for (const s of servers) await new Promise((r) => s.close(r)); servers = []; });
@@ -41,6 +42,31 @@ describe("fetchRemote", () => {
     await expect(fetchRemote("ftp://x.test/a", 1000)).rejects.toThrow(/only http and https/);
     // Ohne Test-Auflösung: localhost löst ins eigene Netz auf.
     await expect(fetchRemote(`http://localhost:${port}/x`, 1000)).rejects.toThrow(/not reachable/);
+  });
+  it("hört auf, wenn ein Server den Inhalt endlos tröpfeln lässt", async () => {
+    const port = await serve((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      const drip = setInterval(() => res.write("x"), 20);
+      res.on("close", () => clearInterval(drip));
+    });
+    await expect(fetchRemote(`http://files.test:${port}/`, 1_000_000, 200, testLookup, true)).rejects.toThrow(/too long/);
+    await expect(guardedGet(`http://127.0.0.1:${port}/`, { allowPrivate: true, totalMs: 200 })).rejects.toThrow(/too long/);
+  });
+  it("hört auch bei langsamen Kopfzeilen auf; ein abgebrochener Inhalt gilt nicht als Datei", async () => {
+    const s = createTcp((socket) => {
+      socket.on("error", () => undefined);
+      socket.once("data", (d) => {
+        if (d.toString().startsWith("GET /half")) { socket.end("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nabc"); return; }
+        socket.write("HTTP/1.1 200 OK\r\n");
+        const t = setInterval(() => socket.write("X-A: b\r\n"), 20);
+        socket.on("close", () => clearInterval(t));
+      });
+    });
+    servers.push(s as unknown as Server);
+    await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+    const port = (s.address() as { port: number }).port;
+    await expect(fetchRemote(`http://files.test:${port}/slow`, 1000, 300, testLookup)).rejects.toThrow(/too long/);
+    await expect(fetchRemote(`http://files.test:${port}/half`, 1000, 5000, testLookup)).rejects.toThrow(/before it was complete/);
   });
   it("isPrivateAddress", () => {
     for (const ip of ["10.1.2.3", "127.0.0.1", "192.168.0.1", "172.20.0.1", "169.254.169.254", "100.100.1.1", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1"]) expect(isPrivateAddress(ip), ip).toBe(true);

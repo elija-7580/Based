@@ -107,6 +107,8 @@ export function brainEventsByTurn(events: readonly StoredChatEvent[]): Map<numbe
   let n = 0;
   for (const e of events) {
     if (e.type === "userMessage") n += 1;
+    // Nur die Wahl zu schwärzen (chat/controller.ts): Ersetzt wurde noch nichts.
+    else if (e.type === "redaction" && (e as RedactionEvent).count === 0) continue;
     else if (e.type === "skills" || e.type === "redaction" || e.type === "memorySuggestion" || e.type === "memoryDecision") {
       const list = out.get(n) ?? [];
       list.push(e);
@@ -178,16 +180,16 @@ function MemoryCard({ m, brain }: { m: PendingMemory; brain: BrainChat }) {
 /** Text einer Antwort mit nummerierten Quellen (Marker → Links); löst unbekannte Marker im Hintergrund auf. */
 export function useCitedText(text: string, streaming: boolean): string {
   const brain = useContext(BrainChatContext);
-  const st = useSyncExternalStore(brain?.subscribe ?? noopSubscribe, brain?.getState ?? noState);
+  // Nur die Quellen: Der übrige Stand ändert sich mit jeder Taste im Eingabefeld und zeichnete sonst alle Antworten neu.
+  const citations = useSyncExternalStore(brain?.subscribe ?? noopSubscribe, () => brain?.getState().citations);
   return useMemo(() => {
     if (!brain || !text.includes("[[")) return text;
     brain.resolveCitations([text]);
-    return renderCitations(text, (kind, id) => st?.citations.get(`${kind}:${id}`) ?? undefined, { streaming }).markdown;
-  }, [brain, st?.citations, text, streaming]);
+    return renderCitations(text, (kind, id) => citations?.get(`${kind}:${id}`) ?? undefined, { streaming }).markdown;
+  }, [brain, citations, text, streaming]);
 }
 
 const noopSubscribe = () => () => undefined;
-const noState = () => undefined;
 
 /** Link-Baustein für Markdown: Quellen springen zur Seite und zum Block. */
 export function CitationLink({ href, children }: { href: string; children: ReactNode }) {

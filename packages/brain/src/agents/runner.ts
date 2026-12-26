@@ -148,6 +148,20 @@ export class TaskRunner {
     return p;
   }
 
+  /**
+   * Nach einem Knopf der Karte weiterarbeiten. Gibt der Runner den Auftrag gerade erst ab (Vorschlag steht, Lease wird
+   * noch gelöst), liefert `kick` nur diese auslaufende Promise: Der Auftrag bliebe bis zum nächsten Takt liegen.
+   */
+  private async carryOn(id: string): Promise<void> {
+    const active = this.inFlight.get(id);
+    if (!active) return this.kick(id);
+    const signal = this.abort.signal;
+    await active;
+    if (signal.aborted) return;
+    const { data } = await this.o.backend.task(id);
+    if (needsWork(data.state) && !data.waiting && !signal.aborted) await this.kick(id);
+  }
+
   /** Warten, bis alle laufenden Aufträge stehen (Tests). */
   async idle(): Promise<void> {
     while (this.inFlight.size > 0) await Promise.all([...this.inFlight.values()]);
@@ -181,12 +195,12 @@ export class TaskRunner {
       // Korrektur merken: „diese Eingabe gehört zu <Antwort>“ (ADR 0013 §5)
       if (askAction?.type === "ask") await this.o.backend.addExample({ input: t.data.input.slice(0, 200), correction: `${q.text} → ${option}` }).catch(() => undefined);
     }
-    await this.kick(id);
+    await this.carryOn(id);
   }
 
   async confirm(id: string): Promise<void> {
     await this.o.backend.apply(id, { type: "confirm" });
-    await this.kick(id);
+    await this.carryOn(id);
   }
 
   /** Vorschlag/Rückfrage verwerfen: die Eingabe landet als Notiz in der Inbox (nichts geht verloren). */
@@ -201,7 +215,7 @@ export class TaskRunner {
   async retry(id: string): Promise<void> {
     this.pauses.delete(id);
     await this.o.backend.apply(id, { type: "retry" });
-    await this.kick(id);
+    await this.carryOn(id);
   }
 
   // MARK: Ablauf
@@ -253,6 +267,8 @@ export class TaskRunner {
 
   private async process(id: string): Promise<void> {
     const b = this.o.backend;
+    // Das Signal dieses Laufs: `stop()` setzt für spätere Aufträge ein neues ein.
+    const stop = this.abort.signal;
     if (!!(await b.task(id)).data.serverRequest !== !!this.o.serverProjects) return;
     if (!(await b.claim(id, this.owner, TASK_LEASE_SECONDS))) return;
     // Solange dieser Prozess am Auftrag arbeitet, verlängert er die Lease. Wird er geschlossen, läuft sie nach zwei
@@ -260,6 +276,7 @@ export class TaskRunner {
     const renew = setInterval(() => { void b.claim(id, this.owner, TASK_LEASE_SECONDS).catch(() => undefined); }, TASK_LEASE_RENEW_MS);
     try {
       for (let guard = 0; guard < 10; guard++) {
+        if (stop.aborted) return; // beendet: nichts Neues beginnen, der Auftrag geht beim nächsten Start weiter
         const t = await b.task(id);
         if (!!t.data.serverRequest !== !!this.o.serverProjects) return;
         switch (t.data.state) {
@@ -286,11 +303,12 @@ export class TaskRunner {
             const runID = t.data.runID;
             if (!runID) { await b.apply(id, { type: "understand" }); break; }
             const meter = meteredEngine(engine, (patch) => b.updateRun(runID, patch), (usage, model) => b.addTaskUsage(id, usage, model));
+            if (stop.aborted) return;
             let attempt;
             try {
-              attempt = await planOnce(meter.engine, t.data.input, { projects: ctx.projects, answers: t.data.answers, examples: ctx.examples, agents: ctx.agents, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, this.abort.signal);
+              attempt = await planOnce(meter.engine, t.data.input, { projects: ctx.projects, answers: t.data.answers, examples: ctx.examples, agents: ctx.agents, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, stop);
             } catch (e) {
-              if (isAbort(e) || this.abort.signal.aborted) return;
+              if (isAbort(e) || stop.aborted) return;
               if (meter.state.refusal) {
                 await b.apply(id, { type: "wait", reason: meter.state.refusal });
                 return;

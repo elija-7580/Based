@@ -68,10 +68,13 @@ function describe(dir: string, m: Manifest): PackageLicense {
   };
 }
 
+/** Übernommene Zeichnungen ohne Paket: Logos der KI-Anbieter (src/connections/logoMarks.ts). */
+const DRAWN: PackageLicense = { name: "@lobehub/icons-static-svg", version: "1.107.0", license: "MIT", source: "https://github.com/lobehub/lobe-icons", text: "Copyright (c) 2023 LobeHub\n\n" + MIT, complete: true };
+
 /** Alle fremden Pakete, die von `roots` aus zur Laufzeit gebraucht werden, sortiert nach Name und Version. */
 export function collectLicenses(roots: string[] = apps): PackageLicense[] {
   const seen = new Set<string>();
-  const found = new Map<string, PackageLicense>();
+  const found = new Map<string, PackageLicense>([["drawn", DRAWN]]);
   const queue = roots.map((r) => realpathSync(r));
   for (let dir = queue.pop(); dir; dir = queue.pop()) {
     if (seen.has(dir)) continue;

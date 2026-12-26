@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Elija 17.11.: Transkription mit einem Klick einschalten – gemeinsam für Einstellungen → Meeting notes und den
 // Willkommensbildschirm. „Einschalten“ heißt in der Mac-App: lokalen Server starten (falls aus), das gewählte
 // Sprachmodell laden (Standard: Balanced/small) und es zum gewählten machen. Geladen wird nur auf diesen Klick.

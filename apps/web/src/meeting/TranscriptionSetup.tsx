@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Feedback 17. 11.: Einstellungen → Meeting notes → „Transcription“. Zeigt den nächsten fehlenden Schritt, lässt das
 // Sprachmodell wählen (Fast, Balanced, Best) und lädt es erst auf ausdrücklichen Klick (BSD-231: Opt-in, feste
 // Quelle, Größe und Prüfsumme prüft der Server). In der Mac-App läuft whisper.cpp über den lokalen Server auf diesem

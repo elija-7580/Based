@@ -2,7 +2,8 @@
 // Läuft im DBContext der Datenbank.
 import { useId, useState } from "react";
 import { pv, setValue, valueCase, type Block, type PropertySchema } from "@based/core";
-import { CellEditor, isEditable } from "./cells/CellEditor.js";
+import { CellEditor } from "./cells/CellEditor.js";
+import { canEdit as editable, isAppProperty } from "./logic/appRows.js";
 import { CellView } from "./cells/CellView.js";
 import { useDB } from "./context.js";
 import { Icon, PROPERTY_ICONS } from "./ui.js";
@@ -20,7 +21,9 @@ export function RowProperties({ rowID }: { rowID: string }) {
   const prefix = useId();
   const { store, db, locked } = useDB();
   const row = store.blocks.get(rowID);
-  const [editing, setEditing] = useState<{ propID: string; anchor: HTMLElement } | null>(null);
+  const [editing, setEditing] = useState<{ rowID: string; propID: string; anchor: HTMLElement } | null>(null);
+  // Vor/Zurück im Peek zeigt eine andere Zeile in denselben Feldern: ein offenes Feld gehört zur vorigen.
+  if (editing && editing.rowID !== rowID) setEditing(null);
   if (!row) return null;
   const props = db.properties.filter((p) => p.type !== "title" && p.type !== "button" && p.type !== "verification");
   const editingProp = editing ? props.find((p) => p.id === editing.propID) : undefined;
@@ -32,8 +35,8 @@ export function RowProperties({ rowID }: { rowID: string }) {
     <div className="dbui-rowprops" role="list" aria-label="Properties" data-testid="row-properties">
       {props.map((p, index) => {
         const id = prefix + "-" + index;
-        const canEdit = !locked && isEditable(p.type);
-        const open = (el: HTMLElement) => setEditing({ propID: p.id, anchor: el });
+        const canEdit = !locked && p.type !== "checkbox" && editable(store, db, p);
+        const open = (el: HTMLElement) => setEditing({ rowID, propID: p.id, anchor: el });
         return (
           <div key={p.id} className="dbui-rowprop" role="listitem">
             <span className="dbui-rowprop-name" title={p.description ?? p.name}><Icon name={PROPERTY_ICONS[p.type] ?? "text"} size={14} /><span id={id + "-name"} className="dbui-clip">{p.name}</span></span>
@@ -45,12 +48,12 @@ export function RowProperties({ rowID }: { rowID: string }) {
             } : {})}>
               {isEmptyCell(row, p)
                 ? <span className="dbui-hint">Empty</span>
-                : <CellView row={row} prop={p} wrap {...(!locked && p.type === "checkbox" ? { onToggleCheckbox: () => toggle(p) } : {})} />}
+                : <CellView row={row} prop={p} wrap {...(!locked && p.type === "checkbox" && !isAppProperty(store, db, p.id) ? { onToggleCheckbox: () => toggle(p) } : {})} />}
             </div>
           </div>
         );
       })}
-      {editing && editingProp && <CellEditor row={row} prop={editingProp} anchor={editing.anchor} onClose={() => setEditing(null)} />}
+      {editing?.rowID === rowID && editingProp && <CellEditor row={row} prop={editingProp} anchor={editing.anchor} onClose={() => setEditing(null)} />}
     </div>
   );
 }

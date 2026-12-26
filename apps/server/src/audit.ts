@@ -6,11 +6,15 @@
 //
 // - Eigene Tabelle in der Server-Datenbank, nie Teil des Arbeitsbereichs: Einträge gehen an kein Gerät und über
 //   keinen Sync. Lesen und Exportieren dürfen nur Besitzer und Admins (`manage`).
-// - Nur anhängen: es gibt keine Route zum Ändern oder Löschen, und die Datenbank lehnt beides per Trigger ab.
+// - Nur anhängen: es gibt keine Route zum Ändern oder Löschen einzelner Einträge, und die Datenbank lehnt beides per
+//   Trigger ab. Einzige Ausnahme: die Frist, die der Besitzer setzen kann (audit-retention.ts), standardmäßig keine.
 //   Wer an die Datei selbst kommt, kann sie trotzdem ändern; das Protokoll schützt nicht vor der Server-Konsole.
 // - Nie Geheimnisse und nie Inhalte: Seiten und Läufe stehen nur mit ihrer Kennung da (auch kein Seitentitel),
 //   Freigaben von Agenten nur mit dem Namen des Werkzeugs, nie mit dessen Argumenten. `clean` ist das letzte Netz.
-// - Ein Fehler beim Schreiben hält keine Anmeldung auf; er steht im Log des Servers.
+// - Änderung und Eintrag gehören zusammen (`atomic`): liegt beides in dieser Datenbank, gilt beides oder keines. Zwei
+//   Ausnahmen: An- und Abmelden hält das Protokoll nie auf, und was in anderen Dateien liegt (Verbindungen, Mail), steht
+//   erst nach dem Erfolg da. Fehlt dort ein Eintrag, meldet das Log des Servers es sofort, und der nächste Eintrag, der
+//   gelingt, nennt die Lücke (`log_entries_missed`).
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { SqlDatabase, SqlValue } from "@based/sync";
 import { getRecord, isToolRequest, RUN_TYPE, type RunData } from "@based/brain";
@@ -22,19 +26,46 @@ import { error, type Caller, type RouteResult, type Router } from "./router.js";
 export const AUDIT_ACTIONS = {
   sign_in: ["sign_in", "sign_in_failed", "sign_out", "account_created", "account_recovered", "account_reset", "password_changed", "recovery_codes_created", "server_token_access_changed", "two_factor_enabled", "two_factor_disabled", "company_sign_in_changed", "company_sign_in_removed", "company_sign_in_connected", "company_sign_in_disconnected"],
   members: ["member_invited", "member_code_withdrawn", "member_joined", "member_role_changed", "member_reset_code_created", "member_password_reset", "member_removed", "member_two_factor_removed"],
-  devices: ["device_added", "device_paired", "device_revoked", "app_added", "app_commands_changed", "app_revoked"],
-  sharing: ["share_link_created", "share_link_changed", "share_link_revoked", "share_invite_accepted", "share_access_set", "share_access_removed"],
+  devices: ["device_added", "device_paired", "device_revoked", "app_added", "app_commands_changed", "app_revoked", "connection_added", "connection_changed", "connection_removed"],
+  sharing: ["share_link_created", "share_link_changed", "share_link_revoked", "share_invite_accepted", "share_access_set", "share_access_removed", "booking_link_created", "booking_link_removed"],
   agents: ["agent_request_allowed", "agent_request_denied", "agent_request_closed", "agent_rules_changed"],
-  log: ["log_exported"],
+  log: ["log_exported", "log_export_stopped", "log_retention_changed", "log_entries_removed", "log_entries_missed", "content_exported", "mail_exported", "backup_restored"],
 } as const;
 export type AuditCategory = keyof typeof AUDIT_ACTIONS;
 export type AuditAction = (typeof AUDIT_ACTIONS)[AuditCategory][number];
 
 /** Wer gehandelt hat. `account` = Kennung des Mitglieds-Kontos, wenn es eines ist (auch bei dessen Geräten). */
 export interface AuditActor { kind: "owner" | "admin" | "member" | "guest" | "link" | "device" | "app" | "token" | "server" | "unknown"; id?: string | undefined; label: string; account?: string | undefined }
-export interface AuditTarget { kind: "account" | "device" | "app" | "page" | "link" | "person" | "run"; id?: string | undefined; label?: string | undefined }
+export interface AuditTarget { kind: "account" | "device" | "app" | "page" | "link" | "person" | "run" | "connection" | "backup"; id?: string | undefined; label?: string | undefined }
 export type AuditDetail = Record<string, string | number | boolean | undefined>;
 export interface AuditEntry { seq: number; at: number; action: string; actor: { kind: string; id?: string; label: string }; target?: { kind: string; id?: string; label?: string }; detail?: Record<string, string | number | boolean> }
+
+type RouteNote = readonly [action: AuditAction, kind?: string | undefined, target?: "connection" | "backup"];
+/**
+ * Routen, deren Erfolg genau ein Eintrag ist; geschrieben an einer Stelle (`noteRoute`), nicht in jeder Datei. `kind`
+ * sagt, was verbunden wurde. Als Ziel steht nur die Kennung aus der Adresse da, nie etwas aus Anfrage oder Antwort.
+ */
+export const AUDITED_ROUTES: Readonly<Record<string, RouteNote>> = {
+  "POST /backups/:name/restore": ["backup_restored", undefined, "backup"],
+  "POST /mail/v1/archive/export": ["mail_exported"],
+  "PUT /connections/v1/mcp/:id": ["connection_added", "service", "connection"],
+  "PUT /connections/v1/mcp/:id/access": ["connection_changed", "service", "connection"],
+  "DELETE /connections/v1/mcp/:id": ["connection_removed", "service", "connection"],
+  "PUT /connections/v1/models/:kind": ["connection_added", "model", "connection"],
+  "DELETE /connections/v1/models/:kind": ["connection_removed", "model", "connection"],
+  "PUT /connections/v1/calendars/:id": ["connection_added", "calendar", "connection"],
+  "DELETE /connections/v1/calendars/:id": ["connection_removed", "calendar", "connection"],
+  "POST /calendar/v1/accounts": ["connection_added", "calendar"],
+  "DELETE /calendar/v1/accounts/:id": ["connection_removed", "calendar", "connection"],
+  "POST /accounts/v1": ["connection_added", "mail"],
+  "DELETE /accounts/v1/:key": ["connection_removed", "mail"],
+  "POST /mail/v1/accounts": ["connection_added", "mail"],
+  "POST /mail/v1/gmail/finish": ["connection_added", "mail"],
+  "PATCH /mail/v1/accounts/:id": ["connection_changed", "mail", "connection"],
+  "DELETE /mail/v1/accounts/:id": ["connection_removed", "mail", "connection"],
+  "PUT /github/v1/connection": ["connection_changed", "github"],
+  "DELETE /github/v1/connection": ["connection_removed", "github"],
+};
 
 export const SERVER_ACTOR: AuditActor = { kind: "server", label: "Server" };
 export const AUDIT_PAGE = 50;
@@ -42,16 +73,35 @@ export const AUDIT_PAGE_MAX = 200;
 /** Falsche Passwörter stehen je Adresse höchstens einmal je Minute im Protokoll, sonst füllt ein Rater die Datenbank. */
 export const AUDIT_FAILURE_MS = 60_000;
 
+/** Wiederherstellungs-Code (account.ts `newRecoveryCode`), auch mit Leerzeichen getrennt. Allein stehend: in einer UUID gibt es solche Gruppen auch. */
+const RECOVERY_CODE = /(?<![\w-])[a-hjkmnp-z2-9]{4}(?:-[a-hjkmnp-z2-9]{4}-|\s[a-hjkmnp-z2-9]{4}\s)[a-hjkmnp-z2-9]{4}(?![\w-])/gi;
+/** Ohne Trennzeichen nur mit einer Ziffer darin, sonst träfe es gewöhnliche Wörter. */
+const JOINED_CODE = /(?<![\w-])(?=[a-z]*[2-9])(?=[2-9]*[a-z])[a-hjkmnp-z2-9]{12}(?![\w-])/gi;
+
 /** Eine Zeile, ohne Steuerzeichen, höchstens 120 Zeichen; was wie ein Token oder Code von Based aussieht, fällt heraus. */
 function clean(value: string): string {
   return value.replace(/bd[a-z]_[\w-]{8,}/g, "[hidden]").replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, 120);
 }
+
+/** Was Menschen eintippen (Namen von Geräten und Personen): dort kann auch ein Wiederherstellungs-Code stehen. */
+const cleanName = (value: string) => clean(value.replace(RECOVERY_CODE, "[hidden]").replace(JOINED_CODE, "[hidden]"));
+/** Einzelheiten, die von Menschen stammen; alles andere (Kennungen, Rollen, Zahlen) bleibt, wie es ist. */
+const TYPED = new Set(["person", "tool"]);
+
+/** `audit.atomic`, wo das Protokoll fehlen darf (Tests, einzelne Module). */
+export const atomically = <T>(audit: AuditLog | undefined, work: () => T): T => (audit ? audit.atomic(work) : work());
 
 type Scope = { actor: () => AuditActor; open: boolean };
 
 export class AuditLog {
   private readonly scope = new AsyncLocalStorage<Scope>();
   private readonly failures = new Map<string, number>();
+  private inside = false;
+  private later: (() => void)[] = [];
+  /** Einträge, die sich nicht schreiben ließen, obwohl die Änderung gilt. */
+  private missed: { count: number; since: number } | undefined;
+  /** Nach einer zurückgenommenen Änderung: was im Speicher davon steht, neu aus der Datenbank lesen. */
+  readonly undone = new Set<() => void>();
 
   constructor(private readonly db: SqlDatabase, private readonly now: () => number = Date.now, private readonly log?: Logger) {
     db.exec("CREATE TABLE IF NOT EXISTS audit_log (seq INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, action TEXT NOT NULL, actor_kind TEXT NOT NULL, actor_id TEXT, actor_label TEXT NOT NULL, actor_account TEXT, target_kind TEXT, target_id TEXT, target_label TEXT, detail TEXT)");
@@ -73,20 +123,75 @@ export class AuditLog {
     return s?.open ? s.actor() : SERVER_ACTOR;
   }
 
-  add(action: AuditAction, o: { actor?: AuditActor | undefined; target?: AuditTarget | undefined; detail?: AuditDetail | undefined } = {}) {
+  /**
+   * Änderung und Eintrag zusammen: `work` ändert diese Datenbank und ruft `add`; scheitert eines davon, gilt keines und
+   * der Fehler geht weiter. `work` darf nicht warten (kein `await`) und keine eigene Transaktion öffnen (`afterCommit`).
+   */
+  atomic<T>(work: () => T): T {
+    if (this.inside) return work();
+    this.db.exec("SAVEPOINT audited_change");
+    this.inside = true;
+    let result: T;
+    try {
+      result = work();
+      this.db.exec("RELEASE audited_change");
+    } catch (e) {
+      // Bei voller Platte kann SQLite schon selbst alles zurückgenommen haben; dann gibt es den Punkt nicht mehr.
+      try { this.db.exec("ROLLBACK TO audited_change"); this.db.exec("RELEASE audited_change"); } catch { /* schon zurück */ }
+      this.inside = false;
+      this.later = [];
+      for (const undo of this.undone) undo();
+      throw e;
+    }
+    this.inside = false;
+    for (const next of this.later.splice(0)) next();
+    this.noteMissed();
+    return result;
+  }
+
+  /** Was eine eigene Transaktion braucht: nach der laufenden Änderung, sonst sofort. */
+  afterCommit(next: () => void) {
+    if (this.inside) this.later.push(next); else next();
+  }
+
+  /** Eine Lücke gehört ins Protokoll, sobald es sich wieder schreiben lässt. */
+  private noteMissed() {
+    const gap = this.missed;
+    if (!gap || this.inside) return;
+    this.missed = undefined;
+    if (this.add("log_entries_missed", { actor: SERVER_ACTOR, detail: { count: gap.count, since: new Date(gap.since).toISOString() } }) === undefined) this.missed = gap;
+  }
+
+  /** Nummer des Eintrags; `undefined`, wenn er sich nicht schreiben ließ (in `atomic` wirft es stattdessen). */
+  add(action: AuditAction, o: { actor?: AuditActor | undefined; target?: AuditTarget | undefined; detail?: AuditDetail | undefined } = {}): number | undefined {
+    let seq: number;
     try {
       const actor = o.actor ?? this.actor(), t = o.target;
       // Bei einer veröffentlichten Seite ist die Kennung des Links ihre Adresse.
       const given = o.detail?.kind === "publish" ? { ...o.detail, link: undefined } : o.detail ?? {};
-      const detail = Object.entries(given).filter((e): e is [string, string | number | boolean] => e[1] !== undefined).map(([k, v]) => [k, typeof v === "string" ? clean(v) : v] as const);
+      const detail = Object.entries(given).filter((e): e is [string, string | number | boolean] => e[1] !== undefined).map(([k, v]) => [k, typeof v === "string" ? (TYPED.has(k) ? cleanName(v) : clean(v)) : v] as const);
       this.db.run("INSERT INTO audit_log(at, action, actor_kind, actor_id, actor_label, actor_account, target_kind, target_id, target_label, detail) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [
-        this.now(), action, actor.kind, actor.id ?? null, clean(actor.label), actor.account ?? null,
-        t?.kind ?? null, t?.id === undefined ? null : clean(t.id), t?.label === undefined ? null : clean(t.label),
+        this.now(), action, actor.kind, actor.id ?? null, cleanName(actor.label), actor.account ?? null,
+        t?.kind ?? null, t?.id === undefined ? null : clean(t.id), t?.label === undefined ? null : cleanName(t.label),
         detail.length ? JSON.stringify(Object.fromEntries(detail)) : null,
       ]);
+      seq = Number(this.db.all("SELECT last_insert_rowid() AS n")[0]!.n);
     } catch (e) {
-      this.log?.error("audit log entry not written", { action, error: e instanceof Error ? e.name : "unknown" });
+      this.log?.error("audit log entry not written", { action, undone: this.inside, error: e instanceof Error ? e.name : "unknown" });
+      if (this.inside) throw e;
+      if (action !== "log_entries_missed") this.missed = { count: (this.missed?.count ?? 0) + 1, since: this.missed?.since ?? this.now() };
+      return undefined;
     }
+    this.noteMissed();
+    return seq;
+  }
+
+  /** Nach jeder beantworteten Anfrage: steht die Route in `AUDITED_ROUTES` und ist sie gelungen, gibt es einen Eintrag. */
+  noteRoute(at: { method: string; path: string; params: Record<string, string> }, status: number | undefined, actor: AuditActor) {
+    const note = Object.hasOwn(AUDITED_ROUTES, `${at.method} ${at.path}`) ? AUDITED_ROUTES[`${at.method} ${at.path}`] : undefined;
+    if (!note || status === undefined || status < 200 || status > 299) return;
+    const [action, kind, target] = note, id = Object.values(at.params)[0];
+    this.add(action, { actor, ...(target && id !== undefined ? { target: { kind: target, id } } : {}), ...(kind ? { detail: { kind } } : {}) });
   }
 
   /**
@@ -95,9 +200,11 @@ export class AuditLog {
    */
   failedSignIn(login: string | undefined, step?: "second_factor" | "company") {
     const t = this.now(), key = `${step ?? ""}\n${login ?? ""}`;
-    if (t - (this.failures.get(key) ?? -Infinity) < AUDIT_FAILURE_MS) return;
-    this.failures.set(key, t);
-    this.add("sign_in_failed", { actor: { kind: "unknown", label: "Someone" }, ...(login ? { target: { kind: "account", label: login } } : {}), ...(step ? { detail: { step } } : {}) });
+    const last = this.failures.get(key);
+    // Geht die Uhr zurück, gilt die Pause nicht mehr. Und sie beginnt erst mit einem Eintrag, der wirklich dasteht.
+    if (last !== undefined && t >= last && t - last < AUDIT_FAILURE_MS) return;
+    const seq = this.add("sign_in_failed", { actor: { kind: "unknown", label: "Someone" }, ...(login ? { target: { kind: "account", label: login } } : {}), ...(step ? { detail: { step } } : {}) });
+    if (seq !== undefined) this.failures.set(key, t);
   }
 
   private entry(r: Record<string, SqlValue>): AuditEntry {
@@ -219,24 +326,25 @@ function csvRows(entries: readonly AuditEntry[]): string {
 
 export const auditCSV = (entries: readonly AuditEntry[]): string => CSV_HEAD + csvRows(entries);
 
-/** Die Datei des Exports in Stücken: zusammen dasselbe wie `auditCSV` bzw. `JSON.stringify({ exportedAt, entries }, null, 2)`. */
-export async function auditFile(format: "csv" | "json", pages: AsyncIterable<AuditEntry[]>, exportedAt: string): Promise<Buffer[]> {
-  const parts: Buffer[] = [];
+/**
+ * Die Datei des Exports in Stücken: zusammen dasselbe wie `auditCSV` bzw. `JSON.stringify({ exportedAt, entries }, null, 2)`.
+ * Nie steht mehr als ein Stück im Speicher.
+ */
+export async function* auditFile(format: "csv" | "json", pages: AsyncIterable<AuditEntry[]>, exportedAt: string): AsyncGenerator<Buffer> {
   if (format === "csv") {
-    parts.push(Buffer.from(CSV_HEAD));
-    for await (const page of pages) parts.push(Buffer.from(csvRows(page)));
-    return parts;
+    yield Buffer.from(CSV_HEAD);
+    for await (const page of pages) yield Buffer.from(csvRows(page));
+    return;
   }
-  parts.push(Buffer.from(`{\n  "exportedAt": ${JSON.stringify(exportedAt)},\n  "entries": [`));
+  yield Buffer.from(`{\n  "exportedAt": ${JSON.stringify(exportedAt)},\n  "entries": [`);
   let any = false;
   for await (const page of pages) {
     // Eine Seite als Liste, zwei Stufen eingerückt: ohne ihre Klammern steht sie so in der ganzen Datei.
     const list = JSON.stringify({ x: page.map((e) => ({ ...e, at: new Date(e.at).toISOString() })) }, null, 2);
-    parts.push(Buffer.from((any ? "," : "") + list.slice(list.indexOf("[") + 1, list.lastIndexOf("\n  ]"))));
+    yield Buffer.from((any ? "," : "") + list.slice(list.indexOf("[") + 1, list.lastIndexOf("\n  ]")));
     any = true;
   }
-  parts.push(Buffer.from((any ? "\n  ]" : "]") + "\n}\n"));
-  return parts;
+  yield Buffer.from((any ? "\n  ]" : "]") + "\n}\n");
 }
 
 const isCategory = (value: string): value is AuditCategory => Object.hasOwn(AUDIT_ACTIONS, value);
@@ -255,24 +363,35 @@ export function registerAudit(router: Router, audit: AuditLog, manage: (caller: 
     return { status: 200, json: audit.list({ category: c.value, ...(before !== null ? { before: Number(before) } : {}), ...(limit !== null ? { limit: Number(limit) } : {}) }), headers: { "Cache-Control": "no-store" } };
   });
 
-  router.add("GET", "/audit/v1/export", async ({ caller, url, res, signal }): Promise<RouteResult> => {
+  router.add("GET", "/audit/v1/export", async ({ req, caller, url, res, signal }): Promise<RouteResult> => {
     if (!manage(caller)) return refused();
     const format = url.searchParams.get("format") ?? "csv", c = category(url);
     if (!c.ok || (format !== "csv" && format !== "json")) return error("format must be csv or json", 400);
     // Der Export steht selbst im Protokoll, vor dem Lesen: auch in der Datei, die gerade entsteht.
-    audit.add("log_exported", { detail: { format, category: c.value } });
-    const parts = await auditFile(format, audit.pages(c.value), new Date(now()).toISOString());
-    // Inzwischen kamen andere Anfragen dran: ein Widerruf zählt auch für diese Datei.
-    if (!manage(caller)) return refused();
-    if (signal.aborted) return undefined;
+    const who = audit.actor(), entry = audit.add("log_exported", { detail: { format, category: c.value } });
+    // Der Eintrag oben sagt, dass jemand exportiert hat. Kam die Datei nicht ganz an, steht das eigens da.
+    const stopped = (reason: "cancelled" | "access_ended" | "error") => audit.add("log_export_stopped", { actor: who, detail: { format, reason, export: entry } });
+    const at = new Date(now());
     res.writeHead(200, {
-      "Content-Length": parts.reduce((n, p) => n + p.length, 0),
       "Content-Type": format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="based-activity-${new Date(now()).toISOString().slice(0, 10)}.${format}"`,
+      "Content-Disposition": `attachment; filename="based-activity-${at.toISOString().slice(0, 10)}.${format}"`,
       "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
     });
-    for (const p of parts) res.write(p);
-    res.end();
+    try {
+      for await (const part of auditFile(format, audit.pages(c.value), at.toISOString())) {
+        // Zwischen den Stücken kommen andere Anfragen dran: ein Widerruf zählt auch für den Rest dieser Datei.
+        const reason = signal.aborted ? "cancelled" : !manage(router.callerOf(req)) ? "access_ended" : undefined;
+        if (reason) { stopped(reason); res.destroy(); return undefined; }
+        if (!res.write(part)) await new Promise<void>((next) => { const go = () => { res.off("drain", go); res.off("close", go); next(); }; res.on("drain", go); res.on("close", go); });
+      }
+      if (signal.aborted) stopped("cancelled");
+      res.end();
+    } catch (e) {
+      // Der Kopf ist schon weg. Abbrechen, damit niemand eine halbe Datei für eine ganze hält.
+      router.config.log.error("activity log export failed", { error: e instanceof Error ? e.name : "unknown" });
+      stopped("error");
+      res.destroy();
+    }
     return undefined;
   });
 }

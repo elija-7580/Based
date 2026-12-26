@@ -3,9 +3,9 @@
 // Hauptthread (tasks/runtime.ts), weil Engine und API-Schlüssel dort leben. Jede Liste, die sich ändert (lokal, anderer
 // Tab, Sync), geht als `agents`-Ereignis an alle Clients.
 import { dueRule, finishedSince, type FinishedQuery } from "@based/brain/home";
-import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
+import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceEventsOfTask, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
 import { ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
-import { pendingReviews } from "../inbox/approval.js";
+import { pendingReviews, requestStates } from "../inbox/approval.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
@@ -25,6 +25,8 @@ export type AgentAction =
   | { op: "calendarRange"; fromMs: number; toMs: number; zone: string }
   | { op: "calendarTasks" }
   | { op: "calendarIndex" }
+  /** Termine, die für diese Aufgabe im Kalender stehen (Antwort: CalendarEvent[]). */
+  | { op: "taskEvents"; rowID: string }
   | { op: "calendarEvent"; id: string }
   | { op: "calendarImport"; fields: Parameters<typeof importAppointments>[1] }
   | { op: "calendarChange"; change: EventChange }
@@ -62,6 +64,8 @@ export type AgentAction =
   | { op: "claimRun"; id: string; owner: string }
   /** Rückfrage eines Werkzeugs beantworten (Allow/Deny in der Inbox); nur der Mensch in Based löst das aus. */
   | { op: "pendingReviews" }
+  /** Stand bestimmter Rückfragen (die Freigaben unter einer Antwort im Chat): offene mit ihrer Fassung, beantwortete mit ihrem Ergebnis. */
+  | { op: "requests"; ids: readonly string[] }
   | { op: "reviewRequest"; id: string; revision: string; ok: boolean }
   | { op: "resolveRequest"; id: string; ok: boolean }
   /**
@@ -156,7 +160,7 @@ export type AgentAction =
    */
   | { op: "inboxSync"; extra?: InboxSyncExtra }
   | { op: "inboxSeen" | "inboxDone" | "inboxUndo"; ids: string[] }
-  | { op: "inboxClear"; scope?: { sinceMs?: number; beforeMs?: number; unreadOnly?: boolean; categories?: InboxCategory[] } }
+  | { op: "inboxClear"; scope?: { sinceMs?: number; beforeMs?: number; unreadOnly?: boolean; categories?: InboxCategory[]; keep?: string[] } }
   | { op: "inboxMute"; categories: InboxCategory[] }
   | { op: "inboxMuteAgent"; agentID: string; muted: boolean }
   | { op: "suggestionRun" | "suggestionStop" | "suggestionOpened" | "suggestionUndo"; id: string }
@@ -286,6 +290,7 @@ export class AgentHost {
         return workspaceEvents(this.store, { fromMs: a.fromMs, toMs: a.toMs, zone: a.zone });
       }
       case "calendarIndex": return workspaceEventIndex(this.store);
+      case "taskEvents": return workspaceEventsOfTask(this.store, a.rowID);
       case "calendarEvent": return workspaceEventByID(this.store, a.id) ?? null;
       case "calendarTasks": {
         const db = this.store.databases.get(WORKSPACE_TASKS_DATABASE_ID);
@@ -334,10 +339,10 @@ export class AgentHost {
       case "searchRuns": {
         const q = a.q.trim().toLowerCase();
         if (!q) return [];
-        const hits: Array<{ id: string; title: string; updatedAt: number }> = [];
+        const hits: Array<{ id: string; title: string; updatedAt: number; result?: string }> = [];
         for (const r of s.runs()) {
           const title = r.data.title || r.name;
-          if (title.toLowerCase().includes(q)) hits.push({ id: r.id, title, updatedAt: r.updatedAt });
+          if (title.toLowerCase().includes(q)) hits.push({ id: r.id, title, updatedAt: r.updatedAt, ...(r.data.result ? { result: r.data.result.slice(0, 400) } : {}) });
           if (hits.length >= (a.limit ?? 20)) break;
         }
         return hits;
@@ -346,6 +351,7 @@ export class AgentHost {
       case "updateRun": return s.updateRun(a.id, a.patch);
       case "claimRun": return s.claimRun(a.id, a.owner);
       case "pendingReviews": return pendingReviews(s.runs());
+      case "requests": return requestStates(a.ids.slice(0, 1000).flatMap((id) => s.run(id) ?? []), this.store);
       case "reviewRequest": return this.tools().then((tools) => {
         // Check after lazy loading. No await between the comparison and resolution.
         if (this.store.isReadOnly) throw new Error("This workspace is read-only.");

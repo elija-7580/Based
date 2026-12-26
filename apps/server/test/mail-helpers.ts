@@ -7,6 +7,7 @@ import { openNodeDatabase } from "@based/sync/node";
 import { silentLogger } from "../src/log.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { MailService, type MailServiceOptions } from "../src/mail/service.js";
+import type { MailCredentials, MailSession } from "../src/mail/transport.js";
 
 export const ME = "me@example.org";
 
@@ -41,3 +42,29 @@ export async function connected(opts: Parameters<typeof makeService>[0] = {}, se
   await until(async () => (await service.accounts())[0]?.state === "connected", "first sync");
   return { service, transport, box, account };
 }
+
+/** Schreibt jeden Schritt jeder Sitzung mit und kann ihn anhalten. */
+export class Watched extends FakeMailTransport {
+  readonly calls: { session: number; name: string; args: unknown[] }[] = [];
+  hold: ((name: string, args: unknown[], session: number) => Promise<unknown> | undefined) | undefined;
+  answer: ((name: string, args: unknown[], session: number) => { value: unknown } | undefined) | undefined;
+  private opened = 0;
+  override async connect(creds: MailCredentials): Promise<MailSession> {
+    const session = await super.connect(creds), n = ++this.opened;
+    return new Proxy(session, {
+      get: (target, key) => {
+        const f = Reflect.get(target, key) as unknown;
+        if (typeof f !== "function") return f;
+        if (key === "onClose" || key === "close" || key === "watch") return f.bind(target) as unknown;
+        return async (...args: unknown[]) => {
+          this.calls.push({ session: n, name: String(key), args });
+          await this.hold?.(String(key), args, n);
+          const planned = this.answer?.(String(key), args, n);
+          return planned ? planned.value : (f as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+  }
+  names(from = 0) { return this.calls.slice(from).map((c) => c.name); }
+}
+export const gate = () => { let open!: () => void; const closed = new Promise<void>((r) => { open = r; }); return { closed, open }; };

@@ -19,7 +19,7 @@ const hints = {
 
 export function WebAppSection() {
   const { shell, installed, prompt } = useSyncExternalStore(webApp.subscribe, webApp.get);
-  const standalone = matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone;
+  const standalone = globalThis.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone;
   return <Group>
     <Row label="Offline access" hint={hints[shell]}><Value testID="web-app-status">{labels[shell]}</Value></Row>
     {!standalone && !installed && shell !== "insecure" ? (

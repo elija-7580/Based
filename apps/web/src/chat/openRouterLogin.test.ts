@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { isAllowedExternal, isSignInPage } from "../shell/support.js";
 import { SIGN_IN_CODE } from "./CodeSignIn.js";
 import { openRouterChallenge, openRouterFlow, openRouterKey } from "./openRouterLogin.js";
@@ -56,4 +56,23 @@ it("keeps the provider’s reply out of error messages", async () => {
     .rejects.toThrow("did not accept");
   await expect(openRouterKey("code-from-page-1", "v", signal, async () => { throw new Error("secret detail"); }))
     .rejects.toThrow("Could not reach OpenRouter. Check your connection and try again.");
+});
+
+it("keeps nothing from a sign-in that was cancelled, even when the reply still arrives", async () => {
+  const keys: string[] = [];
+  const reply = () => new Response(JSON.stringify({ key: "sk-or-v1-0123456789abcdef" }), { status: 200 });
+  let answer!: (r: Response) => void;
+  const exchange = vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; }));
+  const flow = openRouterFlow((k) => { keys.push(k); }, async () => exchange);
+  const late = new AbortController();
+  await flow.start(late.signal);
+  const pending = flow.submit("code-from-page-1", late.signal);
+  await vi.waitFor(() => expect(exchange).toHaveBeenCalledOnce());
+  late.abort();
+  answer(reply());
+  await expect(pending).rejects.toThrow();
+  // Vor dem Tausch abgebrochen: der Code geht gar nicht erst raus.
+  await expect(flow.submit("code-from-page-1", late.signal)).rejects.toThrow();
+  expect(exchange).toHaveBeenCalledOnce();
+  expect(keys).toEqual([]);
 });

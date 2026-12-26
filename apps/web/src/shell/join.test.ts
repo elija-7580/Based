@@ -33,6 +33,21 @@ it("exchanges a ticket for a device token without putting secrets in the URL", a
   expect(request.mock.calls.map(([url]) => url)).toEqual(["https://s.test/pairing/claim", "https://s.test/pairing/redeem"]);
 });
 
+it("keeps the receipt through a short network drop instead of claiming the code again", async () => {
+  vi.useFakeTimers();
+  try {
+    const { redeemPairing, PairingUnreachable } = await import("./join.js");
+    const request = vi.fn().mockResolvedValueOnce(Response.json({ receipt: "bdr_test", code: "123456" }))
+      .mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce(Response.json({ token: "bdo_ready" }, { status: 201 }));
+    const done = redeemPairing({ url: "https://s.test", token: "bdp_ticket" }, vi.fn(), new AbortController().signal, request);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect((await done).token).toBe("bdo_ready");
+    expect(request.mock.calls.filter(([url]) => String(url).endsWith("/claim"))).toHaveLength(1);
+    // Vor dem Beleg bleibt der Code beim Aufrufer, damit er ihn noch einmal versuchen kann.
+    await expect(redeemPairing({ url: "https://s.test", token: "bdp_ticket" }, vi.fn(), new AbortController().signal, vi.fn().mockRejectedValue(new TypeError("offline")))).rejects.toBeInstanceOf(PairingUnreachable);
+  } finally { vi.useRealTimers(); }
+});
+
 it("avoids a first-run merge when local files remain or storage cannot be checked", async () => {
   const directory = (...names: string[]) => async () => ({ async *keys() { yield* names; } });
   await expect(assertEmptyDevice(directory())).resolves.toBeUndefined();

@@ -87,6 +87,7 @@ test("lists paused dedicated accounts and calls the owner server only after an a
   const item = source.items()[0]!;
   expect(item.state).toBe("paused");
   const enable = item.actions.find((a) => a.id === "enable")!;
+  expect(enable).toMatchObject({ label: "Enable sync", confirmTitle: "Enable sync for" });
   expect(enable.confirm).toContain("both directions");
   await enable.run();
   expect(requests[1]).toEqual({ path: "https://based.test/contacts/v1/sync/abc", method: "PUT" });

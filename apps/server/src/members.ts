@@ -12,16 +12,18 @@
 // - Einladen: der Server verschickt keine Mail. Wer verwaltet, bekommt einen Einmal-Code und gibt ihn weiter; der
 //   Eingeladene setzt damit sein Passwort. Derselbe Weg setzt ein vergessenes Passwort zurück.
 // - Ein Server von vorher hat keine dieser Tabellen und verhält sich wie bisher; ein älterer Server lässt sie liegen.
-import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { SqlDatabase } from "@based/sync";
 import { PASSWORD_MAX, normalizeLogin, passwordProblem, type OwnerAccount } from "./account.js";
-import type { AuditActor, AuditLog, AuditTarget } from "./audit.js";
+import { atomically, type AuditActor, type AuditLog, type AuditTarget } from "./audit.js";
 import { clientAddress } from "./auth-guard.js";
 import type { OwnerDevices } from "./devices.js";
+import { derive, type PasswordInput, type PasswordWork } from "./password-work.js";
 import { bearer, error, tooMany, type Caller, type RouteResult, type Router } from "./router.js";
 import type { SharePrincipal, ShareService } from "./share.js";
 import type { SecondFactorCheck } from "./two-factor.js";
+import { shortName } from "./names.js";
 
 export type MemberRole = "admin" | "member";
 export const MEMBER_ROLES: readonly MemberRole[] = ["admin", "member"];
@@ -31,10 +33,8 @@ export const MEMBER_FAILURE_LIMIT = 30;
 export const MEMBER_FAILURE_WINDOW_MS = 10 * 60_000;
 
 const SCRYPT = { N: 1 << 15, r: 8, p: 1 } as const;
-const KEY_BYTES = 32;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
-const derive = (password: string, salt: Buffer, p: { N: number; r: number; p: number }) => scryptSync(password.normalize("NFKC"), salt, KEY_BYTES, { ...p, maxmem: 256 * p.N * p.r });
-const cleanName = (value: unknown, fallback: string) => (typeof value === "string" && value.trim() ? value.trim().slice(0, 80) : fallback);
+const cleanName = (value: unknown, fallback: string) => (typeof value === "string" && value.trim() ? shortName(value) : fallback);
 const isRole = (value: unknown): value is MemberRole => value === "admin" || value === "member";
 
 export interface Member { id: string; login: string; name: string; role: MemberRole; createdAt: number; shareUser: string | undefined;
@@ -84,16 +84,18 @@ export class MemberAccounts {
 
   /** Immer genau eine scrypt-Rechnung, auch ohne passendes Konto. */
   verify(login: string | undefined, password: string): Member | undefined {
+    const i = this.input(login, password);
+    if (!i) return undefined;
+    const given = derive(i.password, i.salt, i.cost);
+    return i.expected && given.length === i.expected.length && timingSafeEqual(given, i.expected) ? this.get(i.id!) : undefined;
+  }
+  /** Was `verify` rechnet (password-work.ts). */
+  input(login: string | undefined, password: string): (PasswordInput & { expected?: Buffer; id?: string }) | undefined {
     const r = login === undefined ? undefined : this.db.all("SELECT id, salt, hash, params FROM member_accounts WHERE login = ?", [login])[0];
-    if (!r || password.length > PASSWORD_MAX) {
-      derive(password.slice(0, PASSWORD_MAX), this.decoySalt, SCRYPT);
-      return undefined;
-    }
-    let params: { N: number; r: number; p: number };
-    try { params = JSON.parse(String(r.params)) as typeof params; } catch { return undefined; }
-    const expected = Buffer.from(String(r.hash), "base64");
-    const given = derive(password, Buffer.from(String(r.salt), "base64"), params);
-    return given.length === expected.length && timingSafeEqual(given, expected) ? this.get(String(r.id)) : undefined;
+    if (!r || password.length > PASSWORD_MAX) return { password: password.slice(0, PASSWORD_MAX), salt: this.decoySalt, cost: SCRYPT };
+    try {
+      return { id: String(r.id), password, salt: Buffer.from(String(r.salt), "base64"), cost: JSON.parse(String(r.params)) as PasswordInput["cost"], expected: Buffer.from(String(r.hash), "base64") };
+    } catch { return undefined; }
   }
 
   setPassword(id: string, password: string) {
@@ -159,6 +161,10 @@ export class MemberAccounts {
   dropCodesBy(issuer: string) {
     this.db.run("DELETE FROM member_codes WHERE issuer = ?", [issuer]);
   }
+  /** Offene Codes für dieses Konto. */
+  dropCodesFor(account: string) {
+    this.db.run("DELETE FROM member_codes WHERE account = ?", [account]);
+  }
   dropCode(id: string): boolean {
     const had = this.db.all("SELECT id FROM member_codes WHERE id = ?", [id]).length > 0;
     this.db.run("DELETE FROM member_codes WHERE id = ?", [id]);
@@ -171,7 +177,7 @@ const parse = (body: Buffer): Record<string, unknown> => {
   try { return (JSON.parse(body.toString("utf8")) as Record<string, unknown> | null) ?? {}; } catch { return {}; }
 };
 
-export interface MembersDeps { members: MemberAccounts; account: OwnerAccount; devices: OwnerDevices; share: ShareService; manage: (caller: Caller<unknown> | undefined) => boolean; now?: () => number; audit?: AuditLog | undefined;
+export interface MembersDeps { work: PasswordWork; members: MemberAccounts; account: OwnerAccount; devices: OwnerDevices; share: ShareService; manage: (caller: Caller<unknown> | undefined) => boolean; now?: () => number; audit?: AuditLog | undefined;
   /** Zweiter Faktor nach dem Passwort (two-factor.ts). */
   second?: SecondFactorCheck | undefined;
   /** Was andere Dateien zu einem Konto wissen (zweiter Faktor, Firmen-Login), für die Liste. */
@@ -218,11 +224,11 @@ export function registerMembers(router: Router, deps: MembersDeps) {
   // Fehlversuche zählen je Konto, nicht über alle: sonst sperrt, wer an einem Konto rät, alle anderen mit aus.
   // Einmal-Codes haben 192 Bit und brauchen das nicht; dort gilt die Sperre je Adresse des Anfragenden.
   const failed = new Map<string, number[]>();
-  const attempt = <T>(req: IncomingMessage, secret: string, path: string, verify: () => T | undefined, bucket?: string): { ok: true; value: T } | { ok: false; retryAfter?: number } => {
+  const attempt = <T>(req: IncomingMessage, secret: string, path: string, verify: () => T | undefined, bucket?: string, client = clientAddress(req)): { ok: true; value: T } | { ok: false; retryAfter?: number } => {
     const t = now();
     let recent = bucket === undefined ? [] : (failed.get(bucket) ?? []).filter((at) => t - at < MEMBER_FAILURE_WINDOW_MS);
-    if (recent.length >= MEMBER_FAILURE_LIMIT) return { ok: false, retryAfter: Math.max(1, Math.ceil((recent[0]! + MEMBER_FAILURE_WINDOW_MS - t) / 1000)) };
-    const found = router.guard.check(clientAddress(req), secret, path, verify, () => ({ kind: "account" }));
+    if (recent.length >= MEMBER_FAILURE_LIMIT && !router.guard.trusts(client)) return { ok: false, retryAfter: Math.max(1, Math.ceil((recent[0]! + MEMBER_FAILURE_WINDOW_MS - t) / 1000)) };
+    const found = router.guard.check(client, secret, path, verify, () => ({ kind: "account" }), true);
     if (bucket !== undefined) {
       if (!found.ok && found.retryAfter === undefined) recent = [...recent, t];
       if (recent.length) failed.set(bucket, recent); else failed.delete(bucket);
@@ -255,8 +261,7 @@ export function registerMembers(router: Router, deps: MembersDeps) {
 
   const signIn = (m: Member, name: unknown, method?: "company"): RouteResult => {
     if (m.role === "admin") {
-      const r = devices.add(cleanName(name, "Signed-in device"));
-      members.markDevice(r.device.id, m.id);
+      const r = atomically(audit, () => { const made = devices.add(cleanName(name, "Signed-in device")); members.markDevice(made.device.id, m.id); return made; });
       router.config.log.info("member sign-in", { device: r.device.id, role: m.role });
       audit?.add("sign_in", { actor: self(m), target: { kind: "device", id: r.device.id, label: r.device.name }, detail: { role: m.role, method } });
       return noStore({ device: r.device, token: r.token, role: m.role, login: m.login, name: m.name }, 201);
@@ -296,10 +301,13 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     const refused = ownerOnly(caller, v.role, ...members.codes().filter((c) => c.login === login).map((c) => c.role));
     if (refused) return refused;
     if (loginTaken(login)) return error("Someone with this email address already has an account here", 409);
-    const { code, entry } = members.newCode("invite", login, cleanName(v.name, login.split("@")[0]!), v.role, undefined, memberOf(members, caller)?.id);
-    router.config.log.info("member invited", { role: v.role });
-    audit?.add("member_invited", { target: { kind: "account", label: login }, detail: { role: v.role } });
-    return noStore({ id: entry.id, code, login, role: v.role, expiresAt: entry.expiresAt }, 201);
+    const role = v.role;
+    const { code, entry } = atomically(audit, () => {
+      audit?.add("member_invited", { target: { kind: "account", label: login }, detail: { role } });
+      return members.newCode("invite", login, cleanName(v.name, login.split("@")[0]!), role, undefined, memberOf(members, caller)?.id);
+    });
+    router.config.log.info("member invited", { role });
+    return noStore({ id: entry.id, code, login, role, expiresAt: entry.expiresAt }, 201);
   }, small);
 
   router.add("DELETE", "/members/v1/invites/:id", ({ caller, params }) => {
@@ -307,8 +315,12 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     const c = members.codes().find((x) => x.id === params.id);
     const refused = c && ownerOnly(caller, c.role);
     if (refused) return refused;
-    if (!members.dropCode(params.id!)) return error("Not found", 404);
-    audit?.add("member_code_withdrawn", { target: { kind: "account", id: c?.account, label: c?.login }, detail: { kind: c?.kind } });
+    const dropped = atomically(audit, () => {
+      const had = members.dropCode(params.id!);
+      if (had) audit?.add("member_code_withdrawn", { target: { kind: "account", id: c?.account, label: c?.login }, detail: { kind: c?.kind } });
+      return had;
+    });
+    if (!dropped) return error("Not found", 404);
     return noStore({ ok: true });
   });
 
@@ -323,10 +335,15 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     if (refused) return refused;
     if (v.role === m.role) return noStore({ ok: true, signedOut: 0 });
     // Die Rolle entscheidet, welche Art Token gilt: alle Anmeldungen enden, die Person meldet sich neu an.
-    const { signedOut, links } = cutOff(m);
-    members.setRole(m.id, v.role);
-    router.config.log.info("member role changed", { role: v.role, signedOut });
-    audit?.add("member_role_changed", { target: target(m), detail: { from: m.role, to: v.role, signedOut, linksEnded: links } });
+    // Ein Rücksetz-Code aus der Zeit davor gälte sonst auch für die neue Rolle, egal wer ihn ausgestellt hat.
+    const role = v.role, signedOut = atomically(audit, () => {
+      members.dropCodesFor(m.id);
+      const ended = cutOff(m);
+      members.setRole(m.id, role);
+      audit?.add("member_role_changed", { target: target(m), detail: { from: m.role, to: role, signedOut: ended.signedOut, linksEnded: ended.links } });
+      return ended.signedOut;
+    });
+    router.config.log.info("member role changed", { role, signedOut });
     return noStore({ ok: true, signedOut });
   }, small);
 
@@ -336,9 +353,11 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     if (!m) return error("Not found", 404);
     const refused = ownerOnly(caller, m.role);
     if (refused) return refused;
-    const { code, entry } = members.newCode("reset", m.login, m.name, m.role, m.id, memberOf(members, caller)?.id);
+    const { code, entry } = atomically(audit, () => {
+      audit?.add("member_reset_code_created", { target: target(m) });
+      return members.newCode("reset", m.login, m.name, m.role, m.id, memberOf(members, caller)?.id);
+    });
     router.config.log.info("member reset code issued");
-    audit?.add("member_reset_code_created", { target: target(m) });
     return noStore({ id: entry.id, code, login: m.login, expiresAt: entry.expiresAt }, 201);
   }, small);
 
@@ -349,14 +368,17 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     if (memberOf(members, caller)?.id === m.id) return error("You can't remove your own account", 409);
     const refused = ownerOnly(caller, m.role);
     if (refused) return refused;
-    const { signedOut, links: own } = cutOff(m);
-    // Links eines Mitglieds hängen an seinem Nutzer des Teilens, die eines Admins an seinem Konto.
-    const links = own + (m.shareUser ? share.endLinksOf(m.shareUser) : 0);
-    if (m.shareUser) share.deleteUser(m.shareUser);
-    members.remove(m.id);
-    deps.onRemoved?.(m.id);
+    const signedOut = atomically(audit, () => {
+      const ended = cutOff(m);
+      // Links eines Mitglieds hängen an seinem Nutzer des Teilens, die eines Admins an seinem Konto.
+      const links = ended.links + (m.shareUser ? share.endLinksOf(m.shareUser) : 0);
+      if (m.shareUser) share.deleteUser(m.shareUser);
+      members.remove(m.id);
+      deps.onRemoved?.(m.id);
+      audit?.add("member_removed", { target: target(m), detail: { role: m.role, signedOut: ended.signedOut, linksEnded: links } });
+      return ended.signedOut;
+    });
     router.config.log.info("member removed", { signedOut });
-    audit?.add("member_removed", { target: target(m), detail: { role: m.role, signedOut, linksEnded: links } });
     return noStore({ ok: true, signedOut });
   });
 
@@ -376,25 +398,30 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     if (c.kind === "reset") {
       const m = c.account ? members.get(c.account) : undefined;
       if (!m) { members.dropCode(c.id); return error("This code is wrong or has expired", 401); }
-      const more = second(req, m.id, v.secondFactor, "/members/v1/join");
-      if (more) return more;
-      members.setPassword(m.id, password);
-      deps.onPasswordSet?.(m.id);
-      members.setCodeBy(m.id, codeFrom);
-      signOutAll(m);
-      members.dropCode(c.id);
-      router.config.log.info("member password reset");
-      audit?.add("member_password_reset", { actor: self(m), target: target(m), detail: { codeFrom } });
-      return signIn(m, v.device);
+      // Ganz oder gar nicht: sonst ist der Code verbraucht und das neue Passwort gilt nicht.
+      return atomically(audit, () => {
+        const more = second(req, m.id, v.secondFactor, "/members/v1/join");
+        if (more) return more;
+        members.setPassword(m.id, password);
+        deps.onPasswordSet?.(m.id);
+        members.setCodeBy(m.id, codeFrom);
+        signOutAll(m);
+        members.dropCode(c.id);
+        router.config.log.info("member password reset");
+        audit?.add("member_password_reset", { actor: self(m), target: target(m), detail: { codeFrom } });
+        return signIn(m, v.device);
+      });
     }
     if (loginTaken(c.login)) { members.dropCode(c.id); return error("Someone with this email address already has an account here", 409); }
     const name = cleanName(v.name, c.name);
-    const m = members.create(c.login, name, c.role, password, c.role === "member" ? share.createUser(name).id : undefined);
-    members.setCodeBy(m.id, codeFrom);
-    members.dropCode(c.id);
-    router.config.log.info("member joined", { role: m.role });
-    audit?.add("member_joined", { actor: self(m), target: target(m), detail: { role: m.role, codeFrom } });
-    return signIn(m, v.device);
+    return atomically(audit, () => {
+      const m = members.create(c.login, name, c.role, password, c.role === "member" ? share.createUser(name).id : undefined);
+      members.setCodeBy(m.id, codeFrom);
+      members.dropCode(c.id);
+      router.config.log.info("member joined", { role: m.role });
+      audit?.add("member_joined", { actor: self(m), target: target(m), detail: { role: m.role, codeFrom } });
+      return signIn(m, v.device);
+    });
   }, open);
 
   // MARK: Das eigene Konto
@@ -407,25 +434,34 @@ export function registerMembers(router: Router, deps: MembersDeps) {
   }, { access: "shared" });
 
   /** Heikle Änderungen am eigenen Konto: Passwort und, wenn eingeschaltet, zweiter Faktor. */
-  const withPassword = (req: IncomingMessage, m: Member, v: Record<string, unknown>, path: string): RouteResult => {
+  const withPassword = async (req: IncomingMessage, m: Member, v: Record<string, unknown>, path: string): Promise<RouteResult> => {
     if (typeof v.current !== "string" || !v.current) return error("Current password required", 400);
     const current = v.current;
-    const found = attempt(req, `member-login\n${m.login}\n${current}`, path, () => (members.verify(m.login, current) ? true : undefined), m.login);
+    // Schon angemeldet: zählt je Konto, unabhängig von Fremden, die von außen raten.
+    const open = () => router.guard.lockedFor(`account ${m.id}`) === 0;
+    if (open()) await deps.work.prepare(members.input(m.login, current), true, open);
+    // Während der Rechnung kann das Gerät abgemeldet oder das Konto entfernt worden sein.
+    if (memberOf(members, router.callerOf(req))?.id !== m.id) return error("Sign in with a member account first", 403);
+    const found = attempt(req, `member-login\n${m.login}\n${current}`, path, () => (members.verify(m.login, current) ? true : undefined), undefined, `account ${m.id}`);
     return found.ok ? second(req, m.id, v.secondFactor, path) : denied(found, "Wrong password");
   };
 
-  router.add("POST", "/members/v1/me/password", ({ req, caller, body }) => {
+  router.add("POST", "/members/v1/me/password", async ({ req, caller, body }) => {
     const m = memberOf(members, caller);
     if (!m) return error("Sign in with a member account first", 403);
     const v = parse(body);
-    const refused = withPassword(req, m, v, "/members/v1/me/password");
-    if (refused) return refused;
+    // Vor dem Passwort prüfen: `withPassword` verbraucht einen Wiederherstellungs-Code, auch wenn das neue Passwort nicht geht.
     const problem = passwordProblem(v.password, m.login);
     if (problem) return error(problem, 400);
-    members.setPassword(m.id, v.password as string);
-    const signedOut = v.signOutOthers === true ? signOutAll(m, { device: caller?.kind === "owner" ? caller.device : undefined, token: bearer(req) }) : 0;
+    const refused = await withPassword(req, m, v, "/members/v1/me/password");
+    if (refused) return refused;
+    const signedOut = atomically(audit, () => {
+      members.setPassword(m.id, v.password as string);
+      const ended = v.signOutOthers === true ? signOutAll(m, { device: caller?.kind === "owner" ? caller.device : undefined, token: bearer(req) }) : 0;
+      audit?.add("password_changed", { target: target(m), detail: { signedOut: ended } });
+      return ended;
+    });
     router.config.log.info("member password changed", { signedOut });
-    audit?.add("password_changed", { target: target(m), detail: { signedOut } });
     return noStore({ ok: true, signedOut });
   }, shared);
 
@@ -433,17 +469,26 @@ export function registerMembers(router: Router, deps: MembersDeps) {
     const m = memberOf(members, caller);
     if (!m) return error("Sign in with a member account first", 403);
     const device = caller?.kind === "owner" ? caller.device : undefined;
-    audit?.add("sign_out", { target: { kind: "device", id: device, label: device ? devices.name(device) : undefined } });
+    const who = audit?.actor(), label = device ? devices.name(device) : undefined;
     if (caller?.kind === "owner" && caller.device) { devices.remove(caller.device); members.forgetDevice(caller.device); }
     else if (m.shareUser) share.dropUserTokens(m.shareUser, { only: bearer(req) ?? "" });
+    audit?.add("sign_out", { actor: who, target: { kind: "device", id: device, label } });
     return noStore({ ok: true });
   }, shared);
 
   /** Für `/account/v1/login`: ein Mitglied anmelden, wenn die Adresse zu einem gehört. */
   return {
     withPassword, signIn, signOutAll,
+    owns: (device: string) => members.byDevice(device) !== undefined,
     has: (login: string | undefined) => members.byLogin(login) !== undefined,
-    login: (req: IncomingMessage, login: string, password: string, name: unknown, code?: unknown): RouteResult => {
+    login: async (req: IncomingMessage, login: string, password: string, name: unknown, code?: unknown): Promise<RouteResult> => {
+      const client = clientAddress(req), known = router.guard.trusts(client);
+      const full = () => { const t = now(); return (failed.get(login) ?? []).filter((at) => t - at < MEMBER_FAILURE_WINDOW_MS).length >= MEMBER_FAILURE_LIMIT; };
+      const open = () => (known || !full()) && router.guard.lockedFor(client) === 0;
+      if (open()) {
+        const busy = await deps.work.prepare(members.input(login, password), known, open);
+        if (busy) return busy;
+      }
       const found = attempt(req, `member-login\n${login}\n${password}`, "/account/v1/login", () => members.verify(login, password), login);
       if (found.ok) return second(req, found.value.id, code, "/account/v1/login") ?? signIn(found.value, name);
       audit?.failedSignIn(login);

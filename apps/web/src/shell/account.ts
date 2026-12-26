@@ -92,12 +92,20 @@ async function owner<T>(server: SyncConfig, path: string, body: unknown, fallbac
   return await r.json() as T;
 }
 
+/** `batch`: die alten Codes gelten weiter, bis dieses Gerät die neuen bestätigt. Ältere Server schicken es nicht. */
+export interface NewCodes { recoveryCodes: string[]; batch?: string }
+/** Die Codes sind da: jetzt dürfen die alten verfallen. Geht nur die Bestätigung verloren, gelten beide Listen. */
+export async function received(server: SyncConfig, codes: NewCodes): Promise<NewCodes> {
+  if (typeof codes.batch === "string" && codes.recoveryCodes?.length) await call(server.url, "/two-factor/v1/codes/received", { token: server.token, body: { batch: codes.batch } }).catch(() => undefined);
+  return codes;
+}
+
 export const createAccount = (server: SyncConfig, login: string, password: string) =>
   owner<{ login: string; recoveryCodes: string[] }>(server, "/account/v1/setup", { login, password }, "Could not create the account.");
 export const changePassword = (server: SyncConfig, current: string, password: string, signOutOthers: boolean, secondFactor?: string) =>
   owner<{ signedOut: number }>(server, "/account/v1/password", { current, password, signOutOthers, secondFactor }, "Could not change the password.");
 export const newRecoveryCodes = (server: SyncConfig, current: string, secondFactor?: string) =>
-  owner<{ recoveryCodes: string[] }>(server, "/account/v1/recovery-codes", { current, secondFactor }, "Could not create recovery codes.");
+  owner<NewCodes>(server, "/account/v1/recovery-codes", { current, secondFactor, keepUntilReceived: true }, "Could not create recovery codes.").then((r) => received(server, r));
 export const setTokenAccess = (server: SyncConfig, current: string, remote: boolean, secondFactor?: string) =>
   owner<{ tokenRemote: boolean }>(server, "/account/v1/token-access", { current, remote, secondFactor }, "Could not change the setting.");
 export const signOut = (server: SyncConfig) => owner<{ ok: true }>(server, "/account/v1/logout", {}, "Could not sign out.");
@@ -105,6 +113,7 @@ export const signOut = (server: SyncConfig) => owner<{ ok: true }>(server, "/acc
 /** Gleiche Regeln wie der Server (account.ts), damit der Fehler schon im Formular steht. */
 export function passwordHint(password: string, repeat?: string): string | undefined {
   if (password.length < 12) return "Use at least 12 characters.";
+  if (!/[^\p{White_Space}\p{C}\p{Default_Ignorable_Code_Point}]/u.test(password)) return "Use letters, numbers or symbols, not only spaces.";
   if (repeat !== undefined && repeat !== password) return "The passwords do not match.";
   return undefined;
 }

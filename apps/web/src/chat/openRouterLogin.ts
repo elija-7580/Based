@@ -47,8 +47,13 @@ export function openRouterFlow(onKey: (key: string) => void, request?: () => Pro
       return challenge.url;
     },
     async submit(code, signal) {
-      const key = await openRouterKey(code, verifier, signal, (await request?.()) ?? fetch);
-      verifier = "";
+      const mine = verifier;
+      const send = (await request?.()) ?? fetch;
+      signal.throwIfAborted();
+      const key = await openRouterKey(code, mine, signal, send);
+      // Abgebrochen heißt abgebrochen, auch wenn die Antwort noch ankam (der Fetch der Mac-App bricht nicht immer ab).
+      signal.throwIfAborted();
+      if (verifier === mine) verifier = "";
       onKey(key);
     },
   };

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import type { MailApi, MailMessage } from "@based/brain/mail";
+import type { MailApi, MailEnvelope, MailMessage } from "@based/brain/mail";
 
 vi.mock("../mail/store.js", () => ({ mailApi: async () => undefined }));
-const { pageTitles, replyTarget } = await import("./ApprovalDetails.js");
+vi.mock("../editorSlot.js", () => ({ editorClient: () => ({ getState: () => ({ titles: new Map([["P1", "Garden"]]), outline: undefined }) }) }));
+const { ApprovalDetails, pageTitles, replyTarget } = await import("./ApprovalDetails.js");
 
 const message = (more: Partial<MailMessage>) => ({ id: "m1", accountId: "a1", subject: "Offer for\n the workshop", from: { name: "Lena Hoffmann", address: "lena@northwind.test" }, to: [{ address: "me@based.test" }], cc: [], replyTo: [], text: "", date: 0, ...more }) as MailMessage;
 const api = (thread: MailMessage[], single?: MailMessage) => async () => ({
@@ -46,4 +49,22 @@ it("names every page of a call instead of its ids (Durchlauf 25.12.2026)", () =>
   expect(pageTitles("hello", titles)).toBeUndefined();
   expect(pageTitles([1, "P1"], titles)).toBeUndefined();
   expect(pageTitles("P1", undefined)).toBeUndefined();
+});
+
+const shown = (input: unknown, envelope?: MailEnvelope) => {
+  const html = renderToStaticMarkup(createElement(ApprovalDetails, { input, envelope }));
+  return Object.fromEntries([...html.matchAll(/data-field="([^"]+)"><dt[^>]*>.*?<\/dt>(.*?)<\/div>/gs)].map((m) => [m[1], m[2]!.replace(/<[^>]*>/g, "")]));
+};
+
+it("shows account, recipients and subject of the checked mail, whatever the agent named", () => {
+  const envelope = { from: "work@based.test", to: "lena@northwind.test", cc: "boss@northwind.test", subject: "Re: Offer", text: "Ok" };
+  // Direct mail: no account named, so the one that really sends has to be there.
+  expect(shown({ to: "lena@northwind.test", subject: "Offer", text: "Ok" }, envelope)).toEqual({ from: "work@based.test", to: "lena@northwind.test", cc: "boss@northwind.test", subject: "Re: Offer", text: "Ok" });
+  // Reply to all: recipients come from the old mail alone.
+  expect(shown({ reply_to: "m1", reply_all: true, text: "Ok" }, { ...envelope, answers: "Offer" })).toMatchObject({ from: "work@based.test", to: "lena@northwind.test", cc: "boss@northwind.test", reply_all: "true" });
+});
+
+it("resolves page ids only in fields that name pages; content stays word for word", () => {
+  expect(shown({ parent: "P1", title: "P1", text: "P1" })).toMatchObject({ parent: "Garden", title: "P1", text: "P1" });
+  expect(shown({ text: "P1" }, { from: "a@b.test", to: "c@d.test", cc: "", subject: "P1", text: "P1" })).toMatchObject({ subject: "P1", text: "P1" });
 });

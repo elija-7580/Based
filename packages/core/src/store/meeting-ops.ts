@@ -30,23 +30,26 @@ function freshBlock(store: WorkspaceStore, type: string, parent: string, sk: str
   return b;
 }
 
+/** Uhrzeit in Titeln, wie überall in Based: „15:05“, nicht „3:05 PM“ (Befund 63, 26.12.2026). Alte Titel bleiben, wie sie sind. */
+const clockOf = (date: Date) => date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
 export function meetingTitleFor(date: Date): string {
   const d = date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  const t = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const t = clockOf(date);
   return `Meeting notes — ${d}, ${t}`;
 }
 
 /** Titel einer Sprachnotiz von der Apple Watch (apps/watch): wie `meetingTitleFor`, mit der Zeit der Aufnahme. */
 export function voiceNoteTitleFor(date: Date): string {
   const d = date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  const t = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const t = clockOf(date);
   return `Voice note — ${d}, ${t}`;
 }
 
 /** Vorläufiger Titel einer Sprachnotiz aus der App, bis der Text da ist: ohne Jahr, damit er am Handy in eine Zeile passt. */
 export function captureVoiceTitleFor(date: Date): string {
   const d = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  const t = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const t = clockOf(date);
   return `Voice note — ${d}, ${t}`;
 }
 
@@ -147,13 +150,15 @@ function putMeeting(store: WorkspaceStore, tx: Tx, id: string, parent: string, s
 export function insertMeetingAfter(store: WorkspaceStore, after: string, opts: { replace?: boolean; title?: string } = {}): { meetingID: string; noteID: string } | undefined {
   const a = store.blocks.get(after);
   if (!a || a.trashedAt !== undefined) return undefined;
+  // Ersetzt wird nur ein wirklich leerer Block; sonst kommt das Meeting dahinter.
+  const replace = opts.replace === true && plainText(a.text) === "" && store.children("b:" + after).length === 0 && !store.isTrashable(a);
   const meetingID = newID();
   let noteID = "";
   store.transact("New meeting notes", (tx) => {
     const sibs = store.children(a.parent);
     const next = sibs[sibs.indexOf(after) + 1];
-    const sk = opts.replace ? a.sk : keyBetween(a.sk, next ? store.blocks.get(next)?.sk : undefined);
-    if (opts.replace) tx.remove(keyOf("block", after));
+    const sk = replace ? a.sk : keyBetween(a.sk, next ? store.blocks.get(next)?.sk : undefined);
+    if (replace) tx.remove(keyOf("block", after));
     const notes = putMeeting(store, tx, meetingID, a.parent, sk, opts.title);
     const note = freshBlock(store, "text", "b:" + notes, keyBetween(undefined, undefined), store.now());
     noteID = note.id;
@@ -677,13 +682,8 @@ export function applyMeetingSummary(store: WorkspaceStore, meeting: string, mark
   const items = new MarkdownImporter({ lenient: true }).parse(markdown);
   store.transact("Meeting summary", (tx) => {
     const now = store.now();
-    for (const id of [...store.descendants(section)].reverse()) {
-      const b = store.blocks.get(id);
-      if (!b) continue;
-      if (b.type === "page" || b.type === "databasePage") {
-        if (b.trashedAt === undefined) tx.update(id, (x) => { x.trashedAt = now; });
-      } else if (!store.descendants(id).some((d) => store.blocks.get(d)?.type === "page")) tx.remove(keyOf("block", id));
-    }
+    // Seiten und Datenbanken im alten Text kommen samt Inhalt in den Papierkorb, der Rest wird ersetzt.
+    store.deleteBlocksIn(tx, store.children("b:" + section).filter((id) => store.blocks.get(id)?.trashedAt === undefined));
     insertMarkdown(store, tx, items, "b:" + section, now);
     tx.update(meeting, (b) => {
       const m = structuredClone(b.props?.meeting ?? { status: "ready" as const });

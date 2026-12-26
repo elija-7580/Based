@@ -114,9 +114,6 @@ input::placeholder { color: var(--muted); }
 .rail-label { font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); line-height: 1.3; letter-spacing: var(--type-meta-tracking); color: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail .rail-named .nav-icon-badge { top: var(--space-1); right: var(--space-2); }
 .rail .icon-btn.rail-create { color: var(--ink); background: var(--surface-raised); margin-bottom: var(--space-2); }
-/* The rail is a scroll container. Keep the entire keycap inside its width. */
-.rail .key-badge.beside { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; padding-inline: var(--space-1); }
-:root[data-show-keys] .rail-btn:has(.key-badge) > :not(.key-badge) { visibility: hidden; }
 .sidebar-view { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-1); }
 .sidebar[hidden] { display: none; }
 /* ⌘\ (11. 12. 2026): nur die Leiste des Bereichs verschwindet, die Icon-Leiste bleibt. Über „Show sidebar“ oben in
@@ -516,7 +513,7 @@ html:not([data-phone]) {
 .menu-foot { margin: 0; padding: var(--space-1) var(--space-3); color: var(--muted); }
 
 /* Quick Find */
-.qf-backdrop { position: fixed; inset: 0; z-index: 30; background: color-mix(in srgb, var(--ink) 16%, transparent); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; animation: fade-in var(--duration-fast) var(--ease-out); }
+.qf-backdrop { position: fixed; inset: 0; z-index: 30; background: var(--scrim); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; animation: fade-in var(--duration-fast) var(--ease-out); }
 .qf {
   width: min(640px, 92vw); max-height: 70vh; display: flex; flex-direction: column; background: var(--bg); border-radius: var(--radius-xl);
   box-shadow: var(--shadow-menu); overflow: hidden; animation: rise-in var(--duration) var(--ease-out);
@@ -566,7 +563,7 @@ html:not([data-phone]) {
 @keyframes pulse { 50% { opacity: 0.35; } }
 
 /* Dialoge (Import, Export) */
-.dialog-backdrop { position: fixed; inset: 0; z-index: 30; background: color-mix(in srgb, var(--ink) 16%, transparent); display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; animation: fade-in var(--duration-fast) var(--ease-out); }
+.dialog-backdrop { position: fixed; inset: 0; z-index: 30; background: var(--scrim); display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; animation: fade-in var(--duration-fast) var(--ease-out); }
 .dialog {
   width: min(520px, 92vw); max-height: 72vh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5);
   background: var(--bg); border-radius: var(--radius-xl); box-shadow: var(--shadow-menu); outline: none; animation: rise-in var(--duration) var(--ease-out);
@@ -1145,7 +1142,7 @@ html:not([data-phone]) .area-topbar .crumb-current:has(> .area-title), html:not(
 /* Aktionen des Bereichs stehen rechts in derselben Zeile (shell/AreaActions.tsx). */
 .area-actions { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
 /* Telefon: nur die Hauptaktion; das andere Anlegen steht unter „+“. */
-@container topbar (max-width: 30rem) { .area-actions:has(> .area-action-main) > :not(.area-action-main) { display: none; } }
+@container topbar (max-width: 30rem) { .area-actions[data-main] > :not(.area-action-main) { display: none; } }
 .area-count { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 @container topbar (max-width: 30rem) {
   .area-actions > .area-count { display: none; }
@@ -1155,6 +1152,9 @@ html:not([data-phone]) .area-topbar .crumb-current:has(> .area-title), html:not(
 @container topbar (max-width: 44rem) {
   .topbar:has(.time-navigation, [role="radiogroup"]) :is(.area-count, [data-head-count]) { display: none; }
   .topbar:has(.time-navigation) .crumb:has(> .crumb-link) { display: none; }
+  /* Calendar, Meetings, Voice notes: das gewählte Feld des Umschalters nennt den Ort schon. Der Titel daneben schrumpfte
+     auf „Voice n…“ (Astra, 26.12.2026, Befund 55); er bleibt als Überschrift für Vorlesen und Fokus. */
+  .shell:not([data-phone]) .topbar:has(.time-navigation) .area-title:not(:focus-within) { position: absolute; clip-path: inset(50%); white-space: nowrap; }
 }
 .area-actions:empty, .area-more:empty { display: none; }
 .area-actions:not(:empty) + .area-split { margin-inline-start: 0; }
@@ -1326,3 +1326,8 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 /* Eine Ansicht ist abgestürzt (shell/ViewBoundary.tsx): steht mittig in ihrer Fläche statt lose in der Ecke. */
 .view-error { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: calc(var(--space-8) * 4); padding: var(--space-6); text-align: center; }
 .view-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
+
+/* Logo eines KI-Anbieters vor dem Namen eines Modells (connections/ConnectionIcon.tsx) */
+.model-logo { display: inline-block; flex: none; vertical-align: text-bottom; }
+.model-name > .model-logo { margin-inline-end: var(--space-1); }
+.chat-meta > .model-logo { margin-inline-end: var(--space-1); }

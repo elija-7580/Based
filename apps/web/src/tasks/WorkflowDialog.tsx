@@ -36,6 +36,8 @@ export function WorkflowDialog({ client, snap, onClose }: { client: StoreClient;
     return next;
   });
   const save = () => {
+    // Noch nicht geladen (oder gescheitert): Speichern ersetzte den ganzen Workflow durch einen leeren.
+    if (!statuses || busy) return;
     setBusy(true);
     const list = Object.values(steps).map((s) => { const { nextStatusID, ...rest } = s; return nextStatusID && nextStatusID !== DEFAULT_NEXT ? { ...rest, nextStatusID } : rest; });
     client.agents({ op: "saveWorkflow", databaseID: WORKSPACE_TASKS_DATABASE_ID, steps: list }).then(onClose, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
@@ -44,7 +46,7 @@ export function WorkflowDialog({ client, snap, onClose }: { client: StoreClient;
     <BasedInlineForm onClose={onClose} title="Workflow" subtitle="When a task moves into a status, the agent you pick there works on it and then moves it on." busy={busy} testID="tasks-workflow-dialog" onSubmit={save}
       actions={<>
         <BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} />
-        <BasedButton label="Save" variant="primary" onClick={save} busy={busy} keys="Mod+Enter" />
+        <BasedButton label="Save" variant="primary" onClick={save} busy={busy} disabled={!statuses} keys="Mod+Enter" />
       </>}>
       {error ? <p className="t-desc" role="alert">{error}</p> : null}
       {statuses?.map((st) => {

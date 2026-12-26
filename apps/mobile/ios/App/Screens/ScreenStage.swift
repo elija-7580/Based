@@ -39,6 +39,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// The finger has already moved the screens, the workspace only follows.
     private var pulled = false
     private var looks = 0
+    private var layout: ListModel.Layout?
     private lazy var edge: UIScreenEdgePanGestureRecognizer = {
         let made = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(pull))
         made.edges = .left
@@ -224,10 +225,20 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         follow()
     }
 
+    /// A database shown another way brings another list, without the screens being laid out anew.
+    func redrawn() {
+        let next = screen.flatMap { $0.hasPrefix("list:") ? store.lists[String($0.dropFirst(5))]?.layout : nil }
+        guard next != layout else { return }
+        layout = next
+        looks = 0
+        // The old one stays in place until SwiftUI has drawn.
+        for wait in [0.05, 0.4] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.follow() } }
+    }
+
     /// SwiftUI makes its list when it draws, so the first look may come too early.
     private func follow() {
         guard let screen, let host = hosts[screen] else { return }
-        let found = (host as? PageScreen)?.field ?? (Self.isThread(screen) || Self.isChat(screen) ? Self.scroll(in: host.view) : Self.list(in: host.view))
+        let found = (host as? PageScreen)?.field ?? (Self.isThread(screen) || Self.isChat(screen) || isGallery(screen) ? Self.scroll(in: host.view) : Self.list(in: host.view))
         guard found !== list || found == nil else { return }
         list = found
         watch = found?.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scroll, _ in self?.moved(scroll) }
@@ -258,6 +269,9 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     private static let rest: TimeInterval = 1.5
 
     private static func isWriting(in view: UIView) -> Bool { view.isFirstResponder || view.subviews.contains { isWriting(in: $0) } }
+
+    /// Cards lie in a scroll view, not in a list. Without it the name of the database was gone once they moved.
+    private func isGallery(_ name: String) -> Bool { name.hasPrefix("list:") && store.lists[String(name.dropFirst(5))]?.layout == .gallery }
 
     private func moved(_ scroll: UIScrollView) {
         let next = scroll.contentOffset.y + scroll.adjustedContentInset.top > ((screen.flatMap { hosts[$0] } as? PageScreen)?.titleEnd ?? 44)
@@ -407,7 +421,7 @@ final class ScreenEdge: UIView {
         isUserInteractionEnabled = false
         isAccessibilityElement = false
         layer.zPosition = 1
-        (layer as? CAGradientLayer)?.locations = [0, 0.8, 1]
+        (layer as? CAGradientLayer)?.locations = [0, 0.9, 1]
         paint()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (edge: ScreenEdge, _: UITraitCollection) in edge.paint() }
     }

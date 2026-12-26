@@ -2,11 +2,14 @@
 // Haupt-Token; gespeichert wird nur der SHA-256-Hash. Ein Geräte-Token gilt wie der Besitzer für alle Routen außer
 // der Geräteverwaltung selbst und ist einzeln widerrufbar.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { SqlDatabase } from "@based/sync";
+import type { SqlDatabase, SqlValue } from "@based/sync";
+import { shortName } from "./names.js";
 
 export interface OwnerDevice { scope?: "mcp"; id: string; name: string; createdAt: number; lastSeenAt: number | undefined }
 
 const hash = (t: string) => createHash("sha256").update(t).digest("hex");
+/** Verglichen wird mit dem gespeicherten Zeitpunkt: fragt ein Gerät öfter als jede Minute, veraltet er sonst für immer. */
+const due = (saved: SqlValue | undefined, now: number) => saved == null || Math.abs(now - Number(saved)) > 60_000;
 
 export class OwnerDevices {
   private readonly seen = new Map<string, number>();
@@ -36,7 +39,7 @@ export class OwnerDevices {
   /** Neues Gerät; das Token gibt es nur hier, einmal. */
   // Separate namespaces keep app tokens unusable even on a downgraded server.
   add(name: string, scope: "device" | "mcp" = "device"): { device: OwnerDevice; token: string } {
-    const clean = name.trim().slice(0, 80) || "Device";
+    const clean = shortName(name) || "Device";
     const token = (scope === "mcp" ? "bdm_" : "bdo_") + randomBytes(32).toString("base64url");
     const device: OwnerDevice = { ...(scope === "mcp" ? { scope, id: "mcp-" + randomUUID() } : { id: randomUUID() }), name: clean, createdAt: this.now(), lastSeenAt: undefined };
     this.db.run("INSERT INTO owner_devices(id, name, hash, created, last_seen) VALUES(?, ?, ?, ?, NULL)", [device.id, clean, hash(token), device.createdAt]);
@@ -64,13 +67,18 @@ export class OwnerDevices {
     return before > 0;
   }
 
+  /** Nur eine Anzeige: lässt sie sich gerade nicht speichern (Platte voll), bleibt das Gerät trotzdem angemeldet. */
+  private saveSeen(id: string, now: number) {
+    try { this.db.run("UPDATE owner_devices SET last_seen = ? WHERE id = ?", [now, id]); } catch { /* beim nächsten Mal */ }
+  }
+
   /** Gibt es den Eintrag noch? Merkt sich „zuletzt gesehen“ wie `check` (Anmeldung über OAuth, mcp-oauth.ts). */
   touch(id: string): boolean {
     const r = this.db.all("SELECT last_seen FROM owner_devices WHERE id = ?", [id])[0];
     if (!r) return false;
-    const now = this.now(), last = this.seen.get(id) ?? (r.last_seen == null ? 0 : Number(r.last_seen));
+    const now = this.now();
     this.seen.set(id, now);
-    if (now - last > 60_000) this.db.run("UPDATE owner_devices SET last_seen = ? WHERE id = ?", [now, id]);
+    if (due(r.last_seen, now)) this.saveSeen(id, now);
     return true;
   }
 
@@ -81,9 +89,8 @@ export class OwnerDevices {
     if (!r) return undefined;
     const id = String(r.id), now = this.now();
     if (id.startsWith("mcp-") !== (scope === "mcp")) return undefined;
-    const last = this.seen.get(id) ?? (r.last_seen == null ? 0 : Number(r.last_seen));
     this.seen.set(id, now);
-    if (now - last > 60_000) this.db.run("UPDATE owner_devices SET last_seen = ? WHERE id = ?", [now, id]);
+    if (due(r.last_seen, now)) this.saveSeen(id, now);
     return { ...(scope === "mcp" ? { scope } : {}), id, name: String(r.name), createdAt: Number(r.created), lastSeenAt: now };
   }
 }

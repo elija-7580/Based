@@ -12,6 +12,11 @@
 //   POST   /connections/v1/mcp/:id/files   Datei hochladen
 //   PUT    /connections/v1/models/:kind    API-Schlüssel ablegen
 //   PUT    /connections/v1/calendars/:id   Kalender-Link ablegen
+//   PUT    /connections/v1/kdrive          Infomaniak kDrive ablegen (wird vorher geprüft)
+//   DELETE /connections/v1/kdrive
+//   PUT    /connections/v1/kdrive/access   ob Chats lesen und Agenten arbeiten dürfen
+//   GET    /connections/v1/kdrive/list     Ordner für die Dateiansicht (`folder`)
+//   GET    /connections/v1/kdrive/file     eine Datei (`path`); POST legt eine neue ab, ersetzt nie
 import { listConnections } from "@based/brain";
 import { zoneKnown } from "@based/brain/calendar";
 import { DEFAULT_MAX_ASSET_BYTES, type WorkspaceStore } from "@based/core";
@@ -19,6 +24,7 @@ import type { ServerResponse } from "node:http";
 import { z } from "zod";
 import { error, json, type Caller, type Router, type RouteResult } from "./router.js";
 import { DRIVE_ACCESS } from "./google-drive.js";
+import { KDriveError, kDrivePath } from "./kdrive.js";
 import { SharedAccountError, type SharedAccounts } from "./shared-accounts.js";
 
 const RELAY_BYTES = 8 << 20;
@@ -45,6 +51,8 @@ const accessField = z.object({ access: z.enum(DRIVE_ACCESS).optional() });
 const accessBody = z.object({ access: z.enum(DRIVE_ACCESS) });
 const modelBody = z.object({ key: secret.optional(), baseURL: url.optional(), models: z.array(short).max(200) });
 const calendarBody = z.object({ name: short, url: url.optional(), paused: z.boolean().optional(), zone: z.string().max(100).refine(zoneKnown).optional() });
+const kDriveBody = z.object({ driveID: z.string().trim().regex(/^\d{1,25}$/), email: z.string().trim().max(320).regex(/^[^\s:@]+@[^\s:@]+$/), password: z.string().min(1).max(1000), chat: z.boolean().optional(), agents: z.boolean().optional() });
+const kDriveUse = z.object({ chat: z.boolean().optional(), agents: z.boolean().optional() });
 const relayBody = z.object({ message: z.unknown(), session: short.optional(), version: short.optional() });
 
 /** Die Antwort der Gegenseite an die App weitergeben. */
@@ -71,6 +79,7 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
   const guarded = (f: () => RouteResult | Promise<RouteResult>) => async (): Promise<RouteResult> => {
     try { return await f(); }
     catch (e) {
+      if (e instanceof KDriveError) return error(e.message, e.status >= 400 && e.status < 500 ? e.status : 502);
       if (e instanceof SharedAccountError) return { status: e.status, json: { error: e.message, ...(e.signIn ? { signIn: true } : {}) } };
       throw e;
     }
@@ -89,7 +98,8 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
   router.add("GET", "/connections/v1", ({ caller }) => {
     shared.prune(new Set(listConnections(store).map((c) => c.id)));
     // `drive`: dieser Server kann Google Drive führen (Dateiansicht und Einstellung für KI).
-    return json({ drive: true, manage: manage(caller), connections: shared.connections(), models: shared.models(), calendars: shared.calendars() });
+    // `kdrive`: `null` heißt, dieser Server kann es, es liegt aber keine Anmeldung da.
+    return json({ kdrive: shared.kDrive() ?? null, drive: true, manage: manage(caller), connections: shared.connections(), models: shared.models(), calendars: shared.calendars() });
   });
 
   router.add("PUT", "/connections/v1/mcp/:id", ({ caller, params, body }) => guarded(() => {
@@ -149,4 +159,30 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
     return json(shared.putCalendar(params.id!, parse(calendarBody, body)));
   })());
   router.add("DELETE", "/connections/v1/calendars/:id", ({ params }) => removed(shared.removeCalendar(params.id!)));
+
+  router.add("PUT", "/connections/v1/kdrive", ({ caller, body, signal }) => guarded(async () => {
+    if (!manage(caller)) return denied();
+    const { chat = false, agents = false, ...login } = parse(kDriveBody, body);
+    return json(await shared.putKDrive(login, { chat, agents }, signal));
+  })());
+  router.add("PUT", "/connections/v1/kdrive/access", ({ caller, body }) => guarded(() => (manage(caller) ? json(shared.setKDriveUse(parse(kDriveUse, body))) : denied()))());
+  router.add("DELETE", "/connections/v1/kdrive", () => removed(shared.removeKDrive()));
+  const drivePath = (value: string | null, root = false) => { try { return kDrivePath(value ?? "", root); } catch { throw new SharedAccountError("Choose a valid folder or file.", 400); } };
+  router.add("GET", "/connections/v1/kdrive/list", ({ url, signal }) => guarded(async () => {
+    const folder = drivePath(url.searchParams.get("folder"), true);
+    return json({ entries: await shared.withKDrive((drive) => drive.list(folder, signal)) });
+  })());
+  router.add("GET", "/connections/v1/kdrive/file", ({ url, signal, res }) => guarded(async () => {
+    const path = drivePath(url.searchParams.get("path"));
+    const file = await shared.withKDrive((drive) => drive.read(path, undefined, signal));
+    // Nie als Seite dieses Servers: die Datei kann von anderen stammen.
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "X-Content-Type-Options": "nosniff", "Content-Disposition": "attachment", "Cache-Control": "no-store", "Content-Length": file.bytes.length });
+    res.end(file.bytes);
+    return undefined;
+  })());
+  router.add("POST", "/connections/v1/kdrive/file", ({ url, body, signal }) => guarded(async () => {
+    const path = drivePath(url.searchParams.get("path"));
+    await shared.withKDrive((drive) => drive.create(path, body, "application/octet-stream", signal));
+    return json({ id: path });
+  })(), { bodyLimit: FILE_BYTES });
 }

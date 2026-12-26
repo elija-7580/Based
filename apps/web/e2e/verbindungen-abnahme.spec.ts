@@ -29,7 +29,7 @@ const profiles: string[] = [];
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browserName }) => {
-  const port = 20_000 + webPort + 1500 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 5100 + (browserName === "webkit" ? 100 : 0);
   serverURL = `http://127.0.0.1:${port}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-verbindungen-"));
   // Nur --web-url: die Adresse der Web-App reicht, damit ihr Fenster den Server ansprechen darf (Gäste öffnen dort).
@@ -121,18 +121,18 @@ test("Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmel
   await expect(list.getByRole("button", { name: /^Revoke/ })).toHaveCount(0);
 
   // Koppeln (auch an einem Server ohne HTTPS): QR-Code sichtbar, der Link führt zu diesem Server, Hinweis auf „nur dieser Rechner“.
-  await page.getByLabel("Name of the new device").fill("Phone");
   await page.getByTestId("pair-device-start").getByRole("button").click();
   const pairing = page.getByTestId("tailnet-pairing");
   const qr = pairing.locator("img.tailnet-qr");
   await expect(qr).toBeVisible();
   expect(await qr.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   await expect(page.getByTestId("pair-loopback")).toContainText("only works on this computer");
-  await pairing.getByRole("button", { name: "Copy pairing link" }).click();
+  await pairing.getByRole("button", { name: "Copy link" }).click();
   const link = await lastCopy(page);
   expect(link.startsWith(`based://pair?url=${encodeURIComponent(serverURL)}&token=bdp_`)).toBe(true);
 
-  // Zweites Gerät: Startbildschirm, Link einfügen, Code zeigen; das erste Gerät bestätigt mit dem Code.
+  // Zweites Gerät: Startbildschirm, Link einfügen, Zahl zeigen; das erste Gerät tippt dieselbe Zahl an. Den Namen nennt das neue Gerät.
+  const DEVICE = browserName === "webkit" ? "Safari on" : "Chrome on";
   const second = await device(playwright, browserName, baseURL!, true);
   const phone = second.page;
   try {
@@ -142,17 +142,15 @@ test("Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmel
     await phone.getByRole("button", { name: /^Connect/ }).click();
     const code = ((await phone.getByTestId("pairing-code").innerText()).replace(/\s/g, "").match(/\d{6}/) ?? [])[0]!;
     expect(code).toMatch(/^\d{6}$/);
-    await pairing.getByLabel("Code from new device").fill(code);
-    await pairing.getByRole("button", { name: "Approve device" }).click();
+    await pairing.getByRole("button", { name: code, exact: true }).click();
     await expect(phone.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30_000 });
     await synced(phone);
-    await expect(list).toContainText("Phone", { timeout: 15_000 });
-    await expect(list).toContainText(/Paired · last seen/);
+    await expect(list).toContainText(/Paired · last seen/, { timeout: 15_000 });
 
     // Widerruf mit Rückfrage. Das Gerät liest einen Satz (keine Rohmeldung) und bekommt den Weg zurück.
-    await list.getByRole("button", { name: "Revoke Phone" }).click();
+    await list.getByRole("button", { name: new RegExp("^Revoke " + DEVICE) }).click();
     await page.getByRole("button", { name: "Revoke", exact: true }).last().click();
-    await expect(list).not.toContainText("Phone");
+    await expect(list).not.toContainText("Paired");
     await openSync(phone);
     await phone.getByRole("button", { name: "Sync now" }).click();
     await expect(phone.getByTestId("settings-page")).toContainText("The server doesn’t accept this device’s token.", { timeout: 20_000 });

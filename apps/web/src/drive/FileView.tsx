@@ -5,7 +5,7 @@
 // Art – PDF (pdf.js, PdfView.tsx), Bild, Audio/Video, Text und Tabellen (Kern `previewFile`); alles andere bietet
 // den Download an. Die Bytes kommen aus dem Dateispeicher; fehlt die Datei noch (anderes Gerät, offline), steht der
 // Grund da und „Try again“.
-import { decodeTextBytes, driveIndex, driveParent, drivePath, driveTrashed, formatBytes, previewKind, splitExtension, type DriveSnapshot } from "@based/core";
+import { decodeTextBytes, driveIndex, driveParent, drivePath, driveTrashed, formatBytes, previewKind, splitExtension, type DriveFile, type DriveSnapshot } from "@based/core";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { isWritableText } from "@based/brain/drive";
 import { saveDriveText } from "./aiTools.js";
@@ -44,23 +44,29 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
   const say = (text: string) => setNote((n) => ({ id: (n?.id ?? 0) + 1, text }));
   const assetID = file?.asset.id;
   // Codex-Review F18: Textdateien lassen sich hier bearbeiten (Entwurf bis „Save“, ⌘S)
-  const [draft, setDraft] = useState<{ text: string; base: string }>();
+  const [draft, setDraft] = useState<{ text: string; base: string; file: DriveFile }>();
   const [saving, setSaving] = useState(false);
   useEffect(() => { setDraft(undefined); }, [fileID]);
   // Audit A01/A-R1: Cancel, Esc, Zurück und jede Navigation fragen denselben Besitzer (Save/Discard/Keep editing).
-  const saveDraft = async (): Promise<boolean> => {
-    if (!draft || !file) return true;
+  const saveDraft = async (then?: (saved: DriveFile) => void): Promise<boolean> => {
+    if (!draft) return true;
     if (draft.text === draft.base) { setDraft(undefined); return true; }
     if (saving) return false;
     setSaving(true);
-    try { await saveDriveText(client, file, draft.text); setDraft(undefined); say("Saved."); return true; }
+    try {
+      const r = await saveDriveText(client, draft.file, draft.text);
+      setDraft(undefined);
+      say(r.copy ? `Saved as “${r.file.name}”. The file had changed.` : "Saved.");
+      then?.(r.file);
+      return true;
+    }
     catch (e) { say(`Not saved. ${message(e)}`); return false; }
     finally { setSaving(false); }
   };
   const owner = useDraftOwner({
-    label: file?.name ?? "This file",
+    label: (file ?? draft?.file)?.name ?? "This file",
     dirty: () => !!draft && draft.text !== draft.base,
-    save: saveDraft,
+    save: () => saveDraft(),
     discard: () => setDraft(undefined),
   });
 
@@ -98,9 +104,11 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
           <div className="drive-empty" data-testid="drive-file-missing">
             <span className="tile"><Icon name="page" /></span>
             <h2 className="t-section">This file is gone</h2>
-            <p className="t-desc">It was deleted forever, or it hasn't arrived from your other device yet.</p>
+            <p className="t-desc">{draft && draft.text !== draft.base ? `“${draft.file.name}” was deleted while you were editing it. Your text is still here.` : "It was deleted forever, or it hasn't arrived from your other device yet."}</p>
+            {draft && draft.text !== draft.base ? <BasedButton label="Save as a new file" variant="primary" busy={saving} onClick={() => void saveDraft((f) => onNavigate({ name: "drive", file: f.id }))} /> : null}
             <BasedButton label="Back to Drive" onClick={() => onNavigate({ name: "drive" }, { up: true })} />
           </div>
+          <BasedToast key={note?.id} open={note !== undefined} onClose={() => setNote(undefined)} testID="drive-toast">{note?.text}</BasedToast>
         </div>
       </div>
     );
@@ -118,7 +126,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
     if (!editable || !data?.ok) return;
     const text = decodeTextBytes(new Uint8Array(data.bytes))?.text;
     if (text === undefined) { say("This file isn't plain text, so it can't be edited here."); return; }
-    setDraft({ text, base: text });
+    setDraft({ text, base: text, file });
   };
   const save = () => void saveDraft();
   const cancelEdit = () => {
@@ -127,6 +135,8 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
   };
   // Wie in der Liste: sagen, was passiert ist, und den Weg zurück anbieten (auch ⌘Z).
   const trash = () => void run(async () => {
+    // Erst der Entwurf, dann der Papierkorb: „Keep editing“ lässt die Datei, wo sie ist.
+    if (!(await confirmLeave(owner))) return;
     await client.drive({ op: "trash", ids: [file.id] });
     offerUndo(`“${file.name}” moved to Trash`, () => client.drive({ op: "restore", ids: [file.id] }), { redo: () => client.drive({ op: "trash", ids: [file.id] }) });
     onNavigate(back, { up: true });
@@ -215,7 +225,7 @@ export function FileView({ client, snap, fileID, page, onNavigate, onLibrary }: 
           draft ? (
             <div className="drive-file-text drive-file-edit" data-testid="drive-text-editor">
               <textarea value={draft.text} aria-label={`Edit ${file.name}`} spellCheck={false} autoFocus disabled={saving}
-                onChange={(e) => setDraft({ text: e.target.value, base: draft.base })}
+                onChange={(e) => setDraft({ ...draft, text: e.target.value })}
                 onKeyDown={(e) => {
                   if ((e.metaKey || e.ctrlKey) && (e.key === "s" || e.key === "Enter")) { e.preventDefault(); e.stopPropagation(); save(); }
                   else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelEdit(); }

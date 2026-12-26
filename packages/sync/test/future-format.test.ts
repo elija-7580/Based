@@ -119,6 +119,24 @@ describe("BSD-583 (3): Server mit neuerem Protokoll", () => {
     expect(persistence.changes(0, 100).length).toBeGreaterThan(0); // wartet weiter auf den Push
   });
 
+  it("scheitert eine spätere Umstellung, ist die Datei wirklich unverändert, auch wenn frühere Schritte gelangen", () => {
+    const db = openNodeDatabase(":memory:");
+    migrate(db, MIGRATIONS.slice(0, 1));
+    const tables = () => db.all("SELECT name FROM sqlite_master ORDER BY name").map((r) => r.name);
+    const before = tables();
+    const broken: Migration = { version: 3, name: "broken", apply: () => { throw new Error("no"); } };
+    expect(() => migrate(db, [...MIGRATIONS.slice(0, 2), broken])).toThrow("migration 3 (broken) failed");
+    expect([schemaVersion(db), tables()]).toEqual([1, before]);
+    // Auch das Protokoll gehört zur Umstellung: lässt es sich nicht schreiben, gilt sie nicht.
+    db.exec("CREATE TRIGGER no_log BEFORE INSERT ON meta WHEN NEW.key = 'migration.log' BEGIN SELECT RAISE(ABORT, 'full'); END");
+    expect(() => migrate(db)).toThrow(/failed: /);
+    expect(schemaVersion(db)).toBe(1);
+    db.exec("DROP TRIGGER no_log");
+    migrate(db);
+    expect(schemaVersion(db)).toBe(3);
+    db.close();
+  });
+
   it("ein späterer Server, der die Beta noch bedient (info nennt ihr Protokoll), synct wie bisher", async () => {
     const server = new FakeServer();
     const { store, persistence } = device();

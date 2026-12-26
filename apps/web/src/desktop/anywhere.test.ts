@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { describe, expect, it } from "vitest";
-import { actionsFor, answerAnywhere, ANYWHERE_SYSTEM, anywherePrompt, EMPTY_CONTEXT, isAnywhereWindow, type AnywhereService } from "./anywhere.js";
+import { describe, expect, it, vi } from "vitest";
+import { actionsFor, answerAnywhere, ANYWHERE_OFF, ANYWHERE_SHORTCUTS, ANYWHERE_SYSTEM, anywherePrompt, anywhereShortcut, anywhereShortcutError, applyShortcut, EMPTY_CONTEXT, isAnywhereWindow, type AnywhereService } from "./anywhere.js";
 
 const ctx = (p: Partial<typeof EMPTY_CONTEXT>) => ({ ...EMPTY_CONTEXT, ...p });
 
@@ -55,14 +55,37 @@ describe("write anywhere: answering a request", () => {
     expect(seen[0]!.system).toBe(ANYWHERE_SYSTEM);
   });
 
-  it("sends placeholders when redaction is on and puts the values back", async () => {
-    const seen: { system: string; prompt: string }[] = [];
-    const a = await answerAnywhere(ask, service({
-      seen, write: async (system, prompt) => { seen.push({ system, prompt }); return "See you <DAY_1>."; },
-      redact: async () => ({ out: (s) => s.replaceAll("Friday", "<DAY_1>"), back: (s) => s.replaceAll("<DAY_1>", "Friday") }),
-    }), new AbortController().signal);
-    expect(seen[0]!.prompt).not.toContain("Friday");
-    expect(a.text).toBe("See you Friday.");
+  it("takes nothing from a password field, from Based itself or without access, and only the end of a long field", async () => {
+    for (const flag of ["secure", "own", "needs_access"] as const) {
+      const context = ctx({ app: "Safari", title: "Bank hunter2", text: "hunter2", selection: "hunter2", [flag]: true });
+      const seen: { system: string; prompt: string }[] = [], asked: string[] = [];
+      await answerAnywhere({ id: "1", instruction: "Write", context }, service({ seen, personal: async (q) => { asked.push(q); return ""; } }), new AbortController().signal);
+      expect(JSON.stringify([seen, asked])).not.toContain("hunter2");
+      expect(actionsFor(context)).toEqual([]);
+    }
+    const long = "a".repeat(5_000_000) + "the end";
+    for (const c of [ctx({ text: long }), ctx({ selection: long }), ctx({ title: long })]) expect(anywherePrompt("Continue", c).length).toBeLessThan(4200);
+    expect(anywherePrompt("Continue", ctx({ text: long }))).toContain("the end");
+  });
+
+  it("stopped or turned off while preparing: the model is never called", async () => {
+    for (const how of ["stop", "off"] as const) {
+      const seen: { system: string; prompt: string }[] = [];
+      const abort = new AbortController();
+      let on = true;
+      const a = await answerAnywhere(ask, service({ seen, enabled: () => on, personal: async () => { if (how === "stop") abort.abort(); else on = false; return ""; } }), abort.signal);
+      expect(seen).toEqual([]);
+      expect(a).toEqual({ id: "1", error: how === "stop" ? "Stopped." : ANYWHERE_OFF });
+    }
+  });
+
+  it("turned off: no memory lookup, no model, and an answer that arrives later is dropped", async () => {
+    const personal = vi.fn(async () => ""), write = vi.fn(async () => "Hello");
+    expect(await answerAnywhere(ask, service({ enabled: () => false, personal, write }), new AbortController().signal)).toEqual({ id: "1", error: ANYWHERE_OFF });
+    expect(personal).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    let on = true;
+    expect(await answerAnywhere(ask, service({ enabled: () => on, write: async () => { on = false; return "Hello"; } }), new AbortController().signal)).toEqual({ id: "1", error: ANYWHERE_OFF });
   });
 
   it("says what went wrong: empty instruction, no model, empty answer, stopped", async () => {
@@ -73,5 +96,35 @@ describe("write anywhere: answering a request", () => {
     const abort = new AbortController();
     const stopped = answerAnywhere(ask, service({ write: async () => { abort.abort(); throw new Error("aborted"); } }), abort.signal);
     expect((await stopped).error).toBe("Stopped.");
+  });
+});
+
+describe("write anywhere: the shortcut", () => {
+  it("falls back to the default for anything it doesn't know", () => {
+    expect(anywhereShortcut(undefined)).toBe(ANYWHERE_SHORTCUTS[0].id);
+    expect(anywhereShortcut("Super+Q")).toBe(ANYWHERE_SHORTCUTS[0].id);
+    expect(anywhereShortcut("Alt+Shift+Space")).toBe("Alt+Shift+Space");
+  });
+
+  it("applies changes in order, so a slow turn-off never undoes the next turn-on", async () => {
+    const seen: (string | null)[] = [];
+    const enable = async (s: string | null) => {
+      if (s === null) await new Promise((r) => setTimeout(r, 20));
+      seen.push(s);
+    };
+    void applyShortcut(() => null, enable);
+    await applyShortcut(() => "Control+Alt+Space", enable);
+    expect(seen).toEqual([null, "Control+Alt+Space"]);
+  });
+
+  it("says why a shortcut can't be used and forgets it once one works", async () => {
+    let told = 0;
+    const off = anywhereShortcutError.subscribe(() => { told += 1; });
+    await applyShortcut(() => "Control+Alt+B", async () => { throw new Error("already registered"); });
+    expect(anywhereShortcutError.get()).toBe("already registered");
+    await applyShortcut(() => "Alt+Shift+Space", async () => true);
+    expect(anywhereShortcutError.get()).toBeUndefined();
+    expect(told).toBe(2);
+    off();
   });
 });

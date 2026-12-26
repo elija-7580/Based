@@ -151,7 +151,7 @@ final class PageHeader: UIView, UITextViewDelegate {
         title.accessibilityIdentifier = "page-title"
         title.accessibilityLabel = "Title"
         hint.text = "Untitled"
-        hint.textColor = .tertiaryLabel
+        hint.textColor = Palette.quietColor
         hint.isAccessibilityElement = false
         detail.textColor = Palette.quietColor
         icon.accessibilityLabel = "Change icon"
@@ -285,6 +285,8 @@ final class PageBar: UIView {
     private var rows: (UIView & UIContentView)?
     private let plate = UIVisualEffectView(effect: PageBar.glass())
     private let strip = UIScrollView()
+    /// Holds the tools and lets them run out at the right: there are more behind the edge.
+    private let shade = UIView(), fade = CAGradientLayer()
     private let stack = UIStackView()
     private var shown: [PageSuggestion] = []
     private static let bar: CGFloat = 48, row: CGFloat = 48
@@ -312,8 +314,13 @@ final class PageBar: UIView {
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(plate)
         strip.showsHorizontalScrollIndicator = false
-        strip.contentInset = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
-        plate.contentView.addSubview(strip)
+        strip.contentInset = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 28)
+        fade.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
+        fade.startPoint = CGPoint(x: 0, y: 0.5)
+        fade.endPoint = CGPoint(x: 1, y: 0.5)
+        shade.layer.mask = fade
+        plate.contentView.addSubview(shade)
+        shade.addSubview(strip)
         strip.addSubview(stack)
         if Self.floats { plate.layer.cornerRadius = Self.bar / 2; plate.clipsToBounds = true }
         add(.insert, "plus", "Insert")
@@ -415,7 +422,13 @@ final class PageBar: UIView {
         rows?.frame = CGRect(x: 10, y: 0, width: bounds.width - 20, height: top - 8)
         plate.frame = CGRect(x: side, y: top, width: bounds.width - side * 2, height: Self.bar)
         buttons[.close]?.frame = CGRect(x: plate.bounds.width - 52, y: 0, width: 48, height: Self.bar)
-        strip.frame = CGRect(x: 0, y: 0, width: plate.bounds.width - 54, height: Self.bar)
+        shade.frame = CGRect(x: 0, y: 0, width: plate.bounds.width - 54, height: Self.bar)
+        strip.frame = shade.bounds
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        fade.frame = shade.bounds
+        fade.locations = [0, NSNumber(value: Double(max(0, 1 - 28 / max(1, shade.bounds.width)))), 1]
+        CATransaction.commit()
         let width = CGFloat(stack.arrangedSubviews.count) * 46
         stack.frame = CGRect(x: 0, y: 0, width: width, height: Self.bar)
         strip.contentSize = CGSize(width: width, height: Self.bar)

@@ -23,6 +23,13 @@ export function deliveryPreset(when: "tomorrow" | "hour", now = new Date()): Del
   return { mode: "later", day: dateString(date), time: timeString(date) };
 }
 
+/**
+ * Wie die Mail hinausgeht. Ohne eigene Wahl gilt, was das Absenderkonto kann: zehn Sekunden zum Zurücknehmen, sonst
+ * sofort. Eine eigene Wahl bleibt stehen, auch wenn das neue Konto sie nicht kennt – „später“ darf nie „sofort“ werden.
+ */
+export const deliveryChoice = (chosen: DeliveryChoice | undefined, preset: DeliveryChoice, available: boolean): DeliveryChoice =>
+  chosen ?? { ...preset, mode: available ? "10" : "now" };
+
 /** Never let Date silently move a nonexistent local time (e.g. a spring DST gap) to a different hour. */
 export function deliveryTime({ day, time }: DeliveryChoice): number | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{2}:\d{2}$/.test(time)) return;

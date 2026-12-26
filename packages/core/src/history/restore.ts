@@ -66,11 +66,12 @@ export function restoreVersion(store: WorkspaceStore, pageID: string, version: B
   const keep = new Set(version.map((b) => b.id));
   const result: RestoreResult = { restored: 0, removed: 0, copied: {}, trashed: [] };
 
-  // Blöcke der Version, die jetzt woanders leben (nicht im Papierkorb, nicht auf dieser Seite): Kopie statt Wegziehen.
+  // Blöcke der Version, die jetzt woanders leben (nicht im Papierkorb, nicht auf dieser Seite) oder Seiten sind: Kopie statt Wegziehen.
   for (const b of version.slice(1)) {
     if (isPageLike(b)) continue;
     const now = store.blocks.get(b.id);
-    if (now && now.trashedAt === undefined && !onPage.has(b.id)) result.copied[b.id] = newID();
+    // Aus dem Block ist inzwischen eine Seite geworden: Sie hat eigenen Inhalt und Verlauf und bleibt.
+    if (isPageLike(now) || now && now.trashedAt === undefined && !onPage.has(b.id)) result.copied[b.id] = newID();
   }
   const mapID = (id: string) => result.copied[id] ?? id;
   const mapParent = (parent: string) => (parent.startsWith("b:") ? "b:" + mapID(parent.slice(2)) : parent);
@@ -94,10 +95,12 @@ export function restoreVersion(store: WorkspaceStore, pageID: string, version: B
     }
     const now = store.now();
     for (const b of current.slice(1)) {
-      if (keep.has(b.id)) continue;
+      // Zuerst die Unterseiten, auch die der Version: Sie bleiben an ihrem Ort, außer ihr Block fällt jetzt weg.
       if (isPageLike(b)) {
         const parent = b.parent.startsWith("b:") ? b.parent.slice(2) : undefined;
         if (parent !== undefined && parent !== pageID && !keep.has(parent)) tx.update(b.id, (x) => { x.parent = "b:" + pageID; });
+      } else if (keep.has(b.id)) {
+        continue;
       } else if (store.isTrashable(b)) {
         // eigene Inline-Datenbank: Papierkorb statt löschen (Zeilen und Ansichten bleiben)
         tx.update(b.id, (x) => {

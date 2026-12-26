@@ -54,8 +54,10 @@ describe("server capture summaries", () => {
     await triage.cycle();
     expect(textOnlyOnce).not.toHaveBeenCalled();
     triage.configure(true, model.label);
+    capture("ahead", epoch + 3_600_000);
     capture("new");
     await Promise.all([triage.cycle(), triage.cycle()]);
+    expect(notification("ahead").captureSummaryBy).toBeUndefined();
     expect(notification("old").captureSummaryBy).toBeUndefined();
     expect(notification("new")).toMatchObject({ body: "Invoice · Invoice due Friday.", captureSummaryBy: model.label, state: "unseen" });
     expect(textOnlyOnce).toHaveBeenCalledTimes(1);

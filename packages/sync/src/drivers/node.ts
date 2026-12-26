@@ -1,6 +1,6 @@
 // Treiber für Node (Tests, CLI, Server-Werkzeuge) über das eingebaute node:sqlite (Node ≥ 22.5).
 import type { DatabaseSync as DatabaseSyncType, SQLInputValue } from "node:sqlite";
-import { readdirSync, rmSync } from "node:fs";
+import { readdirSync, renameSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
 import type { SqlDatabase, SqlRow, SqlValue } from "../sql.js";
@@ -39,11 +39,15 @@ export function openNodeDatabase(path = ":memory:"): SqlDatabase {
     backup(version) {
       if (path === ":memory:") return undefined;
       const target = `${path}.bak-v${version}`;
-      rmSync(target, { force: true });
-      db.exec(`VACUUM INTO '${target.replaceAll("'", "''")}'`);
+      // Erst fertig schreiben, dann ersetzen: scheitert die Kopie (Platte voll), bleibt die vorige.
+      const part = `${target}.part`;
+      rmSync(part, { force: true });
+      db.exec(`VACUUM INTO '${part.replaceAll("'", "''")}'`);
+      renameSync(part, target);
       const prefix = basename(path) + ".bak-v";
       for (const name of readdirSync(dirname(path))) {
-        if (name.startsWith(prefix) && name !== basename(target)) rmSync(join(dirname(path), name), { force: true });
+        // Nur eigene: `<datei>.bak-v<zahl>`, keine umbenannte Kopie des Nutzers.
+        if (name.startsWith(prefix) && /^\d+$/.test(name.slice(prefix.length)) && name !== basename(target)) rmSync(join(dirname(path), name), { force: true });
       }
       return target;
     },

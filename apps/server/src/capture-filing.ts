@@ -69,6 +69,7 @@ function signature(ext: string, bytes: Buffer) {
  * never the synced receipt. A rule version binds each request to one approved root and one consent. */
 export class CaptureFiling {
   private active?: Promise<void> | undefined;
+  private reconciled = false;
   constructor(private readonly opts: Options) {
     opts.db.exec(`
       CREATE TABLE IF NOT EXISTS capture_file_rules (
@@ -117,7 +118,8 @@ export class CaptureFiling {
     }
   }
 
-  enqueue(id: string, category: string, hash: string, suggestion: string | undefined) {
+  /** Journal the job before its classification is written to the workspace, so a restart in between does not lose it. */
+  prepare(id: string, category: string, hash: string, suggestion: string | undefined) {
     const { db, store, now } = this.opts;
     const rule = this.rule(category);
     if (!rule) return;
@@ -128,10 +130,36 @@ export class CaptureFiling {
     if (!filename) return;
     const job: Job = { id, at: data.at, category, hash, original: file.name, page: data.target.id, filename,
       root: String(rule.root), folder: String(rule.folder), version: String(rule.version) };
-    if (!this.current(job)) return;
-    const rows = db.all("INSERT INTO capture_file_jobs VALUES (?,?,?,'pending',0,?) ON CONFLICT(id) DO NOTHING RETURNING id",
-      [id, job.version, JSON.stringify(job), now()]);
-    if (rows.length) this.receipt(job, "pending");
+    db.run("INSERT INTO capture_file_jobs VALUES (?,?,?,'prepared',0,?) ON CONFLICT(id) DO NOTHING", [id, job.version, JSON.stringify(job), now()]);
+  }
+
+  enqueue(id: string) {
+    const { db } = this.opts;
+    const row = db.all("SELECT detail FROM capture_file_jobs WHERE id=? AND status='prepared'", [id])[0];
+    if (!row) return;
+    const job: Job = JSON.parse(String(row.detail));
+    if (!this.current(job)) { db.run("DELETE FROM capture_file_jobs WHERE id=? AND status='prepared'", [id]); return; }
+    db.run("UPDATE capture_file_jobs SET status='pending' WHERE id=?", [id]);
+    this.receipt(job, "pending");
+  }
+
+  /** Once per start: finish what a stopped process left between the private journal and the workspace. */
+  private reconcile() {
+    const { db, store } = this.opts;
+    if (this.reconciled || store.isReadOnly) return;
+    this.reconciled = true;
+    for (const row of db.all("SELECT id FROM capture_file_jobs WHERE status='prepared'")) this.enqueue(String(row.id));
+    for (const row of db.all("SELECT detail FROM capture_file_jobs WHERE status='pending'")) {
+      const job: Job = JSON.parse(String(row.detail));
+      if (!getRecord<NotificationData>(store, NOTIFICATION_TYPE, job.id)?.data.captureFiling) this.receipt(job, "pending");
+    }
+    for (const row of db.all("SELECT id, status FROM capture_file_jobs WHERE status IN ('copied','failed')")) {
+      const id = String(row.id), status = row.status === "copied" ? "copied" : "failed";
+      if (getRecord<NotificationData>(store, NOTIFICATION_TYPE, id)?.data.captureFiling?.status !== "pending") continue;
+      store.transact("Record filing result", (tx) => updateRecord<NotificationData>(tx, NOTIFICATION_TYPE, id, (item) => {
+        item.captureFiling = { ...item.captureFiling!, status, ...(status === "failed" ? { reason: "Could not save a copy. Check the folder." } : {}) };
+      }), { undoable: false });
+    }
   }
 
   private current(job: Job) {
@@ -173,6 +201,7 @@ export class CaptureFiling {
 
   private async run() {
     const { db, assets, now, source } = this.opts;
+    this.reconcile();
     if (!this.opts.consent()) return;
     // The exclusive filesystem operation may already have completed when a process was interrupted.
     // Never replay a dispatched write, even if the destination was moved before restart.

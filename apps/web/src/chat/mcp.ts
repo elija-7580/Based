@@ -127,13 +127,14 @@ export class McpRuntime {
       const remote = this.shared?.find(c);
       const token = !remote && c.data.secretRef ? await this.secrets().getSecret(c.data.secretRef).catch(() => undefined) : undefined;
       const signIn = !remote && c.data.auth === "oauth" ? await this.secrets().getSecret(oauthRefFor(c.id)).catch(() => undefined) : undefined;
-      if (!remote && (c.data.auth === "oauth" ? !signIn : server?.available && c.data.secretRef && !token)) {
+      // Fehlt das Token, wird nicht ohne verbunden: der Dienst sähe sonst Anfragen, die niemandem gehören.
+      if (!remote && (c.data.auth === "oauth" ? !signIn : c.data.secretRef && !token)) {
         const cur = this.live.get(c.id);
         if (cur) { void cur.conn.close(); this.live.delete(c.id); }
         const waiting = server?.unreachable && "Your Based server could not be reached.";
         status[c.id] = c.data.auth === "oauth"
           ? { status: "failed", tools: 0, error: waiting || "Not signed in yet.", signIn: true }
-          : { status: "failed", tools: 0, error: waiting || "The token is on another device. Enter it here, or use the connection on all devices there." };
+          : { status: "failed", tools: 0, error: waiting || (server?.available ? "The token is on another device. Enter it here, or use the connection on all devices there." : "Enter the token for this connection on this device.") };
         continue;
       }
       // Schlüssel ohne das Token selbst (nur ob es eins gibt und wie lang es ist, damit ein neues neu verbindet).
@@ -142,7 +143,7 @@ export class McpRuntime {
       const cur = this.live.get(c.id);
       if (cur && cur.key === key) continue;
       if (cur) void cur.conn.close();
-      const relay = remote ? this.shared!.fetchFor(c.id) : workspaceFetch(c, signIn);
+      const relay = remote ? this.shared!.fetchFor(c) : workspaceFetch(c, signIn);
       const provider = !relay && c.data.auth === "oauth" ? await this.provider(c) : undefined;
       const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { token, headerName: c.data.headerName, fetch: relay ?? this.fetchImpl, authProvider: provider }), { timeoutMs: 30_000 });
       const live: Live = { instance: crypto.randomUUID(), key, conn, ready: Promise.resolve(), status: { status: "connecting", tools: 0 } };
@@ -310,7 +311,8 @@ export class McpRuntime {
         if (!valid() || barred(name)) return denied;
         if (drive && tools.isWrite(name) && !await askUser((tools.origin(name)?.tool ?? name) + "\n" + JSON.stringify(input, null, 2),
           { title: "Allow this Google Drive change?", okLabel: "Allow change" })) return { text: "Cancelled.", isError: true };
-        if (!valid()) return denied;
+        // Während die Frage offen war, kann der Zugriff enger geworden sein.
+        if (!valid() || barred(name)) return denied;
         const result = await tools.call(name, input, signal);
         return valid() ? result : denied;
       },
@@ -350,7 +352,7 @@ export class McpRuntime {
     return { auth: "oauth", oauth: { tokens, client, redirect }, client: own, scopes: c.data.scopes };
   }
 
-  /** Mit `everywhere` geht das Token gleich an den Based-Server und liegt nie auf diesem Gerät. */
+  /** Mit `everywhere` geht das Token gleich an den Based-Server. Kann der es nicht (mehr) führen, bleibt es verschlüsselt auf diesem Gerät. */
   async add(input: NewConnection, token?: string, everywhere = false): Promise<Connection> {
     const id = globalThis.crypto.randomUUID();
     const withSecret = Boolean(token?.trim()) || input.withSecret === true;
@@ -370,7 +372,7 @@ export class McpRuntime {
 
   async update(id: string, patch: ConnectionPatch, token?: string): Promise<void> {
     const withToken = token !== undefined && token.trim() !== "";
-    const before = this.state.connections.find((x) => x.id === id);
+    const before = (await this.backend.agents<Connection[]>({ op: "connections" })).find((x) => x.id === id);
     const remote = before && this.shared?.find(before);
     const moved = patch.url !== undefined && patch.url !== before?.data.url;
     if (remote && (withToken || moved)) {
@@ -379,8 +381,29 @@ export class McpRuntime {
       await this.backend.agents({ op: "updateConnection", id, patch: withToken ? { ...patch, withSecret: true } : patch });
       return this.refresh();
     }
+    if (moved && before) {
+      if (before.data.secretRef && !withToken) throw new Error("Enter the token again. Based does not send a saved token to another address.");
+      return this.move(before, patch, token?.trim());
+    }
     const c = await this.backend.agents<Connection | undefined>({ op: "updateConnection", id, patch: withToken ? { ...patch, withSecret: true } : patch });
     if (withToken && c?.data.secretRef) await this.secrets().setSecret(c.data.secretRef, token.trim());
+    await this.refresh();
+  }
+
+  /** Neue Adresse: erst das alte Geheimnis weg, dann der Record, dann das neue. Ein Abgleich dazwischen findet keins. */
+  private async move(before: Connection, patch: ConnectionPatch, token: string | undefined): Promise<void> {
+    const ref = before.data.auth === "oauth" ? oauthRefFor(before.id) : before.data.secretRef;
+    const old = ref ? await this.secrets().getSecret(ref) : undefined;
+    if (ref) await this.secrets().setSecret(ref, undefined);
+    let c: Connection | undefined;
+    try { c = await this.backend.agents<Connection | undefined>({ op: "updateConnection", id: before.id, patch: token ? { ...patch, withSecret: true } : patch }); }
+    catch (e) {
+      if (ref && old) await this.secrets().setSecret(ref, old);
+      throw e;
+    }
+    // Ein Abgleich, der noch die alte Adresse gelesen hat, darf das neue Token nicht sehen.
+    if (this.refreshing) await this.refreshing.catch(() => undefined);
+    if (token && c?.data.secretRef) await this.secrets().setSecret(c.data.secretRef, token);
     await this.refresh();
   }
 

@@ -36,6 +36,8 @@ export function pageTitles(value: unknown, titles: ReadonlyMap<string, string> |
   if (!titles || !ids.length || !ids.every((id): id is string => typeof id === "string") || !ids.some((id) => titles.has(id))) return undefined;
   return ids.map((id) => titles.get(id)?.trim() || (titles.has(id) ? "Untitled" : id));
 }
+/** Angaben, die auf Seiten zeigen (`id`, `parent`, `page_id`, `sourceID` …). Alles andere ist Inhalt und steht da, wie es ist. */
+const PAGE_FIELD = /^(?:ids?|pages?|parent|after|before|source|target|(?:add|remove)_context)$|_ids?$|I[Dd]s?$/;
 /** So viel Titel passt in den Satz, ohne dass sein Ende („… to the Trash“) in einer Zeile abgeschnitten wird. */
 const ASKED_MAX = 28;
 /** Die Seite, um die eine Freigabe bittet, für den Satz darüber: „“Budget”“ oder „3 pages“. Der ganze Titel steht in den Einzelheiten. */
@@ -51,15 +53,15 @@ const fieldName = (key: string, pages: readonly string[] | undefined) =>
   pages && (key === "id" || key === "ids") ? (pages.length === 1 ? "page" : `${pages.length} pages`) : key.replace(/_/g, " ").replace(/ ids?$/, "");
 
 export interface DetailRow { key: string; label: string; values: string[]; /** Kennung, die `values` in Worten sagt. */ raw?: string; /** Seiten hinter `values`, mit ihrem Platz und dem, was in ihnen liegt. */ pages?: AskedPage[] }
-interface AskedPage { id: string; title: string; path: string; inside: number }
+interface AskedPage { id: string; title: string; /** Fehlt, wenn der Platz hier nicht bekannt ist (Zeile einer Datenbank, Papierkorb). */ path?: string; inside: number }
 
 /** Wo die Seiten liegen und wie viele darunter hängen: „Trash“ nimmt sie alle mit. */
-function askedPages(value: unknown, titles: readonly string[]): AskedPage[] {
+export function askedPages(value: unknown, titles: readonly string[]): AskedPage[] {
   const state = editorClient()?.getState(), outline = state?.outline;
   const count = (id: string, depth = 0): number => (depth > 50 ? 0 : (outline?.children[id] ?? []).reduce((n, c) => n + 1 + count(c, depth + 1), 0));
   return (Array.isArray(value) ? value : [value]).map((id: string, i) => ({
     id, title: titles[i] ?? id, inside: count(id),
-    path: outline ? ancestorsInOutline(outline, id).map((p) => state?.titles.get(p)?.trim() || "Untitled").join(" / ") : "",
+    ...(outline?.nodes[id] ? { path: ancestorsInOutline(outline, id).map((p) => state?.titles.get(p)?.trim() || "Untitled").join(" / ") } : {}),
   }));
 }
 
@@ -96,26 +98,32 @@ export function useApprovalDetails(input: unknown, envelope?: MailEnvelope): Det
   const reply = fields.find(([key, value]) => key === "reply_to" && typeof value === "string" && value.trim())?.[1] as string | undefined;
   // The input arrives as a new object with every snapshot; only its content decides whether to ask again.
   const asked = reply && !envelope ? JSON.stringify(input) : "";
-  const [found, setFound] = useState<ReplyTarget & { asked: string }>();
+  const [found, setFound] = useState<{ asked: string; sends: MailEnvelope }>();
   useEffect(() => {
     if (!asked) return;
     let live = true;
-    void replyTarget(JSON.parse(asked)).then((t) => { if (live && t) setFound({ asked, ...t }); });
+    void mailApi().then((mail) => mail && mailEnvelope(mail, JSON.parse(asked))).then((sends) => { if (live && sends) setFound({ asked, sends }); }, () => undefined);
     return () => { live = false; };
   }, [asked]);
-  const target = envelope ? targetOf(envelope) : found && found.asked === asked ? found : undefined;
+  const sends = envelope ?? (found && found.asked === asked ? found.sends : undefined);
+  const target = sends && targetOf(sends);
   // Gesammelte Merksätze eines Laufs: die Sätze selbst, einer je Zeile, statt des JSON.
   const facts = input != null && typeof input === "object" && Array.isArray((input as { facts?: unknown }).facts) ? memoryFacts(input) : [];
   if (facts.length) return { memories: facts, rows: [] };
   const known = editorClient()?.getState().titles;
-  return { ...(target?.newcomers ? { newcomers: target.newcomers } : {}), rows: fields.map(([key, value]): DetailRow => {
-    const pages = pageTitles(value, known);
+  // Eine geprüfte Mail: der Umschlag, wie er hinausgeht, steht immer ganz da – auch das Konto und Empfänger, die der Agent
+  // gar nicht genannt hat. Seine eigenen Angaben dazu zeigten nur, was er wollte.
+  const checked: DetailRow[] = !sends ? [] : ([["from", sends.from], ["to", sends.to || "Nobody yet"], ["cc", sends.cc], ["subject", sends.subject]] as const)
+    .flatMap(([key, value]) => (value ? [{ key, label: key, values: [value] }] : []));
+  const said = new Set(sends ? ["account", "from", "to", "cc", "subject"] : []);
+  return { ...(target?.newcomers ? { newcomers: target.newcomers } : {}), rows: [...checked, ...fields.filter(([key]) => !said.has(key)).map(([key, value]): DetailRow => {
+    const pages = PAGE_FIELD.test(key) ? pageTitles(value, known) : undefined;
     if (pages) return { key, label: fieldName(key, pages), values: pages, pages: askedPages(value, pages) };
-    const label = key.replace(/_/g, " ");
+    const label = key === "ifVersion" ? "version" : key.replace(/_/g, " ");
     if (key === "reply_to" && reply && target) return { key, label, values: [target.line], raw: reply };
     if (key === "text" && target) return { key, label, values: [target.text] };
     return { key, label, values: [typeof value === "string" && value.trim() ? value : JSON.stringify(value, null, 2)] };
-  }) };
+  })] };
 }
 
 /** Keep every input inspectable. Even a mail body or Markdown snippet is plain text here. `envelope`: the caller already checked this mail. */
@@ -137,7 +145,7 @@ export function ApprovalDetails({ input, envelope, mail }: { input: unknown; env
       <dt className="t-meta">{r.label}</dt>
       {r.pages ? r.pages.map((p) => <dd key={p.id} className="t-ui" data-testid="approval-page">
         <BasedObjectLink href={`#page-${p.id}`} label={p.title} />
-        <span className="t-desc approval-where">{[p.path ? `In ${p.path}` : "Top level", p.inside ? `${p.inside} ${p.inside === 1 ? "page" : "pages"} inside` : ""].filter(Boolean).join(" · ")}</span>
+        <span className="t-desc approval-where">{[p.path ? `In ${p.path}` : p.path === "" ? "Top level" : "", p.inside ? `${p.inside} ${p.inside === 1 ? "page" : "pages"} inside` : ""].filter(Boolean).join(" · ")}</span>
         {excerpt ? <span className="t-desc approval-excerpt">{excerpt}</span> : null}
       </dd>) : r.values.map((value, i) => <dd key={i} className="t-ui" title={r.raw}>{value}</dd>)}
     </div>)}

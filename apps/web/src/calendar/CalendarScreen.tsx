@@ -6,7 +6,7 @@ import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
 import type { StoreClient } from "../worker/client.js";
-import { deviceZone, LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
+import { deviceZone, LOCAL_CALENDAR, type CalDavProblem, type CalendarEvent } from "@based/brain/calendar";
 import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarWeekends, calendarWorkHours, calendarZoom, ZOOM_MAX, ZOOM_MIN, calendarPageSources, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
 import { derivedID, weekStartForLocale } from "@based/core";
 import { CalendarFiles } from "./CalendarFiles.js";
@@ -28,7 +28,8 @@ import { changeEventUndoable, changeEventsUndoable, offerUndo } from "../shell/p
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
-import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, type Delta, nudgeEvent, nudgeView, movable, remoteTimes, adjacentStop, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, when, shiftedEnd, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
+import { ClashLine } from "./ClashLine.js";
+import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, type Delta, nudgeEvent, nudgeView, movable, remoteTimes, adjacentStop, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, when, shiftedEnd, atMinutes, nextDay, gridDays, onDays, range, shift, startOfDay, titleFor, tooTight, views, type View, type Editor, type Task } from "./planner.js";
 import { CalendarGrid, MiniMonth } from "./CalendarGrid.js";
 import { QuickEntry } from "./QuickEntryLine.js";
 import type { DatedPage, DatedSource, DueItem } from "@based/brain/home";
@@ -65,18 +66,19 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
   const remote=useSyncExternalStore(dav.subscribe,dav.getState);
   const revision=useSyncExternalStore(client.subscribe,()=>client.getState().agents?.workspaceCalendarRevision);
   const zone=deviceZone();
-  const [result,setResult]=useState<{key:string; events:CalendarEvent[]; failed:boolean}>();
+  const [result,setResult]=useState<{key:string; events:CalendarEvent[]; failed:boolean; problems:readonly CalDavProblem[]}>();
   const key=JSON.stringify([fromMs,toMs,zone,revision,reload]);
   useEffect(()=>{void store.refresh();void dav.load(true);},[store,dav]);
   useEffect(()=>{
     let active=true;
+    const missing:CalDavProblem[]=[];
     // CalDAV limits the requested interval. Split large views and merge events spanning a boundary.
     const parts:Promise<CalendarEvent[]>[]=[
       client.agents<CalendarEvent[]>({op:"calendarRange",fromMs,toMs,zone}),
       store.eventsBetween(fromMs,toMs).then(rows=>rows.filter(e=>e.calendarID!==LOCAL_CALENDAR.id)),
     ];
     if(remote.accounts.length) for(let start=fromMs; start<toMs; start=nextDay(start,91))
-      parts.push(dav.eventsBetween(start,Math.min(toMs,nextDay(start,91)),true));
+      parts.push(dav.rangeBetween(start,Math.min(toMs,nextDay(start,91)),true).then(r=>{missing.push(...r.problems);return r.events;}));
     void Promise.allSettled(parts).then(results=>{
       if(!active) return;
       const map=new Map<string,CalendarEvent>();
@@ -86,18 +88,30 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
         for(const e of part.value) map.set(eventKey(e),e);
       }
       const events=Array.from(map.values()).sort((a,b)=>a.startMs-b.startMs||a.title.localeCompare(b.title));
-      setResult({key,events,failed});
+      setResult({key,events,failed,problems:missing});
     });
     return ()=>{active=false;};
   },[client,store,dav,remote.accounts,s.events,fromMs,toMs,zone,key]);
   const current=result?.key===key?result:undefined;
-  const incomplete=!current || current.failed || s.loading || !s.loaded || !remote.loaded || !!remote.failed || remote.problems.length>0 ||
+  const incomplete=!current || current.failed || current.problems.length>0 || !!s.unreadable || s.loading || !s.loaded || !remote.loaded || !!remote.failed || remote.problems.length>0 ||
     s.calendars.some(c=>!!c.error || c.paused || !c.fetchedAt);
   // Ein Konto, das der Server nicht lesen kann, nennt seinen Grund (Google: „Sign in again“) statt nur „Retry“.
-  const problem=remote.problems[0];
+  const problem=remote.problems[0]??current?.problems[0];
   const mailbox=problem?.signIn?remote.accounts.find(a=>a.id===problem.account)?.mailbox:undefined;
   const shown=current??(keep?result:undefined);
   return {s,events:shown?.events??EMPTY,loading:!shown||!s.loaded,checking:!current,incomplete,problem,mailbox};
+}
+
+type ClashProps = { client:StoreClient; known:{events:readonly CalendarEvent[];from:number;to:number;ready:boolean}; range:{startMs:number;endMs:number}; event?:CalendarEvent|undefined;
+  shown:(e:CalendarEvent)=>boolean; use:(startMs:number,endMs:number)=>void };
+/** Liegt der Tag im geladenen Zeitraum, reicht, was da ist; sonst werden seine Termine geholt. */
+function EventClash(p:ClashProps) {
+  const from=startOfDay(p.range.startMs), to=nextDay(startOfDay(p.range.endMs-1));
+  return p.known.ready && from>=p.known.from && to<=p.known.to ? <ClashLine {...p} events={p.known.events} /> : <ClashElsewhere key={from+":"+to} {...p} from={from} to={to} />;
+}
+function ClashElsewhere(p:ClashProps&{from:number;to:number}) {
+  const {events,loading}=useCalendarRange(p.client,p.from,p.to,0);
+  return loading ? null : <ClashLine {...p} events={events} />;
 }
 
 export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { client: StoreClient; onNavigate: (r: Route) => void;
@@ -115,10 +129,24 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const first=useSyncExternalStore(weekStartPref.subscribe,weekStartPref.get)??weekStartForLocale();
   const zone=useSyncExternalStore(calendarExtraZone.subscribe,calendarExtraZone.get);
   const [reload,refresh]=useState(0);
-  const daysShown=useSyncExternalStore(calendarDays.subscribe,calendarDays.get);
+  const wantedDays=useSyncExternalStore(calendarDays.subscribe,calendarDays.get);
   const weeksShown=useSyncExternalStore(calendarWeeks.subscribe,calendarWeeks.get);
-  const span=useMemo(()=>({days:daysShown,weeks:weeksShown}),[daysShown,weeksShown]);
   const weekends=useSyncExternalStore(calendarWeekends.subscribe,calendarWeekends.get);
+  // „One week“ in einem schmalen Fenster: sieben Spalten ließen von zwei gleichzeitigen Terminen je einen Buchstaben übrig.
+  // Gemessen am ganzen Bereich, nicht am Raster: ein Termin, der daneben aufgeht, soll die Tage nicht wechseln.
+  const workbench=useRef<HTMLDivElement>(null);
+  const [tight,setTight]=useState(false);
+  useLayoutEffect(()=>{
+    const el=workbench.current;
+    if(!el || phone || native) { setTight(false); return; }
+    const measure=()=>setTight(el.clientWidth>0 && tooTight(el.clientWidth,weekends?7:5,parseFloat(getComputedStyle(document.documentElement).fontSize)||16));
+    measure();
+    const observer=new ResizeObserver(measure);
+    observer.observe(el);
+    return ()=>observer.disconnect();
+  },[phone,native,weekends]);
+  const daysShown=wantedDays || (tight?3:0);
+  const span=useMemo(()=>({days:daysShown,weeks:weeksShown}),[daysShown,weeksShown]);
   const work=useSyncExternalStore(calendarWorkHours.subscribe,calendarWorkHours.get);
   const zoom=useSyncExternalStore(calendarZoom.subscribe,calendarZoom.get);
   // Ein Schritt mehr oder weniger: Woche 2 bis 14 Tage (7 = „One week“), Monat 1 bis 12 Wochen (aus „One month“ heraus von 6 an).
@@ -178,6 +206,8 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       });
       if (!notes) throw new Error("Restore the meeting notes from Trash to open them.");
       if (body.current) {
+        // Die Antwort kann spät kommen: was inzwischen im Formular angefangen wurde, bleibt offen.
+        if (dirty.current) { showToast("Save or cancel this event first, then open the meeting notes."); return; }
         // Calendar can remain mounted while viewing a call. Close its modal before leaving.
         setDialog(undefined);
         onNavigate({ name: "call", id: notes.id });
@@ -245,13 +275,16 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   },[client,pageSources,from,to,titles,reload]);
   const pageEvents=useMemo(()=>pages.map((p):CalendarEvent=>({id:PAGE_EVENT+p.rowID,title:p.title,startMs:p.startMs,endMs:p.endMs,allDay:p.allDay,
     free:true,calendar:p.databaseTitle,calendarID:PAGE_CALENDAR+p.databaseID})),[pages]);
-  const visible=useMemo(()=>{
+  const inRange=useMemo(()=>{
     const q=query.trim().toLowerCase();
     const own=events.filter(e=>e.startMs<to && e.endMs>from && (included.length===choices.length || included.some(c=>inCalendar(e,c))) &&
       (!q || matchesEvent(e,q)));
     const extra=pageEvents.filter(e=>!q || matchesEvent(e,q));
     return extra.length ? [...own,...extra].sort((a,b)=>a.startMs-b.startMs||a.title.localeCompare(b.title)) : own;
   },[events,from,to,query,included,choices,pageEvents]);
+  // Auswählen, Verschieben und Löschen gelten nur dem, was das Raster zeigt: ohne Wochenenden blieben Samstag und Sonntag
+  // sonst unsichtbar in ⌘A und gingen mit. Die Ausfuhr (.ics) nimmt weiter den ganzen Zeitraum.
+  const visible=useMemo(()=>view==="week" && !weekends && !native ? onDays(inRange,gridDays(from,cells,view,weekends)) : inRange,[inRange,view,weekends,native,from,cells]);
   useEffect(()=>{
     const made=fresh && visible.find(e=>e.title===fresh.title && e.startMs===fresh.startMs);
     if(made) {setSel(eventKey(made));setFresh(undefined);}
@@ -328,11 +361,14 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     // Sonst nähme der angeklickte Termin die nächste Taste.
     body.current?.focus({preventScroll:true});
   };
+  // Woher die Liste über „+9 more“ kam: ein Knopf führt genau dorthin zurück. Jede andere Bewegung vergisst es.
+  const [cameFrom,setCameFrom]=useState<{day:number;view:View}>();
   const go=(d:number,v:View)=>{
-    setDraft(undefined);
+    setDraft(undefined);setCameFrom(undefined);
     setDay(d);setSel(undefined);setPagesShown(1);
     if(v!==view){setView(v);calendarViewPref.set(v);}
   };
+  const showList=(d:number)=>{ const from={day,view}; go(d,"list"); setCameFrom(from); };
   /** Bringt einen Tag in Sicht. Am iPhone sind mehr Tage geladen, als zu sehen sind. */
   const reveal=(ms:number,mode:View=view)=>{ const d=startOfDay(ms); if(ms<from || ms>=to || (native && view!=="list" && d!==day)) go(d,mode); };
   const pick=(event:CalendarEvent)=>{
@@ -449,6 +485,11 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const touch=useRef<{x:number;y:number}|undefined>(undefined);
   const paneActive=useContext(ActivePane);
   const body = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLElement>(null);
+  const tasksPane = useRef<HTMLElement>(null);
+  const closeTasks = () => { setShowTasks(false); body.current?.focus({ preventScroll: true }); };
+  // Die Aufgaben nehmen beim Öffnen den Fokus: Escape schließt sie, Tab geht zur ersten Aufgabe (Befund 27).
+  useEffect(() => { if (showTasks) tasksPane.current?.focus({ preventScroll: true }); }, [showTasks]);
   const stepEvent = (direction: 1 | -1) => {
     if (!stops.length) return;
     setDraft(undefined);
@@ -490,7 +531,15 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   useLayoutEffect(()=>{
     if(!paneActive) return;
     const on=(e:KeyboardEvent)=>{
-      if(e.isComposing || e.defaultPrevented || dialog || panel) return;
+      if(e.isComposing || e.defaultPrevented) return;
+      if(dialog || panel) {
+        // Escape gilt der offenen Spalte, auch wenn der Fokus im Raster steht. Das Formular bekommt die Taste selbst: es
+        // fragt nach, bevor Getipptes verloren geht.
+        const form=e.key==="Escape" && !(e.target as HTMLElement).closest?.(".cal-side, dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox]") &&
+          !document.querySelector("dialog[open]") ? side.current?.querySelector<HTMLElement>(".based-form") : undefined;
+        if(form) { e.preventDefault(); form.focus({preventScroll:true}); form.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true})); }
+        return;
+      }
       const typing=ownsPlainKeys(e.target) || !!document.querySelector("dialog[open], [role=dialog]");
       // Wie BusyCal: ⌘D dupliziert den gewählten Termin, ⌘⌥Pfeil blättert um einen Tag (Woche) bzw. eine Woche (Monat).
       // Alt+Pfeil allein gehört dem Verlauf (shell/historyGestures.ts).
@@ -603,6 +652,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       }
       else if(k==="escape" && search) {setSearch(false);setQuery("");}
       else if(k==="escape" && quick) setQuick(false);
+      else if(k==="escape" && showTasks && !sel && !draft) closeTasks();
       else if(k==="escape") {setDraft(undefined);setSel(undefined);}
       else if(k==="[" || k==="]" || k==="pageup" || k==="pagedown") go(shift(day,view,k==="]"||k==="pagedown"?1:-1,span),view);
       else if(k==="t") go(today,view);
@@ -612,8 +662,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     window.addEventListener("keydown",on);
     return ()=>window.removeEventListener("keydown",on);
   });
-  // ⌘A hört am document, weil shell/selectAll.ts es am Fenster anhält, wo keine Seite offen ist.
-  useEffect(()=>{
+  // ⌘A hört am document, weil shell/selectAll.ts es am Fenster anhält, wo keine Seite offen ist. useLayoutEffect (auch bei
+  // ⌫): Mit useEffect hörten die Tasten kurz nach dem Zeichnen noch auf die Liste davor, ⌘A gleich nach „Undo“ ging verloren.
+  useLayoutEffect(()=>{
     if(!paneActive) return;
     const on=(e:KeyboardEvent)=>{
       if(e.key.toLowerCase()!=="a" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return;
@@ -636,7 +687,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     return ()=>document.removeEventListener("keydown",on);
   },[paneActive,dialog,panel,view,visible,taskRows,sel,group,readOnly]);
   // App.tsx hält ⌫ am Fenster an (kein Zurück im Verlauf): die Löschtaste hört deshalb am document.
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(!paneActive) return;
     const on=(e:KeyboardEvent)=>{
       if((e.key!=="Backspace" && e.key!=="Delete") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.isComposing || e.defaultPrevented) return;
@@ -659,7 +710,10 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       { label: "Share availability…", description: "A booking link, or free times as text", onSelect: () => setPanel("booking"), disabled: loading },
       { label: "Calendars and display…", description: "What is shown, time zone, import and export", onSelect: () => setPanel("filters") },
     ]} />;
-  const editor=dialog?<EventDialog client={client} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
+  // Überschneidungen stehen schon beim Bearbeiten da, auch für Tage, die der Kalender gerade nicht zeigt.
+  const known=useMemo(()=>({events,from,to:Math.max(to,nextDay(offerStart,7)),ready:!loading}),[events,from,to,offerStart,loading]);
+  const clash=(range:{startMs:number;endMs:number},use:(startMs:number,endMs:number)=>void)=><EventClash {...{client,known,range,use}} event={dialog?.event} shown={e=>included.some(c=>inCalendar(e,c))} />;
+  const editor=dialog?<EventDialog client={client} clash={clash} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
           setDialog(undefined);
           if(created) { reveal(created.startMs); setFresh(created); }
           if(m){showToast(m);refresh(n=>n+1);}
@@ -669,7 +723,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         onCreated={created=>{ reveal(created.startMs,view==="year"?"month":view); setFresh(created); refresh(n=>n+1); }}
         onTask={due=>{ if(due!==undefined) reveal(due,view==="year"?"month":view); refresh(n=>n+1); }}/>:null;
   const booking=panel==="booking"?<BookingDialog events={events} fromMs={offerStart} incomplete={incomplete} onClose={()=>setPanel(undefined)}/>:null;
-  const files=panel==="files"?<CalendarFiles client={client} visible={visible} year={new Date(day).getFullYear()} writable={hasLocal}
+  const files=panel==="files"?<CalendarFiles client={client} visible={inRange} year={new Date(day).getFullYear()} writable={hasLocal}
           close={msg=>{setPanel(undefined);if(msg){showToast(msg);refresh(n=>n+1);}}}/>:null;
   const toast=<BasedToast key={justDone||"note"} open={notice!==undefined||justDone>0} onClose={()=>{showToast(undefined);closeDone();}} testID="calendar-toast"
     action={justDone && notice===undefined?<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={undoTasks} />:undefined}>{notice??(justDone===1?"Task done.":justDone+" tasks done.")}</BasedToast>;
@@ -715,15 +769,11 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             <BasedNavRow label="Remove this set" icon={<Icon name="close" size={16} />} onClick={()=>calendarSets.set(sets.filter(x=>!sameSet(x.hidden)))} testID="calendar-set-remove" /> :
             sets.length<9 ? <BasedNavRow label="Save selection as set" icon={<Icon name="plus" size={16} />} onClick={()=>setNaming("")} testID="calendar-set-save" /> : null}
         </AreaSection> : null}
-        {commandVisible("calls") ? <AreaSection label="Meetings">
-          <BasedNavRow label="Meetings" icon={<Icon name="phone" size={16} />} onClick={() => onNavigate({ name: "meetings" })} testID="calendar-nav-meetings" />
-          <BasedNavRow label="Voice notes" icon={<Icon name="mic" size={16} />} onClick={() => onNavigate({ name: "calls", voice: true })} />
-        </AreaSection> : null}
         <AreaSection label="Accounts">
           <BasedNavRow label={external === 0 ? "Connect a calendar" : "Manage calendars"} icon={<Icon name={count === 0 ? "plus" : "settings"} size={16} />} onClick={settings} />
         </AreaSection>
       </AreaSidebar>
-    <div className="cal-workbench">
+    <div className="cal-workbench" ref={workbench}>
       {actions}
       <div className="cal-bar">
       <header className="cal-toolbar trash-head">
@@ -734,6 +784,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
             {visible.length ? visible.length+(visible.length===1?" event":" events") : <span data-testid="calendar-empty">{query?"No matches":"No events"}</span>}
             {from===today && (view==="week"||view==="list")?" · next "+cells+" days":null}</>}
             </span>
+          {cameFrom ? <BasedButton variant="ghost" label={"Back to "+cameFrom.view} icon={<Icon name="back" size={16}/>} onClick={()=>go(cameFrom.day,cameFrom.view)} /> : null}
           {nextSlot && freeLabel?<BasedButton variant="ghost" label={freeLabel}
             onClick={()=>create({defaultStart:nextSlot.startMs,defaultEnd:nextSlot.endMs})}/>:null}</div>
         </div>
@@ -773,10 +824,11 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
       }}>
         {s.loaded && count>0 && !included.length ? <BasedEmpty icon={<Icon name="calendar" />} title="All calendars hidden" description="Your time stays reserved when you hide a calendar." action={{label:"Show all",onClick:()=>hiddenCalendarIDs.set([])}} /> :
           s.loaded && count===0?<BasedEmpty icon={<Icon name="calendar" />} title="No calendars connected" description="Connect a calendar to see events here and on Home." action={{label:"Connect a calendar",onClick:settings}} testID="calendar-empty" />:
-          <CalendarGrid weekends={weekends} narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:t=>finish([t])} openTask={openTask} pickedTasks={picked} markTask={readOnly?undefined:markTask} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} group={group} mark={mark} work={work} zoom={zoom} setZoom={calendarZoom.set} writable={canWrite&&!moving} open={pick} edit={setDialog}
+          <CalendarGrid weekends={weekends} narrow={!!(dialog || panel) && view !== "day"} {...{loading,day,first,from,now,view,zone,task,go,showList,move,conflicts}} tasks={dayTasks} several={choices.length>1} finish={readOnly?undefined:t=>finish([t])} openTask={openTask} pickedTasks={picked} markTask={readOnly?undefined:markTask} count={cells} flow={!!weeksShown} movable={canMove} events={visible} selected={sel} group={group} mark={mark} work={work} zoom={zoom} setZoom={calendarZoom.set} writable={canWrite&&!moving} open={pick} edit={setDialog}
             color={calendarColor} />}
-        {showTasks && hasLocal && !dialog && !panel ? <aside className="cal-tasks" aria-label="Schedule a task">
-          <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={()=>setShowTasks(false)}/></div>
+        {showTasks && hasLocal && !dialog && !panel ? <aside className="cal-tasks" aria-label="Schedule a task" ref={tasksPane} tabIndex={-1}
+          onKeyDown={e=>{ if(e.key!=="Escape" || e.defaultPrevented) return; e.preventDefault(); e.stopPropagation(); closeTasks(); }}>
+          <div className="cal-toolbar"><strong>Open tasks</strong><BasedIconButton label="Close tasks" icon={<Icon name="close" size={16}/>} onClick={closeTasks}/></div>
           <span className="t-meta">{taskError?"Could not load your tasks.":!tasks?"Loading…":!tasks.length?"No open tasks.":"Choose a task or drag it onto the calendar."}</span>
           {tasks?.map(row=><div key={row.id} draggable className="cal-task" onDragStart={e=>{
             task.current=row;e.dataTransfer.setData("application/x-based-task","schedule");e.dataTransfer.effectAllowed="copyMove";
@@ -786,7 +838,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
           <BasedButton label="Schedule a task" variant="ghost" onClick={()=>create({scheduleTask:true})} />
         </aside>:null}
         {/* Termin, Kalenderwahl und Buchungslink stehen neben dem Kalender, der dabei lesbar bleibt (Elija 22.12.2026). */}
-        {dialog || panel ? <aside className="cal-side" aria-label="Calendar details">
+        {dialog || panel ? <aside className="cal-side" aria-label="Calendar details" ref={side}>
         {panel==="filters"?<BasedInlineForm title="Calendars" onClose={()=>setPanel(undefined)}
           actions={<><BasedButton label="Show all" variant="ghost" onClick={()=>hiddenCalendarIDs.set([])}/><BasedButton label="Done" variant="primary" onClick={()=>setPanel(undefined)}/></>}>
           <div className="calendar-transfer">

@@ -1,6 +1,8 @@
 // BSD-223 Teil 4: Coding-Agenten (#coding) – Sitzungen mit Konsole (Transkript wie im Chat, Modus, Stopp,
 // Agentenwechsel), Freigabe-Inbox oben (jedes Gerät mit derselben Server-Verbindung sieht sie), CLI-Verlauf
 // (Claude Code, Codex) mit Fortsetzen und Setup-Doctor. Alles läuft auf dem based-server (`--coding-root`).
+import { Icon } from "../icons.js";
+import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -14,7 +16,7 @@ import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { cliResumeCommand, cliSessionsByProject, codingErrorMessage, foldTranscript, type AgentStatus, type CliSession, type DoctorTool, type InboxItem, type TranscriptItem } from "@based/brain";
-import { lazy, Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChatMessages } from "../chat/ChatMessages.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
 import { Composer } from "./Composer.js";
@@ -33,7 +35,8 @@ const noop = () => {};
 export const CodingScreen = guarded("CodingScreen", CodingScreenContent);
 function CodingScreenContent() {
   const { connection, local, pending, turnOnLocal } = useCodingConnection();
-  if (connection) return <CodingBody model={codingModelFor(connection)} />;
+  // Je Server ein eigener Stand: ein offenes CLI-Gespräch (und seine Kennung zum Fortsetzen) gehört nur dorthin.
+  if (connection) return <CodingBody key={`${connection.url}\n${connection.token}`} model={codingModelFor(connection)} />;
   // BSD-251: in der Desktop-App genügt der lokale Server – ein Klick, kein eigener Server nötig.
   const desktop = local.status !== "unavailable";
   const problem = local.error ?? (local.node && !local.node.ok ? local.node.message : undefined);
@@ -66,7 +69,7 @@ function CodingBody({ model }: { model: CodingModel }) {
           items={[{ id: "sessions", label: "Sessions" }, { id: "history", label: "CLI history" }, { id: "setup", label: "Setup" }]} />
       </HStack>
       {s.error ? <Banner status="error" title="Coding agents" description={s.error} /> : null}
-      {s.inbox.length > 0 ? <Inbox items={s.inbox} onAnswer={(id, opt) => void model.answer(id, opt)} /> : null}
+      {s.inbox.length > 0 ? <Inbox items={s.inbox} onAnswer={(id, opt) => model.answer(id, opt)} /> : null}
       {pane === "sessions" ? <Sessions model={model} /> : pane === "history" ? <History model={model} onOpened={() => setPane("sessions")} /> : <Setup model={model} />}
     </VStack>
   );
@@ -81,25 +84,52 @@ function useNarrow(query = "(max-width: 760px)"): boolean {
   );
 }
 
-function Inbox({ items, onAnswer }: { items: readonly InboxItem[]; onAnswer: (id: string, optionId: string | undefined) => void }) {
-  const size = useNarrow() ? "lg" : "sm";
+type Answer = (id: string, optionId: string | undefined) => Promise<void>;
+
+function Inbox({ items, onAnswer }: { items: readonly InboxItem[]; onAnswer: Answer }) {
   return (
     <VStack gap={2} data-testid="coding-inbox">
-      {items.map((it) => (
-        <Card key={it.id} padding={3} className="coding-ask" data-testid="coding-permission">
-          <VStack gap={2}>
-            <Text weight="semibold">{it.agent} wants to: {it.title}</Text>
-            {it.argument && !it.title.includes(it.argument) ? <Text type="supporting" className="coding-mono">{it.argument}</Text> : null}
-            <HStack gap={2} wrap="wrap">
-              {it.options.map((o) => (
-                <Button key={o.optionId} size={size} variant={o.kind.startsWith("allow") ? (o.kind === "allow_once" ? "primary" : "secondary") : "secondary"} onClick={() => onAnswer(it.id, o.optionId)} label={o.name} />
-              ))}
-              <Button size={size} variant="ghost" onClick={() => onAnswer(it.id, undefined)} label="Cancel" />
-            </HStack>
-          </VStack>
-        </Card>
-      ))}
+      {items.map((it) => <Ask key={it.id} it={it} onAnswer={onAnswer} />)}
     </VStack>
+  );
+}
+
+const MEANING: Record<string, { text: string; says: RegExp }> = {
+  allow_once: { text: "Allow", says: /^(?!.*\b(always|session|again)\b)(allow|yes|approve|accept|proceed)\b/i },
+  allow_always: { text: "Always allow", says: /^(?=.*\b(always|session|again)\b)(always|allow|yes|approve|accept)\b/i },
+  reject_once: { text: "Deny", says: /^(no|deny|reject|decline|cancel|abort|don.t)\b/i },
+  reject_always: { text: "Always deny", says: /^(?=.*\b(always|never|again)\b)(always (deny|reject)|no|deny|reject|decline|never)\b/i },
+};
+/** Den Namen schreibt der Agent, was der Knopf tut, bestimmt die Art. Passen beide nicht zusammen, steht die Art davor. */
+export function optionLabel(o: { kind: string; name: string }): string {
+  const m = MEANING[o.kind];
+  return !m || m.says.test(o.name.trim()) ? o.name : `${m.text}: ${o.name}`;
+}
+
+function Ask({ it, onAnswer }: { it: InboxItem; onAnswer: Answer }) {
+  const size = useNarrow() ? "lg" : "sm";
+  // Die erste Antwort gilt. Frei wird die Frage erst wieder, wenn der Server sie nicht angenommen hat.
+  const sent = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const answer = (optionId: string | undefined) => {
+    if (sent.current) return;
+    sent.current = true;
+    setBusy(true);
+    void onAnswer(it.id, optionId).finally(() => { sent.current = false; setBusy(false); });
+  };
+  return (
+    <Card padding={3} className="coding-ask" data-testid="coding-permission">
+      <VStack gap={2}>
+        <Text weight="semibold">{it.agent} wants to: {it.title}</Text>
+        {it.argument && it.title.trim() !== it.argument.trim() ? <Text type="supporting" className="coding-mono">{it.argument}</Text> : null}
+        <HStack gap={2} wrap="wrap">
+          {it.options.map((o) => (
+            <Button key={o.optionId} size={size} variant={o.kind === "allow_once" ? "primary" : "secondary"} isDisabled={busy} onClick={() => answer(o.optionId)} label={optionLabel(o)} />
+          ))}
+          <Button size={size} variant="ghost" isDisabled={busy} onClick={() => answer(undefined)} label="Cancel" />
+        </HStack>
+      </VStack>
+    </Card>
   );
 }
 
@@ -168,7 +198,7 @@ function NewSession({ model }: { model: CodingModel }) {
   return (
     <Card padding={3}>
       <VStack gap={2}>
-        <Selector label="Agent" value={chosen ?? ""} width="100%" options={s.agents.map((a) => ({ value: a.id, label: a.name }))} onChange={(v) => v && setAgent(v)} />
+        <Selector label="Agent" value={chosen ?? ""} width="100%" options={s.agents.map((a) => ({ value: a.id, label: a.name, icon: <ModelLogo model={a.id} fallback={<Icon name="terminal" size={16} />} /> }))} onChange={(v) => v && setAgent(v)} />
         <TextInput label="Folder on the server" placeholder="/home/me/code/project" value={cwd} onChange={setCwd} onEnter={() => void start()} />
         <Button variant="primary" onClick={() => void start()} isDisabled={busy || !chosen || !cwd.trim()} data-testid="coding-start" label={busy ? "Starting…" : "Start session"} />
       </VStack>
@@ -180,7 +210,7 @@ function SwitchAgent({ model, from, cwd }: { model: CodingModel; from: string; c
   const s = useSyncExternalStore(model.subscribe, model.getState);
   return (
     <Selector label="Switch agent" isLabelHidden placeholder="Switch agent…" value="" width="auto"
-      options={s.agents.map((a) => ({ value: a.id, label: `Continue with ${a.name}` }))}
+      options={s.agents.map((a) => ({ value: a.id, label: `Continue with ${a.name}`, icon: <ModelLogo model={a.id} fallback={<Icon name="terminal" size={16} />} /> }))}
       onChange={(v) => v && void model.create({ agent: v, cwd, handoffFrom: from })} />
   );
 }
@@ -215,7 +245,7 @@ function History({ model, onOpened }: { model: CodingModel; onOpened: () => void
             <Text type="supporting" weight="semibold">{g.project}</Text>
             <List aria-label={g.project}>
               {g.sessions.map((x) => (
-                <ListItem key={`${x.tool}-${x.id}`} label={x.title} description={`${x.tool === "codex" ? "Codex" : "Claude Code"} · ${new Date(x.updatedAt).toLocaleString()}`}
+                <ListItem key={`${x.tool}-${x.id}`} label={x.title} startContent={<ModelLogo model={x.tool} />} description={`${x.tool === "codex" ? "Codex" : "Claude Code"} · ${new Date(x.updatedAt).toLocaleString()}`}
                   isSelected={open?.session.id === x.id} onClick={() => void show(x)} />
               ))}
             </List>

@@ -6,10 +6,12 @@
 // (`renderSystemFields`, apps/web/src/mobile/NativeFields.tsx). Dateien wählt weiter der Editor aus dem Web.
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  addOption, personLabel, pv, rowsOf, setRelation, setValue, titleOf, valueCase, type Block, type Database, type PropertySchema, type QueryEngine, type WorkspaceStore,
+  addOption, formatNumber, personLabel, pv, rowsOf, setRelation, setValue, titleOf, valueCase, type Block, type Database, type PropertySchema, type QueryEngine, type WorkspaceStore,
 } from "@based/core";
 import type { CircleState } from "@based/ui";
-import { CellEditor, isEditable } from "../cells/CellEditor.js";
+import { CellEditor } from "../cells/CellEditor.js";
+import { isEditable } from "../cells/editable.js";
+import { isAppProperty } from "../logic/appRows.js";
 import { ShellSlots, useDB, type Assignable, type RelationSource } from "../context.js";
 import { editText, fromInputValue, hrefOf, parseTextInput, personSuggestions, storedDate, storedIDs, toInputValue, withDate } from "../logic/values.js";
 import { circleOfOption } from "../ui.js";
@@ -29,6 +31,8 @@ export interface SystemField {
   edit?: "line" | "text" | "check" | "pick" | "find" | "date" | "web";
   /** Text, mit dem das Tippen beginnt. */
   source?: string;
+  /** Währung oder „%“ einer Zahl, neben dem Feld beim Tippen. */
+  unit?: string;
   on?: boolean; choices?: SystemChoice[]; many?: true; date?: SystemDate;
   /** Gewählte Optionen mit ihrer Farbe; bei einem Status steht stattdessen der Kreis davor. */
   pills?: { label: string; color: string }[]; state?: CircleState;
@@ -84,7 +88,8 @@ export function describeField(store: WorkspaceStore, engine: QueryEngine, db: Da
   }
   if (locked || !isEditable(p.type)) return base;
   if (p.type === "text") return { ...base, edit: "text", source: raw };
-  if (TEXTS.has(p.type)) return { ...base, edit: "line", source: raw };
+  const unit = p.type === "number" ? formatNumber(0, p.numberFormat).replace(/[\d.,\s]/g, "") : "";
+  if (TEXTS.has(p.type)) return { ...base, edit: "line", source: raw, ...(unit ? { unit } : {}) };
   if (p.type === "relation" || p.type === "person" || p.type === "multiSelect") return { ...base, edit: "find", many: true };
   if (p.type === "select" || p.type === "status") {
     const options = p.options ?? [], current = chosen(row, p)[0];
@@ -146,13 +151,13 @@ export function SystemFields({ rowID }: { rowID: string }): ReactNode {
   const props = db.properties.filter((p) => p.type !== "title" && p.type !== "button" && p.type !== "verification");
   // Frisch aus dem Store: Zwischen Zeichnen und Tippen kann sich die Zeile geändert haben.
   const live = (id: string) => { const p = store.databases.get(db.id)?.properties.find((x) => x.id === id), r = store.blocks.get(rowID); return p && r ? { p, r } : undefined; };
-  const change = (id: string, run: (r: Block, p: PropertySchema) => void) => { const at = locked ? undefined : live(id); if (at) run(at.r, at.p); };
+  const change = (id: string, run: (r: Block, p: PropertySchema) => void) => { const at = locked || isAppProperty(store, db, id) ? undefined : live(id); if (at) run(at.r, at.p); };
   const editing = web === undefined ? undefined : props.find((p) => p.id === web);
   return <>
     {renderSystemFields({
-      rowID, fields: props.map((p) => describeField(store, engine, db, row, p, locked)),
+      rowID, fields: props.map((p) => describeField(store, engine, db, row, p, locked || isAppProperty(store, db, p.id))),
       onText: (id, text) => {
-        const at = locked ? undefined : live(id);
+        const at = locked || isAppProperty(store, db, id) ? undefined : live(id);
         if (!at) return false;
         if (text === editText(at.r, at.p)) return true;
         const value = parseTextInput(at.p.type, text, at.p.numberFormat);

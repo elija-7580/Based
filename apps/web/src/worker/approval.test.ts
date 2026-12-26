@@ -53,3 +53,18 @@ it("queues a host-only request once and refuses a concurrent decision", async ()
   expect(decisions.map(r => r.status)).toEqual(["fulfilled", "rejected"]);
   expect(host.agents.run(id)?.data).toMatchObject({ status: "queued", resume: { ok: true, name: "mail_send" } });
 });
+
+it("sagt dem Chat den Stand genannter Rückfragen, vor und nach der Antwort", async () => {
+  const { host, id, answer, review } = fixtures();
+  const state = () => host.handle({ op: "requests", ids: [id, "unknown"] });
+  expect(state()).toEqual([{ id, title: "Send test", status: "needsYou", review }]);
+  await answer(false);
+  expect(state()).toEqual([{ id, title: "Send test", status: "cancelled", result: "Declined: Send test" }]);
+});
+
+it("nennt zur Seite den Platz von jetzt, auch wenn sie fehlt oder im Papierkorb liegt", () => {
+  const { host } = fixtures();
+  const ask = (id: string) => host.agents.createRun({ kind: "request", title: "Move to Trash", agentID: "test", status: "needsYou", approval: { name: "trash_page", callID: "request", arguments: { id } } }).id;
+  const gone = ask("does-not-exist");
+  expect(host.handle({ op: "requests", ids: [gone] })).toMatchObject([{ page: { state: "missing" } }]);
+});

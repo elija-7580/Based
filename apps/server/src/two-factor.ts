@@ -16,7 +16,7 @@ import type { IncomingMessage } from "node:http";
 import type { SqlDatabase } from "@based/sync";
 import type { OwnerAccount } from "./account.js";
 import type { AuditLog } from "./audit.js";
-import { cleanCode, newRecoveryCode, RECOVERY_CODES } from "./account.js";
+import { addBatch, cleanCode, newBatch, newRecoveryCode, RECOVERY_CODES } from "./account.js";
 import { clientAddress } from "./auth-guard.js";
 import { MailVault } from "./mail/store.js";
 import type { Member, MemberAccounts } from "./members.js";
@@ -73,13 +73,14 @@ export class TwoFactor {
   constructor(private readonly db: SqlDatabase, private readonly account: OwnerAccount, private readonly vault: SignInVault, private readonly now: () => number = Date.now) {
     db.exec("CREATE TABLE IF NOT EXISTS two_factor (account TEXT PRIMARY KEY, secret TEXT NOT NULL, last_step INTEGER NOT NULL, created REAL NOT NULL)");
     db.exec("CREATE TABLE IF NOT EXISTS two_factor_codes (hash TEXT NOT NULL, account TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY (hash, account))");
+    addBatch(db, "two_factor_codes");
   }
 
   enabled(account: string): boolean {
     return this.db.all("SELECT account FROM two_factor WHERE account = ?", [account]).length > 0;
   }
   codesLeft(account: string): number {
-    return account === OWNER_ACCOUNT ? this.account.state().recoveryCodes : this.db.all("SELECT hash FROM two_factor_codes WHERE account = ?", [account]).length;
+    return account === OWNER_ACCOUNT ? this.account.state().recoveryCodes : this.db.all("SELECT hash FROM two_factor_codes WHERE account = ? AND batch IS NULL", [account]).length;
   }
 
   /** Einrichten beginnen: gilt erst nach `confirm`. */
@@ -92,26 +93,35 @@ export class TwoFactor {
   }
 
   /** Erster richtiger Code schaltet ein. Rückgabe: neue Wiederherstellungs-Codes, nur hier und nur einmal. */
-  confirm(account: string, code: string): string[] | undefined {
+  confirm(account: string, code: string, batch?: string): string[] | undefined {
     const setup = this.setups.get(account);
     if (!setup || setup.expires <= this.now()) return undefined;
     const step = this.matching(setup.secret, code, -1);
     if (step === undefined) return undefined;
-    this.setups.delete(account);
     this.db.run("INSERT OR REPLACE INTO two_factor(account, secret, last_step, created) VALUES(?, ?, ?, ?)", [account, this.vault.seal("two-factor:" + account, setup.secret.toString("base64")), step, this.now()]);
-    return this.newCodes(account);
+    const codes = this.newCodes(account, batch);
+    this.setups.delete(account);
+    return codes;
   }
   settingUp(account: string): boolean {
     const s = this.setups.get(account);
     return s !== undefined && s.expires > this.now();
   }
 
-  newCodes(account: string): string[] {
-    if (account === OWNER_ACCOUNT) return this.account.newRecoveryCodes();
+  /** Neue Wiederherstellungs-Codes; die alten verfallen, mit `batch` erst mit `codesReceived` (account.ts `newBatch`). */
+  newCodes(account: string, batch?: string): string[] {
+    if (account === OWNER_ACCOUNT) return this.account.newRecoveryCodes(batch);
     const codes = Array.from({ length: RECOVERY_CODES }, newRecoveryCode);
-    this.db.run("DELETE FROM two_factor_codes WHERE account = ?", [account]);
-    for (const c of codes) this.db.run("INSERT INTO two_factor_codes(hash, account, created) VALUES(?, ?, ?)", [sha(cleanCode(c)), account, this.now()]);
+    this.db.run("DELETE FROM two_factor_codes WHERE account = ?" + (batch === undefined ? "" : " AND batch IS NOT NULL"), [account]);
+    for (const c of codes) this.db.run("INSERT INTO two_factor_codes(hash, account, created, batch) VALUES(?, ?, ?, ?)", [sha(cleanCode(c)), account, this.now(), batch ?? null]);
     return codes;
+  }
+  codesReceived(account: string, batch: string): boolean {
+    if (account === OWNER_ACCOUNT) return this.account.codesReceived(batch);
+    if (!this.db.all("SELECT 1 FROM two_factor_codes WHERE account = ? AND batch = ? LIMIT 1", [account, batch]).length) return false;
+    this.db.run("DELETE FROM two_factor_codes WHERE account = ? AND batch IS NOT ?", [account, batch]);
+    this.db.run("UPDATE two_factor_codes SET batch = NULL WHERE account = ?", [account]);
+    return true;
   }
 
   remove(account: string): boolean {
@@ -135,7 +145,9 @@ export class TwoFactor {
     }
     if (account === OWNER_ACCOUNT) return this.account.useRecoveryCode(this.account.state().login, code);
     const hash = sha(cleanCode(code));
-    if (this.db.all("SELECT hash FROM two_factor_codes WHERE hash = ? AND account = ?", [hash, account]).length === 0) return false;
+    const row = this.db.all("SELECT batch FROM two_factor_codes WHERE hash = ? AND account = ?", [hash, account])[0];
+    if (!row) return false;
+    if (row.batch != null) this.codesReceived(account, String(row.batch));
     this.db.run("DELETE FROM two_factor_codes WHERE hash = ? AND account = ?", [hash, account]);
     return true;
   }
@@ -171,7 +183,7 @@ export function secondFactorCheck(router: Router, twoFactor: TwoFactor, now: () 
     const recent = (failed.get(account) ?? []).filter((at) => t - at < CODE_FAILURE_WINDOW_MS);
     // Nur Codes der App zählen hier: ein Wiederherstellungs-Code hat 60 Bit und bleibt der Weg an der Sperre vorbei.
     if (app && recent.length >= CODE_FAILURE_LIMIT) return tooMany(Math.max(1, Math.ceil((recent[0]! + CODE_FAILURE_WINDOW_MS - t) / 1000)));
-    const found = router.guard.check(clientAddress(req), `second-factor\n${account}\n${digits(given)}`, path, () => twoFactor.use(account, given) || undefined, () => ({ kind: "second-factor" }));
+    const found = router.guard.check(clientAddress(req), `second-factor\n${account}\n${digits(given)}`, path, () => twoFactor.use(account, given) || undefined, () => ({ kind: "second-factor" }), true);
     if (found.ok) { failed.delete(account); return undefined; }
     if (found.retryAfter !== undefined) return tooMany(found.retryAfter);
     if (app) failed.set(account, [...recent, t]);
@@ -196,8 +208,8 @@ export interface TwoFactorDeps {
   isOwner: (caller: Caller<unknown> | undefined) => boolean;
   memberOf: (caller: Caller<unknown> | undefined) => Member | undefined;
   /** Passwort und, wenn eingeschaltet, der Code; `undefined` heißt: weiter. */
-  ownerPassword: (req: IncomingMessage, caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string) => RouteResult;
-  memberPassword: (req: IncomingMessage, m: Member, v: Record<string, unknown>, path: string) => RouteResult;
+  ownerPassword: (req: IncomingMessage, caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string) => Promise<RouteResult>;
+  memberPassword: (req: IncomingMessage, m: Member, v: Record<string, unknown>, path: string) => Promise<RouteResult>;
 }
 
 export function registerTwoFactor(router: Router, d: TwoFactorDeps) {
@@ -220,12 +232,12 @@ export function registerTwoFactor(router: Router, d: TwoFactorDeps) {
   }, { access: "shared" });
 
   /** Schritt mit Passwort; ist der zweite Faktor schon an, auch mit Code. */
-  const step = (path: string, run: (me: NonNullable<ReturnType<typeof self>>) => RouteResult) =>
-    router.add("POST", path, ({ req, caller, body }) => {
+  const step = (path: string, run: (me: NonNullable<ReturnType<typeof self>>, v: Record<string, unknown>) => RouteResult) =>
+    router.add("POST", path, async ({ req, caller, body }) => {
       const me = self(caller);
       if (!me) return none();
       const v = parse(body);
-      return (me.member ? d.memberPassword(req, me.member, v, path) : d.ownerPassword(req, caller, v, path)) ?? run(me);
+      return (await (me.member ? d.memberPassword(req, me.member, v, path) : d.ownerPassword(req, caller, v, path))) ?? run(me, v);
     }, shared);
 
   step("/two-factor/v1/start", (me) => noStore(twoFactor.begin(me.id, me.login), 201));
@@ -234,25 +246,36 @@ export function registerTwoFactor(router: Router, d: TwoFactorDeps) {
     const me = self(caller);
     if (!me) return none();
     if (!twoFactor.settingUp(me.id)) return error("This setup has expired. Start again.", 410);
-    const code = parse(body).code;
-    const codes = typeof code === "string" && isAppCode(code) ? twoFactor.confirm(me.id, code) : undefined;
+    const v = parse(body), code = v.code, batch = newBatch(v.keepUntilReceived);
+    const codes = audit.atomic(() => {
+      const made = typeof code === "string" && isAppCode(code) ? twoFactor.confirm(me.id, code, batch) : undefined;
+      if (made) audit.add("two_factor_enabled", { target: target(me) });
+      return made;
+    });
     if (!codes) return error("This code is wrong. Check that the time on your phone is set automatically.", 400);
     router.config.log.info("two-step sign-in enabled");
-    audit.add("two_factor_enabled", { target: target(me) });
-    return noStore({ recoveryCodes: codes });
+    return noStore({ recoveryCodes: codes, ...(batch ? { batch } : {}) });
   }, shared);
 
-  step("/two-factor/v1/codes", (me) => {
+  // Das Gerät hat neue Codes bekommen und zeigt sie: erst jetzt verfallen die alten.
+  router.add("POST", "/two-factor/v1/codes/received", ({ caller, body }) => {
+    const me = self(caller), batch = parse(body).batch;
+    if (!me) return none();
+    if (typeof batch !== "string" || !audit.atomic(() => twoFactor.codesReceived(me.id, batch))) return error("These codes were replaced in the meantime", 409);
+    return noStore({ ok: true });
+  }, shared);
+
+  step("/two-factor/v1/codes", (me, v) => {
     if (!twoFactor.enabled(me.id)) return error("Two-step sign-in is off", 409);
-    const recoveryCodes = twoFactor.newCodes(me.id);
-    audit.add("recovery_codes_created", { target: target(me) });
-    return noStore({ recoveryCodes });
+    const batch = newBatch(v.keepUntilReceived);
+    const recoveryCodes = audit.atomic(() => { audit.add("recovery_codes_created", { target: target(me) }); return twoFactor.newCodes(me.id, batch); });
+    return noStore({ recoveryCodes, ...(batch ? { batch } : {}) });
   });
 
   step("/two-factor/v1/off", (me) => {
-    if (!twoFactor.remove(me.id)) return error("Two-step sign-in is off", 409);
+    const off = audit.atomic(() => { const had = twoFactor.remove(me.id); if (had) audit.add("two_factor_disabled", { target: target(me) }); return had; });
+    if (!off) return error("Two-step sign-in is off", 409);
     router.config.log.info("two-step sign-in disabled");
-    audit.add("two_factor_disabled", { target: target(me) });
     return noStore({ ok: true });
   });
 
@@ -261,9 +284,9 @@ export function registerTwoFactor(router: Router, d: TwoFactorDeps) {
   router.add("POST", "/members/v1/accounts/:id/two-factor/remove", ({ caller, params }) => {
     if (!d.isOwner(caller)) return error("Only the owner can turn this off for someone else", 403);
     const m = members.get(params.id!);
-    if (!m || !twoFactor.remove(m.id)) return error("Not found", 404);
+    const off = m && audit.atomic(() => { const had = twoFactor.remove(m.id); if (had) audit.add("member_two_factor_removed", { target: { kind: "account", id: m.id, label: m.login } }); return had; });
+    if (!off) return error("Not found", 404);
     router.config.log.info("two-step sign-in removed for a member");
-    audit.add("member_two_factor_removed", { target: { kind: "account", id: m.id, label: m.login } });
     return noStore({ ok: true });
   });
 }

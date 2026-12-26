@@ -12,6 +12,8 @@ import { BasedButton, BasedEmpty, BasedField, BasedMenu, BasedLinkRow, BasedPick
 import { ProgressCircle } from "@based/ui";
 import { Icon } from "../icons.js";
 import { EmptyDesk } from "../screens/Desk.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
+import { useListPreference } from "../shell/batchSelection.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
 import { guarded } from "../shell/ViewBoundary.js";
@@ -42,8 +44,10 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const now = useNow(15000);
   const snap = state.agents;
   const error = useSnapshot(client, "agents", state.ready && !snap);
-  const [filter, setFilter] = useState("all");
-  const [search, setSearch] = useState("");
+  // Filter und Suche bleiben stehen, wenn man ein Projekt öffnet und zurückkommt.
+  const phone = useIsPhone();
+  const [filter, setFilter] = useListPreference("projects.filter", "all");
+  const [search, setSearch] = useListPreference("projects.search");
   const [adding, setAdding] = useState(false);
   const [edit, setEdit] = useState("");
   const writable = state.status.state !== "readonly";
@@ -120,7 +124,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
               const step = steps.find((x) => x.status !== "Result"), task = open[0];
               const item = step && overview?.byKey.get(step.key);
               const next = step ? {
-                label: step.detail, meta: step.status, icon: <Icon name={needs ? "ask" : "agent"} size={16} />,
+                label: step.detail, meta: item?.runID && !phone ? "Agent · " + step.status : step.status, icon: <Icon name={needs ? "ask" : "agent"} size={16} />,
                 open: () => item?.runID ? onNavigate({ name: "agent", id: item.runID }) : item?.pageID ? onNavigate({ name: "page", id: item.pageID }) : chat(p),
               } : task ? {
                 label: task.title, meta: task.dueDay ? "Due " + shortDay(task.dueDay) : task.status ?? "", icon: <Icon name="tasks" size={16} />,

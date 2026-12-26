@@ -14,12 +14,14 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { LINK_ROLES, SHARE_ROLE_LABEL, ShareAPI, publishedLink, shareErrorMessage, shareURL, type PageAccess, type ShareRole } from "@based/sync";
+import { LINK_ROLES, SHARE_ROLE_LABEL, ShareAPI, ShareAPIError, publishedLink, shareErrorMessage, shareURL, type PageAccess, type ShareLinkInfo, type ShareRole } from "@based/sync";
 import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedHints, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Route } from "../shell/router.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
-import { changeLinkRole, guestAppHint, shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, linkSecretName, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
+import { changeLinkRole, guestAppHint, shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, linkSecretName, looksLikeEmail, memberByLogin, membersToAdd, ownAccessLinks, pendingInvites, type ShareMember } from "./shareModel.js";
+import { isGuest } from "../shell/guest.js";
+import { listMembers, type Member } from "../shell/members.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import "./share.css";
 
@@ -69,9 +71,18 @@ async function copy(text: string): Promise<boolean> {
 
 const ROLE_HINT: Record<ShareRole, string> = { full: "Edit, share and delete", edit: "Edit, but not share", comment: "Read and reply to page comments", view: "Read only" };
 
+/** So viele Mitglieder stehen gleich da; mehr findet, wer tippt. */
+const MEMBERS_SHOWN = 4;
+
 export const SharePanel = guarded("SharePanel", SharePanelContent);
 
-function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onClose: () => void }) {
+/** Je Seite und Server ein eigenes Panel: Zugriffe, Einladungen und Geheimnisse der vorigen kommen nie mit hinüber. */
+function SharePanelContent(props: Props & { onClose: () => void }) {
+  const config = syncConfig.get();
+  return <PageSharePanel key={JSON.stringify([props.pageID, config?.url, config?.token])} {...props} />;
+}
+
+function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClose: () => void }) {
   const config = syncConfig.get();
   const url = config?.url, token = config?.token;
   const api = useMemo(() => (url && shareHost(url) && token !== undefined ? new ShareAPI({ url, token }) : undefined), [url, token]);
@@ -88,21 +99,28 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
   const [status, setStatus] = useState<string | undefined>();
   const whoRef = useRef<HTMLInputElement>(null);
 
-  const load = useCallback(async () => {
-    if (!api) return;
+  const loads = useRef(0);
+  /** `false`: der Stand ließ sich nicht lesen, das Panel zeigt noch den vorigen. */
+  const load = useCallback(async (): Promise<boolean> => {
+    if (!api) return true;
+    const run = ++loads.current;
     setError(undefined);
     try {
       const a = await api.access(pageID);
-      setAccess(a);
       const known: Record<string, string> = {};
       for (const l of a.links) {
         if (l.kind === "publish" || l.inherited) continue;
         const p = await secretVault().getSecret(linkSecretName(l.id)).catch(() => undefined);
         if (p) known[l.id] = p;
       }
+      if (run !== loads.current) return true;
+      // Zusammen: Ein Zugriff ohne seine Geheimnisse sähe aus, als hätte dieses Gerät den Link nicht.
+      setAccess(a);
       setPaths(known);
+      return true;
     } catch (e) {
-      setError(shareErrorMessage(e));
+      if (run === loads.current) setError(shareErrorMessage(e));
+      return false;
     }
   }, [api, pageID]);
   useEffect(() => void load(), [load]);
@@ -114,6 +132,15 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
     if (api) void api.me().then((m) => { setPublicURL(m.shareURL); setGuestApp((m as { guestApp?: boolean }).guestApp); }, () => undefined);
   }, [api]);
 
+  // Mitglieder am Server (26.12.2026): direkt auswählen statt einen Link zu schicken. Gäste und gekoppelte Geräte dürfen sie nicht sehen.
+  const [members, setMembers] = useState<Member[]>([]);
+  useEffect(() => {
+    if (!api || !url || token === undefined || isGuest()) return;
+    let live = true;
+    void listMembers({ url, token }).then((l) => { if (live) setMembers(l?.members ?? []); }, () => undefined);
+    return () => { live = false; };
+  }, [api, url, token]);
+
   const act = async (f: () => Promise<void>) => {
     setBusy(true);
     setError(undefined);
@@ -121,11 +148,24 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
       await f();
       await load();
     } catch (e) {
-      setError(shareErrorMessage(e));
+      // Ein Teil kann schon geschehen sein: erst den wahren Stand holen, dann sagen, was nicht ging.
+      const read = await load();
+      setStatus(undefined);
+      setError(shareErrorMessage(e) + (read ? "" : " Part of the change may have been made. Try again to see who has access now."));
     } finally {
       setBusy(false);
     }
   };
+
+  const ready = access !== undefined && !busy;
+  // ⌘↩ während einer Änderung: danach kopieren. Beides steht vor den Ausstiegen unten, weil die Adresse erst später
+  // ungültig werden kann (`publicURL`) und React dann dieselben Hooks erwartet.
+  const copyLater = useRef(false), copyNow = useRef<() => void>(undefined);
+  useEffect(() => {
+    if (!ready || !copyLater.current) return;
+    copyLater.current = false;
+    copyNow.current?.();
+  });
 
   const done = <BasedButton label="Done" onClick={onClose} />;
   const heading = `Share “${title || "Untitled"}”`;
@@ -146,24 +186,42 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
 
   const server = config.url;
   const full = (path: string) => shareURL(publicURL ?? server, path);
-  /** Neuer Link: Geheimnis merken (der Server zeigt es nur jetzt) und die volle URL zurück. */
-  const create = async (kind: "access" | "invite", role: ShareRole, opts: { label?: string; uses?: number } = {}): Promise<string> => {
+  /** Neuer Link: Geheimnis merken (der Server zeigt es nur jetzt), die volle URL und die Kennung zurück. */
+  const make = async (kind: "access" | "invite", role: ShareRole, opts: { label?: string; uses?: number } = {}): Promise<{ id: string; url: string }> => {
     const l = await api.createLink(pageID, kind, role, opts);
     if (!l.path) throw new Error("The server didn't return a link.");
     await secretVault().setSecret(linkSecretName(l.id), l.path).catch(() => undefined);
-    return full(l.path);
+    return { id: l.id, url: full(l.path) };
+  };
+  const create = async (...a: Parameters<typeof make>) => (await make(...a)).url;
+
+  /** Alle widerrufen, auch wenn einer scheitert: so wenig wie möglich bleibt offen. Ein unbekannter Link (404) ist schon weg. */
+  const revokeAll = async (links: readonly ShareLinkInfo[]) => {
+    const failed: unknown[] = [];
+    for (const l of links) await api.revoke(l.id).catch((e: unknown) => { if (!(e instanceof ShareAPIError && e.status === 404)) failed.push(e); });
+    if (failed.length) throw failed[0];
   };
 
   const general = generalAccess(access);
   const published = publishedLink(access);
   const publishedURL = published?.path ? full(published.path) : undefined;
   const invites = pendingInvites(access);
-  const ready = access !== undefined && !busy;
-  const copyLater = useRef(false);
+
+  const addMember = (m: ShareMember) => {
+    if (!ready) return;
+    void act(async () => {
+      await api.setRole(m.shareUser, pageID, inviteRole);
+      setWho("");
+      setInvited(undefined);
+      setStatus(`Added ${m.name} (${SHARE_ROLE_LABEL[inviteRole].toLowerCase()}). The page shows up in their Based.`);
+    });
+  };
 
   const invite = () => {
     const name = who.trim();
     if (!name || !ready) return;
+    const member = memberByLogin(members, name);
+    if (member) return addMember(member);
     void act(async () => {
       const link = await create("invite", inviteRole, { label: name, uses: 1 });
       const copied = await copy(link);
@@ -175,25 +233,39 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
 
   /**
    * Jeder mit dem Link. Nur die Rolle ändern lässt den Link bestehen (wer ihn schon hat, behält ihn, wie bei Notion
-   * oder Google Docs); ältere Server kennen das nicht, dort ersetzt ein neuer Link den alten. Ein-/Ausschalten legt
-   * einen Link an oder widerruft alle.
+   * oder Google Docs); ältere Server kennen das nicht, dort ersetzt ein neuer Link die alten, sobald es ihn gibt.
+   * Lassen sich die alten dann nicht widerrufen, geht der neue wieder weg. Gemeldet wird nur, was für alle Links gilt.
+   * Ein-/Ausschalten legt einen Link an oder widerruft alle.
    */
   const setGeneral = (role: ShareRole | null) => void act(async () => {
-    const own = ownAccessLinks(access);
-    if (role && own.length === 1 && await changeLinkRole({ url: server, token: token ?? "" }, own[0]!.id, role)) {
-      const path = paths[own[0]!.id];
+    // Frisch gefragt: Ein anderes Gerät kann inzwischen einen eigenen Link angelegt haben, auch der gehört dazu.
+    const own = ownAccessLinks(await api.access(pageID));
+    // Mehrere Links gibt es, wenn verschiedene Geräte kopiert haben: „jeder mit dem Link“ meint sie alle.
+    const changed: ShareLinkInfo[] = [];
+    if (role) for (const l of own) if (await changeLinkRole({ url: server, token: token ?? "" }, l.id, role)) changed.push(l);
+    if (role && changed.length) {
+      // Einer von mehreren nahm die Rolle nicht an (abgelaufen, gerade widerrufen): mit der alten bleibt er nicht stehen.
+      await revokeAll(own.filter((l) => !changed.includes(l)));
+      const path = changed.map((l) => paths[l.id]).find(Boolean);
       const copied = path ? await copy(full(path)) : false;
       setStatus(`Anyone with the link ${SHARE_ROLE_LABEL[role].toLowerCase()} now. The link stays the same${copied ? " and is copied" : ""}.`);
       return;
     }
-    for (const l of own) await api.revoke(l.id);
-    if (role) {
-      const link = await create("access", role);
-      setStatus((await copy(link)) ? `Link copied. Anyone with it ${SHARE_ROLE_LABEL[role].toLowerCase()}.` : undefined);
+    const made = role ? await make("access", role) : undefined;
+    try { await revokeAll(own); } catch (e) {
+      if (made) await api.revoke(made.id).catch(() => undefined);
+      throw e;
+    }
+    if (role && made) {
+      setStatus((await copy(made.url)) ? `Link copied. Anyone with it ${SHARE_ROLE_LABEL[role].toLowerCase()}.` : undefined);
     } else setStatus("Only invited people can open this page now. Old links stop working.");
   });
 
-  /** „Copy link“ liefert immer einen Link: veröffentlicht → der; sonst der Link für alle (notfalls neu, nur lesen). */
+  /**
+   * „Copy link“ liefert immer einen Link: veröffentlicht → der; sonst der Link für alle (notfalls neu, nur lesen).
+   * Liegt das Geheimnis des Links auf einem anderen Gerät, bekommt dieses einen eigenen mit derselben Rolle: Kopieren
+   * macht nie einen Link ungültig, den schon jemand hat.
+   */
   const copyLink = () => {
     // Während eine Änderung läuft (z. B. General access), merkt sich ⌘↩ den Wunsch und kopiert danach
     if (!ready) { if (access !== undefined) copyLater.current = true; return; }
@@ -201,8 +273,9 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
       void copy(publishedURL).then((ok) => setStatus(ok ? "Public link copied." : "Couldn't copy. Select the link and copy it."));
       return;
     }
-    if (general.mode === "link" && paths[general.link.id]) {
-      const link = full(paths[general.link.id]!);
+    const mine = general.mode === "link" ? [general.link, ...ownAccessLinks(access)].find((l) => paths[l.id] && l.role === general.role) : undefined;
+    if (mine) {
+      const link = full(paths[mine.id]!);
       void copy(link).then((ok) => setStatus(ok ? "Link copied." : "Couldn't copy. Select the link and copy it."));
       return;
     }
@@ -212,20 +285,13 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
     }
     void act(async () => {
       const role = general.mode === "link" ? general.role : "view";
-      for (const l of ownAccessLinks(access)) await api.revoke(l.id);
-      const link = await create("access", role);
-      const ok = await copy(link);
+      const ok = await copy(await create("access", role));
       setStatus(general.mode === "link"
-        ? (ok ? "New link copied. The old one no longer works." : "Made a new link. The old one no longer works.")
+        ? (ok ? "Link copied. Earlier links still work." : "Made another link. Earlier links still work.")
         : (ok ? "Link copied. Anyone with it can view." : "Made a link anyone can view."));
     });
   };
-
-  useEffect(() => {
-    if (!ready || !copyLater.current) return;
-    copyLater.current = false;
-    copyLink();
-  });
+  copyNow.current = copyLink;
 
   const tailnet = isTailnetURL(server), local = isLocalURL(server);
   const reach = publicURL
@@ -240,6 +306,7 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
   const roleItems = (set: (r: ShareRole) => void, roles: readonly ShareRole[] = ["full", ...LINK_ROLES]) =>
     roles.map((r) => ({ label: SHARE_ROLE_LABEL[r], description: ROLE_HINT[r], onSelect: () => set(r) }));
 
+  const addable = access ? membersToAdd(members, access, who) : [];
   const shareTab = (
     <VStack gap={4}>
       <HStack gap={2} vAlign="end">
@@ -249,6 +316,16 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
         <BasedMenu label={SHARE_ROLE_LABEL[inviteRole]} variant="ghost" items={roleItems(setInviteRole)} />
         <BasedButton label="Invite" variant="primary" disabled={!who.trim() || !ready} onClick={invite} />
       </HStack>
+
+      {addable.length ? (
+        <List density="compact" hasDividers edge="flush" data-testid="share-members" header={<Text type="label">Add a member</Text>}>
+          {addable.slice(0, MEMBERS_SHOWN).map((m) => (
+            <ListItem key={m.shareUser} label={m.name} description={m.login}
+              endContent={<BasedButton label="Add" variant="ghost" ariaLabel={`Add ${m.name}`} disabled={!ready} onClick={() => addMember(m)} />} />
+          ))}
+          {addable.length > MEMBERS_SHOWN ? <ListItem label={`${addable.length - MEMBERS_SHOWN} more`} description="Type a name or email to find them." /> : null}
+        </List>
+      ) : null}
 
       {invited ? (
         <HStack gap={2} wrap="wrap" vAlign="center" data-testid="share-invite" data-url={invited.url}>

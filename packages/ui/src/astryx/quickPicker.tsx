@@ -17,6 +17,8 @@ interface Props {
   label: string;
   value: string;
   title: string;
+  /** Zeichen der Wahl vor dem Namen am Knopf (Logo des Anbieters). */
+  icon?: ReactNode;
   scope: string;
   options: QuickChoice[];
   onChange: (id: string) => void;
@@ -33,7 +35,7 @@ interface Props {
 const star = "M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3L2.8 9.7l6.4-.9z";
 
 /** The persistent choice and the current keyboard target are independent. */
-export function BasedQuickPicker({ label, title, scope, value, options, onChange, onFavorite, footer, onOpen, testID, disabled, shortcut, placeholder }: Props) {
+export function BasedQuickPicker({ label, title, icon, scope, value, options, onChange, onFavorite, footer, onOpen, testID, disabled, shortcut, placeholder }: Props) {
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -128,7 +130,7 @@ export function BasedQuickPicker({ label, title, scope, value, options, onChange
       onKeyDown={e => {
         if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); show(true); }
       }}>
-      <span>{title}</span><Glyph d="M7 10l5 5 5-5" size={16} />
+      {icon}<span>{title}</span><Glyph d="M7 10l5 5 5-5" size={16} />
     </button>
     {open && <div ref={panel} id={id} role="dialog" aria-label={label + " selection"} popover="manual" className="based-quick-panel"
       onKeyDown={e => {
@@ -158,7 +160,7 @@ export function BasedQuickPicker({ label, title, scope, value, options, onChange
           <div className="based-quick-line" data-default={!item.group || undefined} data-target={index === i || undefined}>
             <div role="option" id={id + "-" + i} aria-selected={value === item.id} aria-label={[item.label, item.detail, item.group].filter(Boolean).join(", ")} title={item.keywords ?? item.label}
               onMouseDown={e => e.preventDefault()} onClick={() => choose(item)}>
-              {item.icon}<span>{item.label}</span><span>{item.detail}</span>
+              {item.icon}<span className="based-quick-name">{item.label}</span><span className="based-quick-detail">{item.detail}</span>
               {value === item.id && <Glyph d={CHECK} size={16} />}
             </div>
             {item.favorite !== undefined && <button type="button" aria-label={(item.favorite ? "Unpin " : "Pin ") + item.label}

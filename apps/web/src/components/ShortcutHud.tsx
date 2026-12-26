@@ -66,6 +66,7 @@ function InlineHints({ ai, commands }: Props) {
       }
       // Calls und People: Listen in der Leiste (oder der Umschalter im Kopf) und die Reiter einer Seite
       if (active?.querySelector("[data-testid=calls-screen]")) CALL_LISTS.forEach((id, i) => add(document.querySelector(`[data-testid=${id}]`), "calls.lists", i));
+      if (active?.querySelector("[data-testid=calls-screen]")) [...active.querySelectorAll(".time-navigation [role=radio]")].slice(1).forEach((tab, i) => add(tab, "calls.lists", i));
       if (active?.querySelector("[data-testid=customers-screen]")) PEOPLE_LISTS.forEach((id, i) => add(document.querySelector(`[data-testid=${id}]`), "people.lists", i));
       for (const [screen, id] of [["calls-screen", "calls.lists"], ["call-screen", "calls.lists"], ["customers-screen", "people.lists"], ["customer-screen", "people.lists"]] as const) {
         const tabs = active?.querySelectorAll(`[data-testid=${screen}] .based-switcher [role=radio]`) ?? [];

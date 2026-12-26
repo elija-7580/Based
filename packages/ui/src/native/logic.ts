@@ -128,8 +128,9 @@ export function parseTime(text: string): string | undefined {
 /** Tag um `days` verschieben (ISO rein, ISO raus). */
 export function shiftDay(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
-  const date = new Date(Date.UTC(2000, m - 1, d + days));
-  date.setUTCFullYear(y + (date.getUTCFullYear() - 2000));
+  // Im echten Jahr rechnen: 2000 ist ein Schaltjahr, dort verschob sich alles um den 29. Februar (01.03. kam doppelt).
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d + days);
   return isoDay(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
 }
 

@@ -53,6 +53,13 @@ const HISTORY_KEY = "sync.v2.history";
  * hielte es aber für längst bekannt.
  */
 export const PUSH_ALL_KEY = "sync.v2.pushAll";
+/**
+ * Bleibt nach `PUSH_ALL_KEY` stehen, solange zurückgestellte Einträge (`PUSH_DEFERRED_KEY`) dazugehören, die einmal von
+ * einem Server kamen: bis zu dieser Nummer gehen auch sie noch hinaus. Sonst vergäße das Gerät sie nach der ersten Runde.
+ */
+const PUSH_ALL_LATE_KEY = "sync.v2.pushAllLate";
+/** "1": Nach einem bestätigten Serverwechsel sind die Dateien dieses Geräts dem neuen Server noch nicht angeboten. */
+const FILES_OWED_KEY = "sync.v2.filesOwed";
 
 export interface WireDeletion {
   kind: RecordKind;
@@ -116,7 +123,7 @@ export class SyncServerChangeError extends Error {
 export const SERVER_CHANGE_PAUSED = "Sync paused: this is a different sync server. Confirm before this device's data is sent to it.";
 
 const serverAddress = (baseURL: string) => baseURL.replace(/\/+$/, "");
-const SERVER_CURSOR_KEYS = [PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY];
+const SERVER_CURSOR_KEYS = [PUSHED_KEY, PULLED_KEY, FULL_PULL_OWED_KEY, PUSH_DEFERRED_KEY, PULL_SKIPPED_KEY, SERVER_CONSENT_KEY, RESTORE_PENDING_KEY, HISTORY_KEY, PUSH_ALL_KEY, PUSH_ALL_LATE_KEY, FILES_OWED_KEY];
 
 /** Die Datei gehört zu einer anderen Adresse, mit der schon etwas ausgetauscht wurde (ohne Blick auf eine Zustimmung). */
 function addressChange(persistence: SqlitePersistence, to: string): ServerChange | undefined {
@@ -305,21 +312,32 @@ const PUSH_REFUSED_RETRY_MAX_MS = 24 * 60 * 60_000;
 /** Die Ablehnung eines einzelnen Eintrags (apps/server/src/sync.ts, `decodePush`). */
 const BAD_PUSH = /bad push: (record|deletion) (\d+) /;
 
-export function decodeDeletions(list: unknown, log?: SyncLog): { keys: RecordKeyString[]; stamps: Map<RecordKeyString, Stamp> } {
+/**
+ * Löschungen einer Antwort. Ohne Stempel (vor Format v3) gilt eine Löschung unbedingt; ein vorhandener, aber unlesbarer
+ * Stempel ist etwas anderes: Ob sie neuer ist als der Stand hier, lässt sich nicht sagen. Sie wird wie ein unlesbarer
+ * Record gemeldet (`unreadable`, ohne erkennbaren Schlüssel `unidentified`) und nicht angewendet.
+ */
+export function decodeDeletions(list: unknown, log?: SyncLog): { keys: RecordKeyString[]; stamps: Map<RecordKeyString, Stamp>; unreadable: RecordKeyString[]; unidentified: number } {
   const keys: RecordKeyString[] = [];
   const stamps = new Map<RecordKeyString, Stamp>();
-  if (!Array.isArray(list)) return { keys, stamps };
+  const unreadable: RecordKeyString[] = [];
+  let unidentified = 0;
+  if (!Array.isArray(list)) return { keys, stamps, unreadable, unidentified };
   for (const d of list as Partial<WireDeletion>[]) {
-    if (!d || typeof d.id !== "string" || !KINDS.has(d.kind as string)) {
+    const named = !!d && typeof d.id === "string" && typeof d.kind === "string";
+    const s = d?.stamp as Stamp | null | undefined;
+    const valid = !!s && typeof s.millis === "number" && typeof s.counter === "number" && typeof s.node === "string";
+    if (!named || !KINDS.has(d.kind as string) || (s !== undefined && s !== null && !valid)) {
       log?.("warning", "Sync: skipped an unreadable deletion");
+      if (named) unreadable.push(`${d.kind}:${d.id}` as RecordKeyString);
+      else unidentified += 1;
       continue;
     }
-    const key = keyOf(d.kind as RecordKind, d.id);
+    const key = keyOf(d.kind as RecordKind, d.id!);
     keys.push(key);
-    const s = d.stamp;
-    if (s && typeof s.millis === "number" && typeof s.counter === "number" && typeof s.node === "string") stamps.set(key, s);
+    if (valid) stamps.set(key, s);
   }
-  return { keys, stamps };
+  return { keys, stamps, unreadable, unidentified };
 }
 
 /** Antwort von /sync/v2/info, soweit der Client sie nutzt. */
@@ -401,6 +419,8 @@ export class SyncClient {
   private readonly deviceClock: () => number;
   private readonly fetcher: typeof fetch;
   private syncing: Promise<void> | undefined;
+  /** Die Sitzung (`epoch`), zu der `syncing` gehört. */
+  private syncingEpoch = 0;
   private rerun = false;
   private stopped = true;
   private unobserve: (() => void) | undefined;
@@ -508,10 +528,14 @@ export class SyncClient {
 
   /** Eine Sync-Runde; läuft schon eine, geht diese danach noch einmal herum (BSD-72). */
   async syncNow(): Promise<void> {
+    const epoch = this.epoch;
     if (this.syncing) {
+      // Die laufende Runde gehört einer beendeten Sitzung: sie geht nicht noch einmal herum, die neue beginnt danach.
+      if (this.syncingEpoch !== epoch) return this.syncing.then(() => (epoch === this.epoch ? this.syncNow() : undefined));
       this.rerun = true;
       return this.syncing;
     }
+    this.syncingEpoch = epoch;
     this.syncing = (async () => {
       try {
         let rounds = 0;
@@ -519,7 +543,7 @@ export class SyncClient {
           this.rerun = false;
           rounds += 1;
           await this.syncOnceReporting();
-        } while (this.rerun && rounds < 4 && !this.store.isReadOnly);
+        } while (this.rerun && epoch === this.epoch && rounds < 4 && !this.store.isReadOnly);
       } finally {
         this.syncing = undefined;
       }
@@ -580,7 +604,6 @@ export class SyncClient {
       // Zugestimmt: Die Zustimmung ist damit verbraucht, die Cursor des alten Servers gelten hier nicht.
       this.opts.log?.("warning", `Sync: the sync server changed from ${moved.from ?? "?"}; confirmed, merging this device's data with it`);
       this.startOver();
-      this.persistence.setMeta(SERVER_KEY, this.baseURL);
     }
     const signal = (this.roundAbort = new AbortController()).signal;
 
@@ -599,9 +622,14 @@ export class SyncClient {
     if (info) this.persistence.setMeta(SERVER_RUNS_KEY, info.sync?.runs === true ? this.baseURL : undefined);
 
     // Erst jetzt steht fest, dass dieser Server den lokalen Stand bekommen darf – auch die Dateien.
+    const files = this.persistence.meta(FILES_OWED_KEY) === "1";
     try {
-      await this.opts.beforePush?.(this.persistence.metaInt(PUSH_ALL_KEY) > 0);
-    } catch {
+      await this.opts.beforePush?.(files || this.persistence.metaInt(PUSH_ALL_KEY) > 0);
+      alive();
+      // Erst wenn es geklappt hat (z. B. Platte voll beim Vormerken der Dateien): sonst fehlten sie dem neuen Server.
+      if (files) this.persistence.setMeta(FILES_OWED_KEY, undefined);
+    } catch (e) {
+      if (e instanceof SyncStoppedError) throw e;
       log?.("warning", "Sync: step before push failed");
     }
     alive();
@@ -649,7 +677,15 @@ export class SyncClient {
           const list = named?.[1] === "record" ? part : gone, index = Number(named?.[2]);
           if (!named || index >= list.length) throw e;
           if (named[1] === "deletion") {
+            const d = deletions[index]!, key = keyOf(d.kind, d.id);
+            keep(key);
+            this.noteRefused(key);
+            refused += 1;
             deletions = deletions.filter((_, i) => i !== index);
+            if (--budget <= 0) {
+              for (const left of deletions) keep(keyOf(left.kind, left.id));
+              deletions = [];
+            }
             // Die Records dieses Pakets sind gültig: der Server prüft sie zuerst.
             continue;
           }
@@ -658,7 +694,7 @@ export class SyncClient {
           for (const r of bad) {
             const key = keyOf(r.kind, r.data.id);
             keep(key);
-            this.refused.set(key, { seq: this.persistence.change(key)?.seq, boot: this.boot, at: Date.now(), tries: (this.refused.get(key)?.tries ?? 0) + 1 });
+            this.noteRefused(key);
           }
           refused += bad.size;
           records = free(records.filter((r) => !bad.has(r)));
@@ -697,7 +733,12 @@ export class SyncClient {
       type PushReply = { newer?: unknown; deleted?: unknown; seq?: number; boot?: unknown; rejected?: unknown; restamped?: unknown };
       const sent = new Map<RecordKeyString, Stamp | undefined>();
       for (const r of records) sent.set(keyOf(r.kind, r.data.id), r.data.stamp as Stamp | undefined);
-      for (const d of deletions) sent.set(keyOf(d.kind, d.id), undefined);
+      const gone = new Map<RecordKeyString, number | undefined>();
+      for (const d of deletions) {
+        const key = keyOf(d.kind, d.id);
+        sent.set(key, undefined);
+        gone.set(key, this.persistence.change(key)?.seq);
+      }
       let reply: PushReply;
       const body = new JSONText(`{"records":[${records.map(textOf).join(",")}],"deletions":${JSON.stringify(deletions)}}`);
       try {
@@ -712,6 +753,11 @@ export class SyncClient {
       }
       const newer = decodeRecords(reply.newer, log);
       const deleted = decodeDeletions(reply.deleted, log);
+      // Erst prüfen, dann als angekommen verbuchen: Eine Antwort ohne `newer` stammt nicht von einem Sync-Server.
+      for (const field of ["newer", "deleted", "rejected", "restamped"] as const) {
+        if (field === "newer" || (reply[field] !== undefined && reply[field] !== null)) listOf(reply[field], `sync/v2/push: ${field}`);
+      }
+      this.checkBoot(reply.boot);
       // Der Punkt im Verlauf steht spätestens mit dem Cursor auf der Platte, der ihn voraussetzt (bricht es vorher ab,
       // geht das Paket noch einmal hinaus). Kam etwas vom Server zurück, das gleich gespeichert wird: sofort.
       confirmed = { boot: reply.boot, seq: reply.seq };
@@ -728,7 +774,11 @@ export class SyncClient {
       // Erzwungen wird nur gegen den Stand, den der Server gesehen hat. Was sich seit dem Absenden lokal geändert hat
       // (Tippen während der Anfrage), bleibt und geht mit der nächsten Runde hin – dort entscheidet der Server neu.
       for (const k of [...rejected]) {
-        if (!sent.has(k)) continue;
+        // Was nicht in diesem Paket war, hat der Server nicht beurteilt; und eine inzwischen neue Löschung hat er nicht gesehen.
+        if (!sent.has(k) || (gone.has(k) && this.persistence.change(k)?.seq !== gone.get(k))) {
+          rejected.delete(k);
+          continue;
+        }
         const now = this.store.record(k)?.data.stamp as Stamp | undefined;
         const then = sent.get(k);
         if ((now === undefined) !== (then === undefined) || (now && then && compareStamps(now, then) !== 0)) rejected.delete(k);
@@ -764,31 +814,40 @@ export class SyncClient {
     };
     // Zuerst, was frühere Runden zurückstellen mussten (Record war nicht lesbar) und jetzt lesbar ist.
     const waiting = this.deferredKeys();
+    /** Bis hierhin gehen auch zurückgestellte Einträge hinaus, die von einem früheren Server kamen. */
+    const late = Math.max(pushAll, this.persistence.metaInt(PUSH_ALL_LATE_KEY));
+    const fromBefore = (e: ChangeEntry) => !e.local && !e.derived && e.seq <= late;
     if (waiting.length > 0) {
       const keep: RecordKeyString[] = [];
       const ready: WireRecord[] = [];
+      const removed: WireDeletion[] = [];
       for (const key of waiting) {
         const e = this.persistence.change(key);
-        // Erledigt sich von selbst: kein Eintrag mehr, vom Server ersetzt (nicht lokal), gelöscht (ging als Löschung
-        // hinaus) oder neu geändert (liegt hinter dem Cursor und kommt unten an die Reihe).
-        if (!e || !e.local || e.deleted || e.seq > pushed) continue;
+        // Erledigt sich von selbst: kein Eintrag mehr, vom Server ersetzt (nicht lokal) oder neu geändert (liegt hinter
+        // dem Cursor und kommt unten an die Reihe). Eine Löschung steht hier, weil der Server sie abgelehnt hat.
+        if (!e || !(e.local || fromBefore(e)) || (e.deleted && !e.deletedStamp) || e.seq > pushed) continue;
         if (stillRefused(key, e.seq)) {
           keep.push(key);
           continue;
         }
-        const r = this.store.record(key);
-        if (r) ready.push(r);
-        else keep.push(key);
+        const i = key.indexOf(":");
+        if (e.deleted) removed.push({ kind: key.slice(0, i) as RecordKind, id: key.slice(i + 1), stamp: e.deletedStamp! });
+        else {
+          const r = this.store.record(key);
+          if (r) ready.push(r);
+          else keep.push(key);
+        }
       }
       for (const key of keep) held.add(key);
       const queue = parentsFirst(withParents(ready, pushed));
       for (let i = 0; i < queue.length; i += this.pageSize) keep.push(...(await pushValid(queue.slice(i, i + this.pageSize), [])));
-      if (keep.length !== waiting.length) {
-        if (confirmed) this.persistence.setMetas(this.seenHistory(confirmed.boot, confirmed.seq));
-        this.saveDeferred(keep);
-      }
-      const late = waiting.length - keep.length;
-      if (ready.length > 0 && late > 0) log?.("info", `Sync: pushed ${late} change${late === 1 ? "" : "s"} that could not be sent earlier`);
+      for (let i = 0; i < removed.length; i += this.pageSize) keep.push(...(await pushValid([], removed.slice(i, i + this.pageSize))));
+      // Immer: Bei gleicher Anzahl können es andere sein (ein vorgezogenes Elternteil kam dazu, ein Kind ging hinaus).
+      if (confirmed) this.persistence.setMetas(this.seenHistory(confirmed.boot, confirmed.seq));
+      this.saveDeferred(keep);
+      const kept = new Set(keep);
+      const sentLate = ready.filter((r) => !kept.has(keyOf(r.kind, r.data.id))).length;
+      if (sentLate > 0) log?.("info", `Sync: pushed ${sentLate} change${sentLate === 1 ? "" : "s"} that could not be sent earlier`);
     }
     /** Bis hier steht der Cursor auf der Platte. */
     let saved = pushed;
@@ -813,7 +872,9 @@ export class SyncClient {
         const kind = e.key.slice(0, i) as RecordKind, id = e.key.slice(i + 1);
         // Nur eine echte Löschung ist eine Löschung. Ein Eintrag ohne Record im Speicher ist eine Zeile, die diese
         // Version nicht lesen kann: nie als Löschung pushen (BSD-16).
-        if (e.deleted) deletions.push(e.deletedStamp ? { kind, id, stamp: e.deletedStamp } : { kind, id });
+        // Ein beschädigter Stempel ist kein fehlender: Ungestempelt gälte die Löschung beim Server ab jetzt und schlüge
+        // jede Bearbeitung. Mit dem ältesten Stempel verliert sie gegen das, was es dort noch gibt.
+        if (e.deleted) deletions.push(e.deletedStamp ? { kind, id, stamp: e.deletedStamp } : e.stampUnreadable ? { kind, id, stamp: { millis: 0, counter: 0, node: "" } } : { kind, id });
         else {
           const r = this.store.record(e.key);
           if (r) {
@@ -853,7 +914,10 @@ export class SyncClient {
     }
     texts.clear();
     if (saved !== pushed) this.persistence.setMeta(PUSHED_KEY, String(pushed));
-    if (pushAll > 0) this.persistence.setMeta(PUSH_ALL_KEY, undefined);
+    if (late > 0) {
+      const open = this.deferredKeys().some((key) => { const e = this.persistence.change(key); return !!e && fromBefore(e); });
+      this.persistence.setMetas({ [PUSH_ALL_KEY]: undefined, [PUSH_ALL_LATE_KEY]: open ? String(late) : undefined });
+    }
 
     // Pull. Hat der Server Tombstones jenseits unseres Cursors entfernt (BSD-104), alles neu holen und
     // löschen, was der Server nicht mehr hat.
@@ -898,6 +962,7 @@ export class SyncClient {
       alive();
       // Erst prüfen, dann anwenden: eine halbe oder widersprüchliche Seite ändert nichts und beendet die Runde.
       if (!page || typeof page !== "object") throw new Error("sync/v2/pull: reply is not an object");
+      this.checkBoot(page.boot);
       const rawRecords = listOf(page.records, "sync/v2/pull: records");
       const rawDeletions = listOf(page.deletions, "sync/v2/pull: deletions");
       if (typeof page.more !== "boolean") throw new Error("sync/v2/pull: missing or invalid more flag");
@@ -916,8 +981,8 @@ export class SyncClient {
       const decoded = decodeRecordList(rawRecords, log);
       const deletions = decodeDeletions(rawDeletions, log);
       /** Im Bereich vorhanden, aber nicht lesbar – für dieses Gerät oder (vom Server gemeldet) für den Server selbst. */
-      const missing = [...decoded.unreadable];
-      let unknown = decoded.unidentified;
+      const missing = [...decoded.unreadable, ...deletions.unreadable];
+      let unknown = decoded.unidentified + deletions.unidentified;
       if (page.unreadable !== undefined && page.unreadable !== null) {
         if (!Array.isArray(page.unreadable)) unknown += 1;
         else {
@@ -934,6 +999,7 @@ export class SyncClient {
       let removed = deletions.keys;
       const present = fullPull ? records.map((r) => keyOf(r.kind, r.data.id)) : [];
       let uncertain = 0;
+      const known = candidates.length;
       if (guarded.size > 0) {
         const hold = (key: RecordKeyString, incoming: Stamp | undefined) => {
           if (!guarded.has(key)) return false;
@@ -951,7 +1017,7 @@ export class SyncClient {
         result.received += records.length + removed.length;
         for (const c of orphanCandidates(this.store, records, removed)) candidates.push(c);
       }
-      return { next, boot: page.boot, more: page.more === true, present, missing, unknown, uncertain };
+      return { arrived: candidates.slice(known), next, boot: page.boot, more: page.more === true, present, missing, unknown, uncertain };
     };
     // Bereiche, die frühere Runden nicht ganz lesen konnten; was diese Runde dazukommt, steht in `fresh`.
     const skippedBefore = fullPull ? [] : this.skippedRanges();
@@ -971,7 +1037,11 @@ export class SyncClient {
         this.saveSkipped([...skippedBefore, ...fresh]);
       }
       after = p.next;
-      this.persistence.setMetas({ ...(fullPull ? {} : { [PULLED_KEY]: String(after) }), ...this.seenHistory(p.boot, after) });
+      // Mit dem Cursor: Bricht der Pull vor der letzten Seite ab, liefert kein späterer diese Blöcke noch einmal –
+      // ohne Elternteil blieben sie unsichtbar.
+      const orphans = fullPull ? [] : orphanedBlocks(this.store, p.arrived);
+      const waitingOrphans = orphans.length > 0 ? { [ORPHANS_WAITING_KEY]: JSON.stringify([...new Set([...this.waitingOrphans(), ...orphans])]) } : {};
+      this.persistence.setMetas({ ...(fullPull ? {} : { [PULLED_KEY]: String(after) }), ...waitingOrphans, ...this.seenHistory(p.boot, after) });
       if (!p.more) break;
     }
     // Nachholen: je Sitzung einmal (nach einem Update ist das die erste Runde), danach höchstens stündlich. Jede
@@ -1003,7 +1073,8 @@ export class SyncClient {
       } else {
         // Lokale Änderungen, die während dieser Runde entstanden (nach dem Push), hat der Server noch nicht: behalten.
         // BSD-220: abgeleitete Änderungen (Echtzeit-Text) kommen über /collab zum Server, nicht über Push: auch behalten.
-        const unpushed = new Set<RecordKeyString>(this.persistence.derivedKeys());
+        // Vom Server zurückgewiesene Einträge (`deferredKeys`) liegen hinter dem Push-Cursor und nur auf diesem Gerät.
+        const unpushed = new Set<RecordKeyString>([...this.persistence.derivedKeys(), ...this.deferredKeys()]);
         for (let cur = pushed, batch = this.persistence.changes(cur, 5000); batch.length > 0; batch = this.persistence.changes(cur, 5000)) {
           for (const e of batch) if (e.local) unpushed.add(e.key);
           cur = batch[batch.length - 1]!.seq;
@@ -1019,16 +1090,15 @@ export class SyncClient {
         }
         if (unreadable.size > 0) log?.("warning", `Sync: full pull had ${unreadable.size} record${unreadable.size === 1 ? "" : "s"} this version can't read; the copies on this device were kept`);
       }
+      const incomplete = unidentified > 0 || unreadable.size > 0 || undecided > 0;
       // Nie unter `oldestSeq`: war die jüngste Änderung des Servers ein inzwischen entfernter Tombstone, liegt `next`
       // darunter – jede weitere Runde wäre wieder ein Voll-Pull (und der Long-Poll antwortete sofort).
-      this.persistence.setMeta(PULLED_KEY, String(Math.max(after, oldest)));
       // Der Cursor geht weiter (sonst liefe der Voll-Pull in jeder Runde); vollständig ist der Stand aber erst, wenn
       // alles lesbar war. Bis dahin bleibt der Voll-Pull geschuldet und läuft je Sitzung einmal.
-      const incomplete = unidentified > 0 || unreadable.size > 0 || undecided > 0;
       // Der Voll-Pull hat alles gelesen, was der Server hat: einzelne gemerkte Bereiche sind damit erledigt (oder
       // stecken im geschuldeten Voll-Pull).
-      this.saveSkipped([]);
-      if (incomplete !== owed) this.persistence.setMeta(FULL_PULL_OWED_KEY, incomplete ? "1" : undefined);
+      // Zusammen: Rückte nur der Cursor vor, wüsste nach einem Abbruch niemand mehr, dass etwas fehlt.
+      this.persistence.setMetas({ [PULLED_KEY]: String(Math.max(after, oldest)), [PULL_SKIPPED_KEY]: undefined, [FULL_PULL_OWED_KEY]: incomplete ? "1" : undefined });
       this.owedTried = true;
     }
     this.tidyTree(candidates);
@@ -1046,12 +1116,7 @@ export class SyncClient {
     const log = this.opts.log;
     const incomplete = this.persistence.meta(FULL_PULL_OWED_KEY) === "1" || this.skippedRanges().length > 0;
     const before = this.persistence.meta(ORPHANS_WAITING_KEY);
-    let waiting: string[] = [];
-    try {
-      const v = JSON.parse(before ?? "[]") as unknown;
-      if (Array.isArray(v)) waiting = v.filter((id) => typeof id === "string");
-    } catch { /* unlesbar: wie leer */ }
-    const orphans = orphanedBlocks(this.store, [...waiting, ...arrived]);
+    const orphans = orphanedBlocks(this.store, [...this.waitingOrphans(), ...arrived]);
     const wait = new Set(orphans.filter((id) => {
       if (incomplete) return true;
       // Das Elternteil liegt auf diesem Gerät, nur kann diese Version es nicht lesen.
@@ -1114,8 +1179,7 @@ export class SyncClient {
       // Erste Verbindung (oder die vorige Adresse hat nie etwas ausgetauscht, siehe `pendingServerChange`): Die Datei
       // gehört ab jetzt zu dieser Adresse. Gebunden wird erst, wenn der Server geantwortet hat.
       if (!info) return;
-      if (bound !== undefined) for (const key of SERVER_CURSOR_KEYS) this.persistence.setMeta(key, undefined);
-      this.persistence.setMeta(SERVER_KEY, this.baseURL);
+      this.persistence.setMetas({ ...(bound !== undefined ? Object.fromEntries(SERVER_CURSOR_KEYS.map((key) => [key, undefined])) : {}), [SERVER_KEY]: this.baseURL });
     }
     this.boot = typeof info?.boot === "string" ? info.boot : undefined;
     if (this.serverChange) {
@@ -1124,23 +1188,45 @@ export class SyncClient {
     }
   }
 
+  private noteRefused(key: RecordKeyString) {
+    this.refused.set(key, { seq: this.persistence.change(key)?.seq, boot: this.boot, at: Date.now(), tries: (this.refused.get(key)?.tries ?? 0) + 1 });
+  }
+
   /** Nach der Zustimmung: Cursor zurück auf Anfang, und der ganze Stand dieses Geräts geht einmal hinaus. */
   private startOver() {
-    // zuerst die Vormerkung: bricht es dazwischen ab, wird höchstens zu viel geschickt
-    this.persistence.setMeta(PUSH_ALL_KEY, String(this.persistence.maxSeq()));
-    for (const key of SERVER_CURSOR_KEYS) if (key !== PUSH_ALL_KEY) this.persistence.setMeta(key, undefined);
+    // Alles oder nichts, samt Adresse: Mit Cursorn auf 0, aber noch der alten Adresse sähe die Datei nach einem Abbruch
+    // wie eine erste Verbindung aus, und die Vormerkung ginge verloren.
+    this.persistence.setMetas({
+      ...Object.fromEntries(SERVER_CURSOR_KEYS.map((key) => [key, undefined])),
+      [PUSH_ALL_KEY]: String(this.persistence.maxSeq()),
+      [FILES_OWED_KEY]: "1",
+      [SERVER_KEY]: this.baseURL,
+    });
   }
 
   /** Kennung des Serverstarts, die `info` in dieser Runde genannt hat. */
   private boot: string | undefined;
 
   private history(): { boot: string; seq: number } | undefined {
+    const text = this.persistence.meta(HISTORY_KEY);
     try {
-      const h = JSON.parse(this.persistence.meta(HISTORY_KEY) ?? "null") as { boot?: unknown; seq?: unknown } | null;
+      const h = JSON.parse(text ?? "null") as { boot?: unknown; seq?: unknown } | null;
       return typeof h?.boot === "string" && Number.isSafeInteger(h.seq) ? { boot: h.boot, seq: h.seq as number } : undefined;
     } catch {
       return undefined;
     }
+  }
+
+  /**
+   * Eine Antwort von einem anderen Serverstart als dem, den `info` in dieser Runde geprüft hat, ändert hier nichts: Der
+   * Server lief vielleicht mit einer Sicherung wieder an, und ein Voll-Pull löschte, was sie noch nicht kennt. Die
+   * nächste Runde (sofort) prüft ihn neu.
+   */
+  private checkBoot(boot: unknown) {
+    // Auch eine Antwort ohne Kennung zählt: Wer sie in `info` nennt, nennt sie auf Wunsch immer.
+    if (this.boot === undefined || boot === this.boot) return;
+    this.rerun = true;
+    throw new Error("The sync server restarted during the sync. Trying again.");
   }
 
   /**
@@ -1181,22 +1267,37 @@ export class SyncClient {
   private heldBack(key: RecordKeyString, incoming: Stamp | undefined): "newer" | "unknown" | undefined {
     if (this.store.record(key)) return undefined;
     const e = this.persistence.change(key);
-    if (!e || !e.local || e.deleted) return undefined;
+    // Auch was nach einem Serverwechsel noch von einem früheren Server hinausgehen soll (`PUSH_ALL_LATE_KEY`).
+    const owed = e && (e.local || (!e.derived && e.seq <= this.persistence.metaInt(PUSH_ALL_LATE_KEY)));
+    if (!owed || e.deleted) return undefined;
     const row = this.persistence.rawStamp(key);
     if (!row) return undefined;
     if (!row.stamp || !incoming) return "unknown";
     return compareStamps(row.stamp, incoming) > 0 ? "newer" : undefined;
   }
 
-  private skippedRanges(): SkippedRange[] {
+  private waitingOrphans(): string[] {
+    const v = this.listMeta(ORPHANS_WAITING_KEY);
+    return v.filter((id): id is string => typeof id === "string");
+  }
+
+  /**
+   * Eine gemerkte Liste. Lässt sich die Datei nicht lesen, wirft es (die Runde endet, die Liste bleibt); nur ein Wert,
+   * der keine Liste ist, gilt als leer.
+   */
+  private listMeta(key: string): unknown[] {
+    const text = this.persistence.meta(key);
     try {
-      const v = JSON.parse(this.persistence.meta(PULL_SKIPPED_KEY) ?? "[]") as unknown;
-      if (!Array.isArray(v)) return [];
-      const ok = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
-      return mergeRanges((v as Partial<SkippedRange>[]).filter((r): r is SkippedRange => !!r && ok(r.after) && ok(r.next) && r.next > r.after));
+      const v = JSON.parse(text ?? "[]") as unknown;
+      return Array.isArray(v) ? v : [];
     } catch {
       return [];
     }
+  }
+
+  private skippedRanges(): SkippedRange[] {
+    const ok = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+    return mergeRanges((this.listMeta(PULL_SKIPPED_KEY) as Partial<SkippedRange>[]).filter((r): r is SkippedRange => !!r && ok(r.after) && ok(r.next) && r.next > r.after));
   }
 
   private saveSkipped(ranges: SkippedRange[]) {
@@ -1205,12 +1306,7 @@ export class SyncClient {
   }
 
   private deferredKeys(): RecordKeyString[] {
-    try {
-      const v = JSON.parse(this.persistence.meta(PUSH_DEFERRED_KEY) ?? "[]") as unknown;
-      return Array.isArray(v) ? v.filter((k): k is RecordKeyString => typeof k === "string" && k.includes(":")) : [];
-    } catch {
-      return [];
-    }
+    return this.listMeta(PUSH_DEFERRED_KEY).filter((k): k is RecordKeyString => typeof k === "string" && k.includes(":"));
   }
 
   private saveDeferred(keys: RecordKeyString[]) {
@@ -1221,14 +1317,20 @@ export class SyncClient {
     this.persistence.setMeta(PUSH_DEFERRED_KEY, unique.length > 0 ? JSON.stringify(unique) : undefined);
   }
 
-  /** /sync/v2/info; `undefined`, wenn die Anfrage scheitert (dann gilt: nichts kompaktiert, keine Zusatzfähigkeiten). */
+  /**
+   * /sync/v2/info; `undefined`, wenn die Anfrage scheitert (dann gilt: nichts kompaktiert, keine Zusatzfähigkeiten). Hat
+   * dieses Gerät schon einen Punkt im Verlauf des Servers gesehen (`HISTORY_KEY`), endet die Runde stattdessen: Rückten
+   * die Cursor ohne diese Auskunft vor, bliebe der Punkt zurück, und eine später zurückgespielte Sicherung fiele nicht auf.
+   */
   private async serverInfo(epoch: number, signal: AbortSignal): Promise<ServerInfo | undefined> {
+    const seen = this.history();
     try {
-      const seen = this.history();
       const info = await this.request<ServerInfo | null>("GET", `sync/v2/info${seen ? `?boot=${encodeURIComponent(seen.boot)}&at=${seen.seq}` : ""}`, undefined, signal, false, epoch);
-      return info && typeof info === "object" ? info : undefined;
+      if (info && typeof info === "object") return info;
+      if (seen) throw new Error("sync/v2/info: reply is not an object");
+      return undefined;
     } catch (e) {
-      if (e instanceof SyncStoppedError) throw e;
+      if (seen || e instanceof SyncStoppedError) throw e;
       return undefined;
     }
   }
@@ -1263,6 +1365,7 @@ export class SyncClient {
   stop() {
     this.stopped = true;
     this.epoch += 1;
+    this.rerun = false;
     this.roundAbort?.abort();
     this.unobserve?.();
     this.unobserve = undefined;

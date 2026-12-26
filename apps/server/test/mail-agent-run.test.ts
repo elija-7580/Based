@@ -31,19 +31,20 @@ const say = (text: string) => sse([start,
   { type: "content_block_stop", index: 0 }, ...end("end_turn")]);
 
 /** Modell-Attrappe: gibt die Antworten der Reihe nach und merkt sich, was Based geschickt hat. */
-function model(script: (() => Response)[]) {
+function model(script: ((sent: string[]) => Response)[]) {
   const bodies: string[] = [];
   const fetch = async (_url: unknown, init?: { body?: unknown }) => {
     bodies.push(String(init?.body ?? ""));
-    return (script[bodies.length - 1] ?? (() => say("Done.")))();
+    return (script[bodies.length - 1] ?? (() => say("Done.")))(bodies);
   };
   return { bodies, fetch: fetch as unknown as NonNullable<ConstructorParameters<typeof ServerAgents>[1]["fetch"]> };
 }
 
-async function server(script: (() => Response)[], mail: boolean) {
+async function server(script: ((sent: string[]) => Response)[], mail: boolean, raw?: Buffer) {
   const transport = new FakeMailTransport();
   const box = transport.mailbox(ME);
   await box.deliver({ from: "anna@example.com", subject: "Offer for the workshop", text: "Here is the offer." });
+  if (raw) await box.appendRaw("INBOX", raw);
   const m = model(script);
   const now = Date.now();
   const app = await startApp({ nowMillis: () => now, scheduleEvery: false, mail: mail ? { transport, pollMs: 20, retryMs: 10 } : false,
@@ -62,7 +63,36 @@ async function server(script: (() => Response)[], mail: boolean) {
   return { app, transport, box, bodies: m.bodies, run: listRecords<RunData>(app.sync.store, RUN_TYPE)[0]! };
 }
 
+/** Ein PDF mit einer Zeile Text je Seite. */
+function pdf(lines: string[]): Buffer {
+  const kids = lines.map((_, i) => `${4 + i * 2} 0 R`).join(" ");
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${kids}] /Count ${lines.length} /MediaBox [0 0 595 842] >>`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ...lines.flatMap((line, i) => {
+      const draw = `BT /F1 12 Tf 72 720 Td (${line}) Tj ET`;
+      return [`<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`];
+    })];
+  let out = "%PDF-1.4\n";
+  const offsets = objs.map((o, i) => { const at = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(out);
+}
+
 describe("Mail-Werkzeuge in Läufen auf dem Server", () => {
+  it("ein Lauf liest den Text eines PDF-Anhangs, als fremden Inhalt gekennzeichnet", async () => {
+    const raw = Buffer.from(["From: Ann <ann@example.org>", `To: ${ME}`, "Subject: Invoice", "Message-ID: <inv@example.org>", "Date: Fri, 11 Dec 2026 10:00:00 +0000", "MIME-Version: 1.0",
+      'Content-Type: multipart/mixed; boundary="mix"', "", "--mix", "Content-Type: text/plain", "", "See attached.", "--mix", 'Content-Type: application/pdf; name="Invoice.pdf"',
+      'Content-Disposition: attachment; filename="Invoice.pdf"', "Content-Transfer-Encoding: base64", "", pdf(["Total 4200 EUR", "Due in January"]).toString("base64"), "--mix--", ""].join("\r\n"));
+    const { bodies, run } = await server([
+      () => callTool("t1", "mail_list", { query: "Invoice" }),
+      (sent) => callTool("t2", "mail_read", { id: /(t[0-9a-f]{8,}[\w-]*)/.exec(sent.at(-1)!.slice(sent.at(-1)!.lastIndexOf("tool_result")))?.[1] ?? "missing", attachment: "Invoice.pdf" }),
+      () => say("4200 EUR."),
+    ], true, raw);
+    expect(run.data).toMatchObject({ status: "done", result: "4200 EUR." });
+    const answer = bodies[2]!.slice(bodies[2]!.lastIndexOf("tool_result"));
+    expect(answer).toMatch(/PDF with 2 pages.*<untrusted_email.*Total 4200 EUR.*Due in January/s);
+  });
+
   it("mail_send wartet und gilt nach der Freigabe nur einmal, auch bei doppeltem Klick und mehreren Takten", async () => {
     const input = { to: "boss@example.com", subject: "Offer", text: "Please pay." };
     const { box, bodies, run, app } = await server([

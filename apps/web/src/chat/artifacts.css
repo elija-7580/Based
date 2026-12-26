@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
    SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 
-.artifact-thumb { flex: 1 0 100%; height: calc(var(--space-8) * 4); overflow: hidden; border-radius: var(--radius-md); background: var(--bg); cursor: pointer; }
-.artifact-thumb iframe { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
+/* So hoch wie das verkleinerte Bild, höchstens diese Höhe (ArtifactThumb.tsx misst daran). */
+.artifact-thumb { position: relative; flex: 1 0 100%; min-width: 0; height: calc(var(--space-8) * 5); max-height: calc(var(--space-8) * 5); overflow: hidden; border-radius: var(--radius-md); background: var(--bg); cursor: pointer; }
+.artifact-thumb iframe { position: absolute; top: 0; left: 50%; transform-origin: top center; display: block; border: 0; pointer-events: none; }
 .artifact-panel {
   flex: 0 1 52%; min-width: 0; min-height: 0; display: flex; flex-direction: column;
   gap: var(--space-2); margin: var(--space-2) var(--space-3) var(--space-3) 0;
@@ -35,7 +36,9 @@ html[data-phone] .artifact-panel button {
 }
 /* Apply the existing small composer layout to its actual column in split view. */
 .chat-main:has(+ .artifact-panel) { container: chat-body / inline-size; }
-.chat-main:has(+ .artifact-panel) .composer-input::placeholder { white-space: nowrap; text-overflow: ellipsis; }
+/* Der Platzhalter selbst darf nicht hinter `:has()` stehen: Chromium rechnet sonst bei jeder Taste den ganzen Chat neu. */
+.chat-main:has(+ .artifact-panel) .composer-input { --hint-wrap: nowrap; --hint-cut: ellipsis; }
+.chat-main .composer-input::placeholder { white-space: var(--hint-wrap, inherit); text-overflow: var(--hint-cut, clip); }
 .artifact-panel > header > :first-child { margin-right: auto; }
 .artifact-panel > .artifact-controls { flex-wrap: wrap; gap: var(--space-1); }
 .artifact-controls > :first-child { margin-right: auto; }

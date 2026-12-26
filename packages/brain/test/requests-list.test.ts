@@ -8,6 +8,13 @@ import { AgentStore, WorkspaceTools, answerToolRequest, openToolRequests, reques
 import { memoryStore } from "./helpers.js";
 
 describe("BSD-609: offene Rückfragen", () => {
+  it("ein Agent aus dem Workspace heißt wie er selbst, auch ohne `requestedBy`", () => {
+    const run = (id: string, agentID: string, by?: string) => ({ id, name: id, updatedAt: 0, data: { kind: "request", status: "needsYou", title: id, agentID, startedAt: 0, approval: { name: "mail_send", callID: "c", arguments: {} }, ...(by ? { requestedBy: { name: by } } : {}) } }) as never;
+    const nameOf = (id: string) => (id === "a1" ? "Researcher" : "Removed agent");
+    expect(openToolRequests([run("x", "a1"), run("y", "gone"), run("z", "a1", "Cursor")], nameOf).map((r) => r.app).sort()).toEqual(["An AI app", "Cursor", "Researcher"]);
+    expect(openToolRequests([run("x", "a1")])[0]!.app).toBe("An AI app");
+  });
+
   it("listet nur offene Anfragen, nennt App und Folge; Ort im Satz an die App", () => {
     const store = memoryStore();
     const tools = new WorkspaceTools(store, { actor: { kind: "agent", name: "Cursor" }, requestPlace: "Based (Settings → Connect AI apps)" });

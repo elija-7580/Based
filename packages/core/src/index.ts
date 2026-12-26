@@ -201,7 +201,7 @@ export type { NotionTransport, NotionResponse, NotionImportOptions as NotionAPII
 // BSD-230: Datei-Verweise auf den synchronisierten Speicher umschreiben.
 export { ASSET_URL_SCHEME, assetIDsInStore, migrateAssetURLBlocks, remapAssetRefs, remapStoreAssets } from "./interop/asset-ids.js";
 export * from "./interop/notion-hybrid/index.js";
-export { graphemes, firstGrapheme, graphemeCount } from "./graphemes.js";
+export { graphemes, firstGrapheme, graphemeCount, cutText } from "./graphemes.js";
 export { BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, contentBlocks, describeButtonAction, effectiveButtonActions, isKnownButtonAction, runButton, setButton } from "./store/button-ops.js";
 export type { ButtonAction, ButtonActionKind, ButtonEffect, ButtonPause, OpenMode, RunButtonOptions } from "./store/button-ops.js";
 export {
@@ -268,6 +268,8 @@ export * as blockCommands from "./editor/commands/index.js";
 export type { BasedClipboard, BlockPlace, DropZone as BlockDropZone, Focus as EditorFocus, TextRange as EditorTextRange } from "./editor/commands/index.js";
 export { createFuzzyIndex, normalizeSearch, type FuzzyFields, type FuzzyIndex } from "./fuzzy.js";
 
+export { dateText } from "./model/dateText.js";
+export { sameJSON } from "./model/property-records.js";
 export { calendarDayStart, localDay, normalizeDate, resolveDate, stampDay, withCalendarDays } from "./model/calendar-day.js";
 // Drive (11.12.2026): Dateien und Ordner als Records auf dem Dateispeicher des Syncs.
 export { DRIVE_DEPTH_MAX, DRIVE_FILE_TYPE, DRIVE_FOLDER_TYPE, DRIVE_NAME_MAX, DRIVE_RECORD_TYPES, DriveStore, driveDescendants, driveIndex, driveName, driveParent, drivePath, driveTrashed, splitExtension } from "./drive/drive.js";

@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { dateText } from "@based/core";
 import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { TaskAssignment } from "./TaskAssignment.js";
@@ -16,6 +17,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { RuntimesView } from "./RuntimesView.js";
+import { ModelName } from "../connections/ConnectionIcon.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
@@ -29,6 +31,7 @@ import "../components/backlinks.css";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { analyticsChoice } from "./analyticsView.js";
 import { analytics, buckets, bucketsLabel, compact, duration, euro, heatmap, metricOf, metricText, METRICS, PERIODS, type Analytics, type AnalyticsRow, type Metric } from "./analytics.js";
 import { ModelPicker } from "../chat/ModelPicker.js";
 import { agentRows, PRESENCE_LABEL, squadRows, workRows, type Presence } from "./model.js";
@@ -92,6 +95,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
     find();
     return () => cancelAnimationFrame(frame);
   }, [target, tab, snap]);
+  /** Der gewählte Agent: „Assign task“ im Kopf meint ihn wie der Knopf an ihm (Astra, 26.12.2026, Befund 4). */
+  const chosen = useRef<string | undefined>(undefined);
   const agentKeys = useRef<((e: KeyboardEvent) => boolean) | undefined>(undefined);
   useTeamKeys(root, { own: agentKeys, tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), [setTab]) });
   const [editing, setEditing] = useState<Editing>();
@@ -127,8 +132,10 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const squads = useMemo(() => (snap ? squadRows(snap) : []), [snap]);
   const work = useMemo(() => (snap && (tab === "squads" || tab === "routines") ? workRows(snap, 12, tab) : []), [snap, tab]);
   // Agents → Runs: Zahl an der Leiste = offene Läufe (wartet auf dich, läuft, eingereiht)
-  const [period, setPeriod] = useState("14");
-  const [metric, setMetric] = useState<Metric>("runs");
+  const [{ period, metric }, choose] = useState(analyticsChoice.get);
+  useEffect(() => analyticsChoice.set({ period, metric }), [period, metric]);
+  const setPeriod = (next: string | ((p: string) => string)) => choose((c) => ({ ...c, period: typeof next === "function" ? next(c.period) : next }));
+  const setMetric = (next: Metric | ((m: Metric) => Metric)) => choose((c) => ({ ...c, metric: typeof next === "function" ? next(c.metric) : next }));
   const stats = useMemo(() => (snap ? analytics(snap, now, PERIODS.find((p) => p.id === period)?.days) : undefined), [snap, now, period]);
   const usage = usePlanUsage();
   const usageWarn = usageWarnings(usage);
@@ -158,7 +165,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         {/* Titel und Aktionen stehen in der einen Kopfzeile der Fläche (AreaTopbar); „N“ drückt die Hauptaktion. */}
         <AreaActions main={!snap || form || (readOnly && (tab === "agents" || tab === "runs")) ? undefined
           // Agents und Runs zeigen Aufgaben: dort vergibt man eine. Einen neuen Agenten legt man am Ende der Agentenliste an.
-          : tab === "agents" ? { label: "Assign task", icon: null, onClick: () => assign("auto") }
+          : tab === "agents" ? { label: "Assign task", icon: null, onClick: () => assign(chosen.current ? { agentID: chosen.current } : "auto") }
           : tab === "runs" ? { label: "Assign task", icon: null, onClick: () => { setTab("agents"); assign("auto"); } }
           : tab === "squads" ? { label: "New squad", onClick: () => setEditing({ kind: "squad" }) }
           : tab === "routines" ? { label: "New routine", onClick: () => setEditing({ kind: "routine" }) }
@@ -185,7 +192,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
 
         {tab === "agents" ? (
           snap ? <AgentsView client={client} snap={snap} now={now} agents={agents} rt={rt} ui={ui} readOnly={readOnly} target={target} request={recipient} onAssign={assign} onAssignDone={() => setRecipient(undefined)}
-            keys={agentKeys} onNavigate={onNavigate} onNewAgent={() => setEditing({ kind: "agent" })} onEdit={(id) => setEditing({ kind: "agent", id })} onMemory={(id) => { setMemoryOf(id); setTab("memory"); }} />
+            keys={agentKeys} chosen={chosen} onNavigate={onNavigate} onNewAgent={() => setEditing({ kind: "agent" })} onEdit={(id) => setEditing({ kind: "agent", id })} onMemory={(id) => { setMemoryOf(id); setTab("memory"); }} />
             : loadError ?? <p className="t-desc" role="status">Loading agents…</p>
         ) : tab === "memory" ? (
           <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />
@@ -335,7 +342,7 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
   );
 }
 
-function AnalyticsTable({ title, rows, testID, metric }: { title: string; rows: readonly AnalyticsRow[]; testID: string; metric: Metric }) {
+function AnalyticsTable({ title, rows, testID, metric, models }: { models?: boolean; title: string; rows: readonly AnalyticsRow[]; testID: string; metric: Metric }) {
   if (!rows.length) return null;
   const ranked = [...rows].sort((a, b) => metricOf(b, metric) - metricOf(a, metric) || a.name.localeCompare(b.name));
   const peak = Math.max(...ranked.map((r) => metricOf(r, metric)), 0) || 1;
@@ -347,7 +354,7 @@ function AnalyticsTable({ title, rows, testID, metric }: { title: string; rows: 
         <tbody>
           {ranked.map((r) => (
             <tr key={r.key}>
-              <th scope="row">{r.name}</th>
+              <th scope="row">{models ? <ModelName model={r.key}>{r.name}</ModelName> : r.name}</th>
               <td className="team-rank"><span className="team-rank-track" aria-hidden="true"><span className="team-rank-bar" style={{ width: `${Math.round((metricOf(r, metric) / peak) * 100)}%` }} /></span></td>
               <td>{r.runs}</td><td>{r.done}</td><td>{r.failed}</td><td>{compact(r.tokens)}</td><td>{euro(r.costEUR)}</td>
             </tr>
@@ -371,10 +378,10 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
   const bars = buckets(a, metric);
   const peak = Math.max(...bars.map((b) => b.value), 0) || 1;
   const mid = Math.floor(bars.length / 2);
-  const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const day = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
   return (
     <section className="team-stats" aria-label="Analytics" data-testid="team-analytics">
-      <p className="t-desc">What your agents did in the last {a.days.length} days: tasks, routines and work the main agent planned. Chats are not counted.</p>
+      <p className="t-desc">What your agents did in the last {a.days.length} days: tasks, routines and work the main agent planned. Chats are not counted; Done and Failed are shares of the finished runs.</p>
       <div className="team-controls">
         <BasedSwitcher label="Period" items={PERIODS.map((p) => ({ id: p.id, label: p.label }))} value={period} onChange={onPeriod} testID="team-period" />
         <BasedSwitcher label="Chart shows" items={METRICS.map((m) => ({ id: m.id, label: m.label }))} value={metric} onChange={(id) => onMetric(id as Metric)} testID="team-metric" />
@@ -384,6 +391,11 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
           <div key={t.label} className="team-tile"><dt className="t-meta">{t.label}</dt><dd><span className="t-section">{t.value}</span>{t.note ? <span className="t-meta">{t.note}</span> : null}</dd></div>
         ))}
       </dl>
+      {/* Was die Balken zählen, wie hoch der höchste ist und was Rot heißt (Astra, 26. 12. 2026, Befund 66) */}
+      {a.empty ? null : <p className="t-meta team-chart-head" data-testid="team-chart-head">
+        <span>{METRICS.find((m) => m.id === metric)!.label} per {a.days.length <= 31 ? "day" : "week"} · highest {metricText(Math.max(...bars.map((b) => b.value)), metric)}</span>
+        {bars.some((b) => b.failed) ? <span className="team-chart-legend"><span className="team-mix-key" data-failed="" aria-hidden="true" />Failed</span> : null}
+      </p>}
       <div className="team-chart" role="img" aria-label={bucketsLabel(a, metric, bars)} data-testid="team-chart" data-dense={bars.length > 20 ? "" : undefined}>
         {bars.map((d, i) => (
           <span key={d.startMs} className="team-chart-day" data-today={d.today ? "" : undefined} title={`${d.label}: ${metricText(d.value, metric)}${d.failed ? `, ${d.failed} failed` : ""}`}>
@@ -398,7 +410,7 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
       </div>
       {a.empty ? <p className="t-desc" data-testid="team-analytics-empty">No runs in this period yet. Assign a task or add a routine, and the numbers show up here.</p> : null}
       <AnalyticsTable title="By agent" rows={a.byAgent} testID="team-by-agent" metric={metric} />
-      <AnalyticsTable title="By model" rows={a.byModel} testID="team-by-model" metric={metric} />
+      <AnalyticsTable title="By model" rows={a.byModel} testID="team-by-model" models metric={metric} />
       {a.failures.length ? (
         <section className="team-failures" aria-label="Failures" data-testid="team-failures">
           <h2 className="t-section">Why runs failed</h2>

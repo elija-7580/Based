@@ -2,6 +2,7 @@
 // Thinking einklappbar, Text als Markdown (lokal gerendert, kein HTML, keine fremden Bilder), Tool-Karten mit Status
 // und Freigabe, Hinweise, Fehler mit Retry, Tokens/Kosten je Antwort (BSD-74).
 import { failureText } from "./failureText.js";
+import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { appearanceStore } from "../appearance.js";
 import { useNow } from "../home/hooks.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
@@ -15,12 +16,14 @@ import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
-import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
+import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
-import { activityOf, blocksOf, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
-import { acpKind, approvalDetail, basedTool, stepPage, stepTarget, targetName, type StepGroup } from "./steps.js";
+import { activityOf, blocksOf, requestIDs, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
+import { ChatRequests } from "./ChatRequests.js";
+import type { StoreClient } from "../worker/client.js";
+import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, type StepGroup } from "./steps.js";
 import { Icon } from "../icons.js";
 import { speakableText } from "./commands.js";
 import { researchQuestion, type RewriteKind } from "./controller.js";
@@ -94,18 +97,27 @@ export function usageLine(u: TurnUsage): string | undefined {
  * Nachrichtenaktionen nach Odysseus (Copy, Edit, Regenerate, Shorter/Simpler, Fork, Read aloud). Ohne: keine Leiste
  * (z. B. Gespräche aus Claude Code, die nur gelesen werden).
  */
-export interface MessageActions {
+export interface MessageActions extends TurnActions {
   /** Eine Antwort läuft: nichts, was den Verlauf ändert. */
   busy: boolean;
+}
+
+/** Ohne `busy`: das kommt über `BusyContext`, damit am Anfang und Ende einer Antwort nur die Leisten neu zeichnen. */
+interface TurnActions {
   schedule?: (text: string) => void;
   edit: (ordinal: number) => void;
-  rewrite: (ordinal: number, kind: RewriteKind) => void;
+  /** `shown`: der Text der Fassung, die gerade zu sehen ist, wenn es nicht die neueste ist. */
+  rewrite: (ordinal: number, kind: RewriteKind, shown?: string) => void;
   fork?: ((ordinal: number) => void) | undefined;
   /** Antwort als Seite im Workspace ablegen (Recherche-Berichte, Entwürfe). */
-  savePage?: ((ordinal: number) => void) | undefined;
+  savePage?: ((ordinal: number, shown?: string) => void) | undefined;
   /** Aus diesem Austausch einen Skill machen (Vorlage für später, nach Odysseus' Skill-Extraktion). */
-  saveSkill?: ((ordinal: number) => void) | undefined;
+  saveSkill?: ((ordinal: number, shown?: string) => void) | undefined;
+  /** Die Aktionen von jetzt: ein offenes Menü behält sie, auch wenn inzwischen ein anderer Chat dasteht. */
+  current?: (() => TurnActions | undefined) | undefined;
 }
+
+const BusyContext = createContext(false);
 
 /** Vorlesen über die Sprachausgabe des Systems; ein Satz zur Zeit, ein zweiter Klick hört auf. */
 function useSpeech(text: string): { supported: boolean; speaking: boolean; toggle: () => void } {
@@ -137,34 +149,39 @@ function CopyButton({ text, what }: { text: string; what: string }) {
   );
 }
 
-function UserActions({ text, ordinal, actions }: { text: string; ordinal: number; actions: MessageActions }) {
+function UserActions({ text, ordinal, actions }: { text: string; ordinal: number; actions: TurnActions }) {
+  const busy = useContext(BusyContext);
   return (
     <div className="chat-actions chat-actions-user" role="toolbar" aria-label="Message actions" data-testid="user-actions">
       <CopyButton text={text} what="message" />
       {actions.schedule && <BasedIconButton label="Schedule this message" icon={<Icon name="calendar" size={16} />} onClick={() => actions.schedule?.(text)} />}
-      <BasedIconButton label="Edit message" tooltip="Edit message (↑ in an empty field edits the last one)" icon={<Icon name="edit" size={16} />} disabled={actions.busy} testID="chat-edit" onClick={() => actions.edit(ordinal)} />
+      <BasedIconButton label="Edit message" tooltip="Edit message (↑ in an empty field edits the last one)" icon={<Icon name="edit" size={16} />} disabled={busy} testID="chat-edit" onClick={() => actions.edit(ordinal)} />
     </div>
   );
 }
 
-function AnswerActions({ text, ordinal, actions, details }: { text: string; details: ReactNode; ordinal: number; actions: MessageActions }) {
+function AnswerActions({ text, earlier, ordinal, actions, details }: { text: string; /** Zu sehen ist eine frühere Fassung. */ earlier: boolean; details: ReactNode; ordinal: number; actions: TurnActions }) {
+  const busy = useContext(BusyContext);
   const speech = useSpeech(text);
+  const shown = earlier ? text : undefined;
   const [menuOpen, setMenuOpen] = useState(false);
   const more = (at: HTMLElement) => {
     setMenuOpen(true);
+    // Alles im Menü gilt dem Chat, in dem es aufging; steht inzwischen ein anderer da, lehnt der es ab (ChatView, `held`).
+    const now = actions.current?.() ?? actions;
     showMenu([
-      { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: actions.busy || !text, run: () => actions.rewrite(ordinal, "shorter") },
-      { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: actions.busy || !text, run: () => actions.rewrite(ordinal, "simpler") },
+      { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: busy || !text, run: () => now.rewrite(ordinal, "shorter", shown) },
+      { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: busy || !text, run: () => now.rewrite(ordinal, "simpler", shown) },
       ...(actions.savePage || actions.saveSkill ? [{ separator: true as const }] : []),
-      ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => actions.savePage?.(ordinal) }] : []),
-      ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: actions.busy || !text, run: () => actions.saveSkill?.(ordinal) }] : []),
-      ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: actions.busy, run: () => actions.fork?.(ordinal) }] : []),
+      ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => now.savePage?.(ordinal, shown) }] : []),
+      ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: busy || !text, run: () => now.saveSkill?.(ordinal, shown) }] : []),
+      ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: busy, run: () => now.fork?.(ordinal) }] : []),
     ], at, { label: "More actions", onClose: () => setMenuOpen(false) });
   };
   return (
     <div className="chat-actions" role="toolbar" aria-label="Answer actions" data-testid="answer-actions">
       {text ? <CopyButton text={text} what="answer" /> : null}
-      <BasedIconButton label="Regenerate" tooltip="Write this answer again" icon={<Icon name="sync" size={16} />} disabled={actions.busy} testID="chat-regenerate" onClick={() => actions.rewrite(ordinal, "again")} />
+      <BasedIconButton label="Regenerate" tooltip="Write this answer again" icon={<Icon name="sync" size={16} />} disabled={busy} testID="chat-regenerate" onClick={() => actions.rewrite(ordinal, "again")} />
       {speech.supported && text ? <BasedIconButton label={speech.speaking ? "Stop reading" : "Read aloud"} icon={<Icon name={speech.speaking ? "stop" : "speaker"} size={16} />} pressed={speech.speaking} testID="chat-speak" onClick={speech.toggle} /> : null}
       {details}
       <BasedIconButton label="More actions" icon={<Icon name="more" size={16} />} menu={{ expanded: menuOpen }} testID="chat-more" onClick={more} />
@@ -204,14 +221,17 @@ export interface ToolUndo {
   run: (callID: string, token: string) => void;
 }
 
+export const PREVIEW_UNCHECKED = "Could not check what this would change.";
+
 /** Titel einer Seite zu ihrer Kennung; ohne Angabe bleibt die Kennung weg. */
 const StepTitles = createContext<(id: string) => string | undefined>(() => undefined);
 
 /**
- * Eine Zeile je Schritt (v13, Punkt 7): Kreis, was der Agent tat, woran. Gleiche Leseschritte stehen einmal mit
- * Anzahl. Das Ergebnis klappt auf; Freigabe, Fehler und „Undo“ stehen an ihrer Zeile.
+ * Eine Zeile je Schritt (v13, Punkt 7): Kreis, was der Agent tat, woran. Gleiche Schritte stehen einmal mit Anzahl. Das
+ * Ergebnis klappt auf; Freigabe und „Undo“ stehen an ihrer Zeile. Ein gescheiterter Zwischenschritt bleibt ruhig: Der
+ * Agent versucht es meist anders. Rot wird erst die ganze Antwort, wenn sie scheitert.
  */
-export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup; approval: PendingApproval | undefined; onAnswer: (id: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
+export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup; approval: PendingApproval | undefined; onAnswer: (key: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
   const [open, setOpen] = useState(false);
   const title = useContext(StepTitles);
   const part = group.parts[0]!;
@@ -221,25 +241,35 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
   const target = targetName(many && !same ? "" : approval && basedTool(approval.call.name) && !acpKind(approval.call.arguments) ? stepTarget({ ...part, input: approval.call.arguments }) : stepTarget(part), title);
   const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
   const result = many ? undefined : undo?.results[part.id];
-  const failed = part.status === "failed";
+  const misses = group.parts.filter((p) => p.status === "failed").length;
+  const failed = misses === group.parts.length;
+  const command = isCommand(part);
+  const output = part.output ? plainOutput(part.output) : "";
   const targets = many && !same ? group.parts.map((p) => targetName(stepTarget(p), title)).filter(Boolean) : [];
-  const more = many && !same ? targets.length > 0 : !!part.output && (!failed || part.output.length > 160);
+  /** Befehle stehen einzeln in der aufgeklappten Zeile, jeder mit seiner Ausgabe. */
+  const nested = many && command;
+  // Was der Befehl selbst war, wenn die Zeile seinen Zweck nennt.
+  const ran = command && !many && !approval && target !== part.toolName.trim() ? part.toolName.trim() : "";
+  const details = [ran, output].filter(Boolean).join("\n\n");
+  const more = nested || (many && !same ? targets.length > 0 : !!details);
   const what = group.label.toLowerCase() + (target ? ` “${target}”` : "");
   const page = many ? undefined : stepPage(part);
   const tool = approval && basedTool(approval.call.name);
   const mail = useMailEnvelope(tool, approval?.call.arguments);
   // Agenten vom Server melden nur eine Zeile, nicht die Mail; ihre Mail fragt der Server im Eingang selbst noch einmal.
   const sends = mail.needed && !acpKind(approval?.call.arguments);
-  const command = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
+  const wanted = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
+  // Ließ sich die Änderung nicht vorausberechnen, steht der Aufruf selbst da.
+  const raw = approval?.unchecked && !wanted ? JSON.stringify(approval.call.arguments, null, 2) : undefined;
   return (
     <div className="chat-step" role="listitem" data-testid="tool-card" data-tool={part.toolName} data-status={part.status} data-count={group.parts.length}>
       <div className="chat-step-row">
-        <StatusCircle state={STEP_STATE[part.status] ?? "done"} size={16} />
+        <StatusCircle state={failed ? "stopped" : misses ? "done" : STEP_STATE[part.status] ?? "done"} size={16} />
         {/* BSD-600: der Name bleibt ganz, nur das Ziel kürzt; ganz lesbar per Tooltip */}
         <span className="chat-step-label">{group.label}</span>
         {target ? <span className="chat-step-target" title={target}>{target}</span> : null}
         {many ? <span className="chat-step-count t-meta">{group.parts.length} times</span> : null}
-        {failed ? <span className="chat-step-failed">Failed</span> : null}
+        {misses ? <span className="chat-step-missed t-meta">{many && !failed ? `${misses} didn’t work` : "Didn’t work"}</span> : null}
         <span className="chat-step-end">
           {page && !(result?.ok && !result.pending) ? <BasedButton variant="ghost" label="Open" ariaLabel={`Open ${target || "page"}`} onClick={() => { window.location.hash = routeToHash({ name: "page", id: page }); }} /> : null}
           {undo && token && (!result || result.pending) ? (
@@ -249,15 +279,21 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
           {more ? <BasedIconButton label={open ? "Hide step details" : "Show step details"} icon={<Icon name={open ? "down" : "forward"} size={16} />} pressed={open} onClick={() => setOpen(!open)} /> : null}
         </span>
       </div>
-      {failed && part.output ? <p className="t-desc chat-step-error" data-short={!open || undefined} role="alert">{part.output}</p> : null}
-      {open && many ? <ul className="chat-step-list t-desc">{targets.map((t, i) => <li key={i}>{t}</li>)}</ul> : null}
-      {open && (!many || same) && part.output && !failed ? <div className="chat-step-output"><CodeBlock code={part.output} language="plaintext" hasLanguageLabel={false} /></div> : null}
+      {failed && !command && !open && output ? <p className="t-desc chat-step-error">{output}</p> : null}
+      {open && nested ? <div className="chat-step-nested" role="list" aria-label={group.label}>
+        {group.parts.map((p) => <StepRow key={p.id} group={{ id: p.id, label: group.label, parts: [p] }} approval={undefined} onAnswer={onAnswer} undo={undo} />)}
+      </div> : null}
+      {open && many && !nested ? <ul className="chat-step-list t-desc">{targets.map((t, i) => <li key={i}>{t}</li>)}</ul> : null}
+      {open && !nested && (!many || same) && details ? <div className="chat-step-output"><CodeBlock code={details} language="plaintext" hasLanguageLabel={false} /></div> : null}
       {result && !result.pending && !result.ok ? <p className="t-desc chat-tool-note" role="status" data-testid="tool-undo-failed">{result.text}</p> : null}
       {approval ? (
-        <>{sends ? <ApprovalDetails input={approval.call.arguments} envelope={mail.envelope} mail /> : <ChangePreview text={approval.preview ?? command} title={approval.preview ? undefined : approval.call.name.trim() === command ? "Command" : "Details"} />}
+        <>{sends ? <ApprovalDetails input={approval.call.arguments} envelope={mail.envelope} mail />
+            : approval.checking && !wanted ? <p className="t-desc" role="status">Checking what would change…</p>
+            : <ChangePreview text={approval.preview ?? wanted ?? raw} title={approval.preview ? undefined : approval.call.name.trim() === wanted ? "Command" : "Details"} />}
+          {!sends && approval.unchecked ? <p className="t-desc chat-tool-note" role="status">{PREVIEW_UNCHECKED}</p> : null}
           {sends && mail.failed ? <p className="t-desc chat-tool-note" role="alert">{MAIL_UNCHECKED}</p> : null}
-          <BasedApproval testID="chat-approval" always={false} checked={!sends || !!mail.envelope} text={command === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
-          onAnswer={(c) => onAnswer(part.id, c !== "deny")} /></>
+          <BasedApproval key={approval.key} testID="chat-approval" always={false} checked={!approval.checking && (!sends || !!mail.envelope)} text={wanted === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
+          onAnswer={(c) => onAnswer(approval.key, c !== "deny")} /></>
       ) : null}
     </div>
   );
@@ -301,7 +337,8 @@ function MessageAbout({ about }: { about: { key: string; label: string } }) {
   return <a className="t-meta chat-about" href={`#${routeToHash(route)}`} title={about.label} data-testid="message-about">About {about.label}</a>;
 }
 
-function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions }: { turn: ChatTurnBuilder; active: boolean; reconnecting: boolean; interrupted: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: MessageActions | undefined }) {
+const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, interrupted, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions, client, requests, onGrow }: { onGrow: () => void; client: StoreClient | undefined; /** Rückfragen dieser Antwort, die noch oder zuletzt hier stehen, durch Leerzeichen getrennt (als Text, damit `memo` greift). */ requests: string; item: Extract<TranscriptItem, { kind: "assistant" }>; active: boolean; reconnecting: boolean; interrupted: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: TurnActions | undefined }) {
+  const turn = item.turn;
   const render = (text: string) => <AnswerMarkdown text={text} streaming={false} />;
   const { turnExtras } = useContext(AnswerHooksContext);
   const count = turn.variants.length + 1;
@@ -310,7 +347,8 @@ function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, a
   const [details, setDetails] = useState<boolean>();
   const expanded = details ?? defaults.agentDetails;
   if (turn.compacted) return <CompactedMarker turn={turn} />;
-  const viewing = shown !== undefined && shown < count - 1 ? turn.variants[shown] : undefined;
+  // Entsteht gerade eine neue Fassung, ist sie zu sehen: Darin kann eine Freigabe warten.
+  const viewing = turn.done && shown !== undefined && shown < count - 1 ? turn.variants[shown] : undefined;
   const usage = usageLine({ ...turn.usage, costUSD: turn.usage.costUSD || turn.costUSD || 0 });
   const meta = viewing ? viewing.model ?? "" : [turn.model, usage].filter(Boolean).join(" · ");
   const plain = turn.done && !viewing && turn.parts.every(p => p.kind === "text");
@@ -321,7 +359,7 @@ function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, a
         <div className="chat-answer-body">
           {count > 1 && turn.done ? <VariantNav index={shown ?? count - 1} count={count} label={versionLabel(turn, viewing)} onMove={setShown} /> : null}
           {actions && !viewing && <Activity turn={turn} meta={meta} active={active} reconnecting={reconnecting} start={start} expanded={expanded} toggle={() => setDetails(!expanded)} />}
-          {!plain && meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
+          {!plain && meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage"><ModelLogo model={(viewing ?? turn).model} />{meta}</span>}
           {viewing ? <div className="chat-text" data-testid="answer-text"><ArtifactText text={viewing.text} render={render} /></div> : blocksOf(turn.parts).map((block) => {
             if (Array.isArray(block)) {
               const rows = shownSteps(block, !actions || expanded, p => approvals.some(a => a.call.id === p.id));
@@ -335,6 +373,7 @@ function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, a
               ? <ArtifactText text={p.text} render={render} />
               : <AnswerMarkdown text={p.text} streaming={p.status === "running"} />}</div> : null;
           })}
+          {client && requests ? <ChatRequests client={client} ids={requests.split(" ")} live={active} onShown={last ? onGrow : undefined} /> : null}
           {!actions && !turn.done && turn.parts.length === 0 ? <span className="t-meta chat-pending" role="status">Based is thinking…</span> : null}
           {turn.notices.map((n, i) => <p key={i} className="t-meta">{n}</p>)}
           {turn.error && turn.stopped ? <p className="t-meta" data-testid="stopped">Stopped.</p> : null}
@@ -345,17 +384,66 @@ function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, a
           {interrupted ? <Banner status="info" title="This answer didn’t finish" description="Based was closed or lost the connection while answering." endContent={<Button label="Retry" onClick={onRetry} />} /> : null}
           {turnExtras?.(ordinal)}
           {plain && meta && <span hidden={!!actions && !expanded} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
-          {actions && turn.done && ordinal > 0 && !(turn.error && !turn.stopped && !turn.text) ? <AnswerActions text={viewing?.text ?? turn.text} ordinal={ordinal} actions={actions}
+          {actions && turn.done && ordinal > 0 && !(turn.error && !turn.stopped && !turn.text) ? <AnswerActions text={viewing?.text ?? turn.text} earlier={!!viewing} ordinal={ordinal} actions={actions}
             details={plain && meta ? <BasedIconButton label="Model and usage" pressed={expanded} icon={<Icon name="model" size={16} />}
               onClick={() => setDetails(!expanded)} /> : null} /> : null}
         </div>
       </div>
     </ChatMessage>
   );
+});
+
+const UserTurn = memo(function UserTurn({ item, ordinal, about, starting, actions }: { item: Extract<TranscriptItem, { kind: "user" }>; ordinal: number; /** Der Bezug steht nur, wenn er sich gegenüber der Nachricht davor geändert hat. */ about: boolean; starting: boolean; actions: TurnActions | undefined }) {
+  const question = researchQuestion(item.text);
+  return (
+    <ChatMessage sender="user">
+      <div className="chat-user">
+        <ChatMessageBubble variant="ghost">
+          {question !== undefined ? <span className="chat-research-tag t-meta" data-testid="research-tag"><Icon name="research" size={12} /> Deep research</span> : null}
+          <span className="chat-user-text" data-testid="user-message"><MentionText text={question ?? item.text} /></span>
+        </ChatMessageBubble>
+        {item.about && about ? <MessageAbout about={item.about} /> : null}
+        <GithubReview text={item.text} />
+        {actions ? <UserActions text={item.text} ordinal={ordinal} actions={actions} /> : null}
+        {starting && <small className="t-desc chat-pending" role="status">Starting…</small>}
+      </div>
+    </ChatMessage>
+  );
+});
+
+/** Gefragt wird nur in der laufenden Antwort: Eine frühere kann einen Schritt mit derselben Kennung haben. */
+const NO_APPROVALS: readonly PendingApproval[] = [];
+
+/**
+ * Dieselben Rückrufe über alle Zeichnungen hinweg: aufgerufen wird immer der neueste. So bleiben die Nachrichten stehen,
+ * wenn nur eine wächst oder im Eingabefeld getippt wird (vorher zeichnete jede Taste den ganzen Verlauf neu).
+ */
+function useSteady(p: { onGrow: (() => void) | undefined; actions: MessageActions | undefined; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void }) {
+  const now = useRef(p);
+  now.current = p;
+  const calls = useMemo(() => ({ onAnswer: (id: string, ok: boolean) => now.current.onAnswer(id, ok), onRetry: () => now.current.onRetry(), onGrow: () => now.current.onGrow?.(), run: (id: string, token: string) => now.current.undo?.run(id, token) }), []);
+  const { actions: a, undo } = p;
+  const any = !!a, schedule = !!a?.schedule, fork = !!a?.fork, savePage = !!a?.savePage, saveSkill = !!a?.saveSkill;
+  const actions = useMemo<TurnActions | undefined>(() => any ? {
+    current: () => now.current.actions,
+    edit: (n) => now.current.actions?.edit(n),
+    rewrite: (n, kind, shown) => now.current.actions?.rewrite(n, kind, shown),
+    ...(schedule ? { schedule: (text: string) => now.current.actions?.schedule?.(text) } : {}),
+    ...(fork ? { fork: (n: number) => now.current.actions?.fork?.(n) } : {}),
+    ...(savePage ? { savePage: (n: number, shown?: string) => now.current.actions?.savePage?.(n, shown) } : {}),
+    ...(saveSkill ? { saveSkill: (n: number, shown?: string) => now.current.actions?.saveSkill?.(n, shown) } : {}),
+  } : undefined, [any, schedule, fork, savePage, saveSkill]);
+  const results = undo?.results, session = undo?.session;
+  const steadyUndo = useMemo<ToolUndo | undefined>(() => results && { results, session, run: calls.run }, [results, session, calls]);
+  return { ...calls, actions, undo: steadyUndo };
 }
 
 const none = () => undefined;
-export function ChatMessages({ items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, title = none }: {
+export function ChatMessages({ items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, client, onGrow, title = none }: {
+  /** Unter der letzten Antwort steht jetzt mehr (nachgeladene Rückfragen). */
+  onGrow?: (() => void) | undefined;
+  /** Zeigt Rückfragen des Agenten mit ihren Knöpfen unter der Antwort; ohne: nur lesen. */
+  client?: StoreClient | undefined;
   /** Nachrichtenaktionen (Edit, Regenerate …); ohne: keine. */
   actions?: MessageActions | undefined;
   /** Titel einer Seite, die ein Schritt nur mit ihrer Kennung nennt. */
@@ -369,14 +457,14 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
   /** Eine letzte Antwort ohne Ende gilt als unterbrochen (die App wurde geschlossen) und lässt sich wiederholen. */
   resumable?: boolean;
   approvals: readonly PendingApproval[];
-  onAnswer: (id: string, ok: boolean) => void;
+  onAnswer: (key: string, ok: boolean) => void;
   onRetry: () => void;
   empty: ReactNode;
 }) {
+  const steady = useSteady({ actions, undo, onAnswer, onRetry, onGrow });
   const lastPrompt = items.findLast(i => i.kind === "user");
   const lastAssistant = items.findLastIndex((i) => i.kind === "assistant");
   // Nummer der Nutzer-Nachricht vor jedem Eintrag (für Zusätze je Turn).
-  // Der Bezug steht nur, wenn er sich gegenüber der Nachricht davor geändert hat.
   const asked: ({ key: string } | undefined)[] = [];
   items.reduce<{ key: string } | undefined>((about, item) => {
     const now = item.kind === "user" ? item.about : about;
@@ -389,28 +477,24 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
     ordinals.push(m);
     return m;
   }, 0);
+  // Fragt eine spätere Antwort dasselbe noch einmal („Already asked“), steht die Freigabe nur dort.
+  const claimed = new Set<string>();
+  const requests = client ? items.map((item) => (item.kind === "assistant" ? requestIDs(item.turn) : [])) : [];
+  for (let i = requests.length - 1; i >= 0; i--) requests[i] = requests[i]!.filter((id) => !claimed.has(id) && !!claimed.add(id));
   return (
+    <BusyContext.Provider value={actions?.busy ?? false}>
     <StepTitles value={title}>
     <ChatMessageList isStreaming={running} density="compact" emptyState={empty} align="top">
-      {items.map((item, i) =>
-        item.kind === "user" ? (
-          <ChatMessage key={item.id} sender="user">
-            <div className="chat-user">
-              <ChatMessageBubble variant="ghost">
-                {researchQuestion(item.text) !== undefined ? <span className="chat-research-tag t-meta" data-testid="research-tag"><Icon name="research" size={12} /> Deep research</span> : null}
-                <span className="chat-user-text" data-testid="user-message"><MentionText text={researchQuestion(item.text) ?? item.text} /></span>
-              </ChatMessageBubble>
-              {item.about && item.about.key !== asked[i - 1]?.key ? <MessageAbout about={item.about} /> : null}
-              <GithubReview text={item.text} />
-              {actions ? <UserActions text={item.text} ordinal={ordinals[i]!} actions={actions} /> : null}
-              {running && i === items.length - 1 && <small className="t-desc chat-pending" role="status">Starting…</small>}
-            </div>
-          </ChatMessage>
-        ) : (
-          <AssistantTurn key={item.id} active={running && !item.turn.done && i === items.length - 1} reconnecting={reconnecting} interrupted={resumable && !running && !item.turn.done && i === items.length - 1} start={lastPrompt?.at} turn={item.turn} last={i === lastAssistant && i === items.length - 1} approvals={approvals} onAnswer={onAnswer} onRetry={onRetry} ordinal={ordinals[i]!} undo={undo} actions={actions} />
-        ),
-      )}
+      {items.map((item, i) => {
+        const end = i === items.length - 1;
+        if (item.kind === "user") return <UserTurn key={item.id} item={item} ordinal={ordinals[i]!} about={item.about?.key !== asked[i - 1]?.key} starting={running && end} actions={steady.actions} />;
+        const active = running && !item.turn.done && end;
+        return <AssistantTurn key={item.id} item={item} active={active} reconnecting={reconnecting && active} interrupted={resumable && !running && !item.turn.done && end} start={active ? lastPrompt?.at : undefined} last={i === lastAssistant && end}
+          approvals={end && approvals.some((a) => item.turn.parts.some((p) => p.id === a.call.id)) ? approvals : NO_APPROVALS} onAnswer={steady.onAnswer} onRetry={steady.onRetry} ordinal={ordinals[i]!} undo={steady.undo} actions={steady.actions}
+          client={client} requests={requests[i]?.join(" ") ?? ""} onGrow={steady.onGrow} />;
+      })}
     </ChatMessageList>
     </StepTitles>
+    </BusyContext.Provider>
   );
 }

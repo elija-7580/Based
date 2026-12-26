@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { expect, it, vi } from "vitest";
-import { accountConfigured, passwordHint, recoverAccount, SecondFactorNeeded, signIn, thisDeviceName } from "./account.js";
+import { accountConfigured, newRecoveryCodes, passwordHint, recoverAccount, SecondFactorNeeded, signIn, thisDeviceName } from "./account.js";
 
 it("names this device for the device list", () => {
   expect(thisDeviceName("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", false)).toBe("Safari on Mac");
@@ -40,6 +40,7 @@ it("signs in to a device token and explains refusals", async () => {
 
 it("checks a new password before it is sent", () => {
   expect(passwordHint("short")).toMatch(/12/);
+  expect(passwordHint(" \t".repeat(8))).toMatch(/spaces/);
   expect(passwordHint("long enough password", "long enough passwort")).toMatch(/match/);
   expect(passwordHint("long enough password", "long enough password")).toBeUndefined();
 });
@@ -56,4 +57,24 @@ it("asks for the second factor only when the server says the password was right"
   expect(seen).toEqual([undefined, "123456"]);
   const wrong = await signIn("https://sync.example", "a@b.c", "x", (async () => Response.json({ error: "Wrong email or password" }, { status: 401 })) as typeof fetch).catch((e: unknown) => e);
   expect(wrong).not.toBeInstanceOf(SecondFactorNeeded);
+});
+
+it("confirms new recovery codes once they have arrived", async () => {
+  const seen: [string, unknown][] = [];
+  let answer: Record<string, unknown> = { recoveryCodes: ["a-b"], batch: "b1" };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    seen.push([new URL(url).pathname, JSON.parse(String(init.body))]);
+    if (url.endsWith("/received")) throw new Error("offline");
+    return Response.json(answer);
+  });
+  try {
+    const server = { url: "https://sync.example", token: "bdo_abc" } as Parameters<typeof newRecoveryCodes>[0];
+    // Geht die Bestätigung verloren, stehen die Codes trotzdem da.
+    expect((await newRecoveryCodes(server, "pw")).recoveryCodes).toEqual(["a-b"]);
+    expect(seen).toEqual([["/account/v1/recovery-codes", { current: "pw", keepUntilReceived: true }], ["/two-factor/v1/codes/received", { batch: "b1" }]]);
+    // Ein älterer Server schickt kein `batch`: nichts zu bestätigen.
+    seen.length = 0; answer = { recoveryCodes: ["c-d"] };
+    await newRecoveryCodes(server, "pw");
+    expect(seen).toHaveLength(1);
+  } finally { vi.unstubAllGlobals(); }
 });

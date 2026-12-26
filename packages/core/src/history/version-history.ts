@@ -296,7 +296,9 @@ export class VersionHistory {
 
   private object(hash: string): Uint8Array | undefined {
     const s = this.storage.getObject(hash);
-    return s && decompressObject(s);
+    const data = s && decompressObject(s);
+    // Der Name ist der Hash des Inhalts: Beschädigtes oder Abgeschnittenes gilt als fehlend, nicht als kürzere Version.
+    return data && versionHash(data) === hash ? data : undefined;
   }
 
   /** Inhalt einer Version. Fehlende oder unlesbare Objekte stehen in `missing` statt still zu fehlen. */
@@ -352,7 +354,8 @@ export class VersionHistory {
     for (const m of this.storage.manifests()) {
       live.add(m);
       const d = this.object(m);
-      if (!d) continue;
+      // Unlesbar: Welche Objekte diese Version braucht, ist unbekannt. Dann wird nichts weggeräumt.
+      if (!d) return 0;
       for (const line of decoder.decode(d).split("\n")) {
         const tab = line.indexOf("\t");
         if (tab >= 0) live.add(line.slice(tab + 1));

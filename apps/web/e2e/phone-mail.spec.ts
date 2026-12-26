@@ -5,7 +5,7 @@
 // Geprüft wird, was das Web beschreibt, was ein Tipp dort bewirkt und was wirklich an den Mailserver geht.
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
-import { act, bars, openShell, part, type Part, type Row, type Shell } from "./native-shell.js";
+import { act, back, bars, openShell, part, type Part, type Row, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
 
@@ -49,7 +49,9 @@ test("Die Liste beschreibt sich, nichts ist doppelt gezeichnet", async ({ page }
   expect(l.title).toBe("Mail");
   expect(l.views.find((v) => v.on)?.id).toBe("inbox");
   expect(l["detail"]).toMatch(/unread$/);
-  expect(l.sections[0]!.title).toBe("Today");
+  // Die neueste Mail ist 24 Minuten alt: kurz nach Mitternacht ist sie von gestern (CI, 26.12.2026, 0:02 Uhr).
+  const viennaDay = (ms: number) => new Date(ms).toLocaleDateString("en-CA", { timeZone: "Europe/Vienna" });
+  expect(l.sections[0]!.title).toBe(viennaDay(Date.now() - 24 * 60_000) === viennaDay(Date.now()) ? "Today" : "Yesterday");
   expect(l.scopes!.map((s) => s.id)).toEqual(["all", "work", "home"]);
   expect(await row(page, "t-numbers")).toMatchObject({ title: "Lena Hoffmann", detail: "Quarterly numbers are in", unread: true, marks: ["paperclip"] });
   expect((await row(page, "t-numbers"))!.preview).toContain("the Q4 numbers are attached");
@@ -112,7 +114,7 @@ test("Eine Unterhaltung: Zitat getrennt, Kopf mit Zurück, Anhang als Datei", as
   expect(b.back).toBeTruthy();
   expect(b.actions.map((a) => a.label)).toEqual(expect.arrayContaining(["Archive", "More"]));
   await expect.poll(() => part(page, "connected")).toMatchObject({ page: t.links });
-  await page.evaluate(() => { const s = window as unknown as Shell; s.basedBars!["press"]!(s.bars!.back!); });
+  await back(page);
   await expect.poll(async () => (await bars(page))?.screen).toBe("list:mail");
   const n = await openThread(page, "t-numbers");
   expect(n.messages[0]!.files!.map((f) => f.name)[0]).toBe("Q4-report.pdf");
@@ -212,7 +214,10 @@ test("Ohne Konto führt ein Knopf zum Formular im Web, danach steht die Liste wi
   await expect.poll(async () => (await list(page))?.empty).toMatchObject({ title: "No mail account yet", button: "Add account" });
   await act(page, "list", "clear");
   await expect(page.getByTestId("mail-account-dialog")).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+  // Der leere Schirm ist weg. Dazwischen steht kurz keiner, dann zeigt iOS das Formular aus dem Spiegel (NativePanel.tsx).
+  await expect.poll(async () => (await bars(page))?.screen).not.toBe("list:mail");
+  await expect.poll(async () => JSON.stringify(await part(page, "panel"))).toContain("Email address");
+  expect(await list(page)).toBeNull();
 });
 
 test("Neuer Ordner über das Menü der Liste", async ({ page }) => {

@@ -3,7 +3,7 @@
 // sortieren, filtern, gruppieren, verstecken, duplizieren, löschen.
 import { useContext, useEffect, useState } from "react";
 import {
-  ADDABLE_PROPERTY_TYPES, CALCULATION_LABELS, ENUMS, NUMBER_FORMAT_LABELS, NUMBER_FORMATS, PROPERTY_TYPE_LABELS, addOption, addProperty,
+  ADDABLE_PROPERTY_TYPES, CALCULATION_LABELS, ENUMS, Formula, NUMBER_FORMAT_LABELS, NUMBER_FORMATS, PROPERTY_TYPE_LABELS, addOption, addProperty,
   changePropertyType, conversionLoss, deleteOption, deleteProperty, duplicateProperty, filledCellCount, makeRelationTwoWay, plainText,
   placeProperty, relationLimitViolations, renameProperty, setFilter, setGroupBy, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup,
   setPropertyAutofill, setSorts, titleOf, updateOption, updateProperty, visiblePropertyIDs, wouldCreateRollupCycle,
@@ -17,6 +17,12 @@ import { useResultType } from "./FilterEditor.js";
 
 const DATE_FORMATS: [string, string][] = [["", "Full date"], ["MMM D, YYYY", "Month day, year"], ["MM/DD/YYYY", "Month/Day/Year"], ["DD/MM/YYYY", "Day/Month/Year"], ["YYYY/MM/DD", "Year/Month/Day"], ["YYYY-MM-DD", "ISO"]];
 const COLORS = ENUMS.TColor.filter((c) => !c.endsWith("Background"));
+
+/** Schreibfehler in einer Formel, auch ohne eine Zeile, an der sie sich ausrechnen ließe. */
+export function formulaSyntaxError(src: string): string | undefined {
+  if (!src.trim()) return undefined;
+  try { new Formula(src); return undefined; } catch (e) { return e instanceof Error ? e.message : String(e); }
+}
 
 export function TypeMenu({ current, onPick }: { current?: string; onPick: (type: string) => void }) {
   return (
@@ -66,7 +72,7 @@ function FormulaConfig({ p }: { p: PropertySchema }) {
   const { store, db, engine } = useDB();
   const [src, setSrc] = useState(p.formula ?? "");
   const first = engine.store.children("d:" + db.id)[0];
-  const err = first ? (engine.valueById(first, p.id), engine.error(first, p.id)) : undefined;
+  const err = first ? (engine.valueById(first, p.id), engine.error(first, p.id))?.message : formulaSyntaxError(p.formula ?? "");
   return (
     <div className="dbui-config-section">
       <MenuLabel>Formula</MenuLabel>
@@ -75,7 +81,7 @@ function FormulaConfig({ p }: { p: PropertySchema }) {
         <span className="dbui-hint">{db.properties.filter((x) => x.id !== p.id).slice(0, 6).map((x) => `prop("${x.name}")`).join(" · ")}</span>
         <button type="button" className="dbui-btn primary" onClick={() => updateProperty(store, db.id, p.id, (x) => { x.formula = src; }, "Edit formula")}>Done</button>
       </div>
-      {err && src === p.formula && <p className="dbui-hint danger" role="alert">{err.message}</p>}
+      {err && src === p.formula && <p className="dbui-hint danger" role="alert">{err}</p>}
     </div>
   );
 }
@@ -130,7 +136,13 @@ function RollupConfig({ p }: { p: PropertySchema }) {
   const target = rel?.relation ? store.databases.get(rel.relation.databaseID) : undefined;
   const fn = cfg?.function ?? "showOriginal";
   const targetProp = cfg?.targetPropertyID ?? target?.properties[0]?.id ?? "title";
-  const save = (relationPropertyID: string, targetPropertyID: string, f: string) => setRollup(store, db.id, p.id, { relationPropertyID, targetPropertyID, function: f });
+  // Eine Wahl, mit der die Property von sich selbst abhinge, wird nicht übernommen; der Hinweis nennt den Grund.
+  const [refused, setRefused] = useState(false);
+  const save = (relationPropertyID: string, targetPropertyID: string, f: string) => {
+    const bad = wouldCreateRollupCycle(store, db.id, p.id, relationPropertyID, targetPropertyID);
+    setRefused(bad);
+    if (!bad) setRollup(store, db.id, p.id, { relationPropertyID, targetPropertyID, function: f });
+  };
   if (!rel) return <p className="dbui-hint">Add a relation first.</p>;
   const cycle = wouldCreateRollupCycle(store, db.id, p.id, rel.id, targetProp);
   return (
@@ -150,7 +162,7 @@ function RollupConfig({ p }: { p: PropertySchema }) {
           {Object.entries(CALCULATION_LABELS).filter(([k]) => k !== "none").map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
       </label>
-      {cycle && <p className="dbui-hint danger" role="alert">This rollup would depend on itself.</p>}
+      {(cycle || refused) && <p className="dbui-hint danger" role="alert">This rollup would depend on itself.</p>}
       {!cfg && <button type="button" className="dbui-btn" onClick={() => save(rel.id, targetProp, fn)}>Apply</button>}
     </div>
   );
@@ -196,7 +208,10 @@ export function PropertyMenu({ p, view, anchor, onClose, onAutofill }: { p: Prop
   const rt = useResultType();
   const [page, setPage] = useState<"main" | "type" | "config">("main");
   const [confirm, setConfirm] = useState<{ message: string; label: string; run: () => void } | null>(null);
-  const [name, setName] = useState(p.name);
+  // Nur, was hier getippt wurde: sonst schriebe das Schließen den alten Namen über einen, der inzwischen von einem
+  // anderen Gerät oder durch ⌘Z kam.
+  const [typed, setName] = useState<string>();
+  const name = typed ?? p.name;
   const isTitle = p.type === "title";
   const order = view.type === "table" && !isTitle ? visiblePropertyIDs(view, db) : [];
   const at = order.indexOf(p.id);
@@ -217,13 +232,13 @@ export function PropertyMenu({ p, view, anchor, onClose, onAutofill }: { p: Prop
     else run();
   };
   return (
-    <Popover anchor={anchor} onClose={() => { if (name.trim() && name !== p.name) renameProperty(store, db.id, p.id, name); onClose(); }} className="dbui-property-menu" label={`Property ${p.name}`}>
+    <Popover anchor={anchor} onClose={() => { if (typed !== undefined) renameProperty(store, db.id, p.id, typed); onClose(); }} className="dbui-property-menu" label={`Property ${p.name}`}>
       {page === "main" && (
         <>
           <div className="dbui-option-field">
             <span className="dbui-menu-icon" aria-hidden><Icon name={PROPERTY_ICONS[p.type] ?? "text"} /></span>
             <input className="dbui-input bare" aria-label="Property name" value={name} disabled={locked} onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") { renameProperty(store, db.id, p.id, name); } }} />
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); renameProperty(store, db.id, p.id, name); setName(undefined); onClose(); } }} />
           </div>
           {!locked && !isTitle && <MenuItem icon={<Icon name="settings" />} onClick={() => setPage("type")} hint={PROPERTY_TYPE_LABELS[p.type] ?? p.type} testID="property-type">Type</MenuItem>}
           {!locked && ["select", "multiSelect", "status", "formula", "relation", "rollup", "number", "date", "createdTime", "lastEditedTime", "uniqueID"].includes(p.type) &&

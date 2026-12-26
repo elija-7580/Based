@@ -11,6 +11,8 @@
 }
 .work-progress > div { display: grid; align-content: space-between; gap: var(--space-1); }
 .work-progress strong { font-variant-numeric: tabular-nums; }
+/* „56 Needs you“: im Knopf steht die Zahl als Zeichen, ohne Abstand klebte sie am Wort. */
+.work-progress .astryx-button strong { margin-inline-end: var(--space-1); }
 .work-progress .work-zero, .work-progress .astryx-button {
   display: flex; gap: var(--space-1); align-items: center; justify-content: center;
   padding-inline: 0; min-width: 0; min-height: var(--control-md); width: 100%;
@@ -33,9 +35,9 @@ html:not([data-phone]) .home {
   .home-title .t-greeting { line-height: 1.3; font-size: clamp(1.25rem,2.6cqi,1.65rem); }
   .home-inner { max-width: 94rem; margin-inline: auto; gap: var(--space-5); }
   .home-agenda { background: none; padding: var(--space-2) 0 var(--space-3); border-radius: 0; border-block: 1px solid var(--line); }
-  .home-agenda-head { align-items: center; flex-wrap: nowrap; }
-  .home-agenda-head nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
-  .home-agenda .agenda-strip:not(:has([data-active])) { display: grid; }
+  /* Reicht die Breite nicht, rutschen die Knöpfe unter die Überschrift; seitlich gerollt wird hier nie (Elijá 26.12.2026). */
+  .home-agenda-head { align-items: center; }
+  .home-agenda .agenda-strip:not([data-chosen]) { display: grid; }
   .home-agenda-head h2 { margin: 0; }
   .home-agenda-head .astryx-button { flex: none; padding-inline: var(--space-2); }
   .home-side { border-left: thin solid var(--line); padding-inline-start: var(--space-5); min-height: 0; }
@@ -134,10 +136,11 @@ html:not([data-phone]) .home {
   .home-needs li { cursor: pointer; }
   .home-needs li + li { border-block-start: 1px solid var(--line); }
   .home-needs .based-approval, .home-needs .based-approval-actions { flex-wrap: nowrap; }
-  .home-needs .based-approval { min-height: var(--space-8); }
+  /* Die Zeile reicht so weit wie „Projects“, die Knöpfe bleiben bei ihrer Bitte. */
+  .home-needs .based-approval { min-height: var(--space-8); max-width: 46rem; }
   .home-needs .based-approval-text { flex-basis: 0; }
-  /* Breite Fenster: Allow und Deny bleiben bei dem, was sie erlauben (25.12.2026). */
-  .home-needs { container: needs / inline-size; max-width: 46rem; }
+  /* Rechts bündig mit „Projects“ darunter (Elijá 26.12.2026: leerer Streifen neben der Agenda); die Linie je Zeile führt zum Knopf. */
+  .home-needs { container: needs / inline-size; }
   .home-needs-more { display: block; margin-inline-start: var(--space-4); }
   .home-agenda-head nav .astryx-button { color: var(--muted); }
   .home-group-label > span:first-child { color: var(--ink); font-weight: var(--weight-heading); }
@@ -170,7 +173,10 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
   html:not([data-phone]) .home .home-list .based-fit { flex-wrap: nowrap; }
   html:not([data-phone]) .home .home-list .based-row-desc { flex: 1 0 4rem; }
   html:not([data-phone]) .home .home-list :is([data-kind="due"], [data-kind="event"]) .based-row-title { flex-grow: 1; }
-  html:not([data-phone]) .home .home-list :is([data-kind="due"], [data-kind="event"]) .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  html:not([data-phone]) .home .home-list :is([data-kind="due"]:not([data-source]), [data-kind="event"]) .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  /* Gleicher Name in zwei Datenbanken: die Quelle entscheidet, welche gemeint ist, und bekommt höchstens zwei Fünftel. */
+  html:not([data-phone]) .home .home-list [data-source] .based-row-title { flex: 1 1 0; }
+  html:not([data-phone]) .home .home-list [data-source] .based-row-desc { flex: 0 1 auto; max-width: 40%; }
   /* Fertiges sagt mit seinem Ergebnis etwas, ein halbes Wort davon nicht: es steht unter dem Titel. */
   html:not([data-phone]) .home .home-list [data-kind="finished"] .based-fit { flex-wrap: wrap; height: auto; padding-block: var(--space-1); line-height: var(--space-5); }
   html:not([data-phone]) .home .home-list [data-kind="finished"] :is(.based-row-title, .based-row-desc) { flex: 0 0 100%; }
@@ -179,7 +185,10 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
    dann der rote Kreis; der Grund steht in der Vorschau und für den Vorleser weiter in der Zeile. */
 @container agenda (max-width: 15rem) {
   html:not([data-phone]) .home .home-list .based-row-title { flex-grow: 1; }
-  html:not([data-phone]) .home .home-list .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  html:not([data-phone]) .home .home-list [data-kind]:not([data-source]) .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  /* Neben der Quelle blieben dem Titel zehn Buchstaben: sie steht hier darunter, wie bei Fertigem. */
+  html:not([data-phone]) .home .home-list [data-source] .based-fit { flex-wrap: wrap; height: auto; padding-block: var(--space-1); line-height: var(--space-5); }
+  html:not([data-phone]) .home .home-list [data-source] :is(.based-row-title, .based-row-desc) { flex: 0 0 100%; max-width: 100%; }
 }
 @container home (max-width: 60rem) {
   /* Schmal: die Suche steht ohnehin in der Leiste. */
@@ -207,11 +216,17 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
 }
 /* Niedrige Fenster: solange niemand schreibt, ist das Eingabefeld eine Zeile; Projekt und Modell kommen mit dem Fokus. */
 @media (max-height: 43rem) {
-  html:not([data-phone]) .home .home-dock:not(:focus-within, :has([aria-expanded="true"], .composer-input:not(:placeholder-shown))) {
-    .home-planner, .composer-field > .based-inline-status { display: none; }
-    .composer-field { flex-flow: row wrap; align-items: center; padding-block: var(--space-1); }
-    .composer-input { flex: 1; width: auto; min-width: 0; }
-    .composer-bar { flex: none; }
+  /* Der Zustand steht als Eigenschaft am Feld selbst: mit Nachfahren hinter `:not(:has(…))` rechnete Safari die ganze Seite neu. */
+  html:not([data-phone]) .home .home-dock:not([data-focus], :has([aria-expanded="true"], .composer-input:not(:placeholder-shown))) {
+    --dock-planner: none; --dock-status: none; --dock-flow: row wrap; --dock-align: center; --dock-pad: var(--space-1);
+    --dock-input: 1; --dock-input-width: auto; --dock-input-min: 0; --dock-bar: none;
+  }
+  html:not([data-phone]) .home .home-dock {
+    .home-planner { display: var(--dock-planner, contents); }
+    .composer-field > .based-inline-status { display: var(--dock-status, flex); }
+    .composer-field { flex-flow: var(--dock-flow, column); align-items: var(--dock-align, normal); padding-block: var(--dock-pad, var(--space-3) var(--space-2)); }
+    .composer-input { flex: var(--dock-input, none); width: var(--dock-input-width, 100%); min-width: var(--dock-input-min, auto); }
+    .composer-bar { flex: var(--dock-bar, 0 1 auto); }
   }
   html:not([data-phone]) .home { .home-top { padding-block-start: var(--space-3); } .home-greet > .home-sentence { display: none; } .home-main { padding-block-start: var(--space-3); } .home-bottom { padding-block-end: var(--space-2); } }
 }
@@ -221,6 +236,7 @@ html[data-phone] .home .home-dock .composer-input { flex: 1; min-width: 0; paddi
 html[data-phone] .home .home-dock .composer-bar { flex: none; gap: var(--space-1); }
 html[data-phone] .home .home-bottom { position: sticky; bottom: calc(-1 * var(--space-3)); order: 9; z-index: 1; background: var(--bg); margin-inline: calc(-1 * var(--space-3)); padding: var(--space-2) var(--space-3) var(--space-3); border-top: 1px solid var(--line); box-shadow: 0 var(--space-7) 0 var(--bg); }
 html[data-phone] .home .home-dock .composer { padding: 0; background: none; }
-html[data-phone] .home .home-dock:not(:focus-within, :has([aria-expanded="true"])) .home-planner { display: none; }
+html[data-phone] .home .home-dock:not([data-focus], :has([aria-expanded="true"])) { --dock-planner: none; }
+html[data-phone] .home .home-dock .home-planner { display: var(--dock-planner, flex); }
 html[data-phone] .home:not([data-selected]) .home-main > :is(.work-views, .home-list, .home-empty, .home-keys) { order: 2; }
 html[data-phone] .home:not([data-selected]) .home-side { order: 1; }

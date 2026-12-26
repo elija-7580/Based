@@ -25,8 +25,10 @@ type Props = {
   ready: boolean;
   readOnly: boolean;
   onNavigate: (route: Route) => void;
+  /** Aus einem Projekt heraus: steht als Projekt schon da. */
+  projectID?: string;
 };
-export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, ready, readOnly, onNavigate }: Props) {
+export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, ready, readOnly, onNavigate, projectID }: Props) {
   const root = useRef<HTMLElement>(null);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -36,7 +38,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
   const [note, setNote] = useState("");
   const [recipient, setRecipient] = useState("auto");
   const [deviceID, setDeviceID] = useState("");
-  const [project, setProject] = useState("");
+  const [project, setProject] = useState(projectID ?? "");
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<TaskHit[]>();
@@ -53,8 +55,27 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     field?.focus({ preventScroll: true });
     root.current?.scrollIntoView({ block: "nearest" });
   };
+  // Angefangenes gehört dem, für den es geschrieben war: Wer abbricht und einem anderen etwas gibt, beginnt leer; beim
+  // selben Empfänger steht der Text wieder da (Astra, 26.12.2026, Befund 11).
+  // Je Empfänger ein Stapel: ein von Hand mitgenommener Text verdrängt den nicht, der dort schon angefangen war.
+  const kept = useRef({ key: "auto", texts: new Map<string, { draft: string; note: string }[]>() });
+  const written = useRef({ draft, note });
+  written.current = { draft, note };
+  const isBlank = (t: { draft: string; note: string }) => !t.draft.trim() && !t.note.trim();
+  /** Den zuletzt angefangenen Text für den jetzigen Empfänger ins Feld holen. */
+  const takeKept = () => {
+    const mine = kept.current.texts.get(kept.current.key)?.pop();
+    setDraft(mine?.draft ?? "");
+    setNote(mine?.note ?? "");
+  };
   useEffect(() => {
     if (!requested) return;
+    const key = requested.to === "auto" ? "auto" : recipientKey(requested.to), k = kept.current;
+    if (key !== k.key || isBlank(written.current)) {
+      if (!isBlank(written.current)) k.texts.set(k.key, [...(k.texts.get(k.key) ?? []), written.current]);
+      k.key = key;
+      takeKept();
+    }
     setRecipient(requested.to === "auto" ? "auto" : recipientKey(requested.to));
     setError(undefined);
     // Das Bild kann spät kommen (Safari unter Last): Wer inzwischen selbst weitergegangen ist, behält seinen Fokus.
@@ -77,6 +98,12 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     }, () => { if (active) setError("Couldn’t load tasks. Try another search."); }), query ? 120 : 0);
     return () => { active = false; clearTimeout(timer); };
   }, [client, existing, query]);
+  // Von Hand umgestellt: das Geschriebene geht mit und gehört ab jetzt dem neuen Empfänger, nicht mehr dem vorigen.
+  const pickRecipient = (next: string) => {
+    kept.current.key = next;
+    setRecipient(next);
+    setError(undefined);
+  };
   const search = (value: string) => {
     // A slower response must never assign the previous search result.
     setQuery(value);
@@ -91,6 +118,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     if (!existing && !draft.trim()) return setError("Say what should be done.");
     if (existing && !picked) return setError("Choose a task.");
     pending.current = true;
+    const from = kept.current.key;
     setBusy(true);
     setError(undefined);
     try {
@@ -103,9 +131,12 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
         if (note.trim()) setError("Already assigned. These instructions weren’t sent. Choose another recipient or open the run.");
         return;
       }
-      setRecipient("auto");
+      const moved = kept.current.key !== from;
+      // Steht inzwischen ein anderer Empfänger da, gehört das Feld ihm; das Abgeschickte liegt dann obenauf beim vorigen.
+      if (moved) kept.current.texts.get(from)?.pop();
+      else pickRecipient("auto");
       onAssigned(result.run.id, result.run.data.agentID ?? MAIN_AGENT_ID);
-      if (existing) { setNote(""); search(""); setMode("new"); } else setDraft("");
+      if (existing) { if (!moved) setNote(""); search(""); setMode("new"); } else if (!moved) setDraft("");
       window.dispatchEvent(new Event("based:relations-changed"));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn’t assign the task.");
@@ -129,7 +160,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
       <BasedSwitcher label="Which task" items={[{ id: "new", label: "New task" }, { id: "existing", label: "Existing task" }]} value={mode}
         disabled={busy} onChange={v => { if (v !== mode) { setMode(v); search(""); } }} testID="team-assign-mode" />
       <BasedPicker label="To" options={options} defaultValue="auto"
-        value={recipient} onChange={v => { if (!pending.current) { setRecipient(v); setError(undefined); } }} testID="team-assign-to" />
+        value={recipient} onChange={v => { if (!pending.current) pickRecipient(v); }} testID="team-assign-to" />
       <DevicePicker snap={snap} value={deviceID} onChange={v => { if (!pending.current) setDeviceID(v); }} />
       {projects.length || project ? <BasedPicker label="Project" options={[{ id: "", label: "None" }, ...projects.map(p => ({ id: p.id, label: p.name }))]}
         value={project} onChange={v => { if (!pending.current) { setProject(v); setError(undefined); } }} testID="team-assign-project" /> : null}

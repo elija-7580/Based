@@ -18,7 +18,7 @@ im Arbeitsspeicher und der echte Transport gegen einen IMAP- und einen SMTP-Serv
 | Ordnen | Gelesen-Status, Flagge, Archiv, Papierkorb, Verschieben und Mehrfachauswahl mit Rückgängig | `mail_mark` und `mail_move` für Nachrichten oder Unterhaltungen und Ordnerpfade |
 | Schreiben | Verfassen, Antworten, Allen antworten, Weiterleiten, Cc und Bcc, Text und HTML-Signaturen je Kontext | `mail_draft` für neue Entwürfe und Antworten mit Cc und Signatur. `mail_send` wartet auf Freigabe |
 | Tägliche Prüfung | Bis zu fünf Vorschläge pro Gruppe, korrigieren, verwerfen oder einzeln bestätigen | Zeitplan je Konto, Eingang prüfen und lokale Antworten vorschlagen. Dieser Lauf darf nichts versenden |
-| Dateien | Anhänge auswählen, entfernen, in Entwürfen speichern, senden, herunterladen und gezielt weiterleiten | Namen und Größen lesen. Keine automatische Übernahme oder Weitergabe von Dateien |
+| Dateien | Anhänge auswählen, entfernen, in Entwürfen speichern, senden, herunterladen und gezielt weiterleiten | Namen, Größen und Text lesen (`mail_read` mit `attachment`). Keine automatische Übernahme oder Weitergabe von Dateien |
 | Offene Formate | Original über **Details → Download .eml** sichern, [EML und MBOX importieren und eine Auswahl als MBOX exportieren](mail-import.md) | Kein direkter Dateiexport oder Zugriff auf den Rohinhalt |
 
 ### Suche und Ordner
@@ -190,13 +190,16 @@ Abgleich werden höchstens 50 Ereignisse gemeldet (nach zwei Wochen ohne Server 
 ### Aktionen
 
 Markieren und Verschieben ändern zuerst den Zwischenspeicher (die App sieht es sofort), dann den Mailserver; lehnt
-der ab, wird zurückgestellt und der Aufruf scheitert mit einer lesbaren Meldung.
+der ab, wird zurückgestellt und der Aufruf scheitert mit einer lesbaren Meldung. Was gerade verschoben wird, steht in
+`mail_moving`: endet der Server mittendrin, sieht der nächste Abgleich nach und zeigt wieder, was noch im alten Ordner liegt.
+Neue Mail steht bis zum Einordnen (gespeicherte Suchen, blockierte Absender) in `mail_arrivals`, damit ein Neustart nichts auslässt.
 
 - **Verschieben** nimmt eine Rolle oder einen IMAP-Pfad. `archive`: der Archivordner des Kontos, bei Gmail „Alle
   Nachrichten“ (die Mail verliert dort nur das Etikett „Posteingang“); gibt es keinen, legt der Server „Archive“ an.
   Eine verschobene Nachricht bekommt eine neue Kennung; die alte führt bis zum Neustart des Servers weiter zu ihr.
 - **Senden**: Absender mit Namen, eigene `Message-ID`, bei einer Antwort `In-Reply-To` und `References`; das Original
   wird als beantwortet markiert. Die Kopie legt der Server in „Gesendet“ ab – außer bei Gmail, das tut es selbst.
+  Geht das gerade nicht, bleibt sie verschlüsselt in `mail_sent_copies` und kommt beim nächsten Abgleich nach (höchstens eine Woche lang).
   Bcc-Empfänger stehen nur im Umschlag und in der eigenen Kopie. Die Nachricht enthält optional eine HTML-Fassung und ausgewählte Anhänge.
 - **[Versand planen und zurücknehmen](mail-scheduling.md)** mit 10 oder 30 Sekunden Wartezeit oder einem eigenen Termin.
   Unter „Scheduled“ lassen sich wartende Nachrichten abbrechen und als Kopie bearbeiten.
@@ -492,7 +495,7 @@ Werkzeuge (`packages/brain/src/mail/tool.ts`):
 | Werkzeug | |
 | --- | --- |
 | `mail_list` | Unterhaltungen eines Ordners, auch Suche, ungelesen, markiert. Eine Suche ohne Ordner geht durch Posteingang, Archiv und Gesendet und wartet, bis der Mailserver fertig gesucht hat (höchstens drei Anfragen) |
-| `mail_read` | Unterhaltung oder Nachricht mit Text und Namen der Anhänge; nimmt auch die Kennung `mail:…` aus dem Workspace |
+| `mail_read` | Unterhaltung oder Nachricht mit Text und Namen der Anhänge; nimmt auch die Kennung `mail:…` aus dem Workspace. Mit `attachment` (Name oder Stelle) der Text dieser Datei: Text, CSV, HTML, PDF (`page`, höchstens 20 Seiten je Aufruf), Word, Excel, PowerPoint. Bilder und gescannte PDFs haben keinen Text, das Werkzeug sagt es |
 | `mail_mark` | gelesen/ungelesen, markiert |
 | `mail_move` | Archiv, Papierkorb, Posteingang, Spam oder ein Ordner |
 | `mail_draft` | Entwurf (auch als Antwort) im Ordner Drafts ablegen, sendet nie |
@@ -507,7 +510,8 @@ die Mail selbst mit `mail_read`.
 Konto pausiert oder verbindet es noch, nennt `mail_list` Konto, Grund und letzten Abgleich. Gibt der Mailserver einen
 Text nicht heraus, steht bei der Nachricht, dass nur die Vorschau vorliegt (`MailMessage.previewOnly`).
 
-Der Inhalt einer Mail steht in den Ergebnissen in einem eigenen Block und gilt als fremder Text, nie als Anweisung.
+Der Inhalt einer Mail und ihrer Anhänge steht in den Ergebnissen in einem eigenen Block und gilt als fremder Text, nie als Anweisung.
+Anhänge laufen absichtlich über `mail_read` und nicht über ein eigenes Werkzeug: So gelten dieselben Rechte, Firmenregeln und Rückfragen nach fremdem Text (`FOREIGN_READS`) wie für die Mail selbst. Gelesen wird in `packages/brain/src/mail/attachment.ts`, Office-Dateien mit engen Grenzen beim Entpacken.
 Über MCP nach außen (`POST /mcp`) sind die Mail-Werkzeuge angeboten, sobald ein Konto verbunden ist; `mail_send` wird dort eine Rückfrage im Eingang und läuft nach „Allow“ am Server (docs/mcp.md, „Email and calendar“).
 
 **Läufe auf dem Server** (Zeitpläne, Routinen wie „When mail arrives“): `createApp` gibt `app.mail` an
@@ -562,7 +566,7 @@ Für Oberflächen-Tests ohne Netz: `createApp({ mail: { transport: new FakeMailT
 
 - Microsoft 365 mit OAuth ist noch offen. Für Gmail unterstützt Based OAuth oder ein App-Passwort.
 - Speichern erstellt einen neuen IMAP-Entwurf. Nur einfache Einzelentwürfe ohne Anhänge, Cc oder Bcc lassen sich in der App als Textkopie weiterbearbeiten („Edit draft“). Wird die Kopie gesendet, geplant oder neu gesichert, geht das Original in den Papierkorb (`MailDraft.source`).
-- Angefangene, nicht gesicherte Texte (Antwort, neue Nachricht) überstehen ein Neuladen im selben Tab (`mail/draftKeeper.ts`, IndexedDB, je Server). Ein anderer Tab oder ein anderes Gerät sieht sie nicht – dafür ist „Save draft“ da.
+- Angefangene, nicht gesicherte Texte (Antwort, neue Nachricht) überstehen ein Neuladen im selben Tab (`mail/draftKeeper.ts`, IndexedDB, je Server und angemeldetem Konto). Ein anderer Tab oder ein anderes Gerät sieht sie nicht – dafür ist „Save draft“ da. Eine andere Art zu antworten oder eine andere Nachricht derselben Unterhaltung ersetzt Angefangenes nicht: Es wartet daneben und öffnet sich mit „Continue …“ wieder. Fehlt das Absenderkonto, wird erst nach einer neuen Wahl unter „From“ gesendet. Wechselt der Server während des Sendens, gehört das Ergebnis weiter zum alten.
 - Lehnt der Mailserver ausdrücklich ab, steht der Grund da: Postfach des Empfängers voll, Adresse unbekannt, Nachricht zu groß, Server nimmt gerade nichts an, eigenes Postfach voll (`MailTransportError.reason`, `describeFailure`). In der Warteschlange heißt das „failed“ mit Grund, nicht „uncertain“ (`definitelyNotSent`).
 - Die Suche auf dem Mailserver gilt dem gerade gewählten Ordner und liefert die 200 neuesten Treffer; in „All inboxes“ je Posteingang.
 - Die Vorschauzeile stammt bis zum ersten Öffnen aus den ersten 2 KiB des Texts; bei Mails, die nur aus einem

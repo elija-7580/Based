@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { CalDavFetch } from "@based/brain/calendar";
-import { CalDavAccounts } from "../src/caldav.js";
+import { CalDavClient, type CalDavFetch } from "@based/brain/calendar";
+import { CalDavAccounts, limitedText } from "../src/caldav.js";
 import { auth, startApp } from "./helpers.js";
 
 /** Kleinster CalDAV-Server: ein Kalender „Home“, Dateien im Speicher. */
@@ -35,6 +35,18 @@ afterEach(async () => {
 });
 
 describe("CalDAV am Server", () => {
+  it("die Anmeldung geht nur an https-Adressen, auch wenn der Server eine andere nennt; Antworten sind begrenzt", async () => {
+    const asked: string[] = [];
+    const client = new CalDavClient({ server: "https://cal.example/", user: "me", password: "pw" }, async (url) => {
+      asked.push(url);
+      return { status: 207, headers: { get: () => null }, text: async () => `<d:multistatus xmlns:d="DAV:"><d:response><d:href>/</d:href><d:propstat><d:prop><d:current-user-principal><d:href>http://cal.example/p/</d:href></d:current-user-principal></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>` };
+    });
+    await expect(client.calendars()).rejects.toThrow(/not secure/);
+    expect(asked).toEqual(["https://cal.example/"]);
+    expect(await limitedText(new Response("Größe"), 10)).toBe("Größe");
+    await expect(limitedText(new Response("x".repeat(11)), 10)).rejects.toThrow(/too large/);
+  });
+
   it("Konto hinzufügen prüft die Anmeldung; Werkzeug über /calendar/v1/tool legt Termine an", async () => {
     const f = fake();
     const app = await startApp({ caldav: { fetch: f.fetch, allowHttp: true } });

@@ -31,7 +31,7 @@ import type { NewRun, RunPatch } from "./store.js";
 const isMemories = (a: Pick<RunApproval, "callID" | "name">) => a.name === "remember" && a.callID.startsWith(MEMORIES_CALL);
 
 /** Werkzeuge, die fremden Text in den Lauf holen, und Abrufe im Web, die danach eine Freigabe brauchen. */
-const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue", "calendar_events", "calendar_find", "computer_read"]);
+const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue", "calendar_events", "calendar_find", "computer_read", "cloud_drive_read_text"]);
 /** Auch Dateien aus Google Drive (Werkzeugnamen von Googles MCP-Server) können von anderen stammen. */
 const readsForeign = (name: string) => FOREIGN_READS.has(name) || /^mcp__.+__(?:read_file_content|download_file_content)$/.test(name);
 /** Anlässe, deren Titel schon fremder Text ist: der Lauf fragt von Anfang an. */
@@ -175,48 +175,47 @@ export class AgentRunner {
     return [...this.running.keys()];
   }
 
-  approve(runID: string, callID: string, ok: boolean) {
+  /** `false`: Die Antwort kam nicht mehr an (schon beantwortet, geändert, oder ein anderes Fenster hält den Lauf). */
+  approve(runID: string, callID: string, ok: boolean): Promise<boolean> {
     const a = this.approvals.find((x) => x.runID === runID && x.call.id === callID);
-    if (!a) {
-      void this.approveStored(runID, callID, ok);
-      return;
-    }
+    if (!a) return this.approveStored(runID, callID, ok);
     this.approvals = this.approvals.filter((x) => x !== a);
     a.resolve(ok);
     this.o.onChange?.();
+    return Promise.resolve(true);
   }
 
   /**
    * BSD-168: Freigabe für einen Lauf, dessen Prozess weg ist. Erlauben → der Lauf wird wieder eingereiht und setzt mit
    * seinem Transkript fort (genau dieser Aufruf ist dann vorab erlaubt). Ablehnen → der Lauf endet mit Hinweis.
    */
-  private async approveStored(runID: string, callID: string, ok: boolean) {
+  private async approveStored(runID: string, callID: string, ok: boolean): Promise<boolean> {
     const s = this.stored.find((x) => x.runID === runID && x.call.id === callID);
-    if (!s) return;
+    if (!s) return false;
     this.stored = this.stored.filter((x) => x !== s);
     this.o.onChange?.();
     const b = this.o.backend;
     const run = await this.run(runID);
-    if (!run || run.data.status !== "needsYou" || run.data.approval?.callID !== callID) return;
+    if (!run || run.data.status !== "needsYou" || run.data.approval?.callID !== callID) return false;
     const expectedApproval = run.data.approval;
-    if (expectedApproval.server !== s.server || expectedApproval.name !== s.call.name || !canonicalEqual(expectedApproval.arguments, s.call.arguments)) return;
+    if (expectedApproval.server !== s.server || expectedApproval.name !== s.call.name || !canonicalEqual(expectedApproval.arguments, s.call.arguments)) return false;
     // Rückfrage eines Werkzeugs (endgültig löschen …): kein Lauf zum Fortsetzen, der Host führt den Aufruf aus.
     if ((run.data.kind as string) === "request") {
       await b.resolveRequest?.(runID, ok);
-      return;
+      return true;
     }
     // Wartet der Lauf noch lebendig in einem anderen Tab, entscheidet der (sonst liefen zwei Engines).
     const lease = run.data.lease;
-    if (lease && lease.owner !== this.owner && toMs(lease.until) >= this.now()) return;
+    if (lease && lease.owner !== this.owner && toMs(lease.until) >= this.now()) return false;
     if (!ok) {
       // Gesammelte Merksätze abgelehnt: die Arbeit ist getan, der Lauf endet mit seinem Ergebnis (auch am Server, sync.ts).
-      if (isMemories(expectedApproval)) await b.updateRun(runID, { expectedApproval, status: "done", approval: null, lease: null, resume: null });
-      else await b.updateRun(runID, { expectedApproval, status: "failed", result: `Stopped: you declined ${s.call.name}.`, approval: null, lease: null, resume: null });
-      return;
+      if (isMemories(expectedApproval)) return !!await b.updateRun(runID, { expectedApproval, status: "done", approval: null, lease: null, resume: null });
+      return !!await b.updateRun(runID, { expectedApproval, status: "failed", result: `Stopped: you declined ${s.call.name}.`, approval: null, lease: null, resume: null });
     }
     const queued = await b.updateRun(runID, { expectedApproval, status: "queued", approval: null, lease: null, resume: { ...expectedApproval, ok: true } });
     // Serverwerkzeuge haben andere Konten als lokale Werkzeuge. Auch offline keinesfalls lokal senden.
     if (queued?.data.status === "queued" && !expectedApproval.server && onAgentDevice(queued.data, this.o.deviceID, this.o.pinnedOnly)) void this.start(runID);
+    return !!queued;
   }
 
   /**
@@ -542,7 +541,7 @@ export class AgentRunner {
       });
       if (expired) return;
       if (!engine) {
-        await update({ status: "failed", result: "No model is set up. Settings → Connections → AI models: sign in to a plan or add a key.", lease: null });
+        await update({ status: "failed", result: "No model is set up. Settings → Models: sign in to a plan or add a key.", lease: null });
         return;
       }
       if (!chatID) chatID = (await b.chatCreate(run.name || "Agent run")).id;

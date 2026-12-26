@@ -33,6 +33,11 @@ const HINTS: Readonly<Record<string, readonly string[]>> = {
 const words = (text: string) => norm(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 /** Kurze Wörter („app“, „ios“) nur ganz, sonst träfe „app“ auch „appointment“. */
 const hits = (word: string, hint: string) => (hint.length <= 4 ? word === hint || word === hint + "s" : word.startsWith(hint));
+/** Kommt der Name als ganzes Wort (oder ganze Wortfolge) vor? „App“ steckt nicht in „appointments“. */
+const mentions = (text: string, name: string) => {
+  const wanted = words(name).join(" ");
+  return !!wanted && ` ${words(text).join(" ")} `.includes(` ${wanted} `);
+};
 
 const agentFor = (team: Team, role: string): AgentSuggestion => {
   const draft = templates[role]!;
@@ -62,8 +67,8 @@ const PRESETS: readonly { id: string; name: string; how: string; roles: readonly
 
 /** Fertige Squads: zuerst laufende Projekte, die noch keinen haben, dann die Vorlagen. */
 export function suggestSquads(snap: Pick<AgentSnapshot, "agents" | "squads" | "projects">, limit = 3): SquadSuggestion[] {
-  const squads = (snap.squads ?? []).map((q) => norm(q.name));
-  const covered = (name: string) => squads.some((q) => q.includes(norm(name)));
+  const squads = (snap.squads ?? []).map((q) => q.name);
+  const covered = (name: string) => squads.some((q) => norm(q) === norm(name) || mentions(q, name));
   const projects = snap.projects.filter((p) => p.data.status === "active" && p.name.trim() && !covered(p.name)).slice(0, 2).map((p) => {
     const roles = rolesFor(p.name + " " + (p.data.goal ?? ""));
     // Ein Projekt braucht jemanden, der den Überblick hält.
@@ -101,8 +106,9 @@ export const SQUAD_SYSTEM = [
 ].join(" ");
 
 export function squadPrompt(o: { snap: Pick<AgentSnapshot, "agents" | "projects">; name: string; how: string; current: readonly string[] }): string {
-  const text = norm(o.name + " " + o.how);
-  const projects = o.snap.projects.filter((p) => p.name.trim().length > 2 && text.includes(norm(p.name))).slice(0, 3);
+  // Nur genannte Projekte: ein Teilwort trüge das Ziel eines unbeteiligten Projekts zum Modell.
+  const text = o.name + " " + o.how;
+  const projects = o.snap.projects.filter((p) => p.name.trim().length > 2 && mentions(text, p.name)).slice(0, 3);
   return JSON.stringify({
     squad: o.name.trim().slice(0, 60), brief: o.how.trim().slice(0, 2500), inSquad: o.current,
     projects: projects.map((p) => ({ name: p.name, goal: p.data.goal?.slice(0, 1500) })),
@@ -119,7 +125,9 @@ export function parseSquad(answer: string, team: Team): SquadSuggestion {
   const text = (v: unknown, max: number) => (typeof v === "string" && !/\p{Cf}/u.test(v) ? v.trim().slice(0, max) : "");
   const out: AgentSuggestion[] = [];
   const names = new Set<string>();
-  for (const item of raw.agents.slice(0, SQUAD_MEMBERS_MAX) as Record<string, unknown>[]) {
+  for (const item of raw.agents as Record<string, unknown>[]) {
+    // Gezählt wird, was brauchbar ist; Leeres und Doppeltes nimmt niemandem den Platz.
+    if (out.length >= SQUAD_MEMBERS_MAX) break;
     const name = text(item?.name, 60);
     if (!name || names.has(norm(name))) continue;
     names.add(norm(name));

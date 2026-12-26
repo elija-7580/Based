@@ -111,6 +111,8 @@ export class AcpEngine implements ChatEngine {
   private async turn(request: ChatRequest, signal: AbortSignal, emit: (e: ChatEvent) => void): Promise<void> {
     if (signal.aborted) throw new AbortError();
     const c = await this.ensureSession();
+    // Während Start und Anmeldung gestoppt: der Auftrag geht nicht mehr hinaus.
+    if (signal.aborted) throw new AbortError();
     const sessionId = c.sessionId!;
     emit({ type: "started", model: this.o.agent.name, sessionID: sessionId });
 
@@ -171,10 +173,10 @@ export class AcpEngine implements ChatEngine {
       case "toolCallUpdate": {
         let t = tools.get(u.id);
         if (!t) { t = { title: u.title ?? "tool", input: {}, diffs: [], output: undefined }; tools.set(u.id, t); emit({ type: "toolUse", id: u.id, name: t.title, input: {} }); }
-        if (u.diffs.length > 0 || (u.title && u.title !== t.title)) {
+        if (u.diffs.length > 0 || (u.title && u.title !== t.title) || (u.rawInput !== undefined && !sameRaw(t.input, u.rawInput))) {
           t.diffs = [...t.diffs, ...u.diffs];
           t.title = u.title ?? t.title;
-          t.input = withDiffs(t.input, u.diffs);
+          t.input = withDiffs(u.rawInput === undefined ? t.input : withRaw(t.input, u.rawInput), u.diffs);
           emit({ type: "toolUse", id: u.id, name: t.title, input: t.input });
         }
         if (u.output !== undefined) t.output = u.output;
@@ -210,6 +212,7 @@ export class AcpEngine implements ChatEngine {
   }
 
   private async permission(req: AcpPermissionRequest, signal: AbortSignal, emit: (e: ChatEvent) => void): Promise<string | undefined> {
+    if (signal.aborted) return undefined;
     const p = typeof this.o.permissions === "function" ? this.o.permissions() : this.o.permissions;
     const d = autoDecide(req, p ?? new Permissions(), { sandboxed: this.o.sandboxed === true });
     if (d.effect !== "ask") {
@@ -218,6 +221,7 @@ export class AcpEngine implements ChatEngine {
     }
     emit({ type: "permissionRequest", id: req.toolCallId, name: req.title });
     const chosen = await this.o.inbox.ask(this.o.agent.name, askedOnce(req), signal);
+    if (signal.aborted) return undefined;
     // Während der Frage gesperrt: ablehnen, auch wenn jemand zugestimmt hat.
     const now = typeof this.o.permissions === "function" ? this.o.permissions() : this.o.permissions;
     const late = autoDecide(req, now ?? new Permissions(), { sandboxed: this.o.sandboxed === true });
@@ -226,6 +230,10 @@ export class AcpEngine implements ChatEngine {
     return late.optionId;
   }
 }
+
+/** Claude Code meldet einen Aufruf zuerst leer und reicht seine Eingabe nach; ohne sie hieße der Schritt nur „Run tool“. */
+const withRaw = (input: JSONValue, rawInput: JSONValue): JSONValue => ({ ...(input && typeof input === "object" && !Array.isArray(input) ? input : {}), rawInput });
+const sameRaw = (input: JSONValue, rawInput: JSONValue): boolean => JSON.stringify((input as { rawInput?: JSONValue } | null)?.rawInput) === JSON.stringify(rawInput);
 
 function withDiffs(input: JSONValue, diffs: readonly AcpDiff[]): JSONValue {
   if (diffs.length === 0) return input;

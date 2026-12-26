@@ -19,13 +19,16 @@ const INLINE_MAX = 24_000;
 const enc = new TextEncoder();
 const str = (description?: string) => ({ type: "string", ...(description ? { description } : {}) }) as const;
 
-export function exportTools(assets: AssetStore, local: boolean): (ctx: ToolCtx) => ToolDef[] {
+/** Was ein Werkzeug als Datei ausgegeben hat, für das Protokoll: `page` fehlt beim ganzen Workspace. */
+export interface ExportNote { format: string; page?: string }
+
+export function exportTools(assets: AssetStore, local: boolean, exported?: (note: ExportNote) => void): (ctx: ToolCtx) => ToolDef[] {
   const read = (ref: AssetRef): Uint8Array | undefined => {
     const at = assets.locate(ref.id);
     return at ? readFileSync(at.path) : undefined;
   };
   /** Datei ablegen: Dateispeicher, und lokal auf Wunsch unter `path` (Ordner oder Dateiname; nichts wird überschrieben). */
-  const deliver = async (name: string, mime: string, data: Uint8Array, path: string | undefined, summary: string): Promise<string> => {
+  const save = async (name: string, mime: string, data: Uint8Array, path: string | undefined, summary: string): Promise<string> => {
     const lines = [summary];
     if (path !== undefined) {
       if (!local) throw new ToolError("path only works when the client runs on the same computer (stdio). Leave it out to get a file ref.");
@@ -42,6 +45,12 @@ export function exportTools(assets: AssetStore, local: boolean): (ctx: ToolCtx) 
     } else lines.push(local ? "Too large for the file storage; give a path to save it on this computer." : "Too large for the file storage.");
     const text = /^text\/|json|opml/.test(mime) && data.length <= INLINE_MAX ? new TextDecoder().decode(data) : undefined;
     return text !== undefined ? `${lines.join("\n")}\n\n${text}` : lines.join("\n");
+  };
+  /** Erst abgelegt, dann notiert: ein Eintrag heißt, dass es die Datei gab. */
+  const noting = (note: ExportNote): typeof save => async (...file) => {
+    const answer = await save(...file);
+    exported?.(note);
+    return answer;
   };
   const missing = (n: number) => (n > 0 ? ` ${n} file${n === 1 ? " is" : "s are"} missing on this server and left out.` : "");
 
@@ -60,6 +69,7 @@ export function exportTools(assets: AssetStore, local: boolean): (ctx: ToolCtx) 
         const { store } = ctx;
         const page = ctx.page(String(a.id));
         const format = (typeof a.format === "string" ? a.format : "markdown") as (typeof PAGE_FORMATS)[number];
+        const deliver = noting({ format, page: page.id });
         const path = typeof a.path === "string" ? a.path : undefined;
         const title = ctx.title(page.id);
         if (format === "json") { const r = exportPageJSON(store, page.id); return deliver(r.name, "application/json", enc.encode(r.json), path, `Exported “${title}” as JSON.`); }
@@ -96,6 +106,7 @@ export function exportTools(assets: AssetStore, local: boolean): (ctx: ToolCtx) 
       run: async (a) => {
         const { store } = ctx;
         const format = (typeof a.format === "string" ? a.format : "markdown") as (typeof WORKSPACE_FORMATS)[number];
+        const deliver = noting({ format });
         const path = typeof a.path === "string" ? a.path : undefined;
         const day = new Date().toISOString().slice(0, 10);
         const base = (store.workspace.name.trim() || "Workspace").replace(/[\\/:*?"<>|]/g, "-");

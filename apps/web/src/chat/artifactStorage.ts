@@ -52,7 +52,7 @@ export function previewInputs(result?: string, state?: Snapshot, ticket?: string
   }
   if (!state || !ticket) return "";
   // App code may explicitly save JSON. Standard named controls are also restored
-  // for simpler generated forms. Never automatically capture login or file fields.
+  // for simpler generated forms. Controls sharing a name are numbered; the first keeps the plain key. Never automatically capture login or file fields.
   return `<script>(() => {
     const saved = ${scriptData(state)}, ticket = ${scriptData(ticket)};
     const fields = () => Array.from(document.querySelectorAll('input,textarea,select')).filter(el =>
@@ -60,6 +60,7 @@ export function previewInputs(result?: string, state?: Snapshot, ticket?: string
       /^(text|number|checkbox|radio|range|date|time|color|textarea|select-one)$/.test(el.type) &&
       !/password|secret|token|credit|card|cvc|cc-|api.key|pin|otp/i.test(el.id+" "+el.name));
     const key = el => JSON.stringify([el.type,el.id,el.name,el.type==="radio" || el.type==="checkbox" ? el.value : ""]);
+    const keyed = () => { const seen = Object.create(null); return fields().map(el => { const k = key(el), n = seen[k] = (seen[k] || 0) + 1; return [n > 1 ? k + "#" + n : k, el]; }); };
     let queued = false;
     const send = () => {
       if (queued) return;
@@ -67,7 +68,7 @@ export function previewInputs(result?: string, state?: Snapshot, ticket?: string
       setTimeout(() => {
         queued = false;
         const controls = Object.create(null);
-        for (const el of fields()) controls[key(el)] = /^(checkbox|radio)$/.test(el.type) ? el.checked : el.value;
+        for (const [k, el] of keyed()) controls[k] = /^(checkbox|radio)$/.test(el.type) ? el.checked : el.value;
         let raw;
         try { raw = JSON.stringify({controls,value:window.basedState}); } catch {}
         parent.postMessage({ticket,raw:raw && raw.length<=${STATE_LIMIT} ? raw : null}, "*");
@@ -76,8 +77,8 @@ export function previewInputs(result?: string, state?: Snapshot, ticket?: string
     window.basedState = saved.value;
     window.saveBasedState = value => { window.basedState = value; send(); };
     addEventListener("DOMContentLoaded", () => {
-      for (const el of fields()) {
-        const value = saved.controls[key(el)];
+      for (const [k, el] of keyed()) {
+        const value = saved.controls[k];
         if (typeof value === "boolean") el.checked = value;
         else if (typeof value === "string") el.value = value;
         else continue;

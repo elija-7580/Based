@@ -12,7 +12,7 @@ import { PhoneCapture } from "./PhoneCapture.js";
 import { openPhoneNew, PHONE_CREATE, PHONE_PLUS, phoneNewEntries } from "./phoneNew.js";
 import type { MenuEntry } from "@based/ui/native";
 import type { PaletteCommand } from "../components/NewPalette.js";
-import { PHONE_ASK, PHONE_SEARCH, PHONE_SECTION, QUICK_NOTE } from "./phoneEvents.js";
+import { openPhoneAsk, PHONE_SEARCH, PHONE_SECTION, QUICK_NOTE } from "./phoneEvents.js";
 import { phoneGestures, phoneShortcut } from "./phonePrefs.js";
 import { capsuleNavigation, currentArea, phoneNavigation, PLACE_LABEL, type Area } from "./navigation.js";
 import { destination, placeIcon } from "./places.js";
@@ -20,7 +20,7 @@ import type { StoreClient } from "../worker/client.js";
 import type { History, Route } from "../shell/router.js";
 import { usePhoneHistory } from "./usePhoneHistory.js";
 import { barsPort, followBars } from "../mobile/nativeBars.js";
-import { closeNativeSearch, nativeScreens } from "../mobile/nativeScreens.js";
+import { closeNativeSearch } from "../mobile/nativeScreens.js";
 import { systemSymbol } from "../mobile/systemSymbols.js";
 import { scrollBehavior } from "../shell/motion.js";
 import "./phone.css";
@@ -29,9 +29,6 @@ import "./rows.css";
 import "./console.css";
 import "./native.css";
 
-// Das Blatt zum Fragen lädt nach dem Start im Hintergrund, damit es beim ersten Tipp sofort da ist.
-const loadAsk = () => import("./PhoneAsk.js");
-const PhoneAsk = lazy(() => loadAsk().then((m) => ({ default: nativeScreens() ? m.NativeAsk : m.PhoneAsk })));
 // Lässt sich der Hinweis nicht laden, fehlt nur er; die Leiste bleibt.
 const ModelMissing = lazy(() => import("./ModelMissing.js").catch((): Pick<typeof import("./ModelMissing.js"), "default"> => ({ default: () => null })));
 
@@ -40,7 +37,6 @@ interface PhoneBarProps {
   writable?: boolean;
   history: History;
   route: Route;
-  titles: ReadonlyMap<string, string>;
   ai: boolean;
   advanced: boolean;
   notifications: Parameters<typeof unreadCount>[0] | undefined;
@@ -121,7 +117,7 @@ function watchOfflineEditor() {
  * Linear eine schwebende Leiste nur mit Zeichen und daneben ein eigener runder Knopf, das Mikrofon für eine Idee. Die
  * Namen liest der Screenreader und zeigt das Streichen über die Leiste. Kein „More“: Orte zeigt die Suche.
  */
-export function PhoneBar({ client, writable, history, route, titles, ai, advanced, notifications, onHome, onNavigate, onSearch, create }: PhoneBarProps) {
+export function PhoneBar({ client, writable, history, route, ai, advanced, notifications, onHome, onNavigate, onSearch, create }: PhoneBarProps) {
   usePhoneHistory(history, route);
   const gestures = useSyncExternalStore(phoneGestures.subscribe, phoneGestures.get) !== "off";
   const choice = useSyncExternalStore(phoneShortcut.subscribe, phoneShortcut.get);
@@ -140,24 +136,14 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
   const active = currentArea(route);
   const [missing, setMissing] = useState(false);
   const unread = useMemo(() => unreadCount(notifications ?? []), [notifications]);
-  const [asking, setAsking] = useState<{ taskID?: string | undefined }>();
   const searchNow = useEffectEvent(() => onSearch());
-  // Das Blatt für Fragen liegt bereit, bevor man tippt. Ohne AI (auch auf beta) wird es nie geladen.
-  useEffect(() => {
-    if (!ai) return;
-    const warm = setTimeout(() => void loadAsk().catch(() => undefined), 1500);
-    return () => clearTimeout(warm);
-  }, [ai]);
   useEffect(() => {
     const search = () => searchNow();
-    const ask = (e: Event) => setAsking({ taskID: (e as CustomEvent<string | undefined>).detail ?? undefined });
     window.addEventListener(PHONE_CREATE, createAt);
     window.addEventListener(PHONE_SEARCH, search);
-    window.addEventListener(PHONE_ASK, ask);
     return () => {
       window.removeEventListener(PHONE_CREATE, createAt);
       window.removeEventListener(PHONE_SEARCH, search);
-      window.removeEventListener(PHONE_ASK, ask);
     };
   }, []);
 
@@ -200,7 +186,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
   useLayoutEffect(() => {
     const port = barsPort();
     if (!port) return;
-    bars.current = followBars(port, () => barTabs(), { tab: (id) => barTab(id), ask: () => setAsking({}), speak: (kind) => barSpeak(kind), create: () => barCreate(), places: () => barPlaces() });
+    bars.current = followBars(port, () => barTabs(), { tab: (id) => barTab(id), ask: () => openPhoneAsk(), speak: (kind) => barSpeak(kind), create: () => barCreate(), places: () => barPlaces() });
     return () => bars.current?.stop();
   }, []);
   useEffect(() => { bars.current?.update(); });
@@ -215,7 +201,6 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
   }
   // Auf Home ist das Feld offen da; anderswo bleibt die Konsole eine Zeile hoch, fragen geht dort über den Kopf.
   const field = ai && !!writable && active === "home";
-  const page = route.name === "page" ? { id: route.id, title: titles.get(route.id)?.trim() || "this page" } : undefined;
 
   return (
     <>
@@ -224,7 +209,7 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
       <p role="status" className="phone-network" data-testid="phone-network">{offline ? "Offline" : null}</p>
       <footer className="phone-dock">
         <div className="phone-bar" data-ask={field ? "" : undefined}>
-          {field ? <BasedAskField testID="phone-ask" label="Ask Based…" note={missing ? "No model yet" : undefined} onClick={() => setAsking({})} /> : null}
+          {field ? <BasedAskField testID="phone-ask" label="Ask Based…" note={missing ? "No model yet" : undefined} onClick={() => openPhoneAsk()} /> : null}
           {tabs.includes("notifications") ? (
             <PhoneCapture inbox={active === "notifications"} writable={!!writable} notifications={notifications}
               openRecording={false} openPage={id => onNavigate({ name: "page", id })} openInbox={() => onNavigate(destination("notifications"))} />
@@ -245,9 +230,6 @@ export function PhoneBar({ client, writable, history, route, titles, ai, advance
         </div>
       </footer>
       {ai && writable && client ? <Suspense fallback={null}><ModelMissing client={client} onChange={setMissing} /></Suspense> : null}
-      {asking && client ? <Suspense fallback={null}>
-        <PhoneAsk key={asking.taskID ?? "new"} client={client} taskID={asking.taskID} page={page} create={create} onClose={() => setAsking(undefined)} onNavigate={onNavigate} />
-      </Suspense> : null}
     </>
   );
 }

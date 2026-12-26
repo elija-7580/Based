@@ -30,7 +30,8 @@ export function useMailEnvelope(tool: string | undefined, input: unknown): { nee
       again = setTimeout(check, 5000);
     });
     check();
-    return () => { live = false; clearTimeout(again); };
+    // Kommt dieselbe Mail später wieder, wird neu geprüft: Konto oder Empfänger können sich geändert haben.
+    return () => { live = false; clearTimeout(again); setFound(undefined); };
   }, [asked]);
   const envelope = asked && found?.asked === asked ? found.envelope : undefined;
   return { needed, envelope, failed: needed && !envelope && failed === asked };

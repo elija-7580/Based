@@ -62,3 +62,36 @@ it("does not resume a stopped runner after a delayed release", async () => {
   expect(task.state).toBe("received");
   expect(execute).not.toHaveBeenCalled();
 });
+
+// Der Knopf der Karte kommt an, während der Runner die Lease des Vorschlags noch abgibt: das „Go ahead“ darf nicht
+// an der auslaufenden Bearbeitung hängen bleiben, sonst steht der Auftrag bis zum nächsten Takt auf „doing it“.
+it.each([["confirm"], ["answer"]] as const)("carries on when %s arrives during release", async button => {
+  const store = new WorkspaceStore({ node: "buttons", persistence: new MemoryPersistence() });
+  const backend = localBackend(new AgentStore(store));
+  const releasing = gate(), release = gate();
+  const execute = vi.fn(backend.execute);
+  const runner = new TaskRunner({
+    backend: {
+      ...backend, execute,
+      release: async (id, owner) => {
+        releasing.open();
+        await release.ready;
+        await backend.release(id, owner);
+      },
+    },
+    engine: () => new RulesPlannerEngine(),
+    today: () => "2026-11-10",
+  });
+  const { id } = await runner.submit(button === "confirm" ? "Research Yjs, Automerge and Loro in parallel, then write a comparison" : "Add this to the project: Publit");
+  await releasing.ready;
+  const before = (await backend.task(id)).data;
+  expect(before.state).toBe(button === "confirm" ? "proposal" : "question");
+  const pressed = button === "confirm" ? runner.confirm(id) : runner.answer(id, before.question!.options[0]!);
+  await vi.waitFor(async () => expect((await backend.task(id)).data.state).not.toBe(before.state));
+  release.open();
+  await pressed;
+  await runner.idle();
+  expect(["executing", "understanding", "received"]).not.toContain((await backend.task(id)).data.state);
+  expect(execute.mock.calls.length).toBeLessThanOrEqual(1);
+  if (button === "confirm") expect(execute).toHaveBeenCalledTimes(1);
+});

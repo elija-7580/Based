@@ -145,8 +145,7 @@ für Zeilen: `screens/settings/parts.tsx` (`Group`, `Row`, `Value`). Adresse ein
 - Umstellung auf die Based-Bausteine läuft über Backlog-Einträge „Design · Umstellung …“ (Stand 12. 11.: 10 von 63
   Oberflächen nutzen die Wrapper, 41 importieren Astryx direkt, 153 rohe `<button>`, Editor-Menüs im
   Ariakit-Standard). Reihenfolge: Editor-Menüs → Seitenmenü/Quick Find → Sidebar → Dialoge → Rest.
-- Scrim im Dunkeln: `--color-overlay` mischt wie `.dialog-backdrop` 16 % `ink` – im Dunkeln hellt das auf. Ein
-  eigenes Token `scrim` wäre sauberer (Designentscheidung).
+- Schleier hinter Suche und Dialogen: Token `scrim` (auch `--color-overlay`), dunkelt in beiden Themen ab.
 - Tokens für Diagramm- und Syntaxfarben, falls Astryx-Charts/CodeBlock genutzt werden.
 - Glas (`data-material="glass"`) für Astryx-Popover und -Dialoge auf Apple-Plattformen.
 - Bundle-Größe beobachten (Komponenten einzeln importieren: `@astryxdesign/core/Button`).

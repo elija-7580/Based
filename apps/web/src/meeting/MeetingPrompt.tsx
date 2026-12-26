@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Feedback 18. 11.: Inhalt des kleinen Fensters oben rechts, wenn eine Meeting-App das Mikrofon einschaltet (Mac-App,
 // detect.ts). Sieht aus wie ein Hinweis (elements.md, Abschnitt 4): Fläche und Schatten wie das Menü. Die Antwort geht
 // ans Hauptfenster; das schließt dieses Fenster.

@@ -19,7 +19,6 @@ import {
   renameTeamspace,
   setTeamspaceIcon,
   dropPages,
-  emptyTrash,
   insertPage,
   insertBoardPageCards,
   isBoardPage,
@@ -99,6 +98,7 @@ import { commitImportPayload, exportPage, exportWorkspace, printPage, type Impor
 import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
 import { PageHistory } from "./history.js";
 import { addWelcomeGuides } from "./welcomeGuides.js";
+import { isClearedPage, isUntouchedPage } from "./untouchedPage.js";
 import { createWelcomePage, dropWelcomeWhenJoining } from "./welcomePage.js";
 import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
@@ -196,6 +196,9 @@ interface RelatedSet {
   rows: Set<string>;
   sources: RelationSources;
 }
+
+/** So lange wartet eine Seite beim Öffnen auf die Auskunft, ob der Server wieder da ist. */
+const PENDING_CHECK_MS = 2_000;
 
 export class StoreHost {
   ws: OpenedWorkspace | undefined;
@@ -400,7 +403,10 @@ export class StoreHost {
           else if (msg.waiting) void this.sync?.syncNow();
           reply(true);
           break;
-        case "pendingLocal": reply(this.pendingLocal(msg.rootID)); break;
+        case "pendingLocal":
+          // Ohne die Schlange aufzuhalten: Die Runde darin wartet womöglich selbst auf eine Meldung der Tabs (`settleLiveText`).
+          void this.pendingLocal(msg.rootID).then(reply, () => reply(true));
+          break;
         case "ydocSave": this.ydocs.put(msg.rootID, msg.state); reply(true); break;
         case "memoryEmbeddings": {
           if (typeof msg.allow === "boolean") this.memoryEmbeddingsAllowed = msg.allow;
@@ -436,7 +442,14 @@ export class StoreHost {
    * BSD-252: lokale Änderungen an Blöcken dieser Seite (oder ihr selbst), die der Sync noch nicht gepusht hat. Ohne
    * Server: keine (dann gibt es auch kein /collab). Sucht im Change-Log nach dem Push-Cursor.
    */
-  private pendingLocal(rootID: string): boolean {
+  private async pendingLocal(rootID: string): Promise<boolean> {
+    // „offline“ ist der Stand der letzten Runde, der Server kann längst zurück sein (Neustart). Gleich nachsehen: die
+    // Seite entscheidet nur beim Öffnen, ob sie Echtzeit-Text bekommt. Antwortet niemand, geht sie ohne auf.
+    if (this.sync && !this.sync.serverChange && (this.syncState === "offline" || this.syncState === "error") && (this.opts.online?.() ?? true)) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([this.sync.syncNow().catch(() => undefined), new Promise<void>((r) => { timer = setTimeout(r, PENDING_CHECK_MS); })]);
+      clearTimeout(timer);
+    }
     const ws = this.ws;
     if (!ws || !this.sync) return false;
     // Serverstand unklar (weg, anderer Server, aus einer Sicherung) oder der ganze Stand geht erst noch hinaus: der
@@ -661,9 +674,19 @@ export class StoreHost {
         return true;
       }
       case "trash": return trashPages(store, this.guardDelete(c.ids, false));
+      case "trashUntouched":
+        if (store.isReadOnly || !isUntouchedPage(store, c.id)) return false;
+        // Kein Undo-Schritt: ⌘Z nimmt weiter das Letzte zurück, das jemand selbst getan hat.
+        return store.atomic("Move to Trash", () => trashPages(store, this.brain.guardDelete([c.id]).allowed).length > 0, { undoable: false });
+      case "restoreUntouched": return isClearedPage(store, c.id) ? restorePages(store, [c.id]) : undefined;
       case "restore": return restorePages(store, c.ids);
-      case "deleteForever": { const ids = this.guardDelete(c.ids, true); this.history?.forget(ids); return deleteForever(store, ids); }
-      case "emptyTrash": this.history?.forget(trashedPages(store).map((b) => b.id)); return emptyTrash(store);
+      case "deleteForever": { const ids = this.guardDelete(c.trashedOnly ? c.ids.filter((id) => store.blocks.get(id)?.trashedAt !== undefined) : c.ids, true); this.history?.forget(ids); return deleteForever(store, ids); }
+      case "emptyTrash": {
+        const only = c.ids && new Set(c.ids);
+        const ids = trashedPages(store).map((b) => b.id).filter((id) => !only || only.has(id));
+        this.history?.forget(ids);
+        return deleteForever(store, ids);
+      }
       case "drop": return dropPages(store, c.ids, c.target, c.zone);
       case "moveToSection":
         return movePages(store, c.ids, { kind: "top", section: c.section === PRIVATE_SECTION ? { kind: "private" } : { kind: "teamspace", id: c.section } });

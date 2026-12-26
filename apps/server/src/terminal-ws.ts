@@ -27,6 +27,9 @@ export function loadPty(): PtyFactory | undefined {
   }
 }
 
+/** So viel Ausgabe darf für einen Empfänger warten, der nicht mehr liest (Gerät schläft). */
+export const TERMINAL_BACKLOG_BYTES = 32 << 20;
+
 export class TerminalSockets {
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   readonly terminals: Terminals | undefined;
@@ -63,7 +66,12 @@ export class TerminalSockets {
   }
 
   private connect(ws: WebSocket, sessionId: string, client: string) {
-    const send = (o: unknown) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(o)); };
+    const send = (o: unknown) => {
+      if (ws.readyState !== ws.OPEN) return;
+      // Die Shell läuft weiter; beim nächsten Öffnen kommt ihre letzte Ausgabe aus dem Puffer.
+      if (ws.bufferedAmount > TERMINAL_BACKLOG_BYTES) { this.log.warning("terminal reader too slow, connection closed", { session: sessionId }); ws.terminate(); return; }
+      ws.send(JSON.stringify(o));
+    };
     const fail = (message: string, code = 4000) => { send({ type: "error", message }); ws.close(code, message.slice(0, 100)); };
     // Wie bei /collab: `ws` schließt die Verbindung bei einem Fehler selbst.
     ws.on("error", () => this.log.debug("terminal connection failed"));

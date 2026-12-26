@@ -30,6 +30,7 @@ import { keyOf, parseKey, safeParseRecord, type RecordKeyString, type RecordKind
 
 /** Dateizugriff (wie BackupTarget in @based/core): Pfade relativ zum Sync-Ordner. */
 export interface FolderTarget {
+  /** Namen in einem Ordner; leer, wenn es ihn (noch) nicht gibt. Wirft, wenn er sich nicht lesen lässt. */
   list(dir: string): Promise<string[]>;
   /** Atomar schreiben. */
   write(path: string, data: Uint8Array): Promise<void>;
@@ -180,8 +181,12 @@ export function parseSegment(bytes: Uint8Array, device: string, seq: number): Pa
       const { kind } = parseKey(v.key as RecordKeyString);
       if (!KINDS.has(kind as RecordKind)) return undefined;
       out.dels.push(v.key as RecordKeyString);
-      const s = v.stamp as Stamp | undefined;
-      if (s && typeof s.millis === "number" && typeof s.counter === "number" && typeof s.node === "string") out.stamps.set(v.key as RecordKeyString, s);
+      // Ohne Zeitpunkt gilt eine Löschung immer; ein kaputter darf nicht dasselbe heißen.
+      if (v.stamp !== undefined) {
+        const s = v.stamp as Partial<Stamp> | null;
+        if (!s || !Number.isSafeInteger(s.millis) || !Number.isSafeInteger(s.counter) || typeof s.node !== "string") return undefined;
+        out.stamps.set(v.key as RecordKeyString, s as Stamp);
+      }
     } else return undefined;
   }
   return out;
@@ -226,7 +231,8 @@ export class FolderSync {
    */
   private async ensureSeq() {
     if (this.seqChecked) return;
-    const names = await this.o.target.list(`devices/${this.o.device}`).catch(() => []);
+    // Scheitert das Auflisten, scheitert die Runde: Mit einer geratenen Nummer ersetzte sie ein vorhandenes Segment.
+    const names = await this.o.target.list(`devices/${this.o.device}`);
     let max = 0;
     for (const n of names) {
       const m = SEGMENT.exec(n) ?? SNAPSHOT.exec(n);
@@ -374,7 +380,7 @@ export class FolderSync {
     let publish = false;
     try {
       if (this.o.applySegment) publish = this.o.applySegment(parsed);
-      else this.o.store.applyRemote(parsed.puts, parsed.dels, parsed.stamps);
+      else this.o.store.applyRemote(parsed.puts, parsed.dels, parsed.stamps, undefined, { keepUnknownDeletions: true });
     } finally {
       this.applying = false;
       // BSD-431: was aus dem Ordner kam, steht jetzt im Change-Log – nicht zurückschreiben
@@ -412,6 +418,12 @@ export class FolderSync {
     const mine = names.map((n) => SEGMENT.exec(n)).filter((m): m is RegExpExecArray => m !== null).map((m) => Number(m[1])).filter((n) => n <= safe).sort((a, b) => a - b);
     const oldSnapshots = names.map((n) => SNAPSHOT.exec(n)).filter((m): m is RegExpExecArray => m !== null).map((m) => Number(m[1])).sort((a, b) => a - b);
     if (mine.length < 2 && !(mine.length === 1 && oldSnapshots.length > 0)) return 0;
+    // Fehlt eines dazwischen (z. B. nur in der Cloud), fehlte sein Inhalt im Schnappschuss für immer.
+    let covered = oldSnapshots[oldSnapshots.length - 1] ?? 0;
+    for (const n of mine) {
+      if (n > covered + 1) { this.o.log?.(`folder sync: not compacting, ${segmentName(covered + 1)} is missing`); return 0; }
+      covered = Math.max(covered, n);
+    }
     // Letzte Änderung je Schlüssel aus altem Schnappschuss + Segmenten (in Reihenfolge).
     const last = new Map<string, string>();
     const prev = oldSnapshots[oldSnapshots.length - 1];

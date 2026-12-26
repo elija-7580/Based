@@ -1,12 +1,13 @@
 // Teilen (docs/sharing.md): Rollen und Vererbung, gefilterter Pull/Push, Löschung beim Herausbewegen, gehashte
 // Geheimnisse, Widerruf, Einladungen, Publish to web (ohne Token lesbar, privater Bereich nicht).
 import { createHash } from "node:crypto";
+import { request } from "node:http";
 import { dbops, keyOf, renameWorkspace } from "@based/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentStore } from "@based/brain";
 import { ShareAPI } from "@based/sync";
 import { META_KEY } from "../src/share.js";
-import { auth, get, post, startApp } from "./helpers.js";
+import { auth, get, post, protocolHeader, startApp } from "./helpers.js";
 
 let apps: { close: () => Promise<void> }[] = [];
 afterEach(async () => {
@@ -404,8 +405,8 @@ describe("Fremde Embeds auf veröffentlichten Seiten (BSD-236)", () => {
     const on = await post(`${app.url}/share/v1/links/${body.id}/embeds`, { allow: true });
     expect(on.body).toMatchObject({ allowEmbeds: true });
     page = await text(`${app.url}/p/${body.id}`);
-    expect(page.body).toContain('<iframe class="embed" src="https://www.youtube.com/embed/abc" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"');
-    expect(page.headers.get("content-security-policy")).toContain("frame-src 'self' https://www.youtube.com;");
+    expect(page.body).toContain('<iframe class="embed" src="https://www.youtube-nocookie.com/embed/abc" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" referrerpolicy="strict-origin-when-cross-origin"');
+    expect(page.headers.get("content-security-policy")).toContain("frame-src 'self' https://www.youtube-nocookie.com;");
     expect(page.headers.get("content-security-policy")).not.toContain("insecure.example");
 
     // Opt-in überlebt einen Neustart des Dienstes (gespeichert im Link); alte Daten ohne Feld = aus.
@@ -601,4 +602,29 @@ it("checks the current page grant on every comment, ignores forged fields and ne
   await expect(member.changePageComment(sub, mine.id, { remove: true })).rejects.toMatchObject({ status: 403 });
   app.share.revokeLink(link.link.id, { kind: "owner" });
   await expect(api.pageComments(sub)).rejects.toMatchObject({ status: 401 });
+});
+
+it("refuses a link that lasts longer than a date can, and still lists one from before", async () => {
+  const { app, shared } = await setup();
+  for (const expiresInDays of [1e300, 36_501]) expect((await post(`${app.url}/share/v1/links`, { pageID: shared, kind: "access", role: "view", expiresInDays })).status).toBe(400);
+  expect((await post(`${app.url}/share/v1/links`, { pageID: shared, kind: "access", role: "view", expiresInDays: 30 })).status).toBe(200);
+  app.share.state.links[0]!.expiresAt = 1e300;
+  const page = await get(`${app.url}/share/v1/pages/${shared}`);
+  expect(page.status).toBe(200);
+  expect(page.body!.links).toHaveLength(1);
+});
+
+it("does not take changes that were still arriving when the access ended", async () => {
+  const { app, shared } = await setup();
+  const link = app.share.createLink("access", shared, "edit", { kind: "owner" });
+  const page = app.sync.store.blocks.get(shared)!;
+  const body = JSON.stringify({ records: [{ kind: "block", data: { ...page, text: "changed", stamp: { millis: Date.now() + 1000, counter: 0, node: "guest" } } }], deletions: [] });
+  const status = await new Promise<number>((resolve, reject) => {
+    const req = request(app.url + "/sync/v2/push", { method: "POST", headers: { ...bearer(link.secret!), ...protocolHeader(), "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } }, (res) => { res.resume(); resolve(res.statusCode!); });
+    req.on("error", reject);
+    req.write(body.slice(0, 20));
+    setTimeout(() => { app.share.revokeLink(link.link.id, { kind: "owner" }); req.end(body.slice(20)); }, 150);
+  });
+  expect(status).toBe(401);
+  expect(app.sync.store.blocks.get(shared)?.text).not.toBe("changed");
 });

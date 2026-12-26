@@ -5,18 +5,26 @@
 // BSD-648: Ist der Stand beschädigt (abgeschnitten, unlesbare Zeilen), sagt die Rückfrage das zuerst, mit N von M Records.
 // BSD-449: Ordner frei wählen („Change folder…“, Tauri-Ordnerdialog), z. B. ein externes Laufwerk. Fehlt der Ordner
 // (Laufwerk ab), steht das hier – zurück zum Standardordner geht es nur auf ausdrücklichen Klick, nie still.
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { BasedButton } from "@based/ui/astryx";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { BasedButton, BasedConfirm } from "@based/ui/astryx";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Group, Row, Value } from "../screens/settings/parts.js";
 import { isTauri } from "../desktop.js";
 import { relative } from "../shell/format.js";
 import { syncConfig } from "../shell/storage.js";
 import { localServer, PLACES } from "./localServer.js";
 import { damagedBackupText, restoredMessage } from "./backupText.js";
+
+type Preview = Awaited<ReturnType<ReturnType<typeof localServer>["backupPreview"]>>;
+/** Sagt die neue Vorschau dasselbe wie die, die in der Rückfrage stand? */
+const samePreview = (a: Pick<Preview, "pages" | "damaged">, b: Pick<Preview, "pages" | "damaged">) =>
+  a.pages.added === b.pages.added && a.pages.changed === b.pages.changed && a.pages.removed === b.pages.removed
+  && a.damaged?.readable === b.damaged?.readable && a.damaged?.expected === b.damaged?.expected;
+
+/** Der laufende Server und sein Ordner. */
+const placeOf = (s: ReturnType<ReturnType<typeof localServer>["getState"]>) => `${s.status === "running" ? s.url ?? "" : ""}\n${s.backupDir ?? ""}`;
 
 type Info = Awaited<ReturnType<ReturnType<typeof localServer>["backups"]>>;
 const pages = (n: number) => `${n} page${n === 1 ? "" : "s"}`;
@@ -36,10 +44,18 @@ export function BackupsGroup() {
   const [info, setInfo] = useState<Info>();
   const [message, setMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<{ name: string; at: number; pages: { added: number; changed: number; removed: number }; damaged?: { readable: number; expected: number } }>();
+  const [confirm, setConfirm] = useState<{ name: string; at: number; dir: string } & Preview>();
+  /** Nur die jüngste Vorschau darf fragen: jeder Klick, Abbruch und Ordnerwechsel macht ältere ungültig. */
+  const asked = useRef(0);
+  const loaded = useRef(0);
   const running = s.status === "running";
-  const load = useCallback(() => { if (running) ls.backups().then(setInfo, (e: unknown) => setMessage(e instanceof Error ? e.message : String(e))); }, [ls, running]);
-  useEffect(load, [load]);
+  // Server und Ordner, für die Liste und Vorschau gelten.
+  const place = placeOf(s);
+  const load = useCallback(() => {
+    const mine = ++loaded.current;
+    if (running) ls.backups().then((next) => { if (mine === loaded.current) setInfo(next); }, (e: unknown) => { if (mine === loaded.current) setMessage(e instanceof Error ? e.message : String(e)); });
+  }, [ls, running, place]);
+  useEffect(() => { ++asked.current; setConfirm(undefined); setInfo(undefined); load(); }, [load]);
   if (!running) return null;
   const syncsHere = syncConfig.get()?.url === s.url;
   const now = async () => {
@@ -49,9 +65,17 @@ export function BackupsGroup() {
     finally { setBusy(false); }
   };
   const ask = async (x: { name: string; at: number }) => {
-    try { const p = await ls.backupPreview(x.name); setConfirm({ ...x, pages: p.pages, ...(p.damaged ? { damaged: p.damaged } : {}) }); } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
+    if (!info) return;
+    const mine = ++asked.current;
+    const { dir } = info;
+    setMessage(undefined);
+    try {
+      const p = await ls.backupPreview(x.name);
+      if (mine === asked.current) setConfirm({ name: x.name, at: x.at, dir, pages: p.pages, ...(p.damaged ? { damaged: p.damaged } : {}) });
+    } catch (e) { if (mine === asked.current) setMessage(e instanceof Error ? e.message : String(e)); }
   };
   const changeFolder = async (dir?: string) => {
+    asked.current++;
     setMessage(undefined);
     try {
       const chosen = dir === undefined ? await ls.pickBackupDir() : dir === "" ? undefined : dir;
@@ -71,9 +95,16 @@ export function BackupsGroup() {
   const restore = async () => {
     if (!confirm) return;
     const c = confirm;
-    setConfirm(undefined); setBusy(true);
-    try { const r = await ls.backupRestore(c.name); setMessage(restoredMessage(c.at, r.missing?.length)); load(); }
-    catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
+    setConfirm(undefined); setBusy(true); setMessage(undefined);
+    try {
+      // Wiederhergestellt wird genau das, was in der Rückfrage stand: derselbe Ordner, derselbe Stand, dieselbe Folge.
+      const [here, p] = await Promise.all([ls.backups(), ls.backupPreview(c.name)]);
+      if (here.dir !== c.dir || !here.snapshots.some((x) => x.name === c.name && x.at === c.at)) throw new Error("The backup folder changed. Nothing was restored. Choose a backup again.");
+      // Neu gestartet, auf einen anderen Ordner gestellt oder beendet, während gefragt wurde: das ist nicht mehr der Server aus der Rückfrage.
+      if (placeOf(ls.getState()) !== place) throw new Error("The local server changed. Nothing was restored. Choose a backup again.");
+      if (!samePreview(p, c)) throw new Error("The workspace changed since the preview. Nothing was restored. Choose Restore… again to see what changes now.");
+      const r = await ls.backupRestore(c.name); setMessage(restoredMessage(c.at, r.missing?.length)); load();
+    } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); load(); }
     finally { setBusy(false); }
   };
   return (
@@ -103,9 +134,9 @@ export function BackupsGroup() {
           </List>
         </VStack>
       ) : null}
-      <AlertDialog isOpen={!!confirm} onOpenChange={(o) => { if (!o) setConfirm(undefined); }} title="Restore this backup?"
+      <BasedConfirm open={!!confirm} onClose={() => { ++asked.current; setConfirm(undefined); }} title="Restore this backup?" danger={false}
         description={confirm ? restoreAsk(confirm) : ""}
-        actionLabel="Restore" onAction={() => void restore()} />
+        actionLabel="Restore" onConfirm={() => void restore()} />
     </Group>
   );
 }

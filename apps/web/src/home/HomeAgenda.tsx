@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { dateText } from "@based/core";
 import { useEffect, useState } from "react";
 import { BasedButton, BasedLinkRow } from "@based/ui/astryx";
 import { dayStart, type HomeList } from "@based/brain/home";
@@ -29,23 +30,25 @@ export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay,
   return <section className="home-agenda" aria-label="Agenda" data-testid="home-agenda">
     <header className="home-agenda-head">
       <h2 className="t-heading">Agenda</h2>
-      {day !== undefined ? <BasedButton label="All days" variant="ghost" onClick={() => onDay(undefined)} /> : null}
+      {/* Ein gewählter Tag tauscht die Wege hinaus gegen den Weg zurück: nebeneinander passen sie nicht in die Spalte. */}
       <nav aria-label="Agenda shortcuts">
-        {commandVisible("calendar") ? <BasedButton label="Calendar" variant="ghost" onClick={() => onNavigate({ name: "calendar" })} /> : null}
-        {commandVisible("calls") ? <BasedButton label="Meetings" variant="ghost" onClick={() => onNavigate({ name: "meetings" })} /> : null}
+        {day !== undefined ? <BasedButton label="All days" variant="ghost" onClick={() => onDay(undefined)} /> : <>
+          {commandVisible("calendar") ? <BasedButton label="Calendar" variant="ghost" onClick={() => onNavigate({ name: "calendar" })} /> : null}
+          {commandVisible("calls") ? <BasedButton label="Meetings" variant="ghost" onClick={() => onNavigate({ name: "meetings" })} /> : null}
+        </>}
       </nav>
     </header>
-    <ol className="agenda-strip" aria-label="Next seven days">
+    <ol className="agenda-strip" aria-label="Next seven days" data-chosen={Array.from({ length: 7 }, (_, i) => dayStart(now, i)).includes(day ?? NaN) ? "" : undefined}>
       {Array.from({ length: 7 }, (_, i) => {
         const at = dayStart(now, i);
         const date = new Date(at);
-        const label = date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+        const label = dateText(date, { weekday: "long", day: "numeric", month: "long" });
         const appointments = daySchedule(events, at).length;
         const tasks = all.items.filter(item => item.kind === "due" && onAgendaDay(item, at)).length;
         const count = tasks + appointments;
         const active = at === day;
         return <li key={at} data-today={i === 0 ? "" : undefined} data-active={active ? "" : undefined}>
-          <span className="t-meta" aria-hidden="true">{i === 0 ? "Today" : date.toLocaleDateString("en-GB", { weekday: "short" })}</span>
+          <span className="t-meta" aria-hidden="true">{i === 0 ? "Today" : dateText(date, { weekday: "short" })}</span>
           <BasedButton label={String(date.getDate())} variant={active ? "primary" : "ghost"}
             ariaLabel={(active ? "Show all days, selected " : "Show ") + label + ", " + count + " scheduled"}
             onClick={() => onDay(active ? undefined : at)} />
