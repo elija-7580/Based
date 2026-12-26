@@ -4,6 +4,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import type { ChatInfo } from "@based/brain";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { History, Route } from "../shell/router.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import type { StoreClient } from "../worker/client.js";
 import { dockWidth, sidebarSpace, useChatDock } from "./dockLayout.js";
 import { chatController, onOpenChatPanel, openChatPanel, restoreLastChat, setChatPanelOpen } from "./runtime.js";
@@ -59,6 +60,9 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
   useEffect(() => { if (onPage) setAsked(false); }, [onPage]);
   // BSD-607: bliebe der Hauptspalte zu wenig Platz, schwebt das Panel über dem Inhalt (dockLayout.ts).
   const { width: shown, floats } = useChatDock(width);
+  // Am Telefon gibt es kein Panel: Es läge über dem ganzen Schirm, und über einem Schirm aus SwiftUI bekäme es keinen Finger
+  // (Elijá, 26.12.2026: „Ich komme hier nicht raus aus dem Screen“). Dort führt derselbe Weg in den Bereich Chat, mit dem Zurück jedes Schirms.
+  const phone = useIsPhone();
 
   const setOpenSaved = useCallback((v: boolean) => {
     setOpen(v);
@@ -66,9 +70,19 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
     write(OPEN_KEY, v ? "1" : "0");
   }, []);
 
-  useEffect(() => onOpenChatPanel(setOpenSaved), [setOpenSaved]);
+  const toChat = useCallback(() => {
+    let left: () => void = () => undefined;
+    const go = () => { left(); const id = controller.getState().chatID; history.navigate({ name: "chat", ...(id ? { id } : {}) }); };
+    if (controller.getState().chatID) { go(); return; }
+    // Eine Frage von woanders (`askBased`) legt ihren Chat eben erst an. Kommt keiner zustande, zeigt der Bereich, warum.
+    const late = setTimeout(go, 1500), stop = controller.subscribe(() => { if (controller.getState().chatID) go(); });
+    left = () => { clearTimeout(late); stop(); };
+  }, [controller, history]);
+  useEffect(() => onOpenChatPanel((v) => {
+    if (phone) { if (v) toChat(); } else setOpenSaved(v);
+  }), [setOpenSaved, phone, toChat]);
   // BSD-168: der AI-Knopf in der Kopfzeile zeigt, ob das Panel gerade sichtbar ist.
-  useEffect(() => setChatPanelOpen(open && !onPage), [open, onPage]);
+  useEffect(() => setChatPanelOpen(open && !onPage && !phone), [open, onPage, phone]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -115,7 +129,7 @@ function ChatDockContent({ client, history, route }: { client: StoreClient; hist
     write(WIDTH_KEY, String(v));
   };
 
-  if (onPage || !open) return null;
+  if (onPage || phone || !open) return null;
   return (
     <aside className="chat-dock" style={{ width: shown }} data-testid="chat-dock" data-floating={floats || undefined}>
       <div
