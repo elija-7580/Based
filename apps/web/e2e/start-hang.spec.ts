@@ -14,7 +14,9 @@ let ctx: BrowserContext;
 let dir: string;
 test.beforeEach(async ({ playwright, browserName, baseURL }) => {
   dir = mkdtempSync(join(tmpdir(), "based-starthang-"));
-  ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL! });
+  // Ohne den Service Worker der App: Hat er den Store-Worker beim ersten Laden schon aufgehoben, kommt die zweite Anfrage
+  // aus seinem Speicher und nie bei `route` an (mal so, mal so).
+  ctx = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, serviceWorkers: "block" });
 });
 test.afterEach(async () => {
   await ctx.close();
