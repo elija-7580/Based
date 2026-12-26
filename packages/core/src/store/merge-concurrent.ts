@@ -14,7 +14,7 @@ const equal = (a: unknown, b: unknown): boolean =>
   a === b || (typeof a === "object" && typeof b === "object" && a !== null && b !== null && canonicalStringify(a) === canonicalStringify(b));
 
 /** Emoji aus mehreren Zeichen (Hautton, Familie, Flagge): zerlegt stünde nach zwei Änderungen ein halbes da. */
-const JOINED = /[\u200d\ufe0f\p{Emoji_Modifier}\p{Regional_Indicator}]/u;
+const JOINED = /\u200d|\ufe0f|\p{Emoji_Modifier}|\p{Regional_Indicator}/u;
 const graphemes = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("en", { granularity: "grapheme" }) : undefined;
 const chars = (t: string) => (graphemes && JOINED.test(t) ? Array.from(graphemes.segment(t), (s) => s.segment) : Array.from(t));
 /** Ein Zeichen; Erwähnungen und Formeln bleiben ganz. */
