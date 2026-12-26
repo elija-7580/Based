@@ -1,0 +1,61 @@
+failure aac1bdd160a56dd557f68faa5f7468a15c0434f1
+    Call log:
+      - Expect "toHaveCount" getByTestId('block-editor').first().locator('[data-editable-id]:focus') with timeout 5000ms
+      - waiting for getByTestId('block-editor').first().locator('[data-editable-id]:focus')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+       at editor-helpers.ts:30
+
+      28 |   // Oben in die Fläche klicken: ihre Höhe wächst auf langen Seiten (BSD-344), die Oberkante bleibt am letzten Block.
+      29 |   await blockEditor(scope).getByTestId("block-editor-tail").click({ position: { x: 40, y: 12 } });
+    > 30 |   await expect(blockEditor(scope).locator("[data-editable-id]:focus")).toHaveCount(1);
+         |                                                                        ^
+      31 | }
+      32 |
+      33 | /** Text in die Seite einfügen wie ⌘V (Klartext, Markdown wird zu Blöcken) – ins fokussierte Feld. */
+        at focusEditorEnd (/home/runner/work/Based/Based/apps/web/e2e/editor-helpers.ts:30:72)
+        at embed (/home/runner/work/Based/Based/apps/web/e2e/editor-embed.spec.ts:39:3)
+        at /home/runner/work/Based/Based/apps/web/e2e/editor-embed.spec.ts:60:3
+
+    Error Context: test-results/editor-embed-Embed-Fehler--e8b73-d-zum-Vorschaubild-mit-Link-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByTestId('block-editor').first().locator('[data-editable-id]:focus')
+    Expected: 1
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByTestId('block-editor').first().locator('[data-editable-id]:focus') with timeout 5000ms
+      - waiting for getByTestId('block-editor').first().locator('[data-editable-id]:focus')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+       at editor-helpers.ts:30
+
+      28 |   // Oben in die Fläche klicken: ihre Höhe wächst auf langen Seiten (BSD-344), die Oberkante bleibt am letzten Block.
+      29 |   await blockEditor(scope).getByTestId("block-editor-tail").click({ position: { x: 40, y: 12 } });
+    > 30 |   await expect(blockEditor(scope).locator("[data-editable-id]:focus")).toHaveCount(1);
+         |                                                                        ^
+      31 | }
+      32 |
+      33 | /** Text in die Seite einfügen wie ⌘V (Klartext, Markdown wird zu Blöcken) – ins fokussierte Feld. */
+        at focusEditorEnd (/home/runner/work/Based/Based/apps/web/e2e/editor-helpers.ts:30:72)
+        at embed (/home/runner/work/Based/Based/apps/web/e2e/editor-embed.spec.ts:39:3)
+        at /home/runner/work/Based/Based/apps/web/e2e/editor-embed.spec.ts:60:3
+
+    Error Context: test-results/editor-embed-Embed-Fehler--e8b73-d-zum-Vorschaubild-mit-Link-chromium-retry1/error-context.md
+
+  1 failed
+    [chromium] › e2e/editor-embed.spec.ts:47:1 › Embed: Fehler des Players wird zum Vorschaubild mit Link 
+  2 skipped
+  534 passed (15.2m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --workers=3 --grep-invert @perf /e2e/polish\.spec\.ts$ /e2e/block-editor\.spec\.ts$ /e2e/mail-apple\.spec\.ts$ /e2e/kit-states\.spec\.ts$ /e2e/phone-capture\.spec\.ts$ /e2e/chat-artifacts\.spec\.ts$ /e2e/home-assign-approve\.spec\.ts$ /e2e/action-keys\.spec\.ts$ /e2e/gast-abnahme\.spec\.ts$ /e2e/interop\.spec\.ts$ /e2e/shortcuts\.spec\.ts$ /e2e/contacts-sales\.spec\.ts$ /e2e/editor-polish\.spec\.ts$ /e2e/shell\.spec\.ts$ /e2e/go-keys\.spec\.ts$ /e2e/fields-and-lists\.spec\.ts$ /e2e/connections\.spec\.ts$ /e2e/provider-login\.spec\.ts$ /e2e/marktplatz-abnahme\.spec\.ts$ /e2e/calls\.spec\.ts$ /e2e/html-block-file\.spec\.ts$ /e2e/area-keys\.spec\.ts$ /e2e/calendar-busycal-tasks\.spec\.ts$ /e2e/workspace-overview\.spec\.ts$ /e2e/font-consistency\.spec\.ts$ /e2e/calendar-busycal-select\.spec\.ts$ /e2e/database-polish\.spec\.ts$ /e2e/connected-devices\.spec\.ts$ /e2e/keyboard-everywhere\.spec\.ts$ /e2e/phone-contacts\.spec\.ts$ /e2e/backups\.spec\.ts$ /e2e/idea-window\.spec\.ts$ /e2e/shell-layout\.spec\.ts$ /e2e/verbindungen-abnahme\.spec\.ts$ /e2e/chat-requests\.spec\.ts$ /e2e/figures\.spec\.ts$ /e2e/model-picker\.spec\.ts$ /e2e/phone-fold\.spec\.ts$ /e2e/phone-row\.spec\.ts$ /e2e/store-worker\.spec\.ts$ /e2e/claude-plan\.spec\.ts$ /e2e/phone-lists\.spec\.ts$ /e2e/database-click\.spec\.ts$ /e2e/work-pieces\.spec\.ts$ /e2e/tabs\.spec\.ts$ /e2e/mail-invite\.spec\.ts$ /e2e/run-memories\.spec\.ts$ /e2e/sidebar-multi\.spec\.ts$ /e2e/beta-data\.spec\.ts$ /e2e/editor-ai\.spec\.ts$ /e2e/home-scrollbar\.spec\.ts$ /e2e/runs-database\.spec\.ts$ /e2e/editor-leak\.spec\.ts$ /e2e/calendar-editor\.spec\.ts$ /e2e/editor-passthrough\.spec\.ts$ /e2e/server-runs\.spec\.ts$ /e2e/image-block\.spec\.ts$ /e2e/quick-commands\.spec\.ts$ /e2e/chatgpt\.spec\.ts$ /e2e/idea-filing-entry\.spec\.ts$ /e2e/share-gate\.spec\.ts$ /e2e/chat-compare\.spec\.ts$ /e2e/graph-overview\.spec\.ts$ /e2e/activity-log\.spec\.ts$ /e2e/editor-bookmark\.spec\.ts$ /e2e/one-menu\.spec\.ts$ /e2e/semantic-search\.spec\.ts$ /e2e/keyboard\.spec\.ts$ /e2e/old-webkit-esc\.spec\.ts$ /e2e/board-markdown\.spec\.ts$ /e2e/mail-routine\.spec\.ts$ /e2e/sidebar-inline-db\.spec\.ts$ /e2e/anywhere\.spec\.ts$ /e2e/paper-brief\.spec\.ts$ /e2e/editor-embed\.spec\.ts$

@@ -1,0 +1,61 @@
+success aac1bdd160a56dd557f68faa5f7468a15c0434f1
+  ✓  428 [chromium] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (4.4s)
+  ✓  430 [chromium] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (4.4s)
+  ✓  431 [chromium] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (5.5s)
+  ✓  429 [chromium] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (13.6s)
+  ✓  432 [chromium] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (5.4s)
+  ✓  434 [chromium] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.6s)
+(node:17858) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  435 [chromium] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (3.2s)
+  ✓  433 [chromium] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (12.6s)
+  ✓  436 [chromium] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (5.1s)
+(node:17906) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  438 [chromium] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (3.6s)
+(node:17958) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  439 [chromium] › e2e/tasks-area.spec.ts:493:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (4.3s)
+  ✓  437 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (10.1s)
+  ✓  440 [chromium] › e2e/tasks-area.spec.ts:516:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (3.4s)
+  ✓  442 [chromium] › e2e/tasks-area.spec.ts:541:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (6.1s)
+(node:18114) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  441 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (10.3s)
+  ✓  443 [chromium] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (7.4s)
+  ✓  426 [chromium] › e2e/two-devices.spec.ts:136:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.0m)
+  ✓  444 [chromium] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (6.2s)
+  ✓  445 [chromium] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (5.1s)
+  ✓  446 [chromium] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (6.3s)
+  ✓  447 [chromium] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (6.6s)
+  ✓  448 [chromium] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (5.7s)
+  ✓  449 [chromium] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (6.7s)
+  ✓  450 [chromium] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (5.8s)
+  ✓  451 [chromium] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (5.6s)
+  ✓  452 [chromium] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (6.2s)
+  ✓  453 [chromium] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (6.4s)
+  ✓  454 [chromium] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (5.3s)
+
+
+  1) [chromium] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts ────────
+
+    Error: expect(received).toBeLessThan(expected)
+
+    Expected: < 0.05
+    Received:   0.0655
+
+      279 |   });
+      280 |   // unter 0,05 ms je Taste (ein Bild hat 16 ms)
+    > 281 |   expect(extra).toBeLessThan(0.05);
+          |                 ^
+      282 | });
+      283 |
+      284 | // BSD-632: „Send to Based“ – ein Klick speichert lokal und schickt den Bericht an den Server (hier der echte Dienst aus
+        at /home/runner/work/Based/Based/apps/web/e2e/report.spec.ts:281:17
+
+    Error Context: test-results/report-Aufzeichnung-kostet-beim-Tippen-messbar-nichts-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts ─────────
+  5 skipped
+  447 passed (14.8m)
