@@ -61,7 +61,7 @@ async function connectServer(page: Page) {
   await page.keyboard.press("Escape");
 }
 
-for (const v of ["wie es ist", "ohne Stylesheet-Wächter"]) test(`Probe GitHub: ${v}`, async ({ page }) => {
+for (const v of ["wie es ist"]) test(`Probe GitHub: ${v}`, async ({ page }) => {
   if (v !== "wie es ist") await page.addInitScript(() => Object.defineProperty(navigator, "vendor", { get: () => "" }));
   test.setTimeout(240_000);
   await connectServer(page);
@@ -113,5 +113,8 @@ for (const v of ["wie es ist", "ohne Stylesheet-Wächter"]) test(`Probe GitHub: 
   const tracker = page.getByTestId("tasks-tracker");
   await expect(tracker.getByRole("row").filter({ hasText: "#1 Gallery does not load" })).toBeVisible({ timeout: 20_000 });
   const seen = Date.now() - t0;
-  console.log(`PROBE gh ${v}: Zeile nach ${seen} ms; Aufgaben ` + await based(page, async (c) => { const t = performance.now(), out: string[] = []; let was = ""; while (performance.now() - t < 5000) { const p = c.getState().agents?.projects.find((x) => x.name === "site"); const n = p ? ((await c.agents<{ tasks: unknown[] } | undefined>({ op: "projectTasks", id: p.id }))?.tasks.length ?? "undef") : "kein Projekt"; if (String(n) !== was) { was = String(n); out.push(Math.round(performance.now() - t) + "ms:" + n); } await new Promise((r) => setTimeout(r, 20)); } return out.join(" "); }));
+  const dump = () => based(page, async (c) => { const ps = (c.getState().agents?.projects ?? []) as { id: string; name: string }[]; const out: unknown[] = []; for (const p of ps) out.push({ ...p, tasks: await c.agents<{ tasks: unknown[] } | undefined>({ op: "projectTasks", id: p.id }).then((x) => JSON.stringify(x).slice(0, 500)) }); return JSON.stringify(out); });
+  console.log(`PROBE gh ${v}: Zeile nach ${seen} ms; ` + await dump());
+  await page.waitForTimeout(3000);
+  console.log(`PROBE gh nach 3 s: ` + await dump() + " ZEILE " + (await tracker.innerText()).replace(/\s+/g, " ").slice(0, 500));
 });

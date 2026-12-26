@@ -34,8 +34,9 @@ async function ask(page: Page, text: string, done = true) {
 }
 
 
-for (const v of ["wie es ist", "ohne Stylesheet-Wächter"]) test(`Probe Chat: ${v}`, async ({ page }) => {
-  if (v !== "wie es ist") await page.addInitScript(() => Object.defineProperty(navigator, "vendor", { get: () => "" }));
+for (const v of ["wie es ist", "ohne Vorladen"]) test(`Probe Chat: ${v}`, async ({ page }) => {
+  if (v !== "wie es ist") await page.addInitScript(() => { const st = window.setTimeout; (window as unknown as { setTimeout: unknown }).setTimeout = (f: () => void, ms?: number, ...a: unknown[]) => ms === 2000 ? 0 : (st as unknown as (...x: unknown[]) => number)(f, ms, ...a); });
+  await page.addInitScript(() => { const w = window as unknown as { __g: string[] }; w.__g = []; let last = performance.now(); const f = () => { const n = performance.now(); if (n - last > 40) w.__g.push(Math.round(last) + "+" + Math.round(n - last)); last = n; requestAnimationFrame(f); }; requestAnimationFrame(f); });
   await open(page);
   await script(page, [[{ text: "First chat is still going, word by word, until it is done." }], [{ text: "Second." }]], 250);
   await page.evaluate(() => { const w = window as unknown as { __l: string[]; __t: number }; w.__l = []; w.__t = performance.now(); let was = ""; setInterval(() => { const p = document.querySelector("[data-testid=chat-panel]") as HTMLElement | null; const now = (p?.innerText ?? "weg").replace(/\s+/g, " ").slice(0, 160); if (now !== was) { was = now; w.__l.push(Math.round(performance.now() - w.__t) + " " + now); } }, 15); for (const e of ["click", "keydown"]) addEventListener(e, (x) => w.__l.push(Math.round(performance.now() - w.__t) + " ## " + e + " " + ((x.target as HTMLElement).getAttribute?.("aria-label") ?? (x.target as HTMLElement).tagName)), true); });
@@ -46,5 +47,5 @@ for (const v of ["wie es ist", "ohne Stylesheet-Wächter"]) test(`Probe Chat: ${
   await expect(answers(page)).toHaveCount(0); mark("leer");
   await panel(page).getByRole("button", { name: /history|Chats/i }).first().click(); mark("Verlauf");
   const ok = await expect(panel(page).getByText("Working…")).toBeVisible().then(() => true, () => false); mark("Working " + ok);
-  console.log(`PROBE chat ${v}: ${ok} ${at.join(" | ")}\n` + (await page.evaluate(() => (window as unknown as { __l: string[] }).__l)).map((l) => "    " + l).join("\n"));
+  console.log(`PROBE chat ${v}: ${ok} ${at.join(" | ")} || ` + await page.evaluate(() => { const w = window as unknown as { __g: string[]; __t: number }; return "Beginn bei " + Math.round(w.__t) + "; Lücken " + w.__g.join(" ") + "; CSS " + performance.getEntriesByType("resource").filter((r) => /\.css/.test(r.name)).map((r) => Math.round(r.startTime) + "-" + Math.round((r as PerformanceResourceTiming).responseEnd)).join(" "); }));
 });
