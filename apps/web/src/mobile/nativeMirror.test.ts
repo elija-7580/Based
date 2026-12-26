@@ -119,6 +119,16 @@ it("Return speichert, was im Feld stand, auch wenn die letzte Taste noch unterwe
   expect(saved).toBe("20");
 });
 
+it("die Werte eines Filters stehen einmal da, auch wenn vor ihnen etwas anderes liegt", () => {
+  const view = read(`<div class="dbui-filter-row"><button>Channel</button>
+    <div class="dbui-option-choices" aria-label="Any of"><span>Any of</span><button aria-pressed="true">Newsletter</button><button aria-pressed="false">Instagram</button></div>
+    <button class="dbui-icon-btn" aria-label="Delete filter"><svg></svg></button></div>`);
+  const chips = itemsOf(view).filter((x) => x.kind === "chips");
+  expect(chips).toHaveLength(1);
+  expect(chips[0]).toMatchObject({ choices: [{ label: "Newsletter", on: true }, { label: "Instagram" }] });
+  expect(itemsOf(view).at(-1)).toMatchObject({ kind: "button", label: "Delete filter" });
+});
+
 it("jede Zeile hat ihre eigene Kennung, auch kurzer fetter Text und gleiche Absätze", () => {
   const view = read(`<h2>Report</h2><p><strong>Result</strong></p><p>Done.</p><p>Done.</p><ul><li><strong>Result</strong><strong>Result</strong></li><li><strong>Result</strong></li></ul>`), ids = itemsOf(view).map((x) => x.id);
   expect(new Set(ids).size).toBe(ids.length);
