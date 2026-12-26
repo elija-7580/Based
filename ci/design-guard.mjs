@@ -5,6 +5,8 @@
 //   px      – keine festen px in CSS außer 0, 1 und 3 px (Tokens aus tokens.css nehmen)
 //   sm      – kein size="sm" in apps/web und packages/editor (docs/design/elements.md: Standardgröße ist md = 32 px;
 //             sm nur in dichten Daten, also in packages/database-ui)
+//   screens – kein Test schreibt nach docs/design/screens (dort liegen nur ausgewählte Bilder, docs/design/screens/README.md);
+//             diese Regel hat keinen Bestand
 // Bestand steht in ci/design-allowlist.json (je Datei und Regel eine Höchstzahl) und darf nur schrumpfen:
 //   node ci/design-guard.mjs            prüfen (rot bei jedem neuen Verstoß; Hinweis, wo die Liste kleiner werden kann)
 //   node ci/design-guard.mjs --shrink   Liste auf den Ist-Stand verkleinern (erhöht nie etwas)
@@ -71,6 +73,13 @@ export function scan(root = ROOT) {
   return counts;
 }
 
+/** Tests legen Bilder nach apps/web/test-results/screens, nie in die Ablage. */
+export function screenWriters(root = ROOT) {
+  return ["apps/web/e2e", "apps/server/test"].flatMap((d) => walk(join(root, d)))
+    .filter((p) => /\.(ts|tsx|mjs|js)$/.test(p) && readFileSync(p, "utf8").includes("docs/design/" + "screens"))
+    .map((p) => relative(root, p).split(sep).join("/"));
+}
+
 function compare(actual, allowed) {
   const errors = [], shrink = [];
   for (const [file, rules] of Object.entries(actual)) {
@@ -110,6 +119,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(0);
   }
   const { errors, shrink } = compare(actual, allowed);
+  for (const file of screenWriters()) errors.push(`${file}: schreibt nach docs/design/screens (Bilder der Tests: test-results/screens)`);
   const bi = process.argv.indexOf("--base");
   if (bi > 0 && process.argv[bi + 1]) {
     let base;

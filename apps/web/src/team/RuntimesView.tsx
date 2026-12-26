@@ -11,7 +11,7 @@ import { elapsed } from "./model.js";
 import type { RuntimeRow } from "./runtimes.js";
 import { resetText, USAGE_WARN, type PlanUsage } from "./planUsage.js";
 
-/** Verbrauch eines Abos (Vorbild Orca): je Fenster ein Balken, ab 80 % in `danger`; ohne Werte der Satz des Servers. */
+/** Verbrauch eines Abos (Vorbild Orca): je Fenster ein Balken, ab 80 % hervorgehoben; ohne Werte der Satz des Servers. */
 function PlanUsageBars({ usage, now }: { usage: PlanUsage; now: number }) {
   if (usage.state !== "ok" || !usage.windows.length) return <span className="t-meta" data-testid="team-runtime-usage">{usage.note ?? "No usage reported yet"}</span>;
   return (
@@ -36,7 +36,7 @@ function PlanUsageBars({ usage, now }: { usage: PlanUsage; now: number }) {
 export function RuntimesView({ client, rows, now, onSetup, usage = [] }: { client?:StoreClient; rows: readonly RuntimeRow[]; now: number; onSetup: () => void; /** Abo-Verbrauch vom Server. */ usage?: readonly PlanUsage[] }) {
   if (!rows.length) return <><AccountList />{client?<HerdrSection client={client}/>:null}<p className="t-desc" data-testid="team-runtimes-empty">No runtime yet. Add an API key, Ollama or your Claude or ChatGPT plan in Settings → AI.</p></>;
   return (
-    <><AccountList />{client?<HerdrSection client={client}/>:null}<ul className="group" aria-label="Runtimes" data-testid="team-runtimes">
+    <><AccountList />{client?<HerdrSection client={client}/>:null}<ul className="group lines runtime-list" aria-label="Runtimes" data-testid="team-runtimes">
       {rows.map((r) => (
         <li key={r.kind} className="row" aria-label={r.name} data-state={r.state}>
           <StatusCircle state={r.state==="ready"?"done":"needs"}/>

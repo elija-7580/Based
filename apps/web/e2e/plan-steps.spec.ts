@@ -43,7 +43,7 @@ test("Plan frei bauen: Blank, E, zwei Schritte parallel, einer wartet auf beide"
   await expect(graph.locator(".plan-wave-title")).toHaveText(["Wave 1", "Wave 2"]);
 });
 
-/** Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-<name>-<theme>-<breite>.png, drei Größen, hell und dunkel. */
+/** Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-<name>-<theme>-<breite>.png, drei Größen, hell und dunkel. */
 async function shots(page: Page, name: string) {
   if (process.env.BASED_SCREENSHOTS !== "1" || test.info().project.name !== "chromium") return;
   const back = page.viewportSize();
@@ -53,7 +53,7 @@ async function shots(page: Page, name: string) {
     for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
       await page.setViewportSize(size);
       await page.waitForTimeout(250);
-      await page.screenshot({ path: `../../docs/design/screens/web-${name}-${theme}-${size.width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-${name}-${theme}-${size.width}.png` });
     }
   }
   await page.emulateMedia({ colorScheme: "light" });

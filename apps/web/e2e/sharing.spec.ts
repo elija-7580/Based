@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-sharing-token-0123456789";
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 
 let server: ChildProcess;
 let dataDir: string;
@@ -97,6 +97,15 @@ test("Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404",
   await expect(dialog.getByText("ana@example.com", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Invited · hasn't joined yet")).toBeVisible();
   // General access: nur Eingeladene → jeder mit dem Link; ⌘↩ kopiert den Link
+  await expect(dialog.getByRole("button", { name: "Only people invited" })).toBeVisible();
+  // Solange nur Eingeladene Zugriff haben, fragt „Copy link“ erst; Abbrechen öffnet nichts
+  await a.keyboard.press("ControlOrMeta+Enter");
+  const ask = a.getByRole("alertdialog", { name: "Let anyone with the link view this page?" }).or(a.getByRole("dialog", { name: "Let anyone with the link view this page?" }));
+  await expect(ask).toBeVisible();
+  await expect.poll(() => ask.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  if (browserName === "chromium") await a.screenshot({ path: join(screens, "web-share-confirm-light.png") });
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Only people invited" })).toBeVisible();
   await dialog.getByRole("button", { name: "Only people invited" }).click();
   await a.getByRole("menuitem", { name: /Anyone with the link/ }).click();

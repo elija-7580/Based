@@ -104,7 +104,7 @@ for (const theme of ["light", "dark"]) test(`Squads-Seite: Agenten zwischen Squa
   // Von Squad zu Squad zieht er um.
   await drag(page, card(alpha, "Cleo"), card(beta, "Ben"), 0.9, false);
   await expect(beta.getByTestId("squad-member")).toHaveAttribute("data-drop", "after");
-  if (theme === "light" && process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/review-2026-12-14/squads-board-drag-light-1280.png" });
+  if (theme === "light" && process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "test-results/screens/review-2026-12-14/squads-board-drag-light-1280.png" });
   await page.mouse.up();
   await expect.poll(() => stored(page)).toEqual({ Alpha: ["Ada", "Ben"], Beta: ["Main agent", "Ben", "Cleo"] });
   // Auf die Leitung: Tausch. Der Klick am Ende des Zugs öffnet nichts.

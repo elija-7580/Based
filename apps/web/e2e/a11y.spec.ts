@@ -215,17 +215,17 @@ test("Fotos: Gliederung, Quick Find, Tabelle mit Fokus", async ({ page, browserN
       // BSD-524: in schmalen Fenstern ist die Gliederung ausgeblendet – nicht bis zum Zeitlimit auf sie warten
       await page.getByTestId("page-outline").hover({ timeout: 2000 }).catch(() => undefined);
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-a11y-outline-${theme}${suffix}.png` });
+      await page.screenshot({ path: `test-results/screens/web-a11y-outline-${theme}${suffix}.png` });
       await page.keyboard.press("ControlOrMeta+k");
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-a11y-quickfind-${theme}${suffix}.png` });
+      await page.screenshot({ path: `test-results/screens/web-a11y-quickfind-${theme}${suffix}.png` });
       await page.keyboard.press("Escape");
       await page.getByRole("treeitem", { name: "Table focus" }).click();
       await page.locator(".dbui-table").first().focus();
       await page.keyboard.press("Shift+Tab");
       await page.keyboard.press("Tab");
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-a11y-table-focus-${theme}${suffix}.png` });
+      await page.screenshot({ path: `test-results/screens/web-a11y-table-focus-${theme}${suffix}.png` });
     }
   }
 });

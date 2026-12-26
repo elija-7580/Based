@@ -6,7 +6,7 @@
 // Besitzers. Ein Record im Workspace trägt sie in die Apps. Weicht er ab (gelöscht, Backup zurückgespielt), schreibt
 // der Server ihn neu.
 import {
-  addCompanyPolicySource, checkCompanyPolicy, COMPANY_POLICY_ID, COMPANY_POLICY_TYPE, companyPolicyRecord, dataOf, limitsAnything, parseCompanyRules, putRecord, removeRecord,
+  addCompanyPolicySource, checkCompanyPolicy, COMPANY_POLICY_ID, COMPANY_POLICY_TYPE, companyPolicyOf, companyPolicyRecord, limitsAnything, parseCompanyRules, putRecord, readCompanyPolicy, removeRecord,
   type CompanyPolicy, type CompanyPolicyData,
 } from "@based/brain";
 import { canonicalEqual, keyOf, type RecordKeyString, type WireRecord, type WorkspaceStore } from "@based/core";
@@ -59,7 +59,7 @@ export class AgentPolicy {
     const mine = (r: WireRecord) => r.kind === "block" && r.data.id === COMPANY_POLICY_ID;
     const sent = p.records.find(mine);
     if (!sent && !p.deletions.includes(POLICY_KEY)) return [];
-    if (sent?.kind === "block" && (trusted || (owner && !this.row))) this.adopt(dataOf<CompanyPolicyData>(sent.data, COMPANY_POLICY_TYPE));
+    if (sent?.kind === "block" && (trusted || (owner && !this.row))) this.adopt(companyPolicyOf(sent.data));
     p.records = p.records.filter((r) => !mine(r));
     p.deletions = p.deletions.filter((k) => k !== POLICY_KEY);
     this.settle();
@@ -90,11 +90,11 @@ export class AgentPolicy {
   }
 
   private adopt(data: CompanyPolicyData | undefined) {
-    if (!data || typeof data.updatedAt !== "number" || data.updatedAt <= (this.row?.updatedAt ?? -1)) return;
-    const { updatedAt, ...rest } = data;
-    const checked = checkCompanyPolicy(rest);
-    if (!checked.ok) return;
-    try { this.save({ ...checked.policy, updatedAt: Math.min(updatedAt, this.nowMillis()) }); } catch { /* schreibgeschützt */ }
+    if (!data || typeof data.updatedAt !== "number" || !(data.updatedAt < Number.MAX_SAFE_INTEGER) || data.updatedAt <= (this.row?.updatedAt ?? -1)) return;
+    // Der Zeitpunkt bleibt, wie er ist, auch bei einer vorgehenden Uhr: gekürzt wäre dieselbe Fassung beim nächsten
+    // Abgleich wieder „neuer“ und verdrängte, was der Besitzer hier inzwischen gesetzt hat. `set` zählt darüber hinaus.
+    // Auch eine Fassung, die dieser Server nicht ganz lesen kann, gilt: `readCompanyPolicy` macht sie strenger.
+    try { this.save({ ...data }); } catch { /* schreibgeschützt */ }
   }
 
   /** Record und Tabelle abgleichen. */
@@ -117,8 +117,8 @@ export function registerAgentPolicy(router: Router, policy: AgentPolicy, account
   const owner = canManage(account);
   const view = (caller: Caller<unknown> | undefined) => {
     const now = policy.current();
-    const { updatedAt, ...rules } = now ?? { v: 1 as const, updatedAt: undefined };
-    return noStore({ policy: rules, active: limitsAnything(now), ...(updatedAt === undefined ? {} : { updatedAt }), canChange: owner(caller), hasAccount: account.state().configured });
+    const updatedAt = now?.updatedAt, rules = readCompanyPolicy(now) ?? { v: 1 as const };
+    return noStore({ policy: rules, active: limitsAnything(rules), ...(updatedAt === undefined ? {} : { updatedAt }), canChange: owner(caller), hasAccount: account.state().configured });
   };
   router.add("GET", "/agents/v1/policy", ({ caller }) => view(caller));
   router.add("POST", "/agents/v1/policy", async ({ req, caller, body }) => {

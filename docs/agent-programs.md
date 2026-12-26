@@ -56,7 +56,6 @@ ACP in a cell means the Based client implements the operation if the adapter sup
 | siGit Code | ACP | `sigit` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
 | Stakpak | ACP | `stakpak acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
 | VT Code | ACP | `vtcode acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
-
 | Hermes, custom commands | ACP | Owner enabled | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Custom registration only |
 | Herdr 0.9.5 | Local JSON socket 22 | Task and optional worktree | Explicit | Recent 60 lines | In Herdr | In Herdr | In Herdr | Program default | Unknown | Fake socket |
 | Any compatible tool client | MCP | Client starts based mcp | Client | Client | Client and Based permissions | Client | Client | Client | Client | Setup text only |
@@ -71,6 +70,8 @@ Select a task, choose a folder and write the prompt. After inspecting the result
 
 ## Coding worktrees
 
-Choose a Git repository root and enable **Use a separate Git worktree** before starting. Based creates a unique branch and folder under .based-worktrees. Changes compares the current working tree to the starting commit, including new non-ignored files. For an ordinary shared folder the comparison uses HEAD and includes other people's work. The view uses a temporary Git index and object directory. Binary patches are summarized by Git. Very large diffs above 16 MiB fail explicitly.
+Choose a Git repository root and enable **Use a separate Git worktree** before starting. Based creates a unique branch and folder under `.based-worktrees`. Before creating a worktree in the repository, Coding and Herdr check that Git ignores this folder. If needed, Based appends `/.based-worktrees/` to the repository’s local Git exclude file (`.git/info/exclude` in the main checkout). The rule also applies to linked checkouts. It keeps these working copies out of `git status` and `git add -A` and leaves the shared `.gitignore` unchanged. If other project files would be hidden or an explicit rule includes the folder, creation stops.
+
+Changes compares the current working tree to the starting commit, including new non-ignored files. For an ordinary shared folder the comparison uses HEAD and includes other people's work. The view uses a temporary Git index and object directory. Binary patches are summarized by Git. Very large diffs above 16 MiB fail explicitly.
 
 End all sessions using the new worktree before requesting its removal. Removal is available only for a clean, unchanged worktree created in the current server process. Ignored files, changed branches and new commits prevent removal. Git keeps the branch. After a server restart use Git to inspect the worktree manually. No commit, push or merge is performed.

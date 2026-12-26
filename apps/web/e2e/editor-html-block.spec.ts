@@ -2,7 +2,7 @@ import { createFromMenu } from "./create-from-menu.js";
 import { expect, test } from "@playwright/test";
 import { blockEditor } from "./editor-helpers.js";
 
-// HTML-Codeblock „nur Ergebnis“ (wie Notions HTML-Block): Bildschirmfotos für docs/design/screens/
+// HTML-Codeblock „nur Ergebnis“ (wie Notions HTML-Block): Bildschirmfotos für test-results/screens/
 // (BASED_SCREENSHOTS=1, Chromium): web-editor-html-block-<größe>-<theme>.png, dazu Leiste beim Überfahren und Vollansicht.
 // Das Verhalten selbst prüft block-editor.spec.ts „HTML-Codeblock: …“.
 
@@ -42,19 +42,19 @@ test("Bildschirmfotos: HTML-Block", async ({ page, browserName }) => {
       await expect(page.frameLocator("iframe.bx-html-preview").locator("h3")).toHaveText("Habit tracker");
       await page.mouse.move(4, 4);
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-editor-html-block-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-editor-html-block-${w}x${h}-${theme}.png` });
       if (w !== 1280) continue;
       await wrap.hover();
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-editor-html-block-tools-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-editor-html-block-tools-${w}x${h}-${theme}.png` });
       await wrap.getByTestId("code-view-split").click();
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-editor-html-block-split-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-editor-html-block-split-${w}x${h}-${theme}.png` });
       await wrap.getByTestId("code-view-preview").click();
       await wrap.hover();
       await wrap.getByTestId("code-full").click();
       await page.waitForTimeout(500);
-      await page.screenshot({ path: `../../docs/design/screens/web-editor-html-block-full-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-editor-html-block-full-${w}x${h}-${theme}.png` });
       await page.keyboard.press("Escape");
       await page.waitForTimeout(800);
     }

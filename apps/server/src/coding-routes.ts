@@ -67,7 +67,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   registerSessionGit(router,coding);
   if(profiles)registerHerdr(router,coding,profiles);
   if(profiles && host)registerPrograms(router,coding,host,profiles.root);
-  const resets=profiles && new ResetQueue(coding, profiles.root, message => log.warning(message));
+  const resets = profiles && new ResetQueue(coding, profiles.root, message => log.warning(message));
   router.add("GET", "/coding/agents", () =>
     json({ agents: coding.agents().map((a) => ({ id: a.id, name: a.name, icon: a.icon, note: a.note })) }));
 
@@ -79,8 +79,9 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     if (!agentId || !cwd) return error("agent and cwd are required", 400);
     const effort = isComputeLevel(b.effort) ? b.effort : undefined;
     const purpose = b.purpose === "chat" ? "chat" as const : undefined;
-    const view = await coding.create({ agentId, cwd, account: str(b.account), mode: str(b.mode), resume: str(b.resume), handoffFrom: str(b.handoffFrom), effort, model: str(b.model), thinking: str(b.thinking), purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}) });
-    if(str(b.handoffFrom) && view.state==="idle")resets?.stop(str(b.handoffFrom)!);
+    const handoffFrom = str(b.handoffFrom);
+    const create = () => coding.create({ agentId, cwd, carryTranscript: b.carryTranscript === true, account: str(b.account), mode: str(b.mode), resume: str(b.resume), handoffFrom, effort, model: str(b.model), thinking: str(b.thinking), purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}) });
+    const view = await (resets && handoffFrom ? resets.handoff(handoffFrom, create) : create());
     log.info("coding session", { agent: agentId, state: view.state, handoff: view.handoffFrom !== undefined });
     return json(view, view.state === "failed" ? 502 : 201);
   }));
@@ -111,8 +112,8 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     if (!text?.trim()) return error("prompt is required", 400);
     const files = b.files === undefined ? [] : Array.isArray(b.files) && b.files.every((f) => typeof f === "string") ? (b.files as string[]) : undefined;
     if (!files || files.length > 50) return error("files must be a list of at most 50 paths", 400);
-    resets?.stop(params.id!);
-    coding.prompt(params.id!, text, files);
+    if (resets) resets.prompt(params.id!, text, files);
+    else coding.prompt(params.id!, text, files);
     return json({ ok: true }, 202);
   }));
 

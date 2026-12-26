@@ -228,6 +228,8 @@ export class AiConfig {
   /** Chat → Codex-Sitzung auf dem Server (nur für diese Seite; nach Neuladen beginnt eine neue mit Transkript). */
   private readonly codexSessions = new Map<string, string>();
   private planLists: Partial<Record<PlanKind, PlanModels>> = {};
+  // Named subscriptions live in memory only. A task draft and a chat can have different accounts.
+  private accountLists = new Map<string, PlanModels>();
   private planLoads = new Map<PlanKind, { access: string; load: Promise<void> }>();
   /** Zu welchem Server und welcher Anmeldung `planLists` gehört. */
   private planAccess: string;
@@ -591,9 +593,30 @@ export class AiConfig {
   // MARK: Modelle der Abos (aus der CLI gelesen)
 
   /** Zuletzt gelesene Modelle und Denkstufen eines Abos; `undefined`, solange die CLI dort nichts gemeldet hat. */
-  planModels(kind: ProviderKind): PlanModels | undefined {
-    const list = isPlanKind(kind) ? this.planLists[kind] : undefined;
+  planModels(kind: ProviderKind, account?: string): PlanModels | undefined {
+    if (!isPlanKind(kind)) return;
+    if (account) {
+      if (this.planAccess !== accessOf(this.server())) return;
+      const list = this.accountLists.get(account);
+      return list && list.agent === PLAN_AGENT[kind] && Date.now() - list.at < PLAN_MODELS_TTL ? list : undefined;
+    }
+    const list = this.planLists[kind];
     return list && list.models.length > 0 ? list : undefined;
+  }
+
+  /** Only request the named account selected in this picker. A late reply cannot change the active choice. */
+  async loadAccountModels(ref: string, account: string, request: (target: CodingClient["opts"], path: string) => Promise<PlanModels>): Promise<void> {
+    const choice = splitModelRef(ref);
+    const target = this.codingClient()?.opts;
+    if (!account || !choice || !isPlanKind(choice.kind) || !target || this.planModels(choice.kind, account)) return;
+    const access = accessOf(target);
+    const list = await request(target, "accounts/" + account + "/models").catch(() => undefined);
+    if (!list || access !== accessOf(this.server()) || access !== this.planAccess || list.agent !== PLAN_AGENT[choice.kind]) return;
+    if (!Array.isArray(list.models)) return;
+    const models = list.models.filter(m => m && typeof m.id === "string" && m.id && !/[#@]/.test(m.id) && typeof m.name === "string");
+    if (!models.length) return;
+    this.accountLists.set(account, { ...list, models, at: Date.now() });
+    this.set({});
   }
 
   /** Zeilen eines Abos: mit Liste „auto“ und jedes Modell der CLI, sonst wie bisher die festen Stufen. */
@@ -610,7 +633,8 @@ export class AiConfig {
    */
   rowRef(ref: string): string {
     const c = splitModelRef(ref);
-    return c && isPlanKind(c.kind) && this.planModels(c.kind) ? c.kind + "/" + planModelBase(c.model) : ref;
+    if (!c || !isPlanKind(c.kind)) return ref;
+    return this.planModels(c.kind) ? c.kind + "/" + planModelBase(c.model) : ref;
   }
 
   /** Die Zeile mit der ganzen Wahl (Modell und Denkstufe), wie sie gespeichert ist. */
@@ -620,14 +644,14 @@ export class AiConfig {
   }
 
   /** Modell des Abos hinter einer Wahl: das gewählte, sonst das, das die CLI von sich aus nimmt. */
-  planModel(choice: Pick<ModelChoice, "kind" | "model">): PlanModel | undefined {
-    const list = this.planModels(choice.kind);
+  planModel(choice: Pick<ModelChoice, "kind" | "model" | "account">): PlanModel | undefined {
+    const list = this.planModels(choice.kind, choice.account);
     const id = parsePlanModel(choice.model).model ?? list?.current;
     return list?.models.find((m) => m.id === id);
   }
 
   /** Denkstufen, die das Modell dieser Wahl annimmt, und die gewählte („“ = die des Modells). */
-  thinking(choice: Pick<ModelChoice, "kind" | "model"> | undefined): { efforts: PlanEffort[]; value: string; standard: PlanEffort | undefined } | undefined {
+  thinking(choice: Pick<ModelChoice, "kind" | "model" | "account"> | undefined): { efforts: PlanEffort[]; value: string; standard: PlanEffort | undefined } | undefined {
     if (!choice || !isPlanKind(choice.kind)) return undefined;
     const model = this.planModel(choice);
     if (!model?.efforts || model.efforts.length < 2) return undefined;
@@ -642,11 +666,11 @@ export class AiConfig {
   }
 
   /** Anderes Modell desselben Abos wählen: die Denkstufe der bisherigen Wahl bleibt, wenn das neue Modell sie kennt. */
-  keepThinking(ref: string, from: string | undefined): string {
+  keepThinking(ref: string, from: string | undefined, account?: string): string {
     const to = splitModelRef(ref), was = from ? splitModelRef(from) : undefined;
     if (!to || !was || to.kind !== was.kind || !isPlanKind(to.kind)) return ref;
     const effort = parsePlanModel(was.model).effort;
-    return effort && !parsePlanModel(to.model).effort && this.planModel(to)?.efforts?.some((e) => e.id === effort) ? this.withThinking(ref, effort) : ref;
+    return effort && !parsePlanModel(to.model).effort && this.planModel({ ...to, ...(account && { account }) })?.efforts?.some((e) => e.id === effort) ? this.withThinking(ref, effort) : ref;
   }
 
   /**
@@ -659,7 +683,7 @@ export class AiConfig {
     const now = Date.now();
     // Anderer Server oder andere Anmeldung: die Listen von vorher sagen darüber nichts.
     const access = accessOf(client.opts);
-    if (access !== this.planAccess) { this.planAccess = access; this.planLists = {}; }
+    if (access !== this.planAccess) { this.planAccess = access; this.planLists = {}; this.accountLists.clear(); }
     await Promise.all((["chatgpt", "claude"] as const).map((kind) => {
       if (this.state.settings.disabledPlans?.includes(kind)) return undefined;
       // Nur fragen, wo das Abo bereit ist (laut Server) bzw. ohne Serverstand: wo es auf diesem Gerät eingeschaltet ist.
@@ -876,6 +900,7 @@ export class AiConfig {
   serverChanged() {
     this.approvedDefault = undefined;
     this.codexSessions.clear();
+    this.accountLists.clear();
     this.planAccess = accessOf(this.server());
     // Ein anderer Server hat eine andere Anmeldung und damit andere Modelle.
     try {

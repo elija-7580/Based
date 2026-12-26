@@ -13,7 +13,7 @@ const TerminalView = lazy(() => import("./TerminalView.js").then((m) => ({ defau
 import { codingModelFor, useCodingConnection } from "./connection.js";
 import type { CodingModel } from "./model.js";
 import "./coding.css";
-import { useAccounts, runtimeRequest } from "./Accounts.js";
+import { useAccounts, useAccountSettings, runtimeRequest } from "./Accounts.js";
 import { Changes } from "./Changes.js";
 import { StatusCircle,circleOf } from "@based/ui";
 import { BasedEmpty,BasedLinkRow,BasedListRow,BasedField,BasedButton, BasedCheck, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
@@ -32,7 +32,6 @@ function CodingScreenContent() {
   const problem = local.error ?? (local.node && !local.node.ok ? local.node.message : undefined);
   return (
     <div className="coding coding-stack">
-      <h1>Coding agents</h1>
       {pending ? <span className="t-desc" role="status">Starting the local server…</span> : desktop ? (
         <>
           <BasedEmpty title="Turn on the local server" description="Coding agents (Claude Code, Codex …) and your CLI conversations run through a small Based server on this Mac. It only listens on this computer and needs Node.js 22 or newer."
@@ -54,7 +53,6 @@ function CodingBody({ model }: { model: CodingModel }) {
   return (
     <div className="coding coding-stack" data-testid="coding-screen">
       <div className="coding-actions">
-        <h1>Coding agents</h1>
         <BasedSwitcher label="View" value={pane} onChange={(v) => setPane(v as Pane)}
           items={[{ id: "sessions", label: "Sessions" }, { id: "history", label: "CLI history" }, { id: "setup", label: "Setup" }]} />
       </div>
@@ -107,32 +105,41 @@ function Ask({ it, onAnswer }: { it: InboxItem; onAnswer: Answer }) {
     setBusy(true);
     void onAnswer(it.id, optionId).finally(() => { sent.current = false; setBusy(false); });
   };
+  const argument = it.argument?.trim();
+  const title = argument && it.title.trimEnd().endsWith(" " + argument)
+    ? it.title.trimEnd().slice(0, -argument.length).trimEnd() : it.title;
   return (
     <section className="coding-ask" data-testid="coding-permission">
       <div className="coding-stack">
-        <strong>{it.agent} wants to: {it.title}</strong>
-        {it.argument && it.title.trim() !== it.argument.trim() ? <span className="t-desc coding-mono">{it.argument}</span> : null}
-        <div className="coding-actions">
-          {it.options.map((o) => (
+        <strong>{it.agent} wants to: {title}</strong>
+        {it.argument ? <span className="t-desc coding-mono">{it.argument}</span> : null}
+        <div className="coding-actions coding-decision">
+          <BasedButton size={size} variant="ghost" disabled={busy} onClick={() => answer(undefined)} label="Cancel" />
+          {[...it.options].sort((a,b) => Number(a.kind === "allow_once") - Number(b.kind === "allow_once")).map((o) => (
             <BasedButton key={o.optionId} size={size} variant={o.kind === "allow_once" ? "primary" : "secondary"} disabled={busy} onClick={() => answer(o.optionId)} label={optionLabel(o)} />
           ))}
-          <BasedButton size={size} variant="ghost" disabled={busy} onClick={() => answer(undefined)} label="Cancel" />
         </div>
       </div>
     </section>
   );
 }
 
-interface ScheduledReset { id: string; agentId: string; at: number }
+interface ScheduledReset { id: string; agentId: string; at: number; failed?: boolean }
 
 function ScheduledRuns({ model, revision }: { model: CodingModel; revision: number }) {
   const [runs, setRuns] = useState<ScheduledReset[]>([]);
+  const pending = useRef(new Set<string>());
   const [error, setError] = useState("");
   useEffect(() => {
+    if (!model.client?.opts) return;
     let live = true;
     const load = () => {
       void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets").then(result => {
-        if (live && Array.isArray(result)) setRuns(result);
+        if (!live || !Array.isArray(result)) return;
+        const remaining = new Set(result.map(run => run.id));
+        if ([...pending.current].some(id => !remaining.has(id))) void model.refreshSessions();
+        pending.current = remaining;
+        setRuns(result);
       }).catch(() => {});
     };
     load();
@@ -141,9 +148,13 @@ function ScheduledRuns({ model, revision }: { model: CodingModel; revision: numb
   }, [model, revision]);
   if (!runs.length) return null;
   return <section aria-label="Scheduled sessions" className="coding-stack">
-    <strong>Waiting for a reset</strong>
+    <strong>Scheduled sessions</strong>
     {runs.map(run => <div key={run.id} className="coding-actions">
-      <span>{run.agentId} · {new Date(run.at).toLocaleString()}</span>
+      <span>{run.agentId} · {run.failed ? "Could not resume" : "Waiting for a reset"} · {new Date(run.at).toLocaleString()}</span>
+      {run.failed && <BasedButton label="Try again" onClick={() => {
+        void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets/" + run.id, { action: "retry" })
+          .then(setRuns, () => setError("Could not resume this session. Check the connection."));
+      }} />}
       <BasedButton label="Stop" onClick={() => {
         void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets/" + run.id, { action: "stop" })
           .then(setRuns, () => setError("Could not stop the scheduled session. Check the connection."));
@@ -165,11 +176,11 @@ function Sessions({ model }: { model: CodingModel }) {
       <div className="coding-side coding-stack">
         <NewSession model={model} />
         <ScheduledRuns model={model} revision={revision} />
-        <ul className="group" aria-label="Sessions" data-testid="coding-sessions">
+        <ul className="group lines coding-session-list" aria-label="Sessions" data-testid="coding-sessions">
           {s.sessions.map((x) => (
             <li key={x.id} aria-current={x.id===s.selected?"true":undefined}>
-              <BasedLinkRow label={x.agentName+" · "+(x.cwd.split("/").pop()||x.cwd)} snippet={x.error??x.state}
-                icon={<StatusCircle state={x.state==="closed"?"stopped":circleOf(x.state)}/>} onClick={()=>model.select(x.id)}/>
+              <BasedLinkRow label={x.agentName+" · "+(x.cwd.split("/").pop()||x.cwd)} meta={x.limit ? "Limit reached" : x.state === "idle" ? "Ready" : x.state[0]!.toUpperCase()+x.state.slice(1)}
+                icon={<StatusCircle state={x.limit?"needs":x.state==="closed"?"stopped":circleOf(x.state)}/>} onClick={()=>model.select(x.id)}/>
             </li>
           ))}
         </ul>
@@ -181,7 +192,7 @@ function Sessions({ model }: { model: CodingModel }) {
           <>
             <div className="coding-actions">
               <strong>{current.agentName}</strong>
-              <span className="t-desc coding-mono">{current.cwd}</span>
+              <span className="t-desc coding-mono coding-folder" title={current.cwd}>{current.cwd}</span>
               <BasedPicker label="Permissions" value={current.mode}
                 options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name }))} onChange={(v) => v && void model.setMode(v)} />
               <SwitchAgent onUpdate={() => setRevision(n => n + 1)} key={current.id} model={model} from={current.id} cwd={current.cwd} />
@@ -210,27 +221,37 @@ function Console({ items, running }: { items: readonly TranscriptItem[]; running
 function NewSession({ model }: { model: CodingModel }) {
   const s = useSyncExternalStore(model.subscribe, model.getState);
   const [agent, setAgent] = useState<string>();
-  const [cwd, setCwd] = useState("");
+  const settings = useAccountSettings(model.client?.opts);
+  const [editedFolder, setCwd] = useState<string>();
+  const { projectFolder, projectFolderLabel } = settings;
+  const folder = editedFolder ?? projectFolderLabel ?? projectFolder ?? "";
+  const path = folder.trim();
+  // Expand only the suggested path and its children. The server still checks the absolute path.
+  const cwd = projectFolder && projectFolderLabel && (path === projectFolderLabel || path.startsWith(projectFolderLabel + "/"))
+    ? projectFolder + path.slice(projectFolderLabel.length) : path;
   const [busy, setBusy] = useState(false);
   const chosen = agent ?? s.agents[0]?.id;
   const [worktree,isolate]=useState(false);
   const [account,setAccount]=useState<string>();
-  const accounts=useAccounts(model.client?.opts).filter(a=>a.provider===chosen&&!a.disconnected);
-  const selected=accounts.find(a=>a.id===account);
+  const profiles = settings.accounts.filter(a => a.provider === chosen);
+  const accounts = profiles.filter(a => !a.disconnected);
+  const selected = accounts.find(a => account ? a.id === account : a.original);
+  const needsAccount = profiles.length > 0 && !selected;
   const start = async () => {
-    if (!chosen || !cwd.trim()) return;
+    if (busy || needsAccount || !chosen || !cwd) return;
     setBusy(true);
-    await model.create({ agent: chosen, cwd: cwd.trim(), ...(worktree&&{worktree}), ...(selected && !selected.original && {account:selected.id}) });
+    await model.create({ agent: chosen, cwd, ...(worktree&&{worktree}), ...(selected && !selected.original && {account:selected.id}) });
     setBusy(false);
   };
   return (
     <section aria-label="New session">
       <div className="coding-stack">
-        <BasedPicker label="Agent" value={chosen ?? ""} options={s.agents.map((a) => ({ id:a.id,label:a.name }))} onChange={(v) => v && setAgent(v)} />
-        {accounts.some(a=>!a.original)?<BasedPicker label="Account" value={selected?.id??chosen??""} options={accounts.map(a=>({id:a.id,label:a.name}))} onChange={setAccount}/>:null}
-        <BasedField label="Folder on the server" placeholder="/home/me/code/project" value={cwd} onChange={setCwd} onEnter={() => void start()} />
+        <BasedPicker label="Agent" value={chosen ?? ""} options={s.agents.map((a) => ({ id:a.id,label:a.name }))} onChange={(v) => { if (v) { setAgent(v); setAccount(undefined); } }} />
+        {accounts.some(a=>!a.original)?<BasedPicker label="Account" value={selected?.id ?? ""} emptyLabel="Choose an account" options={accounts.map(a=>({id:a.id,label:a.name}))} onChange={setAccount}/>:null}
+        {needsAccount && !accounts.length && <span className="t-desc">Reconnect an account in Agents → Runtimes.</span>}
+        <BasedField label="Folder on the server" placeholder="/home/me/code/project" value={folder} onChange={setCwd} onEnter={() => void start()} />
         <BasedCheck label="Use a separate Git worktree" checked={worktree} onChange={isolate}/>
-        <BasedButton variant="primary" onClick={() => void start()} disabled={busy || !chosen || !cwd.trim()} testID="coding-start" label={busy ? "Starting…" : "Start session"} />
+        <BasedButton variant="secondary" onClick={() => void start()} disabled={busy || needsAccount || !chosen || !cwd} testID="coding-start" label={busy ? "Starting…" : "Start session"} />
       </div>
     </section>
   );
@@ -295,7 +316,7 @@ function History({ model, onOpened }: { model: CodingModel; onOpened: () => void
         {groups.map((g) => (
           <div className="coding-stack" key={g.cwd}>
             <strong>{g.project}</strong>
-            <ul className="group" aria-label={g.project}>
+            <ul className="group lines" aria-label={g.project}>
               {g.sessions.map((x) => (
                 <li key={x.tool+x.id} aria-current={open?.session.id===x.id?"true":undefined}>
                   <BasedLinkRow label={x.title} icon={<ModelLogo model={x.tool}/>} snippet={(x.tool==="codex"?"Codex":"Claude Code")+" · "+new Date(x.updatedAt).toLocaleString()} onClick={()=>void show(x)}/>
@@ -344,7 +365,7 @@ function Setup({ model }: { model: CodingModel }) {
           <strong>Agents</strong>
           <BasedButton variant="ghost" onClick={load} label="Check again" />
         </div>
-        <ul className="group" aria-label="Agents">
+        <ul className="group lines" aria-label="Agents">
           {doc.agents.map((a) => (
             <BasedListRow as="li" lines={2} key={a.id} title={a.name} description={tests[a.id] ?? a.summary} icon={<StatusCircle state={a.state==="ready"?"done":a.state==="needsLogin"?"needs":"open"}/>}
               actionsShown="always" actions={<BasedButton variant="secondary" onClick={() => void test(a.id)} label="Test" />} />
@@ -359,7 +380,7 @@ function Setup({ model }: { model: CodingModel }) {
       </div>
       <div className="coding-stack">
         <strong>Tools on the server</strong>
-        <ul className="group" aria-label="Tools">
+        <ul className="group lines" aria-label="Tools">
           {doc.tools.map((t) => (
             <BasedListRow as="li" lines={2} key={t.id} title={t.name} description={t.path ? `${t.version ?? ""} ${t.path}`.trim() : `Not found – ${t.install}`}
               icon={<StatusCircle state={t.path?"done":t.required?"needs":"open"}/>} />

@@ -20,6 +20,7 @@ export function TailnetGroup({ syncing = true }: { syncing?: boolean } = {}) {
   const [error, setError] = useState("");
   const running = s.status === "running";
   const [removing, setRemoving] = useState<string>();
+  const [revoke, setRevoke] = useState<Device>();
   const load = useCallback(async () => {
     if (!running) return;
     try { setDevices(await ls.devices()); setError(""); } catch { setError("Could not load devices. Check the local server and try again."); }
@@ -63,13 +64,21 @@ export function TailnetGroup({ syncing = true }: { syncing?: boolean } = {}) {
         <List aria-label="Paired devices" data-testid="tailnet-devices">
           {devices.map((d) => (
             <ListItem key={d.id} label={d.name} description={d.lastSeenAt ? `Last seen ${relative(new Date(d.lastSeenAt))}` : `Paired ${relative(new Date(d.createdAt))}`}
-              endContent={<BasedButton label="Revoke" ariaLabel={"Revoke " + d.name} variant="ghost" disabled={removing !== undefined} onClick={() => void remove(d)} />} />
+              endContent={<BasedButton label="Revoke" ariaLabel={"Revoke " + d.name} variant="ghost" disabled={removing !== undefined} onClick={() => setRevoke(d)} />} />
           ))}
         </List>
       ) : null}
       {running && error ? <Text type="supporting" role="alert">{error}</Text> : null}
+      <RevokeConfirm device={running ? revoke : undefined} onClose={() => setRevoke(undefined)} onConfirm={(d) => void remove(d)} />
     </Group>
   );
+}
+
+/** Ein widerrufener Schlüssel kommt nicht zurück, das Gerät muss neu gekoppelt werden: deshalb fragt es hier einmal. */
+function RevokeConfirm({ device, onClose, onConfirm }: { device: Device | undefined; onClose: () => void; onConfirm: (device: Device) => void }) {
+  return <BasedConfirm open={!!device} title="Revoke device access?" actionLabel="Revoke"
+    description={(device?.name ?? "This device") + " will lose server access. Files already stored on it will remain."}
+    onClose={onClose} onConfirm={() => { if (device) onConfirm(device); onClose(); }} />;
 }
 
 interface Device { id: string; name: string; createdAt: number; lastSeenAt?: number; signedIn?: boolean }
@@ -131,8 +140,6 @@ function ServerDevices({ server }: { server: SyncConfig }) {
         {...(device.id === current ? {} : { endContent: <BasedButton label="Revoke" ariaLabel={"Revoke " + device.name} variant="ghost" onClick={() => setRevoke(device)} /> })} />)}
     </List> : devices ? <Text type="supporting">No other devices yet.</Text> : null}
     {error ? <Text type="supporting" role="alert">{error}</Text> : null}
-    <BasedConfirm open={!!revoke} title="Revoke device access?" actionLabel="Revoke"
-      description={(revoke?.name ?? "This device") + " will lose server access. Files already stored on it will remain."}
-      onClose={() => setRevoke(undefined)} onConfirm={() => { if (revoke) void remove(revoke); setRevoke(undefined); }} />
+    <RevokeConfirm device={revoke} onClose={() => setRevoke(undefined)} onConfirm={(d) => void remove(d)} />
   </VStack>;
 }

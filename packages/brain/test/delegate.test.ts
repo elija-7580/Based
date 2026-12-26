@@ -23,7 +23,19 @@ describe("taskAssignees / unassignTask (Home-Vorschau)", () => {
     expect(taskAssignees(store, made.rowID)).toEqual({ assignable: true, assignees: [] });
     expect(unassignTask(store, made.rowID)).toEqual([]);
     expect(agents.runs().filter((r) => r.data.taskRowID === made.rowID)).toHaveLength(1);
-    // dieselbe Zuweisung noch einmal: der Lauf von vorher zählt (ein Lauf je Aufgabe und Zuständigem)
+    // Der Lauf ist noch offen: dieselbe Zuweisung legt keinen zweiten daneben
+    expect(delegateTask(store, agents, { to: { agentID }, text: "", rowID: made.rowID }).status).toBe("duplicate");
+    // Nach Unassign ist er beendet. Neu zuweisen fängt neu an, der alte Lauf bleibt, wie er ist.
+    unassignTask(store, made.rowID);
+    agents.updateRun(made.run.id, { status: "cancelled" });
+    const again = delegateTask(store, agents, { to: { agentID }, text: "", rowID: made.rowID });
+    expect(again).toMatchObject({ status: "assigned", back: { person: "agent:" + agentID } });
+    if (again.status !== "assigned") return;
+    expect(again.run.id).not.toBe(made.run.id);
+    expect(again.run.data.status).toBe("queued");
+    expect(agents.run(made.run.id)!.data.status).toBe("cancelled");
+    // Steht der Agent noch da und ist fertig, bleibt es bei seinem Ergebnis; abgebrochen fängt er neu an
+    agents.updateRun(again.run.id, { status: "done", result: "Done." });
     expect(delegateTask(store, agents, { to: { agentID }, text: "", rowID: made.rowID }).status).toBe("duplicate");
     expect(taskAssignees(store, made.rowID).assignees).toEqual(["agent:" + agentID]);
   });
@@ -58,6 +70,28 @@ describe("taskAssignees / unassignTask (Home-Vorschau)", () => {
 });
 
 describe("delegateTask", () => {
+  it("uses the chosen subscription only for this run and leaves duplicates and the agent unchanged", () => {
+    const { store, agents } = open();
+    const account = "11111111-2222-4333-8444-555555555555";
+    const original = { model: "claude/opus", account: "66666666-2222-4333-8444-555555555555" };
+    const to = { agentID: agents.createAgent({ name: "Editor", ...original }).id };
+    const selection = { model: "chatgpt/gpt-a@medium", account };
+    const first = delegateTask(store, agents, { to, text: "Review", selection });
+    if (first.status !== "assigned") throw new Error(first.status);
+    expect(agents.run(first.run.id)?.data).toMatchObject(selection);
+    expect(delegateTask(store, agents, { to, rowID: first.rowID, text: "", selection: original })).toMatchObject({
+      status: "duplicate", run: { id: first.run.id, data: selection },
+    });
+    const normal = delegateTask(store, agents, { to, text: "Edit" });
+    expect(normal).toMatchObject({ status: "assigned", run: { data: original } });
+    const base = delegateTask(store, agents, { to, text: "Translate", selection: { model: "claude/auto" } });
+    if (base.status !== "assigned") throw new Error(base.status);
+    expect(base.run.data.model).toBe("claude/auto");
+    expect(base.run.data.account).toBeUndefined();
+    expect(() => delegateTask(store, agents, { to, text: "Invalid", selection: { model: "ollama/local", account } })).toThrow("subscription");
+    expect(agents.runs()).toHaveLength(3);
+  });
+
   it("passes the original standalone instruction once and retains its row and source blocks", () => {
     const { store, agents } = open();
     const agentID = agents.createAgent({ name: "Editor" }).id;

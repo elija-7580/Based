@@ -209,16 +209,19 @@ test.describe("in der App", () => {
   });
 });
 
-test("Issue: was der Server erlaubt, steht im Menü; kommentiert wird im Blatt von iOS", async ({ page, context, browserName }) => {
+test("Issue: was der Server erlaubt, steht im Menü; kommentiert wird im Blatt von iOS", async ({ playwright, browserName, baseURL }, info) => {
   test.setTimeout(120_000);
   // Ein echter Server von Based; nur seine Antworten zu GitHub stehen hier.
   const port = 20_000 + Number(process.env.BASED_E2E_PORT ?? 4173) + 2100 + (browserName === "webkit" ? 100 : 0), url = `http://127.0.0.1:${port}`, dir = mkdtempSync(join(tmpdir(), "based-e2e-lanes-"));
-  const server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", new URL(test.info().project.use.baseURL!).origin], {
+  const server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", new URL(baseURL!).origin], {
     cwd: fileURLToPath(new URL("../../server", import.meta.url)), env: { ...process.env, BASED_TOKEN: "e2e-lanes-token-0123456789abcdef", BASED_LOG_LEVEL: "warning" }, stdio: ["ignore", "ignore", "inherit"], detached: true,
   });
   try {
     await expect.poll(() => fetch(url + "/health").then((r) => r.ok, () => false), { timeout: 30_000 }).toBe(true);
-    await commentOnIssue(page, context, url);
+    // Der Server wird in einem Fenster eingetragen und im nächsten gebraucht. WebKit behält den Tresor dazwischen nur mit
+    // einem eigenen Profil; ohne Service Worker beantwortet immer dieser Test die Anfragen zu GitHub.
+    const context = await playwright[browserName].launchPersistentContext(info.outputPath("profile"), { baseURL: baseURL!, viewport: { width: 402, height: 874 }, hasTouch: true, serviceWorkers: "block" });
+    try { await commentOnIssue(context.pages()[0] ?? await context.newPage(), context, url); } finally { await context.close(); }
   } finally {
     if (server.exitCode === null) await new Promise<void>((r) => { server.once("exit", () => r()); try { process.kill(-server.pid!, "SIGTERM"); } catch { server.kill(); } setTimeout(r, 5000); });
     rmSync(dir, { recursive: true, force: true });

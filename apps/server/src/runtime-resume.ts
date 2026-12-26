@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { CodingError, parseChatEvents, pathWithin, type CodingSessions, type StoredChatEvent } from "@based/brain";
+import { ensureRuntimeDir } from "./runtime-accounts.js";
+import { CodingError, parseChatEvents, type CodingSessions, type StoredChatEvent } from "@based/brain";
 
-type Job = { id: string; at: number; count: number; agentId: string; account?: string; cwd: string; events: StoredChatEvent[]; failed?: boolean };
+type Job = { id: string; at: number; count: number; agentId: string; account?: string; model?: string; thinking?: string; cwd: string; events: StoredChatEvent[]; failed?: boolean };
 
 function isJob(value: unknown): value is Job {
   if (!value || typeof value !== "object") return false;
   const j = value as Partial<Job>;
   return typeof j.id === "string" && !!j.id && typeof j.agentId === "string" && !!j.agentId &&
     typeof j.cwd === "string" && j.cwd.startsWith("/") && (j.account === undefined || typeof j.account === "string") &&
+    (j.model === undefined || typeof j.model === "string") && (j.thinking === undefined || typeof j.thinking === "string") &&
     Number.isSafeInteger(j.at) && Number.isSafeInteger(j.count) && Array.isArray(j.events) &&
     j.count === j.events.length && parseChatEvents(j.events).length === j.count &&
     (j.failed === undefined || typeof j.failed === "boolean");
@@ -25,7 +27,7 @@ export class ResetQueue {
   private jobs: Job[] = [];
   private readonly file: string;
   private disposed = false;
-  private readonly starting = new Set<Job>();
+  private readonly starting = new Map<string, { stopped: boolean }>();
   private blocked = false;
 
   constructor(private coding: CodingSessions, private root: string, private warn: (message: string) => void = () => {}) {
@@ -53,10 +55,7 @@ export class ResetQueue {
   private save(jobs: Job[]) {
     if (this.blocked) throw new CodingError("Check the server’s scheduled sessions file.", 503);
     if (this.disposed) throw new CodingError("The server is shutting down.", 503);
-    if (this.coding.roots.some(dir => pathWithin(dir, this.root))) throw new CodingError("Choose a private server folder outside the workspace.", 409);
-    mkdirSync(this.root, { recursive: true, mode: 0o700 });
-    const st = lstatSync(this.root);
-    if (!st.isDirectory() || st.uid !== process.getuid?.() || st.mode & 0o077) throw new CodingError("Check private folder permissions.", 409);
+    ensureRuntimeDir(this.coding, this.root);
     if (!jobs.length) {
       if (existsSync(this.file)) unlinkSync(this.file);
     } else {
@@ -70,17 +69,66 @@ export class ResetQueue {
 
   async schedule(id: string) {
     const { events, session: s } = await this.coding.events(id, 0);
+    this.checkAvailable(id);
     const at = s.limit?.reset;
     if (!at || at <= Date.now() || !["idle", "failed"].includes(s.state) || this.jobs.some(j => j.id === id))
       throw new CodingError("No upcoming reset for this session.", 409);
-    this.save([...this.jobs, { id, at, count: s.eventCount, agentId: s.agentId, ...(s.account && { account: s.account }), cwd: s.cwd, events }]);
+    this.save([...this.jobs, { id, at, count: s.eventCount, agentId: s.agentId, ...(s.account && { account: s.account }),
+      ...(s.model && { model: s.model }), ...(s.thinking && { thinking: s.thinking }), cwd: s.cwd, events }]);
+  }
+
+  private checkAvailable(id: string) {
+    if (this.disposed) throw new CodingError("The server is shutting down.", 503);
+    if (this.starting.has(id)) throw new CodingError("This session is already continuing. Check its progress in Coding.", 409);
+  }
+
+  // The timer and an explicit switch must claim the source before awaiting the CLI.
+  // Leave the journal untouched until a switch succeeds so that failure restores its timer.
+  private begin(id: string) {
+    this.checkAvailable(id);
+    const attempt = { stopped: false };
+    this.starting.set(id, attempt);
+    this.arm();
+    return attempt;
+  }
+
+  async handoff(id: string, start: () => ReturnType<CodingSessions["create"]>) {
+    const attempt = this.begin(id);
+    try {
+      const view = await start();
+      if (this.disposed || attempt.stopped) {
+        if (view.state === "idle" && view.id !== id) this.coding.close(view.id);
+        throw new CodingError("The switch was stopped.", 409);
+      }
+      if (view.state === "idle") this.stop(id);
+      return view;
+    } finally {
+      this.starting.delete(id);
+      this.arm();
+    }
+  }
+
+  prompt(id: string, text: string, files?: string[]) {
+    this.checkAvailable(id);
+    const job = this.jobs.find(j => j.id === id);
+    this.stop(id);
+    try {
+      this.coding.prompt(id, text, files);
+    } catch (error) {
+      // A refused prompt has not been dispatched. An unexpected error needs a manual retry.
+      if (job) this.save([...this.jobs, error instanceof CodingError ? job : { ...job, failed: true }]);
+      throw error;
+    }
   }
 
   stop(id: string) {
     if (this.jobs.some(j => j.id === id)) this.save(this.jobs.filter(j => j.id !== id));
+    const attempt = this.starting.get(id);
+    if (attempt) attempt.stopped = true;
   }
 
   retry(id: string) {
+    this.checkAvailable(id);
     const job = this.jobs.find(j => j.id === id && j.failed);
     if (!job) throw new CodingError("No failed reset for this session.", 409);
     this.save(this.jobs.map(j => j === job ? { ...j, failed: false, at: Date.now() } : j));
@@ -93,7 +141,7 @@ export class ResetQueue {
 
   private arm(minimumWait = 0) {
     clearTimeout(this.timer);
-    const pending = this.jobs.filter(j => !j.failed && !this.starting.has(j));
+    const pending = this.jobs.filter(j => !j.failed && !this.starting.has(j.id));
     if (this.disposed || !pending.length) return;
     const next = pending.reduce((at, job) => Math.min(at, job.at), Infinity);
     const wait = Math.max(minimumWait, Math.min(2_000_000_000, next - Date.now()));
@@ -103,18 +151,17 @@ export class ResetQueue {
 
   async run(now = Date.now()) {
     if (this.disposed) return;
-    const job = this.jobs.find(j => !j.failed && j.at <= now && !this.starting.has(j));
+    const job = this.jobs.find(j => !j.failed && j.at <= now && !this.starting.has(j.id));
     if (!job) { this.arm(); return; }
     const current = this.coding.get(job.id);
     // Keep the reservation until startup finishes. The person can still cancel it,
     // and shutdown before dispatch leaves it for the next server.
-    this.starting.add(job);
-    this.arm();
+    this.begin(job.id);
     let claimed = false;
     try {
       if (current && (current.eventCount !== job.count || current.state === "closed" || current.state === "running" || !current.limit)) return this.stop(job.id);
       const view = current?.state === "idle" ? current : await this.coding.create({
-        agentId: job.agentId, account: job.account, cwd: job.cwd, mode: "askEdits", recovery: job.events,
+        agentId: job.agentId, account: job.account, model: job.model, thinking: job.thinking, cwd: job.cwd, mode: "askEdits", recovery: job.events,
       });
       if (this.disposed || !this.jobs.includes(job)) {
         if (view !== current && view.state === "idle") this.coding.close(view.id);
@@ -132,7 +179,7 @@ export class ResetQueue {
       this.warn("Scheduled session could not resume. Check the program and retry in Coding.");
       this.save([...this.jobs.filter(j => j !== job), { ...job, failed: true }]);
     } finally {
-      this.starting.delete(job);
+      this.starting.delete(job.id);
       // A failure to persist the reservation must not create a tight timer loop.
       if (this.jobs.includes(job)) this.arm(30_000);
     }

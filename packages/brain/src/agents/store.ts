@@ -2,6 +2,7 @@
 // Methode ist synchron und schreibt in genau einer Transaktion; Auftrags- und Run-Verwaltung ist kein Undo-Schritt
 // (⌘Z nimmt keinen Zustandswechsel zurück) – nur das Ausführen eines Plans ist einer (executor.ts).
 import { COMPANY_POLICY_TYPE, companyPolicyRecord, companyVerdictIn, type CompanyPolicyData } from "./companyPolicy.js";
+import { startsForeign, startsRuns } from "./foreignReads.js";
 import { cleanScope, mayAppend, writeScope, type AgentWriteScope } from "./writeScope.js";
 import type { AutoRetry } from "./recovery.js";
 import { retryBlock, runActivity, taskRetryBlock } from "./activity.js";
@@ -95,6 +96,10 @@ export interface TeamInput {
 export interface TeamResult { squadIDs: string[]; agentIDs: string[] }
 
 export interface AssignOptions {
+  /** `RunData.foreign`: der Auftrag stammt von einem Lauf, der fremden Text gelesen hat. */
+  foreign?: boolean;
+  /** An explicit choice for just this assignment. Never change the agent or its routines. */
+  selection?: { model: string; account?: string };
   deviceID?: string;
   projectID?: string;
   parentID?: string;
@@ -207,6 +212,8 @@ export interface RunPatch {
   autoRetry?: AutoRetry;
   writeAttempt?: string;
   writeTracking?: boolean;
+  /** Fremden Text gelesen (`RunData.foreign`); lässt sich nur setzen. */
+  foreign?: true;
   durationMs?: number;
   modelRef?: string;
   /** Antwort nur auf genau die unverändert offene Freigabe anwenden. */
@@ -739,7 +746,19 @@ export class AgentStore {
     if (opts.projectID && !getRecord<ProjectData>(this.store, PROJECT_TYPE, opts.projectID)) throw new Error("This project no longer exists.");
     const agents = this.agents();
     const graph = { ...graphFields(opts), ...(opts.deviceID !== undefined ? { deviceID: opts.deviceID } : {}) };
-    const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.orderSource ? { orderSource: opts.orderSource } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...graph };
+    const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.orderSource ? { orderSource: opts.orderSource } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...(opts.foreign ? { foreign: true } : {}), ...graph };
+    const modelFor = (data?: AgentData) => {
+      const choice = opts.selection ?? data;
+      if (!choice?.model) return {};
+      const { model, account } = choice;
+      if (opts.selection) {
+        if (typeof model !== "string" || model.length > 200 || !model.includes("/") || /[\p{C}]/u.test(model) || model.includes("#account="))
+          throw new Error("Choose a model for this task.");
+        if (account !== undefined && (!/^(chatgpt|claude)\//.test(model) || typeof account !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(account)))
+          throw new Error("Choose an account for this subscription.");
+      }
+      return { model, ...(account && { account }) };
+    };
     const profile = (id: string) => {
       if (id === MAIN_AGENT_ID) return { name: "Main agent", data: undefined as AgentData | undefined };
       const a = agents.find((x) => x.id === id);
@@ -749,7 +768,7 @@ export class AgentStore {
     if ("agentID" in to) {
       const a = profile(to.agentID);
       const system = this.withSkills(agentSystem(a.name, a.data), a.data?.skills);
-      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...(a.data?.model ? { model: a.data.model, ...(a.data.account && { account: a.data.account }) } : {}), ...(opts.squadID ? { squadID: opts.squadID } : {}) }, opts.id);
+      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...modelFor(a.data), ...(opts.squadID ? { squadID: opts.squadID } : {}) }, opts.id);
     }
     const squad = getRecord<SquadData>(this.store, SQUAD_TYPE, to.squadID);
     if (!squad) throw new Error("This squad no longer exists.");
@@ -757,7 +776,7 @@ export class AgentStore {
     const lead = profile(leaderID);
     const id = opts.id ?? makeRecordID();
     const system = squadLeadSystem({ squad: squad.name, instructions: squad.data.instructions, lead: this.withSkills(agentSystem(lead.name, lead.data), lead.data?.skills), members: squadMembers({ ...squad.data, leaderID }, agents), runID: id });
-    return this.createRun({ ...base, agentID: leaderID, system, squadID: squad.id, ...(lead.data?.model ? { model: lead.data.model, ...(lead.data.account && { account: lead.data.account }) } : {}) }, id);
+    return this.createRun({ ...base, agentID: leaderID, system, squadID: squad.id, ...modelFor(lead.data) }, id);
   }
 
   /** Name eines Agenten für die Anzeige („Main agent“, eigener Name, „Removed agent“). */
@@ -800,6 +819,7 @@ export class AgentStore {
     const run = this.prepareRun(data);
     // Weitere Übergabe während eines laufenden Teilauftrags. Eine spätere Nachfrage gehört nicht mehr dazu.
     const parent = run.kind === "subagent" && run.parentID ? this.run(run.parentID) : undefined;
+    if (parent && startsForeign(parent.data)) run.foreign = true;
     if (parent?.data.deviceID !== undefined) {
       if (run.deviceID !== undefined && run.deviceID !== parent.data.deviceID) throw new Error("A delegated run must stay on its parent's device.");
       run.deviceID = parent.data.deviceID;
@@ -815,6 +835,27 @@ export class AgentStore {
       putRecord(this.store, tx, RUN_TYPE, id, data.title, run);
     }, { undoable: false });
     return this.run(id)!;
+  }
+
+  /**
+   * Was ein Werkzeug für einen Lauf angelegt hat, der fremden Text gelesen hat (Läufe, Pläne; ihre Kennungen stehen in
+   * der Antwort), trägt denselben Vermerk.
+   */
+  passForeign(fromRunID: string, tool: string, output: string) {
+    if (!startsRuns(tool)) return;
+    const from = this.run(fromRunID)?.data;
+    if (!from || !startsForeign(from)) return;
+    for (const id of new Set(output.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi) ?? [])) {
+      const run = this.run(id)?.data;
+      if (run && id !== fromRunID && run.status === "queued" && !run.foreign) this.updateRun(id, { foreign: true });
+      const plan = this.plan(id)?.data;
+      if (!plan) continue;
+      if (!plan.foreign) this.store.transact("Plan", (tx) => updateRecord<AgentPlanData>(tx, PLAN_TYPE, id, (d) => { d.foreign = true; }), { undoable: false });
+      for (const n of plan.nodes) {
+        const next = n.runID ? this.run(n.runID) : undefined;
+        if (next?.data.status === "queued" && !next.data.foreign) this.updateRun(next.id, { foreign: true });
+      }
+    }
   }
 
   updateRun(id: string, patch: RunPatch): Rec<RunData> | undefined {
@@ -876,6 +917,7 @@ export class AgentStore {
       if (patch.modelRef) d.modelRef = patch.modelRef;
       if (patch.durationMs !== undefined) d.durationMs = patch.durationMs;
       if (patch.writeTracking) d.writeTracking = true;
+      if (patch.foreign) d.foreign = true;
       if (patch.writeAttempt) d.writeAttempt = patch.writeAttempt;
       if (patch.retry) {
         d.retryCount = (d.retryCount ?? 0) + 1;
@@ -1087,6 +1129,7 @@ export class AgentStore {
         id: runID, title: n.title, planID: id, planNodeID: n.id, wave: waves.get(n.id) ?? 1,
         dependsOn: (n.dependsOn ?? []).map(runOf), ...(n.role ? { role: n.role } : {}),
         ...(p.data.projectID && getRecord<ProjectData>(this.store, PROJECT_TYPE, p.data.projectID) ? { projectID: p.data.projectID } : {}),
+        ...(p.data.foreign ? { foreign: true } : {}),
         ...(p.data.runID ? { parentID: p.data.runID } : {}), ...(p.data.taskID ? { taskID: p.data.taskID } : {}),
       });
     }

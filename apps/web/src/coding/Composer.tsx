@@ -141,8 +141,7 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
       </div>
       {modes.length > 0 ? (
         <div className="coding-actions" data-testid="coding-agent-mode">
-          <BasedButton variant="ghost" onClick={cycleMode} label={`Mode: ${modeName ?? "–"}`} />
-          <span className="t-desc"><kbd>⇧ Tab</kbd> to switch</span>
+          <BasedButton variant="ghost" keys="Shift+Tab" onClick={cycleMode} label={`Mode: ${modeName ?? "–"}`} />
         </div>
       ) : null}
     </div>

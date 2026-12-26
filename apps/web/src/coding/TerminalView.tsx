@@ -8,7 +8,7 @@ import type { CodingModel } from "./model.js";
 function themeFromTokens(el: HTMLElement) {
   const css = getComputedStyle(el);
   const v = (name: string) => css.getPropertyValue(name).trim() || undefined;
-  return { background: v("--surface-raised") ?? v("--bg"), foreground: v("--ink"), cursor: v("--ink"), selectionBackground: v("--marker") };
+  return { background: v("--bg"), foreground: v("--ink"), cursor: v("--ink"), selectionBackground: v("--accent-soft") };
 }
 
 export function TerminalView({ model, sessionId }: { model: CodingModel; sessionId: string }) {

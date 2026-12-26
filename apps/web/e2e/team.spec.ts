@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Bereich „Team“ (Elija 11.12.2026): eigene Agenten anlegen und ändern, Squad mit Leitung und Mitgliedern, Aufgabe an
 // einen Agenten und an einen Squad (die Leitung gibt mit delegate_task weiter) – mit Scripted-Engines, ohne Netz.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-team-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-team-<zustand>-<theme>-<breite>.png.
 
 const hook = (page: Page, fn: string, ...args: unknown[]) =>
   page.evaluate(([f, a]) => ((globalThis as unknown as { __basedTasks: Record<string, (...x: unknown[]) => void> }).__basedTasks[f as string]!)(...(a as unknown[])), [fn, args] as const);
@@ -22,7 +22,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-team-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-team-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
 }
@@ -345,7 +345,7 @@ test("Team: Runtimes zeigt, wo Agenten laufen können", async ({ page }) => {
   await expect(list.or(page.getByTestId("team-runtimes-empty"))).toBeVisible();
   if (await list.count()) await expect(list.getByRole("listitem", { name: "Claude plan" })).toContainText("Your server");
   await expect(page.getByTestId("team-keys")).toContainText("switch tab");
-  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-team-runtimes-light-1280.png" });
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "test-results/screens/web-team-runtimes-light-1280.png" });
 });
 
 test("Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar", async ({ page }) => {

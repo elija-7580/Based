@@ -115,6 +115,6 @@ export function applyRow(config: AiConfig, row: ModelRow, from: string | undefin
   else if (row.id === "server") config.followServer();
   else {
     const active = config.activeModel();
-    config.setModel(config.keepThinking(row.id, from), active && row.id.startsWith(active.kind + "/") ? active.account : undefined);
+    config.setModel(config.keepThinking(row.id, from, active?.account), active && row.id.startsWith(active.kind + "/") ? active.account : undefined);
   }
 }

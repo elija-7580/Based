@@ -7,7 +7,7 @@ import { runtimeRequest } from "./Accounts.js";
 import { useCodingConnection } from "./connection.js";
 type Agent={pane:string;terminal:string;name:string;state:string};
 type Task={id:string;title:string};
-type Result={enabled?:boolean;agents?:Agent[];text?:string;pane?:string;terminal?:string;task?:string};
+type Result={projectFolder?:string;enabled?:boolean;agents?:Agent[];text?:string;pane?:string;terminal?:string;task?:string};
 
 export function HerdrSection({client}:{client:StoreClient}){
   const {connection}=useCodingConnection();
@@ -30,7 +30,10 @@ export function HerdrSection({client}:{client:StoreClient}){
   useEffect(()=>{
     let active=true;
     set(undefined);select("");list([]);show("");link({});
-    if(connection)void runtimeRequest<Result>(connection,"herdr").then(r=>{if(active)set(r.enabled);},()=>{});
+    if(connection)void runtimeRequest<Result>(connection,"herdr").then(r=>{if(active){
+      folder(typeof r.projectFolder==="string" && r.projectFolder.startsWith("/") ? r.projectFolder : "");
+      set(r.enabled);
+    }},()=>{});
     return ()=>{active=false;};
   },[connection?.url,connection?.token]);
   useEffect(()=>{
@@ -70,7 +73,7 @@ export function HerdrSection({client}:{client:StoreClient}){
     <BasedCheck label="Connect to Herdr" checked={enabled} disabled={busy} onChange={value=>void act("enable",{value})} description="Show agents in allowed folders on this server. Answer approvals directly in Herdr."/>
     {note?<p role="status">{note}</p>:null}
     {enabled?<><p className="t-desc">Herdr estimates activity from the screen. Idle and Done do not confirm success.</p>
-      <ul className="group">{agents.map(a=><li className="row" key={a.terminal}>
+      <ul className="group lines runtime-list">{agents.map(a=><li className="row" key={a.terminal}>
         <strong className="grow">{a.name} · {a.state}</strong>
         <BasedButton label="Select pane" disabled={busy} onClick={()=>{select(a.terminal);show("");choose(undefined);}}/>
       </li>)}</ul>

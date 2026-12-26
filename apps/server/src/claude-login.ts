@@ -86,7 +86,8 @@ export function registerClaudeLogin(router: Router, coding: CodingSessions, host
   router.add("POST", "/coding/claude/login", claudeLoginHandler(coding, host), { access: "owner", bodyLimit: 2048 });
 }
 
-export function claudeLoginHandler(coding: CodingSessions, host: CodingHost): import("./router.js").Route["handler"] {
+/** Only the owner account route supplies a scoped grant for an explicit sign-in, including a renewal. */
+export function claudeLoginHandler(coding: CodingSessions, host: CodingHost, renewal?: { finished: (ok: boolean) => void }): import("./router.js").Route["handler"] {
   let active: { ticket: string; controller: AbortController; state: State; grant?: Grant } | undefined;
   const headers = { "Cache-Control": "no-store" };
   return async ({ body, caller, signal }) => {
@@ -103,9 +104,9 @@ export function claudeLoginHandler(coding: CodingSessions, host: CodingHost): im
       return { status: 200, headers, json: { state: active.state } };
     }
     if (action !== "start") return error("Invalid request", 400);
-    const status = await claudeStatusOf(coding, host);
+    const status = renewal ? undefined : await claudeStatusOf(coding, host);
     const path = await which("claude", host.env);
-    if (!path || status.loggedIn || status.fix !== "claude" || !coding.agents().some(a => a.id === "claude"))
+    if (!path || (status && (status.loggedIn || status.fix !== "claude")) || !coding.agents().some(a => a.id === "claude"))
       return error("Check your Claude Code setup before signing in", 409);
     if (active?.state === "waiting") return error("Sign-in already in progress", 409);
     if (signal.aborted) return;
@@ -114,7 +115,11 @@ export function claudeLoginHandler(coding: CodingSessions, host: CodingHost): im
     const cancel = () => entry.controller.abort();
     signal.addEventListener("abort", cancel, { once: true });
     try {
-      entry.grant = await signIn(path, host, entry.controller.signal, ok => { entry.state = ok ? "complete" : "failed"; if (ok) coding.forgetLogin("claude"); });
+      entry.grant = await signIn(path, host, entry.controller.signal, ok => {
+        entry.state = ok ? "complete" : "failed";
+        if (ok) coding.forgetLogin("claude");
+        renewal?.finished(ok);
+      });
       return { status: 200, headers, json: { url: entry.grant.url, ticket: entry.ticket } };
     } catch {
       // On a Mac the browser may finish the sign-in before an address was read.

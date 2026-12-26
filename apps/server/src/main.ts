@@ -6,7 +6,7 @@
 // der Based Beta, BSD-455). Ohne Token startet der HTTP-Server nicht (Exit-Code 2).
 import { peerPinnedOnly, startPeerSync } from "./peer-sync.js";
 import { dirname, join, resolve } from "node:path";
-import { planUsage } from "./plan-usage.js";
+import { providerUsage } from "./runtime-account-routes.js";
 import { AssetStore } from "./assets.js";
 import { readFileSync } from "node:fs";
 import { isAgentDeviceID, CLI_AGENTS, CodingSessions, DEFAULT_AGENTS, type AcpMcpServer, type ChatConnections, type AgentDefinition, type ToolHost } from "@based/brain";
@@ -110,7 +110,7 @@ export interface Options {
   folderDevice: string | undefined;
 }
 
-export const USAGE = "usage: based-server --token <secret> [--db based.sqlite] [--port 8787] [--host 0.0.0.0] [--node server] [--property-records | --revert-property-records] [--account-reset] [--public-url https://…] [--share-url https://… --share-port 8788] [--web-url https://…] [--assets <dir>] [--max-asset-mb 100] [--guest-storage-mb 0] [--sandbox docker|local] [--sandbox-dir <dir>] [--coding-root <dir>]… [--coding-agents agents.json] [--local [--tailnet]] [--backups <dir>] [--folder-sync <dir> [--folder-device <id>]] | --stdio [--db …]";
+export const USAGE = "usage: based-server --token <secret> [--db based.sqlite] [--port 8787] [--host 0.0.0.0] [--node server] [--property-records | --revert-property-records] [--account-reset] [--public-url https://…] [--share-url https://… --share-port 8788] [--web-url https://…] [--assets <dir>] [--max-asset-mb 100] [--guest-storage-mb 5120] [--sandbox docker|local] [--sandbox-dir <dir>] [--coding-root <dir>]… [--coding-agents agents.json] [--local [--tailnet]] [--backups <dir>] [--folder-sync <dir> [--folder-device <id>]] | --stdio [--db …]";
 
 /** Optionen aus Argumenten und Umgebung; wirft bei unbekannten Optionen. */
 export function parseOptions(argv: string[], env: Record<string, string | undefined>): Options {
@@ -436,7 +436,10 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     if (!bound.port) return [];
     return [selfMcpServer(`http://${selfHost(opts.host)}:${bound.port}`, selfAccess, c, session)];
   };
-  const codingHost: CodingHost = { home: homedir(), env: process.env, approvedEnv: opts.codingEnv };
+  const codingHost: CodingHost = {
+    home: homedir(), env: process.env, approvedEnv: opts.codingEnv,
+    ...(opts.local && opts.codingRoots[0] && { projectFolder: opts.codingRoots[0] }),
+  };
   const coding: CodingSessions | undefined = opts.codingRoots.length > 0 ? await codingSessions(opts, log, codingHost, selfMcp) : undefined;
   // Outside the desktop sidecar, only an explicit private host file can grant background access.
   const cloudRoots = opts.local || process.env.BASED_CLOUD_ROOTS_FILE ? cloudSource(process.env) : undefined;
@@ -457,7 +460,7 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     projectModel: serverAgents(dummy).projectModel(), github: githubOptions(process.env),
     agentModels: (store) => serverAgents(store),
     // Abo-Verbrauch der angemeldeten CLIs (Vorbild Orca): nur Prozente und Zeiten, nie ein Token
-    planUsage: planUsage({ home: process.env.HOME ?? homedir(), codexHome: process.env.CODEX_HOME }),
+    planUsage: providerUsage(coding),
     // Wie lange eine offene App beim Transkribieren einer Sprachnotiz Vorrang hat (ms, Standard 20 000).
     ...(/^\d+$/.test(process.env.BASED_VOICE_GRACE_MS ?? "") ? { voiceGraceMs: Number(process.env.BASED_VOICE_GRACE_MS) } : {}),
     ...(whisperFromEnv(process.env, { local: opts.local }) ? { whisper: { ...whisperFromEnv(process.env, { local: opts.local })!, ...(defaultModelsDir(opts.db) ? { modelsDir: defaultModelsDir(opts.db)! } : {}) } } : {}),

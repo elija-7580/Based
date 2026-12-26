@@ -283,7 +283,7 @@ test("Board im Papierkorb: nur lesen – ansehen und zoomen ja, ändern nein; na
   await expect(page.getByTestId("board-tool-note")).toBeEnabled();
 });
 
-const SHOTS = "../../docs/design/screens/";
+const SHOTS = "test-results/screens/";
 // Fotos für die Abnahme nur auf Wunsch wie in den anderen Specs; geprüft wird immer.
 const PHOTOS = process.env.BASED_SCREENSHOTS === "1";
 for (const theme of ["light", "dark"] as const) {

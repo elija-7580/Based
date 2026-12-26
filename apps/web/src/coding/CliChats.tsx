@@ -69,7 +69,7 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
   if (!list || list.length === 0) return null;
   return (
     <div data-testid="cli-chats">
-      <span className="t-meta">Claude Code &amp; Codex</span><ul className="group">
+      <span className="t-meta">Claude Code &amp; Codex</span><ul className="group lines">
         {list.slice(0, SHOWN).map((x) => (
           <li key={cliKey(x)} aria-current={current===cliKey(x)?"true":undefined}>
             <BasedLinkRow label={x.title||"Untitled"} icon={<ModelLogo model={x.tool}/>} snippet={cliDetail(x)} onClick={()=>onOpen(x,connection)}/>
