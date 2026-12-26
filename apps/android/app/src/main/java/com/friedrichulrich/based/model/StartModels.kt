@@ -43,6 +43,8 @@ class Told {
         val pen: Pen? = null, val ways: List<Way>? = null, val desks: Desks? = null, val cards: List<Card>? = null, val fields: List<Field>? = null,
         val code: Code? = null, val tools: List<Press>? = null, val link: Boolean? = null, val status: String? = null, val error: String? = null,
         val foot: String? = null, val buttons: List<Press>, val busy: Boolean? = null,
+        /** Counts the errors: the same words once more are a new one. */
+        val tries: Int? = null,
     ) {
         /** Without paper the table is all there is, and it stays light in the dark. */
         val isAllDesk: Boolean get() = whole == true || fields != null

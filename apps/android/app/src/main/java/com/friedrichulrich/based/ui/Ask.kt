@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -112,6 +113,18 @@ fun Facts(list: List<Fact>) {
     }
 }
 
+/** The same button twice within a moment is one tap: the workspace would do it twice. */
+class Once {
+    private var last: String? = null
+    private var time = 0L
+    fun may(id: String, now: Long = SystemClock.uptimeMillis()): Boolean {
+        if (id == last && now - time < 1000) return false
+        last = id
+        time = now
+        return true
+    }
+}
+
 /** A text the hand owns. The workspace may put another one in; that is not reported back to it. */
 @Stable
 class Draft(start: String = "") {
@@ -119,7 +132,25 @@ class Draft(start: String = "") {
     val text: String get() = value.text
     val empty: Boolean get() = text.isBlank()
 
-    fun put(next: String) { if (next != text) value = TextFieldValue(next, TextRange(next.length)) }
+    private var once = Once()
+    private var sent: String? = null
+    private var sentAt = 0L
+
+    fun put(next: String) { sent = null; once = Once(); if (next != text) value = TextFieldValue(next, TextRange(next.length)) }
+    /** True when this text may go. It stands here until the workspace has emptied the field, and a second tap would send it again. */
+    fun send(now: Long = SystemClock.uptimeMillis()): Boolean {
+        if (!once.may(text, now)) return false
+        sent = text
+        sentAt = now
+        return true
+    }
+    /** As `put`, but what the hand wrote behind a text just sent stays when the workspace empties the field for that one. */
+    fun follow(next: String, now: Long = SystemClock.uptimeMillis(), typed: (String, Int) -> Unit) {
+        val old = sent
+        val rest = if (next.isEmpty() && old != null && now - sentAt < 2000 && text.startsWith(old)) text.substring(old.length) else ""
+        put(next)
+        if (rest.isNotEmpty()) type(TextFieldValue(rest, TextRange(rest.length)), typed)
+    }
     /** `typed` gets the text and where the hand is, counted as JavaScript counts. */
     fun type(next: TextFieldValue, typed: (String, Int) -> Unit) {
         val changed = next.text != text
@@ -158,10 +189,11 @@ fun SendButton(enabled: Boolean, busy: Boolean = false, symbol: String = "arrow.
 fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
     val store = shell.store
     val draft = remember { Draft(model.draft.text) }
-    LaunchedEffect(model.draft.rev) { draft.put(model.draft.text) }
+    val once = remember { Once() }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (!model.asked && model.writable) { delay(200); runCatching { focus.requestFocus() } } }
     val typed = { text: String, cursor: Int -> store.act(Part.ask, "type", text, cursor) }
+    LaunchedEffect(model.draft.rev) { draft.follow(model.draft.text, typed = typed) }
     SheetHead(if (model.asked) "" else model.title) { store.act(Part.ask, "close") }
     CompositionLocalProvider(LocalOpen provides { url ->
         if (url.startsWith("based:")) store.act(Part.ask, "link", url) else MainActivity.visit(shell.context, url.toUri())
@@ -174,7 +206,7 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
                 Group(store, Part.ask, model.steps)
                 if (model.answer.isNotEmpty()) AnswerView(model.answer, store = store, part = Part.ask)
                 if (model.buttons.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    model.buttons.forEach { button -> SmallButton(button) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.ask, "press", button.id) } }
+                    model.buttons.forEach { button -> SmallButton(button) { if (once.may(button.id)) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.ask, "press", button.id) } } }
                 }
                 if (model.sources.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Words("Sources", style = Type.sub.semi(), color = palette.quiet); Group(store, Part.ask, model.sources) }
             } else {
@@ -204,7 +236,7 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
                     }
                 }
                 Fill()
-                SendButton(!draft.empty && model.writable, model.sending) { store.act(Part.ask, "send", draft.text) }
+                SendButton(!draft.empty && model.writable, model.sending) { if (draft.send()) store.act(Part.ask, "send", draft.text) }
             }
         }
     }

@@ -134,7 +134,7 @@ private fun ColumnScope.StartForm(shell: Shell, step: StartModel.Step, given: Li
         go(next)
     }
     LaunchedEffect(busy) { if (busy) manager.clearFocus() }
-    LaunchedEffect(step.error) { if (step.error != null) { shell.haptics.play(Haptics.Kind.Error); delay(80); reach.bringIntoView() } }
+    LaunchedEffect(step.error, step.tries) { if (step.error != null) { shell.haptics.play(Haptics.Kind.Error); delay(80); reach.bringIntoView() } }
 
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Side).padding(bottom = 16.dp), Arrangement.spacedBy(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

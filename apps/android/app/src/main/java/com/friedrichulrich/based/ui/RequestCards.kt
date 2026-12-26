@@ -99,7 +99,10 @@ private fun PageTick(store: Store, turn: String, row: AskedModel.Page, enabled: 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).press(enabled, role = Role.Checkbox) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.asked, "tick", turn, row.id, !row.on) }.semantics { selected = row.on }.heightIn(min = 48.dp).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             PickSign(row.on)
-            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Words(row.title, lines = 2); row.detail?.let { Words(it, style = Type.sub, color = palette.quiet, lines = 2) } }
+            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                // Whole: two long names may differ only at their end, and one of them goes to the Trash.
+                Words(row.title); row.detail?.let { Words(it, style = Type.sub, color = palette.quiet) }
+            }
         }
         SignButton("chevron.forward", "Open ${row.title}", size = 16.dp, color = palette.quiet) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.asked, "page", row.page) }
     }

@@ -95,6 +95,8 @@ inline fun <reified T> read(value: JsonElement?): T? =
 @Serializable data class AskedModel(
     val id: String, val line: String? = null, val outcomes: List<Outcome>, val pages: Pages? = null, val asks: List<ApprovalModel>,
     val more: String? = null, val error: String? = null,
+    /** How many decisions wait here: another one in the same answer is news too. */
+    val waits: Int? = null,
 ) {
     @Serializable data class Outcome(val id: String, val state: String, val label: String, val text: String, val reason: String? = null)
     @Serializable data class Page(val id: String, val page: String, val title: String, val detail: String? = null, val on: Boolean)
