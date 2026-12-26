@@ -86,8 +86,8 @@ export interface AutofillOptions {
   instruction?: string | undefined;
 }
 
-/** Ein Vorschlag für eine Zeile: Wert vorher und nachher als Text (für die Vorschau) und der neue Wert. `was`: was dabei gespeichert war. */
-export interface AutofillProposal { rowID: string; title: string; before: string; after: string; value: PropertyValue | null; was: PropertyValue | undefined }
+/** Ein Vorschlag für eine Zeile: Wert vorher und nachher als Text (für die Vorschau) und der neue Wert. `was`: was dabei gespeichert war; `databaseID`: für welche Datenbank gefragt wurde. */
+export interface AutofillProposal { rowID: string; databaseID: string; title: string; before: string; after: string; value: PropertyValue | null; was: PropertyValue | undefined }
 
 /** Wert einer Zelle als Text (Optionsnamen, ja/nein); leer = kein Wert. */
 export function valueText(p: PropertySchema, v: PropertyValue | null | undefined): string {
@@ -106,9 +106,9 @@ export function valueText(p: PropertySchema, v: PropertyValue | null | undefined
  * Darf in diese Zelle (noch) geschrieben werden? Zwischen Frage und Antwort vergehen Sekunden bis Minuten: Zeile im
  * Papierkorb oder verschoben, Datenbank gesperrt, Spalte gelöscht oder mit anderem Typ, Option entfernt.
  */
-function writable(store: WorkspaceStore, p: PropertySchema, rowID: string, value: PropertyValue | null): boolean {
+function writable(store: WorkspaceStore, databaseID: string, p: PropertySchema, rowID: string, value: PropertyValue | null): boolean {
   const row = store.blocks.get(rowID);
-  const db = row && row.trashedAt === undefined && row.parent.startsWith("d:") ? store.databases.get(row.parent.slice(2)) : undefined;
+  const db = row && row.trashedAt === undefined && row.parent === "d:" + databaseID ? store.databases.get(databaseID) : undefined;
   const live = db && !db.locked ? db.properties.find((x) => x.id === p.id) : undefined;
   if (!live || live.type !== p.type) return false;
   const c = value && valueCase(value);
@@ -133,7 +133,7 @@ export async function proposeAutofill(store: WorkspaceStore, db: Database, p: Pr
       const v = autofillValue(p, await ai.write(AUTOFILL_SYSTEM, autofillPrompt(p, rowContext(store, r.id), opts.instruction), signal));
       const before = valueText(p, r.values?.[p.id]);
       const after = valueText(p, v);
-      if (v !== undefined && after !== before) out.push({ rowID: r.id, title: titleOf(store, r.id) || "Untitled", before, after, value: v, was: r.values?.[p.id] });
+      if (v !== undefined && after !== before) out.push({ rowID: r.id, databaseID: db.id, title: titleOf(store, r.id) || "Untitled", before, after, value: v, was: r.values?.[p.id] });
     } catch {
       if (signal.aborted) break;
     }
@@ -146,7 +146,7 @@ export async function proposeAutofill(store: WorkspaceStore, db: Database, p: Pr
 /** Übernimmt die gewählten Vorschläge in EINEM Undo-Schritt; gibt zurück, wie viele Zeilen geändert wurden. Eine Zelle,
  * die seit dem Vorschlag jemand geändert hat, behält ihren Wert. */
 export function applyAutofill(store: WorkspaceStore, p: PropertySchema, proposals: readonly AutofillProposal[]): number {
-  const live = proposals.filter((x) => writable(store, p, x.rowID, x.value)
+  const live = proposals.filter((x) => writable(store, x.databaseID, p, x.rowID, x.value)
     && JSON.stringify(store.blocks.get(x.rowID)?.values?.[p.id] ?? null) === JSON.stringify(x.was ?? null));
   if (!live.length) return 0;
   store.transact("Autofill with AI", (tx) => {
@@ -202,10 +202,11 @@ export function autoFillCandidates(store: WorkspaceStore, db: Database, now: num
 /** Füllt eine Zelle (ein Undo-Schritt); `true`, wenn ein Wert geschrieben wurde. Überschreibt nie einen Wert, der
  *  inzwischen jemand eingetragen hat. */
 export async function autoFillCell(store: WorkspaceStore, p: PropertySchema, rowID: string, ai: AutofillWriter, signal: AbortSignal): Promise<boolean> {
+  const asked = store.blocks.get(rowID)?.parent ?? "";
   const answer = await ai.write(AUTOFILL_SYSTEM, autofillPrompt(p, rowContext(store, rowID), p.autofill?.instruction), signal);
   const v = autofillValue(p, answer);
   const row = store.blocks.get(rowID);
-  if (v === undefined || v === null || signal.aborted || !row || !writable(store, p, rowID, v) || !isEmpty(p, row.values?.[p.id])) return false;
+  if (v === undefined || v === null || signal.aborted || !row || !asked.startsWith("d:") || !writable(store, asked.slice(2), p, rowID, v) || !isEmpty(p, row.values?.[p.id])) return false;
   store.transact(`Fill ${p.name} with AI`, (tx) => {
     tx.update(rowID, (x) => { x.values = { ...(x.values ?? {}), [p.id]: v }; });
   });

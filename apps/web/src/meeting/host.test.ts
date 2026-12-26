@@ -36,3 +36,34 @@ it("der alte Transkribierer ist nach dem Wechsel sofort weg, der neue kommt, sob
   sync.set(undefined);
   expect(host.hasTranscriber!()).toBe(false);
 });
+
+it("wechselt der Server, während noch gefragt wird, stellt die späte Antwort des alten nichts mehr ein", async () => {
+  sync.set({ url: "https://old.invalid", token: "example-a" });
+  const answers = new Map<string, (ok: boolean) => void>();
+  ready.mockReset();
+  ready.mockImplementation((s) => new Promise((r) => { answers.set(s.url, r); }));
+  const host = createMeetingHost({ subscribe: () => () => {}, getState: () => ({ ready: false }) } as never);
+  host.hasTranscriber!();
+  await vi.waitFor(() => expect(answers.has("https://old.invalid")).toBe(true));
+  sync.set({ url: "https://new.invalid", token: "example-b" });
+  answers.get("https://old.invalid")!(true);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(host.hasTranscriber!()).toBe(false);
+  await vi.waitFor(() => expect(answers.has("https://new.invalid")).toBe(true));
+  answers.get("https://new.invalid")!(true);
+  await vi.waitFor(() => expect(host.hasTranscriber!()).toBe(true));
+});
+
+it("wird während der Frage getrennt, bleibt es ohne Transkribierer", async () => {
+  sync.set({ url: "https://old.invalid", token: "example-a" });
+  let answer: ((ok: boolean) => void) | undefined;
+  ready.mockReset();
+  ready.mockImplementation(() => new Promise((r) => { answer = r; }));
+  const host = createMeetingHost({ subscribe: () => () => {}, getState: () => ({ ready: false }) } as never);
+  host.hasTranscriber!();
+  await vi.waitFor(() => expect(answer).toBeDefined());
+  sync.set(undefined);
+  answer!(true);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(host.hasTranscriber!()).toBe(false);
+});

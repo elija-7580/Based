@@ -429,6 +429,17 @@ describe("Versionsverlauf", () => {
     expect([asked, back, later].map((id) => blocks.has(id!))).toEqual([false, true, true]);
   });
 
+  it("„Delete forever“ an einer Seite trifft sie nur, solange sie im Papierkorb liegt", async () => {
+    const { client, host } = setup();
+    await client.init({});
+    const [gone, back] = [await client.command({ op: "createPage", title: "A" }), await client.command({ op: "createPage", title: "B" })] as string[];
+    await client.command({ op: "trash", ids: [gone!, back!] });
+    await client.command({ op: "restore", ids: [back!] });
+    await client.command({ op: "deleteForever", ids: [gone!, back!], trashedOnly: true });
+    const { blocks } = (host as unknown as { store: { blocks: Map<string, unknown> } }).store;
+    expect([gone, back].map((id) => blocks.has(id!))).toEqual([false, true]);
+  });
+
   it("BSD-220: Y-Zustände speichern und laden (über den Worker, Reihenfolge Speichern → Laden)", async () => {
     const { client } = setup();
     await client.init({});

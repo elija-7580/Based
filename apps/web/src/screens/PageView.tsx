@@ -617,7 +617,7 @@ function TrashedBanner({ client, pageID, trash, onDeleted }: { client: StoreClie
       <span>This page is in the Trash.</span>
       {asking ? (
         <span ref={actions} className="actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAsking(false); } }}>
-          <BasedButton label="Delete forever" variant="danger" ariaLabel="Delete this page forever" onClick={() => { void client.command({ op: "deleteForever", ids: [pageID] }); onDeleted(); }} />
+          <BasedButton label="Delete forever" variant="danger" ariaLabel="Delete this page forever" onClick={() => { void client.command({ op: "deleteForever", ids: [pageID], trashedOnly: true }); onDeleted(); }} />
           <BasedButton label="Cancel" variant="ghost" onClick={() => setAsking(false)} />
         </span>
       ) : (

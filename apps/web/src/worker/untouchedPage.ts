@@ -13,7 +13,15 @@ const fresh = (r: { createdAt: number; updatedAt: number }) => Math.abs(r.update
 
 export function isUntouchedPage(store: WorkspaceStore, id: string): boolean {
   const page = store.blocks.get(id);
-  if (!page || page.type !== "page" || page.parent.startsWith("d:") || page.trashedAt !== undefined || page.text || !fresh(page)) return false;
+  return !!page && page.trashedAt === undefined && fresh(page) && isBlankPage(store, id);
+}
+
+/** Im Papierkorb und noch so leer, wie `trashUntouched` sie weggeräumt hat? Nur dann holt sie der Weg zurück von selbst. */
+export const isClearedPage = (store: WorkspaceStore, id: string): boolean => store.blocks.get(id)?.trashedAt !== undefined && isBlankPage(store, id);
+
+function isBlankPage(store: WorkspaceStore, id: string): boolean {
+  const page = store.blocks.get(id);
+  if (!page || page.type !== "page" || page.parent.startsWith("d:") || page.text) return false;
   if (store.workspace.favorites.includes(id) || store.children("b:" + id).length) return false;
   // Mit `props` legt „New page“ nur Schrift und Teamspace an; Symbol, Titelbild oder Sperre hat jemand gesetzt.
   if (Object.keys(page.props ?? {}).some((k) => !["format", "teamspace"].includes(k))) return false;

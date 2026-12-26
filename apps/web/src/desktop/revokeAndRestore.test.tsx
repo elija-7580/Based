@@ -158,3 +158,27 @@ test("Überall schreiben: Enter auf „Try again“ versucht es noch einmal und 
   view.key(document.body, { key: "Enter" });
   expect(bridge.insert).toHaveBeenCalledExactlyOnceWith("Result");
 });
+
+test("Backups: wechselt der Server, während vor dem Zurückholen noch einmal gefragt wird, geschieht nichts", async () => {
+  const { previews, restore, row } = backups();
+  await vi.waitFor(() => expect(row(0)).toBeTruthy());
+  row(0).click();
+  previews.get("a")!();
+  await vi.waitFor(() => expect(dialog()).toBeTruthy());
+  inDialog("Restore");
+  await vi.waitFor(() => expect(ls.backupPreview).toHaveBeenCalledTimes(2));
+  set({ url: "http://127.0.0.1:2" });
+  previews.get("a")!();
+  await vi.waitFor(() => expect(text()).toContain("The local server changed. Nothing was restored."));
+  expect(restore).not.toHaveBeenCalled();
+});
+
+test.each([["bdo_synthetic", false], ["main-token", true]])("KI-Apps: sagt der Server nicht, welches Gerät dieses ist, lassen sich mit %s Geräte widerrufen: %s", async (token, allowed) => {
+  vi.spyOn(syncConfig, "get").mockReturnValue({ url: "https://demo.example", token });
+  vi.stubGlobal("fetch", async (url: string) => Response.json(url.endsWith("/commands") ? { commands: [] } : { devices: [
+    { id: "me", name: "This laptop", createdAt: 1 }, { id: "mcp-1", name: "Codex", scope: "mcp", createdAt: 1 }] }));
+  view = mountView(<ConnectAIAppsDialog open initialTarget="server" onClose={() => undefined} onOpenSync={() => undefined} />);
+  await vi.waitFor(() => expect(byName("Revoke Codex")).toBeTruthy());
+  expect(!!byName("Revoke This laptop")).toBe(allowed);
+  expect(text().includes("does not say which device is this one")).toBe(!allowed);
+});

@@ -59,6 +59,8 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   // Wer schon fragt, wird mit erwartet: ein Import gleich nach dem Start bekäme sonst nie ein Transkript. Ein Server, der
   // gerade nicht bereit war, wird nach einer halben Minute wieder gefragt.
   let probing: Promise<void> | undefined;
+  /** Zählt die Anfragen: nur die jüngste stellt den Transkribierer ein, auch wenn eine ältere später antwortet. */
+  let round = 0;
   let probedAt = 0;
   const probeServer = (force = false): Promise<void> => {
     if (probing && !force) return probing;
@@ -70,14 +72,16 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   // Server gewechselt oder getrennt, auch mitten in der Aufnahme: der bisherige hört sofort auf, nicht erst, wenn der neue
   // geantwortet hat. Der lokale Server der Mac-App ist davon nicht betroffen.
   syncConfig.subscribe(() => {
-    if (!servedBy || servedBy.local) return;
     const now = syncConfig.get();
-    if (now && sameServer(now, servedBy)) return;
-    forget();
+    if (servedBy && !servedBy.local && !(now && sameServer(now, servedBy))) forget();
+    // Eine Anfrage, die noch läuft, gilt der vorigen Verbindung: sie darf nichts mehr einstellen.
+    else if (!probing) return;
     void probeServer(true);
   });
-  const probe = async (force: boolean) => {
+  const probe = async (force: boolean): Promise<void> => {
+    const mine = ++round;
     const servers = await transcriptionServers();
+    if (mine !== round) return probing; // inzwischen neu gefragt: wer hier wartet, wartet auf die neue Antwort
     const key = servers.map((s) => `${s.url}\n${s.token}`).join("\n\n");
     if (!force && key === probedFor && (serverTranscriber || !servers.length || Date.now() - probedAt < 30_000)) return;
     probedFor = key;
@@ -87,7 +91,7 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     if (servedBy && !servers.some((s) => sameServer(s, servedBy!))) forget();
     let found: TranscriptionServer | undefined;
     for (const s of servers) if (await whisperReady(s)) { found = s; break; }
-    if (probedFor !== key) return; // inzwischen neu gefragt
+    if (mine !== round) return probing;
     serverTranscriber = found ? serverWhisper(found) : undefined;
     servedBy = found;
     notify();

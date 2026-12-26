@@ -57,18 +57,24 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
   };
   // Angefangenes gehört dem, für den es geschrieben war: Wer abbricht und einem anderen etwas gibt, beginnt leer; beim
   // selben Empfänger steht der Text wieder da (Astra, 26.12.2026, Befund 11).
-  const kept = useRef({ key: "auto", texts: new Map<string, { draft: string; note: string }>() });
+  // Je Empfänger ein Stapel: ein von Hand mitgenommener Text verdrängt den nicht, der dort schon angefangen war.
+  const kept = useRef({ key: "auto", texts: new Map<string, { draft: string; note: string }[]>() });
   const written = useRef({ draft, note });
   written.current = { draft, note };
+  const isBlank = (t: { draft: string; note: string }) => !t.draft.trim() && !t.note.trim();
+  /** Den zuletzt angefangenen Text für den jetzigen Empfänger ins Feld holen. */
+  const takeKept = () => {
+    const mine = kept.current.texts.get(kept.current.key)?.pop();
+    setDraft(mine?.draft ?? "");
+    setNote(mine?.note ?? "");
+  };
   useEffect(() => {
     if (!requested) return;
     const key = requested.to === "auto" ? "auto" : recipientKey(requested.to), k = kept.current;
-    if (key !== k.key) {
-      k.texts.set(k.key, written.current);
-      const mine = k.texts.get(key);
+    if (key !== k.key || isBlank(written.current)) {
+      if (!isBlank(written.current)) k.texts.set(k.key, [...(k.texts.get(k.key) ?? []), written.current]);
       k.key = key;
-      setDraft(mine?.draft ?? "");
-      setNote(mine?.note ?? "");
+      takeKept();
     }
     setRecipient(requested.to === "auto" ? "auto" : recipientKey(requested.to));
     setError(undefined);
@@ -94,10 +100,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
   }, [client, existing, query]);
   // Von Hand umgestellt: das Geschriebene geht mit und gehört ab jetzt dem neuen Empfänger, nicht mehr dem vorigen.
   const pickRecipient = (next: string) => {
-    const k = kept.current;
-    k.texts.delete(k.key);
-    k.texts.delete(next);
-    k.key = next;
+    kept.current.key = next;
     setRecipient(next);
     setError(undefined);
   };
@@ -115,6 +118,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     if (!existing && !draft.trim()) return setError("Say what should be done.");
     if (existing && !picked) return setError("Choose a task.");
     pending.current = true;
+    const from = kept.current.key;
     setBusy(true);
     setError(undefined);
     try {
@@ -127,9 +131,12 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
         if (note.trim()) setError("Already assigned. These instructions weren’t sent. Choose another recipient or open the run.");
         return;
       }
-      pickRecipient("auto");
+      const moved = kept.current.key !== from;
+      // Steht inzwischen ein anderer Empfänger da, gehört das Feld ihm; das Abgeschickte liegt dann obenauf beim vorigen.
+      if (moved) kept.current.texts.get(from)?.pop();
+      else pickRecipient("auto");
       onAssigned(result.run.id, result.run.data.agentID ?? MAIN_AGENT_ID);
-      if (existing) { setNote(""); search(""); setMode("new"); } else setDraft("");
+      if (existing) { if (!moved) setNote(""); search(""); setMode("new"); } else if (!moved) setDraft("");
       window.dispatchEvent(new Event("based:relations-changed"));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn’t assign the task.");

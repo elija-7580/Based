@@ -1,6 +1,6 @@
 // Place-Property von Hand: Name, Adresse, Breite/Länge (kein Geocoding, kein fremder Server). Übernommen wird beim
 // Schließen bzw. mit Enter, wenn die Koordinaten stimmen; unbekannte Felder (z. B. google_place_id) bleiben.
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { pv, setValue, valueCase } from "@based/core";
 import { useDB } from "../context.js";
 import { coordinateError, encodePlace, parseCoordinate, parsePlace } from "../logic/place.js";
@@ -40,6 +40,13 @@ export function PlaceEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldP
     if ((raw ?? "") !== stored) setValue(store, row.id, prop.id, raw === undefined ? null : pv("place", raw));
     return true;
   };
+  // Verschwindet das Feld, ohne geschlossen zu werden: wie daneben geklickt (Reihenfolge beim Abbau: siehe TextEditor).
+  const commitNow = useRef(commit);
+  commitNow.current = commit;
+  useLayoutEffect(() => {
+    done.current = false;
+    return () => { if (!store.isReadOnly) commitNow.current(true); };
+  }, [store]);
   const field = (key: keyof typeof f, label: string, extra: Record<string, string> = {}) => (
     <label className="dbui-field">
       <span className="dbui-field-label">{label}</span>

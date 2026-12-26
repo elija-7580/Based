@@ -93,7 +93,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
                   </button>
                   {asking === e.id ? (
                     <span className="actions" data-asking={e.id}>
-                      <BasedButton label="Delete forever" variant="danger" ariaLabel={`Delete “${title}” forever`} onClick={() => { setAsking(undefined); void client.command({ op: "deleteForever", ids: [e.id] }); }} />
+                      <BasedButton label="Delete forever" variant="danger" ariaLabel={`Delete “${title}” forever`} onClick={() => { setAsking(undefined); void client.command({ op: "deleteForever", ids: [e.id], trashedOnly: true }); }} />
                       <BasedButton label="Cancel" variant="ghost" onClick={() => setAsking(undefined)} />
                     </span>
                   ) : (

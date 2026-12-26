@@ -37,4 +37,22 @@ describe("changeProject", () => {
     await (lastStep()!.undo as () => Promise<unknown>)();
     expect(agents).toHaveBeenLastCalledWith({ op: "updateProject", id: "p", patch: { goal: "Old" } });
   });
+  it("⌘Z und ⇧⌘Z lassen stehen, was seither jemand anders eintrug", async () => {
+    let now = project({ goal: "Old", budgetEUR: 20 });
+    const agents = vi.fn(async (q: { op: string; patch?: object }) => {
+      if (q.op === "projects") return [now];
+      now = { ...now, data: { ...now.data, ...q.patch } };
+      return undefined;
+    });
+    await changeProject({ agents } as unknown as StoreClient, now, { goal: "New", budgetEUR: 40 });
+    now = project({ goal: "From the phone", budgetEUR: 40 });
+    const step = lastStep()!;
+    await (step.undo as () => Promise<unknown>)();
+    expect(now.data).toMatchObject({ goal: "From the phone", budgetEUR: 20 });
+    await step.redo!();
+    expect(now.data).toMatchObject({ goal: "From the phone", budgetEUR: 40 });
+    now = project({ goal: "Again", budgetEUR: 1 });
+    await expect((step.undo as () => Promise<unknown>)()).rejects.toThrow("changed since");
+    expect(now.data).toMatchObject({ goal: "Again", budgetEUR: 1 });
+  });
 });

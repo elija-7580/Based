@@ -167,14 +167,15 @@ function AnswerActions({ text, earlier, ordinal, actions, details }: { text: str
   const [menuOpen, setMenuOpen] = useState(false);
   const more = (at: HTMLElement) => {
     setMenuOpen(true);
+    // Alles im Menü gilt dem Chat, in dem es aufging; steht inzwischen ein anderer da, lehnt der es ab (ChatView, `held`).
     const now = actions.current?.() ?? actions;
     showMenu([
-      { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: busy || !text, run: () => actions.rewrite(ordinal, "shorter", shown) },
-      { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: busy || !text, run: () => actions.rewrite(ordinal, "simpler", shown) },
+      { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: busy || !text, run: () => now.rewrite(ordinal, "shorter", shown) },
+      { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: busy || !text, run: () => now.rewrite(ordinal, "simpler", shown) },
       ...(actions.savePage || actions.saveSkill ? [{ separator: true as const }] : []),
       ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => now.savePage?.(ordinal, shown) }] : []),
       ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: busy || !text, run: () => now.saveSkill?.(ordinal, shown) }] : []),
-      ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: busy, run: () => actions.fork?.(ordinal) }] : []),
+      ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: busy, run: () => now.fork?.(ordinal) }] : []),
     ], at, { label: "More actions", onClose: () => setMenuOpen(false) });
   };
   return (

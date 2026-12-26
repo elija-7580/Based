@@ -9,11 +9,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  addRow, createDatabase, deleteOption, deleteProperty, deleteRows, deleteView, ensureWorkspaceRuns, MemoryPersistence, placeProperty, pv, setDatabaseLocked, setFilter, setGroupBy,
+  addRow, createDatabase, createTaskTracker, deleteOption, deleteProperty, deleteRows, deleteView, ensureWorkspaceRuns, MemoryPersistence, placeProperty, pv, setDatabaseLocked, setFilter, setGroupBy,
   setValue, setValues, titleOf, valueCase, WorkspaceStore, type PropertySchema,
 } from "@based/core";
 import { DBContext, useDatabaseContext } from "./context.js";
 import { DatabaseView } from "./DatabaseView.js";
+import type { PeekRenderProps } from "./DatabaseView.js";
 import { RowProperties } from "./RowProperties.js";
 import { newRowValues } from "./layouts/shared.js";
 import { PropertyConfig, PropertyMenu } from "./menus/PropertyMenu.js";
@@ -151,6 +152,100 @@ describe("offenes Feld", () => {
     await vi.waitFor(() => expect(field()).toBeNull());
     expect(text(m, two, "a")).toBe("second");
     await vi.waitFor(() => expect(text(m, one, "a")).toBe("first"));
+  });
+});
+
+describe("Feld verschwindet, ohne geschlossen zu werden", () => {
+  /** Aufgaben-Tracker mit einer eben über „New“ angelegten, leeren Aufgabe. */
+  const task = async (peek?: { render: (p: PeekRenderProps) => ReactNode }) => {
+    let t = 1000;
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence([]), node: "test", now: () => (t += 60) });
+    const { databaseID: dbID } = createTaskTracker(store, { parent: "w", title: "Tasks", undoable: false });
+    const view = [...store.views.values()].find((v) => v.databaseID === dbID && v.type === "table")!;
+    if (peek) store.transact("search", (tx) => tx.put({ kind: "view", data: { ...structuredClone(view), type: "list" } }), { undoable: false });
+    const create: { current: (() => boolean) | null } = { current: null };
+    const seen = new Set(store.children("d:" + dbID));
+    const draw = () => act(() => root.render(<DatabaseView store={store} databaseID={dbID} viewID={view.id} createRowRef={create} {...(peek ? { peek, onOpenPage: () => undefined } : {})} />));
+    draw();
+    const fresh = () => { act(() => create.current!()); const id = store.children("d:" + dbID).find((x) => !seen.has(x))!; seen.add(id); return id; };
+    return { store, dbID, view, fresh };
+  };
+
+  it("neue Aufgabe: der getippte Name bleibt, wenn die ganze Ansicht verschwindet", async () => {
+    const { store, fresh } = await task();
+    const id = fresh();
+    await vi.waitFor(() => expect(field()).toBeTruthy());
+    type(field()!, "Buy bread");
+    act(() => root.render(null));
+    await vi.waitFor(() => expect(field()).toBeNull());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(store.blocks.get(id)?.text).toBe("Buy bread");
+  });
+
+  it("neue Aufgabe: der getippte Name bleibt, wenn gleich die nächste angelegt wird; eine unberührte geht", async () => {
+    const { store, fresh } = await task();
+    const one = fresh();
+    await vi.waitFor(() => expect(field()).toBeTruthy());
+    type(field()!, "Buy bread");
+    const two = fresh();
+    await vi.waitFor(() => expect(store.blocks.get(one)?.text).toBe("Buy bread"));
+    act(() => root.render(null));
+    await vi.waitFor(() => expect(store.blocks.has(two)).toBe(false));
+    expect(store.blocks.get(one)?.text).toBe("Buy bread");
+  });
+
+  it("Peek einer neuen Aufgabe: ein getipptes Feld bleibt mit seiner Zeile, wenn alles verschwindet", async () => {
+    const { store, dbID, fresh } = await task({ render: (p) => <RowProperties rowID={p.rowID} /> });
+    act(() => store.transact("schema", (tx) => {
+      const d = structuredClone(store.databases.get(dbID)!);
+      tx.put({ kind: "database", data: { ...d, properties: [...d.properties, PROPS[0]!] } });
+    }, { undoable: false }));
+    const id = fresh();
+    const label = () => [...host.querySelectorAll<HTMLElement>(".dbui-rowprop")].find((r) => r.textContent?.includes("Alpha"));
+    await vi.waitFor(() => expect(label()).toBeTruthy());
+    act(() => label()!.querySelector<HTMLElement>(".dbui-rowprop-value")!.click());
+    await vi.waitFor(() => expect(field()).toBeTruthy());
+    type(field()!, "42");
+    act(() => root.render(null));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(valueCase(store.blocks.get(id)?.values?.a)?.[1]).toBe("42");
+  });
+
+  it("Ort: auch hier kommt Getipptes noch in seine Zelle", async () => {
+    const m = make(), row = m.rows[0]!;
+    show(m);
+    await open(row, 4);
+    type(field()!, "Cafe");
+    act(() => root.render(null));
+    await vi.waitFor(() => expect(text(m, row, "p")).toContain("Cafe"));
+  });
+
+  it("Zeile im Peek gewechselt: Getipptes gilt wie beim Schließen, und ⌘Z holt den fremden Wert zurück", async () => {
+    const m = make(), [one, two] = m.rows as [string, string];
+    setValue(m.store, one, "a", pv("text", "old"));
+    function Peek({ rowID }: { rowID: string }) {
+      const ctx = useDatabaseContext(m.store, m.dbID, {});
+      return ctx ? <DBContext.Provider value={ctx}><RowProperties rowID={rowID} /></DBContext.Provider> : null;
+    }
+    act(() => root.render(<Peek rowID={one} />));
+    act(() => host.querySelector<HTMLElement>(".dbui-rowprop-value")!.click());
+    type(field()!, "mine");
+    remote(m, one, "a", "theirs");
+    act(() => root.render(<Peek rowID={two} />));
+    await vi.waitFor(() => expect(text(m, one, "a")).toBe("mine"));
+    m.store.undo();
+    expect(text(m, one, "a")).toBe("theirs");
+  });
+
+  it("anderer Store mit denselben Kennungen: der Text landet dort, wo er getippt wurde", async () => {
+    const m = make(), row = m.rows[0]!;
+    const other = new WorkspaceStore({ persistence: new MemoryPersistence(m.store.allRecords()), node: "other" });
+    show(m);
+    await open(row, 1);
+    type(field()!, "mine");
+    show({ ...m, store: other });
+    await vi.waitFor(() => expect(text(m, row, "a")).toBe("mine"));
+    expect(other.blocks.get(row)?.values?.a).toBeUndefined();
   });
 });
 

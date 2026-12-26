@@ -54,9 +54,15 @@ export function anyDirtyDraft(): boolean {
  * `owner` fragt genau diesen Entwurf (Cancel-Knopf), sonst nacheinander jeden in `tabs` (Navigation).
  */
 export async function confirmLeave(owner?: DraftOwner, ask = askThree, tabs?: readonly string[]): Promise<boolean> {
-  const open = owner ? [owner] : [...owners].filter((o) => lies(o, tabs));
-  for (const o of open) if (o.dirty() && !(await askOwner(o, ask))) return false;
-  return true;
+  if (owner) return !owner.dirty() || askOwner(owner, ask);
+  // Nach jeder Antwort neu nachsehen: während der Frage kann eine Ansicht dazugekommen sein. Jeder wird einmal gefragt.
+  const asked = new Set<DraftOwner>();
+  for (;;) {
+    const next = [...owners].find((o) => !asked.has(o) && lies(o, tabs) && o.dirty());
+    if (!next) return true;
+    asked.add(next);
+    if (!(await askOwner(next, ask))) return false;
+  }
 }
 
 function askOwner(o: DraftOwner, ask: typeof askThree): Promise<boolean> {

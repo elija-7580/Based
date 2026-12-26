@@ -4,7 +4,7 @@
 // „KI überall“ (Elijá, 11.12.2026): die Drive-Werkzeuge der App, die Bytes brauchen – `drive_read` und
 // `drive_write_text` (@based/brain/drive). Die Bytes kommen aus dem Dateispeicher dieses Geräts; PDF-Text liest pdf.js
 // (derselbe Chunk wie die Anzeige). Auflisten, Ordner, Verschieben, Papierkorb laufen über die Werkzeug-Schicht.
-import { decodeTextBytes, previewKind, splitExtension, type AssetRef, type DriveFile, type DriveSnapshot } from "@based/core";
+import { decodeTextBytes, driveIndex, driveTrashed, previewKind, splitExtension, type AssetRef, type DriveFile, type DriveSnapshot } from "@based/core";
 import { driveToolHost, textMime, type DriveSource, type DriveText } from "@based/brain/drive";
 import type { ToolHost } from "@based/brain";
 import type { StoreClient } from "../worker/client.js";
@@ -83,8 +83,15 @@ export async function saveDriveText(client: StoreClient, file: DriveFile, conten
   const [name, ext] = splitExtension(file.name);
   const asset = await put(`${name} (your edit)${ext}`);
   const add = (folderID?: string) => client.drive<DriveFile>({ op: "addFile", asset, ...(folderID ? { folderID } : {}) });
-  // Auch der Ordner kann weg sein: dann oben in My Drive.
-  return { file: await (file.folderID ? add(file.folderID).catch(() => add()) : add()), copy: true };
+  const folderID = file.folderID;
+  if (!folderID) return { file: await add(), copy: true };
+  try { return { file: await add(folderID), copy: true }; }
+  catch (e) {
+    // Nur wenn der Ordner wirklich weg ist: dann oben in My Drive. Nach jedem anderen Fehler kann die Kopie schon da sein.
+    const ix = driveIndex(await client.driveSnapshot()), folder = ix.byID.get(folderID);
+    if (folder?.kind === "folder" && !driveTrashed(ix, folder)) throw e;
+    return { file: await add(), copy: true };
+  }
 }
 
 let host: ToolHost | undefined;

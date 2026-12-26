@@ -132,7 +132,7 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
         if (!review) throw new Error("This request changed. Read it again.");
         await client.agents<string>({ op: "reviewRequest", id: review.id, revision: review.revision, ok: allow });
       } else {
-        await settleApproval(client, tasksRuntime(client).agents, needs, always ? "always" : allow ? "allow" : "deny", rules);
+        await settleApproval(client, tasksRuntime(client).agents, { ...needs, args: input }, always ? "always" : allow ? "allow" : "deny", rules);
       }
       feel(allow ? "success" : "light");
       onAnswered(allow);

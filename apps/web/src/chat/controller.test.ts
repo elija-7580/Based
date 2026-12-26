@@ -758,3 +758,62 @@ describe("cleanTitle", () => {
     expect(cleanTitle("x".repeat(200))).toBe("");
   });
 });
+
+describe("Was daneben dazukam, bleibt", () => {
+  const types = (events: readonly StoredChatEvent[]) => events.map((e) => e.type);
+  const said = (events: readonly StoredChatEvent[]) => events.filter((e) => e.type === "userMessage" || e.type === "text" || e.type === "textDelta").map((e) => (e as { text: string }).text);
+
+  it("Nachholen überschreibt nur den eigenen früheren Stand, nicht was ein anderes Gerät dahinter schrieb", async () => {
+    for (const foreign of [undefined, { type: "compacted", summary: "From the phone", turns: 2, at: 5 } as StoredChatEvent]) {
+      const { c, host, backend, idle } = setup([[{ text: "One." }], [{ text: "Two." }]]);
+      c.send("first");
+      await idle();
+      const id = c.getState().chatID!, save = backend.chatSave;
+      let calls = 0;
+      // Der Anfang des Turns wird gespeichert, alles danach nicht.
+      backend.chatSave = async (...a) => { if (calls++) throw new Error("offline"); return save(...a); };
+      c.send("second");
+      await idle();
+      expect(said(host.chats.load(id))).toEqual(["first", "One.", "second"]);
+      if (foreign) host.chats.append(id, [foreign]);
+      backend.chatSave = save;
+      c.newChat();
+      await c.open(id);
+      expect(types(host.chats.load(id)).includes("compacted")).toBe(!!foreign);
+      expect(said(host.chats.load(id))).toEqual(foreign ? ["first", "One.", "second", "second", "Two."] : ["first", "One.", "second", "Two."]);
+    }
+  });
+
+  it("was während einer Antwort angehängt wird, überlebt ihr nächstes Speichern", async () => {
+    const { c, host, idle } = setup([[{ text: "One." }], [{ event: { type: "textDelta", text: "Tw" } }, { hold: true }]]);
+    c.send("first");
+    await idle();
+    c.send("second");
+    await until(() => said(c.getState().events).includes("Tw"));
+    await c.appendEvents([{ type: "memoryDecision", id: "m", decision: "saved" }]);
+    expect(types(c.getState().events)).toContain("memoryDecision");
+    c.stop();
+    await idle();
+    const id = c.getState().chatID!;
+    expect(types(host.chats.load(id)).filter((t) => t === "memoryDecision")).toHaveLength(1);
+    expect(types(c.getState().events).filter((t) => t === "memoryDecision")).toHaveLength(1);
+    await c.appendEvents([{ type: "memoryDecision", id: "n", decision: "saved" }]);
+    expect(types(host.chats.load(id)).filter((t) => t === "memoryDecision")).toHaveLength(2);
+  });
+
+  it("bleibt nur die Antwort des Speichers aus, gilt die neue Fassung, die schon gespeichert ist", async () => {
+    const { c, host, backend, idle } = setup([[{ text: "One." }], [{ text: "New." }]]);
+    c.send("first");
+    await idle();
+    const id = c.getState().chatID!, save = backend.chatSave;
+    let lost = true;
+    backend.chatSave = async (...a) => { const r = await save(...a); if (lost) { lost = false; throw new Error("no answer"); } return r; };
+    c.edit(1);
+    await c.sendEdit("sharper");
+    await idle();
+    expect(said(host.chats.load(id))).toEqual(["sharper", "New."]);
+    expect(c.userText(1)).toBe("sharper");
+    expect(c.answerText(1)).toBe("New.");
+    expect(c.getState().error).toBeUndefined();
+  });
+});

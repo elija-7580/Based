@@ -19,6 +19,7 @@ import { connectionRefused, SYNC_LABEL, syncText } from "../../shell/syncText.js
 import { appIdentity, checkForUpdates, isMobileShell, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
+import { anyDirtyDraft } from "../../shell/draftGuard.js";
 import { validateSyncForm } from "../../shell/settings.js";
 import { inspectWorkspace, joinTarget } from "../../shell/join.js";
 import { PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
@@ -167,6 +168,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const companyName = useCompanyLabel(url, signingIn && !recover);
   const signedIn = (device: { url: string; token: string }) => {
     forgetCredentials();
+    // Während der Anmeldung hat ein anderes Fenster verbunden: dabei bleibt es.
+    if (syncConfig.get()) return setError("This device is already connected. Nothing changed.");
     // Ein Mitglied sieht nur Freigegebenes: das öffnet getrennt von dem Arbeitsbereich, der auf diesem Gerät liegt.
     if (isMemberSession(device)) return void openAsMember(device);
     setToken(device.token);
@@ -365,8 +368,9 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       {saved && !denied && !ownLocal && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <BackupStatusRow key={"backups" + saved.url + saved.token} server={saved} /> : null}
       {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} companyRevision={companyRevision} onInfo={(info, from) => setKnown({ session: sessionKey(from), info })} denied={denied}
         onSession={async (token) => {
-          // Antwort eines Servers, von dem dieses Gerät inzwischen getrennt ist: nicht zu ihm zurückkehren.
-          if (syncConfig.get()?.url !== saved.url) return;
+          // Die Antwort gilt der Anmeldung, aus der heraus gefragt wurde: nicht zu einem getrennten Server zurückkehren und
+          // keine neuere Anmeldung am selben ersetzen.
+          if (!isCurrent(saved)) return;
           if (isMemberSession({ ...saved, token })) return openAsMember({ url: saved.url, token });
           await connectSync(client, { ...saved, token });
         }} onSignedOut={() => { if (isCurrent(saved)) disconnect(); }} /> : null}
@@ -401,6 +405,7 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [convert, setConvert] = useState(false);
   const [converting, setConverting] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
   // Die Umstellung lädt neu. Erst wenn alles gespeichert ist, und nie, solange der Workspace nur im Speicher liegt.
   const reloadConverted = async () => {
     if (converting || !client.getState().status.persistent) return;
@@ -408,6 +413,8 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
     try {
       if (client.unsavedWrites) await client.settled();
       if (!client.getState().status.persistent) return;
+      // Ein offener Entwurf (Datei, Termin, Kundin daneben) ginge mit dem Neuladen verloren: erst dort speichern oder verwerfen.
+      if (anyDirtyDraft()) { setUnsaved(true); setConvert(false); return; }
       propertyRecordsSetting.set(true);
       location.reload();
     } finally { setConverting(false); }
@@ -432,8 +439,9 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
         : "Editing separate columns on two devices at once can overwrite one change."}>
         {status.propertyRecords
           ? <Value testID="property-records-status">Synced one by one</Value>
-          : <BasedButton label="Convert…" disabled={!status.persistent} onClick={() => setConvert(true)} />}
+          : <BasedButton label="Convert…" disabled={!status.persistent} onClick={() => { setUnsaved(false); setConvert(true); }} />}
       </Row>
+      {unsaved ? <p role="alert" className="dialog-error">Something open in another view isn't saved yet. Save or discard it, then convert.</p> : null}
       {featureVisible("fastStart") && status.persistent ? <Switch label="Fast start (beta)" description="Load page content on demand. Applies after you restart Based."
         value={fastStart} onChange={(on: boolean) => { setFastStart(on); lazyStoreSetting.set(on); }} labelPosition="start" labelSpacing="spread" width="100%" data-testid="fast-start" /> : null}
       <BasedConfirm open={convert && status.persistent} busy={converting} onClose={() => setConvert(false)} title="Store each column on its own?"

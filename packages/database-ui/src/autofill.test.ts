@@ -195,6 +195,21 @@ describe("Übernehmen prüft den Stand von jetzt", () => {
     expect([value(0), value(1), value(2)]).toEqual([home, undefined, work]);
   });
 
+  it("eine Zeile, die inzwischen in einer anderen Datenbank mit derselben Spalte liegt, bleibt unberührt", async () => {
+    const { store, proposals, value, ai } = await setup();
+    const copy = createDatabase(store, { parent: "w", title: "Copy", undoable: false }).databaseID;
+    store.transact("schema", (tx) => {
+      const d = structuredClone(store.databases.get(copy)!);
+      tx.put({ kind: "database", data: { ...d, properties: [...d.properties, sel] } });
+    }, { undoable: false });
+    const move = (i: number) => store.transact("move", (tx) => tx.update(proposals[i]!.rowID, (x) => { x.parent = "d:" + copy; }));
+    move(0);
+    expect(applyAutofill(store, sel, proposals.slice(0, 1))).toBe(0);
+    const late = { ...ai, write: async () => { move(1); return "Work"; } };
+    expect(await autoFillCell(store, sel, proposals[1]!.rowID, late, new AbortController().signal)).toBe(false);
+    expect([value(0), value(1)]).toEqual([undefined, undefined]);
+  });
+
   it("Spalte gelöscht oder umgestellt, Option weg, Datenbank gesperrt: nichts wird geschrieben", async () => {
     const other = (p: PropertySchema) => p.id !== "s";
     for (const [f, locked] of [

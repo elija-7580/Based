@@ -247,6 +247,9 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
   const [attempt, setAttempt] = useState(0);
   const [saved, setSaved] = useState("");
   const { url, token } = target;
+  // Mit einem Geräte-Token angemeldet, aber der Server (älter) sagt nicht, welches Gerät das ist: es könnte jedes in der
+  // Liste sein. Widerrufen lassen sich dann nur Apps. Mit dem Haupt-Token gibt es kein eigenes Gerät.
+  const unsure = !current && token.startsWith("bdo_");
   const load = useCallback(() => {
     return serverCall<{ devices: ServerToken[]; current?: string }>({ url, token }, "GET", "/devices").then(v => { setTokens(v.devices); setCurrent(v.current); }, e => setError(message(e)));
   }, [url, token]);
@@ -299,10 +302,11 @@ function ServerApps({ target, command }: { target: Target; command: string }) {
       {tokens.length > 0 ? (
         <Lines gap={2} testID="ai-apps-tokens">
           <Note>Apps and devices with their own token</Note>
+          {unsure && tokens.some((t) => t.scope !== "mcp") ? <Note testID="ai-apps-unsure">This server does not say which device is this one. Update it to revoke devices here.</Note> : null}
           {tokens.map((t) => (
             <Row key={t.id} label={t.name} hint={(t.scope === "mcp" ? "MCP only · " : "Owner access · ") + (t.id === current ? "This device" : t.lastSeenAt ? `Last used ${relative(new Date(t.lastSeenAt))}` : `Added ${relative(new Date(t.createdAt))}`)}>
               {t.scope === "mcp" && <BasedButton label="Edit access" ariaLabel={"Edit access for " + t.name} onClick={() => setEdit(t)} />}
-              {t.id === current ? null : <BasedButton label="Revoke" variant="ghost" ariaLabel={`Revoke ${t.name}`} disabled={revoking !== undefined} onClick={() => revoke(t.id)} />}
+              {t.id === current || (unsure && t.scope !== "mcp") ? null : <BasedButton label="Revoke" variant="ghost" ariaLabel={`Revoke ${t.name}`} disabled={revoking !== undefined} onClick={() => revoke(t.id)} />}
             </Row>
           ))}
         </Lines>
