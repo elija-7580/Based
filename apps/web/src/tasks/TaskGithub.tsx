@@ -8,7 +8,7 @@
 // (tasks/TaskActivity.tsx). Alles von GitHub ist fremder Text und wird nur als Text gezeigt.
 import { BasedButton, BasedDialog, BasedField, BasedMenu, BasedTextArea, BasedToken, type BasedMenuItem } from "@based/ui/astryx";
 import { githubTaskOfRow, issueURL, pullLine, pullURL, type AgentSnapshot } from "@based/brain";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { githubApi, reviewGitHubTask, type GithubIssueInfo, type GithubServer } from "../brain/github.js";
 import { Icon } from "../icons.js";
 import { syncConfig } from "../shell/storage.js";
@@ -37,10 +37,15 @@ export function TaskGithub({ rowID, readOnly }: RowActivityProps) {
 
 type Open = { kind: "comment"; text: string } | { kind: "labels"; text: string } | { kind: "close"; review?: Awaited<ReturnType<typeof reviewGitHubTask>> };
 
+/** Je Server und Issue eine eigene Instanz: ein angefangener Kommentar gehört dem Issue, an dem er geschrieben wurde. */
 export function TaskGithubPanel({ task, readOnly }: { task: Task; readOnly: boolean }) {
-  const issue = task.data.githubIssue!;
   const config = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
-  const server: GithubServer | undefined = config?.url ? { url: config.url, token: config.token } : undefined;
+  const { repo, number } = task.data.githubIssue!;
+  return <IssuePanel key={JSON.stringify([config?.url, task.id, repo, number])} task={task} readOnly={readOnly} server={config?.url ? { url: config.url, token: config.token } : undefined} />;
+}
+
+function IssuePanel({ task, readOnly, server }: { task: Task; readOnly: boolean; server: GithubServer | undefined }) {
+  const issue = task.data.githubIssue!;
   const [info, setInfo] = useState<GithubIssueInfo>();
   const [open, setOpen] = useState<Open>();
   const [busy, setBusy] = useState(false);
@@ -56,7 +61,9 @@ export function TaskGithubPanel({ task, readOnly }: { task: Task; readOnly: bool
 
   const closing = issue.state === "open" && issue.closeRequestedFor === issue.updatedAt;
   const canWrite = !readOnly && !!server && info?.write === true;
-  const begin = (next: Open) => { setError(undefined); setNote(undefined); setOpen(next); };
+  /** Zählt, was geöffnet wurde: eine späte Antwort gilt nur der Rückfrage, für die sie geholt wurde. */
+  const opening = useRef(0);
+  const begin = (next: Open) => { opening.current += 1; setError(undefined); setNote(undefined); setOpen(next); };
   const act = async (run: (s: GithubServer) => Promise<string>) => {
     if (!server || busy) return;
     setBusy(true); setError(undefined);
@@ -67,8 +74,9 @@ export function TaskGithubPanel({ task, readOnly }: { task: Task; readOnly: bool
   const startClose = async () => {
     begin({ kind: "close" });
     if (!server) return;
-    try { const review = await reviewGitHubTask(server, task.id); setOpen((o) => (o?.kind === "close" ? { kind: "close", review } : o)); }
-    catch (e) { setError(message(e)); }
+    const mine = opening.current;
+    try { const review = await reviewGitHubTask(server, task.id); if (mine === opening.current) setOpen((o) => (o?.kind === "close" ? { kind: "close", review } : o)); }
+    catch (e) { if (mine === opening.current) setError(message(e)); }
   };
   const items: BasedMenuItem[] = [
     { label: "Open on GitHub", description: "Opens the issue in your browser", onSelect: () => { window.open(issueURL(issue.repo, issue.number), "_blank", "noopener,noreferrer"); } },

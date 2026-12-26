@@ -91,14 +91,19 @@ export function fillWidths(widths: readonly number[], available: number, stored:
 const TASK_STATUS = [104, 120] as const;
 const TASK_REST = [[120, 160], [96, 110], [112, 120], [112, 130]] as const;
 
+/** Breite, solange in der Spalte noch nichts steht: Platz für ihren Namen. Fällig behält seinen Platz. */
+const TASK_EMPTY = [88, 80, 112, 80] as const;
+
 /**
  * Aufgabenliste, solange niemand ihre Breiten geändert hat: der Name bekommt den freien Platz (bis 560), die übrigen
  * Spalten (Status, Zuständig, Priorität, Fällig, Projekt) werden dafür so schmal, wie ihr Inhalt es zulässt. Erst wenn
  * auch das nicht reicht, kürzt der Name, höchstens bis `min`; darunter rollt die Tabelle. `undefined` = andere Breiten
- * als die angelegten, die gelten dann genau.
+ * als die angelegten, die gelten dann genau. `empty` (Zuständig, Priorität, Fällig, Projekt): eine Spalte ohne einen
+ * einzigen Wert gibt zuerst nach, ihr Platz gehört dem Namen (Astra, 26.12.2026, Befund 48).
  */
-export function taskWidths(widths: readonly number[], available: number, min: number): number[] | undefined {
-  const rest = widths.length === 6 ? [TASK_STATUS, ...TASK_REST] : TASK_REST;
+export function taskWidths(widths: readonly number[], available: number, min: number, empty: readonly boolean[] = []): number[] | undefined {
+  const named = TASK_REST.map(([small, wide], i) => [empty[i] ? TASK_EMPTY[i]! : small, wide] as const);
+  const rest = widths.length === 6 ? [TASK_STATUS, ...named] : named;
   if (widths.join() !== [260, ...rest.map(([, w]) => w)].join()) return undefined;
   const tight = rest.reduce((n, [w]) => n + w, 0), roomy = rest.reduce((n, [, w]) => n + w, 0);
   const name = Math.min(560, Math.max(min, available - tight));

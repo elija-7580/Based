@@ -1,5 +1,6 @@
 // BSD-281: Reiter „Meetings“ der Library – alle Meeting-Notizen (Meeting-Blöcke) mit Seite, Datum, Dauer und Zustand,
 // neueste zuerst. Ein Klick öffnet die Seite; „New meeting“ legt wie ⌘N → Meeting notes eine neue an.
+import { useListPreference } from "../shell/batchSelection.js";
 import { dateText } from "@based/core";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AreaActions } from "../shell/AreaActions.js";
@@ -39,9 +40,12 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
     return () => { live = false; };
   }, [client, state.ready, state.titles, state.outline]);
   // Audit A14: alte Notizen finden – nach Titel oder Seite suchen, nach Zustand filtern
-  const [text, setText] = useState("");
-  const [status, setStatus] = useState<string | undefined>();
+  // Beides bleibt stehen, wenn man eine Notiz öffnet und zurückkommt.
+  const [text, setText] = useListPreference("meetings.search");
+  const [picked, setStatus] = useListPreference("meetings.status");
   const statuses = useMemo(() => [...new Set((items ?? []).map((m) => m.status))], [items]);
+  // Gibt es den gemerkten Zustand nicht mehr, gilt er nicht (sein Knopf fehlte sonst zum Lösen).
+  const status = statuses.find((s) => s === picked);
   const shown = useMemo(() => {
     const q = text.trim().toLowerCase();
     return (items ?? []).filter((m) => (!status || m.status === status) && (!q || `${m.title} ${m.pageTitle}`.toLowerCase().includes(q)));
@@ -57,11 +61,11 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
         <div className="meet-find" role="group" aria-label="Find meetings">
           <BasedField label="Search meetings" labelHidden placeholder="Search meetings" value={text} onChange={setText} />
           {statuses.length > 1 ? statuses.map((st) => (
-            <BasedChip key={st} label={STATUS[st] ?? st} pressed={status === st} onChange={(on) => setStatus(on ? st : undefined)} />
+            <BasedChip key={st} label={STATUS[st] ?? st} pressed={status === st} onChange={(on) => setStatus(on ? st : "")} />
           )) : null}
         </div>
       ) : null}
-      {items && items.length > 0 && shown.length === 0 ? <p className="t-desc">No meeting matches. <Button variant="ghost" label="Clear search" onClick={() => { setText(""); setStatus(undefined); }} /></p> : null}
+      {items && items.length > 0 && shown.length === 0 ? <p className="t-desc">No meeting matches. <Button variant="ghost" label="Clear search" onClick={() => { setText(""); setStatus(""); }} /></p> : null}
       {items && items.length === 0 ? (
         <EmptyState title="No meeting notes yet" description="Start one with ⌘N → Meeting notes or /meet on any page. Recordings, notes and summaries show up here." />
       ) : (

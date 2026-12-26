@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Unteraufgaben in einer Aufgabe (Elija 11.12.2026): Liste aus „Sub-tasks“, neue Unteraufgabe mit „Parent task“.
-import { addRow, createDatabase, createTaskTracker, MemoryPersistence, pv, setValue, WorkspaceStore } from "@based/core";
+import { addOption, addRow, createDatabase, createTaskTracker, MemoryPersistence, pv, setValue, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { addSubtask, fromMs, taskSubtasks } from "../src/index.js";
 
@@ -20,6 +20,13 @@ describe("Unteraufgaben", () => {
     const status = store.databases.get(tr.databaseID)!.properties.find((p) => p.id === tr.properties.status)!;
     setValue(store, a, status.id, pv("status", status.statusGroups!.at(-1)!.optionIDs[0]!));
     expect(taskSubtasks(store, top)![0]!.done).toBe(true);
+    // 26.12.2026: im Projekt der Aufgabe, damit der Filter eines Projekts sie zeigt; ohne Projekt bleibt das Feld leer
+    const project = store.databases.get(tr.databaseID)!.properties.find((p) => p.name === "Project")!;
+    expect(store.blocks.get(a)!.values?.[project.id]).toBeUndefined();
+    const garden = addOption(store, tr.databaseID, project.id, "Garden")!;
+    setValue(store, top, project.id, pv("select", garden));
+    const c = addSubtask(store, top, "Order seeds")!;
+    expect(store.blocks.get(c)!.values?.[project.id]).toEqual(pv("select", garden));
     const other = createDatabase(store, { parent: "w" });
     const plain = addRow(store, other.databaseID)!;
     expect(taskSubtasks(store, plain)).toBeUndefined();

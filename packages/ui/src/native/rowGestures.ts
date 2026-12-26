@@ -81,8 +81,27 @@ const ownsTouch = (el: Element) => !!el.closest(OWN_TOUCH) || (el.closest("[cont
 const claimed = new WeakSet<Event>();
 let ownMenu = false;
 
-function openMenuAt(target: Element, x: number, y: number) {
-  const at = target.isConnected ? target : document.elementFromPoint(x, y);
+/** Woran man eine Zeile wiedererkennt, wenn sie neu gezeichnet wurde. */
+const NAMED = ["data-row-id", "data-object", "data-thread", "data-key", "data-block-id"];
+const nameOf = (el: Element | undefined): [string, string] | undefined => {
+  const key = NAMED.find((a) => el?.hasAttribute(a));
+  return key ? [key, el!.getAttribute(key)!] : undefined;
+};
+const sameName = (el: Element | null, name: [string, string] | undefined) => {
+  for (let n = el; n && name; n = n.parentElement) if (n.getAttribute(name[0]) === name[1]) return true;
+  return false;
+};
+
+/**
+ * Das Menü gehört dem, was gedrückt wurde. Wurde die Stelle inzwischen neu gezeichnet, gilt `owner` (die Zeile), sonst
+ * was jetzt dort liegt, aber nur, wenn es nachweislich dasselbe ist: sonst öffnete sich das Menü der nachgerückten Zeile.
+ */
+function openMenuAt(target: Element, x: number, y: number, owner?: Element, name = nameOf(owner)) {
+  let at: Element | null | undefined = [target, owner].find((el) => el?.isConnected);
+  if (!at) {
+    at = document.elementFromPoint(x, y);
+    if (!at || !sameName(at, name)) return;
+  }
   if (!at) return;
   ownMenu = true;
   try { at.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 2 })); }
@@ -140,7 +159,7 @@ function ghostOf(row: HTMLElement, className: string | undefined): HTMLElement {
  * Eine Berührung verfolgen. Die Zuhörer hängen am berührten Element, nicht am Behälter: rollt eine virtualisierte
  * Zeile aus dem DOM, kommen ihre Ereignisse trotzdem noch hier an.
  */
-function follow(first: TouchEvent, on: { move: (x: number, y: number, e: TouchEvent) => void; end: (e: TouchEvent) => void; cancel: () => void }): () => void {
+function follow(first: TouchEvent, on: { move: (x: number, y: number, e: TouchEvent) => void; end: (e: TouchEvent, x?: number, y?: number) => void; cancel: () => void }): () => void {
   const target = first.target as EventTarget;
   const id = first.touches[0]!.identifier;
   const move = (e: Event) => {
@@ -148,7 +167,13 @@ function follow(first: TouchEvent, on: { move: (x: number, y: number, e: TouchEv
     if (!t || t.identifier !== id || (e as TouchEvent).touches.length !== 1) { on.cancel(); return; }
     on.move(t.clientX, t.clientY, e as TouchEvent);
   };
-  const end = (e: Event) => on.end(e as TouchEvent);
+  const end = (e: Event) => {
+    const lifted = [...(e as TouchEvent).changedTouches ?? []];
+    const t = lifted.find((x) => x.identifier === id);
+    // Ein anderer Finger ging hoch: das ist kein Loslassen dieser Geste.
+    if (lifted.length && !t) { on.cancel(); return; }
+    on.end(e as TouchEvent, t?.clientX, t?.clientY);
+  };
   target.addEventListener("touchmove", move, { passive: false });
   target.addEventListener("touchend", end, { passive: false });
   target.addEventListener("touchcancel", on.cancel);
@@ -184,18 +209,26 @@ const SLIDE_FROM = 10;
 function slideMenu(x0: number, y0: number) {
   let moved = false, at: HTMLElement | undefined;
   const open = () => document.querySelector<HTMLElement>(".nf-menu[role=menu]");
+  const entryAt = (x: number, y: number) => {
+    const under = document.elementFromPoint(x, y)?.closest<HTMLElement>(".nf-menu[role=menu] [data-nf-act]");
+    return under && under.getAttribute("aria-disabled") !== "true" ? under : undefined;
+  };
   return {
     move(x: number, y: number) {
       if (!moved && Math.hypot(x - x0, y - y0) < SLIDE_FROM) return;
       moved = true;
-      const under = document.elementFromPoint(x, y)?.closest<HTMLElement>(".nf-menu[role=menu] [data-nf-act]");
-      const next = under && under.getAttribute("aria-disabled") !== "true" ? under : undefined;
+      const next = entryAt(x, y);
       if (next === at) return;
       at = next;
       if (at) { at.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: x, clientY: y })); feel("selection"); }
       else open()?.dispatchEvent(new MouseEvent("mouseleave"));
     },
-    end() { if (at?.isConnected) at.click(); },
+    /** Es zählt, wo der Finger losließ, nicht was er zuletzt überfuhr: daneben losgelassen bleibt das Menü offen. */
+    end(x?: number, y?: number) {
+      if (!at?.isConnected) return;
+      if (x === undefined || y === undefined || entryAt(x, y) === at) at.click();
+      else open()?.dispatchEvent(new MouseEvent("mouseleave"));
+    },
   };
 }
 
@@ -208,6 +241,8 @@ export function installRowGestures(root: HTMLElement, options: () => RowGestureO
   const start = (first: TouchEvent) => {
     stop?.();
     const t = first.touches[0], hit = first.target;
+    // Eine Liste in einer Liste: die innere hat die Berührung schon, sonst täten beide etwas.
+    if (claimed.has(first)) return;
     if (!t || first.touches.length !== 1 || !(hit instanceof Element) || ownsTouch(hit)) return;
     if (t.clientX <= EDGE || t.clientX >= innerWidth - EDGE) return;
     const { row: selector, at, ghost: ghostClass, free } = options();
@@ -266,7 +301,14 @@ export function installRowGestures(root: HTMLElement, options: () => RowGestureO
       if (gesture.lift) { if (ghostClass !== null) ghost = ghostOf(row, ghostClass); row.dataset.lifted = ""; return; }
       menu();
     }, HOLD_MS);
-    const menu = () => (gesture.menu ? gesture.menu(x0, y0) : openMenuAt(hit, x0, y0));
+    const name = nameOf(row);
+    const menu = () => (gesture.menu ? gesture.menu(x0, y0) : openMenuAt(hit, x0, y0, row, name));
+    /** Gilt die gezeigte Aktion noch? Die Zeile kann sich unter dem Finger geändert haben (gesperrt, schon erledigt, weg). */
+    const still = (act: SwipeAction): SwipeAction | undefined => {
+      if (!row.isConnected || (name && row.getAttribute(name[0]) !== name[1])) return undefined;
+      const now = options().at(row, hit.isConnected ? hit : row)?.[dx < 0 ? "left" : "right"];
+      return now?.label === act.label ? now : undefined;
+    };
 
     const unfollow = follow(first, {
       cancel,
@@ -300,13 +342,16 @@ export function installRowGestures(root: HTMLElement, options: () => RowGestureO
         sort!.move(x, y);
         if (!frame) frame = requestAnimationFrame(autoscroll);
       },
-      end(e) {
-        const was = phase, s = sort, act = Math.abs(dx) >= SWIPE_READY ? side : undefined;
+      end(e, x, y) {
+        const was = phase, s = sort;
+        // Wer die Zeile bis zum Loslassen zurückzieht, bricht ab, auch wenn die letzte Bewegung noch weiter außen lag.
+        const kept = x === undefined || (dx < 0 ? x0 - x : x - x0) >= SWIPE_READY;
+        const act = was === "swipe" && kept && side && Math.abs(dx) >= SWIPE_READY ? still(side) : undefined;
         // Nach einer Geste folgt kein Klick auf die Zeile.
         if (was !== "wait" && e.cancelable) e.preventDefault();
         if (was !== "wait") e.stopPropagation();
         done();
-        if (was === "held") { if (gesture.lift) menu(); else slide.end(); return; }
+        if (was === "held") { if (gesture.lift) menu(); else slide.end(x, y); return; }
         if (was === "sort") { s?.drop(); return; }
         if (was !== "swipe") return;
         if (!act) { clear(); return; }
@@ -345,7 +390,7 @@ export function useRowGestures(root: RefObject<HTMLElement | null>, options: Row
  * Rechtsklick dort öffnet. Text bleibt Text: in Feldern und im Editor wählt langes Drücken weiter Wörter aus.
  * Mit `open` öffnet ein Knopf sein eigenes Menü (Plus am Telefon), auf Wunsch schneller (`delay`).
  */
-export function installHold(target: Document, holds: string, { open = openMenuAt, delay = HOLD_MS }: { open?: (hit: Element, x: number, y: number) => void; delay?: number } = {}): () => void {
+export function installHold(target: Document, holds: string, { open = openMenuAt, delay = HOLD_MS }: { open?: (hit: Element, x: number, y: number, owner: Element, name: [string, string] | undefined) => void; delay?: number } = {}): () => void {
   let stop: (() => void) | undefined;
   const start = (first: TouchEvent) => {
     stop?.();
@@ -354,7 +399,7 @@ export function installHold(target: Document, holds: string, { open = openMenuAt
     if (ownsTouch(hit) || !hit.closest(holds)) return;
     let held = false;
     const x0 = t.clientX, y0 = t.clientY;
-    const slide = slideMenu(x0, y0);
+    const slide = slideMenu(x0, y0), owner = hit.closest(holds) ?? hit, name = nameOf(owner);
     const done = () => {
       clearTimeout(timer);
       unfollow();
@@ -366,7 +411,7 @@ export function installHold(target: Document, holds: string, { open = openMenuAt
       held = true;
       feel("medium");
       document.documentElement.dataset.phoneHeld = "";
-      open(hit, x0, y0);
+      open(hit, x0, y0, owner, name);
     }, delay);
     const unfollow = follow(first, {
       cancel: done,
@@ -376,11 +421,11 @@ export function installHold(target: Document, holds: string, { open = openMenuAt
         e.stopPropagation();
         slide.move(x, y);
       },
-      end(e) {
+      end(e, x, y) {
         const was = held;
         if (was) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
         done();
-        if (was) slide.end();
+        if (was) slide.end(x, y);
       },
     });
     const release = swallowSystem();

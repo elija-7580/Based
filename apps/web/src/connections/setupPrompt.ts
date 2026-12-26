@@ -4,13 +4,30 @@
 // Einrichtung beim Anbieter als Prompt zum Kopieren (Elijá, 22.12.2026: „für sowas wäre es gut einen prompt für die
 // ai zu bekommen die die einrichtung übernehmen kann“). Wo eine Verbindung vorher Schritte beim Anbieter braucht
 // (Google: Projekt, APIs, Zustimmungsseite, OAuth-Client), gibt Based den Auftrag für eine KI aus, die den Browser
-// bedienen kann. Drei feste Regeln stehen in jedem Prompt: anmelden und zustimmen tut der Mensch, ein Geheimnis geht
-// nie durch den Chat (der Mensch kopiert es selbst ins Feld in Based), und nichts Bestehendes wird geändert.
+// bedienen kann. Drei feste Regeln stehen in jedem Prompt: anmelden und zustimmen tut der Mensch, ein Geheimnis sieht
+// die KI nie, und nichts Bestehendes wird geändert. Seit 26.12.2026: die KI bereitet nur vor und übergibt, bevor das
+// Geheimnis entsteht; der Mensch erzeugt, kopiert und verbirgt es. Eine KI auf der Seite mit dem Geheimnis hätte es
+// sonst im Bildschirmfoto oder Seitentext, auch wenn sie es nicht ausspricht.
 // Die Werte (Rechte, Weiterleitungsadresse, Dienste) kommen aus dem Formular, nie aus einer zweiten Liste.
+
+/** Regel und Übergabe, in beiden Prompts gleich. `button`: was der Mensch drückt. */
+const secretRule = (secret: string) =>
+  `I create and copy the ${secret} myself. Never create, read, repeat or store it. Hand over to me before any step that would create or show it. If it is visible anyway, stop reading the page and tell me to hide it.`;
+const handOver = (button: string, copy: string) =>
+  `Stop here and do not press ${button}. Tell me to press it, copy ${copy} into Based and hide the secret again. Until I say it is hidden, take no screenshots and do not read the page.`;
+
+/** Nur eine schlichte Webadresse kommt in den Auftrag: keine Zugangsdaten, kein Zusatz, keine zweite Zeile. */
+function plainURL(value: string | undefined): string | undefined {
+  if (!value || /\s/.test(value)) return undefined;
+  try {
+    const u = new URL(value);
+    return /^https?:$/.test(u.protocol) && !u.username && !u.password && !u.search && !u.hash ? value : undefined;
+  } catch { return undefined; }
+}
 
 const RULES = [
   "I sign in, answer two-factor prompts and accept terms myself. Stop and tell me what to do.",
-  "Never read the client secret aloud, write it into this chat or store it anywhere. At the end, leave the page that shows the client ID and client secret open. I copy both into Based myself.",
+  secretRule("client secret"),
   "Create nothing that costs money, and change no existing project or client.",
   "If a page looks different from what is described, do not guess. Tell me what you see.",
 ];
@@ -41,9 +58,10 @@ export function googleSetupPrompt(s: GoogleSetup): string {
   const full = scopes.filter((x) => x.includes("://"));
   const hosts = unique(s.mcpHosts ?? []);
   const steps: string[] = [
-    "Open https://console.cloud.google.com and create a new project named “Based” (or use an existing project with that name).",
+    "Open https://console.cloud.google.com, tell me which Google account is signed in and wait until I confirm it.",
+    "Create a new project named “Based”. If there already is one, ask me before you use it.",
   ];
-  if (s.agent) steps.push("Open https://developers.google.com/workspace/guides/configure-mcp-servers. If it offers “Personal mode onboarding”, use it: it does the next three steps in one flow. The redirect address below still applies.");
+  if (s.agent) steps.push("Open https://developers.google.com/workspace/guides/configure-mcp-servers. If it offers “Personal mode onboarding”, use it: it covers the next three steps in one flow. The redirect address and the handover before the client is created still apply.");
   steps.push([
     "Enable in this project:",
     ...(hosts.length ? [`   - the MCP services ${hosts.join(", ")}`] : []),
@@ -56,16 +74,16 @@ export function googleSetupPrompt(s: GoogleSetup): string {
     ...full.map((x) => `   ${x}`),
   ].join("\n"));
   steps.push([
-    "Google Auth Platform → Clients → Create Client:",
+    "Google Auth Platform → Clients → Create Client. Fill in the form:",
     "   - Application type: Web application",
     `   - Name: ${s.app}`,
-    `   - Authorized redirect URIs: ${s.redirect || "the redirect address Based shows next to the client fields (ask me for it)"}`,
+    `   - Authorized redirect URIs: ${plainURL(s.redirect) ?? "the redirect address Based shows next to the client fields (ask me for it)"}`,
     ...(s.agent ? ["   - Tick “Use this client for an AI-powered agent”"] : []),
-    "   - Create",
   ].join("\n"));
-  steps.push("Stay on the page that shows the client ID and client secret and tell me that I can copy them now.");
+  steps.push(handOver("Create", "the client ID and client secret"));
+  steps.push("Once I say it is hidden, check that the APIs above are enabled and finish. Do not open the client again.");
   return [
-    `Set up a Google Cloud OAuth client for the app “${s.app}”. I am already signed in to Google in this browser. Work through the steps in order and tell me briefly what you are doing.`,
+    `Set up a Google Cloud OAuth client for the app “${s.app}”. Work through the steps in order and tell me briefly what you are doing.`,
     "",
     "Rules:",
     ...RULES.map((r) => `- ${r}`),
@@ -93,22 +111,25 @@ export interface SecretSetup {
   requirements?: readonly string[];
 }
 
-/** Auftrag für eine KI mit Browser: App-Passwort oder Zugriffstoken beim Anbieter anlegen, ohne es zu lesen. */
+/** Auftrag für eine KI mit Browser: App-Passwort oder Zugriffstoken beim Anbieter vorbereiten; erzeugt wird es vom Menschen. */
 export function secretSetupPrompt(s: SecretSetup): string {
   const name = s.name ?? "Based";
   return [
-    `Create a new ${s.kind} at ${s.provider} for the app “${name}”. I am already signed in to ${s.provider} in this browser. Tell me briefly what you are doing.`,
+    `Prepare a new ${s.kind} at ${s.provider} for the app “${name}”. Tell me briefly what you are doing.`,
     "",
     "Rules:",
     "- I sign in, answer two-factor prompts and confirm with my password myself. Stop and tell me what to do.",
-    `- Never read the ${s.kind} aloud, write it into this chat or store it anywhere. When it is shown, leave that page open and tell me. I copy it into Based myself. It is usually shown only once.`,
-    `- Create exactly one new ${s.kind}. Change or delete nothing that already exists.`,
+    `- ${secretRule(s.kind)}`,
+    `- Prepare exactly one new ${s.kind}. Change or delete nothing that already exists.`,
     "- If a page looks different from what is described, do not guess. Tell me what you see.",
     "",
     "Steps:",
-    `1. Open ${s.url}`,
-    `2. Find where ${s.kind}s are created and start a new one named “${name}”.`,
-    ...(s.requirements?.length ? ["3. Set exactly this:", ...s.requirements.map((r) => `   - ${r}`)] : []),
-    `${s.requirements?.length ? 4 : 3}. Create it, stay on the page that shows it and tell me that I can copy it now.`,
+    ...[
+      `Open ${s.url}, tell me which account is signed in and wait until I confirm it.`,
+      `Find where ${s.kind}s are created and fill in the form for a new one named “${name}”.`,
+      ...(s.requirements?.length ? [["Set exactly this:", ...s.requirements.map((r) => `   - ${r}`)].join("\n")] : []),
+      handOver("the button that creates it", `the ${s.kind} (it is usually shown only once)`),
+      `Once I say it is hidden, check that “${name}” is in the list and finish.`,
+    ].map((t, i) => `${i + 1}. ${t}`),
   ].join("\n");
 }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { lastStep, takeStep } from "../shell/pageUndo.js";
+import { syncConfig } from "../shell/storage.js";
 import { MailError, type MailAccount, type MailApi, type MailChanges, type MailEvent, type MailMessage, type MailThreadSummary } from "@based/brain/mail";
-import { describe, expect, it } from "vitest";
-import type { DraftKeeper, KeptDraft } from "./draftKeeper.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DraftsSessionOnly, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { draftHasText, MailStore, NEW_DRAFT, PAGE_SIZE, pickServer, queryFor } from "./store.js";
 
 const account: MailAccount = { id: "a", name: "Work", email: "ann@work.example", user: "ann@work.example", imap: { host: "imap", port: 993, secure: true }, smtp: { host: "smtp", port: 465, secure: true }, state: "connected", unread: 0 };
@@ -21,6 +22,8 @@ interface Deferred { resolve(): void; reject(e: Error): void }
 function fake(count = 5) {
   let messages = Array.from({ length: count }, (_, i) => message(i + 1, i === 0 ? { unread: true } : {}));
   let moved = 0;
+  const aliases = new Map<string, string>();
+  const current = (id: string): string => { const next = aliases.get(id); return next ? current(next) : id; };
   const calls: string[] = [];
   const held = new Map<string, Deferred[]>();
   const failing = new Map<string, Error>();
@@ -63,16 +66,26 @@ function fake(count = 5) {
       const s = summaries(ms[0]!.folder).find((t) => t.id === id)!;
       return { ...s, messages: ms.map((m) => ({ ...m })) };
     },
-    message: async (id) => messages.find((m) => m.id === id)!,
+    message: async (id) => {
+      const m = messages.find((x) => x.id === current(id));
+      if (!m) throw new MailError("Unknown message.", 404);
+      return { ...m };
+    },
     setFlags: async (ids, flags) => {
       await gate("setFlags");
       messages = messages.map((m) => (ids.includes(m.id) ? { ...m, ...(flags.unread !== undefined ? { unread: flags.unread } : {}), ...(flags.flagged !== undefined ? { flagged: flags.flagged } : {}) } : m));
     },
-    // Wie der echte Server: eine verschobene Nachricht bekommt eine neue Kennung.
-    move: async (ids, to) => {
+    // Wie der echte Server: eine verschobene Nachricht bekommt eine neue Kennung, die alte führt weiter zu ihr.
+    move: async (given, to) => {
+      const ids = given.map(current);
       await gate("move");
       if (!ids.every((id) => messages.some((m) => m.id === id))) throw new MailError("Unknown message.", 404);
-      messages = messages.map((m) => (ids.includes(m.id) ? { ...m, folder: PATH[to] ?? to, id: `moved${++moved}` } : m));
+      messages = messages.map((m) => {
+        if (!ids.includes(m.id)) return m;
+        const id = `moved${++moved}`;
+        aliases.set(m.id, id);
+        return { ...m, folder: PATH[to] ?? to, id };
+      });
     },
     send: async () => { await gate("send"); },
     saveDraft: async () => { await gate("saveDraft"); },
@@ -89,6 +102,11 @@ function fake(count = 5) {
     api, calls, waits, failing,
     hold: (method: string) => { held.set(method, []); },
     release: (method: string) => { const q = held.get(method) ?? []; held.delete(method); for (const d of q) d.resolve(); },
+    /** Der Server hat neu gestartet: zu alten Kennungen kennt er die neuen nicht mehr. */
+    forget: () => { aliases.clear(); },
+    /** Eine Nachricht ist endgültig gelöscht. */
+    drop: (subject: string) => { messages = messages.filter((m) => m.subject !== subject); },
+    at: () => Object.fromEntries(messages.map((m) => [m.subject, m.folder])),
     folderOf: (threadId: string) => messages.find((m) => m.threadId === threadId)?.folder,
     unread: (threadId: string) => messages.some((m) => m.threadId === threadId && m.unread),
     add: (i: number, patch: Partial<MailMessage> = {}) => { messages = [message(i, patch), ...messages]; },
@@ -504,11 +522,11 @@ describe("MailStore", () => {
     expect(d.text.startsWith("Thanks!")).toBe(true);
 
     f.failing.set("send", new MailError("The recipient was rejected.", 422));
-    expect(await store.send("t2", { accountId: "a", to: [{ address: "p2@x.example" }], subject: d.subject, text: d.text })).toBe(false);
+    expect(await store.send("t2", { accountId: "a", to: [{ address: "p2@x.example" }], subject: d.subject, text: d.text, replyTo: d.replyTo })).toBe(false);
     expect(store.getState()).toMatchObject({ sendError: "The recipient was rejected.", composing: "t2", sending: false });
     expect(store.getState().drafts.t2).toBeDefined();
     f.failing.clear();
-    expect(await store.send("t2", { accountId: "a", to: [{ address: "p2@x.example" }], subject: d.subject, text: d.text })).toBe(true);
+    expect(await store.send("t2", { accountId: "a", to: [{ address: "p2@x.example" }], subject: d.subject, text: d.text, replyTo: d.replyTo })).toBe(true);
     expect(store.getState().drafts.t2).toBeUndefined();
     expect(store.getState().toast).toMatchObject({ text: "Sent" });
 
@@ -563,7 +581,7 @@ describe("Call follow-up from a draft", () => {
     expect(f.calls).not.toContain("send");
     // Der alte Stand im Postfach bleibt, bis der neue gesichert ist.
     expect(f.calls).not.toContain("move");
-    expect(await store.saveDraft(NEW_DRAFT, { accountId: "a", to: [{ address: "dana@example.org" }], subject: "s", text: "My edits" })).toBe(true);
+    expect(await store.saveDraft(NEW_DRAFT, { accountId: "a", to: [{ address: "dana@example.org" }], subject: draft.subject, text: "My edits" })).toBe(true);
     expect(f.calls).toContain("move");
   });
   it("continues a draft from another device with every recipient, attachment and the answered message", async () => {
@@ -581,6 +599,7 @@ describe("Call follow-up from a draft", () => {
     let updates = 0;
     const finish = async () => { updates++; throw new Error("offline"); };
     store.compose("new");
+    store.updateDraft(NEW_DRAFT, { to: "dana@example.org", subject: input.subject, text: input.text });
     f.failing.set("send", new MailError("Rejected", 422));
     expect(await store.send(NEW_DRAFT, input, finish)).toBe(false);
     expect(updates).toBe(0);
@@ -626,7 +645,7 @@ it("retains an unreadable file draft without calling send", async () => {
   store.compose("new");
   const file = new File(["minutes"], "notes.txt");
   Object.defineProperty(file, "arrayBuffer", { value: async () => { throw new Error("File removed"); } });
-  store.updateDraft(NEW_DRAFT, { files: [file] });
+  store.updateDraft(NEW_DRAFT, { to: "alex@example.org", subject: "Meeting", files: [file] });
   expect(draftHasText(store.getState().drafts[NEW_DRAFT])).toBe(true);
   expect(await store.send(NEW_DRAFT, { accountId: "a", subject: "Meeting", to: [{ address: "alex@example.org" }], text: "Notes" })).toBe(false);
   expect(f.calls).not.toContain("send");
@@ -675,6 +694,7 @@ describe("scheduled delivery", () => {
     };
     const store = await ready(f);
     store.compose("new");
+    store.updateDraft(NEW_DRAFT, { to: "me@example.org", subject: input.subject, text: input.text });
     await store.schedule(NEW_DRAFT, input, timing);
     store.compose("new");
     store.updateDraft(NEW_DRAFT, { text: "New changes" });
@@ -824,6 +844,564 @@ describe("Bilder über den Server", () => {
     await store.fetchImages("m2", img(2));
     expect(store.canFetchImages()).toBe(false);
     expect(store.getState().fetched.has("m2")).toBe(false);
+    store.dispose();
+  });
+});
+
+describe("a message leaves only as written", () => {
+  const input = { accountId: "a", to: [{ address: "p2@x.example" }], subject: "Hi", text: "Hi" };
+  const timing = { delay: 10, zone: "UTC" } as const;
+
+  it("sends, schedules and saves only an existing draft, to its own recipients and from its own account", async () => {
+    const f = fake();
+    let queued = 0;
+    f.api.delivery = { list: async () => [], copy: async () => input, cancel: async () => undefined, enqueue: async () => { queued++; throw new Error("not expected"); } };
+    const store = await ready(f);
+    expect(await store.send(NEW_DRAFT, input)).toBe(false);
+    store.compose("new");
+    store.updateDraft(NEW_DRAFT, { to: "p2@x.example", subject: "Hi", text: "Hi" });
+    for (const other of [{ ...input, to: [{ address: "p3@x.example" }] }, { ...input, bcc: [{ address: "p3@x.example" }] }, { ...input, accountId: "b" }]) {
+      expect(await store.send(NEW_DRAFT, other)).toBe(false);
+      expect(await store.schedule(NEW_DRAFT, other, timing)).toBe(false);
+      expect(await store.saveDraft(NEW_DRAFT, other)).toBe(false);
+      expect(store.getState().sendError).toMatch(/message changed/);
+    }
+    expect(f.calls.filter((c) => c === "send" || c === "saveDraft")).toEqual([]);
+    expect(queued).toBe(0);
+    expect(store.getState().drafts[NEW_DRAFT]?.text).toBe("Hi");
+    expect(await store.send(NEW_DRAFT, input)).toBe(true);
+  });
+
+  it("keeps a started message when another kind of reply or another message is chosen", async () => {
+    const f = fake();
+    f.add(12, { threadId: "t2" });
+    const store = await ready(f);
+    await store.open("t2");
+    store.compose("reply", "m2");
+    store.updateDraft("t2", { text: `For person 2${store.getState().drafts.t2!.text}` });
+    const started = store.getState().drafts.t2;
+    store.closeComposer();
+    for (const [mode, id, to] of [["reply", "m12", "Person 12 <p12@x.example>"], ["forward", undefined, ""], ["replyAll", undefined, "Person 2 <p2@x.example>"]] as const) {
+      store.compose(mode, id);
+      // Der angefangene Text wartet daneben und steht nie über anderen Empfängern.
+      expect(store.getState().drafts.t2).toMatchObject({ mode, to });
+      expect(store.getState().drafts.t2?.text).not.toContain("For person 2");
+      expect(Object.values(store.getState().drafts)).toContain(started);
+      expect(store.unfinished("t2", "reply")).toBe(true);
+    }
+    store.compose("reply", "m2");
+    expect(store.getState().drafts).toEqual({ t2: started });
+    expect(store.getState()).toMatchObject({ composing: "t2", drafts: { t2: { to: "Person 2 <p2@x.example>", replyTo: "m2" } } });
+    store.closeComposer(true);
+    store.compose("reply", "m12");
+    expect(store.getState().drafts.t2).toMatchObject({ to: "Person 12 <p12@x.example>", replyTo: "m12" });
+    // Unverändert: ein anderes Ziel tauscht den vorbereiteten Text einfach aus.
+    store.compose("reply", "m2");
+    expect(store.getState().drafts.t2?.replyTo).toBe("m2");
+    expect(Object.keys(store.getState().drafts)).toEqual(["t2"]);
+  });
+
+  it("does not answer a different message or from a different account when the chosen one is gone", async () => {
+    const f = fake();
+    const store = await ready(f);
+    await store.open("t2");
+    store.compose("reply", "gone");
+    expect(store.getState().drafts.t2).toBeUndefined();
+    expect(store.getState().toast?.text).toMatch(/moved or is gone/);
+    f.api.accounts = async () => [{ ...account, id: "b", email: "other@x.example" }];
+    await store.refresh();
+    store.compose("reply");
+    const d = store.getState().drafts.t2!;
+    expect(d.accountId).toBe("a");
+    expect(await store.send("t2", { accountId: "b", to: [{ address: "p2@x.example" }], subject: d.subject, text: d.text, replyTo: d.replyTo })).toBe(false);
+    expect(store.getState().sendError).toMatch(/Choose another one under From/);
+    expect(f.calls).not.toContain("send");
+  });
+
+  it("changed recipients or subject of a reply are kept when it closes, an untouched reply is not", async () => {
+    const store = await ready(fake());
+    await store.open("t2");
+    for (const patch of [{ cc: "lee@x.example" }, { subject: "Another subject" }]) {
+      store.compose("reply");
+      store.updateDraft("t2", patch);
+      store.closeComposer();
+      expect(store.getState().drafts.t2).toMatchObject(patch);
+      store.compose("reply");
+      store.closeComposer(true);
+    }
+    store.compose("reply");
+    store.updateDraft("t2", { subject: store.getState().drafts.t2!.subject, showCc: true });
+    store.closeComposer();
+    expect(store.getState().drafts.t2).toBeUndefined();
+  });
+});
+
+describe("kept drafts and accounts", () => {
+  const kept = (patch: Partial<KeptDraft["draft"]> = {}): KeptDraft => ({ open: false, draft: { mode: "new", accountId: "a", to: "p2@x.example", cc: "", bcc: "", showCc: false, subject: "", text: "Kept", initial: "", ...patch } });
+
+  it("a kept draft whose account is gone waits for a new sender instead of switching", async () => {
+    const f = fake();
+    const store = await ready(f, { drafts: { load: async () => ({ new: kept({ accountId: "work" }) }), put: async () => undefined } });
+    store.compose("new");
+    expect(store.getState().drafts.new?.accountId).toBe("work");
+    const input = { accountId: "work", to: [{ address: "p2@x.example" }], subject: "", text: "Kept" };
+    expect(await store.send(NEW_DRAFT, input)).toBe(false);
+    expect(store.getState().sendError).toMatch(/Choose another one under From/);
+    expect(f.calls).not.toContain("send");
+    store.updateDraft(NEW_DRAFT, { accountId: "a" });
+    expect(await store.send(NEW_DRAFT, { ...input, accountId: "a" })).toBe(true);
+    store.dispose();
+  });
+
+  it("Compose before the kept draft is loaded ends up with the kept text, and neither text is lost", async () => {
+    for (const address of [undefined, "p3@x.example"]) {
+      let load = () => {};
+      const waiting = new Promise<void>((r) => { load = r; });
+      const rows = new Map<string, KeptDraft>([["new", kept()]]);
+      const store = new MailStore({ api: fake().api, drafts: { load: async () => { await waiting; return Object.fromEntries(rows); }, put: async (_s, key, d) => { if (d) rows.set(key, d); else rows.delete(key); } } });
+      const start = store.init();
+      await tick();
+      store.compose("new");
+      if (address) store.updateDraft(NEW_DRAFT, { to: address });
+      await store.flushDrafts();
+      expect(rows.get("new")?.draft.text).toBe("Kept");
+      load();
+      await start;
+      await store.flushDrafts();
+      expect(store.getState()).toMatchObject({ composing: NEW_DRAFT, drafts: { new: address ? { text: "", to: address } : { text: "Kept", to: "p2@x.example" } } });
+      expect([...rows.values()].filter((d) => d.draft.text === "Kept")).toHaveLength(1);
+      expect(rows.size).toBe(address ? 2 : 1);
+      store.dispose();
+    }
+  });
+
+  it("asks again whose drafts these are when the server did not say at first", async () => {
+    const server: { scope?: string } = {};
+    const store = await ready(fake(), { scope: async () => server.scope, drafts: { load: async (s): Promise<Record<string, KeptDraft>> => (s === "me" ? { new: kept() } : {}), put: async () => undefined } });
+    expect(store.getState().drafts).toEqual({});
+    server.scope = "me";
+    await store.refresh();
+    await tick();
+    expect(store.getState().drafts.new?.text).toBe("Kept");
+    store.dispose();
+  });
+
+  it("a changed Cc survives a restart, and the kept form stays the same", async () => {
+    const rows = new Map<string, KeptDraft>();
+    const drafts: DraftKeeper = { load: async () => Object.fromEntries(rows), put: async (_s, key, d) => { if (d) rows.set(key, d); else rows.delete(key); } };
+    const first = await ready(fake(), { drafts });
+    await first.open("t2");
+    first.compose("reply");
+    first.updateDraft("t2", { cc: "lee@x.example" });
+    await first.flushDrafts();
+    first.dispose();
+    expect(rows.get("t2")?.draft).not.toHaveProperty("edited");
+    const second = await ready(fake(), { drafts });
+    await second.open("t2");
+    second.closeComposer();
+    await second.flushDrafts();
+    expect(rows.get("t2")?.draft.cc).toBe("lee@x.example");
+    second.dispose();
+  });
+});
+
+describe("switching the server while a message is on its way", () => {
+  afterEach(async () => { vi.unstubAllGlobals(); await syncConfig.save(undefined); });
+
+  /** Zwei Server mit je einem Konto derselben Kennung; Senden, Sichern und Planen warten, bis der Test antwortet. */
+  async function setup({ attention = 0 } = {}) {
+    const calls: string[] = [], rows = new Map<string, KeptDraft>();
+    let answer: (status: number) => void = () => {};
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      const { host, pathname } = new URL(url);
+      const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
+      if (pathname === "/mail/v1/accounts") return json({ accounts: [{ ...account, name: host, unread: 1, delivery: { pending: 0, attention: host.startsWith("one") ? attention : 0 } }] });
+      if (init.method === "POST") {
+        calls.push(`${host}${pathname}`);
+        if (!/\/(send|drafts|delivery|flags)$/.test(pathname)) return json({});
+        return new Promise<Response>((resolve) => { answer = (status) => resolve(json(status < 300 ? { id: "x", accountId: "a", zone: "UTC", at: Date.now() + 10_000, recipients: 1, first: "p2@x.example", subject: "", files: 0, state: "queued" } : { error: "Rejected" }, status)); });
+      }
+      if (attention && pathname === "/mail/v1/threads") return json({ threads: [{ id: "t1", accountId: "a", subject: "Hi", participants: [], snippet: "", date: 1, count: 1, unread: true, flagged: false, hasAttachments: false, messageIds: ["m1"] }], more: false });
+      if (attention && pathname === "/mail/v1/delivery") return json({ entries: [{ id: "x", accountId: "a", zone: "UTC", at: 1, recipients: 1, first: "p2@x.example", subject: "", files: 0, state: "failed" }] });
+      return json({ folders: [], threads: [], more: false, entries: [], senders: [], searches: [], seq: 0, events: [] });
+    });
+    const at = (server: string, key: string) => rows.get(`${server} ${key}`);
+    const drafts: DraftKeeper = {
+      load: async (server) => Object.fromEntries([...rows].filter(([k]) => k.startsWith(server + " ")).map(([k, d]) => [k.slice(server.length + 1), structuredClone(d)])),
+      put: async (server, key, d) => { if (d) rows.set(`${server} ${key}`, d); else rows.delete(`${server} ${key}`); },
+    };
+    const go = async (name: string) => { await syncConfig.save({ url: `https://${name}.example`, token: name }); await tick(20); };
+    await syncConfig.save({ url: "https://one.example", token: "one" });
+    const store = new MailStore({ drafts });
+    await store.init();
+    const write = (text: string) => { store.compose("new"); store.updateDraft(NEW_DRAFT, { to: "p2@x.example", text, savedAs: "saved" }); };
+    return { store, calls, at, go, write, answer: async (status: number) => { answer(status); await tick(20); } };
+  }
+  const input = { accountId: "a", to: [{ address: "p2@x.example" }], subject: "", text: "First" };
+  const ways = {
+    send: (s: MailStore) => s.send(NEW_DRAFT, input),
+    save: (s: MailStore) => s.saveDraft(NEW_DRAFT, input),
+    schedule: (s: MailStore) => s.schedule(NEW_DRAFT, input, { delay: 10, zone: "UTC" }),
+  };
+
+  it.each(Object.keys(ways) as (keyof typeof ways)[])("%s finishes at its own server and leaves the draft of the new one alone", async (way) => {
+    const t = await setup();
+    t.write("First");
+    const done = ways[way](t.store);
+    await tick();
+    await t.go("two");
+    t.write("Second");
+    await t.answer(200);
+    expect(await done).toBe(true);
+    expect(t.store.getState().drafts.new?.text).toBe("Second");
+    expect(t.store.getState().composing).toBe(NEW_DRAFT);
+    await t.store.flushDrafts();
+    expect(t.at("https://one.example", "new")).toBeUndefined();
+    expect(t.at("https://two.example", "new")?.draft.text).toBe("Second");
+    expect(t.calls.some((c) => c === "one.example/mail/v1/messages/move")).toBe(true);
+    expect(t.calls.filter((c) => c.startsWith("two."))).toEqual([]);
+    t.store.dispose();
+  });
+
+  it("a change rejected by the previous server alters nothing at the new one", async () => {
+    const t = await setup({ attention: 1 });
+    await t.store.refresh();
+    await tick();
+    expect(t.store.getState().deliveryIssues).toHaveLength(1);
+    const done = t.store.setUnread("t1", false);
+    await tick();
+    expect(t.store.getState().pending).toBe(1);
+    await t.go("two");
+    const before = t.store.getState();
+    expect(before.accounts[0]?.name).toBe("two.example");
+    expect(before.deliveryIssues).toBeUndefined();
+    expect(before.pending).toBe(0);
+    await t.answer(503);
+    expect(await done).toBe(false);
+    const { accounts, folders, threads, pending, toast } = t.store.getState();
+    expect({ accounts, folders, threads, pending, toast }).toEqual({ accounts: before.accounts, folders: before.folders, threads: before.threads, pending: 0, toast: undefined });
+    t.store.dispose();
+  });
+
+  it("back at the first server, a message that went out does not wait there a second time", async () => {
+    const t = await setup();
+    t.write("First");
+    const done = ways.send(t.store);
+    await tick();
+    await t.go("two");
+    await t.go("one");
+    expect(t.store.getState().drafts.new?.text).toBe("First");
+    await t.answer(200);
+    expect(await done).toBe(true);
+    expect(t.store.getState().drafts.new).toBeUndefined();
+    t.store.dispose();
+  });
+
+  it("a rejected message stays a draft at its own server and does not block the new one", async () => {
+    const t = await setup();
+    t.write("First");
+    const done = ways.send(t.store);
+    await tick();
+    await t.go("two");
+    await t.answer(422);
+    expect(await done).toBe(false);
+    expect(t.store.getState()).toMatchObject({ sending: false, toast: { kind: "error" } });
+    expect(t.store.getState().sendError).toBeUndefined();
+    expect(t.at("https://one.example", "new")?.draft.text).toBe("First");
+    t.store.dispose();
+  });
+});
+
+describe("moving, undo and redo touch exactly the chosen messages", () => {
+  it("an open conversation that is not listed moves only its messages of this mailbox", async () => {
+    const f = fake();
+    f.add(12, { threadId: "t2", folder: "Sent" });
+    f.add(13, { threadId: "t2", folder: "Archive" });
+    const store = await ready(f);
+    await store.open("t2");
+    store.select({ unreadOnly: true });
+    await tick();
+    expect(store.getState().threads.some((t) => t.id === "t2")).toBe(false);
+    expect(await store.trash("t2")).toBe(true);
+    expect(f.at()).toMatchObject({ "Subject 2": "Trash", "Subject 12": "Sent", "Subject 13": "Archive" });
+  });
+
+  it("an open conversation from another mailbox moves from the only one it is in, otherwise not at all", async () => {
+    const f = fake();
+    const folders = f.api.folders;
+    f.api.folders = async () => [...await folders(), { accountId: "a", path: "Sent", name: "Sent", role: "sent", unread: 0, total: 1 }];
+    f.add(12, { threadId: "t9", folder: "Clients" });
+    f.add(13, { threadId: "t9", folder: "Sent" });
+    f.add(14, { threadId: "t10", folder: "Clients" });
+    f.add(15, { threadId: "t10", folder: "Archive" });
+    const store = await ready(f);
+    await store.open("t9");
+    expect(await store.trash("t9")).toBe(true);
+    expect(f.at()).toMatchObject({ "Subject 12": "Trash", "Subject 13": "Sent" });
+    await store.undo();
+    expect(f.at()).toMatchObject({ "Subject 12": "Clients", "Subject 13": "Sent" });
+    await store.open("t10");
+    expect(await store.trash("t10")).toBe(false);
+    expect(f.at()).toMatchObject({ "Subject 14": "Clients", "Subject 15": "Archive" });
+    expect(store.getState().toast?.text).toMatch(/own mailbox/);
+  });
+
+  it.each([true, false])("Undo leaves another message at the target alone (server knows the new IDs: %s)", async (known) => {
+    const f = fake();
+    const store = await ready(f);
+    await store.trash("t2");
+    f.drop("Subject 2");
+    f.add(12, { threadId: "t2", folder: "Trash" });
+    if (!known) f.forget();
+    await store.undo();
+    expect(f.at()["Subject 12"]).toBe("Trash");
+    expect(store.getState().toast).toMatchObject({ kind: "error" });
+    expect(store.getState().toast?.text).toMatch(/can’t tell which/);
+  });
+
+  it("Undo finds the message again by date, sender and subject after a server restart, but never one of two alike", async () => {
+    const f = fake();
+    const store = await ready(f);
+    await store.trash("t2");
+    f.add(12, { threadId: "t2", folder: "Trash" });
+    f.forget();
+    await store.undo();
+    expect(f.at()).toMatchObject({ "Subject 2": "INBOX", "Subject 12": "Trash" });
+    await store.trash("t3");
+    f.add(3, { id: "twin", folder: "Trash" });
+    f.forget();
+    const moves = f.calls.filter((c) => c === "move").length;
+    await store.undo();
+    expect(f.calls.filter((c) => c === "move").length).toBe(moves);
+  });
+
+  it("Undo brings back what is still there and says so", async () => {
+    const f = fake();
+    f.add(12, { threadId: "t2" });
+    const store = await ready(f);
+    await store.trash("t2");
+    f.drop("Subject 12");
+    await store.undo();
+    expect(f.at()["Subject 2"]).toBe("INBOX");
+    expect(store.getState().toast?.text).toMatch(/1 of 2/);
+  });
+
+  it("Redo leaves a reply that arrived in between in the inbox", async () => {
+    const f = fake();
+    const store = await ready(f);
+    await store.trash("t2");
+    const step = takeStep()!;
+    await (step.undo as () => Promise<void>)();
+    f.add(12, { threadId: "t2" });
+    await step.redo!();
+    expect(f.at()).toMatchObject({ "Subject 2": "Trash", "Subject 12": "INBOX" });
+    await (step.undo as () => Promise<void>)();
+    expect(f.at()).toMatchObject({ "Subject 2": "INBOX", "Subject 12": "INBOX" });
+  });
+
+  it("the Undo of a notice belongs to its own move, whichever finishes first", async () => {
+    const f = fake();
+    const store = await ready(f);
+    const move = f.api.move;
+    const go: Record<string, () => void> = {};
+    f.api.move = async (ids, to) => { if (/^m\d/.test(ids[0]!) && !go[ids[0]!]) await new Promise<void>((r) => { go[ids[0]!] = r; }); await move(ids, to); };
+    const a = store.trash("t2"), b = store.archive("t3");
+    await tick();
+    go.m2!();
+    await a;
+    expect(store.getState().toast).toMatchObject({ text: "Moved to Trash", undo: true });
+    const undone = store.undo();
+    go.m3!();
+    await Promise.all([undone, b]);
+    expect(f.at()).toMatchObject({ "Subject 2": "INBOX", "Subject 3": "Archive" });
+  });
+
+  it("taken back with ⌘Z before the server answered, the notice offers no second Undo", async () => {
+    const f = fake();
+    const store = await ready(f);
+    f.hold("move");
+    const done = store.archive("t2");
+    const back = (takeStep()!.undo as () => Promise<void>)();
+    f.release("move");
+    await Promise.all([done, back]);
+    expect(store.getState().toast).toMatchObject({ text: "Moved back" });
+    expect(store.getState().toast?.undo).toBeUndefined();
+  });
+
+  it("several at once: what cannot come back does not hold up the others", async () => {
+    const f = fake();
+    const store = await ready(f);
+    expect(await store.moveMany(["t2", "t3"], "trash", (n) => `Moved ${n}`)).toBe(2);
+    f.drop("Subject 2");
+    await store.undo();
+    expect(f.at()["Subject 3"]).toBe("INBOX");
+    expect(store.getState().threads.some((t) => t.id === "t3")).toBe(true);
+    expect(store.getState().toast?.kind).toBe("error");
+  });
+});
+
+describe("a rejected change takes back only itself", () => {
+  it("leaves the conversation opened meanwhile as it is", async () => {
+    const f = fake();
+    const store = await ready(f);
+    await store.open("t3");
+    f.hold("setFlags");
+    const flag = store.toggleFlag("t2");
+    await store.open("t2");
+    expect(store.getState().open?.messages[0]).toMatchObject({ id: "m2", flagged: true });
+    f.failing.set("setFlags", new MailError("Busy.", 503));
+    f.release("setFlags");
+    expect(await flag).toBe(false);
+    expect(store.getState().open).toMatchObject({ id: "t2", flagged: false });
+    expect(store.getState().open?.messages.map((m) => [m.id, m.flagged])).toEqual([["m2", false]]);
+  });
+
+  it("keeps another change to the same conversation and newer counts", async () => {
+    const f = fake();
+    const store = await ready(f);
+    const wait: { resolve(): void; reject(e: Error): void }[] = [];
+    f.api.setFlags = () => new Promise<void>((resolve, reject) => { wait.push({ resolve, reject }); });
+    const read = store.setUnread("t1", false), flag = store.toggleFlag("t1");
+    wait[1]!.reject(new Error("Busy."));
+    expect(await flag).toBe(false);
+    expect(store.getState().threads[0]).toMatchObject({ id: "t1", unread: false, flagged: false });
+    const other = store.toggleFlag("t1");
+    wait[0]!.resolve();
+    expect(await read).toBe(true);
+    expect(store.getState().threads[0]).toMatchObject({ unread: false, flagged: true });
+    wait[2]!.resolve();
+    await other;
+    expect(store.getState().pending).toBe(0);
+  });
+});
+
+describe("a draft that is on its way", () => {
+  const input = { accountId: "a", to: [{ address: "p2@x.example" }], subject: "", text: "First" };
+  const entry = { id: "x", accountId: "a", zone: "UTC", at: Date.now() + 10_000, recipients: 1, first: "p2@x.example", subject: "", files: 0, state: "queued" } as const;
+  const ways = {
+    send: (s: MailStore) => s.send(NEW_DRAFT, input),
+    save: (s: MailStore) => s.saveDraft(NEW_DRAFT, input),
+    schedule: (s: MailStore) => s.schedule(NEW_DRAFT, input, { delay: 10, zone: "UTC" }),
+  };
+  async function started(way: keyof typeof ways) {
+    const f = fake();
+    let settle = { resolve: () => {}, reject: (_: Error) => {} };
+    const waiting = () => new Promise<void>((resolve, reject) => { settle = { resolve, reject }; });
+    f.api.send = waiting;
+    f.api.saveDraft = waiting;
+    f.api.delivery = { list: async () => [], copy: async () => input, cancel: async () => undefined, enqueue: async () => { await waiting(); return entry; } };
+    const store = await ready(f);
+    store.compose("new");
+    store.updateDraft(NEW_DRAFT, { to: "p2@x.example", text: "First" });
+    const draft = store.getState().drafts.new;
+    const done = ways[way](store);
+    await tick();
+    store.closeComposer(true);
+    return { store, done, draft, settle: () => settle };
+  }
+
+  it.each(Object.keys(ways) as (keyof typeof ways)[])("%s: closing does not discard it, and it is gone once accepted", async (way) => {
+    const { store, done, draft, settle } = await started(way);
+    expect(store.getState().drafts.new).toBe(draft);
+    settle().resolve();
+    expect(await done).toBe(true);
+    expect(store.getState()).toMatchObject({ composing: undefined, sending: false, drafts: {} });
+    expect(store.getState().drafts.new).toBeUndefined();
+  });
+
+  it("a rejection keeps it and says so although its form is closed", async () => {
+    const { store, done, draft, settle } = await started("send");
+    settle().reject(new Error("Rejected."));
+    expect(await done).toBe(false);
+    expect(store.getState().drafts.new).toBe(draft);
+    expect(store.getState().sendError).toBeUndefined();
+    expect(store.getState().toast).toMatchObject({ kind: "error" });
+    expect(store.getState().toast?.text).toMatch(/not confirmed.*Rejected/);
+    store.compose("new");
+    expect(store.getState().drafts.new).toBe(draft);
+  });
+});
+
+describe("a draft that could not be kept on this device", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  /** Gerät, das Schreiben ablehnt, solange `error` gesetzt ist. */
+  function device() {
+    const rows = new Map<string, KeptDraft>();
+    const d = {
+      rows, error: undefined as Error | undefined,
+      drafts: {
+        load: async () => Object.fromEntries(rows),
+        put: async (_server, key, kept, files) => {
+          if (d.error) throw d.error;
+          const { files: _, ...draft } = kept?.draft ?? ({} as KeptDraft["draft"]);
+          const own = files ?? rows.get(key)?.draft.files;
+          if (kept) rows.set(key, { open: kept.open, draft: { ...draft, ...(own?.length ? { files: own } : {}) } }); else rows.delete(key);
+        },
+      } satisfies DraftKeeper,
+    };
+    return d;
+  }
+  const write = (store: MailStore) => { store.compose("new"); store.updateDraft(NEW_DRAFT, { to: "p2@x.example", text: "Kept", files: [new File(["x"], "a.txt")] }); };
+
+  it("is written with its attachments the next time and survives a restart", async () => {
+    const d = device(), store = await ready(fake(), { drafts: d.drafts });
+    d.error = new Error("Quota");
+    write(store);
+    await store.flushDrafts();
+    expect(d.rows.size).toBe(0);
+    d.error = undefined;
+    await store.flushDrafts();
+    store.dispose();
+    const second = await ready(fake(), { drafts: d.drafts });
+    expect(second.getState().drafts.new).toMatchObject({ text: "Kept", files: [{ name: "a.txt" }] });
+    second.dispose();
+  });
+
+  it("is tried again by itself, and a lasting failure is said once", async () => {
+    const d = device(), store = await ready(fake(), { drafts: d.drafts });
+    await store.flushDrafts();
+    vi.useFakeTimers();
+    d.error = new Error("Quota");
+    write(store);
+    const said: string[] = [];
+    store.subscribe(() => { const t = store.getState().toast; if (t && said.at(-1) !== `${t.id} ${t.text}`) said.push(`${t.id} ${t.text}`); });
+    for (let i = 0; i < 20; i++) { store.updateDraft(NEW_DRAFT, { text: `Kept ${i}` }); await vi.advanceTimersByTimeAsync(300); }
+    expect(said).toEqual([]);
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/can’t be kept on this device/);
+    d.error = undefined;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(d.rows.get(NEW_DRAFT)?.draft).toMatchObject({ text: "Kept 19", files: [{ name: "a.txt" }] });
+    store.dispose();
+  });
+
+  it("a sent message that could not be removed from the device is removed later", async () => {
+    const d = device(), store = await ready(fake(), { drafts: d.drafts });
+    write(store);
+    await store.flushDrafts();
+    vi.useFakeTimers();
+    d.error = new Error("Busy");
+    store.closeComposer(true);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(d.rows.size).toBe(1);
+    d.error = undefined;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(d.rows.size).toBe(0);
+    store.dispose();
+  });
+
+  it("stays quiet where the device keeps nothing at all (private browsing)", async () => {
+    const d = device(), store = await ready(fake(), { drafts: d.drafts });
+    await store.flushDrafts();
+    vi.useFakeTimers();
+    d.error = new DraftsSessionOnly("private");
+    write(store);
+    const put = vi.spyOn(d.drafts, "put");
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(put).toHaveBeenCalledOnce();
+    expect(store.getState().toast).toBeUndefined();
+    expect(store.getState().drafts.new?.text).toBe("Kept");
     store.dispose();
   });
 });

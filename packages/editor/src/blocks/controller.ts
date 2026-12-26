@@ -1,7 +1,7 @@
 // ADR 0016 (E2/E3): Zustand eines Block-Editors außerhalb von React – Fokus-Manager (Cursor = Block + Offsets),
 // Blockauswahl (Menge von Block-IDs) und die Ausführung von Befehlen. Die Ansicht meldet ihre Textfelder an; nach
 // jedem Rendern setzt der Controller den ausstehenden Cursor ins DOM.
-import { blockCommands as cmd, type EditorFocus, type WorkspaceStore } from "@based/core";
+import { blockCommands as cmd, plainText, type EditorFocus, type WorkspaceStore } from "@based/core";
 import { offsetAtPoint, selectionIn, setSelectionIn, textLength } from "./dom.js";
 
 type Listener = () => void;
@@ -39,6 +39,37 @@ export function textDelta(old: string, next: string): TextDelta {
   let end = 0;
   while (end < old.length - from && end < next.length - from && old[old.length - 1 - end] === next[next.length - 1 - end]) end++;
   return [{ retain: from }, { delete: old.length - from - end }, { insert: next.slice(from, next.length - end) }];
+}
+
+/**
+ * Wo ein gemerktes Textstück inzwischen steht, wenn der Block sich geändert hat, während etwas wartete (KI-Antwort,
+ * offenes Feld). `undefined`: das Stück selbst ist nicht mehr dasselbe, dann wird nichts ersetzt.
+ */
+export function rebaseRange(old: string, next: string, from: number, to: number): { from: number; to: number } | undefined {
+  const delta = textDelta(old, next);
+  const start = shiftOffset(from, delta), end = from === to ? start : shiftOffset(to, delta, true);
+  return next.slice(start, end) === old.slice(from, to) ? { from: start, to: end } : undefined;
+}
+
+/** Anfang des Getippten eines offenen Menüs („/ta“, „@an“): vor der Schreibmarke, sonst an der gemerkten Stelle; `undefined`: weg. */
+export function typedAt(text: string, at: number, typed: string, caret: number | undefined): number | undefined {
+  if (caret !== undefined && caret >= typed.length && text.slice(caret - typed.length, caret) === typed) return caret - typed.length;
+  return text.slice(at, at + typed.length) === typed ? at : undefined;
+}
+
+/** Leere Textzeile ohne Eingerücktes: nur die darf ein eingefügter Block ersetzen. */
+export function isEmptyLine(store: WorkspaceStore, id: string): boolean {
+  const b = store.blocks.get(id);
+  return b !== undefined && b.trashedAt === undefined && cmd.isTextBlock(b) && plainText(b.text) === "" && store.children("b:" + id).length === 0;
+}
+
+/** Eingabefelder in Blöcken (Sprache suchen, Bildlink, Datenbank- und Tabellenzellen) behalten ihre Tasten und ihre Zwischenablage. */
+export function ownsInput(target: EventTarget | null): boolean {
+  const el = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+  if (!el) return false;
+  if (el.closest("input, textarea, select")) return true;
+  const field = el.closest<HTMLElement>("[contenteditable]:not([contenteditable=false])");
+  return field !== null && field.dataset.editableId === undefined && el.closest("[data-editable-id]") === null && field.closest(".bx2-editor") !== null;
 }
 
 export class EditorController {

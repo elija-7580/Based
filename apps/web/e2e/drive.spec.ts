@@ -457,6 +457,11 @@ test("Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papi
   await expect(page.getByTestId("drive-text")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("drive-rows")).toBeVisible();
+  // Durchsicht 25.12.2026: die Suche steht nach dem Zurück noch da; leeren zeigt wieder alles
+  await expect(page.getByRole("searchbox", { name: "Search Drive" })).toHaveValue("notes");
+  await page.getByRole("searchbox", { name: "Search Drive" }).fill("");
+  await page.getByRole("searchbox", { name: "Search Drive" }).blur();
+  await expect(page.getByTestId("drive-count")).toHaveText("3 items");
 
   // Enter öffnet den Ordner, Esc geht eine Ebene hinauf
   await page.keyboard.press("j");

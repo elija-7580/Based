@@ -21,6 +21,8 @@ import { createPortal } from "react-dom";
 
 /** Ist diese Fläche die aktive Hälfte (oder die einzige)? Setzt App.tsx um jede Fläche. */
 export const ActivePane = createContext(true);
+/** Der Tab, dessen Ansicht diese Fläche zeigt. Setzt App.tsx um jede Fläche. */
+export const PaneTab = createContext<string | undefined>(undefined);
 
 /**
  * Ab dieser Fensterbreite (1120 px bei üblicher Schrift) steht die Spalte des Bereichs neben der Leiste; darunter bliebe dem Inhalt zu wenig Platz,

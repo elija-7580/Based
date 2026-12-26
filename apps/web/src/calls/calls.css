@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 /* Bereich „Calls“ (Elija 11.12.2026): Liste der Aufnahmen und die Seite einer Aufnahme. Nur Tokens. */
 .calls-bar { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .calls-search { margin-left: auto; flex: 0 1 16rem; min-width: 10rem; }

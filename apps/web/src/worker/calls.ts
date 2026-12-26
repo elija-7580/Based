@@ -5,7 +5,7 @@
 // Umbenennen, Löschen). Eine Aufnahme ist ein Meeting-Block (packages/core/src/model/meeting.ts) – kein neues
 // Datenformat. Sprachnotizen (Apple Watch, „Record a voice note“) sind Meeting-Blöcke mit dem Titel „Voice note — …“.
 import {
-  appendTranscript, applyMeetingSummary, createMeeting, createPage, derivedID, ensureWorkspaceTasks, isTrashed, meetingSummaryTexts, pageHoldsOnly, plainText, setMeetingTitle,
+  appendTranscript, applyMeetingSummary, createMeeting, createPage, derivedID, ensureWorkspaceTasks, isTrashed, meetingNotesText, meetingSummaryTexts, pageHoldsOnly, plainText, setMeetingTitle,
   titleOf, trashPages, updateMeeting, type Block, type TranscriptSegment, type WorkspaceStore,
 } from "@based/core";
 import { domain } from "@based/brain";
@@ -19,9 +19,9 @@ export type CallsQuery =
   | { op: "attendees"; id: string; expected: string[]; attendees: string[] }
   | { op: "followUp"; id: string; segmentID: string; quote: string; title: string; contact?: { id: string; email: string } }
   | { op: "followUpSource"; id: string; taskID: string }
-  /** Treffer in Titeln und Transkripten (Antwort: CallSearchHit[], in der Reihenfolge der Liste). */
+  /** Treffer in Titeln, Transkripten, Notizen und Zusammenfassungen (Antwort: CallSearchHit[], in der Reihenfolge der Liste). */
   | { op: "search"; query: string }
-  /** Seite, auf der die Aufnahme steht (Antwort: { pageID } oder undefined, wenn es sie nicht mehr gibt). */
+  /** Seite, auf der die Aufnahme steht und ihre Art (Antwort: { pageID, kind } oder undefined, wenn es sie nicht mehr gibt). */
   | { op: "get"; id: string }
   | { op: "rename"; id: string; title: string }
   /** Antwort: "page" (Seite im Papierkorb), "block" (nur der Block entfernt) oder undefined. Ein Undo-Schritt. */
@@ -48,7 +48,7 @@ export interface CallListItem {
   summary?: string;
 }
 
-/** Treffer der Suche: ohne `snippet` passt der Titel, sonst die Stelle im Transkript. */
+/** Treffer der Suche: ohne `snippet` passt der Titel, sonst die Stelle im Transkript; ohne `seconds` steht sie in Notizen oder Zusammenfassung. */
 export interface CallSearchHit {
   id: string;
   snippet?: string;
@@ -69,6 +69,10 @@ function meetingBlocks(store: WorkspaceStore): Block[] {
   return found.filter((b) => !isTrashed(store, b.id));
 }
 
+/** Sprachnotiz oder Meeting? Ältere Sprachnotizen erkennt nur ihr Titel. */
+const kindOf = (store: WorkspaceStore, b: Block, pageID: string): CallListItem["kind"] =>
+  b.props?.meeting?.voiceNote || VOICE_NOTE.test(plainText(b.text)) || VOICE_NOTE.test(titleOf(store, pageID)) ? "voiceNote" : "meeting";
+
 export function listCalls(store: WorkspaceStore): CallListItem[] {
   const out: CallListItem[] = [];
   for (const b of meetingBlocks(store)) {
@@ -78,7 +82,7 @@ export function listCalls(store: WorkspaceStore): CallListItem[] {
     const pageTitle = titleOf(store, pageID);
     const title = plainText(b.text) || pageTitle || "Call";
     const item: CallListItem = {
-      id: b.id, pageID, title, kind: info?.voiceNote || VOICE_NOTE.test(title) || VOICE_NOTE.test(pageTitle) ? "voiceNote" : "meeting",
+      id: b.id, pageID, title, kind: kindOf(store, b, pageID),
       status: info?.status ?? "ready", atMs: (info?.startedAt ?? b.createdAt) * 1000 + SWIFT_EPOCH_MS,
       speakers: (info?.speakers ?? []).map((s) => s.name), attendees: [...(info?.attendees ?? [])],
     };
@@ -124,7 +128,14 @@ function searchCalls(store: WorkspaceStore, query: string): CallSearchHit[] {
     if (hits.has(b.id)) continue;
     const page = store.containingPage(b.id);
     const title = (plainText(b.text) + "\n" + (page ? titleOf(store, page) : "")).toLowerCase();
-    if (title.includes(q)) hits.set(b.id, { id: b.id });
+    if (title.includes(q)) { hits.set(b.id, { id: b.id }); continue; }
+    // Quick Find fand Notizen, die Suche hier nicht (Astra, 26.12.2026, Befund 23).
+    for (const text of [...meetingNotesText(store, b.id).split("\n"), ...meetingSummaryTexts(store, b.id)]) {
+      const at = text.toLowerCase().indexOf(q);
+      if (at < 0) continue;
+      hits.set(b.id, { id: b.id, snippet: snippetAround(text, at, q.length) });
+      break;
+    }
   }
   return [...hits.values()];
 }
@@ -149,7 +160,7 @@ function renameCall(store: WorkspaceStore, id: string, title: string): boolean {
   return true;
 }
 
-const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) + ", " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const day = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) + ", " + d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 function createCall(store: WorkspaceStore, voiceNote: boolean): { id: string; pageID: string } | undefined {
   const title = (voiceNote ? "Voice note — " : "Meeting notes — ") + day(new Date());
@@ -268,7 +279,7 @@ export function callsRequest(store: WorkspaceStore, q: CallsQuery): unknown {
     case "get": {
       const b = store.blocks.get(q.id);
       const pageID = b?.type === "meeting" && !isTrashed(store, q.id) ? store.containingPage(q.id) : undefined;
-      return pageID ? { pageID } : undefined;
+      return b && pageID ? { pageID, kind: kindOf(store, b, pageID) } : undefined;
     }
     case "rename": return renameCall(store, q.id, q.title);
     case "delete": return deleteCall(store, q.id);

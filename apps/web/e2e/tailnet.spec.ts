@@ -77,7 +77,7 @@ test("BSD-315: im Tailnet erreichbar – Adresse, Gerät koppeln (QR, eigenes To
   expect((await fetch(`${serverURL}/devices`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: "{}" })).status).toBe(403);
   const list = page.getByTestId("tailnet-devices");
   await expect(list.getByText("Elija's iPhone")).toBeVisible();
-  await list.getByRole("button", { name: "Revoke" }).click();
+  await list.getByRole("button", { name: "Revoke Elija's iPhone" }).click();
   await expect(list).toHaveCount(0);
   expect((await fetch(`${serverURL}/sync/v2/info`, { headers: { Authorization: `Bearer ${token}` } })).status).toBe(401);
 

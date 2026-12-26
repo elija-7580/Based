@@ -214,7 +214,10 @@ test("Ohne Konto führt ein Knopf zum Formular im Web, danach steht die Liste wi
   await expect.poll(async () => (await list(page))?.empty).toMatchObject({ title: "No mail account yet", button: "Add account" });
   await act(page, "list", "clear");
   await expect(page.getByTestId("mail-account-dialog")).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+  // Der leere Schirm ist weg. Dazwischen steht kurz keiner, dann zeigt iOS das Formular aus dem Spiegel (NativePanel.tsx).
+  await expect.poll(async () => (await bars(page))?.screen).not.toBe("list:mail");
+  await expect.poll(async () => JSON.stringify(await part(page, "panel"))).toContain("Email address");
+  expect(await list(page)).toBeNull();
 });
 
 test("Neuer Ordner über das Menü der Liste", async ({ page }) => {

@@ -5,8 +5,14 @@
 .lib-toolbar { flex: none; }
 /* Zeile 2 nach docs/design/elements.md: links der Umschalter, rechts das Suchfeld; die Filter stehen in der Zeile darunter. */
 .lib-switch { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
-.lib-switch > .lib-toolbar { flex: 1 1 41rem; width: auto; min-width: 0; }
-.lib-search { flex: 1 1 11rem; max-width: 17.5rem; }
+.lib-switch > .lib-toolbar { flex: 0 1 auto; width: auto; min-width: 0; }
+.lib-search { flex: 1 1 8rem; max-width: 17.5rem; }
+.lib-switch[data-lines="2"] > .lib-toolbar { flex-basis: 100%; }
+/* Die Filter bleiben eine Zeile: fehlt ein Stück, kürzt nur die Art ihren Text. Erst in einer schmalen Hälfte brechen sie um. */
+@container (min-width: 34rem) {
+  .lib-switch[data-lines="2"] [role="toolbar"], .lib-switch[data-lines="2"] [role="toolbar"] > * { flex-wrap: nowrap; }
+  .lib-switch[data-lines="2"] [role="toolbar"] button:not(:first-child) { flex: none; }
+}
 .lib-toolbar > .astryx-section { padding-inline: 0; }
 .lib-toolbar [role="toolbar"] > * { margin-inline: 0; }
 /* Schmale Fenster: Filter brechen um statt über die Fläche hinauszuragen (sonst schob sich die Fläche seitlich, 14.11.). */
@@ -36,7 +42,10 @@ button.lib-title:hover .lib-title-text { text-decoration: underline; text-underl
 .lib-columns .lib-date { text-align: right; }
 .lib-empty { display: flex; justify-content: center; }
 
+/* Wo „Location“ fehlt, steht die Herkunft hinter dem Namen (am Telefon bleibt die Zeile, wie sie ist). */
+.lib-from { display: none; flex: 0 9 auto; min-width: var(--space-7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: normal; }
 @media (max-width: 900px) {
+  .shell:not([data-phone]) .lib-from { display: block; }
   .lib { padding: var(--space-4) var(--space-3) 0; }
   .lib-row { grid-template-columns: var(--space-6) var(--space-5) minmax(0, 1fr) calc(var(--space-8) + var(--space-5)); }
   .lib-kind, .lib-location, .lib-date:last-child { display: none; }
@@ -45,6 +54,7 @@ button.lib-title:hover .lib-title-text { text-decoration: underline; text-underl
    zählt die Breite der Library selbst, und der Name bekommt den Platz von Art, Ort und Angelegt. */
 .lib { container-type: inline-size; }
 @container (max-width: 47rem) {
+  .shell:not([data-phone]) .lib-from { display: block; }
   .lib-row { grid-template-columns: var(--space-6) var(--space-5) minmax(0, 1fr) calc(var(--space-8) + var(--space-5)); }
   .lib-kind, .lib-location, .lib-date:last-child { display: none; }
 }

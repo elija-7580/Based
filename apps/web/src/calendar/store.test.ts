@@ -71,6 +71,24 @@ describe("CalendarStore", () => {
     expect(store.getState().calendars.find((c) => c.host === "b.test")?.error).toBeUndefined();
   });
 
+  it("ist die Ablage beim Start nicht lesbar, überschreibt nichts die gespeicherten Abos", async () => {
+    const t = setup({ "https://a.test/cal.ics": ics("A", 9), "https://b.test/cal.ics": ics("B", 11) });
+    await t.make().add({ url: "https://a.test/cal.ics" });
+    const before = new Map(t.kept);
+    let broken = true;
+    const vault = { getSecret: async (n: string) => { if (broken) throw new Error("locked"); return t.kept.get(n); }, setSecret: async (n: string, v: string | undefined) => void (v === undefined ? t.kept.delete(n) : t.kept.set(n, v)) };
+    const store = new CalendarStore({ vault, now: () => NOW, fetch: async (url) => t.pages[url] as string });
+    await store.load();
+    expect(store.getState()).toMatchObject({ loaded: true, unreadable: true });
+    await expect(store.add({ url: "https://b.test/cal.ics" })).rejects.toThrow(/could not be read/);
+    await expect(store.remove("x")).rejects.toThrow(/could not be read/);
+    expect(t.kept).toEqual(before);
+    broken = false;
+    await store.add({ url: "https://b.test/cal.ics" });
+    expect(store.getState().calendars.map((c) => c.host)).toEqual(["a.test", "b.test"]);
+    expect(store.getState().unreadable).toBe(false);
+  });
+
   it("entfernt ein Abo samt Terminen", async () => {
     const t = setup({ "https://a.test/cal.ics": ics("A", 9) });
     const store = t.make();

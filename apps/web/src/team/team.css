@@ -77,6 +77,9 @@
 .team-mix-part[data-step="4"], .team-mix-key[data-step="4"] { opacity: 0.2; }
 .team-mix-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); list-style: none; margin: 0; padding: 0; user-select: none; }
 .team-mix-legend li { display: flex; align-items: center; gap: var(--space-1); }
+.team-mix-key[data-failed] { background: var(--danger); }
+.team-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-4); }
+.team-chart-legend { display: flex; align-items: center; gap: var(--space-1); }
 .team-mix-key { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-xs); flex: none; }
 .team-heat-wrap { display: flex; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-xl); background: var(--surface-soft); overflow-x: auto; user-select: none; }
 .team-heat-days { display: grid; grid-template-rows: repeat(7, var(--space-3)); gap: var(--space-half); line-height: var(--space-3); flex: none; }
@@ -133,6 +136,9 @@
 .plan-actions { display: flex; gap: var(--space-2); flex: none; margin-left: auto; }
 .plan-error { margin: 0; color: var(--danger); }
 .plan-graph-scroll { overflow: auto; padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-soft); }
+/* Passen nicht alle Wellen: welche zu sehen sind, und zwei Knöpfe hindurch. */
+.plan-waves { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); }
+.plan-waves > .t-desc { margin-inline-end: var(--space-1); }
 .plan-graph { position: relative; width: calc(var(--space-1) * var(--w)); height: calc(var(--space-1) * var(--h)); }
 .plan-edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .plan-edge path { fill: none; stroke: var(--muted); stroke-width: calc(var(--space-half) * 0.75); stroke-linecap: round; stroke-linejoin: round; }
@@ -211,6 +217,8 @@ a.plan-tile:hover { background: var(--surface-raised); }
 /* Polish 12.12.: In 900 × 600 blieb dem Namen des Agenten neben Wochenbalken, „1 open“ und drei Knöpfen nichts
    („Main a…“). Schmal treten Balken und Zahl zurück; der Name und was er gerade tut, bleiben lesbar. */
 [data-testid="team-squads"] { container: team-rows / inline-size; }
+/* Breites Fenster: „Review“ und „Create“ bleiben bei ihrem Vorschlag, wie die Knöpfe unter „Needs you“ (elements.md). */
+[data-testid="squad-ideas"] .team-rows { max-width: 46rem; }
 @container team-rows (max-width: 36rem) {
   .team-open { display: none; }
   [data-testid="team-squads"] .based-row-line { flex-wrap: wrap; row-gap: 0; }

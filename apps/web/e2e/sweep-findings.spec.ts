@@ -26,6 +26,14 @@ test("900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu 
     await open(page, hash);
     const here = page.getByTestId("area-topbar").locator(".crumb-destination");
     await expect(here).toHaveText(title);
+    // Steht der Umschalter des Bereichs in der Zeile, nennt sein gewähltes Feld den Ort (Astra, 26.12.2026, Befund 55).
+    const place = page.getByTestId("area-topbar").locator(".time-navigation");
+    if (await place.count()) {
+      const on = place.getByRole("radio", { checked: true });
+      await expect(on).toHaveText(title);
+      await expect.poll(() => on.evaluate((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && el.scrollWidth <= el.clientWidth + 1 && r.right <= innerWidth; }), { message: title }).toBe(true);
+      continue;
+    }
     // Beim Wechsel des Bereichs steht der Kopf einen Moment ohne Maße da: messen, bis er sitzt.
     await expect.poll(() => here.evaluate((el) => {
       const text = document.createRange();

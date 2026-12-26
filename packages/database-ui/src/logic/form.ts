@@ -10,6 +10,7 @@ import {
   type Database, type DatabaseView, type PropertySchema, type PropertyValue, type WorkspaceStore,
 } from "@based/core";
 import { coordinateError, encodePlace, parseCoordinate } from "./place.js";
+import { parseTextInput } from "./values.js";
 
 /** Typen, die ein Formular abfragen kann (wie Swift FormLayout.supported). */
 export const FORM_TYPES: ReadonlySet<string> = new Set(["title", "text", "number", "select", "multiSelect", "status", "date", "checkbox", "url", "email", "phone", "place"]);
@@ -135,10 +136,8 @@ export function validateAnswer(q: FormQuestion, a: FormAnswer | undefined): stri
   const { prop } = q;
   if (isBlank(a)) return q.required ? (prop.type === "checkbox" ? "Check this box to continue" : "This question is required") : undefined;
   switch (prop.type) {
-    case "number": {
-      const n = Number(str(a).replace(/[\s,]/g, ""));
-      return Number.isFinite(n) ? undefined : "Enter a number";
-    }
+    // Wie in der Zelle gelesen: in einem Prozentfeld sind „25“ und „25 %“ 0.25.
+    case "number": return parseTextInput("number", str(a), prop.numberFormat) ? undefined : "Enter a number";
     case "email": return EMAIL.test(str(a)) ? undefined : "Enter an email address";
     case "url": return URL_LIKE.test(str(a)) ? undefined : "Enter a link";
     case "phone": return PHONE.test(str(a)) && /\d/.test(str(a)) ? undefined : "Enter a phone number";
@@ -182,7 +181,7 @@ export function answersToRow(questions: readonly FormQuestion[], answers: FormAn
     switch (p.type) {
       case "title": title = str(a); break;
       case "text": out[p.id] = pv("text", (a as string).replace(/^\s+|\s+$/g, "")); break;
-      case "number": out[p.id] = pv("number", Number(str(a).replace(/[\s,]/g, ""))); break;
+      case "number": { const v = parseTextInput("number", str(a), p.numberFormat); if (v) out[p.id] = v; break; }
       case "url": case "email": case "phone": out[p.id] = pv(p.type, str(a)); break;
       case "select": case "status": out[p.id] = pv(p.type, str(a)); break;
       case "multiSelect": out[p.id] = pv("multiSelect", [...new Set(a as string[])]); break;

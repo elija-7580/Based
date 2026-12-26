@@ -81,3 +81,24 @@ it("offers keyboard dictation and focuses the draft on unsupported devices", () 
     expect(app.onSubmit).not.toHaveBeenCalled();
   } finally { app.unmount(); }
 });
+
+it("keeps each conversation's draft to itself when the key changes in place", () => {
+  sessionStorage.clear();
+  const host = document.body.appendChild(document.createElement("main"));
+  const root = createRoot(host);
+  const sent = vi.fn((_: string, _text: string) => true);
+  const show = (key: string) => flushSync(() => root.render(<Composer draftKey={key} showDetails={false} onSubmit={(text) => sent(key, text)} />));
+  const field = () => host.querySelector("textarea")!;
+  try {
+    show("a");
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field(), "Only for A");
+      field().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    show("b");
+    expect(field().value).toBe("");
+    show("a");
+    expect(field().value).toBe("Only for A");
+    expect(sent).not.toHaveBeenCalled();
+  } finally { root.unmount(); host.remove(); sessionStorage.clear(); }
+});

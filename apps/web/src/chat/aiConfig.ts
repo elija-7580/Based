@@ -14,7 +14,7 @@ import { serverProvider } from "../ai/serverProvider.js";
 import { ServerRuntime, serverRuntime } from "./serverRuntime.js";
 import { privacyMask } from "../brain/mask.js";
 import type { SecretStore } from "../shell/secrets.js";
-import { loadModels, modelServer, needsFreshKey } from "./modelCatalog.js";
+import { KEY_NEEDS_HTTPS, keyNeedsHttps, loadModels, modelServer, needsFreshKey } from "./modelCatalog.js";
 import { localServer } from "../desktop/localServer.js";
 import { shareableModel, sharedAccounts, type SharedAccountsClient, type SharedModel } from "../connections/shared.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
@@ -46,6 +46,8 @@ export const PROVIDERS: readonly ProviderInfo[] = [
 ];
 
 const syncServer = (): { url: string; token: string } | undefined => { const c = syncConfig.get(); return c?.url ? { url: c.url, token: c.token } : undefined; };
+
+const accessOf = (server: { url: string; token: string } | undefined) => JSON.stringify([server?.url ?? "", server?.token ?? ""]);
 
 export const providerInfo = (kind: ProviderKind): ProviderInfo => PROVIDERS.find((p) => p.kind === kind)!;
 
@@ -88,6 +90,8 @@ export interface AiState {
   /** Für welche Anbieter ein Schlüssel abgelegt ist (nur das – nie der Schlüssel selbst). */
   hasKey: Record<ProviderKind, boolean>;
   loaded: boolean;
+  /** Die Ablage der Schlüssel ließ sich nicht lesen: „kein Schlüssel“ wäre dann geraten. */
+  keysUnreadable?: boolean;
 }
 
 const STORAGE_KEY = "based.ai.models";
@@ -221,9 +225,13 @@ export class AiConfig {
   /** Chat → Codex-Sitzung auf dem Server (nur für diese Seite; nach Neuladen beginnt eine neue mit Transkript). */
   private readonly codexSessions = new Map<string, string>();
   private planLists: Partial<Record<PlanKind, PlanModels>> = {};
-  private planLoads = new Map<PlanKind, Promise<void>>();
+  private planLoads = new Map<PlanKind, { access: string; load: Promise<void> }>();
+  /** Zu welchem Server und welcher Anmeldung `planLists` gehört. */
+  private planAccess: string;
   private catalogs: Partial<Record<ProviderKind, ModelCatalog>> = {};
   private catalogLoads = new Map<ProviderKind, Promise<void>>();
+  /** Wächst mit jedem neuen Schlüssel: eine Liste, die noch mit dem alten geholt wird, zählt nicht mehr. */
+  private readonly keyEpoch = new Map<ProviderKind, number>();
 
   private readonly automaticServer: AiConfigOptions["automaticServer"];
   private snapshot: AiState | undefined;
@@ -242,6 +250,7 @@ export class AiConfig {
     this.storage = "storage" in opts ? opts.storage : browserStorage();
     this.secretStore = opts.secrets ?? secretVault;
     this.server = opts.server ?? syncServer;
+    this.planAccess = accessOf(this.server());
     let raw: unknown;
     try {
       raw = JSON.parse(this.storage?.getItem(STORAGE_KEY) ?? this.storage?.getItem("based.ai") ?? "null");
@@ -282,11 +291,13 @@ export class AiConfig {
     for (const fn of this.listeners) fn();
   }
 
-  private save(settings: AiSettings, hasKey = this.state.hasKey) {
+  /** `strict`: scheitert das Speichern, wirft es, statt nur für diese Sitzung zu gelten. */
+  private save(settings: AiSettings, hasKey = this.state.hasKey, strict = false) {
     try {
       this.storage?.setItem(STORAGE_KEY, JSON.stringify(settings));
-    } catch {
+    } catch (e) {
       // nur für diese Sitzung
+      if (strict) throw e;
     }
     this.set({ settings, hasKey });
   }
@@ -295,14 +306,15 @@ export class AiConfig {
   async load(): Promise<void> {
     const previous = this.state.hasKey;
     const hasKey = { ...previous };
+    let unreadable = false;
     for (const k of KINDS) {
       if (providerInfo(k).viaServer) continue;
       try { hasKey[k] = await this.secretStore().hasSecret(secretName(k)); }
-      catch { hasKey[k] = false; }
+      catch { hasKey[k] = false; unreadable = true; }
     }
     // An edit that finished during this read takes precedence.
     for (const k of KINDS) if (previous[k] !== this.state.hasKey[k]) hasKey[k] = this.state.hasKey[k];
-    this.set({ hasKey, loaded: true });
+    this.set({ hasKey, loaded: true, ...(unreadable || this.state.keysUnreadable ? { keysUnreadable: unreadable } : {}) });
   }
 
   /** Der am Server abgelegte Zugang dieses Anbieters (nie der Schlüssel). */
@@ -317,6 +329,7 @@ export class AiConfig {
   async shareKey(kind: ProviderKind, provider: ProviderSettings = this.state.settings.providers[kind], enteredKey = ""): Promise<void> {
     if (!this.canShareKey(kind, provider.baseURL)) throw new Error("This key can only be used on this device.");
     const key = enteredKey.trim() || (this.state.hasKey[kind] ? await this.key(kind) : undefined);
+    if ((key || this.sharedKey(kind)) && keyNeedsHttps(provider.baseURL)) throw new Error(KEY_NEEDS_HTTPS);
     // Ein Server ohne Schlüssel (OpenAI-kompatibel) braucht trotzdem einen Eintrag.
     const none = !key && !providerInfo(kind).needsKey && !this.sharedKey(kind) ? "none" : undefined;
     await this.shared!().putModel(kind, { key: key ?? none, baseURL: provider.baseURL, models: provider.models });
@@ -346,17 +359,26 @@ export class AiConfig {
     if (!key && ((info.needsKey && !saved) || needsFreshKey(this.state.settings.providers[kind].baseURL, baseURL, saved))) {
       throw new Error("Enter an API key for this endpoint.");
     }
-    if (key) await this.secretStore().setSecret(secretName(kind), key);
+    if ((key || saved) && kind !== "ollama" && keyNeedsHttps(baseURL)) throw new Error(KEY_NEEDS_HTTPS);
+    // Zieht der Zugang um, gehören Adresse und Schlüssel zusammen: Bleibt nach einem Neustart die alte Adresse stehen,
+    // bekäme sie den neuen Schlüssel. Scheitert das Speichern der Adresse, kommt deshalb der alte Schlüssel zurück.
+    const moves = !!key && modelServer(this.state.settings.providers[kind].baseURL) !== baseURL;
+    const before = moves && saved ? await this.secretStore().getSecret(secretName(kind)) : undefined;
+    if (key) { await this.secretStore().setSecret(secretName(kind), key); this.dropCatalog(kind); }
+    const keep = async (next: AiSettings) => {
+      try { this.save(next, hasKey, moves); }
+      catch (e) { await this.secretStore().setSecret(secretName(kind), before); throw e; }
+    };
     const current = this.state.settings;
     const hasKey = key ? { ...this.state.hasKey, [kind]: true } : this.state.hasKey;
     const settings = { ...current, providers: { ...current.providers, [kind]: { baseURL, models } } };
     const selected = this.localChoice();
-    if (this.explicitPlan || current.pinnedServer) return this.save(settings, hasKey);
+    if (this.explicitPlan || current.pinnedServer) return keep(settings);
     if (!selected || selected.kind === kind && !models.includes(selected.model)) {
       settings.model = kind + "/" + models[0];
       delete settings.compute;
     } else if (current.model !== selected.ref) settings.model = selected.ref;
-    this.save(settings, hasKey);
+    await keep(settings);
   }
 
   setProvider(kind: ProviderKind, patch: Partial<ProviderSettings>) {
@@ -382,13 +404,18 @@ export class AiConfig {
   async setKey(kind: ProviderKind, key: string | undefined): Promise<void> {
     const value = key?.trim() || undefined;
     await this.secretStore().setSecret(secretName(kind), value);
-    // Ein anderer Schlüssel hat andere Modelle: die gemerkte Liste des alten nicht weiter zeigen.
-    if (this.catalogs[kind]) {
-      const { [kind]: _old, ...rest } = this.catalogs;
-      this.catalogs = rest;
-      try { this.storage?.setItem(CATALOG_KEY, JSON.stringify(this.catalogs)); } catch { /* nur für diese Sitzung */ }
-    }
+    this.dropCatalog(kind);
     this.set({ hasKey: { ...this.state.hasKey, [kind]: value !== undefined } });
+  }
+
+  /** Ein anderer Schlüssel hat andere Modelle: die gemerkte Liste des alten nicht weiter zeigen, auch keine, die gerade noch kommt. */
+  private dropCatalog(kind: ProviderKind) {
+    this.keyEpoch.set(kind, (this.keyEpoch.get(kind) ?? 0) + 1);
+    this.catalogLoads.delete(kind);
+    if (!this.catalogs[kind]) return;
+    const { [kind]: _old, ...rest } = this.catalogs;
+    this.catalogs = rest;
+    try { this.storage?.setItem(CATALOG_KEY, JSON.stringify(this.catalogs)); } catch { /* nur für diese Sitzung */ }
   }
 
   /** Der Schlüssel selbst – nur für den Aufruf des Anbieters, nie anzeigen oder protokollieren. */
@@ -612,6 +639,9 @@ export class AiConfig {
     const client = this.codingClient(fetch);
     if (!client) return;
     const now = Date.now();
+    // Anderer Server oder andere Anmeldung: die Listen von vorher sagen darüber nichts.
+    const access = accessOf(client.opts);
+    if (access !== this.planAccess) { this.planAccess = access; this.planLists = {}; }
     await Promise.all((["chatgpt", "claude"] as const).map((kind) => {
       if (this.state.settings.disabledPlans?.includes(kind)) return undefined;
       // Nur fragen, wo das Abo bereit ist (laut Server) bzw. ohne Serverstand: wo es auf diesem Gerät eingeschaltet ist.
@@ -621,14 +651,14 @@ export class AiConfig {
       const have = this.planLists[kind];
       if (!force && have && now - have.at < PLAN_MODELS_TTL) return undefined;
       const running = this.planLoads.get(kind);
-      if (running) return running;
+      if (running?.access === access) return running.load;
       const load = client.models(PLAN_AGENT[kind], force).then((list) => {
-        if (!list || !Array.isArray(list.models) || !list.models.every((m) => m && typeof m.id === "string" && typeof m.name === "string") || this.server()?.url !== client.opts.url) return;
+        if (!list || !Array.isArray(list.models) || !list.models.every((m) => m && typeof m.id === "string" && typeof m.name === "string") || accessOf(this.server()) !== access) return;
         this.planLists = { ...this.planLists, [kind]: { ...list, at: now } };
         try { this.storage?.setItem(PLAN_MODELS_KEY, JSON.stringify({ server: client.opts.url, lists: this.planLists })); } catch { /* nur für diese Sitzung */ }
         this.set({});
-      }, () => undefined).finally(() => { this.planLoads.delete(kind); });
-      this.planLoads.set(kind, load);
+      }, () => undefined).finally(() => { if (this.planLoads.get(kind)?.load === load) this.planLoads.delete(kind); });
+      this.planLoads.set(kind, { access, load });
       return load;
     }));
   }
@@ -670,14 +700,15 @@ export class AiConfig {
       if (!force && have && have.server === server && now - have.at < CATALOG_TTL) return undefined;
       const running = this.catalogLoads.get(kind);
       if (running) return running;
+      const epoch = this.keyEpoch.get(kind);
       const load = (async () => {
         const key = this.state.hasKey[kind] ? await this.key(kind) : undefined;
         const ids = await loadModels({ kind, server, key, signal: AbortSignal.timeout(CATALOG_TIMEOUT) }, fetch);
-        if (modelServer(this.state.settings.providers[kind].baseURL) !== server) return;
+        if (modelServer(this.state.settings.providers[kind].baseURL) !== server || this.keyEpoch.get(kind) !== epoch) return;
         this.catalogs = { ...this.catalogs, [kind]: { server, at: now, models: kind === "openai" ? ids.filter((id) => !NOT_CHAT.test(id)) : ids } };
         try { this.storage?.setItem(CATALOG_KEY, JSON.stringify(this.catalogs)); } catch { /* nur für diese Sitzung */ }
         this.set({});
-      })().catch(() => undefined).finally(() => { this.catalogLoads.delete(kind); });
+      })().catch(() => undefined).finally(() => { if (this.catalogLoads.get(kind) === load) this.catalogLoads.delete(kind); });
       this.catalogLoads.set(kind, load);
       return load;
     }));
@@ -821,6 +852,7 @@ export class AiConfig {
   serverChanged() {
     this.approvedDefault = undefined;
     this.codexSessions.clear();
+    this.planAccess = accessOf(this.server());
     // Ein anderer Server hat eine andere Anmeldung und damit andere Modelle.
     try {
       this.planLists = readPlanModels(JSON.parse(this.storage?.getItem(PLAN_MODELS_KEY) ?? "null"), this.server()?.url);
@@ -891,6 +923,8 @@ export class AiConfig {
     const key = (await this.key(choice.kind)) ?? "";
     const f = fetch ? { fetch: (url: string, init: RequestInit) => fetch(url, init) } : {};
     const baseURL = p.baseURL.trim();
+    // Auch für Adressen, die schon gespeichert sind.
+    if (key && choice.kind !== "ollama" && keyNeedsHttps(baseURL)) throw new Error(KEY_NEEDS_HTTPS);
     switch (choice.kind) {
       case "anthropic": return new AnthropicProvider({ apiKey: key, baseURL, models: p.models, browser: true, ...f });
       case "openai": return new OpenAIProvider({ apiKey: key, baseURL, models: p.models, ...f });

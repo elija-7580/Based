@@ -12,9 +12,11 @@ html.anywhere-window #root { padding: var(--space-3); }
 .anywhere-where { color: var(--muted); font-size: var(--type-description-size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .anywhere-note { margin: 0; color: var(--muted); font-size: var(--type-description-size); line-height: var(--type-description-leading); }
 .anywhere-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.anywhere-actions-end { margin-inline-start: auto; display: flex; gap: var(--space-2); }
+.anywhere-actions-end { margin-inline-start: auto; display: flex; align-items: center; gap: var(--space-2); }
 .anywhere-result {
   margin: 0; padding: var(--space-3); max-height: calc(var(--space-6) * 5); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   background: var(--surface-raised); border-radius: var(--radius-lg); font: inherit; line-height: var(--type-description-leading);
   user-select: text; -webkit-user-select: text; cursor: text;
 }
+/* Bekommt den Fokus vom Fenster, nicht von der Tab-Taste: kein Rahmen um einen Behälter. */
+.anywhere-result:focus { outline: none; }

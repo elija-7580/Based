@@ -361,8 +361,8 @@ function start(guest: GuestBoot | undefined) {
     const id = guest ? guest.start : aiSetting.get() ? startPage.withAgents() : startPage.get();
     return id ? { name: "page", id } : { name: "home" };
   });
-  // Audit A-R1: Navigation fragt den ungespeicherten Entwurf der aktiven Ansicht (Save/Discard/Keep editing).
-  history.setLeaveGuard({ needs: () => !!dirtyDraft(), ask: () => confirmLeave() });
+  // Audit A-R1: Was eine Ansicht verschwinden lässt, fragt deren ungespeicherten Entwurf (Save/Discard/Keep editing).
+  history.setLeaveGuard({ needs: (tabs) => !!dirtyDraft(tabs), ask: (tabs) => confirmLeave(undefined, undefined, tabs) });
   if (!guest && !isPageWindow()) {
     const showInvitation = () => {
       if (pairingInbox.get()) history.navigate({ name: "settings", page: "sync" });

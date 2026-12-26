@@ -9,12 +9,12 @@
 import { offerUndo, type UndoOptions } from "../shell/pageUndo.js";
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, invalidAddresses, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, parseAddressList, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { reopenRich } from "./richText.js";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { imageDataUrl, recipientLine, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
-import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
+import { deviceDrafts, DraftsSessionOnly, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
 import { syncConfig } from "../shell/storage.js";
 
@@ -29,8 +29,15 @@ export interface MailSelection {
   q: string;
 }
 export type ComposeMode = "new" | "reply" | "replyAll" | "forward";
+type DraftHead = { accountId: string; to: string; cc: string; bcc: string; subject: string };
 /** Ein angefangener Text. Adressen als Text, wie getippt; geprüft wird erst beim Senden. */
 export interface MailDraft {
+  /** Kennung dieses Entwurfs, bleibt beim Schreiben gleich: Was fertig gesendet ist, nimmt nur diesen weg, nie einen anderen am selben Platz. */
+  uid?: string | undefined;
+  /** Welche Nachricht beantwortet oder weitergeleitet wird; `date` gilt weiter, wenn das Verschieben ihr eine neue Kennung gab. */
+  source?: { id: string; date: number } | undefined;
+  /** Kopf einer Antwort oder Weiterleitung, wie Based ihn vorbelegt hat: daran sieht man, ob jemand etwas geändert hat. */
+  base?: DraftHead | undefined;
   delivery?: DeliveryChoice;
   restoredHTML?: string | undefined;
   /** Eigener Teil mit Formatierung (bereinigtes HTML aus `RichBody`); fehlt es, ist die Nachricht reiner Text. `text` hält immer die Textfassung. */
@@ -121,7 +128,10 @@ export interface MailState {
   savedForm?: MailSavedInput | undefined;
   /** Anhang, der gerade statt der Unterhaltung zu sehen ist. */
   preview?: { messageId: string; attachmentId: string } | undefined;
-  /** Angefangene Mails: je Unterhaltung, „new“ für eine neue Mail. Bleiben auf diesem Gerät (draftKeeper.ts). */
+  /**
+   * Angefangene Mails: je Unterhaltung, „new“ für eine neue Mail. Weitere an derselben Stelle (Antwort und Weiterleitung
+   * derselben Unterhaltung) warten unter `asideKey`. Bleiben auf diesem Gerät (draftKeeper.ts).
+   */
   drafts: Readonly<Record<string, MailDraft>>;
   /** Welcher Entwurf gerade offen ist (Schlüssel in `drafts`). */
   composing?: string | undefined;
@@ -138,9 +148,14 @@ export interface MailState {
 }
 
 export const NEW_DRAFT = "new";
+/** Platz eines Entwurfs, der wartet, während an derselben Stelle ein anderer offen ist. */
+const asideKey = (key: string, d: MailDraft) => key + "\n" + (d.uid ?? crypto.randomUUID());
+const asideOf = (drafts: MailState["drafts"], key: string) => Object.entries(drafts).filter(([k]) => k.startsWith(key + "\n"));
 export const PAGE_SIZE = 50;
 const BACKOFF_MS = [1000, 2000, 5000, 15_000, 30_000, 60_000];
 const WAIT_SECONDS = 25;
+/** Wie lange es dauert, bis ein Entwurf noch einmal geschrieben wird, der nicht auf das Gerät kam. */
+const KEEP_AGAIN_MS = [2000, 10_000, 60_000];
 
 type TestHook = { __based?: { mailApi?: MailApi; mailDownload?: (messageId: string, attachmentId: string) => Promise<Blob> } };
 type Server = { url: string; token: string };
@@ -192,15 +207,30 @@ export interface MailStoreOptions {
   sleep?: ((ms: number, signal: AbortSignal) => Promise<void>) | undefined;
   /** Wo angefangene Mails bleiben. Standard: IndexedDB, mit fester `api` nirgends. */
   drafts?: DraftKeeper | undefined;
+  /** Unter welchem Namen die Entwürfe liegen (Tests); sonst die Adresse des Servers. */
+  scope?: (() => Promise<string | undefined>) | undefined;
   hidden?: (() => boolean) | undefined;
   onVisibility?: ((fn: () => void) => () => void) | undefined;
 }
+
+/** Woran eine Nachricht wiederzuerkennen ist, wenn ihre alte Kennung nichts mehr sagt. */
+interface MailSeen { date: number; subject: string; from: string }
+interface MailMark { id: string; seen?: MailSeen }
+const sameMail = (a: MailSeen, b: MailSeen) => a.date === b.date && a.subject === b.subject && a.from.toLowerCase() === b.from.toLowerCase();
+/** Ein Verschieben: welche Nachrichten es waren (mit ihren jetzigen Kennungen) und ob sie gerade am Ziel liegen. */
+interface MovedMail { readonly t: MailThreadSummary; readonly to: string; readonly origin: string; mail: MailMark[]; moved: boolean }
+interface DraftWrite { server: string; key: string; kept: KeptDraft | undefined }
+interface DraftPut { write: DraftWrite; files?: readonly File[] | undefined }
+interface UnreadChange { accountId: string; view: string; delta: number }
 
 const defaultSleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
   const t = setTimeout(done, ms);
   function done() { clearTimeout(t); signal.removeEventListener("abort", done); resolve(); }
   signal.addEventListener("abort", done);
 });
+
+/** Ein laufendes Senden, Planen oder Sichern: was es beim Start vorfand. */
+interface Dispatch { key: string; draft: MailDraft; api: MailApi; /** Stand von `session` beim Start. */ session: number; /** Unter wem der Entwurf auf dem Gerät liegt. */ scope: string | undefined }
 
 interface Overlay { unread?: boolean; flagged?: boolean; flagColor?: MailFlagColor | undefined; removed?: boolean }
 
@@ -218,13 +248,18 @@ export class MailStore {
   private api: MailApi | undefined;
   private server: Server | undefined;
   private starting: Promise<void> | undefined;
-  /** Stand vom Server ohne die laufenden Änderungen; `state.threads` ist dieser Stand plus `overlay`. */
+  /** Stand vom Server ohne die laufenden Änderungen; `state.threads` ist dieser Stand plus `overlays`. */
   private serverThreads: MailThreadSummary[] = [];
-  private overlay = new Map<string, Overlay>();
+  /** Laufende Änderungen je Unterhaltung, in ihrer Reihenfolge; jede nimmt beim Ende nur sich selbst heraus. */
+  private overlays = new Map<string, Overlay[]>();
+  /** Die offene Unterhaltung, wie der Server sie kennt: `state.open` ohne die laufenden Änderungen. */
+  private openRaw: MailThread | undefined;
+  /** Zählt bei jedem Wechsel des Servers: was davor begann, ändert danach nichts mehr an der Anzeige. */
+  private session = 0;
   private listRun = 0;
   private openRun = 0;
   private toastSeq = 0;
-  /** Rückweg des Hinweises, der gerade steht; derselbe Schritt liegt in der gemeinsamen Liste für ⌘Z (shell/pageUndo.ts). */
+  /** Rückweg des Hinweises, der gerade steht: genau sein Schritt, der auch in der Liste für ⌘Z liegt (shell/pageUndo.ts). */
   private undoAction: (() => Promise<void>) | undefined;
   private deliveryIDs = new WeakMap<MailDraft, string>();
   private holders = 0;
@@ -320,41 +355,117 @@ export class MailStore {
     if (!server || !keeper) return this.keeping;
     const before = this.kept, now = { drafts: this.state.drafts, composing: this.state.composing };
     this.kept = now;
-    for (const key of new Set([...Object.keys(before.drafts), ...Object.keys(now.drafts)])) {
+    const changes: DraftPut[] = [];
+    for (const key of new Set([...Object.keys(before.drafts), ...Object.keys(now.drafts), ...[...this.unkept].flatMap((id) => { const w = this.writes.get(id)!; return w.server === server ? [w.key] : []; })])) {
       const old = before.drafts[key], draft = now.drafts[key], open = now.composing === key;
-      if (old === draft && (before.composing === key) === open) continue;
+      if (old === draft && (before.composing === key) === open && !this.unkept.has(JSON.stringify([server, key]))) continue;
       const files = draft && old?.files !== draft.files ? draft.files ?? [] : undefined;
-      const write = () => keeper.put(server, key, draft && draftHasText(draft) ? { draft, open } : undefined, files);
-      // Ohne Platz oder im privaten Modus gilt der Entwurf wie bisher nur für diese Sitzung.
-      // Sofort beginnen, nicht hinter dem vorigen Schreiben anstellen: wer gleich danach neu lädt, verlöre sonst den
-      // letzten Stand (Fund 22.12.2026). Die Reihenfolge bleibt, weil jeder Aufruf seine Transaktion der Reihe nach öffnet.
-      const earlier = this.keeping, writing = write().catch(() => undefined);
-      this.keeping = earlier.then(() => writing);
+      changes.push({ write: { server, key, kept: draft && draftHasText(draft) ? { draft, open } : undefined }, files });
     }
+    this.keepAll(keeper, changes);
     return this.keeping;
   }
 
-  private restoring: { server: string; done: Promise<void> } | undefined;
+  /** Der jüngste Stand je Entwurf, der geschrieben werden sollte; `unkept`: diese stehen noch nicht auf dem Gerät. */
+  private writes = new Map<string, DraftWrite>();
+  private unkept = new Set<string>();
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private retries = 0;
+  private toldUnkept = false;
+
+  /** Was zur selben Stelle gehört (`asideKey`), geht zusammen: sonst wäre der alte Platz überschrieben, bevor der zur Seite gelegte Text sicher ist. */
+  private keepAll(keeper: DraftKeeper, changes: readonly DraftPut[]) {
+    const groups = new Map<string, DraftPut[]>();
+    for (const c of changes) {
+      const at = JSON.stringify([c.write.server, keeper.putAll ? c.write.key.split("\n")[0] : c.write.key]);
+      groups.set(at, [...groups.get(at) ?? [], c]);
+    }
+    for (const group of groups.values()) this.keep(keeper, group[0]!.write.server, group);
+  }
+
+  private keep(keeper: DraftKeeper, server: string, group: readonly DraftPut[]) {
+    const ids = group.map(({ write }) => JSON.stringify([server, write.key]));
+    // Nach einem gescheiterten Schreiben fehlen auch die Anhänge: dann alles noch einmal.
+    const changes = group.map(({ write: { key, kept }, files }, i) => ({ key, kept, files: this.unkept.has(ids[i]!) ? kept?.draft.files ?? [] : files }));
+    const again = ids.filter((id) => this.unkept.has(id)), [only] = changes;
+    group.forEach(({ write }, i) => this.writes.set(ids[i]!, write));
+    // Sofort beginnen, nicht hinter dem vorigen Schreiben anstellen: wer gleich danach neu lädt, verlöre sonst den
+    // letzten Stand (Fund 22.12.2026). Die Reihenfolge bleibt, weil jeder Aufruf seine Transaktion der Reihe nach öffnet.
+    const put = async () => (keeper.putAll && changes.length > 1 ? keeper.putAll(server, changes) : keeper.put(server, only!.key, only!.kept, only!.files));
+    const earlier = this.keeping, writing = put().then(() => {
+      for (const id of again) this.unkept.delete(id);
+      if (!this.unkept.size) { clearTimeout(this.retryTimer); this.retryTimer = undefined; this.retries = 0; this.toldUnkept = false; }
+    }, (e: unknown) => {
+      // Privater Modus: dieses Gerät behält nichts, der Entwurf gilt wie gewollt nur für die Sitzung.
+      if (e instanceof DraftsSessionOnly) return;
+      for (const id of ids) this.unkept.add(id);
+      this.retryTimer ??= setTimeout(() => this.keepAgain(keeper), KEEP_AGAIN_MS[Math.min(this.retries, KEEP_AGAIN_MS.length - 1)]);
+    });
+    this.keeping = earlier.then(() => writing);
+  }
+
+  /** Was nicht auf das Gerät kam, noch einmal schreiben; scheitert es weiter, einmal sagen (nicht bei jedem Tastendruck). */
+  private keepAgain(keeper: DraftKeeper) {
+    this.retryTimer = undefined;
+    this.retries++;
+    this.keepAll(keeper, [...this.unkept].map((id) => ({ write: this.writes.get(id)! })));
+    void this.keeping.then(() => {
+      // Ein Hinweis mit „Undo“ geht vor; dann sagt es der nächste Versuch.
+      if (!this.unkept.size || this.retries < 2 || this.toldUnkept || this.state.toast?.undo) return;
+      this.toldUnkept = true;
+      this.toast([...this.unkept].some((id) => this.writes.get(id)?.kept)
+        ? "Your draft can’t be kept on this device right now. Send it or save it to Drafts before you close Based."
+        : "A finished message could not be removed from this device. It may open again as a draft.", "error");
+    });
+  }
+
+  /**
+   * Unter welchem Namen Entwürfe auf dem Gerät liegen: die Adresse des Servers. Steht sie gerade nicht fest, gelten sie
+   * nur für diese Sitzung, und beim nächsten Auffrischen wird noch einmal gefragt.
+   */
+  private scope: Promise<string | undefined> | undefined;
+  private askScope = () => this.opts.scope?.() ?? Promise.resolve(this.server?.url ?? "local");
+  private restoring: { generation: number; done: Promise<void> } | undefined;
 
   /** Einmal je Server; ein zweiter Aufruf während des Ladens wartet auf den ersten. */
   private restoreDrafts(generation: number): Promise<void> {
-    const server = this.server?.url ?? "local";
-    if (!this.keeper || this.keptFor === server) return Promise.resolve();
-    if (this.restoring?.server === server) return this.restoring.done;
-    const done: Promise<void> = this.loadKept(server, this.keeper, generation).finally(() => { if (this.restoring?.done === done) this.restoring = undefined; });
-    this.restoring = { server, done };
+    if (!this.keeper) return Promise.resolve();
+    if (this.restoring?.generation === generation) return this.restoring.done;
+    const done: Promise<void> = this.loadKept(this.keeper, generation).finally(() => { if (this.restoring?.done === done) this.restoring = undefined; });
+    this.restoring = { generation, done };
     return done;
   }
 
-  private async loadKept(server: string, keeper: DraftKeeper, generation: number) {
+  /** Wartet, bis die behaltenen Entwürfe da sind. */
+  private async draftsReady() { while (this.restoring) await this.restoring.done; }
+
+  private async loadKept(keeper: DraftKeeper, generation: number) {
+    const asked = (this.scope ??= this.askScope()), scope = await asked;
+    if (!scope && this.scope === asked) this.scope = undefined;
+    if (generation !== this.generation || !scope || this.keptFor === scope) return;
     await this.keeping;
-    const kept = await keeper.load(server).catch(() => ({} as Record<string, KeptDraft>));
-    if (generation !== this.generation) return;
-    const known = (d: MailDraft) => this.state.accounts.some((a) => a.id === d.accountId) ? d : { ...d, accountId: this.defaultAccount() };
-    const drafts = Object.fromEntries(Object.entries(kept).map(([key, k]) => [key, known(k.draft)]));
-    this.keptFor = server;
-    this.kept = { drafts, composing: kept[NEW_DRAFT]?.open ? NEW_DRAFT : undefined };
-    this.set({ drafts: { ...drafts, ...this.state.drafts }, composing: this.state.composing ?? this.kept.composing });
+    // Nicht lesbar: dann auch nichts schreiben, sonst überschriebe diese Sitzung, was dort noch liegt.
+    const kept = await keeper.load(scope).catch(() => undefined);
+    if (generation !== this.generation || !kept) return;
+    // Was vorhin nicht auf das Gerät kam, ist jünger als das, was dort liegt.
+    for (const id of this.unkept) {
+      const w = this.writes.get(id)!;
+      if (w.server !== scope) continue;
+      if (w.kept) kept[w.key] = w.kept; else delete kept[w.key];
+    }
+    const stored: Record<string, MailDraft> = {}, drafts = { ...this.state.drafts };
+    for (const [key, k] of Object.entries(kept)) {
+      // Ein Entwurf behält sein Konto, auch wenn es weg ist: Der Absender wechselt nie von selbst.
+      // Entwürfe von früher bekommen ihre Kennung jetzt; `stored` hält den alten Stand, damit sie gleich mitgeschrieben wird.
+      stored[key] = k.draft;
+      const draft = k.draft.uid ? k.draft : { ...k.draft, uid: crypto.randomUUID() }, now = drafts[key];
+      if (now?.uid === draft.uid) continue;
+      // Während des Ladens geöffnet: ein leeres Schreibfeld weicht dem behaltenen Text, zwei Texte bleiben beide.
+      drafts[draftHasText(now) ? asideKey(key, draft) : key] = draft;
+    }
+    this.keptFor = scope;
+    this.kept = { drafts: stored, composing: kept[NEW_DRAFT]?.open ? NEW_DRAFT : undefined };
+    this.set({ drafts, composing: this.state.composing ?? this.kept.composing });
     globalThis.addEventListener?.("pagehide", this.keepNow);
   }
 
@@ -379,6 +490,7 @@ export class MailStore {
       this.server = server;
       this.api = server ? httpMailApi(server) : undefined;
     }
+    this.scope = this.api ? this.askScope() : undefined;
     if (!this.api) {
       // Außerhalb der Mac-App meldet der lokale Server „unavailable“; dort hilft nur ein eingestellter Server.
       const local = localServer().getState();
@@ -400,7 +512,8 @@ export class MailStore {
       return;
     }
     if (this.state.accounts.length) {
-      await this.restoreDrafts(generation);
+      // Kommt die Antwort, wem die Entwürfe gehören, sehr spät, wartet die Liste nicht darauf.
+      await Promise.race([this.restoreDrafts(generation), new Promise<void>((r) => setTimeout(r, 2000))]);
       if (generation !== this.generation) return;
       // Mail wurde geöffnet, während die Entwürfe noch aus IndexedDB kamen: dann steht die Liste schon (`connect`), und
       // jemand kann schon auf einer Zeile sein. Nur auffrischen, sonst leert sie sich und Zeiger und Fokus gehen verloren.
@@ -418,14 +531,15 @@ export class MailStore {
       if (selected?.url === this.server?.url && selected?.token === this.server?.token && selected?.url) return;
       // Never present the previous server's mailbox as part of a newly paired workspace.
       // Drafts stay on this device under the server they were written for.
-      this.keepNow(); this.keptFor = undefined;
-      this.openRun++; this.listRun++;
-      this.serverThreads = []; this.overlay.clear(); this.undoAction = undefined;
+      this.keepNow(); this.keptFor = undefined; this.scope = Promise.resolve(undefined);
+      this.openRun++; this.listRun++; this.session++;
+      this.serverThreads = []; this.overlays.clear(); this.openRaw = undefined; this.undoAction = undefined;
       clearTimeout(this.searchTimer);
       this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), fetched: new Map(), imageProxy: undefined, senders: [], saved: undefined, savedForm: undefined, preview: undefined,
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
         open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined,
-        composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined });
+        composing: undefined, drafts: {}, sending: false, sendError: undefined, toast: undefined, offline: false, error: undefined,
+        deliveryIssues: undefined, retrying: undefined, searching: undefined, pending: 0 });
       void this.init(true);
     });
     let last = localServer().getState().status;
@@ -481,6 +595,7 @@ export class MailStore {
       const accounts = await api.accounts();
       if (api !== this.api) return;
       this.set({ accounts });
+      if (accounts.length && !this.keptFor) void this.restoreDrafts(this.generation);
       void this.loadDeliveryIssues(accounts);
     } catch { /* der alte Stand bleibt stehen */ }
   }
@@ -504,22 +619,23 @@ export class MailStore {
     if (!queue?.retry) { this.toast("Update your Based server to send this again from here, or use Edit.", "error"); return; }
     try {
       await queue.retry(id);
-      this.toast("Sending again", "info");
-    } catch (e) { this.toast(message(e), "error"); }
+      if (queue === this.deliveryApi()) this.toast("Sending again", "info");
+    } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); }
     await this.loadAccounts();
   }
   /** „Edit“ am Hinweis: der Text kommt als Entwurf zurück; der Hinweis ist damit erledigt. */
   async editDelivery(id: string): Promise<void> {
+    const queue = this.api?.delivery;
     try {
       await this.restoreDelivery(id);
-      await this.api?.delivery?.dismiss?.(id).catch(() => undefined);
-    } catch (e) { this.toast(message(e), "error"); }
+      await queue?.dismiss?.(id).catch(() => undefined);
+    } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); }
     await this.loadAccounts();
   }
   async dismissDelivery(id: string): Promise<void> {
     const queue = this.api?.delivery;
     if (!queue?.dismiss) { this.set({ deliveryIssues: this.state.deliveryIssues?.filter((e) => e.id !== id) }); return; }
-    try { await queue.dismiss(id); } catch (e) { this.toast(message(e), "error"); }
+    try { await queue.dismiss(id); } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); }
     await this.loadAccounts();
   }
 
@@ -546,7 +662,7 @@ export class MailStore {
 
   private publishThreads(patch: Partial<MailState> = {}) {
     const threads = this.serverThreads.flatMap((t) => {
-      const o = this.overlay.get(t.id);
+      const o = this.overlayOf(t.id);
       if (!o) return [t];
       if (o.removed) return [];
       return [{ ...t, ...(o.unread !== undefined ? { unread: o.unread } : {}), ...flagPatch(o) }];
@@ -638,15 +754,23 @@ export class MailStore {
     const run = this.openRun;
     try {
       const thread = await this.api.thread(id);
-      if (run === this.openRun && this.state.openId === id) this.set({ open: this.withOverlay(thread) });
+      if (run === this.openRun && this.state.openId === id) { this.openRaw = thread; this.set({ open: this.withOverlay(thread) }); }
     } catch { /* die offene Unterhaltung bleibt, wie sie ist */ }
   }
 
-  private withOverlay(thread: MailThread): MailThread {
-    const o = this.overlay.get(thread.id);
+  private withOverlay(thread: MailThread, o = this.overlayOf(thread.id)): MailThread {
     if (!o || (o.unread === undefined && o.flagged === undefined)) return thread;
     const flags = { ...(o.unread !== undefined ? { unread: o.unread } : {}), ...flagPatch(o) };
     return { ...thread, ...flags, messages: thread.messages.map((m) => ({ ...m, ...flags })) };
+  }
+
+  /** `state.open` neu aus dem Stand des Servers und den laufenden Änderungen, wenn `id` gerade offen ist. */
+  private reopened(id: string): MailThread | undefined {
+    const open = this.state.open, raw = this.openRaw;
+    if (open?.id !== id || raw?.id !== id) return open;
+    const flags = ({ unread, flagged, flagColor }: Pick<MailMessage, "unread" | "flagged" | "flagColor">) => ({ unread, flagged, flagColor });
+    const known = new Map(raw.messages.map((m) => [m.id, m]));
+    return this.withOverlay({ ...open, ...flags(raw), messages: open.messages.map((m) => ({ ...m, ...flags(known.get(m.id) ?? m) })) });
   }
 
   // MARK: Auswahl
@@ -761,10 +885,14 @@ export class MailStore {
     // Geholte Bilder gelten für die offene Unterhaltung: beim Wechsel verfallen sie, innerhalb bleibt jede Nachricht stehen
     // (nichts wird verdrängt und sofort neu geholt).
     if (!keep && this.state.fetched.size) this.set({ fetched: new Map() });
-    this.set({ openId: id, cursor: id, preview: undefined, open: keep, openLoading: !keep, openError: undefined, composing: this.state.drafts[id] ? id : undefined, sendError: undefined });
+    // Eine unberührte Antwort von vorhin zielt auf die damals letzte Nachricht: nicht wieder zeigen, „Reply“ beginnt neu.
+    const stale = !keep && !this.state.sending && this.state.drafts[id] && !draftHasText(this.state.drafts[id]);
+    const drafts = stale ? this.dropDraft(id) : this.state.drafts;
+    this.set({ openId: id, cursor: id, preview: undefined, open: keep, openLoading: !keep, openError: undefined, drafts, composing: drafts[id] ? id : undefined, sendError: undefined });
     try {
       const thread = await this.api.thread(id);
       if (run !== this.openRun) return;
+      this.openRaw = thread;
       this.set({ open: this.withOverlay(thread), openLoading: false });
       if (thread.messages.some((m) => m.unread)) void this.setUnread(id, false);
     } catch (e) {
@@ -853,13 +981,15 @@ export class MailStore {
     else void this.loadList(true);
   }
   async deleteSearch(id: string): Promise<void> {
-    const api = this.api, old = this.state.saved?.find((s) => s.id === id);
+    const api = this.api, session = this.session, old = this.state.saved?.find((s) => s.id === id);
     if (!api?.deleteSearch || !api.saveSearch || !old) return;
     const save = api.saveSearch.bind(api);
-    try { await api.deleteSearch(id); } catch (e) { this.toast(`“${old.name}” could not be deleted. ${message(e)}`, "error"); return; }
+    try { await api.deleteSearch(id); } catch (e) { if (session === this.session) this.toast(`“${old.name}” could not be deleted. ${message(e)}`, "error"); return; }
+    if (session !== this.session) return;
     if (this.state.selection.view === savedView(id)) this.select({ view: "inbox" });
     await this.loadSaved();
-    this.offer(`Deleted “${old.name}”`, async () => {
+    if (session !== this.session) return;
+    const undo = this.offer(`Deleted “${old.name}”`, async () => {
       const { unread: _, ...input } = old;
       try { await save(input); await this.loadSaved(); this.select({ view: savedView(id) }); } catch (e) { this.toast(message(e), "error"); throw e; }
     }, { redo: async () => {
@@ -867,7 +997,7 @@ export class MailStore {
       if (this.state.selection.view === savedView(id)) this.select({ view: "inbox" });
       await this.loadSaved();
     } });
-    this.toast(`Deleted “${old.name}”. The mail stays where it is.`, "info", true);
+    this.toast(`Deleted “${old.name}”. The mail stays where it is.`, "info", undo);
   }
 
   // MARK: Erinnern, stumm, Absender, Abbestellen (Maßstab Apple Mail)
@@ -893,7 +1023,7 @@ export class MailStore {
     const api = this.api;
     const rows = ids.flatMap((id) => this.summary(id) ?? []);
     if (!api?.mark || !rows.length) return false;
-    const mark = api.mark.bind(api);
+    const mark = api.mark.bind(api), session = this.session, raw = this.openRaw;
     const view = this.state.selection.view, origin = originOf(this.state.selection);
     // Nur eine Erinnerung hält sie hier: in keinem Posteingang liegt eine Nachricht davon.
     const lifted = (id: string) => this.serverThreads.find((t) => t.id === id)?.messageIds.length === 0;
@@ -912,18 +1042,22 @@ export class MailStore {
     const settle = async () => { await Promise.all([this.loadList(true), this.loadFolders(), this.loadAccounts(), this.reloadOpen()]); };
     try {
       await mark(rows.map((t) => t.id), { remind: reminder });
+      if (session !== this.session) return true;
       this.serverThreads = this.serverThreads.filter((t) => !leaves.includes(t.id));
-      for (const id of leaves) this.overlay.delete(id);
+      for (const f of back) f();
       this.publishThreads({ pending: this.state.pending - 1 });
     } catch (e) {
+      if (session !== this.session) return false;
       for (const f of back) f();
-      this.publishThreads({ pending: this.state.pending - 1, ...(closes && !this.state.openId ? { openId, open } : {}) });
+      const reopen = closes && !this.state.openId;
+      if (reopen) this.openRaw = raw;
+      this.publishThreads({ pending: this.state.pending - 1, ...(reopen ? { openId, open } : {}) });
       this.toast(`The reminder could not be saved. ${message(e)}`, "error");
       return false;
     }
     if (!quiet) {
       const said = !reminder ? (rows.every((t) => t.reminder?.kind === "follow-up") ? "Suggestion dismissed" : "Reminder removed") : reminder.kind === "later" ? `Back ${whenText(reminder.at)}` : `Reminder set for ${whenText(reminder.at).replace(/,[^,]*$/, "")}`;
-      this.offer(said, async () => {
+      const undo = this.offer(said, async () => {
         try {
           // Eine Erinnerung, deren Zeit schon da war, kommt gleich wieder.
           for (const t of rows) await mark([t.id], { remind: t.reminder ? { kind: t.reminder.kind, at: Math.max(t.reminder.at, Date.now() + 1000) } : null });
@@ -931,7 +1065,7 @@ export class MailStore {
         } catch (e) { this.toast(`The reminder could not be changed. ${message(e)}`, "error"); throw e; }
         await settle();
       }, { redo: async () => { await mark(rows.map((t) => t.id), { remind: reminder }); await settle(); } });
-      this.toast(said, "info", true);
+      this.toast(said, "info", undo);
     }
     await settle();
     return true;
@@ -965,11 +1099,13 @@ export class MailStore {
 
   /** Absender blockieren; liegt die Unterhaltung im Posteingang, geht sie mit nach Junk. „Undo“ nimmt beides zurück. */
   async block(id: string, address: string, name: string): Promise<void> {
-    if (!await this.setSender(address, { blocked: true, name })) return;
+    const session = this.session;
+    if (!await this.setSender(address, { blocked: true, name }) || session !== this.session) return;
     const back = originOf(this.state.selection) === "inbox" && this.serverThreads.find((t) => t.id === id)?.messageIds.length ? await this.moveOne(id, "junk") : undefined;
-    this.offer(`${name} is blocked`, async () => { if (await this.setSender(address, { blocked: false }, `${name} is no longer blocked`)) await back?.undo(true); await this.refresh(); },
+    if (session !== this.session) return;
+    const undo = this.offer(`${name} is blocked`, async () => { if (await this.setSender(address, { blocked: false }, `${name} is no longer blocked`)) await back?.undo(true); await this.refresh(); },
       { redo: async () => { if (await this.setSender(address, { blocked: true, name })) await back?.redo?.(); await this.refresh(); } });
-    this.toast(`${name} is blocked. New mail goes to Junk.`, "info", true);
+    this.toast(`${name} is blocked. New mail goes to Junk.`, "info", undo);
     void this.loadFolders();
   }
 
@@ -1034,40 +1170,51 @@ export class MailStore {
     return [...(this.summary(id)?.messageIds ?? [])];
   }
 
+  private overlayOf(id: string): Overlay | undefined {
+    const running = this.overlays.get(id);
+    return running && Object.assign({}, ...running) as Overlay;
+  }
+
+  /** Änderung sofort zeigen. Rückgabe: genau diese wieder herausnehmen, andere an derselben Unterhaltung laufen weiter. */
   private patchOverlay(id: string, patch: Overlay): () => void {
-    const before = this.overlay.get(id);
-    this.overlay.set(id, { ...before, ...patch });
-    return () => { if (before) this.overlay.set(id, before); else this.overlay.delete(id); };
+    const own = { ...patch };
+    this.overlays.set(id, [...(this.overlays.get(id) ?? []), own]);
+    return () => {
+      const rest = this.overlays.get(id)?.filter((o) => o !== own);
+      if (rest?.length) this.overlays.set(id, rest); else this.overlays.delete(id);
+    };
   }
 
   /** Zähler der Ordner und Konten sofort mitziehen (nur Posteingang zählt im Konto). */
-  private bumpUnread(t: MailThreadSummary, delta: number) {
-    const view = t.origin ?? originOf(this.state.selection);
-    const folders = this.state.folders.map((f) => (f.accountId === t.accountId && (f.role === view || f.path === view) ? { ...f, unread: Math.max(0, f.unread + delta) } : f));
-    const accounts = view === "inbox" ? this.state.accounts.map((a) => (a.id === t.accountId ? { ...a, unread: Math.max(0, a.unread + delta) } : a)) : this.state.accounts;
+  private bumpUnread({ accountId, view, delta }: UnreadChange) {
+    const folders = this.state.folders.map((f) => (f.accountId === accountId && (f.role === view || f.path === view) ? { ...f, unread: Math.max(0, f.unread + delta) } : f));
+    const accounts = view === "inbox" ? this.state.accounts.map((a) => (a.id === accountId ? { ...a, unread: Math.max(0, a.unread + delta) } : a)) : this.state.accounts;
     return { folders, accounts };
   }
+  private unreadChange(t: MailThreadSummary, delta: number): UnreadChange { return { accountId: t.accountId, view: t.origin ?? originOf(this.state.selection), delta }; }
 
-  private async optimistic(id: string, patch: Overlay, call: (api: MailApi, ids: string[]) => Promise<void>, failed: string, extra: Partial<MailState> = {}): Promise<boolean> {
-    const api = this.api;
+  private async optimistic(id: string, patch: Overlay, call: (api: MailApi, ids: string[]) => Promise<void>, failed: string, count?: UnreadChange, extra: Partial<MailState> = {}): Promise<boolean> {
+    const api = this.api, session = this.session;
     const ids = this.messageIds(id);
     if (!api || !ids.length) return false;
-    const before = { folders: this.state.folders, accounts: this.state.accounts, open: this.state.open };
-    const rollback = this.patchOverlay(id, patch);
-    const open = this.state.open?.id === id ? this.withOverlay(this.state.open) : this.state.open;
-    this.publishThreads({ ...extra, open, pending: this.state.pending + 1 });
+    const settle = this.patchOverlay(id, patch);
+    this.publishThreads({ open: this.reopened(id), ...(count ? this.bumpUnread(count) : {}), ...extra, pending: this.state.pending + 1 });
     try {
       await call(api, ids);
+      if (session !== this.session) return true;
       // Der Server kennt die Änderung jetzt: den eigenen Stand angleichen, die Überlagerung fällt weg.
       this.serverThreads = this.serverThreads.flatMap((t) => (t.id !== id ? [t] : patch.removed ? [] : [{ ...t, ...patch, ...flagPatch(patch) }]));
-      this.overlay.delete(id);
-      this.publishThreads({ pending: this.state.pending - 1 });
+      if (this.openRaw?.id === id) this.openRaw = this.withOverlay(this.openRaw, patch);
+      settle();
+      this.publishThreads({ open: this.reopened(id), pending: this.state.pending - 1 });
       return true;
     } catch (e) {
-      rollback();
-      const still = this.state.open?.id === id;
-      this.publishThreads({ pending: this.state.pending - 1, folders: before.folders, accounts: before.accounts, ...(still ? { open: before.open } : {}) });
+      // Der Server ist inzwischen ein anderer: hier steht nichts mehr, was zurückzunehmen wäre.
+      if (session !== this.session) return false;
+      settle();
+      this.publishThreads({ open: this.reopened(id), ...(count ? this.bumpUnread({ ...count, delta: -count.delta }) : {}), pending: this.state.pending - 1 });
       this.toast(`${failed} ${message(e)}`, "error");
+      if (count) { void this.loadFolders(); void this.loadAccounts(); }
       return false;
     }
   }
@@ -1075,8 +1222,8 @@ export class MailStore {
   setUnread(id: string, unread: boolean): Promise<boolean> {
     const t = this.summary(id);
     if (!t) return Promise.resolve(false);
-    const was = this.overlay.get(id)?.unread ?? t.unread;
-    return this.optimistic(id, { unread }, (api, ids) => api.setFlags(ids, { unread }), unread ? "Could not mark as unread." : "Could not mark as read.", was === unread ? {} : this.bumpUnread(t, unread ? 1 : -1));
+    const was = this.overlayOf(id)?.unread ?? t.unread;
+    return this.optimistic(id, { unread }, (api, ids) => api.setFlags(ids, { unread }), unread ? "Could not mark as unread." : "Could not mark as read.", was === unread ? undefined : this.unreadChange(t, unread ? 1 : -1));
   }
 
   toggleUnread(id: string) {
@@ -1108,9 +1255,9 @@ export class MailStore {
    */
   async move(id: string, to: string, done: string): Promise<boolean> {
     // Sofort anmelden, nicht erst mit der Antwort des Servers: ⌘Z gleich nach E wartet darauf und legt dann zurück.
-    let failed = false;
-    const job = this.moveOne(id, to);
-    this.offer(done, async () => { await (await job)?.undo(false); }, { valid: () => !failed, redo: async () => {
+    let failed = false, taken = false;
+    const session = this.session, job = this.moveOne(id, to);
+    const undo = this.offer(done, async () => { taken = true; await (await job)?.undo(false); }, { valid: () => !failed, redo: async () => {
       const again = (await job)?.redo;
       if (!again) throw new Error("Nothing to redo.");
       await again();
@@ -1118,7 +1265,9 @@ export class MailStore {
     } });
     const back = await job;
     if (!back) { failed = true; return false; }
-    this.toast(done, "info", true);
+    if (session !== this.session) return true;
+    // Schon mit ⌘Z zurückgenommen: dann sagt „Moved back“, was gilt.
+    if (!taken) this.toast(done, "info", undo);
     void this.loadFolders();
     return true;
   }
@@ -1129,23 +1278,30 @@ export class MailStore {
    */
   async moveMany(ids: readonly string[], to: string, done: (n: number) => string): Promise<number> {
     if (ids.length === 1) return (await this.move(ids[0]!, to, done(1))) ? 1 : 0;
-    let failed = false;
-    const job = Promise.all(ids.map((id) => this.moveOne(id, to))).then((all) => all.filter((b) => b !== undefined));
-    this.offer(done(ids.length), async () => {
+    let failed = false, taken = false;
+    const session = this.session, job = Promise.all(ids.map((id) => this.moveOne(id, to))).then((all) => all.filter((b) => b !== undefined));
+    // Geht es bei einer nicht, kommen die anderen trotzdem zurück; ein zweiter Versuch gilt nur noch dem Rest.
+    const each = async (steps: Promise<void>[]) => {
+      const failures = (await Promise.allSettled(steps)).filter((r) => r.status === "rejected");
+      if (failures.length) { await this.reloadAll(); throw failures[0]!.reason; }
+    };
+    const undo = this.offer(done(ids.length), async () => {
+      taken = true;
       const all = await job;
       if (!all.length) return;
-      await Promise.all(all.map((b) => b.undo(true)));
+      await each(all.map((b) => b.undo(true)));
       this.toast(all.length === 1 ? "Moved back" : `Moved ${all.length} back`, "info");
       await this.reloadAll();
     }, { valid: () => !failed, redo: async () => {
       const all = await job;
       if (!all.length || all.some((b) => !b.redo)) throw new Error("Nothing to redo.");
-      await Promise.all(all.map((b) => b.redo!()));
+      await each(all.map((b) => b.redo!()));
       await this.reloadAll();
     } });
     const backs = await job;
     if (!backs.length) { failed = true; return 0; }
-    this.toast(done(backs.length), "info", true);
+    if (session !== this.session) return backs.length;
+    if (!taken) this.toast(done(backs.length), "info", undo);
     void this.loadFolders();
     return backs.length;
   }
@@ -1166,79 +1322,136 @@ export class MailStore {
 
   private reloadAll() { return Promise.all([this.loadList(true), this.loadFolders(), this.loadAccounts()]); }
 
-  /** Rückweg in die gemeinsame Liste (⌘Z, auch aus einem anderen Bereich) und an den Hinweis; gilt nur für diesen Server. */
-  private offer(label: string, undo: () => Promise<void>, o: Pick<UndoOptions, "redo" | "valid"> = {}) {
+  /**
+   * Rückweg in die gemeinsame Liste (⌘Z, auch aus einem anderen Bereich); gilt nur für diesen Server. Antwort: genau
+   * diesen Schritt zurücknehmen, für den Hinweis dazu.
+   */
+  private offer(label: string, undo: () => Promise<void>, o: Pick<UndoOptions, "redo" | "valid"> = {}): () => Promise<void> {
     const api = this.api;
-    // Der Hinweis davor bietet noch „Undo“ an, meinte aber ab jetzt diesen Schritt: weg damit, der neue kommt gleich.
-    if (this.state.toast?.undo) this.set({ toast: undefined });
-    this.undoAction = offerUndo(undefined, undo, { label, redo: o.redo, valid: () => this.api === api && (o.valid?.() ?? true) });
+    // Der Hinweis davor bietet noch „Undo“ an, ⌘Z meint aber ab jetzt diesen Schritt: weg damit, der neue kommt gleich.
+    if (this.state.toast?.undo) { this.undoAction = undefined; this.set({ toast: undefined }); }
+    return offerUndo(undefined, undo, { label, redo: o.redo, valid: () => this.api === api && (o.valid?.() ?? true) });
+  }
+
+  /** Steht `f` für diese Rolle oder diesen Pfad? */
+  private folderIs(f: MailFolder, accountId: string, view: string) { return f.accountId === accountId && (f.role === view || f.path === view); }
+
+  /**
+   * Was beim Verschieben gemeint ist: die Nachrichten der Unterhaltung in dem Ordner, aus dem sie kommt – nie eine
+   * gesendete oder schon abgelegte daneben. Steht sie nicht in der Liste, zählt der Ordner der Ansicht, sonst der
+   * einzige, in dem sie außer „Sent“ und „Drafts“ liegt. Nichts: es ist nicht eindeutig.
+   */
+  private toMove(t: MailThreadSummary): { origin: string; ids: string[] } | undefined {
+    const origin = t.origin ?? originOf(this.state.selection);
+    const listed = this.serverThreads.find((x) => x.id === t.id);
+    if (listed) return { origin, ids: [...listed.messageIds] };
+    const messages = this.state.open?.id === t.id ? this.state.open.messages : [];
+    const own = this.state.folders.filter((f) => f.accountId === t.accountId);
+    const inside = (path: string | undefined) => messages.filter((m) => m.folder === path).map((m) => m.id);
+    const here = inside(own.find((f) => this.folderIs(f, t.accountId, origin))?.path);
+    if (here.length) return { origin, ids: here };
+    const others = new Set(messages.map((m) => m.folder).filter((path) => !own.some((f) => f.path === path && (f.role === "sent" || f.role === "drafts"))));
+    const [only] = others;
+    return only !== undefined && others.size === 1 ? { origin: only, ids: inside(only) } : undefined;
   }
 
   /** Eine Unterhaltung verschieben, ohne Hinweis; gibt Rückweg und Wiederholung zurück (oder nichts, wenn es scheiterte). */
   private async moveOne(id: string, to: string): Promise<{ undo: (quiet: boolean) => Promise<void>; redo?: () => Promise<void> } | undefined> {
-    const t = this.summary(id);
-    const origin = t?.origin ?? originOf(this.state.selection);
-    if (!t || to === origin) return undefined;
+    const t = this.summary(id), api = this.api;
+    if (!t || !api) return undefined;
+    const from = this.toMove(t);
+    const elsewhere = () => { this.toast("Open this conversation in its own mailbox to move it.", "error"); return undefined; };
+    if (!from) return elsewhere();
+    const { origin, ids: moved } = from;
+    if (to === origin || this.state.folders.some((f) => this.folderIs(f, t.accountId, origin) && this.folderIs(f, t.accountId, to))) return undefined;
     const at = this.state.threads.findIndex((x) => x.id === id);
     const next = this.state.threads[at + 1] ?? this.state.threads[at - 1];
     const wasOpen = this.state.openId === id;
-    // A conversation can include mail from Sent and Archive. Move only the rows in this mailbox.
-    const moved = this.serverThreads.find(item => item.id === id)?.messageIds ?? this.messageIds(id);
-    if (!moved.length && t.reminder) {
+    if (!moved.length) {
+      if (!t.reminder) return elsewhere();
       if (to !== "archive") { this.toast("This conversation is only here as a reminder. Open it in its own mailbox to move it.", "error"); return undefined; }
       const { kind } = t.reminder;
-      return await this.remind([id], null, true) ? { undo: async () => { await this.api?.mark?.([id], { remind: { kind, at: Date.now() + 1000 } }); } } : undefined;
+      return await this.remind([id], null, true) ? { undo: async () => { await api.mark?.([id], { remind: { kind, at: Date.now() + 1000 } }); } } : undefined;
     }
+    const step: MovedMail = { t, to, origin, moved: true, mail: this.marked(t, moved) };
     if (wasOpen) this.openRun++;
-    const ok = await this.optimistic(id, { removed: true }, api => api.move(moved, to), "Could not move the conversation.", {
-      ...(t.unread ? this.bumpUnread(t, -1) : {}),
+    const ok = await this.optimistic(id, { removed: true }, () => api.move(moved, to), "Could not move the conversation.", t.unread ? { accountId: t.accountId, view: origin, delta: -1 } : undefined, {
       ...(wasOpen ? { openId: undefined, open: undefined, openLoading: false, composing: undefined, preview: undefined } : {}),
       cursor: next?.id,
     });
-    return ok ? { undo: (quiet) => this.moveBack(t, moved, to, origin, quiet), redo: () => this.moveAgain(t, to, origin) } : undefined;
+    return ok ? { undo: (quiet) => this.moveBack(api, step, quiet), redo: () => this.moveAgain(api, step) } : undefined;
   }
 
-  /** Nach dem Verschieben haben die Nachrichten neue Kennungen: die Unterhaltung holen und die im Zielordner zurücklegen. */
-  private async moveBack(t: MailThreadSummary, oldIds: string[], to: string, origin: string, quiet = false) {
-    const api = this.api;
-    if (!api) return;
-    try {
-      const target = this.state.folders.find((f) => f.accountId === t.accountId && (f.role === to || f.path === to))?.path;
-      let ids = oldIds;
-      const now = await api.thread(t.id).catch(() => undefined);
-      if (now) {
-        const there = now.messages.filter((m) => (target ? m.folder === target : !oldIds.includes(m.id) || m.folder === to));
-        // If the target already contained other messages, use the server's old-ID aliases.
-        if (there.length === oldIds.length) ids = there.map((m) => m.id);
+  /** Kennungen samt dem, woran sich eine Nachricht später wiedererkennen lässt, soweit es hier bekannt ist. */
+  private marked(t: MailThreadSummary, ids: readonly string[]): MailMark[] {
+    const open = this.state.open?.id === t.id ? this.state.open.messages : [];
+    return ids.map((id) => {
+      const m = open.find((x) => x.id === id);
+      if (m) return { id, seen: { date: m.date, subject: m.subject, from: m.from.address } };
+      const from = t.participants[0];
+      return t.count === 1 && ids.length === 1 && t.participants.length === 1 && from ? { id, seen: { date: t.date, subject: t.subject, from: from.address } } : { id };
+    });
+  }
+
+  /**
+   * Nach dem Verschieben haben die Nachrichten neue Kennungen. Der Server kennt zu einer alten die neue; hat er sie
+   * vergessen (Neustart), zählt nur eine Nachricht, die nach Datum, Absender und Betreff als einzige passt. Was
+   * inzwischen woanders liegt oder nicht eindeutig ist, fehlt in der Antwort.
+   */
+  private async locate(api: MailApi, { t, mail }: MovedMail, view: string): Promise<MailMark[]> {
+    const pathIn = (folders: readonly MailFolder[]) => folders.find((f) => this.folderIs(f, t.accountId, view))?.path;
+    const gone = (e: unknown) => { if (errorStatus(e) === 404) return undefined; throw e; };
+    // Ein Archiv legt der Server erst beim ersten Verschieben an: dann steht es noch nicht in der Leiste.
+    const path = pathIn(this.state.folders) ?? pathIn(await api.folders());
+    if (!path) throw new Error("The mailbox is no longer there.");
+    const now = await Promise.all(mail.map((m) => (api.message(m.id) as Promise<MailMessage | undefined>).catch(gone)));
+    const found = mail.flatMap((m, i) => (now[i]?.folder === path ? [{ ...m, id: now[i]!.id }] : []));
+    const lost = mail.filter((m, i) => !now[i] && m.seen);
+    if (lost.length) {
+      const there = ((await api.thread(t.id).catch(gone))?.messages ?? []).filter((m) => m.folder === path && !found.some((f) => f.id === m.id));
+      for (const m of lost) {
+        const same = there.filter((x) => sameMail(m.seen!, { ...x, from: x.from.address }));
+        if (same.length === 1 && lost.filter((x) => sameMail(m.seen!, x.seen!)).length === 1) found.push({ ...m, id: same[0]!.id });
       }
-      await api.move(ids, origin);
+    }
+    if (!found.length) throw new Error("Based can’t tell which messages were moved. Move them from their mailbox.");
+    return found;
+  }
+
+  /** Genau die verschobenen Nachrichten zurücklegen. */
+  private async moveBack(api: MailApi, step: MovedMail, quiet = false) {
+    if (!step.moved) return;
+    const { t, origin } = step, all = step.mail.length;
+    try {
+      const mail = await this.locate(api, step, step.to);
+      await api.move(mail.map((m) => m.id), origin);
+      Object.assign(step, { mail, moved: false });
       if (t.reminder && !t.reminder.due && t.reminder.at > Date.now()) await api.mark?.([t.id], { remind: { kind: t.reminder.kind, at: t.reminder.at } }).catch(() => undefined);
-      if (quiet) return;
-      this.toast("Moved back", "info");
+      if (quiet || api !== this.api) return;
+      this.toast(mail.length === all ? "Moved back" : `Moved ${mail.length} of ${all} messages back. The others are no longer there.`, "info");
       await this.reloadAll();
     } catch (e) {
-      this.toast(`Could not move the conversation back. ${message(e)}`, "error");
+      if (api === this.api) this.toast(`Could not move the conversation back. ${message(e)}`, "error");
       throw e;
     }
   }
 
-  /** ⇧⌘Z: noch einmal verschieben. Die Unterhaltung muss dafür nicht in der offenen Liste stehen. */
-  private async moveAgain(t: MailThreadSummary, to: string, origin: string) {
-    const api = this.api;
-    if (!api) return;
-    const from = this.state.folders.find((f) => f.accountId === t.accountId && (f.role === origin || f.path === origin))?.path ?? origin;
-    const ids = (await api.thread(t.id)).messages.filter((m) => m.folder === from).map((m) => m.id);
-    if (!ids.length) throw new Error("The conversation is no longer there.");
-    await api.move(ids, to);
-    if (this.state.openId === t.id) this.close();
+  /** ⇧⌘Z: dieselben Nachrichten noch einmal verschieben, nicht was inzwischen dazukam. Die Unterhaltung muss dafür nicht in der offenen Liste stehen. */
+  private async moveAgain(api: MailApi, step: MovedMail) {
+    if (step.moved) return;
+    const mail = await this.locate(api, step, step.origin);
+    await api.move(mail.map((m) => m.id), step.to);
+    Object.assign(step, { mail, moved: true });
+    if (api === this.api && this.state.openId === step.t.id) this.close();
   }
 
   // MARK: Hinweis
 
   /** Hinweis unten (einer zur Zeit); auch für Fehler, die außerhalb des Speichers auffallen (Anhang laden). */
   notify(text: string, kind: MailToast["kind"] = "info") { this.toast(text, kind); }
-  private toast(text: string, kind: MailToast["kind"], undo = false) {
-    if (!undo) this.undoAction = undefined;
+  /** `undo`: der Rückweg genau dieses Schritts (`offer`); ein anderer, der inzwischen begann, hat seinen eigenen. */
+  private toast(text: string, kind: MailToast["kind"], undo?: () => Promise<void>) {
+    this.undoAction = undo;
     this.set({ toast: { id: ++this.toastSeq, text, kind, ...(undo ? { undo: true } : {}) } });
   }
   dismissToast = () => {
@@ -1272,7 +1485,7 @@ export class MailStore {
     const answered = this.state.open?.messages.filter((x) => x.folder !== m.folder && x.date <= m.date).at(-1);
     const rich = reopenRich(m.html, m.text);
     const draft: MailDraft = {
-      mode: "new", accountId: m.accountId, to: addressText(m.to), cc: addressText(m.cc), bcc: addressText(m.bcc), showCc: m.cc.length + m.bcc.length > 0,
+      uid: crypto.randomUUID(), mode: "new", accountId: m.accountId, to: addressText(m.to), cc: addressText(m.cc), bcc: addressText(m.bcc), showCc: m.cc.length + m.bcc.length > 0,
       subject: m.subject, text: rich?.text ?? m.text, ...(rich ? { html: rich.html } : {}), initial: "", signature: false, savedAs: m.id,
       ...(files.length ? { original: { id: m.id, files }, included: files.map((f) => f.id) } : {}), ...(answered ? { replyTo: answered.id } : {}),
     };
@@ -1283,35 +1496,69 @@ export class MailStore {
     return this.state.selection.accountId ?? this.state.open?.accountId ?? this.state.accounts[0]?.id ?? "";
   }
 
-  /** Neue Mail (Dialog) oder Antwort auf die letzte Nachricht der offenen Unterhaltung. Ein angefangener Text bleibt. */
+  /**
+   * Neue Mail (Dialog) oder Antwort auf die letzte Nachricht der offenen Unterhaltung. Angefangenes bleibt: Dieselbe Art
+   * geht weiter, eine andere (Weiterleiten statt Antworten, eine andere Nachricht) legt den Text zur Seite.
+   */
   compose(mode: ComposeMode, messageId?: string) {
-    if (!this.state.accounts.length) return;
+    const { accounts, drafts, composing, open: thread } = this.state;
+    if (!accounts.length) return;
     if (mode === "new") {
-      const drafts = this.state.drafts[NEW_DRAFT] ? this.state.drafts : { ...this.state.drafts, [NEW_DRAFT]: { mode, accountId: this.defaultAccount(), to: "", cc: "", bcc: "", showCc: false, subject: "", text: "", initial: "" } };
-      this.set({ drafts, composing: NEW_DRAFT, sendError: undefined });
+      this.show(NEW_DRAFT, () => true, () => ({ mode, accountId: this.defaultAccount(), to: "", cc: "", bcc: "", showCc: false, subject: "", text: "", initial: "" }));
       return;
     }
-    const thread = this.state.open;
-    const msg: MailMessage | undefined = thread?.messages.find((m) => m.id === messageId) ?? thread?.messages[thread.messages.length - 1];
-    if (!thread || !msg) return;
-    const existing = this.state.drafts[thread.id];
-    if (existing?.mode === mode) { this.set({ composing: thread.id, sendError: undefined }); return; }
-    const account = this.state.accounts.find((a) => a.id === msg.accountId) ?? this.state.accounts[0]!;
-    const d = replyDraft(msg, mode, account.email);
-    const original = mode === "forward" ? msg.attachments.filter(f => !f.inline) : [];
-    const draft: MailDraft = { mode, accountId: account.id, ...(original.length ? { original: { id: msg.id, files: original } } : {}), to: addressText(d.to), cc: addressText(d.cc ?? []), bcc: "", showCc: (d.cc ?? []).length > 0, subject: d.subject, text: d.text, initial: d.text, ...(d.replyTo ? { replyTo: d.replyTo } : {}) };
-    this.set({ drafts: { ...this.state.drafts, [thread.id]: draft }, composing: thread.id, sendError: undefined });
+    if (!thread) return;
+    const msg = messageId === undefined ? thread.messages.at(-1) : thread.messages.find((m) => m.id === messageId);
+    if (!msg) {
+      // Nie still auf eine andere Nachricht antworten als die gewählte.
+      if (messageId !== undefined) this.toast("That message has moved or is gone. Choose the message to answer again.", "error");
+      return;
+    }
+    // Ist das Konto der Nachricht weg, bleibt es im Entwurf stehen: gesendet wird erst, wenn jemand den Absender wählt.
+    const reply = replyDraft(msg, mode, accounts.find((a) => a.id === msg.accountId)?.email ?? "");
+    const answers = (d: MailDraft) => {
+      if (messageId === undefined) return true;
+      const id = d.source?.id ?? d.replyTo ?? d.original?.id;
+      // Verschoben und mit neuer Kennung: dieselbe Zeit reicht nicht, auch Absender und Wortlaut (das Zitat) müssen stimmen.
+      return id === msg.id || (!!d.source && d.source.date === msg.date && d.initial === reply.text && !thread.messages.some((m) => m.id === id));
+    };
+    const now = drafts[thread.id];
+    if (now?.mode === mode && answers(now) && composing === thread.id) { this.set({ sendError: undefined }); return; }
+    this.show(thread.id, (d) => d.mode === mode && answers(d), () => {
+      const d = reply;
+      const original = mode === "forward" ? msg.attachments.filter(f => !f.inline) : [];
+      const head: DraftHead = { accountId: msg.accountId, to: addressText(d.to), cc: addressText(d.cc ?? []), bcc: "", subject: d.subject };
+      return { mode, ...head, base: head, source: { id: msg.id, date: msg.date }, ...(original.length ? { original: { id: msg.id, files: original } } : {}), showCc: (d.cc ?? []).length > 0, text: d.text, initial: d.text, ...(d.replyTo ? { replyTo: d.replyTo } : {}) };
+    });
+  }
+
+  /** Den passenden Entwurf an dieser Stelle öffnen, auch einen zur Seite gelegten, sonst einen neuen. Der bisherige weicht, geht aber nie verloren. */
+  private show(key: string, fits: (d: MailDraft) => boolean, fresh: () => MailDraft) {
+    const { drafts, composing, sending } = this.state, now = drafts[key];
+    if (now && fits(now) && (draftHasText(now) || composing === key)) { this.set({ composing: key, sendError: undefined }); return; }
+    if (sending) return;
+    const next = this.dropDraft(key);
+    if (now && draftHasText(now)) next[asideKey(key, now)] = now;
+    const waiting = asideOf(next, key).find(([, d]) => fits(d));
+    if (waiting) delete next[waiting[0]];
+    next[key] = waiting?.[1] ?? { ...fresh(), uid: crypto.randomUUID() };
+    this.set({ drafts: next, composing: key, sendError: undefined });
+  }
+
+  /** Wartet in dieser Unterhaltung ein angefangener Text dieser Art? Dann heißt der Knopf „Continue …“. */
+  unfinished(threadId: string, mode: ComposeMode): boolean {
+    const { drafts } = this.state;
+    return [drafts[threadId], ...asideOf(drafts, threadId).map(([, d]) => d)].some((d) => d?.mode === mode && draftHasText(d));
   }
 
   /** Neue Mail an diese Adressen, aus einem anderen Bereich. `false`: kein Mailkonto in Based. Angefangenes bleibt. */
   async writeTo(addresses: readonly string[]): Promise<boolean> {
     await this.ready();
     if (this.state.availability !== "ready" || !this.state.accounts.length) return false;
-    const busy = draftHasText(this.state.drafts[NEW_DRAFT]);
     // Eine früher gelesene Unterhaltung ist noch offen: `#mail` schlösse sie beim Anzeigen, und das Schreibfeld gleich mit.
     if (this.state.openId) this.close();
     this.compose("new");
-    if (busy) this.notify("Finish the current message first.");
+    if (draftHasText(this.state.drafts[NEW_DRAFT])) this.notify("Finish the current message first.");
     else this.updateDraft(NEW_DRAFT, { to: addresses.join(", ") });
     return true;
   }
@@ -1328,15 +1575,17 @@ export class MailStore {
     const key = this.state.composing;
     if (!key) return;
     const drafts = { ...this.state.drafts }, gone = drafts[key];
-    if (discard || !draftHasText(gone)) delete drafts[key];
+    // Was gerade hinausgeht, bleibt, bis der Server geantwortet hat.
+    if (this.state.sending) discard = false;
+    else if (discard || !draftHasText(gone)) delete drafts[key];
     this.set({ composing: undefined, drafts, sendError: undefined });
     if (!discard || !gone || !draftHasText(gone)) return;
     // Verworfenes kommt mit Undo oder ⌘Z zurück, egal über welchen Weg es ging (Astra, 26.12.2026, Befund 25).
-    this.offer("Draft discarded", async () => {
+    const undo = this.offer("Draft discarded", async () => {
       if (draftHasText(this.state.drafts[key])) { this.toast("Finish the current message first.", "info"); return; }
       this.set({ drafts: { ...this.state.drafts, [key]: gone }, toast: undefined, ...(key === NEW_DRAFT || this.state.openId === key ? { composing: key } : {}) });
     });
-    this.toast("Draft discarded", "info", true);
+    this.toast("Draft discarded", "info", undo);
   }
 
   private dropDraft(key: string) {
@@ -1346,17 +1595,78 @@ export class MailStore {
   }
 
   /** Der weitergeschriebene Entwurf ist gesendet oder neu gesichert: der alte Stand geht in den Papierkorb. */
-  private retireSaved(draft: MailDraft | undefined) {
-    const id = draft?.savedAs, api = this.api;
-    if (!id || !api) return;
+  private retireSaved({ draft, api }: Dispatch) {
+    const id = draft.savedAs;
+    if (!id) return;
     void api.move([id], "trash").then(() => { if (api === this.api) void this.refresh(); })
       .catch(() => { if (api === this.api) this.toast("The earlier draft is still in Drafts.", "error"); });
   }
 
-  private async outgoingFiles(key: string, input: MailSendInput) {
-    const draft = this.state.drafts[key];
-    const files = [...(draft?.files ?? [])];
-    const source = draft?.original;
+  /**
+   * Der eine Weg nach draußen für Senden, Planen und Sichern: nur mit einem Entwurf, und nur mit genau dessen Absender,
+   * Empfängern, Betreff und Bezug. Sonst steht der Grund am Formular und nichts geht hinaus.
+   */
+  private begin(key: string, input: MailSendInput, sending: boolean): Dispatch | undefined {
+    const api = this.api, draft = this.state.drafts[key];
+    if (!api || !draft || this.state.sending) return undefined;
+    const problem = !this.state.accounts.some((a) => a.id === draft.accountId) ? "The account for this message is no longer connected. Choose another one under From."
+      : (sending && badAddress(draft)) || (sameEnvelope(draft, input) ? undefined : "The message changed in the meantime. Check the recipients and try again.");
+    if (problem) { this.set({ sendError: problem }); return undefined; }
+    this.set({ sending: true, sendError: undefined });
+    return { key, draft, api, session: this.session, scope: this.keptFor };
+  }
+
+  /** Mit Anhängen, und danach noch einmal geprüft: derselbe Server, derselbe Entwurf wie beim Start. */
+  private async payload(job: Dispatch, input: MailSendInput): Promise<MailSendInput> {
+    const { draft } = job;
+    const payload = draft.files?.length || draft.included?.length ? await this.outgoingFiles(draft, input) : input;
+    if (job.api !== this.api || job.session !== this.session) throw new Error("The mail server changed. Reopen the draft.");
+    if (this.state.drafts[job.key] !== draft) throw new Error("The draft changed. Check it and try again.");
+    return payload;
+  }
+
+  /** Der Server hat angenommen: dieser Entwurf ist erledigt, kein anderer. */
+  private done(job: Dispatch) {
+    this.retireSaved(job);
+    if (job.session !== this.session) { void this.forget(job); return; }
+    const mine = this.state.drafts[job.key]?.uid === job.draft.uid;
+    this.set({ sending: false, ...(mine ? { drafts: this.dropDraft(job.key), composing: this.state.composing === job.key ? undefined : this.state.composing } : {}) });
+  }
+
+  /** Nicht bestätigt: der Entwurf bleibt. Ist sein Schreibfeld inzwischen zu, sagt es der Hinweis statt eines fremden Formulars. */
+  private failed(job: Dispatch, why: string) {
+    if (job.session !== this.session) { this.toast("A message on the previous server was not confirmed. " + why, "error"); return; }
+    if (this.state.composing === job.key) { this.set({ sending: false, sendError: why }); return; }
+    this.set({ sending: false });
+    this.toast(`“${job.draft.subject.trim() || "No subject"}” was not confirmed. ${why}`, "error");
+  }
+
+  /** Nach einem Serverwechsel: den gesendeten Entwurf dort wegnehmen, wo er liegt, sonst ginge er beim Zurückwechseln noch einmal hinaus. */
+  private async forget({ draft, scope }: Dispatch) {
+    const keeper = this.keeper;
+    if (!scope || !keeper) return;
+    await this.draftsReady();
+    if (this.keptFor !== scope) {
+      await this.keeping;
+      const stored = await keeper.load(scope).catch(() => ({} as Record<string, KeptDraft>));
+      // Inzwischen wieder an diesem Server: dann gilt, was hier offen ist.
+      await this.draftsReady();
+      if (this.keptFor !== scope) {
+        // Der jüngste Stand gilt, auch wenn er nicht auf das Gerät kam. Was dort ankam, zählt so, wie es jetzt dort steht:
+        // ein anderes Fenster kann inzwischen weitergeschrieben haben.
+        const now = new Map(Object.entries(stored).map(([key, k]) => [key, k.draft as MailDraft | undefined]));
+        for (const id of this.unkept) { const w = this.writes.get(id)!; if (w.server === scope) now.set(w.key, w.kept?.draft); }
+        this.keepAll(keeper, [...now].filter(([, d]) => sameDraft(d, draft)).map(([key]) => ({ write: { server: scope, key, kept: undefined } })));
+        return;
+      }
+    }
+    const at = Object.entries(this.state.drafts).find(([, d]) => sameDraft(d, draft))?.[0];
+    if (at) this.set({ drafts: this.dropDraft(at), ...(this.state.composing === at ? { composing: undefined } : {}) });
+  }
+
+  private async outgoingFiles(draft: MailDraft, input: MailSendInput) {
+    const files = [...(draft.files ?? [])];
+    const source = draft.original;
     if (source) {
       const chosen = source.files.filter(file => draft.included?.includes(file.id));
       const problem = attachmentProblem([...files, ...chosen.map(file => ({ name: file.filename, size: file.size }))]);
@@ -1386,32 +1696,32 @@ export class MailStore {
     const input = await queue.copy(id);
     if (queue !== this.deliveryApi()) throw new Error("The mail server changed.");
     if (this.state.sending || this.state.composing || draftHasText(this.state.drafts[NEW_DRAFT])) throw new Error("Finish the current message first.");
-    this.set({ drafts: { ...this.state.drafts, [NEW_DRAFT]: deliveryDraft(input) }, composing: NEW_DRAFT, sendError: undefined });
+    this.set({ drafts: { ...this.state.drafts, [NEW_DRAFT]: { ...deliveryDraft(input), uid: crypto.randomUUID() } }, composing: NEW_DRAFT, sendError: undefined });
   }
 
   async schedule(key: string, input: MailSendInput, timing: DeliveryTiming): Promise<boolean> {
-    const queue = this.deliveryApi(), draft = this.state.drafts[key];
-    if (!queue || !draft || this.state.sending) return false;
-    this.set({ sending: true, sendError: undefined });
+    const queue = this.deliveryApi(), job = queue && this.begin(key, input, true);
+    if (!queue || !job) return false;
+    const { draft } = job;
     try {
-      const payload = await this.outgoingFiles(key, input);
-      if (queue !== this.deliveryApi() || this.state.drafts[key] !== draft) throw new Error("The draft or server changed.");
+      const payload = await this.payload(job, input);
       // Reuse the operation ID after a lost HTTP response. The server verifies the complete payload.
       const id = this.deliveryIDs.get(draft) ?? crypto.randomUUID();
       this.deliveryIDs.set(draft, id);
       const entry = await queue.enqueue({ id, timing, input: payload });
-      if (queue !== this.deliveryApi()) return false;
       if (entry.state === "failed" || entry.state === "cancelled") {
         this.deliveryIDs.delete(draft);
         throw new Error(entry.reason ?? "Delivery was cancelled.");
       }
-      this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
-      this.retireSaved(draft);
+      this.done(job);
       void this.loadAccounts();
       if (entry.state !== "queued") {
         this.toast(entry.reason ?? (entry.state === "sent" ? "Sent" : "Already sending"), entry.state === "uncertain" ? "error" : "info");
         return true;
       }
+      const delay = "delay" in timing;
+      // Zurücknehmen geht nur am Server, der die Mail hält; dort steht sie unter „Scheduled“.
+      if (queue !== this.deliveryApi()) { this.toast(delay ? "Sending shortly" : "Scheduled · " + deliveryDate(entry.at), "info"); return true; }
       const cancel = async () => {
         try {
           await queue.cancel(id);
@@ -1424,31 +1734,27 @@ export class MailStore {
           } else this.toast("Cancelled · Open Scheduled to edit a copy", "info");
         } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); throw e; }
       };
-      const delay = "delay" in timing;
       const until = delay ? Math.min(Date.now() + timing.delay * 1000, entry.at) : entry.at;
-      this.offer(delay ? "Send" : "Scheduled send", cancel, { valid: () => Date.now() < until });
+      this.undoAction = this.offer(delay ? "Send" : "Scheduled send", cancel, { valid: () => Date.now() < until });
       this.set({ toast: { id: ++this.toastSeq, kind: "info", undo: true,
         text: delay ? "Sending shortly · Scheduled" : "Scheduled · " + deliveryDate(entry.at),
         ...(delay ? { undoUntil: until, to: recipientLine([...input.to, ...(input.cc ?? [])], input.bcc ?? [], new Set()) } : {}),
       } });
       return true;
     } catch (e) {
-      if (queue === this.deliveryApi()) this.set({ sending: false, sendError: message(e) + " Check Scheduled before sending again." });
+      this.failed(job, message(e) + " Check Scheduled before sending again.");
       return false;
     }
   }
 
   /** Senden. Bei einem Fehler bleibt der Entwurf, der Grund steht am Formular. */
   async send(key: string, input: MailSendInput, afterSend?: () => Promise<boolean>): Promise<boolean> {
-    if (!this.api || this.state.sending) return false;
-    this.set({ sending: true, sendError: undefined });
+    const job = this.begin(key, input, true);
+    if (!job) return false;
     try {
-      const api = this.api, draft = this.state.drafts[key];
-      const payload = draft?.files?.length || draft?.included?.length ? await this.outgoingFiles(key, input) : input;
-      if (this.api !== api) throw new Error("The mail server changed. Reopen the draft.");
-      await api.send(payload);
-      this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
-      this.retireSaved(draft);
+      const payload = await this.payload(job, input);
+      await job.api.send(payload);
+      this.done(job);
       this.toast("Sent", "info");
       if (afterSend) {
         try {
@@ -1459,26 +1765,23 @@ export class MailStore {
       void this.refresh();
       return true;
     } catch (e) {
-      this.set({ sending: false, sendError: message(e) });
+      this.failed(job, message(e));
       return false;
     }
   }
 
   async saveDraft(key: string, input: MailSendInput): Promise<boolean> {
-    if (!this.api || this.state.sending) return false;
-    this.set({ sending: true, sendError: undefined });
+    const job = this.begin(key, input, false);
+    if (!job) return false;
     try {
-      const api = this.api, draft = this.state.drafts[key];
-      const payload = draft?.files?.length || draft?.included?.length ? await this.outgoingFiles(key, input) : input;
-      if (this.api !== api) throw new Error("The mail server changed. Reopen the draft.");
-      await api.saveDraft(payload);
-      this.set({ sending: false, drafts: this.dropDraft(key), composing: this.state.composing === key ? undefined : this.state.composing });
-      this.retireSaved(draft);
+      const payload = await this.payload(job, input);
+      await job.api.saveDraft(payload);
+      this.done(job);
       this.toast("Saved to Drafts", "info");
       void this.loadFolders();
       return true;
     } catch (e) {
-      this.set({ sending: false, sendError: message(e) });
+      this.failed(job, message(e));
       return false;
     }
   }
@@ -1664,6 +1967,8 @@ export class MailStore {
     this.keptFor = undefined;
     globalThis.removeEventListener?.("pagehide", this.keepNow);
     clearTimeout(this.searchTimer);
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
     this.generation++;
     this.unwatchSync?.();
     this.unwatchSync = undefined;
@@ -1680,9 +1985,30 @@ const addressText = (a: readonly { name?: string | undefined; address: string }[
 export function draftHasText(d: MailDraft | undefined): boolean {
   if (!d) return false;
   if (d.files?.length || d.included?.length) return true;
-  // Eine Weiterleitung beginnt ohne Empfänger: Wer schon einen eingetragen hat, hat angefangen.
-  if (d.mode === "forward" && (d.to.trim() || d.cc.trim() || d.bcc.trim())) return true;
-  return d.mode === "new" ? !!(d.text.trim() || d.subject.trim() || d.to.trim() || d.cc.trim() || d.bcc.trim()) : d.text.trim() !== d.initial.trim();
+  // Ein eingefügtes Bild oder eine Linie steht nur in der Fassung mit Formatierung, nicht im Text.
+  if (d.html && /<(img|hr|table)\b/i.test(d.html)) return true;
+  if (d.mode === "new") return !!(d.text.trim() || d.subject.trim() || d.to.trim() || d.cc.trim() || d.bcc.trim());
+  if (d.text.trim() !== d.initial.trim()) return true;
+  // Auch wer nur Empfänger, Betreff oder Absender ändert, hat angefangen. Entwürfe von früher kennen ihren Ausgangspunkt nicht.
+  if (!d.base) return d.mode === "forward" && !!(d.to.trim() || d.cc.trim() || d.bcc.trim());
+  return d.accountId !== d.base.accountId || d.subject.trim() !== d.base.subject.trim() || LINES.some((k) => people(d[k]) !== people(d.base![k]));
+}
+
+const LINES = ["to", "cc", "bcc"] as const;
+const people = (line: string) => [...parseAddressList(line).map((a) => a.address.toLowerCase()), ...invalidAddresses(line)].join(",");
+const badAddress = (d: MailDraft) => { const bad = LINES.flatMap((k) => invalidAddresses(d[k])); return bad.length ? `Not an email address: ${bad.join(", ")}` : undefined; };
+/** Geht genau das hinaus, was im Entwurf steht? */
+const sameEnvelope = (d: MailDraft, input: MailSendInput) => input.accountId === d.accountId && input.subject.trim() === d.subject.trim() && (input.replyTo ?? "") === (d.replyTo ?? "")
+  && LINES.every((k) => (input[k] ?? []).map((a) => a.address.toLowerCase()).join(",") === parseAddressList(d[k]).map((a) => a.address.toLowerCase()).join(","));
+/**
+ * Derselbe Stand, auch nach dem Weg über die IndexedDB: jede Angabe zählt, sonst verschwände ein Entwurf, an dem noch
+ * jemand etwas geändert hat. Nur ob Cc aufgeklappt ist, sagt nichts über die Mail.
+ */
+const contentOf = (d: MailDraft): Record<string, unknown> => ({ ...d, showCc: undefined, files: d.files?.length ? d.files.map((f) => [f.name, f.size, f.type, f.lastModified]) : undefined, included: d.included?.length ? d.included : undefined });
+function sameDraft(a: MailDraft | undefined, b: MailDraft): boolean {
+  if (!a) return false;
+  const x = contentOf(a), y = contentOf(b);
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => JSON.stringify(x[k]) === JSON.stringify(y[k]));
 }
 
 let shared: MailStore | undefined;

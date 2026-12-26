@@ -7,16 +7,14 @@ import type { MenuEntry } from "./logic.js";
 
 let current: { select: HTMLSelectElement; layer: Layer } | undefined;
 
-/** Einträge der Liste in Dokumentreihenfolge; `<optgroup>` wird Überschrift. `index` zeigt auf select.options. */
-export function selectEntries(select: HTMLSelectElement, choose: (index: number) => void): { entries: MenuEntry[]; active: number } {
+/** Einträge der Liste in Dokumentreihenfolge; `<optgroup>` wird Überschrift. `choose` bekommt die Option selbst. */
+export function selectEntries(select: HTMLSelectElement, choose: (option: HTMLOptionElement) => void): { entries: MenuEntry[]; active: number } {
   const entries: MenuEntry[] = [];
   let active = -1;
-  const options = [...select.options];
   const add = (o: HTMLOptionElement, groupDisabled: boolean) => {
     if (o.hidden) return;
-    const index = options.indexOf(o);
     if (o.selected) active = entries.length;
-    entries.push({ label: o.label || o.text, disabled: o.disabled || groupDisabled, checked: o.selected, run: () => choose(index) });
+    entries.push({ label: o.label || o.text, disabled: o.disabled || groupDisabled, checked: o.selected, run: () => choose(o) });
   };
   for (const child of select.children) {
     if (child instanceof HTMLOptGroupElement) {
@@ -27,7 +25,15 @@ export function selectEntries(select: HTMLSelectElement, choose: (index: number)
   return { entries, active };
 }
 
-function choose(select: HTMLSelectElement, index: number) {
+/**
+ * Gewählt wird, was in der Liste stand, nicht die Stelle: Zeichnet React das Feld neu, während die Liste offen ist,
+ * rücken die Optionen um oder bekommen einen anderen Wert. Gibt es den Wert nicht mehr, geschieht nichts.
+ */
+function choose(select: HTMLSelectElement, option: HTMLOptionElement, value: string) {
+  const options = [...select.options];
+  const index = options.indexOf(option.value === value && options.includes(option) ? option : options.find((o) => o.value === value) ?? option);
+  const now = options[index];
+  if (!now || now.value !== value || now.disabled || (now.parentElement instanceof HTMLOptGroupElement && now.parentElement.disabled)) return;
   if (select.selectedIndex === index) return;
   select.selectedIndex = index;
   select.dispatchEvent(new Event("input", { bubbles: true }));
@@ -36,7 +42,8 @@ function choose(select: HTMLSelectElement, index: number) {
 
 export function openSelect(select: HTMLSelectElement) {
   current?.layer.close();
-  const { entries, active } = selectEntries(select, (i) => choose(select, i));
+  const values = new Map([...select.options].map((o) => [o, o.value]));
+  const { entries, active } = selectEntries(select, (o) => choose(select, o, values.get(o)!));
   if (!entries.length) return;
   const label = select.getAttribute("aria-label") ?? select.labels?.[0]?.textContent?.trim() ?? undefined;
   select.setAttribute("aria-expanded", "true");
