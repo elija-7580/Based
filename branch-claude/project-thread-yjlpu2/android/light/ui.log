@@ -80,9 +80,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798276178830.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798279211348.json
 
-BUILD SUCCESSFUL in 16s
+BUILD SUCCESSFUL in 23s
 67 actionable tasks: 67 up-to-date
 Performing Streamed Install
 Success
@@ -96,6 +96,63 @@ Night mode: no
 == row (light)
 == calendar (light)
 == mail (light)
+FAILED: mail (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in mail(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Missing: the options of the list
+Missing: Select
+Nothing can be chosen
+Missing: mail 1
+Missing: mail 2
+The choice does not count
+Missing: Mark read
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+
+Time: 150.833
+There was 1 failure:
+1) mail(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Missing: the options of the list
+Missing: Select
+Nothing can be chosen
+Missing: mail 1
+Missing: mail 2
+The choice does not count
+Missing: Mark read
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== requests (light)
+FAILED: requests (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in requests(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+A request is still open
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+
+Time: 63.394
+There was 1 failure:
+1) requests(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+A request is still open
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
 == chat (light)
 == panel (light)
 == looks (light)
