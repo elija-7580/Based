@@ -81,9 +81,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798305820211.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798306787548.json
 
-BUILD SUCCESSFUL in 18s
+BUILD SUCCESSFUL in 25s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -93,3 +93,63 @@ Night mode: no
 == firstStart (light)
 == start (light)
 == walk (light)
+FAILED: walk (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in walk(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Missing: capsule inbox
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+
+Time: 186.196
+There was 1 failure:
+1) walk(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Missing: capsule inbox
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== views (light)
+== lanes (light)
+== drawnViews (light)
+== page (light)
+== things (light)
+== row (light)
+== calendar (light)
+== mail (light)
+== mailWriting (light)
+== requests (light)
+== chat (light)
+== panel (light)
+== note (light)
+== graph (light)
+== board (light)
+== looks (light)
+FAILED: looks (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in looks(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The bars of the phone stay on a wide window
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+
+Time: 60.869
+There was 1 failure:
+1) looks(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+The bars of the phone stay on a wide window
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
