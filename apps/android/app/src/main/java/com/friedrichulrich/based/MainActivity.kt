@@ -100,9 +100,9 @@ class MainActivity : ComponentActivity() {
         wish = null
     }
 
-    override fun onCreate(state: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
-        super.onCreate(state)
+        super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         haptics = Haptics(applicationContext)
         shell = Shell(this, scope, haptics, bridge)
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    override fun onConfigurationChanged(next: Configuration) { super.onConfigurationChanged(next); paint(); settle() }
+    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); paint(); settle() }
 
     private fun night() = shell.look ?: (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
 

@@ -65,7 +65,7 @@ val bundleWeb by tasks.registering(Copy::class) {
     doFirst { check(dist.resolve("index.html").exists()) { "apps/web/dist is missing: BASED_AI_DEFAULT=on pnpm --filter @based/web build" } }
 }
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("web"))
-tasks.matching { it.name.matches(Regex("(merge|package|generate|lint).*(Assets|Lint.*|Model)")) }.configureEach { dependsOn(bundleWeb) }
+tasks.matching { it.name.matches(Regex("(merge|package|generate).*(Assets|Lint.*)|lint.*")) }.configureEach { dependsOn(bundleWeb) }
 
 dependencies {
     implementation(libs.androidx.core.ktx)
