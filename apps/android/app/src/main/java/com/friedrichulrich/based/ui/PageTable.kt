@@ -476,7 +476,7 @@ fun TableBar(shell: Shell, tables: PageTables, doc: PageDoc, modifier: Modifier 
     val sheet = doc.tables[spot.id] ?: return
     val colors = palette
     var more by remember(spot.id) { mutableStateOf(false) }
-    var way by remember(spot, more) { mutableStateOf(emptyList<String>()) }
+    var way by remember(spot, more) { mutableStateOf(emptyList<Pair<Int, String>>()) }
     Column(modifier) {
         // A menu would take the keyboard away, and with it the cell from under the eyes.
         if (more) Plate {
@@ -484,10 +484,10 @@ fun TableBar(shell: Shell, tables: PageTables, doc: PageDoc, modifier: Modifier 
                 val entries = remember(sheet.version, spot, colors) { tables.options(colors, sheet, spot.row, spot.col) }
                 val inside = entries.below(way)
                 if (inside?.label != null) PanelLine(inside.label, "chevron.backward", Modifier.fillMaxWidth()) { way = way.dropLast(1) }
-                (inside?.choices ?: entries).forEach { entry ->
+                (inside?.choices ?: entries).forEachIndexed { index, entry ->
                     val label = entry.label
                     if (label == null) Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(palette.line))
-                    else if (entry.enabled) PanelLine(label, if (entry.on == true) "checkmark" else entry.symbol ?: if (entry.choices != null) "chevron.forward" else null, Modifier.fillMaxWidth(), if (entry.danger) palette.danger else palette.text, entry.on == true, entry.swatch) { if (entry.choices != null) way = way + label else { more = false; entry.pick() } }
+                    else if (entry.enabled) PanelLine(label, if (entry.on == true) "checkmark" else entry.symbol ?: if (entry.choices != null) "chevron.forward" else null, Modifier.fillMaxWidth(), if (entry.danger) palette.danger else palette.text, entry.on == true, entry.swatch) { if (entry.choices != null) way = way + (index to label) else { more = false; entry.pick() } }
                 }
             }
         }

@@ -70,6 +70,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -202,8 +203,8 @@ class Entry(
     val swatch: Pair<Color, Color>? = null, val pick: () -> Unit = {},
 )
 
-/** The entry whose choices are shown after these steps into the menu. */
-fun List<Entry>.below(way: List<String>): Entry? = way.fold(null as Entry?) { at, label -> (if (at == null) this else at.choices.orEmpty()).firstOrNull { it.label == label } }
+/** The entry whose choices are shown after these steps into the menu. Two may have the same name, so a step is a place and a name. */
+fun List<Entry>.below(way: List<Pair<Int, String>>): Entry? = way.fold(null as Entry?) { at, (index, label) -> (if (at == null) this else at.choices.orEmpty()).getOrNull(index)?.takeIf { it.label == label } }
 
 /** The edge has the ink of the same colour, or the pale ones look alike. */
 @Composable
@@ -211,7 +212,7 @@ fun SwatchView(swatch: Pair<Color, Color>) = Box(Modifier.size(20.dp).background
 
 @Composable
 fun EntryMenu(open: Boolean, entries: List<Entry>, offset: IntOffset = IntOffset.Zero, close: () -> Unit) {
-    var way by remember(open) { mutableStateOf(emptyList<String>()) }
+    var way by remember(open) { mutableStateOf(emptyList<Pair<Int, String>>()) }
     val density = LocalDensity.current
     val at = with(density) { androidx.compose.ui.unit.DpOffset(offset.x.toDp(), offset.y.toDp()) }
     DropdownMenu(open && entries.isNotEmpty(), close, Modifier.widthIn(min = 220.dp, max = 320.dp), at, shape = RoundedCornerShape(18.dp), containerColor = palette.panel, shadowElevation = 10.dp) {
@@ -225,7 +226,7 @@ fun EntryMenu(open: Boolean, entries: List<Entry>, offset: IntOffset = IntOffset
                 if (index > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.line)
                 entry.heading?.takeIf { it.isNotEmpty() }?.let { Words(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Type.foot.semi(), palette.quiet) }
             } else MenuLine(entry) {
-                if (entry.choices != null) way = way + entry.label else { entry.pick(); if (!entry.stays) close() }
+                if (entry.choices != null) way = way + (index to entry.label) else { entry.pick(); if (!entry.stays) close() }
             }
         }
     }
@@ -331,7 +332,8 @@ fun CheckButton(store: Store, title: String, on: Boolean, done: (Boolean) -> Uni
         val next = !on
         said = next
         store.haptics.play(if (next) Haptics.Kind.Medium else Haptics.Kind.Light)
-        scope.launch { delay(350); done(next); delay(2000); said = null }
+        store.ticks.add { done(next) }
+        scope.launch { delay(2350); said = null }
     }.semantics { contentDescription = (if (ticked) "Reopen " else "Complete ") + title }, Alignment.Center) { StateDisc(if (ticked) "done" else "open", 23.dp) }
 }
 
@@ -413,6 +415,9 @@ fun ListRow(store: Store, part: Part, row: RowModel, lines: Int = 1, letter: Boo
     }
 }
 
+/** How far a row must be pushed to do its outer action: well beyond the place where its actions stand open, or closing them again would do it. */
+internal fun swipeEnd(width: Float, one: Float, count: Int): Float = maxOf(width * 0.55f, minOf(one * (count + 0.5f), width * 0.95f))
+
 /** Pushed aside, a row shows its quick actions. Pushed all the way, the outer one is done. */
 @Composable
 fun SwipeBox(store: Store, part: Part, row: RowModel, content: @Composable () -> Unit) {
@@ -429,7 +434,7 @@ fun SwipeBox(store: Store, part: Part, row: RowModel, content: @Composable () ->
         customActions = (leading + trailing).map { action -> CustomAccessibilityAction(action.label) { store.run(action, row, part); true } }
     }.draggable(rememberDraggableState { by ->
         val next = (at.value + by).coerceIn(if (trailing.isEmpty()) 0f else -width, if (leading.isEmpty()) 0f else width)
-        val far = abs(next) > width * 0.55f
+        val far = abs(next) > swipeEnd(width, one, if (next > 0) leading.size else trailing.size)
         if (far != past) { past = far; store.haptics.play(Haptics.Kind.Selection) }
         scope.launch { at.snapTo(next) }
     }, Orientation.Horizontal, onDragStopped = { speed ->
@@ -438,7 +443,7 @@ fun SwipeBox(store: Store, part: Part, row: RowModel, content: @Composable () ->
         past = false
         when {
             side.isEmpty() -> close()
-            abs(at.value) > width * 0.55f -> { store.run(side.first(), row, part); at.animateTo(0f) }
+            abs(at.value) > swipeEnd(width, one, side.size) -> { store.run(side.first(), row, part); at.animateTo(0f) }
             abs(at.value) > one * 0.5f && (speed == 0f || speed > 0 == at.value > 0 || abs(speed) < 400) -> at.animateTo(if (at.value > 0) open else -open, spring())
             else -> close()
         }
@@ -490,7 +495,7 @@ fun Refreshed(shell: Shell, part: Part, top: Dp, content: @Composable () -> Unit
 @Composable
 fun Follow(shell: Shell, name: String, state: LazyListState) {
     val edge = with(LocalDensity.current) { 44.dp.roundToPx() }
-    val gone by remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > edge } }
+    val gone by remember(state, edge) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > edge } }
     val open = shell.screen == name
     LaunchedEffect(gone, open) { if (open) shell.scrolled = gone }
     val first = remember { shell.tops }
@@ -501,7 +506,8 @@ fun Follow(shell: Shell, name: String, state: LazyListState) {
 @Composable
 fun Follow(shell: Shell, name: String, state: ScrollState, end: (() -> Int)? = null) {
     val edge = with(LocalDensity.current) { 44.dp.roundToPx() }
-    val gone by remember(state) { derivedStateOf { state.value > (end?.invoke() ?: edge) } }
+    val last by rememberUpdatedState(end)
+    val gone by remember(state, edge) { derivedStateOf { state.value > (last?.invoke() ?: edge) } }
     val open = shell.screen == name
     LaunchedEffect(gone, open) { if (open) shell.scrolled = gone }
     val first = remember { shell.tops }

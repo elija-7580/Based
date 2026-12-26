@@ -92,9 +92,25 @@ class Turns {
     fun clear() { held.clear(); all = emptyList(); chat = "" }
 }
 
+/** Ticks the hand has just set. Each is seen for a moment before the workspace hears of it and its row goes. Whatever the hand
+ *  does next waits behind it: the screen that takes the tick may be gone by then. */
+class Ticks(private val scope: CoroutineScope, private val seen: Long = 350) {
+    private class Tick(val tell: () -> Unit)
+    private val waiting = ArrayList<Tick>()
+    /** What a tick says itself must not hurry the ones behind it. */
+    private var telling = false
+
+    fun add(tell: () -> Unit) { val tick = Tick(tell); waiting += tick; scope.launch { delay(seen); if (waiting.remove(tick)) say(tick) } }
+    fun flush() { while (!telling && waiting.isNotEmpty()) say(waiting.removeAt(0)) }
+    private fun say(tick: Tick) { telling = true; try { tick.tell() } finally { telling = false } }
+}
+
 /** The screens Compose draws, always as the workspace last described them. The same rules as ScreenStore.swift. */
 @Stable
-class Store(private val scope: CoroutineScope, val haptics: Haptics, private val call: (values: List<Any?>, done: ((JsonElement?) -> Unit)?) -> Unit) {
+class Store(private val scope: CoroutineScope, val haptics: Haptics, private val send: (values: List<Any?>, done: ((JsonElement?) -> Unit)?) -> Unit) {
+    val ticks = Ticks(scope)
+    private fun call(values: List<Any?>, done: ((JsonElement?) -> Unit)?) { ticks.flush(); send(values, done) }
+
     /** A row waiting for its day. */
     class Dating(val row: RowModel, val action: RowAction)
 
