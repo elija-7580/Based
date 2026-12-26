@@ -261,7 +261,8 @@ class BasedUITest {
         type("lease")
         pause(1.2)
         photo("10b-search-results")
-        press("native-back", "back")
+        row("Cancel")
+        check(wait(id("tab-home")) != null, "The search did not lead back to Home")
         photo("14-home-again")
     }
 

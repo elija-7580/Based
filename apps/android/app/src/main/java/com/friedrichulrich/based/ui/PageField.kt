@@ -126,7 +126,11 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
             listOf(textSelectHandle, textSelectHandleLeft, textSelectHandleRight).forEach { it?.mutate()?.setTint(ink.palette.accent.toArgb()) }
         }
         addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
+                // "## " becomes a heading where the edit ends. Whoever types on faster than it goes out would lose that.
+                val held = pending ?: return
+                if (!applying && held.end in held.from + 1..s.length && s[held.end - 1] in " -`*~_") flush()
+            }
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
                 if (applying || before == 0 && count == 0) return
                 pending = pending?.and(start, before, count) ?: Typed(start, start + before, start + count)
