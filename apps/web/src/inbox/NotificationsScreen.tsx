@@ -38,8 +38,9 @@ import { categoryIcon, inboxCircle, inboxCountLabel, inboxKey, inboxLines, inbox
 import { openTalkOn } from "../components/PageDiscussion.js";
 import { inboxTicker } from "./ticker.js";
 import { ApprovalDialog } from "./ApprovalDialog.js";
+import { useFilingQueue } from "../phone/filingQueue.js";
 import { PhoneRequest } from "../phone/PhoneApprovals.js";
-import { nativeRows, nativeScreens, useNativePart } from "../mobile/nativeScreens.js";
+import { nativeRows, nativeScreens, symbolLead, useNativePart, type NativeSection } from "../mobile/nativeScreens.js";
 import { inboxSections, type InboxFrame } from "./nativeInboxList.js";
 import { InboxApproval, useAskedRun, useInboxApproval } from "./InboxApproval.js";
 import { SuggestionQueue } from "./ForYouScreen.js";
@@ -309,13 +310,14 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
 
   const listed = drawn && (!current || !!sheet);
   const nativeFrame: InboxFrame | undefined = listed ? { title: "Inbox", views, view, onView: (v) => { setView(v as InboxView); setSelected(undefined); }, onRefresh: async () => { await client.syncNow(); await inboxTicker(client).tick(); } } : undefined;
-  const nativeList = nativeRows();
+  const nativeList = nativeRows(), queue = useFilingQueue();
+  const filed: NativeSection[] = queue ? [{ id: "filing", title: "Quick notes", rows: [nativeList.row({ id: "filing-queue", title: queue.title, lead: symbolLead("inbox"), ...(queue.count ? { end: String(queue.count) } : {}) }, queue.open)] }] : [];
   useNativePart("inbox", !nativeFrame || view === "suggestions" || !snap ? undefined : {
     title: nativeFrame.title, views, view, ...(view === "all" ? { filters: FILTERS.map((f) => ({ id: f.id, label: f.label })), filter } : {}),
-    sections: inboxSections(lines, now, captures).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [
+    sections: [...inboxSections(lines, now, captures).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [
       { id: "done", ...(waits(of) ? { label: "Hide", symbol: "eye.slash", quiet: true as const } : { label: "Done", symbol: "checkmark" }), edge: "trailing", leaves: true, run: () => done(of) },
       { id: "open", label: "Open", symbol: "arrow.up.forward", edge: "leading", run: () => open(of) },
-    ])) })),
+    ])) })), ...filed],
     ...(rows.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),
   }, { ...nativeList.on, view: nativeFrame?.onView ?? (() => undefined), filter: setFilter, refresh: nativeFrame?.onRefresh ?? (() => undefined) });
 

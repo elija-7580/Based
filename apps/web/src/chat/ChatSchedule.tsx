@@ -4,6 +4,7 @@ import { deviceTimeZone, MAIN_AGENT_ID, type AgentSnapshot } from "@based/brain"
 import { BasedButton, BasedCheck, BasedInlineForm, BasedField, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { useNow } from "../home/hooks.js";
+import { useNativeForm } from "../mobile/nativeForm.js";
 import { isGuest } from "../shell/guest.js";
 import type { StoreClient } from "../worker/client.js";
 import { aiConfig } from "./aiConfig.js";
@@ -20,7 +21,7 @@ interface Props {
   manage: (id?: string) => void;
 }
 
-export function ChatSchedule({ client, snap, initial, projectID, close, manage }: Props) {
+function useSchedule({ client, snap, initial, projectID }: Pick<Props, "client" | "snap" | "initial" | "projectID">) {
   const [prompt, setPrompt] = useState(initial);
   const [timing, setTiming] = useState(() => tomorrow(new Date()));
   const [zone] = useState(() => deviceTimeZone() ?? "UTC");
@@ -65,20 +66,32 @@ export function ChatSchedule({ client, snap, initial, projectID, close, manage }
       setError(e instanceof Error ? e.message : "Could not save. Try again.");
     } finally { setBusy(false); }
   };
+  const runner = [project ? project.name + " · " : "", agents.length ? "" : "Main agent · ", model?.title ?? (server ? "Server model" : "No task model available")].join("");
+  const where = (server ? "Runs on your server, even when Based is closed." : choice ? "Keep Based open on this device for the run." : "Set up a task model and keep Based open.") + " The agent uses its own permissions.";
+  return { prompt, setPrompt: (v: string) => { setPrompt(v); setError(""); }, timing, change, next, agent, pickAgent: (v: string) => { setAgent(v); setError(""); },
+    people: agents.length ? [{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map(a => ({ id: a.id, label: a.name }))] : [], runner, where,
+    billed: !!billing, allowed: approved === billing, allow: (ok: boolean) => { approve(ok ? billing : ""); setError(""); }, error, busy, saved, submit,
+    ready: !!next.when && !!prompt.trim() && !!selected && (!billing || approved === billing) };
+}
+
+const LATER = "Find results in Agents → Runs. Your chat draft stays here.";
+
+export function ChatSchedule({ close, manage, ...given }: Props) {
+  const s = useSchedule(given), { timing, change, next, saved, busy } = s;
   if (saved) return <BasedInlineForm title="Task scheduled" onClose={close} testID="chat-scheduled"
     actions={<><BasedButton label="Manage schedule" variant="ghost" onClick={() => manage(saved.id)} />
       <BasedButton label="Done" variant="primary" onClick={close} /></>}>
     <p role="status">Next run · {saved.label}</p>
-    <p className="t-desc">Find results in Agents → Runs. Your chat draft stays here.</p>
+    <p className="t-desc">{LATER}</p>
   </BasedInlineForm>;
-  return <BasedInlineForm title="Schedule task" onClose={close} busy={busy} onSubmit={() => void submit()} testID="chat-schedule"
+  return <BasedInlineForm title="Schedule task" onClose={close} busy={busy} onSubmit={() => void s.submit()} testID="chat-schedule"
     actions={<>
       <BasedButton label="All routines" variant="ghost" disabled={busy} onClick={() => manage()} />
       <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={close} />
       <BasedButton label="Schedule" keys="Mod+Enter" variant="primary" busy={busy}
-        disabled={!next.when || !prompt.trim() || !selected || (!!billing && approved !== billing)} onClick={() => void submit()} />
+        disabled={!s.ready} onClick={() => void s.submit()} />
     </>}>
-    <BasedTextArea label="Task" value={prompt} onChange={v => { setPrompt(v); setError(""); }} rows={2}
+    <BasedTextArea label="Task" value={s.prompt} onChange={s.setPrompt} rows={2}
       placeholder="Summarize my meetings for the day" hint="The agent receives the task without chat history." />
     <section className="chat-timing">
       <BasedPicker label="Repeat" options={[...repeats]} value={timing.repeat} onChange={repeat => change({ repeat: repeat as Timing["repeat"] })} />
@@ -88,14 +101,50 @@ export function ChatSchedule({ client, snap, initial, projectID, close, manage }
       <BasedField label="Time" placeholder="09:00" value={timing.time} onChange={time => change({ time })} />
     </section>
     <p className="t-desc" role="status">{next.error ?? "Next run · " + next.label}</p>
-    {agents.length > 0 && <BasedPicker label="Run by" options={[{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map(a => ({ id: a.id, label: a.name }))]}
-      value={agent} onChange={v => { setAgent(v); setError(""); }} />}
+    {s.people.length > 0 && <BasedPicker label="Run by" options={s.people} value={s.agent} onChange={s.pickAgent} />}
     <section className="chat-runner">
-      <strong>{project ? project.name + " · " : ""}{!agents.length && "Main agent · "}{model?.title ?? (server ? "Server model" : "No task model available")}</strong>
-      <p className="t-desc">{server ? "Runs on your server, even when Based is closed." :
-        choice ? "Keep Based open on this device for the run." : "Set up a task model and keep Based open."} The agent uses its own permissions.</p>
+      <strong>{s.runner}</strong>
+      <p className="t-desc">{s.where}</p>
     </section>
-    {billing && <BasedCheck checked={approved === billing} label="Allow possible API charges for each run" onChange={ok => { approve(ok ? billing : ""); setError(""); }} />}
-    {error && <p className="chat-error t-desc" role="alert">{error}</p>}
+    {s.billed && <BasedCheck checked={s.allowed} label="Allow possible API charges for each run" onChange={s.allow} />}
+    {s.error && <p className="chat-error t-desc" role="alert">{s.error}</p>}
   </BasedInlineForm>;
 }
+
+/** Dasselbe als Blatt der iPhone-App: Tag und Uhrzeit wählt man dort mit den Rädern von iOS. */
+export function NativeSchedule({ close, manage, ...given }: Props) {
+  const s = useSchedule(given), { timing, saved } = s;
+  useNativeForm(saved ? {
+    id: "chat-scheduled", title: "Task scheduled", half: true, close: "Done", lead: { title: "Next run", lines: [saved.label, LATER] },
+    sections: [{ id: "more", items: [{ kind: "button", id: "manage", label: "Manage schedule" }] }],
+  } : {
+    id: "chat-schedule", title: "Schedule task", ...(s.prompt.trim() ? { dirty: true as const } : {}), save: { label: "Schedule", ...(s.ready ? {} : { disabled: true as const }) }, ...(s.busy ? { busy: true as const } : {}), ...(s.error ? { error: s.error } : {}),
+    sections: [
+      { id: "task", note: "The agent receives the task without chat history.", items: [{ kind: "text", id: "prompt", label: "Task", value: s.prompt, placeholder: "Summarize my meetings for the day", long: true, ...(given.initial ? {} : { focus: true as const }) }] },
+      { id: "when", title: "When", note: s.next.error ?? "Next run · " + s.next.label, items: [
+        { kind: "pick", id: "repeat", label: "Repeat", value: timing.repeat, choices: [...repeats] },
+        ...(timing.repeat === "weekly" ? [{ kind: "pick" as const, id: "day", label: "Day", value: timing.day, choices: weekdays }] : []),
+        ...(timing.repeat === "monthly" ? [{ kind: "pick" as const, id: "monthDay", label: "Day of month", value: timing.monthDay, choices: MONTH_DAYS }] : []),
+        timing.repeat === "once" ? { kind: "date", id: "at", label: "Date", value: timing.date, time: timing.time } : { kind: "time", id: "time", label: "Time", value: timing.time },
+      ] },
+      { id: "who", title: "Runs", note: s.where, items: [
+        ...(s.people.length ? [{ kind: "pick" as const, id: "agent", label: "Run by", value: s.agent, choices: s.people }] : []),
+        { kind: "info", id: "model", label: s.people.length ? "Model" : "Run by", value: s.runner },
+        ...(s.billed ? [{ kind: "toggle" as const, id: "charges", label: "Allow possible API charges for each run", on: s.allowed }] : []),
+      ] },
+      { id: "all", items: [{ kind: "button", id: "all", label: "All routines" }] },
+    ],
+  }, {
+    close, save: s.submit, press: (id) => manage(id === "manage" ? saved?.id : undefined),
+    set: (id, value) => {
+      const text = String(value);
+      if (id === "prompt") s.setPrompt(text);
+      else if (id === "agent") s.pickAgent(text);
+      else if (id === "charges") s.allow(value === true);
+      else if (id === "at") { const [date = "", time = timing.time] = text.split(" "); s.change({ date, time }); }
+      else s.change({ [id]: text });
+    },
+  });
+  return null;
+}
+const MONTH_DAYS = Array.from({ length: 31 }, (_, i) => ({ id: String(i + 1), label: String(i + 1) }));

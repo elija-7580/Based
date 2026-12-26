@@ -17,6 +17,7 @@ import { devViewPref, syncConfig } from "../shell/storage.js";
 import { listedSettingsPages, resolveSettingsPage, searchSettings, settingsDeeper, settingsHome, settingsHost, settingsNavigation, settingsParent, settingsParts, SETTINGS_PAGES, visibleSettingsPages, type SettingsHit } from "../shell/settings.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { isGuest } from "../shell/guest.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { NARROW_WINDOW } from "../components/Sidebar.js";
 import { SYNC_LABEL } from "../shell/syncText.js";
 import { AstryxKit } from "./settings/AstryxKit.js";
@@ -66,6 +67,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
   const pages = listedSettingsPages(visibleSettingsPages(SETTINGS_PAGES, view).filter((p) => settingsPageVisible(p.id)), settingsRegistry, view);
   const groups = settingsNavigation(pages);
   const kit = pageID === "kit";
+  const entered = useRef(pageID);
   // `asked` ist die Seite der Adresse, `page` die, auf der ihre Abschnitte stehen (#prefs-import → General).
   const asked = resolveSettingsPage(pageID, pages);
   const page = settingsHost(asked, pages);
@@ -201,7 +203,9 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
     sync: isGuest() ? "Shared link" : SYNC_LABEL[state.status.state],
     connections: "Mail & calendar",
   } : {};
-  const backTo = parent ? { label: parent.title, page: parent.id } : { label: "Settings", page: undefined };
+  // Wer von einem anderen Schirm hierher geführt wurde („Set up a model“ im Chat), kommt in der iPhone-App dorthin zurück.
+  const direct = nativeScreens() && !!pageID && pageID === entered.current && page.id === asked.id;
+  const backTo = parent && !direct ? { label: parent.title, page: parent.id } : { label: "Settings", page: undefined };
   const nav = (
     <VStack gap={3}>
       <span className="settings-leave"><BasedButton label="Back" variant="ghost" icon={<Icon name="back" size={16} />} onClick={onClose} /><strong className="t-section">Settings</strong></span>
@@ -239,7 +243,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
           {kit ? <AstryxKit /> : (
             <VStack key={page.id} gap={6} className="settings-page" data-testid="settings-page" data-page={page.id}>
               {narrow || parent ? <span className="settings-back"><BasedButton label={backTo.label} variant="ghost" icon={<Icon name="back" size={16} />}
-                onClick={() => onNavigate({ name: "settings", ...(backTo.page ? { page: backTo.page } : {}) })} /></span> : null}
+                onClick={() => direct ? onClose() : onNavigate({ name: "settings", ...(backTo.page ? { page: backTo.page } : {}) })} /></span> : null}
               <div ref={header} className="settings-title" tabIndex={-1}>
                 <VStack gap={1}>
                   <Heading level={1}>{page.title}</Heading>

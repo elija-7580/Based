@@ -28,9 +28,13 @@ struct FormModel: Decodable, Equatable {
         let fills: String?; let problem: String?
         /// Text with formatting: its lines, and a number that moves on when the workspace changes them. A `frame` only has the number.
         let lines: [MailLine]?; let rev: Int?
+        /// An `info` that leads to another page of the sheet: name and value stay, a chevron ends the row.
+        let more: Bool?
     }
     let id: String; let title: String; let lead: Lead?; let sections: [Part]
     let save: Save?; let close: String?; let busy: Bool?; let error: String?; let half: Bool?; let dirty: Bool?; let search: Search?; let tabs: Tabs?
+    /// One page deeper: what the chevron at the top left presses.
+    let back: String?
 }
 
 struct FormSheet: View {
@@ -67,13 +71,20 @@ struct FormSheet: View {
     }
 
     @ToolbarContentBuilder private func buttons(_ form: FormModel) -> some ToolbarContent {
+        // One page deeper the left side leads back; the sheet itself closes there again.
+        if let back = form.back {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { Haptics.shared.play(.soft); rest(); store.act(.form, seat: form.id, "press", back) } label: { Image(systemName: "chevron.backward").accessibilityLabel("Back") }
+                    .tint(.primary).disabled(form.busy == true).accessibilityIdentifier("form-back")
+            }
+        }
         let label = form.close ?? (form.save == nil ? "Done" : "Cancel")
-        ToolbarItem(placement: label == "Done" ? .confirmationAction : .cancellationAction) {
+        if form.back == nil || form.save == nil { ToolbarItem(placement: label == "Done" ? .confirmationAction : .cancellationAction) {
             Button { Haptics.shared.play(.soft); rest(); store.act(.form, seat: form.id, "close") } label: {
                 if label == "Close" { Image(systemName: "xmark").accessibilityLabel("Close") } else { Text(label) }
             }
             .tint(.primary).disabled(form.busy == true && form.save != nil)
-        }
+        } }
         if let save = form.save {
             ToolbarItem(placement: .confirmationAction) {
                 if form.busy == true { ProgressView() } else {
@@ -192,7 +203,10 @@ struct FormRow: View {
         case "frame": MailWeb(store: store, part: part, message: item.id, rev: String(item.rev ?? 0), paper: false, follow: { UIApplication.shared.open($0) }).accessibilityElement(children: .contain).accessibilityLabel(item.label)
         case "toggle":
             Answer(value: item.on == true) { store.act(part, seat: seat, "set", item.id, $0) } content: { on in
-                Toggle(isOn: on) { name }.tint(Palette.action)
+                HStack(spacing: 4) {
+                    Toggle(isOn: on) { name }.tint(Palette.action)
+                    if let row = item.row, let actions = row.actions, !actions.isEmpty { FormLine(store: store, part: part, item: item, row: row).more(actions) }
+                }
             }
         case "pick":
             Answer(value: item.value ?? "") { store.act(part, seat: seat, "set", item.id, $0) } content: { chosen in
@@ -225,6 +239,7 @@ struct FormRow: View {
             NavigationLink { FindPage(store: store, part: part, seat: seat, item: item) } label: { LabeledContent { Text(item.value ?? "").lineLimit(1) } label: { name } }
         case "chips": chips
         case "date": DayField(label: item.label, value: item.value, time: item.time, min: item.min, none: item.none) { store.act(part, seat: seat, "set", item.id, $0) }
+        case "time": TimeField(label: item.label, value: item.value) { store.act(part, seat: seat, "set", item.id, $0) }
         case "people": FormPeople(store: store, part: part, item: item, focus: focus)
         case "info": info
         case "row": if let row = item.row { FormLine(store: store, part: part, item: item, row: row) }
@@ -285,15 +300,15 @@ struct FormRow: View {
         if item.link == true {
             Button { press(item) } label: {
                 HStack(spacing: 12) {
-                    let text = part == .panel ? item.label : item.value ?? item.label
+                    let leads = part == .panel || item.more == true, text = leads ? item.label : item.value ?? item.label
                     Group {
                         if let symbol = item.symbol { Label { Text(text) } icon: { Image(sign: symbol).foregroundStyle(Sign.isLogo(symbol) ? Color.primary : Palette.quiet) } } else { Text(text) }
                     }
                     .multilineTextAlignment(.leading)
                     // The name only takes what it needs, so the value stays whole as long as there is room.
                     Spacer(minLength: 0)
-                    if part == .panel, let value = item.value { Text(value).foregroundStyle(Palette.quiet).lineLimit(1) }
-                    Image(systemName: part == .panel ? "chevron.right" : "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet)
+                    if leads, let value = item.value { Text(value).foregroundStyle(Palette.quiet).lineLimit(1) }
+                    Image(systemName: leads ? "chevron.right" : "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet)
                 }
                 .contentShape(Rectangle())
             }
@@ -552,6 +567,29 @@ private struct FormText: View {
         .onChange(of: item.value) { _, new in
             let new = new ?? ""
             if let at = told.lastIndex(of: new) { told.removeFirst(at + 1) } else if new != text { told = [new]; text = new }
+        }
+    }
+}
+
+/// A time of day on its own ("09:00"), for what repeats.
+struct TimeField: View {
+    let label: String
+    let value: String?
+    let tell: (String) -> Void
+
+    private var date: Date {
+        let parts = (value ?? "").split(separator: ":").compactMap { Int($0) }
+        return Date(timeIntervalSince1970: parts.count == 2 ? Double(parts[0] * 3600 + parts[1] * 60) : 9 * 3600)
+    }
+
+    var body: some View {
+        Answer(value: date) { new in
+            let minutes = Int(new.timeIntervalSince1970 / 60) % 1440
+            tell(String(format: "%02d:%02d", minutes / 60, minutes % 60))
+        } content: { date in
+            DatePicker(label, selection: date, displayedComponents: .hourAndMinute)
+                .datePickerStyle(.compact).tint(Palette.action)
+                .environment(\.timeZone, .gmt).environment(\.calendar, DayNumber.calendar).environment(\.locale, Locale(identifier: "en_GB"))
         }
     }
 }

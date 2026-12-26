@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { BasedButton, BasedField } from "@based/ui/astryx";
-import { isInvitation, parsePairingLink } from "../shell/pairing.js";
+import { isInvitation, linkLike, parsePairingLink, typingLink } from "../shell/pairing.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
 import { assertEmptyDevice, inspectWorkspace, joinTarget, PairingUnreachable } from "../shell/join.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn } from "../shell/account.js";
@@ -68,9 +68,13 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     setUrl("config" in incoming ? incoming.config.url : "");
     setToken("config" in incoming ? incoming.config.token : "");
   });
+  const typeAddress = (input: string) => {
+    if (!typingLink(url, input)) return changeAddress(input);
+    forget(); setUrl(input); setToken(""); setError("");
+  };
   const changeAddress = (input: string) => {
     const pair = parsePairingLink(input);
-    const badLink = !pair && /^(based:\/\/|#pair\?)|#pair\?/i.test(input.trim());
+    const badLink = !pair && linkLike(input);
     forget();
     setUrl(pair?.url ?? (badLink ? "" : input));
     setToken(pair?.token ?? "");
@@ -97,8 +101,11 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     await assertEmptyDevice();
     if (!globalThis.indexedDB) throw new Error("Device storage is unavailable.");
   };
+  const typed = linkLike(url);
   const connect = async () => {
     if (busy) return;
+    // Ein getippter Link steht noch als Text da: jetzt lesen, die Adresse zeigen und noch einmal bestätigen lassen.
+    if (typed) return changeAddress(url);
     setBusy(true);
     setError("");
     try {
@@ -152,7 +159,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   // Dieselben Felder und Wege für die iPhone-App (mobile/nativeStart.ts).
   const off = waiting ? { disabled: true as const } : {};
   const fields: (NativeStartField & { set: (value: string) => void })[] = !join ? [] : [
-    { id: "url", label: "Server address or pairing link", value: url, keys: "url", ...off, set: changeAddress },
+    { id: "url", label: "Server address or pairing link", value: url, keys: "url", ...off, set: typeAddress },
     ...(ticket ? [] : company.waiting ? (company.code?.field ? [{ id: "company", label: company.code.field.label, value: company.code.field.value, placeholder: company.code.field.placeholder, keys: "code" as const, focus: true as const, ...(company.busy ? off : {}), set: company.code.field.set }] : [])
       : byAccount ? [
         ...(mode === "invite" ? [] : [{ id: "email", label: "Email", value: login, keys: "email" as const, fill: "username" as const, ...off, set: setLogin }]),
@@ -172,7 +179,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     id: "question", tone: "sun", figure: "run", logo: true, whole: true, ...QUESTION,
     buttons: [{ id: "begin", label: "Start on this device", primary: true }, { id: "join", label: "Open an existing workspace" }],
   };
-  const canSend = company.waiting ? !!company.code?.field?.value.trim() && !company.busy : !waiting && !!url.trim() && ready;
+  const canSend = company.waiting ? !!company.code?.field?.value.trim() && !company.busy : !waiting && !!url.trim() && (typed || ready);
   const opened: NativeStartStep = {
     id: "join", tone: "sun", figure: "plug", title: OPEN_TITLE, lead, ...(waiting || company.waiting ? {} : { back: "question" }), foot,
     fields: fields.map(({ set: _, ...field }) => field), tools: tools.map(({ run: _, ...t }) => t), ...(scannable && !waiting ? { link: true as const } : {}),
@@ -205,7 +212,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       </header>
       {join ? <form className="welcome-tour" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         {scannable ? <ScanPairing disabled={waiting} onLink={changeAddress} /> : null}
-        <BasedField label="Server address or pairing link" autoFocus={!ticket && !native && !globalThis.matchMedia?.("(pointer: coarse)").matches} autoComplete="off" disabled={waiting} value={url} onChange={changeAddress} />
+        <BasedField label="Server address or pairing link" autoFocus={!ticket && !native && !globalThis.matchMedia?.("(pointer: coarse)").matches} autoComplete="off" disabled={waiting} value={url} onChange={typeAddress} />
         {ticket ? null : company.waiting ? company.panel() : byAccount ? <>
           {mode === "invite" ? <BasedField label="Invite or reset code" autoComplete="off" disabled={waiting} value={code} onChange={setCode} placeholder="bdi_…" />
             : <BasedField label="Email" type="email" inputMode="email" autoComplete="username" disabled={waiting} value={login} onChange={setLogin} />}
@@ -231,7 +238,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         {problem ? <p role="alert" className="t-desc dialog-error">{problem}</p> : null}
         {!pairing.code ? <footer className="tour-actions">
           <BasedButton label="Back" type="button" variant="ghost" disabled={waiting} onClick={leave} />
-          {company.waiting ? null : <BasedButton label={submitLabel} type="submit" variant="primary" busy={busy} disabled={waiting || !url.trim() || !ready} />}
+          {company.waiting ? null : <BasedButton label={submitLabel} type="submit" variant="primary" busy={busy} disabled={waiting || !url.trim() || !(typed || ready)} />}
         </footer> : null}
       </form> : <div className="welcome-choices">
         <BasedButton label="Start on this device" variant="primary" onClick={begin} />

@@ -26,7 +26,7 @@ import { PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.
 import { LocalSyncAction, SyncAgentActions } from "../../desktop/SyncActions.js";
 import { localServer } from "../../desktop/localServer.js";
 import { WebDevices } from "../../desktop/TailnetGroup.js";
-import { isInvitation, parsePairingLink } from "../../shell/pairing.js";
+import { isInvitation, linkLike, parsePairingLink, typingLink } from "../../shell/pairing.js";
 import { deviceDenied } from "../../shell/syncProblem.js";
 import { NotifyAboutSection, NotifyDeviceSection, NotifyMoreSection } from "./NotificationsSection.js";
 import { TriageSettings } from "../../inbox/TriageSettings.js";
@@ -53,6 +53,7 @@ import { PhoneSection } from "./PhoneSection.js";
 import { PHONE_LAYOUT_QUERY } from "../../phone/usePhoneLayout.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn, type AccountInfo } from "../../shell/account.js";
 import { clockSkewText } from "./clockSkew.js";
+import { nativeScreens } from "../../mobile/nativeScreens.js";
 import { AiSettingsSection } from "../../chat/AiSettingsSection.js";
 import { featureVisible, productBlurb, productName, workspaceNameHint } from "../../shell/beta.js";
 import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
@@ -199,9 +200,13 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     setURL("config" in invitation ? invitation.config.url : "");
     setToken("config" in invitation ? invitation.config.token : "");
   });
+  const typeAddress = (input: string) => {
+    if (!typingLink(url, input)) return changeAddress(input);
+    forgetCredentials(); setToken(""); setURL(input); setError(undefined);
+  };
   const changeAddress = (input: string) => {
     const pair = parsePairingLink(input);
-    const invalid = !pair && /^(based:\/\/|#pair\?)|#pair\?/i.test(input.trim());
+    const invalid = !pair && linkLike(input);
     const next = pair?.url ?? (invalid ? "" : input);
     if (pair || sameAddress(next) !== sameAddress(url)) forgetCredentials();
     setToken(pair?.token ?? "");
@@ -263,6 +268,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   };
   const connect = (confirmed = false) => {
     if (connected || saving) return;
+    if (linkLike(url)) return changeAddress(url);
     if (!signingIn && isInvitation(token) && !confirmed) {
       const form = validateSyncForm({ url, token });
       return form.ok ? setReview(true) : setError(form.error);
@@ -325,7 +331,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       <form onSubmit={(e) => { e.preventDefault(); connect(); }} noValidate>
         <VStack gap={4}>
           <BasedField label="Server URL" type="url" autoComplete="off" placeholder="https://based.example.com" value={url} disabled={saving || connected}
-            onChange={changeAddress} {...(error ? { error } : {})}
+            onChange={typeAddress} {...(error ? { error } : {})}
             hint={connected ? (status.sync ?? status.state) === "offline" ? "Sync resumes when the server is online." : "Disconnect to use another server." : ticket ? "Check this address before approving access." : "Paste a pairing link, or enter the server URL and the code from your other device."} />
           {pairing.code ? <PairingCode {...pairing} /> : null}
           {company.waiting ? company.panel() : signingIn && url.trim() ? <>
@@ -344,7 +350,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
               </>
             ) : (
               company.waiting ? <BasedButton label="Cancel" variant="ghost" type="button" disabled={company.busy} onClick={company.cancel} /> : !pairing.code ? <>
-                <BasedButton label={!signingIn ? "Connect" : recover ? "Reset password" : "Sign in"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || (signingIn ? !login.trim() || !password || (recover && !code.trim()) || second.missing : !token.trim())} />
+                <BasedButton label={!signingIn ? "Connect" : recover ? "Reset password" : "Sign in"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || !linkLike(url) && (signingIn ? !login.trim() || !password || (recover && !code.trim()) || second.missing : !token.trim())} />
                 {signingIn && companyName ? <BasedButton label={`Sign in with ${companyName}`} type="button" disabled={saving || company.busy} onClick={() => {
                   setError(undefined);
                   let server: string;
@@ -938,6 +944,6 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "notify-more", page: "notifications", title: "Related", order: 30, ai: true, component: NotifyMoreSection });
   registerSettingsSection({ id: "capture-triage", page: "agent-work", title: "Inbox captures", order: 40, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
   registerSettingsSection({ id: "background-work", page: "agent-work", title: "Background work", order: 30, ai: true, component: (p: SettingsSectionProps) => <Group><BackgroundWork {...p} /></Group>, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
-  registerSettingsSection({ id: "ai-providers", page: "agents", title: "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
+  registerSettingsSection({ id: "ai-providers", page: "agents", title: nativeScreens() ? "Chat" : "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
   registerSettingsSection({ id: "about", page: "about", title: "Licenses and source", order: 40, component: AboutSection, keywords: ["License", "Third-party licenses", "Source code", "Fonts", "Icons", "Open source"] });
 }

@@ -35,7 +35,12 @@ describe("Willkommensseite beim Verbinden", () => {
 
   it("erkennt auch die unberührte Seite früherer Fassungen, eine geänderte Zeile darin nicht", () => {
     const former: Record<string, string> = {
-      "Create a page with Create at the top of the sidebar": "Create a page with + next to Private in the sidebar",
+      "Create your first page. The button is at the top of the sidebar, on a phone at the bottom right.": "Create a page with + next to Private in the sidebar",
+      "Find any page with Search. With a keyboard, press ⌘K or Ctrl+K.": "Press ⌘K (Ctrl+K) to find any page",
+      "Put pages inside other pages. On a computer, drag them onto each other in the sidebar.": "Nest pages by dragging them onto each other in the sidebar.",
+      "Right-click a page to rename or move it. On a phone, touch and hold it.": "Right-click a page in the sidebar to rename, move or set it as Home.",
+      "Move a block by the handle next to it, on a phone with the arrows above the keyboard.": "Drag the handle next to a block to move it.",
+      "Create one by typing / in a page. On a computer, ⌘N offers it too.": "Create one with ⌘N, then choose Database.",
       "Find all your pages in the Library": "Drag pages in the sidebar to reorder or nest them",
       "People and files, next to your pages in the Library. Meetings are in the Calendar.": "People, calls and files, under More in the sidebar.",
       "Based works without an account. Your workspace lives in a file on this device and nothing leaves it unless you ask.": "Based works without an account. Your workspace lives in a file on this Mac and nothing leaves it unless you ask.",
@@ -55,7 +60,7 @@ describe("Willkommensseite beim Verbinden", () => {
           }
         }
       });
-      expect(seen.size).toBe(section ? 4 : 3);
+      expect(seen.size).toBe(section ? 9 : 8);
       expect(untouchedWelcome(store)).toBe(id);
       store.transact("t", (tx) => tx.update(store.children("b:" + guides[0]!)[1]!, (b) => { b.text = "Mine"; }));
       expect(untouchedWelcome(store)).toBeUndefined();

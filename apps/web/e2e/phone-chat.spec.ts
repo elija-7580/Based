@@ -233,3 +233,53 @@ test("Artefakt: eine Karte im Gespräch, offen zeigt es das Web, danach steht da
   await back(page);
   await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
 });
+
+// Elijá 26.12.2026: „Verbuggef“, „passt das absolut nicht zum Design“. Hier stand die Fassung vom Desktop samt Schreibfeld, ohne Weg zurück.
+test("Einstellungen des Chats sind ein Schirm von iOS, zurück geht es ins Gespräch @smoke", async ({ page }) => {
+  await newChat(page, [{ text: "Sunny." }]);
+  await act(page, "chat", "type", "How is Lisbon?", 14);
+  await act(page, "chat", "send", "How is Lisbon?");
+  await expect.poll(() => words(page)).toBe("Sunny.");
+  await act(page, "chat", "type", "And tomorrow?", 13);
+  await pick(page, "Chat settings…");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:settings/agents");
+  expect((await bars(page))!).toMatchObject({ covered: false });
+  await expect(page.locator(".chat-composer")).toHaveCount(0);
+  await back(page);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
+  await expect.poll(() => words(page)).toBe("Sunny.");
+  expect((await chat(page))!.field.draft.text).toBe("And tomorrow?");
+  // Ebenso aus der Wahl des Modells.
+  await act(page, "chat", "model");
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Model");
+  const more = ((await part(page, "form"))!.sections as unknown as { items: { id: string; label: string }[] }[]).flatMap((s) => s.items).find((x) => x.label === "Models and providers…")!;
+  await act(page, "form", "press", more.id);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:settings/agents");
+});
+
+test("Eine Aufgabe planen ist ein Blatt mit Tag und Uhrzeit von iOS", async ({ page }) => {
+  await newChat(page, []);
+  await act(page, "chat", "type", "Summarize my mail", 17);
+  await act(page, "chat", "menu", "schedule");
+  type Form = { id: string; title: string; save?: { label: string; disabled?: true }; lead?: { lines: string[] }; sections: { note?: string; items: { id: string; kind: string; value?: string; time?: string }[] }[] };
+  const form = () => part(page, "form") as unknown as Promise<Form | null>;
+  const field = async (id: string) => (await form())?.sections.flatMap((s) => s.items).find((x) => x.id === id);
+  await expect.poll(async () => (await form())?.title).toBe("Schedule task");
+  expect((await bars(page))!).toMatchObject({ screen: "chat:main", covered: false });
+  expect(await field("prompt")).toMatchObject({ value: "Summarize my mail" });
+  expect(await field("at")).toMatchObject({ kind: "date", time: "09:00" });
+  await act(page, "form", "set", "repeat", "weekly");
+  await act(page, "form", "set", "day", "fri");
+  await act(page, "form", "set", "time", "07:30");
+  await expect.poll(async () => (await form())!.sections[1]!.note).toMatch(/^Next run · Fri, .* 07:30 /);
+  expect(await field("time")).toMatchObject({ kind: "time", value: "07:30" });
+  if (await field("charges")) await act(page, "form", "set", "charges", true);
+  await expect.poll(async () => (await form())!.save).toEqual({ label: "Schedule" });
+  await act(page, "form", "save");
+  await expect.poll(async () => (await form())?.title).toBe("Task scheduled");
+  await act(page, "form", "close");
+  await expect.poll(form).toBeFalsy();
+  // Der Entwurf im Chat bleibt, wo er war.
+  await act(page, "chat", "menu", "schedule");
+  await expect.poll(async () => (await field("prompt"))?.value).toBe("Summarize my mail");
+});

@@ -2,7 +2,7 @@
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
 import { EmptyDesk } from "../screens/Desk.js";
-import { ChatSchedule } from "./ChatSchedule.js";
+import { ChatSchedule, NativeSchedule } from "./ChatSchedule.js";
 import { useChatScroll } from "./useChatScroll.js";
 import { isGuest } from "../shell/guest.js";
 import { useModel } from "../ai/model.js";
@@ -501,11 +501,16 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     else openModelSettings();
   };
   const offline = serverMissing && !modelState.checking && modelState.settings === "sync";
+  // In der iPhone-App ist das ein Schirm der Einstellungen, zurück geht es in das Gespräch (Elijá 26.12.2026: Hier stand die Fassung vom Desktop samt Schreibfeld).
+  const chatSettings = () => {
+    if (native && history) history.navigate({ name: "settings", page: "agents" });
+    else setPane("settings");
+  };
   const openModelSettings = () => {
     if (offline) {
       if (mode === "panel") onClose?.();
       window.location.hash = routeToHash({ name: "settings", page: "sync" });
-    } else setPane("settings");
+    } else chatSettings();
   };
   const preferred = (ai.settings.model ? splitModelRef(ai.settings.model)?.kind : undefined)
     ?? (!modelState.ready && /codex/i.test(modelState.fix) ? "chatgpt" : !modelState.ready && /claude/i.test(modelState.fix) ? "claude" : undefined);
@@ -592,15 +597,22 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     ] : []),
     {},
     ...(total && !cli && pane === "chat" ? [{ label: "Usage", description: `${total} in this chat`, disabled: true }] : []),
-    { label: "Chat settings…", description: "Models, providers and rules", onSelect: () => setPane("settings") },
+    { label: "Chat settings…", description: "Models, providers and rules", onSelect: chatSettings },
   ];
   const saveSkill = async (d: SkillDraft) => {
     await brain!.client.saveSkill(d.name, d.description, d.body);
     toast.show(`Saved skill “${d.name}”. Type /${skillCommands([{ id: "", name: d.name, description: "" }])[0]?.name ?? d.name} to use it.`);
   };
   const extras = client.getState().status.state !== "readonly" ? <><ConnectedDevices /><PrivateActions client={client} /></> : null;
+  const manageSchedule = (id?: string) => {
+    setScheduled(undefined);
+    onClose?.();
+    const target = { name: "team", tab: "routines", ...(id ? { item: id } : {}) } as const;
+    if (history) history.navigate(target);
+    else window.location.hash = routeToHash(target);
+  };
   const useLocal = localModel ? () => config.setModel(localModel.ref) : undefined;
-  if (native && !showSettings && scheduled === undefined) return (
+  if (native) return (
     <BrainChatContext.Provider value={brain}>
     <ArtifactWorkspace history={history} markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={s.chatID ?? ""} sources={showHistory || cli || s.loading ? [] : sources} inputID={s.editing === undefined ? inputID : undefined}>
     <section ref={view} className="chat-view chat-page" aria-label="Chat with Based" data-testid="chat-page">
@@ -612,9 +624,10 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           more={[...(info ? [{ label: "Rename…", onSelect: () => setRenaming({ id: info.id, title, at: "title" }) }, { label: info.pinned ? "Unpin" : "Pin to top", onSelect: () => rowActions.pin?.(info) }, { label: "Copy link", onSelect: () => rowActions.copyLink?.(info) }, { label: "Export as Markdown", onSelect: () => rowActions.exportChat?.({ ...info, title }) }, {}] : []), ...moreItems, ...(info ? [{}, { label: "Delete chat", danger: true, onSelect: () => { deleteChat(info.id); if (fromList) setPane("history"); } }] : [])]}
           submit={submitNative} again={submitRequest} onDraft={onDraft} onRetry={() => report(controller.retry())} onOpen={openHit} onSettings={openModelSettings} onSchedule={schedule} onCancelEdit={cancelEdit} onNew={nothingNew ? undefined : startNew} onChats={() => { setFromList(true); setPane("history"); }} fromList={fromList}
           onProject={(projectID) => history?.navigate({ name: "chat", projectID })} jump={jump?.message && jump.id === s.chatID && !s.loading ? jump.message : undefined} onJumped={() => setJump(undefined)} onGithub={(text) => setGithub((g) => ({ text, n: g.n + 1 }))} extras={extras} />}
+      {scheduled !== undefined && agents && writable ? <NativeSchedule client={client} snap={agents} initial={scheduled} close={() => setScheduled(undefined)} manage={manageSchedule} /> : null}
       {renaming?.at === "title" ? <NativeChatName title={renaming.title} onSave={saveName} onClose={endRename} /> : null}
       {skillDraft ? <NativeSkill draft={skillDraft} onSave={saveSkill} onClose={() => setSkillDraft(undefined)} /> : null}
-      {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); setPane("settings"); }} />}
+      {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
       <GithubReview text={github.text} request={github.n + githubOpen} />
       {toast.node}
     </section>
@@ -652,14 +665,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
       {scheduled !== undefined && !agents && !loadError && <BasedInlineStatus message="Loading routines…"
         action={<BasedButton variant="ghost" label="Cancel" onClick={() => setScheduled(undefined)} />} />}
       {scheduled !== undefined && agents && writable && <div className="chat-fill"><ChatSchedule client={client} snap={agents} initial={scheduled}
-        close={() => setScheduled(undefined)} manage={id => {
-          setScheduled(undefined);
-          onClose?.();
-          const target = { name: "team", tab: "routines", ...(id ? { item: id } : {}) } as const;
-          if (history) history.navigate(target);
-          else window.location.hash = routeToHash(target);
-        }} /></div>}
-      {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); setPane("settings"); }} />}
+        close={() => setScheduled(undefined)} manage={manageSchedule} /></div>}
+      {comparing && <CompareDialog controller={controller} config={config} close={() => setComparing(false)} settings={() => { setComparing(false); chatSettings(); }} />}
       <div className="chat-body">
         {mode === "page" && !showSettings && !historyToggle ? (
           // Elija 15.12.2026: Die Chats stehen in der Leiste des Bereichs (statt Seitenbaum links und einer zweiten

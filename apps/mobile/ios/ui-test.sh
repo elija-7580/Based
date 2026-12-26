@@ -13,11 +13,13 @@ if lsof -nP -iTCP:54781 -sTCP:LISTEN >/dev/null 2>&1; then
   echo "Port 54781 is in use: Based is open in another simulator. Quit it there first." >&2
   exit 1
 fi
-# Der Mailserver im Test ist dieselbe Attrappe wie in den Browsertests (apps/web/e2e/mail-fake.ts). Node ab 22.18 liest TypeScript.
+# Mailserver und Modelle im Test sind dieselben Attrappen wie in den Browsertests (apps/web/e2e/mail-fake.ts, models-fake.ts). Node ab 22.18 liest TypeScript.
 node --input-type=module -e '
 import { writeFileSync } from "node:fs";
 const { installMailFake } = await import(new URL("../../web/e2e/mail-fake.ts", "file://" + process.cwd() + "/"));
 writeFileSync("UITests/mail.js", `(${installMailFake})({ accounts: 2, marks: true, invites: true, imageProxy: true, scheduled: true, correspondents: true });\n`);
+const { installModelsFake } = await import(new URL("../../web/e2e/models-fake.ts", "file://" + process.cwd() + "/"));
+writeFileSync("UITests/models.js", `(${installModelsFake})();\n`);
 '
 ./generate.sh
 xcodegen generate --spec uitests.yml

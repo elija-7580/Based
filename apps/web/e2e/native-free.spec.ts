@@ -173,7 +173,7 @@ test("Blockmenü (⋮⋮) öffnet direkt am Griff, nicht je nach Block verschobe
   await fresh(page);
   await page.getByRole("treeitem", { name: "Welcome to Based" }).click();
   await expect(page.getByTestId("page-content")).toContainText("This is your workspace");
-  for (const text of ["Start here", "Press ⌘K"]) {
+  for (const text of ["Start here", "press ⌘K"]) {
     const h = await openBlockMenu(page, text);
     const menu = page.getByTestId("block-menu");
     await expect(menu).toBeVisible();

@@ -20,18 +20,18 @@ export type PanelItem = NativeItem
   /** Ein Absatz. */ | { kind: "words"; id: string; label: string; tone?: "quiet" | "danger" }
   /** Text mit Aufbau (Ergebnis eines Laufs). */ | { kind: "blocks"; id: string; label: string; blocks: NativeBlock[] }
   /** Balken je Tag oder Gruppe. */ | { kind: "chart"; id: string; label: string; points: { label: string; value: number }[] }
-  /** Öffnet ein Menü von iOS, `value` ist, was gerade gilt. */ | { kind: "menu"; id: string; label: string; value?: string; items: SystemMenuItem[]; disabled?: true };
+  /** Öffnet ein Menü von iOS, `value` ist, was gerade gilt. */ | { kind: "menu"; id: string; label: string; value?: string; detail?: string; items: SystemMenuItem[]; disabled?: true };
 export interface PanelSection { id: string; title?: string; note?: string; count?: string; /** Lässt sich auf- und zuklappen: Kennung des Knopfs dafür. */ fold?: string; open?: boolean; items: PanelItem[] }
 export interface PanelView {
-  /** Es wird noch geladen. */ loading?: true; title?: string; detail?: string; tabs?: { id: string; choices: NativeChoice[] }; search?: { id: string; placeholder: string; value: string }; /** Was die Ansicht ändert (Filter, Sortierung), im Menü neben dem Titel. */ tools?: PanelItem[];
+  /** Es wird noch geladen. */ loading?: true; /** Knopf eine Seite zurück, innerhalb des Blatts. */ back?: string; title?: string; detail?: string; tabs?: { id: string; choices: NativeChoice[] }; search?: { id: string; placeholder: string; value: string }; /** Was die Ansicht ändert (Filter, Sortierung), im Menü neben dem Titel. */ tools?: PanelItem[];
   sections: PanelSection[]; empty?: { title: string; text: string; symbol?: string; button?: string; press?: string; /** Der zweite Weg, wenn es einen gibt. */ other?: string; pressOther?: string };
 }
 
 const SKIP = "[hidden], [aria-hidden=true], template, script, style, kbd, .keycaps, .based-button-keys, [role=tooltip], [popover]:not(:popover-open), .topbar, .area-keys, .based-hints, .agents-back, .settings-back, .settings-leave, .inbox-back, [data-native-back], [data-native-page], .astryx-tab-scroll-button, .sr-only, [data-native-skip]";
 const UNREADABLE = "canvas, iframe, video, audio, .xterm, [data-native-web]";
 const CONTROL = "button, a[href], input, select, textarea, [role=button], [role=switch], [role=radiogroup], [role=tablist], [role=combobox], [role=checkbox]";
-const HEADING = ".settings-subhead, h1, h2, h3, h4, legend, .t-section, .t-label, .panel-box > strong, .settings-nav-head, .conn-title, section > .t-meta:first-child, .drive-sources-head";
-const ROW = "li, tr, .based-row, .based-choice, .settings-row, .backlink-with-action, .backlink, .tree-row, [role=option], [role=row], .squad-node, .seat-card";
+const HEADING = ".settings-subhead, h1, h2, h3, h4, legend, .t-section, .t-label, .panel-box > strong, .settings-nav-head, .conn-title, section > .t-meta:first-child, .drive-sources-head, .dbui-menu-heading";
+const ROW = "li, tr, .based-row, .based-choice, .settings-row, .backlink-with-action, .backlink, .tree-row, [role=option], [role=row], .squad-node, .seat-card, article[data-testid=page-comment]";
 /** Leiste über einer Liste: Reiter, Suche und was die Ansicht ändert. */
 const BAR = ".conn-bar, .drive-bar, .calls-bar, .cust-bar, .trash-bar, .panel-tools, .portfolio-tools";
 
@@ -93,6 +93,9 @@ const symbolOf = (el: Element) => { const icon = el.querySelector<SVGElement>("s
 /** Führt ein Tipp auf das Element selbst irgendwohin? */
 const taps = (el: Element) => el.matches("button, a[href], [role=button], [role=option], [data-tap]");
 
+/** Am Rechner sagen es Platz und Zusammenhang, in einer Zeile braucht es das Wort dazu. */
+const NAMED: Record<string, string> = { "Property": "Filter by", "Operator": "Condition", "Sort property": "Sort by", "Direction": "Order", "Options": "Any of" };
+
 /** Kennung → Element, für den Tipp danach. */
 export type Pressed = Map<string, HTMLElement>;
 
@@ -109,7 +112,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     const last = section?.items.at(-1);
     // Die Beschriftung eines Schalters steht schon bei ihm.
     if (!text || last && "label" in last && (last.label === text || "detail" in last && last.detail === text)) return;
-    const quiet = el.matches(".t-desc, .t-meta, [data-color=secondary]") || !!el.closest(".t-desc, .t-meta, [data-color=secondary]");
+    const quiet = !!el.closest(".t-desc, .t-meta, .dbui-hint, [data-color=secondary]");
     // Ein Satz gleich unter der Überschrift gehört zu ihr.
     if (section && !section.items.length && quiet && !section.note && section.title) { section.note = text; return; }
     if (!section && !view.sections.length && quiet && !view.detail) { view.detail = text; return; }
@@ -120,16 +123,18 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
   };
 
   const choices = (el: Element): NativeChoice[] => [...el.querySelectorAll<HTMLElement>("[role=radio], [role=tab]")].filter((x) => drawn(x) || x.matches("[role=tab]")).map((x) => ({
-    id: id(x), label: tidy(wordsOf(x)) || x.getAttribute("aria-label") || "", ...(x.getAttribute("aria-checked") === "true" || x.getAttribute("aria-selected") === "true" ? { on: true } : {}) }));
-  const oneOf = (el: Element, label: string, detail?: string): PanelItem => {
+    id: id(x), label: tidy(wordsOf(x.querySelector("strong") ?? x)) || x.getAttribute("aria-label") || "", ...(x.getAttribute("aria-checked") === "true" || x.getAttribute("aria-selected") === "true" ? { on: true } : {}) }));
+  const oneOf = (el: Element, label: string, said?: string): PanelItem => {
+    // Was zu einer Antwort unter ihrem Namen steht, gilt für die gewählte.
+    const under = el.querySelector("[role=radio][aria-checked=true] strong ~ *"), detail = said ?? (under ? tidy(wordsOf(under)) : undefined);
     const all = choices(el), value = all.find((x) => x.on)?.id ?? "";
     // Nebeneinander steht nur, was ohne Kürzung in eine Zeile passt.
     const side = !detail && all.length <= 4 && all.reduce((n, x) => n + x.label.length + 3, 0) <= 36 && !label;
-    return { kind: side ? "segments" : "pick", id: id(el), label: label || el.getAttribute("aria-label") || "", ...(detail ? { detail } : {}), value, choices: all.map(({ on: _, ...x }) => x) };
+    return { kind: side ? "segments" : "pick", id: id(el), label: label || el.getAttribute("aria-label") || tidy(el.ownerDocument.getElementById(el.getAttribute("aria-labelledby") ?? "")?.textContent ?? ""), ...(detail ? { detail } : {}), value, choices: all.map(({ on: _, ...x }) => x) };
   };
   const labelOf = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) => tidy([...el.labels ?? []].map(labelWords).join(" ")) || el.getAttribute("aria-label") || el.getAttribute("placeholder") || "";
   const named = (el: HTMLInputElement | HTMLTextAreaElement, label: string) => (label && el.placeholder !== label ? { named: true as const } : {});
-  const hintOf = (el: Element) => tidy((el.getAttribute("aria-describedby") ?? "").split(" ").map((x) => x && el.ownerDocument.getElementById(x)).filter((x): x is HTMLElement => !!x && !x.matches("[role=tooltip]")).map((x) => wordsOf(x)).join(" "));
+  const hintOf = (el: Element) => tidy((el.getAttribute("aria-describedby") ?? "").split(" ").map((x) => x && el.ownerDocument.getElementById(x)).filter((x): x is HTMLElement => !!x && !x.matches("[role=tooltip]")).map((x) => wordsOf(x)).filter((x) => !/^\s*\d+\s*\/\s*[\d.,]+\s*$/.test(x)).join(" "));
   const field = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, given = "", under?: string): PanelItem | undefined => {
     const label = given || labelOf(el), hint = under || hintOf(el), base = { id: id(el), label, ...(hint ? { detail: hint } : {}), ...(off(el) ? { disabled: true as const } : {}) };
     if (el instanceof HTMLSelectElement) return { ...base, kind: "pick", value: el.value, choices: [...el.options].map((o) => ({ id: o.value, label: o.label })) };
@@ -144,29 +149,32 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     const label = nameOf(el), symbol = el.querySelector("svg") ? symbolOf(el) : undefined, dim = off(el) ? { disabled: true as const } : {};
     if (el.getAttribute("role") === "switch") return { kind: "toggle", id: id(el), label: fullName(el), on: el.getAttribute("aria-checked") === "true", ...dim };
     if (el.getAttribute("role") === "checkbox" || el.hasAttribute("aria-pressed")) return { kind: "toggle", id: id(el), label, on: (el.getAttribute("aria-checked") ?? el.getAttribute("aria-pressed")) === "true", ...dim };
+    // Wahl mit eigener Liste (Modell): Sie öffnet ihr Blatt, davor steht, was gilt.
+    if (el.matches(".based-quick-trigger")) return { kind: "info", id: id(el), label: (el.getAttribute("aria-label") ?? label).split(": ")[0]!, value: label, link: true, more: true, ...dim };
     if (/^(menu|listbox|true)$/.test(el.getAttribute("aria-haspopup") ?? "") || el.getAttribute("role") === "combobox") {
       // „Sort: Name“ sagt zweierlei: was gewählt wird und was gilt.
       const cut = label.indexOf(": "), own = el.getAttribute("role") === "combobox" ? tidy([...(el as HTMLInputElement).labels ?? []].map(labelWords).join(" ")) || el.getAttribute("aria-label") || "" : "";
       const entries = systemMenuOf(el);
       // Öffnet der Knopf kein Menü, sondern ein Blatt, bleibt er ein Knopf mit seinem Stand.
       const said = own && own !== label ? { label: own, value: label } : cut > 0 ? { label: label.slice(0, cut), value: label.slice(cut + 2) } : { label };
-      return entries ? { kind: "menu", id: id(el), ...said, items: systemItems(entries), ...dim } : { kind: "info", id: id(el), ...said, link: true, ...dim };
+      return entries ? { kind: "menu", id: id(el), ...said, items: systemItems(entries), ...dim } : { kind: "info", id: id(el), ...said, link: true, more: true, ...dim };
     }
-    const variant = el.dataset["variant"];
+    const variant = el.matches(".dbui-btn.danger, .dbui-icon-btn:has([data-icon=db-trash])") ? "danger" : el.dataset["variant"];
     return { kind: "button", id: id(el), label, ...(symbol ? { symbol } : {}), ...(variant === "primary" ? { role: "primary" as const } : variant === "danger" || variant === "destructive" ? { role: "danger" as const } : {}), ...dim };
   };
   const control = (el: Element, named = "", under?: string): PanelItem | undefined => {
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return el.getAttribute("role") === "combobox" && el instanceof HTMLInputElement && el.readOnly ? button(el) : field(el, named, under);
     if (el.matches("[role=radiogroup], [role=tablist]")) return oneOf(el, named, under);
     const made = button(el as HTMLElement);
-    return named && made.kind === "toggle" ? { ...made, label: named, ...(under ? { detail: under } : {}) } : named && made.kind === "menu" ? { ...made, label: named, value: made.value ?? made.label } : made;
+    return named && made.kind === "toggle" ? { ...made, label: named, ...(under ? { detail: under } : {}) } : named && made.kind === "menu" ? { ...made, label: named, value: made.value ?? made.label, ...(under ? { detail: under } : {}) }
+      : named && made.kind === "info" ? { ...made, label: named, value: made.value ?? made.label } : made;
   };
   /** Die äußersten Bedienelemente: der Knopf, nicht das Feld in ihm. */
   const controls = (el: Element) => [...el.querySelectorAll(CONTROL)].filter((x) => drawn(x) && !x.closest(SKIP) && !(x.parentElement?.closest(CONTROL) && el.contains(x.parentElement.closest(CONTROL)) && x.parentElement.closest(CONTROL) !== el) && !(x.closest(".astryx-field") && /^Clear /.test(x.getAttribute("aria-label") ?? "")));
 
   /** Eine Zeile. `false`: Darin steht mehr als eine Zeile, dann wird sie wie eine Fläche gelesen. */
   const line = (el: Element): boolean => {
-    const inside = controls(el), inputs = inside.filter((x) => x.matches("input:not([type=file]), select, textarea, [role=radiogroup], [role=tablist], [role=switch]" + (el.matches(".settings-row") ? ", [aria-haspopup=menu], [role=combobox]" : "")));
+    const inside = controls(el), inputs = inside.filter((x) => x.matches("input:not([type=file]), select, textarea, [role=radiogroup], [role=tablist], [role=switch]" + (el.matches(".settings-row") ? ", [aria-haspopup=menu], [role=combobox], .based-quick-trigger" : "")));
     if (inputs.length) {
       if (inside.length > 1 || el.querySelector("textarea")) return false;
       const [label = "", ...rest] = textsOf(el, new Set(inside));
@@ -188,16 +196,16 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     const title = el.querySelector(".based-row-title, .based-choice-title, .backlink-title, strong");
     // Ein Knopf, der alles sagt, was hier steht, ist die Zeile selbst.
     const whole = inside.length === 1 && !title && !textsOf(el, new Set(inside)).length ? inside[0] : undefined;
-    const main = taps(el) ? el : whole ?? inside.find((x) => title ? x.contains(title) : x === inside[0] && (nameOf(x).length > 0 && textsOf(el)[0]?.startsWith(nameOf(x).slice(0, 12))));
+    const main = taps(el) ? el : whole ?? inside.find((x) => title ? x.contains(title) : x === inside[0] && (nameOf(x).length > 0 && (textsOf(el)[0]?.startsWith(nameOf(x).slice(0, 12)) || el.matches(".settings-links > li"))));
     if (whole && main === whole && /^(primary|secondary)$/.test((whole as HTMLElement).dataset["variant"] ?? "")) return false;
     const others = inside.filter((x) => x !== main && !main?.contains(x) || (main === el && x !== el));
-    const apart = new Set<Element>(others), end = el.querySelector(".based-row-meta, .based-choice-count, .connected-label, .foryou-side .t-meta, time");
+    const apart = new Set<Element>(others), end = el.querySelector(".based-row-meta, .based-choice-count, .connected-label, .settings-links .astryx-text[data-type=body], .foryou-side .t-meta, time");
     if (end) apart.add(end);
     const texts = textsOf(el, apart).map((x) => x.replace(/^[·\s]+|[·\s]+$/g, "")).filter(Boolean), time = !title && /^\d{1,2}:\d{2}$/.test(texts[0] ?? "") && texts.length > 1 ? texts.shift() : undefined;
     const name = title ? tidy(wordsOf(title)) : texts[0] ?? el.getAttribute("aria-label") ?? "";
-    const rest = texts.filter((x) => x !== name), known = leadOf(el.querySelector(".based-row-icon, .based-choice-dot, [data-icon], .status-circle")?.parentElement ?? el);
+    const rest = texts.filter((x) => x !== name), known = leadOf(el.querySelector(".based-row-icon, .based-choice-dot, [data-logo], [data-icon], .status-circle")?.parentElement ?? el);
     // Ein Logo oder Bild, das iOS nicht kennt: Dort steht der Anfangsbuchstabe.
-    const lead = known ?? (name && el.querySelector(".based-row-icon svg, .based-row-icon img, .conn-logo, .avatar, [class*=avatar]") ? { letter: name[0]!.toUpperCase() } : undefined);
+    const lead = el.matches("article") ? { letter: (name[0] ?? "?").toUpperCase() } : known ?? (name && el.querySelector(".based-row-icon svg, .based-row-icon img, .conn-logo, .avatar, [class*=avatar]") ? { letter: name[0]!.toUpperCase() } : undefined);
     const actions = others.filter((x) => nameOf(x) && !off(x)).flatMap((x): NativeAction[] => {
       const key = id(x), entries = x.hasAttribute("aria-haspopup") ? systemMenuOf(x) : undefined, symbol = symbolOf(x);
       // „More“ in einer Zeile: Seine Einträge stehen gleich in ihrem Menü.
@@ -248,8 +256,55 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     if (blocks.length) put({ kind: "blocks", id: idOf(el), label: "", blocks }, el);
   };
 
+  /** Menüs und Einstellungen der Datenbanken (packages/database-ui): eigene Bausteine, dieselben Zeilen. */
+  const database = (el: Element): boolean => {
+    if (el.matches(".dbui-menu-item")) {
+      const key = id(el), icon = el.querySelector<SVGElement>(":scope > .dbui-menu-icon svg")?.dataset["icon"], symbol = systemSymbol(icon, ""), hint = el.querySelector(".dbui-menu-hint");
+      const label = tidy(wordsOf(el.querySelector(".dbui-menu-label") ?? el)), dim = off(el) ? { disabled: true as const } : {};
+      if (icon === "db-chevronLeft") { view.back = key; view.title = label; return true; }
+      put(el.hasAttribute("aria-haspopup") ? { kind: "info", id: key, label, link: true, more: true, ...(symbol ? { symbol } : {}), ...(hint ? { value: tidy(wordsOf(hint)) } : {}), ...dim }
+        : { kind: "button", id: key, label, ...(symbol ? { symbol } : {}), ...(hint ? { detail: tidy(wordsOf(hint)) } : {}), ...(el.matches(".danger") ? { role: "danger" as const } : {}), ...(el.getAttribute("aria-checked") === "true" ? { on: true as const } : {}), ...dim }, el);
+      return true;
+    }
+    if (el.matches(".dbui-menu-sep")) { section = undefined; return true; }
+    if (el.matches(".dbui-field")) { const name = tidy(wordsOf(el.querySelector(".dbui-field-label") ?? el)); for (const x of controls(el)) put(control(x, name), x); return true; }
+    if (el.matches(".dbui-toggle")) { for (const x of controls(el)) put(control(x), x); return true; }
+    // Ein Feld der Ansicht: zu sehen oder nicht, und wohin es rückt.
+    if (el.matches(".dbui-prop-line")) {
+      const label = tidy(wordsOf(el.querySelector(".dbui-menu-label")!)), hint = el.querySelector(".dbui-hint"), all = controls(el), seen = all.find((x) => x.hasAttribute("aria-pressed"));
+      if (!seen) { for (const x of all) put(control(x, x instanceof HTMLSelectElement ? label : ""), x); return true; }
+      const key = id(seen), moves = all.filter((x) => x !== seen && !off(x)).map((x): NativeAction => { const symbol = symbolOf(x); return { id: id(x), label: fullName(x).replace(" " + label, ""), ...(symbol ? { symbol } : {}) }; });
+      put({ kind: "toggle", id: key, label, on: seen.getAttribute("aria-pressed") === "true", ...(hint ? { detail: tidy(wordsOf(hint)) } : {}), ...(off(seen) ? { disabled: true as const } : {}), ...(moves.length ? { row: { id: key, title: label, actions: moves } } : {}) }, el);
+      return true;
+    }
+    // Eine Bedingung ist ein Abschnitt: Feld, Vergleich, Wert. Davor steht, wie sie zur vorigen gehört.
+    if (el.matches(".dbui-filter-line")) {
+      const join = el.querySelector(":scope > .dbui-filter-join"), choose = join?.querySelector("select"), group = !!el.querySelector(":scope > .dbui-filter-group");
+      const said = choose || !join ? "" : tidy(wordsOf(join)), title = group ? "Group" : said === "Where" ? "" : said;
+      open(el, title ? title[0]!.toUpperCase() + title.slice(1) : undefined);
+      if (choose) put(control(choose, "Combine with"), choose);
+      for (const x of el.children) if (x !== join) walk(x);
+      section = undefined;
+      return true;
+    }
+    if (el.matches(".dbui-filter-row")) {
+      const all = controls(el), last = all.filter((x) => x.matches(".dbui-icon-btn"));
+      if (el.matches("[data-testid=sort-rule]")) open(el);
+      for (const x of all) if (!last.includes(x)) { if (!x.closest(".dbui-option-choices")) put(control(x, NAMED[x.getAttribute("aria-label") ?? ""]), x); else if (x === x.parentElement!.firstElementChild) walk(x.parentElement!); }
+      for (const x of last) if (!off(x)) put(control(x), x);
+      return true;
+    }
+    if (el.matches(".dbui-option-choices")) {
+      put({ kind: "chips", id: id(el), label: NAMED[el.getAttribute("aria-label") ?? ""] ?? "", choices: controls(el).map((x) => ({ id: id(x), label: nameOf(x), ...(x.getAttribute("aria-pressed") === "true" ? { on: true } : {}) })) }, el);
+      return true;
+    }
+    if (el.matches(".dbui-row-actions, .dbui-popover > .dbui-btn")) section = undefined;
+    return false;
+  };
+
   const walk = (el: Element) => {
     if (skipped(el)) return;
+    if (database(el)) return;
     if (el.matches(".bx2-editor")) { editor(el); return; }
     if (el.matches(".based-empty, .astryx-empty-state")) {
       const [act, other] = el.querySelectorAll<HTMLElement>("button"), title = tidy(wordsOf(el.querySelector(".astryx-empty-state-title") ?? el)), text = tidy(wordsOf(el.querySelector(".astryx-empty-state-description") ?? el)), icon = systemSymbol(el.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"], "");
@@ -262,6 +317,8 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
       return;
     }
     if (el.matches("h1") && !view.title) { view.title = tidy(wordsOf(el)); return; }
+    if (el.matches(".home-group-label")) { const n = el.querySelector(".home-group-count"), made = open(el, textsOf(el, new Set(n ? [n] : [])).join(" ")); if (n) made.count = tidy(wordsOf(n)); return; }
+    if (el.matches(".work-views > .t-meta")) return;
     if (el.matches(".based-group-head")) {
       const head = el.querySelector("button"), made = open(el, tidy([...(head ?? el).children].filter((x) => !x.matches(".t-meta, .based-group-arrow")).map(wordsOf).join(" "))), n = el.querySelector(".t-meta");
       if (n) made.count = tidy(wordsOf(n));
@@ -270,9 +327,12 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     }
     if (el.matches("[role=tablist]") && !view.tabs || el.matches(".settings-tabs, .conn-bar .based-switcher, .calls-bar .based-switcher, .cust-bar .based-switcher") && !view.tabs) { const at = el.matches("[role=tablist]") ? el : el.querySelector("[role=radiogroup]"); if (at) view.tabs = { id: id(at), choices: choices(at) }; return; }
     if (el instanceof HTMLInputElement && el.type === "search" && !view.search) { view.search = { id: id(el), placeholder: el.placeholder || labelOf(el), value: el.value }; return; }
+    // Die nächsten sieben Tage stehen als Reiter da; der offene geht mit einem zweiten Tipp wieder zu.
+    if (el.matches(".home-agenda-head")) { view.title = tidy(wordsOf(el.querySelector("h2")!)); return; }
+    if (el.matches(".agenda-strip")) { view.tabs = { id: id(el), choices: controls(el).map((x) => { const li = x.closest("li")!, day = tidy(li.querySelector(".t-meta")?.textContent ?? ""); return { id: id(x), label: day === "Today" ? day : day + " " + nameOf(x), ...(li.hasAttribute("data-active") ? { on: true } : {}) }; }) }; return; }
     if (el.matches(".metrics, .team-tiles, dl")) {
       open(el);
-      for (const x of el.children) { const [label = "", value = "", ...rest] = textsOf(x); if (label) put({ kind: "info", id: idOf(x), label, value: [value, ...rest].join(" · ") }, x); }
+      for (const x of el.children) { const [label = "", value = "", ...rest] = textsOf(x), text = [value, ...rest].join(" · "); if (label) put(text.length > 32 ? { kind: "row", id: idOf(x), label, row: { id: idOf(x), title: label, detail: text } } : { kind: "info", id: idOf(x), label, value: text }, x); }
       section = undefined;
       return;
     }
@@ -364,7 +424,7 @@ export function mirrorHandlers(pressed: Pressed) {
       const el = at(id);
       if (!el) return;
       // Eine Auswahl nennt den Knopf, der sie ausmacht; ein Schalter dreht sich nur, wenn er anders steht.
-      if (el.matches("[role=radiogroup], [role=tablist]")) press(String(value));
+      if (el.matches("[role=radiogroup], [role=tablist], [role=group], ol")) press(String(value));
       else if (typeof value === "boolean") { const now = el instanceof HTMLInputElement ? el.checked : (el.getAttribute("aria-checked") ?? el.getAttribute("aria-pressed")) === "true"; if (now !== value) el.click(); }
       else write(el, el instanceof HTMLInputElement && el.type === "datetime-local" ? value.replace(" ", "T") : value);
     },

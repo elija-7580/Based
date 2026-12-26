@@ -44,6 +44,12 @@ export function parsePairingLink(input: string): SyncConfig | undefined {
   try { return joinTarget({ url, token }); } catch { return; }
 }
 
+const LINK = /^based:\/\/|#pair\?/i;
+/** Eine Kopplung und keine Adresse, ob sie gilt oder nicht. */
+export const linkLike = (input: string) => LINK.test(input.trim());
+/** Zeichen für Zeichen getippt ist ein Link erst fertig, wenn man verbindet: Vorher weder lesen noch verwerfen (Astra, 26.12.2026). */
+export const typingLink = (before: string, now: string) => linkLike(now) && Math.abs(now.length - before.length) === 1;
+
 export type Invitation = { config: SyncConfig } | { error: string };
 let pending: Invitation | undefined;
 let timeout: ReturnType<typeof setTimeout> | undefined;

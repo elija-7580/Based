@@ -459,7 +459,16 @@ Swift. `nativeMirror.ts` liest, was Based gezeichnet hat (Überschrift, Zeile, F
 - `data-native-first`: Was auf jemanden wartet, rückt am iPhone an den Anfang der Fläche („Needs you“ in Agents).
 - `data-native-skip`: gehört nur ins Web (Wegzeile, Hinweis auf Tasten). `data-native-web`: Der Bereich bleibt im Web.
 - Ein Dialog, der noch sucht oder lädt, ist schon das Blatt. Die Leisten dahinter dürfen beim Öffnen nicht zucken.
-- Geprüft: `e2e/phone-panel.spec.ts`, `e2e/phone-row.spec.ts`.
+- Ein Dialog des Webs darf in der App nie als Fenster erscheinen (Elijá, 26. 12. 2026: „passt das absolut nicht zum Design“).
+  Auch Filter, Sort, Group und „View settings“ einer Datenbank (`.dbui-popover`), Kommentare, „Assign to agent“ und was in
+  `data-native-dialog` liegt, sind Blätter; der Schirm darunter bleibt stehen, die Leisten auch.
+- Eine Seite tiefer im selben Blatt (`back` im Formular): Der Pfeil steht links oben und führt eine Seite zurück. Hat das Blatt gerade ein Sichern, schließt man es erst wieder auf der ersten Seite.
+- Zeile mit Schalter und Menü (Eigenschaft einer Ansicht): Schalter rechts, Umsortieren beim Gedrückthalten. Uhrzeit: Art `time`, das Rad von iOS.
+- Einstellungen, die aus einem anderen Schirm geöffnet werden (Chat, Modellwahl), führen mit Zurück genau dorthin. **AI models:** oben, womit
+  der Chat antwortet, darunter „Accounts“ mit den verbundenen und „Add an account“ mit den übrigen Anbietern, je eine Zeile mit Logo; alles
+  Weitere steht im Blatt der Zeile.
+- **Versionsverlauf** (`NativeHistory`): Versionen als Liste je Tag, dann was dastand, dann „Restore“ mit der Rückfrage von iOS.
+- Geprüft: `e2e/phone-panel.spec.ts`, `e2e/phone-sheets.spec.ts`, `e2e/phone-row.spec.ts`.
 - **Projects:** je Projekt eine eigene Karte. Oben Ring (`PartRing`, wie `ProgressCircle`), Name fett, Ziel, rechts „3 of 7 done“ oder blau „Needs you“; darunter der nächste Schritt. Der Stand steht nur einmal auf der Karte. Der Filter liegt im Menü neben dem Titel, Chat und Ändern beim Gedrückthalten.
 - **Eigenschaften** (`BasedPropertyRow`): Name links, Wert rechts, in einer Zeile. Menüs öffnen ihr Menü, ein Text wird an seiner Stelle zum Feld, und die Tastatur ist gleich da.
 - **Eingabefeld eines Bereichs** (`Composer`): nur Feld und Senden. Diktieren kann die Tastatur von iOS.

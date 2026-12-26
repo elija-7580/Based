@@ -13,12 +13,14 @@ final class BasedUITests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
-    private func launch(mail: Bool = false, asks: Bool = false, arguments: [String] = []) throws {
+    /// `models`: with a server whose Claude subscription is signed in, also only inside the app.
+    private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
-        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (asks ? "window.basedAsks = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
+        let accounts = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "models", withExtension: "js"))
+        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (models ? String(contentsOf: accounts, encoding: .utf8) + "\n" : "") + (asks ? "window.basedAsks = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
         XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top")
@@ -1922,6 +1924,87 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Reopen Review the landing page copy"].firstMatch.waitForExistence(timeout: 10), "The task is open again")
         XCTAssertTrue(app.buttons["Complete Send invoice to Studio Nord"].firstMatch.exists, "Another task was ticked off")
         photo("B0-ticked-and-left")
+    }
+
+    private func item(_ name: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+    private func sheet(_ title: String, line: UInt = #line) {
+        XCTAssertTrue(app.navigationBars[title].firstMatch.waitForExistence(timeout: 8), "No sheet “\(title)”", line: line)
+        pause(0.8)
+    }
+    /// The settings of the chat: accounts as rows, their sheet, and back into the conversation.
+    func testModels() throws {
+        try launch(models: true)
+        tab("Chat")
+        row("Moving the studio")
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "The conversation does not open")
+        bar("native-More")
+        press(item("Chat settings"), "Chat settings")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "panel-")).firstMatch.waitForExistence(timeout: 12), "The models are not drawn by SwiftUI")
+        XCTAssertTrue(item("Claude").waitForExistence(timeout: 15), "The account is missing")
+        pause(1.5)
+        photo("C0-models")
+        press(item("Claude"), "Claude")
+        sheet("Claude")
+        photo("C1-account")
+        press(app.navigationBars["Claude"].buttons["Done"].firstMatch, "Done")
+        press(item("OpenAI"), "OpenAI")
+        sheet("OpenAI")
+        photo("C2-key")
+        app.navigationBars["OpenAI"].buttons.firstMatch.tap()
+        pause(1)
+        app.swipeUp(velocity: .slow)
+        pause(0.8)
+        photo("C0b-models-below")
+        bar("native-back")
+        XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "Back does not lead into the conversation")
+    }
+
+    /// What opens above a screen is a sheet of iOS: a view's tools, the comments and versions of a page, and the agenda of Home.
+    func testSheets() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        openOnly("Tasks this week")
+        XCTAssertTrue(any("list-view").waitForExistence(timeout: 15), "The tasks do not open")
+        for (name, photoName) in [("Filter", "D0-filter"), ("Sort", "D1-sort"), ("Group", "D2-group"), ("View settings", "D3-settings")] {
+            press(app.buttons["View options"].firstMatch, "View options")
+            press(item(name), name)
+            sheet(name)
+            photo(photoName)
+            if name == "View settings" {
+                press(item("Properties"), "Properties")
+                sheet("Properties")
+                photo("D3b-properties")
+                press(any("form-back"), "Back")
+                sheet("View settings")
+            }
+            app.navigationBars[name].buttons.firstMatch.tap()
+            XCTAssertTrue(app.navigationBars[name].firstMatch.waitForNonExistence(timeout: 8), "“\(name)” does not close")
+        }
+        openOnly("Room plan")
+        bar("native-Page comments")
+        sheet("Comments")
+        photo("D4-comments")
+        app.navigationBars["Comments"].buttons.firstMatch.tap()
+        pause(1)
+        bar("native-Page menu")
+        press(option("Version history"), "Version history")
+        sheet("Version history")
+        photo("D5-versions")
+        app.navigationBars["Version history"].buttons.firstMatch.tap()
+        pause(1)
+        tab("Home")
+        press(app.navigationBars.buttons["native-More"].firstMatch, "More")
+        press(item("Agenda"), "Agenda")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "panel-")).firstMatch.waitForExistence(timeout: 12), "The agenda is not drawn by SwiftUI")
+        pause(1)
+        photo("D6-agenda")
+        bar("native-back")
+        XCTAssertTrue(top.waitForExistence(timeout: 8), "The agenda does not lead home")
+        press(app.navigationBars.buttons["native-More"].firstMatch, "More")
+        press(item("Customize"), "Customize")
+        sheet("Customize this page")
+        photo("D7-customize")
     }
 
     /// An answer taken into the chat: the house leads back to Home, and Home works.

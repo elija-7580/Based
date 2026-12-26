@@ -155,6 +155,14 @@ start("a pairing link fills the address, anything else is refused", async ({ pag
   expect((await step(page)).error).toBeUndefined();
   await act(page, "start", "link", "hello");
   await expect.poll(async () => (await step(page)).error).toContain("pairing link");
+  // Astra, 26.12.2026: Beim Tippen leerte sich das Feld nach „based://“. Gelesen wird ein getippter Link erst mit dem Knopf.
+  const link = "based://pair?url=https%3A%2F%2Fsync.example&token=bdp_once";
+  for (let i = 1; i <= link.length; i++) await act(page, "start", "set", "url", link.slice(0, i));
+  await expect.poll(async () => (await step(page)).fields![0]!.value).toBe(link);
+  expect((await step(page)).error).toBeUndefined();
+  await act(page, "start", "submit");
+  await expect.poll(async () => (await step(page)).fields!.map((f) => [f.id, f.value])).toEqual([["url", "https://sync.example"]]);
+  await act(page, "start", "set", "url", "");
   expect(await scan("based://pair?url=https%3A%2F%2Fsync.example&token=bdp_once")).toBe(true);
   await expect.poll(async () => (await step(page)).fields!.map((f) => [f.id, f.value])).toEqual([["url", "https://sync.example"]]);
   const now = await step(page);

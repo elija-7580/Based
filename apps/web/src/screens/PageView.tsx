@@ -346,11 +346,11 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     {board ? <BasedIconButton label="Assign to agent…" tooltip="Assign a task from this board" icon={<Icon name="tasks" size={18} />} onClick={() => setAssignment(pageID)} />
       : <BasedButton label="Assign to agent…" variant="ghost" onClick={() => setAssignment(pageID)} />}
   </span> : null;
-  // iPhone-App: Seiten zeichnet iOS. Was dort noch kein eigenes Fenster hat (Kommentare, Auftrag, Verlauf), öffnet sich über der Seite aus dem Web.
+  // iPhone-App: Seiten zeichnet iOS. Kommentare und Auftrag liegen als Blatt darüber (mobile/NativePanel.tsx).
   // Was es nur im Editor des Webs gibt (einen Knopf einrichten), öffnet diese eine Seite dort, bis man sie verlässt.
   const [plain, setPlain] = useState<string>();
   useEffect(() => () => setPlain(undefined), [pageID]);
-  const native = nativeScreens() && !!store && !!page && phone && !assigning && !job && !talkRequest && plain !== pageID && pageDrawnNatively(store, page, readOnly);
+  const native = nativeScreens() && !!store && !!page && phone && plain !== pageID && pageDrawnNatively(store, page, readOnly);
   // Der Stand von jetzt, nicht der beim Zeichnen: Danach entscheidet sich, ob ein Tipp in der iPhone-App noch gilt.
   const standing = (): PageStanding => {
     const now = store?.blocks.get(pageID);
@@ -370,7 +370,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     else if (deed === "dismiss") setRestored(undefined);
   };
   // Ein gesperrtes Board zeigt iOS auch, dort lässt es sich nur ansehen. Was nur das Web zeigen kann, meldet NativeBoard selbst.
-  const nativeBoard = nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !assigning && !job && !restored && !talkRequest && plain !== pageID;
+  const nativeBoard = nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !restored && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;
@@ -490,7 +490,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {board ? assign : null}
         {page && !trashed ? (
           <>
-            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk, reveal: revealThread, placed }} />}
+            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ ...(native || nativeBoard ? { drawn: false as const } : {}), request: talkRequest, onRequest: setTalkRequest, onTalk, reveal: revealThread, placed }} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>

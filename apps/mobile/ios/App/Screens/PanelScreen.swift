@@ -200,7 +200,7 @@ struct FormLine: View {
         .buttonStyle(PressStyle()).accessibilityLabel("\(action.label), \(row.title)")
     }
 
-    private func more(_ actions: [RowModel.Action]) -> some View {
+    func more(_ actions: [RowModel.Action]) -> some View {
         Menu {
             ForEach(actions) { action in
                 Button(role: action.danger == true ? .destructive : nil) { store.run(action, on: row, in: part) } label: {

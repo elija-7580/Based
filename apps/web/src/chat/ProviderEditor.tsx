@@ -12,8 +12,8 @@ import { ShareCheck, useShare } from "../connections/ShareCheck.js";
 
 class ShareProblem extends Error {}
 
-export function ProviderEditor({ config, kind, onDone, onCancel }: {
-  config: AiConfig; kind: ProviderKind; onDone?: (message: string) => void; onCancel?: (() => void) | undefined;
+export function ProviderEditor({ config, kind, onDone, onCancel, removable = !onDone }: {
+  config: AiConfig; kind: ProviderKind; onDone?: (message: string) => void; onCancel?: (() => void) | undefined; /** Der gespeicherte Schlüssel lässt sich hier auch entfernen. */ removable?: boolean;
 }) {
   const state = useSyncExternalStore(config.subscribe, config.getState);
   const info = providerInfo(kind);
@@ -165,7 +165,7 @@ export function ProviderEditor({ config, kind, onDone, onCancel }: {
     <div className={onDone ? "conn-form-actions" : "ai-actions"}>
       {onCancel && <BasedButton variant="ghost" label="Cancel" disabled={busy === "saving"} onClick={onCancel} />}
       {list.length > 0 && <BasedButton type="submit" label="Save" variant="primary" busy={busy === "saving"} disabled={blocked} />}
-      {!onDone && hasKey && <BasedButton variant="ghost" label="Remove key" busy={busy === "removing"} disabled={!!busy} onClick={() => void removeKey()} />}
+      {removable && hasKey && <BasedButton variant="ghost" label="Remove key" busy={busy === "removing"} disabled={!!busy} onClick={() => void removeKey()} />}
       {status && <span className="t-meta" role="status">{status}</span>}
     </div>
   </form>;

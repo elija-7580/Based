@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedConfirm, BasedPicker, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
-import type { AiConfig, ProviderKind } from "./aiConfig.js";
+import type { AiConfig, ModelChoice, ProviderKind } from "./aiConfig.js";
 import { applyRow, currentChoice, modelChoices, modelText, shortTitle, type ModelRow } from "./modelChoices.js";
 
 const efforts: Record<string, { description: string; search: string }> = {
@@ -45,14 +45,13 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
   // Die ganze Wahl (mit Denkstufe): beim Agenten sein gespeichertes Modell, im Chat das aktive.
   const chosen = fixed ? fixed.value ? config.taskModel(fixed.value) : undefined : value === "server" || selected?.level ? undefined : config.activeModel();
   const active = chosen && selected?.choice ? chosen : selected?.choice;
-  const thinking = config.thinking(chosen);
   const think = (effort: string) => {
     if (!chosen) return;
     const ref = config.withThinking(chosen.ref, effort);
     if (fixed) fixed.onChange(ref);
     else config.setModel(ref);
   };
-  const title = short && selected ? shortTitle(config, selected, short === "thinking") : active ? modelText(config, active).title + (value === "server" ? " · Default" : "")
+  const title = short && selected ? shortTitle(config, selected, short === "thinking") : active ? modelText(config, active).title + (value === "server" ? " · Server default" : "")
     : selected ? [selected.label, selected.detail].filter(Boolean).join(" · ")
     : fixed ? fixed.value + " · Unavailable" : fallback ?? "No model";
   const scope = fixed?.scope ?? "From the next reply · All chats on this device";
@@ -88,10 +87,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
         };
       })} onFavorite={ref => config.toggleFavorite(ref)} onChange={pick} onOpen={() => { void config.loadPlanModels(); void config.loadCatalogs(); }}
       footer={setup && <BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={() => setup.open()} />} />
-    {thinking && short !== "name" && <BasedPicker label="Thinking" testID={testID + "-thinking"} value={thinking.value} defaultValue=""
-      emptyLabel={"Thinking: " + (thinking.standard?.name ?? "Default")} onChange={think}
-      options={[{ id: "", label: "Default", description: thinking.standard ? "This model's own level, now " + thinking.standard.name : "This model's own level" },
-        ...thinking.efforts.map(e => ({ id: e.id, label: e.name, ...(e.description ? { description: e.description } : {}) }))]} />}
+    {short !== "name" && <ThinkingPicker config={config} chosen={chosen} testID={testID + "-thinking"} onChange={think} />}
     {pending && <BasedConfirm open danger={false} title="Allow separate charges?"
       description={pending.label + " · " + pending.detail + ". This may incur charges outside your subscription. " + scope + "."}
       actionLabel="Use this option" onClose={() => setPending(undefined)} onConfirm={() => {
@@ -99,4 +95,15 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
         if (current && current.choice?.ref === pending.choice?.ref && current.detail === pending.detail) apply(current);
       }} />}
   </>;
+}
+
+/** Denkstufe des Modells. Ohne `chosen` die des Modells, mit dem der Chat antwortet; hat es keine, steht hier nichts. */
+export function ThinkingPicker({ config, chosen, testID, onChange, plain = false }: { config: AiConfig; chosen: ModelChoice | undefined; testID: string; onChange: (effort: string) => void; /** Der Name steht schon daneben. */ plain?: boolean }) {
+  const thinking = config.thinking(chosen);
+  if (!thinking) return null;
+  const standard = thinking.standard?.name ?? "Default";
+  return <BasedPicker label="Thinking" testID={testID} value={thinking.value} defaultValue=""
+    emptyLabel={plain ? standard : "Thinking: " + standard} onChange={onChange}
+    options={[{ id: "", label: "Default", description: thinking.standard ? "This model's own level, now " + thinking.standard.name : "This model's own level" },
+      ...thinking.efforts.map(e => ({ id: e.id, label: e.name, ...(e.description ? { description: e.description } : {}) }))]} />;
 }
