@@ -1166,3 +1166,6 @@ Im schmalen Panel steht die Erlaubnis als kurzes Wort neben dem Schild („Ask f
 Nachricht steht „About Mail “Betreff”“, wenn etwas Bestimmtes offen war und es sich gegenüber der Nachricht davor geändert hat;
 der Klick führt dorthin. „Jump to latest“ ist ein runder Symbol-Knopf am rechten Rand der Lesespalte; eine eigene neue Nachricht
 holt den Verlauf von selbst ans Ende. Der Verbrauch in Tokens steht im Menü „More“, nicht am Feld.
+
+Am Telefon gibt es kein Chat-Panel: Was es am Rechner öffnet („Open in Chat“, „Ask Based“ bei einem Kunden), führt dort in den
+Bereich Chat. Über einem Schirm aus SwiftUI bekommt das Web keinen Finger; was dort läge, ließe sich nicht schließen.
